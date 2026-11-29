@@ -282,6 +282,8 @@ const GENERATION_PHASES: EventLoopWatchdogPhase[] = [
   "untracked",
   "write-scores",
   "untracked",
+  "fine-tune",
+  "untracked",
   "parent-selection",
   "result-processing",
   "breeding",

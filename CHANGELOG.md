@@ -25,6 +25,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4096:** the fine-tune population (`FindTunePopulation.make`) is now a
+  watchdog phase, `fine-tune`, and a `[Timing]` field, `fineTune=`. It runs
+  synchronously on the main thread and costs about 0.35–1.4 s per tuned variant
+  on a production-size creature (bench
+  `bench/FineTuneImprovementProductionScale.ts`). A 7.1.41 field log shows 4–13
+  s per generation of main-thread time no phase accounted for. See
+  [docs/TIMEOUTS.md](./docs/TIMEOUTS.md#field-observation-2026-11-29). No
+  behaviour change.
 - **Issue #4096:** root cause of a main-loop wedge in `mutation` (the 2026-11-21
   field breach): NEAT-AI-core's `prune_synapse`, which `SUB_CONN` calls, spends
   O(identity neurons × synapses) per cleanup pass in `splice_identity_neurons` —

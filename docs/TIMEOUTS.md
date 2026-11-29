@@ -805,22 +805,25 @@ measurement that tells the two apart.
   clock, so a clock step can produce a false line.
 - **`inFlightPhase`** is the phase the main thread most recently entered: one of
   `untracked` (outside any tracked phase, for example checkpoint or bookkeeping
-  between generations), `fitness`, `sort`, `write-scores`, `parent-selection`,
-  `result-processing`, `breeding`, `mutation`, `pre-warm` or `deduplication`.
-  `parent-selection` covers parent selection, breeding-quota allocation and the
-  synchronous start of breeding (ranking, pair selection and each worker's first
-  breeding request export) before the first await. `result-processing` covers
-  merging the completed training and discovery results
-  (`processCompletedResults`) while the workers breed. `breeding` covers only
-  the wait for worker breeding: in it the main thread configures the mutator and
-  handles each offspring a worker returns (`Creature.fromJSON`, memetic
-  `discover`, and exporting the next pair). `NeatEvolution` sets it per
-  generation through `neat.markPhase`, and `RunWatchdog.setPhase` forwards it. A
-  marker is cleared back to `untracked` when its work returns, so spans between
-  tracked phases (speciation, pre-selection, population assembly) read
-  `untracked`. Dedup and write-scores can overlap other work in time, so the
-  field names the most recently entered phase, not necessarily the one that is
-  stuck. The list is `EVENT_LOOP_WATCHDOG_PHASES` in
+  between generations), `fitness`, `sort`, `write-scores`, `fine-tune`,
+  `parent-selection`, `result-processing`, `breeding`, `mutation`, `pre-warm` or
+  `deduplication`. `fine-tune` covers the fine-tune population
+  (`FindTunePopulation.make`, which calls `fineTuneImprovement`) that runs
+  synchronously between write-scores and parent selection. `parent-selection`
+  covers parent selection, breeding-quota allocation and the synchronous start
+  of breeding (ranking, pair selection and each worker's first breeding request
+  export) before the first await. `result-processing` covers merging the
+  completed training and discovery results (`processCompletedResults`) while the
+  workers breed. `breeding` covers only the wait for worker breeding: in it the
+  main thread configures the mutator and handles each offspring a worker returns
+  (`Creature.fromJSON`, memetic `discover`, and exporting the next pair).
+  `NeatEvolution` sets it per generation through `neat.markPhase`, and
+  `RunWatchdog.setPhase` forwards it. A marker is cleared back to `untracked`
+  when its work returns, so spans between tracked phases (speciation,
+  pre-selection, population assembly) read `untracked`. Dedup and write-scores
+  can overlap other work in time, so the field names the most recently entered
+  phase, not necessarily the one that is stuck. The list is
+  `EVENT_LOOP_WATCHDOG_PHASES` in
   [`src/NEAT/EventLoopWatchdog.ts`](../src/NEAT/EventLoopWatchdog.ts).
 - **`heartbeatIntervalMS`** is the interval in force, so the age can be read
   against it.
@@ -959,7 +962,10 @@ which `fitness=` does not bound; the unmarked main-thread span between
 write-scores and parent selection (species statistics, elitists, `simplify`,
 discovery, replay and training scheduling, CRISPR, the creative-thinking clone
 and fine-tune population); and, inside `breeding=`, parent selection and the
-synchronous start of `breedBatch`.
+synchronous start of `breedBatch`. From the change that adds the `fine-tune`
+phase, `[Timing]` itemises the fine-tune population as `fineTune=` and the
+watchdog names it `fine-tune`; the four-part list above describes the logs
+quoted here, not the current code.
 
 For each stall, the itemised steps it could overlap give an upper bound on how
 much of it they explain, and in two generations the stall is longer than that
@@ -1147,6 +1153,91 @@ picks it up through the ordinary core bump once a core release carries it. Until
 then every release pinning `1d44889` pays this cost on every `SUB_CONN`.
 
 To reproduce: `deno bench -A bench/PruneSynapseProductionScale.ts`.
+
+#### Field observation (2026-11-29)
+
+Source: the downstream production log archive at commit `427ea8a` (2026-11-29),
+`GRQ-25-rocket.log`, rocket@GRQ-25, neat-ai 7.1.41. Host: 24 GB RAM,
+`[heap-grant] stage=SamplerLearn | Heap: 6988 MB | Total RAM: 24 GB`, memory
+profile `profile=low-memory popSize=9`. Creatures up to 10,572 neurons / 67,929
+synapses. Sampler loop 1 (`Sample rate: 0.01, timeout: 7`). Every generation was
+scored by the batch Rust scorer
+(`[NEAT-AI] Batch scorer partition: 6 forwardOnly batched, 0 recurrent batched, 0 per-creature`).
+No swap-backed heap grant.
+
+**Measured.** For each of its 22 `[Timing]` lines, the time no phase accounts
+for is `total` − (`fitness` + `breeding` + `sort` + `writeScores` + `mutation` +
+`deduplication` + `memoryEviction`). `resultProcessing`, `speciation` and
+`preWarm` run inside `breeding`, `writeScores` and `deduplication` respectively
+(the pipeline-overlap comment in `src/NEAT/NeatEvolution.ts`), so they are not
+subtracted again. That unitemised time was 4,162–13,294 ms in every generation,
+whether or not a stall was reported. One pair, verbatim:
+
+```text
+[Neat] main loop stalled for 15080ms (heartbeat every 1000ms) at generation 9; phase at last heartbeat: fitness, phase now: deduplication
+[Timing] fitness=5441ms breeding=0ms breedingWorker=0ms mainThreadOverlap=0ms resultProcessing=0ms preWarm=111ms pipelineOverlap=114ms sort=0ms writeScores=10ms mutation=4282ms deduplication=4403ms speciation=3ms total=24343ms
+```
+
+In that generation the unitemised time is 10,207 ms. The stall covers it, plus
+`mutation=` and part of `deduplication=`.
+
+Stalls whose last phase was `fitness`, with that generation's `[Timing]` values
+(all in ms; the stall line is printed during the same generation, before its
+`[Timing]` line):
+
+| Stall | Fitness | Mutation | Deduplication | Unitemised |
+| ----: | ------: | -------: | ------------: | ---------: |
+| 15080 |    5441 |     4282 |          4403 |      10207 |
+| 14234 |   14621 |        0 |          3642 |      13101 |
+| 15763 |    7399 |     5837 |           417 |       9433 |
+| 19190 |    9221 |     5678 |          3870 |      12089 |
+| 14037 |   10224 |        0 |          3120 |      13294 |
+| 11744 |   53111 |     5019 |           288 |      10795 |
+
+**What it shows.** A block that starts while the phase reads `fitness` and is
+only noticed in `breeding` or `deduplication` runs on through main-thread work
+that no `[Timing]` phase covers. The batch scorer awaits a subprocess
+(`Deno.Command.output()` in `src/score/RustScorerBridgeInternal.ts`), and timers
+keep firing during that await (checked on this host: a 2 s child, maximum timer
+gap 108 ms). So paging is not needed to explain a multi-second block that starts
+at the end of fitness. Such blocks occur on this 24 GB host, which has no
+swap-backed heap grant.
+
+**Candidate for the unitemised time (inferred, not measured in the field).** The
+fine-tune population is one candidate. `FindTunePopulation.make` calls
+`fineTuneImprovement` several times per generation, synchronously on the main
+thread, and no phase marked it before the watchdog `fine-tune` phase and the
+`fineTune=` field. Indicative figures from one idle aarch64 Linux host running
+Deno 2.9.8 (a shared host, not a gate;
+`deno bench -A bench/FineTuneImprovementProductionScale.ts`):
+
+- `deno run --cpu-prof` of `evolveDir` on the 5,300-neuron creature
+  (populationSize 6, 7 generations, a 64-record dataset, no Rust scorer,
+  discovery or training backend): `evolve` had 10,893 ms of main-thread CPU
+  inclusive, of which `FindTunePopulation.make` was 8,570 ms and
+  `fineTuneImprovement` 7,997 ms.
+- Bench, one `fineTuneImprovement` call per row (5,300 neurons / 87,876
+  synapses; 10,588 neurons / 175,937 synapses):
+
+  | Neurons | Synapses | popSize 1 | popSize 4 |
+  | ------: | -------: | --------: | --------: |
+  |   5,300 |   87,876 |    462 ms |  1,404 ms |
+  |  10,588 |  175,937 |  1,039 ms |  3,680 ms |
+
+  A second run on the same host measured 537 ms / 1.7 s / 1.3 s / 5.5 s for the
+  same four cases (indicative, shared host).
+
+The 7.1.41 log cannot say how much of each generation's unitemised time is the
+fine-tune population and how much is the other untracked work (discovery and
+training scheduling, CRISPR, creative thinking, pre-selection, population
+assembly). That is inferred, not measured. From this change, `fineTune=` in
+`[Timing]` and the `fine-tune` watchdog phase measure it in the next field run.
+
+**What it does not answer.** The generation-11 block in Issue #4096 (7.0.62, 8
+GB swap-backed host) ended inside the fitness window (see
+[the 2026-11-21 subsection](#field-observation-2026-11-21-and-root-cause)), so
+neither the fine-tune population nor `SUB_CONN` explains it. Its cause,
+including whether paging played a part, is still not identified.
 
 ## ✅ Verifying the guarantee
 
