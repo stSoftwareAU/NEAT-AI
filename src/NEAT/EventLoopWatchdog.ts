@@ -80,6 +80,7 @@ export const EVENT_LOOP_WATCHDOG_PHASES = [
   "deduplication",
   "parent-selection",
   "result-processing",
+  "fine-tune",
 ] as const;
 
 /** A phase name from {@link EVENT_LOOP_WATCHDOG_PHASES}. */
