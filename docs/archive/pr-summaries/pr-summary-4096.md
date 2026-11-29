@@ -1,110 +1,114 @@
 ## Summary
 
-The 2026-11-21 field breach on neat-ai 7.1.31 carries the heartbeat fields the
-issue was waiting for. It reports
-`lastHeartbeatAgeMs=380135
-inFlightPhase=mutation`, with the heap at 16,257 of
-20,396 MB, on a 64 GB host with no swap. This PR finds the main-thread work
-behind a block of that kind. The `SUB_CONN` mutation hands the whole creature to
-NEAT-AI-core's `prune_synapse`, and inside it `splice_identity_neurons` costs
-O(hidden `IDENTITY` neurons × synapses) per cleanup pass.
+The generation-11 block in this issue ended inside the fitness window. The
+latest field log (2026-11-29, neat-ai 7.1.41, a 24 GB host with no swap-backed
+heap grant) shows where blocks of that shape go. In every one of its 22
+generations, 4.2–13.3 s of main-thread time is covered by no `[Timing]` phase.
+Each stall that starts while the phase reads `fitness` is about that unitemised
+time plus `mutation=` plus part of `deduplication=`. The batch scorer's await on
+its subprocess leaves timers running, so these are synchronous main-thread work,
+not paging.
 
-- A settled creature of 9,818 neurons / 66,052 synapses takes about 16 s per
-  call.
-- A call that also splices takes up to 86 s.
-- Both run synchronously on the main thread, with no paging involved.
+A CPU profile of `evolveDir` on a production-shape creature finds one large
+candidate: the fine-tune population (`FindTunePopulation.make` →
+`fineTuneImprovement`). It took 8.6 s of the 10.9 s main-thread time inside
+`evolve`, was reported as `untracked`, and was not itemised. This PR names it: a
+new watchdog phase `fine-tune`, a `fineTune=` field in `[Timing]`, and a bench
+that reproduces the cost. No evolution behaviour changes.
 
-`docs/TIMEOUTS.md` records the measurements,
-`bench/PruneSynapseProductionScale.ts` reproduces them, and a NEAT-AI-core
-branch carries the fix (marker below).
-
-The generation-11 stall the issue reports (7.0.62, 8 GB swap-backed host) is not
-explained by this. Its abandon line reads `stalled in fitness`, which only the
-poll inside the fitness window prints, so that block ended inside fitness, after
-generation 10's mutation. Its cause is still not identified. Part of #4096.
+What caused the 7.0.62 generation-11 block itself, including whether paging
+played a part, is still not identified. Part of #4096.
 
 ## Spec
 
 ### Intent and Rationale
 
-- The heartbeat, heap fields and phase split (#4101, #4136, #4152) and the
-  subprocess regression tests (#4140) are already on the base branch. The open
-  criterion is the root cause, so this run measured `Mutator.mutate` on a
-  production-sized creature instead of adding more diagnostics.
-- One `SUB_CONN` took 85 s, against about 7 s for the other 39 mutations
-  together. The cost lies entirely in the core call. Export and `loadFrom` take
-  under 70 ms.
-- The fix is in NEAT-AI-core, because that is where the quadratic lives. Adding
-  a TypeScript workaround or skipping `SUB_CONN` on large creatures would break
-  principle 7 (no fallback for core-owned operations) and change evolution.
+- The heartbeat, its breach fields and the subprocess regression tests are
+  already on the base branch (#4101, #4136, #4140, #4152, #4195). The open
+  criterion is the root cause, so this run measured where main-thread time goes
+  instead of guessing.
+- A phase marker plus a `[Timing]` field turns "inferred from unitemised time"
+  into a measured fact in the next field log, at almost no cost. Changing
+  fine-tune behaviour on an inferred field attribution would be a speculative
+  fix, which the repo's testing rules rule out.
 
 ### Essential Design Decisions
 
-- No NEAT-AI behaviour changes. NEAT-AI picks up the fix through the ordinary
-  core bump once a core release carries it. Pinning the branch commit is not
-  allowed.
-- The core fix returns exactly the same answers. The net-new-synapse cap now
-  refuses before the synapse list is cloned, and every refusal was already
-  `Ok(None)`. The squash map is built once per sweep, because a splice changes
-  no surviving neuron's squash.
-- The bench times the real `SUB_CONN` operator through `Mutator.mutateCreature`.
-  It settles the creature with one call at registration, so the time it reports
-  is the settled per-call cost.
+- `fine-tune` is appended to the end of `EVENT_LOOP_WATCHDOG_PHASES`, so the
+  shared-memory index of every existing phase is unchanged.
+- The marker follows the existing `mutation` pattern: set before
+  `ftp.make(...)`, cleared to `untracked` after it, with no `try/finally`. A
+  throw aborts the generation anyway.
+- `fineTune=` is always printed, between `writeScores=` and `mutation=`, in
+  generation order. `phaseTiming`, throughput and utilisation are unchanged (out
+  of scope).
 
 ### Undiscoverable Facts
 
-- 7.0.62, 7.1.31 and the current `deno.json` all pin core
-  `1d44889e405e4e0cfb553321b44cc39e7d771f5f`, read from the published
-  `deno.json` on JSR. Core added `splice_identity_neurons` in core PR #703
-  (2026-09-16). `SubConnection` has called `corePruneSynapse` since PR #3988
-  (2026-09-09).
-- The published 7.0.62 `src/NEAT/NeatEvolution.ts` sets the in-flight phase to
-  `fitness` at line 323, polls at line 327 and clears it at line 338. That
-  structure places the generation-11 block inside fitness.
-- On the synthetic creature, the first prune also splices its many spliceable
-  `IDENTITY` neurons. That is why first calls (11.6 s / 86 s) cost several times
-  more than settled ones (2.3 s / 15.9 s).
+- Source log: `GRQ-25-rocket.log` in the downstream production log archive,
+  commit `427ea8a` (2026-11-29). Its heap grant is 6,988 MB against 9,830 MB
+  available, and it has no `heap-clamp` or swap line.
+- In the 7.1.41 `[Timing]` line, `resultProcessing`, `speciation` and `preWarm`
+  overlap `breeding`, `writeScores` and `deduplication`. The pipeline-overlap
+  comment in `src/NEAT/NeatEvolution.ts` says so, which is why the unitemised
+  sum leaves them out.
+- The NEAT-AI-core fix branch for the `SUB_CONN` quadratic
+  (`fix/splice-identity-quadratic-neat-ai-4096`, from #4195) still has no PR.
+  The worker refused to open it: "stSoftwareAU/NEAT-AI-core is not a dependency
+  stSoftwareAU/NEAT-AI declares". That is the undeclared-repo case, so this run
+  pushed nothing to it. The owning repository is stSoftwareAU/NEAT-AI-core.
+- The quality gate needs a native `rust_scorer`, and this host had none. It was
+  built from NEAT-AI-scorer (v1.1.110, core tag v0.23.7) in a scratch directory
+  and passed via `--rust-scorer-bin`.
 
 ## Evidence
 
-Backend-only change; no UI file is touched. Timings below come from this host
-(aarch64 Linux, Deno 2.9.8, idle). They are indicative only, not a gate.
+Backend-only change; no UI file is touched. The timings below are indicative
+only, taken on a shared aarch64 Linux host with Deno 2.9.8, and not a gate.
 
-| Neurons | Synapses | First call (also splices) | Settled creature |
-| ------: | -------: | ------------------------- | ---------------: |
-|   4,107 |   26,930 | 11,641 ms                 |         2,275 ms |
-|  10,257 |   64,940 | 86,192 ms                 |        15,922 ms |
+- Field stalls whose last phase was `fitness` (from `docs/TIMEOUTS.md`, "Field
+  observation (2026-11-29)"). Example: stall 15,080 ms, fitness 5,441, mutation
+  4,282, deduplication 4,403, unitemised 10,207.
+- CPU profile (`deno run --cpu-prof`) of `evolveDir`:
+  - Setup: 5,300 neurons / 87,876 synapses, popSize 6, 7 generations.
+  - Inside `evolve`, 10,893 ms of main-thread time. `FindTunePopulation.make`
+    took 8,570 ms of it, and `fineTuneImprovement` 7,997 ms.
+- `bench/FineTuneImprovementProductionScale.ts`, one `fineTuneImprovement` call
+  per case:
 
-Inside core (a native release build at `1d44889`), one settled cleanup pass
-takes 18.27 s at 7,764 non-input neurons / 66,056 synapses. Of that,
-`splice_identity_neurons` takes over 98 %. With the core fix the same pass takes
-1.86 s, and the first cleanup drops from 96 s to 14.5 s.
+  | Neurons |  popSize 1 | popSize 4 |
+  | ------: | ---------: | --------: |
+  |   5,300 | 462–537 ms | 1.4–1.7 s |
+  |  10,588 |  1.0–1.3 s | 3.7–5.5 s |
+
+- The batch scorer's subprocess await does not block timers. On this host, the
+  largest timer gap was 108 ms during a 2 s child process.
 
 ```mermaid
 flowchart LR
-    M["Mutator.mutate<br/>(main thread)"] --> S["SubConnection"]
-    S --> P["corePruneSynapse (WASM)"]
-    P --> C["cleanup_creature_with<br/>splice_identity: true"]
-    C --> X["splice_identity_neurons:<br/>per IDENTITY neuron, clone all synapses,<br/>then refuse on the cap"]
+    F["fitness<br/>(await rust_scorer — timers run)"] --> U["untracked bookkeeping"]
+    U --> W["write-scores"] --> FT["fine-tune (new)<br/>FindTunePopulation.make<br/>synchronous"]
+    FT --> P["parent-selection"] --> B["breeding"] --> M["mutation"] --> D["deduplication"]
 ```
 
-Issue and PR numbers cited, each looked up in this run: #4096 (this issue);
-#4101, #4136, #4140 and #4152 (earlier PRs for it); #3976 / PR #3988 (synapse
-removal moved to WASM); core PR #703 (`splice_identity_neurons`).
+Issue numbers cited, each looked up in this run: #4096 (this issue); #4101,
+#4136, #4140, #4152 and #4195 (earlier PRs for it).
 
 ## Reproduction
 
-- **symptom** — the main loop blocked for 380 s in `mutation`
-  (`inFlightPhase=mutation`) on 7.1.31. The generation-11 stall on 7.0.62 is a
-  separate block that ended inside fitness.
-- **status** — `partial` — reason: the multi-second, quadratic main-thread cost
-  of `SUB_CONN` is reproduced at the field creature size (the table above). The
-  link from the 380 s field block to `SUB_CONN` is inferred, because the breach
-  names the phase, not the operator. The generation-11 block was not reproduced.
-- **regression test** — `bench/PruneSynapseProductionScale.ts` (timing belongs
-  in `bench/`, not in `test/`). The core branch adds
-  `neat-core/tests/prune_splice.rs` cases and an allocation test (see Test
-  Plan).
+- **symptom** — the main loop stopped servicing timers past the hard cap, and
+  the breach line could not say which work blocked it. Field stalls still read
+  `untracked` or span `fitness` → `deduplication`.
+- **status** — `partial` — reason: the multi-second synchronous cost of the
+  fine-tune population is reproduced at production scale (bench and CPU
+  profile). Attributing the field's unitemised time to it is inferred, and the
+  7.0.62 generation-11 block was not reproduced.
+- **regression test** —
+  `test/NEAT/EvolveBreedingPhaseMarks_test.ts::evolve: the fine-tune population is announced as fine-tune, after write-scores and before parent-selection (Issue #4096)`
+  and
+  `test/NEAT/EvolveBreedingPhaseMarks_test.ts::evolve: the verbose [Timing] line itemises fineTune= between writeScores= and mutation= (Issue #4096)`.
+  Both were observed failing with the base `src/NEAT/NeatEvolution.ts` and
+  passing after the change.
 
 ## Acceptance Criteria
 
@@ -113,73 +117,86 @@ removal moved to WASM); core PR #703 (`splice_identity_neurons`).
 - **met** — The watchdog gets a main-thread heartbeat: a `SharedArrayBuffer`
   timestamp the main loop bumps on a timer, read by `EventLoopWatchdogWorker`. —
   evidence: `src/NEAT/EventLoopWatchdog.ts`,
-  `src/NEAT/EventLoopWatchdogWorker.ts` (earlier PRs, unchanged here) —
-  reviewer: met
+  `src/NEAT/EventLoopWatchdogWorker.ts` (earlier PRs). This diff adds the
+  `fine-tune` phase that `inFlightPhase` can now name. — reviewer: met
 - **partial** — Root cause of the generation-11 stall identified, or reproduced
   or excluded with quoted evidence. — evidence: `docs/TIMEOUTS.md` ("Field
-  observation (2026-11-21) and root cause") — reviewer: partial — reason: the
-  root cause of the `mutation` block is identified and measured. The
-  generation-11 block ended inside the fitness window, so this cause does not
-  explain it, and that block's cause, including whether paging played a part, is
-  still open.
+  observation (2026-11-29)"), `bench/FineTuneImprovementProductionScale.ts` —
+  reviewer: partial — reason: the quoted 7.1.41 data rules out paging as a
+  requirement for multi-second blocks that start in fitness, and it locates them
+  in unitemised main-thread work. The fine-tune population is a measured
+  candidate, but the 7.0.62 generation-11 block ended inside fitness and its
+  cause is still not identified.
 - **met** — Regression test: a subprocess run whose main thread busy-loops in
   generation ≥ 2 is killed with a breach line carrying `lastHeartbeatAgeMs` ≥
   the busy duration. — evidence:
-  `test/creature/EvolveRunWatchdogHeartbeat_test.ts` (earlier PR, unchanged
-  here) — reviewer: met
+  `test/creature/EvolveRunWatchdogHeartbeat_test.ts` (lines 126 and 162: the
+  busy and yielding cases, earlier PR #4140) — reviewer: missing — reason: the
+  reviewer judged this diff alone and did not read that test. It is tracked at
+  HEAD and passed in this run's `./quality.sh`.
 - **met** — Closing evidence: a quoted breach line from a field run that
   includes the heartbeat age. — evidence: `docs/TIMEOUTS.md` quotes the
-  2026-11-21 line `lastHeartbeatAgeMs=380135 inFlightPhase=mutation` — reviewer:
-  met
-- **unrequested** — the NEAT-AI-core fix branch — reviewer: unrequested —
-  reason: the root cause lives in an internal `stSoftwareAU/*` dependency that
-  `deno.json` declares, and the coding guidelines require fixing it there in the
-  same run rather than deferring it.
-- **unrequested** — `bench/PruneSynapseProductionScale.ts` and the `spliceable`
-  cspell word — reviewer: unrequested — reason: the bench is the reproducing
-  command for the root-cause evidence, and the word is needed by the new doc
-  text.
+  2026-11-21 breach line `lastHeartbeatAgeMs=380135 inFlightPhase=mutation`
+  (merged in #4195) — reviewer: missing — reason: the reviewer looked for the
+  quote in this diff only. It is already at HEAD, and the criterion accepts a
+  breach line as an alternative to the 8 GB green loop.
+- **unrequested** — the `fine-tune` watchdog phase and the `fineTune=`
+  `[Timing]` field — reviewer: unrequested — reason: the issue asks for
+  "blocked" versus "over budget" to become a measured fact naming the phase.
+  These name the largest unmeasured main-thread step found while answering the
+  root-cause criterion.
+- **unrequested** — `bench/FineTuneImprovementProductionScale.ts` — reviewer:
+  unrequested — reason: the reproducing command behind the root-cause evidence.
+  Timing belongs in `bench/`.
+- **unrequested** — the "Field observation (2026-11-29)" section, the CHANGELOG
+  entry and the re-wrapped `inFlightPhase` paragraph in `docs/TIMEOUTS.md` —
+  reviewer: unrequested — reason: these record the quoted evidence the
+  root-cause criterion asks for, and the docs a code change owes. The re-wrap is
+  `deno fmt` output after `fine-tune` was inserted.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+AGENTS.md+docs/ENGINEERING_PRINCIPLES.md" -->
 
-- **violation** — core TDD: the new splice tests pass on the base revision, so
-  nothing pins the fix — evidence: `neat-core/tests/prune_splice.rs:1034` (core
-  branch) — reason: fixed in this diff — the core branch adds an allocation test
-  that fails against the base `prune_cleanup.rs` and passes with the fix (see
-  Test Plan).
-- **clean** — the reviewer checked these and found them compliant:
-  - no timing APIs under `test/`;
-  - Australian English and the NEAT vs NEAT-AI rule;
-  - no logging, `Deno.env` or Temporal changes;
-  - the UUID and semantic-version invariants are untouched;
-  - no TypeScript fallback for a core-owned operation (principle 7);
-  - the early cap check gives the same result as `plan_edge`'s count;
-  - no workflow changes.
+- **violation** — new behaviour without a test: the `fineTune=` field in the
+  `[Timing]` line was untested — evidence: `src/NEAT/NeatEvolution.ts:1558` —
+  reason: fixed in this diff. The new case
+  `evolve: the verbose [Timing] line itemises fineTune= between writeScores= and mutation= (Issue #4096)`
+  asserts exactly one `[Timing]` line and the field order. It failed against the
+  base `NeatEvolution.ts` and passes now.
+- **clean** — the three edited phase-walk tests fail without the `fine-tune`
+  marker. Also checked and compliant:
+  - no timing APIs, `Deno.env` calls or source greps in `test/`, and timing kept
+    in `bench/`;
+  - logging goes through the Logger, with no `@std/log`;
+  - `Date.now()` is used for elapsed time;
+  - no WASM, UUID, semantic-version or synapse-identity change;
+  - Australian English throughout.
 
-  Neither standards file marks a rule as enforced by review only. Of the
-  optional notes, the bench now really times the settled call, and the
-  `prune_splice.rs` arithmetic comment is corrected.
+  Optional notes, not chased: there is no `try/finally` around `ftp.make`,
+  matching the `mutation` marker.
 
 ## Test Plan
 
-- No existing test was edited or removed.
-- `bench/PruneSynapseProductionScale.ts` (new): `deno fmt`, `deno lint` and
-  `deno check` are clean. A run reported 6.2 s for the settled 6,157-neuron
-  call.
-- `timeout 300 deno test -A test/docs/*.ts` — 318 passed, 0 failed. cspell with
-  `docs/cspell.json` reports 0 issues on the edited files.
-- Core branch `fix/splice-identity-quadratic-neat-ai-4096`:
-  `cargo test -p neat-core --release --test prune_splice` — 26 passed, 0 failed.
-  The full `cargo test -p neat-core --release` showed no failures.
-  `cargo clippy -p neat-core --all-targets` and `cargo fmt --check` are clean.
-- `neat-core/tests/splice_identity_allocations.rs` (core branch, new) counts the
-  bytes one cleanup allocates on 200 cap-refused `IDENTITY` relays in an
-  8,000-synapse creature. Against the base `prune_cleanup.rs` it failed with
-  `cleanup allocated 624099686 bytes, ceiling 32000000`; with the fix it passes,
-  and the creature's neurons and edges are unchanged.
-- `./quality.sh < /dev/null` on the head: exit 0, 10600 passed, 0 failed, 50
-  ignored.
+- Added: two cases in `test/NEAT/EvolveBreedingPhaseMarks_test.ts`, covering the
+  `fine-tune` phase order and the `fineTune=` field format. Both were red
+  against the base `src/NEAT/NeatEvolution.ts` and are green at head.
+- Edited existing tests, each only to add the new member:
+  - `test/NEAT/EventLoopWatchdog_test.ts`: `"fine-tune"` is added to the
+    expected `EVENT_LOOP_WATCHDOG_PHASES` list. Its equality and per-phase
+    breach-name assertions are unchanged.
+  - `test/creature/EvolveWatchdogWiring_test.ts`: `"fine-tune", "untracked"` is
+    inserted into `GENERATION_PHASES`, where `evolve()` now announces them. The
+    per-generation walk assertion for `evolveDir`, `evolveEnv` and `evolveRL` is
+    unchanged, and no assertion was removed.
+- Targeted run:
+  `deno test -A test/NEAT/EvolveBreedingPhaseMarks_test.ts test/creature/EvolveWatchdogWiring_test.ts test/NEAT/EventLoopWatchdog_test.ts`
+  passed, 46 of 46.
+- Full gate: `./quality.sh --rust-scorer-bin=<scratch build>` passed on head
+  `013d5933`, with 10,602 passed, 0 failed and 50 ignored.
+- Bench run: `deno bench -A bench/FineTuneImprovementProductionScale.ts` exited
+  0 (table above).
 
-<!-- vibe-cross-repo-pr repo="stSoftwareAU/NEAT-AI-core" branch="fix/splice-identity-quadratic-neat-ai-4096" base="Develop" title="Refuse a capped IDENTITY splice before cloning the synapse list (NEAT-AI#4096)" summary="splice_identity_neurons cost O(identity neurons x synapses) per cleanup pass, about 16 s per prune_synapse call at NEAT-AI's field creature size; exact early refusal plus an allocation oracle" -->
+Not done or not checked: the field attribution of the unitemised time to the
+fine-tune population (it waits for a 7.1.x log carrying `fineTune=`); the 7.0.62
+generation-11 cause; no 8 GB swap-backed host was available.
