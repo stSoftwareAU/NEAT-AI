@@ -1137,10 +1137,10 @@ They are indicative timings from a shared host, not a gate.
   `neat.fitness.calculate`. The published 7.0.62 `src/NEAT/NeatEvolution.ts` (on
   JSR) has the same structure: the phase is set at line 323, polled at line 327
   and cleared at line 338. So when the loop next turned, generation 11 was still
-  inside the fitness window, after generation 10's mutation had finished. The
-  generation-11 block was therefore main-thread work during fitness, not
-  `SUB_CONN` in mutation, and its cause is still not identified. Paging on that
-  host is neither confirmed nor excluded.
+  inside the fitness window, after generation 10's mutation had finished. So the
+  generation-11 block was not `SUB_CONN` in mutation. What it was is in
+  [the generation-11 signature](#the-generation-11-signature-a-whole-process-suspension)
+  below: a suspension of the whole process, not main-thread work.
 - The 2026-11-13 wedges (`inFlightPhase=breeding`) are not explained by this
   step; they remain as recorded above.
 
@@ -1238,8 +1238,80 @@ assembly). That is inferred, not measured. From this change, `fineTune=` in
 **What it does not answer.** The generation-11 block in Issue #4096 (7.0.62, 8
 GB swap-backed host) ended inside the fitness window (see
 [the 2026-11-21 subsection](#field-observation-2026-11-21-and-root-cause)), so
-neither the fine-tune population nor `SUB_CONN` explains it. Its cause,
-including whether paging played a part, is still not identified.
+neither the fine-tune population nor `SUB_CONN` explains it. The next subsection
+places it.
+
+#### The generation-11 signature: a whole-process suspension
+
+The 7.0.62 log in Issue #4096 printed three lines in this order, then exited
+137:
+
+```text
+[Neat] Run wedged after 3180s at generation 10 (event loop blocked past the hard cap; watchdog killing the process)
+[Neat] Hard deadline (timeoutMinutes + grace) exceeded during generation 11 — abandoning the in-flight generation and keeping the 10 generation(s) already evolved
+[Neat] Hard deadline (timeoutMinutes + grace) exceeded — stalled in fitness; interrupting and abandoning 1 in-flight task(s) (0 discovery, 1 training): 6c800994
+```
+
+The first line comes from the watchdog thread, which writes it and sends
+`SIGKILL` straight away (`breach()` in `src/NEAT/EventLoopWatchdogWorker.ts`,
+the same in 7.0.62 on JSR). The third comes from
+`Neat.pollHardDeadlineWatchdog`, a main-thread `setInterval` that runs every
+`HARD_DEADLINE_WATCHDOG_INTERVAL_MS` (1 s) while `evolve()` awaits fitness. The
+second line is not NEAT-AI's; the caller printed it in the same abandon. So the
+main thread ran a timer callback in the moment the watchdog thread fired, and
+not before it.
+
+**Main-thread work is excluded.** A main thread that is still busy when the
+watchdog fires cannot print anything before the kill. One that is free is
+polling every second, so it prints as soon as its own cap passes and not at the
+kill. The main thread prints exactly at the kill only when its timers were
+overdue at the same moment as the watchdog thread's: both threads were off the
+CPU and resumed together. A synchronous block confined to the main thread would
+have to end within the same instant as the watchdog fired, which nothing ties it
+to.
+
+**Reproduced.** `test/creature/EvolveRunWatchdogSuspension_test.ts` arms the
+real run watchdog past generation 2, enters `fitness` and runs the same poll
+(the real `shouldAbandonInFlight` predicate on the real interval) in a child
+process:
+
+- A synchronous main-thread loop past the hard cap is killed with the breach
+  line, and the poll never prints.
+- Stopping the whole child with `SIGSTOP` past both deadlines and resuming it
+  with `SIGCONT` prints the breach line and the poll line together, then exits
+  137: the 7.0.62 signature. On resume the two threads race. In 12 local runs
+  (aarch64 Linux, Deno 2.9.8) the poll line was printed in 11, after the breach
+  line in 2 of them and before it in 9; in the twelfth the kill landed first.
+
+**What suspends a whole process.** On that host, an 8 GB MacBook Air with
+`[heap-clamp] … backed by swap … this launch may page` and 2,621 MB available at
+the heap grant, the two candidates are the process being paged out as a whole
+and the host sleeping. Either one stops every thread, and on resume each 1 s
+timer is due at once and reads a `Date.now()` far past its deadline, as the
+`SIGSTOP` case shows. The log cannot tell paging from sleep: it carries no
+heartbeat age, page-fault, swap or power line. Either way, the process was not
+running, so no NEAT-AI work was blocking it. Main-thread work inside fitness did
+not cause the stall.
+
+**What a heartbeat breach line shows for it.** With the heartbeat this issue
+added, a suspension reads as `lastHeartbeatAgeMs` close to the suspension, when
+the watchdog thread runs first, or close to 0, when the main thread ticks first.
+Either way, the in-process `stalled in …` lines in the same instant as the
+breach line are the mark of a suspension. A busy main thread never prints them
+before the kill.
+
+**The two caps have different anchors.** The watchdog's hard cap is computed
+from `start` at the top of `evolveDir` (`src/creature/CreatureTraining.ts`),
+before the worker pool is created. The in-fitness poll uses
+`neat.hardDeadlineTS`, which the `Neat` constructor computes from its own
+`Date.now()` after the workers are ready (`src/NEAT/Neat.ts`). 7.0.62 has the
+same two anchors. So the in-fitness poll fires later than `start + T + 15` by
+the worker start-up time, W. In the 7.0.62 run the poll could print at the kill
+only if W was at most the 5-minute margin, and a free main thread would have
+printed it at the kill only if W were within one poll interval of the margin.
+This does not change the diagnosis. With W above the margin, though, a fitness
+that is merely slow is killed before the in-process abandon can keep the evolved
+generations. This is recorded here and not changed in this PR.
 
 ## ✅ Verifying the guarantee
 
