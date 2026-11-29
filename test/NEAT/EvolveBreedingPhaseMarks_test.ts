@@ -10,6 +10,7 @@ import { Creature } from "../../src/Creature.ts";
 import type { NeatOptions } from "../../src/config/NeatOptions.ts";
 import { Neat } from "../../src/NEAT/Neat.ts";
 import { evolve } from "../../src/NEAT/NeatEvolution.ts";
+import { getLogger, setLogger } from "../../src/utils/Logger.ts";
 import { WorkerHandler } from "../../src/multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
@@ -129,6 +130,51 @@ Deno.test(
         "the phase after fine-tune must be untracked",
       );
     } finally {
+      await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
+      for (const w of workers) w.terminate();
+    }
+  },
+);
+
+Deno.test(
+  "evolve: the verbose [Timing] line itemises fineTune= between writeScores= and mutation= (Issue #4096)",
+  async () => {
+    const lines: string[] = [];
+    const record = (...args: unknown[]) => {
+      lines.push(args.map((a) => String(a)).join(" "));
+    };
+    const logger = { debug: record, info: record, warn: record, error: record };
+    const priorLogger = getLogger();
+    const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
+    try {
+      const seedCreature = new Creature(2, 1, { layers: [{ count: 3 }] });
+      const neat = new Neat(2, 1, {
+        creatures: [seedCreature.exportJSON()],
+        populationSize: 10,
+        elitism: 2,
+        verbose: true,
+        logger,
+      } as NeatOptions, workers);
+      await neat.populatePopulation(seedCreature);
+
+      await evolve(neat);
+
+      // Positive control: exactly one [Timing] line must be logged for one
+      // generation, otherwise the format check below could pass vacuously.
+      const timingLines = lines.filter((line) => line.startsWith("[Timing]"));
+      assertEquals(
+        timingLines.length,
+        1,
+        `expected exactly one [Timing] line: ${lines.join("\n")}`,
+      );
+      assert(
+        / writeScores=\d+ms fineTune=\d+ms mutation=\d+ms /.test(
+          timingLines[0],
+        ),
+        `fineTune must sit between writeScores and mutation: ${timingLines[0]}`,
+      );
+    } finally {
+      setLogger(priorLogger);
       await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
       for (const w of workers) w.terminate();
     }

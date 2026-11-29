@@ -794,7 +794,8 @@ export async function evolve(
     newPopulation.push(creativeThinking);
   }
 
-  // Issue #4096: the fine-tune population runs synchronously on the main thread; named so a stall or breach line can point at it.
+  // Issue #4096: the fine-tune population runs synchronously on the main
+  // thread; it is named so a stall or breach line can point at it.
   neat.markPhase("fine-tune");
   const fineTuneStartMs = Date.now();
   const ftp = new FindTunePopulation(neat, neat.fineTuneTracker);

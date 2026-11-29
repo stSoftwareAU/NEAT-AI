@@ -1170,8 +1170,10 @@ for is `total` − (`fitness` + `breeding` + `sort` + `writeScores` + `mutation`
 `deduplication` + `memoryEviction`). `resultProcessing`, `speciation` and
 `preWarm` run inside `breeding`, `writeScores` and `deduplication` respectively
 (the pipeline-overlap comment in `src/NEAT/NeatEvolution.ts`), so they are not
-subtracted again. That unitemised time was 4,162–13,294 ms in every generation,
-whether or not a stall was reported. One pair, verbatim:
+subtracted again. For logs from this change on, subtract `fineTune` as well,
+since it is now itemised; the 7.1.41 lines have no `fineTune=` field. That
+unitemised time was 4,162–13,294 ms in every generation, whether or not a stall
+was reported. One pair, verbatim:
 
 ```text
 [Neat] main loop stalled for 15080ms (heartbeat every 1000ms) at generation 9; phase at last heartbeat: fitness, phase now: deduplication
