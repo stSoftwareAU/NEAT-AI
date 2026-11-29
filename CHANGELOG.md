@@ -32,7 +32,8 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   thread was suspended and resumed together (host sleep, App Nap or a host-wide
   stall); the log cannot say which.
   `test/creature/EvolveRunWatchdogSuspension_test.ts` reproduces both cases in a
-  child process. See
+  child process; its suspension case asserts how late the poll first sees the
+  hard cap, so it fails without the suspension. See
   [docs/TIMEOUTS.md](./docs/TIMEOUTS.md#the-generation-11-signature-a-whole-process-suspension).
   No behaviour change.
 - **Issue #4096:** the fine-tune population (`FindTunePopulation.make`) is now a

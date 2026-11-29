@@ -1284,11 +1284,17 @@ hard cap as the watchdog. It runs in a child process:
   line, and the poll never prints.
 - Stopping the whole child with `SIGSTOP` past both deadlines and resuming it
   with `SIGCONT` prints the breach line and the poll line together, then exits
-  137. On resume the two threads race. In 12 local runs (aarch64 Linux, Deno
+  137. The poll line reports how late it first saw the hard cap, and the test
+  asserts that lateness is at least 2 s: above the 1 s poll interval and the 1 s
+  watchdog margin, so a main thread that was never suspended cannot satisfy it.
+  With the suspension removed, the poll sees the cap 633 ms late and the test
+  fails. On resume the two threads race. In 12 local runs (aarch64 Linux, Deno
   2.9.8) the poll line was printed in 11: after the breach line, the 7.0.62
   order, in 2 of them, and before it in 9. In the twelfth the kill landed first.
-  The fixture is a model of the two timers, not a full `evolveDir`, and
-  `SIGSTOP` on Linux stands in for whatever suspended the 7.0.62 process.
+  The test does not assert the order of the two lines, because it is that race;
+  the order is shown by the 12 runs, not by the test. The fixture is a model of
+  the two timers, not a full `evolveDir`, and `SIGSTOP` on Linux stands in for
+  whatever suspended the 7.0.62 process.
 
 **Paging confined to the faulting thread is excluded too.** On a swap-backed
 heap, paging stalls each thread when it faults. A main thread thrashing through

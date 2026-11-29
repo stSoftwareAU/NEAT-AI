@@ -24,7 +24,11 @@
  *   deadlines and resumed with `SIGCONT`, standing in for a host sleep or a
  *   host-wide stall. On resume both threads find their deadline passed at
  *   the same moment, and the main thread's poll prints alongside the breach
- *   line, sometimes after it as in 7.0.62.
+ *   line. The poll line reports how late it first saw the hard cap; a free
+ *   main thread is at most about one poll interval late, so a lateness past
+ *   the watchdog margin plus the interval can only come from the suspension.
+ *   The test does not assert the order of the two lines: it is a race on
+ *   resume.
  *
  * The fixtures read the clock and wait inside their own source text. This file
  * never reads the clock and never waits on a timer for an assertion. The 60 s
@@ -54,6 +58,21 @@ const DENO_JSON_PATH = fromFileUrl(
 const POLL_LINE = "[fixture] in-process hard deadline exceeded";
 
 const BREACH_LINE = "[Neat] Run wedged after";
+
+/**
+ * How late the poll must first see the hard cap for the stall to count as a
+ * suspension. A free main thread sees the cap within one poll interval (1 s),
+ * and the watchdog kills at the cap plus its 1 s margin, so a poll that runs
+ * at all without a suspension is at most about 1 s late. 2 s is above both.
+ */
+const SUSPENDED_LATENESS_MS = 2_000;
+
+/** Read the `late=<n>ms` figure off the first poll line, or null if absent. */
+function pollLateness(stderr: string): number | null {
+  const line = stderr.split("\n").find((l) => l.includes(POLL_LINE));
+  const match = line === undefined ? null : /late=(\d+)ms/.exec(line);
+  return match ? Number(match[1]) : null;
+}
 
 interface FixtureResult {
   code: number;
@@ -90,9 +109,12 @@ await new Promise((resolve) => setTimeout(resolve, 1_100));
 w.generationCompleted(1);
 w.generationCompleted(2);
 w.setPhase("fitness");
+let polled = false;
 setInterval(() => {
-  if (shouldAbandonInFlight(2, hard, Date.now())) {
-    console.warn("${POLL_LINE} — stalled in fitness");
+  const now = Date.now();
+  if (!polled && shouldAbandonInFlight(2, hard, now)) {
+    polled = true;
+    console.warn("${POLL_LINE} — stalled in fitness; late=" + (now - hard) + "ms");
   }
 }, HARD_DEADLINE_WATCHDOG_INTERVAL_MS);
 ${stall}
@@ -180,22 +202,28 @@ Deno.test("EvolveRunWatchdogSuspension: main-thread work in fitness past the har
   );
 });
 
-Deno.test("EvolveRunWatchdogSuspension: a whole-process suspension past both deadlines prints the in-process line alongside the breach (Issue #4096)", async () => {
-  // On resume, the watchdog thread and the main thread race. The main thread
-  // printed first, or soon enough after the breach, in 11 of 12 local runs;
-  // in the twelfth the kill landed first. Each attempt must still be a
-  // watchdog kill, and one of up to five attempts must show the signature.
+Deno.test("EvolveRunWatchdogSuspension: a whole-process suspension past both deadlines first sees the hard cap later than a free main thread could (Issue #4096)", async () => {
+  // On resume, the watchdog thread and the main thread race, and the kill
+  // sometimes lands before the poll prints. Each attempt must still be a
+  // watchdog kill, and one of up to five attempts must print the poll line
+  // late enough that only the suspension explains it.
   const attempts: string[] = [];
-  let printed = false;
-  for (let attempt = 0; attempt < 5 && !printed; attempt++) {
+  let lateness: number | null = null;
+  for (let attempt = 0; attempt < 5 && lateness === null; attempt++) {
     // deno-lint-ignore no-await-in-loop
     const result = await runFixture(fixture(WHOLE_PROCESS_SUSPENSION));
     assertKilledByWatchdog(result);
     attempts.push(result.stderr);
-    printed = result.stderr.includes(POLL_LINE);
+    lateness = pollLateness(result.stderr);
   }
   assert(
-    printed,
+    lateness !== null,
     `no attempt printed the in-process line: ${attempts.join("\n---\n")}`,
+  );
+  assert(
+    lateness >= SUSPENDED_LATENESS_MS,
+    `the poll saw the cap only ${lateness} ms late, within what a free main thread gives: ${
+      attempts.join("\n---\n")
+    }`,
   );
 });

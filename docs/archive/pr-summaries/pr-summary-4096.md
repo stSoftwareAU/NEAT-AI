@@ -16,8 +16,14 @@ candidate: the fine-tune population (`FindTunePopulation.make` →
 new watchdog phase `fine-tune`, a `fineTune=` field in `[Timing]`, and a bench
 that reproduces the cost. No evolution behaviour changes.
 
-What caused the 7.0.62 generation-11 block itself, including whether paging
-played a part, is still not identified. Part of #4096.
+The PR also places the 7.0.62 generation-11 stall by log analysis. Its
+in-process hard-cap lines printed after the watchdog breach line, which a busy
+main thread cannot do and a free one does minutes earlier. So main-thread work
+inside fitness is excluded as the cause, and the reading left is a suspension of
+the whole process (host sleep, App Nap or a host-wide stall). The log cannot say
+which, so the cause is not identified. A child-process test models the two
+timers and shows that only a whole-process suspension makes the poll first see
+the hard cap well past the watchdog margin. Part of #4096.
 
 ## Spec
 
@@ -27,6 +33,10 @@ played a part, is still not identified. Part of #4096.
   already on the base branch (#4101, #4136, #4140, #4152, #4195). The open
   criterion is the root cause, so this run measured where main-thread time goes
   instead of guessing.
+- The generation-11 log order is explained from the code and tested on a model
+  of the two timers, not on a full `evolveDir`. The test shows what a suspension
+  does to a poll like `awaitWithinHardDeadline`'s. It does not identify what
+  suspended the 7.0.62 process.
 - A phase marker plus a `[Timing]` field turns "inferred from unitemised time"
   into a measured fact in the next field log, at almost no cost. Changing
   fine-tune behaviour on an inferred field attribution would be a speculative
@@ -101,8 +111,21 @@ Issue numbers cited, each looked up in this run: #4096 (this issue); #4101,
   `untracked` or span `fitness` → `deduplication`.
 - **status** — `partial` — reason: the multi-second synchronous cost of the
   fine-tune population is reproduced at production scale (bench and CPU
-  profile). Attributing the field's unitemised time to it is inferred, and the
-  7.0.62 generation-11 block was not reproduced.
+  profile). Attributing the field's unitemised time to it is inferred. The
+  7.0.62 generation-11 block is placed as a whole-process suspension by log
+  analysis and a model fixture, not reproduced in a full `evolveDir`, and what
+  suspended the process is not identified.
+- **suspension analysis** — `test/creature/EvolveRunWatchdogSuspension_test.ts`
+  runs a child `deno run` that arms the real run watchdog past generation 2 and
+  runs the real `shouldAbandonInFlight` poll against the watchdog's hard cap. A
+  synchronous main-thread loop is killed with the breach line and the poll never
+  prints. A `SIGSTOP`/`SIGCONT` whole-process suspension makes the poll print
+  its first sighting of the cap with `late=<n>ms`, and the test asserts `n` is
+  at least 2,000 ms, above the 1 s poll interval and the 1 s margin. With the
+  suspension string emptied, the poll was 633 ms late and the case failed. The
+  test does not assert the order of the poll and breach lines, which is a race
+  on resume (12 local runs: poll line in 11, after the breach line in 2 of
+  them).
 - **regression test** —
   `test/NEAT/EvolveBreedingPhaseMarks_test.ts::evolve: the fine-tune population is announced as fine-tune, after write-scores and before parent-selection (Issue #4096)`
   and
@@ -122,11 +145,14 @@ Issue numbers cited, each looked up in this run: #4096 (this issue); #4101,
 - **partial** — Root cause of the generation-11 stall identified, or reproduced
   or excluded with quoted evidence. — evidence: `docs/TIMEOUTS.md` ("Field
   observation (2026-11-29)"), `bench/FineTuneImprovementProductionScale.ts` —
-  reviewer: partial — reason: the quoted 7.1.41 data rules out paging as a
-  requirement for multi-second blocks that start in fitness, and it locates them
-  in unitemised main-thread work. The fine-tune population is a measured
-  candidate, but the 7.0.62 generation-11 block ended inside fitness and its
-  cause is still not identified.
+  `docs/TIMEOUTS.md` ("The generation-11 signature: a whole-process
+  suspension"), `test/creature/EvolveRunWatchdogSuspension_test.ts` — reviewer:
+  partial — reason: the quoted 7.1.41 data rules out paging as a requirement for
+  multi-second blocks that start in fitness, and it locates them in unitemised
+  main-thread work. For the 7.0.62 generation-11 block, the log order excludes
+  main-thread work inside fitness and leaves a whole-process suspension. The log
+  cannot tell a host sleep, App Nap or a host-wide stall apart, so the cause is
+  excluded in part and not identified.
 - **met** — Regression test: a subprocess run whose main thread busy-loops in
   generation ≥ 2 is killed with a breach line carrying `lastHeartbeatAgeMs` ≥
   the busy duration. — evidence:
@@ -148,8 +174,14 @@ Issue numbers cited, each looked up in this run: #4096 (this issue); #4101,
 - **unrequested** — `bench/FineTuneImprovementProductionScale.ts` — reviewer:
   unrequested — reason: the reproducing command behind the root-cause evidence.
   Timing belongs in `bench/`.
+- **unrequested** — `test/creature/EvolveRunWatchdogSuspension_test.ts`, its
+  `docs/TIMEOUTS.md` section "The generation-11 signature: a whole-process
+  suspension" and its CHANGELOG entry — reviewer: unrequested — reason: they
+  record the exclusion of main-thread work as the 7.0.62 cause, which is the
+  "reproduced or excluded with quoted evidence" half of the root-cause
+  criterion. The test is a model of the two timers and states that limit.
 - **unrequested** — the "Field observation (2026-11-29)" section, the CHANGELOG
-  entry and the re-wrapped `inFlightPhase` paragraph in `docs/TIMEOUTS.md` —
+  entries and the re-wrapped `inFlightPhase` paragraph in `docs/TIMEOUTS.md` —
   reviewer: unrequested — reason: these record the quoted evidence the
   root-cause criterion asks for, and the docs a code change owes. The re-wrap is
   `deno fmt` output after `fine-tune` was inserted.
@@ -166,8 +198,14 @@ Issue numbers cited, each looked up in this run: #4096 (this issue); #4101,
   base `NeatEvolution.ts` and passes now.
 - **clean** — the three edited phase-walk tests fail without the `fine-tune`
   marker. Also checked and compliant:
-  - no timing APIs, `Deno.env` calls or source greps in `test/`, and timing kept
-    in `bench/`;
+  - no `Deno.env` calls or source greps in `test/`, and timing kept in `bench/`.
+    The new `EvolveRunWatchdogSuspension_test.ts` does touch time in two ways,
+    both stated in the file. Its fixture source text reads `Date.now()` and
+    waits, inside a child process, to place a stall relative to the watchdog's
+    own deadlines. The test body's only timer is a 60 s `setTimeout` hang guard
+    that kills a hung child, and no assertion depends on elapsed time. The one
+    number asserted is the `late=` value the child prints, which is the
+    behaviour under test;
   - logging goes through the Logger, with no `@std/log`;
   - `Date.now()` is used for elapsed time;
   - no WASM, UUID, semantic-version or synapse-identity change;
@@ -181,6 +219,13 @@ Issue numbers cited, each looked up in this run: #4096 (this issue); #4101,
 - Added: two cases in `test/NEAT/EvolveBreedingPhaseMarks_test.ts`, covering the
   `fine-tune` phase order and the `fineTune=` field format. Both were red
   against the base `src/NEAT/NeatEvolution.ts` and are green at head.
+- Added: `test/creature/EvolveRunWatchdogSuspension_test.ts`, two cases. The
+  main-thread-work case asserts a watchdog kill (exit 137, `SIGKILL`, breach
+  line, `inFlightPhase=fitness`) and no poll line. The suspension case asserts
+  the same kill and that the poll's first sighting of the hard cap was at least
+  2,000 ms late, over up to five attempts because the kill sometimes lands
+  before the poll prints. It was checked red with the suspension string emptied
+  (poll 633 ms late) and green with it.
 - Edited existing tests, each only to add the new member:
   - `test/NEAT/EventLoopWatchdog_test.ts`: `"fine-tune"` is added to the
     expected `EVENT_LOOP_WATCHDOG_PHASES` list. Its equality and per-phase
@@ -190,13 +235,19 @@ Issue numbers cited, each looked up in this run: #4096 (this issue); #4101,
     per-generation walk assertion for `evolveDir`, `evolveEnv` and `evolveRL` is
     unchanged, and no assertion was removed.
 - Targeted run:
-  `deno test -A test/NEAT/EvolveBreedingPhaseMarks_test.ts test/creature/EvolveWatchdogWiring_test.ts test/NEAT/EventLoopWatchdog_test.ts`
-  passed, 46 of 46.
-- Full gate: `./quality.sh --rust-scorer-bin=<scratch build>` passed on head
-  `013d5933`, with 10,602 passed, 0 failed and 50 ignored.
+  `deno test -A test/creature/EvolveRunWatchdogSuspension_test.ts test/NEAT/EvolveBreedingPhaseMarks_test.ts test/creature/EvolveWatchdogWiring_test.ts test/NEAT/EventLoopWatchdog_test.ts`
+  passed, 48 of 48, after the suspension test was changed to assert lateness.
+  `deno fmt`, `deno lint` and `deno check` on the changed files were clean.
+- Earlier full gate: `./quality.sh --rust-scorer-bin=<scratch build>` passed on
+  head `013d5933`, before the suspension test and docs existed, with 10,602
+  passed, 0 failed and 50 ignored. CI runs the full suite on the pushed head;
+  the full gate was not re-run after the review fix, as no rust scorer is
+  available on this host.
 - Bench run: `deno bench -A bench/FineTuneImprovementProductionScale.ts` exited
   0 (table above).
 
 Not done or not checked: the field attribution of the unitemised time to the
-fine-tune population (it waits for a 7.1.x log carrying `fineTune=`); the 7.0.62
-generation-11 cause; no 8 GB swap-backed host was available.
+fine-tune population (it waits for a 7.1.x log carrying `fineTune=`); what
+suspended the 7.0.62 process at generation 11 (host sleep, App Nap and a
+host-wide stall are not told apart); the order of the poll and breach lines,
+which the test leaves as a race; no 8 GB swap-backed host was available.
