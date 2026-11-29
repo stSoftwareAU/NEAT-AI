@@ -1254,64 +1254,72 @@ The 7.0.62 log in Issue #4096 printed three lines in this order, then exited
 
 The first line comes from the watchdog thread, which writes it and sends
 `SIGKILL` straight away (`breach()` in `src/NEAT/EventLoopWatchdogWorker.ts`,
-the same in 7.0.62 on JSR). The third comes from
-`Neat.pollHardDeadlineWatchdog`, a main-thread `setInterval` that runs every
-`HARD_DEADLINE_WATCHDOG_INTERVAL_MS` (1 s) while `evolve()` awaits fitness. The
-second line is not NEAT-AI's; the caller printed it in the same abandon. So the
-main thread ran a timer callback in the moment the watchdog thread fired, and
-not before it.
+the same in 7.0.62). The second and third come from one main-thread call:
+`awaitWithinHardDeadline` (`src/NEAT/HardDeadlineRace.ts`) races each
+`neat.evolve()` against a 1 s `setInterval` poll, and when the cap has passed it
+calls `abandonWedgedGeneration` (`src/creature/CreatureTraining.ts`), which
+prints the second line and calls `Neat.abandonInFlightPastHardDeadline`, which
+prints the third. 7.0.62 has the same path (`CreatureTraining.ts` lines 481–494
+and 729–742 in the 7.0.62 tag). That poll and the watchdog use the same
+`hardDeadlineMS`, computed from `start` at the top of `evolveDir`. So a main
+thread free to run timers prints these lines at `start + T + 15` (minute 48),
+five minutes before the watchdog's kill at minute 53. Here it printed them only
+after the breach line, in the instant before the kill.
 
-**Main-thread work is excluded.** A main thread that is still busy when the
-watchdog fires cannot print anything before the kill. One that is free is
-polling every second, so it prints as soon as its own cap passes and not at the
-kill. The main thread prints exactly at the kill only when its timers were
-overdue at the same moment as the watchdog thread's: both threads were off the
-CPU and resumed together. A synchronous block confined to the main thread would
-have to end within the same instant as the watchdog fired, which nothing ties it
-to.
+**Main-thread work is excluded.** A main thread still busy when the watchdog
+fires cannot print anything before the kill. One free to run timers prints at
+minute 48, before the breach line. The main thread printed after the breach line
+only because its timers came due at the same moment as the watchdog thread's:
+both threads were off the CPU and resumed together. For a synchronous block
+confined to the main thread to give this order, it would have to end in the same
+instant as the watchdog fired, and nothing ties the two together.
 
 **Reproduced.** `test/creature/EvolveRunWatchdogSuspension_test.ts` arms the
-real run watchdog past generation 2, enters `fitness` and runs the same poll
-(the real `shouldAbandonInFlight` predicate on the real interval) in a child
-process:
+real run watchdog past generation 2, enters `fitness` and runs a main-thread
+poll like `awaitWithinHardDeadline`'s: the real `shouldAbandonInFlight`
+predicate, on the real `HARD_DEADLINE_WATCHDOG_INTERVAL_MS`, against the same
+hard cap as the watchdog. It runs in a child process:
 
 - A synchronous main-thread loop past the hard cap is killed with the breach
   line, and the poll never prints.
 - Stopping the whole child with `SIGSTOP` past both deadlines and resuming it
   with `SIGCONT` prints the breach line and the poll line together, then exits
-  137: the 7.0.62 signature. On resume the two threads race. In 12 local runs
-  (aarch64 Linux, Deno 2.9.8) the poll line was printed in 11, after the breach
-  line in 2 of them and before it in 9; in the twelfth the kill landed first.
+  137. On resume the two threads race. In 12 local runs (aarch64 Linux, Deno
+  2.9.8) the poll line was printed in 11: after the breach line, the 7.0.62
+  order, in 2 of them, and before it in 9. In the twelfth the kill landed first.
+  The fixture is a model of the two timers, not a full `evolveDir`, and
+  `SIGSTOP` on Linux stands in for whatever suspended the 7.0.62 process.
 
-**What suspends a whole process.** On that host, an 8 GB MacBook Air with
+**Paging confined to the faulting thread is excluded too.** On a swap-backed
+heap, paging stalls each thread when it faults. A main thread thrashing through
+a 3 GB heap beside a watchdog thread that stays resident looks like a
+main-thread block: the watchdog fires on time and the main thread stays silent.
+That is not the 7.0.62 order. Paging fits only if it also held the watchdog
+thread off the CPU until the same moment, as a host-wide stall would.
+
+**What is left.** Something stopped every thread of the process and resumed them
+together. On that host (an 8 GB MacBook Air with
 `[heap-clamp] … backed by swap … this launch may page` and 2,621 MB available at
-the heap grant, the two candidates are the process being paged out as a whole
-and the host sleeping. Either one stops every thread, and on resume each 1 s
-timer is due at once and reads a `Date.now()` far past its deadline, as the
-`SIGSTOP` case shows. The log cannot tell paging from sleep: it carries no
-heartbeat age, page-fault, swap or power line. Either way, the process was not
-running, so no NEAT-AI work was blocking it. Main-thread work inside fitness did
-not cause the stall.
+the heap grant), the candidates are a host sleep, macOS throttling the process
+(App Nap or timer coalescing), or a host-wide stall under memory pressure. The
+log cannot tell them apart: it carries no heartbeat age, page-fault, swap or
+power line. Two limits on this reading:
+
+- It rests on the order of the three lines. All three are written to stderr, the
+  first with `writeSync` and the others through the default `Logger`
+  (`console.warn`). A caller that injects its own logger or merges streams out
+  of order would weaken it.
+- `3180s` in the breach line is computed from the deadline
+  (`src/creature/EvolveRunWatchdog.ts`), not measured, so the log does not show
+  when the watchdog thread actually ran.
 
 **What a heartbeat breach line shows for it.** With the heartbeat this issue
-added, a suspension reads as `lastHeartbeatAgeMs` close to the suspension, when
-the watchdog thread runs first, or close to 0, when the main thread ticks first.
-Either way, the in-process `stalled in …` lines in the same instant as the
-breach line are the mark of a suspension. A busy main thread never prints them
-before the kill.
-
-**The two caps have different anchors.** The watchdog's hard cap is computed
-from `start` at the top of `evolveDir` (`src/creature/CreatureTraining.ts`),
-before the worker pool is created. The in-fitness poll uses
-`neat.hardDeadlineTS`, which the `Neat` constructor computes from its own
-`Date.now()` after the workers are ready (`src/NEAT/Neat.ts`). 7.0.62 has the
-same two anchors. So the in-fitness poll fires later than `start + T + 15` by
-the worker start-up time, W. In the 7.0.62 run the poll could print at the kill
-only if W was at most the 5-minute margin, and a free main thread would have
-printed it at the kill only if W were within one poll interval of the margin.
-This does not change the diagnosis. With W above the margin, though, a fitness
-that is merely slow is killed before the in-process abandon can keep the evolved
-generations. This is recorded here and not changed in this PR.
+added, a suspension reads as `lastHeartbeatAgeMs` close to the suspension when
+the watchdog thread runs first, or close to 0 when the main thread ticks first.
+An age close to 0 is also what an alive but over-budget run shows. What sets a
+suspension apart is the in-process `Hard deadline … exceeded` lines printed
+**after** the breach line, which a busy main thread cannot print and a free one
+prints minutes earlier.
 
 ## ✅ Verifying the guarantee
 

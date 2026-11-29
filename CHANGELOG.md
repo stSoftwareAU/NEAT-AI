@@ -25,10 +25,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Issue #4096:** the 7.0.62 generation-11 stall is placed. Its log printed the
-  in-process `stalled in fitness` lines together with the watchdog breach, which
-  a busy main thread cannot do, so the cause was a suspension of the whole
-  process (paged out, or the host asleep), not main-thread work inside fitness.
+- **Issue #4096:** main-thread work inside fitness is excluded as the cause of
+  the 7.0.62 generation-11 stall. Its log printed NEAT-AI's in-process hard-cap
+  lines after the watchdog breach line. A busy main thread cannot print them
+  before the kill, and a free one prints them five minutes earlier. So every
+  thread was suspended and resumed together (host sleep, App Nap or a host-wide
+  stall); the log cannot say which.
   `test/creature/EvolveRunWatchdogSuspension_test.ts` reproduces both cases in a
   child process. See
   [docs/TIMEOUTS.md](./docs/TIMEOUTS.md#the-generation-11-signature-a-whole-process-suspension).

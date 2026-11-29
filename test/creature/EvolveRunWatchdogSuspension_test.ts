@@ -2,26 +2,29 @@
  * Which stall leaves the Issue #4096 generation-11 signature — Issue #4096.
  *
  * The 7.0.62 log in Issue #4096 printed the watchdog breach line, then the
- * in-process hard-deadline lines (`… exceeded — stalled in fitness;
- * interrupting …`), then exited 137. Those in-process lines come from
- * `Neat.pollHardDeadlineWatchdog`, which runs on a main-thread `setInterval`
- * every `HARD_DEADLINE_WATCHDOG_INTERVAL_MS` while `evolve()` awaits fitness.
- * So the main thread ran a timer callback after the watchdog thread had
+ * in-process hard-deadline lines (`… exceeded during generation 11 …` and
+ * `… exceeded — stalled in fitness; interrupting …`), then exited 137. Those
+ * lines come from `awaitWithinHardDeadline`'s 1 s main-thread poll
+ * (`src/NEAT/HardDeadlineRace.ts`), which checks the same hard cap the
+ * watchdog uses. A main thread free to run timers prints them when that cap
+ * passes, a margin before the kill. Here they came after the breach line, so
+ * the main thread ran a timer callback only once the watchdog thread had
  * already decided to kill.
  *
  * These cases run a child `deno run` that arms the real run watchdog past
- * generation 2 and runs that same poll (the real `shouldAbandonInFlight`
- * predicate on the real interval), then stalls in one of two ways:
+ * generation 2 and runs a poll like that one (the real `shouldAbandonInFlight`
+ * predicate on the real interval, against the watchdog's hard cap), then stalls
+ * in one of two ways:
  *
  * - **Main-thread work.** A synchronous loop on the main thread. The watchdog
  *   thread kills the process while the main thread is still busy, so the poll
  *   never prints. Main-thread work inside fitness cannot leave the 7.0.62
  *   signature.
  * - **Whole-process suspension.** The child is stopped with `SIGSTOP` past both
- *   deadlines and resumed with `SIGCONT`, as a host sleep or a process paged
- *   out as a whole does. On resume both threads find their deadline passed at
+ *   deadlines and resumed with `SIGCONT`, standing in for a host sleep or a
+ *   host-wide stall. On resume both threads find their deadline passed at
  *   the same moment, and the main thread's poll prints alongside the breach
- *   line — the 7.0.62 signature.
+ *   line, sometimes after it as in 7.0.62.
  *
  * The fixtures read the clock and wait inside their own source text. This file
  * never reads the clock and never waits on a timer for an assertion. The 60 s
