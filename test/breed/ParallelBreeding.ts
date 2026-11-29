@@ -498,3 +498,141 @@ Deno.test("ParallelBreeding - worker path spreads a batch across the pool", asyn
       })`,
   );
 });
+
+/**
+ * Issue GRQ#5397: runs `body` with `Creature.fromJSON` wrapped so every
+ * materialised father is counted. The original is restored in `finally`.
+ */
+async function withFromJSONCounter<T>(
+  body: (fromJSONCalls: () => number) => Promise<T>,
+): Promise<T> {
+  const original = Creature.fromJSON;
+  let calls = 0;
+  Creature.fromJSON = ((...args: Parameters<typeof original>) => {
+    calls++;
+    return original.apply(Creature, args);
+  }) as typeof original;
+  try {
+    return await body(() => calls);
+  } finally {
+    Creature.fromJSON = original;
+  }
+}
+
+/**
+ * Issue GRQ#5397: a mock worker that reports each breed request to `onBreed`
+ * before delegating to the standard mock worker behaviour.
+ */
+function createRecordingWorker(onBreed: () => void): WorkerHandler {
+  const inner = createMockWorker();
+  return {
+    breed(
+      mother: Creature,
+      father: Creature,
+      geneticCompatibilityThreshold: number,
+      forwardOnly: boolean,
+    ) {
+      onBreed();
+      return inner.breed(
+        mother,
+        father,
+        geneticCompatibilityThreshold,
+        forwardOnly,
+      );
+    },
+  } as unknown as WorkerHandler;
+}
+
+Deno.test("ParallelBreeding - Issue GRQ#5397: worker path materialises fathers lazily", async () => {
+  // Eager selection built all 30 father copies before the first breed request,
+  // so at the first request the count would be about 30. Lazy selection pulls
+  // one pair per worker, so the count is at most the worker count.
+  const { genus } = createTestPopulation(40, 5, 2);
+  const config = createNeatConfig({
+    populationSize: 40,
+    geneticCompatibilityThreshold: 0.3,
+  });
+  const workerCount = 3;
+
+  await withFromJSONCounter(async (fromJSONCalls) => {
+    let callsAtFirstBreed: number | undefined;
+    const onBreed = () => {
+      if (callsAtFirstBreed === undefined) {
+        callsAtFirstBreed = fromJSONCalls();
+      }
+    };
+    const mockWorkers = Array.from(
+      { length: workerCount },
+      () => createRecordingWorker(onBreed),
+    );
+    const parallelBreeding = new ParallelBreeding(genus, config, mockWorkers);
+
+    const offspring = await parallelBreeding.breedBatch(30);
+
+    assert(
+      callsAtFirstBreed !== undefined,
+      "The worker pool should have received at least one breed request",
+    );
+    assert(
+      callsAtFirstBreed <= workerCount,
+      `At most one father per worker may be materialised before breeding ` +
+        `starts; fromJSON calls at first breed: ${callsAtFirstBreed}`,
+    );
+    assert(offspring.length > 0, "Worker breeding should produce offspring");
+    for (const child of offspring) {
+      child.validate();
+      assertEquals(child.input, 5, "Offspring should have correct input count");
+      assertEquals(
+        child.output,
+        2,
+        "Offspring should have correct output count",
+      );
+    }
+  });
+});
+
+Deno.test("ParallelBreeding - Issue GRQ#5397: main-thread fallback materialises fathers lazily", async () => {
+  // The fallback breeds one pair at a time, so only the first pair's father
+  // may exist when the first Offspring.breed call starts. Eager selection
+  // would have materialised the whole batch (about 30) before that call.
+  const { genus } = createTestPopulation(40, 5, 2);
+  const config = createNeatConfig({
+    populationSize: 40,
+    geneticCompatibilityThreshold: 0.3,
+  });
+
+  await withFromJSONCounter(async (fromJSONCalls) => {
+    const originalBreed = Offspring.breed;
+    let callsAtFirstBreed: number | undefined;
+    Offspring.breed = ((...args: Parameters<typeof originalBreed>) => {
+      if (callsAtFirstBreed === undefined) {
+        callsAtFirstBreed = fromJSONCalls();
+      }
+      return originalBreed.apply(Offspring, args);
+    }) as typeof originalBreed;
+
+    try {
+      const parallelBreeding = new ParallelBreeding(genus, config);
+      const offspring = await parallelBreeding.breedBatch(30);
+
+      assert(
+        callsAtFirstBreed !== undefined,
+        "The main-thread fallback should have bred at least one pair",
+      );
+      assert(
+        callsAtFirstBreed <= 1,
+        `At most one father may be materialised before the first breed; ` +
+          `fromJSON calls at first breed: ${callsAtFirstBreed}`,
+      );
+      assert(
+        offspring.length > 0,
+        "Fallback breeding should produce offspring",
+      );
+      for (const child of offspring) {
+        child.validate();
+      }
+    } finally {
+      Offspring.breed = originalBreed;
+    }
+  });
+});

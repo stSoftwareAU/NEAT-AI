@@ -889,8 +889,10 @@ export async function evolve(
   // Issue #2239: Time parallel breeding phase
   // Issue #4096: name the phase for the off-main-thread watchdog breach line.
   // Parent selection, quota allocation and the synchronous start of breedBatch
-  // (ranking, selectParentPairs, and each worker's first breeding request
-  // export) run here, before the first await.
+  // (ranking, and each worker's first lazy pull from parentPairSource, which
+  // selects the pair and materialises its father, plus that request's export)
+  // run here, before the first await. Later pairs are selected inside the
+  // breeding loop.
   neat.markPhase("parent-selection");
   const breedingStartMs = Date.now();
   const parallelBreeding = new ParallelBreeding(
