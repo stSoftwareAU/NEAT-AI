@@ -1,5 +1,5 @@
 /**
- * Father copies must be released as breeding proceeds (GRQ#5397).
+ * Father copies must be released as breeding proceeds.
  *
  * Every father is a freshly materialised `Creature` copy. Selecting the whole
  * batch up front kept one copy per pair alive until the batch finished, which
