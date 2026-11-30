@@ -808,19 +808,24 @@ measurement that tells the two apart.
   between generations), `fitness`, `sort`, `write-scores`, `parent-selection`,
   `result-processing`, `breeding`, `mutation`, `pre-warm` or `deduplication`.
   `parent-selection` covers parent selection, breeding-quota allocation and the
-  synchronous start of breeding (ranking, pair selection and each worker's first
-  breeding request export) before the first await. `result-processing` covers
-  merging the completed training and discovery results
-  (`processCompletedResults`) while the workers breed. `breeding` covers only
-  the wait for worker breeding: in it the main thread configures the mutator and
+  synchronous start of breeding before the first await: ranking, and each
+  worker's first pair (selection, father copy and request export). Pairs are
+  selected lazily, so only each worker's first pair is selected here.
+  `result-processing` covers merging the completed training and discovery
+  results (`processCompletedResults`) while the workers breed. `breeding` covers
+  the wait for worker breeding: in it the main thread configures the mutator,
+  selects each later pair and builds its father copy (`selectParent`,
+  `findFather`, `createCompatibleFatherFromCreatures`, `Creature.fromJSON`), and
   handles each offspring a worker returns (`Creature.fromJSON`, memetic
-  `discover`, and exporting the next pair). `NeatEvolution` sets it per
-  generation through `neat.markPhase`, and `RunWatchdog.setPhase` forwards it. A
-  marker is cleared back to `untracked` when its work returns, so spans between
-  tracked phases (speciation, pre-selection, population assembly) read
-  `untracked`. Dedup and write-scores can overlap other work in time, so the
-  field names the most recently entered phase, not necessarily the one that is
-  stuck. The list is `EVENT_LOOP_WATCHDOG_PHASES` in
+  `discover`, and exporting the next pair). A stall under `breeding` can
+  therefore be pair selection or father materialisation for a large creature,
+  not only offspring handling. `NeatEvolution` sets it per generation through
+  `neat.markPhase`, and `RunWatchdog.setPhase` forwards it. A marker is cleared
+  back to `untracked` when its work returns, so spans between tracked phases
+  (speciation, pre-selection, population assembly) read `untracked`. Dedup and
+  write-scores can overlap other work in time, so the field names the most
+  recently entered phase, not necessarily the one that is stuck. The list is
+  `EVENT_LOOP_WATCHDOG_PHASES` in
   [`src/NEAT/EventLoopWatchdog.ts`](../src/NEAT/EventLoopWatchdog.ts).
 - **`heartbeatIntervalMS`** is the interval in force, so the age can be read
   against it.

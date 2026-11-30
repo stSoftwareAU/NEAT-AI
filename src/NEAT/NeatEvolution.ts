@@ -971,10 +971,13 @@ export async function evolve(
     neat.mergedUncommittedTrainIDs,
   );
   const resultProcessingMs = Date.now() - resultProcessingStartMs;
-  // From here to `await breedingPromise` returning, the main thread only
-  // configures the mutator and handles each offspring a worker returns
-  // (Creature.fromJSON, memetic discover, the next pair's export), so a block
-  // here is in that handling.
+  // From here to `await breedingPromise` returning, the main thread configures
+  // the mutator, selects each later pair and builds its father copy
+  // (selectParent, findFather, createCompatibleFatherFromCreatures,
+  // Creature.fromJSON), and handles each offspring a worker returns
+  // (Creature.fromJSON, memetic discover, the next pair's export). Only each
+  // worker's first pair is selected under `parent-selection`, so a block here
+  // is in pair selection, father materialisation or offspring handling.
   neat.markPhase("breeding");
 
   // Issue #2314: Compute plateau and MCMC configuration while workers breed.
