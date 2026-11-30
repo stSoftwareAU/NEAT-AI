@@ -578,6 +578,15 @@ Deno.test("ParallelBreeding - Issue GRQ#5397: worker path materialises fathers l
       `At most one father per worker may be materialised before breeding ` +
         `starts; fromJSON calls at first breed: ${callsAtFirstBreed}`,
     );
+    // Positive control: no offspring has been parsed when the first breed
+    // starts, so this count is fathers only and a zero above cannot pass
+    // vacuously.
+    assert(
+      callsAtFirstBreed >= 1,
+      `The first pair's father must have been materialised through ` +
+        `Creature.fromJSON before its breed; fromJSON calls at first ` +
+        `breed: ${callsAtFirstBreed}`,
+    );
     assert(offspring.length > 0, "Worker breeding should produce offspring");
     for (const child of offspring) {
       child.validate();
@@ -623,6 +632,148 @@ Deno.test("ParallelBreeding - Issue GRQ#5397: main-thread fallback materialises 
         callsAtFirstBreed <= 1,
         `At most one father may be materialised before the first breed; ` +
           `fromJSON calls at first breed: ${callsAtFirstBreed}`,
+      );
+      // Positive control: no offspring has been parsed when the first breed
+      // starts, so this count is fathers only and a zero above cannot pass
+      // vacuously.
+      assert(
+        callsAtFirstBreed >= 1,
+        `The first pair's father must have been materialised through ` +
+          `Creature.fromJSON before its breed; fromJSON calls at first ` +
+          `breed: ${callsAtFirstBreed}`,
+      );
+      assert(
+        offspring.length > 0,
+        "Fallback breeding should produce offspring",
+      );
+      for (const child of offspring) {
+        child.validate();
+      }
+    } finally {
+      Offspring.breed = originalBreed;
+    }
+  });
+});
+
+/**
+ * Issue GRQ#5397: an even quota map over every populated species in `genus`,
+ * summing to `total`, so `breedBatch` takes its per-species path.
+ */
+function evenSpeciesQuotas(genus: Genus, total: number): Map<string, number> {
+  const keys = [...genus.speciesMap.keys()]
+    .filter((key) => genus.speciesMap.get(key)!.creatures.length > 0)
+    .sort();
+  const quotas = new Map<string, number>();
+  keys.forEach((key, index) => {
+    const share = Math.floor(total / keys.length) +
+      (index < total % keys.length ? 1 : 0);
+    quotas.set(key, share);
+  });
+  return quotas;
+}
+
+Deno.test("ParallelBreeding - Issue GRQ#5397: species-quota path materialises fathers lazily", async () => {
+  // Production breeds through breedBatch(count, speciesQuotas) when fitness
+  // sharing is on (NeatEvolution). Eager per-species selection built every
+  // father in the quota before the first breed request; lazy selection holds
+  // at most one father per worker (worker path) or one (main-thread fallback).
+  const { genus } = createTestPopulation(40, 5, 2);
+  const config = createNeatConfig({
+    populationSize: 40,
+    geneticCompatibilityThreshold: 0.3,
+  });
+  const quotas = evenSpeciesQuotas(genus, 30);
+
+  // Confirm the per-species path is actually taken.
+  assert(quotas.size > 0, "The population should hold at least one species");
+  for (const [key, quota] of quotas) {
+    const species = genus.speciesMap.get(key);
+    assert(species, `Quota species ${key} should exist in the genus`);
+    assert(
+      species.creatures.length > 0,
+      `Quota species ${key} should have creatures`,
+    );
+    assert(quota >= 0, `Quota for ${key} should not be negative`);
+  }
+  assertEquals(
+    [...quotas.values()].reduce((sum, quota) => sum + quota, 0),
+    30,
+    "Quotas should sum to the batch size",
+  );
+
+  // Worker path.
+  const workerCount = 3;
+  await withFromJSONCounter(async (fromJSONCalls) => {
+    let callsAtFirstBreed: number | undefined;
+    const onBreed = () => {
+      if (callsAtFirstBreed === undefined) {
+        callsAtFirstBreed = fromJSONCalls();
+      }
+    };
+    const mockWorkers = Array.from(
+      { length: workerCount },
+      () => createRecordingWorker(onBreed),
+    );
+    const parallelBreeding = new ParallelBreeding(genus, config, mockWorkers);
+
+    const offspring = await parallelBreeding.breedBatch(30, quotas);
+
+    assert(
+      callsAtFirstBreed !== undefined,
+      "The worker pool should have received at least one breed request",
+    );
+    assert(
+      callsAtFirstBreed <= workerCount,
+      `At most one father per worker may be materialised before breeding ` +
+        `starts; fromJSON calls at first breed: ${callsAtFirstBreed}`,
+    );
+    // Positive control: no offspring has been parsed when the first breed
+    // starts, so this count is fathers only and a zero above cannot pass
+    // vacuously.
+    assert(
+      callsAtFirstBreed >= 1,
+      `The first pair's father must have been materialised through ` +
+        `Creature.fromJSON before its breed; fromJSON calls at first ` +
+        `breed: ${callsAtFirstBreed}`,
+    );
+    assert(offspring.length > 0, "Worker breeding should produce offspring");
+    for (const child of offspring) {
+      child.validate();
+    }
+  });
+
+  // Main-thread fallback.
+  await withFromJSONCounter(async (fromJSONCalls) => {
+    const originalBreed = Offspring.breed;
+    let callsAtFirstBreed: number | undefined;
+    Offspring.breed = ((...args: Parameters<typeof originalBreed>) => {
+      if (callsAtFirstBreed === undefined) {
+        callsAtFirstBreed = fromJSONCalls();
+      }
+      return originalBreed.apply(Offspring, args);
+    }) as typeof originalBreed;
+
+    try {
+      const parallelBreeding = new ParallelBreeding(genus, config);
+      const offspring = await parallelBreeding.breedBatch(30, quotas);
+
+      assert(
+        callsAtFirstBreed !== undefined,
+        "The main-thread fallback should have bred at least one pair",
+      );
+      assert(
+        callsAtFirstBreed <= 1,
+        `At most one father may be materialised before the first breed; ` +
+          `fromJSON calls at first breed: ${callsAtFirstBreed}`,
+      );
+      // Positive control: no offspring has been parsed when the first breed
+      // starts, so this count is fathers only and a zero above cannot pass
+      // vacuously.
+      assert(
+        callsAtFirstBreed >= 1,
+        `The first pair's father must have been materialised through ` +
+          `Creature.fromJSON before its breed; fromJSON calls at first ` +
+          `breed: ${callsAtFirstBreed}`,
       );
       assert(
         offspring.length > 0,
