@@ -3,7 +3,7 @@
  *
  * Issue #2279: Historical comparison of Array.shift() vs index pointer for
  * the work-stealing queue that ParallelBreeding.breedWithWorkers() used before
- * GRQ#5397 replaced that queue with a lazy pair source.
+ * A later change replaced that queue with a lazy pair source.
  *
  * This extends FitnessQueueDequeue.ts with breeding-specific queue
  * sizes (typical breeding batch counts) and simulated worker contention.

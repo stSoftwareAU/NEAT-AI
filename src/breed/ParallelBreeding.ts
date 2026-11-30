@@ -39,7 +39,7 @@ interface ParentPair {
  * Issue #1538: Cache NeatConfig per generation instead of re-creating per batch.
  *
  * Key features:
- * - Selects parent pairs lazily, one per breeding request (Issue GRQ#5397)
+ * - Selects parent pairs lazily, one per breeding request
  * - Distributes offspring creation across worker threads for true parallelism
  * - Falls back to main thread when workers are unavailable
  * - Handles breeding failures gracefully
@@ -81,7 +81,7 @@ export class ParallelBreeding {
    * Issue #2330: Set to the number of pairs the batch selected and dispatched,
    * so throughput diagnostics can report how many pairs the fast-pool breeding
    * backlog carried without inserting Date.now() calls in the per-pair worker
-   * loop. Issue GRQ#5397: pairs are selected lazily, so this is no longer a
+   * loop. Pairs are selected lazily, so this is no longer a
    * queue depth that exists at one instant.
    */
   lastQueueMaxDepth = 0;
@@ -120,7 +120,7 @@ export class ParallelBreeding {
    *
    * This method:
    * 1. Selects parent pairs lazily, one per breeding request, from a single
-   *    FitnessRanking (Issue #1538; Issue GRQ#5397 for the laziness)
+   *    FitnessRanking (Issue #1538)
    * 2. Creates offspring in parallel using workers (if available) or main thread
    * 3. Filters out failed breeding attempts
    *
@@ -190,7 +190,7 @@ export class ParallelBreeding {
       scoreOverride === undefined ? populationRanking : undefined,
     );
 
-    // Issue GRQ#5397: parent pairs are selected lazily. Each father is a
+    // Parent pairs are selected lazily. Each father is a
     // freshly materialised Creature copy, so selecting the whole batch up front
     // kept a batch's worth of copies alive until it finished. The breeding
     // loops below pull one pair at a time, and each pull's time is added to
@@ -213,7 +213,7 @@ export class ParallelBreeding {
       // in the response. The main thread aggregates these into the accumulator.
       results = await this.breedWithWorkers(parentPairs, config, acc);
     } else {
-      // Fallback to main thread: breed one pair at a time (Issue GRQ#5397).
+      // Fallback to main thread: breed one pair at a time.
       // breedSingle already defers each breed to a microtask, so awaiting in
       // turn loses no parallelism and holds one father at a time.
       results = [];
@@ -271,7 +271,7 @@ export class ParallelBreeding {
    * Issue #2324: Accepts an accumulator to aggregate sub-phase timing
    * returned from worker breeding responses.
    *
-   * @param parentPairs - Lazy source of parent pairs to breed (Issue GRQ#5397)
+   * @param parentPairs - Lazy source of parent pairs to breed
    * @param config - NEAT configuration
    * @param acc - Accumulator for aggregating worker sub-phase timing
    * @returns Array of offspring creatures (undefined for failures)
@@ -287,8 +287,8 @@ export class ParallelBreeding {
 
     // Work-stealing pattern: each worker iteratively pulls the next pair from
     // the shared lazy source. The pull is synchronous and happens right before
-    // its breed request, so at most one father per worker is alive at a time
-    // (Issue GRQ#5397). Each pull's time is added to parentSelectionMs.
+    // its breed request, so at most one father per worker is alive at a time.
+    // Each pull's time is added to parentSelectionMs.
     const processQueue = async (
       worker: WorkerHandler,
     ): Promise<void> => {
@@ -402,7 +402,7 @@ export class ParallelBreeding {
    * proportion to its quota using a per-species FitnessRanking; this is
    * the fitness-sharing path. Otherwise the legacy global path runs.
    *
-   * Issue GRQ#5397: pairs are yielded lazily, not built as an array. Each
+   * Pairs are yielded lazily, not built as an array. Each
    * father is a freshly materialised Creature copy, so building the whole
    * batch up front kept every copy alive until the batch finished.
    *

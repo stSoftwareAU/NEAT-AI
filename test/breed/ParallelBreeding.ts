@@ -500,7 +500,7 @@ Deno.test("ParallelBreeding - worker path spreads a batch across the pool", asyn
 });
 
 /**
- * Issue GRQ#5397: runs `body` with `Creature.fromJSON` wrapped so every
+ * Runs `body` with `Creature.fromJSON` wrapped so every
  * materialised father is counted. The original is restored in `finally`.
  */
 async function withFromJSONCounter<T>(
@@ -520,7 +520,7 @@ async function withFromJSONCounter<T>(
 }
 
 /**
- * Issue GRQ#5397: a mock worker that reports each breed request to `onBreed`
+ * A mock worker that reports each breed request to `onBreed`
  * before delegating to the standard mock worker behaviour.
  */
 function createRecordingWorker(onBreed: () => void): WorkerHandler {
@@ -543,7 +543,7 @@ function createRecordingWorker(onBreed: () => void): WorkerHandler {
   } as unknown as WorkerHandler;
 }
 
-Deno.test("ParallelBreeding - Issue GRQ#5397: worker path materialises fathers lazily", async () => {
+Deno.test("ParallelBreeding - worker path materialises fathers lazily", async () => {
   // Eager selection built all 30 father copies before the first breed request,
   // so at the first request the count would be about 30. Lazy selection pulls
   // one pair per worker, so the count is at most the worker count.
@@ -600,7 +600,7 @@ Deno.test("ParallelBreeding - Issue GRQ#5397: worker path materialises fathers l
   });
 });
 
-Deno.test("ParallelBreeding - Issue GRQ#5397: main-thread fallback materialises fathers lazily", async () => {
+Deno.test("ParallelBreeding - main-thread fallback materialises fathers lazily", async () => {
   // The fallback breeds one pair at a time, so only the first pair's father
   // may exist when the first Offspring.breed call starts. Eager selection
   // would have materialised the whole batch (about 30) before that call.
@@ -656,7 +656,7 @@ Deno.test("ParallelBreeding - Issue GRQ#5397: main-thread fallback materialises 
 });
 
 /**
- * Issue GRQ#5397: an even quota map over every populated species in `genus`,
+ * An even quota map over every populated species in `genus`,
  * summing to `total`, so `breedBatch` takes its per-species path.
  */
 function evenSpeciesQuotas(genus: Genus, total: number): Map<string, number> {
@@ -672,7 +672,7 @@ function evenSpeciesQuotas(genus: Genus, total: number): Map<string, number> {
   return quotas;
 }
 
-Deno.test("ParallelBreeding - Issue GRQ#5397: species-quota path materialises fathers lazily", async () => {
+Deno.test("ParallelBreeding - species-quota path materialises fathers lazily", async () => {
   // Production breeds through breedBatch(count, speciesQuotas) when fitness
   // sharing is on (NeatEvolution). Eager per-species selection built every
   // father in the quota before the first breed request; lazy selection holds
