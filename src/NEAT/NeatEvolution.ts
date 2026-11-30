@@ -794,12 +794,18 @@ export async function evolve(
     newPopulation.push(creativeThinking);
   }
 
+  // Issue #4096: the fine-tune population runs synchronously on the main
+  // thread; it is named so a stall or breach line can point at it.
+  neat.markPhase("fine-tune");
+  const fineTuneStartMs = Date.now();
   const ftp = new FindTunePopulation(neat, neat.fineTuneTracker);
   const fineTunedPopulation = ftp.make(
     fittest,
     previousFittest,
     genus,
   );
+  neat.markPhase("untracked");
+  const fineTuneMs = Date.now() - fineTuneStartMs;
 
   // Issue #2316: Compute effective population size via adaptive sizing.
   // When adaptive sizing is disabled, this returns the base config value.
@@ -1549,7 +1555,7 @@ export async function evolve(
         ` mainThreadOverlap=${mainThreadOverlapMs}ms` +
         ` resultProcessing=${resultProcessingMs}ms${memTag}${preWarmTag}` +
         `${overlapTag}` +
-        ` sort=${sortMs}ms writeScores=${writeScoresMs}ms` +
+        ` sort=${sortMs}ms writeScores=${writeScoresMs}ms fineTune=${fineTuneMs}ms` +
         ` mutation=${mutationMs}ms deduplication=${deduplicationMs}ms` +
         ` speciation=${speciationMs}ms total=${totalMs}ms`,
     );

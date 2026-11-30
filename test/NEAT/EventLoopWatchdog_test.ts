@@ -837,6 +837,7 @@ Deno.test("EventLoopWatchdogPhase: every listed phase is named as itself in the 
     "deduplication",
     "parent-selection",
     "result-processing",
+    "fine-tune",
   ];
   assertEquals([...EVENT_LOOP_WATCHDOG_PHASES], expectedPhases);
   const results = await Promise.all(

@@ -805,22 +805,25 @@ measurement that tells the two apart.
   clock, so a clock step can produce a false line.
 - **`inFlightPhase`** is the phase the main thread most recently entered: one of
   `untracked` (outside any tracked phase, for example checkpoint or bookkeeping
-  between generations), `fitness`, `sort`, `write-scores`, `parent-selection`,
-  `result-processing`, `breeding`, `mutation`, `pre-warm` or `deduplication`.
-  `parent-selection` covers parent selection, breeding-quota allocation and the
-  synchronous start of breeding (ranking, pair selection and each worker's first
-  breeding request export) before the first await. `result-processing` covers
-  merging the completed training and discovery results
-  (`processCompletedResults`) while the workers breed. `breeding` covers only
-  the wait for worker breeding: in it the main thread configures the mutator and
-  handles each offspring a worker returns (`Creature.fromJSON`, memetic
-  `discover`, and exporting the next pair). `NeatEvolution` sets it per
-  generation through `neat.markPhase`, and `RunWatchdog.setPhase` forwards it. A
-  marker is cleared back to `untracked` when its work returns, so spans between
-  tracked phases (speciation, pre-selection, population assembly) read
-  `untracked`. Dedup and write-scores can overlap other work in time, so the
-  field names the most recently entered phase, not necessarily the one that is
-  stuck. The list is `EVENT_LOOP_WATCHDOG_PHASES` in
+  between generations), `fitness`, `sort`, `write-scores`, `fine-tune`,
+  `parent-selection`, `result-processing`, `breeding`, `mutation`, `pre-warm` or
+  `deduplication`. `fine-tune` covers the fine-tune population
+  (`FindTunePopulation.make`, which calls `fineTuneImprovement`) that runs
+  synchronously between write-scores and parent selection. `parent-selection`
+  covers parent selection, breeding-quota allocation and the synchronous start
+  of breeding (ranking, pair selection and each worker's first breeding request
+  export) before the first await. `result-processing` covers merging the
+  completed training and discovery results (`processCompletedResults`) while the
+  workers breed. `breeding` covers only the wait for worker breeding: in it the
+  main thread configures the mutator and handles each offspring a worker returns
+  (`Creature.fromJSON`, memetic `discover`, and exporting the next pair).
+  `NeatEvolution` sets it per generation through `neat.markPhase`, and
+  `RunWatchdog.setPhase` forwards it. A marker is cleared back to `untracked`
+  when its work returns, so spans between tracked phases (speciation,
+  pre-selection, population assembly) read `untracked`. Dedup and write-scores
+  can overlap other work in time, so the field names the most recently entered
+  phase, not necessarily the one that is stuck. The list is
+  `EVENT_LOOP_WATCHDOG_PHASES` in
   [`src/NEAT/EventLoopWatchdog.ts`](../src/NEAT/EventLoopWatchdog.ts).
 - **`heartbeatIntervalMS`** is the interval in force, so the age can be read
   against it.
@@ -959,7 +962,10 @@ which `fitness=` does not bound; the unmarked main-thread span between
 write-scores and parent selection (species statistics, elitists, `simplify`,
 discovery, replay and training scheduling, CRISPR, the creative-thinking clone
 and fine-tune population); and, inside `breeding=`, parent selection and the
-synchronous start of `breedBatch`.
+synchronous start of `breedBatch`. From the change that adds the `fine-tune`
+phase, `[Timing]` itemises the fine-tune population as `fineTune=` and the
+watchdog names it `fine-tune`; the four-part list above describes the logs
+quoted here, not the current code.
 
 For each stall, the itemised steps it could overlap give an upper bound on how
 much of it they explain, and in two generations the stall is longer than that
@@ -1131,10 +1137,10 @@ They are indicative timings from a shared host, not a gate.
   `neat.fitness.calculate`. The published 7.0.62 `src/NEAT/NeatEvolution.ts` (on
   JSR) has the same structure: the phase is set at line 323, polled at line 327
   and cleared at line 338. So when the loop next turned, generation 11 was still
-  inside the fitness window, after generation 10's mutation had finished. The
-  generation-11 block was therefore main-thread work during fitness, not
-  `SUB_CONN` in mutation, and its cause is still not identified. Paging on that
-  host is neither confirmed nor excluded.
+  inside the fitness window, after generation 10's mutation had finished. So the
+  generation-11 block was not `SUB_CONN` in mutation. What it was is in
+  [the generation-11 signature](#the-generation-11-signature-a-whole-process-suspension)
+  below: a suspension of the whole process, not main-thread work.
 - The 2026-11-13 wedges (`inFlightPhase=breeding`) are not explained by this
   step; they remain as recorded above.
 
@@ -1147,6 +1153,179 @@ picks it up through the ordinary core bump once a core release carries it. Until
 then every release pinning `1d44889` pays this cost on every `SUB_CONN`.
 
 To reproduce: `deno bench -A bench/PruneSynapseProductionScale.ts`.
+
+#### Field observation (2026-11-29)
+
+Source: the downstream production log archive at commit `427ea8a` (2026-11-29),
+`GRQ-25-rocket.log`, rocket@GRQ-25, neat-ai 7.1.41. Host: 24 GB RAM,
+`[heap-grant] stage=SamplerLearn | Heap: 6988 MB | Total RAM: 24 GB`, memory
+profile `profile=low-memory popSize=9`. Creatures up to 10,572 neurons / 67,929
+synapses. Sampler loop 1 (`Sample rate: 0.01, timeout: 7`). Every generation was
+scored by the batch Rust scorer
+(`[NEAT-AI] Batch scorer partition: 6 forwardOnly batched, 0 recurrent batched, 0 per-creature`).
+No swap-backed heap grant.
+
+**Measured.** For each of its 22 `[Timing]` lines, the time no phase accounts
+for is `total` − (`fitness` + `breeding` + `sort` + `writeScores` + `mutation` +
+`deduplication` + `memoryEviction`). `resultProcessing`, `speciation` and
+`preWarm` run inside `breeding`, `writeScores` and `deduplication` respectively
+(the pipeline-overlap comment in `src/NEAT/NeatEvolution.ts`), so they are not
+subtracted again. For logs from this change on, subtract `fineTune` as well,
+since it is now itemised; the 7.1.41 lines have no `fineTune=` field. That
+unitemised time was 4,162–13,294 ms in every generation, whether or not a stall
+was reported. One pair, verbatim:
+
+```text
+[Neat] main loop stalled for 15080ms (heartbeat every 1000ms) at generation 9; phase at last heartbeat: fitness, phase now: deduplication
+[Timing] fitness=5441ms breeding=0ms breedingWorker=0ms mainThreadOverlap=0ms resultProcessing=0ms preWarm=111ms pipelineOverlap=114ms sort=0ms writeScores=10ms mutation=4282ms deduplication=4403ms speciation=3ms total=24343ms
+```
+
+In that generation the unitemised time is 10,207 ms. The stall covers it, plus
+`mutation=` and part of `deduplication=`.
+
+Stalls whose last phase was `fitness`, with that generation's `[Timing]` values
+(all in ms; the stall line is printed during the same generation, before its
+`[Timing]` line):
+
+| Stall | Fitness | Mutation | Deduplication | Unitemised |
+| ----: | ------: | -------: | ------------: | ---------: |
+| 15080 |    5441 |     4282 |          4403 |      10207 |
+| 14234 |   14621 |        0 |          3642 |      13101 |
+| 15763 |    7399 |     5837 |           417 |       9433 |
+| 19190 |    9221 |     5678 |          3870 |      12089 |
+| 14037 |   10224 |        0 |          3120 |      13294 |
+| 11744 |   53111 |     5019 |           288 |      10795 |
+
+**What it shows.** A block that starts while the phase reads `fitness` and is
+only noticed in `breeding` or `deduplication` runs on through main-thread work
+that no `[Timing]` phase covers. The batch scorer awaits a subprocess
+(`Deno.Command.output()` in `src/score/RustScorerBridgeInternal.ts`), and timers
+keep firing during that await (checked on this host: a 2 s child, maximum timer
+gap 108 ms). So paging is not needed to explain a multi-second block that starts
+at the end of fitness. Such blocks occur on this 24 GB host, which has no
+swap-backed heap grant.
+
+**Candidate for the unitemised time (inferred, not measured in the field).** The
+fine-tune population is one candidate. `FindTunePopulation.make` calls
+`fineTuneImprovement` several times per generation, synchronously on the main
+thread, and no phase marked it before the watchdog `fine-tune` phase and the
+`fineTune=` field. Indicative figures from one idle aarch64 Linux host running
+Deno 2.9.8 (a shared host, not a gate;
+`deno bench -A bench/FineTuneImprovementProductionScale.ts`):
+
+- `deno run --cpu-prof` of `evolveDir` on the 5,300-neuron creature
+  (populationSize 6, 7 generations, a 64-record dataset, no Rust scorer,
+  discovery or training backend): `evolve` had 10,893 ms of main-thread CPU
+  inclusive, of which `FindTunePopulation.make` was 8,570 ms and
+  `fineTuneImprovement` 7,997 ms.
+- Bench, one `fineTuneImprovement` call per row (5,300 neurons / 87,876
+  synapses; 10,588 neurons / 175,937 synapses):
+
+  | Neurons | Synapses | popSize 1 | popSize 4 |
+  | ------: | -------: | --------: | --------: |
+  |   5,300 |   87,876 |    462 ms |  1,404 ms |
+  |  10,588 |  175,937 |  1,039 ms |  3,680 ms |
+
+  A second run on the same host measured 537 ms / 1.7 s / 1.3 s / 5.5 s for the
+  same four cases (indicative, shared host).
+
+The 7.1.41 log cannot say how much of each generation's unitemised time is the
+fine-tune population and how much is the other untracked work (discovery and
+training scheduling, CRISPR, creative thinking, pre-selection, population
+assembly). That is inferred, not measured. From this change, `fineTune=` in
+`[Timing]` and the `fine-tune` watchdog phase measure it in the next field run.
+
+**What it does not answer.** The generation-11 block in Issue #4096 (7.0.62, 8
+GB swap-backed host) ended inside the fitness window (see
+[the 2026-11-21 subsection](#field-observation-2026-11-21-and-root-cause)), so
+neither the fine-tune population nor `SUB_CONN` explains it. The next subsection
+places it.
+
+#### The generation-11 signature: a whole-process suspension
+
+The 7.0.62 log in Issue #4096 printed three lines in this order, then exited
+137:
+
+```text
+[Neat] Run wedged after 3180s at generation 10 (event loop blocked past the hard cap; watchdog killing the process)
+[Neat] Hard deadline (timeoutMinutes + grace) exceeded during generation 11 — abandoning the in-flight generation and keeping the 10 generation(s) already evolved
+[Neat] Hard deadline (timeoutMinutes + grace) exceeded — stalled in fitness; interrupting and abandoning 1 in-flight task(s) (0 discovery, 1 training): 6c800994
+```
+
+The first line comes from the watchdog thread, which writes it and sends
+`SIGKILL` straight away (`breach()` in `src/NEAT/EventLoopWatchdogWorker.ts`,
+the same in 7.0.62). The second and third come from one main-thread call:
+`awaitWithinHardDeadline` (`src/NEAT/HardDeadlineRace.ts`) races each
+`neat.evolve()` against a 1 s `setInterval` poll, and when the cap has passed it
+calls `abandonWedgedGeneration` (`src/creature/CreatureTraining.ts`), which
+prints the second line and calls `Neat.abandonInFlightPastHardDeadline`, which
+prints the third. 7.0.62 has the same path (`CreatureTraining.ts` lines 481–494
+and 729–742 in the 7.0.62 tag). That poll and the watchdog use the same
+`hardDeadlineMS`, computed from `start` at the top of `evolveDir`. So a main
+thread free to run timers prints these lines at `start + T + 15` (minute 48),
+five minutes before the watchdog's kill at minute 53. Here it printed them only
+after the breach line, in the instant before the kill.
+
+**Main-thread work is excluded.** A main thread still busy when the watchdog
+fires cannot print anything before the kill. One free to run timers prints at
+minute 48, before the breach line. The main thread printed after the breach line
+only because its timers came due at the same moment as the watchdog thread's:
+both threads were off the CPU and resumed together. For a synchronous block
+confined to the main thread to give this order, it would have to end in the same
+instant as the watchdog fired, and nothing ties the two together.
+
+**Reproduced.** `test/creature/EvolveRunWatchdogSuspension_test.ts` arms the
+real run watchdog past generation 2, enters `fitness` and runs a main-thread
+poll like `awaitWithinHardDeadline`'s: the real `shouldAbandonInFlight`
+predicate, on the real `HARD_DEADLINE_WATCHDOG_INTERVAL_MS`, against the same
+hard cap as the watchdog. It runs in a child process:
+
+- A synchronous main-thread loop past the hard cap is killed with the breach
+  line, and the poll never prints.
+- Stopping the whole child with `SIGSTOP` past both deadlines and resuming it
+  with `SIGCONT` prints the breach line and the poll line together, then exits
+  137. The poll line reports how late it first saw the hard cap, and the test
+  asserts that lateness is at least 2 s: above the 1 s poll interval and the 1 s
+  watchdog margin, so a main thread that was never suspended cannot satisfy it.
+  With the suspension removed, the poll sees the cap 633 ms late and the test
+  fails. On resume the two threads race. In 12 local runs (aarch64 Linux, Deno
+  2.9.8) the poll line was printed in 11: after the breach line, the 7.0.62
+  order, in 2 of them, and before it in 9. In the twelfth the kill landed first.
+  The test does not assert the order of the two lines, because it is that race;
+  the order is shown by the 12 runs, not by the test. The fixture is a model of
+  the two timers, not a full `evolveDir`, and `SIGSTOP` on Linux stands in for
+  whatever suspended the 7.0.62 process.
+
+**Paging confined to the faulting thread is excluded too.** On a swap-backed
+heap, paging stalls each thread when it faults. A main thread thrashing through
+a 3 GB heap beside a watchdog thread that stays resident looks like a
+main-thread block: the watchdog fires on time and the main thread stays silent.
+That is not the 7.0.62 order. Paging fits only if it also held the watchdog
+thread off the CPU until the same moment, as a host-wide stall would.
+
+**What is left.** Something stopped every thread of the process and resumed them
+together. On that host (an 8 GB MacBook Air with
+`[heap-clamp] … backed by swap … this launch may page` and 2,621 MB available at
+the heap grant), the candidates are a host sleep, macOS throttling the process
+(App Nap or timer coalescing), or a host-wide stall under memory pressure. The
+log cannot tell them apart: it carries no heartbeat age, page-fault, swap or
+power line. Two limits on this reading:
+
+- It rests on the order of the three lines. All three are written to stderr, the
+  first with `writeSync` and the others through the default `Logger`
+  (`console.warn`). A caller that injects its own logger or merges streams out
+  of order would weaken it.
+- `3180s` in the breach line is computed from the deadline
+  (`src/creature/EvolveRunWatchdog.ts`), not measured, so the log does not show
+  when the watchdog thread actually ran.
+
+**What a heartbeat breach line shows for it.** With the heartbeat this issue
+added, a suspension reads as `lastHeartbeatAgeMs` close to the suspension when
+the watchdog thread runs first, or close to 0 when the main thread ticks first.
+An age close to 0 is also what an alive but over-budget run shows. What sets a
+suspension apart is the in-process `Hard deadline … exceeded` lines printed
+**after** the breach line, which a busy main thread cannot print and a free one
+prints minutes earlier.
 
 ## ✅ Verifying the guarantee
 
