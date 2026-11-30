@@ -25,6 +25,25 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4096:** main-thread work inside fitness is excluded as the cause of
+  the 7.0.62 generation-11 stall. Its log printed NEAT-AI's in-process hard-cap
+  lines after the watchdog breach line. A busy main thread cannot print them
+  before the kill, and a free one prints them five minutes earlier. So every
+  thread was suspended and resumed together (host sleep, App Nap or a host-wide
+  stall); the log cannot say which.
+  `test/creature/EvolveRunWatchdogSuspension_test.ts` reproduces both cases in a
+  child process; its suspension case asserts how late the poll first sees the
+  hard cap, so it fails without the suspension. See
+  [docs/TIMEOUTS.md](./docs/TIMEOUTS.md#the-generation-11-signature-a-whole-process-suspension).
+  No behaviour change.
+- **Issue #4096:** the fine-tune population (`FindTunePopulation.make`) is now a
+  watchdog phase, `fine-tune`, and a `[Timing]` field, `fineTune=`. It runs
+  synchronously on the main thread and costs about 0.35–1.4 s per tuned variant
+  on a production-size creature (bench
+  `bench/FineTuneImprovementProductionScale.ts`). A 7.1.41 field log shows 4–13
+  s per generation of main-thread time no phase accounted for. See
+  [docs/TIMEOUTS.md](./docs/TIMEOUTS.md#field-observation-2026-11-29). No
+  behaviour change.
 - **Issue #4096:** root cause of a main-loop wedge in `mutation` (the 2026-11-21
   field breach): NEAT-AI-core's `prune_synapse`, which `SUB_CONN` calls, spends
   O(identity neurons × synapses) per cleanup pass in `splice_identity_neurons` —
