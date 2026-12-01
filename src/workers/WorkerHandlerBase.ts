@@ -348,7 +348,8 @@ export abstract class WorkerHandlerBase<
    * {@link beginTeardown} flips it so the worker starts no new GPU probe,
    * native analysis or Discovery library load.
    */
-  protected readonly discoveryTeardownLatch = new DiscoveryTeardownLatch();
+  protected readonly discoveryTeardownLatch: DiscoveryTeardownLatch =
+    new DiscoveryTeardownLatch();
   /** Listeners to notify when worker becomes idle */
   private idleListeners: WorkerEventListener<this>[] = [];
   /** Promise that resolves once the worker is initialised */
