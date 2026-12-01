@@ -11,7 +11,8 @@ import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
 import { DiscoveryLibraryLifetime } from "./DiscoveryLibraryLifetime.ts";
-import { discoveryGpuDisabledReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
+import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
+import { discoveryTeardownReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import type {
   RustCheckGpuResult,
   RustGetVersionResult,
@@ -394,6 +395,24 @@ export const discoveryLibraryLifetime = new DiscoveryLibraryLifetime(
   closeHandles,
 );
 
+/**
+ * Test hook (Issue #4200): installs a stand-in for the loaded Discovery
+ * library, so a test can record which symbols NEAT-AI calls on a host with no
+ * Discovery build. Pass `null` to drop it without closing it. Resets every
+ * cached probe result either way. Never call this from production code.
+ */
+export function __setRustDiscoveryLibraryForTests(
+  library:
+    | Pick<Deno.DynamicLibrary<RustDiscoverySymbols>, "symbols" | "close">
+    | null,
+): void {
+  rustLib = library as Deno.DynamicLibrary<RustDiscoverySymbols> | null;
+  rustGpuWarningEmitted = false;
+  cachedDiscoveryVersion = null;
+  cachedGpuBackendInfo = null;
+  rustDiscoveryEnabledState = "unknown";
+}
+
 export function closeRustLibrary(): void {
   discoveryLibraryLifetime.close();
 }
@@ -437,6 +456,10 @@ function getRustMemorySymbols(
   // Passive callers (diagnostics) must not force a library load; they only
   // report what an already-loaded library says.
   if (!loadIfNeeded && rustLib === null) {
+    return null;
+  }
+  // Issue #4200: no fresh library load once this worker's teardown has begun.
+  if (discoveryTeardownReason() !== undefined) {
     return null;
   }
   rustMemoryLibProbed = true;
@@ -549,6 +572,12 @@ export function loadRustLibrary(): boolean {
     return true; // Already loaded
   }
 
+  // Issue #4200: once this worker's teardown has begun, never map the
+  // Discovery library (and whatever it initialises) into the process.
+  if (discoveryTeardownReason() !== undefined) {
+    return false;
+  }
+
   const libPath = findRustLibrary();
   if (!libPath) {
     return false;
@@ -654,10 +683,11 @@ export function getDiscoveryVersion(): string | undefined {
  * When `NEAT_AI_DISCOVERY_GPU` disables the GPU, the probe is skipped
  * entirely (Issue #4200): `check_gpu_available` is never called, so no wgpu
  * instance is created, and the cache records `{ available: false, reason }`
- * naming the variable.
+ * naming the variable. The probe is skipped the same way once this worker's
+ * teardown has begun (see `DiscoveryTeardownLatch.ts`).
  */
 export function isRustGpuAvailable(): boolean {
-  const disabledReason = discoveryGpuDisabledReason();
+  const disabledReason = discoveryGpuRefusalReason();
   if (disabledReason !== undefined) {
     cachedGpuBackendInfo = { available: false, reason: disabledReason };
     if (!rustGpuWarningEmitted) {
@@ -852,9 +882,9 @@ export function getGpuBackendInfo(): GpuBackendInfo {
     return cachedGpuBackendInfo;
   }
 
-  // Issue #4200: the GPU is disabled by policy, so report that reason (naming
-  // the variable) without loading the library or probing the GPU.
-  if (discoveryGpuDisabledReason() !== undefined) {
+  // Issue #4200: the GPU is disabled by policy (or teardown has begun), so
+  // report that reason without loading the library or probing the GPU.
+  if (discoveryGpuRefusalReason() !== undefined) {
     isRustGpuAvailable();
     return cachedGpuBackendInfo ?? {
       available: false,

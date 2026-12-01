@@ -79,6 +79,12 @@ export interface TerminableWorker {
    * not report it is treated as reclaimable.
    */
   couldNotBeStopped?(): boolean;
+  /**
+   * Tells the worker thread that teardown has begun, so it starts no new GPU
+   * probe, native Discovery analysis or Discovery library load (Issue #4200).
+   * Optional: a worker that does not support it is only terminated.
+   */
+  beginTeardown?(): void;
 }
 
 /** The replay-queue surface teardown needs — satisfied by `DiscoveryReplayQueue`. */
@@ -179,6 +185,30 @@ function normaliseBudget(budgetMS: number | undefined): number {
   return budgetMS !== undefined && Number.isFinite(budgetMS) && budgetMS > 0
     ? budgetMS
     : DEFAULT_TEARDOWN_STEP_BUDGET_MS;
+}
+
+/**
+ * Tell every worker that teardown has begun (Issue #4200), before the persist
+ * and before any `terminate()`. A worker still busy while the checkpoint is
+ * written must not start a GPU probe or a native analysis pass in that window;
+ * on a GPU-off host that initialisation is what loaded Mesa and aborted
+ * GRQ-7. A worker whose signal throws is logged and left to `terminate()`.
+ */
+function beginWorkerTeardown(
+  label: string,
+  workers: readonly TerminableWorker[],
+): void {
+  for (let i = 0; i < workers.length; i++) {
+    try {
+      workers[i].beginTeardown?.();
+    } catch (error) {
+      getLogger().warn(
+        `[${label}] teardown: worker ${i} beginTeardown() failed — ` +
+          `terminating it anyway`,
+        error,
+      );
+    }
+  }
 }
 
 /**
@@ -354,7 +384,8 @@ async function drainReplayQueue(
  * Run the bounded post-loop teardown shared by `evolveDir`, `evolveEnv` and
  * `evolveRL`.
  *
- * Order matters: persist, then terminate workers, then name unmerged work, then
+ * Order matters: tell the workers teardown has begun, then persist, then
+ * terminate workers, then name unmerged work, then
  * drain the replay queue, then warn about and (if opted in) arm the exit for any
  * unreclaimable worker. Persisting before the blocking steps is what protects
  * the evolved improvement — every later step can be abandoned without losing
@@ -371,6 +402,9 @@ export async function runBoundedEvolveTeardown(
   const budgetMS = normaliseBudget(options.budgetMS);
   const pollIntervalMS = options.pollIntervalMS ?? TEARDOWN_POLL_INTERVAL_MS;
   const label = options.label;
+
+  // 0. From here on no worker may start new GPU/driver work (Issue #4200).
+  beginWorkerTeardown(label, options.workers ?? []);
 
   // 1. Persist before anything that can block: a wedged worker or replay must
   //    never cost us the generations already evolved.

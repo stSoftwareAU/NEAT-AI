@@ -21,7 +21,7 @@ import type {
   RustRecordResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
 import { computeRustRecordStats } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryInput.ts";
-import { discoveryGpuDisabledReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
+import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import {
   discoveryLibraryLifetime,
   getRustLibSymbols,
@@ -291,7 +291,8 @@ export function recordDiscovery(
  *
  * When `NEAT_AI_DISCOVERY_GPU` disables the GPU, the pass is refused before the
  * FFI call even when `requireGpu` is `false` (Issue #4200): the native pass
- * would create a wgpu instance, which loads the GPU driver in-process.
+ * would create a wgpu instance, which loads the GPU driver in-process. The pass
+ * is refused the same way once this worker's teardown has begun.
  *
  * @returns The Discovery result, a structured failure when the GPU guard or
  *          the call refuses the pass, or `null` when the library is unavailable.
@@ -303,8 +304,9 @@ export async function analyzeParallel(
     return null;
   }
 
-  // Issue #4200: the GPU is disabled by policy, so never call the native pass.
-  const disabledReason = discoveryGpuDisabledReason();
+  // Issue #4200: the GPU is disabled by policy, or this worker's teardown has
+  // begun, so never call the native pass.
+  const disabledReason = discoveryGpuRefusalReason();
   if (disabledReason !== undefined) {
     return {
       success: false,
@@ -332,6 +334,14 @@ export async function analyzeParallel(
     inputBuffer[inputBytes.length] = 0;
     const inputPtr = Deno.UnsafePointer.of(inputBuffer);
     return await discoveryLibraryLifetime.run(async () => {
+      // Issue #4200: teardown may have begun while the lifetime was acquired.
+      const lateReason = discoveryGpuRefusalReason();
+      if (lateReason !== undefined) {
+        return {
+          success: false,
+          error: `Rust synapse/neuron analysis unavailable (${lateReason})`,
+        };
+      }
       const resultPtr = await getRustLibSymbols()["analyze_parallel"](inputPtr);
 
       if (resultPtr === null) {

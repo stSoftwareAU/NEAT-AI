@@ -244,6 +244,15 @@ every analysis pass is refused with a warning that names the variable. Discovery
 yields no proposals and evolution continues, as it does on a host with no GPU
 adapter.
 
+Teardown applies the same refusal to every worker, whatever the variable says.
+Each `WorkerHandler` shares a one-cell `SharedArrayBuffer` latch with its worker
+thread. The bounded evolve teardown flips it for every worker before it persists
+the checkpoint, and `terminate()` flips it again. From then on the worker starts
+no GPU probe, no native analysis pass and no fresh Discovery library load. The
+worker reads the latch synchronously, so the refusal applies even while its
+event loop is busy. Native work already running inside the library when teardown
+begins is not interrupted; only the library can stop it.
+
 `NEAT_SCORER_GPU` is a separate switch. It governs the out-of-process
 `rust_scorer` and does not change `NEAT_AI_DISCOVERY_GPU`.
 

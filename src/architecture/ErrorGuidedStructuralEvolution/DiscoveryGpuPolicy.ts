@@ -21,6 +21,7 @@
  */
 
 import type { EnvReader } from "@workers/WorkerHeapBudget.ts";
+import { discoveryTeardownReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 
 /** Environment variable that turns Discovery's GPU probe and analysis off. */
 export const DISCOVERY_GPU_ENV = "NEAT_AI_DISCOVERY_GPU";
@@ -77,4 +78,21 @@ export function discoveryGpuDisabledReason(
   }
   const echoed = JSON.stringify(raw.slice(0, MAX_ECHOED_VALUE_CHARS));
   return `${DISCOVERY_GPU_ENV}=${echoed} is not a recognised value (on, auto, off); treating it as off so a GPU-off host never initialises a GPU driver`;
+}
+
+/**
+ * Returns why NEAT-AI must not call a GPU-reaching Discovery symbol right now,
+ * or `undefined` when it may.
+ *
+ * Teardown is checked first (Issue #4200): once this worker's teardown has
+ * begun, no new GPU probe or native analysis pass may start, whatever
+ * `NEAT_AI_DISCOVERY_GPU` says. Otherwise the variable decides, as in
+ * {@link discoveryGpuDisabledReason}.
+ *
+ * @param env - Environment reader (defaults to `Deno.env`).
+ */
+export function discoveryGpuRefusalReason(
+  env: EnvReader = Deno.env,
+): string | undefined {
+  return discoveryTeardownReason() ?? discoveryGpuDisabledReason(env);
 }

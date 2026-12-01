@@ -28,6 +28,13 @@ interface ChildReport {
   analysis: { success: boolean; error?: string } | null;
   /** GPU driver libraries mapped into the child (Linux only). */
   gpuLibs: string[];
+  /**
+   * Discovery symbols NEAT-AI called on a recording stand-in library, through
+   * the same probe and analysis entry points. This proves which FFI calls are
+   * made even on a host with no Discovery build, where the real library does
+   * not load and the `/proc/self/maps` check cannot bite.
+   */
+  recordedCalls: string[];
 }
 
 const LIBRARY_URL = new URL(
@@ -62,6 +69,18 @@ async function runChild(
   const libraryAvailable = lib.isRustDiscoveryEnabled();
   const info = lib.getGpuBackendInfo();
   const analysis = ${analysisCode};
+  const recordedCalls = [];
+  const symbols = new Proxy({}, {
+    get: (_target, name) => () => {
+      recordedCalls.push(String(name));
+      return name === "analyze_parallel" ? Promise.resolve(null) : null;
+    },
+  });
+  lib.__setRustDiscoveryLibraryForTests({ symbols, close() {} });
+  lib.isRustDiscoveryEnabled();
+  lib.getGpuBackendInfo();
+  ${runAnalysis ? "await ops.analyzeParallel({ requireGpu: false });" : ""}
+  lib.__setRustDiscoveryLibraryForTests(null);
   let gpuLibs = [];
   if (Deno.build.os === "linux") {
     const maps = await Deno.readTextFile("/proc/self/maps");
@@ -75,7 +94,7 @@ async function runChild(
     }
     gpuLibs = [...found].sort();
   }
-  console.log(JSON.stringify({ libraryAvailable, info, analysis, gpuLibs }));
+  console.log(JSON.stringify({ libraryAvailable, info, analysis, gpuLibs, recordedCalls }));
 })();
 `;
 
@@ -109,7 +128,10 @@ async function runChild(
   return JSON.parse(lines.at(-1)!) as ChildReport;
 }
 
-const gpuOff = await runChild({ [DISCOVERY_GPU_ENV]: "off" }, true);
+const gpuOff = await runChild(
+  { [DISCOVERY_GPU_ENV]: "off", NEAT_SCORER_GPU: "off" },
+  true,
+);
 const gpuUnset = await runChild({}, false);
 
 Deno.test("DiscoveryGpuOff: the probe reports the GPU unavailable and names the variable", () => {
@@ -137,6 +159,27 @@ Deno.test({
   fn: () => {
     assertEquals(gpuOff.gpuLibs, []);
   },
+});
+
+/** The Discovery symbols that create a wgpu instance. */
+const GPU_SYMBOLS = ["check_gpu_available", "analyze_parallel"];
+
+Deno.test("DiscoveryGpuOff: a discovery probe and analysis pass never call a GPU-creating symbol", () => {
+  for (const symbol of GPU_SYMBOLS) {
+    assert(
+      !gpuOff.recordedCalls.includes(symbol),
+      `${symbol} must not be called with the GPU off: ${gpuOff.recordedCalls}`,
+    );
+  }
+});
+
+Deno.test("DiscoveryGpuOff: with the variable unset the probe does reach check_gpu_available", () => {
+  // The control: the recording library sees the probe when nothing disables
+  // it, so an empty record above means the call was refused, not unrecorded.
+  assert(
+    gpuUnset.recordedCalls.includes("check_gpu_available"),
+    `expected the GPU probe to be called: ${gpuUnset.recordedCalls}`,
+  );
 });
 
 Deno.test("DiscoveryGpuOff: an unset variable does not blame NEAT_AI_DISCOVERY_GPU", () => {

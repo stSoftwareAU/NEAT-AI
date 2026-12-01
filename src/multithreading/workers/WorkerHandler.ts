@@ -95,6 +95,13 @@ export interface RequestData {
      */
     discoveryVerbose?: boolean;
     /**
+     * Issue #4200: the parent's teardown latch. The worker adopts it, so once
+     * the parent begins teardown the worker starts no new GPU probe, native
+     * Discovery analysis or Discovery library load. Omitted for a direct
+     * (in-process) worker, which must not bind the parent isolate to it.
+     */
+    discoveryTeardownLatch?: SharedArrayBuffer;
+    /**
      * Optional WASM activation bootstrap payload.
      *
      * When provided, the worker will synchronously initialise the WASM
@@ -471,6 +478,9 @@ export class WorkerHandler
           costName: costName,
           customCostData,
           discoveryVerbose,
+          discoveryTeardownLatch: direct
+            ? undefined
+            : this.discoveryTeardownLatch.buffer,
           wasmActivation: wasmPayload,
           wasmCache,
           outputRanges: outputRanges && outputRanges.length > 0

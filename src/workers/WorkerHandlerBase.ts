@@ -17,6 +17,7 @@ import type {
   WorkerInterface,
 } from "@workers/WorkerInterface.ts";
 import { getLogger, type Logger } from "@utils/Logger.ts";
+import { DiscoveryTeardownLatch } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { isWorkerHeartbeatMessage } from "@workers/WorkerHeartbeat.ts";
 import { routeWorkerLogMessage } from "@workers/WorkerLogRelay.ts";
 import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
@@ -341,6 +342,13 @@ export abstract class WorkerHandlerBase<
    * worker has been taken out of service.
    */
   private terminateRequested = false;
+  /**
+   * Teardown flag shared with the worker thread (Issue #4200). A subclass that
+   * spawns a real worker posts {@link DiscoveryTeardownLatch.buffer} at init;
+   * {@link beginTeardown} flips it so the worker starts no new GPU probe,
+   * native analysis or Discovery library load.
+   */
+  protected readonly discoveryTeardownLatch = new DiscoveryTeardownLatch();
   /** Listeners to notify when worker becomes idle */
   private idleListeners: WorkerEventListener<this>[] = [];
   /** Promise that resolves once the worker is initialised */
@@ -904,6 +912,18 @@ export abstract class WorkerHandlerBase<
   }
 
   /**
+   * Tells the worker thread that teardown has begun (Issue #4200). From now on
+   * it refuses to start a GPU probe, a native Discovery analysis pass or a
+   * fresh load of the Discovery library — work already running in native code
+   * is not interrupted. Takes effect at once, even while the worker's event
+   * loop is busy, because the flag lives in shared memory. Idempotent; also
+   * called by {@link terminate}.
+   */
+  beginTeardown(): void {
+    this.discoveryTeardownLatch.begin();
+  }
+
+  /**
    * Asks the worker to terminate and cleans up resources. A thread blocked in
    * native code cannot be interrupted by this call — see
    * {@link couldNotBeStopped} (Issue #4126).
@@ -915,6 +935,7 @@ export abstract class WorkerHandlerBase<
    * its work fails loudly instead.
    */
   terminate() {
+    this.beginTeardown();
     this.terminateRequested = true;
     if (this.pending.size > 0) {
       getLogger().warn(
