@@ -146,8 +146,9 @@ Rust neuron analysis unavailable (Rust synapse/neuron analysis unavailable (GPU 
 ### Method 2: Query Backend Info
 
 `getGpuBackendInfo()` is exported from the package entry point and never throws
-— without the Rust library, or without `--allow-ffi`, it reports
-`{ available: false, reason }`:
+— without the Rust library, without `--allow-ffi`, or with
+`NEAT_AI_DISCOVERY_GPU=off`, it reports `{ available: false, reason }` (the last
+naming the variable):
 
 ```typescript
 import { getGpuBackendInfo, type GpuBackendInfo } from "@stsoftware/neat-ai";
@@ -216,6 +217,36 @@ The implementation uses GPU for:
 - Optimise memory transfers with buffer reuse
 - Use async GPU execution to overlap CPU/GPU work
 
+## 🚫 Turning the GPU off on a CPU-only host
+
+Set `NEAT_AI_DISCOVERY_GPU` to turn Discovery's GPU probe and GPU-only analysis
+off on a host with no usable GPU (Issue #4200). The value is trimmed and
+case-insensitive:
+
+| Value                                         | Effect                                                                                        |
+| :-------------------------------------------- | :-------------------------------------------------------------------------------------------- |
+| unset or empty                                | GPU allowed (the default)                                                                     |
+| `on`, `auto`, `1`, `true`, `yes`              | GPU allowed                                                                                   |
+| `off`, `0`, `false`, `no`, `none`, `disabled` | GPU disabled                                                                                  |
+| anything else                                 | Fails closed: treated as `off`, and the reason quotes the unrecognised value (first 32 chars) |
+
+The Discovery library does not read this variable, so NEAT-AI enforces it. When
+the GPU is disabled, NEAT-AI never calls the library's `check_gpu_available` or
+`analyze_parallel` symbols. Both create a Vulkan wgpu instance, which loads the
+Mesa and LLVM driver libraries into the process; on a CPU-only Linux host that
+load can abort the process with SIGABRT. The other Discovery symbols (recording,
+reading and merging records, focus ranking, library version, memory usage and
+cancel) never touch the GPU and are unaffected.
+
+With the GPU disabled, `getGpuBackendInfo()` reports
+`{ available: false, reason }` with a reason naming `NEAT_AI_DISCOVERY_GPU`, and
+every analysis pass is refused with a warning that names the variable. Discovery
+yields no proposals and evolution continues, as it does on a host with no GPU
+adapter.
+
+`NEAT_SCORER_GPU` is a separate switch. It governs the out-of-process
+`rust_scorer` and does not change `NEAT_AI_DISCOVERY_GPU`.
+
 ## 🔧 Troubleshooting
 
 ### ❌ GPU Not Being Used
@@ -251,9 +282,11 @@ If GPU is active but still slow:
 
 ## ⚙️ Configuration
 
-**There is nothing to configure.** GPU acceleration has no `NeatOptions` key:
-backend selection is automatic, and a GPU adapter is mandatory for analysis
-either way.
+**There is almost nothing to configure.** GPU acceleration has no `NeatOptions`
+key: backend selection is automatic, and a GPU adapter is mandatory for analysis
+either way. The one switch is the `NEAT_AI_DISCOVERY_GPU` environment variable,
+which turns the GPU off on a CPU-only host — see
+[Turning the GPU off on a CPU-only host](#-turning-the-gpu-off-on-a-cpu-only-host).
 
 ### 🧩 About the internal `requireGpu` field
 

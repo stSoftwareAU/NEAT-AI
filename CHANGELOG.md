@@ -104,6 +104,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4200:** on a CPU-only Linux host with `NEAT_AI_DISCOVERY_GPU=off`,
+  NEAT-AI still called the Discovery library's `check_gpu_available` and
+  `analyze_parallel`, which create a Vulkan wgpu instance and can abort the
+  process (SIGABRT from Mesa/libLLVM). The variable is now honoured: when it
+  disables the GPU, NEAT-AI never calls those two symbols, and discovery yields
+  no proposals while evolution continues. Unrecognised values fail closed. See
+  [docs/GPU_ACCELERATION.md](./docs/GPU_ACCELERATION.md#-turning-the-gpu-off-on-a-cpu-only-host).
 - `breedBatch` now selects parent pairs lazily, so at most one materialised
   father per worker is alive at a time instead of a whole batch.
 - **Issue #4170:** the pre-selection A/B harness (`deno task pre-selection-ab`)

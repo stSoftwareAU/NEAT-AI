@@ -758,6 +758,8 @@ export type { DiscoveryEvaluationSummary } from "@discovery/DiscoveryRunner.ts";
  * wgpu backend was selected, or why none was. The probe never throws: without
  * the Rust library, or without FFI permission, it reports
  * `{ available: false, reason }`. The result is cached after the first probe.
+ * With `NEAT_AI_DISCOVERY_GPU=off` the probe is skipped and reports
+ * `{ available: false, reason }` naming the variable (Issue #4200).
  *
  * @see {@link module:docs/GPU_ACCELERATION}
  */

@@ -21,6 +21,7 @@ import type {
   RustRecordResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
 import { computeRustRecordStats } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryInput.ts";
+import { discoveryGpuDisabledReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import {
   discoveryLibraryLifetime,
   getRustLibSymbols,
@@ -288,6 +289,10 @@ export function recordDiscovery(
  * thread and this resolves when it returns. JS cannot cancel that work; the
  * Rust-side deadline and memory budget are the only bounds on it.
  *
+ * When `NEAT_AI_DISCOVERY_GPU` disables the GPU, the pass is refused before the
+ * FFI call even when `requireGpu` is `false` (Issue #4200): the native pass
+ * would create a wgpu instance, which loads the GPU driver in-process.
+ *
  * @returns The Discovery result, a structured failure when the GPU guard or
  *          the call refuses the pass, or `null` when the library is unavailable.
  */
@@ -296,6 +301,15 @@ export async function analyzeParallel(
 ): Promise<RustParallelAnalysisResult | null> {
   if (!isRustLibraryAvailable()) {
     return null;
+  }
+
+  // Issue #4200: the GPU is disabled by policy, so never call the native pass.
+  const disabledReason = discoveryGpuDisabledReason();
+  if (disabledReason !== undefined) {
+    return {
+      success: false,
+      error: `Rust synapse/neuron analysis unavailable (${disabledReason})`,
+    };
   }
 
   // Guard: when GPU is unavailable and the caller has not opted into CPU-only

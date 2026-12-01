@@ -773,7 +773,8 @@ does not yet list. Pinned by
   proposals will be produced.
 - `isRustLibraryAvailable()` checks library loading only.
 - `isRustGpuAvailable()` checks whether a GPU backend (Metal/Vulkan/DX12) is
-  available for acceleration.
+  available for acceleration. When `NEAT_AI_DISCOVERY_GPU` disables the GPU it
+  does not probe at all and returns `false` (Issue #4200).
 - `getGpuBackendInfo()` returns details about the selected GPU backend.
 - `getDiscoveryVersion()` returns the cached Rust library version string.
 - Library loading is dynamic via Deno FFI (`.dylib` / `.so` / `.dll`).

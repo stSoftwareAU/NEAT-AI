@@ -11,6 +11,7 @@ import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
 import { DiscoveryLibraryLifetime } from "./DiscoveryLibraryLifetime.ts";
+import { discoveryGpuDisabledReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import type {
   RustCheckGpuResult,
   RustGetVersionResult,
@@ -649,8 +650,26 @@ export function getDiscoveryVersion(): string | undefined {
  * GPU-only (Issue #3692): a false result means `analyzeParallel()` will refuse
  * every analysis pass, so discovery yields no proposals on this host. Evolution
  * itself is unaffected.
+ *
+ * When `NEAT_AI_DISCOVERY_GPU` disables the GPU, the probe is skipped
+ * entirely (Issue #4200): `check_gpu_available` is never called, so no wgpu
+ * instance is created, and the cache records `{ available: false, reason }`
+ * naming the variable.
  */
 export function isRustGpuAvailable(): boolean {
+  const disabledReason = discoveryGpuDisabledReason();
+  if (disabledReason !== undefined) {
+    cachedGpuBackendInfo = { available: false, reason: disabledReason };
+    if (!rustGpuWarningEmitted) {
+      rustGpuWarningEmitted = true;
+      getLogger().info(
+        `GPU disabled: ${disabledReason}. Discovery analysis is GPU-only, ` +
+          "so it will yield no proposals on this worker; evolution continues.",
+      );
+    }
+    return false;
+  }
+
   if (!isRustLibraryAvailable()) {
     return false;
   }
@@ -765,6 +784,10 @@ export function isRustLibraryAvailable(): boolean {
  * this function still returns true, but every analysis pass is refused
  * (Issue #3692).
  *
+ * When `NEAT_AI_DISCOVERY_GPU` disables the GPU, the GPU probe is skipped
+ * (Issue #4200); this function still reports the library as enabled, and
+ * every analysis pass is refused.
+ *
  * This function caches the result after the first check for low overhead.
  *
  * @returns true if the Rust library is available, false otherwise.
@@ -784,7 +807,8 @@ export function isRustDiscoveryEnabled(): boolean {
 
     // Probe GPU availability for logging/telemetry — the result does not gate
     // discovery *enablement*. It does gate the analysis phase: without an
-    // adapter, `analyzeParallel()` refuses every pass (Issue #3692).
+    // adapter, `analyzeParallel()` refuses every pass (Issue #3692). The probe
+    // is skipped when NEAT_AI_DISCOVERY_GPU disables the GPU (Issue #4200).
     isRustGpuAvailable();
 
     rustDiscoveryEnabledState = true;
@@ -816,12 +840,26 @@ export function shouldSkipRustDiscoveryTests(): boolean {
  * analysis is GPU-only, so an unavailable result means the analysis phase will
  * produce no proposals. The result is cached after the first GPU probe.
  *
+ * When `NEAT_AI_DISCOVERY_GPU` disables the GPU, the probe is skipped and the
+ * result is `{ available: false, reason }` with the reason naming that variable,
+ * even when the library is absent (Issue #4200).
+ *
  * @returns GPU backend information, or a "not probed" result if the library
  *          has not been loaded yet.
  */
 export function getGpuBackendInfo(): GpuBackendInfo {
   if (cachedGpuBackendInfo !== null) {
     return cachedGpuBackendInfo;
+  }
+
+  // Issue #4200: the GPU is disabled by policy, so report that reason (naming
+  // the variable) without loading the library or probing the GPU.
+  if (discoveryGpuDisabledReason() !== undefined) {
+    isRustGpuAvailable();
+    return cachedGpuBackendInfo ?? {
+      available: false,
+      reason: "GPU probe did not populate cache",
+    };
   }
 
   // If the library isn't available, return unavailable
