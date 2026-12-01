@@ -104,6 +104,8 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `breedBatch` now selects parent pairs lazily, so at most one materialised
+  father per worker is alive at a time instead of a whole batch.
 - **Issue #4170:** the pre-selection A/B harness (`deno task pre-selection-ab`)
   now runs crossover and mutation from its seeded generator; `createNeatConfig`
   used to replace it with an unseeded one, so two runs with the same seed

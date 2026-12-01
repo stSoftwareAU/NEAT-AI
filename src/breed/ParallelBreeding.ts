@@ -39,7 +39,7 @@ interface ParentPair {
  * Issue #1538: Cache NeatConfig per generation instead of re-creating per batch.
  *
  * Key features:
- * - Pre-selects all parent pairs before breeding
+ * - Selects parent pairs lazily, one per breeding request
  * - Distributes offspring creation across worker threads for true parallelism
  * - Falls back to main thread when workers are unavailable
  * - Handles breeding failures gracefully
@@ -78,10 +78,11 @@ export class ParallelBreeding {
    * Peak pending parent-pair depth observed during the most recent
    * `breedBatch()` call.
    *
-   * Issue #2330: Captured immediately after parent-pair selection — the
-   * point at which the breeding queue has its maximum depth — so throughput
-   * diagnostics can report how deep the fast-pool breeding backlog became
-   * without inserting Date.now() calls in the per-pair worker loop.
+   * Issue #2330: Set to the number of pairs the batch selected and dispatched,
+   * so throughput diagnostics can report how many pairs the fast-pool breeding
+   * backlog carried without inserting Date.now() calls in the per-pair worker
+   * loop. Pairs are selected lazily, so this is no longer a
+   * queue depth that exists at one instant.
    */
   lastQueueMaxDepth = 0;
 
@@ -118,7 +119,8 @@ export class ParallelBreeding {
    * Breeds a batch of offspring in parallel.
    *
    * This method:
-   * 1. Pre-selects all parent pairs using a single FitnessRanking (Issue #1538)
+   * 1. Selects parent pairs lazily, one per breeding request, from a single
+   *    FitnessRanking (Issue #1538)
    * 2. Creates offspring in parallel using workers (if available) or main thread
    * 3. Filters out failed breeding attempts
    *
@@ -188,11 +190,12 @@ export class ParallelBreeding {
       scoreOverride === undefined ? populationRanking : undefined,
     );
 
-    // Issue #2284: Time parent selection sub-phase
-    const selectionStartMs = Date.now();
-
-    // Step 1: Select all parent pairs (main thread, fast)
-    const parentPairs: ParentPair[] = this.selectParentPairs(
+    // Parent pairs are selected lazily. Each father is a
+    // freshly materialised Creature copy, so selecting the whole batch up front
+    // kept a batch's worth of copies alive until it finished. The breeding
+    // loops below pull one pair at a time, and each pull's time is added to
+    // parentSelectionMs (Issue #2284).
+    const parentPairs = this.parentPairSource(
       populationRanking,
       config,
       count,
@@ -200,19 +203,8 @@ export class ParallelBreeding {
       stats,
       fatherCache,
     );
-    acc.parentSelectionMs = Date.now() - selectionStartMs;
-    this.lastCorruptParentSkips = stats.corruptParentSkips;
-    if (stats.corruptParentSkips > 0) {
-      getLogger().warn(
-        `[ParallelBreeding] corruptParentSkips=${stats.corruptParentSkips} count=${count}`,
-      );
-    }
 
-    // Issue #2330: Parent pairs are enqueued in one go before workers start
-    // pulling, so the peak breeding backlog is `parentPairs.length`.
-    this.lastQueueMaxDepth = parentPairs.length;
-
-    // Step 2: Create offspring in parallel
+    // Step 1 and 2: Select and create offspring
     let results: (Creature | undefined)[];
 
     if (this.workers && this.workers.length > 0) {
@@ -221,15 +213,41 @@ export class ParallelBreeding {
       // in the response. The main thread aggregates these into the accumulator.
       results = await this.breedWithWorkers(parentPairs, config, acc);
     } else {
-      // Fallback to main thread with microtask scheduling
-      const breedingPromises = parentPairs.map((pair) =>
-        this.breedSingle(pair.mother, pair.father, config, acc)
-      );
-      results = await Promise.all(breedingPromises);
+      // Fallback to main thread: breed one pair at a time.
+      // breedSingle already defers each breed to a microtask, so awaiting in
+      // turn loses no parallelism and holds one father at a time.
+      results = [];
+      for (;;) {
+        const selectStartMs = Date.now();
+        const step = parentPairs.next();
+        acc.parentSelectionMs += Date.now() - selectStartMs;
+        if (step.done) break;
+        const pair = step.value;
+        // deno-lint-ignore no-await-in-loop
+        const child = await this.breedSingle(
+          pair.mother,
+          pair.father,
+          config,
+          acc,
+        );
+        results.push(child);
+      }
     }
+
+    // Issue #2330: `results` holds one entry per pair the batch selected and
+    // dispatched, so it gives the batch's pair count.
+    this.lastQueueMaxDepth = results.length;
 
     // Issue #2284: Freeze accumulated timing
     this.lastBreedingSubPhases = acc.toTiming();
+
+    // Stats are only final once every pair has been selected.
+    this.lastCorruptParentSkips = stats.corruptParentSkips;
+    if (stats.corruptParentSkips > 0) {
+      getLogger().warn(
+        `[ParallelBreeding] corruptParentSkips=${stats.corruptParentSkips} count=${count}`,
+      );
+    }
 
     // Step 3: Filter out failed breeding attempts (undefined results)
     const offspring: Creature[] = [];
@@ -253,33 +271,33 @@ export class ParallelBreeding {
    * Issue #2324: Accepts an accumulator to aggregate sub-phase timing
    * returned from worker breeding responses.
    *
-   * @param parentPairs - Array of parent pairs to breed
+   * @param parentPairs - Lazy source of parent pairs to breed
    * @param config - NEAT configuration
    * @param acc - Accumulator for aggregating worker sub-phase timing
    * @returns Array of offspring creatures (undefined for failures)
    */
   private async breedWithWorkers(
-    parentPairs: ParentPair[],
+    parentPairs: Generator<ParentPair>,
     config: NeatConfig,
     acc: BreedingSubPhaseAccumulator,
   ): Promise<(Creature | undefined)[]> {
     const workers = this.workers!;
-    const queue = [...parentPairs];
-    const results: (Creature | undefined)[] = new Array(parentPairs.length);
+    const results: (Creature | undefined)[] = [];
     let resultIndex = 0;
 
-    // Issue #2279: Use index pointer instead of Array.shift() for O(1) dequeue.
-    // Array.shift() is O(n) per removal (re-indexes all remaining elements),
-    // making the work-stealing loop O(n²). An index pointer is O(1) per dequeue.
-    let queueFront = 0;
-
-    // Work-stealing pattern: each worker iteratively processes tasks from the queue
+    // Work-stealing pattern: each worker iteratively pulls the next pair from
+    // the shared lazy source. The pull is synchronous and happens right before
+    // its breed request, so at most one father per worker is alive at a time.
+    // Each pull's time is added to parentSelectionMs.
     const processQueue = async (
       worker: WorkerHandler,
     ): Promise<void> => {
-      while (queueFront < queue.length) {
-        const pair = queue[queueFront++];
-        if (!pair) break;
+      for (;;) {
+        const selectStartMs = Date.now();
+        const step = parentPairs.next();
+        acc.parentSelectionMs += Date.now() - selectStartMs;
+        if (step.done) break;
+        const pair = step.value;
 
         const currentIndex = resultIndex++;
 
@@ -379,28 +397,30 @@ export class ParallelBreeding {
   }
 
   /**
-   * Issue #2453: Build the parent-pair list for the batch. When
+   * Issue #2453: Yield the parent pairs for the batch, one at a time. When
    * `speciesQuotas` is provided, mothers are drawn from each species in
    * proportion to its quota using a per-species FitnessRanking; this is
    * the fitness-sharing path. Otherwise the legacy global path runs.
+   *
+   * Pairs are yielded lazily, not built as an array. Each
+   * father is a freshly materialised Creature copy, so building the whole
+   * batch up front kept every copy alive until the batch finished.
    *
    * @param populationRanking - Pre-computed global ranking (used by legacy
    *   path and as a fallback when a quota-target species is missing).
    * @param config - NEAT configuration
    * @param count - Total mothers requested
    * @param speciesQuotas - Optional per-species quota map
-   * @returns Selected parent pairs (failed selections are silently skipped)
+   * @yields Selected parent pairs (failed selections are silently skipped)
    */
-  private selectParentPairs(
+  private *parentPairSource(
     populationRanking: FitnessRanking,
     config: NeatConfig,
     count: number,
     speciesQuotas?: ReadonlyMap<string, number>,
     stats?: BreedSelectionStats,
     fatherCache?: FatherSelectionCache,
-  ): ParentPair[] {
-    const parentPairs: ParentPair[] = [];
-
+  ): Generator<ParentPair> {
     if (!speciesQuotas || speciesQuotas.size === 0) {
       for (let i = 0; i < count; i++) {
         const pair = this.selectParentPair(
@@ -409,9 +429,9 @@ export class ParallelBreeding {
           stats,
           fatherCache,
         );
-        if (pair) parentPairs.push(pair);
+        if (pair) yield pair;
       }
-      return parentPairs;
+      return;
     }
 
     // Per-species path: build one FitnessRanking per species so mothers
@@ -443,7 +463,7 @@ export class ParallelBreeding {
           throw error;
         }
         if (!dad) continue;
-        parentPairs.push({ mother: mum, father: dad });
+        yield { mother: mum, father: dad };
       }
     }
 
@@ -457,10 +477,8 @@ export class ParallelBreeding {
         stats,
         fatherCache,
       );
-      if (pair) parentPairs.push(pair);
+      if (pair) yield pair;
     }
-
-    return parentPairs;
   }
 
   /**
