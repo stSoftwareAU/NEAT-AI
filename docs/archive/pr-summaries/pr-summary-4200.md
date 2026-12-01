@@ -39,8 +39,8 @@ Criteria). Part of #4200.
 - The refusal returns the same `{ success: false, error }` shape as the existing
   "GPU adapter not available" refusal, so `RustAnalysisCache` logs it and skips
   it in the same way. The other Discovery symbols (recording, reading/merging
-  records, focus ranking, version, memory, cancel) do not reach `GpuAnalyzer`
-  and still run.
+  records, focus ranking, version, memory, cancel) do not reach the library's
+  GPU analysis code and still run.
 - NEAT-AI-Discovery is not declared in any NEAT-AI manifest (`deno.json` has no
   entry; `quality.sh` only checks out a sibling directory). Under the
   undeclared-repo rule, no branch was pushed there. The library-side guard,
