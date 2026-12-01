@@ -105,42 +105,47 @@ Deno.test("Teardown: a worker still running when teardown begins starts no GPU p
   let report: WorkerReport | undefined;
 
   const worker = await startLatchWorker(WORKER_BODY, latch);
-  const running = await worker.next();
-  assertEquals(running.teardownReason, null, "teardown has not begun yet");
-  if (discoveryGpuDisabledReason() === undefined) {
-    // Control: before teardown the recording library does see the probe, so
-    // an empty record after teardown means the call was refused.
-    assert(
-      running.calls.includes("check_gpu_available"),
-      `expected the probe before teardown: ${running.calls}`,
-    );
-  }
+  try {
+    const running = await worker.next();
+    assertEquals(running.teardownReason, null, "teardown has not begun yet");
+    if (discoveryGpuDisabledReason() === undefined) {
+      // Control: before teardown the recording library does see the probe, so
+      // an empty record after teardown means the call was refused.
+      assert(
+        running.calls.includes("check_gpu_available"),
+        `expected the probe before teardown: ${running.calls}`,
+      );
+    }
 
-  await runBoundedEvolveTeardown({
-    label: "test",
-    persist: async () => {
-      persistedAfterTeardownBegan = latch.hasBegun();
-      // The worker wakes after teardown began, before terminate().
-      worker.release();
-      report = await worker.next();
-    },
-    neat: {
-      abandonInFlightAtTeardown: () => 0,
-      discardUnprocessedResults: () => 0,
-    },
-    workers: [{
-      beginTeardown: () => latch.begin(),
-      terminate: () => {
-        terminated = true;
-        worker.terminate();
+    await runBoundedEvolveTeardown({
+      label: "test",
+      persist: async () => {
+        persistedAfterTeardownBegan = latch.hasBegun();
+        // The worker wakes after teardown began, before terminate().
+        worker.release();
+        report = await worker.next();
       },
-    }],
-    replayQueue: {
-      waitForCompletion: () => Promise.resolve(),
-      isReplayInProgress: () => false,
-    },
-    hardDeadlineMS: 0,
-  });
+      neat: {
+        abandonInFlightAtTeardown: () => 0,
+        discardUnprocessedResults: () => 0,
+      },
+      workers: [{
+        beginTeardown: () => latch.begin(),
+        terminate: () => {
+          terminated = true;
+          worker.terminate();
+        },
+      }],
+      replayQueue: {
+        waitForCompletion: () => Promise.resolve(),
+        isReplayInProgress: () => false,
+      },
+      hardDeadlineMS: 0,
+    });
+  } finally {
+    // Idempotent: also stops the worker when an assertion fails first.
+    worker.terminate();
+  }
 
   assert(persistedAfterTeardownBegan, "teardown begins before the persist");
   assert(terminated, "the worker is still terminated");
@@ -268,6 +273,7 @@ self.onmessage = async (event) => {
     else queue.push(event.data);
   };
   worker.postMessage({ latch: latch.buffer, gate: gate.buffer });
+  let stopped = false;
   return {
     next: () => {
       const queued = queue.shift();
@@ -280,6 +286,8 @@ self.onmessage = async (event) => {
       Atomics.notify(gate, 0);
     },
     terminate: () => {
+      if (stopped) return;
+      stopped = true;
       worker.terminate();
       Deno.removeSync(dir, { recursive: true });
     },
