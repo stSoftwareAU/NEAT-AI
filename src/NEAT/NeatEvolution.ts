@@ -1133,9 +1133,10 @@ export async function evolve(
       if (runLine) getLogger().info(runLine);
     }
   }
-  // Issue #4202: offspring only, excluding the creative-thinking clone, so the
-  // budget line compares like with like against `breedingTarget`.
-  const offspringCount = newPopulation.length - bredSliceStart;
+  // Issue #4202: the batch breeding returned, excluding the creative-thinking
+  // clone and measured before pre-selection, so the budget line compares like
+  // with like against `breedingTarget`.
+  const offspringCount = offspringBatch.length;
   // Issue #2312: Snapshot after mutation — main thread only
   const mutationUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
 
