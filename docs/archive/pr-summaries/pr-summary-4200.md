@@ -105,8 +105,10 @@ stay open (see Acceptance Criteria). Part of #4200.
   reads the variable. So any Discovery build creates a wgpu instance when
   NEAT-AI probes.
 - The Discovery cdylib is not installed in this container. The process test
-  therefore exercises the probe refusal without a real library, and the native
-  `/proc/self/maps` check only has teeth where the library is present.
+  therefore exercises the probe refusal without a real library. Even with the
+  real library on the Linux runner, no GPU driver is mapped without the guard
+  (observed locally), so the `/proc/self/maps` check does not discriminate; the
+  refusal assertions do.
 
 ## Evidence
 
@@ -160,9 +162,10 @@ flowchart TD
   with `: CommandLine Error: Option 'use-dbg-addr' registered more than once!`
 - **status** — `partial` — reason: the regression test was observed failing
   against the base-branch `RustDiscoveryLibrary.ts`/`RustDiscoveryOperations.ts`
-  (the probe reported `Rust library not loaded`, not the variable) and passing
-  after the fix. The SIGABRT itself needs GRQ-7's Mesa/LLVM stack and the
-  Discovery cdylib, neither of which is in this container.
+  with the real library built by the new lane (the probe reported
+  `no usable GPU detected`, not the variable) and passing after the fix. The
+  SIGABRT itself needs GRQ-7's Mesa/LLVM stack and the Discovery cdylib, neither
+  of which is in this container.
 - **regression test** —
   `test/architecture/DiscoveryGpuOffProcess.ts::DiscoveryGpuOff: the probe reports the GPU unavailable and names the variable`
 
@@ -222,13 +225,12 @@ flowchart TD
   child process); no timing APIs in tests; logging through `getLogger()`; no
   TypeScript fallback for a core-owned operation; Australian English; NEAT vs
   NEAT-AI wording; UUID, semantic-version and synapse-identity invariants
-  untouched; small focused modules; the `__set…ForTests` hook follows the
-  existing pattern and is not exported from `mod.ts`; the worker script is
-  written outside `test/` and removed. Non-blocking notes it raised: an
-  unreadable environment allows the GPU while an unrecognised value disables it
-  (documented and tested), and `getGpuBackendInfo()` can return a cached
-  `available: true` after teardown began (harmless, because `analyzeParallel`
-  re-checks).
+  untouched; small focused modules; no test-only hook remains in `src/`; the
+  worker script is written outside `test/` and removed. Non-blocking notes it
+  raised: an unreadable environment allows the GPU while an unrecognised value
+  disables it (documented and tested), and `getGpuBackendInfo()` can return a
+  cached `available: true` after teardown began (harmless, because
+  `analyzeParallel` re-checks).
 
 ## Test Plan
 
