@@ -719,6 +719,8 @@
     "wgpu",
     "GLSL",
     "libvulkan",
+    "libfoo",
+    "libglib",
     "sigabrt",
     "workstream",
     "writable",
