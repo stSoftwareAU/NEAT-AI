@@ -1232,8 +1232,8 @@ export async function evolve(
         `[PopulationBudget] Dropped ${budgeted.dropped.length} creature(s) to ` +
           `stay within the effective population size of ${effectivePopSize} ` +
           `(elitists=${elitists.length}, trained=${trainedPopulation.length}, ` +
-          `fineTuned=${fineTunedPopulation.length}, bred=${newPopulation.length}, ` +
-          `dna=${dnaPopulation.length})`,
+          `fineTuned=${fineTunedPopulation.length}, bred=${newPopulation.length} of ` +
+          `breedingTarget=${breedingTarget}, dna=${dnaPopulation.length})`,
       );
     }
 
