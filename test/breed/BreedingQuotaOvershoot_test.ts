@@ -10,9 +10,9 @@ import { Genus } from "../../src/NEAT/Genus.ts";
 import { Selection } from "../../src/methods/Selection.ts";
 
 /**
- * A chain creature with `hiddenCount` hidden neurons. Neuron UUIDs are shared and the
- * synapse weight varies by `variant`, so every creature is distinct yet
- * compatible.
+ * A chain creature with `hiddenCount` hidden neurons. Neuron UUIDs are shared;
+ * every bias and weight varies by `variant`, so a crossover child is rarely a
+ * clone of a parent (clones are dropped by `Offspring.breed`).
  */
 function makeCreature(
   score: number,
@@ -29,12 +29,12 @@ function makeCreature(
       type: "hidden",
       uuid,
       squash: "LOGISTIC",
-      bias: 0.05 * (i + 1),
+      bias: 0.05 * (i + 1) + 0.03 * variant,
     });
     synapses.push({
       fromUUID: lastUuid,
       toUUID: uuid,
-      weight: 0.5 + 0.1 * variant,
+      weight: 0.5 + 0.1 * variant + 0.01 * i,
     });
     lastUuid = uuid;
   }
@@ -42,9 +42,13 @@ function makeCreature(
     type: "output",
     uuid: "output-0",
     squash: "IDENTITY",
-    bias: 0,
+    bias: 0.1 * variant,
   });
-  synapses.push({ fromUUID: lastUuid, toUUID: "output-0", weight: 0.7 });
+  synapses.push({
+    fromUUID: lastUuid,
+    toUUID: "output-0",
+    weight: 0.7 + 0.05 * variant,
+  });
   const creature = Creature.fromJSON({
     input: 1,
     output: 1,
@@ -95,7 +99,8 @@ Deno.test("breeding quotas: one negative-mean species cannot inflate the total",
 Deno.test("breedBatch: an inflated quota map never breeds more than the count", async () => {
   const genus = buildGenus([0.44, 0.44, -0.87]);
   const keys = sortedSpecies(genus).map((s) => s.speciesKey);
-  const config = createNeatConfig({ selection: Selection.POWER });
+  // Seeded so the breeding draws, and therefore the offspring counts, repeat.
+  const config = createNeatConfig({ selection: Selection.POWER, seed: 4202 });
   const breeding = new ParallelBreeding(genus, config);
 
   const valid = new Map<string, number>([[keys[0], 3], [keys[1], 2], [
@@ -111,6 +116,7 @@ Deno.test("breedBatch: an inflated quota map never breeds more than the count", 
     1,
   ]]);
   const offspring = await breeding.breedBatch(6, inflated);
+  assert(offspring.length > 0, "inflated quotas must still breed offspring");
   assert(
     offspring.length <= 6,
     `bred ${offspring.length} offspring for a request of 6`,
