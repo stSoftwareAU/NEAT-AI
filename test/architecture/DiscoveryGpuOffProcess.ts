@@ -15,7 +15,8 @@
  * NEAT-AI-Discovery on every pull request.
  *
  * The child script is an inline string, as in `test/config/RustScorerOption.ts`,
- * so no helper file sits under `test/` for `deno test` to collect.
+ * so the child needs no script file of its own. The shared `/proc/self/maps`
+ * matcher lives in `test/architecture/_discoveryGpuLibs.ts`.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl } from "@std/path/from-file-url";
