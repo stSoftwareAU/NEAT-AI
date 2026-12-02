@@ -250,8 +250,19 @@ thread. The bounded evolve teardown flips it for every worker before it persists
 the checkpoint, and `terminate()` flips it again. From then on the worker starts
 no GPU probe, no native analysis pass and no fresh Discovery library load. The
 worker reads the latch synchronously, so the refusal applies even while its
-event loop is busy. Native work already running inside the library when teardown
-begins is not interrupted; only the library can stop it.
+event loop is busy. The latch lives in JavaScript, so it cannot reach into a
+native call that is already dispatched: `analyze_parallel` runs on its own
+thread and the library does not read the latch. Such a call can still reach the
+library's own wgpu instance creation (`create_wgpu_instance_safely` in
+NEAT-AI-Discovery) after teardown has begun. Refusing initialisation at that
+point needs a guard inside NEAT-AI-Discovery, which NEAT-AI cannot add from its
+side of the FFI boundary.
+
+The GPU-off refusal is checked against a real Discovery library by the
+`Discovery GPU-off regression` workflow
+(`.github/workflows/discovery-gpu-off.yml`), which builds a pinned
+NEAT-AI-Discovery commit and runs the `test/architecture/Discovery*` tests with
+`NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so a missing library fails the job.
 
 `NEAT_SCORER_GPU` is a separate switch. It governs the out-of-process
 `rust_scorer` and does not change `NEAT_AI_DISCOVERY_GPU`.

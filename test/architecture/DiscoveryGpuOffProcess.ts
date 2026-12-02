@@ -8,12 +8,25 @@
  * parent then checks what the child reports and which GPU driver libraries
  * it has mapped.
  *
+ * The outcome checks bite only against a real Discovery library. Set
+ * `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` (with `NEAT_AI_DISCOVERY_LIB_PATH`) to make
+ * a missing or unloadable library fail the run.
+ * `.github/workflows/discovery-gpu-off.yml` runs that lane against a built
+ * NEAT-AI-Discovery on every pull request.
+ *
  * The child script is an inline string, as in `test/config/RustScorerOption.ts`,
  * so no helper file sits under `test/` for `deno test` to collect.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl } from "@std/path/from-file-url";
 import { DISCOVERY_GPU_ENV } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
+import {
+  currentGpuLibraries,
+  mappedGpuLibraries,
+} from "./_discoveryGpuLibs.ts";
+
+/** Whether this run must exercise a real Discovery library (the CI lane). */
+const REQUIRE_LIB = Deno.env.get("NEAT_AI_DISCOVERY_REQUIRE_LIB") === "1";
 
 /** What one child process reports back. */
 interface ChildReport {
@@ -23,18 +36,11 @@ interface ChildReport {
   info: { available: boolean; reason?: string };
   /**
    * `analyzeParallel({ requireGpu: false })` in the child, or null when the
-   * child was started with `runAnalysis` false.
+   * child was started with `runAnalysis` false or no library loaded.
    */
   analysis: { success: boolean; error?: string } | null;
   /** GPU driver libraries mapped into the child (Linux only). */
   gpuLibs: string[];
-  /**
-   * Discovery symbols NEAT-AI called on a recording stand-in library, through
-   * the same probe and analysis entry points. This proves which FFI calls are
-   * made even on a host with no Discovery build, where the real library does
-   * not load and the `/proc/self/maps` check cannot bite.
-   */
-  recordedCalls: string[];
 }
 
 const LIBRARY_URL = new URL(
@@ -45,6 +51,7 @@ const OPERATIONS_URL = new URL(
   "../../src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts",
   import.meta.url,
 ).href;
+const GPU_LIBS_URL = new URL("./_discoveryGpuLibs.ts", import.meta.url).href;
 const CONFIG_PATH = fromFileUrl(new URL("../../deno.json", import.meta.url));
 
 /**
@@ -66,35 +73,12 @@ async function runChild(
 (async () => {
   const lib = await import(${JSON.stringify(LIBRARY_URL)});
   const ops = await import(${JSON.stringify(OPERATIONS_URL)});
+  const gpu = await import(${JSON.stringify(GPU_LIBS_URL)});
   const libraryAvailable = lib.isRustDiscoveryEnabled();
   const info = lib.getGpuBackendInfo();
   const analysis = ${analysisCode};
-  const recordedCalls = [];
-  const symbols = new Proxy({}, {
-    get: (_target, name) => () => {
-      recordedCalls.push(String(name));
-      return name === "analyze_parallel" ? Promise.resolve(null) : null;
-    },
-  });
-  lib.__setRustDiscoveryLibraryForTests({ symbols, close() {} });
-  lib.isRustDiscoveryEnabled();
-  lib.getGpuBackendInfo();
-  ${runAnalysis ? "await ops.analyzeParallel({ requireGpu: false });" : ""}
-  lib.__setRustDiscoveryLibraryForTests(null);
-  let gpuLibs = [];
-  if (Deno.build.os === "linux") {
-    const maps = await Deno.readTextFile("/proc/self/maps");
-    const found = new Set();
-    for (const line of maps.split("\\n")) {
-      const slash = line.indexOf("/");
-      if (slash < 0) continue;
-      const mapped = line.slice(slash);
-      if (!/lib(vulkan|EGL|GL|GLX|LLVM)[^/]*$/.test(mapped)) continue;
-      found.add(mapped.slice(mapped.lastIndexOf("/") + 1));
-    }
-    gpuLibs = [...found].sort();
-  }
-  console.log(JSON.stringify({ libraryAvailable, info, analysis, gpuLibs, recordedCalls }));
+  const gpuLibs = gpu.currentGpuLibraries();
+  console.log(JSON.stringify({ libraryAvailable, info, analysis, gpuLibs }));
 })();
 `;
 
@@ -134,6 +118,22 @@ const gpuOff = await runChild(
 );
 const gpuUnset = await runChild({}, false);
 
+// Runs only in the lane that builds the real library (NEAT_AI_DISCOVERY_REQUIRE_LIB=1),
+// where a missing library must fail the job rather than let the checks below
+// pass against nothing.
+Deno.test({
+  name:
+    "DiscoveryGpuOff: a real Discovery library is present when the lane requires one",
+  ignore: !REQUIRE_LIB,
+  fn: () => {
+    assert(
+      gpuOff.libraryAvailable,
+      "NEAT_AI_DISCOVERY_REQUIRE_LIB=1 but the Discovery library did not load; " +
+        "build NEAT-AI-Discovery and set NEAT_AI_DISCOVERY_LIB_PATH",
+    );
+  },
+});
+
 Deno.test("DiscoveryGpuOff: the probe reports the GPU unavailable and names the variable", () => {
   assertEquals(gpuOff.info.available, false);
   assertStringIncludes(gpuOff.info.reason ?? "", DISCOVERY_GPU_ENV);
@@ -161,25 +161,56 @@ Deno.test({
   },
 });
 
-/** The Discovery symbols that create a wgpu instance. */
-const GPU_SYMBOLS = ["check_gpu_available", "analyze_parallel"];
-
-Deno.test("DiscoveryGpuOff: a discovery probe and analysis pass never call a GPU-creating symbol", () => {
-  for (const symbol of GPU_SYMBOLS) {
-    assert(
-      !gpuOff.recordedCalls.includes(symbol),
-      `${symbol} must not be called with the GPU off: ${gpuOff.recordedCalls}`,
-    );
-  }
+// Positive control for the check above: a driver-named library really mapped
+// into a live process is seen in /proc/self/maps, so an empty list means
+// nothing was mapped rather than that the check is blind. The real probe is not
+// the control, because Discovery only reaches Vulkan on a host with a usable
+// GPU, which the CI lane does not have.
+Deno.test({
+  name:
+    "DiscoveryGpuOff: a driver-named library mapped into this process is detected",
+  ignore: Deno.build.os !== "linux",
+  fn: async () => {
+    assertEquals(currentGpuLibraries(), []);
+    const maps = await Deno.readTextFile("/proc/self/maps");
+    const libm = maps.split("\n").map((line) => line.slice(line.indexOf("/")))
+      .find((path) => /\/libm\.so[^/]*$/.test(path));
+    assert(libm !== undefined, "libm is mapped into every Deno process");
+    const dir = await Deno.makeTempDir({ prefix: "gpu-lib-control-" });
+    try {
+      const fake = `${dir}/libvulkan.so.1`;
+      await Deno.copyFile(libm, fake);
+      const library = Deno.dlopen(fake, {});
+      try {
+        assertEquals(currentGpuLibraries(), ["libvulkan.so.1"]);
+      } finally {
+        library.close();
+      }
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  },
 });
 
-Deno.test("DiscoveryGpuOff: with the variable unset the probe does reach check_gpu_available", () => {
-  // The control: the recording library sees the probe when nothing disables
-  // it, so an empty record above means the call was refused, not unrecorded.
-  assert(
-    gpuUnset.recordedCalls.includes("check_gpu_available"),
-    `expected the GPU probe to be called: ${gpuUnset.recordedCalls}`,
-  );
+Deno.test("mappedGpuLibraries: finds Vulkan, Mesa, EGL and LLVM mappings and ignores others", () => {
+  const maps = [
+    "7f00-7f10 r-xp 00000000 08:01 1 /usr/lib/x86_64-linux-gnu/libvulkan.so.1.3.204",
+    "7f10-7f20 r-xp 00000000 08:01 2 /usr/lib/x86_64-linux-gnu/libLLVM-15.so.1",
+    "7f20-7f30 r-xp 00000000 08:01 3 /usr/lib/x86_64-linux-gnu/libEGL_mesa.so.0",
+    "7f30-7f40 r-xp 00000000 08:01 4 /usr/lib/x86_64-linux-gnu/libGLX_mesa.so.0",
+    "7f40-7f50 r-xp 00000000 08:01 5 /usr/lib/x86_64-linux-gnu/libvulkan.so.1.3.204",
+    "7f50-7f60 r-xp 00000000 08:01 6 /usr/lib/x86_64-linux-gnu/libc.so.6",
+    "7f60-7f70 r-xp 00000000 08:01 7 /opt/libvulkan/libfoo.so",
+    "7f70-7f80 rw-p 00000000 00:00 0",
+    "7f80-7f90 r-xp 00000000 08:01 8 /usr/lib/x86_64-linux-gnu/libglib-2.0.so.0",
+  ].join("\n");
+  assertEquals(mappedGpuLibraries(maps), [
+    "libEGL_mesa.so.0",
+    "libGLX_mesa.so.0",
+    "libLLVM-15.so.1",
+    "libvulkan.so.1.3.204",
+  ]);
+  assertEquals(mappedGpuLibraries(""), []);
 });
 
 Deno.test("DiscoveryGpuOff: an unset variable does not blame NEAT_AI_DISCOVERY_GPU", () => {

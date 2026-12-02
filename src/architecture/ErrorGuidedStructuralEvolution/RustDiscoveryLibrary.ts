@@ -395,24 +395,6 @@ export const discoveryLibraryLifetime = new DiscoveryLibraryLifetime(
   closeHandles,
 );
 
-/**
- * Test hook (Issue #4200): installs a stand-in for the loaded Discovery
- * library, so a test can record which symbols NEAT-AI calls on a host with no
- * Discovery build. Pass `null` to drop it without closing it. Resets every
- * cached probe result either way. Never call this from production code.
- */
-export function __setRustDiscoveryLibraryForTests(
-  library:
-    | Pick<Deno.DynamicLibrary<RustDiscoverySymbols>, "symbols" | "close">
-    | null,
-): void {
-  rustLib = library as Deno.DynamicLibrary<RustDiscoverySymbols> | null;
-  rustGpuWarningEmitted = false;
-  cachedDiscoveryVersion = null;
-  cachedGpuBackendInfo = null;
-  rustDiscoveryEnabledState = "unknown";
-}
-
 export function closeRustLibrary(): void {
   discoveryLibraryLifetime.close();
 }

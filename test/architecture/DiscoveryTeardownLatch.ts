@@ -6,8 +6,9 @@
  * grace period and the process aborted. The end-to-end case runs a real
  * worker thread that is blocked (as if in native code) when the bounded
  * teardown starts, releases it while the checkpoint is being persisted —
- * after teardown has begun, before `terminate()` — and records which
- * Discovery symbols it then reaches through a recording stand-in library.
+ * after teardown has begun, before `terminate()` — and checks what it gets back
+ * from every GPU-reaching entry point and which GPU driver libraries the
+ * process has mapped before and after.
  *
  * The worker module is written to a temporary file outside `test/`, so
  * `deno test` never collects it.
@@ -17,7 +18,6 @@ import {
   DiscoveryTeardownLatch,
   discoveryTeardownReason,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
-import { discoveryGpuDisabledReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import { runBoundedEvolveTeardown } from "@creature/BoundedEvolveTeardown.ts";
 import { WorkerHandlerBase } from "@workers/WorkerHandlerBase.ts";
 import type {
@@ -108,14 +108,6 @@ Deno.test("Teardown: a worker still running when teardown begins starts no GPU p
   try {
     const running = await worker.next();
     assertEquals(running.teardownReason, null, "teardown has not begun yet");
-    if (discoveryGpuDisabledReason() === undefined) {
-      // Control: before teardown the recording library does see the probe, so
-      // an empty record after teardown means the call was refused.
-      assert(
-        running.calls.includes("check_gpu_available"),
-        `expected the probe before teardown: ${running.calls}`,
-      );
-    }
 
     await runBoundedEvolveTeardown({
       label: "test",
@@ -151,71 +143,64 @@ Deno.test("Teardown: a worker still running when teardown begins starts no GPU p
   assert(terminated, "the worker is still terminated");
   assert(report !== undefined, "the worker reported back");
   assertStringIncludes(report.teardownReason ?? "", "teardown has begun");
-  assertEquals(report.libraryLoaded, false, "no Discovery library load");
-  assertEquals(report.calls, [], "no Discovery symbol is called");
   assertEquals(report.gpuAvailable, false);
   assertStringIncludes(report.info.reason ?? "", "teardown has begun");
-  assert(report.analysis !== null, "analyzeParallel returns a refusal");
-  assertEquals(report.analysis.success, false);
-  assertStringIncludes(report.analysis.error ?? "", "teardown has begun");
+  // With a Discovery library installed the pass is refused with the teardown
+  // reason. Without one, analyzeParallel returns null before any native work.
+  if (report.analysis !== null) {
+    assertEquals(report.analysis.success, false);
+    assertStringIncludes(report.analysis.error ?? "", "teardown has begun");
+  }
+  assertEquals(
+    report.gpuLibsAfter,
+    report.gpuLibsBefore,
+    "no GPU driver library is mapped once teardown has begun",
+  );
 });
 
 /** What the end-to-end worker reports. */
 interface WorkerReport {
   phase: string;
   teardownReason: string | null;
-  calls: string[];
-  libraryLoaded?: boolean;
   gpuAvailable?: boolean;
   info: { available: boolean; reason?: string };
   analysis: { success: boolean; error?: string } | null;
+  gpuLibsBefore: string[];
+  gpuLibsAfter: string[];
   reasons: (string | null)[];
 }
 
 /**
- * Worker body: probe through a recording library before teardown, block (as
- * a thread inside native code would) until released, then try every
- * GPU-reaching entry point again and report what was called.
+ * Worker body: block (as a thread inside native code would) until released,
+ * then try every GPU-reaching entry point and report what each returned and
+ * which GPU driver libraries the process had mapped before and after.
  */
 const WORKER_BODY = `
-const recordingLibrary = (calls) => ({
-  symbols: new Proxy({}, {
-    get: (_target, name) => () => {
-      calls.push(String(name));
-      return name === "analyze_parallel" ? Promise.resolve(null) : null;
-    },
-  }),
-  close() {},
+const gpu = await import(${
+  JSON.stringify(
+    new URL("./_discoveryGpuLibs.ts", import.meta.url).href,
+  )
 });
-
-const before = [];
-lib.__setRustDiscoveryLibraryForTests(recordingLibrary(before));
-lib.isRustGpuAvailable();
-lib.__setRustDiscoveryLibraryForTests(null);
+const gpuLibsBefore = gpu.currentGpuLibraries();
 self.postMessage({
   phase: "running",
   teardownReason: latchMod.discoveryTeardownReason() ?? null,
-  calls: before,
 });
 
 Atomics.wait(gate, 0, 0);
 
 const teardownReason = latchMod.discoveryTeardownReason() ?? null;
-const libraryLoaded = lib.loadRustLibrary();
-const after = [];
-lib.__setRustDiscoveryLibraryForTests(recordingLibrary(after));
 const gpuAvailable = lib.isRustGpuAvailable();
 const info = lib.getGpuBackendInfo();
 const analysis = await ops.analyzeParallel({ requireGpu: false });
-lib.__setRustDiscoveryLibraryForTests(null);
 self.postMessage({
   phase: "done",
   teardownReason,
-  libraryLoaded,
-  calls: after,
   gpuAvailable,
   info,
   analysis,
+  gpuLibsBefore,
+  gpuLibsAfter: gpu.currentGpuLibraries(),
 });
 `;
 

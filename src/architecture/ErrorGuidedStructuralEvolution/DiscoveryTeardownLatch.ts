@@ -14,6 +14,10 @@
  * while its event loop is busy. The parent sets it as soon as teardown starts
  * (before the persist) and again in `terminate()`.
  *
+ * The latch is JavaScript-side: it stops new calls into the library, but it
+ * cannot reach a native call already dispatched, which only NEAT-AI-Discovery
+ * can refuse at its own wgpu instance creation.
+ *
  * Each worker has its own latch, so one worker being torn down never refuses
  * GPU work to the next run in the same process. An isolate that has adopted no
  * latch (the main thread, or a direct/mock worker) is never refused by it.
