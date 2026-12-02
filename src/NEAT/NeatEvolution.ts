@@ -1133,6 +1133,9 @@ export async function evolve(
       if (runLine) getLogger().info(runLine);
     }
   }
+  // Issue #4202: offspring only, excluding the creative-thinking clone, so the
+  // budget line compares like with like against `breedingTarget`.
+  const offspringCount = newPopulation.length - bredSliceStart;
   // Issue #2312: Snapshot after mutation — main thread only
   const mutationUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
 
@@ -1232,8 +1235,9 @@ export async function evolve(
         `[PopulationBudget] Dropped ${budgeted.dropped.length} creature(s) to ` +
           `stay within the effective population size of ${effectivePopSize} ` +
           `(elitists=${elitists.length}, trained=${trainedPopulation.length}, ` +
-          `fineTuned=${fineTunedPopulation.length}, bred=${newPopulation.length} of ` +
-          `breedingTarget=${breedingTarget}, dna=${dnaPopulation.length})`,
+          `fineTuned=${fineTunedPopulation.length}, bred=${newPopulation.length} ` +
+          `(offspring=${offspringCount} of ` +
+          `breedingTarget=${breedingTarget}), dna=${dnaPopulation.length})`,
       );
     }
 
