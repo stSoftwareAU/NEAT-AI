@@ -138,15 +138,23 @@ flowchart TD
   reason does not blame the variable. With `NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, an
   extra case fails when the library did not load.
 - `test/architecture/DiscoveryTeardownLatch.ts` runs a real worker thread. The
-  worker adopts the latch and blocks in `Atomics.wait`. The test runs
-  `runBoundedEvolveTeardown`; while it persists, which is after teardown has
-  begun and before `terminate()`, the worker is released. It retries every entry
-  point and reports what each returned: a probe, backend info and (with a
-  library installed) an analysis refusal that each name teardown, and the same
-  GPU driver libraries mapped before and after. Unit cases cover the latch, and
-  show that `WorkerHandlerBase.terminate()` and `beginTeardown()` flip the
-  buffer the worker obeys. The worker is parked in JavaScript, not inside a
-  native call, so this does not cover a native call dispatched before teardown.
+  worker adopts the latch, loads the Discovery library when one is installed,
+  and blocks in `Atomics.wait`. The test runs `runBoundedEvolveTeardown`; while
+  it persists, which is after teardown has begun and before `terminate()`, the
+  worker is released. Three cases then retry the entry points and report what
+  each returned, plus the GPU driver libraries mapped before and after: library
+  loaded before teardown (probe, backend info and analysis each refused naming
+  teardown); a GPU probe already run before teardown (the probe and the analysis
+  are refused again); and a pass that was already past `analyzeParallel`'s first
+  check, parked inside `JSON.stringify` of its input while teardown begins,
+  which reaches the second check just before the native call. In the lane
+  (`NEAT_AI_DISCOVERY_REQUIRE_LIB=1`) the worker must have loaded the library,
+  so an analysis refusal naming teardown is asserted non-null; without a library
+  `analyzeParallel` returns null and only the probe and info refusals are
+  checked. Unit cases cover the latch, and show that
+  `WorkerHandlerBase.terminate()` and `beginTeardown()` flip the buffer the
+  worker obeys. The worker is parked in JavaScript, not inside a native call, so
+  this does not cover a native call dispatched before teardown.
 - `test/architecture/DiscoveryGpuPolicy.ts` covers the value table through an
   injected `EnvReader`: off values, on values, unset/blank, fail-closed for
   unrecognised values with a truncated echo, and an unreadable environment.
@@ -239,18 +247,27 @@ flowchart TD
   `test/architecture/DiscoveryTeardownLatch.ts` and the matcher helper
   `test/architecture/_discoveryGpuLibs.ts`. No pre-existing test was edited.
 - Default run, no Discovery library:
-  `deno test -A test/architecture/DiscoveryTeardownLatch.ts test/architecture/DiscoveryGpuOffProcess.ts test/architecture/DiscoveryGpuPolicy.ts`:
-  19 passed, 0 failed, 1 ignored (the require-library case).
+  `deno test -A --preload test/_preload.ts test/architecture/DiscoveryTeardownLatch.ts test/architecture/DiscoveryGpuOffProcess.ts test/architecture/DiscoveryGpuPolicy.ts`:
+  21 passed, 0 failed, 1 ignored (the require-library case).
 - Lane run, real library built from NEAT-AI-Discovery `08f1f513` into a scratch
   target directory, with `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` and
-  `NEAT_AI_DISCOVERY_LIB_PATH` set, same three files: 20 passed, 0 failed.
-- Red against the unfixed guard, real library: with
-  `discoveryGpuRefusalReason()` temporarily returning `undefined`, the lane run
-  failed 3 cases. The probe case saw `no usable GPU detected` instead of the
-  variable, the `analyzeParallel` case saw the library's own
+  `NEAT_AI_DISCOVERY_LIB_PATH` set, same three files: 22 passed, 0 failed.
+- Late check: with the second `discoveryGpuRefusalReason()` call in
+  `analyzeParallel` (just before the native call) disabled, the lane run of
+  `DiscoveryTeardownLatch.ts` did not finish and was killed by the 900 s
+  timeout, so it did not go green; which case hung was not identified. The check
+  was restored afterwards.
+- Red against the unfixed guard, real library: an earlier iteration of the
+  tests, with `discoveryGpuRefusalReason()` temporarily returning `undefined`,
+  failed 3 cases (10 passed): the probe case saw `no usable GPU detected`
+  instead of the variable, and the `analyzeParallel` case saw the library's own
   `missing field parquetFile` input error instead of a refusal naming the
-  variable, and the teardown case saw `Rust library not loaded` instead of
-  `teardown has begun`. 10 passed, 3 failed. The guard was restored afterwards.
+  variable. Its teardown case saw `Rust library not loaded` because that worker
+  never loaded the library, which is why the teardown test now loads it first.
+  With the current teardown test, the same temporary change made the lane run of
+  `DiscoveryTeardownLatch.ts` and `DiscoveryGpuOffProcess.ts` hang until a 150 s
+  timeout killed it, so it did not go green; the cases that hung were not
+  identified. The guard was restored afterwards.
 - `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` with no library: the require-library case
   fails (6 passed, 1 failed), so a lane without the library cannot go green.
 - `NEAT_SCORER_GPU=off deno test -A --parallel test/ErrorGuidedStructuralEvolution/*.ts test/discovery/CpuOnlyDiscoveryIntegration.ts`:

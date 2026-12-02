@@ -41,6 +41,9 @@ Deno.test("DiscoveryTeardownLatch: an isolate that adopted no latch is never ref
   assertEquals(discoveryTeardownReason(), undefined);
 });
 
+/** Whether this run must exercise a real Discovery library (the CI lane). */
+const REQUIRE_LIB = Deno.env.get("NEAT_AI_DISCOVERY_REQUIRE_LIB") === "1";
+
 /** A worker handler around an inert worker, to reach the base class. */
 class LatchHandler
   extends WorkerHandlerBase<BaseRequestData, BaseResponseData> {
@@ -98,13 +101,18 @@ Deno.test("adoptDiscoveryTeardownLatch: the reason names teardown once the paren
   assertStringIncludes(reasons[1] ?? "", "teardown has begun");
 });
 
-Deno.test("Teardown: a worker still running when teardown begins starts no GPU probe, analysis or library load", async () => {
+/**
+ * Starts `body` in a latch worker, runs the bounded teardown, and releases the
+ * worker while the checkpoint persists: after teardown has begun, before
+ * `terminate()`. Returns what the worker reported.
+ */
+async function reportAfterTeardownBegan(body: string): Promise<WorkerReport> {
   const latch = new DiscoveryTeardownLatch();
   let persistedAfterTeardownBegan = false;
   let terminated = false;
   let report: WorkerReport | undefined;
 
-  const worker = await startLatchWorker(WORKER_BODY, latch);
+  const worker = await startLatchWorker(body, latch);
   try {
     const running = await worker.next();
     assertEquals(running.teardownReason, null, "teardown has not begun yet");
@@ -143,59 +151,121 @@ Deno.test("Teardown: a worker still running when teardown begins starts no GPU p
   assert(terminated, "the worker is still terminated");
   assert(report !== undefined, "the worker reported back");
   assertStringIncludes(report.teardownReason ?? "", "teardown has begun");
-  assertEquals(report.gpuAvailable, false);
-  assertStringIncludes(report.info.reason ?? "", "teardown has begun");
-  // With a Discovery library installed the pass is refused with the teardown
-  // reason. Without one, analyzeParallel returns null before any native work.
-  if (report.analysis !== null) {
-    assertEquals(report.analysis.success, false);
-    assertStringIncludes(report.analysis.error ?? "", "teardown has begun");
-  }
   assertEquals(
     report.gpuLibsAfter,
     report.gpuLibsBefore,
     "no GPU driver library is mapped once teardown has begun",
   );
+  return report;
+}
+
+/**
+ * With a Discovery library loaded before teardown, the analysis pass must be
+ * refused naming teardown. The lane that builds the library requires it to have
+ * loaded, so this cannot pass against no library at all; elsewhere
+ * `analyzeParallel` returns null without one and nothing is checked.
+ */
+function assertAnalysisRefusedForTeardown(report: WorkerReport): void {
+  if (REQUIRE_LIB) {
+    assert(
+      report.libraryLoaded,
+      "NEAT_AI_DISCOVERY_REQUIRE_LIB=1 but the worker could not load the Discovery library",
+    );
+  }
+  if (!report.libraryLoaded) {
+    assertEquals(report.analysis, null, "no library, so no analysis");
+    return;
+  }
+  assert(report.analysis !== null, "a loaded library answers the pass");
+  assertEquals(report.analysis.success, false);
+  assertStringIncludes(report.analysis.error ?? "", "teardown has begun");
+}
+
+Deno.test("Teardown: a worker with the library loaded starts no GPU probe or analysis once teardown has begun", async () => {
+  const report = await reportAfterTeardownBegan(WORKER_BODY(LOAD_ONLY));
+  assertEquals(report.gpuAvailable, false);
+  assertStringIncludes(report.info?.reason ?? "", "teardown has begun");
+  assertAnalysisRefusedForTeardown(report);
+});
+
+Deno.test("Teardown: a probe cached before teardown does not let the worker probe or analyse again", async () => {
+  const report = await reportAfterTeardownBegan(WORKER_BODY(PROBE_FIRST));
+  assertEquals(report.gpuAvailable, false);
+  assertAnalysisRefusedForTeardown(report);
+});
+
+Deno.test("Teardown: a pass that was already past its first check is refused when teardown begins while its input is serialised", async () => {
+  const report = await reportAfterTeardownBegan(WORKER_BODY(PARK_IN_INPUT));
+  assertAnalysisRefusedForTeardown(report);
 });
 
 /** What the end-to-end worker reports. */
 interface WorkerReport {
   phase: string;
   teardownReason: string | null;
+  libraryLoaded: boolean;
   gpuAvailable?: boolean;
-  info: { available: boolean; reason?: string };
+  info?: { available: boolean; reason?: string };
   analysis: { success: boolean; error?: string } | null;
   gpuLibsBefore: string[];
   gpuLibsAfter: string[];
   reasons: (string | null)[];
 }
 
+/** What a worker does before it parks: load the Discovery library only. */
+const LOAD_ONLY = "load";
+/** Load the library and run the GPU probe, so its result is cached. */
+const PROBE_FIRST = "probe";
+/** Load the library, then park while `analyzeParallel` serialises its input. */
+const PARK_IN_INPUT = "park-in-input";
+
 /**
  * Worker body: block (as a thread inside native code would) until released,
  * then try every GPU-reaching entry point and report what each returned and
- * which GPU driver libraries the process had mapped before and after.
+ * which GPU driver libraries the process had mapped before and after. The
+ * worker loads the Discovery library before it parks, when one is installed, so
+ * the refusals under test are the ones a loaded library meets after teardown.
+ * `PARK_IN_INPUT` parks inside `JSON.stringify` of the analysis input, which is
+ * after `analyzeParallel`'s first check and before its native call.
  */
-const WORKER_BODY = `
+const WORKER_BODY = (mode: string) => `
 const gpu = await import(${
   JSON.stringify(
     new URL("./_discoveryGpuLibs.ts", import.meta.url).href,
   )
 });
+const mode = ${JSON.stringify(mode)};
+const libraryLoaded = lib.isRustLibraryAvailable();
+if (mode === ${JSON.stringify(PROBE_FIRST)}) lib.isRustGpuAvailable();
 const gpuLibsBefore = gpu.currentGpuLibraries();
-self.postMessage({
-  phase: "running",
-  teardownReason: latchMod.discoveryTeardownReason() ?? null,
-});
+const park = () => {
+  self.postMessage({
+    phase: "running",
+    teardownReason: latchMod.discoveryTeardownReason() ?? null,
+  });
+  Atomics.wait(gate, 0, 0);
+};
 
-Atomics.wait(gate, 0, 0);
+let input = { requireGpu: false };
+const parkInInput = mode === ${JSON.stringify(PARK_IN_INPUT)};
+if (parkInInput && libraryLoaded) {
+  input = { requireGpu: false, parked: { toJSON: () => (park(), null) } };
+} else {
+  park();
+}
 
+let gpuAvailable;
+let info;
+if (!parkInInput) {
+  gpuAvailable = lib.isRustGpuAvailable();
+  info = lib.getGpuBackendInfo();
+}
+const analysis = await ops.analyzeParallel(input);
 const teardownReason = latchMod.discoveryTeardownReason() ?? null;
-const gpuAvailable = lib.isRustGpuAvailable();
-const info = lib.getGpuBackendInfo();
-const analysis = await ops.analyzeParallel({ requireGpu: false });
 self.postMessage({
   phase: "done",
   teardownReason,
+  libraryLoaded,
   gpuAvailable,
   info,
   analysis,
