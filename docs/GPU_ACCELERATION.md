@@ -223,20 +223,26 @@ Set `NEAT_AI_DISCOVERY_GPU` to turn Discovery's GPU probe and GPU-only analysis
 off on a host with no usable GPU (Issue #4200). The value is trimmed and
 case-insensitive:
 
-| Value                                         | Effect                                                                                        |
-| :-------------------------------------------- | :-------------------------------------------------------------------------------------------- |
-| unset or empty                                | GPU allowed (the default)                                                                     |
-| `on`, `auto`, `1`, `true`, `yes`              | GPU allowed                                                                                   |
-| `off`, `0`, `false`, `no`, `none`, `disabled` | GPU disabled                                                                                  |
-| anything else                                 | Fails closed: treated as `off`, and the reason quotes the unrecognised value (first 32 chars) |
+| Value          | Effect                                                                                                                                       |
+| :------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| unset or empty | GPU allowed (the default)                                                                                                                    |
+| `on`, `auto`   | GPU allowed                                                                                                                                  |
+| `off`          | GPU disabled                                                                                                                                 |
+| anything else  | Fails closed: treated as `off`, and the reason quotes the unrecognised value (first 32 chars). `1`, `true`, `yes`, `0` and `false` land here |
 
-The Discovery library does not read this variable, so NEAT-AI enforces it. When
-the GPU is disabled, NEAT-AI never calls the library's `check_gpu_available` or
-`analyze_parallel` symbols. Both create a Vulkan wgpu instance, which loads the
-Mesa and LLVM driver libraries into the process; on a CPU-only Linux host that
-load can abort the process with SIGABRT. The other Discovery symbols (recording,
-reading and merging records, focus ranking, library version, memory usage and
-cancel) never touch the GPU and are unaffected.
+These are exactly the values NEAT-AI-Discovery's own parser accepts
+(`parse_gpu_mode`), so the two sides never disagree: a value Discovery would
+classify as invalid is already refused here, with a reason that names it.
+
+NEAT-AI enforces this variable on its side of the FFI boundary, whatever
+Discovery build is installed (a native guard exists from the pinned revision,
+below). When the GPU is disabled, NEAT-AI never calls the library's
+`check_gpu_available` or `analyze_parallel` symbols. Both create a Vulkan wgpu
+instance, which loads the Mesa and LLVM driver libraries into the process; on a
+CPU-only Linux host that load can abort the process with SIGABRT. The other
+Discovery symbols (recording, reading and merging records, focus ranking,
+library version, memory usage and cancel) never touch the GPU and are
+unaffected.
 
 With the GPU disabled, `getGpuBackendInfo()` reports
 `{ available: false, reason }` with a reason naming `NEAT_AI_DISCOVERY_GPU`, and
@@ -253,22 +259,44 @@ worker reads the latch synchronously, so the refusal applies even while its
 event loop is busy.
 
 The latch lives in JavaScript, so it cannot reach into a native call that is
-already dispatched: `analyze_parallel` runs on its own thread and the library
-does not read the latch. Such a call creates its own wgpu instance
-(`create_wgpu_instance_safely` in NEAT-AI-Discovery) shortly after dispatch. So
-the second cell counts the native calls a worker has in flight. The worker
-registers each probe and analysis pass in that count _before_ it re-checks the
-latch, so a call is always either refused or visible to the parent. After the
-checkpoint is persisted, and before it terminates any worker, the bounded
-teardown waits for that count to reach zero, on the same budget as its other
-steps (`DEFAULT_TEARDOWN_STEP_BUDGET_MS`, 5 s). A pass dispatched before
-teardown has then returned, with its wgpu instance long created, instead of
-being terminated under.
+already dispatched: `analyze_parallel` runs on its own thread. So each real
+worker also gets a **native GPU lifecycle** from NEAT-AI-Discovery (Discovery
+#2588). The parent opens it (`open_gpu_lifecycle`) before the worker can
+dispatch native work and hands its id to the worker. Every probe
+(`check_gpu_available_in_lifecycle`) and every analysis pass (`gpuLifecycleId`
+in the `analyze_parallel` request) must hold an admission permit from that
+lifecycle before it creates a wgpu instance, adapter or device.
+`beginTeardown()` calls `teardown_gpu_lifecycle` _before_ it sets the JavaScript
+latch. Admission and teardown share one native mutex, so an admission either
+happens first or is refused with `gpu_lifecycle_closed`; there is no
+check-to-use gap. Teardown then waits up to `GPU_LIFECYCLE_DRAIN_TIMEOUT_MS` (5
+s) for permits already granted to finish, so an initialisation admitted just
+before teardown completes before `beginTeardown()` returns instead of starting
+afterwards.
 
-A call that outlives the budget is named in the log and its worker is terminated
-anyway. For that call, refusing instance creation after teardown has begun still
-needs a guard inside NEAT-AI-Discovery, which NEAT-AI cannot add from its side
-of the FFI boundary.
+The JavaScript side still counts native calls in flight (the second latch cell),
+and after the checkpoint is persisted, and before it terminates any worker, the
+bounded teardown waits for that count to reach zero on the same budget as its
+other steps (`DEFAULT_TEARDOWN_STEP_BUDGET_MS`, 5 s).
+
+**Required Discovery ABI.** The native lifecycle needs a NEAT-AI-Discovery build
+that exports `open_gpu_lifecycle`, `teardown_gpu_lifecycle`,
+`check_gpu_available_in_lifecycle` and the `gpuLifecycleId` request field
+(Discovery #2588; the workflow pins revision
+`10b633225a5247563b112f4aff2b1b055880210d`). Against an older library that lacks
+them, NEAT-AI **fails closed for real workers**: it logs a single warning
+(`Native Discovery GPU lifecycle unavailable …`), and every GPU probe and
+analysis pass in a worker is refused with
+`native GPU lifecycle unavailable;
+upgrade NEAT-AI-Discovery`, so worker
+discovery yields no GPU proposals until the library is upgraded. Recording, and
+a direct (non-worker) caller with no lifecycle, are unaffected. To restore GPU
+analysis in workers, rebuild NEAT-AI-Discovery from that revision or later.
+
+If a permit outlives the drain budget, the worker is still terminated, the
+Discovery library is kept mapped (it is never unloaded under a live native
+thread), and the log names the call. NEAT-AI cannot stop a native thread that
+holds a permit; it can only refuse new admissions and wait.
 
 The GPU-off refusal is checked against a real Discovery library by the
 `Discovery GPU-off regression` workflow

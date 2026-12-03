@@ -10,12 +10,16 @@
  * variable, so NEAT-AI must honour it itself: when it disables the GPU,
  * NEAT-AI never calls those two symbols.
  *
- * Values (trimmed, case-insensitive):
+ * Values (trimmed, case-insensitive), the same set NEAT-AI-Discovery's own
+ * `parse_gpu_mode` accepts (`src/config/user_facing.rs`):
  * - unset or empty: GPU allowed (the default).
- * - `on`, `auto`, `1`, `true`, `yes`: GPU allowed.
- * - `off`, `0`, `false`, `no`, `none`, `disabled`: GPU disabled.
- * - anything else: fails closed and is treated as off, so a GPU-off host never
- *   initialises a GPU driver because of a typo.
+ * - `on`, `auto`: GPU allowed.
+ * - `off`: GPU disabled.
+ * - anything else (including `1`, `true`, `yes`, `0`, `false`): fails closed and
+ *   is treated as off. Discovery classifies the same values as invalid and
+ *   refuses to probe, so accepting one here would only advertise a GPU that the
+ *   native side then refuses. A GPU-off host also never initialises a GPU
+ *   driver because of a typo.
  *
  * @module
  */
@@ -30,23 +34,10 @@ import {
 export const DISCOVERY_GPU_ENV = "NEAT_AI_DISCOVERY_GPU";
 
 /** Values that leave the GPU allowed. */
-const GPU_ALLOWED_VALUES: ReadonlySet<string> = new Set([
-  "on",
-  "auto",
-  "1",
-  "true",
-  "yes",
-]);
+const GPU_ALLOWED_VALUES: ReadonlySet<string> = new Set(["on", "auto"]);
 
 /** Values that disable the GPU. */
-const GPU_DISABLED_VALUES: ReadonlySet<string> = new Set([
-  "off",
-  "0",
-  "false",
-  "no",
-  "none",
-  "disabled",
-]);
+const GPU_DISABLED_VALUES: ReadonlySet<string> = new Set(["off"]);
 
 /** Longest raw value echoed back in a fail-closed reason. */
 const MAX_ECHOED_VALUE_CHARS = 32;

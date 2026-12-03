@@ -31,9 +31,7 @@ Deno.test("discoveryGpuDisabledReason: unset or blank leaves the GPU allowed", (
 });
 
 Deno.test("discoveryGpuDisabledReason: off values disable the GPU and name the variable", () => {
-  for (
-    const value of ["off", " OFF ", "0", "false", "no", "none", "disabled"]
-  ) {
+  for (const value of ["off", " OFF "]) {
     const reason = discoveryGpuDisabledReason(envWith(value));
     assert(
       reason !== undefined,
@@ -45,7 +43,7 @@ Deno.test("discoveryGpuDisabledReason: off values disable the GPU and name the v
 });
 
 Deno.test("discoveryGpuDisabledReason: on values leave the GPU allowed", () => {
-  for (const value of ["on", "auto", "1", "true", "yes", " ON "]) {
+  for (const value of ["on", "auto", " ON "]) {
     assertEquals(
       discoveryGpuDisabledReason(envWith(value)),
       undefined,
@@ -58,6 +56,20 @@ Deno.test("discoveryGpuDisabledReason: an unrecognised value fails closed", () =
   const reason = discoveryGpuDisabledReason(envWith("bogus"));
   assert(reason !== undefined, "an unrecognised value must disable the GPU");
   assertStringIncludes(reason, "not a recognised value");
+});
+
+Deno.test("discoveryGpuDisabledReason: values Discovery rejects fail closed, so both sides agree", () => {
+  for (
+    const value of ["1", "true", "yes", "0", "false", "no", "none", "disabled"]
+  ) {
+    const reason = discoveryGpuDisabledReason(envWith(value));
+    assert(
+      reason !== undefined,
+      `${JSON.stringify(value)} must disable the GPU`,
+    );
+    assertStringIncludes(reason, "not a recognised value");
+    assertStringIncludes(reason, JSON.stringify(value));
+  }
 });
 
 Deno.test("discoveryGpuDisabledReason: an unrecognised value is echoed truncated to 32 characters", () => {

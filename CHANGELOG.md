@@ -125,13 +125,18 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   pass or Discovery library load, through a shared-memory latch its parent
   flips; a discovery request it skips for that reason logs
   `Discovery skipped: worker teardown has begun …` rather than blaming a missing
-  library. A native call dispatched before teardown is not stopped by that
-  latch, so the bounded teardown now waits, inside its existing step budget and
-  after the checkpoint is persisted, for native Discovery calls already in
-  flight to return before it terminates the worker. A call that outlives the
-  budget is named in the log; refusing that one needs a guard inside
-  NEAT-AI-Discovery. The `Discovery GPU-off regression` workflow now runs the
-  GPU-off and teardown tests against a real Discovery library. See
+  library. Each real worker also holds a native GPU lifecycle from
+  NEAT-AI-Discovery (#2588): teardown closes native admission, waits up to 5 s
+  for initialisations already admitted, and only then sets the latch, so no GPU
+  initialisation starts after teardown has begun. This needs a Discovery build
+  with the lifecycle ABI (`open_gpu_lifecycle`, `teardown_gpu_lifecycle`,
+  `check_gpu_available_in_lifecycle`); against an older library, worker GPU
+  probes and analysis fail closed with a warning until it is upgraded. Only
+  `on`, `auto`, `off` and empty are accepted for the variable, as in Discovery;
+  any other value is treated as off. The bounded teardown also waits, inside its
+  existing step budget, for native calls already in flight to return before it
+  terminates the worker. The `Discovery GPU-off regression` workflow now runs
+  the GPU-off and teardown tests against a real Discovery library. See
   [docs/GPU_ACCELERATION.md](./docs/GPU_ACCELERATION.md#-turning-the-gpu-off-on-a-cpu-only-host).
 - **Issue #4202:** `allocateBreedingQuotas` divided by the signed sum of species
   means but clamped each numerator at zero, so one negative-mean species shrank

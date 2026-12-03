@@ -173,10 +173,25 @@ const GPU_LIFECYCLE_SYMBOLS = {
 
 type NativeLifecycleHandle = Deno.DynamicLibrary<typeof GPU_LIFECYCLE_SYMBOLS>;
 
+/**
+ * How long `closeAdmission()` waits for GPU initialisations Discovery has
+ * already admitted (Discovery #2588). Native teardown marks the lifecycle
+ * closed under the same mutex that grants admission, then waits up to this long
+ * for every permit already granted to be dropped. With `0` it would return at
+ * once, and an initialisation admitted just before teardown but not yet at
+ * driver creation could still start one after `beginTeardown()` returned.
+ * Matches the bounded teardown's default step budget; Discovery caps it at 60 s.
+ */
+export const GPU_LIFECYCLE_DRAIN_TIMEOUT_MS = 5_000;
+
 /** Parent-owned admission lease for a real worker (Discovery #2588). */
 export interface WorkerDiscoveryGpuLifecycle {
   readonly id: number;
-  /** Closes admission synchronously; true only when initialisation is drained. */
+  /**
+   * Closes admission synchronously, then waits up to
+   * {@link GPU_LIFECYCLE_DRAIN_TIMEOUT_MS} for admitted initialisations to
+   * finish; true only when they have all drained.
+   */
   closeAdmission(): boolean;
   /** Release only once all native activity has drained. */
   release(safeToUnload: boolean): void;
@@ -211,7 +226,10 @@ export function openWorkerDiscoveryGpuLifecycle():
         if (closed) return drained;
         closed = true;
         try {
-          const ptr = opened.symbols.teardown_gpu_lifecycle(nativeId, 0);
+          const ptr = opened.symbols.teardown_gpu_lifecycle(
+            nativeId,
+            GPU_LIFECYCLE_DRAIN_TIMEOUT_MS,
+          );
           if (ptr === null) throw new Error("null teardown result");
           try {
             const report = JSON.parse(readCString(ptr));
