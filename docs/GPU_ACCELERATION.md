@@ -245,18 +245,30 @@ yields no proposals and evolution continues, as it does on a host with no GPU
 adapter.
 
 Teardown applies the same refusal to every worker, whatever the variable says.
-Each `WorkerHandler` shares a one-cell `SharedArrayBuffer` latch with its worker
+Each `WorkerHandler` shares a two-cell `SharedArrayBuffer` latch with its worker
 thread. The bounded evolve teardown flips it for every worker before it persists
 the checkpoint, and `terminate()` flips it again. From then on the worker starts
 no GPU probe, no native analysis pass and no fresh Discovery library load. The
 worker reads the latch synchronously, so the refusal applies even while its
-event loop is busy. The latch lives in JavaScript, so it cannot reach into a
-native call that is already dispatched: `analyze_parallel` runs on its own
-thread and the library does not read the latch. Such a call can still reach the
-library's own wgpu instance creation (`create_wgpu_instance_safely` in
-NEAT-AI-Discovery) after teardown has begun. Refusing initialisation at that
-point needs a guard inside NEAT-AI-Discovery, which NEAT-AI cannot add from its
-side of the FFI boundary.
+event loop is busy.
+
+The latch lives in JavaScript, so it cannot reach into a native call that is
+already dispatched: `analyze_parallel` runs on its own thread and the library
+does not read the latch. Such a call creates its own wgpu instance
+(`create_wgpu_instance_safely` in NEAT-AI-Discovery) shortly after dispatch. So
+the second cell counts the native calls a worker has in flight. The worker
+registers each probe and analysis pass in that count _before_ it re-checks the
+latch, so a call is always either refused or visible to the parent. After the
+checkpoint is persisted, and before it terminates any worker, the bounded
+teardown waits for that count to reach zero, on the same budget as its other
+steps (`DEFAULT_TEARDOWN_STEP_BUDGET_MS`, 5 s). A pass dispatched before
+teardown has then returned, with its wgpu instance long created, instead of
+being terminated under.
+
+A call that outlives the budget is named in the log and its worker is terminated
+anyway. For that call, refusing instance creation after teardown has begun still
+needs a guard inside NEAT-AI-Discovery, which NEAT-AI cannot add from its side
+of the FFI boundary.
 
 The GPU-off refusal is checked against a real Discovery library by the
 `Discovery GPU-off regression` workflow

@@ -117,10 +117,21 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   flips; a discovery request it skips for that reason logs
   `Discovery skipped: worker teardown has begun …` rather than blaming a missing
   library. A native call dispatched before teardown is not stopped by that
-  latch; refusing it needs a guard inside NEAT-AI-Discovery. The
-  `Discovery GPU-off regression` workflow now runs the GPU-off and teardown
-  tests against a real Discovery library. See
+  latch, so the bounded teardown now waits, inside its existing step budget and
+  after the checkpoint is persisted, for native Discovery calls already in
+  flight to return before it terminates the worker. A call that outlives the
+  budget is named in the log; refusing that one needs a guard inside
+  NEAT-AI-Discovery. The `Discovery GPU-off regression` workflow now runs the
+  GPU-off and teardown tests against a real Discovery library. See
   [docs/GPU_ACCELERATION.md](./docs/GPU_ACCELERATION.md#-turning-the-gpu-off-on-a-cpu-only-host).
+- **Issue #4202:** `allocateBreedingQuotas` divided by the signed sum of species
+  means but clamped each numerator at zero, so one negative-mean species shrank
+  the denominator and inflated every quota (means +0.44, +0.44, -0.87 over six
+  slots gave about 133, 133, 1), and `breedBatch` bred 327 offspring for a
+  population of 13. Quotas now divide by the clamped sum and are asserted never
+  to exceed the target, `parentPairSource` caps its species-quota path at
+  `count` whatever it is handed, and the `[PopulationBudget] Dropped` line now
+  reports the `breedingTarget` beside `bred=`.
 - `breedBatch` now selects parent pairs lazily, so at most one materialised
   father per worker is alive at a time instead of a whole batch.
 - **Issue #4170:** the pre-selection A/B harness (`deno task pre-selection-ab`)

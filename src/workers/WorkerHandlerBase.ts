@@ -925,6 +925,17 @@ export abstract class WorkerHandlerBase<
   }
 
   /**
+   * Resolves `true` once the worker has no native Discovery call in flight, or
+   * `false` when `timeoutMS` passes first (Issue #4200). Call it after
+   * {@link beginTeardown}, which stops new calls, so that a call dispatched
+   * before teardown has returned — its GPU instance long created — before the
+   * worker is terminated. Never blocks this isolate's event loop.
+   */
+  awaitNativeIdle(timeoutMS: number): Promise<boolean> {
+    return this.discoveryTeardownLatch.waitForNativeIdle(timeoutMS);
+  }
+
+  /**
    * Asks the worker to terminate and cleans up resources. A thread blocked in
    * native code cannot be interrupted by this call — see
    * {@link couldNotBeStopped} (Issue #4126).

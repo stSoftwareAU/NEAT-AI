@@ -401,6 +401,8 @@ export class ParallelBreeding {
    * `speciesQuotas` is provided, mothers are drawn from each species in
    * proportion to its quota using a per-species FitnessRanking; this is
    * the fitness-sharing path. Otherwise the legacy global path runs.
+   * Issue #4202: the quota path never consumes more than `count` slots in
+   * total, whatever quotas it is handed.
    *
    * Pairs are yielded lazily, not built as an array. Each
    * father is a freshly materialised Creature copy, so building the whole
@@ -442,7 +444,10 @@ export class ParallelBreeding {
     let allocated = 0;
     for (const [speciesKey, quota] of speciesQuotas) {
       if (quota <= 0) continue;
-      allocated += quota;
+      // Issue #4202: cap the running total at `count`.
+      const take = Math.min(quota, count - allocated);
+      if (take <= 0) break;
+      allocated += take;
       const species = this.genus.speciesMap.get(speciesKey);
       if (!species || species.creatures.length === 0) continue;
       // Issue #3474: Reuse the per-species ranking (shared with father
@@ -450,7 +455,7 @@ export class ParallelBreeding {
       const speciesRanking = fatherCache
         ? fatherCache.speciesRanking(speciesKey, species.creatures)
         : new FitnessRanking(species.creatures);
-      for (let i = 0; i < quota; i++) {
+      for (let i = 0; i < take; i++) {
         const mum = selectParent(speciesRanking, config);
         if (!mum) continue;
         let dad: Creature | undefined;
@@ -468,8 +473,8 @@ export class ParallelBreeding {
     }
 
     // Top up using the global ranking if quotas under-allocated due to
-    // rounding or empty species (defence in depth — quotas should sum
-    // to count, but never exceed the requested batch).
+    // rounding or empty species. Quotas should sum to count; the cap above
+    // guarantees they can never exceed the requested batch (Issue #4202).
     for (let i = allocated; i < count; i++) {
       const pair = this.selectParentPair(
         populationRanking,

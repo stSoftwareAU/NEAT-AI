@@ -12,9 +12,12 @@ Once a worker's teardown has begun, that worker also refuses to start a GPU
 probe, a native analysis pass or a fresh Discovery library load, whatever the
 variable says. Its parent flips a shared-memory latch at the start of the
 bounded evolve teardown (before the persist) and again in `terminate()`. The
-latch does not stop a native call already dispatched into the library. Only a
-guard inside NEAT-AI-Discovery can refuse that call at wgpu instance creation,
-and this repository cannot add one (see Essential Design Decisions).
+latch does not stop a native call already dispatched into the library, so the
+same shared buffer also counts the native calls a worker has in flight. After
+the persist and before any `terminate()`, the bounded teardown waits, on its
+existing step budget, for that count to reach zero. Only a guard inside
+NEAT-AI-Discovery can refuse a call that outlives the budget at wgpu instance
+creation, and this repository cannot add one (see Essential Design Decisions).
 
 A worker that skips a discovery request because its teardown has begun now logs
 `Discovery skipped: worker teardown has begun …` instead of blaming a missing
@@ -56,7 +59,8 @@ Criteria). Part of #4200.
     existing "GPU adapter not available" refusal.
 - **The teardown latch**
   (`src/architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts`)
-  is one `Int32` cell in a `SharedArrayBuffer`, owned per `WorkerHandlerBase`.
+  is two `Int32` cells in a `SharedArrayBuffer` (the teardown state, then the
+  count of native calls in flight), owned per `WorkerHandlerBase`.
   - `WorkerHandler` posts it only to a real worker, and `WorkerProcessor` adopts
     it.
   - `runBoundedEvolveTeardown` calls `beginTeardown()` before the persist, and
@@ -67,6 +71,23 @@ Criteria). Part of #4200.
     latch is why the library is not enabled, rather than "library not
     available". That message is also how a real worker's refusal is observed in
     `test/architecture/DiscoveryTeardownWorkerInit.ts`.
+- **Native calls in flight are awaited before terminate.** A review found that
+  the latch cannot reach an `analyze_parallel` call already dispatched, which
+  creates its own wgpu instance. Earlier passes left that to the library. This
+  pass closes what this repository can close:
+  - `analyzeParallel` and the GPU probe register the call with
+    `enterDiscoveryNativeCall()` before the FFI call and release it in a
+    `finally`. The register step increments the count and _then_ re-reads the
+    latch, and the parent sets the latch and _then_ reads the count, so each
+    call is either refused or seen by the parent's wait.
+  - `runBoundedEvolveTeardown` runs the wait as step 1b, after the persist (so
+    it can never cost the checkpoint) and before `terminate()`. All workers wait
+    concurrently on one `budgetMS` (5 s by default), so teardown is delayed by
+    at most one budget. `TerminableWorker.awaitNativeIdle` is optional; a worker
+    without it is only terminated, as before.
+  - A call that outlives the budget is named in a warning and its worker is
+    terminated anyway. Refusing instance creation for that call still needs the
+    guard below.
 - **Undeclared repository.** NEAT-AI-Discovery is not declared in any NEAT-AI
   manifest (`deno.json` has no entry for it). Under the undeclared-repo rule, no
   branch was pushed there and no cross-repo PR was declared.
@@ -77,8 +98,10 @@ Criteria). Part of #4200.
   - No open Discovery issue tracks it. A search of that repository for the
     variable and for wgpu/teardown/CPU-only/Mesa found none.
   - An operator can file it there with the worker's `route-issue` command.
-  - Until that guard exists, a call already inside `analyze_parallel` can still
-    reach instance creation after teardown has begun.
+  - Until that guard exists, a call already inside `analyze_parallel` that
+    outlives the teardown budget can still reach instance creation after
+    teardown has begun. A call that returns within the budget is waited for, so
+    it does not.
 - **Outcome-based tests.** The tests assert outcomes: the returned probe and
   analysis results, and the GPU driver libraries mapped in `/proc/self/maps`
   (`test/architecture/_discoveryGpuLibs.ts` owns that matcher). Nothing in
@@ -100,7 +123,9 @@ Criteria). Part of #4200.
   `Develop@f66caa57`, so its commits were fast-forwarded onto this branch
   unchanged. The previous pass added the workflow validator and the
   header-comment fix. This pass added the real-worker teardown test, the full
-  discovery pass in the GPU-off test and the teardown skip message.
+  discovery pass in the GPU-off test and the teardown skip message. The latest
+  pass replaced the workflow validator's shell-text assertions with declarative
+  checks and added the native-in-flight wait with its tests.
 - **Issue claim about Discovery #2025.** The issue says the variable is
   "honoured only from NEAT-AI-Discovery #2025 onward". In fact
   stSoftwareAU/NEAT-AI-Discovery#2025 is a closed documentation issue, and no
@@ -150,7 +175,24 @@ flowchart TD
     holds for a library loaded before teardown, for a probe cached before
     teardown, and for a pass already past `analyzeParallel`'s first check.
   - The worker is parked in JavaScript, not inside a native call, so this does
-    not cover a native call dispatched before teardown.
+    not cover a native call dispatched before teardown. The next file does.
+- **`test/architecture/DiscoveryTeardownNativeInFlight.ts`** covers a native
+  call dispatched before teardown. A real worker thread registers a call exactly
+  as `analyzeParallel` and the probe do, then blocks on a shared gate, as a
+  thread inside native code is blocked.
+  - Latch cases: a call registered before teardown stays in flight after
+    `begin()` until it leaves; a call refused for teardown registers nothing;
+    the wait wakes when the last of two calls leaves; a buffer too small for the
+    latch is rejected.
+  - Teardown cases, through `runBoundedEvolveTeardown`: the worker's call
+    returns 100 ms after the persist, and the recorded order is begin, persist,
+    native call returned, terminate, with no call in flight at `terminate()`. A
+    call that never returns is waited for only within a 100 ms budget, then the
+    worker is still terminated and still counted. A worker with no
+    `awaitNativeIdle` is terminated as before.
+  - The call is a stand-in registered through the same function the production
+    paths use, not a real `analyze_parallel`: no test here observes the native
+    wgpu instance itself.
 - **`test/architecture/DiscoveryTeardownWorkerInit.ts`** drives the production
   path: a non-direct `WorkerHandler` spawns the real worker, whose init request
   carries the latch and whose `WorkerProcessor` adopts it. After
@@ -165,12 +207,16 @@ flowchart TD
     with the real library installed.
 - **`test/architecture/DiscoveryGpuPolicy.ts`** covers the value table through
   an injected `EnvReader`.
-- **`test/ci/DiscoveryGpuOffWorkflow.ts`** checks that the real workflow
-  satisfies every invariant: the trigger shape, the draft guard and time bound,
-  the 40-hex `DISCOVERY_REV`, the build step's checkout, `test -f` and
-  `GITHUB_ENV` export, `NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"`, and the four test
-  files. For each invariant, a clone of the real file with only that invariant
-  broken yields exactly one problem naming it.
+- **`test/ci/DiscoveryGpuOffWorkflow.ts`** checks the lane's declarative
+  configuration only, parsed from the YAML as data: the trigger shape, the draft
+  guard and time bound, the 40-hex `DISCOVERY_REV`, that the build and test
+  steps exist, and `NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"` on the test step. For
+  each invariant, a clone of the real file with only that invariant broken
+  yields exactly one problem naming it. It does not inspect shell source: the
+  build, the library load, the missing-library failure and the test run are
+  exercised by the workflow itself (a step that runs the required-library test
+  against a missing library and expects it to fail, then the real build and
+  run).
 - **Issue numbers added as provenance:** #4200 — "SIGABRT on a GPU-off Linux
   host: Mesa gets loaded in-process anyway …" (this issue).
 
@@ -217,12 +263,15 @@ flowchart TD
   worker through `WorkerHandler`'s init request and `WorkerProcessor`'s adopt,
   and refuses new probes, analysis passes and library loads started from
   JavaScript. Two gaps remain:
-  - an `analyze_parallel` call already in native code still creates its own wgpu
-    instance in the grace period. Only a guard in stSoftwareAU/NEAT-AI-Discovery
+  - an `analyze_parallel` call already in native code that outlives the teardown
+    budget (5 s by default) still creates its own wgpu instance in the grace
+    period. Only a guard in stSoftwareAU/NEAT-AI-Discovery
     (`create_wgpu_instance_safely`) can stop it, and that repository is
-    undeclared, so this run cannot push there;
-  - the tests park the worker in JavaScript, not in a native call still running
-    at `terminate()`.
+    undeclared, so this run cannot push there. A call that returns within the
+    budget is now waited for before `terminate()`;
+  - the in-flight tests use a stand-in registered through the production
+    function, not a real native `analyze_parallel`, so no test observes the
+    native instance creation.
 - **missing** — Closing evidence: a quoted `location`/`EvolveApp` line from a
   later GRQ-7 pass that finishes with no `MESA_` banner in stderr and no
   `oom-location-*-134.txt` — reviewer: missing — reason: this needs a production
@@ -238,8 +287,9 @@ flowchart TD
 - **unrequested** — `test/ci/DiscoveryGpuOffWorkflow.ts`, the validator for the
   lane's YAML shape — reviewer: unrequested — reason: it guards the settings
   that make the criterion 1 lane bite. The reviewer noted it is close to the
-  "inspect source" kind of test that `AGENTS.md` discourages. It parses the
-  workflow as data and asserts properties of it, not the text of the code.
+  "inspect source" kind of test that `AGENTS.md` discourages. The validator now
+  parses the workflow as data and asserts only declarative properties of it; the
+  earlier assertions on the shell text were removed after review.
 - **unrequested** — The doc updates (`docs/GPU_ACCELERATION.md`,
   `docs/troubleshooting/DISCOVERY.md`, `docs/DISCOVERY_ARCHITECTURE.md`,
   `mod.ts`, `CHANGELOG.md`), the handover note
@@ -259,7 +309,7 @@ The `DataRecorder.ts` skip-message change was judged traceable to criterion 2
 
 - **violation** — a workflow invariant was documented but not validated. The
   lane's pull_request trigger, the pinned Discovery build,
-  `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` and the test files were described as
+  `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` and the test step were described as
   load-bearing, but no `test/ci/` check covered them — evidence:
   `.github/workflows/discovery-gpu-off.yml:60` — reason: fixed in this diff
   (`test/ci/DiscoveryGpuOffWorkflow.ts` adds a positive case and a negative case
@@ -297,6 +347,7 @@ The `DataRecorder.ts` skip-message change was judged traceable to criterion 2
   `test/architecture/DiscoveryGpuOffProcess.ts`,
   `test/architecture/DiscoveryTeardownLatch.ts`,
   `test/architecture/DiscoveryTeardownWorkerInit.ts`,
+  `test/architecture/DiscoveryTeardownNativeInFlight.ts`,
   `test/architecture/_discoveryGpuLibs.ts` (the matcher helper) and
   `test/ci/DiscoveryGpuOffWorkflow.ts`. No pre-existing test was edited.
 - **Real library, this pass:** NEAT-AI-Discovery built at `08f1f513`
@@ -315,14 +366,19 @@ The `DataRecorder.ts` skip-message change was judged traceable to criterion 2
   `test/creature/BoundedEvolveTeardown.ts`,
   `test/creature/ProcessExitsAfterWedgedWorker.ts`,
   `test/creature/EvolveDirStuckChildDeadline.ts` and
-  `test/multithreading/WorkerHandler.ts` gave 66 passed, 0 failed, 1 ignored.
-  The ignored case is the require-library case, which runs only in the lane.
+  `test/multithreading/WorkerHandler.ts` gave 72 passed, 0 failed, 1 ignored
+  (the count includes the new `DiscoveryTeardownNativeInFlight.ts`, which the
+  `Discovery*` glob picks up). The ignored case is the require-library case,
+  which runs only in the lane.
 - **DataRecorder suites:** the tests that import
   `recordDirectory`/`DataRecorder` pass one at a time. Under `--parallel`, one
   to three timing-sensitive cases (`DiscoverAnalysisChunking`,
   `AnalysisLoopHeapGuard`, `DiscoverAnalysisStallWarmup`) fail intermittently.
   The same flakes occur at the previous head with this pass's `DataRecorder.ts`
   change reverted.
+- **The in-flight wait bites:** with the wait step removed from
+  `runBoundedEvolveTeardown`, the ordering case in
+  `DiscoveryTeardownNativeInFlight.ts` fails and the other six pass.
 - **The validator bites:** with `NEAT_AI_DISCOVERY_REQUIRE_LIB: "0"` temporarily
   in the workflow, the validator's real-file case failed (previous pass).
 - **Gate:** the previous head passed `./quality.sh --skip-tests < /dev/null`.
@@ -331,6 +387,7 @@ The `DataRecorder.ts` skip-message change was judged traceable to criterion 2
   <!-- vibe-quality-gate-skipped reason="full ./quality.sh test lane needs rust_scorer, absent from this container; targeted suites passed" -->
 - **Not verified here:** the workflow on GitHub Actions, a lane with a software
   Vulkan stack, the behaviour of a native call dispatched before teardown, and
-  any behaviour on GRQ-7.
+  any behaviour on GRQ-7. The in-flight wait is tested with a stand-in
+  registration, not a real `analyze_parallel` call.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

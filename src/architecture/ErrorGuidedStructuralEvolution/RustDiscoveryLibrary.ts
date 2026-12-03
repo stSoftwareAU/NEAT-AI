@@ -12,6 +12,7 @@ import { getLogger } from "@utils/Logger.ts";
 import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
 import { DiscoveryLibraryLifetime } from "./DiscoveryLibraryLifetime.ts";
 import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
+import { enterDiscoveryNativeCall } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { discoveryTeardownReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import type {
   RustCheckGpuResult,
@@ -688,8 +689,24 @@ export function isRustGpuAvailable(): boolean {
 
   assert(rustLib !== null, "Rust library should be loaded");
 
+  // Issue #4200: register the probe before re-checking teardown, so the
+  // parent's bounded wait at teardown sees a probe that is already running.
+  const releaseNativeCall = enterDiscoveryNativeCall();
+  if (releaseNativeCall === undefined) {
+    cachedGpuBackendInfo = {
+      available: false,
+      reason: discoveryGpuRefusalReason() ?? "worker teardown has begun",
+    };
+    return false;
+  }
+
   try {
-    const resultPtr = rustLib.symbols["check_gpu_available"]();
+    let resultPtr: Deno.PointerValue;
+    try {
+      resultPtr = rustLib.symbols["check_gpu_available"]();
+    } finally {
+      releaseNativeCall();
+    }
     if (resultPtr === null) {
       if (!rustGpuWarningEmitted) {
         rustGpuWarningEmitted = true;

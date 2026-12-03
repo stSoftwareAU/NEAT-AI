@@ -85,6 +85,13 @@ export interface TerminableWorker {
    * Optional: a worker that does not support it is only terminated.
    */
   beginTeardown?(): void;
+  /**
+   * Resolves `true` once the worker has no native Discovery call in flight, or
+   * `false` when the timeout passes first (Issue #4200). Called after
+   * `beginTeardown()` and the persist, so a native pass dispatched before
+   * teardown has returned before the worker is terminated. Optional.
+   */
+  awaitNativeIdle?(timeoutMS: number): Promise<boolean>;
 }
 
 /** The replay-queue surface teardown needs — satisfied by `DiscoveryReplayQueue`. */
@@ -209,6 +216,60 @@ function beginWorkerTeardown(
       );
     }
   }
+}
+
+/**
+ * Give native Discovery calls dispatched before teardown time to return
+ * (Issue #4200), on one budget shared by every worker.
+ *
+ * `beginTeardown()` refuses new calls but cannot reach one already inside
+ * NEAT-AI-Discovery, which creates its own wgpu instance on a thread of its
+ * own. Terminating the worker under it would leave that thread to initialise a
+ * GPU driver while the process winds down, so the calls are awaited first. A
+ * worker that does not go idle inside the budget is named and terminated
+ * anyway: that residual window can be closed only by a guard inside
+ * NEAT-AI-Discovery.
+ */
+async function awaitNativeIdle(
+  label: string,
+  workers: readonly TerminableWorker[],
+  budgetMS: number,
+): Promise<void> {
+  const waits: Promise<void>[] = [];
+  for (let i = 0; i < workers.length; i++) {
+    const worker = workers[i];
+    if (worker.awaitNativeIdle === undefined) continue;
+    let pending: Promise<boolean>;
+    try {
+      pending = worker.awaitNativeIdle(budgetMS);
+    } catch (error) {
+      getLogger().warn(
+        `[${label}] teardown: worker ${i} awaitNativeIdle() failed — ` +
+          `terminating it anyway`,
+        error,
+      );
+      continue;
+    }
+    waits.push(
+      pending.then((idle) => {
+        if (!idle) {
+          getLogger().warn(
+            `[${label}] teardown: worker ${i} still had a native Discovery ` +
+              `call in flight after ${budgetMS} ms — terminating it anyway; ` +
+              `only a guard inside NEAT-AI-Discovery can stop that call ` +
+              `initialising a GPU driver`,
+          );
+        }
+      }, (error) => {
+        getLogger().warn(
+          `[${label}] teardown: worker ${i} awaitNativeIdle() failed — ` +
+            `terminating it anyway`,
+          error,
+        );
+      }),
+    );
+  }
+  await Promise.all(waits);
 }
 
 /**
@@ -384,8 +445,8 @@ async function drainReplayQueue(
  * Run the bounded post-loop teardown shared by `evolveDir`, `evolveEnv` and
  * `evolveRL`.
  *
- * Order matters: tell the workers teardown has begun, then persist, then
- * terminate workers, then name unmerged work, then
+ * Order matters: tell the workers teardown has begun, then persist, then let
+ * native Discovery calls already dispatched return, then terminate workers, then name unmerged work, then
  * drain the replay queue, then warn about and (if opted in) arm the exit for any
  * unreclaimable worker. Persisting before the blocking steps is what protects
  * the evolved improvement — every later step can be abandoned without losing
@@ -420,6 +481,11 @@ export async function runBoundedEvolveTeardown(
       error,
     );
   }
+
+  // 1b. Let native Discovery work already dispatched return before any worker
+  //     is terminated (Issue #4200). After the persist, so it can never cost
+  //     the checkpoint; bounded, so a call that never returns cannot hang us.
+  await awaitNativeIdle(label, options.workers ?? [], budgetMS);
 
   // 2. Workers, on a shared budget.
   const { terminated, abandoned, unreclaimable } = await terminateWorkers(

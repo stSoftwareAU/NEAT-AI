@@ -22,6 +22,7 @@ import type {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
 import { computeRustRecordStats } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryInput.ts";
 import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
+import { enterDiscoveryNativeCall } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import {
   discoveryLibraryLifetime,
   getRustLibSymbols,
@@ -334,31 +335,41 @@ export async function analyzeParallel(
     inputBuffer[inputBytes.length] = 0;
     const inputPtr = Deno.UnsafePointer.of(inputBuffer);
     return await discoveryLibraryLifetime.run(async () => {
-      // Issue #4200: teardown may have begun while the lifetime was acquired.
-      const lateReason = discoveryGpuRefusalReason();
-      if (lateReason !== undefined) {
+      // Issue #4200: register the call before re-checking teardown, so the
+      // parent's bounded wait at teardown either sees this call in flight or
+      // this call sees teardown and is refused.
+      const releaseNativeCall = enterDiscoveryNativeCall();
+      if (releaseNativeCall === undefined) {
         return {
           success: false,
-          error: `Rust synapse/neuron analysis unavailable (${lateReason})`,
+          error: `Rust synapse/neuron analysis unavailable (${
+            discoveryGpuRefusalReason() ?? "worker teardown has begun"
+          })`,
         };
       }
-      const resultPtr = await getRustLibSymbols()["analyze_parallel"](inputPtr);
-
-      if (resultPtr === null) {
-        return {
-          success: false,
-          error: "Rust function returned null pointer",
-        };
-      }
-
-      let resultJson: string;
       try {
-        resultJson = readCString(resultPtr);
+        const resultPtr = await getRustLibSymbols()["analyze_parallel"](
+          inputPtr,
+        );
+
+        if (resultPtr === null) {
+          return {
+            success: false,
+            error: "Rust function returned null pointer",
+          };
+        }
+
+        let resultJson: string;
+        try {
+          resultJson = readCString(resultPtr);
+        } finally {
+          getRustLibSymbols()["free_discovery_result"](resultPtr);
+        }
+        const result = JSON.parse(resultJson) as RustParallelAnalysisResult;
+        return result;
       } finally {
-        getRustLibSymbols()["free_discovery_result"](resultPtr);
+        releaseNativeCall();
       }
-      const result = JSON.parse(resultJson) as RustParallelAnalysisResult;
-      return result;
     });
   } catch (error) {
     return {
