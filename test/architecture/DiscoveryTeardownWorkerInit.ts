@@ -149,3 +149,150 @@ Deno.test("Teardown: a real worker whose handler has not begun teardown is not r
     `no teardown refusal before teardown: ${output}`,
   );
 });
+
+// Use the production lifecycle loader and WorkerHandler with a controlled
+// external FFI boundary. A stalled native drain must not delay persistence,
+// even when two workers tear down at once (Issue #4200). The upstream
+// lifecycle tests independently exercise the real Discovery admission gate.
+const stalledLifecycleFixture = String.raw`
+use std::ffi::c_char;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::SeqCst};
+use std::time::Duration;
+
+static NEXT: AtomicU64 = AtomicU64::new(1);
+static ACTIVE: AtomicU32 = AtomicU32::new(0);
+static PEAK: AtomicU32 = AtomicU32::new(0);
+static FINISHED: AtomicU32 = AtomicU32::new(0);
+static REPORT: &[u8] = b"{\"success\":true,\"drained\":false}\0";
+
+#[no_mangle]
+pub extern "C" fn open_gpu_lifecycle() -> u64 {
+    NEXT.fetch_add(1, SeqCst)
+}
+
+#[no_mangle]
+pub extern "C" fn teardown_gpu_lifecycle(_id: u64, timeout_ms: u32) -> *const c_char {
+    let active = ACTIVE.fetch_add(1, SeqCst) + 1;
+    PEAK.fetch_max(active, SeqCst);
+    // Deliberately outlive the caller's budget, like a wedged native call.
+    std::thread::sleep(Duration::from_millis(u64::from(timeout_ms) + 1500));
+    ACTIVE.fetch_sub(1, SeqCst);
+    FINISHED.fetch_add(1, SeqCst);
+    REPORT.as_ptr().cast()
+}
+
+#[no_mangle]
+pub extern "C" fn check_gpu_available_in_lifecycle(_id: u64) -> *const c_char {
+    REPORT.as_ptr().cast()
+}
+
+#[no_mangle]
+pub extern "C" fn free_discovery_result(_result: *const c_char) {}
+
+#[no_mangle]
+pub extern "C" fn fixture_opened() -> u64 { NEXT.load(SeqCst) - 1 }
+
+#[no_mangle]
+pub extern "C" fn fixture_peak() -> u32 { PEAK.load(SeqCst) }
+
+#[no_mangle]
+pub extern "C" fn fixture_finished() -> u32 { FINISHED.load(SeqCst) }
+`;
+
+Deno.test({
+  name: "Teardown: lifecycle-backed handlers persist before stalled native drains and share one budget",
+  // The required-library Linux lane has rustc. Keep the optional-library
+  // coverage shards independent of the native toolchain.
+  ignore: Deno.build.os !== "linux" ||
+    Deno.env.get("NEAT_AI_DISCOVERY_REQUIRE_LIB") !== "1",
+  async fn() {
+    const workDir = await Deno.makeTempDir({ prefix: "teardown-lifecycle-" });
+    try {
+      const source = `${workDir}/fixture.rs`;
+      const library = `${workDir}/libneat_ai_discovery.so`;
+      await Deno.writeTextFile(source, stalledLifecycleFixture);
+      const compile = await new Deno.Command("rustc", {
+        args: ["--crate-type", "cdylib", "--edition", "2021", source, "-o", library],
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      assertEquals(compile.code, 0, new TextDecoder().decode(compile.stderr));
+      const code = `
+const { assertEquals } = await import("@std/assert");
+const { WorkerHandler } = await import("@multithreading/workers/WorkerHandler.ts");
+const { runBoundedEvolveTeardown } = await import("@creature/BoundedEvolveTeardown.ts");
+const inspector = Deno.dlopen(${JSON.stringify(library)}, {
+  fixture_opened: { parameters: [], result: "u64" },
+  fixture_peak: { parameters: [], result: "u32" },
+  fixture_finished: { parameters: [], result: "u32" },
+});
+const workers = [
+  new WorkerHandler(${JSON.stringify(workDir)}, "MSE", false),
+  new WorkerHandler(${JSON.stringify(workDir)}, "MSE", false),
+];
+try {
+  await Promise.all(workers.map((worker) => worker.waitUntilReady()));
+  assertEquals(inspector.symbols.fixture_opened(), 2n, "both production handlers opened native lifecycles");
+  let finishedAtPersist = -1;
+  const report = await runBoundedEvolveTeardown({
+    label: "test",
+    budgetMS: 500,
+    persist: () => {
+      finishedAtPersist = inspector.symbols.fixture_finished();
+      return Promise.resolve();
+    },
+    neat: {
+      abandonInFlightAtTeardown: () => 0,
+      discardUnprocessedResults: () => 0,
+    },
+    workers,
+    replayQueue: {
+      waitForCompletion: () => Promise.resolve(),
+      isReplayInProgress: () => false,
+    },
+    hardDeadlineMS: 0,
+  });
+  const finishedAtReturn = inspector.symbols.fixture_finished();
+  // Collect the deliberately outstanding FFI calls before leaving the child.
+  const deadline = performance.now() + 10000;
+  while (inspector.symbols.fixture_finished() < 2 && performance.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assertEquals(inspector.symbols.fixture_finished(), 2, "both native drains returned");
+  assertEquals(finishedAtPersist, 0, "persist did not wait for native drains");
+  assertEquals(finishedAtReturn, 0, "bounded teardown returned while drains were stalled");
+  assertEquals(inspector.symbols.fixture_peak(), 2, "native drains overlapped");
+  assertEquals(report.workersTerminated, 2);
+} finally {
+  for (const worker of workers) worker.terminate();
+  inspector.close();
+}
+`;
+      const env: Record<string, string> = {
+        NEAT_AI_DISCOVERY_GPU: "on",
+        NEAT_SCORER_GPU: "off",
+        NEAT_AI_DISCOVERY_LIB_PATH: library,
+      };
+      for (const key of ["PATH", "HOME", "DENO_DIR"]) {
+        const value = Deno.env.get(key);
+        if (value !== undefined) env[key] = value;
+      }
+      const child = await new Deno.Command(Deno.execPath(), {
+        args: ["eval", "--config", CONFIG_PATH, "-A", code],
+        cwd: workDir,
+        env,
+        clearEnv: true,
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      const decoder = new TextDecoder();
+      assertEquals(
+        child.code,
+        0,
+        decoder.decode(child.stdout) + decoder.decode(child.stderr),
+      );
+    } finally {
+      await Deno.remove(workDir, { recursive: true });
+    }
+  },
+});
