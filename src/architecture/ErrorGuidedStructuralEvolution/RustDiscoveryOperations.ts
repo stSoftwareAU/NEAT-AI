@@ -31,7 +31,9 @@ import {
   getRustLibSymbols,
   isRustGpuAvailable,
   isRustLibraryAvailable,
+  openWorkerDiscoveryGpuLifecycle,
   readCString,
+  type WorkerDiscoveryGpuLifecycle,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 
 /**
@@ -330,11 +332,20 @@ export async function analyzeParallel(
   }
 
   let inputBuffer: Uint8Array | undefined;
+  let directLease: WorkerDiscoveryGpuLifecycle | undefined;
   try {
-    const gpuLifecycleId = discoveryNativeLifecycleId();
-    const inputJson = JSON.stringify(
-      gpuLifecycleId === undefined ? input : { ...input, gpuLifecycleId },
-    );
+    const workerId = discoveryNativeLifecycleId();
+    if (workerId === undefined) {
+      directLease = openWorkerDiscoveryGpuLifecycle();
+      if (directLease === undefined) {
+        return {
+          success: false,
+          error: "Discovery GPU process unavailable; rebuild NEAT-AI-Discovery",
+        };
+      }
+    }
+    const gpuLifecycleId = workerId ?? directLease?.id;
+    const inputJson = JSON.stringify({ ...input, gpuLifecycleId });
     const inputBytes = new TextEncoder().encode(inputJson);
     inputBuffer = new Uint8Array(inputBytes.length + 1);
     inputBuffer.set(inputBytes);
@@ -386,5 +397,9 @@ export async function analyzeParallel(
     // Keep the input buffer reachable until the non-blocking call has returned,
     // so the GC cannot free the memory the native thread is still reading.
     void inputBuffer?.byteLength;
+    if (directLease !== undefined) {
+      const drained = await directLease.closeAdmission(0);
+      directLease.release(drained);
+    }
   }
 }

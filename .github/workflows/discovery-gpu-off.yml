@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
     env:
-      DISCOVERY_REV: 94c00f70d26481bd63629f24af68ce763504e179
+      DISCOVERY_REV: 3092201d618c0fbe4cf467e1abc728304f22fdd7
     steps:
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -71,7 +71,7 @@ jobs:
           git -C "${src}" fetch --quiet origin refs/pull/2589/head
           git -C "${src}" checkout --quiet "${DISCOVERY_REV}"
           (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
-            cargo build --release --lib)
+            cargo build --release --lib --bin neat_ai_discovery)
           (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
             cargo test --release --lib lifecycle_tests::)
           lib="${RUNNER_TEMP}/discovery-target/release/libneat_ai_discovery.so"

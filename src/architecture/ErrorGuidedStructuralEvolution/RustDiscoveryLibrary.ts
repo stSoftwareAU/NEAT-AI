@@ -7,6 +7,7 @@
 
 import { assert } from "@std/assert";
 import { join } from "@std/path/join";
+import { dirname } from "@std/path/dirname";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
@@ -159,7 +160,7 @@ let rustLibPath: string | undefined;
 
 // A separate handle preserves the non-GPU recording API on older libraries.
 const GPU_LIFECYCLE_SYMBOLS = {
-  open_gpu_lifecycle: { parameters: [], result: "u64" },
+  open_gpu_process_lifecycle: { parameters: ["pointer"], result: "u64" },
   // Synchronous state transition only; does not wait for native GPU work.
   close_gpu_lifecycle: { parameters: ["u64"], result: "u8" },
   // Non-blocking: the call runs on Deno's thread pool, so waiting for admitted
@@ -208,6 +209,31 @@ export interface WorkerDiscoveryGpuLifecycle {
 const retainedGpuLifecycleHandles = new Set<NativeLifecycleHandle>();
 let lifecycleWarningEmitted = false;
 
+/** Locate the executable installed alongside the version-matched cdylib. */
+function discoveryExecutable(library: string): string {
+  const name = Deno.build.os === "windows"
+    ? "neat_ai_discovery.exe"
+    : "neat_ai_discovery";
+  const dir = dirname(Deno.realPathSync(library));
+  for (const candidate of [join(dir, name), join(dir, "..", "bin", name)]) {
+    try {
+      if (Deno.statSync(candidate).isFile) return Deno.realPathSync(candidate);
+    } catch {
+      // Try the other installation layout.
+    }
+  }
+  throw new Error("Discovery GPU executable missing; rebuild NEAT-AI-Discovery");
+}
+
+function openNativeProcess(
+  symbols: Pick<NativeLifecycleHandle["symbols"], "open_gpu_process_lifecycle">,
+  path: string,
+): bigint {
+  const bytes = new TextEncoder().encode(discoveryExecutable(path) + "\0");
+  const id = symbols.open_gpu_process_lifecycle(Deno.UnsafePointer.of(bytes));
+  return id;
+}
+
 /** Allocate in the parent before the worker can dispatch native GPU work. */
 export function openWorkerDiscoveryGpuLifecycle():
   | WorkerDiscoveryGpuLifecycle
@@ -219,7 +245,7 @@ export function openWorkerDiscoveryGpuLifecycle():
   try {
     handle = Deno.dlopen(path, GPU_LIFECYCLE_SYMBOLS);
     const opened = handle;
-    const nativeId = opened.symbols.open_gpu_lifecycle();
+    const nativeId = openNativeProcess(opened.symbols, path);
     const id = Number(nativeId);
     if (!Number.isSafeInteger(id) || id <= 0) {
       throw new Error("Discovery returned an invalid GPU lifecycle ID");
@@ -278,7 +304,7 @@ export function openWorkerDiscoveryGpuLifecycle():
     if (!lifecycleWarningEmitted) {
       lifecycleWarningEmitted = true;
       getLogger().warn(
-        "Native Discovery GPU lifecycle unavailable; GPU work in workers is disabled until NEAT-AI-Discovery is upgraded.",
+        "Native Discovery GPU process unavailable; GPU work is disabled until NEAT-AI-Discovery is rebuilt.",
         error,
       );
     }
@@ -286,18 +312,41 @@ export function openWorkerDiscoveryGpuLifecycle():
   }
 }
 
-/** Probe under the same native lifecycle used for analysis. */
+/** Probe exclusively in an isolated native GPU process. */
 function checkGpuForCurrentLifecycle(): Deno.PointerValue {
-  assert(rustLib !== null, "Rust library should be loaded");
+  assert(rustLib !== null && rustLibPath !== undefined, "Rust library should be loaded");
   const id = discoveryNativeLifecycleId();
-  if (id === undefined) return rustLib.symbols.check_gpu_available();
-  assert(id > 0 && rustLibPath !== undefined, "GPU lifecycle is required");
-  const handle = Deno.dlopen(rustLibPath, GPU_LIFECYCLE_SYMBOLS);
+  if (id !== undefined) {
+    assert(id > 0, "GPU lifecycle is required");
+    const handle = Deno.dlopen(rustLibPath, GPU_LIFECYCLE_SYMBOLS);
+    try {
+      return handle.symbols.check_gpu_available_in_lifecycle(BigInt(id));
+    } finally {
+      handle.close();
+    }
+  }
+
+  // A direct caller owns a short-lived process lifecycle. The synchronous
+  // probe has already reaped its child before the zero-budget cleanup.
+  const handle = Deno.dlopen(rustLibPath, {
+    ...GPU_LIFECYCLE_SYMBOLS,
+    teardown_gpu_lifecycle: { parameters: ["u64", "u32"], result: "pointer" },
+  } as const);
+  let temporaryId = 0n;
   try {
-    return handle.symbols.check_gpu_available_in_lifecycle(BigInt(id));
+    temporaryId = openNativeProcess(handle.symbols, rustLibPath);
+    assert(temporaryId > 0n, "Discovery GPU process lifecycle unavailable");
+    return handle.symbols.check_gpu_available_in_lifecycle(temporaryId);
   } finally {
-    // The core handle still owns the same dylib and frees the result below.
-    handle.close();
+    try {
+      if (temporaryId > 0n) {
+        handle.symbols.close_gpu_lifecycle(temporaryId);
+        const report = handle.symbols.teardown_gpu_lifecycle(temporaryId, 0);
+        handle.symbols.free_discovery_result(report);
+      }
+    } finally {
+      handle.close();
+    }
   }
 }
 

@@ -168,7 +168,7 @@ static RELEASE: AtomicBool = AtomicBool::new(false);
 static REPORT: &[u8] = b"{\"success\":true,\"drained\":false}\0";
 
 #[no_mangle]
-pub extern "C" fn open_gpu_lifecycle() -> u64 {
+pub extern "C" fn open_gpu_process_lifecycle(_path: *const c_char) -> u64 {
     NEXT.fetch_add(1, SeqCst)
 }
 
@@ -231,6 +231,8 @@ Deno.test({
       const source = `${workDir}/fixture.rs`;
       const library = `${workDir}/libneat_ai_discovery.so`;
       await Deno.writeTextFile(source, stalledLifecycleFixture);
+      // The controlled FFI fixture does not spawn a real executable.
+      await Deno.writeTextFile(`${workDir}/neat_ai_discovery`, "");
       const compile = await new Deno.Command("rustc", {
         args: [
           "--crate-type",

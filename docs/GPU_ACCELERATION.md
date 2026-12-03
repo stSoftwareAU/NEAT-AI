@@ -288,7 +288,7 @@ above, on the same budget as its other steps (`DEFAULT_TEARDOWN_STEP_BUDGET_MS`,
 that exports `open_gpu_lifecycle`, `teardown_gpu_lifecycle`,
 `check_gpu_available_in_lifecycle` and the `gpuLifecycleId` request field
 (Discovery #2588; the workflow pins revision
-`10b633225a5247563b112f4aff2b1b055880210d`). Against an older library that lacks
+`3092201d618c0fbe4cf467e1abc728304f22fdd7`). Against an older library that lacks
 them, NEAT-AI **fails closed for real workers**: it logs a single warning
 (`Native Discovery GPU lifecycle unavailable …`), and every GPU probe and
 analysis pass in a worker is refused with
