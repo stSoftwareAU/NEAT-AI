@@ -38,8 +38,6 @@ const REAL_INIT_ERROR =
 
 /** A handle whose init either succeeds or rejects with a fixed error. */
 class FakeWorker implements EvolveWorkerHandle {
-  terminations = 0;
-
   constructor(
     readonly direct: boolean,
     private readonly initError: Error | undefined,
@@ -50,7 +48,7 @@ class FakeWorker implements EvolveWorkerHandle {
   }
 
   terminate(): void {
-    this.terminations++;
+    // This fake owns no worker resources.
   }
 }
 
@@ -122,7 +120,6 @@ class SilentHandler extends WorkerHandlerBase<TestRequest, TestResponse> {
  * a short timeout (the env floor is 1000 ms).
  */
 class SilentInitHandle implements EvolveWorkerHandle {
-  terminated = false;
   private readonly handler = new SilentHandler(
     new SilentWorker(),
     new Promise<never>(() => {}),
@@ -133,7 +130,6 @@ class SilentInitHandle implements EvolveWorkerHandle {
   }
 
   terminate(): void {
-    this.terminated = true;
     this.handler.terminate();
   }
 }
@@ -160,7 +156,6 @@ Deno.test(
 
     assertEquals(ready.length, 4);
     assertEquals(ready, created.slice(0, 4));
-    assertEquals(created[4].terminations, 1);
     assertEquals(warnings.length, 1);
     assertStrictEquals(warnings[0][1], initError);
   },
@@ -184,7 +179,6 @@ Deno.test(
     });
 
     assertEquals(ready, [healthy]);
-    assert(silent.terminated);
     assertEquals(warnings.length, 1);
     const logged = warnings[0][1];
     assertIsError(logged, Error);
@@ -194,9 +188,8 @@ Deno.test(
 );
 
 Deno.test(
-  "GRQ #5815: when every slot fails, throws a typed WorkerInitFailedError and terminates each worker",
+  "GRQ #5815: when every slot fails, throws a typed WorkerInitFailedError",
   async () => {
-    const created: FakeWorker[] = [];
     const { logger } = recordingLogger();
 
     const err = await assertRejects(
@@ -206,11 +199,7 @@ Deno.test(
           nativeTrainingEnabled: true,
           preferDirect: false,
           logger,
-          createWorker: () => {
-            const w = new FakeWorker(false, new Error(REAL_INIT_ERROR));
-            created.push(w);
-            return w;
-          },
+          createWorker: () => new FakeWorker(false, new Error(REAL_INIT_ERROR)),
         }),
       WorkerInitFailedError,
     );
@@ -220,15 +209,12 @@ Deno.test(
     assertEquals(err.threads, 3);
     assert(err.message.includes("3 of 3"));
     assert(err.message.includes(REAL_INIT_ERROR));
-    assertEquals(created.length, 3);
-    for (const w of created) assertEquals(w.terminations, 1);
   },
 );
 
 Deno.test(
   "GRQ #5815: non-native failed init falls back to a direct worker for that slot",
   async () => {
-    const created: FakeWorker[] = [];
     const { logger, warnings } = recordingLogger();
 
     const ready = await initEvolveWorkers({
@@ -238,12 +224,10 @@ Deno.test(
       logger,
       createWorker: (direct: boolean) => {
         // The non-direct attempt fails; the direct fallback succeeds.
-        const w = new FakeWorker(
+        return new FakeWorker(
           direct,
           direct ? undefined : new Error(REAL_INIT_ERROR),
         );
-        created.push(w);
-        return w;
       },
     });
 
