@@ -255,6 +255,11 @@ let pruneNeuronFn: ((request: string) => string) | null = null;
 // structure that made statically decidable, and validates what is left.
 let pruneSynapseFn: ((request: string) => string) | null = null;
 
+// Issue #4196 - whole-creature compaction (JSON request in, JSON response out).
+// Core's `compact_creature` is the one implementation of the compaction passes
+// once they are switched over. `null` until a bundle that exports it loads.
+let compactCreatureFn: ((request: string) => string) | null = null;
+
 // Issue #1519 - Standalone elastic error distribution
 let distributeElasticErrorFn:
   | ((
@@ -508,6 +513,14 @@ function assignFunctionPointers(module: WasmModule): void {
   pruneNeuronFn = module.prune_neuron;
   // Issue #3976 - typed synapse pruning
   pruneSynapseFn = module.prune_synapse;
+  // Issue #4196 - whole-creature compaction. Read defensively: the pinned
+  // bundle may predate the export, and an absent export must leave the pointer
+  // null rather than bound to `undefined`.
+  const compactCandidate =
+    (module as unknown as Record<string, unknown>).compact_creature;
+  compactCreatureFn = typeof compactCandidate === "function"
+    ? compactCandidate as (request: string) => string
+    : null;
   // Issue #1519 - Standalone elastic error distribution
   distributeElasticErrorFn = module.distribute_elastic_error;
   // Issue #1518 - Accumulation functions
@@ -943,6 +956,15 @@ export function getPruneNeuronFn(): typeof pruneNeuronFn {
  */
 export function getPruneSynapseFn(): typeof pruneSynapseFn {
   return pruneSynapseFn;
+}
+
+/**
+ * Issue #4196 - core's `compact_creature`, the whole-creature compaction
+ * rewrite. `null` until a bundle that exports it loads, which is what lets the
+ * adapter fail loud rather than quietly run a superseded TypeScript pass.
+ */
+export function getCompactCreatureFn(): typeof compactCreatureFn {
+  return compactCreatureFn;
 }
 
 // Issue #1960 - Batch operation function pointer getters
