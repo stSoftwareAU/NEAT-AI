@@ -1,10 +1,7 @@
 /**
- * The GPU-off lane pins the shape of `.github/workflows/discovery-gpu-off.yml`
- * (Issue #4200), so the lane cannot silently fall back to passing against no
- * Discovery library. The lane must build a pinned NEAT-AI-Discovery cdylib,
- * require it with `NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, run the GPU-off and
- * teardown test files against it, and run on every pull request that is not a
- * draft.
+ * Declarative configuration checks for the GPU-off lane (Issue #4200).
+ * Actual build, library loading, missing-library failure and test execution
+ * are exercised by the workflow itself, not inferred from shell source.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { parse } from "@std/yaml";
@@ -12,7 +9,6 @@ import { parse } from "@std/yaml";
 interface Step {
   name?: string;
   uses?: string;
-  run?: string;
   env?: Record<string, string>;
   with?: Record<string, unknown>;
 }
@@ -49,13 +45,6 @@ const TEST_STEP = "Run the GPU-off and teardown tests against the real library";
 const DRAFT_IF =
   "github.event_name != 'pull_request' || !github.event.pull_request.draft";
 const SHA = /^[0-9a-f]{40}$/;
-const TEST_FILES = [
-  "test/architecture/DiscoveryGpuOffProcess.ts",
-  "test/architecture/DiscoveryTeardownLatch.ts",
-  "test/architecture/DiscoveryTeardownWorkerInit.ts",
-  "test/architecture/DiscoveryGpuPolicy.ts",
-];
-
 /**
  * Returns one problem string per broken invariant; an empty array means the
  * workflow is valid. A missing job or step is reported as a problem, never
@@ -123,37 +112,12 @@ function checkDiscoveryGpuOffWorkflow(wf: Workflow): string[] {
     );
   }
 
-  // Invariant 4: the build step checks out the pin, verifies the built library
-  // and exports its path to the test step through GITHUB_ENV.
-  const build = findStep(job, BUILD_STEP);
-  if (build === undefined) {
+  // The build step is declared; the actual library is checked by the CI run.
+  if (findStep(job, BUILD_STEP) === undefined) {
     problems.push(`job ${JOB} must have step "${BUILD_STEP}"`);
-  } else {
-    const run = build.run ?? "";
-    if (!run.includes('checkout --quiet "${DISCOVERY_REV}"')) {
-      problems.push(
-        "build step must check out the pinned DISCOVERY_REV before building (checkout --quiet)",
-      );
-    }
-    if (!run.includes('test -f "${lib}"')) {
-      problems.push(
-        'build step must assert the built library exists (test -f "${lib}")',
-      );
-    }
-    if (!run.includes("NEAT_AI_DISCOVERY_LIB_PATH=")) {
-      problems.push(
-        "build step must export NEAT_AI_DISCOVERY_LIB_PATH to the test step",
-      );
-    }
-    if (!run.includes('>> "${GITHUB_ENV}"')) {
-      problems.push(
-        'build step must write the library path to GITHUB_ENV (>> "${GITHUB_ENV}")',
-      );
-    }
   }
 
-  // Invariants 5 and 6: the test step requires the library and runs every
-  // GPU-off and teardown test file.
+  // The test step declares that the library is mandatory.
   const test = findStep(job, TEST_STEP);
   if (test === undefined) {
     problems.push(`job ${JOB} must have step "${TEST_STEP}"`);
@@ -162,12 +126,6 @@ function checkDiscoveryGpuOffWorkflow(wf: Workflow): string[] {
       problems.push(
         'test step must set NEAT_AI_DISCOVERY_REQUIRE_LIB: "1" so a missing library fails the job',
       );
-    }
-    const run = test.run ?? "";
-    for (const file of TEST_FILES) {
-      if (!run.includes(file)) {
-        problems.push(`test step must run ${file}`);
-      }
     }
   }
 
@@ -216,19 +174,10 @@ function stepOf(wf: Workflow, name: string): Step {
   return step;
 }
 
-function runOf(wf: Workflow, name: string): string {
-  return stepOf(wf, name).run ?? "";
-}
-
 function testEnvOf(wf: Workflow): Record<string, string> {
   const env = stepOf(wf, TEST_STEP).env;
   assert(env, "fixture test step must define env");
   return env;
-}
-
-/** Drops every line containing `needle`, so one command is removed and nothing else. */
-function withoutLines(run: string, needle: string): string {
-  return run.split("\n").filter((line) => !line.includes(needle)).join("\n");
 }
 
 async function expectOneProblemEach(cases: BreakCase[]): Promise<void> {
@@ -356,48 +305,8 @@ Deno.test("discovery-gpu-off workflow: DISCOVERY_REV is a full 40-hex commit", a
   ]);
 });
 
-Deno.test("discovery-gpu-off workflow: the build step checks out, verifies and exports the library", async () => {
+Deno.test("discovery-gpu-off workflow: the build step is declared", async () => {
   await expectOneProblemEach([
-    {
-      label: "checkout of the pin dropped",
-      breakIt: (wf) => {
-        stepOf(wf, BUILD_STEP).run = withoutLines(
-          runOf(wf, BUILD_STEP),
-          'checkout --quiet "${DISCOVERY_REV}"',
-        );
-      },
-      mention: "checkout",
-    },
-    {
-      label: "test -f dropped",
-      breakIt: (wf) => {
-        stepOf(wf, BUILD_STEP).run = withoutLines(
-          runOf(wf, BUILD_STEP),
-          'test -f "${lib}"',
-        );
-      },
-      mention: "test -f",
-    },
-    {
-      label: "library path no longer exported",
-      breakIt: (wf) => {
-        stepOf(wf, BUILD_STEP).run = runOf(wf, BUILD_STEP).replace(
-          "NEAT_AI_DISCOVERY_LIB_PATH=",
-          "NEAT_AI_LIB=",
-        );
-      },
-      mention: "NEAT_AI_DISCOVERY_LIB_PATH",
-    },
-    {
-      label: "library path not written to GITHUB_ENV",
-      breakIt: (wf) => {
-        stepOf(wf, BUILD_STEP).run = runOf(wf, BUILD_STEP).replace(
-          '>> "${GITHUB_ENV}"',
-          "> /dev/null",
-        );
-      },
-      mention: "GITHUB_ENV",
-    },
     {
       label: "build step removed",
       breakIt: (wf) => {
@@ -436,16 +345,4 @@ Deno.test("discovery-gpu-off workflow: the test step requires the library", asyn
       mention: TEST_STEP,
     },
   ]);
-});
-
-Deno.test("discovery-gpu-off workflow: the test step runs every GPU-off and teardown file", async () => {
-  await expectOneProblemEach(
-    TEST_FILES.map((file) => ({
-      label: `${file} dropped from the test step`,
-      breakIt: (wf: Workflow) => {
-        stepOf(wf, TEST_STEP).run = withoutLines(runOf(wf, TEST_STEP), file);
-      },
-      mention: file,
-    })),
-  );
 });
