@@ -648,7 +648,7 @@ export function readCommonReport(
  *   pre-empt the "there is no bundle at all" fault.
  * @param readSuccess Reads the rewrite-specific half of a successful answer.
  */
-export function callPrune<T extends PruneReport>(
+export function callPrune<T extends { creature: CreatureExport }>(
   exportName: string,
   subject: string,
   pruneFn: ((request: string) => string) | null,
