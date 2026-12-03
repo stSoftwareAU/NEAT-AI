@@ -3,11 +3,13 @@
  *
  * The bridge to NEAT-AI-core's `compact_creature` (Issue #4196).
  *
- * Core's compaction passes — cleanup, complement bypass, constant folding, the
- * `IF` collapse, parallel-bridge merge, zero-weight prune, and the
- * trace-dependent unused-neuron pass — move into one native entry point. This
- * module is the one adapter the compact, simplify, unused and variant paths
- * will route through once they switch. It sends a {@link CoreCompactRequest}
+ * NEAT-AI-core's `compact_creature` runs the whole compaction pipeline — the
+ * safe rules in the order of NEAT-AI's `buildSafeCompact`, the aggressive prune,
+ * the post-prune cleanup, and the trace-dependent unused-neuron removal — behind
+ * one entry point (core issue #779; the rule order is in core's
+ * `docs/research/compaction-native-api.md`). This module is the one adapter the
+ * compact, simplify, unused and variant paths will route through once they
+ * switch. It sends a {@link CoreCompactRequest}
  * as JSON and reads core's answer back into typed records.
  *
  * ```mermaid
@@ -83,7 +85,10 @@ export interface CoreCompactCandidate {
   newbornGraceRemaining: number;
 }
 
-/** A unity-constant slot core reserved for a `fix`/`compact` rewrite. */
+/**
+ * A unity constant and its slot: sent in a `traceDependent` request's
+ * `unitySlots`, and reported back as `unityConstant` when a removal added one.
+ */
 export interface CoreCompactUnitySlot {
   uuid: string;
   slot: number;
