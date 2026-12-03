@@ -27,6 +27,7 @@ import type {
   WorkerInterface,
 } from "@workers/WorkerInterface.ts";
 import { WorkerHandlerBase } from "@workers/WorkerHandlerBase.ts";
+import { buildWorkerHeartbeatMessage } from "@workers/WorkerHeartbeat.ts";
 import { resetWasmActivationInitDiagnostics } from "@wasm/WasmInitDiagnostics.ts";
 
 /** The worker-5 failure quoted in the GRQ #5815 issue, verbatim in shape. */
@@ -74,7 +75,10 @@ interface TestResponse extends BaseResponseData {
   initialize?: { status: string };
 }
 
-/** A worker that accepts the init request and never answers it. */
+/**
+ * A worker that posts its start heartbeat (Issue #3771), then accepts the init
+ * request and never answers it.
+ */
 class SilentWorker implements WorkerInterface<TestRequest> {
   private callBack: EventListener | null = null;
 
@@ -83,6 +87,13 @@ class SilentWorker implements WorkerInterface<TestRequest> {
     listener: EventListenerOrEventListenerObject,
   ): void {
     this.callBack = listener as EventListener;
+    // The child posts the heartbeat once its module has loaded, before any
+    // init work, so the parent records receipt and the timeout reports it.
+    queueMicrotask(() => {
+      this.callBack?.(
+        { data: buildWorkerHeartbeatMessage() } as unknown as Event,
+      );
+    });
   }
 
   postMessage(_data: TestRequest): void {
@@ -178,6 +189,7 @@ Deno.test(
     const logged = warnings[0][1];
     assertIsError(logged, Error);
     assert(logged.message.includes("no response after"));
+    assert(logged.message.includes("heartbeat=received"));
   },
 );
 

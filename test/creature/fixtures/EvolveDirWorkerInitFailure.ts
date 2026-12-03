@@ -7,9 +7,21 @@ import { initWasmForTests } from "../../_initWasm.ts";
 if (import.meta.main) {
   await initWasmForTests();
   const failureUrl = new URL("./RejectWorkerInit.ts", import.meta.url).href;
+  const silentUrl = new URL("./SilentHeartbeatWorker.ts", import.meta.url).href;
+  // GRQ #5815: with `--silent-slot` the first pool worker heartbeats and never
+  // answers init; every other pool worker runs for real.
+  const silentSlot = Deno.args.includes("--silent-slot");
+  let silentSpawned = false;
   globalThis.Worker = new Proxy(Worker, {
     construct(Target, args) {
-      return new Target(failureUrl, args[1]);
+      if (!silentSlot) {
+        return new Target(failureUrl, args[1]);
+      }
+      if (String(args[0]).endsWith("/deno/worker.ts") && !silentSpawned) {
+        silentSpawned = true;
+        return new Target(silentUrl, args[1]);
+      }
+      return new Target(args[0], args[1]);
     },
   });
   const dir = makeDataDir([
@@ -25,7 +37,13 @@ if (import.meta.main) {
         discoverySampleRate: 0,
         rustScorer: { enabled: false },
       });
-    if (Deno.args.includes("--native")) {
+    if (silentSlot) {
+      const result = await evolve();
+      assert(silentSpawned, "the silent heartbeat slot was never spawned");
+      assert(Number.isFinite(result.score));
+      assertEquals(result.generation, 1);
+      console.log("SILENT_SLOT_RUN_COMPLETE");
+    } else if (Deno.args.includes("--native")) {
       await assertRejects(evolve, Error, "fixture worker init rejected");
       console.log("NATIVE_INIT_REFUSED");
     } else {

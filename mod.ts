@@ -621,6 +621,7 @@ export type {
 } from "@architecture/FitnessCorpusProvenance.ts";
 export { ScorerStrictError } from "@errors/ScorerStrictError.ts";
 export type { ScorerStrictReason } from "@errors/ScorerStrictError.ts";
+export { WorkerInitFailedError } from "@errors/WorkerInitFailedError.ts";
 export { validateDNA } from "@reconstruct/validateDNA.ts";
 
 /**

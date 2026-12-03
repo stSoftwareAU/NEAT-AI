@@ -33,6 +33,7 @@ import {
   SILENT_LOGGER,
   Upgrade,
   upgradeTwo,
+  WorkerInitFailedError,
 } from "../../mod.ts";
 
 import type {
@@ -102,6 +103,14 @@ Deno.test("Public API: DatasetError is exported and constructable", () => {
   assertEquals(error.name, "DatasetError");
   assertEquals(error.reason, "DIRECTORY_MISSING");
   assertEquals(error.path, "/tmp/x");
+  assert(error instanceof Error);
+});
+
+Deno.test("Public API: WorkerInitFailedError is exported and constructable", () => {
+  const error = new WorkerInitFailedError("no worker initialised", 3, 3);
+  assertEquals(error.name, "WorkerInitFailedError");
+  assertEquals(error.failedSlots, 3);
+  assertEquals(error.threads, 3);
   assert(error instanceof Error);
 });
 
