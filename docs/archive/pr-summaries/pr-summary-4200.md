@@ -1,5 +1,18 @@
 # PR summary — Issue #4200
 
+## Current process-owned implementation
+
+The historical in-process admission design below has been superseded by
+Discovery's process-owned lifecycle. Build the matching library and executable
+at `3584029eff6f08af87b4023c539d2bb623f47c83` (the immutable CI pin) using
+Discovery's `scripts/runlib.sh`. See [GPU acceleration](../../GPU_ACCELERATION.md)
+for the current ABI and migration instructions. The parent closes admission
+synchronously, persists the checkpoint, then drains/reaps asynchronously within
+one shared budget. Unconfirmed child exit is not a successful drain. Both
+worker and direct GPU calls are isolated, with no in-process fallback.
+
+## Historical notes (superseded where they conflict)
+
 ## Summary
 
 NEAT-AI now honours `NEAT_AI_DISCOVERY_GPU=off` itself. When the variable

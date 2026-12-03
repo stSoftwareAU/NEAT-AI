@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
     env:
-      DISCOVERY_REV: 2a755bd6d07d4aa24466a41ef59c6f92dc3fe64d
+      DISCOVERY_REV: 3584029eff6f08af87b4023c539d2bb623f47c83
     steps:
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -74,6 +74,8 @@ jobs:
             cargo build --release --lib --bin neat_ai_discovery)
           (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
             cargo test --release --lib lifecycle_tests::)
+          (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
+            cargo test --release --lib gpu_process::tests::)
           (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
             cargo test --release --test issue_2588_gpu_process_worker)
           lib="${RUNNER_TEMP}/discovery-target/release/libneat_ai_discovery.so"

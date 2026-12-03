@@ -344,6 +344,11 @@ for (const value of GPU_ON_VALUES) {
     if (REQUIRE_LIB) {
       assert(
         !/GPU process unavailable|executable missing|version does not match/i
+          .test(report.info.reason ?? ""),
+        report.info.reason,
+      );
+      assert(
+        !/GPU process unavailable|executable missing|version does not match/i
           .test(error),
         error,
       );
