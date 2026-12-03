@@ -43,6 +43,25 @@ jobs:
       - name: Setup Deno and sync WASM package
         uses: ./.github/actions/setup-neat
 
+      - name: Verify the required-library test fails without Discovery
+        env:
+          NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/discovery-missing-library.log"
+          export NEAT_AI_DISCOVERY_LIB_PATH="${RUNNER_TEMP}/missing-discovery/libneat_ai_discovery.so"
+          if timeout 1200 deno test -A \
+            --preload test/_preload.ts \
+            --config ./deno.json \
+            --filter "a real Discovery library is present when the lane requires one" \
+            test/architecture/DiscoveryGpuOffProcess.ts < /dev/null > "${log}" 2>&1; then
+            cat "${log}"
+            echo "The required-library test unexpectedly passed without Discovery" >&2
+            exit 1
+          fi
+          cat "${log}"
+          grep -F "NEAT_AI_DISCOVERY_REQUIRE_LIB=1 but the Discovery library did not load" "${log}"
+
       - name: Build the Discovery library
         run: |
           set -euo pipefail
