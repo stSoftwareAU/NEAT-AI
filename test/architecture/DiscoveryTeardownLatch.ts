@@ -329,7 +329,11 @@ self.onmessage = async (event) => {
     if (waiter) waiter(event.data);
     else queue.push(event.data);
   };
-  worker.postMessage({ latch: latch.buffer, gate: gate.buffer, gpuLifecycleId });
+  worker.postMessage({
+    latch: latch.buffer,
+    gate: gate.buffer,
+    gpuLifecycleId,
+  });
   let stopped = false;
   return {
     next: () => {

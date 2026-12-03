@@ -515,7 +515,9 @@ export class WorkerHandler
     })().then(resolveInitReady, (error: unknown) => {
       this.beginTeardown();
       this.releaseDiscoveryGpuLifecycle();
-      rejectInitReady(error instanceof Error ? error : new Error(String(error)));
+      rejectInitReady(
+        error instanceof Error ? error : new Error(String(error)),
+      );
     });
   }
 

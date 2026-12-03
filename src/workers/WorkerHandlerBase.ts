@@ -929,8 +929,8 @@ export abstract class WorkerHandlerBase<
     if (this.discoveryTeardownLatch.hasBegun()) return;
     // Native admission closes first: the mutex in Discovery linearises the
     // boundary even when a nonblocking analysis is already on a native thread.
-    this.discoveryGpuDrained =
-      this.discoveryGpuLifecycle?.closeAdmission() ?? false;
+    this.discoveryGpuDrained = this.discoveryGpuLifecycle?.closeAdmission() ??
+      false;
     this.discoveryTeardownLatch.begin();
   }
 
