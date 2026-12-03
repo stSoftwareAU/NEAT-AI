@@ -353,6 +353,8 @@ export abstract class WorkerHandlerBase<
     new DiscoveryTeardownLatch();
   protected discoveryGpuLifecycle?: WorkerDiscoveryGpuLifecycle;
   private discoveryGpuDrained = false;
+  /** A native lifecycle was released without a confirmed drain. */
+  private discoveryGpuUnreclaimable = false;
   /** Native admission drain, pending from {@link beginTeardown} (Issue #4200). */
   private discoveryGpuDrain?: Promise<boolean>;
   /** Listeners to notify when worker becomes idle */
@@ -734,7 +736,7 @@ export abstract class WorkerHandlerBase<
    */
   couldNotBeStopped(): boolean {
     return (!this.healthy || this.terminateRequested) &&
-      this.cancelledUnanswered.size > 0;
+      (this.cancelledUnanswered.size > 0 || this.discoveryGpuUnreclaimable);
   }
 
   /**
@@ -938,17 +940,24 @@ export abstract class WorkerHandlerBase<
       drainBudgetMS,
     ).then((drained) => {
       this.discoveryGpuDrained = drained;
+      if (drained && this.discoveryTeardownLatch.nativeCallsInFlight() === 0) {
+        this.discoveryGpuUnreclaimable = false;
+      }
       return drained;
     });
     this.discoveryTeardownLatch.begin();
   }
 
   protected releaseDiscoveryGpuLifecycle(): void {
-    this.discoveryGpuLifecycle?.release(
-      this.discoveryGpuDrained &&
-        this.discoveryTeardownLatch.nativeCallsInFlight() === 0,
-    );
-    this.discoveryGpuLifecycle = undefined;
+    if (this.discoveryGpuLifecycle !== undefined) {
+      const safeToUnload = this.discoveryGpuDrained &&
+        this.discoveryTeardownLatch.nativeCallsInFlight() === 0;
+      // Even a worker with no unanswered JS task may have a native probe
+      // thread still running. Never report that worker as reclaimable.
+      this.discoveryGpuUnreclaimable = !safeToUnload;
+      this.discoveryGpuLifecycle.release(safeToUnload);
+      this.discoveryGpuLifecycle = undefined;
+    }
   }
 
   /**

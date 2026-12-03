@@ -301,6 +301,7 @@ try {
   assertEquals(finishedAtReturn, 0, "bounded teardown returned while drains were stalled");
   assertEquals(inspector.symbols.fixture_peak(), 2, "native drains overlapped");
   assertEquals(report.workersTerminated, 2);
+  assertEquals(report.workersUnreclaimable, 2, "undrained native stages must not be reported reclaimable even without unanswered JS tasks");
 } finally {
   inspector.symbols.fixture_release();
   if (!teardownCompleted) {

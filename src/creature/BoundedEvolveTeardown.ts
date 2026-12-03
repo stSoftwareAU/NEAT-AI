@@ -232,8 +232,8 @@ function beginWorkerTeardown(
  * own. Terminating the worker under it would leave that thread to initialise a
  * GPU driver while the process winds down, so the calls are awaited first. A
  * worker that does not go idle inside the budget is named and terminated
- * anyway: that residual window can be closed only by a guard inside
- * NEAT-AI-Discovery.
+ * anyway. A pending native driver step is not proof of physical closure;
+ * the handler retains its library and reports itself unreclaimable.
  */
 async function awaitNativeIdle(
   label: string,
@@ -261,8 +261,7 @@ async function awaitNativeIdle(
           getLogger().warn(
             `[${label}] teardown: worker ${i} still had a native Discovery ` +
               `call in flight after ${budgetMS} ms — terminating it anyway; ` +
-              `only a guard inside NEAT-AI-Discovery can stop that call ` +
-              `initialising a GPU driver`,
+              `native closure is not confirmed`,
           );
         }
       }, (error) => {
