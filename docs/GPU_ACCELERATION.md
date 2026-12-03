@@ -260,48 +260,35 @@ no GPU probe, no native analysis pass and no fresh Discovery library load. The
 worker reads the latch synchronously, so the refusal applies even while its
 event loop is busy.
 
-The latch lives in JavaScript, so it cannot reach into a native call that is
-already dispatched: `analyze_parallel` runs on its own thread. So each real
-worker also gets a **native GPU lifecycle** from NEAT-AI-Discovery (Discovery
-#2588). The parent opens it (`open_gpu_lifecycle`) before the worker can
-dispatch native work and hands its id to the worker. Every probe
-(`check_gpu_available_in_lifecycle`) and every analysis pass (`gpuLifecycleId`
-in the `analyze_parallel` request) must hold an admission permit from that
-lifecycle before it creates a wgpu instance, adapter or device.
-`beginTeardown()` calls `teardown_gpu_lifecycle` _before_ it sets the JavaScript
-latch. Admission and teardown share one native mutex, so an admission either
-happens first or is refused with `gpu_lifecycle_closed`; there is no
-check-to-use gap. Teardown then waits natively for permits already granted to
-finish (up to the teardown budget, `GPU_LIFECYCLE_DRAIN_TIMEOUT_MS`, 5 s, by
-default). The close is a non-blocking FFI call: `beginTeardown()` returns at
-once for every worker, the checkpoint is persisted, and the drain is then
-collected once, concurrently across workers, so it can neither delay the
-checkpoint nor add up per worker.
+The latch lives in JavaScript, so it cannot reach into a native call already
+dispatched. The parent opens a **process-owned GPU lifecycle**
+(`open_gpu_process_lifecycle`) before dispatch and passes its id to the worker.
+Every GPU probe and analysis runs in a separate, version-matched
+`neat_ai_discovery` process. Direct callers use a short-lived process lifecycle
+too. The evolution process never enters the GPU driver.
 
-The JavaScript side still counts native calls in flight (the second latch cell),
-and after the checkpoint is persisted, and before it terminates any worker, the
-bounded teardown waits for that count to reach zero, and for the native drain
-above, on the same budget as its other steps (`DEFAULT_TEARDOWN_STEP_BUDGET_MS`,
-5 s).
+`beginTeardown()` calls `close_gpu_lifecycle` synchronously, rejecting new
+registrations and terminating owned children before dispatching the bounded,
+non-blocking `teardown_gpu_lifecycle` drain. The checkpoint is persisted before
+waiting, and every worker shares one drain budget. A pending closure is not
+reported as a confirmed process exit. When the drain times out, the worker
+is marked unreclaimable and the native library remains mapped.
 
-**Required Discovery ABI.** The native lifecycle needs a NEAT-AI-Discovery build
-that exports `open_gpu_lifecycle`, `teardown_gpu_lifecycle`,
-`check_gpu_available_in_lifecycle` and the `gpuLifecycleId` request field
-(Discovery #2588; the workflow pins revision
-`3092201d618c0fbe4cf467e1abc728304f22fdd7`). Against an older library that lacks
-them, NEAT-AI **fails closed for real workers**: it logs a single warning
-(`Native Discovery GPU lifecycle unavailable …`), and every GPU probe and
-analysis pass in a worker is refused with
-`native GPU lifecycle unavailable;
-upgrade NEAT-AI-Discovery`, so worker
-discovery yields no GPU proposals until the library is upgraded. Recording, and
-a direct (non-worker) caller with no lifecycle, are unaffected. To restore GPU
-analysis in workers, rebuild NEAT-AI-Discovery from that revision or later.
+**Required Discovery ABI.** Rebuild and install both the library and its
+matching executable using Discovery's `scripts/runlib.sh` from revision
+`492e9c96de825fdeb2e8bc2607daab2d76a23a8b` or later. The required symbols are
+`open_gpu_process_lifecycle`, `close_gpu_lifecycle`,
+`teardown_gpu_lifecycle`, `check_gpu_available_in_lifecycle` and
+`discovery_gpu_child_memory_usage_bytes`, plus the `gpuLifecycleId` request
+field. The executable is resolved beside the library or in the sibling
+`bin` directory used by Cargo's install layout. A missing or incompatible
+binary fails closed and reports a diagnostic; there is no fallback to
+in-process GPU initialisation. Non-GPU recording remains available.
 
-If a permit outlives the drain budget, the worker is still terminated, the
-Discovery library is kept mapped (it is never unloaded under a live native
-thread), and the log names the call. NEAT-AI cannot stop a native thread that
-holds a permit; it can only refuse new admissions and wait.
+The native supervisor forwards memory-pressure cancellation to owned processes
+and reports the existing cancellation flags. Child resident-memory samples
+are added to host RSS for the native-budget guard; a forcibly cancelled child
+cannot return partial candidates.
 
 The GPU-off refusal is checked against a real Discovery library by the
 `Discovery GPU-off regression` workflow

@@ -28,6 +28,7 @@ import {
 import {
   cancelAnalysisMemoryPressure,
   getDiscoveryMemoryUsageBytes,
+  getDiscoveryGpuChildMemoryUsageBytes,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import type { MemoryUsageProvider } from "@neat/MemoryMonitor.ts";
 import { getLogger, type Logger } from "@utils/Logger.ts";
@@ -39,6 +40,8 @@ import { getLogger, type Logger } from "@utils/Logger.ts";
 export interface DiscoveryAnalysisMemoryDeps {
   /** Rust allocator footprint in bytes, or `undefined` when unavailable. */
   readonly usageBytes: () => number | undefined;
+  /** Estimated RSS in isolated GPU children, not included in host RSS. */
+  readonly childResidentBytes?: () => number;
   /** Signals memory-pressure cancellation; false when unavailable. */
   readonly cancelMemoryPressure: () => boolean;
 }
@@ -46,6 +49,7 @@ export interface DiscoveryAnalysisMemoryDeps {
 /** Production dependencies — the real NEAT-AI-Discovery FFI surface. */
 const DEFAULT_DISCOVERY_ANALYSIS_MEMORY_DEPS: DiscoveryAnalysisMemoryDeps = {
   usageBytes: getDiscoveryMemoryUsageBytes,
+  childResidentBytes: getDiscoveryGpuChildMemoryUsageBytes,
   cancelMemoryPressure: cancelAnalysisMemoryPressure,
 };
 
@@ -205,7 +209,12 @@ export function signalDiscoveryMemoryPressure(
   provider?: MemoryUsageProvider,
 ): DiscoveryMemoryPressureSignal {
   const ffi = deps ?? DEFAULT_DISCOVERY_ANALYSIS_MEMORY_DEPS;
-  const sample = sampleHeapPressure(memoryConfig, provider);
+  const hostSample = sampleHeapPressure(memoryConfig, provider);
+  const childResident = ffi.childResidentBytes?.() ?? 0;
+  const sample = {
+    ...hostSample,
+    rss: hostSample.rss + Math.max(0, childResident),
+  };
   const shouldCancel = shouldCancelAnalysisForMemoryPressure(
     sample,
     memoryConfig,

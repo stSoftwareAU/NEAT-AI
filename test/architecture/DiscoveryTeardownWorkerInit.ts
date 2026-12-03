@@ -168,6 +168,9 @@ static RELEASE: AtomicBool = AtomicBool::new(false);
 static REPORT: &[u8] = b"{\"success\":true,\"drained\":false}\0";
 
 #[no_mangle]
+pub extern "C" fn discovery_gpu_child_memory_usage_bytes() -> u64 { 0 }
+
+#[no_mangle]
 pub extern "C" fn open_gpu_process_lifecycle(_path: *const c_char) -> u64 {
     NEXT.fetch_add(1, SeqCst)
 }

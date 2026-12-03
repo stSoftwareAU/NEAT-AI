@@ -341,6 +341,10 @@ for (const value of GPU_ON_VALUES) {
     // The deliberately unreadable dataset makes the call fail, so the failure
     // text must be about that and never about configuration.
     const error = report.analysis.error ?? "";
+    if (REQUIRE_LIB) {
+      assert(!/GPU process unavailable|executable missing|version does not match/i.test(error), error);
+      assertEquals(report.gpuLibs, [], "GPU-enabled work must not map a driver into the evolution process");
+    }
     assert(
       !error.includes(DISCOVERY_GPU_ENV) &&
         !/invalid.{0,20}(gpu|config)|gpu.{0,20}invalid|configuration/i.test(

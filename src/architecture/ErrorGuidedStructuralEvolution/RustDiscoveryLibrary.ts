@@ -161,6 +161,7 @@ let rustLibPath: string | undefined;
 // A separate handle preserves the non-GPU recording API on older libraries.
 const GPU_LIFECYCLE_SYMBOLS = {
   open_gpu_process_lifecycle: { parameters: ["pointer"], result: "u64" },
+  discovery_gpu_child_memory_usage_bytes: { parameters: [], result: "u64" },
   // Synchronous state transition only; does not wait for native GPU work.
   close_gpu_lifecycle: { parameters: ["u64"], result: "u8" },
   // Non-blocking: the call runs on Deno's thread pool, so waiting for admitted
@@ -207,6 +208,16 @@ export interface WorkerDiscoveryGpuLifecycle {
 
 // Keep the dylib mapped if a worker cannot be joined within the teardown budget.
 const retainedGpuLifecycleHandles = new Set<NativeLifecycleHandle>();
+const activeGpuLifecycleHandles = new Set<NativeLifecycleHandle>();
+
+/** Estimated resident memory of isolated GPU children, outside host RSS. */
+export function getDiscoveryGpuChildMemoryUsageBytes(): number {
+  // All leases reference the same library registry; read it only once.
+  const handle = activeGpuLifecycleHandles.values().next().value ??
+    retainedGpuLifecycleHandles.values().next().value;
+  if (handle === undefined) return 0;
+  return Number(handle.symbols.discovery_gpu_child_memory_usage_bytes());
+}
 let lifecycleWarningEmitted = false;
 
 /** Locate the executable installed alongside the version-matched cdylib. */
@@ -252,6 +263,7 @@ export function openWorkerDiscoveryGpuLifecycle():
     if (!Number.isSafeInteger(id) || id <= 0) {
       throw new Error("Discovery returned an invalid GPU lifecycle ID");
     }
+    activeGpuLifecycleHandles.add(opened);
     let closing: Promise<boolean> | undefined;
     let drained = false;
     let released = false;
@@ -294,6 +306,7 @@ export function openWorkerDiscoveryGpuLifecycle():
       release(safeToUnload) {
         if (released) return;
         released = true;
+        activeGpuLifecycleHandles.delete(opened);
         if (safeToUnload && closing !== undefined && drained) {
           opened.close();
         } else {
