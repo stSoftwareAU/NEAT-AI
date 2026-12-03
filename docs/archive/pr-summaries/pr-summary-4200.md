@@ -349,7 +349,17 @@ The `DataRecorder.ts` skip-message change was judged traceable to criterion 2
   `test/architecture/DiscoveryTeardownWorkerInit.ts`,
   `test/architecture/DiscoveryTeardownNativeInFlight.ts`,
   `test/architecture/_discoveryGpuLibs.ts` (the matcher helper) and
-  `test/ci/DiscoveryGpuOffWorkflow.ts`. No pre-existing test was edited.
+  `test/ci/DiscoveryGpuOffWorkflow.ts`.
+- **Edited** `test/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts`.
+  - Obsolete base behaviour: the mirror's pinned wire list had nine kinds.
+  - Remaining behaviour: the list is still the exact sorted set of snake_case
+    wire spellings, and every other case is unchanged. It now also pins
+    `gpu_lifecycle_closed`, the kind a refused GPU call reports once teardown
+    has begun.
+  - Covering paths:
+    `test/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts::errorKind mirror carries Discovery's snake_case wire spellings`,
+    and `test/architecture/DiscoveryTeardownLatch.ts`, which asserts a refused
+    call returns `gpu_lifecycle_closed`.
 - **Real library, this pass:** NEAT-AI-Discovery built at `08f1f513`
   (`/tmp/disc-build`), with `NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, over the four
   Discovery files and the workflow validator: 32 passed, 0 failed.
