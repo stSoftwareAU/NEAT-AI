@@ -15,7 +15,7 @@
  * test releases it. The worker module is written to a temporary file outside
  * `test/`, so `deno test` never collects it.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 import { DiscoveryTeardownLatch } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { runBoundedEvolveTeardown } from "@creature/BoundedEvolveTeardown.ts";
 
@@ -26,7 +26,11 @@ const LATCH_MODULE = new URL(
 
 Deno.test("DiscoveryTeardownLatch: a call registered before teardown is in flight until it leaves", async () => {
   const latch = new DiscoveryTeardownLatch();
-  assert(latch.tryEnterNativeCall(), "a call may enter before teardown");
+  assertEquals(
+    latch.tryEnterNativeCall(),
+    true,
+    "a call may enter before teardown",
+  );
   assertEquals(latch.nativeCallsInFlight(), 1);
 
   latch.begin();
@@ -55,8 +59,8 @@ Deno.test("DiscoveryTeardownLatch: a call refused for teardown registers nothing
 
 Deno.test("DiscoveryTeardownLatch: waiting wakes as soon as the last call leaves", async () => {
   const latch = new DiscoveryTeardownLatch();
-  assert(latch.tryEnterNativeCall());
-  assert(latch.tryEnterNativeCall());
+  assertEquals(latch.tryEnterNativeCall(), true);
+  assertEquals(latch.tryEnterNativeCall(), true);
   const waiting = latch.waitForNativeIdle(60_000);
   latch.leaveNativeCall();
   setTimeout(() => latch.leaveNativeCall(), 10);
@@ -64,13 +68,11 @@ Deno.test("DiscoveryTeardownLatch: waiting wakes as soon as the last call leaves
 });
 
 Deno.test("DiscoveryTeardownLatch: a buffer too small for the latch is rejected", () => {
-  let thrown: unknown;
-  try {
-    new DiscoveryTeardownLatch(new SharedArrayBuffer(4));
-  } catch (error) {
-    thrown = error;
-  }
-  assert(thrown instanceof RangeError);
+  assertThrows(
+    () => new DiscoveryTeardownLatch(new SharedArrayBuffer(4)),
+    RangeError,
+    "A Discovery teardown latch needs 8 bytes, got 4",
+  );
 });
 
 /** What the stand-in native worker reports. */
