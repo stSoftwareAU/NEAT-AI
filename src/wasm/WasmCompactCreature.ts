@@ -151,7 +151,12 @@ export interface CoreCompactSuccess {
   provenance: {
     /** The mode core ran — always the mode that was requested. */
     mode: CoreCompactMode;
-    /** The NEAT-AI-core revision that answered. */
+    /**
+     * The source revision core reports for its compaction contract, passed
+     * through as given. In core's recorded answers this is the NEAT-AI commit
+     * the frozen TypeScript oracle was captured from (`60d6b4e5`), not the
+     * core revision that answered.
+     */
     sourceRevision: string;
     /** The core crate version, when core reports one. */
     crateVersion?: string;

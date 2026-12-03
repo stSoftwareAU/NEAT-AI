@@ -97,12 +97,22 @@ flowchart LR
 
 - `test/wasm/CompactCreature.ts` covers the adapter.
   - It replays all 94 recorded cases. For each one it asserts that the adapter
-    sent exactly the recorded request, and that it read the outcome, steps,
-    `oldNeurons`, creature counts, `unityConstant`, the malformed-request throw
-    and the `INVALID_CREATURE` refusal correctly.
+    sent exactly the recorded request. For a success it compares, against core's
+    recorded answer, the outcome, every decoded step in full (`rule`,
+    `removedNeurons`, `rescaledNeurons`, `synapsesBefore`, `synapsesAfter`),
+    `oldNeurons`, `provenance.mode`, `provenance.sourceRevision`,
+    `provenance.crateVersion`, the whole compacted creature and `unityConstant`.
+    It also checks the malformed-request throw and the `INVALID_CREATURE`
+    refusal.
+  - No recorded answer carries a `crateVersion`, so a separate probe checks that
+    a string `crateVersion` is passed through and a non-string one is dropped.
   - It covers fail-closed `MODULE_NOT_LOADED`, four malformed answers (each
     paired with the valid control), no mutation of the input, and tag
     restoration.
+  - Red check: setting every decoded step's `rule` to `"x"` in `readSuccess`
+    failed 64 of the replay cases. Setting `provenance.sourceRevision` to
+    `"bogus"` failed 90. With the adapter restored, the file passes (103 passed,
+    1 ignored).
 - `test/compact/CoreCompactParity.ts` compares the 25 safe and 25 aggressive
   cases. It pins four divergences:
   - `safe/constant_transitive_fold` and `aggressive/constant_transitive_fold`
@@ -116,34 +126,91 @@ flowchart LR
 
 ## Acceptance Criteria
 
+<!-- vibe-spec-review inputs="diff+issue-body" -->
+
+- **met** — "First land adapter plus shadow/differential tests" — evidence:
+  `src/wasm/WasmCompactCreature.ts`, `src/wasm/WasmModuleLoader.ts`
+  (`getCompactCreatureFn`),
+  `test/wasm/CompactCreature.ts::coreCompactCreature
+  replays <case> as core answered it`,
+  `test/compact/CoreCompactParity.ts` — reviewer: met
 - **missing** — "then switch default once all existing tests and performance
-  gates pass" — reason: the pinned bundle does not export `compact_creature`,
-  and the release that does cannot be fetched from this container (proxy 403 on
-  the release-asset host). A run that can pin
-  `wasm-bundle-b71977584137a3a1d4e99108f0fff38bf836e5b7` (or newer) can route
-  the callers through `coreCompactCreature`. That run must also deal with the
-  four pinned divergences.
+  gates pass" — reviewer: missing — reason: `Creature.compact()`,
+  `compactVariants()` and `compactUnused` still run the TypeScript passes. The
+  pinned bundle has no `compact_creature`, and the release that does
+  (`wasm-bundle-b71977584137a3a1d4e99108f0fff38bf836e5b7`) still cannot be
+  downloaded here: `gh release download` was retried on 2026-12-03 and got
+  `Forbidden` from `release-assets.githubusercontent.com`.
 - **missing** — "Route all migrated compact/simplify/unused/variant paths
   through one thin WASM/native adapter, using latest merged core release and
-  real pinned artifacts" — reason: the adapter exists, but nothing calls it yet,
-  and the core pin is not advanced, for the same download reason.
-- **missing** — "Keep original implementation only temporarily as a test oracle
-  (not runtime fallback)" — reason: TypeScript is still the runtime default
-  until the switch. It is already the oracle in
-  `test/compact/CoreCompactParity.ts`.
+  real pinned artifacts" — reviewer: missing — reason: the adapter exists, but
+  nothing in `src/` or `mod.ts` calls it yet. `deno.json` `neatCore.rev` is
+  still `1d44889e`, because the same download is blocked.
+- **partial** — "Keep original implementation only temporarily as a test oracle
+  (not runtime fallback)" — evidence: `test/compact/CoreCompactParity.ts` —
+  reviewer: partial — reason: TypeScript is already the oracle in the
+  differential test, but it is still the only runtime implementation until the
+  switch.
 - **missing** — "Verify evolution/training, workers, timeouts and full scoring
-  non-regression" — reason: nothing to verify until the default switches.
-  Running the full suite also needs `rust_scorer`, which this host does not
-  have.
+  non-regression" — reviewer: missing — reason: no such run is possible until
+  the default switches. The full suite also needs `rust_scorer`, which this host
+  does not have.
+- **partial** — "Fail closed, keep original candidate, no silent fallback" —
+  evidence:
+  `test/wasm/CompactCreature.ts::coreCompactCreature fails closed
+  with MODULE_NOT_LOADED and the loader's cause`
+  and the `INVALID_REQUEST` probes — reviewer: partial — reason: the adapter
+  fails closed, but keeping the original candidate is the caller's job, and
+  there is no caller yet.
+- **met** — "Preserve Creature.compact(), compactVariants(), return types, tags,
+  UUID/score cache invalidation, options, trace semantics and public exports" —
+  evidence: none of these is touched; tag restoration is tested in
+  `test/wasm/CompactCreature.ts::coreCompactCreature: restores neuron and
+  creature tags core dropped`
+  — reviewer: met (trivially, since nothing is switched)
+- **met** — "no new compaction rules" — evidence: the diff adds no rule logic;
+  core owns the rules — reviewer: met
+- **partial** — "All existing tests must pass" — evidence: the targeted suites
+  pass (see Test Plan) — reviewer: partial — reason: the full suite was not run,
+  because the `./quality.sh` test lane needs `rust_scorer`.
+- **met** — "independently mergeable" — evidence: the change only adds code and
+  does not change behaviour — reviewer: met
+
+## Standards Review
+
+<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
+
+There is no `CODING-STANDARDS.md`. The reviewer checked the diff against
+`AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`.
+
+- **violation** — ENGINEERING_PRINCIPLES §6 (finish each step) and §4 (one
+  implementation owner) — evidence: `src/wasm/WasmCompactCreature.ts`
+  (`coreCompactCreature`) — reason: not fixed. This is a partial migration: the
+  adapter lands with no production caller, for the bundle-download reason above.
+- **violation** (minor) — DOC_STYLE rule 1 (define each acronym at first use) —
+  evidence: `test/fixtures/compact-core/README.md:3` and `:16` — reason: not
+  fixed. "JSON", "UUID" and "TS" are not expanded, which matches the sibling
+  fixture READMEs.
+- **violation** — doc accuracy — evidence: `src/wasm/WasmCompactCreature.ts`
+  `CoreCompactSuccess.provenance.sourceRevision` — reason: fixed in this diff.
+  The comment called the field the core revision that answered. In every
+  recorded answer it is the NEAT-AI commit `60d6b4e5`. (The spec reviewer raised
+  this one.)
+- **clean** — no TypeScript fallback (principle 7); typed `WasmError` only; no
+  `console.*` in `src/`; Australian English; no timing APIs or `Deno.env.set` in
+  tests; behaviour-level assertions; UUID-only wire format; the prune envelope
+  is reused, not copied; semantic version and neuron UUIDs untouched.
 
 ## Test Plan
 
+- `deno test -A test/wasm/CompactCreature.ts test/compact/CoreCompactParity.ts`
+  at the head: `ok | 106 passed | 0 failed | 1 ignored`.
 - New: `test/wasm/CompactCreature.ts`, `test/compact/CoreCompactParity.ts`, and
   the fixtures in `test/fixtures/compact-core/`, copied verbatim from
   NEAT-AI-core at `b719775`. No existing test was edited.
 - `deno test -A --parallel test/compact/*.ts test/wasm/*.ts
   test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts`:
-  `ok | 1016 passed | 0 failed | 7 ignored`. One of the ignored tests is the new
+  `ok | 1017 passed | 0 failed | 7 ignored`. One of the ignored tests is the new
   live-bundle test. Its name carries the reason ("pinned bundle does not export
   compact_creature yet"), and it starts running once the pin moves. Because it
   has never run against a real export, its comparison code is not yet exercised.
@@ -153,7 +220,7 @@ flowchart LR
 - `./quality.sh --skip-tests < /dev/null` exited 0: format, lint, bash syntax,
   type check of every file, and WASM sync (the pin is unchanged).
 
-<!-- vibe-quality-gate-skipped reason="the full ./quality.sh test lane fails its pre-flight on this host: Native rust_scorer is not on PATH. Ran ./quality.sh --skip-tests (exit 0) and the affected test/compact and test/wasm suites (1016 passed, 0 failed) instead" -->
+<!-- vibe-quality-gate-skipped reason="the full ./quality.sh test lane fails its pre-flight on this host: Native rust_scorer is not on PATH. Ran ./quality.sh --skip-tests (exit 0) and the affected test/compact and test/wasm suites (1017 passed, 0 failed) instead" -->
 
 Not done or not checked: the default switch, the core pin bump, the full test
 suite, and the scoring, worker and timeout non-regression runs. The live-bundle

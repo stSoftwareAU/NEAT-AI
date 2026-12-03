@@ -117,16 +117,23 @@ for (const recorded of CASES) {
       );
       assert(result.ok, `${recorded.name} must come back as a compaction`);
       assertEquals(result.outcome, response.outcome);
-      assertEquals(result.steps.length, response.steps?.length);
+      // Every field of every step, not just how many there were: a decoder
+      // that dropped or mangled a step's rule or counts must turn this red.
+      assertEquals(result.steps, response.steps);
       assertEquals(result.oldNeurons, response.oldNeurons);
+      assertEquals(result.provenance.mode, response.provenance?.mode);
       assertEquals(
-        result.creature.neurons.length,
-        response.creature?.neurons.length,
+        result.provenance.sourceRevision,
+        response.provenance?.sourceRevision,
       );
       assertEquals(
-        result.creature.synapses.length,
-        response.creature?.synapses.length,
+        result.provenance.crateVersion,
+        response.provenance?.crateVersion,
       );
+      // The whole compacted creature, not just its sizes. No recorded request
+      // carries tags or frozen flags, so metadata restoration adds nothing
+      // and the creature must come back exactly as core wrote it.
+      assertEquals(result.creature, response.creature);
       assertEquals(result.unityConstant, response.unityConstant);
       return;
     }
@@ -187,6 +194,32 @@ Deno.test("coreCompactCreature: the valid control answer passes before any probe
   );
   assert(result.ok, "the control must be accepted");
   assertEquals(result.provenance.mode, "safe");
+});
+
+Deno.test("coreCompactCreature passes core's crateVersion through, and drops one that is not a string", () => {
+  const control = caseNamed("safe/complement_bypass");
+  const withVersion = copyOf(control.response);
+  assert(withVersion.provenance, "the control must carry provenance");
+  withVersion.provenance.crateVersion = "0.9.1";
+  const versioned = coreCompactCreature(
+    control.request,
+    () => JSON.stringify(withVersion),
+    null,
+  );
+  assert(versioned.ok, "a string crateVersion must be accepted");
+  assertEquals(versioned.provenance.crateVersion, "0.9.1");
+
+  const numeric = copyOf(control.response) as unknown as {
+    provenance: Record<string, unknown>;
+  };
+  numeric.provenance.crateVersion = 7;
+  const unversioned = coreCompactCreature(
+    control.request,
+    () => JSON.stringify(numeric),
+    null,
+  );
+  assert(unversioned.ok, "a non-string crateVersion must not fail the answer");
+  assertEquals(unversioned.provenance.crateVersion, undefined);
 });
 
 Deno.test("coreCompactCreature: a non-JSON answer throws INVALID_REQUEST", () => {
