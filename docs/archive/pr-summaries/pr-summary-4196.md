@@ -48,9 +48,13 @@ cannot download the core release that does (see Undiscoverable Facts). Part of
   as a bridge fault.
 - **The loader binds the export defensively.** An older bundle without
   `compact_creature` leaves the pointer `null`, not `undefined`.
-- **Divergences are a closed set.** `test/compact/CoreCompactParity.ts` asserts
-  that the cases where TypeScript and core differ are exactly the cases in
-  `KNOWN_DIVERGENCES`. Closing a divergence or opening a new one turns the test
+- **Divergences are a closed set, pinned to their exact differences.**
+  `test/compact/CoreCompactParity.ts` asserts that the cases where TypeScript
+  and core differ are exactly the cases in `KNOWN_DIVERGENCES`. Each entry also
+  pins the complete list of diff lines its case may show (the one `output-0`
+  bias pair for the fold cases, the extra `const-d` neuron and its synapse for
+  the merge cases). Closing a divergence, opening a new one, or widening a known
+  one (a larger wrong bias, a missing neuron, an extra synapse) turns the test
   red, so the default switch has to deal with each one explicitly.
 
 ### Undiscoverable Facts
@@ -119,6 +123,9 @@ flowchart LR
     (the LOGISTIC bias, about 2e-8);
   - `safe/constant_merge_surplus` and `aggressive/constant_merge_surplus`
     (core's documented cleanup rewrite).
+
+  Each pinned case lists its exact diff lines, so any further difference inside
+  a known case fails too.
 
   The executor first ran the mode tests with an empty divergence map. They
   failed, listing exactly those four cases. Once the map was filled in, they

@@ -29,8 +29,10 @@
  * the TypeScript API cannot take a `weightThreshold` or `frozenSynapses` list.
  *
  * Divergences from core are pinned in `KNOWN_DIVERGENCES`. Each mode's test
- * asserts that the observed mismatch set equals the pinned set exactly, so
- * closing a divergence or opening a new one turns the test red. Do not change
+ * asserts that the observed mismatch set equals the pinned set exactly, and
+ * that each known case shows exactly its pinned diff lines and no others, so
+ * closing a divergence, opening a new one, or widening a known one turns the
+ * test red. Do not change
  * production code to remove a divergence here; update the pinned set instead.
  */
 import { assert, assertEquals } from "@std/assert";
@@ -74,20 +76,43 @@ const EXPECTED_COMPARED: Readonly<Record<Mode, number>> = {
 const EXPECTED_SKIPPED = 44;
 const EXPECTED_TOTAL = 94;
 
+/** An accepted divergence: why it exists and the exact differences it may show. */
+interface KnownDivergence {
+  reason: string;
+  /** The complete list of diff lines the case may produce, in order. Nothing else is accepted. */
+  diffs: readonly string[];
+}
+
+const FOLD_PRECISION: KnownDivergence = {
+  reason:
+    "numeric only: core's folded LOGISTIC bias is 0.4053196370601654, about 2.0e-8 from the double-precision sigmoid 0.40531961697461105 that TS returns",
+  diffs: [
+    "neuron output-0: bias expected 0.4053196370601654, actual 0.40531961697461105",
+  ],
+};
+
+const MERGE_SURPLUS: KnownDivergence = {
+  reason:
+    "core docs known divergence: core cleanup removes surplus constant const-d and keeps the larger MAXIMUM edge; TS keeps const-d",
+  diffs: [
+    "neuron const-d: only in actual",
+    "synapse const-d -> max-neuron [standard]: only in actual",
+  ],
+};
+
 /**
  * Cases whose divergence from core is known and accepted for now. The map is
- * the complete observed mismatch set: a case missing from it that starts to
- * mismatch fails the test, and so does a listed case that stops mismatching.
+ * the complete observed mismatch set, and each entry pins the exact diff lines
+ * the case may show. A case missing from it that starts to mismatch fails the
+ * test, a listed case that stops mismatching fails it, and so does any listed
+ * case whose differences are anything other than the pinned ones (a larger
+ * wrong bias, a missing neuron, an extra synapse).
  */
-const KNOWN_DIVERGENCES: Readonly<Record<string, string>> = {
-  "safe/constant_transitive_fold":
-    "numeric only: core's folded LOGISTIC bias is 0.4053196370601654, about 2.0e-8 from the double-precision sigmoid 0.40531961697461105 that TS returns",
-  "safe/constant_merge_surplus":
-    "core docs known divergence: core cleanup removes surplus constant const-d and keeps the larger MAXIMUM edge; TS keeps const-d",
-  "aggressive/constant_transitive_fold":
-    "numeric only: core's folded LOGISTIC bias is 0.4053196370601654, about 2.0e-8 from the double-precision sigmoid 0.40531961697461105 that TS returns",
-  "aggressive/constant_merge_surplus":
-    "core docs known divergence: core cleanup removes surplus constant const-d and keeps the larger MAXIMUM edge; TS keeps const-d",
+const KNOWN_DIVERGENCES: Readonly<Record<string, KnownDivergence>> = {
+  "safe/constant_transitive_fold": FOLD_PRECISION,
+  "safe/constant_merge_surplus": MERGE_SURPLUS,
+  "aggressive/constant_transitive_fold": FOLD_PRECISION,
+  "aggressive/constant_merge_surplus": MERGE_SURPLUS,
 };
 
 /** Cases that are in the fixtures but cannot be replayed through the TS API. */
@@ -364,6 +389,16 @@ async function assertModeParity(mode: Mode): Promise<void> {
     known,
     parityMessage(mode, failing, known),
   );
+
+  for (const result of failing) {
+    assertEquals(
+      result.diffs,
+      [...KNOWN_DIVERGENCES[result.name].diffs],
+      `${result.name}: differences beyond the pinned divergence (${
+        KNOWN_DIVERGENCES[result.name].reason
+      })`,
+    );
+  }
 }
 
 Deno.test("CoreCompactParity - safe mode mismatches equal KNOWN_DIVERGENCES", async () => {
