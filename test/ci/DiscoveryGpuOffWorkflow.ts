@@ -52,6 +52,7 @@ const SHA = /^[0-9a-f]{40}$/;
 const TEST_FILES = [
   "test/architecture/DiscoveryGpuOffProcess.ts",
   "test/architecture/DiscoveryTeardownLatch.ts",
+  "test/architecture/DiscoveryTeardownWorkerInit.ts",
   "test/architecture/DiscoveryGpuPolicy.ts",
 ];
 
@@ -151,8 +152,8 @@ function checkDiscoveryGpuOffWorkflow(wf: Workflow): string[] {
     }
   }
 
-  // Invariants 5 and 6: the test step requires the library and runs the three
-  // GPU-off and teardown test files.
+  // Invariants 5 and 6: the test step requires the library and runs every
+  // GPU-off and teardown test file.
   const test = findStep(job, TEST_STEP);
   if (test === undefined) {
     problems.push(`job ${JOB} must have step "${TEST_STEP}"`);
@@ -437,7 +438,7 @@ Deno.test("discovery-gpu-off workflow: the test step requires the library", asyn
   ]);
 });
 
-Deno.test("discovery-gpu-off workflow: the test step runs all three GPU-off and teardown files", async () => {
+Deno.test("discovery-gpu-off workflow: the test step runs every GPU-off and teardown file", async () => {
   await expectOneProblemEach(
     TEST_FILES.map((file) => ({
       label: `${file} dropped from the test step`,

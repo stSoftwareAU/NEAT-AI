@@ -40,7 +40,12 @@ interface ChildReport {
    * child was started with `runAnalysis` false or no library loaded.
    */
   analysis: { success: boolean; error?: string } | null;
-  /** GPU driver libraries mapped into the child (Linux only). */
+  /**
+   * One full `recordDirectory` discovery pass in the child (Issue #4200
+   * criterion 1), or null when the child was started with `runAnalysis` false.
+   */
+  discoveryPass: { completed: boolean; structuralProposals: number } | null;
+  /** GPU driver libraries mapped into the child, after every call (Linux only). */
   gpuLibs: string[];
 }
 
@@ -70,16 +75,68 @@ async function runChild(
   const analysisCode = runAnalysis
     ? "await ops.analyzeParallel({ requireGpu: false })"
     : "null";
+  const discoveryPassCode = runAnalysis ? "await runDiscoveryPass()" : "null";
   const code = `
 (async () => {
   const lib = await import(${JSON.stringify(LIBRARY_URL)});
   const ops = await import(${JSON.stringify(OPERATIONS_URL)});
   const gpu = await import(${JSON.stringify(GPU_LIBS_URL)});
+  const { recordDirectory } = await import(
+    "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts"
+  );
+  const { makeDataDir } = await import("@architecture/DataSet.ts");
+  const { createNeatConfig } = await import("@config/NeatConfig.ts");
+  const { Creature } = await import("@creature");
+
+  // One full discovery pass (record, then analyse) over a small dataset, the
+  // way a worker runs one for evolveDir.
+  async function runDiscoveryPass() {
+    const creature = new Creature(2, 1, { layers: [{ count: 3 }] });
+    const records = [];
+    for (let i = 0; i < 50; i++) {
+      const a = (i % 7) / 7;
+      const b = (i % 5) / 5;
+      records.push({ input: [a, b], output: [a * b] });
+    }
+    const dataDir = makeDataDir(records, 25);
+    const baseDirectory = await Deno.makeTempDir({ prefix: "gpu-off-pass-" });
+    try {
+      const result = await recordDirectory(
+        creature,
+        dataDir,
+        createNeatConfig({
+          discoveryBaseDirectory: baseDirectory,
+          discoverySampleRate: 1,
+          discoveryBatchSize: 50,
+          discoveryMaxNeurons: 3,
+          discoveryRecordTimeOutMinutes: 0.05,
+          discoveryAnalysisTimeoutMinutes: 0.05,
+          log: 0,
+        }),
+      );
+      // Squash candidates come from a separate analysis that does not call
+      // analyze_parallel, so only the structural proposals are counted.
+      const structuralProposals = (result.addHelpfulSynapses?.length ?? 0) +
+        (result.addHelpfulNeurons?.length ?? 0) +
+        (result.coordinatedStructuralCandidates?.length ?? 0) +
+        (result.removeHarmfulNeurons?.length ?? 0) +
+        (result.removalCandidates?.length ?? 0) +
+        (result.removeHarmfulSynapse ? 1 : 0);
+      return { completed: true, structuralProposals };
+    } finally {
+      await Deno.remove(dataDir, { recursive: true });
+      await Deno.remove(baseDirectory, { recursive: true });
+    }
+  }
+
   const libraryAvailable = lib.isRustDiscoveryEnabled();
   const info = lib.getGpuBackendInfo();
   const analysis = ${analysisCode};
+  const discoveryPass = ${discoveryPassCode};
   const gpuLibs = gpu.currentGpuLibraries();
-  console.log(JSON.stringify({ libraryAvailable, info, analysis, gpuLibs }));
+  console.log(
+    JSON.stringify({ libraryAvailable, info, analysis, discoveryPass, gpuLibs }),
+  );
 })();
 `;
 
@@ -153,7 +210,16 @@ Deno.test("DiscoveryGpuOff: analyzeParallel refuses the native pass even with re
   }
 });
 
-// /proc/self/maps exists only on Linux, so the test is skipped elsewhere.
+Deno.test("DiscoveryGpuOff: a full discovery pass completes with no structural proposal", () => {
+  // With the GPU off every analyze_parallel call is refused, and only that
+  // native pass proposes synapses or neurons to add or remove.
+  assert(gpuOff.discoveryPass !== null, "the GPU-off child runs one pass");
+  assertEquals(gpuOff.discoveryPass.completed, true);
+  assertEquals(gpuOff.discoveryPass.structuralProposals, 0);
+});
+
+// /proc/self/maps exists only on Linux, so the test is skipped elsewhere. The
+// maps are read after the probe, the analysis call and the full discovery pass.
 Deno.test({
   name: "DiscoveryGpuOff: no GPU driver library is mapped on Linux",
   ignore: Deno.build.os !== "linux",

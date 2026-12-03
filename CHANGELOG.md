@@ -109,14 +109,17 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `analyze_parallel`, which create a Vulkan wgpu instance and can abort the
   process (SIGABRT from Mesa/libLLVM). The variable is now honoured: when it
   disables the GPU, NEAT-AI never calls those two symbols, and discovery yields
-  no proposals while evolution continues. Unrecognised values fail closed. Once
-  a worker's teardown has begun — at the start of the bounded evolve teardown,
-  before the checkpoint is persisted, and again at `terminate()` — that worker
-  starts no new GPU probe, native analysis pass or Discovery library load,
-  through a shared-memory latch its parent flips. A native call dispatched
-  before teardown is not stopped by that latch; refusing it needs a guard inside
-  NEAT-AI-Discovery. The `Discovery GPU-off regression` workflow now runs the
-  GPU-off and teardown tests against a real Discovery library. See
+  no structural (synapse or neuron) proposals while evolution continues.
+  Unrecognised values fail closed. Once a worker's teardown has begun — at the
+  start of the bounded evolve teardown, before the checkpoint is persisted, and
+  again at `terminate()` — that worker starts no new GPU probe, native analysis
+  pass or Discovery library load, through a shared-memory latch its parent
+  flips; a discovery request it skips for that reason logs
+  `Discovery skipped: worker teardown has begun …` rather than blaming a missing
+  library. A native call dispatched before teardown is not stopped by that
+  latch; refusing it needs a guard inside NEAT-AI-Discovery. The
+  `Discovery GPU-off regression` workflow now runs the GPU-off and teardown
+  tests against a real Discovery library. See
   [docs/GPU_ACCELERATION.md](./docs/GPU_ACCELERATION.md#-turning-the-gpu-off-on-a-cpu-only-host).
 - `breedBatch` now selects parent pairs lazily, so at most one materialised
   father per worker is alive at a time instead of a whole batch.

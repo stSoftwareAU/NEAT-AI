@@ -16,6 +16,10 @@ latch does not stop a native call already dispatched into the library. Only a
 guard inside NEAT-AI-Discovery can refuse that call at wgpu instance creation,
 and this repository cannot add one (see Essential Design Decisions).
 
+A worker that skips a discovery request because its teardown has begun now logs
+`Discovery skipped: worker teardown has begun …` instead of blaming a missing
+library.
+
 A new `Discovery GPU-off regression` workflow runs the GPU-off and teardown
 tests against a real Discovery cdylib built at a pinned commit. A validator,
 `test/ci/DiscoveryGpuOffWorkflow.ts`, pins the workflow's load-bearing settings
@@ -59,6 +63,10 @@ Criteria). Part of #4200.
     `terminate()` calls it again.
   - The worker reads it with `Atomics.load`. Once it is set, `loadRustLibrary`
     and the memory-symbol load also refuse to `dlopen` the library.
+  - `DataRecorder.recordDirectory` names teardown in its skip message when the
+    latch is why the library is not enabled, rather than "library not
+    available". That message is also how a real worker's refusal is observed in
+    `test/architecture/DiscoveryTeardownWorkerInit.ts`.
 - **Undeclared repository.** NEAT-AI-Discovery is not declared in any NEAT-AI
   manifest (`deno.json` has no entry for it). Under the undeclared-repo rule, no
   branch was pushed there and no cross-repo PR was declared.
@@ -90,7 +98,9 @@ Criteria). Part of #4200.
   closed after its feedback lane stalled on the native in-flight finding, which
   needs the library-side guard above. Its branch sat directly on
   `Develop@f66caa57`, so its commits were fast-forwarded onto this branch
-  unchanged. This pass added the workflow validator and the header-comment fix.
+  unchanged. The previous pass added the workflow validator and the
+  header-comment fix. This pass added the real-worker teardown test, the full
+  discovery pass in the GPU-off test and the teardown skip message.
 - **Issue claim about Discovery #2025.** The issue says the variable is
   "honoured only from NEAT-AI-Discovery #2025 onward". In fact
   stSoftwareAU/NEAT-AI-Discovery#2025 is a closed documentation issue, and no
@@ -122,8 +132,13 @@ flowchart TD
   - the probe reason names the variable;
   - `analyzeParallel({ requireGpu: false })` is refused, naming the variable,
     when the library loads;
+  - one full `recordDirectory` discovery pass (record, then analyse) over a
+    small dataset completes with no structural proposal. With the real library
+    the pass records, every `analyze_parallel` call is refused naming the
+    variable, and only squash candidates (a separate analysis) come back;
   - on Linux, `/proc/self/maps` holds no
-    `libvulkan`/`libEGL`/`libGL`/`libGLX`/`libLLVM`.
+    `libvulkan`/`libEGL`/`libGL`/`libGLX`/`libLLVM` after the probe, the
+    analysis call and the full pass.
 
   A positive control maps a copy of `libm` named `libvulkan.so.1` and asserts
   the matcher sees it.
@@ -136,12 +151,24 @@ flowchart TD
     teardown, and for a pass already past `analyzeParallel`'s first check.
   - The worker is parked in JavaScript, not inside a native call, so this does
     not cover a native call dispatched before teardown.
+- **`test/architecture/DiscoveryTeardownWorkerInit.ts`** drives the production
+  path: a non-direct `WorkerHandler` spawns the real worker, whose init request
+  carries the latch and whose `WorkerProcessor` adopts it. After
+  `beginTeardown()`, a `discover` request to that worker resolves with no
+  proposals and the worker logs `Discovery skipped: worker teardown has begun`.
+  A control handler that has not begun teardown reaches discovery and is not
+  refused for teardown. Each case runs in a child process, because a worker's
+  console is not the parent's.
+  - Red-checked: with the `adoptDiscoveryTeardownLatch` call removed from
+    `WorkerProcessor`, or with the init field set to `undefined` in
+    `WorkerHandler`, the teardown case fails. The adopt-call removal also fails
+    with the real library installed.
 - **`test/architecture/DiscoveryGpuPolicy.ts`** covers the value table through
   an injected `EnvReader`.
 - **`test/ci/DiscoveryGpuOffWorkflow.ts`** checks that the real workflow
   satisfies every invariant: the trigger shape, the draft guard and time bound,
   the 40-hex `DISCOVERY_REV`, the build step's checkout, `test -f` and
-  `GITHUB_ENV` export, `NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"`, and the three test
+  `GITHUB_ENV` export, `NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"`, and the four test
   files. For each invariant, a clone of the real file with only that invariant
   broken yields exactly one problem naming it.
 - **Issue numbers added as provenance:** #4200 — "SIGABRT on a GPU-off Linux
@@ -170,43 +197,61 @@ flowchart TD
 - **partial** — With `NEAT_AI_DISCOVERY_GPU=off` (and `NEAT_SCORER_GPU=off`), no
   wgpu instance is created and no Vulkan/EGL/Mesa library is mapped into the
   process — evidence:
-  `test/architecture/DiscoveryGpuOffProcess.ts::DiscoveryGpuOff: the probe reports the GPU unavailable and names the variable`,
-  `.github/workflows/discovery-gpu-off.yml`,
-  `test/ci/DiscoveryGpuOffWorkflow.ts` — reviewer: met — reason: I departed from
-  the reviewer's `met` because:
-  - the "discovery pass" is one `analyzeParallel` call, not a full
-    `discoveryDir`/evolve pass;
-  - the lane has not run on GitHub Actions yet;
-  - on a GPU-less runner the maps check passes even without the guard.
+  `test/architecture/DiscoveryGpuOffProcess.ts::DiscoveryGpuOff: a full discovery pass completes with no structural proposal`,
+  `test/architecture/DiscoveryGpuOffProcess.ts::DiscoveryGpuOff: no GPU driver library is mapped on Linux`,
+  `.github/workflows/discovery-gpu-off.yml` — reviewer: partial — reason: the
+  test now runs one full `recordDirectory` pass with the GPU off and checks
+  `/proc/self/maps` after it. But neither the runner nor this container has a
+  Vulkan/Mesa stack, so the maps assertion would also pass without the fix, and
+  the lane has not run on GitHub Actions yet. The refusal assertions are what
+  fail without the fix. Making the maps check bite needs the lane to install a
+  software Vulkan stack (such as Mesa's CPU Vulkan driver), plus a control that
+  the GPU-allowed child maps `libvulkan`. That could not be verified here: no
+  root and no package lists.
 - **partial** — No GPU/driver initialisation can start on a worker thread after
   teardown has begun (the path from GRQ #4126/#4489) — evidence:
+  `test/architecture/DiscoveryTeardownWorkerInit.ts::Teardown: a real worker refuses discovery naming teardown once its handler begins teardown`,
   `test/architecture/DiscoveryTeardownLatch.ts`,
   `src/architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts` —
-  reviewer: partial — reason: the latch refuses only new Discovery calls started
-  from JavaScript. Two gaps remain:
-  - a native call already inside `analyze_parallel` can still reach wgpu
-    instance creation in the grace period, and only a guard in
-    stSoftwareAU/NEAT-AI-Discovery (`create_wgpu_instance_safely`) can stop it;
-    that repository is undeclared, so this run cannot push there;
-  - the test parks the worker in JavaScript, not in native code.
+  reviewer: partial — reason: once teardown begins, the latch now reaches a real
+  worker through `WorkerHandler`'s init request and `WorkerProcessor`'s adopt,
+  and refuses new probes, analysis passes and library loads started from
+  JavaScript. Two gaps remain:
+  - an `analyze_parallel` call already in native code still creates its own wgpu
+    instance in the grace period. Only a guard in stSoftwareAU/NEAT-AI-Discovery
+    (`create_wgpu_instance_safely`) can stop it, and that repository is
+    undeclared, so this run cannot push there;
+  - the tests park the worker in JavaScript, not in a native call still running
+    at `terminate()`.
 - **missing** — Closing evidence: a quoted `location`/`EvolveApp` line from a
   later GRQ-7 pass that finishes with no `MESA_` banner in stderr and no
   `oom-location-*-134.txt` — reviewer: missing — reason: this needs a production
   GRQ-7 pass after this change ships; it cannot be produced from this container.
 - **unrequested** — Extra values for the variable (`on`/`auto`/`1`/`true`/`yes`,
-  and `0`/`false`/`no`/`none`/`disabled`) with fail-closed parsing — reviewer:
-  unrequested — reason: GRQ exports `off`, and fail-closed handling stops a typo
-  from bringing the GPU back on a CPU-only host.
+  and `0`/`false`/`no`/`none`/`disabled`), fail-closed parsing, and a raw value
+  echoed truncated to 32 characters — reviewer: unrequested — reason: GRQ
+  exports `off`, and fail-closed handling stops a typo from bringing the GPU
+  back on a CPU-only host.
 - **unrequested** — `getGpuBackendInfo()` returns early with a reason naming the
   variable, and the new `GPU disabled: …` info log — reviewer: unrequested —
   reason: the reported backend state should match the refusal.
+- **unrequested** — `test/ci/DiscoveryGpuOffWorkflow.ts`, the validator for the
+  lane's YAML shape — reviewer: unrequested — reason: it guards the settings
+  that make the criterion 1 lane bite. The reviewer noted it is close to the
+  "inspect source" kind of test that `AGENTS.md` discourages. It parses the
+  workflow as data and asserts properties of it, not the text of the code.
 - **unrequested** — The doc updates (`docs/GPU_ACCELERATION.md`,
   `docs/troubleshooting/DISCOVERY.md`, `docs/DISCOVERY_ARCHITECTURE.md`,
-  `mod.ts`, `CHANGELOG.md`) and the `docs/cspell.json` words `GLSL`,
-  `libvulkan`, `sigabrt` — reviewer: unrequested — reason: the docs describe the
-  new behaviour, and the words let the spell-check gate accept them.
+  `mod.ts`, `CHANGELOG.md`), the handover note
+  `docs/archive/handover/issue-4200.md`, and the `docs/cspell.json` words —
+  reviewer: unrequested — reason: the docs describe the new behaviour, the
+  handover note records an interrupted run, and the words let the spell-check
+  gate accept the new terms.
 - **unrequested** — `deno.json` version 7.1.43 → 7.1.44 — reviewer: unrequested
   — reason: the worker's auto-increment commit on the carried-over branch.
+
+The `DataRecorder.ts` skip-message change was judged traceable to criterion 2
+(it names the teardown refusal), so it is not listed as unrequested.
 
 ## Standards Review
 
@@ -214,62 +259,78 @@ flowchart TD
 
 - **violation** — a workflow invariant was documented but not validated. The
   lane's pull_request trigger, the pinned Discovery build,
-  `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` and the three test files were described as
+  `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` and the test files were described as
   load-bearing, but no `test/ci/` check covered them — evidence:
   `.github/workflows/discovery-gpu-off.yml:60` — reason: fixed in this diff
   (`test/ci/DiscoveryGpuOffWorkflow.ts` adds a positive case and a negative case
-  per invariant).
-- **clean** — The repository has no `CODING-STANDARDS.md`. The reviewer checked
-  `AGENTS.md` and `docs/ENGINEERING_PRINCIPLES.md`. Areas checked:
-  - every named test exists;
-  - no permissive stubs (a real, pinned cdylib);
-  - no `Deno.env.set`/`delete` and no timing APIs in tests;
-  - "what, not how" tests;
-  - logging through `getLogger()` only, with no `@std/log`;
-  - no TypeScript fallback;
+  per invariant). This was found by the previous pass's review.
+- **clean** — This pass's reviewer found no violations in the whole diff. The
+  repository has no `CODING-STANDARDS.md`; the reviewer checked `AGENTS.md` and
+  `docs/ENGINEERING_PRINCIPLES.md`. Areas checked:
+  - tests assert behaviour (child reports, log output, mapped libraries), not
+    which internal method ran;
+  - no timing APIs and no `Deno.env.set`/`delete` in tests; children get a
+    cleared, injected environment;
+  - logging through `getLogger()` only, with no `console.*` in `src/` and no
+    `@std/log`;
+  - no TypeScript fallback for a WASM-only operation;
+  - nothing in `src/` exists only for a test: the `DataRecorder` message is a
+    production log line;
+  - the tests leave no files in the repository or in `/tmp`;
   - Australian English and NEAT-AI terminology;
-  - the UUID, semantic-version and synapse-identity invariants are untouched.
+  - the UUID, semantic-version and synapse-identity invariants are untouched;
+  - `deno lint`, `deno fmt --check` and `deno check` are clean on the changed
+    files.
 
-  No existing test's expectation is changed. Optional notes:
-  - the `DiscoveryGpuOffProcess.ts` header comment about helper files was
-    inaccurate (reworded in this diff);
-  - `DiscoveryGpuPolicy.ts` imports `EnvReader` from
-    `@workers/WorkerHeapBudget.ts`;
-  - the cspell additions are not in alphabetical order.
+  Non-blocking notes:
+  - the worker-init control case only checked that "teardown has begun" was
+    absent. It now also asserts that the worker reached discovery (fixed in this
+    diff);
+  - with no Discovery library, the full-pass check passes trivially (documented
+    in the file header; the lane requires the library);
+  - on a host with no library at all, the teardown skip message names teardown
+    rather than the missing library. No load would be attempted either way.
 
 ## Test Plan
 
 - **Added** `test/architecture/DiscoveryGpuPolicy.ts`,
   `test/architecture/DiscoveryGpuOffProcess.ts`,
   `test/architecture/DiscoveryTeardownLatch.ts`,
+  `test/architecture/DiscoveryTeardownWorkerInit.ts`,
   `test/architecture/_discoveryGpuLibs.ts` (the matcher helper) and
   `test/ci/DiscoveryGpuOffWorkflow.ts`. No pre-existing test was edited.
-- **Issue and teardown suites on the final head (no Discovery library):**
-  `deno test -A --parallel` over `test/ci/DiscoveryGpuOffWorkflow.ts`, the three
+- **Real library, this pass:** NEAT-AI-Discovery built at `08f1f513`
+  (`/tmp/disc-build`), with `NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, over the four
+  Discovery files and the workflow validator: 32 passed, 0 failed.
+  - With `discoveryGpuRefusalReason()` forced to ignore the variable, the probe
+    and `analyzeParallel` cases fail. The full-pass and maps cases still pass on
+    this GPU-less host, so they do not bite here.
+  - With the adopt call removed from `WorkerProcessor`, the worker-init teardown
+    case fails.
+- **No library:** with the adopt call removed, or with the init field set to
+  `undefined` in `WorkerHandler`, the worker-init teardown case fails. With the
+  code restored, the issue and teardown suites pass on the final head:
+  `deno test -A --parallel` over `test/ci/DiscoveryGpuOffWorkflow.ts`, the
   `test/architecture/Discovery*` files,
   `test/creature/BoundedEvolveTeardown.ts`,
-  `test/creature/ProcessExitsAfterWedgedWorker.ts` and
-  `test/creature/EvolveDirStuckChildDeadline.ts`. Result: 56 passed, 0 failed, 1
-  ignored. The ignored case is the require-library case, which runs only in the
-  lane.
+  `test/creature/ProcessExitsAfterWedgedWorker.ts`,
+  `test/creature/EvolveDirStuckChildDeadline.ts` and
+  `test/multithreading/WorkerHandler.ts` gave 66 passed, 0 failed, 1 ignored.
+  The ignored case is the require-library case, which runs only in the lane.
+- **DataRecorder suites:** the tests that import
+  `recordDirectory`/`DataRecorder` pass one at a time. Under `--parallel`, one
+  to three timing-sensitive cases (`DiscoverAnalysisChunking`,
+  `AnalysisLoopHeapGuard`, `DiscoverAnalysisStallWarmup`) fail intermittently.
+  The same flakes occur at the previous head with this pass's `DataRecorder.ts`
+  change reverted.
 - **The validator bites:** with `NEAT_AI_DISCOVERY_REQUIRE_LIB: "0"` temporarily
-  in the workflow, the validator's real-file case failed. The workflow was then
-  restored, and `git diff --exit-code` on it was clean.
-- **Earlier run, real library** (NEAT-AI-Discovery `08f1f513`,
-  `NEAT_AI_DISCOVERY_REQUIRE_LIB=1`), same three Discovery files: 22 passed.
-  - With `discoveryGpuRefusalReason()` forced to `undefined`, the probe case saw
-    `no usable GPU detected` instead of the variable.
-  - In the same forced state, the analysis case saw the library's own input
-    error instead of the refusal.
-  - With `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` and no library installed, the
-    require-library case fails.
-- **Gate:** `./quality.sh --skip-tests < /dev/null` on this head passed (exit
-  0): format, lint, bash syntax, type-check, Discovery verification (skipped, no
-  library) and the WASM sync. The full `./quality.sh` test lane was not run. Its
-  pre-flight stops with "Native rust_scorer is required … not found", because
-  `rust_scorer` is not on PATH in this container.
-  <!-- vibe-quality-gate-skipped reason="full ./quality.sh test lane needs rust_scorer, absent from this container; --skip-tests gate and the targeted suites passed" -->
-- **Not verified here:** the new workflow on GitHub Actions, the behaviour of a
-  native call dispatched before teardown, and any behaviour on GRQ-7.
+  in the workflow, the validator's real-file case failed (previous pass).
+- **Gate:** the previous head passed `./quality.sh --skip-tests < /dev/null`.
+  The full `./quality.sh` test lane needs `rust_scorer`, which is not on PATH in
+  this container; the worker re-runs the gate on this head.
+  <!-- vibe-quality-gate-skipped reason="full ./quality.sh test lane needs rust_scorer, absent from this container; targeted suites passed" -->
+- **Not verified here:** the workflow on GitHub Actions, a lane with a software
+  Vulkan stack, the behaviour of a native call dispatched before teardown, and
+  any behaviour on GRQ-7.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

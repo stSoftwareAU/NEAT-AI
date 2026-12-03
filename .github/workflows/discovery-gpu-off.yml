@@ -65,5 +65,6 @@ jobs:
             --config ./deno.json \
             test/architecture/DiscoveryGpuOffProcess.ts \
             test/architecture/DiscoveryTeardownLatch.ts \
+            test/architecture/DiscoveryTeardownWorkerInit.ts \
             test/architecture/DiscoveryGpuPolicy.ts \
             < /dev/null

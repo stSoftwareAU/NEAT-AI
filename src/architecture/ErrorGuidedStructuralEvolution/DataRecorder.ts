@@ -20,6 +20,7 @@ import {
   type DiscoverStructureOptions,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { isRustDiscoveryEnabled } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
+import { discoveryTeardownReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { costNameToTaskDescriptor } from "@costs/CostTaskDescriptor.ts";
 import { trackDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
 import { resolveAnalysisMemoryBudgetMb } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts";
@@ -249,9 +250,14 @@ export class DataRecorder {
       : isRustDiscoveryEnabled();
     if (!rustEnabled) {
       if (shouldLogDiscovery(this.config)) {
+        // Issue #4200: once this worker's teardown has begun, the library load
+        // is refused on purpose, so name that rather than a missing library.
+        const teardownReason = discoveryTeardownReason();
         getLogger().warn(
-          `🔧 Discovery skipped: Rust discovery library not available. ` +
-            `Install NEAT-AI-Discovery or set NEAT_AI_DISCOVERY_LIB_PATH.`,
+          teardownReason !== undefined
+            ? `🔧 Discovery skipped: ${teardownReason}.`
+            : `🔧 Discovery skipped: Rust discovery library not available. ` +
+              `Install NEAT-AI-Discovery or set NEAT_AI_DISCOVERY_LIB_PATH.`,
         );
       }
       // Return empty result - discovery is skipped
