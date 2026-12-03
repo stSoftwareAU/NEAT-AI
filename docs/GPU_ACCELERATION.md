@@ -266,6 +266,9 @@ dispatched. The parent opens a **process-owned GPU lifecycle**
 Every GPU probe and analysis runs in a separate, version-matched
 `neat_ai_discovery` process. Direct callers use a short-lived process lifecycle
 too. The evolution process never enters the GPU driver.
+Target-failure cooldown history survives analysis passes within a worker's
+lifecycle. Direct calls use separate lifecycles and do not share cooldown
+history between calls.
 
 `beginTeardown()` calls `close_gpu_lifecycle` synchronously, rejecting new
 registrations and terminating owned children before dispatching the bounded,
@@ -276,7 +279,7 @@ marked unreclaimable and the native library remains mapped.
 
 **Required Discovery ABI.** Rebuild and install both the library and its
 matching executable using Discovery's `scripts/runlib.sh` from revision
-`20e03fe895384a01968bf4f1f5fccf45f862c65a` or later. The required symbols are
+`d51dea0641c5bb3986747ab3dd435ed5d9769411` or later. The required symbols are
 `open_gpu_process_lifecycle`, `close_gpu_lifecycle`, `teardown_gpu_lifecycle`,
 `check_gpu_available_in_lifecycle` and `discovery_gpu_child_memory_usage_bytes`,
 plus the `gpuLifecycleId` request field. The executable is resolved beside the

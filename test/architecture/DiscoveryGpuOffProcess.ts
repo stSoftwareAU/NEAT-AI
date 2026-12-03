@@ -324,6 +324,12 @@ Deno.test("DiscoveryGpuOff: an unset variable does not blame NEAT_AI_DISCOVERY_G
 for (const value of GPU_ON_VALUES) {
   Deno.test(`DiscoveryGpuOn: ${JSON.stringify(value)} is not refused as a GPU-off or invalid configuration`, () => {
     const report = gpuOn.get(value)!;
+    if (REQUIRE_LIB) {
+      assert(
+        report.libraryAvailable,
+        `required Discovery library did not load for GPU mode ${value}`,
+      );
+    }
     // The probe is the real one when the library loads; otherwise it reports
     // the library as missing, which never names the variable.
     assert(

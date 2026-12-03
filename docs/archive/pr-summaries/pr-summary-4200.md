@@ -20,7 +20,8 @@ Discovery library load, whatever the variable says. Three layers enforce this:
   puts it in every `analyze_parallel` request (`gpuLifecycleId`) and probes
   through `check_gpu_available_in_lifecycle`. A direct (non-worker) caller opens
   a short-lived lifecycle of its own around the call, so there is no in-process
-  path. `beginTeardown()` calls `close_gpu_lifecycle` **synchronously**: that
+  path. Cooldown history persists within a worker lifecycle, but not between
+  short-lived direct-call lifecycles. `beginTeardown()` calls `close_gpu_lifecycle` **synchronously**: that
   rejects new registrations and terminates owned children before it returns. The
   bounded, non-blocking `teardown_gpu_lifecycle` drain is then dispatched, the
   checkpoint is persisted, and the drain is collected afterwards on one budget
@@ -37,7 +38,7 @@ Discovery library load, whatever the variable says. Three layers enforce this:
   cancellation. A cancelled child returns no partial candidates.
 
 **Compatibility.** The library and its executable must be built together, using
-Discovery's `scripts/runlib.sh`, from `20e03fe895384a01968bf4f1f5fccf45f862c65a`
+Discovery's `scripts/runlib.sh`, from `d51dea0641c5bb3986747ab3dd435ed5d9769411`
 (the immutable CI pin) or later. The required symbols are
 `open_gpu_process_lifecycle`, `close_gpu_lifecycle`, `teardown_gpu_lifecycle`,
 `check_gpu_available_in_lifecycle` and `discovery_gpu_child_memory_usage_bytes`;
@@ -140,7 +141,7 @@ pass (see Acceptance Criteria). Part of #4200.
   budget.
 - **Discovery is pinned, not declared.** NEAT-AI-Discovery is not declared in
   any NEAT-AI manifest. The workflow pins
-  `DISCOVERY_REV: 20e03fe895384a01968bf4f1f5fccf45f862c65a`, fetched via
+  `DISCOVERY_REV: d51dea0641c5bb3986747ab3dd435ed5d9769411`, fetched via
   `refs/pull/2589/head` so a deleted feature branch cannot break it, and builds
   both the library and the `neat_ai_discovery` executable. Move the pin when the
   FFI contract changes.
