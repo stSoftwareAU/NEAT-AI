@@ -104,6 +104,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **GRQ #5815:** one worker whose init handshake timed out (no response after 60
+  s) killed the whole `evolveDir` run on the native path, and every other worker
+  slot was discarded with it. The failed slot is now terminated, logged once and
+  retired, and the run continues with the remaining workers. Only when no slot
+  initialises does it throw the typed `WorkerInitFailedError`, which is exported
+  from the root barrel `mod.ts`. The non-native fallback to direct execution is
+  unchanged. Implemented in `src/creature/EvolveWorkerPool.ts`; see
+  `test/creature/EvolveWorkerPool_test.ts` and
+  `test/creature/EvolveDirNativeWorkerInit.ts` (`native-silent-slot`).
 - **Issue #4200:** on a CPU-only Linux host with `NEAT_AI_DISCOVERY_GPU=off`,
   NEAT-AI still called the Discovery library's `check_gpu_available` and
   `analyze_parallel`, which create a Vulkan wgpu instance and can abort the
