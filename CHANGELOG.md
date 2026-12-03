@@ -104,6 +104,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **GRQ #5815:** one worker whose init handshake timed out (no response after 60
+  s) killed the whole `evolveDir` run on the native path, and every other worker
+  slot was discarded with it. The failed slot is now terminated, logged once and
+  retired, and the run continues with the remaining workers. Only when no slot
+  initialises does it throw the typed `WorkerInitFailedError`, which is exported
+  from the root barrel `mod.ts`. The non-native fallback to direct execution is
+  unchanged. Implemented in `src/creature/EvolveWorkerPool.ts`; see
+  `test/creature/EvolveWorkerPool_test.ts` and
+  `test/creature/EvolveDirNativeWorkerInit.ts` (`native-silent-slot`).
 - **Issue #4202:** `allocateBreedingQuotas` divided by the signed sum of species
   means but clamped each numerator at zero, so one negative-mean species shrank
   the denominator and inflated every quota (means +0.44, +0.44, -0.87 over six
