@@ -45,6 +45,7 @@ const TEST_STEP = "Run the GPU-off and teardown tests against the real library";
 const DRAFT_IF =
   "github.event_name != 'pull_request' || !github.event.pull_request.draft";
 const SHA = /^[0-9a-f]{40}$/;
+
 /**
  * Returns one problem string per broken invariant; an empty array means the
  * workflow is valid. A missing job or step is reported as a problem, never
