@@ -61,10 +61,14 @@ Deno.test("DiscoveryTeardownLatch: waiting wakes as soon as the last call leaves
   const latch = new DiscoveryTeardownLatch();
   assertEquals(latch.tryEnterNativeCall(), true);
   assertEquals(latch.tryEnterNativeCall(), true);
+  assertEquals(latch.nativeCallsInFlight(), 2);
   const waiting = latch.waitForNativeIdle(60_000);
   latch.leaveNativeCall();
-  setTimeout(() => latch.leaveNativeCall(), 10);
+  assertEquals(latch.nativeCallsInFlight(), 1);
+  assertEquals(await latch.waitForNativeIdle(0), false);
+  latch.leaveNativeCall();
   assertEquals(await waiting, true, "idle once both calls have left");
+  assertEquals(latch.nativeCallsInFlight(), 0);
 });
 
 Deno.test("DiscoveryTeardownLatch: a buffer too small for the latch is rejected", () => {
@@ -206,7 +210,6 @@ Deno.test("Teardown: a native call dispatched before teardown returns before the
         return Promise.resolve();
       },
     ));
-    const report = await worker.done.catch(() => undefined);
     assertEquals(
       events,
       ["begin", "persist", "native-returned", "terminate"],
@@ -217,9 +220,25 @@ Deno.test("Teardown: a native call dispatched before teardown returns before the
       [0],
       "no native call is in flight when the worker is terminated",
     );
-    // The worker may be terminated before it reports; when it does report, it
-    // was refused for teardown.
-    if (report !== undefined) assertEquals(report.refusedAfterTeardown, true);
+  } finally {
+    worker.release();
+    worker.terminate();
+  }
+});
+
+Deno.test("Teardown: a released worker cannot register another native call", async () => {
+  const latch = new DiscoveryTeardownLatch();
+  const worker = await startNativeWorker(latch);
+  try {
+    await worker.inFlight;
+    assertEquals(latch.nativeCallsInFlight(), 1);
+    latch.begin();
+    worker.release();
+    assertEquals(await worker.done, {
+      phase: "done",
+      refusedAfterTeardown: true,
+    });
+    assertEquals(latch.nativeCallsInFlight(), 0);
   } finally {
     worker.release();
     worker.terminate();
