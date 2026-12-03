@@ -422,3 +422,114 @@ self.postMessage({
     }
   },
 });
+
+// The real native supervisor receives an analysis from the Deno worker and
+// authorises a child. The child parks before its simulated driver boundary.
+// Close only the native lifecycle: the JavaScript latch remains open.
+Deno.test({
+  name: "Discovery native lifecycle: closure kills an already dispatched GPU child",
+  ignore: !REQUIRE_LIB || Deno.build.os !== "linux",
+  fn: async () => {
+    const library = Deno.env.get("NEAT_AI_DISCOVERY_LIB_PATH");
+    assert(library, "the required-library lane supplies the real cdylib");
+    const dir = await Deno.makeTempDir({ prefix: "discovery-owned-child-" });
+    const executable = `${dir}/worker`;
+    const handle = Deno.dlopen(library, {
+      open_gpu_process_lifecycle: { parameters: ["pointer"], result: "u64" },
+      close_gpu_lifecycle: { parameters: ["u64"], result: "u8" },
+      teardown_gpu_lifecycle: {
+        parameters: ["u64", "u32"],
+        result: "pointer",
+        nonblocking: true,
+      },
+      free_discovery_result: { parameters: ["pointer"], result: "void" },
+    } as const);
+    let id = 0n;
+    let worker: LatchWorker | undefined;
+    let drained = false;
+    let drainDispatched = false;
+    async function drain(): Promise<boolean> {
+      drainDispatched = true;
+      const ptr = await handle.symbols.teardown_gpu_lifecycle(id, 5000);
+      assert(ptr, "native drain returns a report");
+      try {
+        const report = JSON.parse(new Deno.UnsafePointerView(ptr).getCString());
+        return report.success === true && report.drained === true;
+      } finally {
+        handle.symbols.free_discovery_result(ptr);
+      }
+    }
+    try {
+      // The shell consumes the request header then parks on the control pipe.
+      // If the supervisor merely drops the pipe rather than killing the child,
+      // EOF lets the simulated driver boundary write its marker.
+      await Deno.writeTextFile(
+        executable,
+        '#!/bin/sh\ndd bs=8 count=1 of=/dev/null 2>/dev/null || exit 1\nprintf parked > "$0.parked"\nIFS= read -r unused\nprintf late > "$0.late"\n',
+        { mode: 0o700 },
+      );
+      const bytes = new TextEncoder().encode(executable + "\0");
+      id = handle.symbols.open_gpu_process_lifecycle(
+        Deno.UnsafePointer.of(bytes),
+      );
+      assert(id > 0n);
+      worker = await startLatchWorker(
+        `
+const analysis = await ops.analyzeParallel({
+  requireGpu: false,
+  parquetFile: "/nonexistent/issue_2588.parquet",
+  creature: {
+    neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
+    synapses: [{ from_uuid: "input-0", to_uuid: "output-0", weight: 0.4 }],
+    input: 1,
+    output: 1,
+  },
+  focusNeurons: ["output-0"],
+});
+self.postMessage({
+  phase: "done",
+  teardownReason: latchMod.discoveryTeardownReason() ?? null,
+  analysis,
+});
+`,
+        new DiscoveryTeardownLatch(),
+        Number(id),
+      );
+      const deadline = performance.now() + 10_000;
+      let parked = false;
+      while (performance.now() < deadline) {
+        try {
+          parked = await Deno.readTextFile(executable + ".parked") === "parked";
+        } catch (error) {
+          if (!(error instanceof Deno.errors.NotFound)) throw error;
+        }
+        if (parked) break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert(parked, "already dispatched native child reached the park");
+      assertEquals(handle.symbols.close_gpu_lifecycle(id), 2);
+      drained = await drain();
+      assert(drained, "the killed child is reaped");
+      const report = await worker.next();
+      assertEquals(report.teardownReason, null);
+      assertEquals(report.analysis?.success, false);
+      assertEquals(report.analysis?.errorKind, "gpu_lifecycle_closed");
+      let late = false;
+      try {
+        await Deno.stat(executable + ".late");
+        late = true;
+      } catch (error) {
+        if (!(error instanceof Deno.errors.NotFound)) throw error;
+      }
+      assertEquals(late, false, "the parked child never reached the driver");
+    } finally {
+      if (id !== 0n && !drainDispatched) {
+        handle.symbols.close_gpu_lifecycle(id);
+        drained = await drain();
+      }
+      worker?.terminate();
+      if (id === 0n || drained) handle.close();
+      await Deno.remove(dir, { recursive: true });
+    }
+  },
+});
