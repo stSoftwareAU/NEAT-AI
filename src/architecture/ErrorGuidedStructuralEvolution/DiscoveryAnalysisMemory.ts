@@ -210,15 +210,23 @@ export function signalDiscoveryMemoryPressure(
 ): DiscoveryMemoryPressureSignal {
   const ffi = deps ?? DEFAULT_DISCOVERY_ANALYSIS_MEMORY_DEPS;
   const hostSample = sampleHeapPressure(memoryConfig, provider);
-  const childResident = ffi.childResidentBytes?.() ?? 0;
+  const reportedChildResident = memoryConfig.enabled
+    ? ffi.childResidentBytes?.() ?? 0
+    : 0;
+  const childResident = Number.isFinite(reportedChildResident)
+    ? Math.max(0, reportedChildResident)
+    : 0;
   const sample = {
     ...hostSample,
-    rss: hostSample.rss + Math.max(0, childResident),
+    // Preserve the unknown-RSS fallback. Child memory is a lower bound,
+    // not a replacement measurement for a missing host RSS sample.
+    rss: hostSample.rss > 0 ? hostSample.rss + childResident : 0,
   };
-  const shouldCancel = shouldCancelAnalysisForMemoryPressure(
-    sample,
-    memoryConfig,
-  );
+  const childOverBudget = memoryConfig.enabled &&
+    memoryConfig.nativeBudgetBytes > 0 &&
+    childResident > memoryConfig.nativeBudgetBytes;
+  const shouldCancel = childOverBudget ||
+    shouldCancelAnalysisForMemoryPressure(sample, memoryConfig);
   if (!shouldCancel) {
     return { sample, shouldCancel: false, cancelled: false };
   }

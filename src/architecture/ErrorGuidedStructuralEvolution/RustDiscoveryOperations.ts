@@ -345,6 +345,12 @@ export async function analyzeParallel(
       }
     }
     const gpuLifecycleId = workerId ?? directLease?.id;
+    if (gpuLifecycleId === undefined || gpuLifecycleId <= 0) {
+      return {
+        success: false,
+        error: "Discovery GPU process lifecycle unavailable",
+      };
+    }
     const inputJson = JSON.stringify({ ...input, gpuLifecycleId });
     const inputBytes = new TextEncoder().encode(inputJson);
     inputBuffer = new Uint8Array(inputBytes.length + 1);
