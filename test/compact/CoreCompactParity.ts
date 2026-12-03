@@ -95,8 +95,8 @@ const MERGE_SURPLUS: KnownDivergence = {
   reason:
     "core docs known divergence: core cleanup removes surplus constant const-d and keeps the larger MAXIMUM edge; TS keeps const-d",
   diffs: [
-    "neuron const-d: only in actual",
-    "synapse const-d -> max-neuron [standard]: only in actual",
+    "neuron const-d: only in actual (type constant, squash (none), bias 0.25)",
+    "synapse const-d -> max-neuron [standard]: only in actual (weight 0.9)",
   ],
 };
 
@@ -229,6 +229,11 @@ function shapeOf(creature: CreatureExport): Shape {
   };
 }
 
+/** Full value of a neuron present on one side only, so a pinned diff fixes its values too. */
+function describeNeuron(n: NeuronShape): string {
+  return `(type ${n.type}, squash ${n.squash}, bias ${n.bias})`;
+}
+
 /** Lines describing how `actual` differs from `expected`. Empty means equal. */
 function diffShapes(expected: Shape, actual: Shape): string[] {
   const diffs: string[] = [];
@@ -250,7 +255,7 @@ function diffShapes(expected: Shape, actual: Shape): string[] {
   for (const [uuid, e] of expected.neurons) {
     const a = actual.neurons.get(uuid);
     if (a === undefined) {
-      diffs.push(`neuron ${uuid}: only in expected`);
+      diffs.push(`neuron ${uuid}: only in expected ${describeNeuron(e)}`);
       continue;
     }
     if (e.type !== a.type) {
@@ -265,16 +270,16 @@ function diffShapes(expected: Shape, actual: Shape): string[] {
       diffs.push(`neuron ${uuid}: bias expected ${e.bias}, actual ${a.bias}`);
     }
   }
-  for (const uuid of actual.neurons.keys()) {
+  for (const [uuid, a] of actual.neurons) {
     if (!expected.neurons.has(uuid)) {
-      diffs.push(`neuron ${uuid}: only in actual`);
+      diffs.push(`neuron ${uuid}: only in actual ${describeNeuron(a)}`);
     }
   }
 
   for (const [key, weight] of expected.synapses) {
     const other = actual.synapses.get(key);
     if (other === undefined) {
-      diffs.push(`synapse ${key}: only in expected`);
+      diffs.push(`synapse ${key}: only in expected (weight ${weight})`);
       continue;
     }
     if (!near(weight, other)) {
@@ -283,9 +288,9 @@ function diffShapes(expected: Shape, actual: Shape): string[] {
       );
     }
   }
-  for (const key of actual.synapses.keys()) {
+  for (const [key, weight] of actual.synapses) {
     if (!expected.synapses.has(key)) {
-      diffs.push(`synapse ${key}: only in actual`);
+      diffs.push(`synapse ${key}: only in actual (weight ${weight})`);
     }
   }
 

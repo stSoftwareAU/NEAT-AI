@@ -53,9 +53,12 @@ cannot download the core release that does (see Undiscoverable Facts). Part of
   and core differ are exactly the cases in `KNOWN_DIVERGENCES`. Each entry also
   pins the complete list of diff lines its case may show (the one `output-0`
   bias pair for the fold cases, the extra `const-d` neuron and its synapse for
-  the merge cases). Closing a divergence, opening a new one, or widening a known
-  one (a larger wrong bias, a missing neuron, an extra synapse) turns the test
-  red, so the default switch has to deal with each one explicitly.
+  the merge cases). An object present on one side only is pinned with its full
+  values (`const-d` as a constant with no squash and bias 0.25, its synapse with
+  weight 0.9), so a changed bias or weight on the retained constant fails too.
+  Closing a divergence, opening a new one, or widening a known one (a larger
+  wrong bias, a missing neuron, an extra synapse) turns the test red, so the
+  default switch has to deal with each one explicitly.
 
 ### Undiscoverable Facts
 
@@ -124,8 +127,9 @@ flowchart LR
   - `safe/constant_merge_surplus` and `aggressive/constant_merge_surplus`
     (core's documented cleanup rewrite).
 
-  Each pinned case lists its exact diff lines, so any further difference inside
-  a known case fails too.
+  Each pinned case lists its exact diff lines, including the type, squash, bias
+  and weight of any neuron or synapse that exists on one side only, so any
+  further difference inside a known case fails too.
 
   The executor first ran the mode tests with an empty divergence map. They
   failed, listing exactly those four cases. Once the map was filled in, they
