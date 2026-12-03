@@ -271,24 +271,24 @@ too. The evolution process never enters the GPU driver.
 registrations and terminating owned children before dispatching the bounded,
 non-blocking `teardown_gpu_lifecycle` drain. The checkpoint is persisted before
 waiting, and every worker shares one drain budget. A pending closure is not
-reported as a confirmed process exit. When the drain times out, the worker
-is marked unreclaimable and the native library remains mapped.
+reported as a confirmed process exit. When the drain times out, the worker is
+marked unreclaimable and the native library remains mapped.
 
 **Required Discovery ABI.** Rebuild and install both the library and its
 matching executable using Discovery's `scripts/runlib.sh` from revision
 `492e9c96de825fdeb2e8bc2607daab2d76a23a8b` or later. The required symbols are
-`open_gpu_process_lifecycle`, `close_gpu_lifecycle`,
-`teardown_gpu_lifecycle`, `check_gpu_available_in_lifecycle` and
-`discovery_gpu_child_memory_usage_bytes`, plus the `gpuLifecycleId` request
-field. The executable is resolved beside the library or in the sibling
-`bin` directory used by Cargo's install layout. A missing or incompatible
-binary fails closed and reports a diagnostic; there is no fallback to
-in-process GPU initialisation. Non-GPU recording remains available.
+`open_gpu_process_lifecycle`, `close_gpu_lifecycle`, `teardown_gpu_lifecycle`,
+`check_gpu_available_in_lifecycle` and `discovery_gpu_child_memory_usage_bytes`,
+plus the `gpuLifecycleId` request field. The executable is resolved beside the
+library or in the sibling `bin` directory used by Cargo's install layout. A
+missing or incompatible binary fails closed and reports a diagnostic; there is
+no fallback to in-process GPU initialisation. Non-GPU recording remains
+available.
 
 The native supervisor forwards memory-pressure cancellation to owned processes
-and reports the existing cancellation flags. Child resident-memory samples
-are added to host RSS for the native-budget guard; a forcibly cancelled child
-cannot return partial candidates.
+and reports the existing cancellation flags. Child resident-memory samples are
+added to host RSS for the native-budget guard; a forcibly cancelled child cannot
+return partial candidates.
 
 The GPU-off refusal is checked against a real Discovery library by the
 `Discovery GPU-off regression` workflow

@@ -27,8 +27,8 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/AnalysisHeapGuard.ts";
 import {
   cancelAnalysisMemoryPressure,
-  getDiscoveryMemoryUsageBytes,
   getDiscoveryGpuChildMemoryUsageBytes,
+  getDiscoveryMemoryUsageBytes,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import type { MemoryUsageProvider } from "@neat/MemoryMonitor.ts";
 import { getLogger, type Logger } from "@utils/Logger.ts";
