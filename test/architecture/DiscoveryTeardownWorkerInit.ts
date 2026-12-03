@@ -208,7 +208,8 @@ pub extern "C" fn fixture_release() { RELEASE.store(true, SeqCst); }
 `;
 
 Deno.test({
-  name: "Teardown: lifecycle-backed handlers persist before stalled native drains and share one budget",
+  name:
+    "Teardown: lifecycle-backed handlers persist before stalled native drains and share one budget",
   // The required-library Linux lane has rustc. Keep the optional-library
   // coverage shards independent of the native toolchain.
   ignore: Deno.build.os !== "linux" ||
