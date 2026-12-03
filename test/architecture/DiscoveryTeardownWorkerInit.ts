@@ -175,7 +175,8 @@ pub extern "C" fn open_gpu_lifecycle() -> u64 {
 #[no_mangle]
 pub extern "C" fn close_gpu_lifecycle(_id: u64) -> u8 {
     CLOSED.fetch_add(1, SeqCst);
-    1
+    // Closure requested, but a driver stage remains outstanding.
+    2
 }
 
 #[no_mangle]

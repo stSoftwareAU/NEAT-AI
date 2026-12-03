@@ -236,9 +236,12 @@ export function openWorkerDiscoveryGpuLifecycle():
           : GPU_LIFECYCLE_DRAIN_TIMEOUT_MS;
         closing = (async () => {
           try {
-            if (opened.symbols.close_gpu_lifecycle(nativeId) !== 1) {
+            const closure = opened.symbols.close_gpu_lifecycle(nativeId);
+            if (closure !== 1 && closure !== 2) {
               throw new Error("native GPU lifecycle closure failed");
             }
+            // Status 2 refuses new steps but a registered driver operation
+            // may still be active. Only the bounded drain can confirm it.
             const ptr = await opened.symbols.teardown_gpu_lifecycle(
               nativeId,
               timeout,
