@@ -160,6 +160,8 @@ let rustLibPath: string | undefined;
 // A separate handle preserves the non-GPU recording API on older libraries.
 const GPU_LIFECYCLE_SYMBOLS = {
   open_gpu_lifecycle: { parameters: [], result: "u64" },
+  // Synchronous state transition only; does not wait for native GPU work.
+  close_gpu_lifecycle: { parameters: ["u64"], result: "u8" },
   // Non-blocking: the call runs on Deno's thread pool, so waiting for admitted
   // initialisations to drain never stalls the parent's event loop.
   teardown_gpu_lifecycle: {
@@ -178,13 +180,10 @@ type NativeLifecycleHandle = Deno.DynamicLibrary<typeof GPU_LIFECYCLE_SYMBOLS>;
 
 /**
  * Default for how long `closeAdmission()` waits for GPU initialisations
- * Discovery has already admitted (Discovery #2588). Native teardown marks the
- * lifecycle closed under the same mutex that grants admission, then waits up to
- * this long for every permit already granted to be dropped. With `0` it would
- * return at once, and an initialisation admitted just before teardown but not
- * yet at driver creation could still start one after `beginTeardown()`
- * returned. Matches the bounded teardown's default step budget; Discovery caps
- * it at 60 s. The bounded teardown passes its own shared budget instead.
+ * Discovery has already admitted (Discovery #2588). Admission is closed
+ * synchronously, before the bounded drain is dispatched. Matches the bounded
+ * teardown's default step budget; Discovery caps it at 60 s. The bounded
+ * teardown passes its own shared budget instead.
  */
 export const GPU_LIFECYCLE_DRAIN_TIMEOUT_MS = 5_000;
 
@@ -192,7 +191,7 @@ export const GPU_LIFECYCLE_DRAIN_TIMEOUT_MS = 5_000;
 export interface WorkerDiscoveryGpuLifecycle {
   readonly id: number;
   /**
-   * Dispatches the native teardown at once, which closes admission, and waits
+   * Closes native admission synchronously, then dispatches the drain and waits
    * up to `drainTimeoutMS` (default {@link GPU_LIFECYCLE_DRAIN_TIMEOUT_MS}) in
    * native code for admitted initialisations to finish. The native call runs
    * off the event loop, so neither the persist that follows nor any other
@@ -237,6 +236,9 @@ export function openWorkerDiscoveryGpuLifecycle():
           : GPU_LIFECYCLE_DRAIN_TIMEOUT_MS;
         closing = (async () => {
           try {
+            if (opened.symbols.close_gpu_lifecycle(nativeId) !== 1) {
+              throw new Error("native GPU lifecycle closure failed");
+            }
             const ptr = await opened.symbols.teardown_gpu_lifecycle(
               nativeId,
               timeout,

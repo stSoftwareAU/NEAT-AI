@@ -160,6 +160,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
+static CLOSED: AtomicU32 = AtomicU32::new(0);
 static ACTIVE: AtomicU32 = AtomicU32::new(0);
 static PEAK: AtomicU32 = AtomicU32::new(0);
 static FINISHED: AtomicU32 = AtomicU32::new(0);
@@ -170,6 +171,15 @@ static REPORT: &[u8] = b"{\"success\":true,\"drained\":false}\0";
 pub extern "C" fn open_gpu_lifecycle() -> u64 {
     NEXT.fetch_add(1, SeqCst)
 }
+
+#[no_mangle]
+pub extern "C" fn close_gpu_lifecycle(_id: u64) -> u8 {
+    CLOSED.fetch_add(1, SeqCst);
+    1
+}
+
+#[no_mangle]
+pub extern "C" fn fixture_closed() -> u32 { CLOSED.load(SeqCst) }
 
 #[no_mangle]
 pub extern "C" fn teardown_gpu_lifecycle(_id: u64, _timeout_ms: u32) -> *const c_char {
@@ -240,6 +250,7 @@ const { WorkerHandler } = await import("@multithreading/workers/WorkerHandler.ts
 const { runBoundedEvolveTeardown } = await import("@creature/BoundedEvolveTeardown.ts");
 const inspector = Deno.dlopen(${JSON.stringify(library)}, {
   fixture_opened: { parameters: [], result: "u64" },
+  fixture_closed: { parameters: [], result: "u32" },
   fixture_peak: { parameters: [], result: "u32" },
   fixture_finished: { parameters: [], result: "u32" },
   fixture_release: { parameters: [], result: "void" },
@@ -257,6 +268,7 @@ try {
     label: "test",
     budgetMS: 500,
     persist: () => {
+      assertEquals(inspector.symbols.fixture_closed(), 2, "both native lifecycles closed synchronously before persist");
       finishedAtPersist = inspector.symbols.fixture_finished();
       return Promise.resolve();
     },
