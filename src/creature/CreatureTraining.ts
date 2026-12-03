@@ -28,6 +28,7 @@ import { EVOLUTION_ONLY_TRAIN_PER_GEN } from "@config/TrainPerGen.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Costs } from "@costs";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import { initEvolveWorkers } from "@creature/EvolveWorkerPool.ts";
 import { AWAIT_IN_FLIGHT_TIMEOUT_MS, Neat } from "@neat/Neat.ts";
 import {
   computeFirstGenerationDeadlineTS,
@@ -581,56 +582,33 @@ export async function evolveDir(
     const threads = config.threads;
     const nativeTrainingEnabled = isRustTrainDirEnabled();
 
-    for (let i = threads; i--;) {
-      // Native work must leave the main isolate when this worker is quarantined.
-      const preferDirect = threads === 1 && !nativeTrainingEnabled;
-      // Issue #1567: Propagate WASM cache limits to worker threads.
-      // Issue #1620: Propagate output range constraints to worker threads.
-      const outputRanges = config.outputRanges.length > 0
-        ? config.outputRanges
-        : undefined;
-      let w = new WorkerHandler(
-        dataSetDir,
-        config.costName,
-        preferDirect,
-        config.customCost,
-        config.wasmCache,
-        outputRanges,
-        // Issue #3865: the per-creature worker path scores with the run's
-        // resolved config, not one re-derived from the worker's own environment.
-        config.rustScorer,
-      );
-      try {
-        // deno-lint-ignore no-await-in-loop
-        await w.waitUntilReady();
-      } catch (err) {
-        try {
-          w.terminate();
-        } catch {
-          // Ignore termination errors.
-        }
-        if (!preferDirect && !nativeTrainingEnabled) {
-          getLogger().warn(
-            "[Creature.evolveDir] Worker init failed; falling back to direct execution for this worker slot.",
-            err,
-          );
-          w = new WorkerHandler(
-            dataSetDir,
-            config.costName,
-            true,
-            config.customCost,
-            config.wasmCache,
-            outputRanges,
-            config.rustScorer,
-          );
-          // deno-lint-ignore no-await-in-loop
-          await w.waitUntilReady();
-        } else {
-          throw err;
-        }
-      }
-      workers.push(w);
-    }
+    // Native work must leave the main isolate when this worker is quarantined.
+    const preferDirect = threads === 1 && !nativeTrainingEnabled;
+    // Issue #1567: Propagate WASM cache limits to worker threads.
+    // Issue #1620: Propagate output range constraints to worker threads.
+    const outputRanges = config.outputRanges.length > 0
+      ? config.outputRanges
+      : undefined;
+    // GRQ #5815: a slot whose init fails is retired by the pool, not re-thrown.
+    // The pool only throws (WorkerInitFailedError) when no slot initialised.
+    await initEvolveWorkers({
+      threads,
+      nativeTrainingEnabled,
+      preferDirect,
+      readyWorkers: workers,
+      createWorker: (direct: boolean) =>
+        new WorkerHandler(
+          dataSetDir,
+          config.costName,
+          direct,
+          config.customCost,
+          config.wasmCache,
+          outputRanges,
+          // Issue #3865: the per-creature worker path scores with the run's
+          // resolved config, not one re-derived from the worker's own environment.
+          config.rustScorer,
+        ),
+    });
 
     // Issue #2243: Partition workers into fast (evaluation) and heavy
     // (discovery/training) pools using the configured heavyTaskWorkerCount.
