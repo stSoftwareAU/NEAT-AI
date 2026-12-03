@@ -222,7 +222,9 @@ function discoveryExecutable(library: string): string {
       // Try the other installation layout.
     }
   }
-  throw new Error("Discovery GPU executable missing; rebuild NEAT-AI-Discovery");
+  throw new Error(
+    "Discovery GPU executable missing; rebuild NEAT-AI-Discovery",
+  );
 }
 
 function openNativeProcess(
@@ -314,7 +316,10 @@ export function openWorkerDiscoveryGpuLifecycle():
 
 /** Probe exclusively in an isolated native GPU process. */
 function checkGpuForCurrentLifecycle(): Deno.PointerValue {
-  assert(rustLib !== null && rustLibPath !== undefined, "Rust library should be loaded");
+  assert(
+    rustLib !== null && rustLibPath !== undefined,
+    "Rust library should be loaded",
+  );
   const id = discoveryNativeLifecycleId();
   if (id !== undefined) {
     assert(id > 0, "GPU lifecycle is required");
@@ -328,10 +333,13 @@ function checkGpuForCurrentLifecycle(): Deno.PointerValue {
 
   // A direct caller owns a short-lived process lifecycle. The synchronous
   // probe has already reaped its child before the zero-budget cleanup.
-  const handle = Deno.dlopen(rustLibPath, {
-    ...GPU_LIFECYCLE_SYMBOLS,
-    teardown_gpu_lifecycle: { parameters: ["u64", "u32"], result: "pointer" },
-  } as const);
+  const handle = Deno.dlopen(
+    rustLibPath,
+    {
+      ...GPU_LIFECYCLE_SYMBOLS,
+      teardown_gpu_lifecycle: { parameters: ["u64", "u32"], result: "pointer" },
+    } as const,
+  );
   let temporaryId = 0n;
   try {
     temporaryId = openNativeProcess(handle.symbols, rustLibPath);
