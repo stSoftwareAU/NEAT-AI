@@ -427,23 +427,27 @@ self.postMessage({
 // authorises a child. The child parks before its simulated driver boundary.
 // Close only the native lifecycle: the JavaScript latch remains open.
 Deno.test({
-  name: "Discovery native lifecycle: closure kills an already dispatched GPU child",
+  name:
+    "Discovery native lifecycle: closure kills an already dispatched GPU child",
   ignore: !REQUIRE_LIB || Deno.build.os !== "linux",
   fn: async () => {
     const library = Deno.env.get("NEAT_AI_DISCOVERY_LIB_PATH");
     assert(library, "the required-library lane supplies the real cdylib");
     const dir = await Deno.makeTempDir({ prefix: "discovery-owned-child-" });
     const executable = `${dir}/worker`;
-    const handle = Deno.dlopen(library, {
-      open_gpu_process_lifecycle: { parameters: ["pointer"], result: "u64" },
-      close_gpu_lifecycle: { parameters: ["u64"], result: "u8" },
-      teardown_gpu_lifecycle: {
-        parameters: ["u64", "u32"],
-        result: "pointer",
-        nonblocking: true,
-      },
-      free_discovery_result: { parameters: ["pointer"], result: "void" },
-    } as const);
+    const handle = Deno.dlopen(
+      library,
+      {
+        open_gpu_process_lifecycle: { parameters: ["pointer"], result: "u64" },
+        close_gpu_lifecycle: { parameters: ["u64"], result: "u8" },
+        teardown_gpu_lifecycle: {
+          parameters: ["u64", "u32"],
+          result: "pointer",
+          nonblocking: true,
+        },
+        free_discovery_result: { parameters: ["pointer"], result: "void" },
+      } as const,
+    );
     let id = 0n;
     let worker: LatchWorker | undefined;
     let drained = false;
@@ -499,11 +503,13 @@ self.postMessage({
       let parked = false;
       while (performance.now() < deadline) {
         try {
+          // deno-lint-ignore no-await-in-loop -- poll: each check depends on the last
           parked = await Deno.readTextFile(executable + ".parked") === "parked";
         } catch (error) {
           if (!(error instanceof Deno.errors.NotFound)) throw error;
         }
         if (parked) break;
+        // deno-lint-ignore no-await-in-loop -- poll interval between checks
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       assert(parked, "already dispatched native child reached the park");
