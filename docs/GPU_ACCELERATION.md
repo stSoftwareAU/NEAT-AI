@@ -265,10 +265,9 @@ dispatched. The parent opens a **process-owned GPU lifecycle**
 (`open_gpu_process_lifecycle`) before dispatch and passes its id to the worker.
 Every GPU probe and analysis runs in a separate, version-matched
 `neat_ai_discovery` process. Direct callers use a short-lived process lifecycle
-too. The evolution process never enters the GPU driver.
-Target-failure cooldown history survives analysis passes within a worker's
-lifecycle. Direct calls use separate lifecycles and do not share cooldown
-history between calls.
+too. The evolution process never enters the GPU driver. Target-failure cooldown
+history survives analysis passes within a worker's lifecycle. Direct calls use
+separate lifecycles and do not share cooldown history between calls.
 
 `beginTeardown()` calls `close_gpu_lifecycle` synchronously, rejecting new
 registrations and terminating owned children before dispatching the bounded,

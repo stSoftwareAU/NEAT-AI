@@ -21,12 +21,13 @@ Discovery library load, whatever the variable says. Three layers enforce this:
   through `check_gpu_available_in_lifecycle`. A direct (non-worker) caller opens
   a short-lived lifecycle of its own around the call, so there is no in-process
   path. Cooldown history persists within a worker lifecycle, but not between
-  short-lived direct-call lifecycles. `beginTeardown()` calls `close_gpu_lifecycle` **synchronously**: that
-  rejects new registrations and terminates owned children before it returns. The
-  bounded, non-blocking `teardown_gpu_lifecycle` drain is then dispatched, the
-  checkpoint is persisted, and the drain is collected afterwards on one budget
-  shared by every worker (5 s by default). A pending drain is not a confirmed
-  process exit: the worker is marked unreclaimable and the library stays mapped.
+  short-lived direct-call lifecycles. `beginTeardown()` calls
+  `close_gpu_lifecycle` **synchronously**: that rejects new registrations and
+  terminates owned children before it returns. The bounded, non-blocking
+  `teardown_gpu_lifecycle` drain is then dispatched, the checkpoint is
+  persisted, and the drain is collected afterwards on one budget shared by every
+  worker (5 s by default). A pending drain is not a confirmed process exit: the
+  worker is marked unreclaimable and the library stays mapped.
 - **A JavaScript latch.** A shared-memory latch, set after native admission
   closes, refuses new calls from JavaScript (including a library load) without a
   native round trip. The same buffer counts native calls in flight, and the
