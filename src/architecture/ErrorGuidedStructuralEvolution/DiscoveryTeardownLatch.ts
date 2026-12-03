@@ -122,13 +122,23 @@ export class DiscoveryTeardownLatch {
 
 /** The latch this isolate obeys, or undefined when it adopted none. */
 let adoptedLatch: DiscoveryTeardownLatch | undefined;
+let nativeLifecycleId: number | undefined;
+
+/** Undefined for unscoped callers; zero means a worker has no safe native ABI. */
+export function discoveryNativeLifecycleId(): number | undefined {
+  return nativeLifecycleId;
+}
 
 /**
  * Makes this isolate obey the given latch buffer. A worker calls it once, at
  * init, with the buffer its parent sent.
  */
-export function adoptDiscoveryTeardownLatch(buffer: SharedArrayBuffer): void {
+export function adoptDiscoveryTeardownLatch(
+  buffer: SharedArrayBuffer,
+  gpuLifecycleId?: number,
+): void {
   adoptedLatch = new DiscoveryTeardownLatch(buffer);
+  nativeLifecycleId = gpuLifecycleId;
 }
 
 /**

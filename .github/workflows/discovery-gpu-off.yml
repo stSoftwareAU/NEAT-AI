@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
     env:
-      DISCOVERY_REV: 08f1f51357e10134e3da0e61d1f56354260429ee
+      DISCOVERY_REV: 10b633225a5247563b112f4aff2b1b055880210d
     steps:
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -67,9 +67,13 @@ jobs:
           set -euo pipefail
           src="${RUNNER_TEMP}/discovery-src"
           git clone --quiet https://github.com/stSoftwareAU/NEAT-AI-Discovery.git "${src}"
+          # Fetch the reviewed upstream PR head even if its feature branch is deleted.
+          git -C "${src}" fetch --quiet origin refs/pull/2589/head
           git -C "${src}" checkout --quiet "${DISCOVERY_REV}"
           (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
             cargo build --release --lib)
+          (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
+            cargo test --release --lib lifecycle_tests::)
           lib="${RUNNER_TEMP}/discovery-target/release/libneat_ai_discovery.so"
           test -f "${lib}"
           echo "NEAT_AI_DISCOVERY_LIB_PATH=${lib}" >> "${GITHUB_ENV}"

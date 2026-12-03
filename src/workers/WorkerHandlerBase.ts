@@ -18,6 +18,7 @@ import type {
 } from "@workers/WorkerInterface.ts";
 import { getLogger, type Logger } from "@utils/Logger.ts";
 import { DiscoveryTeardownLatch } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import type { WorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { isWorkerHeartbeatMessage } from "@workers/WorkerHeartbeat.ts";
 import { routeWorkerLogMessage } from "@workers/WorkerLogRelay.ts";
 import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
@@ -350,6 +351,8 @@ export abstract class WorkerHandlerBase<
    */
   protected readonly discoveryTeardownLatch: DiscoveryTeardownLatch =
     new DiscoveryTeardownLatch();
+  protected discoveryGpuLifecycle?: WorkerDiscoveryGpuLifecycle;
+  private discoveryGpuDrained = false;
   /** Listeners to notify when worker becomes idle */
   private idleListeners: WorkerEventListener<this>[] = [];
   /** Promise that resolves once the worker is initialised */
@@ -811,8 +814,10 @@ export abstract class WorkerHandlerBase<
       `[worker-${this.workerID}] quarantined — ${reason}; it will not be ` +
         `given further work (GRQ #4489)`,
     );
+    this.beginTeardown();
     this.cancelAllTasks(reason, cause);
     this.worker.terminate();
+    this.releaseDiscoveryGpuLifecycle();
   }
 
   /**
@@ -921,7 +926,20 @@ export abstract class WorkerHandlerBase<
    * called by {@link terminate}.
    */
   beginTeardown(): void {
+    if (this.discoveryTeardownLatch.hasBegun()) return;
+    // Native admission closes first: the mutex in Discovery linearises the
+    // boundary even when a nonblocking analysis is already on a native thread.
+    this.discoveryGpuDrained =
+      this.discoveryGpuLifecycle?.closeAdmission() ?? false;
     this.discoveryTeardownLatch.begin();
+  }
+
+  protected releaseDiscoveryGpuLifecycle(): void {
+    this.discoveryGpuLifecycle?.release(
+      this.discoveryGpuDrained &&
+        this.discoveryTeardownLatch.nativeCallsInFlight() === 0,
+    );
+    this.discoveryGpuLifecycle = undefined;
   }
 
   /**
@@ -963,5 +981,6 @@ export abstract class WorkerHandlerBase<
     this.pending.clear();
     this.idleListeners.length = 0;
     this.worker.terminate();
+    this.releaseDiscoveryGpuLifecycle();
   }
 }

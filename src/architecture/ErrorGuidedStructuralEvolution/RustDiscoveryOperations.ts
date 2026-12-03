@@ -22,7 +22,10 @@ import type {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
 import { computeRustRecordStats } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryInput.ts";
 import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
-import { enterDiscoveryNativeCall } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import {
+  discoveryNativeLifecycleId,
+  enterDiscoveryNativeCall,
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import {
   discoveryLibraryLifetime,
   getRustLibSymbols,
@@ -328,7 +331,10 @@ export async function analyzeParallel(
 
   let inputBuffer: Uint8Array | undefined;
   try {
-    const inputJson = JSON.stringify(input);
+    const gpuLifecycleId = discoveryNativeLifecycleId();
+    const inputJson = JSON.stringify(
+      gpuLifecycleId === undefined ? input : { ...input, gpuLifecycleId },
+    );
     const inputBytes = new TextEncoder().encode(inputJson);
     inputBuffer = new Uint8Array(inputBytes.length + 1);
     inputBuffer.set(inputBytes);

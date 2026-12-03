@@ -11,9 +11,15 @@ import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
 import { DiscoveryLibraryLifetime } from "./DiscoveryLibraryLifetime.ts";
-import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
-import { enterDiscoveryNativeCall } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
-import { discoveryTeardownReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import {
+  discoveryGpuDisabledReason,
+  discoveryGpuRefusalReason,
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
+import {
+  discoveryNativeLifecycleId,
+  discoveryTeardownReason,
+  enterDiscoveryNativeCall,
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import type {
   RustCheckGpuResult,
   RustGetVersionResult,
@@ -149,6 +155,115 @@ type RustMemorySymbols = {
  * Loaded Rust library instance.
  */
 let rustLib: Deno.DynamicLibrary<RustDiscoverySymbols> | null = null;
+let rustLibPath: string | undefined;
+
+// A separate handle preserves the non-GPU recording API on older libraries.
+const GPU_LIFECYCLE_SYMBOLS = {
+  open_gpu_lifecycle: { parameters: [], result: "u64" },
+  teardown_gpu_lifecycle: {
+    parameters: ["u64", "u32"],
+    result: "pointer",
+  },
+  check_gpu_available_in_lifecycle: {
+    parameters: ["u64"],
+    result: "pointer",
+  },
+  free_discovery_result: { parameters: ["pointer"], result: "void" },
+} as const;
+
+type NativeLifecycleHandle = Deno.DynamicLibrary<typeof GPU_LIFECYCLE_SYMBOLS>;
+
+/** Parent-owned admission lease for a real worker (Discovery #2588). */
+export interface WorkerDiscoveryGpuLifecycle {
+  readonly id: number;
+  /** Closes admission synchronously; true only when initialisation is drained. */
+  closeAdmission(): boolean;
+  /** Release only once all native activity has drained. */
+  release(safeToUnload: boolean): void;
+}
+
+// Keep the dylib mapped if a worker cannot be joined within the teardown budget.
+const retainedGpuLifecycleHandles = new Set<NativeLifecycleHandle>();
+let lifecycleWarningEmitted = false;
+
+/** Allocate in the parent before the worker can dispatch native GPU work. */
+export function openWorkerDiscoveryGpuLifecycle():
+  | WorkerDiscoveryGpuLifecycle
+  | undefined {
+  if (discoveryGpuDisabledReason() !== undefined) return undefined;
+  const path = findRustLibrary();
+  if (path === null) return undefined;
+  let handle: NativeLifecycleHandle | undefined;
+  try {
+    handle = Deno.dlopen(path, GPU_LIFECYCLE_SYMBOLS);
+    const opened = handle;
+    const nativeId = opened.symbols.open_gpu_lifecycle();
+    const id = Number(nativeId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw new Error("Discovery returned an invalid GPU lifecycle ID");
+    }
+    let closed = false;
+    let drained = false;
+    let released = false;
+    return {
+      id,
+      closeAdmission() {
+        if (closed) return drained;
+        closed = true;
+        try {
+          const ptr = opened.symbols.teardown_gpu_lifecycle(nativeId, 0);
+          if (ptr === null) throw new Error("null teardown result");
+          try {
+            const report = JSON.parse(readCString(ptr));
+            if (report.success !== true) {
+              throw new Error(report.error ?? "native teardown failed");
+            }
+            drained = report.drained === true;
+          } finally {
+            opened.symbols.free_discovery_result(ptr);
+          }
+        } catch (error) {
+          getLogger().error("Discovery native GPU teardown failed", error);
+        }
+        return drained;
+      },
+      release(safeToUnload) {
+        if (released) return;
+        released = true;
+        if (safeToUnload && closed && drained) {
+          opened.close();
+        } else {
+          retainedGpuLifecycleHandles.add(opened);
+        }
+      },
+    };
+  } catch (error) {
+    handle?.close();
+    if (!lifecycleWarningEmitted) {
+      lifecycleWarningEmitted = true;
+      getLogger().warn(
+        "Native Discovery GPU lifecycle unavailable; GPU work in workers is disabled until NEAT-AI-Discovery is upgraded.",
+        error,
+      );
+    }
+    return undefined;
+  }
+}
+
+/** Probe under the same native lifecycle used for analysis. */
+function checkGpuForCurrentLifecycle(): Deno.PointerValue {
+  assert(rustLib !== null, "Rust library should be loaded");
+  const id = discoveryNativeLifecycleId();
+  if (id === undefined) return rustLib.symbols.check_gpu_available();
+  assert(id > 0 && rustLibPath !== undefined, "GPU lifecycle is required");
+  const handle = Deno.dlopen(rustLibPath, GPU_LIFECYCLE_SYMBOLS);
+  try {
+    return handle.symbols.check_gpu_available_in_lifecycle(BigInt(id));
+  } finally {
+    // The core handle still owns the same dylib and frees the result below.
+    handle.close();
+  }
+}
 
 /** Optional analysis-memory handle (Issue #3432); null until probed/loaded. */
 let rustMemoryLib: Deno.DynamicLibrary<RustMemorySymbols> | null = null;
@@ -404,6 +519,7 @@ function closeHandles(): void {
   if (rustLib !== null) {
     rustLib.close();
     rustLib = null;
+    rustLibPath = undefined;
     rustGpuWarningEmitted = false;
     cachedDiscoveryVersion = null;
     cachedGpuBackendInfo = null;
@@ -583,6 +699,7 @@ export function loadRustLibrary(): boolean {
     }
 
     rustLib = Deno.dlopen(libPath, RUST_DISCOVERY_SYMBOLS);
+    rustLibPath = libPath;
     return true;
   } catch (error) {
     getLogger().warn(
@@ -701,12 +818,7 @@ export function isRustGpuAvailable(): boolean {
   }
 
   try {
-    let resultPtr: Deno.PointerValue;
-    try {
-      resultPtr = rustLib.symbols["check_gpu_available"]();
-    } finally {
-      releaseNativeCall();
-    }
+    const resultPtr = checkGpuForCurrentLifecycle();
     if (resultPtr === null) {
       if (!rustGpuWarningEmitted) {
         rustGpuWarningEmitted = true;
@@ -788,6 +900,8 @@ export function isRustGpuAvailable(): boolean {
       );
     }
     return false;
+  } finally {
+    releaseNativeCall();
   }
 }
 

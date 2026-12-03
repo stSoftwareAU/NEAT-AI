@@ -43,6 +43,7 @@ import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { openWorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { clearForGc } from "@utils/ReleasableRef.ts";
 import {
   getInitTimeoutMs,
@@ -101,6 +102,8 @@ export interface RequestData {
      * (in-process) worker, which must not bind the parent isolate to it.
      */
     discoveryTeardownLatch?: SharedArrayBuffer;
+    /** Parent-owned native admission ID; zero refuses GPU work on old builds. */
+    discoveryGpuLifecycleId?: number;
     /**
      * Optional WASM activation bootstrap payload.
      *
@@ -471,6 +474,9 @@ export class WorkerHandler
           throw wasmErr;
         }
       }
+      if (!direct && !this.discoveryTeardownLatch.hasBegun()) {
+        this.discoveryGpuLifecycle = openWorkerDiscoveryGpuLifecycle();
+      }
       const data: RequestData = {
         taskID: this.taskID++,
         initialize: {
@@ -481,6 +487,9 @@ export class WorkerHandler
           discoveryTeardownLatch: direct
             ? undefined
             : this.discoveryTeardownLatch.buffer,
+          discoveryGpuLifecycleId: direct
+            ? undefined
+            : this.discoveryGpuLifecycle?.id ?? 0,
           wasmActivation: wasmPayload,
           wasmCache,
           outputRanges: outputRanges && outputRanges.length > 0
@@ -503,7 +512,11 @@ export class WorkerHandler
         result.initialize?.error ?? "Worker initialization failed",
       );
       return result;
-    })().then(resolveInitReady, rejectInitReady);
+    })().then(resolveInitReady, (error: unknown) => {
+      this.beginTeardown();
+      this.releaseDiscoveryGpuLifecycle();
+      rejectInitReady(error);
+    });
   }
 
   /** Static counter used during construction (before super assigns workerID). */

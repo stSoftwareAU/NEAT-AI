@@ -19,6 +19,7 @@ import {
   discoveryTeardownReason,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { runBoundedEvolveTeardown } from "@creature/BoundedEvolveTeardown.ts";
+import { openWorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { WorkerHandlerBase } from "@workers/WorkerHandlerBase.ts";
 import type {
   BaseRequestData,
@@ -206,7 +207,7 @@ interface WorkerReport {
   libraryLoaded: boolean;
   gpuAvailable?: boolean;
   info?: { available: boolean; reason?: string };
-  analysis: { success: boolean; error?: string } | null;
+  analysis: { success: boolean; error?: string; errorKind?: string } | null;
   gpuLibsBefore: string[];
   gpuLibsAfter: string[];
   reasons: (string | null)[];
@@ -294,6 +295,7 @@ interface LatchWorker {
 async function startLatchWorker(
   body: string,
   latch: DiscoveryTeardownLatch,
+  gpuLifecycleId?: number,
 ): Promise<LatchWorker> {
   const dir = await Deno.makeTempDir({ prefix: "teardown-latch-" });
   const file = `${dir}/worker.js`;
@@ -310,7 +312,7 @@ const ops = await import(${
       JSON.stringify(moduleUrl("RustDiscoveryOperations.ts"))
     });
 self.onmessage = async (event) => {
-  latchMod.adoptDiscoveryTeardownLatch(event.data.latch);
+  latchMod.adoptDiscoveryTeardownLatch(event.data.latch, event.data.gpuLifecycleId);
   const gate = new Int32Array(event.data.gate);
   ${body}
 };
@@ -327,7 +329,7 @@ self.onmessage = async (event) => {
     if (waiter) waiter(event.data);
     else queue.push(event.data);
   };
-  worker.postMessage({ latch: latch.buffer, gate: gate.buffer });
+  worker.postMessage({ latch: latch.buffer, gate: gate.buffer, gpuLifecycleId });
   let stopped = false;
   return {
     next: () => {
@@ -364,3 +366,55 @@ async function runLatchWorker(
     worker.terminate();
   }
 }
+
+// The upstream Rust regression parks inside analyze_parallel before admission.
+// Here the parent closes the actual native lease without flipping the JS latch,
+// so this real Deno FFI call cannot pass by exercising the JS refusal instead.
+Deno.test({
+  name: "Discovery native lifecycle: parent closure reaches worker analysis",
+  ignore: !REQUIRE_LIB,
+  fn: async () => {
+    const lease = openWorkerDiscoveryGpuLifecycle();
+    assert(lease, "real Discovery must provide the lifecycle ABI");
+    const latch = new DiscoveryTeardownLatch();
+    const worker = await startLatchWorker(
+      `
+self.postMessage({ phase: "running" });
+Atomics.wait(gate, 0, 0);
+const analysis = await ops.analyzeParallel({
+  requireGpu: false,
+  parquetFile: "/nonexistent/issue_2588.parquet",
+  creature: {
+    neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
+    synapses: [{ from_uuid: "input-0", to_uuid: "output-0", weight: 0.4 }],
+    input: 1,
+    output: 1,
+  },
+  focusNeurons: ["output-0"],
+});
+self.postMessage({
+  phase: "done",
+  teardownReason: latchMod.discoveryTeardownReason() ?? null,
+  analysis,
+});
+`,
+      latch,
+      lease.id,
+    );
+    let safeToUnload = false;
+    try {
+      assertEquals((await worker.next()).phase, "running");
+      assertEquals(lease.closeAdmission(), true);
+      worker.release();
+      const report = await worker.next();
+      assertEquals(report.teardownReason, null);
+      assertEquals(report.analysis?.success, false);
+      assertEquals(report.analysis?.errorKind, "gpu_lifecycle_closed");
+      safeToUnload = true;
+    } finally {
+      lease.closeAdmission();
+      worker.terminate();
+      lease.release(safeToUnload);
+    }
+  },
+});

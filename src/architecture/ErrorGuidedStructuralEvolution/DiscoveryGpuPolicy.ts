@@ -21,7 +21,10 @@
  */
 
 import type { EnvReader } from "@workers/WorkerHeapBudget.ts";
-import { discoveryTeardownReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import {
+  discoveryNativeLifecycleId,
+  discoveryTeardownReason,
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 
 /** Environment variable that turns Discovery's GPU probe and analysis off. */
 export const DISCOVERY_GPU_ENV = "NEAT_AI_DISCOVERY_GPU";
@@ -94,5 +97,8 @@ export function discoveryGpuDisabledReason(
 export function discoveryGpuRefusalReason(
   env: EnvReader = Deno.env,
 ): string | undefined {
-  return discoveryTeardownReason() ?? discoveryGpuDisabledReason(env);
+  return discoveryTeardownReason() ?? discoveryGpuDisabledReason(env) ??
+    (discoveryNativeLifecycleId() === 0
+      ? "native GPU lifecycle unavailable; upgrade NEAT-AI-Discovery"
+      : undefined);
 }

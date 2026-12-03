@@ -370,7 +370,10 @@ export class WorkerProcessor {
     if (data.initialize) {
       // Issue #4200: obey the parent's teardown latch from here on.
       if (data.initialize.discoveryTeardownLatch) {
-        adoptDiscoveryTeardownLatch(data.initialize.discoveryTeardownLatch);
+        adoptDiscoveryTeardownLatch(
+          data.initialize.discoveryTeardownLatch,
+          data.initialize.discoveryGpuLifecycleId ?? 0,
+        );
       }
       if (data.initialize.discoveryVerbose) {
         try {

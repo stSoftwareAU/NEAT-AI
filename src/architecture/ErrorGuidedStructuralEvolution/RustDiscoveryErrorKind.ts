@@ -21,6 +21,8 @@ export const RUST_DISCOVERY_ERROR_KINDS = [
   "gpu_transient",
   /** Permanent GPU error (no adapter, unsupported hardware) — not retryable. */
   "gpu_permanent",
+  /** This worker is shutting down; other GPU lifecycles remain usable. */
+  "gpu_lifecycle_closed",
   /** GPU present but wedged for the rest of the process — not retryable. */
   "gpu_wedged",
   /** Malformed input or missing fields — not retryable. */
