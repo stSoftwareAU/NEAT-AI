@@ -160,9 +160,12 @@ let rustLibPath: string | undefined;
 // A separate handle preserves the non-GPU recording API on older libraries.
 const GPU_LIFECYCLE_SYMBOLS = {
   open_gpu_lifecycle: { parameters: [], result: "u64" },
+  // Non-blocking: the call runs on Deno's thread pool, so waiting for admitted
+  // initialisations to drain never stalls the parent's event loop.
   teardown_gpu_lifecycle: {
     parameters: ["u64", "u32"],
     result: "pointer",
+    nonblocking: true,
   },
   check_gpu_available_in_lifecycle: {
     parameters: ["u64"],
@@ -174,13 +177,14 @@ const GPU_LIFECYCLE_SYMBOLS = {
 type NativeLifecycleHandle = Deno.DynamicLibrary<typeof GPU_LIFECYCLE_SYMBOLS>;
 
 /**
- * How long `closeAdmission()` waits for GPU initialisations Discovery has
- * already admitted (Discovery #2588). Native teardown marks the lifecycle
- * closed under the same mutex that grants admission, then waits up to this long
- * for every permit already granted to be dropped. With `0` it would return at
- * once, and an initialisation admitted just before teardown but not yet at
- * driver creation could still start one after `beginTeardown()` returned.
- * Matches the bounded teardown's default step budget; Discovery caps it at 60 s.
+ * Default for how long `closeAdmission()` waits for GPU initialisations
+ * Discovery has already admitted (Discovery #2588). Native teardown marks the
+ * lifecycle closed under the same mutex that grants admission, then waits up to
+ * this long for every permit already granted to be dropped. With `0` it would
+ * return at once, and an initialisation admitted just before teardown but not
+ * yet at driver creation could still start one after `beginTeardown()`
+ * returned. Matches the bounded teardown's default step budget; Discovery caps
+ * it at 60 s. The bounded teardown passes its own shared budget instead.
  */
 export const GPU_LIFECYCLE_DRAIN_TIMEOUT_MS = 5_000;
 
@@ -188,11 +192,15 @@ export const GPU_LIFECYCLE_DRAIN_TIMEOUT_MS = 5_000;
 export interface WorkerDiscoveryGpuLifecycle {
   readonly id: number;
   /**
-   * Closes admission synchronously, then waits up to
-   * {@link GPU_LIFECYCLE_DRAIN_TIMEOUT_MS} for admitted initialisations to
-   * finish; true only when they have all drained.
+   * Dispatches the native teardown at once, which closes admission, and waits
+   * up to `drainTimeoutMS` (default {@link GPU_LIFECYCLE_DRAIN_TIMEOUT_MS}) in
+   * native code for admitted initialisations to finish. The native call runs
+   * off the event loop, so neither the persist that follows nor any other
+   * worker's teardown waits behind it. Resolves `true` only when every
+   * admitted initialisation has drained; never rejects. Idempotent: later
+   * calls return the first call's promise and ignore their timeout.
    */
-  closeAdmission(): boolean;
+  closeAdmission(drainTimeoutMS?: number): Promise<boolean>;
   /** Release only once all native activity has drained. */
   release(safeToUnload: boolean): void;
 }
@@ -217,38 +225,43 @@ export function openWorkerDiscoveryGpuLifecycle():
     if (!Number.isSafeInteger(id) || id <= 0) {
       throw new Error("Discovery returned an invalid GPU lifecycle ID");
     }
-    let closed = false;
+    let closing: Promise<boolean> | undefined;
     let drained = false;
     let released = false;
     return {
       id,
-      closeAdmission() {
-        if (closed) return drained;
-        closed = true;
-        try {
-          const ptr = opened.symbols.teardown_gpu_lifecycle(
-            nativeId,
-            GPU_LIFECYCLE_DRAIN_TIMEOUT_MS,
-          );
-          if (ptr === null) throw new Error("null teardown result");
+      closeAdmission(drainTimeoutMS = GPU_LIFECYCLE_DRAIN_TIMEOUT_MS) {
+        if (closing !== undefined) return closing;
+        const timeout = Number.isFinite(drainTimeoutMS)
+          ? Math.min(Math.max(0, Math.trunc(drainTimeoutMS)), 0xFFFF_FFFF)
+          : GPU_LIFECYCLE_DRAIN_TIMEOUT_MS;
+        closing = (async () => {
           try {
-            const report = JSON.parse(readCString(ptr));
-            if (report.success !== true) {
-              throw new Error(report.error ?? "native teardown failed");
+            const ptr = await opened.symbols.teardown_gpu_lifecycle(
+              nativeId,
+              timeout,
+            );
+            if (ptr === null) throw new Error("null teardown result");
+            try {
+              const report = JSON.parse(readCString(ptr));
+              if (report.success !== true) {
+                throw new Error(report.error ?? "native teardown failed");
+              }
+              drained = report.drained === true;
+            } finally {
+              opened.symbols.free_discovery_result(ptr);
             }
-            drained = report.drained === true;
-          } finally {
-            opened.symbols.free_discovery_result(ptr);
+          } catch (error) {
+            getLogger().error("Discovery native GPU teardown failed", error);
           }
-        } catch (error) {
-          getLogger().error("Discovery native GPU teardown failed", error);
-        }
-        return drained;
+          return drained;
+        })();
+        return closing;
       },
       release(safeToUnload) {
         if (released) return;
         released = true;
-        if (safeToUnload && closed && drained) {
+        if (safeToUnload && closing !== undefined && drained) {
           opened.close();
         } else {
           retainedGpuLifecycleHandles.add(opened);

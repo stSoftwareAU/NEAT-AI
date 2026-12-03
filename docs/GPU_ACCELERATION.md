@@ -246,9 +246,11 @@ unaffected.
 
 With the GPU disabled, `getGpuBackendInfo()` reports
 `{ available: false, reason }` with a reason naming `NEAT_AI_DISCOVERY_GPU`, and
-every analysis pass is refused with a warning that names the variable. Discovery
-yields no proposals and evolution continues, as it does on a host with no GPU
-adapter.
+every `analyze_parallel` pass is refused with a warning that names the variable.
+The native synapse and neuron proposals are gone and evolution continues, as on
+a host with no GPU adapter. The TypeScript squash and harmful-neuron analyses
+over recorded activations never touch the GPU, so they can still propose squash
+changes and neuron removals.
 
 Teardown applies the same refusal to every worker, whatever the variable says.
 Each `WorkerHandler` shares a two-cell `SharedArrayBuffer` latch with its worker
@@ -269,15 +271,18 @@ lifecycle before it creates a wgpu instance, adapter or device.
 `beginTeardown()` calls `teardown_gpu_lifecycle` _before_ it sets the JavaScript
 latch. Admission and teardown share one native mutex, so an admission either
 happens first or is refused with `gpu_lifecycle_closed`; there is no
-check-to-use gap. Teardown then waits up to `GPU_LIFECYCLE_DRAIN_TIMEOUT_MS` (5
-s) for permits already granted to finish, so an initialisation admitted just
-before teardown completes before `beginTeardown()` returns instead of starting
-afterwards.
+check-to-use gap. Teardown then waits natively for permits already granted to
+finish (up to the teardown budget, `GPU_LIFECYCLE_DRAIN_TIMEOUT_MS`, 5 s, by
+default). The close is a non-blocking FFI call: `beginTeardown()` returns at
+once for every worker, the checkpoint is persisted, and the drain is then
+collected once, concurrently across workers, so it can neither delay the
+checkpoint nor add up per worker.
 
 The JavaScript side still counts native calls in flight (the second latch cell),
 and after the checkpoint is persisted, and before it terminates any worker, the
-bounded teardown waits for that count to reach zero on the same budget as its
-other steps (`DEFAULT_TEARDOWN_STEP_BUDGET_MS`, 5 s).
+bounded teardown waits for that count to reach zero, and for the native drain
+above, on the same budget as its other steps (`DEFAULT_TEARDOWN_STEP_BUDGET_MS`,
+5 s).
 
 **Required Discovery ABI.** The native lifecycle needs a NEAT-AI-Discovery build
 that exports `open_gpu_lifecycle`, `teardown_gpu_lifecycle`,
@@ -301,7 +306,9 @@ holds a permit; it can only refuse new admissions and wait.
 The GPU-off refusal is checked against a real Discovery library by the
 `Discovery GPU-off regression` workflow
 (`.github/workflows/discovery-gpu-off.yml`), which builds a pinned
-NEAT-AI-Discovery commit and runs the `test/architecture/Discovery*` tests with
+NEAT-AI-Discovery commit and runs `DiscoveryGpuOffProcess.ts`,
+`DiscoveryTeardownLatch.ts`, `DiscoveryTeardownWorkerInit.ts` and
+`DiscoveryGpuPolicy.ts` under `test/architecture/` with
 `NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so a missing library fails the job.
 
 `NEAT_SCORER_GPU` is a separate switch. It governs the out-of-process

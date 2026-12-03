@@ -353,6 +353,8 @@ export abstract class WorkerHandlerBase<
     new DiscoveryTeardownLatch();
   protected discoveryGpuLifecycle?: WorkerDiscoveryGpuLifecycle;
   private discoveryGpuDrained = false;
+  /** Native admission drain, pending from {@link beginTeardown} (Issue #4200). */
+  private discoveryGpuDrain?: Promise<boolean>;
   /** Listeners to notify when worker becomes idle */
   private idleListeners: WorkerEventListener<this>[] = [];
   /** Promise that resolves once the worker is initialised */
@@ -925,12 +927,19 @@ export abstract class WorkerHandlerBase<
    * loop is busy, because the flag lives in shared memory. Idempotent; also
    * called by {@link terminate}.
    */
-  beginTeardown(): void {
+  beginTeardown(drainBudgetMS?: number): void {
     if (this.discoveryTeardownLatch.hasBegun()) return;
     // Native admission closes first: the mutex in Discovery linearises the
     // boundary even when a nonblocking analysis is already on a native thread.
-    this.discoveryGpuDrained = this.discoveryGpuLifecycle?.closeAdmission() ??
-      false;
+    // The call is dispatched now but waits off the event loop for admitted
+    // initialisations to drain, so teardown never blocks here; the wait is
+    // collected by {@link awaitNativeIdle}.
+    this.discoveryGpuDrain = this.discoveryGpuLifecycle?.closeAdmission(
+      drainBudgetMS,
+    ).then((drained) => {
+      this.discoveryGpuDrained = drained;
+      return drained;
+    });
     this.discoveryTeardownLatch.begin();
   }
 
@@ -947,10 +956,28 @@ export abstract class WorkerHandlerBase<
    * `false` when `timeoutMS` passes first (Issue #4200). Call it after
    * {@link beginTeardown}, which stops new calls, so that a call dispatched
    * before teardown has returned — its GPU instance long created — before the
-   * worker is terminated. Never blocks this isolate's event loop.
+   * worker is terminated. Also waits for the native drain of GPU
+   * initialisations admitted before teardown. Never blocks this isolate's
+   * event loop.
    */
-  awaitNativeIdle(timeoutMS: number): Promise<boolean> {
-    return this.discoveryTeardownLatch.waitForNativeIdle(timeoutMS);
+  async awaitNativeIdle(timeoutMS: number): Promise<boolean> {
+    const drain = this.discoveryGpuDrain;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const drained = drain === undefined ? Promise.resolve(true) : Promise.race([
+      drain,
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMS);
+      }),
+    ]);
+    try {
+      const [idle, admitted] = await Promise.all([
+        this.discoveryTeardownLatch.waitForNativeIdle(timeoutMS),
+        drained,
+      ]);
+      return idle && admitted;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   /**

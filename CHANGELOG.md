@@ -117,19 +117,22 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   NEAT-AI still called the Discovery library's `check_gpu_available` and
   `analyze_parallel`, which create a Vulkan wgpu instance and can abort the
   process (SIGABRT from Mesa/libLLVM). The variable is now honoured: when it
-  disables the GPU, NEAT-AI never calls those two symbols, and discovery yields
-  no structural (synapse or neuron) proposals while evolution continues.
-  Unrecognised values fail closed. Once a worker's teardown has begun — at the
-  start of the bounded evolve teardown, before the checkpoint is persisted, and
-  again at `terminate()` — that worker starts no new GPU probe, native analysis
-  pass or Discovery library load, through a shared-memory latch its parent
-  flips; a discovery request it skips for that reason logs
+  disables the GPU, NEAT-AI never calls those two symbols, and the native
+  synapse and neuron proposals from `analyze_parallel` are gone while evolution
+  continues; the TypeScript squash and harmful-neuron analyses never touch the
+  GPU and can still propose squash changes and neuron removals. Unrecognised
+  values fail closed. Once a worker's teardown has begun — at the start of the
+  bounded evolve teardown, before the checkpoint is persisted, and again at
+  `terminate()` — that worker starts no new GPU probe, native analysis pass or
+  Discovery library load, through a shared-memory latch its parent flips; a
+  discovery request it skips for that reason logs
   `Discovery skipped: worker teardown has begun …` rather than blaming a missing
   library. Each real worker also holds a native GPU lifecycle from
-  NEAT-AI-Discovery (#2588): teardown closes native admission, waits up to 5 s
-  for initialisations already admitted, and only then sets the latch, so no GPU
-  initialisation starts after teardown has begun. This needs a Discovery build
-  with the lifecycle ABI (`open_gpu_lifecycle`, `teardown_gpu_lifecycle`,
+  NEAT-AI-Discovery (#2588): teardown closes native admission through a
+  non-blocking call, so it never stalls the checkpoint persist, then waits for
+  initialisations already admitted on the one teardown budget (5 s by default)
+  before the worker is terminated. This needs a Discovery build with the
+  lifecycle ABI (`open_gpu_lifecycle`, `teardown_gpu_lifecycle`,
   `check_gpu_available_in_lifecycle`); against an older library, worker GPU
   probes and analysis fail closed with a warning until it is upgraded. Only
   `on`, `auto`, `off` and empty are accepted for the variable, as in Discovery;

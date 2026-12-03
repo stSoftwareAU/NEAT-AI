@@ -71,11 +71,29 @@ const CONFIG_PATH = fromFileUrl(new URL("../../deno.json", import.meta.url));
 async function runChild(
   env: Record<string, string>,
   runAnalysis: boolean,
+  boundaryOnly = false,
 ): Promise<ChildReport> {
-  const analysisCode = runAnalysis
+  // `boundaryOnly` sends one deliberately unreadable request to the native
+  // analysis boundary: it is admitted (or refused for configuration) before the
+  // missing dataset fails it, and no discovery pass is run.
+  const analysisCode = boundaryOnly
+    ? `await ops.analyzeParallel({
+        requireGpu: false,
+        parquetFile: "/nonexistent/gpu-on.parquet",
+        creature: {
+          neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
+          synapses: [{ from_uuid: "input-0", to_uuid: "output-0", weight: 0.4 }],
+          input: 1,
+          output: 1,
+        },
+        focusNeurons: ["output-0"],
+      })`
+    : runAnalysis
     ? "await ops.analyzeParallel({ requireGpu: false })"
     : "null";
-  const discoveryPassCode = runAnalysis ? "await runDiscoveryPass()" : "null";
+  const discoveryPassCode = runAnalysis && !boundaryOnly
+    ? "await runDiscoveryPass()"
+    : "null";
   const code = `
 (async () => {
   const lib = await import(${JSON.stringify(LIBRARY_URL)});
@@ -114,12 +132,13 @@ async function runChild(
           log: 0,
         }),
       );
-      // Squash candidates come from a separate analysis that does not call
-      // analyze_parallel, so only the structural proposals are counted.
+      // Count only what analyze_parallel produces. Squash candidates and
+      // removeHarmfulNeurons are left out: the TypeScript harmful-neuron and
+      // squash analyses over recorded activations never touch the GPU, so they
+      // may still propose with it off (and from a randomly weighted creature).
       const structuralProposals = (result.addHelpfulSynapses?.length ?? 0) +
         (result.addHelpfulNeurons?.length ?? 0) +
         (result.coordinatedStructuralCandidates?.length ?? 0) +
-        (result.removeHarmfulNeurons?.length ?? 0) +
         (result.removalCandidates?.length ?? 0) +
         (result.removeHarmfulSynapse ? 1 : 0);
       return { completed: true, structuralProposals };
@@ -175,6 +194,20 @@ const gpuOff = await runChild(
   true,
 );
 const gpuUnset = await runChild({}, false);
+// The supported explicit on-values, through the real probe and the analysis
+// boundary. A GPU need not exist: the point is that none is refused as invalid
+// configuration, which is how Discovery treats any value it does not parse.
+const GPU_ON_VALUES = ["on", "auto", " ON "] as const;
+const gpuOn = new Map<string, ChildReport>(
+  await Promise.all(
+    GPU_ON_VALUES.map(async (value) =>
+      [
+        value,
+        await runChild({ [DISCOVERY_GPU_ENV]: value }, true, true),
+      ] as const
+    ),
+  ),
+);
 
 // Runs only in the lane that builds the real library (NEAT_AI_DISCOVERY_REQUIRE_LIB=1),
 // where a missing library must fail the job rather than let the checks below
@@ -212,7 +245,8 @@ Deno.test("DiscoveryGpuOff: analyzeParallel refuses the native pass even with re
 
 Deno.test("DiscoveryGpuOff: a full discovery pass completes with no structural proposal", () => {
   // With the GPU off every analyze_parallel call is refused, and only that
-  // native pass proposes synapses or neurons to add or remove.
+  // native pass proposes synapses or neurons to add and synapses to remove. The
+  // TypeScript harmful-neuron and squash analyses are not counted here.
   assert(gpuOff.discoveryPass !== null, "the GPU-off child runs one pass");
   assertEquals(gpuOff.discoveryPass.completed, true);
   assertEquals(gpuOff.discoveryPass.structuralProposals, 0);
@@ -286,3 +320,33 @@ Deno.test("DiscoveryGpuOff: an unset variable does not blame NEAT_AI_DISCOVERY_G
     `an unset variable must not appear in the reason: ${gpuUnset.info.reason}`,
   );
 });
+
+for (const value of GPU_ON_VALUES) {
+  Deno.test(`DiscoveryGpuOn: ${JSON.stringify(value)} is not refused as a GPU-off or invalid configuration`, () => {
+    const report = gpuOn.get(value)!;
+    // The probe is the real one when the library loads; otherwise it reports
+    // the library as missing, which never names the variable.
+    assert(
+      !(report.info.reason ?? "").includes(DISCOVERY_GPU_ENV),
+      `probe reason must not blame ${DISCOVERY_GPU_ENV}: ${report.info.reason}`,
+    );
+    if (!report.libraryAvailable) {
+      assertEquals(report.analysis, null);
+      return;
+    }
+    assert(
+      report.analysis !== null,
+      "the library is loaded, so a result is expected",
+    );
+    // The deliberately unreadable dataset makes the call fail, so the failure
+    // text must be about that and never about configuration.
+    const error = report.analysis.error ?? "";
+    assert(
+      !error.includes(DISCOVERY_GPU_ENV) &&
+        !/invalid.{0,20}(gpu|config)|gpu.{0,20}invalid|configuration/i.test(
+          error,
+        ),
+      `analysis must not be refused for configuration: ${error}`,
+    );
+  });
+}

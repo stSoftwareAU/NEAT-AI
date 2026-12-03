@@ -408,7 +408,7 @@ self.postMessage({
     let safeToUnload = false;
     try {
       assertEquals((await worker.next()).phase, "running");
-      assertEquals(lease.closeAdmission(), true);
+      assertEquals(await lease.closeAdmission(), true);
       worker.release();
       const report = await worker.next();
       assertEquals(report.teardownReason, null);
@@ -416,7 +416,7 @@ self.postMessage({
       assertEquals(report.analysis?.errorKind, "gpu_lifecycle_closed");
       safeToUnload = true;
     } finally {
-      lease.closeAdmission();
+      await lease.closeAdmission();
       worker.terminate();
       lease.release(safeToUnload);
     }

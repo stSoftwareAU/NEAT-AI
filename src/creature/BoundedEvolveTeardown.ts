@@ -83,8 +83,12 @@ export interface TerminableWorker {
    * Tells the worker thread that teardown has begun, so it starts no new GPU
    * probe, native Discovery analysis or Discovery library load (Issue #4200).
    * Optional: a worker that does not support it is only terminated.
+   *
+   * Must return promptly: it only closes admission and starts any native drain
+   * in the background, which {@link awaitNativeIdle} collects after the persist.
+   * `drainBudgetMS` is the shared teardown budget that drain may use.
    */
-  beginTeardown?(): void;
+  beginTeardown?(drainBudgetMS?: number): void;
   /**
    * Resolves `true` once the worker has no native Discovery call in flight, or
    * `false` when the timeout passes first (Issue #4200). Called after
@@ -204,10 +208,11 @@ function normaliseBudget(budgetMS: number | undefined): number {
 function beginWorkerTeardown(
   label: string,
   workers: readonly TerminableWorker[],
+  budgetMS: number,
 ): void {
   for (let i = 0; i < workers.length; i++) {
     try {
-      workers[i].beginTeardown?.();
+      workers[i].beginTeardown?.(budgetMS);
     } catch (error) {
       getLogger().warn(
         `[${label}] teardown: worker ${i} beginTeardown() failed — ` +
@@ -465,7 +470,7 @@ export async function runBoundedEvolveTeardown(
   const label = options.label;
 
   // 0. From here on no worker may start new GPU/driver work (Issue #4200).
-  beginWorkerTeardown(label, options.workers ?? []);
+  beginWorkerTeardown(label, options.workers ?? [], budgetMS);
 
   // 1. Persist before anything that can block: a wedged worker or replay must
   //    never cost us the generations already evolved.

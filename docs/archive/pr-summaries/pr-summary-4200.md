@@ -18,10 +18,13 @@ variable says. Two layers enforce this:
   creates a wgpu instance, adapter or device. At the start of the bounded evolve
   teardown (before the persist), and again in `terminate()`, the parent closes
   the lifecycle. Admission and closure share one native mutex, so a call is
-  either admitted first or refused with `gpu_lifecycle_closed`. Closure then
-  waits up to 5 s (`GPU_LIFECYCLE_DRAIN_TIMEOUT_MS`) for permits already granted
-  to be dropped, so an initialisation admitted just before teardown finishes
-  before teardown proceeds rather than starting afterwards.
+  either admitted first or refused with `gpu_lifecycle_closed`. Closure is a
+  non-blocking FFI call: it is dispatched for every worker at once, closes
+  admission promptly, then waits natively (up to the teardown budget, or
+  `GPU_LIFECYCLE_DRAIN_TIMEOUT_MS`, 5 s, by default) for permits already granted
+  to be dropped. The parent's event loop never waits on it, so the checkpoint is
+  persisted first and the wait is collected afterwards, once, on the one shared
+  budget.
 - **A JavaScript latch.** A shared-memory latch, set after native admission
   closes, refuses new calls from JavaScript (including a library load) without a
   native round trip. The same buffer counts native calls in flight, and the
@@ -101,14 +104,20 @@ Criteria). Part of #4200.
   - The worker serialises the id into every `analyze_parallel` request
     (`gpuLifecycleId`), and probes through `check_gpu_available_in_lifecycle`,
     so every wgpu instance creation holds a permit from that lifecycle.
-  - `WorkerHandlerBase.beginTeardown()` calls `closeAdmission()` first. That
-    calls `teardown_gpu_lifecycle(id, GPU_LIFECYCLE_DRAIN_TIMEOUT_MS)`, which
-    marks the lifecycle closed under the same mutex that grants admission, then
-    waits up to 5 s for permits already granted. Only then does it set the
-    JavaScript latch. The previous call passed a timeout of `0`, which returned
-    without waiting, so a permit granted just before teardown but not yet at
-    driver creation could still start a driver afterwards; the 5 s drain is the
-    fix for that.
+  - `WorkerHandlerBase.beginTeardown(drainBudgetMS?)` calls `closeAdmission()`
+    first. That dispatches the `nonblocking` FFI symbol
+    `teardown_gpu_lifecycle(id, timeoutMS)`, which marks the lifecycle closed
+    under the same mutex that grants admission, then waits natively for permits
+    already granted, up to the budget the bounded teardown passes (default 5 s).
+    `beginTeardown()` returns at once and sets the JavaScript latch; the
+    resulting promise is kept and `awaitNativeIdle()` awaits it, together with
+    the latch's in-flight count, within its timeout. An earlier revision made
+    this call synchronously, which stalled the parent's event loop and the
+    checkpoint persist once per worker (two stuck workers added ten seconds
+    before the persist). The previous call before that passed a timeout of `0`,
+    which returned without waiting, so a permit granted just before teardown but
+    not yet at driver creation could still start a driver afterwards; the drain
+    is the fix for that.
   - A refused call reports `gpu_lifecycle_closed`; an unknown or already closed
     id is refused the same way.
   - The library handle is kept mapped (never `dlclose`d) unless the lifecycle
@@ -143,8 +152,9 @@ Criteria). Part of #4200.
   - `runBoundedEvolveTeardown` runs the wait as step 1b, after the persist (so
     it can never cost the checkpoint) and before `terminate()`. All workers wait
     concurrently on one `budgetMS` (5 s by default), so teardown is delayed by
-    at most one budget. `TerminableWorker.awaitNativeIdle` is optional; a worker
-    without it is only terminated, as before.
+    at most one budget; the native drain they collect was dispatched before the
+    persist and does not delay it. `TerminableWorker.awaitNativeIdle` is
+    optional; a worker without it is only terminated, as before.
   - A call that outlives the budget is named in a warning and its worker is
     terminated anyway. NEAT-AI cannot stop a native thread that holds a permit;
     it refuses new admissions, waits, and keeps the library mapped.
@@ -194,7 +204,7 @@ Backend-only change; no UI files touched.
 
 ```mermaid
 flowchart TD
-    T[runBoundedEvolveTeardown start / WorkerHandler.terminate] --> N[closeAdmission: teardown_gpu_lifecycle id, 5 s drain]
+    T[runBoundedEvolveTeardown start / WorkerHandler.terminate] --> N[closeAdmission: non-blocking teardown_gpu_lifecycle id, drain on shared budget]
     N --> L[(per-worker SharedArrayBuffer latch)]
     A[isRustDiscoveryEnabled / getGpuBackendInfo / analyzeParallel] --> B{discoveryGpuRefusalReason}
     L --> B
@@ -217,9 +227,12 @@ flowchart TD
   - `analyzeParallel({ requireGpu: false })` is refused, naming the variable,
     when the library loads;
   - one full `recordDirectory` discovery pass (record, then analyse) over a
-    small dataset completes with no structural proposal. With the real library
-    the pass records, every `analyze_parallel` call is refused naming the
-    variable, and only squash candidates (a separate analysis) come back;
+    small dataset completes with no `analyze_parallel` proposal (synapse or
+    neuron additions, coordinated candidates, removal candidates, harmful
+    synapse). With the real library every `analyze_parallel` call is refused
+    naming the variable. `removeHarmfulNeurons` and squash candidates are not
+    counted: the TypeScript harmful-neuron and squash analyses never touch the
+    GPU and may still propose with it off;
   - on Linux, `/proc/self/maps` holds no
     `libvulkan`/`libEGL`/`libGL`/`libGLX`/`libLLVM` after the probe, the
     analysis call and the full pass.
@@ -238,12 +251,12 @@ flowchart TD
   - One more case,
     `Discovery native lifecycle: parent closure reaches worker
     analysis`,
-    opens a real lease, closes admission from the parent (`closeAdmission()` is
-    `true`) and then lets the worker dispatch `analyze_parallel`. The native
-    library refuses it with `gpu_lifecycle_closed` and the JavaScript latch was
-    not what refused it (`teardownReason` is `null`). It runs only where a
-    library is installed with `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` (the lane), and
-    is ignored otherwise.
+    opens a real lease, closes admission from the parent
+    (`await closeAdmission()` is `true`) and then lets the worker dispatch
+    `analyze_parallel`. The native library refuses it with
+    `gpu_lifecycle_closed` and the JavaScript latch was not what refused it
+    (`teardownReason` is `null`). It runs only where a library is installed with
+    `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` (the lane), and is ignored otherwise.
 - **`test/architecture/DiscoveryTeardownNativeInFlight.ts`** covers a native
   call dispatched before teardown. A real worker thread registers a call exactly
   as `analyzeParallel` and the probe do, then blocks on a shared gate, as a
@@ -277,6 +290,20 @@ flowchart TD
   an injected `EnvReader`: `on`, `auto` and blank allow the GPU, `off` disables
   it, and every other value (including `1`, `true`, `yes`, `0`, `false`, `no`,
   `none` and `disabled`) fails closed with a reason quoting the value.
+- **`test/architecture/DiscoveryGpuOffProcess.ts`, explicit on-values.** Three
+  more children start with `NEAT_AI_DISCOVERY_GPU` set to `on`, `auto` and `ON`
+  and send the real probe plus one analysis request with an unreadable dataset
+  to the native boundary. Each asserts the probe reason and the analysis error
+  never name the variable or report an invalid configuration (a GPU need not
+  exist). These run against the real library only in the lane; without one they
+  assert the library reports unavailable. They were not run against a real
+  library in this container.
+- **`test/creature/BoundedEvolveTeardown.ts`, drain ordering.** Every worker's
+  `beginTeardown` runs, with the shared budget, before the persist; the persist
+  runs before any worker's `awaitNativeIdle`; the waits start together on one
+  budget and overlap, so budgets never add. These use stub workers, so the
+  native non-blocking call itself is covered only by the lane's real-library
+  lifecycle test, which now awaits `closeAdmission()`.
 - **Native admission, in Discovery's own tests.** The workflow also runs
   `cargo test --release --lib lifecycle_tests::` at the pinned revision. Those
   tests, which live upstream, park an admission and a driver-creation boundary
