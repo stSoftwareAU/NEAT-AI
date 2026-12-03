@@ -12,8 +12,15 @@
  * largest-fractional-part first, then enforces a per-species floor
  * (`minSpeciesSlots`) so every non-empty species is guaranteed a chance.
  * The total returned slots always equals the requested `totalSlots`.
+ *
+ * Issue #4202: the proportional denominator is the sum of the same clamped
+ * (non-negative) values the numerators use, so the shares sum to exactly 1.
+ * A species with a negative mean can no longer shrink the denominator and
+ * inflate every quota. The allocation throws if the quotas it built would
+ * ever exceed `totalSlots`.
  */
 
+import { assert } from "@std/assert";
 import type { Genus } from "@neat/Genus.ts";
 
 /**
@@ -50,7 +57,6 @@ export function allocateBreedingQuotas(
     summedAdjusted: number;
   }
   const entries: SpeciesEntry[] = [];
-  let totalAdjusted = 0;
   genus.speciesMap.forEach((species) => {
     const size = species.size > 0 ? species.size : species.creatures.length;
     if (size === 0) return;
@@ -68,7 +74,6 @@ export function allocateBreedingQuotas(
       size,
       summedAdjusted: summed,
     });
-    totalAdjusted += summed;
   });
 
   if (entries.length === 0) return quotas;
@@ -100,11 +105,15 @@ export function allocateBreedingQuotas(
   const residual = totalSlots - flooredTotal;
 
   // Proportional allocation of the residual against summed adjusted
-  // fitness. When no species has positive summed adjusted fitness
-  // (all zero/negative), distribute the residual evenly.
-  const positiveTotal = totalAdjusted > 0
-    ? totalAdjusted
-    : entries.reduce((sum, e) => sum + Math.max(0, e.summedAdjusted), 0);
+  // fitness. Issue #4202: the denominator is always the sum of the clamped
+  // values the numerators use, never the signed sum — otherwise a negative
+  // species shrinks it and the shares total far more than 1. When no
+  // species has positive summed adjusted fitness (all zero/negative),
+  // distribute the residual evenly.
+  const positiveTotal = entries.reduce(
+    (sum, e) => sum + Math.max(0, e.summedAdjusted),
+    0,
+  );
 
   interface AllocationRow {
     speciesKey: string;
@@ -160,5 +169,13 @@ export function allocateBreedingQuotas(
   for (const row of rows) {
     quotas.set(row.speciesKey, floor + row.integerPart);
   }
+
+  // Issue #4202: fail loud rather than hand an over-sized budget to breeding.
+  let quotaSum = 0;
+  for (const quota of quotas.values()) quotaSum += quota;
+  assert(
+    quotaSum <= totalSlots,
+    `Breeding quotas sum to ${quotaSum}, which exceeds totalSlots=${totalSlots}`,
+  );
   return quotas;
 }

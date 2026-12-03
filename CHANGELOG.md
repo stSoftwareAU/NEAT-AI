@@ -104,6 +104,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4202:** `allocateBreedingQuotas` divided by the signed sum of species
+  means but clamped each numerator at zero, so one negative-mean species shrank
+  the denominator and inflated every quota (means +0.44, +0.44, -0.87 over six
+  slots gave about 133, 133, 1), and `breedBatch` bred 327 offspring for a
+  population of 13. Quotas now divide by the clamped sum and are asserted never
+  to exceed the target, `parentPairSource` caps its species-quota path at
+  `count` whatever it is handed, and the `[PopulationBudget] Dropped` line now
+  reports the `breedingTarget` beside `bred=`.
 - `breedBatch` now selects parent pairs lazily, so at most one materialised
   father per worker is alive at a time instead of a whole batch.
 - **Issue #4170:** the pre-selection A/B harness (`deno task pre-selection-ab`)
