@@ -36,16 +36,18 @@ for (const mode of Object.keys(MARKERS)) {
         env: {
           TMPDIR: dir,
           NEAT_AI_BACKPROP_ENABLED: mode.startsWith("native") ? "1" : "0",
-          // The silent slot is retired after the init timeout; use the floor
-          // so the test does not wait the 60 s default.
+          // The silent slot is retired after the init timeout, but the healthy
+          // slot shares that timeout and must finish its real init inside it,
+          // which takes over 1 s on a loaded CI runner. Keep it well clear of
+          // that while still avoiding the 60 s default.
           ...(mode === "native-silent-slot"
-            ? { NEAT_AI_WORKER_INIT_TIMEOUT_MS: "1000" }
+            ? { NEAT_AI_WORKER_INIT_TIMEOUT_MS: "10000" }
             : {}),
         },
         stdin: "null",
         stdout: "piped",
         stderr: "piped",
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(60_000),
       }).output();
       const text = new TextDecoder().decode(output.stdout) +
         new TextDecoder().decode(output.stderr);
