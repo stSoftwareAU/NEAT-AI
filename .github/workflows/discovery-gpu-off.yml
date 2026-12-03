@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
     env:
-      DISCOVERY_REV: 3584029eff6f08af87b4023c539d2bb623f47c83
+      DISCOVERY_REV: 20e03fe895384a01968bf4f1f5fccf45f862c65a
     steps:
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2

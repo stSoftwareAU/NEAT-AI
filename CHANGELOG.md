@@ -136,7 +136,7 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   asynchronously on one shared budget (5 s by default) before the worker is
   terminated. A drain that times out is not reported as a confirmed exit. This
   needs a Discovery library and executable built from revision
-  `3584029eff6f08af87b4023c539d2bb623f47c83` or later
+  `20e03fe895384a01968bf4f1f5fccf45f862c65a` or later
   (`open_gpu_process_lifecycle`, `close_gpu_lifecycle`,
   `teardown_gpu_lifecycle`, `check_gpu_available_in_lifecycle`,
   `discovery_gpu_child_memory_usage_bytes`); against an older build, or with no
