@@ -287,7 +287,9 @@ try {
     assertEquals(probe(id), { success: true, gpuAvailable: true });
   }
   const releaseDuringPersist = ${JSON.stringify(releaseDuringPersist)};
-  const checkpointPath = ${JSON.stringify(`${workDir}/checkpoint-${releaseDuringPersist}.json`)};
+  const checkpointPath = ${
+          JSON.stringify(`${workDir}/checkpoint-${releaseDuringPersist}.json`)
+        };
   const checkpoint = { generation: 42, score: 0.75 };
   const report = await runBoundedEvolveTeardown({
     label: "test",

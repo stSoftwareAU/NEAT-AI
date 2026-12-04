@@ -249,9 +249,9 @@ flowchart TD
 - **`test/architecture/DiscoveryTeardownNativeInFlight.ts`** covers the
   JavaScript in-flight count with a stand-in call registered through the same
   function production uses: a registered call stays in flight after `begin()`; a
-  refused call registers nothing; the wait wakes when the last call leaves;
-  and a real worker released after closure cannot register another native call.
-  The production-handler tests below cover confirmed and unconfirmed drains.
+  refused call registers nothing; the wait wakes when the last call leaves; and
+  a real worker released after closure cannot register another native call. The
+  production-handler tests below cover confirmed and unconfirmed drains.
 - **`test/architecture/DiscoveryTeardownWorkerInit.ts`** drives the production
   path: a non-direct `WorkerHandler` spawns the real worker, whose init request
   carries the latch and whose `WorkerProcessor` adopts it. After
@@ -261,10 +261,10 @@ flowchart TD
   `Teardown: lifecycle-backed handlers preserve checkpoints and report native drain outcomes`
   (lane, Linux, needs `rustc`) compiles a controlled FFI fixture whose drains
   stall and asserts native probe results before and during persistence, a
-  durable checkpoint, and terminated workers reported unreclaimable while
-  the external gate is held. A second case releases the gate during persist;
-  the two native drains must rendezvous to return confirmed, reclaimable
-  workers. Each case runs in a child process.
+  durable checkpoint, and terminated workers reported unreclaimable while the
+  external gate is held. A second case releases the gate during persist; the two
+  native drains must rendezvous to return confirmed, reclaimable workers. Each
+  case runs in a child process.
 - **`test/architecture/DiscoveryGpuPolicy.ts`** covers the value table through
   an injected `EnvReader`.
 - **`test/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts`** pins that
