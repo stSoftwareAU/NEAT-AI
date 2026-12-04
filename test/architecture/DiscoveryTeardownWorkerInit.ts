@@ -345,43 +345,74 @@ try {
 });
 
 // Real native registry, but a controlled external GPU helper: no actual GPU
-// is needed to reproduce the worker-isolate telemetry gap.
+// is needed to reproduce the worker-isolate telemetry gap. Use the same
+// in-process FFI/worker boundary as DiscoveryTeardownLatch.ts rather than
+// nesting a Deno worker inside a second Deno process.
 Deno.test({
   name:
     "Discovery memory guard cancels an isolated native analysis in an adopted worker lifecycle",
   ignore: Deno.build.os !== "linux" ||
     Deno.env.get("NEAT_AI_DISCOVERY_REQUIRE_LIB") !== "1",
   async fn() {
+    const library = Deno.env.get("NEAT_AI_DISCOVERY_LIB_PATH");
+    assert(library, "the required-library lane supplies the real cdylib");
     const workDir = await Deno.makeTempDir({ prefix: "discovery-child-rss-" });
+    const executable = `${workDir}/worker`;
+    const handle = Deno.dlopen(library, {
+      open_gpu_process_lifecycle: { parameters: ["pointer"], result: "u64" },
+      close_gpu_lifecycle: { parameters: ["u64"], result: "u8" },
+      teardown_gpu_lifecycle: {
+        parameters: ["u64", "u32"],
+        result: "pointer",
+        nonblocking: true,
+      },
+      free_discovery_result: { parameters: ["pointer"], result: "void" },
+    } as const);
+    let id = 0n;
+    let worker: Worker | undefined;
+    let drained = false;
+    let watchdog: number | undefined;
     try {
-      const { findRustLibrary } = await import(
-        "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts"
-      );
-      const actualLibrary = findRustLibrary();
-      assert(actualLibrary !== null);
-      const library = `${workDir}/libneat_ai_discovery.so`;
-      await Deno.copyFile(actualLibrary, library);
-      // Simulate a 700 MiB sample from an owned child, then park. The exec
-      // ensures cancellation kills the process holding the protocol pipes.
+      // Consume the frame header before reporting RSS, then park on the
+      // control pipe. No descendant process can keep the pipes open.
       await Deno.writeTextFile(
-        `${workDir}/neat_ai_discovery`,
-        "#!/bin/sh\nprintf 'DISCOVERY_GPU_MEMORY 0 734003200\\n' >&2\nexec sleep 5\n",
+        executable,
+        "#!/bin/sh\ndd bs=8 count=1 of=/dev/null 2>/dev/null || exit 1\nprintf 'DISCOVERY_GPU_MEMORY 0 734003200\\\n' >&2\nIFS= read -r unused\n",
         { mode: 0o700 },
       );
+      const bytes = new TextEncoder().encode(executable + "\0");
+      id = handle.symbols.open_gpu_process_lifecycle(
+        Deno.UnsafePointer.of(bytes),
+      );
+      assert(id > 0n, "the actual library must open a process lifecycle");
+      const moduleUrl = (path: string) =>
+        new URL("../../src/" + path, import.meta.url).href;
+      const { DiscoveryTeardownLatch } = await import(
+        "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts"
+      );
+      const latch = new DiscoveryTeardownLatch();
       const workerPath = `${workDir}/worker.js`;
       await Deno.writeTextFile(
         workerPath,
         `
-const { adoptDiscoveryTeardownLatch } = await import(
-  "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts"
-);
-const { runAnalysisUnderMemoryGuard } = await import(
-  "@architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts"
-);
-const { analyzeParallel } = await import(
-  "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts"
-);
-const { DEFAULT_MEMORY_CONFIG } = await import("@config/MemoryConfig.ts");
+const { adoptDiscoveryTeardownLatch } = await import(${
+          JSON.stringify(moduleUrl(
+            "architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts",
+          ))
+        });
+const { runAnalysisUnderMemoryGuard } = await import(${
+          JSON.stringify(moduleUrl(
+            "architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts",
+          ))
+        });
+const { analyzeParallel } = await import(${
+          JSON.stringify(moduleUrl(
+            "architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts",
+          ))
+        });
+const { DEFAULT_MEMORY_CONFIG } = await import(${
+          JSON.stringify(moduleUrl("config/MemoryConfig.ts"))
+        });
 self.onmessage = async ({ data }) => {
   adoptDiscoveryTeardownLatch(data.buffer, data.id);
   const mb = 1024 * 1024;
@@ -410,70 +441,66 @@ self.onmessage = async ({ data }) => {
     },
   );
   self.postMessage(result);
-  self.close();
 };
 `,
       );
-      const code = `
-const { assert, assertEquals } = await import("@std/assert");
-const { openWorkerDiscoveryGpuLifecycle } = await import(
-  "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts"
-);
-const { DiscoveryTeardownLatch } = await import(
-  "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts"
-);
-const lease = openWorkerDiscoveryGpuLifecycle();
-assert(lease !== undefined, "the actual library must open a process lifecycle");
-const latch = new DiscoveryTeardownLatch();
-const worker = new Worker(${
-        JSON.stringify(new URL("file://" + workerPath).href)
-      }, {
-  type: "module",
-});
-try {
-  const result = await new Promise((resolve, reject) => {
-    worker.onmessage = ({ data }) => resolve(data);
-    worker.onerror = (event) => reject(new Error(event.message));
-    worker.postMessage({ buffer: latch.buffer, id: lease.id });
-  });
-  assertEquals(result.cancelled, true, "combined RSS must cancel the live pass");
-  assertEquals(result.value?.memoryPressureCancelled, true);
-  assertEquals(result.value?.cancelled, true);
-  assertEquals(result.value?.helpfulSynapses?.length ?? 0, 0);
-  assertEquals(result.value?.helpfulNeurons?.length ?? 0, 0);
-} finally {
-  latch.begin();
-  const drained = await lease.closeAdmission(5000);
-  worker.terminate();
-  lease.release(drained);
-  assertEquals(drained, true, "the cancelled child must be reaped");
-}
-`;
-      const env: Record<string, string> = {
-        NEAT_AI_DISCOVERY_GPU: "on",
-        NEAT_SCORER_GPU: "off",
-        NEAT_AI_DISCOVERY_LIB_PATH: library,
-      };
-      for (const key of ["PATH", "HOME", "DENO_DIR"]) {
-        const value = Deno.env.get(key);
-        if (value !== undefined) env[key] = value;
-      }
-      const child = await new Deno.Command(Deno.execPath(), {
-        args: ["eval", "--config", CONFIG_PATH, "-A", code],
-        cwd: workDir,
-        env,
-        clearEnv: true,
-        stdout: "piped",
-        stderr: "piped",
-      }).output();
-      const decoder = new TextDecoder();
+      worker = new Worker(new URL(`file://${workerPath}`).href, {
+        type: "module",
+      });
+      const activeWorker = worker;
+      const result = await new Promise<{
+        cancelled: boolean;
+        value: {
+          memoryPressureCancelled?: boolean;
+          cancelled?: boolean;
+          helpfulSynapses?: unknown[];
+          helpfulNeurons?: unknown[];
+        } | null;
+      }>((resolve, reject) => {
+        activeWorker.onmessage = ({ data }) => resolve(data);
+        activeWorker.onerror = (event) => {
+          event.preventDefault();
+          reject(new Error(event.message));
+        };
+        // A broken cancellation must fail this regression, not hang the lane.
+        watchdog = setTimeout(
+          () =>
+            reject(new Error("Native memory-pressure cancellation did not return")),
+          15_000,
+        );
+        activeWorker.postMessage({ buffer: latch.buffer, id: Number(id) });
+      });
       assertEquals(
-        child.code,
-        0,
-        decoder.decode(child.stdout) + decoder.decode(child.stderr),
+        result.cancelled,
+        true,
+        "combined RSS must cancel the live pass",
       );
+      assertEquals(result.value?.memoryPressureCancelled, true);
+      assertEquals(result.value?.cancelled, true);
+      assertEquals(result.value?.helpfulSynapses?.length ?? 0, 0);
+      assertEquals(result.value?.helpfulNeurons?.length ?? 0, 0);
     } finally {
-      await Deno.remove(workDir, { recursive: true });
+      clearTimeout(watchdog);
+      try {
+        if (id !== 0n) {
+          handle.symbols.close_gpu_lifecycle(id);
+          const ptr = await handle.symbols.teardown_gpu_lifecycle(id, 5000);
+          assert(ptr, "native drain returns a report");
+          try {
+            const report = JSON.parse(
+              new Deno.UnsafePointerView(ptr).getCString(),
+            );
+            drained = report.success === true && report.drained === true;
+          } finally {
+            handle.symbols.free_discovery_result(ptr);
+          }
+          assert(drained, "the cancelled child must be reaped");
+        }
+      } finally {
+        worker?.terminate();
+        if (id === 0n || drained) handle.close();
+        await Deno.remove(workDir, { recursive: true });
+      }
     }
   },
 });
