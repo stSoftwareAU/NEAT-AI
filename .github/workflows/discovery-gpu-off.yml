@@ -1,0 +1,97 @@
+name: Discovery GPU-off regression
+
+# Runs the GPU-off and teardown checks against a real NEAT-AI-Discovery cdylib
+# (Issue #4200). The coverage shards never build the optional Discovery library
+# (see NEAT_RUST_DISCOVERY_OPTIONAL in coverage.yaml), so without this job the
+# refusal and the /proc/self/maps checks in test/architecture/ would run against
+# no library at all and pass trivially. The library is built from a pinned
+# commit of NEAT-AI-Discovery; move the pin when the FFI contract changes.
+#
+# NEAT_AI_DISCOVERY_REQUIRE_LIB=1 makes a missing or unloadable library fail the
+# job instead of letting the checks pass against nothing.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    # `milestone/*` keeps the gate on milestone sub-issue PRs (Issue #3359).
+    branches: ["*", "milestone/*"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gpu-off:
+    name: GPU off (real Discovery library)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      DISCOVERY_REV: 378974a11768dd0432fb08c5089fdd1c4e1f37f9
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Deno and sync WASM package
+        uses: ./.github/actions/setup-neat
+
+      - name: Verify the required-library test fails without Discovery
+        env:
+          NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"
+        run: |
+          set -euo pipefail
+          log="${RUNNER_TEMP}/discovery-missing-library.log"
+          export NEAT_AI_DISCOVERY_LIB_PATH="${RUNNER_TEMP}/missing-discovery/libneat_ai_discovery.so"
+          if timeout 1200 deno test -A \
+            --preload test/_preload.ts \
+            --config ./deno.json \
+            --filter "a real Discovery library is present when the lane requires one" \
+            test/architecture/DiscoveryGpuOffProcess.ts < /dev/null > "${log}" 2>&1; then
+            cat "${log}"
+            echo "The required-library test unexpectedly passed without Discovery" >&2
+            exit 1
+          fi
+          cat "${log}"
+          grep -F "NEAT_AI_DISCOVERY_REQUIRE_LIB=1 but the Discovery library did not load" "${log}"
+
+      - name: Build the Discovery library
+        run: |
+          set -euo pipefail
+          src="${RUNNER_TEMP}/discovery-src"
+          git clone --quiet https://github.com/stSoftwareAU/NEAT-AI-Discovery.git "${src}"
+          # Fetch the immutable merged upstream revision, independent of PR refs.
+          git -C "${src}" fetch --quiet origin "${DISCOVERY_REV}"
+          git -C "${src}" checkout --quiet "${DISCOVERY_REV}"
+          (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
+            cargo build --release --lib --bin neat_ai_discovery)
+          (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
+            cargo test --release --lib lifecycle_tests::)
+          (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
+            cargo test --release --lib gpu_process::tests::)
+          (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
+            cargo test --release --test issue_2588_gpu_process_worker)
+          lib="${RUNNER_TEMP}/discovery-target/release/libneat_ai_discovery.so"
+          test -f "${lib}"
+          echo "NEAT_AI_DISCOVERY_LIB_PATH=${lib}" >> "${GITHUB_ENV}"
+
+      - name: Run the GPU-off and teardown tests against the real library
+        env:
+          NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"
+        run: |
+          set -euo pipefail
+          timeout 1200 deno test -A \
+            --preload test/_preload.ts \
+            --config ./deno.json \
+            test/architecture/DiscoveryGpuOffProcess.ts \
+            test/architecture/DiscoveryTeardownLatch.ts \
+            test/architecture/DiscoveryTeardownWorkerInit.ts \
+            test/architecture/DiscoveryGpuPolicy.ts \
+            < /dev/null

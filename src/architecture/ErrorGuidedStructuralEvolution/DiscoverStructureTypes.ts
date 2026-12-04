@@ -11,6 +11,7 @@ import type {
   RemoveNeuronCompensationData,
 } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
 import type { TaskDescriptor } from "@costs/CostTaskDescriptor.ts";
+import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 
 export interface DiscoverRecord {
   activation: number;
@@ -340,4 +341,11 @@ export interface DiscoverStructureOptions {
    * budget is sent, which is Discovery's "unbounded" mode.
    */
   maxAnalysisMemoryMb?: number;
+
+  /**
+   * Memory configuration for the live analysis guard: while a pass runs, host
+   * RSS plus isolated GPU child RSS is sampled and a breach cancels the pass.
+   * Omitted ⇒ the pass runs unguarded.
+   */
+  memoryConfig?: RequiredMemoryConfig;
 }

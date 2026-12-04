@@ -15,6 +15,7 @@
  * thread actually reads and the source structures are released for collection
  * before the response is posted.
  */
+import { adoptDiscoveryTeardownLatch } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { assert } from "@std/assert";
 import { basename, dirname, join } from "@std/path";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
@@ -367,6 +368,13 @@ export class WorkerProcessor {
   async process(data: RequestData): Promise<ResponseData> {
     const start = Date.now();
     if (data.initialize) {
+      // Issue #4200: obey the parent's teardown latch from here on.
+      if (data.initialize.discoveryTeardownLatch) {
+        adoptDiscoveryTeardownLatch(
+          data.initialize.discoveryTeardownLatch,
+          data.initialize.discoveryGpuLifecycleId ?? 0,
+        );
+      }
       if (data.initialize.discoveryVerbose) {
         try {
           Deno.env.set("NEAT_AI_DISCOVERY_VERBOSE", "1");

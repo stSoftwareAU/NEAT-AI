@@ -27,6 +27,7 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/AnalysisHeapGuard.ts";
 import {
   cancelAnalysisMemoryPressure,
+  getDiscoveryGpuChildMemoryUsageBytes,
   getDiscoveryMemoryUsageBytes,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import type { MemoryUsageProvider } from "@neat/MemoryMonitor.ts";
@@ -39,6 +40,8 @@ import { getLogger, type Logger } from "@utils/Logger.ts";
 export interface DiscoveryAnalysisMemoryDeps {
   /** Rust allocator footprint in bytes, or `undefined` when unavailable. */
   readonly usageBytes: () => number | undefined;
+  /** Estimated RSS in isolated GPU children, not included in host RSS. */
+  readonly childResidentBytes?: () => number;
   /** Signals memory-pressure cancellation; false when unavailable. */
   readonly cancelMemoryPressure: () => boolean;
 }
@@ -46,6 +49,7 @@ export interface DiscoveryAnalysisMemoryDeps {
 /** Production dependencies — the real NEAT-AI-Discovery FFI surface. */
 const DEFAULT_DISCOVERY_ANALYSIS_MEMORY_DEPS: DiscoveryAnalysisMemoryDeps = {
   usageBytes: getDiscoveryMemoryUsageBytes,
+  childResidentBytes: getDiscoveryGpuChildMemoryUsageBytes,
   cancelMemoryPressure: cancelAnalysisMemoryPressure,
 };
 
@@ -205,11 +209,24 @@ export function signalDiscoveryMemoryPressure(
   provider?: MemoryUsageProvider,
 ): DiscoveryMemoryPressureSignal {
   const ffi = deps ?? DEFAULT_DISCOVERY_ANALYSIS_MEMORY_DEPS;
-  const sample = sampleHeapPressure(memoryConfig, provider);
-  const shouldCancel = shouldCancelAnalysisForMemoryPressure(
-    sample,
-    memoryConfig,
-  );
+  const hostSample = sampleHeapPressure(memoryConfig, provider);
+  const reportedChildResident = memoryConfig.enabled
+    ? ffi.childResidentBytes?.() ?? 0
+    : 0;
+  const childResident = Number.isFinite(reportedChildResident)
+    ? Math.max(0, reportedChildResident)
+    : 0;
+  const sample = {
+    ...hostSample,
+    // Preserve the unknown-RSS fallback. Child memory is a lower bound,
+    // not a replacement measurement for a missing host RSS sample.
+    rss: hostSample.rss > 0 ? hostSample.rss + childResident : 0,
+  };
+  const childOverBudget = memoryConfig.enabled &&
+    memoryConfig.nativeBudgetBytes > 0 &&
+    childResident > memoryConfig.nativeBudgetBytes;
+  const shouldCancel = childOverBudget ||
+    shouldCancelAnalysisForMemoryPressure(sample, memoryConfig);
   if (!shouldCancel) {
     return { sample, shouldCancel: false, cancelled: false };
   }
@@ -240,4 +257,72 @@ export function signalDiscoveryMemoryPressure(
     cancelled,
     ...(usageBytes === undefined ? {} : { usageBytes }),
   };
+}
+
+/** How often the live guard samples memory while an analysis pass runs. */
+export const DISCOVERY_MEMORY_GUARD_INTERVAL_MS = 1_000;
+
+/** Outcome of {@link runAnalysisUnderMemoryGuard}. */
+export interface GuardedAnalysis<T> {
+  /** What the guarded pass returned. Discard it when `cancelled` is true. */
+  readonly value: T;
+  /**
+   * True when memory pressure cancelled the pass while it ran. A cancelled
+   * pass must contribute no candidates, whatever `value` holds.
+   */
+  readonly cancelled: boolean;
+}
+
+/** Seams for {@link runAnalysisUnderMemoryGuard}; tests inject fakes. */
+export interface AnalysisMemoryGuardOptions {
+  readonly logger?: Logger;
+  readonly deps?: DiscoveryAnalysisMemoryDeps;
+  readonly provider?: MemoryUsageProvider;
+  readonly intervalMs?: number;
+}
+
+/**
+ * Runs one analysis pass while sampling host plus isolated-child memory.
+ *
+ * The GPU analysis runs in a child process whose resident memory is not part
+ * of host RSS, and the pass does not block this isolate, so the only live
+ * place to notice combined pressure is a timer that fires while the pass is
+ * awaited. Each tick calls {@link signalDiscoveryMemoryPressure}; the first
+ * tick that decides to cancel marks the pass cancelled and signals Discovery
+ * once. The timer is always cleared before this returns.
+ */
+export async function runAnalysisUnderMemoryGuard<T>(
+  memoryConfig: RequiredMemoryConfig,
+  run: () => Promise<T> | T,
+  options: AnalysisMemoryGuardOptions = {},
+): Promise<GuardedAnalysis<T>> {
+  if (!memoryConfig.enabled) {
+    return { value: await run(), cancelled: false };
+  }
+  const logger = options.logger ?? getLogger();
+  let cancelled = false;
+  const timer = setInterval(() => {
+    if (cancelled) return;
+    try {
+      const signal = signalDiscoveryMemoryPressure(
+        memoryConfig,
+        logger,
+        options.deps,
+        options.provider,
+      );
+      if (signal.shouldCancel) cancelled = true;
+    } catch (error) {
+      logger.warn(
+        `[DiscoveryMemory] memory guard sample failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }, options.intervalMs ?? DISCOVERY_MEMORY_GUARD_INTERVAL_MS);
+  try {
+    const value = await run();
+    return { value, cancelled };
+  } finally {
+    clearInterval(timer);
+  }
 }

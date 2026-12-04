@@ -21,6 +21,7 @@ Deno.test("errorKind mirror carries Discovery's snake_case wire spellings", () =
     [
       "cancelled",
       "data_validation",
+      "gpu_lifecycle_closed",
       "gpu_permanent",
       "gpu_transient",
       "gpu_wedged",

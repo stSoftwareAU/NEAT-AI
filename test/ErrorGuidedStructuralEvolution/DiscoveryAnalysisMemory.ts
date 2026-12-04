@@ -306,3 +306,36 @@ Deno.test("signalDiscoveryMemoryPressure: monitoring disabled leaves the analysi
   assertEquals(result.shouldCancel, false);
   assertEquals(deps.cancelCalls, 0);
 });
+
+Deno.test("signalDiscoveryMemoryPressure: isolated child RSS counts toward the host budget", () => {
+  const deps = {
+    ...makeSpyDeps(),
+    childResidentBytes: () => 700 * MB,
+  };
+  const { logger } = makeRecordingLogger();
+  const result = signalDiscoveryMemoryPressure(
+    config({ nativeBudgetBytes: 800 * MB }),
+    logger,
+    deps,
+    fixedProvider({ heapUsed: 10 * MB, heapTotal: 100 * MB, rss: 200 * MB }),
+  );
+  assertEquals(result.sample.rss, 900 * MB);
+  assertEquals(result.shouldCancel, true);
+  assertEquals(result.cancelled, true);
+});
+
+Deno.test("signalDiscoveryMemoryPressure: unknown host RSS preserves the legacy heap safeguard", () => {
+  const deps = {
+    ...makeSpyDeps(),
+    childResidentBytes: () => 100 * MB,
+  };
+  const { logger } = makeRecordingLogger();
+  const result = signalDiscoveryMemoryPressure(
+    config({ nativeBudgetBytes: 800 * MB }),
+    logger,
+    deps,
+    fixedProvider({ heapUsed: 99 * MB, heapTotal: 100 * MB }),
+  );
+  assertEquals(result.sample.rss, 0);
+  assertEquals(result.shouldCancel, true);
+});

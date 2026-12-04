@@ -43,6 +43,7 @@ import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { openWorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { clearForGc } from "@utils/ReleasableRef.ts";
 import {
   getInitTimeoutMs,
@@ -94,6 +95,15 @@ export interface RequestData {
      * Rust verbose logs.
      */
     discoveryVerbose?: boolean;
+    /**
+     * Issue #4200: the parent's teardown latch. The worker adopts it, so once
+     * the parent begins teardown the worker starts no new GPU probe, native
+     * Discovery analysis or Discovery library load. Omitted for a direct
+     * (in-process) worker, which must not bind the parent isolate to it.
+     */
+    discoveryTeardownLatch?: SharedArrayBuffer;
+    /** Parent-owned native admission ID; zero refuses GPU work on old builds. */
+    discoveryGpuLifecycleId?: number;
     /**
      * Optional WASM activation bootstrap payload.
      *
@@ -464,6 +474,9 @@ export class WorkerHandler
           throw wasmErr;
         }
       }
+      if (!direct && !this.discoveryTeardownLatch.hasBegun()) {
+        this.discoveryGpuLifecycle = openWorkerDiscoveryGpuLifecycle();
+      }
       const data: RequestData = {
         taskID: this.taskID++,
         initialize: {
@@ -471,6 +484,12 @@ export class WorkerHandler
           costName: costName,
           customCostData,
           discoveryVerbose,
+          discoveryTeardownLatch: direct
+            ? undefined
+            : this.discoveryTeardownLatch.buffer,
+          discoveryGpuLifecycleId: direct
+            ? undefined
+            : this.discoveryGpuLifecycle?.id ?? 0,
           wasmActivation: wasmPayload,
           wasmCache,
           outputRanges: outputRanges && outputRanges.length > 0
@@ -493,7 +512,13 @@ export class WorkerHandler
         result.initialize?.error ?? "Worker initialization failed",
       );
       return result;
-    })().then(resolveInitReady, rejectInitReady);
+    })().then(resolveInitReady, (error: unknown) => {
+      this.beginTeardown();
+      this.releaseDiscoveryGpuLifecycle();
+      rejectInitReady(
+        error instanceof Error ? error : new Error(String(error)),
+      );
+    });
   }
 
   /** Static counter used during construction (before super assigns workerID). */

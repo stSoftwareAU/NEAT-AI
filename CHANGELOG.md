@@ -113,6 +113,43 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   unchanged. Implemented in `src/creature/EvolveWorkerPool.ts`; see
   `test/creature/EvolveWorkerPool_test.ts` and
   `test/creature/EvolveDirNativeWorkerInit.ts` (`native-silent-slot`).
+- **Issue #4200:** on a CPU-only Linux host with `NEAT_AI_DISCOVERY_GPU=off`,
+  NEAT-AI still called the Discovery library's `check_gpu_available` and
+  `analyze_parallel`, which create a Vulkan wgpu instance and can abort the
+  process (SIGABRT from Mesa/libLLVM). The variable is now honoured: when it
+  disables the GPU, NEAT-AI never calls those two symbols, and the native
+  synapse and neuron proposals from `analyze_parallel` are gone while evolution
+  continues; the TypeScript squash and harmful-neuron analyses never touch the
+  GPU and can still propose squash changes and neuron removals. Unrecognised
+  values fail closed. Once a worker's teardown has begun — at the start of the
+  bounded evolve teardown, before the checkpoint is persisted, and again at
+  `terminate()` — that worker starts no new GPU probe, native analysis pass or
+  Discovery library load, through a shared-memory latch its parent flips; a
+  discovery request it skips for that reason logs
+  `Discovery skipped: worker teardown has begun …` rather than blaming a missing
+  library. Every GPU probe and analysis pass now runs in a separate,
+  version-matched `neat_ai_discovery` process owned by a native process
+  lifecycle (NEAT-AI-Discovery #2588), so the evolution process never enters the
+  GPU driver; direct callers use a short-lived lifecycle of their own. Teardown
+  closes native admission synchronously (rejecting new registrations and
+  terminating owned children), persists the checkpoint, then drains and reaps
+  asynchronously on one shared budget (5 s by default) before the worker is
+  terminated. A drain that times out is not reported as a confirmed exit. This
+  needs a Discovery library and executable built from revision
+  `378974a11768dd0432fb08c5089fdd1c4e1f37f9` or later
+  (`open_gpu_process_lifecycle`, `close_gpu_lifecycle`,
+  `teardown_gpu_lifecycle`, `check_gpu_available_in_lifecycle`,
+  `discovery_gpu_child_memory_usage_bytes`); against an older build, or with no
+  executable beside the library, GPU probes and analysis fail closed with a
+  warning and there is no in-process fallback. Child resident memory counts
+  toward the native memory budget, sampled while each analysis pass runs; a pass
+  cancelled for memory pressure returns no candidates. Only `on`, `auto`, `off`
+  and empty are accepted for the variable, as in Discovery; any other value is
+  treated as off. The bounded teardown also waits, inside its existing step
+  budget, for native calls already in flight to return before it terminates the
+  worker. The `Discovery GPU-off regression` workflow now runs the GPU-off and
+  teardown tests against a real Discovery library. See
+  [docs/GPU_ACCELERATION.md](./docs/GPU_ACCELERATION.md#-turning-the-gpu-off-on-a-cpu-only-host).
 - **Issue #4202:** `allocateBreedingQuotas` divided by the signed sum of species
   means but clamped each numerator at zero, so one negative-mean species shrank
   the denominator and inflated every quota (means +0.44, +0.44, -0.87 over six

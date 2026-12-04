@@ -17,6 +17,11 @@ import type {
 import { creatureToRustFormat } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { TaskDescriptor } from "@costs/CostTaskDescriptor.ts";
+import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
+import {
+  type AnalysisMemoryGuardOptions,
+  runAnalysisUnderMemoryGuard,
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts";
 import { taskDescriptorToRustWire } from "@costs/TaskDescriptorRustWire.ts";
 import {
   buildRuntimeIdToWireMap,
@@ -106,6 +111,15 @@ export async function ensureRustCombinedAnalysis(
    * reads an absent field as "no budget", so sending `0` would be wrong.
    */
   maxAnalysisMemoryMb?: number,
+  /**
+   * Memory configuration for the live guard. While the pass runs, host RSS
+   * plus isolated GPU child RSS is sampled and a breach cancels the pass; a
+   * cancelled pass contributes no candidates. Omitted ⇒ unguarded. The
+   * sampling seams default to the real Discovery FFI.
+   */
+  memoryGuard?:
+    & { memoryConfig: RequiredMemoryConfig }
+    & AnalysisMemoryGuardOptions,
 ): Promise<{
   result: RustAnalyzeAllResult | undefined;
   cache: CombinedAnalysisCache | undefined;
@@ -190,7 +204,23 @@ export async function ensureRustCombinedAnalysis(
       : {}),
   };
 
-  const parallelResult = await deps.analyzeParallel(parallelInput);
+  let parallelResult: RustParallelAnalysisResult | null;
+  if (memoryGuard === undefined) {
+    parallelResult = await deps.analyzeParallel(parallelInput);
+  } else {
+    const { memoryConfig, ...guardOptions } = memoryGuard;
+    const guarded = await runAnalysisUnderMemoryGuard(
+      memoryConfig,
+      () => deps.analyzeParallel(parallelInput),
+      guardOptions,
+    );
+    parallelResult = guarded.cancelled
+      ? {
+        success: false,
+        error: "analysis cancelled by memory pressure; no candidates returned",
+      }
+      : guarded.value;
+  }
   if (!parallelResult || !parallelResult.success) {
     const reason = parallelResult?.error ??
       "analysis did not return a result";

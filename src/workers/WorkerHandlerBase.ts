@@ -17,6 +17,8 @@ import type {
   WorkerInterface,
 } from "@workers/WorkerInterface.ts";
 import { getLogger, type Logger } from "@utils/Logger.ts";
+import { DiscoveryTeardownLatch } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import type { WorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { isWorkerHeartbeatMessage } from "@workers/WorkerHeartbeat.ts";
 import { routeWorkerLogMessage } from "@workers/WorkerLogRelay.ts";
 import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
@@ -341,6 +343,20 @@ export abstract class WorkerHandlerBase<
    * worker has been taken out of service.
    */
   private terminateRequested = false;
+  /**
+   * Teardown flag shared with the worker thread (Issue #4200). A subclass that
+   * spawns a real worker posts {@link DiscoveryTeardownLatch.buffer} at init;
+   * {@link beginTeardown} flips it so the worker starts no new GPU probe,
+   * native analysis or Discovery library load.
+   */
+  protected readonly discoveryTeardownLatch: DiscoveryTeardownLatch =
+    new DiscoveryTeardownLatch();
+  protected discoveryGpuLifecycle?: WorkerDiscoveryGpuLifecycle;
+  private discoveryGpuDrained = false;
+  /** A native lifecycle was released without a confirmed drain. */
+  private discoveryGpuUnreclaimable = false;
+  /** Native admission drain, pending from {@link beginTeardown} (Issue #4200). */
+  private discoveryGpuDrain?: Promise<boolean>;
   /** Listeners to notify when worker becomes idle */
   private idleListeners: WorkerEventListener<this>[] = [];
   /** Promise that resolves once the worker is initialised */
@@ -720,7 +736,7 @@ export abstract class WorkerHandlerBase<
    */
   couldNotBeStopped(): boolean {
     return (!this.healthy || this.terminateRequested) &&
-      this.cancelledUnanswered.size > 0;
+      (this.cancelledUnanswered.size > 0 || this.discoveryGpuUnreclaimable);
   }
 
   /**
@@ -802,8 +818,10 @@ export abstract class WorkerHandlerBase<
       `[worker-${this.workerID}] quarantined — ${reason}; it will not be ` +
         `given further work (GRQ #4489)`,
     );
+    this.beginTeardown();
     this.cancelAllTasks(reason, cause);
     this.worker.terminate();
+    this.releaseDiscoveryGpuLifecycle();
   }
 
   /**
@@ -904,6 +922,74 @@ export abstract class WorkerHandlerBase<
   }
 
   /**
+   * Tells the worker thread that teardown has begun (Issue #4200). From now on
+   * it refuses to start a GPU probe, a native Discovery analysis pass or a
+   * fresh load of the Discovery library — work already running in native code
+   * is not interrupted. Takes effect at once, even while the worker's event
+   * loop is busy, because the flag lives in shared memory. Idempotent; also
+   * called by {@link terminate}.
+   */
+  beginTeardown(drainBudgetMS?: number): void {
+    if (this.discoveryTeardownLatch.hasBegun()) return;
+    // Native admission closes first: the mutex in Discovery linearises the
+    // boundary even when a nonblocking analysis is already on a native thread.
+    // The call is dispatched now but waits off the event loop for admitted
+    // initialisations to drain, so teardown never blocks here; the wait is
+    // collected by {@link awaitNativeIdle}.
+    this.discoveryGpuDrain = this.discoveryGpuLifecycle?.closeAdmission(
+      drainBudgetMS,
+    ).then((drained) => {
+      this.discoveryGpuDrained = drained;
+      if (drained && this.discoveryTeardownLatch.nativeCallsInFlight() === 0) {
+        this.discoveryGpuUnreclaimable = false;
+      }
+      return drained;
+    });
+    this.discoveryTeardownLatch.begin();
+  }
+
+  protected releaseDiscoveryGpuLifecycle(): void {
+    if (this.discoveryGpuLifecycle !== undefined) {
+      const safeToUnload = this.discoveryGpuDrained &&
+        this.discoveryTeardownLatch.nativeCallsInFlight() === 0;
+      // Even a worker with no unanswered JS task may have a native probe
+      // thread still running. Never report that worker as reclaimable.
+      this.discoveryGpuUnreclaimable = !safeToUnload;
+      this.discoveryGpuLifecycle.release(safeToUnload);
+      this.discoveryGpuLifecycle = undefined;
+    }
+  }
+
+  /**
+   * Resolves `true` once the worker has no native Discovery call in flight, or
+   * `false` when `timeoutMS` passes first (Issue #4200). Call it after
+   * {@link beginTeardown}, which stops new calls, so that a call dispatched
+   * before teardown has returned — its GPU instance long created — before the
+   * worker is terminated. Also waits for the native drain of GPU
+   * initialisations admitted before teardown. Never blocks this isolate's
+   * event loop.
+   */
+  async awaitNativeIdle(timeoutMS: number): Promise<boolean> {
+    const drain = this.discoveryGpuDrain;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const drained = drain === undefined ? Promise.resolve(true) : Promise.race([
+      drain,
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMS);
+      }),
+    ]);
+    try {
+      const [idle, admitted] = await Promise.all([
+        this.discoveryTeardownLatch.waitForNativeIdle(timeoutMS),
+        drained,
+      ]);
+      return idle && admitted;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
+  /**
    * Asks the worker to terminate and cleans up resources. A thread blocked in
    * native code cannot be interrupted by this call — see
    * {@link couldNotBeStopped} (Issue #4126).
@@ -915,6 +1001,7 @@ export abstract class WorkerHandlerBase<
    * its work fails loudly instead.
    */
   terminate() {
+    this.beginTeardown();
     this.terminateRequested = true;
     if (this.pending.size > 0) {
       getLogger().warn(
@@ -930,5 +1017,6 @@ export abstract class WorkerHandlerBase<
     this.pending.clear();
     this.idleListeners.length = 0;
     this.worker.terminate();
+    this.releaseDiscoveryGpuLifecycle();
   }
 }

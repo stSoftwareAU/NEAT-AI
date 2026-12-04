@@ -264,6 +264,9 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
       chunkDeadlineMs,
       this.taskDescriptor,
       this.maxAnalysisMemoryMb,
+      this.memoryConfig === undefined
+        ? undefined
+        : { memoryConfig: this.memoryConfig },
     );
     this.combinedRustAnalysis = result.cache;
     return result.result;
