@@ -371,7 +371,7 @@ Deno.test({
     let id = 0n;
     let worker: Worker | undefined;
     let drained = false;
-    let watchdog: number | undefined;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
     try {
       // Consume the frame header before reporting RSS, then park on the
       // control pipe. No descendant process can keep the pipes open.
