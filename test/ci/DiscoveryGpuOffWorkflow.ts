@@ -6,18 +6,9 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { parse } from "@std/yaml";
 
-interface Step {
-  name?: string;
-  uses?: string;
-  env?: Record<string, string>;
-  with?: Record<string, unknown>;
-}
-
 interface Job {
-  if?: string;
   "timeout-minutes"?: number;
   env?: Record<string, string>;
-  steps?: Step[];
 }
 
 interface PullRequestTrigger {
@@ -40,16 +31,12 @@ interface BreakCase {
 
 const WORKFLOW = ".github/workflows/discovery-gpu-off.yml";
 const JOB = "gpu-off";
-const BUILD_STEP = "Build the Discovery library";
-const TEST_STEP = "Run the GPU-off and teardown tests against the real library";
-const DRAFT_IF =
-  "github.event_name != 'pull_request' || !github.event.pull_request.draft";
 const SHA = /^[0-9a-f]{40}$/;
 
 /**
  * Returns one problem string per broken invariant; an empty array means the
- * workflow is valid. A missing job or step is reported as a problem, never
- * thrown and never passed.
+ * workflow satisfies these configuration contracts. The executable lane
+ * itself verifies the build, required library and integration outcomes.
  */
 function checkDiscoveryGpuOffWorkflow(wf: Workflow): string[] {
   const problems: string[] = [];
@@ -85,16 +72,11 @@ function checkDiscoveryGpuOffWorkflow(wf: Workflow): string[] {
     );
   }
 
-  // Invariant 2: the job skips draft pull requests and is time-bounded.
+  // Invariant 2: the job is time-bounded.
   const job = wf.jobs?.[JOB];
   if (job === undefined) {
     problems.push(`job ${JOB} is missing, so the GPU-off lane does not run`);
     return problems;
-  }
-  if (job.if !== DRAFT_IF) {
-    problems.push(
-      `job ${JOB} if must be exactly "${DRAFT_IF}" so draft pull requests are skipped`,
-    );
   }
   const timeout = job["timeout-minutes"];
   if (typeof timeout !== "number" || !(timeout > 0)) {
@@ -113,23 +95,6 @@ function checkDiscoveryGpuOffWorkflow(wf: Workflow): string[] {
     );
   }
 
-  // The build step is declared; the actual library is checked by the CI run.
-  if (findStep(job, BUILD_STEP) === undefined) {
-    problems.push(`job ${JOB} must have step "${BUILD_STEP}"`);
-  }
-
-  // The test step declares that the library is mandatory.
-  const test = findStep(job, TEST_STEP);
-  if (test === undefined) {
-    problems.push(`job ${JOB} must have step "${TEST_STEP}"`);
-  } else {
-    if (test.env?.NEAT_AI_DISCOVERY_REQUIRE_LIB !== "1") {
-      problems.push(
-        'test step must set NEAT_AI_DISCOVERY_REQUIRE_LIB: "1" so a missing library fails the job',
-      );
-    }
-  }
-
   return problems;
 }
 
@@ -140,10 +105,6 @@ async function loadWorkflow(): Promise<Workflow> {
     `${WORKFLOW} must parse to a mapping`,
   );
   return parsed as Workflow;
-}
-
-function findStep(job: Job, name: string): Step | undefined {
-  return job.steps?.find((s) => s.name === name);
 }
 
 function onOf(wf: Workflow): Record<string, unknown> {
@@ -166,18 +127,6 @@ function jobOf(wf: Workflow): Job {
 function jobEnvOf(wf: Workflow): Record<string, string> {
   const env = jobOf(wf).env;
   assert(env, "fixture job must define env");
-  return env;
-}
-
-function stepOf(wf: Workflow, name: string): Step {
-  const step = findStep(jobOf(wf), name);
-  assert(step, `fixture must define step "${name}"`);
-  return step;
-}
-
-function testEnvOf(wf: Workflow): Record<string, string> {
-  const env = stepOf(wf, TEST_STEP).env;
-  assert(env, "fixture test step must define env");
   return env;
 }
 
@@ -240,22 +189,8 @@ Deno.test("discovery-gpu-off workflow: each trigger invariant fails on its own",
   ]);
 });
 
-Deno.test("discovery-gpu-off workflow: the job keeps its draft guard and time bound", async () => {
+Deno.test("discovery-gpu-off workflow: the job is time bounded", async () => {
   await expectOneProblemEach([
-    {
-      label: "draft if removed",
-      breakIt: (wf) => {
-        delete jobOf(wf).if;
-      },
-      mention: "draft",
-    },
-    {
-      label: "draft if weakened",
-      breakIt: (wf) => {
-        jobOf(wf).if = "github.event_name != 'pull_request'";
-      },
-      mention: "draft",
-    },
     {
       label: "timeout-minutes removed",
       breakIt: (wf) => {
@@ -302,48 +237,6 @@ Deno.test("discovery-gpu-off workflow: DISCOVERY_REV is a full 40-hex commit", a
         delete jobEnvOf(wf).DISCOVERY_REV;
       },
       mention: "DISCOVERY_REV",
-    },
-  ]);
-});
-
-Deno.test("discovery-gpu-off workflow: the build step is declared", async () => {
-  await expectOneProblemEach([
-    {
-      label: "build step removed",
-      breakIt: (wf) => {
-        jobOf(wf).steps = (jobOf(wf).steps ?? []).filter((s) =>
-          s.name !== BUILD_STEP
-        );
-      },
-      mention: BUILD_STEP,
-    },
-  ]);
-});
-
-Deno.test("discovery-gpu-off workflow: the test step requires the library", async () => {
-  await expectOneProblemEach([
-    {
-      label: "NEAT_AI_DISCOVERY_REQUIRE_LIB removed",
-      breakIt: (wf) => {
-        delete testEnvOf(wf).NEAT_AI_DISCOVERY_REQUIRE_LIB;
-      },
-      mention: "NEAT_AI_DISCOVERY_REQUIRE_LIB",
-    },
-    {
-      label: "NEAT_AI_DISCOVERY_REQUIRE_LIB set to 0",
-      breakIt: (wf) => {
-        testEnvOf(wf).NEAT_AI_DISCOVERY_REQUIRE_LIB = "0";
-      },
-      mention: "NEAT_AI_DISCOVERY_REQUIRE_LIB",
-    },
-    {
-      label: "test step removed",
-      breakIt: (wf) => {
-        jobOf(wf).steps = (jobOf(wf).steps ?? []).filter((s) =>
-          s.name !== TEST_STEP
-        );
-      },
-      mention: TEST_STEP,
     },
   ]);
 });

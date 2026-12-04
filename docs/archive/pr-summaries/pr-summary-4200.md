@@ -286,11 +286,12 @@ flowchart TD
   `issue_2588_gpu_process_worker` at the pinned revision. Those live upstream,
   not in this repository.
 - **`test/ci/DiscoveryGpuOffWorkflow.ts`** checks the lane's declarative
-  configuration only, parsed from the YAML as data: trigger shape, draft guard
-  and time bound, the 40-hex `DISCOVERY_REV`, that the build and test steps
-  exist, and `NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"` on the test step. For each
-  invariant, a clone of the real file with only that invariant broken yields
-  exactly one problem naming it.
+  configuration only, parsed from the YAML as data: trigger coverage, a job
+  time bound and the 40-hex `DISCOVERY_REV`. The executable lane verifies the
+  required-library failure and real integration outcomes. It does not assert
+  step labels or a particular draft-guard expression spelling. The production
+  handler tests verify refusal and checkpoint/drain outcomes without exposing
+  the protected latch buffer.
 - **Issue numbers added as provenance:** #4200 — "SIGABRT on a GPU-off Linux
   host: Mesa gets loaded in-process anyway …" (this issue).
 

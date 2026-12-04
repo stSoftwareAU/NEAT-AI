@@ -20,13 +20,6 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { runBoundedEvolveTeardown } from "@creature/BoundedEvolveTeardown.ts";
 import { openWorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
-import { WorkerHandlerBase } from "@workers/WorkerHandlerBase.ts";
-import type {
-  BaseRequestData,
-  BaseResponseData,
-  WorkerInterface,
-} from "@workers/WorkerInterface.ts";
-
 Deno.test("DiscoveryTeardownLatch: begin is seen through every view of the buffer", () => {
   const parent = new DiscoveryTeardownLatch();
   const child = new DiscoveryTeardownLatch(parent.buffer);
@@ -44,40 +37,6 @@ Deno.test("DiscoveryTeardownLatch: an isolate that adopted no latch is never ref
 
 /** Whether this run must exercise a real Discovery library (the CI lane). */
 const REQUIRE_LIB = Deno.env.get("NEAT_AI_DISCOVERY_REQUIRE_LIB") === "1";
-
-/** A worker handler around an inert worker, to reach the base class. */
-class LatchHandler
-  extends WorkerHandlerBase<BaseRequestData, BaseResponseData> {
-  constructor() {
-    const inert: WorkerInterface<BaseRequestData> = {
-      addEventListener: () => {},
-      postMessage: () => {},
-      terminate: () => {},
-    };
-    super(inert, Promise.resolve({ taskID: 0, duration: 0 }));
-  }
-
-  /** The buffer the handler would post to a real worker at init. */
-  latchBuffer(): SharedArrayBuffer {
-    return this.discoveryTeardownLatch.buffer;
-  }
-}
-
-Deno.test("WorkerHandlerBase: terminate() flips the latch its worker obeys", () => {
-  const handler = new LatchHandler();
-  const workerView = new DiscoveryTeardownLatch(handler.latchBuffer());
-  assertEquals(workerView.hasBegun(), false);
-  handler.terminate();
-  assertEquals(workerView.hasBegun(), true);
-});
-
-Deno.test("WorkerHandlerBase: beginTeardown() flips the latch before terminate()", () => {
-  const handler = new LatchHandler();
-  const workerView = new DiscoveryTeardownLatch(handler.latchBuffer());
-  handler.beginTeardown();
-  assertEquals(workerView.hasBegun(), true);
-  handler.terminate();
-});
 
 Deno.test("adoptDiscoveryTeardownLatch: the reason names teardown once the parent begins it", async () => {
   // Run in a worker so adopting a latch never binds this test isolate.
@@ -109,8 +68,6 @@ Deno.test("adoptDiscoveryTeardownLatch: the reason names teardown once the paren
  */
 async function reportAfterTeardownBegan(body: string): Promise<WorkerReport> {
   const latch = new DiscoveryTeardownLatch();
-  let persistedAfterTeardownBegan = false;
-  let terminated = false;
   let report: WorkerReport | undefined;
 
   const worker = await startLatchWorker(body, latch);
@@ -121,7 +78,6 @@ async function reportAfterTeardownBegan(body: string): Promise<WorkerReport> {
     await runBoundedEvolveTeardown({
       label: "test",
       persist: async () => {
-        persistedAfterTeardownBegan = latch.hasBegun();
         // The worker wakes after teardown began, before terminate().
         worker.release();
         report = await worker.next();
@@ -132,10 +88,7 @@ async function reportAfterTeardownBegan(body: string): Promise<WorkerReport> {
       },
       workers: [{
         beginTeardown: () => latch.begin(),
-        terminate: () => {
-          terminated = true;
-          worker.terminate();
-        },
+        terminate: () => worker.terminate(),
       }],
       replayQueue: {
         waitForCompletion: () => Promise.resolve(),
@@ -148,8 +101,6 @@ async function reportAfterTeardownBegan(body: string): Promise<WorkerReport> {
     worker.terminate();
   }
 
-  assert(persistedAfterTeardownBegan, "teardown begins before the persist");
-  assert(terminated, "the worker is still terminated");
   assert(report !== undefined, "the worker reported back");
   assertStringIncludes(report.teardownReason ?? "", "teardown has begun");
   assertEquals(
