@@ -377,7 +377,7 @@ Deno.test({
       // control pipe. No descendant process can keep the pipes open.
       await Deno.writeTextFile(
         executable,
-        "#!/bin/sh\ndd bs=8 count=1 of=/dev/null 2>/dev/null || exit 1\nprintf 'DISCOVERY_GPU_MEMORY 0 734003200\\\n' >&2\nIFS= read -r unused\n",
+        "#!/bin/sh\ndd bs=8 count=1 of=/dev/null 2>/dev/null || exit 1\nprintf 'DISCOVERY_GPU_MEMORY 0 734003200\\n' >&2\nIFS= read -r unused\n",
         { mode: 0o700 },
       );
       const bytes = new TextEncoder().encode(executable + "\0");
