@@ -358,16 +358,19 @@ Deno.test({
     assert(library, "the required-library lane supplies the real cdylib");
     const workDir = await Deno.makeTempDir({ prefix: "discovery-child-rss-" });
     const executable = `${workDir}/worker`;
-    const handle = Deno.dlopen(library, {
-      open_gpu_process_lifecycle: { parameters: ["pointer"], result: "u64" },
-      close_gpu_lifecycle: { parameters: ["u64"], result: "u8" },
-      teardown_gpu_lifecycle: {
-        parameters: ["u64", "u32"],
-        result: "pointer",
-        nonblocking: true,
-      },
-      free_discovery_result: { parameters: ["pointer"], result: "void" },
-    } as const);
+    const handle = Deno.dlopen(
+      library,
+      {
+        open_gpu_process_lifecycle: { parameters: ["pointer"], result: "u64" },
+        close_gpu_lifecycle: { parameters: ["u64"], result: "u8" },
+        teardown_gpu_lifecycle: {
+          parameters: ["u64", "u32"],
+          result: "pointer",
+          nonblocking: true,
+        },
+        free_discovery_result: { parameters: ["pointer"], result: "void" },
+      } as const,
+    );
     let id = 0n;
     let worker: Worker | undefined;
     let drained = false;
@@ -465,7 +468,9 @@ self.onmessage = async ({ data }) => {
         // A broken cancellation must fail this regression, not hang the lane.
         watchdog = setTimeout(
           () =>
-            reject(new Error("Native memory-pressure cancellation did not return")),
+            reject(
+              new Error("Native memory-pressure cancellation did not return"),
+            ),
           15_000,
         );
         activeWorker.postMessage({ buffer: latch.buffer, id: Number(id) });
