@@ -445,6 +445,9 @@ self.onmessage = async ({ data }) => {
   );
   self.postMessage(result);
 };
+// A module worker with top-level await may not see a message posted before
+// its imports settle, so announce readiness and let the parent reply.
+self.postMessage({ ready: true });
 `,
       );
       worker = new Worker(new URL(`file://${workerPath}`).href, {
@@ -460,7 +463,16 @@ self.onmessage = async ({ data }) => {
           helpfulNeurons?: unknown[];
         } | null;
       }>((resolve, reject) => {
-        activeWorker.onmessage = ({ data }) => resolve(data);
+        activeWorker.onmessage = ({ data }) => {
+          if (data?.ready === true) {
+            activeWorker.postMessage({
+              buffer: latch.buffer,
+              id: Number(id),
+            });
+          } else {
+            resolve(data);
+          }
+        };
         activeWorker.onerror = (event) => {
           event.preventDefault();
           reject(new Error(event.message));
@@ -473,7 +485,6 @@ self.onmessage = async ({ data }) => {
             ),
           15_000,
         );
-        activeWorker.postMessage({ buffer: latch.buffer, id: Number(id) });
       });
       assertEquals(
         result.cancelled,
