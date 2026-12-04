@@ -156,66 +156,71 @@ Deno.test("Teardown: a real worker whose handler has not begun teardown is not r
 // lifecycle tests independently exercise the real Discovery admission gate.
 const stalledLifecycleFixture = String.raw`
 use std::ffi::c_char;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
-static CLOSED: AtomicU32 = AtomicU32::new(0);
-static ACTIVE: AtomicU32 = AtomicU32::new(0);
-static PEAK: AtomicU32 = AtomicU32::new(0);
-static FINISHED: AtomicU32 = AtomicU32::new(0);
+static OPEN: AtomicU8 = AtomicU8::new(0);
+static CLOSED: AtomicU8 = AtomicU8::new(0);
+static DRAINING: AtomicU8 = AtomicU8::new(0);
 static RELEASE: AtomicBool = AtomicBool::new(false);
-static REPORT: &[u8] = b"{\"success\":true,\"drained\":false}\0";
+static AVAILABLE: &[u8] = b"{\"success\":true,\"gpuAvailable\":true}\0";
+static REFUSED: &[u8] = b"{\"success\":false,\"gpuAvailable\":false,\"errorKind\":\"gpu_lifecycle_closed\"}\0";
+static DRAINED: &[u8] = b"{\"success\":true,\"drained\":true}\0";
+static PENDING: &[u8] = b"{\"success\":true,\"drained\":false}\0";
+
+fn bit(id: u64) -> u8 {
+    if (1..=2).contains(&id) { 1 << (id - 1) } else { 0 }
+}
 
 #[no_mangle]
 pub extern "C" fn discovery_gpu_child_memory_usage_bytes() -> u64 { 0 }
 
 #[no_mangle]
 pub extern "C" fn open_gpu_process_lifecycle(_path: *const c_char) -> u64 {
-    NEXT.fetch_add(1, SeqCst)
+    let id = NEXT.fetch_add(1, SeqCst);
+    if bit(id) == 0 { return 0; }
+    OPEN.fetch_or(bit(id), SeqCst);
+    id
 }
 
 #[no_mangle]
-pub extern "C" fn close_gpu_lifecycle(_id: u64) -> u8 {
-    CLOSED.fetch_add(1, SeqCst);
-    // Closure requested, but a driver stage remains outstanding.
+pub extern "C" fn close_gpu_lifecycle(id: u64) -> u8 {
+    let mask = bit(id);
+    if OPEN.load(SeqCst) & mask == 0 { return 0; }
+    CLOSED.fetch_or(mask, SeqCst);
+    // Admission is revoked, but the controlled work is still pending.
     2
 }
 
 #[no_mangle]
-pub extern "C" fn fixture_closed() -> u32 { CLOSED.load(SeqCst) }
-
-#[no_mangle]
-pub extern "C" fn teardown_gpu_lifecycle(_id: u64, _timeout_ms: u32) -> *const c_char {
-    let active = ACTIVE.fetch_add(1, SeqCst) + 1;
-    PEAK.fetch_max(active, SeqCst);
-    // Park until released, with a watchdog so a synchronous regression
-    // cannot hang the test forever.
+pub extern "C" fn teardown_gpu_lifecycle(id: u64, _timeout_ms: u32) -> *const c_char {
+    DRAINING.fetch_or(bit(id), SeqCst);
+    // Both leases must reach the rendezvous and the external gate must be
+    // released for a successful drain. The watchdog lets the stalled case
+    // finish naturally if broken teardown waits for native work indefinitely.
     let deadline = Instant::now() + Duration::from_secs(10);
-    while !RELEASE.load(SeqCst) && Instant::now() < deadline {
+    while Instant::now() < deadline {
+        if RELEASE.load(SeqCst) && DRAINING.load(SeqCst) == 3 {
+            return DRAINED.as_ptr().cast();
+        }
         std::thread::sleep(Duration::from_millis(10));
     }
-    ACTIVE.fetch_sub(1, SeqCst);
-    FINISHED.fetch_add(1, SeqCst);
-    REPORT.as_ptr().cast()
+    if RELEASE.load(SeqCst) { PENDING.as_ptr().cast() } else { DRAINED.as_ptr().cast() }
 }
 
 #[no_mangle]
-pub extern "C" fn check_gpu_available_in_lifecycle(_id: u64) -> *const c_char {
-    REPORT.as_ptr().cast()
+pub extern "C" fn check_gpu_available_in_lifecycle(id: u64) -> *const c_char {
+    let mask = bit(id);
+    if OPEN.load(SeqCst) & mask != 0 && CLOSED.load(SeqCst) & mask == 0 {
+        AVAILABLE.as_ptr().cast()
+    } else {
+        REFUSED.as_ptr().cast()
+    }
 }
 
 #[no_mangle]
 pub extern "C" fn free_discovery_result(_result: *const c_char) {}
-
-#[no_mangle]
-pub extern "C" fn fixture_opened() -> u64 { NEXT.load(SeqCst) - 1 }
-
-#[no_mangle]
-pub extern "C" fn fixture_peak() -> u32 { PEAK.load(SeqCst) }
-
-#[no_mangle]
-pub extern "C" fn fixture_finished() -> u32 { FINISHED.load(SeqCst) }
 
 #[no_mangle]
 pub extern "C" fn fixture_release() { RELEASE.store(true, SeqCst); }
@@ -223,7 +228,7 @@ pub extern "C" fn fixture_release() { RELEASE.store(true, SeqCst); }
 
 Deno.test({
   name:
-    "Teardown: lifecycle-backed handlers persist before stalled native drains and share one budget",
+    "Teardown: lifecycle-backed handlers preserve checkpoints and report native drain outcomes",
   // The required-library Linux lane has rustc. Keep the optional-library
   // coverage shards independent of the native toolchain.
   ignore: Deno.build.os !== "linux" ||
@@ -250,17 +255,25 @@ Deno.test({
         stderr: "piped",
       }).output();
       assertEquals(compile.code, 0, new TextDecoder().decode(compile.stderr));
-      const code = `
-const { assertEquals } = await import("@std/assert");
+      await Promise.all([false, true].map(async (releaseDuringPersist) => {
+        const code = `
+const { assert, assertEquals } = await import("@std/assert");
 const { WorkerHandler } = await import("@multithreading/workers/WorkerHandler.ts");
 const { runBoundedEvolveTeardown } = await import("@creature/BoundedEvolveTeardown.ts");
 const inspector = Deno.dlopen(${JSON.stringify(library)}, {
-  fixture_opened: { parameters: [], result: "u64" },
-  fixture_closed: { parameters: [], result: "u32" },
-  fixture_peak: { parameters: [], result: "u32" },
-  fixture_finished: { parameters: [], result: "u32" },
+  check_gpu_available_in_lifecycle: { parameters: ["u64"], result: "pointer" },
+  free_discovery_result: { parameters: ["pointer"], result: "void" },
   fixture_release: { parameters: [], result: "void" },
 });
+function probe(id) {
+  const ptr = inspector.symbols.check_gpu_available_in_lifecycle(id);
+  assert(ptr, "the fixture returned a native probe result");
+  try {
+    return JSON.parse(new Deno.UnsafePointerView(ptr).getCString());
+  } finally {
+    inspector.symbols.free_discovery_result(ptr);
+  }
+}
 const workers = [
   new WorkerHandler(${JSON.stringify(workDir)}, "MSE", false),
   new WorkerHandler(${JSON.stringify(workDir)}, "MSE", false),
@@ -268,17 +281,25 @@ const workers = [
 let teardownCompleted = false;
 try {
   await Promise.all(workers.map((worker) => worker.waitUntilReady()));
-  assertEquals(inspector.symbols.fixture_opened(), 2n, "both production handlers opened native lifecycles");
-  let finishedAtPersist = -1;
-  const checkpointPath = ${JSON.stringify(`${workDir}/checkpoint.json`)};
+  // The controlled library assigns the two handlers IDs 1 and 2. Both
+  // must admit a native operation before teardown and refuse it afterwards.
+  for (const id of [1n, 2n]) {
+    assertEquals(probe(id), { success: true, gpuAvailable: true });
+  }
+  const releaseDuringPersist = ${JSON.stringify(releaseDuringPersist)};
+  const checkpointPath = ${JSON.stringify(`${workDir}/checkpoint-${releaseDuringPersist}.json`)};
   const checkpoint = { generation: 42, score: 0.75 };
   const report = await runBoundedEvolveTeardown({
     label: "test",
-    budgetMS: 500,
-    persist: () => {
-      assertEquals(inspector.symbols.fixture_closed(), 2, "both native lifecycles closed synchronously before persist");
-      finishedAtPersist = inspector.symbols.fixture_finished();
-      return Deno.writeTextFile(checkpointPath, JSON.stringify(checkpoint));
+    budgetMS: releaseDuringPersist ? 5000 : 500,
+    persist: async () => {
+      for (const id of [1n, 2n]) {
+        assertEquals(probe(id), {
+          success: false, gpuAvailable: false, errorKind: "gpu_lifecycle_closed",
+        }, "native GPU work is refused while the checkpoint is being written");
+      }
+      await Deno.writeTextFile(checkpointPath, JSON.stringify(checkpoint));
+      if (releaseDuringPersist) inspector.symbols.fixture_release();
     },
     neat: {
       abandonInFlightAtTeardown: () => 0,
@@ -292,25 +313,13 @@ try {
     hardDeadlineMS: 0,
   });
   teardownCompleted = true;
-  const finishedAtReturn = inspector.symbols.fixture_finished();
   assertEquals(JSON.parse(await Deno.readTextFile(checkpointPath)), checkpoint,
     "checkpoint is durable when bounded teardown returns");
-  // Collect the deliberately outstanding FFI calls before leaving the child.
-  const deadline = performance.now() + 5000;
-  while (inspector.symbols.fixture_peak() < 2 && performance.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  inspector.symbols.fixture_release();
-  const finishDeadline = performance.now() + 5000;
-  while (inspector.symbols.fixture_finished() < 2 && performance.now() < finishDeadline) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  assertEquals(inspector.symbols.fixture_finished(), 2, "both native drains returned");
-  assertEquals(finishedAtPersist, 0, "persist did not wait for native drains");
-  assertEquals(finishedAtReturn, 0, "bounded teardown returned while drains were stalled");
-  assertEquals(inspector.symbols.fixture_peak(), 2, "native drains overlapped");
   assertEquals(report.workersTerminated, 2);
-  assertEquals(report.workersUnreclaimable, 2, "undrained native stages must not be reported reclaimable even without unanswered JS tasks");
+  assertEquals(report.workersUnreclaimable, releaseDuringPersist ? 0 : 2,
+    "only confirmed drains make both workers reclaimable");
+  // The successful case requires both drains to reach the native rendezvous.
+  // The stalled case must return without releasing the external gate.
 } finally {
   inspector.symbols.fixture_release();
   if (!teardownCompleted) {
@@ -319,29 +328,30 @@ try {
   inspector.close();
 }
 `;
-      const env: Record<string, string> = {
-        NEAT_AI_DISCOVERY_GPU: "on",
-        NEAT_SCORER_GPU: "off",
-        NEAT_AI_DISCOVERY_LIB_PATH: library,
-      };
-      for (const key of ["PATH", "HOME", "DENO_DIR"]) {
-        const value = Deno.env.get(key);
-        if (value !== undefined) env[key] = value;
-      }
-      const child = await new Deno.Command(Deno.execPath(), {
-        args: ["eval", "--config", CONFIG_PATH, "-A", code],
-        cwd: workDir,
-        env,
-        clearEnv: true,
-        stdout: "piped",
-        stderr: "piped",
-      }).output();
-      const decoder = new TextDecoder();
-      assertEquals(
-        child.code,
-        0,
-        decoder.decode(child.stdout) + decoder.decode(child.stderr),
-      );
+        const env: Record<string, string> = {
+          NEAT_AI_DISCOVERY_GPU: "on",
+          NEAT_SCORER_GPU: "off",
+          NEAT_AI_DISCOVERY_LIB_PATH: library,
+        };
+        for (const key of ["PATH", "HOME", "DENO_DIR"]) {
+          const value = Deno.env.get(key);
+          if (value !== undefined) env[key] = value;
+        }
+        const child = await new Deno.Command(Deno.execPath(), {
+          args: ["eval", "--config", CONFIG_PATH, "-A", code],
+          cwd: workDir,
+          env,
+          clearEnv: true,
+          stdout: "piped",
+          stderr: "piped",
+        }).output();
+        const decoder = new TextDecoder();
+        assertEquals(
+          child.code,
+          0,
+          decoder.decode(child.stdout) + decoder.decode(child.stderr),
+        );
+      }));
     } finally {
       await Deno.remove(workDir, { recursive: true });
     }

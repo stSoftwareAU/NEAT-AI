@@ -2,12 +2,10 @@
  * A native Discovery call already dispatched when teardown begins is waited for,
  * not terminated under (Issue #4200, the native in-flight review finding).
  *
- * The teardown latch refuses _new_ GPU work, but NEAT-AI-Discovery creates its
- * own wgpu instance on a thread of its own once `analyze_parallel` is
- * dispatched, and only a guard inside that library can refuse it. What this
- * repository can guarantee is the ordering around that call: the worker
- * registers it in the shared latch before dispatch, and the bounded teardown
- * waits, inside its budget, for it to return before it terminates the worker.
+ * The teardown latch refuses new native calls and tracks those already
+ * dispatched. The process-owned native GPU boundary and production-handler
+ * checkpoint and drain outcomes are covered in DiscoveryTeardownLatch.ts
+ * and DiscoveryTeardownWorkerInit.ts.
  *
  * A real worker thread stands in for the thread inside native code: it
  * registers a call exactly as `analyzeParallel` and the GPU probe do, then
@@ -17,7 +15,6 @@
  */
 import { assertEquals, assertThrows } from "@std/assert";
 import { DiscoveryTeardownLatch } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
-import { runBoundedEvolveTeardown } from "@creature/BoundedEvolveTeardown.ts";
 
 const LATCH_MODULE = new URL(
   "../../src/architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts",
@@ -148,84 +145,6 @@ self.onmessage = (event) => {
   };
 }
 
-/** Teardown options around one latch-backed worker. */
-function teardownOptions(
-  latch: DiscoveryTeardownLatch,
-  worker: NativeWorker,
-  events: string[],
-  inFlightAtTerminate: number[],
-  budgetMS: number,
-  persist: () => Promise<void>,
-) {
-  return {
-    label: "test",
-    budgetMS,
-    persist,
-    neat: {
-      abandonInFlightAtTeardown: () => 0,
-      discardUnprocessedResults: () => 0,
-    },
-    workers: [{
-      beginTeardown: () => {
-        events.push("begin");
-        latch.begin();
-      },
-      awaitNativeIdle: (timeoutMS: number) =>
-        latch.waitForNativeIdle(timeoutMS),
-      terminate: () => {
-        events.push("terminate");
-        inFlightAtTerminate.push(latch.nativeCallsInFlight());
-        worker.terminate();
-      },
-    }],
-    replayQueue: {
-      waitForCompletion: () => Promise.resolve(),
-      isReplayInProgress: () => false,
-    },
-    hardDeadlineMS: 0,
-  };
-}
-
-Deno.test("Teardown: a native call dispatched before teardown returns before the worker is terminated", async () => {
-  const latch = new DiscoveryTeardownLatch();
-  const worker = await startNativeWorker(latch);
-  const events: string[] = [];
-  const inFlightAtTerminate: number[] = [];
-  try {
-    await worker.inFlight;
-    await runBoundedEvolveTeardown(teardownOptions(
-      latch,
-      worker,
-      events,
-      inFlightAtTerminate,
-      30_000,
-      () => {
-        events.push("persist");
-        // The call is still running when the persist returns; it returns only
-        // later, so the teardown must wait for it rather than terminate at once.
-        setTimeout(() => {
-          events.push("native-returned");
-          worker.release();
-        }, 100);
-        return Promise.resolve();
-      },
-    ));
-    assertEquals(
-      events,
-      ["begin", "persist", "native-returned", "terminate"],
-      "teardown begins, persists, waits for the native call, then terminates",
-    );
-    assertEquals(
-      inFlightAtTerminate,
-      [0],
-      "no native call is in flight when the worker is terminated",
-    );
-  } finally {
-    worker.release();
-    worker.terminate();
-  }
-});
-
 Deno.test("Teardown: a released worker cannot register another native call", async () => {
   const latch = new DiscoveryTeardownLatch();
   const worker = await startNativeWorker(latch);
@@ -243,56 +162,4 @@ Deno.test("Teardown: a released worker cannot register another native call", asy
     worker.release();
     worker.terminate();
   }
-});
-
-Deno.test("Teardown: a native call that never returns is waited for only within the budget", async () => {
-  const latch = new DiscoveryTeardownLatch();
-  const worker = await startNativeWorker(latch);
-  const events: string[] = [];
-  const inFlightAtTerminate: number[] = [];
-  try {
-    await worker.inFlight;
-    const report = await runBoundedEvolveTeardown(teardownOptions(
-      latch,
-      worker,
-      events,
-      inFlightAtTerminate,
-      100,
-      () => Promise.resolve(),
-    ));
-    assertEquals(events, ["begin", "terminate"]);
-    assertEquals(
-      inFlightAtTerminate,
-      [1],
-      "the call that outlived the budget is still in flight at terminate()",
-    );
-    assertEquals(report.workersTerminated, 1, "the worker is still terminated");
-  } finally {
-    worker.release();
-    worker.terminate();
-  }
-});
-
-Deno.test("Teardown: a worker that cannot report native work is simply terminated", async () => {
-  const events: string[] = [];
-  const report = await runBoundedEvolveTeardown({
-    label: "test",
-    persist: () => Promise.resolve(),
-    neat: {
-      abandonInFlightAtTeardown: () => 0,
-      discardUnprocessedResults: () => 0,
-    },
-    workers: [{
-      terminate: () => {
-        events.push("terminate");
-      },
-    }],
-    replayQueue: {
-      waitForCompletion: () => Promise.resolve(),
-      isReplayInProgress: () => false,
-    },
-    hardDeadlineMS: 0,
-  });
-  assertEquals(events, ["terminate"]);
-  assertEquals(report.workersTerminated, 1);
 });
