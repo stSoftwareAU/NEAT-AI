@@ -153,10 +153,10 @@ pass (see Acceptance Criteria). Part of #4200.
   cleared when the pass ends, and monitoring disabled means no timer.
 - **Discovery is pinned, not declared.** NEAT-AI-Discovery is not declared in
   any NEAT-AI manifest. The workflow pins
-  `DISCOVERY_REV: 378974a11768dd0432fb08c5089fdd1c4e1f37f9`, the merged Discovery revision on
-  `Develop` (identical tree to the reviewed PR head), and builds
-  both the library and the `neat_ai_discovery` executable. Move the pin when the
-  FFI contract changes.
+  `DISCOVERY_REV: 378974a11768dd0432fb08c5089fdd1c4e1f37f9`, the merged
+  Discovery revision on `Develop` (identical tree to the reviewed PR head), and
+  builds both the library and the `neat_ai_discovery` executable. Move the pin
+  when the FFI contract changes.
 - **Outcome-based tests.** Tests assert outcomes: the returned probe and
   analysis results, the GPU driver libraries mapped in `/proc/self/maps`
   (`test/architecture/_discoveryGpuLibs.ts` owns that matcher), and what a real
