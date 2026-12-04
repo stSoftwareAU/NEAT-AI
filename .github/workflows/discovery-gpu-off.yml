@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
     env:
-      DISCOVERY_REV: d51dea0641c5bb3986747ab3dd435ed5d9769411
+      DISCOVERY_REV: 378974a11768dd0432fb08c5089fdd1c4e1f37f9
     steps:
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -67,8 +67,8 @@ jobs:
           set -euo pipefail
           src="${RUNNER_TEMP}/discovery-src"
           git clone --quiet https://github.com/stSoftwareAU/NEAT-AI-Discovery.git "${src}"
-          # Fetch the reviewed upstream PR head even if its feature branch is deleted.
-          git -C "${src}" fetch --quiet origin refs/pull/2589/head
+          # Fetch the immutable merged upstream revision, independent of PR refs.
+          git -C "${src}" fetch --quiet origin "${DISCOVERY_REV}"
           git -C "${src}" checkout --quiet "${DISCOVERY_REV}"
           (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
             cargo build --release --lib --bin neat_ai_discovery)

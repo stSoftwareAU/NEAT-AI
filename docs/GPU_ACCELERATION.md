@@ -278,7 +278,7 @@ marked unreclaimable and the native library remains mapped.
 
 **Required Discovery ABI.** Rebuild and install both the library and its
 matching executable using Discovery's `scripts/runlib.sh` from revision
-`d51dea0641c5bb3986747ab3dd435ed5d9769411` or later. The required symbols are
+`378974a11768dd0432fb08c5089fdd1c4e1f37f9` or later. The required symbols are
 `open_gpu_process_lifecycle`, `close_gpu_lifecycle`, `teardown_gpu_lifecycle`,
 `check_gpu_available_in_lifecycle` and `discovery_gpu_child_memory_usage_bytes`,
 plus the `gpuLifecycleId` request field. The executable is resolved beside the

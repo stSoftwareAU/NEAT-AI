@@ -270,13 +270,15 @@ try {
   await Promise.all(workers.map((worker) => worker.waitUntilReady()));
   assertEquals(inspector.symbols.fixture_opened(), 2n, "both production handlers opened native lifecycles");
   let finishedAtPersist = -1;
+  const checkpointPath = ${JSON.stringify(`${workDir}/checkpoint.json`)};
+  const checkpoint = { generation: 42, score: 0.75 };
   const report = await runBoundedEvolveTeardown({
     label: "test",
     budgetMS: 500,
     persist: () => {
       assertEquals(inspector.symbols.fixture_closed(), 2, "both native lifecycles closed synchronously before persist");
       finishedAtPersist = inspector.symbols.fixture_finished();
-      return Promise.resolve();
+      return Deno.writeTextFile(checkpointPath, JSON.stringify(checkpoint));
     },
     neat: {
       abandonInFlightAtTeardown: () => 0,
@@ -291,6 +293,8 @@ try {
   });
   teardownCompleted = true;
   const finishedAtReturn = inspector.symbols.fixture_finished();
+  assertEquals(JSON.parse(await Deno.readTextFile(checkpointPath)), checkpoint,
+    "checkpoint is durable when bounded teardown returns");
   // Collect the deliberately outstanding FFI calls before leaving the child.
   const deadline = performance.now() + 5000;
   while (inspector.symbols.fixture_peak() < 2 && performance.now() < deadline) {

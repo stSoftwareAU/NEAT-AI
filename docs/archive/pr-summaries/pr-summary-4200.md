@@ -41,7 +41,7 @@ Discovery library load, whatever the variable says. Three layers enforce this:
   guard cancelled is dropped, so it contributes no candidates.
 
 **Compatibility.** The library and its executable must be built together, using
-Discovery's `scripts/runlib.sh`, from `d51dea0641c5bb3986747ab3dd435ed5d9769411`
+Discovery's `scripts/runlib.sh`, from `378974a11768dd0432fb08c5089fdd1c4e1f37f9`
 (the immutable CI pin) or later. The required symbols are
 `open_gpu_process_lifecycle`, `close_gpu_lifecycle`, `teardown_gpu_lifecycle`,
 `check_gpu_available_in_lifecycle` and `discovery_gpu_child_memory_usage_bytes`;
@@ -153,8 +153,8 @@ pass (see Acceptance Criteria). Part of #4200.
   cleared when the pass ends, and monitoring disabled means no timer.
 - **Discovery is pinned, not declared.** NEAT-AI-Discovery is not declared in
   any NEAT-AI manifest. The workflow pins
-  `DISCOVERY_REV: d51dea0641c5bb3986747ab3dd435ed5d9769411`, fetched via
-  `refs/pull/2589/head` so a deleted feature branch cannot break it, and builds
+  `DISCOVERY_REV: 378974a11768dd0432fb08c5089fdd1c4e1f37f9`, the merged Discovery revision on
+  `Develop` (identical tree to the reviewed PR head), and builds
   both the library and the `neat_ai_discovery` executable. Move the pin when the
   FFI contract changes.
 - **Outcome-based tests.** Tests assert outcomes: the returned probe and
