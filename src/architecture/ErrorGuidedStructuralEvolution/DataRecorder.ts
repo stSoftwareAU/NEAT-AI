@@ -193,6 +193,7 @@ export class DataRecorder {
       // enforces a ceiling of its own during `analyze_parallel`. Resolves to
       // `undefined` when unconfigured, which keeps the field off the wire.
       maxAnalysisMemoryMb: resolveAnalysisMemoryBudgetMb(config.memory),
+      memoryConfig: config.memory,
     };
   }
 

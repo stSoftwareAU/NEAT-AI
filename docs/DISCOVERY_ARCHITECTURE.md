@@ -850,7 +850,7 @@ sequenceDiagram
 
     Evolve->>Rust: analyze_parallel({ maxAnalysisMemoryMb })
     Note over Rust: Rust self-limits at ~90% of the budget<br/>and returns partial results
-    loop every generation
+    loop every second while the pass is awaited
         Evolve->>Guard: signalDiscoveryMemoryPressure(memory config)
         Guard->>Guard: sample heap + RSS
         alt CRITICAL, or RSS > nativeBudgetBytes

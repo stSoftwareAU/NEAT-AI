@@ -289,8 +289,10 @@ available.
 
 The native supervisor forwards memory-pressure cancellation to owned processes
 and reports the existing cancellation flags. Child resident-memory samples are
-added to host RSS for the native-budget guard; a forcibly cancelled child cannot
-return partial candidates.
+added to host RSS for the native-budget guard. The guard samples while each
+analysis pass is awaited (every second), so a pass whose children push combined
+memory over the budget is cancelled and its result is dropped; a forcibly
+cancelled child cannot return partial candidates.
 
 The GPU-off refusal is checked against a real Discovery library by the
 `Discovery GPU-off regression` workflow

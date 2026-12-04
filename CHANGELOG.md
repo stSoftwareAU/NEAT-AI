@@ -142,12 +142,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `discovery_gpu_child_memory_usage_bytes`); against an older build, or with no
   executable beside the library, GPU probes and analysis fail closed with a
   warning and there is no in-process fallback. Child resident memory counts
-  toward the native memory budget. Only `on`, `auto`, `off` and empty are
-  accepted for the variable, as in Discovery; any other value is treated as off.
-  The bounded teardown also waits, inside its existing step budget, for native
-  calls already in flight to return before it terminates the worker. The
-  `Discovery GPU-off regression` workflow now runs the GPU-off and teardown
-  tests against a real Discovery library. See
+  toward the native memory budget, sampled while each analysis pass runs; a pass
+  cancelled for memory pressure returns no candidates. Only `on`, `auto`, `off`
+  and empty are accepted for the variable, as in Discovery; any other value is
+  treated as off. The bounded teardown also waits, inside its existing step
+  budget, for native calls already in flight to return before it terminates the
+  worker. The `Discovery GPU-off regression` workflow now runs the GPU-off and
+  teardown tests against a real Discovery library. See
   [docs/GPU_ACCELERATION.md](./docs/GPU_ACCELERATION.md#-turning-the-gpu-off-on-a-cpu-only-host).
 - **Issue #4202:** `allocateBreedingQuotas` divided by the signed sum of species
   means but clamped each numerator at zero, so one negative-mean species shrank

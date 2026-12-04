@@ -9,6 +9,7 @@
 import { assert } from "@std/assert";
 import type { Creature } from "@creature";
 import type { EnvReader } from "@workers/WorkerHeapBudget.ts";
+import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import { isWasmActivationAvailable } from "@wasm/mod.ts";
 import type { CreatureErrorImpactEstimator } from "@discovery/NeuronErrorImpactEstimator.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
@@ -188,6 +189,7 @@ export class DiscoverStructureBase {
    * Discovery runs unbounded — the pre-#3432 behaviour.
    */
   protected maxAnalysisMemoryMb?: number;
+  protected memoryConfig?: RequiredMemoryConfig;
 
   protected discoveries: CandidateSynapse[] = [];
   protected neuronDiscoveries: CandidateNeuron[] = [];
@@ -249,6 +251,8 @@ export class DiscoverStructureBase {
         options.maxAnalysisMemoryMb > 0
       ? Math.floor(options.maxAnalysisMemoryMb)
       : undefined;
+
+    this.memoryConfig = options.memoryConfig;
 
     const nonInputNeuronCount =
       creature.neurons.filter((n) => n.type !== "input")

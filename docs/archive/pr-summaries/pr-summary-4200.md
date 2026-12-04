@@ -36,7 +36,9 @@ Discovery library load, whatever the variable says. Three layers enforce this:
 - **Memory budget.** Child resident memory
   (`discovery_gpu_child_memory_usage_bytes`) is added to host RSS for the
   native-budget guard, and a child over budget triggers memory-pressure
-  cancellation. A cancelled child returns no partial candidates.
+  cancellation. The guard runs on the live path: while each analysis pass is
+  awaited, a timer samples host plus child memory every second, and a pass the
+  guard cancelled is dropped, so it contributes no candidates.
 
 **Compatibility.** The library and its executable must be built together, using
 Discovery's `scripts/runlib.sh`, from `d51dea0641c5bb3986747ab3dd435ed5d9769411`
@@ -136,10 +138,19 @@ pass (see Acceptance Criteria). Part of #4200.
   `runBoundedEvolveTeardown` runs the wait as step 1b, after the persist and
   before `terminate()`; all workers wait concurrently on one budget. A call that
   outlives the budget is named in a warning and its worker is terminated anyway.
-- **Child memory counts.** `signalDiscoveryMemoryPressure` adds the child
-  resident bytes to host RSS (never when host RSS is unknown, which keeps the
-  legacy heap safeguard) and cancels when the children alone exceed the native
-  budget.
+- **Child memory counts, on the live path.** `signalDiscoveryMemoryPressure`
+  adds the child resident bytes to host RSS (never when host RSS is unknown,
+  which keeps the legacy heap safeguard) and cancels when the children alone
+  exceed the native budget. That helper had no production caller, and the evolve
+  loop's heap checks read only Deno process memory, so a parent under budget
+  with parent plus children over it was never cancelled.
+  `runAnalysisUnderMemoryGuard` (`DiscoveryAnalysisMemory.ts`) now wraps the
+  `analyzeParallel` call in `ensureRustCombinedAnalysis`, the entry every
+  discovery pass uses. `DataRecorder` hands it `config.memory` through
+  `DiscoverStructureOptions.memoryConfig`. A tick that decides to cancel signals
+  Discovery and marks the pass cancelled; the pass then returns an unavailable
+  result and is not cached, whatever the native call returned. The timer is
+  cleared when the pass ends, and monitoring disabled means no timer.
 - **Discovery is pinned, not declared.** NEAT-AI-Discovery is not declared in
   any NEAT-AI manifest. The workflow pins
   `DISCOVERY_REV: d51dea0641c5bb3986747ab3dd435ed5d9769411`, fetched via
@@ -259,10 +270,17 @@ flowchart TD
 - **`test/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts`** pins that
   isolated child RSS counts toward the host budget, and that an unknown host RSS
   keeps the legacy heap safeguard instead of being replaced by the child figure.
-- **`test/creature/BoundedEvolveTeardown.ts`, drain ordering.** Every worker's
-  `beginTeardown` runs before the persist, the persist runs before any
-  `awaitNativeIdle`, and the waits overlap on one budget. These use stub
-  workers; the native call itself is covered by the lane tests above.
+- **`test/ErrorGuidedStructuralEvolution/AnalysisChildMemoryGuard.ts`** drives
+  `ensureRustCombinedAnalysis` with host RSS under the native budget and host
+  plus child RSS over it: the pass is cancelled and returns no candidates and no
+  cache entry. A second case with the children inside the budget keeps the
+  pass's candidates. The sampling seams are injected; there is no timing
+  assertion.
+- **Teardown ordering and budget sharing** are asserted only through production
+  handlers, in `DiscoveryTeardownWorkerInit.ts` above (persist while native
+  drains stall, a shared overlapping budget, workers reported unreclaimable).
+  Mock-interaction tests of the call order were removed from
+  `test/creature/BoundedEvolveTeardown.ts`.
 - **Native behaviour, in Discovery's own tests.** The workflow also runs
   `lifecycle_tests::`, `gpu_process::tests::` and
   `issue_2588_gpu_process_worker` at the pinned revision. Those live upstream,
@@ -385,8 +403,9 @@ The `DataRecorder.ts` skip-message change was judged traceable to criterion 2
   `test/architecture/DiscoveryTeardownNativeInFlight.ts`,
   `test/architecture/_discoveryGpuLibs.ts` (the matcher helper) and
   `test/ci/DiscoveryGpuOffWorkflow.ts`; added two cases to
-  `test/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts` and drain
-  ordering cases to `test/creature/BoundedEvolveTeardown.ts`.
+  `test/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts` and
+  `test/ErrorGuidedStructuralEvolution/AnalysisChildMemoryGuard.ts`. No change
+  remains to `test/creature/BoundedEvolveTeardown.ts`.
 - **Edited** `test/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts`.
   - Obsolete base behaviour: the mirror's pinned wire list had nine kinds.
   - Remaining behaviour: the list is still the exact sorted set of snake_case
@@ -404,7 +423,11 @@ The `DataRecorder.ts` skip-message change was judged traceable to criterion 2
   `test/creature/BoundedEvolveTeardown.ts`,
   `test/multithreading/WorkerHandler.ts`,
   `test/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts` and
-  `test/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts` gave 98
+  `test/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts`,
+  `test/ErrorGuidedStructuralEvolution/AnalysisChildMemoryGuard.ts`,
+  `test/ErrorGuidedStructuralEvolution/AnalysisMemoryBudgetWiring.ts`,
+  `test/discovery/AnalysisEnsureCombinedAnalysis.ts` and
+  `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisChunking.ts` gave 115
   passed, 0 failed, 4 ignored. The ignored cases need a real Discovery library
   (`NEAT_AI_DISCOVERY_REQUIRE_LIB=1`) and run only in the lane.
 - **Gate:** the full `./quality.sh` test lane needs `rust_scorer`, which is not
