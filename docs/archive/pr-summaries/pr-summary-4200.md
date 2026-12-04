@@ -286,8 +286,8 @@ flowchart TD
   `issue_2588_gpu_process_worker` at the pinned revision. Those live upstream,
   not in this repository.
 - **`test/ci/DiscoveryGpuOffWorkflow.ts`** checks the lane's declarative
-  configuration only, parsed from the YAML as data: trigger coverage, a job
-  time bound and the 40-hex `DISCOVERY_REV`. The executable lane verifies the
+  configuration only, parsed from the YAML as data: trigger coverage, a job time
+  bound and the 40-hex `DISCOVERY_REV`. The executable lane verifies the
   required-library failure and real integration outcomes. It does not assert
   step labels or a particular draft-guard expression spelling. The production
   handler tests verify refusal and checkpoint/drain outcomes without exposing
