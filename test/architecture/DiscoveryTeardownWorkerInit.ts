@@ -344,7 +344,6 @@ try {
   },
 });
 
-
 // Real native registry, but a controlled external GPU helper: no actual GPU
 // is needed to reproduce the worker-isolate telemetry gap.
 Deno.test({
@@ -426,7 +425,9 @@ const { DiscoveryTeardownLatch } = await import(
 const lease = openWorkerDiscoveryGpuLifecycle();
 assert(lease !== undefined, "the actual library must open a process lifecycle");
 const latch = new DiscoveryTeardownLatch();
-const worker = new Worker(${JSON.stringify(new URL("file://" + workerPath).href)}, {
+const worker = new Worker(${
+        JSON.stringify(new URL("file://" + workerPath).href)
+      }, {
   type: "module",
 });
 try {
