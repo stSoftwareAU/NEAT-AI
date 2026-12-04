@@ -215,8 +215,29 @@ export function getDiscoveryGpuChildMemoryUsageBytes(): number {
   // All leases reference the same library registry; read it only once.
   const handle = activeGpuLifecycleHandles.values().next().value ??
     retainedGpuLifecycleHandles.values().next().value;
-  if (handle === undefined) return 0;
-  return Number(handle.symbols.discovery_gpu_child_memory_usage_bytes());
+  if (handle !== undefined) {
+    return Number(handle.symbols.discovery_gpu_child_memory_usage_bytes());
+  }
+  // Worker isolates adopt a lifecycle ID, not its parent's JS handle set.
+  // The native registry is shared by the mapped library across isolates.
+  // Resolve its telemetry symbol against the already-loaded library, without
+  // making an older recording-only build require the process-lifecycle ABI.
+  if (
+    rustLib === null || rustLibPath === undefined ||
+    discoveryTeardownReason() !== undefined ||
+    discoveryGpuDisabledReason() !== undefined
+  ) {
+    return 0;
+  }
+  const telemetry = Deno.dlopen(rustLibPath, {
+    discovery_gpu_child_memory_usage_bytes:
+      GPU_LIFECYCLE_SYMBOLS.discovery_gpu_child_memory_usage_bytes,
+  });
+  try {
+    return Number(telemetry.symbols.discovery_gpu_child_memory_usage_bytes());
+  } finally {
+    telemetry.close();
+  }
 }
 let lifecycleWarningEmitted = false;
 
@@ -669,7 +690,8 @@ function getRustMemorySymbols(
   }
   rustMemoryLibProbed = true;
 
-  const libPath = findRustLibrary();
+  // Use the exact mapped library whose process registry the worker reads.
+  const libPath = rustLibPath ?? findRustLibrary();
   if (!libPath) {
     return null;
   }
