@@ -329,7 +329,7 @@ normal runs:
   abandons only tasks with no recorded deadline, tasks past their own deadline +
   `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s), or every task once the hard deadline
   has passed; a task still inside its own window is waited on (Issue #4207), so
-  a trainer that is about to return is not cancelled. The run still finalizes
+  a trainer that is about to return is not cancelled. The run still finalises
   within a bounded window.
 - **Sub-second training budgets are rejected, not silently run.**
   `scheduleTraining` computes each task's effective budget

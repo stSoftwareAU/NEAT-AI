@@ -307,6 +307,9 @@ Deno.test("finishUp: grants a grace cycle so a cooperatively-returning training 
   }
 });
 
+/** A fixed epoch in the past, so the real clock is always later (Issue #4207). */
+const PAST_EPOCH_MS = 1_700_000_000_000;
+
 Deno.test("finishUp: still force-abandons a genuinely stuck training task within a bounded window", async () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
@@ -317,7 +320,7 @@ Deno.test("finishUp: still force-abandons a genuinely stuck training task within
 
     // Injected clock (Issue #4207): the loop's awaitInFlightTasks wait
     // advances time by up to 30 s per cycle.
-    const T = 1_800_000_000_000;
+    const T = PAST_EPOCH_MS;
     let clock = T + 1_000;
     const now = () => clock;
 
@@ -374,8 +377,7 @@ Deno.test("finishUp: (Issue #4207) waits for a task still inside its own deadlin
 
   try {
     const neat = new Neat(2, 1, { populationSize: 10 }, workers);
-    // Anchored just behind the real clock so code that ignores the injected clock still sees the wall-clock end as passed and the task deadline + grace as not passed (reproduces the issue cancel).
-    const T = Date.now() - 1_000;
+    const T = PAST_EPOCH_MS;
     const endTimeMS = T;
     const start = T - 3 * 60_000;
     const cancels: string[] = [];
@@ -424,7 +426,7 @@ Deno.test("finishUp: (Issue #4207) a task that never settles is abandoned once p
 
   try {
     const neat = new Neat(2, 1, { populationSize: 10 }, workers);
-    const T = 1_800_000_000_000;
+    const T = PAST_EPOCH_MS;
     const start = T - 3 * 60_000;
     const cancels: string[] = [];
 
