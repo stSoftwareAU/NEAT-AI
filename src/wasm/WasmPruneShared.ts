@@ -652,6 +652,8 @@ export function readCommonReport(
  *   the bundle is known to be there, so a request-shape refusal can never
  *   pre-empt the "there is no bundle at all" fault.
  * @param readSuccess Reads the rewrite-specific half of a successful answer.
+ * @param carryMetadata Whether the legacy bridge must restore metadata. New
+ *   canonical operations that own these fields return authoritative values.
  */
 export function callPrune<T extends { creature: CreatureExport }>(
   exportName: string,
@@ -664,6 +666,7 @@ export function callPrune<T extends { creature: CreatureExport }>(
     response: Record<string, unknown>,
     ctx: WireContext,
   ) => T,
+  carryMetadata = true,
 ): T | PruneRefusal {
   if (!pruneFn) {
     throw bundleUnavailable(exportName, subject, loadError);
@@ -697,7 +700,7 @@ export function callPrune<T extends { creature: CreatureExport }>(
 
   if (response.ok === true) {
     const success = readSuccess(response, ctx);
-    restoreCarriedMetadata(before, success.creature);
+    if (carryMetadata) restoreCarriedMetadata(before, success.creature);
     return success;
   }
 

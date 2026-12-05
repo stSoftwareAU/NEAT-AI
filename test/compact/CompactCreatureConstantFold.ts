@@ -3,9 +3,11 @@ import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
-import { CANONICAL_CONSTANT_UUIDS } from "@compact/ConstantMerge.ts";
 import { calculate } from "@architecture/Score.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+
+// Expected canonical wire identities, independent of the implementation.
+const CANONICAL_CONSTANT_UUIDS = ["constant-0", "constant-1", "constant-2"];
 
 // Issue #3034: safe constant fold — fold `type:"constant"` neurons into their
 // additive (non-aggregate) consumers' biases and drop the folded synapses.

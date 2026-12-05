@@ -3,9 +3,8 @@
  *
  * This file maintains backward compatibility by re-exporting all public
  * symbols from the decomposed modules:
- * - OrphanedNeuronCleanup.ts — orphaned neuron detection and removal
- * - SynapsePruning.ts — duplicate and zero-weight synapse pruning
- * - DeadSubgraphPruning.ts — unreachable subgraph removal
+ * - OrphanedNeuronCleanup.ts — canonical orphan/removal adapters
+ * - SynapsePruning.ts — canonical duplicate synapse adapter
  * - MemeticCleanup.ts — memetic data cleanup for removed structures
  * - CloneCreatureExport.ts — fast shallow clone of a CreatureExport
  */
@@ -16,7 +15,6 @@ export {
   cleanupOrphanedNeurons,
   cleanupOrphanedNeuronsInCreature,
   COMPACT_UNITY_SLOT_TAG,
-  createConstantOne,
   removeHiddenNeuron,
 } from "@compact/OrphanedNeuronCleanup.ts";
 export type { CleanupOrphanedResult } from "@compact/OrphanedNeuronCleanup.ts";
@@ -24,18 +22,8 @@ export type { CleanupOrphanedResult } from "@compact/OrphanedNeuronCleanup.ts";
 export {
   mergeDuplicateSynapses,
   mergeDuplicateSynapsesInCreature,
-  pruneZeroWeightSynapses,
 } from "@compact/SynapsePruning.ts";
-export type {
-  MergeDuplicateSynapsesResult,
-  PruneZeroWeightSynapsesResult,
-} from "@compact/SynapsePruning.ts";
-
-export {
-  pruneDeadSubgraphs,
-  pruneDeadSubgraphsInCreature,
-} from "@compact/DeadSubgraphPruning.ts";
-export type { PruneDeadSubgraphsResult } from "@compact/DeadSubgraphPruning.ts";
+export type { MergeDuplicateSynapsesResult } from "@compact/SynapsePruning.ts";
 
 export {
   cleanupMemeticForRemovedNeuron,

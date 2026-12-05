@@ -21,15 +21,8 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { cleanupOrphanedNeurons } from "@compact/OrphanedNeuronCleanup.ts";
-import {
-  mergeDuplicateSynapses,
-  pruneZeroWeightSynapses,
-} from "@compact/SynapsePruning.ts";
-import { pruneDeadSubgraphs } from "@compact/DeadSubgraphPruning.ts";
-import { aggressivePrune } from "@compact/AggressivePrune.ts";
-import { foldConstants } from "@compact/ConstantFold.ts";
-import { mergeRedundantConstants } from "@compact/ConstantMerge.ts";
-import { collapseConstantIf } from "@compact/IfCollapse.ts";
+import { mergeDuplicateSynapses } from "@compact/SynapsePruning.ts";
+import { coreCompactCreature } from "@wasm/WasmCompactCreature.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
 import { simplify } from "@optimize/Simplify.ts";
 import { removeLowImpactNeuron } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryNeuronRemoval.ts";
@@ -136,13 +129,15 @@ function creatureWithStaleAncestry(): Creature {
 /** A pass that mutates a `CreatureExport` in place. */
 const exportPasses: Array<[string, (e: CreatureExport) => void]> = [
   ["cleanupOrphanedNeurons", (e) => void cleanupOrphanedNeurons(e)],
-  ["pruneZeroWeightSynapses", (e) => void pruneZeroWeightSynapses(e)],
   ["mergeDuplicateSynapses", (e) => void mergeDuplicateSynapses(e)],
-  ["pruneDeadSubgraphs", (e) => void pruneDeadSubgraphs(e)],
-  ["aggressivePrune", (e) => void aggressivePrune(e)],
-  ["foldConstants", (e) => void foldConstants(e)],
-  ["mergeRedundantConstants", (e) => void mergeRedundantConstants(e)],
-  ["collapseConstantIf", (e) => void collapseConstantIf(e)],
+  ...(["safe", "aggressive"] as const).map((
+    mode,
+  ): [string, (e: CreatureExport) => void] => [mode, (e) => {
+    const result = coreCompactCreature({ creature: e, mode });
+    assert(result.ok, `${mode} must accept the fixture`);
+    Object.assign(e, result.creature);
+    if (result.creature.memetic === undefined) delete e.memetic;
+  }]),
 ];
 
 Deno.test(
@@ -178,10 +173,9 @@ Deno.test(
     for (
       const expected of [
         "cleanupOrphanedNeurons",
-        "pruneZeroWeightSynapses",
         "mergeDuplicateSynapses",
-        "pruneDeadSubgraphs",
-        "foldConstants",
+        "safe",
+        "aggressive",
       ]
     ) {
       assert(

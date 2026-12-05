@@ -129,9 +129,8 @@ for (const recorded of CASES) {
         result.provenance.crateVersion,
         response.provenance?.crateVersion,
       );
-      // The whole compacted creature, not just its sizes. No recorded request
-      // carries tags or frozen flags, so metadata restoration adds nothing
-      // and the creature must come back exactly as core wrote it.
+      // The whole compacted creature, not just its sizes. Recorded requests
+      // must retain the canonical response metadata without changing structure.
       assertEquals(result.creature, response.creature);
       assertEquals(result.unityConstant, response.unityConstant);
       return;
@@ -373,7 +372,7 @@ Deno.test("coreCompactCreature preserves tags merged by core alongside carried t
 });
 
 // ---------------------------------------------------------------------------
-// Live bundle parity: the real export answers every recorded request as core's
+// Live bundle shadow: the real export answers every recorded request as core's
 // native path did. The released pin must provide the compaction export.
 // ---------------------------------------------------------------------------
 

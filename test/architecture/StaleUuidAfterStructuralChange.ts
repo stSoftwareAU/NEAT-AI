@@ -36,10 +36,7 @@ import { Fitness } from "@architecture/Fitness.ts";
 import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
 import { removeNeuron as removeUnusedNeuron } from "@compact/CompactUnused.ts";
-import {
-  createConstantOne,
-  removeHiddenNeuron,
-} from "@compact/OrphanedNeuronCleanup.ts";
+import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { simplify } from "@optimize/Simplify.ts";
 import { restoreSource } from "@blackbox/RestoreSource.ts";
 import { repairInvalidIfNeuronsInCreature } from "@architecture/RepairInvalidIfNeurons.ts";
@@ -219,12 +216,6 @@ const structuralEntryPoints: {
   name: string;
   apply: (creature: Creature) => void;
 }[] = [
-  {
-    name: "createConstantOne (splices a neuron in)",
-    apply: (creature) => {
-      createConstantOne(creature, 0);
-    },
-  },
   {
     name: "removeHiddenNeuron (removes a neuron)",
     apply: (creature) => {

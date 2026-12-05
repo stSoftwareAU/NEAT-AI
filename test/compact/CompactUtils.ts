@@ -4,8 +4,6 @@ import {
   cleanupMemeticForRemovedNeuron,
   cleanupMemeticForRemovedSynapse,
   mergeDuplicateSynapses,
-  pruneDeadSubgraphs,
-  pruneZeroWeightSynapses,
 } from "@compact/CompactUtils.ts";
 
 Deno.test("mergeDuplicateSynapses - sums weights of duplicate synapses", () => {
@@ -137,151 +135,6 @@ Deno.test("mergeDuplicateSynapses - deletes memetic when merging occurs", () => 
 
   mergeDuplicateSynapses(exported);
   assertEquals(exported.memetic, undefined);
-});
-
-Deno.test("pruneZeroWeightSynapses - removes zero-weight untyped synapses", () => {
-  const exported: CreatureExport = {
-    input: 2,
-    output: 1,
-    neurons: [
-      {
-        type: "hidden",
-        uuid: "hidden-0",
-        id: 5000,
-        squash: "LOGISTIC",
-        bias: 0.5,
-      },
-      { type: "output", uuid: "output-0", id: -1, squash: "IDENTITY", bias: 0 },
-    ],
-    synapses: [
-      { fromId: 0, toId: 5000, weight: 0.3 },
-      { fromId: 1, toId: 5000, weight: 0 },
-      { fromId: 5000, toId: -1, weight: 0.7 },
-    ],
-  };
-
-  const result = pruneZeroWeightSynapses(exported);
-  assertEquals(result.removedSynapses, 1);
-  assertEquals(exported.synapses.length, 2);
-});
-
-Deno.test("pruneZeroWeightSynapses - preserves typed zero-weight synapses", () => {
-  const exported: CreatureExport = {
-    input: 2,
-    output: 1,
-    neurons: [
-      { type: "output", uuid: "output-0", id: -1, squash: "IF", bias: 0 },
-    ],
-    synapses: [
-      {
-        fromId: 0,
-        toId: -1,
-        weight: 0,
-        type: "condition",
-      },
-      {
-        fromId: 1,
-        toId: -1,
-        weight: 0.5,
-        type: "positive",
-      },
-    ],
-  };
-
-  const result = pruneZeroWeightSynapses(exported);
-  assertEquals(result.removedSynapses, 0);
-  assertEquals(exported.synapses.length, 2);
-});
-
-Deno.test("pruneZeroWeightSynapses - preserves last inbound to output", () => {
-  const exported: CreatureExport = {
-    input: 1,
-    output: 1,
-    neurons: [
-      { type: "output", uuid: "output-0", id: -1, squash: "IDENTITY", bias: 0 },
-    ],
-    synapses: [
-      { fromId: 0, toId: -1, weight: 0 },
-    ],
-  };
-
-  const result = pruneZeroWeightSynapses(exported);
-  // Should keep the zero-weight synapse as it's the only inbound to output
-  assertEquals(result.removedSynapses, 0);
-  assertEquals(exported.synapses.length, 1);
-});
-
-Deno.test("pruneZeroWeightSynapses - removes non-finite weight synapses", () => {
-  const exported: CreatureExport = {
-    input: 2,
-    output: 1,
-    neurons: [
-      { type: "output", uuid: "output-0", id: -1, squash: "IDENTITY", bias: 0 },
-    ],
-    synapses: [
-      { fromId: 0, toId: -1, weight: Infinity },
-      { fromId: 1, toId: -1, weight: 0.5 },
-    ],
-  };
-
-  const result = pruneZeroWeightSynapses(exported);
-  assertEquals(result.removedSynapses, 1);
-  assertEquals(exported.synapses.length, 1);
-});
-
-Deno.test("pruneDeadSubgraphs - removes neurons with no path to output", () => {
-  const exported: CreatureExport = {
-    input: 2,
-    output: 1,
-    neurons: [
-      {
-        type: "hidden",
-        uuid: "dead-h",
-        id: 5000,
-        squash: "LOGISTIC",
-        bias: 0.1,
-      },
-      {
-        type: "hidden",
-        uuid: "alive-h",
-        id: 5001,
-        squash: "LOGISTIC",
-        bias: 0.2,
-      },
-      { type: "output", uuid: "output-0", id: -1, squash: "IDENTITY", bias: 0 },
-    ],
-    synapses: [
-      // dead-h has inbound but no path to output
-      { fromId: 0, toId: 5000, weight: 0.3 },
-      // alive-h has a path to output
-      { fromId: 1, toId: 5001, weight: 0.4 },
-      { fromId: 5001, toId: -1, weight: 0.5 },
-    ],
-  };
-
-  const result = pruneDeadSubgraphs(exported);
-  assertEquals(result.removedNeurons, 1);
-  assert(result.removedSynapses >= 1);
-  assertEquals(exported.neurons.length, 2); // alive-h + output-0
-});
-
-Deno.test("pruneDeadSubgraphs - no dead neurons returns zero counts", () => {
-  const exported: CreatureExport = {
-    input: 2,
-    output: 1,
-    neurons: [
-      { type: "hidden", uuid: "h1", id: 5000, squash: "LOGISTIC", bias: 0.1 },
-      { type: "output", uuid: "output-0", id: -1, squash: "IDENTITY", bias: 0 },
-    ],
-    synapses: [
-      { fromId: 0, toId: 5000, weight: 0.3 },
-      { fromId: 5000, toId: -1, weight: 0.5 },
-    ],
-  };
-
-  const result = pruneDeadSubgraphs(exported);
-  assertEquals(result.removedNeurons, 0);
-  assertEquals(result.removedSynapses, 0);
 });
 
 Deno.test("cleanupMemeticForRemovedSynapse - deletes memetic when synapse is referenced", () => {
@@ -444,4 +297,22 @@ Deno.test("cleanupMemeticForRemovedNeuron - handles missing memetic gracefully",
   cleanupMemeticForRemovedNeuron(exported, 5001);
   assertEquals(exported.memetic, undefined, "Memetic should remain absent");
   assertEquals(exported.neurons.length, 1, "Neurons should be unchanged");
+});
+
+Deno.test("mergeDuplicateSynapses normalises runtime IDs even when no merge is needed", () => {
+  const exported: CreatureExport = {
+    input: 1,
+    output: 1,
+    neurons: [{
+      type: "output",
+      uuid: "output-0",
+      squash: "IDENTITY",
+      bias: 0,
+    }],
+    synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 1 }],
+  };
+  assertEquals(mergeDuplicateSynapses(exported).merged, 0);
+  assertEquals(exported.neurons[0].id, -1);
+  assertEquals(exported.synapses[0].fromId, 0);
+  assertEquals(exported.synapses[0].toId, -1);
 });

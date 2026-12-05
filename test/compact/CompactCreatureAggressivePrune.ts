@@ -3,10 +3,6 @@ import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import {
-  AGGRESSIVE_PRUNE_WEIGHT_THRESHOLD,
-  aggressivePrune,
-} from "@compact/AggressivePrune.ts";
-import {
   compactCreature,
   compactCreatureVariants,
 } from "@compact/CompactCreature.ts";
@@ -19,76 +15,13 @@ import { initWasmForTests } from "../_initWasm.ts";
 // must leave untouched. It is judged purely structurally (no training data), is
 // built on top of the safe floor, and is returned as a score-gated candidate.
 
-const TINY = AGGRESSIVE_PRUNE_WEIGHT_THRESHOLD / 1000; // safely low-impact
-
-Deno.test(
-  "aggressivePrune drops a low-impact synapse feeding a MAXIMUM aggregate",
-  () => {
-    const exp: CreatureExport = {
-      input: 2,
-      output: 1,
-      neurons: [
-        { type: "output", uuid: "output-0", bias: 0, squash: "MAXIMUM" },
-      ],
-      synapses: [
-        { fromUUID: "input-0", toUUID: "output-0", weight: 1.5 },
-        { fromUUID: "input-1", toUUID: "output-0", weight: TINY },
-      ],
-    } as unknown as CreatureExport;
-
-    const result = aggressivePrune(exp);
-
-    assert(result.changed, "a low-impact synapse should be pruned");
-    assertEquals(result.removedSynapses, 1);
-    assertEquals(exp.synapses.length, 1, "only the strong synapse remains");
-    assert(
-      Math.abs(exp.synapses[0].weight) >= AGGRESSIVE_PRUNE_WEIGHT_THRESHOLD,
-      "the retained synapse is the high-impact one",
-    );
-  },
-);
-
-Deno.test("aggressivePrune never touches a frozen low-impact synapse", () => {
-  const exp: CreatureExport = {
-    input: 2,
-    output: 1,
-    neurons: [
-      { type: "output", uuid: "output-0", bias: 0, squash: "IDENTITY" },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "output-0", weight: 1.5 },
-      { fromUUID: "input-1", toUUID: "output-0", weight: TINY, frozen: true },
-    ],
-  } as unknown as CreatureExport;
-
-  const result = aggressivePrune(exp);
-
-  assertEquals(result.changed, false, "frozen synapse must be preserved");
-  assertEquals(exp.synapses.length, 2);
-});
-
-Deno.test("aggressivePrune keeps an output's last inbound edge", () => {
-  // Both inbound edges are low-impact: one must survive for structural validity.
-  const exp: CreatureExport = {
-    input: 2,
-    output: 1,
-    neurons: [
-      { type: "output", uuid: "output-0", bias: 0, squash: "IDENTITY" },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "output-0", weight: TINY },
-      { fromUUID: "input-1", toUUID: "output-0", weight: TINY },
-    ],
-  } as unknown as CreatureExport;
-
-  const result = aggressivePrune(exp);
-
-  assertEquals(result.removedSynapses, 1, "exactly one low-impact edge pruned");
-  assertEquals(exp.synapses.length, 1, "output keeps a last inbound edge");
-});
+// Primitive pruning contracts execute in core's compact_aggressive_prune.rs:
+// aggressive_maximum, aggressive_frozen and aggressive_last_input captures.
+// This suite retains the public variant selection and safe-floor contracts.
+const TINY = 1e-6; // below the canonical default threshold (1e-3)
 
 /**
- * A creature whose safe pass folds an exactly-zero synapse (so a safe variant
+ * A creature whose safe pass removes an unrelated orphan (so a safe variant
  * exists) while retaining a low-impact synapse feeding a MAXIMUM aggregate that
  * only the aggressive pass can prune.
  */
@@ -97,11 +30,12 @@ function aggressivelyPrunableCreature(): Creature {
     input: 3,
     output: 1,
     neurons: [
+      { type: "hidden", uuid: "orphan", bias: 0, squash: "TANH" },
       { type: "output", uuid: "output-0", bias: 0, squash: "MAXIMUM" },
     ],
     synapses: [
       { fromUUID: "input-0", toUUID: "output-0", weight: 2.0 },
-      { fromUUID: "input-1", toUUID: "output-0", weight: 0 }, // safe prunes
+      { fromUUID: "input-1", toUUID: "output-0", weight: 0 }, // core #823 preserves the MAXIMUM zero term
       { fromUUID: "input-2", toUUID: "output-0", weight: TINY }, // aggressive prunes
     ],
   } as unknown as CreatureExport;
@@ -128,6 +62,18 @@ Deno.test(
     assert(
       aggressiveSynapses < safeSynapses,
       `aggressive (${aggressiveSynapses}) should drop the low-impact synapse the safe variant keeps (${safeSynapses})`,
+    );
+
+    // Core #823: max(-2, 0, -TINY) is zero. Removing the zero term
+    // would change the output to -TINY, so the safe variant must keep it.
+    assertEquals(
+      variants.safe!.activate(new Float32Array([-1, 1, -1]))[0],
+      0,
+      "safe compaction preserves the MAXIMUM zero contribution",
+    );
+    assert(
+      variants.safe!.exportJSON().synapses.some((s) => s.weight === 0),
+      "the aggregate's zero term remains in the safe floor",
     );
 
     // Distinct structure → distinct UUID so selection can score it.
@@ -191,11 +137,12 @@ Deno.test(
       input: 2,
       output: 1,
       neurons: [
+        { type: "hidden", uuid: "orphan", bias: 0, squash: "TANH" },
         { type: "output", uuid: "output-0", bias: 0, squash: "MAXIMUM" },
       ],
       synapses: [
         { fromUUID: "input-0", toUUID: "output-0", weight: 2.0 },
-        { fromUUID: "input-1", toUUID: "output-0", weight: 0 }, // safe prunes
+        { fromUUID: "input-1", toUUID: "output-0", weight: 1.0 }, // no speculative low-impact edge
       ],
     } as unknown as CreatureExport;
 

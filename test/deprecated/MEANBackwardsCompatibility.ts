@@ -16,14 +16,9 @@
  *
  * @module
  */
-import { assert, assertAlmostEquals } from "@std/assert";
+import { assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
-import {
-  calculateWeightBiasPenalty,
-  simplifyLargeWeights,
-} from "@compact/SimplifyLargeWeights.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { MEAN } from "@deprecated/MEAN.ts";
 
@@ -56,34 +51,6 @@ Deno.test("MEAN: a serialised creature still deserialises, repairs and activates
   // MEAN averages the weighted inbound values, then adds the bias:
   // (1*2 + 2*-3) / 2 + 0.5.
   assertAlmostEquals(result[0], (1 * 2 + 2 * -3) / 2 + 0.5, 1e-5);
-});
-
-Deno.test("MEAN: simplifyLargeWeights rescales an imbalanced MEAN neuron", () => {
-  const exported: CreatureExport = {
-    neurons: [
-      { uuid: "hidden-0", type: "hidden", squash: MEAN.NAME, bias: 1e6 },
-      { uuid: "output-0", type: "output", squash: IDENTITY.NAME, bias: 0 },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "hidden-0", weight: 1e6 },
-      { fromUUID: "input-1", toUUID: "hidden-0", weight: -2e6 },
-      { fromUUID: "hidden-0", toUUID: "output-0", weight: 1e-6 },
-    ],
-    input: 2,
-    output: 1,
-  };
-  normaliseCreatureExport(exported);
-
-  const beforePenalty = calculateWeightBiasPenalty(exported);
-
-  const changed = simplifyLargeWeights(exported);
-
-  assert(changed, "MEAN is scale-homogeneous — expected a rescaling");
-  const afterPenalty = calculateWeightBiasPenalty(exported);
-  assert(
-    afterPenalty < beforePenalty,
-    `penalty should drop (before=${beforePenalty}, after=${afterPenalty})`,
-  );
 });
 
 Deno.test("MEAN: an IDENTITY neuron with weights scaled by 1/n is the documented replacement", () => {
