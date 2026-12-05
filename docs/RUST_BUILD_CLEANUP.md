@@ -98,26 +98,27 @@ that audit boundary; no deletion mechanism was added.
 ## Follow-up status
 
 Checked 5 December 2026. The NEAT-AI package change merged in
-[#4213](https://github.com/stSoftwareAU/NEAT-AI/pull/4213). Seven companion pull
-requests have merged: core, Ockham, Rebase, Refinery, Snapshot, Predict and
-Explore. The six with follow-up issues have closed them; Explore had none. Six
-remain open awaiting review: Backpropagation, Discovery, Forests, Lamarck,
-scorer and Examples. The merged repositories carry a byte-for-byte copy of the
-canonical core `scripts/cargo-build-cleanup.sh`, as does NEAT-AI. The parent
-issue stays open until the remaining pull requests merge.
+[#4213](https://github.com/stSoftwareAU/NEAT-AI/pull/4213), and all thirteen
+companion pull requests in the table have merged. The eleven follow-up issues
+have closed; Examples and Explore had none. The ten repositories with Rust
+builds (core, Backpropagation, Discovery, Forests, Lamarck, scorer, Ockham,
+Rebase, Refinery and Predict) carry a byte-for-byte copy of the canonical core
+`scripts/cargo-build-cleanup.sh` on their `Develop` branch, as does NEAT-AI.
+Examples delegates to the scorer's `scripts/runlib.sh` instead of carrying a
+copy, and Snapshot and Explore own no Rust output.
 
-| Repository              | Follow-up                                                                  | Pull request                                                             | Status                | Local coverage                                                   |
-| ----------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | --------------------- | ---------------------------------------------------------------- |
-| NEAT-AI-Backpropagation | [#222](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation/issues/222) | [#223](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation/pull/223) | Open, awaiting review | Installer, quality and benchmarks                                |
-| NEAT-AI-Discovery       | [#2591](https://github.com/stSoftwareAU/NEAT-AI-Discovery/issues/2591)     | [#2592](https://github.com/stSoftwareAU/NEAT-AI-Discovery/pull/2592)     | Open, awaiting review | Installer, quality, fuzz and discovery scripts                   |
-| NEAT-AI-Forests         | [#168](https://github.com/stSoftwareAU/NEAT-AI-Forests/issues/168)         | [#169](https://github.com/stSoftwareAU/NEAT-AI-Forests/pull/169)         | Open, awaiting review | Installer, quality, benchmark, parity and report                 |
-| NEAT-AI-Lamarck         | [#303](https://github.com/stSoftwareAU/NEAT-AI-Lamarck/issues/303)         | [#304](https://github.com/stSoftwareAU/NEAT-AI-Lamarck/pull/304)         | Open, awaiting review | Installer, quality, scorer-cost benchmark and report             |
-| NEAT-AI-Ockham          | [#306](https://github.com/stSoftwareAU/NEAT-AI-Ockham/issues/306)          | [#307](https://github.com/stSoftwareAU/NEAT-AI-Ockham/pull/307)          | Merged, issue closed  | Installer and quality                                            |
-| NEAT-AI-Rebase          | [#152](https://github.com/stSoftwareAU/NEAT-AI-Rebase/issues/152)          | [#153](https://github.com/stSoftwareAU/NEAT-AI-Rebase/pull/153)          | Merged, issue closed  | Installer and quality                                            |
-| NEAT-AI-Refinery        | [#92](https://github.com/stSoftwareAU/NEAT-AI-Refinery/issues/92)          | [#93](https://github.com/stSoftwareAU/NEAT-AI-Refinery/pull/93)          | Merged, issue closed  | Installer, quality, benchmark, parity and soak                   |
-| NEAT-AI-Snapshot        | [#58](https://github.com/stSoftwareAU/NEAT-AI-Snapshot/issues/58)          | [#59](https://github.com/stSoftwareAU/NEAT-AI-Snapshot/pull/59)          | Merged, issue closed  | Data-only audit documented                                       |
-| NEAT-AI-core            | [#914](https://github.com/stSoftwareAU/NEAT-AI-core/issues/914)            | [#915](https://github.com/stSoftwareAU/NEAT-AI-core/pull/915)            | Merged, issue closed  | Canonical helper, installer, quality, Wasm and downstream builds |
-| NEAT-AI-scorer          | [#694](https://github.com/stSoftwareAU/NEAT-AI-scorer/issues/694)          | [#695](https://github.com/stSoftwareAU/NEAT-AI-scorer/pull/695)          | Open, awaiting review | Installer, quality and benchmarks                                |
-| NEAT-AI-Predict         | [#65](https://github.com/stSoftwareAU/NEAT-AI-Predict/issues/65)           | [#66](https://github.com/stSoftwareAU/NEAT-AI-Predict/pull/66)           | Merged, issue closed  | Installer, quality and parity                                    |
-| NEAT-AI-Examples        | — (tracked here)                                                           | [#902](https://github.com/stSoftwareAU/NEAT-AI-Examples/pull/902)        | Open, awaiting review | Installer delegation to the scorer's `scripts/runlib.sh`         |
-| NEAT-AI-Explore         | — (tracked here)                                                           | [#682](https://github.com/stSoftwareAU/NEAT-AI-Explore/pull/682)         | Merged                | Audit recorded; no Rust output owned                             |
+| Repository              | Follow-up                                                                  | Pull request                                                             | Status               | Local coverage                                                   |
+| ----------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------- | ---------------------------------------------------------------- |
+| NEAT-AI-Backpropagation | [#222](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation/issues/222) | [#223](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation/pull/223) | Merged, issue closed | Installer, quality and benchmarks                                |
+| NEAT-AI-Discovery       | [#2591](https://github.com/stSoftwareAU/NEAT-AI-Discovery/issues/2591)     | [#2592](https://github.com/stSoftwareAU/NEAT-AI-Discovery/pull/2592)     | Merged, issue closed | Installer, quality, fuzz and discovery scripts                   |
+| NEAT-AI-Forests         | [#168](https://github.com/stSoftwareAU/NEAT-AI-Forests/issues/168)         | [#169](https://github.com/stSoftwareAU/NEAT-AI-Forests/pull/169)         | Merged, issue closed | Installer, quality, benchmark, parity and report                 |
+| NEAT-AI-Lamarck         | [#303](https://github.com/stSoftwareAU/NEAT-AI-Lamarck/issues/303)         | [#304](https://github.com/stSoftwareAU/NEAT-AI-Lamarck/pull/304)         | Merged, issue closed | Installer, quality, scorer-cost benchmark and report             |
+| NEAT-AI-Ockham          | [#306](https://github.com/stSoftwareAU/NEAT-AI-Ockham/issues/306)          | [#307](https://github.com/stSoftwareAU/NEAT-AI-Ockham/pull/307)          | Merged, issue closed | Installer and quality                                            |
+| NEAT-AI-Rebase          | [#152](https://github.com/stSoftwareAU/NEAT-AI-Rebase/issues/152)          | [#153](https://github.com/stSoftwareAU/NEAT-AI-Rebase/pull/153)          | Merged, issue closed | Installer and quality                                            |
+| NEAT-AI-Refinery        | [#92](https://github.com/stSoftwareAU/NEAT-AI-Refinery/issues/92)          | [#93](https://github.com/stSoftwareAU/NEAT-AI-Refinery/pull/93)          | Merged, issue closed | Installer, quality, benchmark, parity and soak                   |
+| NEAT-AI-Snapshot        | [#58](https://github.com/stSoftwareAU/NEAT-AI-Snapshot/issues/58)          | [#59](https://github.com/stSoftwareAU/NEAT-AI-Snapshot/pull/59)          | Merged, issue closed | Data-only audit documented                                       |
+| NEAT-AI-core            | [#914](https://github.com/stSoftwareAU/NEAT-AI-core/issues/914)            | [#915](https://github.com/stSoftwareAU/NEAT-AI-core/pull/915)            | Merged, issue closed | Canonical helper, installer, quality, Wasm and downstream builds |
+| NEAT-AI-scorer          | [#694](https://github.com/stSoftwareAU/NEAT-AI-scorer/issues/694)          | [#695](https://github.com/stSoftwareAU/NEAT-AI-scorer/pull/695)          | Merged, issue closed | Installer, quality and benchmarks                                |
+| NEAT-AI-Predict         | [#65](https://github.com/stSoftwareAU/NEAT-AI-Predict/issues/65)           | [#66](https://github.com/stSoftwareAU/NEAT-AI-Predict/pull/66)           | Merged, issue closed | Installer, quality and parity                                    |
+| NEAT-AI-Examples        | — (tracked here)                                                           | [#902](https://github.com/stSoftwareAU/NEAT-AI-Examples/pull/902)        | Merged               | Installer delegation to the scorer's `scripts/runlib.sh`         |
+| NEAT-AI-Explore         | — (tracked here)                                                           | [#682](https://github.com/stSoftwareAU/NEAT-AI-Explore/pull/682)         | Merged               | Audit recorded; no Rust output owned                             |
