@@ -9,6 +9,8 @@
     "/\\w*[ᵢᵤₐₙₘₑₓ₀₁₂₃₄₅₆₇₈₉]\\w*/g"
   ],
   "words": [
+    "Fcntl",
+    "startswith",
     "AJSON",
     "spliceable",
     "Sigstore",

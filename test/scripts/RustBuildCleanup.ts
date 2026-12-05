@@ -232,7 +232,7 @@ for (const relative of [false, true]) {
       assertEquals(await Deno.readTextFile(`${root}/last-target`), target);
       assertEquals(await Deno.readTextFile(`${target}/keep`), "shared data");
       assert(await exists(`${target}/object`));
-      assert(/skip|preserv/i.test(new TextDecoder().decode(result.stderr)));
+      assert(/skip|preserving/i.test(new TextDecoder().decode(result.stderr)));
     } finally {
       await Deno.remove(root, { recursive: true });
     }
