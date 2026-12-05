@@ -77,38 +77,17 @@ coverage uses a valid IF consumer; non-IF role labels are canonicalized by core.
 The identity-chain tag fixture uses a non-unit input weight to select the
 listed-source chain rule, independently of core's exact input-relay rule.
 
-## Local dependent-change verification
+## Published-artifact verification
 
-Use an isolated worktree. First build the matching candidate in NEAT-AI-core
-with its normal WASM64 build and export/memory gates. Overlay only the generated
-package in the isolated TypeScript worktree:
+Use the normal installer and parity gate to reproduce the exact release:
 
 ```bash
-cp ../NEAT-AI-core/neat-core/wasm_activation/pkg/* wasm_activation/pkg/
-# Refresh the installer's content manifest for these local bytes.
-(
-  cd wasm_activation/pkg
-  files=(wasm_activation.js wasm_activation_bg.wasm wasm_activation.d.ts wasm_activation_bg.wasm.d.ts)
-  if [[ -f package.json ]]; then files+=(package.json); fi
-  shasum -a 256 "${files[@]}" > content-manifest.sha256
-)
-python3 - <<'PY'
-import hashlib, re
-path = 'src/wasm/WasmBundleSha256.ts'
-source = open(path).read()
-for symbol, filename in [
-    ('EXPECTED_WASM_BUNDLE_SHA256', 'wasm_activation_bg.wasm'),
-    ('EXPECTED_WASM_GLUE_SHA256', 'wasm_activation.js'),
-]:
-    digest = hashlib.sha256(open('wasm_activation/pkg/' + filename, 'rb').read()).hexdigest()
-    source = re.sub(r'(' + symbol + r'\s*=\s*)"[a-f0-9]+"',
-                    lambda match: match.group(1) + '"' + digest + '"', source)
-open(path, 'w').write(source)
-PY
-deno test -A test/compact/ test/optimize/simplify/ test/wasm/CompactCreature.ts test/wasm/TracedConstantsIndexed.ts
+./build.sh --rev ca0a73d326567799f5bf024bb17f68c9d7339ce4
+scripts/parity-gate.sh
+./quality.sh
 ```
 
-The package and digest changes above must remain an uncommitted local overlay.
-`build.sh` restores the released dependency. Ordinary `quality.sh` also restores
-it; use `--skip-wasm` only when deliberately validating this local candidate.
-Before production acceptance, repeat all gates against the released replacement.
+The installer verifies the published sidecar and memory model, then writes the
+pin, package manifest and loader digests together. The live compaction tests
+compare the installed WASM against the native fixtures from the same revision.
+Do not substitute a locally built package for release acceptance.

@@ -682,7 +682,7 @@ export function callPrune<T extends { creature: CreatureExport }>(
   );
 }
 
-/** Shared JSON transport; compound responses are decoded without reserializing. */
+/** Shared JSON transport; compound responses are decoded without serialising again. */
 export function callRewrite<T>(
   exportName: string,
   subject: string,
@@ -714,7 +714,7 @@ export function callRewrite<T>(
   return readRewriteResponse(parsed, ctx, readSuccess);
 }
 
-/** Decode a normal envelope, including a subresponse in a compound result. */
+/** Decode a normal envelope, including a candidate response in a compound result. */
 export function readRewriteResponse<T>(
   parsed: unknown,
   ctx: WireContext,
