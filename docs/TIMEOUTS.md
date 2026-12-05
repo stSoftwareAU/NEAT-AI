@@ -119,11 +119,12 @@ predicate, applying the same one-generation floor
   in the queue. The relative phase-split allocation (record vs analysis) still
   applies _inside_ that ceiling.
 - **Training** — each scheduled training task carries its own absolute deadline,
-  `min(now + trainingTaskTimeoutMinutes, hardDeadlineTS)`, computed once at
-  scheduling (Issues #2899, #4118). The worker is handed that value and does not
-  re-anchor a fresh relative budget when it dequeues the task, so time spent
-  queueing cannot renew it. On the native `trainDir` trainer the deadline is
-  forwarded to the engine only when the engine can enforce it (Issue #4119); see
+  `min(now + trainingTaskTimeoutMinutes, endTimeTS, hardDeadlineTS)`, computed
+  once at scheduling (Issues #2899, #4118). The worker is handed that value and
+  does not re-anchor a fresh relative budget when it dequeues the task, so time
+  spent queueing cannot renew it. On the native `trainDir` trainer the deadline
+  is forwarded to the engine only when the engine can enforce it (Issue #4119);
+  see
   [the native trainer and the per-task deadline](#-the-native-trainer-and-the-per-task-deadline-issue-4119).
   The predictive-coding trainer (`predictiveCoding.enabled`) checks the same
   deadline after every sample and returns a `timedOut` result, discarding the
@@ -324,13 +325,19 @@ normal runs:
   being mislabelled "stuck" and force-abandoned the instant the deadline passes.
   Genuinely stuck tasks (whose promise never settles) are still abandoned — by
   the per-task stuck-task watchdog (`abandonStuckTrainingTasks`, Issue #3053)
-  and, as a final backstop, on the next cycle after the grace — so the run
-  always finalizes within a bounded window.
+  and, as a final backstop, on the next cycle after the grace. That next cycle
+  abandons only tasks with no per-task deadline (none recorded, or `0` because
+  neither a run timeout nor `trainingTaskTimeoutMinutes` is set), tasks past
+  their own deadline + `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s), or every task
+  once the hard deadline has passed; a task still inside its own window is
+  waited on (Issue #4207), so a trainer that is about to return is not
+  cancelled. The run still finalises within a bounded window.
 - **Sub-second training budgets are rejected, not silently run.**
   `scheduleTraining` computes each task's effective budget
-  (`min(relative budget, hardDeadlineTS) − now`) up front. When that budget is
-  below `MIN_TRAINING_BUDGET_MS` (1 s) the task is **skipped and flagged** with
-  a warning rather than dispatched to a worker that could only "time out" in
+  (`min(relative budget, endTimeTS, hardDeadlineTS) − now`, the earliest of the
+  run's wall-clock end and hard deadline) up front. When that budget is below
+  `MIN_TRAINING_BUDGET_MS` (1 s) the task is **skipped and flagged** with a
+  warning rather than dispatched to a worker that could only "time out" in
   milliseconds. This surfaces mis-scaled budgets (the GRQ-16 run saw 16–93 ms
   budgets) and stops burning a worker slot near the hard deadline on a no-op.
   That deadline is the task's single, immutable deadline (Issue #4118): it is
@@ -413,15 +420,15 @@ What happens next depends on the probe:
    wedged native call still ends in cancellation and quarantine (see
    [Abandoning a task](#-abandoning-a-task-means-cancelling-it-grq-4489)).
 2. **Deadline-capable engine.** The task's effective deadline (the earlier of
-   `hardDeadlineTS` and now + `trainingTimeOutMinutes`, whichever are set,
-   computed once when training is set up, floored to whole milliseconds) is what
-   is forwarded. Backend selection, queueing and fallback never restart it. The
-   trainer is cooperative: it stops within an epoch, not only between epochs,
-   and returns OK with `timedOut: true` and the best creature found so far. That
-   is the weights learned from the accepted partial epochs, or the input when no
-   progress was made. A full-measure stop is scored like any other trained
-   result and is **not** guaranteed to beat the incumbent. A running 32-record
-   batch or scorer process is not interrupted.
+   `endTimeTS`, `hardDeadlineTS` and now + `trainingTimeOutMinutes`, whichever
+   are set, computed once when training is set up, floored to whole
+   milliseconds) is what is forwarded. Backend selection, queueing and fallback
+   never restart it. The trainer is cooperative: it stops within an epoch, not
+   only between epochs, and returns OK with `timedOut: true` and the best
+   creature found so far. That is the weights learned from the accepted partial
+   epochs, or the input when no progress was made. A full-measure stop is scored
+   like any other trained result and is **not** guaranteed to beat the
+   incumbent. A running 32-record batch or scorer process is not interrupted.
 3. **Measures.** The trainer reports its baseline and best measure as `full`,
    `partial` or `unmeasured`. A `partial` measure is the mean over only the
    first N records, so it is **not** comparable to a full-corpus figure. The
