@@ -78,7 +78,7 @@ Deno.test("DiscoveryTeardownLatch: a buffer too small for the latch is rejected"
 
 /** What the stand-in native worker reports. */
 interface NativeWorkerReport {
-  phase: "inflight" | "done";
+  phase: "ready" | "inflight" | "done";
   /** After teardown began and the call returned: was a new call refused? */
   refusedAfterTeardown?: boolean;
 }
@@ -115,23 +115,54 @@ self.onmessage = (event) => {
   const retry = latchMod.enterDiscoveryNativeCall();
   self.postMessage({ phase: "done", refusedAfterTeardown: retry === undefined });
 };
+self.postMessage({ phase: "ready" });
 `,
   );
   const gate = new Int32Array(new SharedArrayBuffer(4));
   const worker = new Worker(new URL(`file://${file}`).href, { type: "module" });
-  let markInFlight: () => void = () => {};
-  const inFlight = new Promise<void>((resolve) => markInFlight = resolve);
-  let finish: (report: NativeWorkerReport) => void = () => {};
-  const done = new Promise<NativeWorkerReport>((resolve) => finish = resolve);
-  worker.onmessage = (event: MessageEvent<NativeWorkerReport>) => {
-    if (event.data.phase === "inflight") markInFlight();
-    else finish(event.data);
+  const inFlight = Promise.withResolvers<void>();
+  const done = Promise.withResolvers<NativeWorkerReport>();
+  // The caller awaits inFlight first. Mark done's rejection handled meanwhile,
+  // retaining the original rejecting promise for its later assertion.
+  void done.promise.catch(() => {});
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  const fail = (error: Error) => {
+    clearTimeout(watchdog);
+    inFlight.reject(error);
+    done.reject(error);
   };
-  worker.postMessage({ latch: latch.buffer, gate: gate.buffer });
+  const armWatchdog = () => {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(
+      () =>
+        fail(
+          new Error("native stand-in worker did not report within 30 seconds"),
+        ),
+      30_000,
+    );
+  };
+  worker.onmessage = (event: MessageEvent<NativeWorkerReport>) => {
+    if (event.data.phase === "ready") {
+      // Dynamic imports yield before onmessage is installed. Send only after
+      // the worker announces it can receive the initialization message.
+      worker.postMessage({ latch: latch.buffer, gate: gate.buffer });
+    } else if (event.data.phase === "inflight") {
+      armWatchdog();
+      inFlight.resolve();
+    } else {
+      clearTimeout(watchdog);
+      done.resolve(event.data);
+    }
+  };
+  worker.onerror = (event) => {
+    event.preventDefault();
+    fail(new Error(`native stand-in worker failed: ${event.message}`));
+  };
+  armWatchdog();
   let stopped = false;
   return {
-    inFlight,
-    done,
+    inFlight: inFlight.promise,
+    done: done.promise,
     release: () => {
       Atomics.store(gate, 0, 1);
       Atomics.notify(gate, 0);
@@ -139,6 +170,7 @@ self.onmessage = (event) => {
     terminate: () => {
       if (stopped) return;
       stopped = true;
+      clearTimeout(watchdog);
       worker.terminate();
       Deno.removeSync(dir, { recursive: true });
     },
