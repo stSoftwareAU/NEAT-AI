@@ -326,11 +326,12 @@ normal runs:
   Genuinely stuck tasks (whose promise never settles) are still abandoned — by
   the per-task stuck-task watchdog (`abandonStuckTrainingTasks`, Issue #3053)
   and, as a final backstop, on the next cycle after the grace. That next cycle
-  abandons only tasks with no recorded deadline, tasks past their own deadline +
-  `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s), or every task once the hard deadline
-  has passed; a task still inside its own window is waited on (Issue #4207), so
-  a trainer that is about to return is not cancelled. The run still finalises
-  within a bounded window.
+  abandons only tasks with no per-task deadline (none recorded, or `0` because
+  neither a run timeout nor `trainingTaskTimeoutMinutes` is set), tasks past
+  their own deadline + `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s), or every task
+  once the hard deadline has passed; a task still inside its own window is
+  waited on (Issue #4207), so a trainer that is about to return is not
+  cancelled. The run still finalises within a bounded window.
 - **Sub-second training budgets are rejected, not silently run.**
   `scheduleTraining` computes each task's effective budget
   (`min(relative budget, endTimeTS, hardDeadlineTS) − now`, the earliest of the

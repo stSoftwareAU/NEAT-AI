@@ -110,7 +110,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   addition, `Neat.finishUp()` no longer cancels a task that is still inside its
   own deadline + 30 s grace after the wall-clock grace cycle; it waits for it
   (the per-task watchdog and the hard deadline keep the wait finite), so a
-  trainer that is about to return is not abandoned.
+  trainer that is about to return is not abandoned. A task with no per-task
+  deadline (recorded as `0`) is not waited on, so the Issue #2871 bounded wait
+  still ends it.
 - **GRQ #5815:** one worker whose init handshake timed out (no response after 60
   s) killed the whole `evolveDir` run on the native path, and every other worker
   slot was discarded with it. The failed slot is now terminated, logged once and

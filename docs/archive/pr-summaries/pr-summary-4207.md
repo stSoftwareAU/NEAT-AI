@@ -11,7 +11,10 @@ causes:
 - **Cancelled inside its own window.** After the wall-clock grace cycle,
   `Neat.finishUp()` no longer cancels a training task that is still inside its
   own deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS`. It waits for that task
-  instead. The per-task watchdog and the hard deadline keep that wait bounded.
+  instead. The per-task watchdog and the hard deadline keep that wait bounded. A
+  task with no per-task deadline (recorded as `0` when neither a run timeout nor
+  `trainingTaskTimeoutMinutes` is set) is not kept, so the Issue #2871 bounded
+  wait still ends it.
 
 The closing-evidence criterion needs a GRQ log from a release that includes this
 fix, so this PR is Part of #4207.
@@ -25,17 +28,19 @@ fix, so this PR is Part of #4207.
   to `Math.floor`. One clamp covers the stored watchdog deadline, the worker's
   `hardDeadlineTS` and the sub-second budget check. `trainingTimeOutMinutes`
   keeps its existing meaning for discovery.
-- In `finishUp`, the batch clear now abandons a task only if it has no recorded
-  deadline, is past its own deadline + grace, or the hard deadline has passed. A
-  task inside its window is not stuck.
+- In `finishUp`, the batch clear now abandons a task only if it has no per-task
+  deadline (none recorded, or `0`), is past its own deadline + grace, or the
+  hard deadline has passed. A task inside its window is not stuck.
 
 ### Essential Design Decisions
 
 - The wait rule covers both batch-clear reasons: the wall-clock deadline and the
   generation count. The issue's criterion is unconditional ("does not cancel a
   training task whose own deadline + grace has not passed"). Every kept task has
-  a finite deadline that `abandonStuckTrainingTasks` enforces, so the wait
-  always ends.
+  a positive, finite deadline that `abandonStuckTrainingTasks` enforces, so the
+  wait always ends. With no run timeout but a `trainingTaskTimeoutMinutes` cap,
+  the generation-count wait can therefore last up to that cap + 30 s for a task
+  still inside its own window, rather than N generations.
 - `finishUp` takes an optional `now: () => number = Date.now` for tests (#2888
   policy). The production callers in `src/creature/CreatureTraining.ts` are
   unchanged.
@@ -74,31 +79,46 @@ This is a backend fix with no UI. Tests:
     its deadline + grace"
   - "finishUp: (Issue #4207) the hard deadline bounds the wait for a task inside
     its own window"
+  - "finishUp: (Issue #4207) a never-settling task with no per-task deadline (0)
+    is still abandoned by the generation count": no run timeout, deadline `0`;
+    the task is cancelled within the logged generation-count bound and the run
+    finalises.
+  - "finishUp: (Issue #4207) a task settling at deadline + 3 s is processed as
+    completed, not cancelled", plus its over-run variant: deadline
+    `endTimeMS + 20 s`, a `finishUp` cycle at deadline + 1 s keeps the task, it
+    settles through `Neat.recordTrainingComplete` (the call `scheduleTraining`'s
+    result handler makes), and `evolve()` commits it and logs
+    `Training late4207 completed` once, with no `wall-clock deadline expired`.
 
 ```mermaid
 flowchart TD
     A[finishUp after wall-clock end] --> B{grace cycle used?}
     B -- no --> C[grant one grace cycle, return false]
     B -- yes --> D[per-task watchdog: abandon tasks past deadline + 30 s]
-    D --> E{task has a deadline, is inside deadline + grace, and hard deadline not passed?}
+    D --> E{task has a deadline > 0, is inside deadline + grace, and hard deadline not passed?}
     E -- yes --> F[keep and wait, return false]
     E -- no --> G[cancel: wall-clock deadline expired]
 ```
 
 ## Reproduction
 
-- **symptom**:
-  `Worker task 2 on worker-11 was cancelled after 180487ms without a response: training task abandoned: wall-clock deadline expired`.
-  The task's deadline was rounded past the loop's end, and `finishUp` cancelled
-  it one grace cycle later.
-- **status**: `verified`. Both regression tests were observed failing against
-  the unfixed base code and passing after the fix.
-  - Deadline test: actual `1800000180000`, expected `1800000150000`.
-  - `finishUp` test, run with `origin/Develop`'s `src/NEAT/Neat.ts`:
-    `AssertionError: task is inside deadline + grace and must be kept`.
-- **regression test**:
-  - `test/NEAT/TrainingTaskDeadlineImmutable.ts::the run's wall-clock end bounds a rounded-up task cap (Issue #4207)`
-  - `test/NEAT/NeatFinishUp.ts::finishUp: (Issue #4207) waits for a task still inside its own deadline + grace`
+- **symptom** — a training task is cancelled with
+  `training task abandoned: wall-clock deadline expired` while still inside its
+  own deadline + grace (GRQ-3:
+  `Worker task 2 on worker-11 was cancelled after 180487ms`), because its
+  deadline was rounded past the loop's end and `finishUp` cancelled every task
+  one grace cycle after that end
+- **status** — `verified` — the regression test was observed failing against the
+  unfixed code (`origin/Develop`'s `src/NEAT/Neat.ts`: the task is cancelled
+  before it settles, so no `Training late4207 completed` line) and passing after
+  the fix
+- **regression test** —
+  `test/NEAT/NeatFinishUp.ts::finishUp: (Issue #4207) a task settling at deadline + 3 s is processed as completed, not cancelled`
+
+The deadline half has its own regression test,
+`test/NEAT/TrainingTaskDeadlineImmutable.ts::the run's wall-clock end bounds a rounded-up task cap (Issue #4207)`.
+It fails on the unfixed `scheduleTraining` (actual `1800000180000`, expected
+`1800000150000`) and passes after the fix.
 
 ## Acceptance Criteria
 
@@ -110,23 +130,19 @@ flowchart TD
   reviewer: met
 - **met** — `finishUp()` does not cancel a training task whose own deadline +
   `TRAINING_TASK_WATCHDOG_GRACE_MS` has not passed — evidence:
-  `src/NEAT/Neat.ts` keep set in the training batch clear,
+  `src/NEAT/Neat.ts` keep set in the training batch clear (only tasks with a
+  deadline `> 0`, so the Issue #2871 bounded wait still ends a deadline-0 task),
   `test/NEAT/NeatFinishUp.ts` (Issue #4207) tests — reviewer: met
 - **met** — Regression tests: `endTimeTS - now = 2.5 min` gives a per-task
   `timeoutTS <= endTimeTS` — evidence:
   `test/NEAT/TrainingTaskDeadlineImmutable.ts::the run's wall-clock end bounds a rounded-up task cap (Issue #4207)`
   — reviewer: met
-- **partial** — A `finishUp` test with one in-flight task whose deadline is
+- **met** — A `finishUp` test with one in-flight task whose deadline is
   `endTimeMS + 20 s` and which settles at `deadline + 3 s`. Its result is
   processed (`Training <id> completed`), not cancelled with
   `wall-clock deadline expired` — evidence:
-  `test/NEAT/NeatFinishUp.ts::finishUp: (Issue #4207) waits for a task still inside its own deadline + grace`
-  — reviewer: partial — reason: the test proves the task is kept and never
-  cancelled and that `finishUp` then finishes. It settles the task by removing
-  it from the maps, so it does not drive the result handler through to
-  `Training <id> completed`. The reviewer also noted the over-run path's single
-  merge pass, which a result settling after that pass would still miss. That
-  path is not covered here.
+  `test/NEAT/NeatFinishUp.ts::finishUp: (Issue #4207) a task settling at deadline + 3 s is processed as completed, not cancelled`
+  and its over-run variant — reviewer: met
 - **missing** — Closing evidence: a GRQ sampler log on a release carrying the
   fix — reviewer: missing — reason: needs a production GRQ sampler run on a
   released version that includes this PR.
@@ -169,13 +185,17 @@ flowchart TD
 
 ## Test Plan
 
-- `timeout 400 deno test -A test/NEAT/NeatFinishUp.ts test/NEAT/TrainingTaskDeadlineImmutable.ts test/NEAT/StuckTrainingTaskCancelled.ts test/architecture/training/TrainingOutcome.ts`
-  on the final head: `ok | 47 passed | 0 failed`.
+- `timeout 600 deno test -A test/NEAT/NeatFinishUp.ts test/NEAT/TrainingTaskDeadlineImmutable.ts test/NEAT/StuckTrainingTaskCancelled.ts test/architecture/training/TrainingOutcome.ts test/NEAT/EvolveAbandonedTrainingResultDiscard_test.ts`
+  on the final head: `ok | 55 passed | 0 failed`.
 - `deno fmt --check`, `deno lint` and `deno check` on the changed files and
   `src/creature/CreatureTraining.ts`: clean.
-- Red against base: with `origin/Develop`'s `src/NEAT/Neat.ts`, all three (Issue
-  #4207) `finishUp` tests fail. With the unfixed `scheduleTraining`, the two
-  wall-clock-end deadline tests fail.
+- Red against base: with `origin/Develop`'s `src/NEAT/Neat.ts`, five of the six
+  (Issue #4207) `finishUp` tests fail, including both settle-and-complete tests.
+  The deadline-0 test passes on base, which never kept any task, and fails on
+  the previous head `c8888a04`
+  (`a deadline-0 task must be abandoned,
+  not kept forever`). With the unfixed
+  `scheduleTraining`, the two wall-clock-end deadline tests fail.
 - The one edited existing test is "finishUp: still force-abandons a genuinely
   stuck training task within a bounded window":
   - **Obsolete:** its fixture, a deadline at `now + 120 s` that the old code

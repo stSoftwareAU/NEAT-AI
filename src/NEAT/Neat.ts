@@ -836,15 +836,18 @@ export class Neat {
         // Issue #4207: a task still inside its own per-task deadline plus the
         // watchdog grace is not stuck. The per-task watchdog
         // (`abandonStuckTrainingTasks`, run at the top of this section)
-        // abandons it at deadline + grace, and the hard-deadline guard below
-        // bounds the wait, so keeping it is finite. Tasks with no recorded
-        // deadline are abandoned as before.
+        // abandons it at deadline + grace, so keeping it is finite; when the
+        // run has a hard deadline, the guard below also ends the wait there. Tasks with no recorded
+        // deadline, or a recorded `0` ("no per-task deadline", which
+        // `isPastTrainingDeadline` never reports as past), are abandoned as
+        // before: nothing else would ever end the wait for them (Issue #2871).
         const keep = new Set<string>();
         if (!(this.hardDeadlineTS > 0 && nowTS >= this.hardDeadlineTS)) {
           for (const uuid of this.trainingInProgress.keys()) {
             const deadlineTS = this.trainingDeadlines.get(uuid);
             if (
               deadlineTS !== undefined &&
+              deadlineTS > 0 &&
               !isPastTrainingDeadline(
                 deadlineTS,
                 nowTS,
