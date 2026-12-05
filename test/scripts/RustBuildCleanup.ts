@@ -1,6 +1,14 @@
 import { assert, assertEquals } from "@std/assert";
 import { exists } from "@std/fs";
 
+/** Host environment minus Cargo target overrides, so a host-set CARGO_TARGET_DIR cannot turn an owned-target case into a preserved one; cases that probe overrides pass them explicitly. */
+function isolatedEnv(extra: Record<string, string>): Record<string, string> {
+  const env = Deno.env.toObject();
+  delete env.CARGO_TARGET_DIR;
+  delete env.CARGO_BUILD_TARGET_DIR;
+  return { ...env, ...extra };
+}
+
 /** Exercise the normal nested build path without compiling the sibling crates. */
 async function fixture() {
   const root = await Deno.makeTempDir({ prefix: "neat-rust-cleanup-" });
@@ -97,13 +105,14 @@ for (
           "--next",
         ],
         cwd: f.repo,
-        env: {
+        clearEnv: true,
+        env: isolatedEnv({
           PATH: `${f.bin}:${Deno.env.get("PATH")}`,
           FIXTURE_ROOT: f.root,
           DENO_REAL: Deno.execPath(),
           DENO_JOBS: "1",
           ...env,
-        },
+        }),
         stdout: "piped",
         stderr: "piped",
       }).output();
@@ -154,12 +163,13 @@ quality_rust_targets_init "$FIXTURE_ROOT"
 quality_rust_target "$FIXTURE_ROOT/sibling"
 ${body}`,
     ],
-    env: {
+    clearEnv: true,
+    env: isolatedEnv({
       HELPER: `${Deno.cwd()}/scripts/quality-rust-targets.sh`,
       FIXTURE_ROOT: root,
       PATH: `${root}/bin:${Deno.env.get("PATH")}`,
       ...env,
-    },
+    }),
     stdout: "piped",
     stderr: "piped",
   }).output();
@@ -252,11 +262,12 @@ ${writeOutput}
 printf 'ready\\n'
 read -r release`,
     ],
-    env: {
+    clearEnv: true,
+    env: isolatedEnv({
       HELPER: `${Deno.cwd()}/scripts/quality-rust-targets.sh`,
       FIXTURE_ROOT: root,
       PATH: `${root}/bin:${Deno.env.get("PATH")}`,
-    },
+    }),
     stdin: "piped",
     stdout: "piped",
     stderr: "null",
