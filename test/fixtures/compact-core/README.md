@@ -20,9 +20,8 @@ is a `CreatureExport` in the UUID wire shape. `response` is either
 
 - Core repository paths: `neat-core/tests/golden/compact_wasm_parity.json` and
   `neat-core/tests/golden/compact_unused_wasm_parity.json`.
-- Core revision: local migration candidate, pending the released revision
-  required by `docs/COMPACTION_RUST_CUTOVER.md`. Refresh from the final release
-  before merge.
+- Core revision: released v0.30.2, `ca0a73d326567799f5bf024bb17f68c9d7339ce4`
+  (core PR #910).
 - Core issue #779 and PR #840 (stSoftwareAU/NEAT-AI-core).
 - The requests were captured from the frozen TypeScript `buildSafeCompact` at
   NEAT-AI revision `60d6b4e5`.

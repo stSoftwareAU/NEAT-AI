@@ -1,14 +1,16 @@
-# Compaction cutover staging
+# Compaction Rust cutover
 
 This change routes existing compact, variant, simplify, observed-constant and
 shared graph-cleanup operations through NEAT-AI-core. TypeScript retains request
 packing, identity conversion, runtime hydration and caller-owned metadata. There
 is no legacy graph-rewrite fallback.
 
-This is a dependent migration draft. It must not ship against the currently
-pinned core release: the additive modes and indexed observed-constant export
-require a newer released core bundle. Locally generated bundles are test
-artifacts only and must not be committed as production dependencies.
+The migration pins released NEAT-AI-core v0.30.2, revision
+`ca0a73d326567799f5bf024bb17f68c9d7339ce4` (core PR #910). `build.sh` downloaded
+the published wasm64 bundle and verified its release sidecar. The archive
+SHA-256 is `3de6ae6402991a73b187d251a550dbdc68bbad8e369acee8e161d20c888bf623`.
+Native parity fixtures are copied verbatim from that same revision. Locally
+generated bundles remain test artifacts and are not production dependencies.
 
 ## Release sequence
 
@@ -43,12 +45,15 @@ graph rules. Runtime duplicate coalescing first sends packed endpoints and roles
 to the canonical Rust preflight; a duplicate-free graph needs no JSON round
 trip.
 
-The final controlled large-graph comparison measured a 6.570-second median for
-Rust against 9.818 seconds for the original TypeScript path: 33.08% lower
-latency (1.494 times faster). The full safe and aggressive JSON candidates match
-the preceding canonical implementation exactly. This resolves the earlier
-54.454-second candidate regression; release acceptance still requires the
-published replacement bundle and a clean full quality gate.
+The published bundle's controlled large-graph comparison measured a 6.394-second
+median for Rust against 9.818 seconds for the original TypeScript path: 34.88%
+lower latency (1.536 times faster). After one warm-up, the three measured runs
+were 6,393.852, 6,408.880 and 6,237.690 milliseconds. The complete safe and
+aggressive JSON candidates are byte-identical to the preceding canonical
+candidate. The real Rust scorer returns the same scores and errors; both
+compacted candidates improve the original score. This resolves the earlier
+54.454-second candidate regression. The benchmark driver and original evidence
+live in core's `docs/research/compaction-migration-*` artifacts.
 
 ## Retired helper coverage
 
