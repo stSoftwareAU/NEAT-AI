@@ -34,7 +34,7 @@ which completes the tracker. Closes #4212.
   - Lamarck #304: merged 09:33 UTC, #303 closed.
   - scorer #695: merged 09:38 UTC, #694 closed.
   - Examples #902: merged 09:58 UTC; it has no follow-up issue.
-  - The other seven pull requests and five issues were already merged and closed
+  - The other seven pull requests and six issues were already merged and closed
     at #4214.
 - `scripts/cargo-build-cleanup.sh` on `Develop` is byte-identical (`cmp`) to
   NEAT-AI's copy in ten repositories: core, Backpropagation, Discovery, Forests,
