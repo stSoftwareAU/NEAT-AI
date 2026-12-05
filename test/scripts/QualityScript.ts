@@ -58,6 +58,81 @@ async function runQuality(
   };
 }
 
+Deno.test({
+  name: "quality.sh permits Linux GPU mapping checks in tests and workers",
+  ignore: Deno.build.os !== "linux",
+  permissions: { run: true, read: true, write: true, env: true },
+  fn: async () => {
+    const home = await Deno.makeTempDir({ prefix: "neat-quality-proc-home-" });
+    const workDir = await isolatedQualityDir("neat-quality-proc-work-");
+    try {
+      const binDir = `${home}/.deno/bin`;
+      await Deno.mkdir(binDir, { recursive: true });
+      // Only preparation commands are stubbed. The test lane executes real
+      // Deno with every argument supplied by the live quality.sh.
+      await Deno.writeTextFile(
+        `${binDir}/deno`,
+        '#!/usr/bin/env bash\nif [ "$1" = test ]; then exec "$QUALITY_TEST_DENO" "$@"; fi\nexit 0\n',
+      );
+      await Deno.chmod(`${binDir}/deno`, 0o755);
+      await Deno.mkdir(`${workDir}/test`);
+      await Deno.writeTextFile(`${workDir}/deno.json`, "{}\n");
+      await Deno.writeTextFile(`${workDir}/test/_preload.ts`, "export {};\n");
+      await Deno.writeTextFile(
+        `${workDir}/test/maps_test.js`,
+        `Deno.test("main reads process maps", () => {
+  const maps = Deno.readTextFileSync("/proc/self/maps");
+  if (!maps.includes("/")) throw new Error("missing mapped files");
+});
+Deno.test("worker reads process maps", async () => {
+  const source = 'self.postMessage(Deno.readTextFileSync("/proc/self/maps"))';
+  const worker = new Worker("data:application/javascript," + encodeURIComponent(source), {
+    type: "module",
+  });
+  try {
+    const maps = await new Promise((resolve, reject) => {
+      worker.onmessage = (event) => resolve(event.data);
+      worker.onerror = (event) => {
+        event.preventDefault();
+        reject(new Error(event.message));
+      };
+    });
+    if (!maps.includes("/")) throw new Error("missing worker mapped files");
+  } finally {
+    worker.terminate();
+  }
+});
+`,
+      );
+      const output = await new Deno.Command("bash", {
+        args: [
+          "./quality.sh",
+          `--rust-scorer-bin=${await writeFakeRustScorer(home)}`,
+          "--skip-discovery",
+          "--skip-wasm",
+        ],
+        cwd: workDir,
+        stdout: "piped",
+        stderr: "piped",
+        env: {
+          HOME: home,
+          QUALITY_TEST_DENO: Deno.execPath(),
+          DENO_JOBS: "1",
+          NEAT_AI_TEST_HEAP_MB: "128",
+          QUALITY_TRACE_LEAKS: "0",
+        },
+      }).output();
+      const stdout = new TextDecoder().decode(output.stdout);
+      const stderr = new TextDecoder().decode(output.stderr);
+      assertEquals(output.code, 0, `${stdout}\n${stderr}`);
+      assert(stdout.includes("2 passed"), "both real Deno probes must run");
+    } finally {
+      await Deno.remove(home, { recursive: true });
+      await Deno.remove(workDir, { recursive: true });
+    }
+  },
+});
+
 Deno.test(
   {
     name: "quality.sh --help prints usage and exits 0",
