@@ -15,8 +15,9 @@ artifacts only and must not be committed as production dependencies.
 1. Land and release the canonical core changes, including metadata/frozen
    eligibility, simplify selection, MCMC draws, traced constants, narrow
    `mergeDuplicates`, `cleanupOrphans` and `removeHidden` operations, and the
-   indexed observed-constant transport. The `variants` mode must compute its
-   shared safe pass once before deriving the aggressive candidate.
+   indexed observed-constant transport and `has_duplicate_synapses_indexed`
+   duplicate preflight. The `variants` mode must compute its shared safe pass
+   once before deriving the aggressive candidate.
 2. Download the released wasm64 asset using `build.sh`. Update its exact
    released revision pin, generated glue, bytes, provenance and digest files
    together. Verify published checksums; never promote the local test bundle.
@@ -38,13 +39,16 @@ artifacts only and must not be committed as production dependencies.
 The single-request variants transport avoids computing the safe pass twice.
 Indexed observed-constant folding returns a typed edge view rather than
 allocating one intermediate object per edge. These are transport changes, not
-graph rules.
+graph rules. Runtime duplicate coalescing first sends packed endpoints and roles
+to the canonical Rust preflight; a duplicate-free graph needs no JSON round
+trip.
 
-The controlled large-graph comparison still blocks acceptance: the current core
-candidate's median was 54.454 seconds against 9.818 seconds for the original
-TypeScript path (5.55 times slower). Canonical constant-folding work is ongoing;
-repeat the controlled benchmark after that change. Do not treat the passing
-behavioral tests as performance acceptance.
+The final controlled large-graph comparison measured a 6.570-second median for
+Rust against 9.818 seconds for the original TypeScript path: 33.08% lower
+latency (1.494 times faster). The full safe and aggressive JSON candidates match
+the preceding canonical implementation exactly. This resolves the earlier
+54.454-second candidate regression; release acceptance still requires the
+published replacement bundle and a clean full quality gate.
 
 ## Retired helper coverage
 
@@ -76,6 +80,13 @@ package in the isolated TypeScript worktree:
 
 ```bash
 cp ../NEAT-AI-core/neat-core/wasm_activation/pkg/* wasm_activation/pkg/
+# Refresh the installer's content manifest for these local bytes.
+(
+  cd wasm_activation/pkg
+  files=(wasm_activation.js wasm_activation_bg.wasm wasm_activation.d.ts wasm_activation_bg.wasm.d.ts)
+  if [[ -f package.json ]]; then files+=(package.json); fi
+  shasum -a 256 "${files[@]}" > content-manifest.sha256
+)
 python3 - <<'PY'
 import hashlib, re
 path = 'src/wasm/WasmBundleSha256.ts'

@@ -1,3 +1,5 @@
+import { hasDuplicateSynapsesIndexed } from "@wasm/WasmSynapsePreflight.ts";
+import { synapseRoleRank } from "@architecture/SynapseKey.ts";
 /**
  * Thin adapters to core's narrow duplicate-synapse operation.
  * The canonical engine owns role-aware grouping, weights and metadata unions;
@@ -6,8 +8,11 @@
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { Creature } from "@creature";
-import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
-import { applyCoreGraph, runCoreGraphOperation } from "./CoreGraphAdapter.ts";
+import {
+  applyCoreGraph,
+  exportCoreGraph,
+  runCoreGraphOperation,
+} from "./CoreGraphAdapter.ts";
 
 export interface MergeDuplicateSynapsesResult {
   merged: number;
@@ -58,8 +63,35 @@ export function mergeDuplicateSynapses(
  * `fix()`'s duplicate check is not required before validation.
  */
 export function mergeDuplicateSynapsesInCreature(host: Creature): number {
+  const from = new Uint32Array(host.synapses.length);
+  const to = new Uint32Array(host.synapses.length);
+  const roles = new Uint8Array(host.synapses.length);
+  let representable = true;
+  for (let index = 0; index < host.synapses.length; index++) {
+    const edge = host.synapses[index];
+    if (
+      !Number.isInteger(edge.from) || edge.from < 0 ||
+      edge.from > 0xFFFF_FFFF ||
+      !Number.isInteger(edge.to) || edge.to < 0 || edge.to > 0xFFFF_FFFF
+    ) {
+      representable = false;
+      break;
+    }
+    from[index] = edge.from;
+    to[index] = edge.to;
+    roles[index] = synapseRoleRank(edge.type);
+  }
+  if (representable) {
+    const ifTargets = Uint32Array.from(
+      host.neurons.flatMap((neuron, index) =>
+        neuron.squash === "IF" ? [index] : []
+      ),
+    );
+    if (!hasDuplicateSynapsesIndexed(from, to, roles, ifTargets)) return 0;
+  }
+  // Non-u32 representations still use the same Rust merger via UUID transport.
   const result = runCoreGraphOperation(
-    new CreatureExportBuilder(host).build(),
+    exportCoreGraph(host),
     { mode: "mergeDuplicates" },
   );
   if (result.merged! > 0) applyCoreGraph(host, result.creature);

@@ -1,10 +1,13 @@
-import { applyCoreGraph, runCoreGraphOperation } from "./CoreGraphAdapter.ts";
+import {
+  applyCoreGraph,
+  exportCoreGraph,
+  runCoreGraphOperation,
+} from "./CoreGraphAdapter.ts";
 import { neuronUuid } from "@neuron/NeuronSerialization.ts";
 import { assert } from "@std/assert";
 import type { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { assertForwardOnlyTopologyAfterBulkRemap } from "@architecture/ForwardOnlySynapseGuard.ts";
-import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
 
 /**
  * Up to three compact-unused unity constants (slots 0..2). Resolved by this tag
@@ -33,11 +36,12 @@ export function removeHiddenNeuron(creature: Creature, indx: number) {
     "Node must be a 'constant' or 'hidden' type",
   );
   const result = runCoreGraphOperation(
-    new CreatureExportBuilder(creature).build(),
+    exportCoreGraph(creature),
     {
       mode: "removeHidden",
       neuronUUID: neuronUuid(neuron),
     },
+    neuron.id,
   );
   applyCoreGraph(creature, result.creature);
   delete creature.memetic;
@@ -94,7 +98,7 @@ export function cleanupOrphanedNeuronsInCreature(
   creature: Creature,
 ): CleanupOrphanedResult {
   const result = runCoreGraphOperation(
-    new CreatureExportBuilder(creature).build(),
+    exportCoreGraph(creature),
     { mode: "cleanupOrphans" },
   );
   if (result.removed! > 0 || result.converted! > 0) {
