@@ -53,13 +53,16 @@ import {
 import {
   asRecord,
   callPrune,
+  callRewrite,
   describe,
   type PruneRefusal,
   type PruneSynapseKey,
+  readRewriteResponse,
   requiredNumber,
   requiredRecords,
   requiredString,
   requiredStrings,
+  restoreCarriedMetadata,
   type WireContext,
 } from "@wasm/WasmPruneShared.ts";
 
@@ -393,4 +396,45 @@ export function foldTracedConstants(
     );
   }
   return { creature: result.creature, records: result.records! };
+}
+
+/** One safe pass, followed by an aggressive candidate from that same floor. */
+export interface CoreCompactVariantsSuccess {
+  ok: true;
+  safe: CoreCompactSuccess;
+  aggressive: CoreCompactSuccess | CoreCompactRefusal;
+}
+
+export type CoreCompactVariantsRequest = Omit<CoreCompactRequest, "mode"> & {
+  mode: "variants";
+};
+
+export function coreCompactVariants(
+  request: CoreCompactVariantsRequest,
+  compactFn: ((request: string) => string) | null = getCompactCreatureFn(),
+  loadError: Error | null = getWasmLoadError(),
+): CoreCompactVariantsSuccess | CoreCompactRefusal {
+  return callRewrite(
+    "compact_creature",
+    "compaction variants",
+    compactFn,
+    loadError,
+    () => request,
+    (response, ctx) => {
+      const decode = (mode: "safe" | "aggressive") =>
+        readRewriteResponse(response[mode], ctx, (answer, innerCtx) => {
+          const candidate = readSuccess(answer, innerCtx, mode);
+          restoreCarriedMetadata(request.creature, candidate.creature);
+          return candidate;
+        });
+      const safe = decode("safe");
+      if (!safe.ok) {
+        throw new WasmError(
+          "Successful variants response contains no safe result",
+          "INVALID_REQUEST",
+        );
+      }
+      return { ok: true, safe, aggressive: decode("aggressive") };
+    },
+  );
 }

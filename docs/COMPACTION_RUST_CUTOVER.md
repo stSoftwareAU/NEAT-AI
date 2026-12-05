@@ -15,7 +15,8 @@ artifacts only and must not be committed as production dependencies.
 1. Land and release the canonical core changes, including metadata/frozen
    eligibility, simplify selection, MCMC draws, traced constants, narrow
    `mergeDuplicates`, `cleanupOrphans` and `removeHidden` operations, and the
-   indexed observed-constant transport.
+   indexed observed-constant transport. The `variants` mode must compute its
+   shared safe pass once before deriving the aggressive candidate.
 2. Download the released wasm64 asset using `build.sh`. Update its exact
    released revision pin, generated glue, bytes, provenance and digest files
    together. Verify published checksums; never promote the local test bundle.
@@ -31,6 +32,19 @@ artifacts only and must not be committed as production dependencies.
 6. Publish NEAT-AI, then update Examples and financial-forests production pins
    to that released package. Run their integration tests and artifact-boundary
    inventories. Producer-boundary prevention remains separately tracked work.
+
+## Current performance gate
+
+The single-request variants transport avoids computing the safe pass twice.
+Indexed observed-constant folding returns a typed edge view rather than
+allocating one intermediate object per edge. These are transport changes, not
+graph rules.
+
+The controlled large-graph comparison still blocks acceptance: the current core
+candidate's median was 54.454 seconds against 9.818 seconds for the original
+TypeScript path (5.55 times slower). Canonical constant-folding work is ongoing;
+repeat the controlled benchmark after that change. Do not treat the passing
+behavioral tests as performance acceptance.
 
 ## Retired helper coverage
 

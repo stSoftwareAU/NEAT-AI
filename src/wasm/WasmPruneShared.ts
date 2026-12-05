@@ -668,6 +668,29 @@ export function callPrune<T extends { creature: CreatureExport }>(
   ) => T,
   carryMetadata = true,
 ): T | PruneRefusal {
+  return callRewrite(
+    exportName,
+    subject,
+    pruneFn,
+    loadError,
+    buildRequest,
+    (response, ctx) => {
+      const success = readSuccess(response, ctx);
+      if (carryMetadata) restoreCarriedMetadata(before, success.creature);
+      return success;
+    },
+  );
+}
+
+/** Shared JSON transport; compound responses are decoded without reserializing. */
+export function callRewrite<T>(
+  exportName: string,
+  subject: string,
+  pruneFn: ((request: string) => string) | null,
+  loadError: Error | null,
+  buildRequest: () => unknown,
+  readSuccess: (response: Record<string, unknown>, ctx: WireContext) => T,
+): T | PruneRefusal {
   if (!pruneFn) {
     throw bundleUnavailable(exportName, subject, loadError);
   }
@@ -688,6 +711,16 @@ export function callPrune<T extends { creature: CreatureExport }>(
     );
   }
 
+  return readRewriteResponse(parsed, ctx, readSuccess);
+}
+
+/** Decode a normal envelope, including a subresponse in a compound result. */
+export function readRewriteResponse<T>(
+  parsed: unknown,
+  ctx: WireContext,
+  readSuccess: (response: Record<string, unknown>, ctx: WireContext) => T,
+): T | PruneRefusal {
+  const { exportName, answer } = ctx;
   const response = asRecord(parsed);
   if (!response) {
     throw new WasmError(
@@ -698,11 +731,7 @@ export function callPrune<T extends { creature: CreatureExport }>(
     );
   }
 
-  if (response.ok === true) {
-    const success = readSuccess(response, ctx);
-    if (carryMetadata) restoreCarriedMetadata(before, success.creature);
-    return success;
-  }
+  if (response.ok === true) return readSuccess(response, ctx);
 
   const failure = asRecord(response.failure);
   if (!failure) {

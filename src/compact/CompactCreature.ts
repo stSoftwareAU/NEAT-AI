@@ -5,7 +5,10 @@ import type { CompactVariants } from "@compact/CompactVariants.ts";
 import { exportJSONUnchecked } from "@creature/CreatureSerialization.ts";
 import {
   coreCompactCreature,
+  type CoreCompactRefusal,
   type CoreCompactRequest,
+  type CoreCompactSuccess,
+  coreCompactVariants,
 } from "@wasm/WasmCompactCreature.ts";
 
 function requestFor(
@@ -30,8 +33,10 @@ function requestFor(
       : {}),
   };
 }
-function candidate(request: CoreCompactRequest): Creature | undefined {
-  const result = coreCompactCreature(request);
+function candidate(
+  request: CoreCompactRequest,
+  result: CoreCompactSuccess | CoreCompactRefusal,
+): Creature | undefined {
   if (!result.ok || result.outcome === "noOp") return undefined;
   addTag(result.creature, "approach", "compact");
   removeTag(result.creature, "approach-logged");
@@ -51,29 +56,27 @@ export function compactCreatureVariants(
   mcmcTemperature?: number,
 ): CompactVariants {
   const request = requestFor(creature, feedbackLoop, mcmcTemperature);
-  const safe = candidate(request);
+  const result = coreCompactVariants({
+    ...request,
+    mode: "variants",
+    frozenSynapses: request.creature.synapses.filter((synapse) =>
+      synapse.frozen
+    ).map((synapse) => ({
+      fromUUID: synapse.fromUUID!,
+      toUUID: synapse.toUUID!,
+      type: synapse.type,
+    })),
+  });
+  if (!result.ok) return {};
+  const safe = candidate(request, result.safe);
   if (!safe) return {};
-  // Replay the same acceptance draws so aggressive starts from the same safe floor.
-  return {
-    safe,
-    aggressive: candidate({
-      ...request,
-      mode: "aggressive",
-      frozenSynapses: request.creature.synapses.filter((synapse) =>
-        synapse.frozen
-      )
-        .map((synapse) => ({
-          fromUUID: synapse.fromUUID!,
-          toUUID: synapse.toUUID!,
-          type: synapse.type,
-        })),
-    }) ?? safe,
-  };
+  return { safe, aggressive: candidate(request, result.aggressive) ?? safe };
 }
 export function compactCreature(
   creature: Creature,
   feedbackLoop: boolean,
   mcmcTemperature?: number,
 ): Creature | undefined {
-  return candidate(requestFor(creature, feedbackLoop, mcmcTemperature));
+  const request = requestFor(creature, feedbackLoop, mcmcTemperature);
+  return candidate(request, coreCompactCreature(request));
 }

@@ -13096,6 +13096,467 @@
     }
   },
   {
+    "name": "variants/shared_safe_pass",
+    "note": "both reports reuse one safe pass, including one caller-owned random stream",
+    "request": {
+      "creature": {
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 2000.0,
+            "squash": "IDENTITY",
+            "type": "hidden",
+            "uuid": "hidden-0"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-2"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-3"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-4"
+          }
+        ],
+        "output": 5,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "hidden-0",
+            "toUUID": "output-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "hidden-0",
+            "toUUID": "output-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "hidden-0",
+            "toUUID": "output-2",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "hidden-0",
+            "toUUID": "output-3",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "hidden-0",
+            "toUUID": "output-4",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mcmc": {
+        "draws": [
+          0.0
+        ],
+        "temperature": 1.0
+      },
+      "mode": "variants"
+    },
+    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":2000.0,\"squash\":\"IDENTITY\",\"type\":\"hidden\",\"uuid\":\"hidden-0\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-1\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-2\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-3\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-4\"}],\"output\":5,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"hidden-0\",\"weight\":1.0},{\"fromUUID\":\"hidden-0\",\"toUUID\":\"output-0\",\"weight\":1.0},{\"fromUUID\":\"hidden-0\",\"toUUID\":\"output-1\",\"weight\":1.0},{\"fromUUID\":\"hidden-0\",\"toUUID\":\"output-2\",\"weight\":1.0},{\"fromUUID\":\"hidden-0\",\"toUUID\":\"output-3\",\"weight\":1.0},{\"fromUUID\":\"hidden-0\",\"toUUID\":\"output-4\",\"weight\":1.0}]},\"mcmc\":{\"draws\":[0.0],\"temperature\":1.0},\"mode\":\"variants\"}",
+    "response": {
+      "aggressive": {
+        "creature": {
+          "forwardOnly": false,
+          "input": 1,
+          "neurons": [
+            {
+              "bias": 44.72135954999579,
+              "squash": "IDENTITY",
+              "type": "hidden",
+              "uuid": "hidden-0"
+            },
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-0"
+            },
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-1"
+            },
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-2"
+            },
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-3"
+            },
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-4"
+            }
+          ],
+          "output": 5,
+          "synapses": [
+            {
+              "fromUUID": "input-0",
+              "toUUID": "hidden-0",
+              "weight": 0.022360679774997897
+            },
+            {
+              "fromUUID": "hidden-0",
+              "toUUID": "output-0",
+              "weight": 44.721359549995796
+            },
+            {
+              "fromUUID": "hidden-0",
+              "toUUID": "output-1",
+              "weight": 44.721359549995796
+            },
+            {
+              "fromUUID": "hidden-0",
+              "toUUID": "output-2",
+              "weight": 44.721359549995796
+            },
+            {
+              "fromUUID": "hidden-0",
+              "toUUID": "output-3",
+              "weight": 44.721359549995796
+            },
+            {
+              "fromUUID": "hidden-0",
+              "toUUID": "output-4",
+              "weight": 44.721359549995796
+            }
+          ]
+        },
+        "ok": true,
+        "oldNeurons": 1,
+        "outcome": "changed",
+        "provenance": {
+          "mode": "aggressive",
+          "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+        },
+        "steps": [
+          {
+            "removedNeurons": [],
+            "rescaledNeurons": 1,
+            "rule": "simplifyLargeWeights",
+            "synapsesAfter": 6,
+            "synapsesBefore": 6
+          }
+        ]
+      },
+      "ok": true,
+      "safe": {
+        "creature": {
+          "forwardOnly": false,
+          "input": 1,
+          "neurons": [
+            {
+              "bias": 44.72135954999579,
+              "squash": "IDENTITY",
+              "type": "hidden",
+              "uuid": "hidden-0"
+            },
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-0"
+            },
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-1"
+            },
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-2"
+            },
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-3"
+            },
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-4"
+            }
+          ],
+          "output": 5,
+          "synapses": [
+            {
+              "fromUUID": "input-0",
+              "toUUID": "hidden-0",
+              "weight": 0.022360679774997897
+            },
+            {
+              "fromUUID": "hidden-0",
+              "toUUID": "output-0",
+              "weight": 44.721359549995796
+            },
+            {
+              "fromUUID": "hidden-0",
+              "toUUID": "output-1",
+              "weight": 44.721359549995796
+            },
+            {
+              "fromUUID": "hidden-0",
+              "toUUID": "output-2",
+              "weight": 44.721359549995796
+            },
+            {
+              "fromUUID": "hidden-0",
+              "toUUID": "output-3",
+              "weight": 44.721359549995796
+            },
+            {
+              "fromUUID": "hidden-0",
+              "toUUID": "output-4",
+              "weight": 44.721359549995796
+            }
+          ]
+        },
+        "ok": true,
+        "oldNeurons": 1,
+        "outcome": "changed",
+        "provenance": {
+          "mode": "safe",
+          "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+        },
+        "steps": [
+          {
+            "removedNeurons": [],
+            "rescaledNeurons": 1,
+            "rule": "simplifyLargeWeights",
+            "synapsesAfter": 6,
+            "synapsesBefore": 6
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "variants/exhausted_mcmc_stream",
+    "note": "exhaustion refuses both candidates atomically",
+    "request": {
+      "creature": {
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 2000.0,
+            "squash": "IDENTITY",
+            "type": "hidden",
+            "uuid": "hidden-0"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-2"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-3"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-4"
+          }
+        ],
+        "output": 5,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "hidden-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "hidden-0",
+            "toUUID": "output-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "hidden-0",
+            "toUUID": "output-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "hidden-0",
+            "toUUID": "output-2",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "hidden-0",
+            "toUUID": "output-3",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "hidden-0",
+            "toUUID": "output-4",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mcmc": {
+        "draws": [],
+        "temperature": 1.0
+      },
+      "mode": "variants"
+    },
+    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":2000.0,\"squash\":\"IDENTITY\",\"type\":\"hidden\",\"uuid\":\"hidden-0\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-1\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-2\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-3\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-4\"}],\"output\":5,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"hidden-0\",\"weight\":1.0},{\"fromUUID\":\"hidden-0\",\"toUUID\":\"output-0\",\"weight\":1.0},{\"fromUUID\":\"hidden-0\",\"toUUID\":\"output-1\",\"weight\":1.0},{\"fromUUID\":\"hidden-0\",\"toUUID\":\"output-2\",\"weight\":1.0},{\"fromUUID\":\"hidden-0\",\"toUUID\":\"output-3\",\"weight\":1.0},{\"fromUUID\":\"hidden-0\",\"toUUID\":\"output-4\",\"weight\":1.0}]},\"mcmc\":{\"draws\":[],\"temperature\":1.0},\"mode\":\"variants\"}",
+    "response": {
+      "failure": {
+        "malformed": false,
+        "message": "The rescale needed more MCMC draws than supplied",
+        "reason": "MCMC_DRAWS_EXHAUSTED"
+      },
+      "ok": false
+    }
+  },
+  {
+    "name": "variants/noop_shared_safe",
+    "note": "an unchanged safe floor does not launch aggressive pruning",
+    "request": {
+      "creature": {
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "variants"
+    },
+    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"variants\"}",
+    "response": {
+      "aggressive": {
+        "creature": {
+          "forwardOnly": false,
+          "input": 1,
+          "neurons": [
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-0"
+            }
+          ],
+          "output": 1,
+          "synapses": [
+            {
+              "fromUUID": "input-0",
+              "toUUID": "output-0",
+              "weight": 1.0
+            }
+          ]
+        },
+        "ok": true,
+        "oldNeurons": 0,
+        "outcome": "noOp",
+        "provenance": {
+          "mode": "aggressive",
+          "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+        },
+        "steps": []
+      },
+      "ok": true,
+      "safe": {
+        "creature": {
+          "forwardOnly": false,
+          "input": 1,
+          "neurons": [
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-0"
+            }
+          ],
+          "output": 1,
+          "synapses": [
+            {
+              "fromUUID": "input-0",
+              "toUUID": "output-0",
+              "weight": 1.0
+            }
+          ]
+        },
+        "ok": true,
+        "oldNeurons": 0,
+        "outcome": "noOp",
+        "provenance": {
+          "mode": "safe",
+          "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+        },
+        "steps": []
+      }
+    }
+  },
+  {
     "name": "refused/invalid_creature",
     "note": "a zero input width is refused as INVALID_CREATURE, not as malformed",
     "request": {

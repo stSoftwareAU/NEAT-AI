@@ -18,7 +18,8 @@ export interface IndexedTracedConstantsRequest {
 
 export interface IndexedTracedConstantsResult {
   neurons: { index: number; bias: number }[];
-  synapses: { index: number; from: number; to: number }[];
+  /** Zero-copy packet view: [original edge index, new from index, new to index]. */
+  synapseTriples: Float64Array;
   records: {
     index: number;
     constantOutput: number;
@@ -95,11 +96,28 @@ export function foldTracedConstantsIndexed(
     index: integer(request.biases.length - 1),
     bias: number(),
   }));
-  const synapses = Array.from({ length: edgeCount }, () => ({
-    index: integer(request.weights.length - 1),
-    from: integer(neuronCount - 1),
-    to: integer(neuronCount - 1),
-  }));
+  const edgeEnd = cursor + edgeCount * 3;
+  if (edgeEnd > packet.length) {
+    throw new WasmError("Truncated indexed edge response", "INVALID_REQUEST");
+  }
+  const synapseTriples = packet.subarray(cursor, edgeEnd);
+  for (let offset = 0; offset < synapseTriples.length; offset += 3) {
+    const edge = synapseTriples[offset];
+    const from = synapseTriples[offset + 1];
+    const to = synapseTriples[offset + 2];
+    if (
+      !Number.isSafeInteger(edge) || edge < 0 ||
+      edge >= request.weights.length ||
+      !Number.isSafeInteger(from) || from < 0 || from >= neuronCount ||
+      !Number.isSafeInteger(to) || to < 0 || to >= neuronCount
+    ) {
+      throw new WasmError(
+        "Invalid indexed constant-fold edge response",
+        "INVALID_REQUEST",
+      );
+    }
+  }
+  cursor = edgeEnd;
   const records = Array.from({ length: recordCount }, () => {
     const index = integer(request.biases.length - 1);
     const constantOutput = number();
@@ -116,5 +134,5 @@ export function foldTracedConstantsIndexed(
       "INVALID_REQUEST",
     );
   }
-  return { neurons, synapses, records };
+  return { neurons, synapseTriples, records };
 }

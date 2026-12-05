@@ -44,8 +44,8 @@ const EXPECTED_COMPARED: Readonly<Record<Mode, number>> = {
   safe: 28,
   aggressive: 27,
 };
-const EXPECTED_SKIPPED = 51;
-const EXPECTED_TOTAL = 106;
+const EXPECTED_SKIPPED = 54;
+const EXPECTED_TOTAL = 109;
 
 /** An accepted divergence: why it exists and the exact differences it may show. */
 interface KnownDivergence {
@@ -85,6 +85,7 @@ const NO_TS_EQUIVALENT = new Map<string, string>([
     "cleanupOrphans",
     "removeHidden",
     "mergeDuplicates",
+    "variants",
   ].map((
     mode,
   ): [string, string] => [

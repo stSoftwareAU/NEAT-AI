@@ -32,7 +32,7 @@ Deno.test("indexed traced constants share the UUID engine's fold and report", ()
     { index: 0, bias: 0 },
     { index: 2, bias: 1.75 },
   ]);
-  assertEquals(indexed.synapses, [{ index: 2, from: 0, to: 1 }]);
+  assertEquals(indexed.synapseTriples, new Float64Array([2, 0, 1]));
   assertEquals(indexed.records, [{
     index: 1,
     constantOutput: 0.75,

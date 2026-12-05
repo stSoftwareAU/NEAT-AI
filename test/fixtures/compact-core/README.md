@@ -6,7 +6,7 @@ public compaction dispatch (Issue #4196). Canonical rewrites execute in Rust.
 
 ## Files
 
-- `compact_wasm_parity.json`: 91 cases, including safe/aggressive/postPrune,
+- `compact_wasm_parity.json`: 94 cases, including safe/aggressive/postPrune,
   malformed/refused requests and additive simplify, traced-constant and narrow
   graph operations.
 - `compact_unused_wasm_parity.json`: 15 cases. Groups `traceDependent` and

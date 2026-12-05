@@ -105,6 +105,8 @@ function answering(recorded: RecordedCase): (text: string) => string {
 // ---------------------------------------------------------------------------
 
 for (const recorded of CASES) {
+  // Compound result decoding has its own exact replay in CompactVariants.ts.
+  if (String(recorded.request.mode) === "variants") continue;
   Deno.test(`coreCompactCreature replays ${recorded.name} as core answered it`, () => {
     const response = recorded.response;
 
@@ -372,7 +374,7 @@ Deno.test("coreCompactCreature preserves tags merged by core alongside carried t
 });
 
 // ---------------------------------------------------------------------------
-// Live bundle shadow: the real export answers every recorded request as core's
+// Live bundle parity: the real export answers every recorded request as core's
 // native path did. The released pin must provide the compaction export.
 // ---------------------------------------------------------------------------
 
@@ -380,6 +382,12 @@ Deno.test("coreCompactCreature preserves tags merged by core alongside carried t
 function dropCrateVersion(answer: Record<string, unknown>): void {
   const provenance = answer.provenance as Record<string, unknown> | undefined;
   if (provenance) delete provenance.crateVersion;
+  for (const mode of ["safe", "aggressive"]) {
+    const nested = answer[mode];
+    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+      dropCrateVersion(nested as Record<string, unknown>);
+    }
+  }
 }
 
 /**
