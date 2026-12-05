@@ -8,8 +8,8 @@
  * the post-prune cleanup, and the trace-dependent unused-neuron removal — behind
  * one entry point (core issue #779; the rule order is in core's
  * `docs/research/compaction-native-api.md`). This module is the one adapter the
- * compact, simplify, unused and variant paths will route through once they
- * switch. It sends a {@link CoreCompactRequest}
+ * compact, simplify, unused and variant paths route through. It sends a
+ * {@link CoreCompactRequest}
  * as JSON and reads core's answer back into typed records.
  *
  * ```mermaid
@@ -18,14 +18,13 @@
  *   A -->|"JSON request"| W["WASM compact_creature"]
  *   W --> R["core — passes, cleanup,<br/>canonical validation"]
  *   R -->|"JSON response"| A
- *   A --> M["restore tags / frozen<br/>core does not model"]
+ *   A --> M["retain carried metadata<br/>and core tag unions"]
  *   M --> C
  * ```
  *
- * Not routed yet: `Creature.compact()`, `compactVariants()` and `compactUnused`
- * still run the TypeScript passes; #4196 switches them once full behavioural
- * parity is established. The pinned released bundle exports `compact_creature`
- * and its real answers are checked against the recorded native fixtures.
+ * `Creature.compact()`, `compactVariants()`, `compactUnused()` and `simplify()`
+ * dispatch here. The live bundle must supply every requested mode; there is no
+ * TypeScript rewrite fallback.
  *
  * ## What this layer owns, and what it must not
  *
@@ -46,6 +45,7 @@
 
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { WasmError } from "@errors/WasmError.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
 import {
   getCompactCreatureFn,
   getWasmLoadError,
@@ -53,22 +53,41 @@ import {
 import {
   asRecord,
   callPrune,
+  callRewrite,
   describe,
   type PruneRefusal,
   type PruneSynapseKey,
+  readRewriteResponse,
   requiredNumber,
   requiredRecords,
   requiredString,
   requiredStrings,
+  restoreCarriedMetadata,
   type WireContext,
 } from "@wasm/WasmPruneShared.ts";
 
-/** The four modes core's `compact_creature` accepts. */
+/** The modes exposed by core's canonical compaction entry point. */
 export type CoreCompactMode =
   | "safe"
   | "aggressive"
   | "postPrune"
-  | "traceDependent";
+  | "traceDependent"
+  | "tracedConstants"
+  | "simplify"
+  | "mergeDuplicates"
+  | "cleanupOrphans"
+  | "removeHidden";
+
+/** An observed constant supplied by the caller's training-data analysis. */
+export interface TracedConstant {
+  uuid: string;
+  constantOutput: number;
+}
+
+/** The canonical engine's record of one constant it folded. */
+export interface TracedConstantFoldRecord extends TracedConstant {
+  biasFoldTargets: string[];
+}
 
 /** The activation statistics core reads for one candidate. */
 export interface CoreCompactActivationTrace {
@@ -119,6 +138,10 @@ export interface CoreCompactRequest {
   weightThreshold?: number;
   frozenSynapses?: PruneSynapseKey[];
   traceDependent?: CoreCompactTraceDependent;
+  constants?: TracedConstant[];
+  selectionDraw?: number;
+  neuronUUID?: string;
+  mcmc?: { temperature: number; draws: number[] };
 }
 
 /** One compaction rule core applied, as core reported it. */
@@ -163,6 +186,10 @@ export interface CoreCompactSuccess {
   };
   /** The unity constant a `traceDependent` rewrite reserved, when it did. */
   unityConstant?: CoreCompactUnitySlot;
+  records?: TracedConstantFoldRecord[];
+  merged?: number;
+  removed?: number;
+  converted?: number;
 }
 
 /**
@@ -282,6 +309,34 @@ function readSuccess(
     unityConstant: response.unityConstant === undefined
       ? undefined
       : readUnitySlot(response.unityConstant, "unityConstant", ctx),
+    merged: requestedMode === "mergeDuplicates"
+      ? requiredNumber(response, "merged", "response", ctx)
+      : undefined,
+    removed: requestedMode === "cleanupOrphans"
+      ? requiredNumber(response, "removed", "response", ctx)
+      : undefined,
+    converted: requestedMode === "cleanupOrphans"
+      ? requiredNumber(response, "converted", "response", ctx)
+      : undefined,
+    records: requestedMode === "tracedConstants"
+      ? requiredRecords(response.records, "records", ctx).map((
+        record,
+        index,
+      ) => ({
+        uuid: requiredString(record, "uuid", `records[${index}]`, ctx),
+        constantOutput: requiredNumber(
+          record,
+          "constantOutput",
+          `records[${index}]`,
+          ctx,
+        ),
+        biasFoldTargets: requiredStrings(
+          record.biasFoldTargets,
+          `records[${index}].biasFoldTargets`,
+          ctx,
+        ),
+      }))
+      : undefined,
   };
 }
 
@@ -311,6 +366,75 @@ export function coreCompactCreature(
     loadError,
     request.creature,
     () => request,
-    (response, ctx) => readSuccess(response, ctx, request.mode),
+    (response, ctx) => readSuccess(response, ctx, request.mode ?? "safe"),
+    // Narrow graph operations own frozen/tag fields, including intentional
+    // metadata changes on conversion. Never resurrect removed fields.
+    !["cleanupOrphans", "removeHidden", "mergeDuplicates"].includes(
+      request.mode,
+    ),
+  );
+}
+
+/**
+ * Fold caller-observed constant neurons through the shared Rust engine.
+ * The caller owns the observations; core owns every structural rewrite.
+ * A refusal throws and leaves the input untouched.
+ */
+export function foldTracedConstants(
+  creature: CreatureExport,
+  constants: TracedConstant[],
+): { creature: CreatureExport; records: TracedConstantFoldRecord[] } {
+  const result = coreCompactCreature({
+    creature,
+    mode: "tracedConstants",
+    constants,
+  });
+  if (!result.ok) {
+    throw new TopologyError(
+      `Rust traced-constant compaction refused (${result.reason}): ${result.message}`,
+      "INVALID_STATE",
+    );
+  }
+  return { creature: result.creature, records: result.records! };
+}
+
+/** One safe pass, followed by an aggressive candidate from that same floor. */
+export interface CoreCompactVariantsSuccess {
+  ok: true;
+  safe: CoreCompactSuccess;
+  aggressive: CoreCompactSuccess | CoreCompactRefusal;
+}
+
+export type CoreCompactVariantsRequest = Omit<CoreCompactRequest, "mode"> & {
+  mode: "variants";
+};
+
+export function coreCompactVariants(
+  request: CoreCompactVariantsRequest,
+  compactFn: ((request: string) => string) | null = getCompactCreatureFn(),
+  loadError: Error | null = getWasmLoadError(),
+): CoreCompactVariantsSuccess | CoreCompactRefusal {
+  return callRewrite(
+    "compact_creature",
+    "compaction variants",
+    compactFn,
+    loadError,
+    () => request,
+    (response, ctx) => {
+      const decode = (mode: "safe" | "aggressive") =>
+        readRewriteResponse(response[mode], ctx, (answer, innerCtx) => {
+          const candidate = readSuccess(answer, innerCtx, mode);
+          restoreCarriedMetadata(request.creature, candidate.creature);
+          return candidate;
+        });
+      const safe = decode("safe");
+      if (!safe.ok) {
+        throw new WasmError(
+          "Successful variants response contains no safe result",
+          "INVALID_REQUEST",
+        );
+      }
+      return { ok: true, safe, aggressive: decode("aggressive") };
+    },
   );
 }

@@ -1130,3 +1130,15 @@ export type {
   TopologyExportNode,
   TopologyExportSynapse,
 } from "@wasm/WasmTopologyExport.ts";
+
+export { foldTracedConstants } from "@wasm/WasmCompactCreature.ts";
+export type {
+  TracedConstant,
+  TracedConstantFoldRecord,
+} from "@wasm/WasmCompactCreature.ts";
+
+export { foldTracedConstantsIndexed } from "./src/wasm/WasmTracedConstantsIndexed.ts";
+export type {
+  IndexedTracedConstantsRequest,
+  IndexedTracedConstantsResult,
+} from "./src/wasm/WasmTracedConstantsIndexed.ts";

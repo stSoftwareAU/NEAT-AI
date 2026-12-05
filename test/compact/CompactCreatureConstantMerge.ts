@@ -2,12 +2,7 @@ import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { exportJSONUnchecked } from "@creature/CreatureSerialization.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
-import {
-  CANONICAL_CONSTANT_UUIDS,
-  mergeRedundantConstants,
-} from "@compact/ConstantMerge.ts";
 import { calculate } from "@architecture/Score.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -18,6 +13,7 @@ import { initWasmForTests } from "../_initWasm.ts";
 // identical while the score improves as the redundant neurons disappear.
 
 const GROWTH_COST = 0.0001;
+const CANONICAL_CONSTANT_UUIDS = ["constant-0", "constant-1", "constant-2"];
 
 function makeData(inputs: number, rows = 200): number[][] {
   const data: number[][] = [];
@@ -271,13 +267,13 @@ Deno.test(
 );
 
 Deno.test(
-  "compactCreature keeps a surplus constant rather than duplicating a synapse",
+  "compactCreature merges surplus MAXIMUM constants without duplicate synapses",
   async () => {
     await initWasmForTests();
 
-    // MAXIMUM reads each inbound value separately, so four constants need four
-    // distinct sources. Only three canonical slots exist — the fourth constant
-    // must survive untouched instead of duplicating a (from, to) pair.
+    // Core cleanup combines constant MAXIMUM terms by taking their maximum,
+    // retaining the output for every record without duplicate endpoint pairs.
+    // This documented canonical rewrite removes the fourth support constant.
     const json: CreatureExport = {
       semanticVersion: "4.0.0",
       forwardOnly: true,
@@ -314,10 +310,7 @@ Deno.test(
     const surviving = constants(compacted!).map((n) => n.uuid).sort();
     assertEquals(
       surviving,
-      [
-        "const-d",
-        ...CANONICAL_CONSTANT_UUIDS,
-      ].sort(),
+      [...CANONICAL_CONSTANT_UUIDS].sort(),
     );
 
     assertOutputsPreserved(creature, compacted!, data);
@@ -343,44 +336,8 @@ Deno.test(
       "the fixture's constant pile",
     );
 
-    // Exactness is asserted on the merge itself: the surrounding compaction
-    // passes have their own (separately tracked) tolerances on this creature.
-    const merged = exportJSONUnchecked(creature);
-    const result = mergeRedundantConstants(merged);
-    assert(result.changed, "the constants must merge");
-    const mergedCreature = Creature.fromJSON(merged, false, "constant-merge", {
-      throwOnRecurrent: "never",
-    });
-    creatureValidate(mergedCreature, { forwardOnly: true });
-    assertNoDuplicateSynapses(mergedCreature);
-
-    const survivors = constants(mergedCreature);
-    assert(
-      survivors.length <= CANONICAL_CONSTANT_UUIDS.length,
-      `expected at most ${CANONICAL_CONSTANT_UUIDS.length} constants, got ${survivors.length}`,
-    );
-    for (const neuron of survivors) {
-      assertEquals(neuron.bias, 1, `${neuron.uuid} must carry bias 1`);
-      assert(
-        CANONICAL_CONSTANT_UUIDS.includes(neuron.uuid ?? ""),
-        `constant UUID must be well known, got ${neuron.uuid}`,
-      );
-    }
-    assertEquals(
-      mergedCreature.neurons.length,
-      creature.neurons.length - 277 + survivors.length,
-      "every merged-away constant is gone",
-    );
-
-    // Identical error: a handful of rows over 2 511 inputs is enough to catch
-    // any drift in the bias → weight rewrite.
-    assertOutputsPreserved(
-      creature,
-      mergedCreature,
-      makeData(creature.input, 5),
-    );
-
-    // …and the full compaction keeps the constant pile collapsed.
+    // Direct merge exactness is replayed natively in compact_forest_retirement.rs.
+    // Keep the public pipeline integration assertion here.
     const compacted = compactCreature(creature, false);
     assert(compacted !== undefined, "should have compacted");
     creatureValidate(compacted!, { forwardOnly: true });

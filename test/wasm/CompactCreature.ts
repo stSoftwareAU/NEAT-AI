@@ -105,6 +105,8 @@ function answering(recorded: RecordedCase): (text: string) => string {
 // ---------------------------------------------------------------------------
 
 for (const recorded of CASES) {
+  // Compound result decoding has its own exact replay in CompactVariants.ts.
+  if (String(recorded.request.mode) === "variants") continue;
   Deno.test(`coreCompactCreature replays ${recorded.name} as core answered it`, () => {
     const response = recorded.response;
 
@@ -129,9 +131,8 @@ for (const recorded of CASES) {
         result.provenance.crateVersion,
         response.provenance?.crateVersion,
       );
-      // The whole compacted creature, not just its sizes. No recorded request
-      // carries tags or frozen flags, so metadata restoration adds nothing
-      // and the creature must come back exactly as core wrote it.
+      // The whole compacted creature, not just its sizes. Recorded requests
+      // must retain the canonical response metadata without changing structure.
       assertEquals(result.creature, response.creature);
       assertEquals(result.unityConstant, response.unityConstant);
       return;
@@ -381,6 +382,12 @@ Deno.test("coreCompactCreature preserves tags merged by core alongside carried t
 function dropCrateVersion(answer: Record<string, unknown>): void {
   const provenance = answer.provenance as Record<string, unknown> | undefined;
   if (provenance) delete provenance.crateVersion;
+  for (const mode of ["safe", "aggressive"]) {
+    const nested = answer[mode];
+    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+      dropCrateVersion(nested as Record<string, unknown>);
+    }
+  }
 }
 
 /**

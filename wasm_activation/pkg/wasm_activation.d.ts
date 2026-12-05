@@ -596,6 +596,12 @@ export function detect_cycles(from_indices: Uint32Array | number[], to_indices: 
 export function distribute_elastic_error(error: number, activations: Float32Array | number[], safe_zone_factors: Float32Array | number[], weights: Float32Array | number[], plank_constant: number): Float32Array;
 
 /**
+ * Fold observed constants through the canonical indexed batch implementation.
+ * Arrays retain f64 values and avoid serialising a creature graph to JSON.
+ */
+export function fold_traced_constants_indexed(input: number, output: number, biases: Float64Array | number[], squashes: Uint8Array | number[], from: Uint32Array | number[], to: Uint32Array | number[], weights: Float64Array | number[], indices: Uint32Array | number[], values: Float64Array | number[]): Float64Array;
+
+/**
  * Free all training state memory.
  *
  * Call this when training is complete to release WASM linear memory.
@@ -611,6 +617,12 @@ export function fused_error_distribution(neuron_squash_type: number, neuron_acti
  * JS `get_range(squash_type) -> Float32Array of [low, high]`.
  */
 export function get_range(squash_type: number): Float32Array;
+
+/**
+ * Check duplicate endpoint keys with the canonical ingestion grouping policy.
+ * The host may skip JSON coalescing only when this answers false.
+ */
+export function has_duplicate_synapses_indexed(from: Uint32Array | number[], to: Uint32Array | number[], roles: Uint8Array | number[], if_targets: Uint32Array | number[]): boolean;
 
 /**
  * Fused activate + Hinge Loss calculation for batch scoring.
@@ -967,9 +979,11 @@ export interface InitOutput {
     readonly derivative: (a: number, b: number) => number;
     readonly detect_cycles: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly distribute_elastic_error: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly fold_traced_constants_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number, number];
     readonly free_training_state: () => void;
     readonly fused_error_distribution: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
     readonly get_range: (a: number) => [number, number];
+    readonly has_duplicate_synapses_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
     readonly hinge_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly init_training_state: (a: number, b: number) => void;
     readonly limit_range: (a: number, b: number) => number;
