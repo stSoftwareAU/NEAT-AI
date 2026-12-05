@@ -1,7 +1,7 @@
-import { assertAlmostEquals, assertEquals } from "@std/assert";
+import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
-import { pruneDeadSubgraphsInCreature } from "@compact/CompactUtils.ts";
+import { compactCreature } from "@compact/CompactCreature.ts";
 
 function mulberry32(seed: number) {
   let t = seed >>> 0;
@@ -42,7 +42,7 @@ function makeCreature(): Creature {
 }
 
 Deno.test("Dead subgraph pruning: removes unreachable subgraph without changing outputs", () => {
-  const creature = makeCreature();
+  let creature = makeCreature();
   const beforeNeuronCount = creature.neurons.length;
   const beforeSynapseCount = creature.synapses.length;
 
@@ -55,9 +55,9 @@ Deno.test("Dead subgraph pruning: removes unreachable subgraph without changing 
 
   const beforeOutputs = inputs.map((x) => creature.activate(x));
 
-  const result = pruneDeadSubgraphsInCreature(creature);
-  assertEquals(result.removedNeurons, 2);
-  assertEquals(result.removedSynapses, 3);
+  const compacted = compactCreature(creature, false);
+  assert(compacted);
+  creature = compacted;
 
   creature.validate();
 

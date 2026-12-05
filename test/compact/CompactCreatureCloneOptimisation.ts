@@ -194,49 +194,37 @@ Deno.test("compactCreature: preserves synapse tags through compaction", () => {
 });
 
 Deno.test("compactCreature: preserves synapse types through compaction", () => {
-  // Arrange - use an IDENTITY chain that compacts, with typed synapses
+  // Roles are semantic at an IF target. Core canonicalises non-IF roles away;
+  // an unrelated orphan triggers compaction without collapsing this varying IF.
   const json: CreatureExport = {
     neurons: [
-      {
-        type: "hidden",
-        uuid: "hidden-0",
-        id: 5000,
-        squash: IDENTITY.NAME,
-        bias: 0.5,
-      },
-      {
-        type: "hidden",
-        uuid: "hidden-1",
-        id: 5001,
-        squash: IDENTITY.NAME,
-        bias: 0.3,
-      },
-      { type: "output", uuid: "output-0", squash: IDENTITY.NAME, bias: 0.1 },
+      { type: "hidden", uuid: "orphan", squash: "TANH", bias: 0 },
+      { type: "output", uuid: "output-0", squash: "IF", bias: 0.1 },
     ],
     synapses: [
+      { fromUUID: "input-0", toUUID: "output-0", weight: 1, type: "condition" },
       {
-        fromUUID: "input-0",
-        toUUID: "hidden-0",
+        fromUUID: "input-1",
+        toUUID: "output-0",
         weight: 0.5,
         type: "positive",
       },
-      { fromUUID: "hidden-0", toUUID: "hidden-1", weight: 0.6 },
-      { fromUUID: "hidden-1", toUUID: "output-0", weight: 0.7 },
+      {
+        fromUUID: "input-2",
+        toUUID: "output-0",
+        weight: 0.7,
+        type: "negative",
+      },
     ],
-    input: 1,
+    input: 3,
     output: 1,
   };
-
   const creature = Creature.fromJSON(json);
-
-  // Act - IDENTITY chain should compact
   const compacted = compactCreature(creature, false);
-  assert(compacted, "Network with IDENTITY chain should compact");
-
-  // Assert - synapse type should be preserved
+  assert(compacted, "Network with orphan should compact");
   const exported = compacted.exportJSON();
   const inputSynapse = exported.synapses.find(
-    (s) => s.fromUUID === "input-0" && s.toUUID === "hidden-0",
+    (s) => s.fromUUID === "input-1" && s.toUUID === "output-0",
   );
   assert(inputSynapse, "Input synapse should exist after compaction");
   assertEquals(
@@ -244,6 +232,19 @@ Deno.test("compactCreature: preserves synapse types through compaction", () => {
     "positive",
     "Synapse type should be preserved after compaction",
   );
+  assertEquals(exported.synapses.map((s) => s.type).sort(), [
+    "condition",
+    "negative",
+    "positive",
+  ]);
+  for (const condition of [-1, 0, 1]) {
+    const input = new Float32Array([condition, 2, -3]);
+    assertEquals(
+      compacted.activate(input),
+      creature.activate(input),
+      "Both IF branches preserve outputs",
+    );
+  }
 });
 
 Deno.test("compactCreature: preserves forwardOnly flag through compaction", () => {

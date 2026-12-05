@@ -259,6 +259,25 @@ let pruneSynapseFn: ((request: string) => string) | null = null;
 // Core's `compact_creature` is the one implementation of the compaction passes
 // once they are switched over. `null` until a bundle that exports it loads.
 let compactCreatureFn: ((request: string) => string) | null = null;
+export type DuplicateSynapsesIndexedFn = (
+  from: Uint32Array,
+  to: Uint32Array,
+  roles: Uint8Array,
+  ifTargets: Uint32Array,
+) => boolean;
+let duplicateSynapsesIndexedFn: DuplicateSynapsesIndexedFn | null = null;
+export type TracedConstantsIndexedFn = (
+  input: number,
+  output: number,
+  biases: Float64Array,
+  squashes: Uint8Array,
+  from: Uint32Array,
+  to: Uint32Array,
+  weights: Float64Array,
+  indices: Uint32Array,
+  values: Float64Array,
+) => Float64Array;
+let tracedConstantsIndexedFn: TracedConstantsIndexedFn | null = null;
 
 // Issue #1519 - Standalone elastic error distribution
 let distributeElasticErrorFn:
@@ -520,6 +539,16 @@ function assignFunctionPointers(module: WasmModule): void {
     (module as unknown as Record<string, unknown>).compact_creature;
   compactCreatureFn = typeof compactCandidate === "function"
     ? compactCandidate as (request: string) => string
+    : null;
+  const duplicatePreflight = (module as unknown as Record<string, unknown>)
+    .has_duplicate_synapses_indexed;
+  duplicateSynapsesIndexedFn = typeof duplicatePreflight === "function"
+    ? duplicatePreflight as DuplicateSynapsesIndexedFn
+    : null;
+  const indexedFold = (module as unknown as Record<string, unknown>)
+    .fold_traced_constants_indexed;
+  tracedConstantsIndexedFn = typeof indexedFold === "function"
+    ? indexedFold as TracedConstantsIndexedFn
     : null;
   // Issue #1519 - Standalone elastic error distribution
   distributeElasticErrorFn = module.distribute_elastic_error;
@@ -963,6 +992,16 @@ export function getPruneSynapseFn(): typeof pruneSynapseFn {
  * rewrite. `null` until a bundle that exports it loads, which is what lets the
  * adapter fail loud rather than quietly run a superseded TypeScript pass.
  */
+export function getDuplicateSynapsesIndexedFn():
+  | DuplicateSynapsesIndexedFn
+  | null {
+  return duplicateSynapsesIndexedFn;
+}
+
+export function getTracedConstantsIndexedFn(): TracedConstantsIndexedFn | null {
+  return tracedConstantsIndexedFn;
+}
+
 export function getCompactCreatureFn(): typeof compactCreatureFn {
   return compactCreatureFn;
 }

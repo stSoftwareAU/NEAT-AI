@@ -2,7 +2,6 @@ import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { compactCreature } from "@compact/CompactCreature.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { mergeParallelBridges } from "@compact/ParallelBridgeMerge.ts";
 
 /**
  * Issue #3637: the parallel-bridge merge algorithm now lives in exactly one
@@ -28,36 +27,6 @@ function identityBridgeExport(): CreatureExport {
     ],
   };
 }
-
-Deno.test("parallel merge: IDENTITY bridges merge from a UUID-only export", () => {
-  // The retired IDENTITY-only pass required callers to normalise integer ids
-  // first; the surviving generalised pass normalises internally, so a plain
-  // UUID-only export (the canonical wire format) merges without preparation.
-  const json = identityBridgeExport();
-
-  const result = mergeParallelBridges(json);
-  assertEquals(
-    result.removedNeurons,
-    1,
-    "One IDENTITY bridge should be merged",
-  );
-
-  const hidden = json.neurons.filter((n) => n.type === "hidden");
-  assertEquals(hidden.length, 1, "One hidden neuron should remain");
-  assertEquals(hidden[0].squash, "IDENTITY");
-
-  // bias_merged = 2.0 * 0.1 + 1.5 * 0.2 = 0.5
-  assertAlmostEquals(hidden[0].bias, 0.5, 1e-12, "Merged bias incorrect");
-
-  // w_merged_i = w_out_i * w_in_i → input-0: 2.0 * 0.5 = 1.0, input-1: 1.5 * 0.3 = 0.45
-  const inbound = new Map(
-    json.synapses
-      .filter((s) => s.toId === hidden[0].id)
-      .map((s) => [s.fromId, s.weight] as const),
-  );
-  assertAlmostEquals(inbound.get(0)!, 1.0, 1e-12);
-  assertAlmostEquals(inbound.get(1)!, 0.45, 1e-12);
-});
 
 Deno.test("parallel merge: compaction still collapses IDENTITY bridges without behaviour change", () => {
   const original = Creature.fromJSON(identityBridgeExport());

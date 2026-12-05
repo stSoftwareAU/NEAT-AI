@@ -264,12 +264,7 @@ function hostOnlyNeuronChecks(
     neuron.validate();
   }
 
-  if (neuron.index !== indx) {
-    throw new ValidationError(
-      `${neuron.ID()}) node.index: ${neuron.index} does not match expected index ${indx}`,
-      "OTHER",
-    );
-  }
+  assertNeuronRuntimeIndex(neuron, indx);
 
   if (neuron.creature !== creature) {
     throw new TopologyError(
@@ -304,5 +299,15 @@ function debugWrite(creature: Creature) {
     } finally {
       creature.DEBUG = true;
     }
+  }
+}
+
+/** Host-only index cache guard, also used before packing a repair request. */
+export function assertNeuronRuntimeIndex(neuron: Neuron, indx: number): void {
+  if (neuron.index !== indx) {
+    throw new ValidationError(
+      `${neuron.ID()}) node.index: ${neuron.index} does not match expected index ${indx}`,
+      "OTHER",
+    );
   }
 }

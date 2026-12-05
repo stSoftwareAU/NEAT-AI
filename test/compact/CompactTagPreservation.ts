@@ -3,7 +3,6 @@ import { Creature } from "@creature";
 import { compactCreature } from "@compact/CompactCreature.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { cleanupOrphanedNeurons } from "@compact/OrphanedNeuronCleanup.ts";
-import { mergeParallelBridges } from "@compact/ParallelBridgeMerge.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
 
 /** Public export omits integer ids; tests that assert on fromId/toId normalise first. */
@@ -142,8 +141,8 @@ Deno.test("compact: IDENTITY chain merge preserves synapse tags", () => {
   // hidden-1 both IDENTITY, hidden-1 has 1 in + 1 out). The merge creates
   // a new synapse hidden-0->output-0, which should carry merged tags from
   // both hidden-0->hidden-1 (inConn) and hidden-1->output-0 (outConn).
-  // Note: hidden-0 cannot be merged because its fromNeuron is an input
-  // (not in neuronMap).
+  // A non-unit input weight avoids the separately tested exact input-relay
+  // rule, so this fixture exercises the listed-source identity tag merge.
   const json: CreatureExport = {
     neurons: [
       {
@@ -164,7 +163,7 @@ Deno.test("compact: IDENTITY chain merge preserves synapse tags", () => {
       {
         fromUUID: "input-0",
         toUUID: "hidden-0",
-        weight: 1.0,
+        weight: 1.5,
       },
       {
         fromUUID: "hidden-0",
@@ -189,14 +188,19 @@ Deno.test("compact: IDENTITY chain merge preserves synapse tags", () => {
   const compacted = compactCreature(creature, false);
   assert(compacted, "IDENTITY chain should compact");
 
-  // Assert: The merged synapse should carry tags from
-  // both the inConn and outConn that were merged.
+  // The merged edge must carry both original path tags and preserve outputs.
   const exported = compacted.exportJSON();
   const mergedSynapse = exported.synapses.find(
     (s) => s.fromUUID === "hidden-0" && s.toUUID === "output-0",
   );
   assert(mergedSynapse, "Merged synapse should exist");
   assert(mergedSynapse.tags, "Tags should be preserved on merged synapse");
+  for (const input of [-1, 0, 1]) {
+    assertEquals(
+      compacted.activate(new Float32Array([input])),
+      creature.activate(new Float32Array([input])),
+    );
+  }
 
   const chainTag = mergedSynapse.tags.find((t) => t.name === "chain");
   assert(chainTag, "Chain tag from inConn should be preserved");
@@ -242,180 +246,6 @@ Deno.test("compact: orphaned neuron conversion to constant preserves neuron tags
   assertEquals(convertedNeuron.tags.length, 1);
   assertEquals(convertedNeuron.tags[0].name, "purpose");
   assertEquals(convertedNeuron.tags[0].value, "bias-source");
-});
-
-Deno.test("compact: parallel IDENTITY bridge merge preserves neuron tags on kept neuron", () => {
-  // Arrange: Two parallel IDENTITY bridge neurons feeding the same target.
-  // The kept neuron's tags should be preserved, and tags from merged neurons
-  // should be merged onto the kept neuron.
-  const exported: CreatureExport = {
-    neurons: [
-      {
-        type: "hidden",
-        uuid: "bridge-A",
-        squash: "IDENTITY",
-        bias: 0,
-        tags: [{ name: "role", value: "primary" }],
-      },
-      {
-        type: "hidden",
-        uuid: "bridge-B",
-        squash: "IDENTITY",
-        bias: 0,
-        tags: [{ name: "role", value: "secondary" }],
-      },
-      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "bridge-A", weight: 0.5 },
-      { fromUUID: "bridge-A", toUUID: "output-0", weight: 1.0 },
-      { fromUUID: "input-1", toUUID: "bridge-B", weight: 0.3 },
-      { fromUUID: "bridge-B", toUUID: "output-0", weight: 1.0 },
-    ],
-    input: 2,
-    output: 1,
-  };
-
-  // Act
-  const result = mergeParallelBridges(exported);
-  assertEquals(result.removedNeurons, 1, "One neuron should be removed");
-
-  // Assert: whichever member survives carries the merged tags. Issue #3809
-  // made the *latest* member the kept one (so redirected synapses stay
-  // forward), so this no longer names bridge-A.
-  const keptNeuron = exported.neurons.find((n) => n.type === "hidden");
-  assert(keptNeuron, "Kept neuron should exist");
-  assert(keptNeuron.tags, "Kept neuron should have tags");
-
-  const primaryTag = keptNeuron.tags.find(
-    (t) => t.name === "role" && t.value === "primary",
-  );
-  assert(primaryTag, "Primary role tag should be preserved");
-
-  const secondaryTag = keptNeuron.tags.find(
-    (t) => t.name === "role" && t.value === "secondary",
-  );
-  assert(
-    secondaryTag,
-    "Secondary role tag should be merged from removed neuron",
-  );
-});
-
-Deno.test("compact: parallel bridge merge preserves neuron tags on kept neuron", () => {
-  // Arrange: Two parallel COMPLEMENT bridge neurons feeding the same target.
-  const exported: CreatureExport = {
-    neurons: [
-      {
-        type: "hidden",
-        uuid: "bridge-A",
-        squash: "COMPLEMENT",
-        bias: 0,
-        tags: [{ name: "variant", value: "alpha" }],
-      },
-      {
-        type: "hidden",
-        uuid: "bridge-B",
-        squash: "COMPLEMENT",
-        bias: 0,
-        tags: [{ name: "variant", value: "beta" }],
-      },
-      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "bridge-A", weight: 0.5 },
-      { fromUUID: "bridge-A", toUUID: "output-0", weight: 1.0 },
-      { fromUUID: "input-1", toUUID: "bridge-B", weight: 0.3 },
-      { fromUUID: "bridge-B", toUUID: "output-0", weight: 1.0 },
-    ],
-    input: 2,
-    output: 1,
-  };
-
-  // Act (mergeParallelBridges calls normaliseCreatureExport internally)
-  const result = mergeParallelBridges(exported);
-  assertEquals(result.removedNeurons, 1, "One neuron should be removed");
-
-  // Assert: whichever member survives carries the merged tags (Issue #3809 —
-  // the kept member is the latest in neuron order, not bridge-A).
-  const keptNeuron = exported.neurons.find((n) => n.type === "hidden");
-  assert(keptNeuron, "Kept neuron should exist");
-  assert(keptNeuron.tags, "Kept neuron should have tags");
-
-  const alphaTag = keptNeuron.tags.find(
-    (t) => t.name === "variant" && t.value === "alpha",
-  );
-  assert(alphaTag, "Alpha tag should be preserved on kept neuron");
-
-  const betaTag = keptNeuron.tags.find(
-    (t) => t.name === "variant" && t.value === "beta",
-  );
-  assert(betaTag, "Beta tag should be merged from removed neuron");
-});
-
-Deno.test("compact: parallel IDENTITY bridge merge preserves synapse tags", () => {
-  // Arrange: Two parallel IDENTITY bridge neurons with tagged synapses.
-  const exported: CreatureExport = {
-    neurons: [
-      {
-        type: "hidden",
-        uuid: "bridge-A",
-        squash: "IDENTITY",
-        bias: 0,
-      },
-      {
-        type: "hidden",
-        uuid: "bridge-B",
-        squash: "IDENTITY",
-        bias: 0,
-      },
-      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
-    ],
-    synapses: [
-      {
-        fromUUID: "input-0",
-        toUUID: "bridge-A",
-        weight: 0.5,
-        tags: [{ name: "channel", value: "A" }],
-      },
-      { fromUUID: "bridge-A", toUUID: "output-0", weight: 1.0 },
-      {
-        fromUUID: "input-1",
-        toUUID: "bridge-B",
-        weight: 0.3,
-        tags: [{ name: "channel", value: "B" }],
-      },
-      { fromUUID: "bridge-B", toUUID: "output-0", weight: 1.0 },
-    ],
-    input: 2,
-    output: 1,
-  };
-
-  // Act
-  const result = mergeParallelBridges(exported);
-  assertEquals(result.removedNeurons, 1, "One neuron should be removed");
-
-  // Assert: Both inbound synapses should retain their tags — the removed
-  // member's inbound synapse is redirected onto the kept neuron (the latest
-  // member in neuron order since Issue #3809), tags and all.
-  const keptId = exported.neurons.find((n) => n.type === "hidden")!.id!;
-  const synapseA = exported.synapses.find(
-    (s) => s.fromId === 0 && s.toId === keptId,
-  );
-  assert(synapseA, "Synapse from input-0 should exist");
-  assert(synapseA.tags, "Synapse A tags should be preserved");
-  assertEquals(synapseA.tags[0].name, "channel");
-  assertEquals(synapseA.tags[0].value, "A");
-
-  const redirectedSynapse = exported.synapses.find(
-    (s) => s.fromId === 1 && s.toId === keptId,
-  );
-  assert(redirectedSynapse, "Redirected synapse should exist");
-  assert(
-    redirectedSynapse.tags,
-    "Redirected synapse tags should be preserved",
-  );
-  assertEquals(redirectedSynapse.tags[0].name, "channel");
-  assertEquals(redirectedSynapse.tags[0].value, "B");
 });
 
 Deno.test("compact: COMPLEMENT bypass preserves neuron tags on remaining neurons", () => {

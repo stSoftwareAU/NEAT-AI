@@ -37,9 +37,11 @@ export const cross_entropy_sum_batch_packed: (a: number, b: number, c: number, d
 export const derivative: (a: number, b: number) => number;
 export const detect_cycles: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const distribute_elastic_error: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+export const fold_traced_constants_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number, number];
 export const free_training_state: () => void;
 export const fused_error_distribution: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
 export const get_range: (a: number) => [number, number];
+export const has_duplicate_synapses_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
 export const hinge_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const init_training_state: (a: number, b: number) => void;
 export const limit_range: (a: number, b: number) => number;

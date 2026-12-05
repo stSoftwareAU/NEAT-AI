@@ -1,39 +1,9 @@
 /**
- * Shadow (differential) parity for compaction — Issue #4196, stage 1.
- *
- * The TypeScript compaction in `src/compact/CompactCreature.ts` stays the
- * runtime default and the oracle for this test. Every recorded case in the
- * vendored NEAT-AI-core golden fixtures under `test/fixtures/compact-core/`
- * holds the answer that core's native `compact_creature` gave for a request
- * captured from the frozen TypeScript `buildSafeCompact` at NEAT-AI rev
- * 60d6b4e5. This test replays each request through the TypeScript code and
- * compares:
- *
- *   - the outcome: "changed" when TS returns a candidate whose structure
- *     differs from its input, otherwise "noOp", against core's `outcome`;
- *   - the structure of the resulting creature against `response.creature`:
- *     neurons keyed by uuid (type, squash, bias), synapses keyed by
- *     (fromUUID, toUUID, type) with an absent `type` read as "standard"
- *     (weight), and the input and output counts.
- *
- * Compared modes:
- *   - `safe` ↔ `Creature.compact(feedbackLoop)`;
- *   - `aggressive` ↔ `Creature.compactVariants(feedbackLoop).aggressive`.
- *
- * Not compared, because there is no public TypeScript equivalent here:
- *   - `postPrune` and `traceDependent`, which are core-only entry points;
- *   - `malformed/*` and `refused/*`, which are wire-decoding cases. The adapter
- *     test elsewhere covers their decoding.
- *
- * Not comparable: `aggressive/explicit_threshold_and_frozen_synapse`, because
- * the TypeScript API cannot take a `weightThreshold` or `frozenSynapses` list.
- *
- * Divergences from core are pinned in `KNOWN_DIVERGENCES`. Each mode's test
- * asserts that the observed mismatch set equals the pinned set exactly, and
- * that each known case shows exactly its pinned diff lines and no others, so
- * closing a divergence, opening a new one, or widening a known one turns the
- * test red. Do not change
- * production code to remove a divergence here; update the pinned set instead.
+ * Public compaction adapter parity against the frozen native Rust answers.
+ * The original TypeScript implementation is retired; its deliberately different
+ * surplus-constant shape and f64 fold arithmetic are documented in core's
+ * compaction-native-api contract. Every safe/aggressive public result must now
+ * match the recorded canonical structure and existing numeric tolerance.
  */
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
@@ -51,6 +21,7 @@ interface GoldenCase {
     weightThreshold?: number;
     frozenSynapses?: unknown[];
     traceDependent?: unknown;
+    mcmc?: { temperature: number; draws: number[] };
   };
   requestText: string;
   response: {
@@ -70,11 +41,11 @@ const UNUSED_FIXTURE = new URL("compact_unused_wasm_parity.json", FIXTURE_DIR);
 
 /** Positive control: the number of cases each mode must actually compare. */
 const EXPECTED_COMPARED: Readonly<Record<Mode, number>> = {
-  safe: 25,
-  aggressive: 25,
+  safe: 28,
+  aggressive: 27,
 };
-const EXPECTED_SKIPPED = 44;
-const EXPECTED_TOTAL = 94;
+const EXPECTED_SKIPPED = 54;
+const EXPECTED_TOTAL = 109;
 
 /** An accepted divergence: why it exists and the exact differences it may show. */
 interface KnownDivergence {
@@ -83,40 +54,18 @@ interface KnownDivergence {
   diffs: readonly string[];
 }
 
-const FOLD_PRECISION: KnownDivergence = {
-  reason:
-    "numeric only: core's folded LOGISTIC bias is 0.4053196370601654, about 2.0e-8 from the double-precision sigmoid 0.40531961697461105 that TS returns",
-  diffs: [
-    "neuron output-0: bias expected 0.4053196370601654, actual 0.40531961697461105",
-  ],
-};
-
-const MERGE_SURPLUS: KnownDivergence = {
-  reason:
-    "core docs known divergence: core cleanup removes surplus constant const-d and keeps the larger MAXIMUM edge; TS keeps const-d",
-  diffs: [
-    "neuron const-d: only in actual (type constant, squash (none), bias 0.25)",
-    "synapse const-d -> max-neuron [standard]: only in actual (weight 0.9)",
-  ],
-};
-
-/**
- * Cases whose divergence from core is known and accepted for now. The map is
- * the complete observed mismatch set, and each entry pins the exact diff lines
- * the case may show. A case missing from it that starts to mismatch fails the
- * test, a listed case that stops mismatching fails it, and so does any listed
- * case whose differences are anything other than the pinned ones (a larger
- * wrong bias, a missing neuron, an extra synapse).
- */
-const KNOWN_DIVERGENCES: Readonly<Record<string, KnownDivergence>> = {
-  "safe/constant_transitive_fold": FOLD_PRECISION,
-  "safe/constant_merge_surplus": MERGE_SURPLUS,
-  "aggressive/constant_transitive_fold": FOLD_PRECISION,
-  "aggressive/constant_merge_surplus": MERGE_SURPLUS,
-};
+const KNOWN_DIVERGENCES: Readonly<Record<string, KnownDivergence>> = {};
 
 /** Cases that are in the fixtures but cannot be replayed through the TS API. */
 const NOT_COMPARABLE = new Map<string, string>([
+  [
+    "safe/mcmc_exhausted",
+    "Public caller provisions draws; explicit exhaustion is covered by exact adapter parity",
+  ],
+  [
+    "aggressive/mcmc_exhausted",
+    "Public caller provisions draws; explicit exhaustion is covered by exact adapter parity",
+  ],
   [
     "aggressive/explicit_threshold_and_frozen_synapse",
     "TS compactVariants() takes no weightThreshold or frozenSynapses list, so the request cannot be replayed",
@@ -130,6 +79,19 @@ const NO_TS_EQUIVALENT = new Map<string, string>([
     "traceDependent",
     "core-only trace-dependent entry point; no public TS equivalent",
   ],
+  ...[
+    "simplify",
+    "tracedConstants",
+    "cleanupOrphans",
+    "removeHidden",
+    "mergeDuplicates",
+    "variants",
+  ].map((
+    mode,
+  ): [string, string] => [
+    mode,
+    "Covered by exact adapter parity and dedicated public integration tests",
+  ]),
   ["malformed", "wire-decoding failure; covered by the adapter test"],
   ["refused", "wire-decoding refusal; covered by the adapter test"],
 ]);
@@ -143,7 +105,7 @@ function classify(c: GoldenCase): Lane {
   const group = c.name.split("/")[0];
   if (group === "safe" || group === "aggressive") {
     assertEquals(
-      c.request.mode,
+      c.request.mode ?? "safe",
       group,
       `${c.name}: request.mode disagrees with the case group`,
     );
@@ -302,13 +264,22 @@ function runTs(
   mode: Mode,
   request: GoldenCase["request"],
 ): Creature | undefined {
-  const feedbackLoop = request.feedbackLoop;
+  const feedbackLoop = request.feedbackLoop ?? false;
   assert(typeof feedbackLoop === "boolean", "feedbackLoop must be a boolean");
 
   // Clone so the fixture is never mutated and both modes start from the same input.
   const creature = Creature.fromJSON(structuredClone(request.creature));
-  if (mode === "safe") return creature.compact(feedbackLoop);
-  return creature.compactVariants(feedbackLoop).aggressive;
+  const originalRandom = Math.random;
+  if (request.mcmc) Math.random = () => request.mcmc!.draws[0];
+  try {
+    if (mode === "safe") {
+      return creature.compact(feedbackLoop, request.mcmc?.temperature);
+    }
+    return creature.compactVariants(feedbackLoop, request.mcmc?.temperature)
+      .aggressive;
+  } finally {
+    Math.random = originalRandom;
+  }
 }
 
 interface CaseResult {
@@ -406,11 +377,11 @@ async function assertModeParity(mode: Mode): Promise<void> {
   }
 }
 
-Deno.test("CoreCompactParity - safe mode mismatches equal KNOWN_DIVERGENCES", async () => {
+Deno.test("CoreCompactParity - public safe candidate matches canonical Rust", async () => {
   await assertModeParity("safe");
 });
 
-Deno.test("CoreCompactParity - aggressive mode mismatches equal KNOWN_DIVERGENCES", async () => {
+Deno.test("CoreCompactParity - public aggressive candidate matches canonical Rust", async () => {
   await assertModeParity("aggressive");
 });
 

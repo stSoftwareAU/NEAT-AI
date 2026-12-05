@@ -1,14 +1,14 @@
 # Compaction golden fixtures from NEAT-AI-core
 
 These two JSON files are recorded answers from NEAT-AI-core's native
-`compact_creature`. They are the reference for the shadow comparison of
-compaction (Issue #4196, stage 1). The TypeScript compaction stays the runtime
-default and the test oracle.
+`compact_creature`. They are the reference for exact live WASM/native parity and
+public compaction dispatch (Issue #4196). Canonical rewrites execute in Rust.
 
 ## Files
 
-- `compact_wasm_parity.json`: 79 cases. Groups `safe`, `aggressive`,
-  `postPrune`, `malformed` and `refused`.
+- `compact_wasm_parity.json`: 94 cases, including safe/aggressive/postPrune,
+  malformed/refused requests and additive simplify, traced-constant and narrow
+  graph operations.
 - `compact_unused_wasm_parity.json`: 15 cases. Groups `traceDependent` and
   `refused`.
 
@@ -20,7 +20,8 @@ is a `CreatureExport` in the UUID wire shape. `response` is either
 
 - Core repository paths: `neat-core/tests/golden/compact_wasm_parity.json` and
   `neat-core/tests/golden/compact_unused_wasm_parity.json`.
-- Core revision: `b71977584137a3a1d4e99108f0fff38bf836e5b7`.
+- Core revision: released v0.30.2, `ca0a73d326567799f5bf024bb17f68c9d7339ce4`
+  (core PR #910).
 - Core issue #779 and PR #840 (stSoftwareAU/NEAT-AI-core).
 - The requests were captured from the frozen TypeScript `buildSafeCompact` at
   NEAT-AI revision `60d6b4e5`.
@@ -34,5 +35,5 @@ silently change what the parity test treats as core's answer.
 ## Readers
 
 - `test/compact/CoreCompactParity.ts` replays the `safe` and `aggressive` cases
-  through the TypeScript compaction and pins known divergences.
+  through public compaction adapters and requires canonical parity.
 - `test/wasm/CompactCreature.ts` also reads these fixtures.
