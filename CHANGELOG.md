@@ -25,6 +25,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4212:** the quality gate isolates its nested Rust build outputs and
+  reclaims owned targets after completion or interruption, with locked, bounded
+  recovery of abandoned output. Operator targets and installed artefacts are
+  preserved. The [family audit](docs/RUST_BUILD_CLEANUP.md) records remaining
+  repository follow-ups and the Examples/Explore findings.
 - **Issue #4096:** main-thread work inside fitness is excluded as the cause of
   the 7.0.62 generation-11 stall. Its log printed NEAT-AI's in-process hard-cap
   lines after the watchdog breach line. A busy main thread cannot print them

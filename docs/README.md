@@ -64,6 +64,8 @@ flowchart LR
 
 Activation, gradient flow, and the GPU/WASM compute layer.
 
+- **[RUST_BUILD_CLEANUP.md](RUST_BUILD_CLEANUP.md)** — Rust build output
+  ownership, automatic cleanup, and the family audit for Issue #4212.
 - **[ACTIVATION_FUNCTIONS.md](ACTIVATION_FUNCTIONS.md)** — selection guide for
   the 30+ built-in squash functions, with notes on when each is a good fit.
 - **[BACKPROP_ELASTICITY.md](BACKPROP_ELASTICITY.md)** — why NEAT-AI prefers
