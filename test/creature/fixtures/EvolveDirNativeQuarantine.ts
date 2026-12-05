@@ -10,9 +10,6 @@ import { initWasmForTests } from "../../_initWasm.ts";
 if (import.meta.main) {
   await initWasmForTests();
   const entered = Promise.withResolvers<void>();
-  const released = Promise.withResolvers<void>();
-  const onReleased = () => released.resolve();
-  Deno.addSignalListener("SIGUSR2", onReleased);
   const startedPath = Deno.env.get("NEAT_TEST_STARTED")!;
   const watcher = Deno.watchFs(dirname(startedPath));
   const observeEntry = (async () => {
@@ -71,11 +68,15 @@ if (import.meta.main) {
     assert(Number.isFinite(result.score));
     assertEquals(result.generation, 1);
     console.log("EVOLVE_RETURNED");
-    if (Deno.args.includes("--late-return")) await released.promise;
+    if (Deno.args.includes("--late-return")) {
+      // The harness writes only after observing the real native return marker.
+      const released = new Uint8Array(1);
+      assertEquals(await Deno.stdin.read(released), 1);
+      assertEquals(released[0], 1);
+    }
   } finally {
     watcher.close();
     await observeEntry;
-    Deno.removeSignalListener("SIGUSR2", onReleased);
     await Deno.remove(dir, { recursive: true });
   }
   console.log("CALLER_LAST_STATEMENT");
