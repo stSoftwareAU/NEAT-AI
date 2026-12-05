@@ -67,11 +67,13 @@ class DelayedWorker {
 function createStubNeat(
   worker: DelayedWorker,
   hardDeadlineTS: number,
+  endTimeTS = 0,
 ): Neat {
   const pool = { selectWorker: () => worker, getIdleWorkers: () => [] };
   return {
     config: createNeatConfig({}),
     hardDeadlineTS,
+    endTimeTS,
     abandonEpoch: 0,
     trainingInProgress: new Map(),
     trainingDeadlines: new Map(),
@@ -93,10 +95,11 @@ function schedule(
   minutes: number,
   hardDeadlineTS: number,
   layers: number,
+  endTimeTS = 0,
 ): { options: TrainOptions; recorded: number | undefined; clock: Clock } {
   const clock = makeClock();
   const worker = new DelayedWorker(clock.advance);
-  const neat = createStubNeat(worker, hardDeadlineTS);
+  const neat = createStubNeat(worker, hardDeadlineTS, endTimeTS);
   const creature = new Creature(2, 1, { layers: [{ count: layers }] });
   scheduleTraining(neat, creature, minutes, undefined, undefined, clock.now);
   assert(worker.lastOptions, "training should have been dispatched");
@@ -180,6 +183,38 @@ Deno.test("the relative timeout still travels with the task (Issue #4118)", asyn
   await initWasmForTests();
   const { options } = schedule(7, 0, 8);
   assertEquals(options.trainingTimeOutMinutes, 7);
+});
+
+Deno.test("the run's wall-clock end bounds a rounded-up task cap (Issue #4207)", async () => {
+  await initWasmForTests();
+  const endTimeTS = T0 + 150_000;
+  // 2.5 min of run left arrives rounded to 3 whole minutes.
+  const { options, recorded } = schedule(3, T0 + 300_000, 10, endTimeTS);
+  assertEquals(recorded, T0 + 150_000);
+  assertEquals(options.hardDeadlineTS, T0 + 150_000);
+  assert(recorded !== undefined && recorded <= endTimeTS);
+  assert(options.hardDeadlineTS !== undefined);
+  assert(options.hardDeadlineTS <= endTimeTS);
+});
+
+Deno.test("an earlier task cap still wins over a later run end (Issue #4207)", async () => {
+  await initWasmForTests();
+  const { options, recorded } = schedule(
+    3,
+    T0 + 20 * MINUTE,
+    11,
+    T0 + 10 * MINUTE,
+  );
+  assertEquals(recorded, T0 + 3 * MINUTE);
+  assertEquals(options.hardDeadlineTS, T0 + 3 * MINUTE);
+});
+
+Deno.test("the run's wall-clock end bounds the task without a hard deadline (Issue #4207)", async () => {
+  await initWasmForTests();
+  const endTimeTS = T0 + 150_000;
+  const { options, recorded } = schedule(3, 0, 12, endTimeTS);
+  assertEquals(recorded, T0 + 150_000);
+  assertEquals(options.hardDeadlineTS, T0 + 150_000);
 });
 
 /** A worker that never answers, so only the watchdog can end the task. */

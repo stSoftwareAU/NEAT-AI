@@ -679,11 +679,16 @@ export class Neat {
     return true;
   }
 
+  /**
+   * @param now current epoch ms; injected by tests (#2888 policy), defaults to
+   *   `Date.now`.
+   */
   finishUp(
     iterations?: number,
     endTimeMS?: number,
     startTimeMS?: number,
     currentGeneration?: number,
+    now: () => number = Date.now,
   ) {
     this.doNotStartMore = true;
 
@@ -718,7 +723,7 @@ export class Neat {
       // expired while we were waiting, do not let the generation count keep
       // the loop alive.
       const wallClockExpired = endTimeMS !== undefined && endTimeMS > 0 &&
-        Date.now() >= endTimeMS;
+        now() >= endTimeMS;
 
       // Issue #3166: on the first finish-up cycle after the wall-clock deadline
       // passes, grant one bounded grace cycle so a discovery task that has
@@ -774,7 +779,7 @@ export class Neat {
     // Issue #3053: sweep the incremental stuck-task watchdog first so tasks
     // that overran their own per-task cap are abandoned promptly, rather than
     // lingering until the generation-count or hard-deadline batch clear.
-    this.abandonStuckTrainingTasks();
+    this.abandonStuckTrainingTasks(now());
 
     if (this.trainingInProgress.size > 0) {
       // Issue #2871: training is an optional/best-effort phase. Bound the wait
@@ -800,7 +805,7 @@ export class Neat {
       // wait: once the caller's --timeout has expired we must not let a stuck
       // training task keep the loop alive.
       const wallClockExpired = endTimeMS !== undefined && endTimeMS > 0 &&
-        Date.now() >= endTimeMS;
+        now() >= endTimeMS;
 
       // Issue #3166: on the first finish-up cycle after the wall-clock deadline
       // passes, grant one bounded grace cycle so a training task that has
@@ -823,22 +828,52 @@ export class Neat {
         wallClockExpired ||
         this.trainingWaitGenerations >= this.maxTrainingWaitGenerations
       ) {
-        const stuckUUIDs = Array.from(this.trainingInProgress.keys()).map(
-          (uuid) => uuid.substring(Math.max(0, uuid.length - 8)),
-        );
         const reason = wallClockExpired
           ? "wall-clock deadline expired"
           : `${this.trainingWaitGenerations} generations`;
-        getLogger().warn(
-          `[Neat] Training timeout reached after ${reason}. Abandoning stuck training task(s): ${
-            stuckUUIDs.join(", ")
-          }`,
+        const nowTS = now();
+
+        // Issue #4207: a task still inside its own per-task deadline plus the
+        // watchdog grace is not stuck. The per-task watchdog
+        // (`abandonStuckTrainingTasks`, run at the top of this section)
+        // abandons it at deadline + grace, and the hard-deadline guard below
+        // bounds the wait, so keeping it is finite. Tasks with no recorded
+        // deadline are abandoned as before.
+        const keep = new Set<string>();
+        if (!(this.hardDeadlineTS > 0 && nowTS >= this.hardDeadlineTS)) {
+          for (const uuid of this.trainingInProgress.keys()) {
+            const deadlineTS = this.trainingDeadlines.get(uuid);
+            if (
+              deadlineTS !== undefined &&
+              !isPastTrainingDeadline(
+                deadlineTS,
+                nowTS,
+                TRAINING_TASK_WATCHDOG_GRACE_MS,
+              )
+            ) {
+              keep.add(uuid);
+            }
+          }
+        }
+
+        const abandonUUIDs = Array.from(this.trainingInProgress.keys()).filter(
+          (uuid) => !keep.has(uuid),
         );
+        if (abandonUUIDs.length > 0) {
+          getLogger().warn(
+            `[Neat] Training timeout reached after ${reason}. Abandoning stuck training task(s): ${
+              abandonUUIDs.map((uuid) =>
+                uuid.substring(Math.max(0, uuid.length - 8))
+              ).join(", ")
+            }`,
+          );
+        }
 
         // GRQ #4489: cancel the requests as well as the bookkeeping, so each
         // task reports why it produced nothing instead of staying pending
         // behind a cleared map.
         for (const uuid of Array.from(this.trainingTasks.keys())) {
+          if (keep.has(uuid)) continue;
           this.cancelTrainingWork(
             uuid,
             `training task abandoned: ${reason}`,
@@ -846,8 +881,22 @@ export class Neat {
           );
         }
 
-        this.trainingInProgress.clear();
-        this.trainingDeadlines.clear();
+        for (const uuid of abandonUUIDs) {
+          this.trainingInProgress.delete(uuid);
+          this.trainingDeadlines.delete(uuid);
+        }
+
+        if (keep.size > 0) {
+          getLogger().info(
+            `[Neat] Waiting for ${keep.size} training task(s) still inside their own deadline + grace: ${
+              Array.from(keep).map((uuid) =>
+                uuid.substring(Math.max(0, uuid.length - 8))
+              ).join(", ")
+            }`,
+          );
+          return false;
+        }
+
         this.trainingWaitGenerations = 0;
         this.maxTrainingWaitGenerations = 0;
         this.trainingWallClockGraceUsed = false;
