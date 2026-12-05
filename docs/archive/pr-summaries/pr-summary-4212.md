@@ -44,8 +44,9 @@ open. Part of #4212.
     #153, Refinery #93, Snapshot #59 and Predict #66.
   - Merged, with no follow-up issue: Explore #682.
   - Open, mergeable and `REVIEW_REQUIRED`: Backpropagation #223, Discovery
-    #2592, Forests #169, Lamarck #304, scorer #695 and Examples #902. CI on
-    Discovery #2592 was still running.
+    #2592, Forests #169, Lamarck #304, scorer #695 and Examples #902. Re-checked
+    later the same day: none has changed state. All checks pass, except one
+    still pending on Discovery #2592.
 - `scripts/cargo-build-cleanup.sh` is byte-identical (`cmp`) to the copy on
   NEAT-AI-core `Develop`. So are the copies on the default branches of Ockham,
   Rebase, Refinery and Predict.
@@ -68,17 +69,29 @@ flowchart LR
 
 ## Acceptance Criteria
 
-- **missing** — Link repository-level follow-ups as they close — reason: six
-  follow-ups are still open. They are linked with their status in
-  `docs/RUST_BUILD_CLEANUP.md`, but the tracker cannot close until
-  NEAT-AI-Backpropagation #223, NEAT-AI-Discovery #2592, NEAT-AI-Forests #169,
-  NEAT-AI-Lamarck #304, NEAT-AI-scorer #695 and NEAT-AI-Examples #902 merge. All
-  six are awaiting review in repositories this run cannot push to.
-- **missing** — Confirm cleanup after success, failure and interruption, and
-  bounded reclamation of abandoned outputs on a later safe run — reason: done
-  for NEAT-AI (`test/scripts/RustBuildCleanup.ts`, 13 passed on this host) and
-  for the six merged repositories. The six repositories above are only confirmed
-  once their pull requests merge.
+<!-- vibe-spec-review inputs="diff+issue-body" -->
+
+- **partial** — Link repository-level follow-ups as they close — evidence:
+  `docs/RUST_BUILD_CLEANUP.md` ("Follow-up status" table: 11 follow-up issues
+  and 13 companion pull requests, each with its live status) — reviewer: partial
+  — reason: the follow-ups closed so far are linked (core, Ockham, Rebase,
+  Refinery, Snapshot and Predict, plus Explore #682). Still open:
+  Backpropagation #222/#223, Discovery #2591/#2592, Forests #168/#169, Lamarck
+  #303/#304, scorer #694/#695 and Examples #902, all awaiting review in
+  repositories this run cannot merge. The table needs another update when they
+  close.
+- **partial** — Confirm cleanup after success, failure and interruption, and
+  bounded reclamation of abandoned outputs on a later safe run — evidence:
+  `test/scripts/RustBuildCleanup.ts`: "quality cleans owned nested targets after
+  success / test failure / build failure", "INT/TERM cleans the owned target and
+  preserves status", "a later run reclaims abandoned owned output" and
+  "abandoned reclamation is bounded and progresses on later runs" (13 passed on
+  this host). Merged on core, Ockham, Rebase, Refinery and Predict, each with a
+  byte-identical `scripts/cargo-build-cleanup.sh`. Snapshot and Explore are
+  audit-only. — reviewer: partial — reason: in Backpropagation, Discovery,
+  Forests, Lamarck, scorer and Examples the change has passed CI on its open
+  pull request but is not reviewed or merged, so it is not yet confirmed
+  family-wide.
 
 ## Test Plan
 
