@@ -31,6 +31,9 @@ class Handler extends WorkerHandlerBase<Request, Response> {
     );
     return { handler, error: error.promise, worker };
   }
+  query() {
+    return this.makePromise({ taskID: 2, initialize: false });
+  }
   initialize(error: Promise<never>, timeout: number) {
     return this.createInitSequence(
       { taskID: 1, initialize: true },
@@ -69,9 +72,15 @@ Deno.test("real worker receives init exactly once after awaited module loading",
 Deno.test("startup timeout prevents an init from being sent on a late heartbeat", async () => {
   await fixture(delayed, async (url) => {
     const { handler, error, worker } = Handler.spawn(url);
-    let responses = 0;
+    const loaded = Promise.withResolvers<void>();
+    const watchdog = setTimeout(
+      () => loaded.reject(new Error("worker never loaded")),
+      2000,
+    );
     worker.addEventListener("message", (event) => {
-      if ((event as MessageEvent).data.taskID === 1) responses++;
+      if (
+        (event as MessageEvent).data.neatAiWorkerHeartbeat?.phase === "loaded"
+      ) loaded.resolve();
     });
     try {
       await assertRejects(
@@ -79,9 +88,12 @@ Deno.test("startup timeout prevents an init from being sent on a late heartbeat"
         Error,
         "no response after",
       );
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      assertEquals(responses, 0);
+      await loaded.promise;
+      // The probe follows any late init on the same FIFO channel. A count of
+      // one proves the timed-out init was never dispatched, even on slow starts.
+      assertEquals((await handler.query()).received, 1);
     } finally {
+      clearTimeout(watchdog);
       handler.terminate();
     }
   });
