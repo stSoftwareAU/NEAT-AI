@@ -45,6 +45,7 @@ import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
 import type { SynapseExport } from "@architecture/SynapseInterfaces.ts";
 import type { TagInterface } from "@stsoftware/tags/mod";
 import { WasmError } from "@errors/WasmError.ts";
+import { mergeTagsByNameValue } from "@utils/TagUtils.ts";
 import {
   type SynapseRole,
   synapseTripleKey,
@@ -335,7 +336,7 @@ export function restoreCarriedMetadata(
   before: CreatureExport,
   after: CreatureExport,
 ): void {
-  if (before.tags) after.tags = before.tags.slice();
+  if (before.tags) after.tags = mergeTagsByNameValue(after.tags, before.tags);
 
   const neuronMeta = new Map<string, CarriedMetadata>();
   for (const neuron of before.neurons) {
@@ -348,7 +349,9 @@ export function restoreCarriedMetadata(
       const meta = neuron.uuid ? neuronMeta.get(neuron.uuid) : undefined;
       if (!meta) continue;
       const writable = neuron as NeuronExport & CarriedMetadata;
-      if (meta.tags) writable.tags = meta.tags.slice();
+      if (meta.tags) {
+        writable.tags = mergeTagsByNameValue(writable.tags, meta.tags);
+      }
       if (meta.frozen) writable.frozen = true;
     }
   }
@@ -365,7 +368,9 @@ export function restoreCarriedMetadata(
     for (const synapse of after.synapses) {
       const meta = synapseMeta.get(synapseKey(synapse));
       if (!meta) continue;
-      if (meta.tags) synapse.tags = meta.tags.slice();
+      if (meta.tags) {
+        synapse.tags = mergeTagsByNameValue(synapse.tags, meta.tags);
+      }
       if (meta.frozen) synapse.frozen = true;
     }
   }

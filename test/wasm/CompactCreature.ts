@@ -8,8 +8,7 @@
  * believes it says. The fixture files cover safe, aggressive and postPrune
  * compaction, the malformed-request contract, the refused-creature path, and
  * the trace-dependent pass. The final case runs every recorded request through
- * the live bundle, but only when the pinned bundle exports `compact_creature`;
- * until it does, that case is skipped and says why.
+ * the live released bundle. A missing compaction export is a test failure.
  */
 
 import {
@@ -344,9 +343,38 @@ Deno.test("coreCompactCreature: restores neuron and creature tags core dropped",
   assertEquals(result.creature.tags, creatureTags);
 });
 
+Deno.test("coreCompactCreature preserves tags merged by core alongside carried tags", () => {
+  const recorded = caseNamed("safe/complement_bypass");
+  const request = copyOf(recorded.request);
+  const answer = copyOf(recorded.response);
+  assert(answer.creature);
+  const survivor = answer.creature.neurons.find((n) =>
+    request.creature.neurons.some((original) => original.uuid === n.uuid)
+  );
+  assert(survivor);
+  const original = request.creature.neurons.find((n) =>
+    n.uuid === survivor.uuid
+  );
+  assert(original);
+  const carried = { name: "source", value: "original" };
+  const merged = { name: "source", value: "folded" };
+  original.tags = [carried];
+  survivor.tags = [carried, merged];
+  const result = coreCompactCreature(
+    request,
+    () => JSON.stringify(answer),
+    null,
+  );
+  assert(result.ok);
+  assertEquals(
+    result.creature.neurons.find((n) => n.uuid === survivor.uuid)?.tags,
+    [carried, merged],
+  );
+});
+
 // ---------------------------------------------------------------------------
-// Live bundle shadow: the real export answers every recorded request as core's
-// native path did. Skipped until the pinned bundle exports the function.
+// Live bundle parity: the real export answers every recorded request as core's
+// native path did. The released pin must provide the compaction export.
 // ---------------------------------------------------------------------------
 
 /** Drop the crate version, which the recorded answers do not carry. */
@@ -409,14 +437,12 @@ function assertSameAnswer(
 const liveCompact = getCompactCreatureFn();
 
 Deno.test({
-  name: liveCompact === null
-    ? "live bundle answers every recorded request as core's native path did (skipped: pinned bundle does not export compact_creature yet)"
-    : "live bundle answers every recorded request as core's native path did",
-  // The pinned bundle does not export compact_creature yet (Issue #4196), so
-  // there is nothing to shadow; the case runs as soon as it does.
-  ignore: liveCompact === null,
+  name: "live bundle answers every recorded request as core's native path did",
   fn: () => {
-    assert(liveCompact, "the live export must be present when not ignored");
+    assert(
+      liveCompact,
+      "the pinned released bundle must export compact_creature",
+    );
     for (const recorded of CASES) {
       const actual = JSON.parse(liveCompact(recorded.requestText)) as Record<
         string,

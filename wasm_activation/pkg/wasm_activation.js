@@ -111,18 +111,20 @@ export class CompiledNetwork {
      * # Returns
      * Four `Vec<f32>` values, one per record. Each has the same format as `activate_and_trace`:
      * [outputs..., activations..., hints..., trace_data...]
-     * @param {Float32Array} inputs
+     * @param {Float32Array | number[]} inputs
      * @param {number} input_size
      * @param {number} num_outputs
      * @returns {Float32Array}
      */
     activate_and_trace_batch_4way(inputs, input_size, num_outputs) {
+        const val2 = +input_size;
+        const val3 = +num_outputs;
         const ptr0 = passArrayF32ToWasm0(inputs, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.compilednetwork_activate_and_trace_batch_4way(this.__wbg_ptr, ptr0, len0, input_size, num_outputs);
-        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        const ret = wasm.compilednetwork_activate_and_trace_batch_4way(this.__wbg_ptr, ptr0, len0, val2, val3);
+        var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v2;
+        return v4;
     }
     /**
      * Activate the network with tracing for backpropagation support
@@ -147,34 +149,36 @@ export class CompiledNetwork {
      *     - For MINIMUM/MAXIMUM: winning_local_synapse_index (as f32)
      *     - For IF: branch_taken (1.0 = positive, 0.0 = negative)
      *   - Terminated by -1.0
-     * @param {Float32Array} input
+     * @param {Float32Array | number[]} input
      * @param {number} num_outputs
      * @returns {Float32Array}
      */
     activate_and_trace(input, num_outputs) {
+        const val2 = +num_outputs;
         const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.compilednetwork_activate_and_trace(this.__wbg_ptr, ptr0, len0, num_outputs);
-        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        const ret = wasm.compilednetwork_activate_and_trace(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v2;
+        return v3;
     }
     /**
      * Activate the network with the given input values
      * Returns the output values
      * Issue #1175 - Uses typed structs for better cache locality
      * Issue #1177 - Inlines common squash functions to avoid function call overhead
-     * @param {Float32Array} input
+     * @param {Float32Array | number[]} input
      * @param {number} num_outputs
      * @returns {Float32Array}
      */
     activate(input, num_outputs) {
+        const val2 = +num_outputs;
         const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.compilednetwork_activate(this.__wbg_ptr, ptr0, len0, num_outputs);
-        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        const ret = wasm.compilednetwork_activate(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v2;
+        return v3;
     }
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
@@ -190,14 +194,21 @@ export class CompiledNetwork {
      *
      * # Panics
      * Panics if the output buffer length doesn't match num_outputs
-     * @param {Float32Array} input
+     * @param {Float32Array | number[]} input
      * @param {Float32Array} output
      */
     activate_into(input, output) {
-        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        var ptr1 = passArrayF32ToWasm0(output, wasm.__wbindgen_malloc);
-        var len1 = WASM_VECTOR_LEN;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(output, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
         wasm.compilednetwork_activate_into(this.__wbg_ptr, ptr0, len0, ptr1, len1, output);
     }
     /**
@@ -207,17 +218,18 @@ export class CompiledNetwork {
      * returned a zero-copy view over the activations buffer; this safe variant
      * returns a copy to keep the surface safe (no `unsafe` blocks). The JS
      * signature is preserved so existing TS wrappers continue to compile.
-     * @param {Float32Array} input
+     * @param {Float32Array | number[]} input
      * @param {number} num_outputs
      * @returns {Float32Array}
      */
     activate_view(input, num_outputs) {
+        const val2 = +num_outputs;
         const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.compilednetwork_activate_view(this.__wbg_ptr, ptr0, len0, num_outputs);
-        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        const ret = wasm.compilednetwork_activate_view(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v2;
+        return v3;
     }
     /**
      * Create a new compiled network from serialised data
@@ -235,7 +247,7 @@ export class CompiledNetwork {
      *     - u8: synapse_type
      *     - u8: padding
      *     - f64: weight
-     * @param {Uint8Array} data
+     * @param {Uint8Array | number[]} data
      */
     constructor(data) {
         const ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
@@ -353,9 +365,9 @@ if (Symbol.dispose) CompiledNetwork.prototype[Symbol.dispose] = CompiledNetwork.
  * than 4 values in any of them would index out of range — and a panic on wasm
  * aborts the whole module instance. Such a call returns an empty `Vec` instead,
  * the sentinel a successful call (always 12 values) can never produce.
- * @param {Float64Array} target_pre_activations
- * @param {Float64Array} pre_activations
- * @param {Float64Array} current_biases
+ * @param {Float64Array | number[]} target_pre_activations
+ * @param {Float64Array | number[]} pre_activations
+ * @param {Float64Array | number[]} current_biases
  * @param {number} plank_constant
  * @param {number} learning_rate
  * @param {number} max_bias_adj_scale
@@ -363,16 +375,28 @@ if (Symbol.dispose) CompiledNetwork.prototype[Symbol.dispose] = CompiledNetwork.
  * @returns {Float64Array}
  */
 export function accumulate_bias_batch_4way(target_pre_activations, pre_activations, current_biases, plank_constant, learning_rate, max_bias_adj_scale, limit_bias_scale) {
-    const ptr0 = passArrayF64ToWasm0(target_pre_activations, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(pre_activations, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF64ToWasm0(current_biases, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.accumulate_bias_batch_4way(ptr0, len0, ptr1, len1, ptr2, len2, plank_constant, learning_rate, max_bias_adj_scale, limit_bias_scale);
-    var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    const val4 = +plank_constant;
+    const val5 = +learning_rate;
+    const val6 = +max_bias_adj_scale;
+    const val7 = +limit_bias_scale;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArrayF64ToWasm0(target_pre_activations, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(pre_activations, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(current_biases, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.accumulate_bias_batch_4way(ptr0, len0, ptr1, len1, ptr2, len2, val4, val5, val6, val7);
+    var v8 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v4;
+    return v8;
 }
 
 /**
@@ -385,9 +409,9 @@ export function accumulate_bias_batch_4way(target_pre_activations, pre_activatio
  * than 8 values in any of them would index out of range — and a panic on wasm
  * aborts the whole module instance. Such a call returns an empty `Vec` instead,
  * the sentinel a successful call (always 24 values) can never produce.
- * @param {Float64Array} target_pre_activations
- * @param {Float64Array} pre_activations
- * @param {Float64Array} current_biases
+ * @param {Float64Array | number[]} target_pre_activations
+ * @param {Float64Array | number[]} pre_activations
+ * @param {Float64Array | number[]} current_biases
  * @param {number} plank_constant
  * @param {number} learning_rate
  * @param {number} max_bias_adj_scale
@@ -395,16 +419,28 @@ export function accumulate_bias_batch_4way(target_pre_activations, pre_activatio
  * @returns {Float64Array}
  */
 export function accumulate_bias_batch_8way(target_pre_activations, pre_activations, current_biases, plank_constant, learning_rate, max_bias_adj_scale, limit_bias_scale) {
-    const ptr0 = passArrayF64ToWasm0(target_pre_activations, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(pre_activations, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF64ToWasm0(current_biases, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.accumulate_bias_batch_8way(ptr0, len0, ptr1, len1, ptr2, len2, plank_constant, learning_rate, max_bias_adj_scale, limit_bias_scale);
-    var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    const val4 = +plank_constant;
+    const val5 = +learning_rate;
+    const val6 = +max_bias_adj_scale;
+    const val7 = +limit_bias_scale;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArrayF64ToWasm0(target_pre_activations, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(pre_activations, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(current_biases, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.accumulate_bias_batch_8way(ptr0, len0, ptr1, len1, ptr2, len2, val4, val5, val6, val7);
+    var v8 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v4;
+    return v8;
 }
 
 /**
@@ -423,43 +459,69 @@ export function accumulate_bias_batch_8way(target_pre_activations, pre_activatio
  * * `max_bias_adj_scale` - Maximum bias adjustment scale
  * * `limit_bias_scale` - Global bias scale limit
  * @param {number} start_index
- * @param {Float64Array} target_pre_activations
- * @param {Float64Array} pre_activations
- * @param {Float64Array} current_biases
+ * @param {Float64Array | number[]} target_pre_activations
+ * @param {Float64Array | number[]} pre_activations
+ * @param {Float64Array | number[]} current_biases
  * @param {number} plank_constant
  * @param {number} learning_rate
  * @param {number} max_bias_adj_scale
  * @param {number} limit_bias_scale
  */
 export function accumulate_bias_persistent_4way(start_index, target_pre_activations, pre_activations, current_biases, plank_constant, learning_rate, max_bias_adj_scale, limit_bias_scale) {
-    const ptr0 = passArrayF64ToWasm0(target_pre_activations, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(pre_activations, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF64ToWasm0(current_biases, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    wasm.accumulate_bias_persistent_4way(start_index, ptr0, len0, ptr1, len1, ptr2, len2, plank_constant, learning_rate, max_bias_adj_scale, limit_bias_scale);
+    const val4 = +start_index;
+    const val5 = +plank_constant;
+    const val6 = +learning_rate;
+    const val7 = +max_bias_adj_scale;
+    const val8 = +limit_bias_scale;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArrayF64ToWasm0(target_pre_activations, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(pre_activations, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(current_biases, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    wasm.accumulate_bias_persistent_4way(val4, ptr0, len0, ptr1, len1, ptr2, len2, val5, val6, val7, val8);
 }
 
 /**
  * Accumulate bias adjustments for 8 neurons into persistent state.
  * @param {number} start_index
- * @param {Float64Array} target_pre_activations
- * @param {Float64Array} pre_activations
- * @param {Float64Array} current_biases
+ * @param {Float64Array | number[]} target_pre_activations
+ * @param {Float64Array | number[]} pre_activations
+ * @param {Float64Array | number[]} current_biases
  * @param {number} plank_constant
  * @param {number} learning_rate
  * @param {number} max_bias_adj_scale
  * @param {number} limit_bias_scale
  */
 export function accumulate_bias_persistent_8way(start_index, target_pre_activations, pre_activations, current_biases, plank_constant, learning_rate, max_bias_adj_scale, limit_bias_scale) {
-    const ptr0 = passArrayF64ToWasm0(target_pre_activations, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(pre_activations, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF64ToWasm0(current_biases, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    wasm.accumulate_bias_persistent_8way(start_index, ptr0, len0, ptr1, len1, ptr2, len2, plank_constant, learning_rate, max_bias_adj_scale, limit_bias_scale);
+    const val4 = +start_index;
+    const val5 = +plank_constant;
+    const val6 = +learning_rate;
+    const val7 = +max_bias_adj_scale;
+    const val8 = +limit_bias_scale;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArrayF64ToWasm0(target_pre_activations, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(pre_activations, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(current_biases, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    wasm.accumulate_bias_persistent_8way(val4, ptr0, len0, ptr1, len1, ptr2, len2, val5, val6, val7, val8);
 }
 
 /**
@@ -489,9 +551,9 @@ export function accumulate_bias_persistent_8way(start_index, target_pre_activati
  * than 4 values in any of them would index out of range — and a panic on wasm
  * aborts the whole module instance. Such a call returns an empty `Vec` instead,
  * the sentinel a successful call (always 28 values) can never produce.
- * @param {Float64Array} current_weights
- * @param {Float64Array} target_values
- * @param {Float64Array} activations
+ * @param {Float64Array | number[]} current_weights
+ * @param {Float64Array | number[]} target_values
+ * @param {Float64Array | number[]} activations
  * @param {number} plank_constant
  * @param {number} learning_rate
  * @param {number} max_weight_adj_scale
@@ -499,16 +561,28 @@ export function accumulate_bias_persistent_8way(start_index, target_pre_activati
  * @returns {Float64Array}
  */
 export function accumulate_weight_batch_4way(current_weights, target_values, activations, plank_constant, learning_rate, max_weight_adj_scale, limit_weight_scale) {
-    const ptr0 = passArrayF64ToWasm0(current_weights, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(target_values, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF64ToWasm0(activations, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.accumulate_weight_batch_4way(ptr0, len0, ptr1, len1, ptr2, len2, plank_constant, learning_rate, max_weight_adj_scale, limit_weight_scale);
-    var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    const val4 = +plank_constant;
+    const val5 = +learning_rate;
+    const val6 = +max_weight_adj_scale;
+    const val7 = +limit_weight_scale;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArrayF64ToWasm0(current_weights, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(target_values, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(activations, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.accumulate_weight_batch_4way(ptr0, len0, ptr1, len1, ptr2, len2, val4, val5, val6, val7);
+    var v8 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v4;
+    return v8;
 }
 
 /**
@@ -521,9 +595,9 @@ export function accumulate_weight_batch_4way(current_weights, target_values, act
  * than 8 values in any of them would index out of range — and a panic on wasm
  * aborts the whole module instance. Such a call returns an empty `Vec` instead,
  * the sentinel a successful call (always 56 values) can never produce.
- * @param {Float64Array} current_weights
- * @param {Float64Array} target_values
- * @param {Float64Array} activations
+ * @param {Float64Array | number[]} current_weights
+ * @param {Float64Array | number[]} target_values
+ * @param {Float64Array | number[]} activations
  * @param {number} plank_constant
  * @param {number} learning_rate
  * @param {number} max_weight_adj_scale
@@ -531,16 +605,28 @@ export function accumulate_weight_batch_4way(current_weights, target_values, act
  * @returns {Float64Array}
  */
 export function accumulate_weight_batch_8way(current_weights, target_values, activations, plank_constant, learning_rate, max_weight_adj_scale, limit_weight_scale) {
-    const ptr0 = passArrayF64ToWasm0(current_weights, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(target_values, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF64ToWasm0(activations, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.accumulate_weight_batch_8way(ptr0, len0, ptr1, len1, ptr2, len2, plank_constant, learning_rate, max_weight_adj_scale, limit_weight_scale);
-    var v4 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    const val4 = +plank_constant;
+    const val5 = +learning_rate;
+    const val6 = +max_weight_adj_scale;
+    const val7 = +limit_weight_scale;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArrayF64ToWasm0(current_weights, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(target_values, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(activations, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.accumulate_weight_batch_8way(ptr0, len0, ptr1, len1, ptr2, len2, val4, val5, val6, val7);
+    var v8 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v4;
+    return v8;
 }
 
 /**
@@ -560,43 +646,69 @@ export function accumulate_weight_batch_8way(current_weights, target_values, act
  * * `max_weight_adj_scale` - Maximum weight adjustment scale
  * * `limit_weight_scale` - Global weight scale limit
  * @param {number} start_index
- * @param {Float64Array} current_weights
- * @param {Float64Array} target_values
- * @param {Float64Array} activations
+ * @param {Float64Array | number[]} current_weights
+ * @param {Float64Array | number[]} target_values
+ * @param {Float64Array | number[]} activations
  * @param {number} plank_constant
  * @param {number} learning_rate
  * @param {number} max_weight_adj_scale
  * @param {number} limit_weight_scale
  */
 export function accumulate_weight_persistent_4way(start_index, current_weights, target_values, activations, plank_constant, learning_rate, max_weight_adj_scale, limit_weight_scale) {
-    const ptr0 = passArrayF64ToWasm0(current_weights, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(target_values, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF64ToWasm0(activations, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    wasm.accumulate_weight_persistent_4way(start_index, ptr0, len0, ptr1, len1, ptr2, len2, plank_constant, learning_rate, max_weight_adj_scale, limit_weight_scale);
+    const val4 = +start_index;
+    const val5 = +plank_constant;
+    const val6 = +learning_rate;
+    const val7 = +max_weight_adj_scale;
+    const val8 = +limit_weight_scale;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArrayF64ToWasm0(current_weights, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(target_values, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(activations, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    wasm.accumulate_weight_persistent_4way(val4, ptr0, len0, ptr1, len1, ptr2, len2, val5, val6, val7, val8);
 }
 
 /**
  * Accumulate weight adjustments for 8 synapses into persistent state.
  * @param {number} start_index
- * @param {Float64Array} current_weights
- * @param {Float64Array} target_values
- * @param {Float64Array} activations
+ * @param {Float64Array | number[]} current_weights
+ * @param {Float64Array | number[]} target_values
+ * @param {Float64Array | number[]} activations
  * @param {number} plank_constant
  * @param {number} learning_rate
  * @param {number} max_weight_adj_scale
  * @param {number} limit_weight_scale
  */
 export function accumulate_weight_persistent_8way(start_index, current_weights, target_values, activations, plank_constant, learning_rate, max_weight_adj_scale, limit_weight_scale) {
-    const ptr0 = passArrayF64ToWasm0(current_weights, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(target_values, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF64ToWasm0(activations, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    wasm.accumulate_weight_persistent_8way(start_index, ptr0, len0, ptr1, len1, ptr2, len2, plank_constant, learning_rate, max_weight_adj_scale, limit_weight_scale);
+    const val4 = +start_index;
+    const val5 = +plank_constant;
+    const val6 = +learning_rate;
+    const val7 = +max_weight_adj_scale;
+    const val8 = +limit_weight_scale;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArrayF64ToWasm0(current_weights, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(target_values, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(activations, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    wasm.accumulate_weight_persistent_8way(val4, ptr0, len0, ptr1, len1, ptr2, len2, val5, val6, val7, val8);
 }
 
 /**
@@ -666,8 +778,8 @@ export function calculate_bias(count, total_adjusted_bias, current_bias, no_chan
  * instance. Such a call returns an empty `Vec` instead, the sentinel a
  * successful call (always 4 biases) can never produce. `no_change_flags` is
  * already read defensively and a short one keeps defaulting to `false`.
- * @param {Float64Array} packed_state
- * @param {Uint8Array} no_change_flags
+ * @param {Float64Array | number[]} packed_state
+ * @param {Uint8Array | number[]} no_change_flags
  * @param {number} generations
  * @param {number} plank_constant
  * @param {number} learning_rate
@@ -678,14 +790,28 @@ export function calculate_bias(count, total_adjusted_bias, current_bias, no_chan
  * @returns {Float64Array}
  */
 export function calculate_bias_batch_4way(packed_state, no_change_flags, generations, plank_constant, learning_rate, max_bias_adj_scale, limit_bias_scale, l1_bias_decay, l2_bias_decay) {
-    const ptr0 = passArrayF64ToWasm0(packed_state, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray8ToWasm0(no_change_flags, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.calculate_bias_batch_4way(ptr0, len0, ptr1, len1, generations, plank_constant, learning_rate, max_bias_adj_scale, limit_bias_scale, l1_bias_decay, l2_bias_decay);
-    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    const val3 = +generations;
+    const val4 = +plank_constant;
+    const val5 = +learning_rate;
+    const val6 = +max_bias_adj_scale;
+    const val7 = +limit_bias_scale;
+    const val8 = +l1_bias_decay;
+    const val9 = +l2_bias_decay;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArrayF64ToWasm0(packed_state, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray8ToWasm0(no_change_flags, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.calculate_bias_batch_4way(ptr0, len0, ptr1, len1, val3, val4, val5, val6, val7, val8, val9);
+    var v10 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v3;
+    return v10;
 }
 
 /**
@@ -775,7 +901,7 @@ export function calculate_weight(count, total_positive_activation, total_negativ
  * values would index out of range — and a panic on wasm aborts the whole module
  * instance. Such a call returns an empty `Vec` instead, the sentinel a
  * successful call (always 4 weights) can never produce.
- * @param {Float64Array} packed_state
+ * @param {Float64Array | number[]} packed_state
  * @param {number} generations
  * @param {number} plank_constant
  * @param {number} learning_rate
@@ -786,12 +912,19 @@ export function calculate_weight(count, total_positive_activation, total_negativ
  * @returns {Float64Array}
  */
 export function calculate_weight_batch_4way(packed_state, generations, plank_constant, learning_rate, max_weight_adj_scale, limit_weight_scale, l1_weight_decay, l2_weight_decay) {
+    const val2 = +generations;
+    const val3 = +plank_constant;
+    const val4 = +learning_rate;
+    const val5 = +max_weight_adj_scale;
+    const val6 = +limit_weight_scale;
+    const val7 = +l1_weight_decay;
+    const val8 = +l2_weight_decay;
     const ptr0 = passArrayF64ToWasm0(packed_state, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.calculate_weight_batch_4way(ptr0, len0, generations, plank_constant, learning_rate, max_weight_adj_scale, limit_weight_scale, l1_weight_decay, l2_weight_decay);
-    var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    const ret = wasm.calculate_weight_batch_4way(ptr0, len0, val2, val3, val4, val5, val6, val7, val8);
+    var v9 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v2;
+    return v9;
 }
 
 /**
@@ -826,7 +959,7 @@ export function calculate_weight_batch_4way(packed_state, generations, plank_con
  * Issue stSoftwareAU/NEAT-AI-core#88 — extend native scorer with the last
  * remaining built-in NEAT-AI cost function.
  * @param {CompiledNetwork} network
- * @param {Float32Array} records
+ * @param {Float32Array | number[]} records
  * @param {number} input_size
  * @param {number} num_outputs
  * @param {boolean} forward_only
@@ -834,10 +967,33 @@ export function calculate_weight_batch_4way(packed_state, generations, plank_con
  */
 export function categorical_error_sum_batch_packed(network, records, input_size, num_outputs, forward_only) {
     _assertClass(network, CompiledNetwork);
+    const val2 = +input_size;
+    const val3 = +num_outputs;
+    const val4 = +forward_only;
     const ptr0 = passArrayF32ToWasm0(records, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.categorical_error_sum_batch_packed(network.__wbg_ptr, ptr0, len0, input_size, num_outputs, forward_only);
+    const ret = wasm.categorical_error_sum_batch_packed(network.__wbg_ptr, ptr0, len0, val2, val3, val4);
     return ret;
+}
+
+/**
+ * JS `compact_creature(request: string) -> string`.
+ * @param {string} request
+ * @returns {string}
+ */
+export function compact_creature(request) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.compact_creature(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
 }
 
 /**
@@ -847,34 +1003,50 @@ export function categorical_error_sum_batch_packed(network, records, input_size,
  * indices ordered with output neurons first, then hidden neurons after
  * their downstream consumers. Input neurons are excluded. Neurons remaining
  * in cycles are appended at the end.
- * @param {Uint32Array} from_indices
- * @param {Uint32Array} to_indices
+ * @param {Uint32Array | number[]} from_indices
+ * @param {Uint32Array | number[]} to_indices
  * @param {number} num_neurons
  * @param {number} num_inputs
  * @returns {Uint32Array}
  */
 export function compute_reverse_topological_order(from_indices, to_indices, num_neurons, num_inputs) {
-    const ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.compute_reverse_topological_order(ptr0, len0, ptr1, len1, num_neurons, num_inputs);
-    var v3 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    const val3 = +num_neurons;
+    const val4 = +num_inputs;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+        throw e;
+    }
+    const ret = wasm.compute_reverse_topological_order(ptr0, len0, ptr1, len1, val3, val4);
+    var v5 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-    return v3;
+    return v5;
 }
 
 /**
  * JS `compute_score_components(weights, biases) -> Float64Array of length 4`.
- * @param {Float64Array} weights
- * @param {Float64Array} biases
+ * @param {Float64Array | number[]} weights
+ * @param {Float64Array | number[]} biases
  * @returns {Float64Array}
  */
 export function compute_score_components(weights, biases) {
-    const ptr0 = passArrayF64ToWasm0(weights, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(biases, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArrayF64ToWasm0(weights, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(biases, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
     const ret = wasm.compute_score_components(ptr0, len0, ptr1, len1);
     var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
@@ -903,7 +1075,7 @@ export function creature_validate(request) {
 
 /**
  * JS `creature_validate_packed(request: Uint8Array, memetic: string) -> string`.
- * @param {Uint8Array} request
+ * @param {Uint8Array | number[]} request
  * @param {string} memetic
  * @returns {string}
  */
@@ -911,10 +1083,17 @@ export function creature_validate_packed(request, memetic) {
     let deferred3_0;
     let deferred3_1;
     try {
-        const ptr0 = passArray8ToWasm0(request, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(memetic, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArray8ToWasm0(request, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(memetic, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
         const ret = wasm.creature_validate_packed(ptr0, len0, ptr1, len1);
         deferred3_0 = ret[0];
         deferred3_1 = ret[1];
@@ -940,7 +1119,7 @@ export function creature_validate_packed(request, memetic) {
  * # Returns
  * Sum of per-record Cross Entropy errors (divide by record count for mean)
  * @param {CompiledNetwork} network
- * @param {Float32Array} records
+ * @param {Float32Array | number[]} records
  * @param {number} input_size
  * @param {number} num_outputs
  * @param {boolean} forward_only
@@ -948,9 +1127,12 @@ export function creature_validate_packed(request, memetic) {
  */
 export function cross_entropy_sum_batch_packed(network, records, input_size, num_outputs, forward_only) {
     _assertClass(network, CompiledNetwork);
+    const val2 = +input_size;
+    const val3 = +num_outputs;
+    const val4 = +forward_only;
     const ptr0 = passArrayF32ToWasm0(records, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.cross_entropy_sum_batch_packed(network.__wbg_ptr, ptr0, len0, input_size, num_outputs, forward_only);
+    const ret = wasm.cross_entropy_sum_batch_packed(network.__wbg_ptr, ptr0, len0, val2, val3, val4);
     return ret;
 }
 
@@ -982,18 +1164,27 @@ export function derivative(squash_type, value) {
  *
  * # Returns
  * `0` if acyclic, `1` if a cycle is detected.
- * @param {Uint32Array} from_indices
- * @param {Uint32Array} to_indices
+ * @param {Uint32Array | number[]} from_indices
+ * @param {Uint32Array | number[]} to_indices
  * @param {number} num_neurons
  * @param {number} num_inputs
  * @returns {number}
  */
 export function detect_cycles(from_indices, to_indices, num_neurons, num_inputs) {
-    const ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.detect_cycles(ptr0, len0, ptr1, len1, num_neurons, num_inputs);
+    const val3 = +num_neurons;
+    const val4 = +num_inputs;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+        throw e;
+    }
+    const ret = wasm.detect_cycles(ptr0, len0, ptr1, len1, val3, val4);
     return ret >>> 0;
 }
 
@@ -1014,23 +1205,33 @@ export function detect_cycles(from_indices, to_indices, num_neurons, num_inputs)
  * # Returns
  * `Vec<f32>` of error shares, one per link. Sum equals `error`.
  * @param {number} error
- * @param {Float32Array} activations
- * @param {Float32Array} safe_zone_factors
- * @param {Float32Array} weights
+ * @param {Float32Array | number[]} activations
+ * @param {Float32Array | number[]} safe_zone_factors
+ * @param {Float32Array | number[]} weights
  * @param {number} plank_constant
  * @returns {Float32Array}
  */
 export function distribute_elastic_error(error, activations, safe_zone_factors, weights, plank_constant) {
-    const ptr0 = passArrayF32ToWasm0(activations, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF32ToWasm0(safe_zone_factors, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF32ToWasm0(weights, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.distribute_elastic_error(error, ptr0, len0, ptr1, len1, ptr2, len2, plank_constant);
-    var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    const val4 = +error;
+    const val5 = +plank_constant;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArrayF32ToWasm0(activations, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF32ToWasm0(safe_zone_factors, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF32ToWasm0(weights, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+        throw e;
+    }
+    const ret = wasm.distribute_elastic_error(val4, ptr0, len0, ptr1, len1, ptr2, len2, val5);
+    var v6 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-    return v4;
+    return v6;
 }
 
 /**
@@ -1048,25 +1249,38 @@ export function free_training_state() {
  * @param {number} neuron_activation
  * @param {number} neuron_target_activation
  * @param {number} neuron_hint_value
- * @param {Uint8Array} upstream_squash_types
- * @param {Float32Array} upstream_hint_values
- * @param {Float32Array} upstream_activations
- * @param {Float32Array} synapse_weights
+ * @param {Uint8Array | number[]} upstream_squash_types
+ * @param {Float32Array | number[]} upstream_hint_values
+ * @param {Float32Array | number[]} upstream_activations
+ * @param {Float32Array | number[]} synapse_weights
  * @returns {Float32Array}
  */
 export function fused_error_distribution(neuron_squash_type, neuron_activation, neuron_target_activation, neuron_hint_value, upstream_squash_types, upstream_hint_values, upstream_activations, synapse_weights) {
-    const ptr0 = passArray8ToWasm0(upstream_squash_types, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF32ToWasm0(upstream_hint_values, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF32ToWasm0(upstream_activations, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ptr3 = passArrayF32ToWasm0(synapse_weights, wasm.__wbindgen_malloc);
-    const len3 = WASM_VECTOR_LEN;
-    const ret = wasm.fused_error_distribution(neuron_squash_type, neuron_activation, neuron_target_activation, neuron_hint_value, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
-    var v5 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    const val5 = +neuron_squash_type;
+    const val6 = +neuron_activation;
+    const val7 = +neuron_target_activation;
+    const val8 = +neuron_hint_value;
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+    try {
+        ptr0 = passArray8ToWasm0(upstream_squash_types, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF32ToWasm0(upstream_hint_values, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF32ToWasm0(upstream_activations, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+        ptr3 = passArrayF32ToWasm0(synapse_weights, wasm.__wbindgen_malloc);
+        len3 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.fused_error_distribution(val5, val6, val7, val8, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    var v9 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-    return v5;
+    return v9;
 }
 
 /**
@@ -1097,7 +1311,7 @@ export function get_range(squash_type) {
  * # Returns
  * Sum of per-record Hinge errors (divide by record count for mean)
  * @param {CompiledNetwork} network
- * @param {Float32Array} records
+ * @param {Float32Array | number[]} records
  * @param {number} input_size
  * @param {number} num_outputs
  * @param {boolean} forward_only
@@ -1105,9 +1319,12 @@ export function get_range(squash_type) {
  */
 export function hinge_sum_batch_packed(network, records, input_size, num_outputs, forward_only) {
     _assertClass(network, CompiledNetwork);
+    const val2 = +input_size;
+    const val3 = +num_outputs;
+    const val4 = +forward_only;
     const ptr0 = passArrayF32ToWasm0(records, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.hinge_sum_batch_packed(network.__wbg_ptr, ptr0, len0, input_size, num_outputs, forward_only);
+    const ret = wasm.hinge_sum_batch_packed(network.__wbg_ptr, ptr0, len0, val2, val3, val4);
     return ret;
 }
 
@@ -1164,7 +1381,7 @@ export function limit_range(squash_type, value) {
  * # Returns
  * Sum of per-record MAE errors (divide by record count for mean)
  * @param {CompiledNetwork} network
- * @param {Float32Array} records
+ * @param {Float32Array | number[]} records
  * @param {number} input_size
  * @param {number} num_outputs
  * @param {boolean} forward_only
@@ -1172,9 +1389,12 @@ export function limit_range(squash_type, value) {
  */
 export function mae_sum_batch_packed(network, records, input_size, num_outputs, forward_only) {
     _assertClass(network, CompiledNetwork);
+    const val2 = +input_size;
+    const val3 = +num_outputs;
+    const val4 = +forward_only;
     const ptr0 = passArrayF32ToWasm0(records, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.mae_sum_batch_packed(network.__wbg_ptr, ptr0, len0, input_size, num_outputs, forward_only);
+    const ret = wasm.mae_sum_batch_packed(network.__wbg_ptr, ptr0, len0, val2, val3, val4);
     return ret;
 }
 
@@ -1193,7 +1413,7 @@ export function mae_sum_batch_packed(network, records, input_size, num_outputs, 
  * # Returns
  * Sum of per-record MAPE errors (divide by record count for mean)
  * @param {CompiledNetwork} network
- * @param {Float32Array} records
+ * @param {Float32Array | number[]} records
  * @param {number} input_size
  * @param {number} num_outputs
  * @param {boolean} forward_only
@@ -1201,9 +1421,12 @@ export function mae_sum_batch_packed(network, records, input_size, num_outputs, 
  */
 export function mape_sum_batch_packed(network, records, input_size, num_outputs, forward_only) {
     _assertClass(network, CompiledNetwork);
+    const val2 = +input_size;
+    const val3 = +num_outputs;
+    const val4 = +forward_only;
     const ptr0 = passArrayF32ToWasm0(records, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.mape_sum_batch_packed(network.__wbg_ptr, ptr0, len0, input_size, num_outputs, forward_only);
+    const ret = wasm.mape_sum_batch_packed(network.__wbg_ptr, ptr0, len0, val2, val3, val4);
     return ret;
 }
 
@@ -1225,7 +1448,7 @@ export function mape_sum_batch_packed(network, records, input_size, num_outputs,
  * Issue #118x - Fuse activate + MSE for scoring performance.
  * Issue #1202 - Use 4-record SIMD batching for forward-only networks.
  * @param {CompiledNetwork} network
- * @param {Float32Array} records
+ * @param {Float32Array | number[]} records
  * @param {number} input_size
  * @param {number} num_outputs
  * @param {boolean} forward_only
@@ -1233,9 +1456,12 @@ export function mape_sum_batch_packed(network, records, input_size, num_outputs,
  */
 export function mse_sum_batch_packed(network, records, input_size, num_outputs, forward_only) {
     _assertClass(network, CompiledNetwork);
+    const val2 = +input_size;
+    const val3 = +num_outputs;
+    const val4 = +forward_only;
     const ptr0 = passArrayF32ToWasm0(records, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.mse_sum_batch_packed(network.__wbg_ptr, ptr0, len0, input_size, num_outputs, forward_only);
+    const ret = wasm.mse_sum_batch_packed(network.__wbg_ptr, ptr0, len0, val2, val3, val4);
     return ret;
 }
 
@@ -1255,7 +1481,7 @@ export function mse_sum_batch_packed(network, records, input_size, num_outputs, 
  * # Returns
  * Sum of per-record MSLE errors (divide by record count for mean)
  * @param {CompiledNetwork} network
- * @param {Float32Array} records
+ * @param {Float32Array | number[]} records
  * @param {number} input_size
  * @param {number} num_outputs
  * @param {boolean} forward_only
@@ -1263,9 +1489,12 @@ export function mse_sum_batch_packed(network, records, input_size, num_outputs, 
  */
 export function msle_sum_batch_packed(network, records, input_size, num_outputs, forward_only) {
     _assertClass(network, CompiledNetwork);
+    const val2 = +input_size;
+    const val3 = +num_outputs;
+    const val4 = +forward_only;
     const ptr0 = passArrayF32ToWasm0(records, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.msle_sum_batch_packed(network.__wbg_ptr, ptr0, len0, input_size, num_outputs, forward_only);
+    const ret = wasm.msle_sum_batch_packed(network.__wbg_ptr, ptr0, len0, val2, val3, val4);
     return ret;
 }
 
@@ -1274,7 +1503,7 @@ export function msle_sum_batch_packed(network, records, input_size, num_outputs,
  *
  * Decodes the byte-packed buffer, runs the reverse-topological backprop
  * loop, and re-encodes the result with the TS↔WASM sentinel contract.
- * @param {Uint8Array} data
+ * @param {Uint8Array | number[]} data
  * @returns {Float64Array}
  */
 export function propagate_topological(data) {
@@ -1411,23 +1640,32 @@ export function safe_zone_adjustment(squash_type, raw_input, error, weight) {
 
 /**
  * JS `safe_zone_adjustment_batch(squash_types, raw_inputs, error, weights)`.
- * @param {Uint8Array} squash_types
- * @param {Float32Array} raw_inputs
+ * @param {Uint8Array | number[]} squash_types
+ * @param {Float32Array | number[]} raw_inputs
  * @param {number} error
- * @param {Float32Array} weights
+ * @param {Float32Array | number[]} weights
  * @returns {Float32Array}
  */
 export function safe_zone_adjustment_batch(squash_types, raw_inputs, error, weights) {
-    const ptr0 = passArray8ToWasm0(squash_types, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF32ToWasm0(raw_inputs, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArrayF32ToWasm0(weights, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.safe_zone_adjustment_batch(ptr0, len0, ptr1, len1, error, ptr2, len2);
-    var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+    const val4 = +error;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArray8ToWasm0(squash_types, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF32ToWasm0(raw_inputs, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF32ToWasm0(weights, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.safe_zone_adjustment_batch(ptr0, len0, ptr1, len1, val4, ptr2, len2);
+    var v5 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-    return v4;
+    return v5;
 }
 
 /**
@@ -1453,62 +1691,90 @@ export function safe_zone_adjustment_batch(squash_types, raw_inputs, error, weig
  * malformed input — mismatched `from`/`to` lengths, an implausibly large
  * `num_neurons`, or a candidate count whose result vector could not be
  * addressed — rather than panicking (which would trap under WASM).
- * @param {Uint32Array} from_indices
- * @param {Uint32Array} to_indices
- * @param {Uint8Array} is_constant
+ * @param {Uint32Array | number[]} from_indices
+ * @param {Uint32Array | number[]} to_indices
+ * @param {Uint8Array | number[]} is_constant
  * @param {number} num_neurons
  * @param {number} num_inputs
  * @returns {Uint32Array}
  */
 export function scan_available_connections(from_indices, to_indices, is_constant, num_neurons, num_inputs) {
-    const ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArray8ToWasm0(is_constant, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.scan_available_connections(ptr0, len0, ptr1, len1, ptr2, len2, num_neurons, num_inputs);
-    var v4 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    const val4 = +num_neurons;
+    const val5 = +num_inputs;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray8ToWasm0(is_constant, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+        throw e;
+    }
+    const ret = wasm.scan_available_connections(ptr0, len0, ptr1, len1, ptr2, len2, val4, val5);
+    var v6 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-    return v4;
+    return v6;
 }
 
 /**
  * JS `scan_max_bias(weights, biases, exclude_idx, new_bias) -> Float64Array of [max, second_max]`.
- * @param {Float64Array} weights
- * @param {Float64Array} biases
+ * @param {Float64Array | number[]} weights
+ * @param {Float64Array | number[]} biases
  * @param {number} exclude_idx
  * @param {number} new_bias
  * @returns {Float64Array}
  */
 export function scan_max_bias(weights, biases, exclude_idx, new_bias) {
-    const ptr0 = passArrayF64ToWasm0(weights, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(biases, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.scan_max_bias(ptr0, len0, ptr1, len1, exclude_idx, new_bias);
-    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    const val3 = +exclude_idx;
+    const val4 = +new_bias;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArrayF64ToWasm0(weights, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(biases, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.scan_max_bias(ptr0, len0, ptr1, len1, val3, val4);
+    var v5 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v3;
+    return v5;
 }
 
 /**
  * JS `scan_max_weight(weights, biases, exclude_idx, new_weight) -> Float64Array of [max, second_max]`.
- * @param {Float64Array} weights
- * @param {Float64Array} biases
+ * @param {Float64Array | number[]} weights
+ * @param {Float64Array | number[]} biases
  * @param {number} exclude_idx
  * @param {number} new_weight
  * @returns {Float64Array}
  */
 export function scan_max_weight(weights, biases, exclude_idx, new_weight) {
-    const ptr0 = passArrayF64ToWasm0(weights, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArrayF64ToWasm0(biases, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.scan_max_weight(ptr0, len0, ptr1, len1, exclude_idx, new_weight);
-    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    const val3 = +exclude_idx;
+    const val4 = +new_weight;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArrayF64ToWasm0(weights, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(biases, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.scan_max_weight(ptr0, len0, ptr1, len1, val3, val4);
+    var v5 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
-    return v3;
+    return v5;
 }
 
 /**
@@ -1555,33 +1821,46 @@ export function validate_range(squash_type, activation) {
  * - Non-input neuron biases are finite.
  * - IF neurons have at least 3 inward connections with condition,
  *   positive (or standard), and negative synapse types.
- * @param {Uint32Array} from_indices
- * @param {Uint32Array} to_indices
- * @param {Uint8Array} is_constant
- * @param {Uint8Array} squash_types
- * @param {Float64Array} biases
+ * @param {Uint32Array | number[]} from_indices
+ * @param {Uint32Array | number[]} to_indices
+ * @param {Uint8Array | number[]} is_constant
+ * @param {Uint8Array | number[]} squash_types
+ * @param {Float64Array | number[]} biases
  * @param {number} num_inputs
  * @param {number} num_outputs
- * @param {Uint8Array} synapse_types
+ * @param {Uint8Array | number[]} synapse_types
  * @returns {Int32Array}
  */
 export function validate_structural_integrity(from_indices, to_indices, is_constant, squash_types, biases, num_inputs, num_outputs, synapse_types) {
-    const ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArray8ToWasm0(is_constant, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ptr3 = passArray8ToWasm0(squash_types, wasm.__wbindgen_malloc);
-    const len3 = WASM_VECTOR_LEN;
-    const ptr4 = passArrayF64ToWasm0(biases, wasm.__wbindgen_malloc);
-    const len4 = WASM_VECTOR_LEN;
-    const ptr5 = passArray8ToWasm0(synapse_types, wasm.__wbindgen_malloc);
-    const len5 = WASM_VECTOR_LEN;
-    const ret = wasm.validate_structural_integrity(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, num_inputs, num_outputs, ptr5, len5);
-    var v7 = getArrayI32FromWasm0(ret[0], ret[1]).slice();
+    const val7 = +num_inputs;
+    const val8 = +num_outputs;
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5;
+    try {
+        ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray8ToWasm0(is_constant, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+        ptr3 = passArray8ToWasm0(squash_types, wasm.__wbindgen_malloc);
+        len3 = WASM_VECTOR_LEN;
+        ptr4 = passArrayF64ToWasm0(biases, wasm.__wbindgen_malloc);
+        len4 = WASM_VECTOR_LEN;
+        ptr5 = passArray8ToWasm0(synapse_types, wasm.__wbindgen_malloc);
+        len5 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr5) { wasm.__wbindgen_free(ptr5, len5 * 1, 1); }
+        if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 8, 8); }
+        if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+        throw e;
+    }
+    const ret = wasm.validate_structural_integrity(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, val7, val8, ptr5, len5);
+    var v9 = getArrayI32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-    return v7;
+    return v9;
 }
 
 /**
@@ -1602,15 +1881,22 @@ export function validate_structural_integrity(from_indices, to_indices, is_const
  *
  * # Returns
  * A two-element vector `[error_code, synapse_index]`.
- * @param {Uint32Array} from_indices
- * @param {Uint32Array} to_indices
+ * @param {Uint32Array | number[]} from_indices
+ * @param {Uint32Array | number[]} to_indices
  * @returns {Int32Array}
  */
 export function validate_topology(from_indices, to_indices) {
-    const ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+        throw e;
+    }
     const ret = wasm.validate_topology(ptr0, len0, ptr1, len1);
     var v3 = getArrayI32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
@@ -1626,18 +1912,26 @@ export function validate_topology(from_indices, to_indices) {
  *
  * # Returns
  * `[error_code_0, synapse_index_0, error_code_1, synapse_index_1, ...]`.
- * @param {Uint32Array} all_from_indices
- * @param {Uint32Array} all_to_indices
- * @param {Uint32Array} lengths
+ * @param {Uint32Array | number[]} all_from_indices
+ * @param {Uint32Array | number[]} all_to_indices
+ * @param {Uint32Array | number[]} lengths
  * @returns {Int32Array}
  */
 export function validate_topology_batch(all_from_indices, all_to_indices, lengths) {
-    const ptr0 = passArray32ToWasm0(all_from_indices, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray32ToWasm0(all_to_indices, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArray32ToWasm0(lengths, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArray32ToWasm0(all_from_indices, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(all_to_indices, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray32ToWasm0(lengths, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+        throw e;
+    }
     const ret = wasm.validate_topology_batch(ptr0, len0, ptr1, len1, ptr2, len2);
     var v4 = getArrayI32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
@@ -1666,18 +1960,26 @@ export function validate_topology_batch(all_from_indices, all_to_indices, length
  * # Returns
  * A two-element vector `[error_code, synapse_index]`; a `synapse_types`
  * length that does not match reports [`MALFORMED_BUFFER`].
- * @param {Uint32Array} from_indices
- * @param {Uint32Array} to_indices
- * @param {Uint8Array} synapse_types
+ * @param {Uint32Array | number[]} from_indices
+ * @param {Uint32Array | number[]} to_indices
+ * @param {Uint8Array | number[]} synapse_types
  * @returns {Int32Array}
  */
 export function validate_topology_typed(from_indices, to_indices, synapse_types) {
-    const ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passArray8ToWasm0(synapse_types, wasm.__wbindgen_malloc);
-    const len2 = WASM_VECTOR_LEN;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArray32ToWasm0(from_indices, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(to_indices, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray8ToWasm0(synapse_types, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+        throw e;
+    }
     const ret = wasm.validate_topology_typed(ptr0, len0, ptr1, len1, ptr2, len2);
     var v4 = getArrayI32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
@@ -1703,10 +2005,10 @@ export function version() {
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
-        __wbg___wbindgen_copy_to_typed_array_cccd104be8cf0b8d: function(arg0, arg1, arg2) {
+        __wbg___wbindgen_copy_to_typed_array_680b191e71920dc1: function(arg0, arg1, arg2) {
             new Uint8Array(arg2.buffer, arg2.byteOffset, arg2.byteLength).set(getArrayU8FromWasm0(arg0, arg1));
         },
-        __wbg___wbindgen_throw_5d9e815e6fdf150f: function(arg0, arg1) {
+        __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
@@ -1716,12 +2018,11 @@ function __wbg_get_imports() {
         },
         __wbindgen_init_externref_table: function() {
             const table = wasm.__wbindgen_externrefs;
-            const offset = table.grow(4);
             table.set(0, undefined);
-            table.set(offset + 0, undefined);
-            table.set(offset + 1, null);
-            table.set(offset + 2, true);
-            table.set(offset + 3, false);
+            table.set(1024, undefined);
+            table.set(1025, null);
+            table.set(1026, true);
+            table.set(1027, false);
         },
     };
     return {
@@ -1790,7 +2091,8 @@ function getInt32ArrayMemory0() {
 }
 
 function getStringFromWasm0(ptr, len) {
-    return decodeText(ptr, len);
+
+    return decodeText(getUint8ArrayMemory0().subarray(ptr, ptr + len));
 }
 
 let cachedUint32ArrayMemory0 = null;
@@ -1880,18 +2182,18 @@ function takeFromExternrefTable0(idx) {
     return value;
 }
 
-let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
 cachedTextDecoder.decode();
 const MAX_SAFARI_DECODE_BYTES = 2146435072;
 let numBytesDecoded = 0;
-function decodeText(ptr, len) {
-    numBytesDecoded += len;
+function decodeText(bytes) {
+    numBytesDecoded += bytes.length;
     if (numBytesDecoded >= MAX_SAFARI_DECODE_BYTES) {
-        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
         cachedTextDecoder.decode();
-        numBytesDecoded = len;
+        numBytesDecoded = bytes.length;
     }
-    return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+    return cachedTextDecoder.decode(bytes);
 }
 
 const cachedTextEncoder = new TextEncoder();
@@ -1982,9 +2284,17 @@ function initSync(module) {
     return __wbg_finalize_init(instance, module);
 }
 
+let __wbg_init_promise;
 async function __wbg_init(module_or_path) {
     if (wasm !== undefined) return wasm;
+    if (__wbg_init_promise === undefined) {
+        __wbg_init_promise = __wbg_init_once(module_or_path);
+        __wbg_init_promise.catch(() => { __wbg_init_promise = undefined; });
+    }
+    return __wbg_init_promise;
+}
 
+async function __wbg_init_once(module_or_path) {
 
     if (module_or_path !== undefined) {
         if (Object.getPrototypeOf(module_or_path) === Object.prototype) {

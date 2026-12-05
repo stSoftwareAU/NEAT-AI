@@ -105,7 +105,7 @@ export class CompiledNetwork {
      * Four `Vec<f32>` values, one per record. Each has the same format as `activate_and_trace`:
      * [outputs..., activations..., hints..., trace_data...]
      */
-    activate_and_trace_batch_4way(inputs: Float32Array, input_size: number, num_outputs: number): Float32Array;
+    activate_and_trace_batch_4way(inputs: Float32Array | number[], input_size: number, num_outputs: number): Float32Array;
     /**
      * Activate the network with tracing for backpropagation support
      * Issue #1121 - WASM Migration Phase 4: activateAndTrace
@@ -130,14 +130,14 @@ export class CompiledNetwork {
      *     - For IF: branch_taken (1.0 = positive, 0.0 = negative)
      *   - Terminated by -1.0
      */
-    activate_and_trace(input: Float32Array, num_outputs: number): Float32Array;
+    activate_and_trace(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
      * Activate the network with the given input values
      * Returns the output values
      * Issue #1175 - Uses typed structs for better cache locality
      * Issue #1177 - Inlines common squash functions to avoid function call overhead
      */
-    activate(input: Float32Array, num_outputs: number): Float32Array;
+    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
      * Issue #1171 - Avoids per-call Float32Array allocation overhead
@@ -153,7 +153,7 @@ export class CompiledNetwork {
      * # Panics
      * Panics if the output buffer length doesn't match num_outputs
      */
-    activate_into(input: Float32Array, output: Float32Array): void;
+    activate_into(input: Float32Array | number[], output: Float32Array): void;
     /**
      * Activate the network and return a freshly allocated `Vec<f32>` of outputs.
      *
@@ -162,7 +162,7 @@ export class CompiledNetwork {
      * returns a copy to keep the surface safe (no `unsafe` blocks). The JS
      * signature is preserved so existing TS wrappers continue to compile.
      */
-    activate_view(input: Float32Array, num_outputs: number): Float32Array;
+    activate_view(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
      * Create a new compiled network from serialised data
      *
@@ -180,7 +180,7 @@ export class CompiledNetwork {
      *     - u8: padding
      *     - f64: weight
      */
-    constructor(data: Uint8Array);
+    constructor(data: Uint8Array | number[]);
     /**
      * Reset non-input activations to 0.0.
      *
@@ -246,7 +246,7 @@ export class CompiledNetwork {
  * aborts the whole module instance. Such a call returns an empty `Vec` instead,
  * the sentinel a successful call (always 12 values) can never produce.
  */
-export function accumulate_bias_batch_4way(target_pre_activations: Float64Array, pre_activations: Float64Array, current_biases: Float64Array, plank_constant: number, learning_rate: number, max_bias_adj_scale: number, limit_bias_scale: number): Float64Array;
+export function accumulate_bias_batch_4way(target_pre_activations: Float64Array | number[], pre_activations: Float64Array | number[], current_biases: Float64Array | number[], plank_constant: number, learning_rate: number, max_bias_adj_scale: number, limit_bias_scale: number): Float64Array;
 
 /**
  * Issue #1518 - Batch bias accumulation for 8 neurons.
@@ -259,7 +259,7 @@ export function accumulate_bias_batch_4way(target_pre_activations: Float64Array,
  * aborts the whole module instance. Such a call returns an empty `Vec` instead,
  * the sentinel a successful call (always 24 values) can never produce.
  */
-export function accumulate_bias_batch_8way(target_pre_activations: Float64Array, pre_activations: Float64Array, current_biases: Float64Array, plank_constant: number, learning_rate: number, max_bias_adj_scale: number, limit_bias_scale: number): Float64Array;
+export function accumulate_bias_batch_8way(target_pre_activations: Float64Array | number[], pre_activations: Float64Array | number[], current_biases: Float64Array | number[], plank_constant: number, learning_rate: number, max_bias_adj_scale: number, limit_bias_scale: number): Float64Array;
 
 /**
  * Accumulate bias adjustments for 4 neurons into persistent state.
@@ -277,12 +277,12 @@ export function accumulate_bias_batch_8way(target_pre_activations: Float64Array,
  * * `max_bias_adj_scale` - Maximum bias adjustment scale
  * * `limit_bias_scale` - Global bias scale limit
  */
-export function accumulate_bias_persistent_4way(start_index: number, target_pre_activations: Float64Array, pre_activations: Float64Array, current_biases: Float64Array, plank_constant: number, learning_rate: number, max_bias_adj_scale: number, limit_bias_scale: number): void;
+export function accumulate_bias_persistent_4way(start_index: number, target_pre_activations: Float64Array | number[], pre_activations: Float64Array | number[], current_biases: Float64Array | number[], plank_constant: number, learning_rate: number, max_bias_adj_scale: number, limit_bias_scale: number): void;
 
 /**
  * Accumulate bias adjustments for 8 neurons into persistent state.
  */
-export function accumulate_bias_persistent_8way(start_index: number, target_pre_activations: Float64Array, pre_activations: Float64Array, current_biases: Float64Array, plank_constant: number, learning_rate: number, max_bias_adj_scale: number, limit_bias_scale: number): void;
+export function accumulate_bias_persistent_8way(start_index: number, target_pre_activations: Float64Array | number[], pre_activations: Float64Array | number[], current_biases: Float64Array | number[], plank_constant: number, learning_rate: number, max_bias_adj_scale: number, limit_bias_scale: number): void;
 
 /**
  * Issue #1518 - Batch weight accumulation for 4 synapses.
@@ -312,7 +312,7 @@ export function accumulate_bias_persistent_8way(start_index: number, target_pre_
  * aborts the whole module instance. Such a call returns an empty `Vec` instead,
  * the sentinel a successful call (always 28 values) can never produce.
  */
-export function accumulate_weight_batch_4way(current_weights: Float64Array, target_values: Float64Array, activations: Float64Array, plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number): Float64Array;
+export function accumulate_weight_batch_4way(current_weights: Float64Array | number[], target_values: Float64Array | number[], activations: Float64Array | number[], plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number): Float64Array;
 
 /**
  * Issue #1518 - Batch weight accumulation for 8 synapses.
@@ -325,7 +325,7 @@ export function accumulate_weight_batch_4way(current_weights: Float64Array, targ
  * aborts the whole module instance. Such a call returns an empty `Vec` instead,
  * the sentinel a successful call (always 56 values) can never produce.
  */
-export function accumulate_weight_batch_8way(current_weights: Float64Array, target_values: Float64Array, activations: Float64Array, plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number): Float64Array;
+export function accumulate_weight_batch_8way(current_weights: Float64Array | number[], target_values: Float64Array | number[], activations: Float64Array | number[], plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number): Float64Array;
 
 /**
  * Accumulate weight adjustments for 4 synapses into persistent state.
@@ -344,12 +344,12 @@ export function accumulate_weight_batch_8way(current_weights: Float64Array, targ
  * * `max_weight_adj_scale` - Maximum weight adjustment scale
  * * `limit_weight_scale` - Global weight scale limit
  */
-export function accumulate_weight_persistent_4way(start_index: number, current_weights: Float64Array, target_values: Float64Array, activations: Float64Array, plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number): void;
+export function accumulate_weight_persistent_4way(start_index: number, current_weights: Float64Array | number[], target_values: Float64Array | number[], activations: Float64Array | number[], plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number): void;
 
 /**
  * Accumulate weight adjustments for 8 synapses into persistent state.
  */
-export function accumulate_weight_persistent_8way(start_index: number, current_weights: Float64Array, target_values: Float64Array, activations: Float64Array, plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number): void;
+export function accumulate_weight_persistent_8way(start_index: number, current_weights: Float64Array | number[], target_values: Float64Array | number[], activations: Float64Array | number[], plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number): void;
 
 /**
  * Issue #1518 - Calculate the finalised bias after accumulation.
@@ -404,7 +404,7 @@ export function calculate_bias(count: number, total_adjusted_bias: number, curre
  * successful call (always 4 biases) can never produce. `no_change_flags` is
  * already read defensively and a short one keeps defaulting to `false`.
  */
-export function calculate_bias_batch_4way(packed_state: Float64Array, no_change_flags: Uint8Array, generations: number, plank_constant: number, learning_rate: number, max_bias_adj_scale: number, limit_bias_scale: number, l1_bias_decay: number, l2_bias_decay: number): Float64Array;
+export function calculate_bias_batch_4way(packed_state: Float64Array | number[], no_change_flags: Uint8Array | number[], generations: number, plank_constant: number, learning_rate: number, max_bias_adj_scale: number, limit_bias_scale: number, l1_bias_decay: number, l2_bias_decay: number): Float64Array;
 
 /**
  * JS `calculate_error(squash_type, current_activation, target_activation, current_value)`.
@@ -467,7 +467,7 @@ export function calculate_weight(count: number, total_positive_activation: numbe
  * instance. Such a call returns an empty `Vec` instead, the sentinel a
  * successful call (always 4 weights) can never produce.
  */
-export function calculate_weight_batch_4way(packed_state: Float64Array, generations: number, plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number, l1_weight_decay: number, l2_weight_decay: number): Float64Array;
+export function calculate_weight_batch_4way(packed_state: Float64Array | number[], generations: number, plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number, l1_weight_decay: number, l2_weight_decay: number): Float64Array;
 
 /**
  * Fused activate + Categorical Error (argmax misclassification) for batch scoring.
@@ -501,7 +501,12 @@ export function calculate_weight_batch_4way(packed_state: Float64Array, generati
  * Issue stSoftwareAU/NEAT-AI-core#88 — extend native scorer with the last
  * remaining built-in NEAT-AI cost function.
  */
-export function categorical_error_sum_batch_packed(network: CompiledNetwork, records: Float32Array, input_size: number, num_outputs: number, forward_only: boolean): number;
+export function categorical_error_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
+
+/**
+ * JS `compact_creature(request: string) -> string`.
+ */
+export function compact_creature(request: string): string;
 
 /**
  * Compute reverse topological order for backpropagation.
@@ -511,12 +516,12 @@ export function categorical_error_sum_batch_packed(network: CompiledNetwork, rec
  * their downstream consumers. Input neurons are excluded. Neurons remaining
  * in cycles are appended at the end.
  */
-export function compute_reverse_topological_order(from_indices: Uint32Array, to_indices: Uint32Array, num_neurons: number, num_inputs: number): Uint32Array;
+export function compute_reverse_topological_order(from_indices: Uint32Array | number[], to_indices: Uint32Array | number[], num_neurons: number, num_inputs: number): Uint32Array;
 
 /**
  * JS `compute_score_components(weights, biases) -> Float64Array of length 4`.
  */
-export function compute_score_components(weights: Float64Array, biases: Float64Array): Float64Array;
+export function compute_score_components(weights: Float64Array | number[], biases: Float64Array | number[]): Float64Array;
 
 /**
  * JS `creature_validate(request: string) -> string`.
@@ -526,7 +531,7 @@ export function creature_validate(request: string): string;
 /**
  * JS `creature_validate_packed(request: Uint8Array, memetic: string) -> string`.
  */
-export function creature_validate_packed(request: Uint8Array, memetic: string): string;
+export function creature_validate_packed(request: Uint8Array | number[], memetic: string): string;
 
 /**
  * Fused activate + Cross Entropy calculation for batch scoring.
@@ -544,7 +549,7 @@ export function creature_validate_packed(request: Uint8Array, memetic: string): 
  * # Returns
  * Sum of per-record Cross Entropy errors (divide by record count for mean)
  */
-export function cross_entropy_sum_batch_packed(network: CompiledNetwork, records: Float32Array, input_size: number, num_outputs: number, forward_only: boolean): number;
+export function cross_entropy_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
  * JS `derivative(squash_type, value)`.
@@ -569,7 +574,7 @@ export function derivative(squash_type: number, value: number): number;
  * # Returns
  * `0` if acyclic, `1` if a cycle is detected.
  */
-export function detect_cycles(from_indices: Uint32Array, to_indices: Uint32Array, num_neurons: number, num_inputs: number): number;
+export function detect_cycles(from_indices: Uint32Array | number[], to_indices: Uint32Array | number[], num_neurons: number, num_inputs: number): number;
 
 /**
  * Issue #1519 - WASM-exported standalone elastic error distribution.
@@ -588,7 +593,7 @@ export function detect_cycles(from_indices: Uint32Array, to_indices: Uint32Array
  * # Returns
  * `Vec<f32>` of error shares, one per link. Sum equals `error`.
  */
-export function distribute_elastic_error(error: number, activations: Float32Array, safe_zone_factors: Float32Array, weights: Float32Array, plank_constant: number): Float32Array;
+export function distribute_elastic_error(error: number, activations: Float32Array | number[], safe_zone_factors: Float32Array | number[], weights: Float32Array | number[], plank_constant: number): Float32Array;
 
 /**
  * Free all training state memory.
@@ -600,7 +605,7 @@ export function free_training_state(): void;
 /**
  * JS `fused_error_distribution(...)`.
  */
-export function fused_error_distribution(neuron_squash_type: number, neuron_activation: number, neuron_target_activation: number, neuron_hint_value: number, upstream_squash_types: Uint8Array, upstream_hint_values: Float32Array, upstream_activations: Float32Array, synapse_weights: Float32Array): Float32Array;
+export function fused_error_distribution(neuron_squash_type: number, neuron_activation: number, neuron_target_activation: number, neuron_hint_value: number, upstream_squash_types: Uint8Array | number[], upstream_hint_values: Float32Array | number[], upstream_activations: Float32Array | number[], synapse_weights: Float32Array | number[]): Float32Array;
 
 /**
  * JS `get_range(squash_type) -> Float32Array of [low, high]`.
@@ -623,7 +628,7 @@ export function get_range(squash_type: number): Float32Array;
  * # Returns
  * Sum of per-record Hinge errors (divide by record count for mean)
  */
-export function hinge_sum_batch_packed(network: CompiledNetwork, records: Float32Array, input_size: number, num_outputs: number, forward_only: boolean): number;
+export function hinge_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
  * Initialise persistent training state for an epoch.
@@ -668,7 +673,7 @@ export function limit_range(squash_type: number, value: number): number;
  * # Returns
  * Sum of per-record MAE errors (divide by record count for mean)
  */
-export function mae_sum_batch_packed(network: CompiledNetwork, records: Float32Array, input_size: number, num_outputs: number, forward_only: boolean): number;
+export function mae_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
  * Fused activate + MAPE (Mean Absolute Percentage Error) calculation for batch scoring.
@@ -685,7 +690,7 @@ export function mae_sum_batch_packed(network: CompiledNetwork, records: Float32A
  * # Returns
  * Sum of per-record MAPE errors (divide by record count for mean)
  */
-export function mape_sum_batch_packed(network: CompiledNetwork, records: Float32Array, input_size: number, num_outputs: number, forward_only: boolean): number;
+export function mape_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
  * Fused activate + MSE (Mean Squared Error) calculation for batch scoring.
@@ -705,7 +710,7 @@ export function mape_sum_batch_packed(network: CompiledNetwork, records: Float32
  * Issue #118x - Fuse activate + MSE for scoring performance.
  * Issue #1202 - Use 4-record SIMD batching for forward-only networks.
  */
-export function mse_sum_batch_packed(network: CompiledNetwork, records: Float32Array, input_size: number, num_outputs: number, forward_only: boolean): number;
+export function mse_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
  * Fused activate + MSLE (Mean Squared Logarithmic Error) calculation for batch scoring.
@@ -723,7 +728,7 @@ export function mse_sum_batch_packed(network: CompiledNetwork, records: Float32A
  * # Returns
  * Sum of per-record MSLE errors (divide by record count for mean)
  */
-export function msle_sum_batch_packed(network: CompiledNetwork, records: Float32Array, input_size: number, num_outputs: number, forward_only: boolean): number;
+export function msle_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
  * JS `propagate_topological(data: Uint8Array) -> Float64Array`.
@@ -731,7 +736,7 @@ export function msle_sum_batch_packed(network: CompiledNetwork, records: Float32
  * Decodes the byte-packed buffer, runs the reverse-topological backprop
  * loop, and re-encodes the result with the TS↔WASM sentinel contract.
  */
-export function propagate_topological(data: Uint8Array): Float64Array;
+export function propagate_topological(data: Uint8Array | number[]): Float64Array;
 
 /**
  * JS `prune_neuron(request: string) -> string`.
@@ -793,7 +798,7 @@ export function safe_zone_adjustment(squash_type: number, raw_input: number, err
 /**
  * JS `safe_zone_adjustment_batch(squash_types, raw_inputs, error, weights)`.
  */
-export function safe_zone_adjustment_batch(squash_types: Uint8Array, raw_inputs: Float32Array, error: number, weights: Float32Array): Float32Array;
+export function safe_zone_adjustment_batch(squash_types: Uint8Array | number[], raw_inputs: Float32Array | number[], error: number, weights: Float32Array | number[]): Float32Array;
 
 /**
  * Scan for available forward-only connection slots.
@@ -819,17 +824,17 @@ export function safe_zone_adjustment_batch(squash_types: Uint8Array, raw_inputs:
  * `num_neurons`, or a candidate count whose result vector could not be
  * addressed — rather than panicking (which would trap under WASM).
  */
-export function scan_available_connections(from_indices: Uint32Array, to_indices: Uint32Array, is_constant: Uint8Array, num_neurons: number, num_inputs: number): Uint32Array;
+export function scan_available_connections(from_indices: Uint32Array | number[], to_indices: Uint32Array | number[], is_constant: Uint8Array | number[], num_neurons: number, num_inputs: number): Uint32Array;
 
 /**
  * JS `scan_max_bias(weights, biases, exclude_idx, new_bias) -> Float64Array of [max, second_max]`.
  */
-export function scan_max_bias(weights: Float64Array, biases: Float64Array, exclude_idx: number, new_bias: number): Float64Array;
+export function scan_max_bias(weights: Float64Array | number[], biases: Float64Array | number[], exclude_idx: number, new_bias: number): Float64Array;
 
 /**
  * JS `scan_max_weight(weights, biases, exclude_idx, new_weight) -> Float64Array of [max, second_max]`.
  */
-export function scan_max_weight(weights: Float64Array, biases: Float64Array, exclude_idx: number, new_weight: number): Float64Array;
+export function scan_max_weight(weights: Float64Array | number[], biases: Float64Array | number[], exclude_idx: number, new_weight: number): Float64Array;
 
 /**
  * JS `squash(squash_type, value)` → `apply_squash(SquashType, f32)`.
@@ -857,7 +862,7 @@ export function validate_range(squash_type: number, activation: number): boolean
  * - IF neurons have at least 3 inward connections with condition,
  *   positive (or standard), and negative synapse types.
  */
-export function validate_structural_integrity(from_indices: Uint32Array, to_indices: Uint32Array, is_constant: Uint8Array, squash_types: Uint8Array, biases: Float64Array, num_inputs: number, num_outputs: number, synapse_types: Uint8Array): Int32Array;
+export function validate_structural_integrity(from_indices: Uint32Array | number[], to_indices: Uint32Array | number[], is_constant: Uint8Array | number[], squash_types: Uint8Array | number[], biases: Float64Array | number[], num_inputs: number, num_outputs: number, synapse_types: Uint8Array | number[]): Int32Array;
 
 /**
  * Validate topology synapse ordering and forward-only constraints.
@@ -878,7 +883,7 @@ export function validate_structural_integrity(from_indices: Uint32Array, to_indi
  * # Returns
  * A two-element vector `[error_code, synapse_index]`.
  */
-export function validate_topology(from_indices: Uint32Array, to_indices: Uint32Array): Int32Array;
+export function validate_topology(from_indices: Uint32Array | number[], to_indices: Uint32Array | number[]): Int32Array;
 
 /**
  * Batch topology validation for multiple creatures.
@@ -890,7 +895,7 @@ export function validate_topology(from_indices: Uint32Array, to_indices: Uint32A
  * # Returns
  * `[error_code_0, synapse_index_0, error_code_1, synapse_index_1, ...]`.
  */
-export function validate_topology_batch(all_from_indices: Uint32Array, all_to_indices: Uint32Array, lengths: Uint32Array): Int32Array;
+export function validate_topology_batch(all_from_indices: Uint32Array | number[], all_to_indices: Uint32Array | number[], lengths: Uint32Array | number[]): Int32Array;
 
 /**
  * [`validate_topology`] with the synapse roles, which complete the sort key.
@@ -915,7 +920,7 @@ export function validate_topology_batch(all_from_indices: Uint32Array, all_to_in
  * A two-element vector `[error_code, synapse_index]`; a `synapse_types`
  * length that does not match reports [`MALFORMED_BUFFER`].
  */
-export function validate_topology_typed(from_indices: Uint32Array, to_indices: Uint32Array, synapse_types: Uint8Array): Int32Array;
+export function validate_topology_typed(from_indices: Uint32Array | number[], to_indices: Uint32Array | number[], synapse_types: Uint8Array | number[]): Int32Array;
 
 /**
  * JS `version() -> string` — returns the `neat-core` Cargo package version.
@@ -941,6 +946,7 @@ export interface InitOutput {
     readonly calculate_weight: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => number;
     readonly calculate_weight_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly categorical_error_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly compact_creature: (a: number, b: number) => [number, number];
     readonly compilednetwork_activate: (a: number, b: number, c: number, d: number) => [number, number];
     readonly compilednetwork_activate_and_trace: (a: number, b: number, c: number, d: number) => [number, number];
     readonly compilednetwork_activate_and_trace_batch_4way: (a: number, b: number, c: number, d: number, e: number) => [number, number];
@@ -995,8 +1001,8 @@ export interface InitOutput {
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
-    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }
 
