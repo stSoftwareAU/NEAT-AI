@@ -267,6 +267,7 @@ self.onmessage = async (event) => {
   const gate = new Int32Array(event.data.gate);
   ${body}
 };
+self.postMessage({ phase: "ready" });
 `,
   );
   const gate = new Int32Array(new SharedArrayBuffer(4));
@@ -274,24 +275,47 @@ self.onmessage = async (event) => {
     type: "module",
   });
   const queue: WorkerReport[] = [];
-  const waiters: ((report: WorkerReport) => void)[] = [];
+  const waiters: {
+    resolve: (report: WorkerReport) => void;
+    reject: (error: Error) => void;
+  }[] = [];
+  let failure: Error | undefined;
   worker.onmessage = (event: MessageEvent<WorkerReport>) => {
     const waiter = waiters.shift();
-    if (waiter) waiter(event.data);
+    if (waiter) waiter.resolve(event.data);
     else queue.push(event.data);
   };
-  worker.postMessage({
-    latch: latch.buffer,
-    gate: gate.buffer,
-    gpuLifecycleId,
-  });
+  worker.onerror = (event) => {
+    event.preventDefault();
+    failure = new Error(`latch worker failed: ${event.message}`);
+    for (const waiter of waiters.splice(0)) waiter.reject(failure);
+  };
   let stopped = false;
-  return {
+  const handle: LatchWorker = {
     next: () => {
+      if (failure) return Promise.reject(failure);
       const queued = queue.shift();
       return queued !== undefined
         ? Promise.resolve(queued)
-        : new Promise((resolve) => waiters.push(resolve));
+        : new Promise((resolve, reject) => {
+          // A watchdog bounds a missing report; it measures no performance.
+          const timer = setTimeout(() => {
+            failure = new Error(
+              "latch worker did not report within 30 seconds",
+            );
+            for (const waiter of waiters.splice(0)) waiter.reject(failure);
+          }, 30_000);
+          waiters.push({
+            resolve: (report) => {
+              clearTimeout(timer);
+              resolve(report);
+            },
+            reject: (error) => {
+              clearTimeout(timer);
+              reject(error);
+            },
+          });
+        });
     },
     release: () => {
       Atomics.store(gate, 0, 1);
@@ -304,6 +328,20 @@ self.onmessage = async (event) => {
       Deno.removeSync(dir, { recursive: true });
     },
   };
+  try {
+    // Top-level dynamic imports yield before onmessage is installed. Deno can
+    // discard an init sent then, so wait until the worker can receive it.
+    assertEquals((await handle.next()).phase, "ready");
+    worker.postMessage({
+      latch: latch.buffer,
+      gate: gate.buffer,
+      gpuLifecycleId,
+    });
+    return handle;
+  } catch (error) {
+    handle.terminate();
+    throw error;
+  }
 }
 
 /** Runs `body` in a latch worker to its "done" message, then terminates it. */

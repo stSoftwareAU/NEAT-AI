@@ -70,6 +70,11 @@ interface PendingTask<TResponse> {
  */
 const workerErrorSinks = new WeakMap<object, (error: Error) => void>();
 
+// Real workers can dispatch (and drop) messages while top-level module awaits
+// are still running. Their existing loaded heartbeat is the admission barrier.
+// Direct MockWorkers have no asynchronous module bootstrap and need no barrier.
+const workerModuleReady = new WeakMap<object, Promise<void>>();
+
 /**
  * Deliver a worker-level error to the handler that owns `worker`.
  *
@@ -459,6 +464,26 @@ export abstract class WorkerHandlerBase<
       name: workerName,
     }) as unknown as WorkerInterface<TReq>;
 
+    workerModuleReady.set(
+      worker as object,
+      new Promise<void>((resolve) => {
+        const onLoaded = (event: MessageEvent) => {
+          const data = event.data;
+          if (
+            isWorkerHeartbeatMessage(data) &&
+            data.neatAiWorkerHeartbeat.phase === "loaded"
+          ) {
+            (worker as unknown as Worker).removeEventListener(
+              "message",
+              onLoaded,
+            );
+            resolve();
+          }
+        };
+        worker.addEventListener("message", onLoaded as EventListener);
+      }),
+    );
+
     // GRQ #4238: the spawn instant, so the init diagnostics can report the
     // spawn→init gap as its own field instead of folding it into handshakeMs.
     recordWorkerSpawn(worker as object);
@@ -538,7 +563,9 @@ export abstract class WorkerHandlerBase<
     };
     const watchdogId = setInterval(observeLoop, sampleMs);
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let acceptingInit = true;
     const stopTimers = () => {
+      acceptingInit = false;
       clearInterval(watchdogId);
       if (timeoutId !== undefined) clearTimeout(timeoutId);
     };
@@ -568,7 +595,17 @@ export abstract class WorkerHandlerBase<
             ),
           timeoutMs,
         );
-        this.makePromise(initRequest).then(resolve, reject);
+        const loaded = workerModuleReady.get(this.worker as object);
+        if (loaded) {
+          loaded.then(() => {
+            // A late heartbeat must not dispatch work after timeout or error.
+            if (acceptingInit) {
+              this.makePromise(initRequest).then(resolve, reject);
+            }
+          }, reject);
+        } else {
+          this.makePromise(initRequest).then(resolve, reject);
+        }
       });
 
     // `finally` also clears the timers when `initErrorPromise` wins the race —

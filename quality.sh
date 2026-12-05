@@ -667,13 +667,10 @@ run_test_suite() {
   echo "In-flight test names: ${IN_FLIGHT_DIR}"
   rm -rf "${IN_FLIGHT_DIR}"
   mkdir -p "${IN_FLIGHT_DIR}"
+  # Linux GPU lifecycle assertions inspect /proc/self/maps in tests and workers.
+  # Deno requires --allow-all for this special file, even with unrestricted read.
   local -a deno_args=(
-    --allow-read
-    --allow-write
-    --allow-net
-    --allow-env
-    --allow-run
-    --allow-ffi
+    --allow-all
     --v8-flags=--max-old-space-size="${TEST_HEAP_MB}"
     --parallel
     --preload

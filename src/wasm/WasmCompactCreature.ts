@@ -23,9 +23,9 @@
  * ```
  *
  * Not routed yet: `Creature.compact()`, `compactVariants()` and `compactUnused`
- * still run the TypeScript passes; #4196 switches them once the pinned bundle
- * exports `compact_creature`. Today's pinned bundle does not, so
- * `getCompactCreatureFn()` is `null` and this function throws `MODULE_NOT_LOADED`.
+ * still run the TypeScript passes; #4196 switches them once full behavioural
+ * parity is established. The pinned released bundle exports `compact_creature`
+ * and its real answers are checked against the recorded native fixtures.
  *
  * ## What this layer owns, and what it must not
  *

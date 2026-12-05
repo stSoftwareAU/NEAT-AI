@@ -32,7 +32,7 @@ async function runQuarantine(
         ...(singleThread ? ["--single-thread"] : []),
       ],
       env: fixture.env,
-      stdin: "null",
+      stdin: lateReturn ? "piped" : "null",
       stdout: "piped",
       stderr: "piped",
     }).spawn();
@@ -57,7 +57,13 @@ async function runQuarantine(
             await fixture.release();
           }
           if (lateReturn && line === "NATIVE_TRAIN_FINISHED") {
-            process.kill("SIGUSR2");
+            // Pipe data is retained until the child reads it, unlike a signal
+            // callback racing teardown of another isolate in the same process.
+            const input = process.stdin.getWriter();
+            // deno-lint-ignore no-await-in-loop
+            await input.write(new Uint8Array([1]));
+            // deno-lint-ignore no-await-in-loop
+            await input.close();
           }
         }
       }
@@ -119,32 +125,32 @@ async function runQuarantine(
 Deno.test({
   name:
     "evolveDir exits after scheduled native training is quarantined without the exit guard",
-  ignore: Deno.build.os === "windows", // POSIX C fixture and signals; fleet platforms are macOS/Linux.
+  ignore: Deno.build.os === "windows", // POSIX C fixture; fleet platforms are macOS/Linux.
   fn: () => runQuarantine(false),
 });
 
 Deno.test({
   name:
     "native training can return safely after evolveDir terminates its worker",
-  ignore: Deno.build.os === "windows", // POSIX C fixture and signals.
+  ignore: Deno.build.os === "windows", // POSIX C fixture.
   fn: () => runQuarantine(true),
 });
 
 Deno.test({
   name:
     "evolveDir exits and kills the CLI trainer when its worker is quarantined",
-  ignore: Deno.build.os === "windows", // POSIX C fixture and signals.
+  ignore: Deno.build.os === "windows", // POSIX C fixture.
   fn: () => runQuarantine(false, true),
 });
 
 Deno.test({
   name: "evolveDir with threads=1 exits after native training is quarantined",
-  ignore: Deno.build.os === "windows", // POSIX C fixture and signals.
+  ignore: Deno.build.os === "windows", // POSIX C fixture.
   fn: () => runQuarantine(false, false, true),
 });
 
 Deno.test({
   name: "evolveDir with threads=1 kills a quarantined CLI trainer and exits",
-  ignore: Deno.build.os === "windows", // POSIX C fixture and signals.
+  ignore: Deno.build.os === "windows", // POSIX C fixture.
   fn: () => runQuarantine(false, true, true),
 });

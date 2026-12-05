@@ -27,7 +27,7 @@ import type { WasmMemoryModel } from "@wasm/WasmMemoryModel.ts";
 
 /** Lowercase hex SHA-256 of `wasm_activation/pkg/wasm_activation_bg.wasm`. */
 export const EXPECTED_WASM_BUNDLE_SHA256 =
-  "c78b937fda7f68978abbe29e679f8539bf4f728f8e72a8b97eb9de4cf0e8a2ea";
+  "d7abefdd49b215e49dc27ad0cd8e64a3c33cf6e5b7a64d8a964be4b60938ef99";
 
 /**
  * Lowercase hex SHA-256 of `wasm_activation/pkg/wasm_activation.js` (the
@@ -35,7 +35,7 @@ export const EXPECTED_WASM_BUNDLE_SHA256 =
  * bundle and executed in workers, so it needs the same trusted pin.
  */
 export const EXPECTED_WASM_GLUE_SHA256 =
-  "8697978ca471e44fd69c61d69677bca5f3875629fa1e3b244415d71f6bd2802c";
+  "da27be09d8db8d90edee1b869dbdeb91464e613440b41dcef29842b3d3ef7d66";
 
 /**
  * Address size of the pinned linear memory, mirroring `deno.json`

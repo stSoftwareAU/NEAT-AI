@@ -16,6 +16,7 @@ export const calculate_error: (a: number, b: number, c: number, d: number) => nu
 export const calculate_weight: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => number;
 export const calculate_weight_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
 export const categorical_error_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const compact_creature: (a: number, b: number) => [number, number];
 export const compilednetwork_activate: (a: number, b: number, c: number, d: number) => [number, number];
 export const compilednetwork_activate_and_trace: (a: number, b: number, c: number, d: number) => [number, number];
 export const compilednetwork_activate_and_trace_batch_4way: (a: number, b: number, c: number, d: number, e: number) => [number, number];
@@ -70,6 +71,6 @@ export const version: () => [number, number];
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;
-export const __externref_table_dealloc: (a: number) => void;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __externref_table_dealloc: (a: number) => void;
 export const __wbindgen_start: () => void;
