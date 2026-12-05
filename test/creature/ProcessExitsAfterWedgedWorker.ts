@@ -8,7 +8,7 @@
  * has already returned would never exit. Each case runs the real bounded
  * teardown in a child process and checks whether that process exits on its own.
  *
- * Process-level controls: every child runs under an abort signal that kills it.
+ * Process-level controls: every child runs under a watchdog that kills it.
  * That is a watchdog bounding a hang, not a measurement. The assertions are
  * binary: the child exited by itself with code N, or it was still running when
  * the watchdog fired. Case 2 arms its short watchdog only after the child has
@@ -195,13 +195,22 @@ async function runChild(
   args: string[],
   controlMS?: number,
 ): Promise<ChildRun> {
-  const abort = new AbortController();
+  let killedByWatchdog = false;
+  let child: Deno.ChildProcess | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = (ms: number) => {
     if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(() => abort.abort(), ms);
+    timer = setTimeout(() => {
+      killedByWatchdog = true;
+      try {
+        // AbortSignal's SIGTERM can wait for the blocking FFI call to drain.
+        // The control needs a hard deadline, just like the positive cases.
+        child?.kill("SIGKILL");
+      } catch {
+        // The child may have exited just as the watchdog fired.
+      }
+    }, ms);
   };
-  let child: Deno.ChildProcess | undefined;
   let lastStatementSeen = false;
   try {
     child = new Deno.Command(Deno.execPath(), {
@@ -216,7 +225,6 @@ async function runChild(
       ],
       stdout: "piped",
       stderr: "piped",
-      signal: abort.signal,
     }).spawn();
     arm(EXIT_WATCHDOG_MS);
     const [status, stdout, stderr] = await Promise.all([
@@ -233,7 +241,7 @@ async function runChild(
     return {
       code: status.code,
       success: status.success,
-      killedByWatchdog: abort.signal.aborted,
+      killedByWatchdog,
       stdout,
       stderr,
     };
