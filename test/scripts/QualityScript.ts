@@ -18,9 +18,22 @@ import { exists } from "@std/fs";
  * `NotFound: writefile '.trace/...'`. Spawning the script from its own
  * directory keeps the deletion inside the temporary tree.
  */
+async function copyRustCleanupHelper(dir: string): Promise<void> {
+  await Deno.mkdir(`${dir}/scripts`, { recursive: true });
+  await Deno.copyFile(
+    "./scripts/quality-rust-targets.sh",
+    `${dir}/scripts/quality-rust-targets.sh`,
+  );
+  await Deno.copyFile(
+    "./scripts/cargo-build-cleanup.sh",
+    `${dir}/scripts/cargo-build-cleanup.sh`,
+  );
+}
+
 async function isolatedQualityDir(prefix: string): Promise<string> {
   const dir = await Deno.makeTempDir({ prefix });
   await Deno.copyFile("./quality.sh", `${dir}/quality.sh`);
+  await copyRustCleanupHelper(dir);
   await Deno.chmod(`${dir}/quality.sh`, 0o755);
   return dir;
 }
@@ -508,6 +521,7 @@ Deno.test(
       const tmp = await Deno.makeTempDir({ prefix: "neat-quality-scorer-" });
       try {
         await Deno.copyFile("./quality.sh", `${tmp}/quality.sh`);
+        await copyRustCleanupHelper(tmp);
         await Deno.chmod(`${tmp}/quality.sh`, 0o755);
         const command = new Deno.Command("bash", {
           args: ["./quality.sh"],
@@ -547,6 +561,7 @@ Deno.test(
       const tmp = await Deno.makeTempDir({ prefix: "neat-quality-backprop-" });
       try {
         await Deno.copyFile("./quality.sh", `${tmp}/quality.sh`);
+        await copyRustCleanupHelper(tmp);
         await Deno.chmod(`${tmp}/quality.sh`, 0o755);
         const command = new Deno.Command("bash", {
           args: [
@@ -1111,6 +1126,7 @@ Deno.test({
     const tmp = await Deno.makeTempDir({ prefix: "neat-quality-core-ffi-" });
     try {
       await Deno.copyFile("./quality.sh", `${tmp}/quality.sh`);
+      await copyRustCleanupHelper(tmp);
       await Deno.chmod(`${tmp}/quality.sh`, 0o755);
       const command = new Deno.Command("bash", {
         args: [
@@ -1171,6 +1187,7 @@ exit 0
       await Deno.writeTextFile(fakeLib, "");
 
       await Deno.copyFile("./quality.sh", `${home}/quality.sh`);
+      await copyRustCleanupHelper(home);
       await Deno.chmod(`${home}/quality.sh`, 0o755);
 
       const command = new Deno.Command("bash", {
@@ -1248,6 +1265,7 @@ exit 0
       await Deno.writeTextFile(fakeLib, "");
 
       await Deno.copyFile("./quality.sh", `${home}/quality.sh`);
+      await copyRustCleanupHelper(home);
       await Deno.chmod(`${home}/quality.sh`, 0o755);
 
       const command = new Deno.Command("bash", {

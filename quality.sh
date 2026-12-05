@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scripts/quality-rust-targets.sh"
+
 export PATH="$HOME/.deno/bin:$PATH"
 
 SKIP_TESTS=false
@@ -555,6 +557,8 @@ if [ "$DRY_RUN" = true ]; then
   exit 0
 fi
 
+quality_rust_targets_init "$(pwd)"
+
 if rust_scorer_wanted; then
   if ! rust_scorer_can_be_resolved; then
     fail_missing_rust_scorer
@@ -776,7 +780,10 @@ fi
 if rust_scorer_wanted; then
   if [ "$RUST_SCORER_BINARY_EXPLICIT" != true ] && [ -d ../NEAT-AI-scorer ]; then
     progress "Building rust_scorer..."
-    (cd ../NEAT-AI-scorer && cargo build --release -p rust_scorer)
+    quality_rust_target ../NEAT-AI-scorer
+    (cd ../NEAT-AI-scorer && cargo build --release -p rust_scorer --target-dir "$QUALITY_RUST_TARGET")
+    RUST_SCORER_BINARY_PATH="$QUALITY_RUST_TARGET/release/rust_scorer"
+    RUST_SCORER_BINARY_EXPLICIT=true
   fi
 
   resolved=""
@@ -812,7 +819,9 @@ fi
 if native_core_backprop_wanted; then
   if [ -d ../NEAT-AI-core ]; then
     progress "Building native neat-core library..."
-    (cd ../NEAT-AI-core && cargo build --release -p neat-core)
+    quality_rust_target ../NEAT-AI-core
+    (cd ../NEAT-AI-core && cargo build --release -p neat-core --target-dir "$QUALITY_RUST_TARGET")
+    export NEAT_AI_CORE_LIB_PATH="${NEAT_AI_CORE_LIB_PATH:-$QUALITY_RUST_TARGET/release}"
   elif ! native_core_backprop_can_be_resolved; then
     fail_missing_native_core_backprop
   else
@@ -834,7 +843,10 @@ fi
 if native_train_dir_wanted; then
   if [ -d ../NEAT-AI-Backpropagation ]; then
     progress "Building native neat_ai_backpropagation (cdylib + CLI)..."
-    (cd ../NEAT-AI-Backpropagation && cargo build --release -p neat_ai_backpropagation)
+    quality_rust_target ../NEAT-AI-Backpropagation
+    (cd ../NEAT-AI-Backpropagation && cargo build --release -p neat_ai_backpropagation --target-dir "$QUALITY_RUST_TARGET")
+    export NEAT_AI_BACKPROP_LIB_PATH="${NEAT_AI_BACKPROP_LIB_PATH:-$QUALITY_RUST_TARGET/release}"
+    export NEAT_AI_BACKPROP_BINARY_PATH="${NEAT_AI_BACKPROP_BINARY_PATH:-$QUALITY_RUST_TARGET/release}"
   elif ! native_train_dir_can_be_resolved; then
     fail_missing_native_train_dir
   else
