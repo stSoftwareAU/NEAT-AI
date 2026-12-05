@@ -10,6 +10,9 @@ import {
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
+import { addTag } from "@stsoftware/tags/mod";
+import { Creature } from "@creature";
+import { evolve } from "@neat/NeatEvolution.ts";
 
 /**
  * Unit tests for Neat.finishUp method.
@@ -307,6 +310,9 @@ Deno.test("finishUp: grants a grace cycle so a cooperatively-returning training 
   }
 });
 
+/** A fixed epoch in the past, so the real clock is always later (Issue #4207). */
+const PAST_EPOCH_MS = 1_700_000_000_000;
+
 Deno.test("finishUp: still force-abandons a genuinely stuck training task within a bounded window", async () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
@@ -315,22 +321,29 @@ Deno.test("finishUp: still force-abandons a genuinely stuck training task within
     const options: NeatOptions = { populationSize: 10 };
     const neat = new Neat(2, 1, options, workers);
 
+    // Injected clock (Issue #4207): the loop's awaitInFlightTasks wait
+    // advances time by up to 30 s per cycle.
+    const T = PAST_EPOCH_MS;
+    let clock = T + 1_000;
+    const now = () => clock;
+
     // A genuinely stuck task that never settles and never removes itself.
     neat.trainingInProgress.set("stuck-uuid", new Promise(() => {}));
-    neat.trainingDeadlines.set("stuck-uuid", Date.now() + 120_000);
+    neat.trainingDeadlines.set("stuck-uuid", T + 20_000);
 
-    const start = Date.now() - 10 * 60_000;
-    const endTimeMS = Date.now() - 60_000; // wall-clock deadline already passed
+    const start = T - 10 * 60_000;
+    const endTimeMS = T; // wall-clock deadline already passed
     const iterations = 1000;
     const currentGeneration = 5;
 
     let cleared = false;
     for (let i = 0; i < 5; i++) {
-      neat.finishUp(iterations, endTimeMS, start, currentGeneration);
+      neat.finishUp(iterations, endTimeMS, start, currentGeneration, now);
       if (neat.trainingInProgress.size === 0) {
         cleared = true;
         break;
       }
+      clock += 30_000;
     }
     assert(
       cleared,
@@ -339,6 +352,350 @@ Deno.test("finishUp: still force-abandons a genuinely stuck training task within
   } finally {
     await terminateWorkers(workers);
   }
+});
+
+// ============================================================================
+// Issue #4207: a task inside its own deadline + grace is not stuck
+// ============================================================================
+
+function makeFakeHandle(cancels: string[]) {
+  return {
+    worker: {
+      cancelTask(_id: number, reason: string) {
+        cancels.push(reason);
+        return true;
+      },
+      quarantine(reason: string) {
+        cancels.push(`quarantine: ${reason}`);
+      },
+    },
+    taskID: 1,
+    // deno-lint-ignore no-explicit-any
+  } as any;
+}
+
+Deno.test("finishUp: (Issue #4207) waits for a task still inside its own deadline + grace", async () => {
+  const dataDir = createTestDataDir(2, 1);
+  const workers = createTestWorkers(dataDir);
+
+  try {
+    const neat = new Neat(2, 1, { populationSize: 10 }, workers);
+    const T = PAST_EPOCH_MS;
+    const endTimeMS = T;
+    const start = T - 3 * 60_000;
+    const cancels: string[] = [];
+
+    neat.trainingInProgress.set("slow-uuid", new Promise(() => {}));
+    neat.trainingDeadlines.set("slow-uuid", T + 20_000);
+    neat.trainingTasks.set("slow-uuid", makeFakeHandle(cancels));
+
+    const call = (at: number) =>
+      neat.finishUp(1000, endTimeMS, start, 5, () => at);
+
+    assertEquals(call(T + 1_000), false, "grace cycle");
+    assertEquals(call(T + 31_000), false);
+    assert(
+      neat.trainingInProgress.has("slow-uuid"),
+      "task is inside deadline + grace and must be kept",
+    );
+    assertEquals(cancels.length, 0, "no cancel while inside own window");
+
+    // The trainer returns and its result handler removes the task.
+    neat.trainingInProgress.delete("slow-uuid");
+    neat.trainingDeadlines.delete("slow-uuid");
+    neat.trainingTasks.delete("slow-uuid");
+
+    let finished = false;
+    for (let i = 0; i < 5; i++) {
+      if (call(T + 33_000)) {
+        finished = true;
+        break;
+      }
+    }
+    assert(finished, "finishUp reaches true once the task has settled");
+    assertEquals(
+      cancels.filter((c) => c.includes("wall-clock deadline expired")).length,
+      0,
+    );
+    assertEquals(cancels.length, 0);
+  } finally {
+    await terminateWorkers(workers);
+  }
+});
+
+Deno.test("finishUp: (Issue #4207) a task that never settles is abandoned once past its deadline + grace", async () => {
+  const dataDir = createTestDataDir(2, 1);
+  const workers = createTestWorkers(dataDir);
+
+  try {
+    const neat = new Neat(2, 1, { populationSize: 10 }, workers);
+    const T = PAST_EPOCH_MS;
+    const start = T - 3 * 60_000;
+    const cancels: string[] = [];
+
+    neat.trainingInProgress.set("slow-uuid", new Promise(() => {}));
+    neat.trainingDeadlines.set("slow-uuid", T + 20_000);
+    neat.trainingTasks.set("slow-uuid", makeFakeHandle(cancels));
+
+    let clock = T + 1_000;
+    let cleared = false;
+    for (let i = 0; i < 5; i++) {
+      neat.finishUp(1000, T, start, 5, () => clock);
+      if (neat.trainingInProgress.size === 0) {
+        cleared = true;
+        break;
+      }
+      clock += 30_000;
+    }
+    assert(cleared, "abandoned within a bounded number of cycles");
+    assert(
+      clock > T + 50_000,
+      "not abandoned before its own deadline + grace",
+    );
+    assert(cancels.length > 0, "the request was cancelled");
+  } finally {
+    await terminateWorkers(workers);
+  }
+});
+
+Deno.test("finishUp: (Issue #4207) the hard deadline bounds the wait for a task inside its own window", async () => {
+  const dataDir = createTestDataDir(2, 1);
+  const workers = createTestWorkers(dataDir);
+
+  try {
+    const neat = new Neat(
+      2,
+      1,
+      { populationSize: 10, timeoutMinutes: 1 },
+      workers,
+    );
+    const start = neat.endTimeTS - 3 * 60_000;
+    const cancels: string[] = [];
+
+    neat.trainingInProgress.set("slow-uuid", new Promise(() => {}));
+    neat.trainingDeadlines.set("slow-uuid", neat.hardDeadlineTS + 60_000);
+    neat.trainingTasks.set("slow-uuid", makeFakeHandle(cancels));
+
+    assertEquals(
+      neat.finishUp(
+        1000,
+        neat.endTimeTS,
+        start,
+        5,
+        () => neat.endTimeTS + 1_000,
+      ),
+      false,
+    );
+    assertEquals(cancels.length, 0);
+    neat.finishUp(
+      1000,
+      neat.endTimeTS,
+      start,
+      5,
+      () => neat.hardDeadlineTS + 1,
+    );
+    assertEquals(neat.trainingInProgress.size, 0);
+    assert(
+      cancels.some((c) => c.includes("wall-clock deadline expired")),
+      "cancelled with the wall-clock reason past the hard deadline",
+    );
+  } finally {
+    await terminateWorkers(workers);
+  }
+});
+
+Deno.test("finishUp: (Issue #4207) a never-settling task with no per-task deadline (0) is still abandoned by the generation count", async () => {
+  const dataDir = createTestDataDir(2, 1);
+  const workers = createTestWorkers(dataDir);
+
+  try {
+    // No run timeout and `trainingTaskTimeoutMinutes: 0` make scheduleTraining
+    // record a deadline of 0: "no per-task deadline". Such a task must not be
+    // kept by the #4207 inside-its-own-window rule, or nothing ends the wait
+    // (Issue #2871 bounded wait).
+    const neat = new Neat(2, 1, { populationSize: 10 }, workers);
+    const cancels: string[] = [];
+    neat.trainingInProgress.set("no-deadline-uuid", new Promise(() => {}));
+    neat.trainingDeadlines.set("no-deadline-uuid", 0);
+    neat.trainingTasks.set("no-deadline-uuid", makeFakeHandle(cancels));
+
+    const now = () => PAST_EPOCH_MS;
+    const log = captureLog();
+    let cycles = 0;
+    let abandoned = false;
+    try {
+      for (let i = 0; i < 50; i++) {
+        neat.finishUp(4, undefined, undefined, 5, now);
+        cycles++;
+        if (!neat.trainingInProgress.has("no-deadline-uuid")) {
+          abandoned = true;
+          break;
+        }
+      }
+    } finally {
+      log.restore();
+    }
+    const bound = log.lines.map((l) =>
+      /Training timeout set to (\d+) generations/.exec(l)
+    ).find((m) => m !== null);
+    assert(bound, "the generation-count bound was set");
+    const maxWait = Number(bound[1]);
+    assert(abandoned, "a deadline-0 task must be abandoned, not kept forever");
+    assert(
+      cycles <= maxWait,
+      `abandoned within the generation-count wait (cycles=${cycles}, max=${maxWait})`,
+    );
+    assert(
+      cancels.some((c) => c.includes("generations")),
+      "its request is cancelled with the generation-count reason",
+    );
+
+    let finalized = false;
+    for (let i = 0; i < 10; i++) {
+      if (neat.finishUp(4, undefined, undefined, 5, now)) {
+        finalized = true;
+        break;
+      }
+    }
+    assert(finalized, "the run finalises once the task is abandoned");
+  } finally {
+    await terminateWorkers(workers);
+  }
+});
+
+/** The completed line colours the task id, so strip ANSI codes before matching. */
+function stripAnsi(line: string): string {
+  // deno-lint-ignore no-control-regex
+  return line.replace(/\x1b\[[0-9;]*m/g, "");
+}
+
+/**
+ * A settled training result carrying four creature variants, shaped as the
+ * worker returns it, so `evolve()` can merge and commit it (Issue #4207).
+ */
+function trainedResult(id: string): ResponseData {
+  const variant = () =>
+    new Creature(2, 1, { layers: [{ count: 3 }] }).exportJSON();
+  const compact = variant();
+  addTag(compact, "old-neurons", "5");
+  const backtracked = variant();
+  const forward = variant();
+  addTag(backtracked, "trainID", id);
+  addTag(forward, "trainID", id);
+  return {
+    taskID: 1,
+    duration: 1,
+    train: {
+      ID: id,
+      creature: variant(),
+      error: 0.1,
+      compact,
+      backtracked,
+      forward,
+    },
+  } as unknown as ResponseData;
+}
+
+/**
+ * Issue #4207 acceptance test: one in-flight task whose own deadline is
+ * `endTimeMS + 20 s`, a finish-up cycle after its deadline but inside its
+ * deadline + grace, then the task settles at `deadline + 3 s` (as the GRQ-3
+ * predictive-coding task did). Its result must be merged and committed —
+ * `Training <id> completed` — and never cancelled with
+ * `wall-clock deadline expired`.
+ */
+async function settlesAfterItsDeadlineAndCompletes(overrun: boolean) {
+  const dataDir = createTestDataDir(2, 1);
+  const workers = createTestWorkers(dataDir);
+  const TRAIN_ID = "late4207";
+
+  // The Neat constructor installs its own logger, so capture after it.
+  let log: ReturnType<typeof captureLog> | undefined;
+  try {
+    const seed = new Creature(2, 1, { layers: [{ count: 3 }] });
+    const neat = new Neat(2, 1, {
+      creatures: [seed.exportJSON()],
+      populationSize: 10,
+      elitism: 2,
+    } as NeatOptions, workers);
+    await neat.populatePopulation(seed);
+    log = captureLog();
+
+    const T = PAST_EPOCH_MS;
+    const endTimeMS = T;
+    const start = T - 3 * 60_000;
+    const deadlineTS = endTimeMS + 20_000;
+    const uuid = "creature-uuid-late4207";
+    const cancels: string[] = [];
+    const scheduledEpoch = neat.abandonEpoch;
+
+    neat.trainingInProgress.set(uuid, new Promise(() => {}));
+    neat.trainingDeadlines.set(uuid, deadlineTS);
+    neat.trainingTasks.set(uuid, makeFakeHandle(cancels));
+
+    const call = (at: number) =>
+      neat.finishUp(1000, endTimeMS, start, 5, () => at);
+
+    assertEquals(call(endTimeMS + 1_000), false, "grace cycle");
+    // Past the task's own deadline, still inside deadline + grace: the old
+    // single-grace-cycle rule cancelled it here.
+    assertEquals(call(deadlineTS + 1_000), false);
+    assertEquals(cancels, [], "not cancelled inside its own window");
+
+    // The trainer returns at deadline + 3 s; its result handler records it
+    // (as scheduleTraining's handler does) and releases the worker handle.
+    assert(
+      neat.recordTrainingComplete(
+        uuid,
+        scheduledEpoch,
+        trainedResult(TRAIN_ID),
+      ),
+      "the late result is recorded, not discarded",
+    );
+    neat.trainingTasks.delete(uuid);
+
+    if (overrun) {
+      neat.terminationReason = "overrun";
+      assert(
+        neat.claimOverrunMergePass(),
+        "the over-run stop runs one more generation to merge the result",
+      );
+    } else {
+      assertEquals(
+        call(deadlineTS + 3_000),
+        false,
+        "finishUp holds the run open for the unmerged result",
+      );
+    }
+
+    await evolve(neat);
+
+    assertEquals(
+      log.lines.map(stripAnsi).filter((l) =>
+        l.includes(`Training ${TRAIN_ID} completed`)
+      ).length,
+      1,
+      "the late task's result is processed and logged as completed",
+    );
+    assertEquals(
+      log.lines.filter((l) => l.includes("wall-clock deadline expired"))
+        .length,
+      0,
+      "never cancelled with the wall-clock reason",
+    );
+    assertEquals(cancels, []);
+  } finally {
+    log?.restore();
+    await terminateWorkers(workers);
+  }
+}
+
+Deno.test("finishUp: (Issue #4207) a task settling at deadline + 3 s is processed as completed, not cancelled", async () => {
+  await settlesAfterItsDeadlineAndCompletes(false);
+});
+
+Deno.test("finishUp: (Issue #4207) on an over-run stop, a task settling at deadline + 3 s is processed as completed", async () => {
+  await settlesAfterItsDeadlineAndCompletes(true);
 });
 
 Deno.test("finishUp: eventually finalizes despite a never-settling training task", async () => {

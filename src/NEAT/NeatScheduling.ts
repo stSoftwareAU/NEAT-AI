@@ -471,6 +471,15 @@ export function scheduleDiscovery(
   neat.discoveryInProgress.set(uuid, p);
 }
 
+/** Earliest positive of the run's wall-clock end and hard deadline (Issue #4207). */
+function earliestRunDeadlineTS(
+  endTimeTS: number | undefined,
+  hardDeadlineTS: number | undefined,
+): number | undefined {
+  const bounds = [endTimeTS ?? 0, hardDeadlineTS ?? 0].filter((t) => t > 0);
+  return bounds.length > 0 ? Math.min(...bounds) : undefined;
+}
+
 /**
  * Schedules training for a creature on a worker.
  *
@@ -494,14 +503,14 @@ export function scheduleTraining(
   // Issue #3166: reject implausibly small training budgets instead of silently
   // dispatching a task that can only "time out" in milliseconds (the GRQ-16 run
   // saw 16–93 ms budgets that trained nothing). The effective budget is the
-  // per-task relative timeout clamped by the absolute hard deadline; when that
+  // per-task relative timeout clamped by the run's wall-clock end or hard deadline, whichever is earlier; when that
   // is sub-second the run is either misconfigured or already out of time, so
   // skip and flag rather than burn a worker slot on a no-op.
   const nowTS = now();
   const timeoutTS = computeTimeoutTS(
     nowTS,
     trainingTimeOutMinutes,
-    neat.hardDeadlineTS > 0 ? neat.hardDeadlineTS : undefined,
+    earliestRunDeadlineTS(neat.endTimeTS, neat.hardDeadlineTS),
   );
   const budgetMs = computeEffectiveTrainingBudgetMs(nowTS, timeoutTS);
   if (isTrainingBudgetTooSmall(budgetMs)) {
@@ -629,7 +638,8 @@ export function scheduleTraining(
     disableRandomSamples: neat.config.disableRandomSamples,
     trainingTimeOutMinutes: trainingTimeOutMinutes,
     // Issue #4118 (builds on #2899): this is the task's own absolute deadline,
-    // min(now + task cap, run hard deadline), fixed once at scheduling and handed
+    // min(now + task cap, run wall-clock end / hard deadline, whichever
+    // is earlier), fixed once at scheduling and handed
     // to the worker unchanged so neither queueing nor worker setup can renew the
     // budget. 0 / absent means no deadline configured.
     hardDeadlineTS: timeoutTS > 0 ? timeoutTS : undefined,
