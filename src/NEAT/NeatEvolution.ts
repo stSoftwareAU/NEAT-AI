@@ -31,6 +31,7 @@ import { createMemoryPressureSink } from "@neat/createMemoryPressureSink.ts";
 import { computePerTaskTimeoutMinutes } from "@neat/PerTaskTrainingTimeout.ts";
 import { flushTrainingGainLog } from "@neat/NeatScheduling.ts";
 import { Mutator } from "@neat/Mutator.ts";
+import { mutateCooperatively } from "@neat/CooperativeMutation.ts";
 import { CRISPR } from "@reconstruct/CRISPR.ts";
 import { CrisprError } from "@errors/CrisprError.ts";
 import { simplify } from "@optimize/Simplify.ts";
@@ -1101,7 +1102,11 @@ export async function evolve(
   neat.mutationOperatorTelemetry.setParentBaselines(
     parallelBreeding.lastParentBaselines,
   );
-  mutator.mutate(newPopulation);
+  const mutationCompleted = await mutateCooperatively(
+    newPopulation,
+    (creature) => mutator.mutate([creature]),
+    () => neat.isRunAbandonedSince(scheduledEpoch),
+  );
   // Issue #4096 (PR #4101 review): selection, assembly and trimming follow.
   neat.markPhase("untracked");
   const mutationMs = Date.now() - mutationStartMs;
@@ -1110,7 +1115,7 @@ export async function evolve(
   // mutation so the screen judges the creature fitness will actually be asked
   // to evaluate. A screened-out creature is dropped here and never scored, so
   // it reaches neither the archive, nor species statistics, nor an export.
-  if (neat.preSelection.active) {
+  if (mutationCompleted && neat.preSelection.active) {
     const bred = newPopulation.slice(bredSliceStart);
     const outcome = await neat.preSelection.select(
       bred,

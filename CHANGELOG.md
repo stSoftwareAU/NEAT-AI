@@ -23,6 +23,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Issue #4219:** yield between offspring mutations so the evolution deadline
+  can abandon a generation without committing a partially mutated population.
+  One individual mutation remains synchronous.
+
 ### Added
 
 - **Issue #4212:** the quality gate isolates its nested Rust build outputs and
