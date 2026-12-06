@@ -1107,30 +1107,6 @@ export async function evolve(
     (creature) => mutator.mutate([creature]),
     () => neat.isRunAbandonedSince(scheduledEpoch),
   );
-  if (!mutationCompleted) {
-    neat.markPhase("untracked");
-    neat.discardMergedUncommittedTraining();
-    for (const id of mergedExternal.discoveryIDs) {
-      getLogger().warn(
-        `Discovery ${id} discarded: generation abandoned past the hard deadline`,
-      );
-    }
-    for (const key of mergedExternal.replayKeys) {
-      getLogger().warn(
-        `Replay ${key} discarded: generation abandoned past the hard deadline`,
-      );
-    }
-    getLogger().warn(
-      `[Neat] Generation ${neat.currentGeneration} abandoned during mutation; ` +
-        `leaving the previous population untouched (Issue #4219)`,
-    );
-    return abandonedGenerationResult(
-      neat,
-      previousFittest,
-      fitnessMs,
-      Date.now() - evolveStartMs,
-    );
-  }
   // Issue #4096 (PR #4101 review): selection, assembly and trimming follow.
   neat.markPhase("untracked");
   const mutationMs = Date.now() - mutationStartMs;
@@ -1139,7 +1115,7 @@ export async function evolve(
   // mutation so the screen judges the creature fitness will actually be asked
   // to evaluate. A screened-out creature is dropped here and never scored, so
   // it reaches neither the archive, nor species statistics, nor an export.
-  if (neat.preSelection.active) {
+  if (mutationCompleted && neat.preSelection.active) {
     const bred = newPopulation.slice(bredSliceStart);
     const outcome = await neat.preSelection.select(
       bred,
