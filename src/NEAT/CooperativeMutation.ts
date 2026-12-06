@@ -6,6 +6,7 @@ export async function mutateCooperatively<T>(
 ): Promise<boolean> {
   for (let i = creatures.length; i--;) {
     // A timer, rather than a microtask, lets deadline and watchdog messages run.
+    // deno-lint-ignore no-await-in-loop
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     if (abandoned()) return false;
     mutate(creatures[i]);
