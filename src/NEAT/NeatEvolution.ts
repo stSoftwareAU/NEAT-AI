@@ -31,6 +31,7 @@ import { createMemoryPressureSink } from "@neat/createMemoryPressureSink.ts";
 import { computePerTaskTimeoutMinutes } from "@neat/PerTaskTrainingTimeout.ts";
 import { flushTrainingGainLog } from "@neat/NeatScheduling.ts";
 import { Mutator } from "@neat/Mutator.ts";
+import { mutateCooperatively } from "@neat/CooperativeMutation.ts";
 import { CRISPR } from "@reconstruct/CRISPR.ts";
 import { CrisprError } from "@errors/CrisprError.ts";
 import { simplify } from "@optimize/Simplify.ts";
@@ -1101,7 +1102,35 @@ export async function evolve(
   neat.mutationOperatorTelemetry.setParentBaselines(
     parallelBreeding.lastParentBaselines,
   );
-  mutator.mutate(newPopulation);
+  const mutationCompleted = await mutateCooperatively(
+    newPopulation,
+    (creature) => mutator.mutate([creature]),
+    () => neat.isRunAbandonedSince(scheduledEpoch),
+  );
+  if (!mutationCompleted) {
+    neat.markPhase("untracked");
+    neat.discardMergedUncommittedTraining();
+    for (const id of mergedExternal.discoveryIDs) {
+      getLogger().warn(
+        `Discovery ${id} discarded: generation abandoned past the hard deadline`,
+      );
+    }
+    for (const key of mergedExternal.replayKeys) {
+      getLogger().warn(
+        `Replay ${key} discarded: generation abandoned past the hard deadline`,
+      );
+    }
+    getLogger().warn(
+      `[Neat] Generation ${neat.currentGeneration} abandoned during mutation; ` +
+        `leaving the previous population untouched (Issue #4219)`,
+    );
+    return abandonedGenerationResult(
+      neat,
+      previousFittest,
+      fitnessMs,
+      Date.now() - evolveStartMs,
+    );
+  }
   // Issue #4096 (PR #4101 review): selection, assembly and trimming follow.
   neat.markPhase("untracked");
   const mutationMs = Date.now() - mutationStartMs;
