@@ -5,6 +5,7 @@
  * closing, and checking availability of both the library and GPU.
  */
 
+import { openTracedDiscoveryLibrary } from "./DiscoveryNativeTrace.ts";
 import { assert } from "@std/assert";
 import { join } from "@std/path/join";
 import { dirname } from "@std/path/dirname";
@@ -174,6 +175,7 @@ const GPU_LIFECYCLE_SYMBOLS = {
   check_gpu_available_in_lifecycle: {
     parameters: ["u64"],
     result: "pointer",
+    nonblocking: true,
   },
   free_discovery_result: { parameters: ["pointer"], result: "void" },
 } as const;
@@ -229,7 +231,7 @@ export function getDiscoveryGpuChildMemoryUsageBytes(): number {
   ) {
     return 0;
   }
-  const telemetry = Deno.dlopen(rustLibPath, {
+  const telemetry = openTracedDiscoveryLibrary(rustLibPath, {
     discovery_gpu_child_memory_usage_bytes:
       GPU_LIFECYCLE_SYMBOLS.discovery_gpu_child_memory_usage_bytes,
   });
@@ -277,7 +279,7 @@ export function openWorkerDiscoveryGpuLifecycle():
   if (path === null) return undefined;
   let handle: NativeLifecycleHandle | undefined;
   try {
-    handle = Deno.dlopen(path, GPU_LIFECYCLE_SYMBOLS);
+    handle = openTracedDiscoveryLibrary(path, GPU_LIFECYCLE_SYMBOLS);
     const opened = handle;
     const nativeId = openNativeProcess(opened.symbols, path);
     const id = Number(nativeId);
@@ -349,7 +351,7 @@ export function openWorkerDiscoveryGpuLifecycle():
 }
 
 /** Probe exclusively in an isolated native GPU process. */
-function checkGpuForCurrentLifecycle(): Deno.PointerValue {
+async function checkGpuForCurrentLifecycle(): Promise<Deno.PointerValue> {
   assert(
     rustLib !== null && rustLibPath !== undefined,
     "Rust library should be loaded",
@@ -357,33 +359,27 @@ function checkGpuForCurrentLifecycle(): Deno.PointerValue {
   const id = discoveryNativeLifecycleId();
   if (id !== undefined) {
     assert(id > 0, "GPU lifecycle is required");
-    const handle = Deno.dlopen(rustLibPath, GPU_LIFECYCLE_SYMBOLS);
+    const handle = openTracedDiscoveryLibrary(rustLibPath, GPU_LIFECYCLE_SYMBOLS);
     try {
-      return handle.symbols.check_gpu_available_in_lifecycle(BigInt(id));
+      return await handle.symbols.check_gpu_available_in_lifecycle(BigInt(id));
     } finally {
       handle.close();
     }
   }
 
-  // A direct caller owns a short-lived process lifecycle. The synchronous
-  // probe has already reaped its child before the zero-budget cleanup.
-  const handle = Deno.dlopen(
-    rustLibPath,
-    {
-      ...GPU_LIFECYCLE_SYMBOLS,
-      teardown_gpu_lifecycle: { parameters: ["u64", "u32"], result: "pointer" },
-    } as const,
-  );
+  // A direct caller owns a short-lived process lifecycle. Keep its handle
+  // mapped through the awaited probe and the bounded native drain.
+  const handle = openTracedDiscoveryLibrary(rustLibPath, GPU_LIFECYCLE_SYMBOLS);
   let temporaryId = 0n;
   try {
     temporaryId = openNativeProcess(handle.symbols, rustLibPath);
     assert(temporaryId > 0n, "Discovery GPU process lifecycle unavailable");
-    return handle.symbols.check_gpu_available_in_lifecycle(temporaryId);
+    return await handle.symbols.check_gpu_available_in_lifecycle(temporaryId);
   } finally {
     try {
       if (temporaryId > 0n) {
         handle.symbols.close_gpu_lifecycle(temporaryId);
-        const report = handle.symbols.teardown_gpu_lifecycle(temporaryId, 0);
+        const report = await handle.symbols.teardown_gpu_lifecycle(temporaryId, 0);
         handle.symbols.free_discovery_result(report);
       }
     } finally {
@@ -697,7 +693,7 @@ function getRustMemorySymbols(
   }
 
   try {
-    rustMemoryLib = Deno.dlopen(
+    rustMemoryLib = openTracedDiscoveryLibrary(
       libPath,
       {
         "discovery_memory_usage_bytes": {
@@ -826,7 +822,7 @@ export function loadRustLibrary(): boolean {
       }
     }
 
-    rustLib = Deno.dlopen(libPath, RUST_DISCOVERY_SYMBOLS);
+    rustLib = openTracedDiscoveryLibrary(libPath, RUST_DISCOVERY_SYMBOLS);
     rustLibPath = libPath;
     return true;
   } catch (error) {
@@ -878,7 +874,7 @@ export function getDiscoveryVersion(): string | undefined {
     }
 
     const resultJson = readCString(resultPtr);
-    rustLib.symbols["free_discovery_result"](resultPtr);
+    getRustLibSymbols()["free_discovery_result"](resultPtr);
 
     const parsed = JSON.parse(resultJson) as RustGetVersionResult;
     if (parsed.success && parsed.version) {
@@ -914,7 +910,7 @@ export function getDiscoveryVersion(): string | undefined {
  * naming the variable. The probe is skipped the same way once this worker's
  * teardown has begun (see `DiscoveryTeardownLatch.ts`).
  */
-export function isRustGpuAvailable(): boolean {
+export async function isRustGpuAvailable(): Promise<boolean> {
   const disabledReason = discoveryGpuRefusalReason();
   if (disabledReason !== undefined) {
     cachedGpuBackendInfo = { available: false, reason: disabledReason };
@@ -945,8 +941,9 @@ export function isRustGpuAvailable(): boolean {
     return false;
   }
 
+  return await discoveryLibraryLifetime.run(async () => {
   try {
-    const resultPtr = checkGpuForCurrentLifecycle();
+    const resultPtr = await checkGpuForCurrentLifecycle();
     if (resultPtr === null) {
       if (!rustGpuWarningEmitted) {
         rustGpuWarningEmitted = true;
@@ -960,7 +957,7 @@ export function isRustGpuAvailable(): boolean {
     }
 
     const resultJson = readCString(resultPtr);
-    rustLib.symbols["free_discovery_result"](resultPtr);
+    getRustLibSymbols()["free_discovery_result"](resultPtr);
 
     let parsed: RustCheckGpuResult;
     try {
@@ -1031,6 +1028,7 @@ export function isRustGpuAvailable(): boolean {
   } finally {
     releaseNativeCall();
   }
+  });
 }
 
 /**
@@ -1076,12 +1074,6 @@ export function isRustDiscoveryEnabled(): boolean {
       return false;
     }
 
-    // Probe GPU availability for logging/telemetry — the result does not gate
-    // discovery *enablement*. It does gate the analysis phase: without an
-    // adapter, `analyzeParallel()` refuses every pass (Issue #3692). The probe
-    // is skipped when NEAT_AI_DISCOVERY_GPU disables the GPU (Issue #4200).
-    isRustGpuAvailable();
-
     rustDiscoveryEnabledState = true;
     return true;
   } catch {
@@ -1118,7 +1110,7 @@ export function shouldSkipRustDiscoveryTests(): boolean {
  * @returns GPU backend information, or a "not probed" result if the library
  *          has not been loaded yet.
  */
-export function getGpuBackendInfo(): GpuBackendInfo {
+export async function getGpuBackendInfo(): Promise<GpuBackendInfo> {
   if (cachedGpuBackendInfo !== null) {
     return cachedGpuBackendInfo;
   }
@@ -1126,7 +1118,7 @@ export function getGpuBackendInfo(): GpuBackendInfo {
   // Issue #4200: the GPU is disabled by policy (or teardown has begun), so
   // report that reason without loading the library or probing the GPU.
   if (discoveryGpuRefusalReason() !== undefined) {
-    isRustGpuAvailable();
+    await isRustGpuAvailable();
     return cachedGpuBackendInfo ?? {
       available: false,
       reason: "GPU probe did not populate cache",
@@ -1139,7 +1131,7 @@ export function getGpuBackendInfo(): GpuBackendInfo {
   }
 
   // Trigger GPU probe (which populates the cache)
-  isRustGpuAvailable();
+  await isRustGpuAvailable();
 
   return cachedGpuBackendInfo ?? {
     available: false,
@@ -1151,8 +1143,8 @@ export function getGpuBackendInfo(): GpuBackendInfo {
  * Returns the lowercase wgpu backend name (e.g. "metal", "vulkan", "dx12",
  * "gl") when a GPU is available, or `undefined` otherwise.
  */
-export function getRustGpuBackend(): string | undefined {
-  const info = getGpuBackendInfo();
+export async function getRustGpuBackend(): Promise<string | undefined> {
+  const info = await getGpuBackendInfo();
   if (!info.available || !info.backendName) {
     return undefined;
   }

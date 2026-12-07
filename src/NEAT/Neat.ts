@@ -996,7 +996,7 @@ export class Neat {
     if (abandoned.length > 0) {
       getLogger().warn(
         `[Neat] Stuck-task watchdog abandoning ${abandoned.length} training ` +
-          `task(s) past per-task deadline: ${
+          `request(s) still unanswered after deadline + grace: ${
             abandoned
               .map((u) => u.substring(Math.max(0, u.length - 8)))
               .join(", ")
@@ -1044,6 +1044,9 @@ export class Neat {
     if (!handle) return false;
     this.trainingTasks.delete(uuid);
 
+    if (quarantineWorker) {
+      reason = handle.worker.trainingTimeoutReason?.(handle.taskID, reason) ?? reason;
+    }
     const cancelled = handle.worker.cancelTask(handle.taskID, reason);
     if (cancelled && quarantineWorker) {
       handle.worker.quarantine(reason);

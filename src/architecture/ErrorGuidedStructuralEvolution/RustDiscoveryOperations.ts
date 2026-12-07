@@ -323,7 +323,7 @@ export async function analyzeParallel(
   // Guard: when GPU is unavailable and the caller has not opted into CPU-only
   // analysis (requireGpu !== false), bail out gracefully instead of letting
   // the Rust assert! panic the thread (Issue #2115).
-  if (input.requireGpu !== false && !isRustGpuAvailable()) {
+  if (input.requireGpu !== false && !(await isRustGpuAvailable())) {
     return {
       success: false,
       error:

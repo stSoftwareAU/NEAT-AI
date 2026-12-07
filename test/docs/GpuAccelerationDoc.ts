@@ -51,10 +51,10 @@ Deno.test({
     "GPU doc — getGpuBackendInfo() is reachable from the package entry point",
   sanitizeResources: false,
   sanitizeOps: false,
-  fn() {
+  async fn() {
     // The doc's "Query Backend Info" sample must be runnable by a consumer,
     // who can only import from the root specifier (@stsoftware/neat-ai).
-    const info = getGpuBackendInfo();
+    const info = await getGpuBackendInfo();
     assertEquals(typeof info.available, "boolean");
     if (info.available) {
       if (info.backendName) {

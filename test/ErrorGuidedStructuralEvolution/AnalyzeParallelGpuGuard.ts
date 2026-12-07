@@ -47,7 +47,7 @@ function buildStubInput(
 Deno.test({
   name:
     "analyzeParallel returns graceful failure when library available but GPU unavailable",
-  ignore: !isRustLibraryAvailable() || isRustGpuAvailable(),
+  ignore: !isRustLibraryAvailable() || await isRustGpuAvailable(),
   sanitizeResources: false,
   fn: async () => {
     // When the library is loaded but no GPU is detected, calling
@@ -97,7 +97,7 @@ Deno.test({
 Deno.test({
   name:
     "analyzeParallel with requireGpu=false returns structured Rust error when GPU unavailable (Issue #2116)",
-  ignore: !isRustLibraryAvailable() || isRustGpuAvailable(),
+  ignore: !isRustLibraryAvailable() || await isRustGpuAvailable(),
   sanitizeResources: false,
   fn: async () => {
     // Issue #2116: When requireGpu is false and GPU is unavailable, the Rust

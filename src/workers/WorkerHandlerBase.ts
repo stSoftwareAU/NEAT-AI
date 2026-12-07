@@ -20,6 +20,7 @@ import { getLogger, type Logger } from "@utils/Logger.ts";
 import { DiscoveryTeardownLatch } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import type { WorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { isWorkerHeartbeatMessage } from "@workers/WorkerHeartbeat.ts";
+import { isWorkerExecutionMessage, type WorkerExecutionEvent, type WorkerTaskPhase } from "@workers/WorkerExecution.ts";
 import { routeWorkerLogMessage } from "@workers/WorkerLogRelay.ts";
 import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
 import {
@@ -48,6 +49,9 @@ interface PendingTask<TResponse> {
    * task is not reported with another task's reason (Issue #4095).
    */
   readonly label?: string;
+  phase?: WorkerTaskPhase;
+  msFromDeadline?: number;
+  readonly nativeCalls: Map<number, Extract<WorkerExecutionEvent, { type: "native" }>>;
   /** Deliver the worker's response. */
   readonly settle: (result: TResponse) => void;
   /** Give up on the task, rejecting its promise. */
@@ -94,8 +98,10 @@ function collateralReason(
   label: string,
   workerID: number,
   reason: string,
+  phase: WorkerTaskPhase = "queued",
 ): string {
-  return `task ${label} was queued on worker-${workerID} when it was ` +
+  const state = phase === "finalised" ? "finalised but undelivered" : phase;
+  return `task ${label} was ${state} on worker-${workerID} when it was ` +
     `quarantined, so it never got a result of its own: ${reason}`;
 }
 
@@ -398,6 +404,10 @@ export abstract class WorkerHandlerBase<
       }
       // Issue #4146: a worker-side log line (e.g. `[training-backend]`) is
       // written to the parent's logger, never routed as a task response.
+      if (isWorkerExecutionMessage(me.data)) {
+        this.recordExecution(me.data.neatAiWorkerExecution);
+        return;
+      }
       if (routeWorkerLogMessage(me.data, getLogger())) return;
       this.handleCallback(me.data as TResponse);
     });
@@ -731,6 +741,7 @@ export abstract class WorkerHandlerBase<
     this.pending.set(taskID, {
       startedAtMs: Date.now(),
       label,
+      nativeCalls: new Map(),
       settle: (result: TResponse) => {
         finish();
         resolve(result);
@@ -740,6 +751,59 @@ export abstract class WorkerHandlerBase<
         reject(error);
       },
     });
+  }
+
+  private recordExecution(event: WorkerExecutionEvent): void {
+    const task = this.pending.get(event.taskID);
+    // Late execution reports cannot revive a settled or cancelled request.
+    if (!task) return;
+    if (event.type === "task") {
+      const phases: WorkerTaskPhase[] = ["queued", "running", "native-returned", "finalised"];
+      if (task.phase === undefined || phases.indexOf(event.phase) >= phases.indexOf(task.phase)) {
+        task.phase = event.phase;
+        task.msFromDeadline = event.msFromDeadline;
+      }
+    } else {
+      if (event.phase === "entered") task.nativeCalls.set(event.callID, event);
+      else {
+        const entered = task.nativeCalls.get(event.callID);
+        if (entered?.symbol !== event.symbol) return;
+        task.nativeCalls.delete(event.callID);
+      }
+      getLogger().info(
+        `[worker-${this.workerID}] [discovery-native] request=${event.taskID} ` +
+        `discovery=${task.label ?? "unlabelled"} call=${event.callID} ` +
+        `symbol=${event.symbol} phase=${event.phase} blocking=${event.blocking}`,
+      );
+    }
+  }
+
+  /** Explain a missing training response using confirmed, request-scoped state. */
+  trainingTimeoutReason(taskID: number, fallback: string): string {
+    const task = this.pending.get(taskID);
+    if (!task) return fallback;
+    const label = task.label ?? String(taskID);
+    let reason = fallback;
+    if (task.phase === "finalised") {
+      const window = task.msFromDeadline !== undefined && task.msFromDeadline <= 0
+        ? " inside its deadline" : "";
+      reason = `training task ${label} finalised${window} but its response was not delivered`;
+    } else if (task.phase === "queued") {
+      reason = `training task ${label} was queued and had not started before its response deadline`;
+    } else if (task.phase === "native-returned") {
+      reason = `training task ${label} returned from native training but finalisation or delivery is incomplete`;
+    }
+    const blockers: string[] = [];
+    for (const [requestID, pending] of this.pending) {
+      for (const call of pending.nativeCalls.values()) {
+        if (call.kind === "discover" && call.blocking) {
+          blockers.push(`discovery task ${pending.label ?? "unlabelled"} request ${requestID} executing synchronous native symbol ${call.symbol}`);
+        }
+      }
+    }
+    return blockers.length > 0
+      ? `${blockers.join("; ")} on worker-${this.workerID}; ${reason}`
+      : reason;
   }
 
   /** Number of tasks dispatched to this worker that have not yet settled. */
@@ -821,7 +885,7 @@ export abstract class WorkerHandlerBase<
     let cancelled = 0;
     for (const [taskID, task] of Array.from(this.pending.entries())) {
       const taskReason = task.label
-        ? collateralReason(task.label, this.workerID, reason)
+        ? collateralReason(task.label, this.workerID, reason, task.phase)
         : reason;
       if (this.cancelTask(taskID, taskReason, cause)) cancelled++;
     }

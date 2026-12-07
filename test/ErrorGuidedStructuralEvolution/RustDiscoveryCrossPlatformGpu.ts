@@ -23,7 +23,7 @@ Deno.test({
   name: "discovery enabled with library available (GPU checked separately)",
   ignore: shouldSkipRustDiscoveryTests(),
   sanitizeResources: false,
-  fn: () => {
+  fn: async () => {
     try {
       // When the Rust library is available, discovery should be enabled
       // regardless of whether a GPU is present — the adapter is checked later,
@@ -46,10 +46,10 @@ Deno.test({
 Deno.test({
   name: "GPU backend is a known wgpu backend when GPU is available",
   ignore: shouldSkipRustDiscoveryTests(),
-  fn: () => {
+  fn: async () => {
     try {
-      const gpuAvailable = isRustGpuAvailable();
-      const backend = getRustGpuBackend();
+      const gpuAvailable = await isRustGpuAvailable();
+      const backend = await getRustGpuBackend();
 
       if (gpuAvailable) {
         // When GPU is available, backend must be a known wgpu backend
@@ -79,9 +79,9 @@ Deno.test({
 Deno.test({
   name: "GPU backend matches platform expectations",
   ignore: shouldSkipRustDiscoveryTests(),
-  fn: () => {
+  fn: async () => {
     try {
-      const backend = getRustGpuBackend();
+      const backend = await getRustGpuBackend();
 
       if (backend !== undefined) {
         // Platform-specific backend expectations
@@ -114,7 +114,7 @@ Deno.test({
 Deno.test({
   name: "discovery does not require GPU — library alone is sufficient",
   ignore: shouldSkipRustDiscoveryTests(),
-  fn: () => {
+  fn: async () => {
     try {
       // The key behaviour change from Issue #1864:
       // isRustDiscoveryEnabled() should return true when the library is

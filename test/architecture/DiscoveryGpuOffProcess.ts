@@ -149,7 +149,7 @@ async function runChild(
   }
 
   const libraryAvailable = lib.isRustDiscoveryEnabled();
-  const info = lib.getGpuBackendInfo();
+  const info = await lib.getGpuBackendInfo();
   const analysis = ${analysisCode};
   const discoveryPass = ${discoveryPassCode};
   const gpuLibs = gpu.currentGpuLibraries();

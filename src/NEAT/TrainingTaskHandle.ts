@@ -14,6 +14,8 @@
  * task. Kept narrow so the scheduler is not coupled to the whole handler.
  */
 export interface CancellableWorker {
+  /** Confirmed execution context, when the worker reports it. */
+  trainingTimeoutReason?(taskID: number, fallback: string): string;
   /**
    * Give up on one in-flight task, settling its promise as a failure.
    *

@@ -4,6 +4,7 @@ import type {
   ResponseData,
 } from "@multithreading/workers/WorkerHandler.ts";
 
+import { runWorkerExecution } from "@workers/WorkerExecution.ts";
 import { WorkerProcessor } from "@multithreading/workers/WorkerProcessor.ts";
 import { buildWorkerErrorResponse } from "@multithreading/workers/WorkerErrorResponse.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -61,7 +62,9 @@ export class MockWorker implements WorkerInterface<RequestData> {
       structuredClone(data);
     }
 
-    this.processor.process(data).then((result) => {
+    runWorkerExecution(data, (report) => {
+      this.callBack?.(new MessageEvent("message", { data: report }));
+    }, () => this.processor.process(data)).then((result) => {
       type MockEvent = Event & { data: ResponseData };
       const me = new Event("mock") as MockEvent;
       me.data = result;
