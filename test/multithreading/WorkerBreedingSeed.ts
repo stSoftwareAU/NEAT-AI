@@ -1,0 +1,76 @@
+import { assertEquals, assertExists, assertNotEquals } from "@std/assert";
+import { Creature } from "@creature";
+import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import {
+  createSeededRng,
+  getRandomNumberGenerator,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
+
+function parent(weight: number): Creature {
+  return Creature.fromJSON({
+    input: 4,
+    output: 4,
+    neurons: Array.from({ length: 4 }, (_, i) => ({
+      type: "output" as const,
+      uuid: `output-${i}`,
+      squash: "TANH",
+      bias: weight * (i + 1),
+    })),
+    synapses: Array.from({ length: 16 }, (_, i) => ({
+      fromUUID: `input-${Math.floor(i / 4)}`,
+      toUUID: `output-${i % 4}`,
+      weight: weight * (i + 1),
+    })),
+  });
+}
+
+for (const direct of [false, true]) {
+  Deno.test(`worker breeding repeats seeded concurrent requests (${direct ? "direct" : "isolated"})`, async () => {
+    const original = getRandomNumberGenerator();
+    const dir = await Deno.makeTempDir();
+    const mother = parent(0.1);
+    const father = parent(-0.2);
+    async function run(seed: number) {
+      const workers = [
+        new WorkerHandler(dir, "MSE", direct),
+        new WorkerHandler(dir, "MSE", direct),
+      ];
+      try {
+        await Promise.all(workers.map((worker) => worker.waitUntilReady()));
+        const rng = createSeededRng(seed);
+        setRandomNumberGenerator(rng);
+        const responses = await Promise.all(
+          workers.map((worker) => worker.breed(mother, father, 0, true)),
+        );
+        assertEquals(getRandomNumberGenerator(), rng, "restore caller RNG");
+        const next = rng.random();
+        const children = responses.map((response) => {
+          assertExists(response.breed?.offspring);
+          return response.breed.offspring;
+        });
+        return { children, next };
+      } finally {
+        workers.forEach((worker) => worker.terminate());
+      }
+    }
+    try {
+      const first = await run(3396);
+      assertEquals(await run(3396), first);
+      assertNotEquals((await run(3397)).children, first.children);
+      const expected = createSeededRng(3396);
+      expected.randomInt(1, 0xFFFF_FFFF);
+      expected.randomInt(1, 0xFFFF_FFFF);
+      assertEquals(
+        first.next,
+        expected.random(),
+        "only request seeds consume caller RNG",
+      );
+    } finally {
+      setRandomNumberGenerator(original);
+      mother.dispose();
+      father.dispose();
+      await Deno.remove(dir, { recursive: true });
+    }
+  });
+}
