@@ -31,7 +31,10 @@ import {
   shouldAbandonInFlight,
 } from "@neat/HardDeadline.ts";
 import type { EventLoopWatchdogPhase } from "@neat/EventLoopWatchdog.ts";
-import { type EvolutionWork, yieldToEventLoop } from "@neat/EvolutionWork.ts";
+import {
+  createCooperativeYield,
+  type EvolutionWork,
+} from "@neat/EvolutionWork.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { MCMCState } from "@neat/MCMCState.ts";
 import { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
@@ -1109,7 +1112,7 @@ export class Neat {
     let latestProgress: string | undefined;
     return {
       abandoned: () => this.isRunAbandonedSince(epoch),
-      yield: yieldToEventLoop,
+      yield: createCooperativeYield(),
       report: (operation, creature, progress) => {
         if (progress !== undefined) latestProgress = progress;
         const detail =

@@ -144,7 +144,12 @@ async function main(): Promise<void> {
           JSON.stringify([c.neurons, c.synapses, c.semanticVersion])
         ).sort();
       assertEquals(keys(saved), keys(genomes));
-      if (mode === "mutation") assertEquals(enteredOperators, 1);
+      if (mode === "mutation") {
+        assert(
+          enteredOperators >= 1 && enteredOperators < 20,
+          "cancellation must stop inside the creature's batch",
+        );
+      }
     }
     console.log(
       `generation-cancellation-result ${

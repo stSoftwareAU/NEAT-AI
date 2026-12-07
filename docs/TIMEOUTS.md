@@ -158,12 +158,14 @@ next population privately, then publishes it after checking abandonment again. A
 late breeding completion uses the private scored champion snapshot rather than
 reading population members that teardown may already have disposed.
 
-These boundaries let deadline callbacks run between operations; an individual
-operator, repair, serialisation or hash is still synchronous. The independent
-watchdog remains the final backstop for a single operation that blocks the loop.
-The first-generation allowance is unchanged: **T=6 means 36 minutes for
-generation 1, followed by the five-minute watchdog margin**, not a six-minute
-kill.
+At these boundaries, a run-scoped scheduler yields on entry and once 10 ms have
+elapsed since its last task turn; short operations share a task turn.
+Abandonment is checked at every boundary, including those inside a time slice.
+An individual operator, repair, serialisation or hash is still synchronous. The
+independent watchdog remains the final backstop for a single operation that
+blocks the loop. The first-generation allowance is unchanged: **T=6 means 36
+minutes for generation 1, followed by the five-minute watchdog margin**, not a
+six-minute kill.
 
 Before instrumented construction operations, `getLogger().debug()` receives an
 `[EvolutionWork]` line with the operation, generation, progress and topology

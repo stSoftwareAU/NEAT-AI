@@ -154,12 +154,19 @@ Deno.test("a late breeding reply cannot publish offspring or read disposed paren
     },
   );
   await dispatch;
-  assert(operations.includes("breeding-serialisation"), "the request must be admitted before cancellation");
+  assert(
+    operations.includes("breeding-serialisation"),
+    "the request must be admitted before cancellation",
+  );
   abandoned = true;
   for (const parent of genus.population) parent.dispose();
   resolveReply({ breed: { success: true, offspring: wireChild } });
   assertEquals(await breeding, []);
-  assertEquals(lateOperations, [], "an abandoned reply must not start offspring loading");
+  assertEquals(
+    lateOperations,
+    [],
+    "an abandoned reply must not start offspring loading",
+  );
   assertEquals(genus.population.map((c) => c.neurons.length), [0, 0, 0]);
 });
 

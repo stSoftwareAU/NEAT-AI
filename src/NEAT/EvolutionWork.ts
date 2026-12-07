@@ -4,14 +4,30 @@ import type { Creature } from "@creature";
 export interface EvolutionWork {
   abandoned(): boolean;
   report(operation: string, creature?: Creature, progress?: string): void;
-  /** Production uses a timer; a controlled scheduler can drive tests. */
+  /** Production uses time slices; tests can control scheduling. */
   yield(): Promise<void>;
 }
 
-/** Microtasks cannot service the deadline timers or worker messages. */
-export function yieldToEventLoop(): Promise<void> {
+function timerYield(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
+
+/** Bound synchronous bursts without paying for a timer on every small step. */
+export function createCooperativeYield(
+  now: () => number = () => performance.now(),
+  yieldTask: () => Promise<void> = timerYield,
+): () => Promise<void> {
+  let nextYieldMS = -Infinity;
+  return async () => {
+    if (now() < nextYieldMS) return;
+    // A task turn, rather than a microtask, services deadlines and worker messages.
+    await yieldTask();
+    nextYieldMS = now() + 10;
+  };
+}
+
+/** Default time slice for callers without a run-scoped work controller. */
+const yieldToEventLoop = createCooperativeYield();
 
 /** Check both sides of the yield so teardown closes admission immediately. */
 export async function continueEvolution(
