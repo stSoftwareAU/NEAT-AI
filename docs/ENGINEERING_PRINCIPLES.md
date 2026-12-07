@@ -144,8 +144,8 @@ controller, direct peer communication, distributed locks, or a mandatory shared
 service merely to avoid duplicated search.
 
 - **Learn from work already done.** Prefer cheap, opportunistic hints from
-  existing scored trials, traces and statistics over new exhaustive scans.
-  Reuse positive results, investigate neutral changes for possible compensated
+  existing scored trials, traces and statistics over new exhaustive scans. Reuse
+  positive results, investigate neutral changes for possible compensated
   pruning, and learn from failures. A candidate that improves on its own
   incumbent is useful evidence even if another candidate wins the batch.
 - **Evidence is advisory.** Key learnings to the relevant creature or affected
@@ -160,17 +160,17 @@ service merely to avoid duplicated search.
   Missing, stale, incompatible or corrupt evidence must not prevent otherwise
   valid local evolution or publication of a verified improvement. Ignore or
   quarantine unusable evidence with actionable diagnostics; a lost cache may
-  cost efficiency but must not break correctness. Some duplicated computation
-  is preferable to coordination fragility.
+  cost efficiency but must not break correctness. Some duplicated computation is
+  preferable to coordination fragility.
 - **Keep the scorer authoritative.** Apply the existing validation and
   authoritative paired scoring/acceptance contract to every proposed change,
   including replay, combination and pruning. Measure verified improvement per
   unit of compute or host-hour, charging all additional work; preserve the
   ordinary search budget and retain new heuristics only on evidence of benefit.
 - **Implement new optimisation and shared structural logic in Rust.** Reuse
-  existing canonical core/scorer capabilities; do not add algorithms to
-  retiring TypeScript paths. Keep transport, scheduling and deployment policy
-  with the consumer. Optional learnings are input data, not a second compute
+  existing canonical core/scorer capabilities; do not add algorithms to retiring
+  TypeScript paths. Keep transport, scheduling and deployment policy with the
+  consumer. Optional learnings are input data, not a second compute
   implementation: their absence does not relax principle 7 or justify a
   TypeScript fallback when the required native capability is unavailable.
 
