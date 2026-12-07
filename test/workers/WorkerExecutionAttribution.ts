@@ -63,17 +63,19 @@ function setup() {
     },
   }, [handler as unknown as WorkerHandler]);
   function training(
-    phase: "queued" | "running" | "native-returned" | "finalised",
+    phase: "queued" | "running" | "native-returned" | "finalised" | "unknown",
   ) {
     const task = handler.send("train", "training-finished");
-    worker.execute(
-      task.request,
-      () =>
-        reportWorkerTaskPhase(
-          phase,
-          phase === "finalised" ? -72_000 : undefined,
-        ),
-    );
+    if (phase !== "unknown") {
+      worker.execute(
+        task.request,
+        () =>
+          reportWorkerTaskPhase(
+            phase,
+            phase === "finalised" ? -72_000 : undefined,
+          ),
+      );
+    }
     neat.trainingTasks.set("training-finished", {
       worker: handler,
       taskID: task.request.taskID,
@@ -153,7 +155,13 @@ Deno.test("watchdog attributes a blocked discovery symbol and preserves finalise
 });
 
 for (
-  const phase of ["running", "queued", "native-returned", "finalised"] as const
+  const phase of [
+    "running",
+    "queued",
+    "native-returned",
+    "finalised",
+    "unknown",
+  ] as const
 ) {
   Deno.test(`watchdog describes ${phase} training without inventing a discovery blocker`, async () => {
     const fixture = setup();
@@ -167,6 +175,8 @@ for (
         WorkerTaskCancelledError,
       );
       const expected = {
+        unknown:
+          "has no confirmed execution state; its response deadline passed without delivery",
         running: "passed its per-task deadline without returning a result",
         queued: "was queued and had not started",
         "native-returned":

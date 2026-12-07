@@ -796,11 +796,12 @@ includes GPU lifecycle calls, memory controls and result freeing. Calls keep
 separate IDs across asynchronous overlap; an exited call cannot replace an
 active synchronous call in the watchdog diagnostic.
 
-Training reports queued, running, native-returned and finalised states. A
-finalised result still awaiting delivery is reported as undelivered. If a
-synchronous discovery call is still executing on that worker, the watchdog names
-its discovery and native symbol. Cancellation, quarantine and bounded teardown
-still apply when the response cannot be recovered.
+Training reports queued, running, native-returned and finalised states. Missing
+execution reports are described as unconfirmed. A finalised result still
+awaiting delivery is reported as undelivered. If a synchronous discovery call is
+still executing on that worker, the watchdog names its discovery and native
+symbol. Cancellation, quarantine and bounded teardown still apply when the
+response cannot be recovered.
 
 ### 🧠 Analysis memory controls
 

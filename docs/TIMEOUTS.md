@@ -575,7 +575,9 @@ attribute the isolate stall to a queued training request. A training result
 observed as `finalised` inside its window is described as undelivered, rather
 than as a training deadline overrun. Discovery's `[discovery-native]` records
 carry separate call IDs, so overlapping asynchronous work does not overwrite the
-synchronous blocker. Settled requests discard late reports and responses.
+synchronous blocker. Without an execution report, the watchdog describes the
+execution state as unconfirmed. Settled requests discard late reports and
+responses.
 
 ## 🔀 How the deadline propagates
 

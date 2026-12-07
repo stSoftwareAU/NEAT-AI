@@ -229,3 +229,39 @@ for (const synchronous of [false, true]) {
     },
   });
 }
+
+Deno.test({
+  name: "direct worker watchdog receives the real training execution state",
+  ignore: Deno.build.os === "windows", // POSIX native trainer fixture.
+  fn: async () => {
+    const dir = await Deno.makeTempDir({
+      prefix: "direct-training-attribution-",
+    });
+    try {
+      const fixture = await nativeProcessFixture(dir);
+      const output = await new Deno.Command(Deno.execPath(), {
+        args: [
+          "run",
+          "-A",
+          "--no-lock",
+          "--config",
+          fromFileUrl(new URL("deno.json", REPO_ROOT)),
+          fromFileUrl(
+            new URL("fixtures/DirectTrainingAttribution.ts", import.meta.url),
+          ),
+        ],
+        env: fixture.env,
+        stdin: "null",
+        stdout: "piped",
+        stderr: "piped",
+        signal: AbortSignal.timeout(30_000),
+      }).output();
+      const text = new TextDecoder().decode(output.stdout) +
+        new TextDecoder().decode(output.stderr);
+      assertEquals(output.code, 0, text);
+      assertStringIncludes(text, "DIRECT_EXECUTION_ATTRIBUTED");
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  },
+});

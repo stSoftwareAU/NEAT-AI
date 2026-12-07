@@ -398,6 +398,9 @@ export abstract class WorkerHandlerBase<
     initReady: Promise<TResponse>,
   ) {
     this.worker = worker;
+    worker.setExecutionReporter?.((report) =>
+      this.recordExecution(report.neatAiWorkerExecution)
+    );
 
     this.worker.addEventListener("message", (message) => {
       const me = message as MessageEvent;
@@ -797,7 +800,10 @@ export abstract class WorkerHandlerBase<
     if (!task) return fallback;
     const label = task.label ?? String(taskID);
     let reason = fallback;
-    if (task.phase === "finalised") {
+    if (task.phase === undefined) {
+      reason =
+        `training task ${label} has no confirmed execution state; its response deadline passed without delivery`;
+    } else if (task.phase === "finalised") {
       const window =
         task.msFromDeadline !== undefined && task.msFromDeadline <= 0
           ? " inside its deadline"
