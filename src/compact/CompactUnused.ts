@@ -20,6 +20,7 @@ function compactTrace(
   candidates: CoreCompactCandidate[],
   shuffled: number[],
   plankConstant: number,
+  compactFn?: (request: string) => string,
 ): CoreCompactSuccess | undefined {
   const exported = creature.exportJSON();
   const unitySlots = exported.neurons.flatMap((neuron) => {
@@ -43,7 +44,7 @@ function compactTrace(
         () => getRandomNumberGenerator().random(),
       ),
     },
-  });
+  }, compactFn);
   if (!result.ok || result.outcome === "noOp") return undefined;
   if (result.unityConstant) {
     const constant = result.creature.neurons.find((n) =>
@@ -59,6 +60,7 @@ function compactTrace(
 export function compactUnused(
   traced: CreatureTrace,
   plankConstant: number,
+  compactFn?: (request: string) => string,
 ): Creature | undefined {
   const start = Creature.fromJSON(traced);
   const aligned = start.traceJSON();
@@ -70,7 +72,14 @@ export function compactUnused(
   const result = compactTrace(
     start,
     aligned.neurons.map((neuron) => ({
-      trace: neuron.trace
+      // Bias/count unpacking can occur without an activation observation.
+      // Treat its non-finite sentinels as absent evidence, never as null f64s.
+      trace: neuron.trace && neuron.trace.count > 0 &&
+          Number.isFinite(neuron.trace.count) &&
+          Number.isFinite(neuron.trace.maximumActivation) &&
+          Number.isFinite(neuron.trace.minimumActivation) &&
+          (neuron.trace.totalActivation === undefined ||
+            Number.isFinite(neuron.trace.totalActivation))
         ? {
           count: neuron.trace.count,
           maximumActivation: neuron.trace.maximumActivation,
@@ -82,6 +91,7 @@ export function compactUnused(
     })),
     Array.from(indices),
     plankConstant,
+    compactFn,
   );
   if (!result) return undefined;
   const compacted = Creature.fromJSON(result.creature);
