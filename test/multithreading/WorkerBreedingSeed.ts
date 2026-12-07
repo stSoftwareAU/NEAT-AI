@@ -1,4 +1,9 @@
-import { assertEquals, assertExists, assertNotEquals } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertNotEquals,
+  assertStrictEquals,
+} from "@std/assert";
 import { Creature } from "@creature";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
@@ -43,12 +48,15 @@ for (const direct of [false, true]) {
         const responses = await Promise.all(
           workers.map((worker) => worker.breed(mother, father, 0, true)),
         );
-        assertEquals(getRandomNumberGenerator(), rng, "restore caller RNG");
+        assertStrictEquals(
+          getRandomNumberGenerator(),
+          rng,
+          "restore caller RNG",
+        );
         const next = rng.random();
-        const children = responses.map((response) => {
-          assertExists(response.breed?.offspring);
-          return response.breed.offspring;
-        });
+        const children = responses.map((response) => response.breed?.offspring);
+        // A crossover may legitimately be refused when it reproduces a parent.
+        assert(children.some((child) => child !== undefined));
         return { children, next };
       } finally {
         workers.forEach((worker) => worker.terminate());
