@@ -1,3 +1,4 @@
+import { generationCheckpoint } from "@neat/GenerationCheckpoint.ts";
 import { assert } from "@std/assert";
 import { inheritLineage } from "@archive/CreatureLineage.ts";
 import { format } from "@std/fmt/duration";
@@ -71,7 +72,7 @@ export class DeDuplicator {
     this.bloomFilter = BloomFilter.create(expectedItems, 0.01);
   }
 
-  public async perform(creatures: Creature[]) {
+  public async perform(creatures: Creature[], abandoned?: () => boolean) {
     const start = Date.now();
     let previousExperimentMS = 0;
     this.logPopulationSize(creatures);
@@ -84,6 +85,8 @@ export class DeDuplicator {
 
     // First pass: compute UUIDs and add to genus
     for (const creature of creatures) {
+      // deno-lint-ignore no-await-in-loop
+      if (abandoned && !await generationCheckpoint(abandoned)) return;
       CreatureUtil.makeUUID(creature);
       this.breed.genus.addCreature(creature);
     }
@@ -140,7 +143,9 @@ export class DeDuplicator {
             creatures,
             indx,
             unique,
+            abandoned,
           );
+          if (abandoned?.()) return;
           if (!replaced) {
             // Could not find a unique replacement — cull this duplicate
             toRemove.push(indx);
@@ -161,6 +166,7 @@ export class DeDuplicator {
         }),
       );
 
+      if (abandoned?.()) return;
       previousExperimentMS += Date.now() - startPreviousExperiment;
 
       // Process results: mark previously-seen creatures as duplicates
@@ -187,7 +193,9 @@ export class DeDuplicator {
               creatures,
               index,
               unique,
+              abandoned,
             );
+            if (abandoned?.()) return;
             if (!replaced) {
               // Could not find a unique replacement — cull this duplicate
               toRemove.push(index);
@@ -228,12 +236,15 @@ export class DeDuplicator {
     creatures: Creature[],
     index: number,
     unique: Set<string>,
+    abandoned?: () => boolean,
   ): Promise<boolean> {
     const globalBreedingRate = this.breed.options.globalBreedingRate;
     // Issue #2286: Cap replacement retries at configurable maximum (default 16)
     const maxRetries = this.breed.options.maxDedupRetries ?? 16;
     try {
       for (let attempts = 0; attempts < maxRetries; attempts++) {
+        // deno-lint-ignore no-await-in-loop
+        if (abandoned && !await generationCheckpoint(abandoned)) return false;
         if (attempts === 12) {
           this.breed.options.globalBreedingRate = 1;
         }
@@ -273,6 +284,7 @@ export class DeDuplicator {
             // deno-lint-ignore no-await-in-loop
             duplicate2 = await this.previousExperiment(key2);
           }
+          if (abandoned?.()) return false;
           if (!duplicate2) {
             // Issue #2671: defence-in-depth — even though `Offspring.breed`
             // already runs the producer-compile gate, re-check the bred
@@ -301,7 +313,13 @@ export class DeDuplicator {
         // be replaced and will never be evaluated — its crossover parents are
         // then the only link that resolves to an archive record.
         inheritLineage(tmpCreature, creatures[index]);
-        this.mutator.mutate([tmpCreature]);
+        if (abandoned) {
+          // deno-lint-ignore no-await-in-loop
+          await this.mutator.mutateOffspring(tmpCreature, abandoned);
+          if (abandoned()) return false;
+        } else {
+          this.mutator.mutate([tmpCreature]);
+        }
         const key3 = CreatureUtil.makeUUID(tmpCreature);
 
         // Issue #1292: Use Bloom filter as fast pre-check
@@ -313,6 +331,7 @@ export class DeDuplicator {
           // deno-lint-ignore no-await-in-loop
           duplicate3 = await this.previousExperiment(key3);
         }
+        if (abandoned?.()) return false;
         if (!duplicate3) {
           // Issue #2671: gate the mutate-clone replacement at the commit seam.
           if (
@@ -339,11 +358,19 @@ export class DeDuplicator {
       // The last attempt force-accepts to ensure population is never reduced.
       const maxFallbackAttempts = 50;
       for (let fb = 0; fb < maxFallbackAttempts; fb++) {
+        // deno-lint-ignore no-await-in-loop
+        if (abandoned && !await generationCheckpoint(abandoned)) return false;
         // Issue #2308: Use shallowClone() for performance.
         const fallbackCreature = creatures[index].shallowClone();
         // Issue #4004: as above — carry the source's parents onto the clone.
         inheritLineage(fallbackCreature, creatures[index]);
-        this.mutator.mutate([fallbackCreature]);
+        if (abandoned) {
+          // deno-lint-ignore no-await-in-loop
+          await this.mutator.mutateOffspring(fallbackCreature, abandoned);
+          if (abandoned()) return false;
+        } else {
+          this.mutator.mutate([fallbackCreature]);
+        }
         const fallbackKey = CreatureUtil.makeUUID(fallbackCreature);
 
         const isUnique = !unique.has(fallbackKey);

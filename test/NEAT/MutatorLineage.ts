@@ -107,3 +107,22 @@ Deno.test("mutator lineage - an unchanged creature records nothing", async () =>
     resetGlobalRandomNumberGeneratorForTesting();
   });
 });
+
+Deno.test("deadline can interrupt repeated mutations on one large offspring", async () => {
+  const child = new Creature(700, 1, { layers: [{ count: 16 }] });
+  const mutator = new Mutator(createNeatConfig({
+    mutation: [{ name: "MOD_WEIGHT" }],
+    mutationRate: 1,
+    mutationAmount: 8,
+  }));
+  let abandoned = false;
+  const timer = setTimeout(() => abandoned = true, 0);
+  try {
+    await mutator.mutateOffspring(child, () => abandoned);
+    const report = mutator.getMutationOperatorTelemetry().getGenerationReport();
+    assert(abandoned);
+    assertEquals(report.operators.MOD_WEIGHT.proposed, 1);
+  } finally {
+    clearTimeout(timer);
+  }
+});

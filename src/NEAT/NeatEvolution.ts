@@ -218,6 +218,7 @@ export async function evolve(
   // anything sorts or otherwise rewrites neat.population in place — that
   // array is the one teardown's checkpoint write is iterating.
   const scheduledEpoch = neat.abandonEpoch;
+  const isAbandoned = () => neat.isRunAbandonedSince(scheduledEpoch);
 
   // Issue #2239: Per-generation timing diagnostics
   const evolveStartMs = Date.now();
@@ -946,6 +947,7 @@ export async function evolve(
   const rawBreedingPromise = parallelBreeding.breedBatch(
     breedingTarget,
     speciesQuotas,
+    isAbandoned,
   );
   const breedingPromise = rawBreedingPromise.then((result) => {
     breedingWorkerEndMs = Date.now();
@@ -1104,8 +1106,12 @@ export async function evolve(
   );
   const mutationCompleted = await mutateCooperatively(
     newPopulation,
-    (creature) => mutator.mutate([creature]),
-    () => neat.isRunAbandonedSince(scheduledEpoch),
+    (creature) =>
+      mutator.mutateOffspring(
+        creature,
+        isAbandoned,
+      ),
+    isAbandoned,
   );
   // Issue #4096 (PR #4101 review): selection, assembly and trimming follow.
   neat.markPhase("untracked");
@@ -1326,7 +1332,10 @@ export async function evolve(
     // Issue #4096 (PR #4101 review): perform()'s synchronous first pass (UUIDs,
     // genus) runs before its first await, so the phase is named before the call.
     neat.markPhase("deduplication");
-    const dedupPromise = deDuplicator.perform(neat.population);
+    const dedupPromise = deDuplicator.perform(
+      neat.population,
+      isAbandoned,
+    );
 
     // Issue #2287: Pre-warm WASM compilation cache before the next generation's
     // fitness evaluation. Pre-computes topology hashes on all unevaluated

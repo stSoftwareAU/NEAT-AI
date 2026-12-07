@@ -1,3 +1,5 @@
+import { generationCheckpoint } from "@neat/GenerationCheckpoint.ts";
+import { DEFAULT_STALL_REPORT_MS } from "@neat/EventLoopWatchdog.ts";
 import { assert } from "@std/assert";
 import { removeTag } from "@stsoftware/tags/mod";
 import type { TagInterface } from "@stsoftware/tags/mod";
@@ -424,6 +426,23 @@ export class Mutator {
    * Mutates the given (or current) population
    */
   mutate(creatures: Creature[]): void {
+    for (const _ of this.mutationSteps(creatures)) {
+      // Synchronous callers run the same batch to completion.
+    }
+  }
+
+  /** Offspring are private until commit, so abandoned partial mutations can be discarded. */
+  async mutateOffspring(
+    creature: Creature,
+    abandoned: () => boolean,
+  ): Promise<void> {
+    for (const _ of this.mutationSteps([creature])) {
+      // deno-lint-ignore no-await-in-loop
+      if (!await generationCheckpoint(abandoned)) return;
+    }
+  }
+
+  private *mutationSteps(creatures: Creature[]): Generator<void> {
     const rng = getRandomNumberGenerator();
     const mcmcEnabled = this.config.mcmc.enabled &&
       this.mcmcTemperature !== undefined;
@@ -511,12 +530,22 @@ export class Mutator {
             lastFocusList = currentFocusList;
           }
 
+          const started = performance.now();
           const flag = this.mutateCreature(
             creature,
             mutationMethod,
             currentFocusList,
             mutationBias,
           );
+          const elapsed = performance.now() - started;
+          if (elapsed >= DEFAULT_STALL_REPORT_MS) {
+            getLogger().warn(
+              `[Mutation] ${mutationMethod.name} took ${
+                Math.round(elapsed)
+              }ms (neurons=${creature.neurons.length}, synapses=${creature.synapses.length})`,
+            );
+          }
+          yield;
           if (flag) {
             changed = true;
             lastAppliedMutationName = mutationMethod.name;

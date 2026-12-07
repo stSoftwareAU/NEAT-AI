@@ -1,3 +1,4 @@
+import { generationCheckpoint } from "@neat/GenerationCheckpoint.ts";
 import { Creature } from "../../mod.ts";
 import { recordLineage } from "@archive/CreatureLineage.ts";
 import { Offspring } from "@architecture/Offspring.ts";
@@ -33,7 +34,7 @@ interface ParentPair {
  * This class parallelises the breeding process by:
  * 1. Selecting parent pairs from the population (main thread)
  * 2. Creating offspring in parallel using the worker pool (if provided)
- *    or using Promise.all with queueMicrotask (fallback)
+ *    or serially on the main thread (fallback)
  *
  * Issue #1026: Parallelise breeding loop using worker pool.
  * Issue #1538: Cache NeatConfig per generation instead of re-creating per batch.
@@ -134,6 +135,7 @@ export class ParallelBreeding {
   async breedBatch(
     count: number,
     speciesQuotas?: ReadonlyMap<string, number>,
+    abandoned: () => boolean = () => false,
   ): Promise<Creature[]> {
     if (count <= 0) {
       this.lastBreedingSubPhases = undefined;
@@ -211,20 +213,26 @@ export class ParallelBreeding {
       // Use worker pool for true parallelism
       // Issue #2324: Workers now capture sub-phase timing and return it
       // in the response. The main thread aggregates these into the accumulator.
-      results = await this.breedWithWorkers(parentPairs, config, acc);
+      results = await this.breedWithWorkers(
+        parentPairs,
+        config,
+        acc,
+        abandoned,
+      );
     } else {
       // Fallback to main thread: breed one pair at a time.
-      // breedSingle already defers each breed to a microtask, so awaiting in
-      // turn loses no parallelism and holds one father at a time.
+      // A task boundary gives deadline timers a turn between parent selections.
       results = [];
       for (;;) {
+        // deno-lint-ignore no-await-in-loop
+        if (!await generationCheckpoint(abandoned)) break;
         const selectStartMs = Date.now();
         const step = parentPairs.next();
         acc.parentSelectionMs += Date.now() - selectStartMs;
         if (step.done) break;
         const pair = step.value;
-        // deno-lint-ignore no-await-in-loop
-        const child = await this.breedSingle(
+        if (!pair) continue;
+        const child = this.breedSingle(
           pair.mother,
           pair.father,
           config,
@@ -277,9 +285,10 @@ export class ParallelBreeding {
    * @returns Array of offspring creatures (undefined for failures)
    */
   private async breedWithWorkers(
-    parentPairs: Generator<ParentPair>,
+    parentPairs: Generator<ParentPair | undefined>,
     config: NeatConfig,
     acc: BreedingSubPhaseAccumulator,
+    abandoned: () => boolean,
   ): Promise<(Creature | undefined)[]> {
     const workers = this.workers!;
     const results: (Creature | undefined)[] = [];
@@ -293,11 +302,14 @@ export class ParallelBreeding {
       worker: WorkerHandler,
     ): Promise<void> => {
       for (;;) {
+        // deno-lint-ignore no-await-in-loop
+        if (!await generationCheckpoint(abandoned)) break;
         const selectStartMs = Date.now();
         const step = parentPairs.next();
         acc.parentSelectionMs += Date.now() - selectStartMs;
         if (step.done) break;
         const pair = step.value;
+        if (!pair) continue;
 
         const currentIndex = resultIndex++;
 
@@ -312,6 +324,7 @@ export class ParallelBreeding {
             config.feedbackLoop !== true, // forwardOnly
           );
 
+          if (abandoned()) break;
           if (response.breed?.success && response.breed.offspring) {
             const child = Creature.fromJSON(
               response.breed.offspring,
@@ -404,7 +417,7 @@ export class ParallelBreeding {
    * Issue #4202: the quota path never consumes more than `count` slots in
    * total, whatever quotas it is handed.
    *
-   * Pairs are yielded lazily, not built as an array. Each
+   * Each selection attempt yields a pair or undefined. Each
    * father is a freshly materialised Creature copy, so building the whole
    * batch up front kept every copy alive until the batch finished.
    *
@@ -413,7 +426,7 @@ export class ParallelBreeding {
    * @param config - NEAT configuration
    * @param count - Total mothers requested
    * @param speciesQuotas - Optional per-species quota map
-   * @yields Selected parent pairs (failed selections are silently skipped)
+   * @yields One result per attempt, so failed selections also yield to the deadline
    */
   private *parentPairSource(
     populationRanking: FitnessRanking,
@@ -422,7 +435,7 @@ export class ParallelBreeding {
     speciesQuotas?: ReadonlyMap<string, number>,
     stats?: BreedSelectionStats,
     fatherCache?: FatherSelectionCache,
-  ): Generator<ParentPair> {
+  ): Generator<ParentPair | undefined> {
     if (!speciesQuotas || speciesQuotas.size === 0) {
       for (let i = 0; i < count; i++) {
         const pair = this.selectParentPair(
@@ -431,7 +444,7 @@ export class ParallelBreeding {
           stats,
           fatherCache,
         );
-        if (pair) yield pair;
+        yield pair;
       }
       return;
     }
@@ -457,18 +470,21 @@ export class ParallelBreeding {
         : new FitnessRanking(species.creatures);
       for (let i = 0; i < take; i++) {
         const mum = selectParent(speciesRanking, config);
-        if (!mum) continue;
+        if (!mum) {
+          yield undefined;
+          continue;
+        }
         let dad: Creature | undefined;
         try {
           dad = findFather(mum, this.genus, config, stats, fatherCache);
         } catch (error) {
           if (error instanceof BreedExhaustionError) {
+            yield undefined;
             continue;
           }
           throw error;
         }
-        if (!dad) continue;
-        yield { mother: mum, father: dad };
+        yield dad ? { mother: mum, father: dad } : undefined;
       }
     }
 
@@ -482,7 +498,7 @@ export class ParallelBreeding {
         stats,
         fatherCache,
       );
-      if (pair) yield pair;
+      yield pair;
     }
   }
 
@@ -511,9 +527,7 @@ export class ParallelBreeding {
   /**
    * Breeds a single offspring from two parents (main thread fallback).
    *
-   * This method wraps `Offspring.breed()` in a Promise to enable
-   * concurrent execution. It also:
-   * - Calls discover() to apply memetic knowledge from the mother
+   * Applies memetic knowledge from the mother after a successful breed.
    *
    * @param mother - The mother creature
    * @param father - The father creature
@@ -525,41 +539,35 @@ export class ParallelBreeding {
     father: Creature,
     config: NeatConfig,
     acc?: BreedingSubPhaseAccumulator,
-  ): Promise<Creature | undefined> {
-    // Use queueMicrotask to yield to the event loop
-    return new Promise((resolve) => {
-      queueMicrotask(() => {
-        try {
-          const child = Offspring.breed(
-            mother,
-            father,
-            {
-              geneticCompatibilityThreshold:
-                config.geneticCompatibilityThreshold,
-              forwardOnly: config.feedbackLoop !== true,
-              subPhaseAccumulator: acc,
-            },
-          );
+  ): Creature | undefined {
+    try {
+      const child = Offspring.breed(
+        mother,
+        father,
+        {
+          geneticCompatibilityThreshold: config.geneticCompatibilityThreshold,
+          forwardOnly: config.feedbackLoop !== true,
+          subPhaseAccumulator: acc,
+        },
+      );
 
-          if (child && !child.memetic) {
-            discover(mother, child);
-          }
+      if (child && !child.memetic) {
+        discover(mother, child);
+      }
 
-          // Issue #3971: record the parent baseline for mutation telemetry.
-          if (child) this.recordParentBaseline(child, mother, father);
-          // Issue #3929: off-creature lineage for archive provenance.
-          if (child) recordLineage(child, mother, father);
+      // Issue #3971: record the parent baseline for mutation telemetry.
+      if (child) this.recordParentBaseline(child, mother, father);
+      // Issue #3929: off-creature lineage for archive provenance.
+      if (child) recordLineage(child, mother, father);
 
-          resolve(child);
-        } catch (error) {
-          getLogger().warn(
-            `[ParallelBreeding] Breeding failed: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-          resolve(undefined);
-        }
-      });
-    });
+      return child;
+    } catch (error) {
+      getLogger().warn(
+        `[ParallelBreeding] Breeding failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return undefined;
+    }
   }
 }

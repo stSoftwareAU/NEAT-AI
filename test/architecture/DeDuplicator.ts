@@ -237,3 +237,20 @@ Deno.test(
     }
   },
 );
+
+Deno.test("a deadline during deduplication leaves the checkpoint population intact", async () => {
+  const first = makeUnique(1);
+  const duplicate = first.shallowClone();
+  const population = [first, duplicate];
+  const dedup = makeDeDuplicator(2);
+  let abandoned = false;
+  const deadline = setTimeout(() => abandoned = true, 0);
+  try {
+    await dedup.perform(population, () => abandoned);
+    assert(abandoned);
+    assertEquals(population.length, 2);
+    assert(population[0] === first && population[1] === duplicate);
+  } finally {
+    clearTimeout(deadline);
+  }
+});
