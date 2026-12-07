@@ -498,3 +498,17 @@ Deno.test("ParallelBreeding - worker path spreads a batch across the pool", asyn
       })`,
   );
 });
+
+Deno.test("a queued deadline can abandon breeding before the batch drains", async () => {
+  const { genus } = createTestPopulation(4, 2, 1);
+  const breeding = new ParallelBreeding(genus, createNeatConfig({}));
+  let abandoned = false;
+  const deadline = setTimeout(() => abandoned = true, 0);
+  try {
+    await breeding.breedBatch(12, undefined, () => abandoned);
+    assert(abandoned, "the deadline must get an event-loop turn");
+    assert(breeding.lastQueueMaxDepth < 12, "abandon queued pairs");
+  } finally {
+    clearTimeout(deadline);
+  }
+});
