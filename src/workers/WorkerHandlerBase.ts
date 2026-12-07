@@ -97,8 +97,8 @@ export function notifyWorkerError(worker: object, error: Error): void {
 }
 
 /**
- * A labelled task's observed state when its worker is quarantined. Keep the
- * task's identity and the quarantine cause together.
+ * Keep a collateral task's identity and quarantine cause together. Use its
+ * observed state when available, or the legacy queued label otherwise.
  */
 function collateralReason(
   label: string,

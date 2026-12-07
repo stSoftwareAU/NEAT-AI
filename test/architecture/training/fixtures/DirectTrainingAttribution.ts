@@ -36,13 +36,13 @@ if (import.meta.main) {
     },
   };
   const neat = new Neat(1, 1, { logger }, [worker]);
-  async function release() {
+  const release = async () => {
     using pipe = await Deno.open(Deno.env.get("NEAT_TEST_RELEASE")!, {
       read: true,
       write: true,
     });
     await pipe.write(new Uint8Array([1]));
-  }
+  };
   try {
     await worker.waitUntilReady();
     const deadline = 4_102_444_800_000;
