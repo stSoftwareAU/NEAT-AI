@@ -143,6 +143,54 @@ creature found so far is loaded onto the caller's creature**, `creatureStore` is
 written, and the run returns its normal `{ error, score, generation, time }`
 summary. The cap costs you only the _unfinished_ work, never the finished work.
 
+## Cooperative generation construction
+
+Breeding, mutation and deduplication share the run's abandonment epoch.
+Main-thread breeding yields to the event loop before parent selection and
+crossover. The worker path checks admission before dispatch and discards a reply
+received after abandonment, before loading it or reading its parents.
+
+Mutation yields inside each creature's batch, between operators and before batch
+repair and finalisation. Initial population seeding uses the same cooperative
+mutation path. Deduplication yields during population registration, replacement
+retries and fallback mutations. A generation constructs and deduplicates its
+next population privately, then publishes it after checking abandonment again. A
+late breeding completion uses the private scored champion snapshot rather than
+reading population members that teardown may already have disposed.
+
+These boundaries let deadline callbacks run between operations; an individual
+operator, repair, serialisation or hash is still synchronous. The independent
+watchdog remains the final backstop for a single operation that blocks the loop.
+The first-generation allowance is unchanged: **T=6 means 36 minutes for
+generation 1, followed by the five-minute watchdog margin**, not a six-minute
+kill.
+
+Before instrumented construction operations, `getLogger().debug()` receives an
+`[EvolutionWork]` line with the operation, generation, progress and topology
+size where available. Mutation operator names appear in labels such as
+`mutation-operator:SUB_NODE`; repair export, fix and compilation, parent
+selection, compatible-father construction, serialisation and hashing have
+separate labels. The latest detail is also stored in shared memory. The watchdog
+appends `activeOperation=` to its breach line, even if the main thread cannot
+deliver a message or finish its timing report. A phase without detail clears the
+operation to `untracked`. The detail is limited to 255 characters and control
+characters are replaced with spaces.
+
+For diagnosis, retain the breach line and debug operation lines, the seed
+creature, random seed and mutation configuration.
+`bench/GenerationSynchronousProfile.ts` profiles the individual operations on a
+seeded synthetic creature:
+
+```sh
+deno run -A bench/GenerationSynchronousProfile.ts 9600
+```
+
+Bound that diagnostic process externally (`timeout` on Linux, `gtimeout` from
+coreutils on macOS). Synthetic timings do not identify the blocking operation in
+a field creature with a different topology or configuration. Exit 137
+accompanied by the watchdog breach line records its SIGKILL; it is not evidence
+of an OS OOM.
+
 ## 🧹 The post-loop teardown is bounded too (GRQ #4472)
 
 Breaking out of the generation loop on time is only half of returning control to

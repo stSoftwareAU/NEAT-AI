@@ -299,6 +299,35 @@ const GENERATION_PHASES: EventLoopWatchdogPhase[] = [
   "untracked",
 ];
 
+for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+  Deno.test(`${entry}: cooperative abandonment that wins the deadline poll does not bank a generation`, async () => {
+    const { armed, armWatchdog } = recordingArm();
+    let cancelled = false;
+    const generations = await runEntryPoint(entry, {
+      startTimeMS: START_MS,
+      armWatchdog,
+      onNeatReady: (neat) => {
+        const deliver = neat.markPhase.bind(neat);
+        neat.markPhase = (phase, operation) => {
+          deliver(phase, operation);
+          if (phase === "mutation" && !cancelled) {
+            cancelled = true;
+            neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
+          }
+        };
+      },
+    }, 6);
+    assertEquals(cancelled, true, "the real generation must reach mutation");
+    assertEquals(generations, 0);
+    assertEquals(
+      armed.length,
+      1,
+      "an abandoned first generation never re-arms the hard cap",
+    );
+    assertEquals(armed[0].disarms, 1);
+  });
+}
+
 /**
  * Issue #4096: the generation phases reach the watchdog, so its breach line
  * can name the phase the main thread was in. Phases from every armed handle

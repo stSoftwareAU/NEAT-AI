@@ -3,9 +3,24 @@ import { addTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Neat } from "@neat/Neat.ts";
+import {
+  computeFirstGenerationDeadlineTS,
+  computeHardDeadlineTS,
+  computeWatchdogDeadlineEpochMS,
+  DEFAULT_WATCHDOG_MARGIN_MS,
+} from "@neat/HardDeadline.ts";
 import { buildLargeCreatureJSON } from "../fixtures/LargeCreatureFixture.ts";
 
-Deno.test("evolve: cancellation during deduplication preserves the committed population", async () => {
+Deno.test("a six-minute run retains its 36-minute first generation and five-minute watchdog margin", () => {
+  assertEquals(computeHardDeadlineTS(0, 6), 720_000);
+  assertEquals(computeFirstGenerationDeadlineTS(0, 6), 2_160_000);
+  assertEquals(
+    computeWatchdogDeadlineEpochMS(0, 2_160_000, 0, DEFAULT_WATCHDOG_MARGIN_MS),
+    2_460_000,
+  );
+});
+
+function scoredNeat(): Neat {
   const seed = Creature.fromJSON(buildLargeCreatureJSON({
     inputs: 8,
     outputs: 4,
@@ -33,6 +48,11 @@ Deno.test("evolve: cancellation during deduplication preserves the committed pop
     addTag(creature, "score", String(creature.score));
     return creature;
   });
+  return neat;
+}
+
+Deno.test("evolve: cancellation during deduplication preserves the committed population", async () => {
+  const neat = scoredNeat();
   const committed = neat.population;
   const before = committed.map((creature) => creature.exportJSON());
   let cancelled = false;
@@ -53,5 +73,21 @@ Deno.test("evolve: cancellation during deduplication preserves the committed pop
     neat.population.map((creature) => creature.exportJSON()),
     before,
   );
+  assertEquals(neat.generationsCompleted, 0);
+});
+
+Deno.test("evolve: a cancelled breeding completion does not read creatures already disposed by teardown", async () => {
+  const neat = scoredNeat();
+  let cancelled = false;
+  neat.setPhaseObserver((phase) => {
+    if (phase === "breeding" && !cancelled) {
+      cancelled = true;
+      neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
+      for (const creature of neat.population) creature.dispose();
+    }
+  });
+  const result = await neat.evolve();
+  assertEquals(cancelled, true);
+  assertEquals(result.fittest.neurons.length, 1512);
   assertEquals(neat.generationsCompleted, 0);
 });

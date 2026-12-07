@@ -22,6 +22,8 @@
  *   to tick. An age at or below about one interval means the loop was alive
  *   and the run was simply over budget.
  * - `inFlightPhase` is the phase the run last declared with `setPhase`.
+ * - `activeOperation` is the latest pre-operation detail published in shared
+ *   memory, or `untracked` after a phase without detail.
  * - `heartbeatIntervalMS` is the interval the heartbeat is measured against.
  * - `lastHeartbeatHeapUsedMB` is the V8 heap used, in MiB, when the main thread
  *   last ticked.

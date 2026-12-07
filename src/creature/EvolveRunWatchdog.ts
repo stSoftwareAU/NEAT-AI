@@ -40,8 +40,8 @@ export interface RunWatchdog {
    */
   generationCompleted(generationsCompleted: number): void;
   /**
-   * Record the run's current in-flight phase and forward it to the armed
-   * watchdog. The latest phase is kept across a re-arm for the hard cap. After
+   * Record the run's current in-flight phase and optional operation detail,
+   * and forward both to the armed watchdog. The latest phase is kept across a re-arm for the hard cap. After
    * {@link RunWatchdog.disarm} it does nothing.
    */
   setPhase(phase: EventLoopWatchdogPhase, operation?: string): void;

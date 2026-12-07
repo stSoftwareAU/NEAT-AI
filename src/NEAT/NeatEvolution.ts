@@ -124,31 +124,33 @@ export interface EvolveResult {
 }
 
 /**
- * Issue #4052: the result for a generation abandoned by the hard deadline once
- * its fitness phase returned. Callers that await `evolve()` directly
- * (`evolveEnv`, `evolveRL`, and `evolveDir` when the in-fitness watchdog beats
- * its race poll) feed this straight into `finishGeneration`, so it must stay
- * real: the champion and the averages are read from a sorted *copy* of
- * `neat.population` — the live array teardown's checkpoint write is iterating
- * is never reordered. Breeding and mutation did not run, so the mutation
- * report, squash histogram and breeding/result phase timings are empty.
+ * Return the last scored champion without publishing abandoned construction.
+ * After selection, use its private snapshot: teardown may already have disposed
+ * the committed population while a worker reply was pending.
  */
 function abandonedGenerationResult(
   neat: Neat,
   previousFittest: Creature | undefined,
   fitnessMs: number,
   totalMs: number,
+  snapshot?: Pick<
+    EvolveResult,
+    "fittest" | "averageScore" | "topologyAverages"
+  >,
 ): EvolveResult {
-  const ranked = sortCreaturesByScore([...neat.population]);
-  let champion = ranked[0];
-  assert(champion?.uuid, "Fittest creature has no UUID");
-  assert(champion.score, "No fittest creature score found");
-  // Same rule as the normal path: a tie keeps the previous champion.
-  if (previousFittest?.score !== undefined) {
-    if (previousFittest.score >= champion.score) champion = previousFittest;
+  let fittest = snapshot?.fittest;
+  if (!fittest) {
+    const ranked = sortCreaturesByScore([...neat.population]);
+    let champion = ranked[0];
+    assert(champion?.uuid, "Fittest creature has no UUID");
+    assert(champion.score, "No fittest creature score found");
+    // Same rule as the normal path: a tie keeps the previous champion.
+    if (previousFittest?.score !== undefined) {
+      if (previousFittest.score >= champion.score) champion = previousFittest;
+    }
+    fittest = champion.shallowClone();
+    fittest.score = champion.score;
   }
-  const fittest = champion.shallowClone();
-  fittest.score = champion.score;
   addTag(fittest, "score", fittest.score!.toString());
   applySeedWarmupTagsAtSave(
     fittest,
@@ -157,7 +159,8 @@ function abandonedGenerationResult(
   );
   return {
     fittest,
-    averageScore: computeAverageScore(neat.population),
+    averageScore: snapshot?.averageScore ??
+      computeAverageScore(neat.population),
     plateau: {
       onPlateau: neat.plateauDetector.isOnPlateau(),
       generationsOnPlateau: neat.plateauDetector.getGenerationsOnPlateau(),
@@ -181,7 +184,8 @@ function abandonedGenerationResult(
       heavyQueueMaxDepth: 0,
     }),
     squashHistogram: {},
-    topologyAverages: computeTopologyAverages(neat.population),
+    topologyAverages: snapshot?.topologyAverages ??
+      computeTopologyAverages(neat.population),
     mutationOperators: {
       operators: {},
       mcmc: { proposed: 0, accepted: 0, rejected: 0 },
@@ -585,6 +589,11 @@ export async function evolve(
 
   // Issue #1025: Use shallowClone() instead of fromJSON(exportJSON())
   const fittest = tmpFittest.shallowClone();
+  const cancellationSnapshot = {
+    fittest,
+    averageScore: results.averageScore,
+    topologyAverages: computeTopologyAverages(neat.population),
+  };
 
   fittest.score = tmpFittest.score;
   assert(fittest.score, "No fittest score found");
@@ -983,6 +992,26 @@ export async function evolve(
     mergedExternal,
     neat.mergedUncommittedTrainIDs,
   );
+  const abandonedConstructionResult = (): EvolveResult => {
+    neat.discardMergedUncommittedTraining();
+    for (const id of mergedExternal.discoveryIDs) {
+      getLogger().warn(
+        `Discovery ${id} discarded: generation abandoned past the hard deadline`,
+      );
+    }
+    for (const key of mergedExternal.replayKeys) {
+      getLogger().warn(
+        `Replay ${key} discarded: generation abandoned past the hard deadline`,
+      );
+    }
+    return abandonedGenerationResult(
+      neat,
+      previousFittest,
+      fitnessMs,
+      Date.now() - evolveStartMs,
+      cancellationSnapshot,
+    );
+  };
   const resultProcessingMs = Date.now() - resultProcessingStartMs;
   // From here to `await breedingPromise` returning, the main thread configures
   // the mutator, selects each later pair and builds its father copy
@@ -1079,13 +1108,7 @@ export async function evolve(
   // work is complete.
   const offspringBatch = await breedingPromise;
   if (abandoned()) {
-    neat.discardMergedUncommittedTraining();
-    return abandonedGenerationResult(
-      neat,
-      previousFittest,
-      fitnessMs,
-      Date.now() - evolveStartMs,
-    );
+    return abandonedConstructionResult();
   }
   // Issue #3932: where the bred slice starts, so pre-selection screens the
   // offspring and nothing else. The creative-thinking clone ahead of it is
@@ -1124,13 +1147,7 @@ export async function evolve(
     abandoned,
   );
   if (!mutationCompleted) {
-    neat.discardMergedUncommittedTraining();
-    return abandonedGenerationResult(
-      neat,
-      previousFittest,
-      fitnessMs,
-      Date.now() - evolveStartMs,
-    );
+    return abandonedConstructionResult();
   }
   // Issue #4096 (PR #4101 review): selection, assembly and trimming follow.
   neat.markPhase("untracked");
@@ -1234,31 +1251,7 @@ export async function evolve(
         `hard deadline — discarding its population changes instead of ` +
         `committing them (Issue #4050)`,
     );
-    // Issue #4107: name each training task merged this generation, once,
-    // because the abandon drops its creatures. The IDs come from the merged
-    // results, not from creature tags: a discovery or replay creature built
-    // from a trained fittest keeps that task's trainID tag, although the task
-    // was committed in an earlier generation. If the teardown already named
-    // them (this evolve() resumed after it), the map is empty and nothing is
-    // logged twice.
-    neat.discardMergedUncommittedTraining();
-    // Issue #4115: name each discovery/replay creature this abandon discards.
-    for (const id of mergedExternal.discoveryIDs) {
-      getLogger().warn(
-        `Discovery ${id} discarded: generation abandoned past the hard deadline`,
-      );
-    }
-    for (const key of mergedExternal.replayKeys) {
-      getLogger().warn(
-        `Replay ${key} discarded: generation abandoned past the hard deadline`,
-      );
-    }
-    return abandonedGenerationResult(
-      neat,
-      previousFittest,
-      fitnessMs,
-      Date.now() - evolveStartMs,
-    );
+    return abandonedConstructionResult();
   } else {
     // Build and deduplicate privately until every asynchronous step settles.
     const nextPopulation = budgeted.population;
@@ -1353,13 +1346,7 @@ export async function evolve(
     // Name the pass before registration yields to cancellation.
     neat.markPhase("deduplication");
     if (abandoned()) {
-      neat.discardMergedUncommittedTraining();
-      return abandonedGenerationResult(
-        neat,
-        previousFittest,
-        fitnessMs,
-        Date.now() - evolveStartMs,
-      );
+      return abandonedConstructionResult();
     }
     const dedupPromise = deDuplicator.perform(
       nextPopulation,
@@ -1396,13 +1383,7 @@ export async function evolve(
     // immediately before disposal: once abandoned, the checkpoint writer may
     // still be exporting oldPopulation's members, so they are left undisposed.
     if (abandoned()) {
-      neat.discardMergedUncommittedTraining();
-      return abandonedGenerationResult(
-        neat,
-        previousFittest,
-        fitnessMs,
-        Date.now() - evolveStartMs,
-      );
+      return abandonedConstructionResult();
     } else {
       neat.population = nextPopulation;
       neat.commitMergedTraining();

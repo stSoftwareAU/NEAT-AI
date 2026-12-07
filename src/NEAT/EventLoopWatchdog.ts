@@ -25,6 +25,9 @@
  * bound: by the time it fires, the cooperative bounds have already failed, and
  * the run's completed work is what has been persisted so far.
  *
+ * The latest optional operation detail is published in shared memory too, so
+ * the breach line can identify a synchronous operation without message delivery.
+ *
  * Liveness. The main thread also bumps a heartbeat in shared memory once at arm
  * and then every `heartbeatIntervalMS` on a timer. The breach line carries
  * `lastHeartbeatAgeMs`, the age of the newest heartbeat at breach, plus the
@@ -141,7 +144,9 @@ export interface EventLoopWatchdog {
   setGeneration(generation: number): void;
   /**
    * Record the phase the run is in, for the breach line. Must be one of
-   * {@link EVENT_LOOP_WATCHDOG_PHASES}.
+   * {@link EVENT_LOOP_WATCHDOG_PHASES}. Optional operation detail is bounded to
+   * 255 characters, with control characters replaced by spaces; omitting it
+   * clears the previous detail.
    *
    * @throws {ConfigurationError} `INVALID_TYPE` if `phase` is not in the list.
    */
@@ -420,7 +425,8 @@ export function armEventLoopWatchdog(
       );
       bytes.fill(0);
       operationEncoder.encodeInto(
-        operation.replaceAll(/[\r\n\x00-\x1f]/g, " ").slice(0, 255),
+        Array.from(operation.slice(0, 255), (char) => char < " " ? " " : char)
+          .join(""),
         bytes,
       );
       Atomics.store(operationSlot, 0, nextSlot);

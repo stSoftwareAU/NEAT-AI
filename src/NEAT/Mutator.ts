@@ -431,7 +431,10 @@ export class Mutator {
     }
   }
 
-  /** Yield within a creature's batch, preserving mutation and MCMC semantics. */
+  /**
+   * Yield within batches, preserving normal mutation and MCMC semantics.
+   * On cancellation return false; callers must discard the partial creatures.
+   */
   async mutateAsync(
     creatures: Creature[],
     work?: EvolutionWork,
