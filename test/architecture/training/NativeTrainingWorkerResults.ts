@@ -156,7 +156,7 @@ for (const synchronous of [false, true]) {
     name: synchronous
       ? "shared worker watchdog names the native discovery blocker of finalised training"
       : "shared worker delivers in-window finalised training while a native discovery probe is parked",
-    ignore: Deno.build.os === "windows", // POSIX pthread ABI fixture.
+    ignore: Deno.build.os === "windows", // POSIX threads ABI fixture.
     fn: async () => {
       const dir = await Deno.makeTempDir({
         prefix: "shared-discovery-training-",
@@ -170,7 +170,7 @@ for (const synchronous of [false, true]) {
           args: [
             Deno.build.os === "darwin" ? "-dynamiclib" : "-shared",
             "-fPIC",
-            "-pthread",
+            "-pthread", // cspell:ignore pthread
             "-o",
             library,
             fromFileUrl(

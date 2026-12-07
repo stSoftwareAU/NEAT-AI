@@ -11,7 +11,7 @@ describing an in-window finalisation as a training overrun. Part of #4216.
 
 - A synchronous lifecycle probe can park the isolate between training
   finalisation and response delivery. Offloading that wait also protects a
-  single-worker pool, without redispatching or repeating training.
+  single-worker pool, without sending training elsewhere or repeating it.
 - `WorkerHandlerBase.trainingTimeoutReason` owns attribution; `Neat` consults it
   before cancelling and quarantining an unanswered training request.
 
