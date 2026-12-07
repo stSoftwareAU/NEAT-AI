@@ -25,6 +25,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Preserve distinct `IF` synapse roles in production benchmark fixtures and
+  carry seeded random streams into worker breeding, so the score-per-hour
+  regression gate starts with a valid graph and reproduces its trajectory.
+
 - **Issue #4219:** yield between offspring mutations so the evolution deadline
   can abandon a generation without committing a partially mutated population.
   One individual mutation remains synchronous.
