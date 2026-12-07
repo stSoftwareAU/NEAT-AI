@@ -17,6 +17,7 @@
  * captured error rather than hanging or reporting an empty result.
  */
 import { assert } from "@std/assert";
+import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import type { CostName } from "@costs";
 import type { Creature } from "@creature";
@@ -183,6 +184,8 @@ export interface RequestData {
   requestCacheStats?: boolean;
   /** Creature breeding request (Issue #1026) */
   breed?: {
+    /** Independent random stream for a seeded breeding request. */
+    seed?: number;
     /** Mother creature export object (passed directly, no JSON serialisation) */
     mother: CreatureExport;
     /** Father creature export object (passed directly, no JSON serialisation) */
@@ -618,7 +621,7 @@ export class WorkerHandler
 
   discover(creature: Creature, config: NeatConfig) {
     // Strip non-cloneable properties so postMessage structured clone succeeds.
-    // Workers use getLogger() and getRandomNumberGenerator() set during init.
+    // Logger and RNG instances are process-local and cannot be cloned.
     const configForWorker = { ...config } as Record<string, unknown>;
     delete configForWorker.logger;
     delete configForWorker.rng;
@@ -699,9 +702,13 @@ export class WorkerHandler
     geneticCompatibilityThreshold: number,
     forwardOnly: boolean,
   ) {
+    // Allocate before dispatch so worker scheduling cannot choose the seed.
+    const rng = getRandomNumberGenerator();
+    const seed = rng.seeded ? rng.randomInt(1, 0xFFFF_FFFF) : undefined;
     const data: RequestData = {
       taskID: this.taskID++,
       breed: {
+        seed,
         mother: mother.exportJSON(),
         father: father.exportJSON(),
         geneticCompatibilityThreshold,

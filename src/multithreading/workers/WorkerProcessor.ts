@@ -17,6 +17,11 @@
  */
 import { adoptDiscoveryTeardownLatch } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { assert } from "@std/assert";
+import {
+  createSeededRng,
+  getRandomNumberGenerator,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
 import { basename, dirname, join } from "@std/path";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import { awaitDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
@@ -602,23 +607,28 @@ export class WorkerProcessor {
         }
       }
     } else if (data.breed) {
+      // Direct dispatch releases request fields immediately after postMessage.
+      const motherExport = data.breed.mother;
+      const fatherExport = data.breed.father;
+      // Resolve imports before scoping the RNG: direct workers share this global,
+      // so the scoped operation must remain synchronous even for concurrent jobs.
+      const { Offspring } = await import("../../architecture/Offspring.ts");
+      const previousRng = getRandomNumberGenerator();
+      if (data.breed.seed !== undefined) {
+        setRandomNumberGenerator(createSeededRng(data.breed.seed));
+      }
       // Issue #1026: Parallelise breeding loop using worker pool
       let mother: Creature | null = null;
       let father: Creature | null = null;
       let offspring: Creature | undefined = undefined;
 
       try {
-        mother = Creature.fromJSON(data.breed.mother, data.debug);
-        father = Creature.fromJSON(data.breed.father, data.debug);
+        mother = Creature.fromJSON(motherExport, data.debug);
+        father = Creature.fromJSON(fatherExport, data.debug);
 
         // Release memory from request data
         clearForGc(data.breed, "mother");
         clearForGc(data.breed, "father");
-
-        // Import Offspring dynamically to avoid circular dependencies
-        const { Offspring } = await import(
-          "../../architecture/Offspring.ts"
-        );
 
         // Issue #2324: Capture sub-phase timing in worker breeding
         const acc = new BreedingSubPhaseAccumulator();
@@ -650,6 +660,7 @@ export class WorkerProcessor {
           };
         }
       } finally {
+        setRandomNumberGenerator(previousRng);
         // Ensure creatures are disposed even if an error occurs
         if (mother) mother.dispose();
         if (father) father.dispose();
