@@ -103,3 +103,27 @@ Three protections back the metric:
 The scheduled `Score-per-hour regression gate` job in
 [`.github/workflows/bench.yaml`](../.github/workflows/bench.yaml) runs the
 harness weekly at the baseline config and uploads the trajectory artifact.
+
+### Baseline corrected on 7 December 2026
+
+The production fixture now preserves `(from, to, type)` synapse identity using
+the existing shared key. Previously, choosing the same source for different `IF`
+roles silently dropped a required branch connection. The scheduled seed
+therefore produced an invalid graph before evolution began. The corrected
+fixture has 21,565 synapses instead of 21,560; its initial fitness necessarily
+differs, so the old baseline cannot describe this input.
+
+Seeded worker breeding also carries an independent request seed into the worker.
+Previously an isolated worker used an unseeded random stream even when the
+calling evolution run supplied a seed. The direct and isolated worker tests
+cover repeated offspring, distinct seeds, and restoration of the caller's random
+stream.
+
+The replacement baseline uses the existing scheduled configuration and published
+NEAT-AI-core 0.30.2. Two independent real-worker runs produced exactly the same
+ten-generation best and average fitness trajectories, topology and
+configuration; the second passed the unchanged baseline comparator. Final best
+fitness was `-1.0102486386753176e31`. Wall-clock timing was measured under
+concurrent build load and remains advisory. This refresh changes neither the
+score tolerances nor the regression checks, and is not a speed comparison
+against the invalid fixture.

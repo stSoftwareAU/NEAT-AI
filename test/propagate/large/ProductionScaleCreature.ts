@@ -10,6 +10,7 @@
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { Creature } from "@creature";
+import { synapseTripleKey } from "@architecture/SynapseKey.ts";
 
 /**
  * Deterministic seeded PRNG (mulberry32) for reproducible creature generation.
@@ -185,7 +186,7 @@ export function generateProductionCreature(
     weight: number,
     type?: "positive" | "negative" | "condition",
   ) {
-    const key = `${fromUUID}->${toUUID}`;
+    const key = synapseTripleKey(fromUUID, toUUID, type);
     if (addedSynapses.has(key)) return;
     addedSynapses.add(key);
     if (type) {
