@@ -38,16 +38,19 @@ const config = createNeatConfig({
   mutationAmount: 10,
   feedbackLoop: false,
 });
-const mother = measure("load", () => Creature.fromJSON(buildLargeCreatureJSON({
-  inputs: 8,
-  outputs: 4,
-  hidden,
-  synapses: hidden * 7,
-  seed: 4219,
-})));
+const mother = measure("load", () =>
+  Creature.fromJSON(buildLargeCreatureJSON({
+    inputs: 8,
+    outputs: 4,
+    hidden,
+    synapses: hidden * 7,
+    seed: 4219,
+  })));
 mother.score = 0.5;
 measure("initial repair", () => mother.fix());
-console.log(`topology: ${mother.neurons.length} neurons, ${mother.synapses.length} synapses`);
+console.log(
+  `topology: ${mother.neurons.length} neurons, ${mother.synapses.length} synapses`,
+);
 const father = mother.shallowClone();
 father.synapses[0].weight += 0.1;
 delete father.uuid;
@@ -61,26 +64,45 @@ measure("registration", () => {
 });
 const ranking = new FitnessRanking(genus.population);
 measure("parent selection", () => selectParent(ranking, config));
-const compatible = measure("compatible father", () =>
-  createCompatibleFatherFromCreatures(mother, father, config.syntheticAlignmentThreshold));
+const compatible = measure(
+  "compatible father",
+  () =>
+    createCompatibleFatherFromCreatures(
+      mother,
+      father,
+      config.syntheticAlignmentThreshold,
+    ),
+);
 measure("serialisation", () => mother.exportJSON());
-const loadedFather = measure("father load", () => Creature.fromJSON(compatible));
+const loadedFather = measure(
+  "father load",
+  () => Creature.fromJSON(compatible),
+);
 const acc = new BreedingSubPhaseAccumulator();
-measure("crossover", () => Offspring.breed(mother, loadedFather, {
-  forwardOnly: true,
-  subPhaseAccumulator: acc,
-}));
+measure("crossover", () =>
+  Offspring.breed(mother, loadedFather, {
+    forwardOnly: true,
+    subPhaseAccumulator: acc,
+  }));
 console.log(acc.toTiming());
 const mutator = new Mutator(config);
 for (const method of Mutation.FFW) {
   const clone = mother.shallowClone();
-  measure(`operator ${method.name}`, () => mutator.mutateCreature(clone, method));
+  measure(
+    `operator ${method.name}`,
+    () => mutator.mutateCreature(clone, method),
+  );
   measure(`repair ${method.name}`, () => mutator.repairAfterMutation(clone));
   delete clone.uuid;
   measure(`hash ${method.name}`, () => CreatureUtil.makeUUID(clone));
   clone.dispose();
 }
-const population = [mother, father, mother.shallowClone(), father.shallowClone()];
+const population = [
+  mother,
+  father,
+  mother.shallowClone(),
+  father.shallowClone(),
+];
 const dedup = new DeDuplicator(new Breed(genus, config), mutator);
 console.log("enter deduplication");
 const start = performance.now();

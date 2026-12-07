@@ -426,11 +426,16 @@ export class Mutator {
    */
   mutate(creatures: Creature[]): void {
     const steps = this.mutationSteps(creatures);
-    while (!steps.next().done) { /* synchronous callers drain the same batch */ }
+    while (!steps.next().done) {
+      /* synchronous callers drain the same batch */
+    }
   }
 
   /** Yield within a creature's batch, preserving mutation and MCMC semantics. */
-  async mutateAsync(creatures: Creature[], work?: EvolutionWork): Promise<boolean> {
+  async mutateAsync(
+    creatures: Creature[],
+    work?: EvolutionWork,
+  ): Promise<boolean> {
     const steps = this.mutationSteps(creatures, work);
     try {
       for (;;) {
@@ -439,7 +444,11 @@ export class Mutator {
         if (step.done) return !work?.abandoned();
         // deno-lint-ignore no-await-in-loop
         if (!await continueEvolution(work)) return false;
-        work?.report(step.value.operation, step.value.creature, step.value.progress);
+        work?.report(
+          step.value.operation,
+          step.value.creature,
+          step.value.progress,
+        );
       }
     } finally {
       steps.return();
@@ -449,13 +458,20 @@ export class Mutator {
   private *mutationSteps(
     creatures: Creature[],
     work?: EvolutionWork,
-  ): Generator<{ operation: string; creature: Creature; progress?: string }, void> {
+  ): Generator<
+    { operation: string; creature: Creature; progress?: string },
+    void
+  > {
     const rng = getRandomNumberGenerator();
     const mcmcEnabled = this.config.mcmc.enabled &&
       this.mcmcTemperature !== undefined;
 
     for (let i = creatures.length; i--;) {
-      yield { operation: "mutation-prepare", creature: creatures[i], progress: `${creatures.length - i}/${creatures.length}` };
+      yield {
+        operation: "mutation-prepare",
+        creature: creatures[i],
+        progress: `${creatures.length - i}/${creatures.length}`,
+      };
       if (rng.random() <= this.config.mutationRate) {
         const creature = creatures[i];
         // Issue #4004: the identity this creature would have been archived
@@ -524,7 +540,13 @@ export class Mutator {
           : undefined;
 
         for (let j = this.config.mutationAmount; j--;) {
-          yield { operation: "mutation-select", creature, progress: `${this.config.mutationAmount - j}/${this.config.mutationAmount}` };
+          yield {
+            operation: "mutation-select",
+            creature,
+            progress: `${
+              this.config.mutationAmount - j
+            }/${this.config.mutationAmount}`,
+          };
           const mutationMethod = this.selectMutationMethod(creature);
 
           const currentFocusList = rng.random() < this.config.focusRate

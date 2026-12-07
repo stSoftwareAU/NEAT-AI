@@ -643,7 +643,9 @@ export async function evolveDir(
       });
       // Issue #4096: the generation phase reaches the watchdog so its breach
       // line names the phase the main thread was in.
-      neat.setPhaseObserver((phase) => watchdog?.setPhase(phase));
+      neat.setPhaseObserver((phase, operation) =>
+        watchdog?.setPhase(phase, operation)
+      );
       await neat.populatePopulation(creature);
 
       // Issue #2902: hand the constructed Neat instance to the test seam (if any)
@@ -746,7 +748,11 @@ export async function evolveDir(
                 generation,
               ),
         );
-        if (outcome === HARD_DEADLINE_BREACHED) {
+        if (
+          outcome === HARD_DEADLINE_BREACHED ||
+          neat.terminationReason === "first-generation-wedged" ||
+          neat.terminationReason === "hard-deadline"
+        ) {
           break;
         }
         const result = outcome;
@@ -1159,7 +1165,9 @@ export async function evolveEnv<S, A>(
       });
       // Issue #4096: the generation phase reaches the watchdog so its breach
       // line names the phase the main thread was in.
-      neat.setPhaseObserver((phase) => watchdog?.setPhase(phase));
+      neat.setPhaseObserver((phase, operation) =>
+        watchdog?.setPhase(phase, operation)
+      );
       await neat.populatePopulation(creature);
 
       // Issue #4056: test seam, as in evolveDir. No-op for production callers.
@@ -1241,7 +1249,11 @@ export async function evolveEnv<S, A>(
                 generation - 1,
               ),
         );
-        if (outcome === HARD_DEADLINE_BREACHED) {
+        if (
+          outcome === HARD_DEADLINE_BREACHED ||
+          neat.terminationReason === "first-generation-wedged" ||
+          neat.terminationReason === "hard-deadline"
+        ) {
           // The wedged generation never completed.
           generation--;
           break;
@@ -1810,7 +1822,9 @@ export async function evolveRL<S, A>(
       });
       // Issue #4096: the generation phase reaches the watchdog so its breach
       // line names the phase the main thread was in.
-      neat.setPhaseObserver((phase) => watchdog?.setPhase(phase));
+      neat.setPhaseObserver((phase, operation) =>
+        watchdog?.setPhase(phase, operation)
+      );
       await neat.populatePopulation(creature);
 
       // Issue #4056: test seam, as in evolveDir. No-op for production callers.
@@ -1905,7 +1919,11 @@ export async function evolveRL<S, A>(
                 generation - 1,
               ),
         );
-        if (outcome === HARD_DEADLINE_BREACHED) {
+        if (
+          outcome === HARD_DEADLINE_BREACHED ||
+          neat.terminationReason === "first-generation-wedged" ||
+          neat.terminationReason === "hard-deadline"
+        ) {
           // The wedged generation never completed.
           generation--;
           // The abandoned generation's partial statistics stay in the live

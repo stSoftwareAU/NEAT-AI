@@ -1,0 +1,196 @@
+import { assert, assertEquals, assertNotEquals } from "@std/assert";
+import { Creature } from "@creature";
+import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { DeDuplicator } from "@architecture/DeDuplicator.ts";
+import { Breed } from "@breed/Breed.ts";
+import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { EvolutionWork } from "@neat/EvolutionWork.ts";
+import { Genus } from "@neat/Genus.ts";
+import { Mutation } from "@neat/Mutation.ts";
+import { Mutator } from "@neat/Mutator.ts";
+import {
+  createSeededRng,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
+
+function parents(): Genus {
+  const genus = new Genus();
+  for (let i = 0; i < 3; i++) {
+    const creature = Creature.fromJSON({
+      input: 1,
+      output: 1,
+      semanticVersion: "4.2.0",
+      forwardOnly: true,
+      neurons: [{
+        type: "output",
+        uuid: "output-0",
+        bias: i * 0.1,
+        squash: "TANH",
+      }],
+      synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 0.5 + i }],
+    });
+    CreatureUtil.makeUUID(creature);
+    creature.score = 0.9 - i * 0.1;
+    genus.addCreature(creature);
+  }
+  return genus;
+}
+
+Deno.test("mutation cancellation stops within a single creature's batch", async () => {
+  const config = createNeatConfig({
+    seed: 4219,
+    mutationRate: 1,
+    mutationAmount: 20,
+    mutation: [Mutation.MOD_BIAS],
+  });
+  const creature = parents().population[0].shallowClone();
+  const originalUUID = CreatureUtil.makeUUID(creature);
+  let abandoned = false;
+  let snapshot: ReturnType<Creature["exportJSON"]> | undefined;
+  const work: EvolutionWork = {
+    abandoned: () => abandoned,
+    yield: () => {
+      if (snapshot) abandoned = true;
+      return Promise.resolve();
+    },
+    report: (operation) => {
+      if (operation === "mutation-hash-after:MOD_BIAS") {
+        snapshot = creature.exportJSON();
+      }
+    },
+  };
+  const complete = await new Mutator(config).mutateAsync([creature], work);
+  assertEquals(complete, false);
+  assert(snapshot, "at least one mutation must complete before cancellation");
+  assertNotEquals(CreatureUtil.makeUUID(creature), originalUUID);
+  assertEquals(
+    creature.exportJSON(),
+    snapshot,
+    "no later operator or repair may run",
+  );
+  assertEquals(creature.semanticVersion, "4.2.0");
+});
+
+Deno.test("cooperative mutation preserves synchronous batch and MCMC results", async () => {
+  for (const mcmcEnabled of [false, true]) {
+    const config = createNeatConfig({
+      seed: 4219,
+      mutationRate: 1,
+      mutationAmount: 5,
+      mutation: [Mutation.MOD_WEIGHT, Mutation.MOD_BIAS],
+      mcmc: { enabled: mcmcEnabled },
+    });
+    const original = parents().population[0];
+    const sync = original.shallowClone();
+    const cooperative = original.shallowClone();
+    setRandomNumberGenerator(createSeededRng(4219));
+    new Mutator(config, 0.01).mutate([sync]);
+    setRandomNumberGenerator(createSeededRng(4219));
+    // deno-lint-ignore no-await-in-loop
+    const complete = await new Mutator(config, 0.01).mutateAsync(
+      [cooperative],
+      {
+        abandoned: () => false,
+        report: () => {},
+        yield: () => Promise.resolve(),
+      },
+    );
+    assertEquals(complete, true);
+    assertEquals(cooperative.exportJSON(), sync.exportJSON());
+    assertEquals(cooperative.semanticVersion, "4.2.0");
+    cooperative.validate();
+  }
+});
+
+Deno.test("breeding cancels before dispatch and leaves its parents intact", async () => {
+  const config = createNeatConfig({ seed: 4219 });
+  const genus = parents();
+  const before = genus.population.map((c) => c.exportJSON());
+  let abandoned = false;
+  const result = await new ParallelBreeding(genus, config).breedBatch(
+    20,
+    undefined,
+    {
+      abandoned: () => abandoned,
+      report: () => {},
+      yield: () => {
+        abandoned = true;
+        return Promise.resolve();
+      },
+    },
+  );
+  assertEquals(result, []);
+  assertEquals(genus.population.map((c) => c.exportJSON()), before);
+});
+
+Deno.test("a late breeding reply cannot publish offspring or read disposed parents", async () => {
+  const config = createNeatConfig({ seed: 4219 });
+  const genus = parents();
+  const wireChild = genus.population[2].exportJSON();
+  let abandoned = false;
+  let resolveReply!: (value: unknown) => void;
+  let dispatched!: () => void;
+  const dispatch = new Promise<void>((resolve) => dispatched = resolve);
+  const worker = {
+    breed: () => {
+      dispatched();
+      return new Promise((resolve) => resolveReply = resolve);
+    },
+  } as unknown as WorkerHandler;
+  const breeding = new ParallelBreeding(genus, config, [worker]).breedBatch(
+    20,
+    undefined,
+    {
+      abandoned: () => abandoned,
+      report: () => {},
+      yield: () => Promise.resolve(),
+    },
+  );
+  await dispatch;
+  abandoned = true;
+  for (const parent of genus.population) parent.dispose();
+  resolveReply({ breed: { success: true, offspring: wireChild } });
+  assertEquals(await breeding, []);
+  assertEquals(genus.population.map((c) => c.neurons.length), [0, 0, 0]);
+});
+
+Deno.test("deduplication discards a replacement when its experiment lookup completes after cancellation", async () => {
+  const config = createNeatConfig({
+    seed: 4219,
+    populationSize: 4,
+    elitism: 1,
+    mutationRate: 1,
+  });
+  const genus = parents();
+  const population = [
+    genus.population[0],
+    genus.population[1],
+    genus.population[0].shallowClone(),
+  ];
+  const before = population.map((c) => c.exportJSON());
+  let abandoned = false;
+  let lookupReached = false;
+  class CancellingLookup extends DeDuplicator {
+    override previousExperiment(_key: string): Promise<boolean> {
+      lookupReached = true;
+      abandoned = true;
+      return Promise.resolve(false);
+    }
+  }
+  const dedup = new CancellingLookup(
+    new Breed(genus, config),
+    new Mutator(config),
+  );
+  assertEquals(
+    await dedup.perform(population, {
+      abandoned: () => abandoned,
+      report: () => {},
+      yield: () => Promise.resolve(),
+    }),
+    false,
+  );
+  assertEquals(lookupReached, true);
+  assertEquals(population.map((c) => c.exportJSON()), before);
+});

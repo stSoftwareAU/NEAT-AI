@@ -31,7 +31,8 @@ import { createMemoryPressureSink } from "@neat/createMemoryPressureSink.ts";
 import { computePerTaskTimeoutMinutes } from "@neat/PerTaskTrainingTimeout.ts";
 import { flushTrainingGainLog } from "@neat/NeatScheduling.ts";
 import { Mutator } from "@neat/Mutator.ts";
-import { type EvolutionWork, yieldToEventLoop } from "@neat/EvolutionWork.ts";
+import { mutateCooperatively } from "@neat/CooperativeMutation.ts";
+import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import type { EventLoopWatchdogPhase } from "@neat/EventLoopWatchdog.ts";
 import { CRISPR } from "@reconstruct/CRISPR.ts";
 import { CrisprError } from "@errors/CrisprError.ts";
@@ -220,17 +221,8 @@ export async function evolve(
   // array is the one teardown's checkpoint write is iterating.
   const scheduledEpoch = neat.abandonEpoch;
   const abandoned = () => neat.isRunAbandonedSince(scheduledEpoch);
-  const workFor = (phase: EventLoopWatchdogPhase): EvolutionWork => ({
-    abandoned,
-    yield: yieldToEventLoop,
-    report: (operation, creature, progress) => {
-      const detail = `operation=${operation} generation=${neat.currentGeneration}` +
-        (progress ? ` progress=${progress}` : "") +
-        (creature ? ` neurons=${creature.neurons.length} synapses=${creature.synapses.length}` : "");
-      neat.markPhase(phase, detail);
-      getLogger().debug(`[EvolutionWork] ${detail}`);
-    },
-  });
+  const workFor = (phase: EventLoopWatchdogPhase): EvolutionWork =>
+    neat.evolutionWork(phase, scheduledEpoch);
 
   // Issue #2239: Per-generation timing diagnostics
   const evolveStartMs = Date.now();
@@ -1088,7 +1080,12 @@ export async function evolve(
   const offspringBatch = await breedingPromise;
   if (abandoned()) {
     neat.discardMergedUncommittedTraining();
-    return abandonedGenerationResult(neat, previousFittest, fitnessMs, Date.now() - evolveStartMs);
+    return abandonedGenerationResult(
+      neat,
+      previousFittest,
+      fitnessMs,
+      Date.now() - evolveStartMs,
+    );
   }
   // Issue #3932: where the bred slice starts, so pre-selection screens the
   // offspring and nothing else. The creative-thinking clone ahead of it is
@@ -1120,10 +1117,20 @@ export async function evolve(
   neat.mutationOperatorTelemetry.setParentBaselines(
     parallelBreeding.lastParentBaselines,
   );
-  const mutationCompleted = await mutator.mutateAsync(newPopulation, workFor("mutation"));
+  const mutationWork = workFor("mutation");
+  const mutationCompleted = await mutateCooperatively(
+    newPopulation,
+    (creature) => mutator.mutateAsync([creature], mutationWork),
+    abandoned,
+  );
   if (!mutationCompleted) {
     neat.discardMergedUncommittedTraining();
-    return abandonedGenerationResult(neat, previousFittest, fitnessMs, Date.now() - evolveStartMs);
+    return abandonedGenerationResult(
+      neat,
+      previousFittest,
+      fitnessMs,
+      Date.now() - evolveStartMs,
+    );
   }
   // Issue #4096 (PR #4101 review): selection, assembly and trimming follow.
   neat.markPhase("untracked");
@@ -1246,7 +1253,12 @@ export async function evolve(
         `Replay ${key} discarded: generation abandoned past the hard deadline`,
       );
     }
-    return abandonedGenerationResult(neat, previousFittest, fitnessMs, Date.now() - evolveStartMs);
+    return abandonedGenerationResult(
+      neat,
+      previousFittest,
+      fitnessMs,
+      Date.now() - evolveStartMs,
+    );
   } else {
     // Build and deduplicate privately until every asynchronous step settles.
     const nextPopulation = budgeted.population;
@@ -1338,10 +1350,21 @@ export async function evolve(
     //   • At worst, a few replacement templates are compiled lazily during
     //     fitness — a harmless cache overshoot.
     const deduplicationStartMs = Date.now();
-    // Issue #4096 (PR #4101 review): perform()'s synchronous first pass (UUIDs,
-    // genus) runs before its first await, so the phase is named before the call.
+    // Name the pass before registration yields to cancellation.
     neat.markPhase("deduplication");
-    const dedupPromise = deDuplicator.perform(nextPopulation, workFor("deduplication"));
+    if (abandoned()) {
+      neat.discardMergedUncommittedTraining();
+      return abandonedGenerationResult(
+        neat,
+        previousFittest,
+        fitnessMs,
+        Date.now() - evolveStartMs,
+      );
+    }
+    const dedupPromise = deDuplicator.perform(
+      nextPopulation,
+      workFor("deduplication"),
+    );
 
     // Issue #2287: Pre-warm WASM compilation cache before the next generation's
     // fitness evaluation. Pre-computes topology hashes on all unevaluated
@@ -1374,7 +1397,12 @@ export async function evolve(
     // still be exporting oldPopulation's members, so they are left undisposed.
     if (abandoned()) {
       neat.discardMergedUncommittedTraining();
-      return abandonedGenerationResult(neat, previousFittest, fitnessMs, Date.now() - evolveStartMs);
+      return abandonedGenerationResult(
+        neat,
+        previousFittest,
+        fitnessMs,
+        Date.now() - evolveStartMs,
+      );
     } else {
       neat.population = nextPopulation;
       neat.commitMergedTraining();

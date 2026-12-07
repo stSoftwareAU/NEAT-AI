@@ -45,7 +45,13 @@ Deno.test("evolve: cancellation during deduplication preserves the committed pop
   await neat.evolve();
   assertEquals(cancelled, true, "the fixture must reach deduplication");
   assertEquals(neat.terminationReason, "first-generation-wedged");
-  assert(neat.population === committed, "abandoned generation replaced the committed population");
-  assertEquals(neat.population.map((creature) => creature.exportJSON()), before);
+  assert(
+    neat.population === committed,
+    "abandoned generation replaced the committed population",
+  );
+  assertEquals(
+    neat.population.map((creature) => creature.exportJSON()),
+    before,
+  );
   assertEquals(neat.generationsCompleted, 0);
 });

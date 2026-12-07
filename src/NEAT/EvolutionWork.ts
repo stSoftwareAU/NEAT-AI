@@ -14,7 +14,9 @@ export function yieldToEventLoop(): Promise<void> {
 }
 
 /** Check both sides of the yield so teardown closes admission immediately. */
-export async function continueEvolution(work?: EvolutionWork): Promise<boolean> {
+export async function continueEvolution(
+  work?: EvolutionWork,
+): Promise<boolean> {
   if (work?.abandoned()) return false;
   await (work?.yield() ?? yieldToEventLoop());
   return !work?.abandoned();

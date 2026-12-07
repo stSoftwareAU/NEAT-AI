@@ -72,7 +72,10 @@ export class DeDuplicator {
     this.bloomFilter = BloomFilter.create(expectedItems, 0.01);
   }
 
-  public async perform(creatures: Creature[], work?: EvolutionWork): Promise<boolean> {
+  public async perform(
+    creatures: Creature[],
+    work?: EvolutionWork,
+  ): Promise<boolean> {
     if (work?.abandoned()) return false;
     // Publish only a finished pass; teardown may be reading the input array.
     const destination = creatures;
@@ -91,7 +94,11 @@ export class DeDuplicator {
     for (const [index, creature] of creatures.entries()) {
       // deno-lint-ignore no-await-in-loop
       if (!await continueEvolution(work)) return false;
-      work?.report("dedup-register", creature, `${index + 1}/${creatures.length}`);
+      work?.report(
+        "dedup-register",
+        creature,
+        `${index + 1}/${creatures.length}`,
+      );
       CreatureUtil.makeUUID(creature);
       this.breed.genus.addCreature(creature);
     }
@@ -255,7 +262,11 @@ export class DeDuplicator {
       for (let attempts = 0; attempts < maxRetries; attempts++) {
         // deno-lint-ignore no-await-in-loop
         if (!await continueEvolution(work)) return false;
-        work?.report("dedup-replacement", creatures[index], `${attempts + 1}/${maxRetries}`);
+        work?.report(
+          "dedup-replacement",
+          creatures[index],
+          `${attempts + 1}/${maxRetries}`,
+        );
         if (attempts === 12) {
           this.breed.options.globalBreedingRate = 1;
         }
@@ -283,7 +294,10 @@ export class DeDuplicator {
           }
         }
 
-        if (work?.abandoned()) { child?.dispose(); return false; }
+        if (work?.abandoned()) {
+          child?.dispose();
+          return false;
+        }
         if (child) {
           work?.report("dedup-hash", child);
           const key2 = CreatureUtil.makeUUID(child);
@@ -297,7 +311,10 @@ export class DeDuplicator {
             // deno-lint-ignore no-await-in-loop
             duplicate2 = await this.previousExperiment(key2);
           }
-          if (work?.abandoned()) { child.dispose(); return false; }
+          if (work?.abandoned()) {
+            child.dispose();
+            return false;
+          }
           if (!duplicate2) {
             // Issue #2671: defence-in-depth — even though `Offspring.breed`
             // already runs the producer-compile gate, re-check the bred
@@ -330,7 +347,10 @@ export class DeDuplicator {
         // then the only link that resolves to an archive record.
         inheritLineage(tmpCreature, creatures[index]);
         // deno-lint-ignore no-await-in-loop
-        if (!await this.mutator.mutateAsync([tmpCreature], work)) { tmpCreature.dispose(); return false; }
+        if (!await this.mutator.mutateAsync([tmpCreature], work)) {
+          tmpCreature.dispose();
+          return false;
+        }
         work?.report("dedup-hash", tmpCreature);
         const key3 = CreatureUtil.makeUUID(tmpCreature);
 
@@ -343,7 +363,10 @@ export class DeDuplicator {
           // deno-lint-ignore no-await-in-loop
           duplicate3 = await this.previousExperiment(key3);
         }
-        if (work?.abandoned()) { tmpCreature.dispose(); return false; }
+        if (work?.abandoned()) {
+          tmpCreature.dispose();
+          return false;
+        }
         if (!duplicate3) {
           // Issue #2671: gate the mutate-clone replacement at the commit seam.
           if (
@@ -372,13 +395,20 @@ export class DeDuplicator {
       for (let fb = 0; fb < maxFallbackAttempts; fb++) {
         // deno-lint-ignore no-await-in-loop
         if (!await continueEvolution(work)) return false;
-        work?.report("dedup-fallback", creatures[index], `${fb + 1}/${maxFallbackAttempts}`);
+        work?.report(
+          "dedup-fallback",
+          creatures[index],
+          `${fb + 1}/${maxFallbackAttempts}`,
+        );
         // Issue #2308: Use shallowClone() for performance.
         const fallbackCreature = creatures[index].shallowClone();
         // Issue #4004: as above — carry the source's parents onto the clone.
         inheritLineage(fallbackCreature, creatures[index]);
         // deno-lint-ignore no-await-in-loop
-        if (!await this.mutator.mutateAsync([fallbackCreature], work)) { fallbackCreature.dispose(); return false; }
+        if (!await this.mutator.mutateAsync([fallbackCreature], work)) {
+          fallbackCreature.dispose();
+          return false;
+        }
         work?.report("dedup-hash", fallbackCreature);
         const fallbackKey = CreatureUtil.makeUUID(fallbackCreature);
 

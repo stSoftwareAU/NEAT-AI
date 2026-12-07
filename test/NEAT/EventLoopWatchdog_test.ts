@@ -279,6 +279,7 @@ worker.postMessage({
   deadlineEpochMS: Date.now() - 1_000,
   breachLine: "[Neat] watchdog-test failed-kill breach at generation {generation}",
   generationBuffer,
+  operationBuffer: new SharedArrayBuffer(4 + 2 * 1024),
   heartbeatBuffer: new SharedArrayBuffer(8),
   heapBuffer: new SharedArrayBuffer(16),
   phaseNames: ["untracked"],
@@ -305,7 +306,7 @@ worker.postMessage({
   const breachAt = result.stderr.indexOf(breachPrefix);
   assert(breachAt >= 0, `breach line missing from stderr: ${result.stderr}`);
   const suffix = "inFlightPhase=untracked heartbeatIntervalMS=100 " +
-    "lastHeartbeatHeapUsedMB=unknown heapLimitMB=unknown\n";
+    "lastHeartbeatHeapUsedMB=unknown heapLimitMB=unknown activeOperation=untracked\n";
   const suffixAt = result.stderr.indexOf(suffix, breachAt);
   assert(
     suffixAt >= 0,
@@ -340,6 +341,45 @@ Deno.test("armEventLoopWatchdog refuses a non-finite deadline", () => {
     );
     assertEquals(err.reason, "NOT_FINITE");
   }
+});
+
+Deno.test("watchdog names the latest operation when the main thread cannot deliver messages", async () => {
+  const result = await runFixture(
+    `
+const w = armEventLoopWatchdog({ deadlineEpochMS: Date.now() - 1000, breachLine: "operation breach" });
+w.setPhase("breeding", "operation=old-operation");
+w.setPhase("mutation", "operation=mutation-operator:SUB_NODE generation=0 progress=2/20 neurons=9600 synapses=67200");
+for (;;) {}
+`,
+    ["--allow-read"],
+  );
+  assertEquals(result.guardFired, false);
+  assertEquals(result.code, 137);
+  assertEquals(result.signal, "SIGKILL");
+  assert(result.stderr.includes("inFlightPhase=mutation"), result.stderr);
+  assert(
+    result.stderr.includes(
+      "activeOperation=operation=mutation-operator:SUB_NODE generation=0 progress=2/20 neurons=9600 synapses=67200",
+    ),
+    result.stderr,
+  );
+  assertEquals(result.stderr.includes("old-operation"), false);
+});
+
+Deno.test("watchdog clears operation details when work leaves its phase", async () => {
+  const result = await runFixture(
+    `
+const w = armEventLoopWatchdog({ deadlineEpochMS: Date.now() - 1000, breachLine: "operation clear breach" });
+w.setPhase("mutation", "operation=stale-operator");
+w.setPhase("untracked");
+for (;;) {}
+`,
+    ["--allow-read"],
+  );
+  assertEquals(result.guardFired, false);
+  assertEquals(result.code, 137);
+  assert(result.stderr.includes("activeOperation=untracked"), result.stderr);
+  assertEquals(result.stderr.includes("stale-operator"), false);
 });
 
 Deno.test("armEventLoopWatchdog refuses an empty breach line", () => {
@@ -896,6 +936,7 @@ worker.postMessage({
   deadlineEpochMS: Date.now() - 1_000,
   breachLine: "[Neat] watchdog-test heap breach",
   generationBuffer,
+  operationBuffer: new SharedArrayBuffer(4 + 2 * 1024),
   heartbeatBuffer: new SharedArrayBuffer(8),
   heapBuffer,
   phaseNames: ["untracked"],
@@ -920,7 +961,7 @@ Deno.test("EventLoopWatchdogHeap: the breach line reports heap used and the heap
   assertEquals(result.code, 0, `stderr: ${result.stderr}`);
   assert(
     result.stderr.includes(
-      "heartbeatIntervalMS=100 lastHeartbeatHeapUsedMB=512 heapLimitMB=2048\n",
+      "heartbeatIntervalMS=100 lastHeartbeatHeapUsedMB=512 heapLimitMB=2048 activeOperation=untracked\n",
     ),
     `heap fields missing from stderr: ${result.stderr}`,
   );
@@ -931,7 +972,7 @@ Deno.test("EventLoopWatchdogHeap: unmeasured heap slots are reported as unknown"
   assertEquals(result.code, 0, `stderr: ${result.stderr}`);
   assert(
     result.stderr.includes(
-      "lastHeartbeatHeapUsedMB=unknown heapLimitMB=unknown\n",
+      "lastHeartbeatHeapUsedMB=unknown heapLimitMB=unknown activeOperation=untracked\n",
     ),
     `unknown heap fields missing from stderr: ${result.stderr}`,
   );

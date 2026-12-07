@@ -222,7 +222,11 @@ export class ParallelBreeding {
       for (;;) {
         // deno-lint-ignore no-await-in-loop
         if (!await continueEvolution(work)) break;
-        work?.report("parent-selection", undefined, `${results.length + 1}/${count}`);
+        work?.report(
+          "parent-selection",
+          undefined,
+          `${results.length + 1}/${count}`,
+        );
         const selectStartMs = Date.now();
         const step = parentPairs.next();
         acc.parentSelectionMs += Date.now() - selectStartMs;
@@ -236,7 +240,10 @@ export class ParallelBreeding {
           acc,
           work,
         );
-        if (work?.abandoned()) { child?.dispose(); break; }
+        if (work?.abandoned()) {
+          child?.dispose();
+          break;
+        }
         results.push(child);
       }
     }
@@ -319,7 +326,11 @@ export class ParallelBreeding {
 
         try {
           if (work?.abandoned()) break;
-          work?.report("breeding-serialisation", pair.mother, String(currentIndex + 1));
+          work?.report(
+            "breeding-serialisation",
+            pair.mother,
+            String(currentIndex + 1),
+          );
           // Each worker must await sequentially to implement work-stealing:
           // a worker finishes one task before grabbing the next from the queue.
           // deno-lint-ignore no-await-in-loop
@@ -555,36 +566,35 @@ export class ParallelBreeding {
   ): Promise<Creature | undefined> {
     if (!await continueEvolution(work)) return undefined;
     try {
-          work?.report("crossover", mother);
-          const child = Offspring.breed(
-            mother,
-            father,
-            {
-              geneticCompatibilityThreshold:
-                config.geneticCompatibilityThreshold,
-              forwardOnly: config.feedbackLoop !== true,
-              subPhaseAccumulator: acc,
-              onStage: (stage) => work?.report(stage, mother),
-            },
-          );
+      work?.report("crossover", mother);
+      const child = Offspring.breed(
+        mother,
+        father,
+        {
+          geneticCompatibilityThreshold: config.geneticCompatibilityThreshold,
+          forwardOnly: config.feedbackLoop !== true,
+          subPhaseAccumulator: acc,
+          onStage: (stage) => work?.report(stage, mother),
+        },
+      );
 
-          if (child && !child.memetic) {
-            discover(mother, child);
-          }
+      if (child && !child.memetic) {
+        discover(mother, child);
+      }
 
-          // Issue #3971: record the parent baseline for mutation telemetry.
-          if (child) this.recordParentBaseline(child, mother, father);
-          // Issue #3929: off-creature lineage for archive provenance.
-          if (child) recordLineage(child, mother, father);
+      // Issue #3971: record the parent baseline for mutation telemetry.
+      if (child) this.recordParentBaseline(child, mother, father);
+      // Issue #3929: off-creature lineage for archive provenance.
+      if (child) recordLineage(child, mother, father);
 
-          return child;
-        } catch (error) {
-          getLogger().warn(
-            `[ParallelBreeding] Breeding failed: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-          return undefined;
-        }
+      return child;
+    } catch (error) {
+      getLogger().warn(
+        `[ParallelBreeding] Breeding failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return undefined;
+    }
   }
 }

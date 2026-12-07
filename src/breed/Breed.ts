@@ -110,7 +110,10 @@ export class Breed {
    * @returns A new offspring creature, or undefined if breeding fails
    * @throws {Error} When mother selection fails or father compatibility issues occur
    */
-  breed(populationRanking?: FitnessRanking, work?: EvolutionWork): Creature | undefined {
+  breed(
+    populationRanking?: FitnessRanking,
+    work?: EvolutionWork,
+  ): Creature | undefined {
     if (work?.abandoned()) return undefined;
     work?.report("replacement-parent-selection");
     const config = this.getEffectiveConfig();

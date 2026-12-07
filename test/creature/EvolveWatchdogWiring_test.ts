@@ -52,6 +52,7 @@ interface Recorded {
   disarms: number;
   generations: number[];
   phases: EventLoopWatchdogPhase[];
+  operations: string[];
 }
 
 function recordingArm(): {
@@ -67,6 +68,7 @@ function recordingArm(): {
       disarms: 0,
       generations: [],
       phases: [],
+      operations: [],
     };
     armed.push(record);
     return {
@@ -76,8 +78,9 @@ function recordingArm(): {
       setGeneration(generation: number): void {
         record.generations.push(generation);
       },
-      setPhase(phase: EventLoopWatchdogPhase): void {
-        record.phases.push(phase);
+      setPhase(phase: EventLoopWatchdogPhase, operation?: string): void {
+        if (operation === undefined) record.phases.push(phase);
+        else record.operations.push(operation);
       },
     };
   };
@@ -320,9 +323,12 @@ for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
         onNeatReady: (neat: Neat) => {
           neatRef = neat;
           const deliver = neat.markPhase.bind(neat);
-          neat.markPhase = (phase: EventLoopWatchdogPhase): void => {
-            marked.push(phase);
-            deliver(phase);
+          neat.markPhase = (
+            phase: EventLoopWatchdogPhase,
+            operation?: string,
+          ): void => {
+            if (operation === undefined) marked.push(phase);
+            deliver(phase, operation);
           };
         },
       }, TIMEOUT_MINUTES);
@@ -347,6 +353,13 @@ for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
         );
       }
 
+      const operations = armed.flatMap((record) => record.operations);
+      assert(
+        operations.some((operation) =>
+          operation.includes("neurons=") && operation.includes("generation=")
+        ),
+        "topology and generation reach the watchdog",
+      );
       const phases = armed.flatMap((record) => record.phases);
       assert(phases.includes("fitness"), "fitness phase is reported");
       assert(phases.includes("mutation"), "mutation phase is reported");

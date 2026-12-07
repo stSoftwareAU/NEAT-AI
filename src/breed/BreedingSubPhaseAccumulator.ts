@@ -6,8 +6,8 @@
  * into a `BreedingSubPhaseTiming` snapshot for the training event.
  *
  * Thread safety: This accumulator is only used on the main thread (non-worker path).
- * The microtask-based `Promise.all` in `breedBatch()` runs sequentially on the
- * main thread, so concurrent mutation is not possible.
+ * JavaScript updates the accumulator synchronously between event-loop yields;
+ * worker responses are aggregated on that same thread.
  */
 
 import type { BreedingSubPhaseTiming } from "@config/TrainingEvent.ts";
