@@ -79,10 +79,9 @@ shared memory, independently of main-thread message delivery.
 - **symptom** — generation-zero construction starved timer callbacks for
   minutes, delaying abandonment until the independent watchdog killed the
   process.
-- **status** — `partial` — timer starvation and premature population publication
-  were observed failing against base production code and passing after the fix;
-  the production creature is unavailable and the original multi-minute stall was
-  not reproduced.
+- **status** — `partial` — reason: the production creature is unavailable and
+  the original multi-minute stall was not reproduced. The timer-starvation and
+  premature-publication regressions were red on base and green after the fix.
 - **regression test** —
   `test/creature/GenerationCancellationIntegration.ts::generation cancellation: breeding-yield completes teardown and exits`
   failed on base with `consecutive breeds starved the event loop`.
