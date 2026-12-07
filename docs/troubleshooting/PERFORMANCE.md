@@ -103,12 +103,12 @@ repair and hashing. A logger accepting debug messages also receives
 `[EvolutionWork]` lines before these operations, with generation, progress and
 topology size where available.
 
-Generation construction yields between operations and stops admitting work after
-abandonment. Each individual operation remains synchronous, so a single
-pathological operation can still require the independent watchdog. A watchdog
-breach followed by exit 137 means the watchdog sent SIGKILL; do not classify
-that alone as OOM. For a six-minute timeout, the first-generation bound is 36
-minutes, with a further five-minute watchdog margin. See
+Generation construction services callbacks at time-slice boundaries and stops
+admitting work after abandonment. Each individual operation remains synchronous,
+so a single pathological operation can still require the independent watchdog. A
+watchdog breach followed by exit 137 means the watchdog sent SIGKILL; do not
+classify that alone as OOM. For a six-minute timeout, the first-generation bound
+is 36 minutes, with a further five-minute watchdog margin. See
 [timeout semantics](../TIMEOUTS.md#cooperative-generation-construction) for the
 cancellation boundaries and the bounded synthetic profiling procedure.
 

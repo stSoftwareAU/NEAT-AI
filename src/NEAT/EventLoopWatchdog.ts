@@ -145,7 +145,7 @@ export interface EventLoopWatchdog {
   /**
    * Record the phase the run is in, for the breach line. Must be one of
    * {@link EVENT_LOOP_WATCHDOG_PHASES}. Optional operation detail is bounded to
-   * 255 characters, with control characters replaced by spaces; omitting it
+   * 255 characters, with ASCII controls below U+0020 replaced by spaces; omitting it
    * clears the previous detail.
    *
    * @throws {ConfigurationError} `INVALID_TYPE` if `phase` is not in the list.
