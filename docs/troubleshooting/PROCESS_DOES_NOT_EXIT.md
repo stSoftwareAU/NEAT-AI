@@ -81,10 +81,11 @@ Check the parent's `[discovery-native]` records for a synchronous symbol with an
 entry and no exit for the same call ID. The watchdog names active synchronous
 discovery calls in the cancellation reason. Structured training reports
 distinguish queued and running work from a result that finalised but was not
-delivered. The lifecycle GPU probe, like `analyze_parallel`, is awaited off the
-event loop, so it can overlap training delivery on the same worker. Recording,
-ranking, record reads, memory controls and result freeing still execute
-synchronously and are traced when they run inside a worker request.
+delivered. The lifecycle GPU probe, parallel analysis, recording, ranking,
+record reads and Parquet merging are awaited off the event loop, so they can
+overlap training delivery on the same worker. Memory controls, version queries,
+lifecycle admission and result freeing remain synchronous and are traced when
+they run inside a worker request.
 
 The teardown reports the workers it could not stop with a warning line:
 

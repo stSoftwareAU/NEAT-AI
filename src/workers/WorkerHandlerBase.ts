@@ -342,6 +342,12 @@ export abstract class WorkerHandlerBase<
    */
   private pending = new Map<number, PendingTask<TResponse>>();
   /**
+   * Discovery requests reserve their isolate before any execution report.
+   * Cancellation cannot prove native work stopped, so keep the reservation
+   * until its response arrives, including a late response (Issue #4216).
+   */
+  private discoveryRequests = new Set<number>();
+  /**
    * False once this handler has been quarantined (GRQ #4489). A quarantined
    * worker is skipped by {@link WorkerPool} selection — a wedged isolate must
    * not be handed the next task.
@@ -714,6 +720,7 @@ export abstract class WorkerHandlerBase<
    * killing the run over a late reply.
    */
   private handleCallback(data: TResponse) {
+    this.discoveryRequests.delete(data.taskID);
     const task = this.pending.get(data.taskID);
     if (!task) {
       this.cancelledUnanswered.delete(data.taskID);
@@ -734,11 +741,15 @@ export abstract class WorkerHandlerBase<
    * when the worker drained, then settle the caller's promise.
    */
   private registerPending(
-    taskID: number,
+    data: TRequest,
     resolve: (result: TResponse) => void,
     reject: (error: Error) => void,
     label?: string,
   ): void {
+    const taskID = data.taskID;
+    if ("discover" in data && data.discover !== undefined) {
+      this.discoveryRequests.add(taskID);
+    }
     const finish = () => {
       this.onTaskEnd();
       if (!this.isBusy()) {
@@ -837,6 +848,11 @@ export abstract class WorkerHandlerBase<
   /** Number of tasks dispatched to this worker that have not yet settled. */
   getPendingTaskCount(): number {
     return this.pending.size;
+  }
+
+  /** Includes queued discovery and cancelled discovery that has not answered. */
+  hasDiscoveryInFlight(): boolean {
+    return this.discoveryRequests.size > 0;
   }
 
   /**
@@ -1004,7 +1020,7 @@ export abstract class WorkerHandlerBase<
   protected makePromise(data: TRequest, label?: string): Promise<TResponse> {
     this.onTaskStart();
     const p = new Promise<TResponse>((resolve, reject) => {
-      this.registerPending(data.taskID, resolve, reject, label);
+      this.registerPending(data, resolve, reject, label);
     });
 
     this.worker.postMessage(data);
@@ -1034,7 +1050,7 @@ export abstract class WorkerHandlerBase<
     this.onTaskStart();
 
     const p = new Promise<TResponse>((resolve, reject) => {
-      this.registerPending(data.taskID, resolve, reject, label);
+      this.registerPending(data, resolve, reject, label);
 
       this.ready.then(() => {
         this.worker.postMessage(data);
@@ -1043,6 +1059,7 @@ export abstract class WorkerHandlerBase<
         const task = this.pending.get(data.taskID);
         if (!task) return;
         this.pending.delete(data.taskID);
+        this.discoveryRequests.delete(data.taskID);
         task.fail(err instanceof Error ? err : new Error(String(err)));
       });
     });

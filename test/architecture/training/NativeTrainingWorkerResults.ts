@@ -151,11 +151,18 @@ Deno.test({
   },
 });
 
-for (const synchronous of [false, true]) {
+for (
+  const symbol of [
+    "check_gpu_available_in_lifecycle",
+    "rank_focus_neurons",
+    "read_discovery_records_ffi",
+    "merge_discovery_parquet",
+    "record_discovery",
+  ]
+) {
   Deno.test({
-    name: synchronous
-      ? "shared worker watchdog names the native discovery blocker of finalised training"
-      : "shared worker delivers in-window finalised training while a native discovery probe is parked",
+    name:
+      `shared worker delivers in-window finalised training while native discovery ${symbol} is parked`,
     ignore: Deno.build.os === "windows", // POSIX threads ABI fixture.
     fn: async () => {
       const dir = await Deno.makeTempDir({
@@ -201,7 +208,7 @@ for (const synchronous of [false, true]) {
             ...fixture.env,
             NEAT_TEST_NO_WAIT: "1",
             NEAT_AI_DISCOVERY_LIB_PATH: library,
-            NEAT_TEST_SYNC_DISCOVERY: synchronous ? "1" : "0",
+            NEAT_TEST_DISCOVERY_SYMBOL: symbol,
           },
           stdin: "null",
           stdout: "piped",
@@ -216,9 +223,7 @@ for (const synchronous of [false, true]) {
           assertEquals(output.code, 0, text);
           assertStringIncludes(
             text,
-            synchronous
-              ? "SHARED_DISCOVERY_ATTRIBUTED"
-              : "SHARED_TRAINING_DELIVERED",
+            "SHARED_TRAINING_DELIVERED",
           );
         } finally {
           clearTimeout(watchdog);

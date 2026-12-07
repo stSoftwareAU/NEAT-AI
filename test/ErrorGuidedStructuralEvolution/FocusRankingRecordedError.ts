@@ -102,7 +102,7 @@ function callListViableNeurons(
   );
 }
 
-Deno.test("Focus ranking hydrates structure-only totalError from recorded errors", () => {
+Deno.test("Focus ranking hydrates structure-only totalError from recorded errors", async () => {
   const creature = makeCreature();
   const impacts = new Map([
     ["output-0", 1],
@@ -115,7 +115,7 @@ Deno.test("Focus ranking hydrates structure-only totalError from recorded errors
     [runtimeId(creature, "hidden-1"), 3.5],
   ]);
 
-  const result = callListViableNeurons(
+  const result = await callListViableNeurons(
     creature,
     structureOnlyDeps(impacts),
     recorded,
@@ -137,18 +137,18 @@ Deno.test("Focus ranking hydrates structure-only totalError from recorded errors
   );
 });
 
-Deno.test("Focus ranking keeps a non-zero ranking totalError over the recorded error", () => {
+Deno.test("Focus ranking keeps a non-zero ranking totalError over the recorded error", async () => {
   const creature = makeCreature();
   const outputId = runtimeId(creature, "output-0");
   const deps = structureOnlyDeps(new Map([["output-0", 1]]));
-  const ranked = deps.rankFocusNeurons?.({
+  const ranked = await deps.rankFocusNeurons?.({
     parquetFile: "",
     creature: { neurons: [], synapses: [], input: 0, output: 0 },
   });
   // Simulate a ranking that does carry record-derived error.
   ranked!.neurons![0].totalError = 9;
 
-  const result = callListViableNeurons(
+  const result = await callListViableNeurons(
     creature,
     deps,
     new Map([[outputId, 4]]),
@@ -157,11 +157,11 @@ Deno.test("Focus ranking keeps a non-zero ranking totalError over the recorded e
   assertEquals(result.neurons, [{ id: outputId, totalError: 9, impact: 1 }]);
 });
 
-Deno.test("Focus ranking leaves totalError at zero when nothing was recorded", () => {
+Deno.test("Focus ranking leaves totalError at zero when nothing was recorded", async () => {
   const creature = makeCreature();
   const outputId = runtimeId(creature, "output-0");
 
-  const result = callListViableNeurons(
+  const result = await callListViableNeurons(
     creature,
     structureOnlyDeps(new Map([["output-0", 1]])),
     new Map(),

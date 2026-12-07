@@ -303,7 +303,7 @@ Deno.test({
       assert(recorded, "Recording should succeed");
       await Promise.all([...neuronPromises.values()]);
 
-      const flushSuccess = discoverStructure.flushRustRecording();
+      const flushSuccess = await discoverStructure.flushRustRecording();
       assert(flushSuccess, "Flush should succeed");
 
       discoverStructure.extendTimeoutForAnalysis(5);
@@ -351,7 +351,7 @@ Deno.test({
       discoverStructure.initialize(neuronPromises);
       discoverStructure.record(trainingData, neuronPromises);
       await Promise.all([...neuronPromises.values()]);
-      discoverStructure.flushRustRecording();
+      await discoverStructure.flushRustRecording();
 
       for (const outputUUID of ["output-0", "output-1"]) {
         discoverStructure.extendTimeoutForAnalysis(5);
@@ -406,7 +406,7 @@ Deno.test({
       discoverStructure.initialize(neuronPromises);
       discoverStructure.record(trainingData, neuronPromises);
       await Promise.all([...neuronPromises.values()]);
-      discoverStructure.flushRustRecording();
+      await discoverStructure.flushRustRecording();
 
       discoverStructure.extendTimeoutForAnalysis(10);
 
@@ -442,7 +442,7 @@ Deno.test({
       discoverStructure.initialize(neuronPromises);
       discoverStructure.record(trainingData, neuronPromises);
       await Promise.all([...neuronPromises.values()]);
-      discoverStructure.flushRustRecording();
+      await discoverStructure.flushRustRecording();
 
       discoverStructure.extendTimeoutForAnalysis(10);
       const output0Id = runtimeIdForUuid(crippledCreature, "output-0");

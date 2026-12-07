@@ -1,194 +1,191 @@
 ## Summary
 
-Await Discovery lifecycle GPU probes so a shared worker can deliver training
-that has already finalised. Track native calls by request and call ID, and
-attribute watchdog failures to an observed synchronous discovery call instead of
-describing an in-window finalisation as a training overrun. Part of #4216.
+Deliver finalised training while Discovery waits in native GPU probing, ranking,
+record reading, recording or Parquet merging. Keep new training off a discovery
+worker whenever another healthy worker exists, and attribute an isolate stall to
+its observed Discovery symbol. Part of #4216: released-host closing evidence is
+still missing.
 
 ## Spec
 
 ### Intent and Rationale
 
-- A synchronous lifecycle probe can park the isolate between training
-  finalisation and response delivery. Offloading that wait also protects a
-  single-worker pool, without sending training elsewhere or repeating it.
-- `WorkerHandlerBase.trainingTimeoutReason` owns attribution; `Neat` consults it
-  before cancelling and quarantining an unanswered training request.
+A synchronous Discovery call can park the worker isolate between training
+finalisation and response delivery. Awaiting the heavy native operations keeps
+that delivery path responsive even in a single-worker pool. Discovery-aware
+placement also protects training from the remaining synchronous controls when
+another healthy worker exists.
 
 ### Essential Design Decisions
 
-- `isRustGpuAvailable`, `getGpuBackendInfo` and `getRustGpuBackend` now return
-  promises. Their callers must await them. The synchronous library-enablement
-  gate checks loading without initiating a GPU probe.
-- Async-local request scopes and separate native call tokens preserve
-  overlapping operations. Settled requests ignore late execution reports and
-  responses.
-- The core library lease spans the awaited probe, result reading and freeing.
-  Native admission closure remains synchronous; existing input-buffer retention,
-  bounded drain and termination safeguards remain in place. Other synchronous
-  Discovery symbols are traced and can still require cancellation if blocked.
-- Direct handlers receive execution reports through a separate optional channel;
-  raw `MockWorker` response events retain their contract. The executor
-  instruction “Do not delegate” prevented independent reviewer dispatch; no
-  independent reviewer verdicts are claimed below.
+- The lifecycle GPU probe and all four data operations (`record_discovery`,
+  `rank_focus_neurons`, `read_discovery_records_ffi` and
+  `merge_discovery_parquet`) run on native threads. Their TypeScript APIs and
+  consumers now await completion. GPU query APIs also return promises; library
+  enablement alone does not probe a GPU.
+- Native admission, input-buffer ownership and the shared library lease span the
+  awaited call, result decoding and freeing. Cleanup retains coordinator
+  resources through asynchronous data operations and their continuations.
+  Existing bounded worker drain and termination safeguards remain in place.
+- Parent-side discovery reservations start before dispatch or telemetry and
+  remain until a response arrives, including after cancellation. Training avoids
+  these workers across both pools while any other healthy worker exists. Idle
+  fast workers are borrowed only when allowed and free of discovery; otherwise
+  training waits and remains eligible to be scheduled later.
+- Async-local request scopes and native call IDs preserve overlapping
+  operations. `WorkerHandlerBase.trainingTimeoutReason` owns watchdog
+  attribution. An in-window finalisation is described as undelivered when a
+  remaining synchronous call prevents its response, rather than as a training
+  overrun. Settled requests ignore late execution reports and responses.
+- Direct handlers receive execution reports separately from raw `MockWorker`
+  response events, preserving their response contract.
 
-### Undiscoverable Facts
+### Limits of the evidence
 
-- Intent revalidation: review — reviewed Develop@188f03abe1c5 — since
-  2026-12-05T21:05:45Z (issue opened) — 1 overlapping, 0 cited by an owner, 0
-  delivered by this issue — INCOMPLETE: `Deno.exit` is named without a directory
-  and is not a file at the root of Develop, so it was not checked;
-  `GRQ-16-grq.log` is named without a directory and is not a file at the root of
-  Develop, so it was not checked; `WorkerProcessor.train` is named without a
-  directory and is not a file at the root of Develop, so it was not checked;
-  `cpu_only_hosts.txt` is named without a directory and is not a file at the
-  root of Develop, so it was not checked; `libneat_ai_backpropagation.so` is
-  named without a directory and is not a file at the root of Develop, so it was
-  not checked. **Classification: actionable.**
-- Completed the remaining source-path checks through the GitHub API, including
-  the `Deno.exit` implementations, `WorkerProcessor.ts` and the native backprop
-  adapter. No root `INTENT.md` exists. The log, host configuration and native
-  binary are external artefacts. PR #4224 changes seeded breeding, which is
-  preserved and covered by its existing direct and isolated worker tests.
-- The controlled native blocker reproduced the fault against unfixed Develop
-  before production edits. The historical 7.1.48 release and the exact symbol
-  parked on GRQ-16 were not replayed or identified from the old log.
-- The initial quality preflight lacked `rust_scorer`. Built and installed the
-  validation binary from NEAT-AI-scorer commit
-  `00734b0403a1104efbd5225bd0e1c11e3e6b96d1`, outside this checkout.
+The exact historical native symbol parked on GRQ-16 remains unknown. The tracing
+alternative identifies future stalls, and the tests reproduce the mechanism
+using controlled native blockers. No fixed release has been exercised in an
+authentic GPU-less GRQ host log available to this run.
 
 ## Evidence
 
-Backend-only change. The existing native-training harness now uses a controlled
-POSIX C ABI blocker, explicit native-entry/finalisation handshakes and bounded
-child execution. It exercises the real trainer, worker message loop, parent
-handler and `Neat.abandonStuckTrainingTasks`.
-
-The native probe's ID input and owned-string/freeing contract were checked in
-[Discovery's lifecycle FFI](https://github.com/stSoftwareAU/NEAT-AI-Discovery/blob/352b58cd37afb6108b5e8f6c3b537c76449e8f00/src/ffi/lifecycle.rs)
-and its
-[subprocess probe implementation](https://github.com/stSoftwareAU/NEAT-AI-Discovery/blob/352b58cd37afb6108b5e8f6c3b537c76449e8f00/src/ffi_internal/gpu.rs).
+Backend-only change. The controlled POSIX C ABI fixture uses explicit
+native-entry and training-finalisation handshakes with bounded child execution.
+It exercises the real trainer, worker message loop, parent handler and
+`Neat.abandonStuckTrainingTasks`. For each of the five heavy native calls, the
+training result and metrics arrive while discovery is still parked; its entry
+trace names the discovery and symbol, and the worker remains healthy without a
+quarantine. The fixtures also cover deferred library close, result freeing,
+native in-flight accounting and refusal after teardown.
 
 ```mermaid
 flowchart LR
-    R[Worker request] --> S[Request-scoped native entry]
-    S --> P[Await lifecycle probe on native thread]
-    P --> T[Worker can post finalised training]
-    S --> B[Synchronous native call still executing]
-    B --> W[Watchdog names discovery and symbol]
-    W --> C[Bounded cancellation and teardown]
+    D[Discovery queued] --> R[Reserve worker in parent]
+    R --> P[Prefer another healthy worker for new training]
+    D --> N[Await heavy native call off isolate]
+    N --> T[Shared worker posts finalised training]
+    S[Remaining synchronous call stalls] --> A[Watchdog names discovery and symbol]
+    A --> Q[Bounded cancellation and teardown]
 ```
-
-Issue references verified in this run:
-
-- #4216: Worker hosting a discovery goes silent and swallows a training result
-  that finalised 72 s before its deadline; the watchdog blames the training
-  task, quarantines the worker and a native thread pins teardown (7.1.48,
-  GPU-less grq@GRQ-16).
-- #4139: Stop a stuck discovery analysis pinning the process after evolveDir
-  returns (Part of #4126).
 
 ## Reproduction
 
-- **symptom** — the reported `phase=finalised timedOut=no msFromDeadline=-71983`
-  was followed by `passed its per-task deadline without returning a result`.
-- **status** — `partial` — the controlled native case failed against unfixed
-  Develop with an undelivered finalised result and the false training-overrun
-  reason, then passed after conversion; reason: the original GRQ native symbol,
-  driver environment and historical 7.1.48 release were not replayed.
-- **regression test** —
-  `test/architecture/training/NativeTrainingWorkerResults.ts::shared worker delivers in-window finalised training while a native discovery probe is parked`.
+- **symptom** — a training task reported `phase=finalised timedOut=no` inside
+  its deadline, but its result was not delivered while discovery blocked the
+  isolate; the watchdog blamed training and quarantined its worker.
+- **status** — `met` for the controlled regression. The stronger ranking
+  delivery assertion first failed at the original branch head. The Spec reviewer
+  then ran the final five shared-worker cases against unchanged `v7.1.48`
+  production at `8e4faab9beeca0700a2c5e1f306fd8b571447253`, overlaying tests
+  only: **0 passed, 5 failed** at the missing-delivery assertion after confirmed
+  in-window finalisation. The same five cases pass with this fix.
+- **historical replay command** —
+  `deno test -A --no-lock --filter 'shared worker' test/architecture/training/NativeTrainingWorkerResults.ts < /dev/null`.
+  These failures reached the behaviour assertion without import or type errors.
+- **scope** — this reproduces the failure mechanism on 7.1.48; it does not
+  identify the original GRQ driver stall or supply released-host evidence.
 
 ## Acceptance Criteria
 
-These are implementation assessments; independent Spec review was not run
-because delegation was explicitly prohibited.
+<!-- vibe-spec-review inputs="diff+issue-body" -->
 
 - **met** — Identify the native call `worker-5` was parked in (add entry/exit
   tracing for every `nonblocking: false` discovery symbol, or record the
   worker's last FFI symbol in the quarantine message). — evidence:
   `src/architecture/ErrorGuidedStructuralEvolution/DiscoveryNativeTrace.ts`
-  wraps the core, lifecycle and memory symbol handles; parent reports include
-  worker, request, discovery label, call ID, symbol and entry/exit. This
-  satisfies the tracing alternative, without claiming the historical symbol is
-  known.
+  wraps core, lifecycle and memory handles; request-scoped diagnostics name the
+  discovery, worker, call and symbol. This satisfies the tracing alternative;
+  the historical symbol is not claimed as known. — reviewer: met
 - **met** — Either make that call non-blocking (as #4139 did for
   `analyze_parallel`), or stop dispatching training to a worker with a discovery
   in flight while any other healthy worker exists. — evidence:
-  `src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts`
-  offloads the reproduced `check_gpu_available_in_lifecycle` call; the shared
-  worker delivery regression passes while that native call remains parked.
+  `test/multithreading/DiscoveryTrainingPlacement.ts` covers shared and
+  partitioned pools, busy alternatives, borrowing policy, cancelled discovery
+  reservations and retry after deferred dispatch. Heavy native data calls are
+  also non-blocking. — reviewer: met
 - **met** — When a worker goes silent, the quarantine names the task that was
   **actually running** (the discovery), not the oldest overdue training task. A
   training task whose `[training-phase] finalised` was seen inside its window
   must not be reported as having `passed its per-task deadline`. — evidence:
   `test/workers/WorkerExecutionAttribution.ts::watchdog attributes a blocked discovery symbol and preserves finalised training provenance`
-  and the native shared-worker attribution case.
-- **partial** — Regression test: a worker with a discovery whose stub FFI call
+  plus queued, running, native-returned, stale and overlapping-report cases. —
+  reviewer: met
+- **met** — Regression test: a worker with a discovery whose stub FFI call
   blocks the isolate, plus a training task on the same worker that finalises
   inside its window. Assert that the training result is either delivered, or the
   training task is re-dispatched to another worker, and that the diagnostic
   names the discovery as the blocker. This test fails on 7.1.48. — evidence:
-  both shared-worker cases in
-  `test/architecture/training/NativeTrainingWorkerResults.ts`; reason: observed
-  red/green on unfixed Develop, but did not execute historical 7.1.48.
+  five shared-worker cases in
+  `test/architecture/training/NativeTrainingWorkerResults.ts` assert delivery,
+  discovery/symbol diagnostics and no quarantine while native work stays parked;
+  all five pass at head and failed against unchanged 7.1.48 production. —
+  reviewer: met
 - **missing** — Closing evidence: a GRQ log from a GPU-less Linux host (GRQ-16
   or similar) on a release with the fix, showing a discovery and training on the
-  same worker without a quarantine. Inspection alone doesn't count. — reason: no
-  released-fix GRQ host log exists in this run's evidence; local native fixtures
-  do not satisfy this criterion.
+  same worker without a quarantine. Inspection alone doesn't count. — reviewer:
+  missing — reason: no authentic released-fix GRQ host log is available in this
+  run; local native fixtures do not satisfy this criterion.
 
 ## Standards Review
 
-Independent Standards review was not run: the executor explicitly instructed “Do
-not delegate”. Self-review checked native ownership and teardown admission,
-request-scoped attribution, stale/late reports, raw mock response compatibility,
-Australian English, unchanged existing assertions and production consumers of
-new members. No independent-review provenance marker is asserted.
+<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
+
+- **clean** — Independent reviewer checked the complete diff against `AGENTS.md`
+  and `docs/ENGINEERING_PRINCIPLES.md`; this repository has no
+  `CODING-STANDARDS.md`. Native input/library/result ownership, teardown
+  admission and drain, asynchronous callers, discovery reservations and
+  cross-pool borrowing comply. Behavioural tests use Deno tooling, production
+  logging uses `Logger`, Australian English and UUID/version/wire invariants are
+  preserved, and no dependency or shadow implementation was added.
+- **clean** — Review found and verified fixes for cleanup racing a parked record
+  read and cleanup racing combined analysis queued after awaited focus ranking.
+  Evidence: `test/ErrorGuidedStructuralEvolution/AnalyzeParallelSerialised.ts`;
+  the reviewer's independent cleanup run passed all four cases.
+  `git diff --check` also passed.
 
 ## Test Plan
 
-- Added three native integration cases in
-  `test/architecture/training/NativeTrainingWorkerResults.ts`: shared-worker
-  delivery, synchronous-discovery attribution, and real direct-handler execution
-  reporting. The delivery case also checks deferred library close, result
-  freeing, native in-flight accounting and refusal after teardown.
-- Added `test/workers/WorkerExecutionAttribution.ts`: finalised, queued,
-  running, native-returned and unconfirmed training; overlapping asynchronous
-  contexts; exited calls; stale reports and late responses.
-- Existing tests changed only to await the asynchronous GPU query APIs:
-  `test/ErrorGuidedStructuralEvolution/AnalyzeParallelGpuGuard.ts`,
-  `test/ErrorGuidedStructuralEvolution/RustDiscoveryCrossPlatformGpu.ts`,
-  `test/architecture/DiscoveryGpuOffProcess.ts`,
-  `test/architecture/DiscoveryTeardownLatch.ts`,
-  `test/discovery/GpuBackendDetection.ts` and `test/docs/GpuAccelerationDoc.ts`.
-  Their assertion values and skip conditions retain their previous meaning; no
-  existing behaviour assertions were removed.
-- Focused native, attribution and raw mock regression run: **32 passed**. The
-  earlier full run exposed three raw mock response failures; they were fixed by
-  separating direct telemetry from response events, without editing those
-  existing tests.
-- Existing WorkerPool/quarantine, cancellation, finish-up, discovery teardown
-  and seeded-breeding regressions passed. The final full gate also passed
-  `test/creature/NeuronUuidStability.ts` and
-  `test/creature/SemanticVersionStability.ts`.
+- Historical replay: all five current shared-worker cases fail on `v7.1.48` at
+  the result-delivery assertion after training finalised inside its window.
+- Current head: Spec reviewer independently ran **12 native-result tests**, **8
+  attribution tests** and **11 placement tests**, all passing. Placement covers
+  discovery reserved before telemetry, multiple reserved workers, a sole healthy
+  worker, cross-pool borrowing and deferral, cancelled requests, late responses,
+  failed initialisation and retry eligibility.
+- Existing recording, ranking and record-loading tests now await their
+  asynchronous APIs without changing their behavioural assertions. Existing
+  worker load-spreading and scheduling-log doubles expose the new state query;
+  their assertions retain their previous meaning.
+- `test/ErrorGuidedStructuralEvolution/AnalyzeParallelNonBlocking.ts` replaces
+  the stale descriptor-only assertion that every data call stays synchronous
+  with process-exit behaviour coverage for all five heavy native operations. The
+  blocking control and asynchronous success/failure assertions remain. Focused
+  file run: **8 passed**; independent Standards review: clean.
+- Cleanup regressions preserve the Parquet directory and creature until a parked
+  record read and its continuation settle, and until combined analysis queued
+  after awaited focus ranking settles. Both were observed failing before the
+  cleanup fix, then passing. Independent Standards review ran
+  `deno test -A --no-lock --filter 'cleanup ' test/ErrorGuidedStructuralEvolution/AnalyzeParallelSerialised.ts < /dev/null`:
+  **4 passed**.
+- Changed-file focused suite with deterministic discovery, stdin from
+  `/dev/null`: **93 passed, 0 failed, 20 ignored**. Formatting, lint and
+  `git diff --check` passed.
 - `DENO_JOBS=2 QUALITY_TRACE_LEAKS=0 ./quality.sh < /dev/null`: **passed —
-  10,795 tests, 0 failed, 55 ignored**, including formatting, linting, shell
-  syntax, type checks and pinned WASM verification. Optional real Discovery
-  library verification was skipped because that library is absent.
-- Attribution has one owner, `WorkerHandlerBase.trainingTimeoutReason`, called
-  from `Neat.cancelTrainingWork`; no declared twinned attribution rule was
-  found. Execution messages received over the worker message channel are
-  validated. Test subprocesses use argument arrays and owned temporary
-  directories; no production filesystem/HTTP surface or third-party dependency
-  was added.
+  10,814 tests, 0 failed, 55 ignored**, including formatting, lint, shell
+  syntax, type checks and pinned WASM verification. The UUID and semantic
+  version stability gates passed. Optional real Discovery library verification
+  was skipped because that library is absent; this supplies no released-host or
+  real GPU evidence.
 
 ## Deno regression avoided
 
 Uses Deno tooling and its built-in `node:async_hooks` implementation; no Node
-package or test runner was introduced.
+package, date/time dependency or test runner was introduced. No creature UUID,
+neuron UUID, semantic version or external identity format changed.
 
 ## Merge verification
 
-CI and independent code review remain pending. Historical-release replay and
-released GPU-less GRQ host evidence remain unverified; #4216 stays open.
+Independent Spec review: four criteria met, released-host closing evidence
+missing. #4216 remains open until that authentic released-fix GRQ log is
+available. This run does not publish a release, create the PR or close the
+issue.

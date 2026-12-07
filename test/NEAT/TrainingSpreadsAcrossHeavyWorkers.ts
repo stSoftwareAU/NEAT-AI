@@ -41,6 +41,10 @@ class TrainingWorker {
     return true;
   }
 
+  hasDiscoveryInFlight(): boolean {
+    return false;
+  }
+
   getPendingTaskCount(): number {
     return this.pending;
   }

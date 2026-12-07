@@ -726,6 +726,11 @@ for GPU-accelerated structural analysis.
 | `rankFocusNeurons()`      | Rank neurons by structural impact (no Parquet) |
 | `mergeDiscoveryParquet()` | Merge multiple Parquet files                   |
 
+All five operations return promises and must be awaited. Their native calls run
+off the isolate's event loop, so a parked discovery call cannot prevent delivery
+of training that has already finalised. The input buffer and library handle
+remain owned through native completion, result decoding and freeing.
+
 Two further exports cover analysis memory (see
 [Analysis memory controls](#-analysis-memory-controls)):
 `getDiscoveryMemoryUsageBytes()` and `cancelAnalysisMemoryPressure()`.
@@ -795,6 +800,13 @@ discovery UUID, call ID, symbol and whether the call is synchronous. This
 includes GPU lifecycle calls, memory controls and result freeing. Calls keep
 separate IDs across asynchronous overlap; an exited call cannot replace an
 active synchronous call in the watchdog diagnostic.
+
+Training placement reserves a worker as soon as discovery is queued, before its
+first execution report. While any other healthy worker exists, training avoids
+that worker; an idle fast worker can be borrowed when pool borrowing is enabled.
+Otherwise training is deferred and remains eligible after discovery returns. A
+sole healthy worker can still share discovery and training. Cancelling discovery
+does not release the reservation until its response confirms it returned.
 
 Training reports queued, running, native-returned and finalised states. The
 training watchdog describes a missing execution report as unconfirmed. A

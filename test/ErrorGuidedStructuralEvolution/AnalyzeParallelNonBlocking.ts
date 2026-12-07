@@ -1,6 +1,6 @@
 /**
- * The `analyze_parallel` FFI call is non-blocking, and the analysis path awaits
- * it (Issue #4126).
+ * Native Discovery analysis and data calls let workers terminate while native
+ * work is parked, and the analysis path awaits its result (Issues #4126, #4216).
  *
  * A synchronous FFI call parks a worker thread inside native code. When the
  * analysis is abandoned at its deadline, `Worker.terminate()` cannot stop that
@@ -37,7 +37,6 @@ import {
   buildCombinedAnalysisKey,
   ensureRustCombinedAnalysis,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustAnalysisCache.ts";
-import { RUST_DISCOVERY_SYMBOLS } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import type {
   RustCandidateSynapse,
   RustParallelAnalysisResult,
@@ -91,7 +90,7 @@ function workerSource(nonblocking: "fromMessage" | false): string {
  * it, then prints its last statement. The worker is always sent the flag from
  * the real `RUST_DISCOVERY_SYMBOLS`, which the control ignores.
  */
-function childSource(): string {
+function childSource(symbol: string): string {
   return `import { RUST_DISCOVERY_SYMBOLS } from ${
     JSON.stringify(
       repoModule(
@@ -112,7 +111,7 @@ const started = new Promise<void>((resolve, reject) => {
   });
 });
 worker.postMessage({
-  nonblocking: RUST_DISCOVERY_SYMBOLS.analyze_parallel.nonblocking,
+  nonblocking: RUST_DISCOVERY_SYMBOLS[${JSON.stringify(symbol)}].nonblocking,
 });
 await started;
 worker.terminate();
@@ -124,10 +123,11 @@ console.log("${LAST_STATEMENT}");
 async function writeFixtures(
   dir: string,
   nonblocking: "fromMessage" | false,
+  symbol = "analyze_parallel",
 ): Promise<string> {
   await Deno.writeTextFile(join(dir, "worker.ts"), workerSource(nonblocking));
   const childPath = join(dir, "child.ts");
-  await Deno.writeTextFile(childPath, childSource());
+  await Deno.writeTextFile(childPath, childSource(symbol));
   return childPath;
 }
 
@@ -228,27 +228,37 @@ async function runChild(
 
 const SKIP_WINDOWS = Deno.build.os === "windows";
 
-Deno.test({
-  name:
-    "a worker blocked in the analyze_parallel FFI declaration does not keep the process alive after terminate (Issue #4126)",
-  ignore: SKIP_WINDOWS,
-  fn: async () => {
-    const dir = await Deno.makeTempDir({ prefix: "analyze-parallel-exit-" });
-    try {
-      const childPath = await writeFixtures(dir, "fromMessage");
-      const run = await runChild(childPath);
-      const output = `stdout:\n${run.stdout}\nstderr:\n${run.stderr}`;
-      assert(
-        !run.killedByWatchdog,
-        `child did not exit within ${EXIT_WATCHDOG_MS} ms; ${output}`,
-      );
-      assertEquals(run.code, 0, output);
-      assertStringIncludes(run.stdout, LAST_STATEMENT, output);
-    } finally {
-      await Deno.remove(dir, { recursive: true });
-    }
-  },
-});
+for (
+  const symbol of [
+    "analyze_parallel",
+    "record_discovery",
+    "read_discovery_records_ffi",
+    "merge_discovery_parquet",
+    "rank_focus_neurons",
+  ]
+) {
+  Deno.test({
+    name:
+      `a worker blocked in ${symbol} does not keep the process alive after terminate (Issues #4126, #4216)`,
+    ignore: SKIP_WINDOWS,
+    fn: async () => {
+      const dir = await Deno.makeTempDir({ prefix: "analyze-parallel-exit-" });
+      try {
+        const childPath = await writeFixtures(dir, "fromMessage", symbol);
+        const run = await runChild(childPath);
+        const output = `stdout:\n${run.stdout}\nstderr:\n${run.stderr}`;
+        assert(
+          !run.killedByWatchdog,
+          `child did not exit within ${EXIT_WATCHDOG_MS} ms; ${output}`,
+        );
+        assertEquals(run.code, 0, output);
+        assertStringIncludes(run.stdout, LAST_STATEMENT, output);
+      } finally {
+        await Deno.remove(dir, { recursive: true });
+      }
+    },
+  });
+}
 
 Deno.test({
   name:
@@ -394,30 +404,4 @@ Deno.test("ensureRustCombinedAnalysis logs the reason from an asynchronous analy
 
   assertEquals(result, undefined);
   assertEquals(logged, [{ scope: "synapse", reason: "boom" }]);
-});
-
-Deno.test("RUST_DISCOVERY_SYMBOLS declares only analyze_parallel non-blocking (Issue #4126)", () => {
-  const pointerIn = { parameters: ["pointer"], result: "pointer" };
-  assertEquals(RUST_DISCOVERY_SYMBOLS, {
-    record_discovery: { ...pointerIn, nonblocking: false },
-    analyze_parallel: { ...pointerIn, nonblocking: true },
-    read_discovery_records_ffi: { ...pointerIn, nonblocking: false },
-    merge_discovery_parquet: { ...pointerIn, nonblocking: false },
-    rank_focus_neurons: { ...pointerIn, nonblocking: false },
-    check_gpu_available: {
-      parameters: [],
-      result: "pointer",
-      nonblocking: false,
-    },
-    get_library_version: {
-      parameters: [],
-      result: "pointer",
-      nonblocking: false,
-    },
-    free_discovery_result: {
-      parameters: ["pointer"],
-      result: "void",
-      nonblocking: false,
-    },
-  });
 });

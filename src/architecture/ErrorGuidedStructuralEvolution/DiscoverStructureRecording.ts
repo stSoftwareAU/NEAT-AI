@@ -261,7 +261,7 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
     return dir;
   }
 
-  private writeRustParquetChunk(tempDir: string): string | null {
+  private async writeRustParquetChunk(tempDir: string): Promise<string | null> {
     // Issue #2398: creature may have been released by cleanUp() — the
     // field is typed as non-nullable but is cleared to null for GC.
     if (isReleased(this, "creature")) {
@@ -361,7 +361,7 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
       ),
     };
 
-    const result = this.deps.recordDiscovery(rustInput);
+    const result = await this.deps.recordDiscovery(rustInput);
 
     if (result && result.success && result.file) {
       const parquetPath = `${tempDir}/${result.file}`;
@@ -458,7 +458,11 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
     return null;
   }
 
-  public flushRustChunk(): boolean {
+  public flushRustChunk(): Promise<boolean> {
+    return this.withDataResources(() => this.flushRustChunkWithResources());
+  }
+
+  private async flushRustChunkWithResources(): Promise<boolean> {
     assert(
       this.usingRustDualWrite,
       "Discovery requires Rust discovery to be enabled.",
@@ -478,7 +482,7 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
       }
 
       const chunkDir = this.getNextChunkDir();
-      const parquetPath = this.writeRustParquetChunk(chunkDir);
+      const parquetPath = await this.writeRustParquetChunk(chunkDir);
       if (!parquetPath) {
         return false;
       }
@@ -490,14 +494,18 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
     }
   }
 
-  public flushRustRecording(): boolean {
+  public flushRustRecording(): Promise<boolean> {
+    return this.withDataResources(() => this.flushRustRecordingWithResources());
+  }
+
+  private async flushRustRecordingWithResources(): Promise<boolean> {
     assert(
       this.usingRustDualWrite,
       "Discovery requires Rust discovery to be enabled.",
     );
 
     if (this.rustAccumulatedData.length > 0) {
-      if (!this.flushRustChunk()) {
+      if (!(await this.flushRustChunk())) {
         return false;
       }
     }
@@ -517,7 +525,7 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
 
     const outputFile = `${this.tempDir}/discovery_data.parquet`;
     const chunkFilesToCleanup = [...this.rustChunkFiles];
-    const mergeResult = this.deps.mergeDiscoveryParquet({
+    const mergeResult = await this.deps.mergeDiscoveryParquet({
       outputFile,
       inputFiles: [...this.rustChunkFiles],
     });

@@ -579,6 +579,13 @@ synchronous blocker. Without an execution report, the watchdog describes the
 execution state as unconfirmed. Settled requests discard late reports and
 responses.
 
+To protect delivery, discovery's GPU probe, recording, ranking, record reads and
+Parquet merging are awaited off the isolate's event loop. New training avoids a
+worker with discovery in flight whenever another healthy worker exists,
+including across the fast and heavy pools. Training can borrow an idle fast
+worker when allowed, or wait until a worker is eligible. Deferred dispatch does
+not consume the creature's once-per-run training opportunity.
+
 ## 🔀 How the deadline propagates
 
 ```mermaid

@@ -37,7 +37,7 @@ type RustDiscoverySymbols = {
   "record_discovery": {
     parameters: ["pointer"];
     result: "pointer";
-    nonblocking: false;
+    nonblocking: true;
   };
   "analyze_parallel": {
     parameters: ["pointer"];
@@ -47,17 +47,17 @@ type RustDiscoverySymbols = {
   "read_discovery_records_ffi": {
     parameters: ["pointer"];
     result: "pointer";
-    nonblocking: false;
+    nonblocking: true;
   };
   "merge_discovery_parquet": {
     parameters: ["pointer"];
     result: "pointer";
-    nonblocking: false;
+    nonblocking: true;
   };
   "rank_focus_neurons": {
     parameters: ["pointer"];
     result: "pointer";
-    nonblocking: false;
+    nonblocking: true;
   };
   "check_gpu_available": {
     parameters: [];
@@ -91,7 +91,7 @@ export const RUST_DISCOVERY_SYMBOLS: RustDiscoverySymbols = {
   "record_discovery": {
     parameters: ["pointer"],
     result: "pointer",
-    nonblocking: false,
+    nonblocking: true,
   },
   "analyze_parallel": {
     parameters: ["pointer"],
@@ -101,17 +101,17 @@ export const RUST_DISCOVERY_SYMBOLS: RustDiscoverySymbols = {
   "read_discovery_records_ffi": {
     parameters: ["pointer"],
     result: "pointer",
-    nonblocking: false,
+    nonblocking: true,
   },
   "merge_discovery_parquet": {
     parameters: ["pointer"],
     result: "pointer",
-    nonblocking: false,
+    nonblocking: true,
   },
   "rank_focus_neurons": {
     parameters: ["pointer"],
     result: "pointer",
-    nonblocking: false,
+    nonblocking: true,
   },
   "check_gpu_available": {
     parameters: [],

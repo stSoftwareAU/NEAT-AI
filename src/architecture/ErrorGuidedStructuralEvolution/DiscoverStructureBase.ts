@@ -70,11 +70,16 @@ import {
   type TaskDescriptor,
 } from "@costs/CostTaskDescriptor.ts";
 
+/** Data operations are asynchronous in production; synchronous injected operations remain valid. */
+type DiscoveryOperation<F extends (...args: never[]) => unknown> = (
+  ...args: Parameters<F>
+) => ReturnType<F> | Awaited<ReturnType<F>>;
+
 export interface DiscoverStructureDeps {
   isRustDiscoveryEnabled: typeof isRustDiscoveryEnabled;
   isRustLibraryAvailable: typeof isRustLibraryAvailable;
-  recordDiscovery: typeof recordDiscovery;
-  mergeDiscoveryParquet: typeof mergeDiscoveryParquet;
+  recordDiscovery: DiscoveryOperation<typeof recordDiscovery>;
+  mergeDiscoveryParquet: DiscoveryOperation<typeof mergeDiscoveryParquet>;
   /**
    * Issue #4126: `analyze_parallel` is a non-blocking FFI call, so the
    * production implementation returns a promise. Synchronous test doubles
@@ -86,8 +91,8 @@ export interface DiscoverStructureDeps {
     | RustParallelAnalysisResult
     | null
     | Promise<RustParallelAnalysisResult | null>;
-  readDiscoveryRecords: typeof readDiscoveryRecords;
-  rankFocusNeurons?: typeof rankFocusNeurons;
+  readDiscoveryRecords: DiscoveryOperation<typeof readDiscoveryRecords>;
+  rankFocusNeurons?: DiscoveryOperation<typeof rankFocusNeurons>;
   /**
    * GRQ #4241: removal implementation for the discovery temp directory.
    * Defaults to a recursive `Deno.remove`; injected by tests to reproduce a
@@ -171,6 +176,17 @@ export class DiscoverStructureBase {
   protected combinedRustAnalysis?: CombinedAnalysisCache;
   /** Tail of the queue that serialises native combined analyses (Issue #4126). */
   protected combinedAnalysisTail: Promise<void> = Promise.resolve();
+  /** Data reads and their continuations retain creature/Parquet resources. */
+  private pendingDataOperations = new Set<Promise<unknown>>();
+
+  protected withDataResources<T>(operation: () => Promise<T>): Promise<T> {
+    const pending = operation().finally(() =>
+      this.pendingDataOperations.delete(pending)
+    );
+    this.pendingDataOperations.add(pending);
+    return pending;
+  }
+
   protected recordedNeuronTotalAbsError = new Map<number, number>();
   protected analysisTimeoutGuardEnabled = true;
   protected disableCleanup = false;
@@ -517,7 +533,17 @@ export class DiscoverStructureBase {
     // A timed-out caller may have abandoned an analysis that still uses the
     // creature, native library and parquet directory. Drain the queue before
     // releasing any of those resources, including after a rejected analysis.
-    await this.combinedAnalysisTail;
+    while (true) {
+      const combinedTail = this.combinedAnalysisTail;
+      // Ranking can enqueue combined analysis while cleanup is draining data
+      // reads. Recheck both sets until neither can still use the resources.
+      // deno-lint-ignore no-await-in-loop
+      await Promise.allSettled([combinedTail, ...this.pendingDataOperations]);
+      if (
+        combinedTail === this.combinedAnalysisTail &&
+        this.pendingDataOperations.size === 0
+      ) break;
+    }
     this.recorded = false;
     this.creature.dispose();
     this.discoveries = [];

@@ -34,7 +34,7 @@ class Handler extends WorkerHandlerBase<RequestData, ResponseData> {
 
 async function main(): Promise<void> {
   await initWasmForTests();
-  const synchronous = Deno.env.get("NEAT_TEST_SYNC_DISCOVERY") === "1";
+  const symbol = Deno.env.get("NEAT_TEST_DISCOVERY_SYMBOL")!;
   const native = Deno.dlopen(
     Deno.env.get("NEAT_AI_DISCOVERY_LIB_PATH")!,
     {
@@ -132,35 +132,21 @@ async function main(): Promise<void> {
     );
     const delivered = await result;
     clearTimeout(watchdog);
-    if (synchronous) {
-      assert("error" in delivered);
-      assertStringIncludes(
-        delivered.error.reason,
-        "discovery task discovery-blocker",
-      );
-      assertStringIncludes(
-        delivered.error.reason,
-        "synchronous native symbol rank_focus_neurons",
-      );
-      assertStringIncludes(
-        delivered.error.reason,
-        "finalised inside its deadline but its response was not delivered",
-      );
-      assert(!delivered.error.reason.includes("passed its per-task deadline"));
-      assertEquals(handler.isHealthy(), false);
-      assert(
-        warnings.some((line) =>
-          line.includes("quarantined") && line.includes("rank_focus_neurons")
-        ),
-      );
-      assert("error" in await discovered);
-      console.log("SHARED_DISCOVERY_ATTRIBUTED");
-      return;
-    }
     assert("response" in delivered, JSON.stringify({ delivered, warnings }));
     assertEquals(delivered.response.train?.error, input.bestMse);
     assertEquals(delivered.response.error, undefined);
     assertEquals(handler.isHealthy(), true);
+    const nativeEntry = infos.filter((line) =>
+      line.includes(`symbol=${symbol} `)
+    );
+    assertEquals(
+      nativeEntry.length,
+      1,
+      "the discovery call remains parked after training delivery",
+    );
+    assertStringIncludes(nativeEntry[0], "discovery=discovery-blocker");
+    assertStringIncludes(nativeEntry[0], "phase=entered");
+    assertStringIncludes(nativeEntry[0], "blocking=false");
     assertEquals(
       (await handler.send({
         echo: { message: "close-discovery-library", ms: 0 },
@@ -174,19 +160,24 @@ async function main(): Promise<void> {
       "the parked probe remains registered during teardown",
     );
     native.symbols.fixture_release();
-    assertEquals((await discovered as ResponseData).discover?.ID, "false");
+    assertEquals(
+      (await discovered as ResponseData).discover?.ID,
+      symbol === "check_gpu_available_in_lifecycle" ? "false" : "true",
+    );
     assertEquals(native.symbols.fixture_freed(), 1);
     for (
-      const symbol of [
-        "check_gpu_available_in_lifecycle",
+      const reportedSymbol of [
+        symbol,
         "free_discovery_result",
       ]
     ) {
-      const lines = infos.filter((line) => line.includes(`symbol=${symbol} `));
+      const lines = infos.filter((line) =>
+        line.includes(`symbol=${reportedSymbol} `)
+      );
       assertEquals(
         lines.length,
         2,
-        `${symbol} reports entry and exit: ${infos.join("\n")}`,
+        `${reportedSymbol} reports entry and exit: ${infos.join("\n")}`,
       );
       assertStringIncludes(lines[0], "discovery=discovery-blocker");
       assertStringIncludes(lines[0], "phase=entered");

@@ -120,7 +120,7 @@ async function runWith(
   const neuronPromises = new Map<number, Promise<void>>();
   structure.initialize(neuronPromises);
   structure.record(makeTrainingData(), neuronPromises);
-  structure.flushRustRecording();
+  await structure.flushRustRecording();
 
   const config = createNeatConfig({
     discoveryAnalysisTimeoutMinutes: 10,

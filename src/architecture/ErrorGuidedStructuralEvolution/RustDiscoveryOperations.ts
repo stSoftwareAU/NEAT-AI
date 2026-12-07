@@ -5,7 +5,7 @@
  * data operations.
  */
 
-import { assert } from "@std/assert";
+import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import type {
   RustMergeParquetInput,
   RustMergeParquetResult,
@@ -37,19 +37,66 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 
 /**
+ * Own a data-call's input, native admission and library through decoding/freeing.
+ * Native work may outlive a close request; its pointer must stay valid until the
+ * result has been consumed, even when decoding throws.
+ */
+async function callDiscoveryData<T>(
+  symbol:
+    | "record_discovery"
+    | "read_discovery_records_ffi"
+    | "merge_discovery_parquet"
+    | "rank_focus_neurons",
+  inputBuffer: Uint8Array,
+  decode: (resultPtr: Deno.PointerObject) => T,
+): Promise<T> {
+  try {
+    return await discoveryLibraryLifetime.run(async () => {
+      const release = enterDiscoveryNativeCall();
+      if (release === undefined) {
+        throw new DiscoveryError(
+          "Discovery data call refused: worker teardown has begun",
+          "FFI_CRASH",
+        );
+      }
+      try {
+        const symbols = getRustLibSymbols();
+        const resultPtr = await symbols[symbol](
+          Deno.UnsafePointer.of(inputBuffer),
+        );
+        if (resultPtr === null) {
+          throw new DiscoveryError(
+            "Rust function returned null pointer",
+            "FFI_CRASH",
+          );
+        }
+        try {
+          return decode(resultPtr);
+        } finally {
+          symbols.free_discovery_result(resultPtr);
+        }
+      } finally {
+        release();
+      }
+    });
+  } finally {
+    // Deno's native thread holds a pointer, not a JS reference to this buffer.
+    void inputBuffer.byteLength;
+  }
+}
+
+/**
  * Reads discovery records from a Parquet file for a specific neuron.
  *
  * @param input - Input containing parquet file path and neuron UUID
  * @returns The read records or null if Rust library is not available
  */
-export function readDiscoveryRecords(
+export async function readDiscoveryRecords(
   input: RustReadInput,
-): RustReadResult | null {
+): Promise<RustReadResult | null> {
   if (!isRustLibraryAvailable()) {
     return null;
   }
-
-  const symbols = getRustLibSymbols();
 
   try {
     // Serialize input to JSON
@@ -61,28 +108,11 @@ export function readDiscoveryRecords(
     inputBuffer.set(inputBytes);
     inputBuffer[inputBytes.length] = 0; // Null terminator
 
-    const inputPtr = Deno.UnsafePointer.of(inputBuffer);
-
-    // Call Rust function
-    const resultPtr = symbols["read_discovery_records_ffi"](inputPtr);
-
-    if (resultPtr === null) {
-      return {
-        success: false,
-        error: "Rust function returned null pointer",
-      };
-    }
-
-    // Read the result string from the pointer
-    const resultJson = readCString(resultPtr);
-
-    // Free the memory allocated by Rust
-    symbols["free_discovery_result"](resultPtr);
-
-    // Parse the JSON result
-    const result = JSON.parse(resultJson) as RustReadResult;
-
-    return result;
+    return await callDiscoveryData(
+      "read_discovery_records_ffi",
+      inputBuffer,
+      (resultPtr) => JSON.parse(readCString(resultPtr)) as RustReadResult,
+    );
   } catch (error) {
     return {
       success: false,
@@ -91,14 +121,12 @@ export function readDiscoveryRecords(
   }
 }
 
-export function rankFocusNeurons(
+export async function rankFocusNeurons(
   input: RustRankFocusInput,
-): RustRankFocusResult | null {
+): Promise<RustRankFocusResult | null> {
   if (!isRustLibraryAvailable()) {
     return null;
   }
-
-  const symbols = getRustLibSymbols();
 
   try {
     const inputJson = JSON.stringify(input);
@@ -107,21 +135,11 @@ export function rankFocusNeurons(
     inputBuffer.set(inputBytes);
     inputBuffer[inputBytes.length] = 0;
 
-    const inputPtr = Deno.UnsafePointer.of(inputBuffer);
-    const resultPtr = symbols["rank_focus_neurons"](inputPtr);
-
-    if (resultPtr === null) {
-      return {
-        success: false,
-        error: "Rust function returned null pointer",
-      };
-    }
-
-    const resultJson = readCString(resultPtr);
-    symbols["free_discovery_result"](resultPtr);
-
-    const result = JSON.parse(resultJson) as RustRankFocusResult;
-    return result;
+    return await callDiscoveryData(
+      "rank_focus_neurons",
+      inputBuffer,
+      (resultPtr) => JSON.parse(readCString(resultPtr)) as RustRankFocusResult,
+    );
   } catch (error) {
     return {
       success: false,
@@ -130,14 +148,12 @@ export function rankFocusNeurons(
   }
 }
 
-export function mergeDiscoveryParquet(
+export async function mergeDiscoveryParquet(
   input: RustMergeParquetInput,
-): RustMergeParquetResult | null {
+): Promise<RustMergeParquetResult | null> {
   if (!isRustLibraryAvailable()) {
     return null;
   }
-
-  const symbols = getRustLibSymbols();
 
   try {
     const inputJson = JSON.stringify(input);
@@ -146,21 +162,12 @@ export function mergeDiscoveryParquet(
     inputBuffer.set(inputBytes);
     inputBuffer[inputBytes.length] = 0;
 
-    const inputPtr = Deno.UnsafePointer.of(inputBuffer);
-    const resultPtr = symbols["merge_discovery_parquet"](inputPtr);
-
-    if (resultPtr === null) {
-      return {
-        success: false,
-        error: "Rust function returned null pointer",
-      };
-    }
-
-    const resultJson = readCString(resultPtr);
-    symbols["free_discovery_result"](resultPtr);
-
-    const result = JSON.parse(resultJson) as RustMergeParquetResult;
-    return result;
+    return await callDiscoveryData(
+      "merge_discovery_parquet",
+      inputBuffer,
+      (resultPtr) =>
+        JSON.parse(readCString(resultPtr)) as RustMergeParquetResult,
+    );
   } catch (error) {
     return {
       success: false,
@@ -175,15 +182,12 @@ export function mergeDiscoveryParquet(
  * @param input - The discovery input data.
  * @returns The recording result, or null if the Rust library is unavailable.
  */
-export function recordDiscovery(
+export async function recordDiscovery(
   input: RustRecordInput,
-): RustRecordResult | null {
+): Promise<RustRecordResult | null> {
   if (!isRustLibraryAvailable()) {
     return null;
   }
-
-  const symbols = getRustLibSymbols();
-  assert(symbols !== null, "Rust library should be loaded");
 
   const stats = computeRustRecordStats(input);
 
@@ -242,49 +246,37 @@ export function recordDiscovery(
   inputBuffer.set(inputBytes);
   inputBuffer[inputBytes.length] = 0; // Null terminator
 
-  const inputPtr = Deno.UnsafePointer.of(inputBuffer);
-
-  let resultPtr: Deno.PointerValue | null = null;
   let currentStage: RustRecordFailureStage = "ffi";
-
   try {
-    resultPtr = symbols["record_discovery"](inputPtr);
+    return await callDiscoveryData(
+      "record_discovery",
+      inputBuffer,
+      (resultPtr) => {
+        const resultJson = readCString(resultPtr);
+        currentStage = "parse";
+        const parsed = JSON.parse(resultJson) as RustRecordResult;
+        if (
+          !parsed.success && parsed.error?.includes("Invalid string length") &&
+          !parsed.errorDetails
+        ) {
+          return {
+            ...parsed,
+            errorDetails: {
+              stage: "rust",
+              inputJsonLength: inputJson.length,
+              inputBytesLength: inputBytes.length,
+              stats,
+            },
+          };
+        }
+        return parsed;
+      },
+    );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return buildFailure(currentStage, message);
-  }
-
-  if (resultPtr === null) {
-    return buildFailure("ffi", "Rust function returned null pointer");
-  }
-
-  try {
-    const resultJson = readCString(resultPtr);
-    currentStage = "parse";
-    const parsed = JSON.parse(resultJson) as RustRecordResult;
-
-    if (
-      !parsed.success &&
-      parsed.error?.includes("Invalid string length") &&
-      !parsed.errorDetails
-    ) {
-      return {
-        ...parsed,
-        errorDetails: {
-          stage: "rust",
-          inputJsonLength: inputJson.length,
-          inputBytesLength: inputBytes.length,
-          stats,
-        },
-      };
-    }
-
-    return parsed;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return buildFailure(currentStage, message);
-  } finally {
-    symbols["free_discovery_result"](resultPtr);
+    return buildFailure(
+      currentStage,
+      error instanceof Error ? error.message : String(error),
+    );
   }
 }
 

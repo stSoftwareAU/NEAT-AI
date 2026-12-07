@@ -180,7 +180,8 @@ async function processDiscoveryFile(
         }
 
         if (discoverStructure.shouldFlushRustChunk()) {
-          const flushed = discoverStructure.flushRustChunk();
+          // deno-lint-ignore no-await-in-loop
+          const flushed = await discoverStructure.flushRustChunk();
           if (!flushed) {
             getLogger().warn(
               `⚠️  Discovery ${
@@ -214,7 +215,7 @@ async function processDiscoveryFile(
       // Best-effort flush of the Rust chunk after the final (partial) batch.
       // This keeps artefacts consistent when timeouts force partial recording.
       if (discoverStructure.shouldFlushRustChunk()) {
-        const flushed = discoverStructure.flushRustChunk();
+        const flushed = await discoverStructure.flushRustChunk();
         if (!flushed) {
           getLogger().warn(
             `⚠️  Discovery ${
@@ -318,7 +319,8 @@ export async function runRecordingPhase(
         "Indices not empty after flush",
       );
       if (discoverStructure.shouldFlushRustChunk()) {
-        const flushed = discoverStructure.flushRustChunk();
+        // deno-lint-ignore no-await-in-loop
+        const flushed = await discoverStructure.flushRustChunk();
         if (!flushed) {
           getLogger().warn(
             `⚠️  Discovery ${
@@ -452,7 +454,7 @@ export async function runRecordingPhase(
   neuronPromisesMap.clear();
 
   // Flush Rust recording
-  const rustFlushSuccess = discoverStructure.flushRustRecording();
+  const rustFlushSuccess = await discoverStructure.flushRustRecording();
   if (!rustFlushSuccess) {
     if (shouldLogDiscovery(ctx.config)) {
       getLogger().warn(

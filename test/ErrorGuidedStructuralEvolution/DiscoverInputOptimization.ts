@@ -127,7 +127,7 @@ Deno.test({
       await Promise.all([...neuronPromisesMap.values()]);
 
       // Flush Rust recording (required for Parquet file creation)
-      const flushSuccess = discoverStructure.flushRustRecording();
+      const flushSuccess = await discoverStructure.flushRustRecording();
       assert(flushSuccess, "Rust flush should succeed");
 
       // Access the private loadNeuronRecords method to verify input neurons are readable

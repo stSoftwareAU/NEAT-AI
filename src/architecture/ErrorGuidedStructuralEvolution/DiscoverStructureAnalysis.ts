@@ -76,8 +76,16 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
 
   public listViableNeurons(
     targetCount?: number,
-  ): NeuronErrorInfo[] {
-    const result = listViableNeurons(
+  ): Promise<NeuronErrorInfo[]> {
+    return this.withDataResources(() =>
+      this.listViableNeuronsWithResources(targetCount)
+    );
+  }
+
+  private async listViableNeuronsWithResources(
+    targetCount?: number,
+  ): Promise<NeuronErrorInfo[]> {
+    const result = await listViableNeurons(
       this.creature,
       this.recorded,
       this.parquetFilePath,
@@ -101,7 +109,25 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     return result.neurons;
   }
 
-  public async selectNeuronsWeightedByError(
+  public selectNeuronsWeightedByError(
+    count: number,
+    costOfGrowth: number,
+    retryNumber?: number,
+    mode: "add" | "remove" = "add",
+    diversity: FocusDiversityOptions = {},
+  ): Promise<number[]> {
+    return this.withDataResources(() =>
+      this.selectNeuronsWeightedByErrorWithResources(
+        count,
+        costOfGrowth,
+        retryNumber,
+        mode,
+        diversity,
+      )
+    );
+  }
+
+  private async selectNeuronsWeightedByErrorWithResources(
     count: number,
     costOfGrowth: number,
     retryNumber?: number,
@@ -155,7 +181,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     }
 
     const listViableStart = Date.now();
-    const allNeuronErrors = this.listViableNeurons(count);
+    const allNeuronErrors = await this.listViableNeurons(count);
     const listViableTime = Date.now() - listViableStart;
     if (allNeuronErrors.length === 0) return [];
 
@@ -612,7 +638,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     return this.analyzeSelectedNeuronsSquashes(focusList);
   }
 
-  public async analyzeSelectedNeuronsSquashes(
+  public analyzeSelectedNeuronsSquashes(
     focusList: number[],
     /**
      * Issue #2483: Optional sink for neurons whose error magnitude exceeds
@@ -628,6 +654,20 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
      * comes from the propagation-aware Discovery estimate rather than the old
      * synthetic placeholder.
      */
+    estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
+  ): Promise<CandidateSquash[] | undefined> {
+    return this.withDataResources(() =>
+      this.analyzeSelectedNeuronsSquashesWithResources(
+        focusList,
+        harmfulSink,
+        estimateRemoveNeuronGain,
+      )
+    );
+  }
+
+  private async analyzeSelectedNeuronsSquashesWithResources(
+    focusList: number[],
+    harmfulSink?: CandidateHarmfulNeuron[],
     estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
   ): Promise<CandidateSquash[] | undefined> {
     if (focusList.length === 0) return undefined;
@@ -700,13 +740,25 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
 
   // ── Harmful neuron analysis (delegates) ─────────────────────────────
 
-  public async analyzeSelectedNeuronsForHarmfulRemoval(
+  public analyzeSelectedNeuronsForHarmfulRemoval(
     focusList: number[],
     /**
      * Issue #1520: injected Discovery estimator forwarded to the squash
      * analyser so the remove-neuron gain is consumed from the propagation-aware
      * Discovery estimate rather than fabricated locally.
      */
+    estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
+  ): Promise<CandidateHarmfulNeuron[] | undefined> {
+    return this.withDataResources(() =>
+      this.analyzeSelectedNeuronsForHarmfulRemovalWithResources(
+        focusList,
+        estimateRemoveNeuronGain,
+      )
+    );
+  }
+
+  private async analyzeSelectedNeuronsForHarmfulRemovalWithResources(
+    focusList: number[],
     estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
   ): Promise<CandidateHarmfulNeuron[] | undefined> {
     if (focusList.length === 0) return undefined;

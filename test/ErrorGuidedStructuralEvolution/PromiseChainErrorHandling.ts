@@ -97,7 +97,7 @@ Deno.test({
     const recorded = discoverStructure.record(testData, neuronPromisesMap);
     assert(recorded, "Record should succeed");
 
-    const flushSuccess = discoverStructure.flushRustRecording();
+    const flushSuccess = await discoverStructure.flushRustRecording();
     if (recorded && !flushSuccess) {
       throw new Error("Rust recording flush failed");
     }
