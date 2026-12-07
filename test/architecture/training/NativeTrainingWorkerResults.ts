@@ -151,36 +151,81 @@ Deno.test({
   },
 });
 
-Deno.test({
-  name: "shared worker delivers in-window finalised training while a native discovery probe is parked",
-  ignore: Deno.build.os === "windows", // POSIX pthread ABI fixture.
-  fn: async () => {
-    const dir = await Deno.makeTempDir({ prefix: "shared-discovery-training-" });
-    try {
-      const fixture = await nativeProcessFixture(dir);
-      const library = `${dir}/discovery.${Deno.build.os === "darwin" ? "dylib" : "so"}`;
-      const compiled = await new Deno.Command("cc", {
-        args: [Deno.build.os === "darwin" ? "-dynamiclib" : "-shared", "-fPIC", "-pthread", "-o", library, fromFileUrl(new URL("fixtures/DiscoveryProbeBlocker.c", import.meta.url))],
-        stdin: "null", stderr: "piped", signal: AbortSignal.timeout(30_000),
-      }).output();
-      assertEquals(compiled.code, 0, new TextDecoder().decode(compiled.stderr));
-      const child = new Deno.Command(Deno.execPath(), {
-        args: ["run", "-A", "--no-lock", "--config", fromFileUrl(new URL("deno.json", REPO_ROOT)), fromFileUrl(new URL("fixtures/SharedDiscoveryTraining.ts", import.meta.url))],
-        env: { ...fixture.env, NEAT_TEST_NO_WAIT: "1", NEAT_AI_DISCOVERY_LIB_PATH: library },
-        stdin: "null", stdout: "piped", stderr: "piped",
-      }).spawn();
-      // SIGKILL also bounds an isolate stuck inside synchronous native code.
-      const watchdog = setTimeout(() => child.kill("SIGKILL"), 30_000);
+for (const synchronous of [false, true]) {
+  Deno.test({
+    name: synchronous
+      ? "shared worker watchdog names the native discovery blocker of finalised training"
+      : "shared worker delivers in-window finalised training while a native discovery probe is parked",
+    ignore: Deno.build.os === "windows", // POSIX pthread ABI fixture.
+    fn: async () => {
+      const dir = await Deno.makeTempDir({
+        prefix: "shared-discovery-training-",
+      });
       try {
-        const output = await child.output();
-        const text = new TextDecoder().decode(output.stdout) + new TextDecoder().decode(output.stderr);
-        assertEquals(output.code, 0, text);
-        assertStringIncludes(text, "SHARED_TRAINING_DELIVERED");
+        const fixture = await nativeProcessFixture(dir);
+        const library = `${dir}/discovery.${
+          Deno.build.os === "darwin" ? "dylib" : "so"
+        }`;
+        const compiled = await new Deno.Command("cc", {
+          args: [
+            Deno.build.os === "darwin" ? "-dynamiclib" : "-shared",
+            "-fPIC",
+            "-pthread",
+            "-o",
+            library,
+            fromFileUrl(
+              new URL("fixtures/DiscoveryProbeBlocker.c", import.meta.url),
+            ),
+          ],
+          stdin: "null",
+          stderr: "piped",
+          signal: AbortSignal.timeout(30_000),
+        }).output();
+        assertEquals(
+          compiled.code,
+          0,
+          new TextDecoder().decode(compiled.stderr),
+        );
+        const child = new Deno.Command(Deno.execPath(), {
+          args: [
+            "run",
+            "-A",
+            "--no-lock",
+            "--config",
+            fromFileUrl(new URL("deno.json", REPO_ROOT)),
+            fromFileUrl(
+              new URL("fixtures/SharedDiscoveryTraining.ts", import.meta.url),
+            ),
+          ],
+          env: {
+            ...fixture.env,
+            NEAT_TEST_NO_WAIT: "1",
+            NEAT_AI_DISCOVERY_LIB_PATH: library,
+            NEAT_TEST_SYNC_DISCOVERY: synchronous ? "1" : "0",
+          },
+          stdin: "null",
+          stdout: "piped",
+          stderr: "piped",
+        }).spawn();
+        // SIGKILL also bounds an isolate stuck inside synchronous native code.
+        const watchdog = setTimeout(() => child.kill("SIGKILL"), 30_000);
+        try {
+          const output = await child.output();
+          const text = new TextDecoder().decode(output.stdout) +
+            new TextDecoder().decode(output.stderr);
+          assertEquals(output.code, 0, text);
+          assertStringIncludes(
+            text,
+            synchronous
+              ? "SHARED_DISCOVERY_ATTRIBUTED"
+              : "SHARED_TRAINING_DELIVERED",
+          );
+        } finally {
+          clearTimeout(watchdog);
+        }
       } finally {
-        clearTimeout(watchdog);
+        await Deno.remove(dir, { recursive: true });
       }
-    } finally {
-      await Deno.remove(dir, { recursive: true });
-    }
-  },
-});
+    },
+  });
+}

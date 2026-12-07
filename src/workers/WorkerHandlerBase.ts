@@ -20,7 +20,11 @@ import { getLogger, type Logger } from "@utils/Logger.ts";
 import { DiscoveryTeardownLatch } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import type { WorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { isWorkerHeartbeatMessage } from "@workers/WorkerHeartbeat.ts";
-import { isWorkerExecutionMessage, type WorkerExecutionEvent, type WorkerTaskPhase } from "@workers/WorkerExecution.ts";
+import {
+  isWorkerExecutionMessage,
+  type WorkerExecutionEvent,
+  type WorkerTaskPhase,
+} from "@workers/WorkerExecution.ts";
 import { routeWorkerLogMessage } from "@workers/WorkerLogRelay.ts";
 import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
 import {
@@ -51,7 +55,10 @@ interface PendingTask<TResponse> {
   readonly label?: string;
   phase?: WorkerTaskPhase;
   msFromDeadline?: number;
-  readonly nativeCalls: Map<number, Extract<WorkerExecutionEvent, { type: "native" }>>;
+  nativeCalls?: Map<
+    number,
+    Extract<WorkerExecutionEvent, { type: "native" }>
+  >;
   /** Deliver the worker's response. */
   readonly settle: (result: TResponse) => void;
   /** Give up on the task, rejecting its promise. */
@@ -90,9 +97,8 @@ export function notifyWorkerError(worker: object, error: Error): void {
 }
 
 /**
- * The failure reason for a labelled task that was queued on a worker when it
- * was quarantined for some other task's fault (Issue #4095). It names the task
- * so its failure is its own, and keeps the quarantine reason as the cause.
+ * A labelled task's observed state when its worker is quarantined. Keep the
+ * task's identity and the quarantine cause together.
  */
 function collateralReason(
   label: string,
@@ -402,8 +408,7 @@ export abstract class WorkerHandlerBase<
         this.heartbeatAtMs = performance.now();
         return;
       }
-      // Issue #4146: a worker-side log line (e.g. `[training-backend]`) is
-      // written to the parent's logger, never routed as a task response.
+      // Execution reports and logs are unsolicited, not task responses.
       if (isWorkerExecutionMessage(me.data)) {
         this.recordExecution(me.data.neatAiWorkerExecution);
         return;
@@ -741,7 +746,6 @@ export abstract class WorkerHandlerBase<
     this.pending.set(taskID, {
       startedAtMs: Date.now(),
       label,
-      nativeCalls: new Map(),
       settle: (result: TResponse) => {
         finish();
         resolve(result);
@@ -758,22 +762,31 @@ export abstract class WorkerHandlerBase<
     // Late execution reports cannot revive a settled or cancelled request.
     if (!task) return;
     if (event.type === "task") {
-      const phases: WorkerTaskPhase[] = ["queued", "running", "native-returned", "finalised"];
-      if (task.phase === undefined || phases.indexOf(event.phase) >= phases.indexOf(task.phase)) {
+      const phases: WorkerTaskPhase[] = [
+        "queued",
+        "running",
+        "native-returned",
+        "finalised",
+      ];
+      if (
+        task.phase === undefined ||
+        phases.indexOf(event.phase) >= phases.indexOf(task.phase)
+      ) {
         task.phase = event.phase;
         task.msFromDeadline = event.msFromDeadline;
       }
     } else {
-      if (event.phase === "entered") task.nativeCalls.set(event.callID, event);
-      else {
-        const entered = task.nativeCalls.get(event.callID);
+      if (event.phase === "entered") {
+        (task.nativeCalls ??= new Map()).set(event.callID, event);
+      } else {
+        const entered = task.nativeCalls?.get(event.callID);
         if (entered?.symbol !== event.symbol) return;
-        task.nativeCalls.delete(event.callID);
+        task.nativeCalls?.delete(event.callID);
       }
       getLogger().info(
         `[worker-${this.workerID}] [discovery-native] request=${event.taskID} ` +
-        `discovery=${task.label ?? "unlabelled"} call=${event.callID} ` +
-        `symbol=${event.symbol} phase=${event.phase} blocking=${event.blocking}`,
+          `discovery=${task.label ?? "unlabelled"} call=${event.callID} ` +
+          `symbol=${event.symbol} phase=${event.phase} blocking=${event.blocking}`,
       );
     }
   }
@@ -785,19 +798,28 @@ export abstract class WorkerHandlerBase<
     const label = task.label ?? String(taskID);
     let reason = fallback;
     if (task.phase === "finalised") {
-      const window = task.msFromDeadline !== undefined && task.msFromDeadline <= 0
-        ? " inside its deadline" : "";
-      reason = `training task ${label} finalised${window} but its response was not delivered`;
+      const window =
+        task.msFromDeadline !== undefined && task.msFromDeadline <= 0
+          ? " inside its deadline"
+          : "";
+      reason =
+        `training task ${label} finalised${window} but its response was not delivered`;
     } else if (task.phase === "queued") {
-      reason = `training task ${label} was queued and had not started before its response deadline`;
+      reason =
+        `training task ${label} was queued and had not started before its response deadline`;
     } else if (task.phase === "native-returned") {
-      reason = `training task ${label} returned from native training but finalisation or delivery is incomplete`;
+      reason =
+        `training task ${label} returned from native training but finalisation or delivery is incomplete`;
     }
     const blockers: string[] = [];
     for (const [requestID, pending] of this.pending) {
-      for (const call of pending.nativeCalls.values()) {
+      for (const call of pending.nativeCalls?.values() ?? []) {
         if (call.kind === "discover" && call.blocking) {
-          blockers.push(`discovery task ${pending.label ?? "unlabelled"} request ${requestID} executing synchronous native symbol ${call.symbol}`);
+          blockers.push(
+            `discovery task ${
+              pending.label ?? "unlabelled"
+            } request ${requestID} executing synchronous native symbol ${call.symbol}`,
+          );
         }
       }
     }

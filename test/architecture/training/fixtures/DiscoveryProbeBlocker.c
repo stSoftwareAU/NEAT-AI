@@ -18,12 +18,15 @@ void fixture_release(void) {
   pthread_mutex_unlock(&mutex);
 }
 uint32_t fixture_freed(void) { return freed; }
-char *check_gpu_available_in_lifecycle(uint64_t id) {
-  if (id != 1) abort();
+static void park(void) {
   entered();
   pthread_mutex_lock(&mutex);
   while (!released) pthread_cond_wait(&condition, &mutex);
   pthread_mutex_unlock(&mutex);
+}
+char *check_gpu_available_in_lifecycle(uint64_t id) {
+  if (id != 1) abort();
+  park();
   return strdup("{\"success\":true,\"gpuAvailable\":false,\"error\":\"fixture has no GPU\"}");
 }
 uint64_t open_gpu_process_lifecycle(const char *executable) {
@@ -44,5 +47,5 @@ char *record_discovery(const char *input) { (void)input; return strdup("{\"succe
 char *analyze_parallel(const char *input) { (void)input; return strdup("{\"success\":false,\"error\":\"fixture has no GPU\"}"); }
 char *read_discovery_records_ffi(const char *input) { return record_discovery(input); }
 char *merge_discovery_parquet(const char *input) { return record_discovery(input); }
-char *rank_focus_neurons(const char *input) { return record_discovery(input); }
+char *rank_focus_neurons(const char *input) { park(); return record_discovery(input); }
 void free_discovery_result(char *result) { free(result); freed++; }

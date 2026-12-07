@@ -370,9 +370,10 @@ Every abandon path now settles the work as well as the bookkeeping:
   [`WorkerTaskCancelledError`](../src/workers/WorkerTaskCancelledError.ts)
   naming the task, the worker, the elapsed time and the reason. NEAT's normal
   training-failure path reports it per task.
-- A worker that missed its own per-task deadline is **quarantined**: it is
-  marked unhealthy (skipped by `WorkerPool` selection) and terminated, because
-  handing a wedged isolate the next creature just buys another stuck task.
+- A worker with an unanswered training request past its deadline and grace is
+  **quarantined**: it is marked unhealthy (skipped by `WorkerPool` selection)
+  and terminated, because handing a wedged isolate the next creature just buys
+  another stuck task.
 - A worker `error` / `messageerror` event _after_ init no longer vanishes; it
   fails that worker's in-flight tasks with the crash as the cause and
   quarantines it.
@@ -384,10 +385,10 @@ Every abandon path now settles the work as well as the bookkeeping:
 - A labelled task (a training or discovery task, labelled with the creature uuid
   passed to `trainTracked` / `discover`) that fails because its worker was
   quarantined now carries its **own** label in its `WorkerTaskCancelledError`
-  reason, and says it was queued on the quarantined worker. It no longer repeats
-  the culprit task's reason. Other request kinds (evaluate, score, ...) are
-  unlabelled and keep the quarantine reason unchanged. The task that actually
-  missed its deadline keeps its own reason.
+  reason, and records its observed state: queued, running, native-returned or
+  finalised but undelivered (queued when no execution report was received). The
+  quarantine cause is retained. Other request kinds (evaluate, score, ...) are
+  unlabelled and keep the quarantine reason unchanged.
 
 A response that arrives after its task was cancelled is logged and discarded —
 never asserted on, since an assertion inside the worker's message listener would
@@ -566,6 +567,15 @@ relay. Read them as follows:
   the native call returned: in parsing, packaging or finalisation.
 - On a predictive-coding task, a `[training-backend]` line with no `finalised`
   line means the predictive-coding trainer had not returned.
+
+The parent also receives structured execution reports keyed by worker request
+ID. If a synchronous discovery FFI call is executing when the watchdog fires,
+the cancellation names that discovery UUID and native symbol. It does not
+attribute the isolate stall to a queued training request. A training result
+observed as `finalised` inside its window is described as undelivered, rather
+than as a training deadline overrun. Discovery's `[discovery-native]` records
+carry separate call IDs, so overlapping asynchronous work does not overwrite the
+synchronous blocker. Settled requests discard late reports and responses.
 
 ## 🔀 How the deadline propagates
 

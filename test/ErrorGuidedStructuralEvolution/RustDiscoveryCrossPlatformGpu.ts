@@ -23,7 +23,7 @@ Deno.test({
   name: "discovery enabled with library available (GPU checked separately)",
   ignore: shouldSkipRustDiscoveryTests(),
   sanitizeResources: false,
-  fn: async () => {
+  fn: () => {
     try {
       // When the Rust library is available, discovery should be enabled
       // regardless of whether a GPU is present — the adapter is checked later,
@@ -114,7 +114,7 @@ Deno.test({
 Deno.test({
   name: "discovery does not require GPU — library alone is sufficient",
   ignore: shouldSkipRustDiscoveryTests(),
-  fn: async () => {
+  fn: () => {
     try {
       // The key behaviour change from Issue #1864:
       // isRustDiscoveryEnabled() should return true when the library is

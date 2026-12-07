@@ -13,7 +13,9 @@ it.
 
 ## Cause
 
-A worker can be quarantined after missing its per-task deadline.
+A worker can be quarantined when a training response remains undelivered past
+its deadline and grace. This does not by itself prove training overran: a
+synchronous discovery call can block delivery of an already finalised result.
 `Worker.terminate()` cannot interrupt a synchronous native (FFI) call. Deno can
 keep the process alive for that worker after the caller's script ends. A worker
 busy in synchronous JavaScript/WASM likewise outlives `terminate()`; see the
@@ -74,6 +76,15 @@ sequenceDiagram
 ```
 
 ## Diagnose
+
+Check the parent's `[discovery-native]` records for a synchronous symbol with an
+entry and no exit for the same call ID. The watchdog names active synchronous
+discovery calls in the cancellation reason. Structured training reports
+distinguish queued and running work from a result that finalised but was not
+delivered. The lifecycle GPU probe, like `analyze_parallel`, is awaited off the
+event loop, so it can overlap training delivery on the same worker. Recording,
+ranking, record reads, memory controls and result freeing still execute
+synchronously and are traced when they run inside a worker request.
 
 The teardown reports the workers it could not stop with a warning line:
 

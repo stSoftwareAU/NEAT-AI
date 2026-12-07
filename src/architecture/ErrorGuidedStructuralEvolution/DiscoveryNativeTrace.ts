@@ -1,7 +1,9 @@
 /** Trace the actual symbol invocation, including probes, controls and freeing. */
 import { enterWorkerNativeCall } from "@workers/WorkerExecution.ts";
 
-export function openTracedDiscoveryLibrary<S extends Deno.ForeignLibraryInterface>(
+export function openTracedDiscoveryLibrary<
+  S extends Deno.ForeignLibraryInterface,
+>(
   path: string,
   definitions: S,
 ): Deno.DynamicLibrary<S> {
@@ -11,7 +13,11 @@ export function openTracedDiscoveryLibrary<S extends Deno.ForeignLibraryInterfac
       const operation = Reflect.get(target, name);
       if (typeof operation !== "function") return operation;
       return (...args: unknown[]) => {
-        const leave = enterWorkerNativeCall(name, !("nonblocking" in definitions[name] && definitions[name].nonblocking === true));
+        const leave = enterWorkerNativeCall(
+          name,
+          !("nonblocking" in definitions[name] &&
+            definitions[name].nonblocking === true),
+        );
         try {
           const result = Reflect.apply(operation, undefined, args);
           if (result instanceof Promise) return result.finally(leave);
