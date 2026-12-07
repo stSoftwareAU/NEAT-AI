@@ -138,7 +138,7 @@ export class Neat {
    * Off-main-thread watchdog observer installed by {@link setPhaseObserver}
    * (Issue #4096). `undefined` when no watchdog is armed.
    */
-  private phaseObserver: ((phase: EventLoopWatchdogPhase) => void) | undefined =
+  private phaseObserver: ((phase: EventLoopWatchdogPhase, operation?: string) => void) | undefined =
     undefined;
   /**
    * Why the most recent `evolve*` run stopped (GRQ #4141). Distinguishes
@@ -1077,7 +1077,7 @@ export class Neat {
    * watchdog so its breach line names the phase (Issue #4096).
    */
   setPhaseObserver(
-    observer: ((phase: EventLoopWatchdogPhase) => void) | undefined,
+    observer: ((phase: EventLoopWatchdogPhase, operation?: string) => void) | undefined,
   ): void {
     this.phaseObserver = observer;
   }
@@ -1088,10 +1088,10 @@ export class Neat {
    * phase the main thread most recently entered. An observer that throws must
    * not take the run down, so the error is logged once and swallowed.
    */
-  markPhase(phase: EventLoopWatchdogPhase): void {
+  markPhase(phase: EventLoopWatchdogPhase, operation?: string): void {
     if (!this.phaseObserver) return;
     try {
-      this.phaseObserver(phase);
+      this.phaseObserver(phase, operation);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       getLogger().warn(

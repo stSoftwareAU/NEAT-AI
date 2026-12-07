@@ -6,6 +6,7 @@
  * independently defined with identical logic.
  */
 
+import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import { assert } from "@std/assert";
 import { Creature, Selection } from "../../mod.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
@@ -408,6 +409,7 @@ export function findFather(
   config: NeatConfig,
   stats?: BreedSelectionStats,
   cache?: FatherSelectionCache,
+  work?: EvolutionWork,
 ): Creature | undefined {
   assert(mum.uuid, "Mother UUID is undefined");
 
@@ -432,6 +434,8 @@ export function findFather(
     // fitness-biased one. Issue #3474: on the fitness path a cached ranking
     // is reused (rejection-sampling the mother/skipped out); the exact
     // filtered path is the fallback and the no-cache behaviour.
+    if (work?.abandoned()) return undefined;
+    work?.report("father-selection", mum);
     const father = selectFatherFromPool(mum, pool, ranking, config, skipped);
     if (father === undefined) break;
 
@@ -440,12 +444,14 @@ export function findFather(
     // Issue #2614: pass through the configured synthetic-UUID alignment
     // threshold so genetically incompatible parents can pick up real
     // crossover anchor points via location-based synthetic UUIDs.
+    work?.report("compatible-father", father);
     const fatherExport = createCompatibleFatherFromCreatures(
       mum,
       father,
       config.syntheticAlignmentThreshold,
     );
     try {
+      work?.report("father-load", father);
       return Creature.fromJSON(fatherExport);
     } catch (e) {
       if (e instanceof TopologyError && tolerate) {

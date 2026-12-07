@@ -1,3 +1,4 @@
+import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import { assert } from "@std/assert";
 import { recordLineage } from "@archive/CreatureLineage.ts";
 import type { Creature } from "../../mod.ts";
@@ -109,7 +110,9 @@ export class Breed {
    * @returns A new offspring creature, or undefined if breeding fails
    * @throws {Error} When mother selection fails or father compatibility issues occur
    */
-  breed(populationRanking?: FitnessRanking): Creature | undefined {
+  breed(populationRanking?: FitnessRanking, work?: EvolutionWork): Creature | undefined {
+    if (work?.abandoned()) return undefined;
+    work?.report("replacement-parent-selection");
     const config = this.getEffectiveConfig();
 
     // Issue #2453: When fitness sharing is enabled, rank the population by
@@ -147,7 +150,7 @@ export class Breed {
     const stats: BreedSelectionStats = { corruptParentSkips: 0 };
     let dad: Creature | undefined;
     try {
-      dad = findFather(mum, this.genus, config, stats);
+      dad = findFather(mum, this.genus, config, stats, undefined, work);
     } catch (error) {
       this.lastCorruptParentSkips = stats.corruptParentSkips;
       if (error instanceof BreedExhaustionError) {
@@ -167,6 +170,8 @@ export class Breed {
       return;
     }
 
+    if (work?.abandoned()) return undefined;
+    work?.report("replacement-crossover", mum);
     const child = Offspring.breed(
       mum,
       dad,
@@ -174,6 +179,7 @@ export class Breed {
         geneticCompatibilityThreshold: config.geneticCompatibilityThreshold,
         interSpeciesCrossoverThreshold: config.interSpeciesCrossoverThreshold,
         forwardOnly: config.feedbackLoop !== true,
+        onStage: (stage) => work?.report(stage, mum),
       },
     );
 

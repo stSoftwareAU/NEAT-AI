@@ -31,7 +31,8 @@ import { createMemoryPressureSink } from "@neat/createMemoryPressureSink.ts";
 import { computePerTaskTimeoutMinutes } from "@neat/PerTaskTrainingTimeout.ts";
 import { flushTrainingGainLog } from "@neat/NeatScheduling.ts";
 import { Mutator } from "@neat/Mutator.ts";
-import { mutateCooperatively } from "@neat/CooperativeMutation.ts";
+import { type EvolutionWork, yieldToEventLoop } from "@neat/EvolutionWork.ts";
+import type { EventLoopWatchdogPhase } from "@neat/EventLoopWatchdog.ts";
 import { CRISPR } from "@reconstruct/CRISPR.ts";
 import { CrisprError } from "@errors/CrisprError.ts";
 import { simplify } from "@optimize/Simplify.ts";
@@ -218,6 +219,18 @@ export async function evolve(
   // anything sorts or otherwise rewrites neat.population in place — that
   // array is the one teardown's checkpoint write is iterating.
   const scheduledEpoch = neat.abandonEpoch;
+  const abandoned = () => neat.isRunAbandonedSince(scheduledEpoch);
+  const workFor = (phase: EventLoopWatchdogPhase): EvolutionWork => ({
+    abandoned,
+    yield: yieldToEventLoop,
+    report: (operation, creature, progress) => {
+      const detail = `operation=${operation} generation=${neat.currentGeneration}` +
+        (progress ? ` progress=${progress}` : "") +
+        (creature ? ` neurons=${creature.neurons.length} synapses=${creature.synapses.length}` : "");
+      neat.markPhase(phase, detail);
+      getLogger().debug(`[EvolutionWork] ${detail}`);
+    },
+  });
 
   // Issue #2239: Per-generation timing diagnostics
   const evolveStartMs = Date.now();
@@ -946,6 +959,7 @@ export async function evolve(
   const rawBreedingPromise = parallelBreeding.breedBatch(
     breedingTarget,
     speciesQuotas,
+    workFor("breeding"),
   );
   const breedingPromise = rawBreedingPromise.then((result) => {
     breedingWorkerEndMs = Date.now();
@@ -1072,6 +1086,10 @@ export async function evolve(
   // Issue #2314: Await breeding results now that all overlapped main-thread
   // work is complete.
   const offspringBatch = await breedingPromise;
+  if (abandoned()) {
+    neat.discardMergedUncommittedTraining();
+    return abandonedGenerationResult(neat, previousFittest, fitnessMs, Date.now() - evolveStartMs);
+  }
   // Issue #3932: where the bred slice starts, so pre-selection screens the
   // offspring and nothing else. The creative-thinking clone ahead of it is
   // derived from an elite and is never a screening candidate.
@@ -1102,11 +1120,11 @@ export async function evolve(
   neat.mutationOperatorTelemetry.setParentBaselines(
     parallelBreeding.lastParentBaselines,
   );
-  const mutationCompleted = await mutateCooperatively(
-    newPopulation,
-    (creature) => mutator.mutate([creature]),
-    () => neat.isRunAbandonedSince(scheduledEpoch),
-  );
+  const mutationCompleted = await mutator.mutateAsync(newPopulation, workFor("mutation"));
+  if (!mutationCompleted) {
+    neat.discardMergedUncommittedTraining();
+    return abandonedGenerationResult(neat, previousFittest, fitnessMs, Date.now() - evolveStartMs);
+  }
   // Issue #4096 (PR #4101 review): selection, assembly and trimming follow.
   neat.markPhase("untracked");
   const mutationMs = Date.now() - mutationStartMs;
@@ -1193,7 +1211,7 @@ export async function evolve(
   // result once it has been abandoned. The guard is checked here, before the
   // commit, and again before disposal (Issue #4061), because the dedup await
   // below can span a hard-deadline abandon.
-  const abandoned = neat.isRunAbandonedSince(scheduledEpoch);
+  const wasAbandoned = abandoned();
   // PR #4051 review: both are only ever read after being reassigned in the
   // `!abandoned` branch below, so no placeholder initial value is needed.
   let trim: ReturnType<typeof trimPopulationToSize>;
@@ -1203,7 +1221,7 @@ export async function evolve(
   let deduplicationMs = 0;
   let deduplicationUtilisation: WorkerUtilisationSnapshot | undefined;
 
-  if (abandoned) {
+  if (wasAbandoned) {
     getLogger().warn(
       `[Neat] Generation ${neat.currentGeneration} abandoned past the ` +
         `hard deadline — discarding its population changes instead of ` +
@@ -1228,13 +1246,10 @@ export async function evolve(
         `Replay ${key} discarded: generation abandoned past the hard deadline`,
       );
     }
+    return abandonedGenerationResult(neat, previousFittest, fitnessMs, Date.now() - evolveStartMs);
   } else {
-    neat.population = budgeted.population; // Keep pseudo sorted.
-    // Issue #4107: this generation's trained creatures are committed now, so
-    // its merged training tasks are no longer at risk of being discarded.
-    // Issue #4099: log each one's `completed` line here, at commit, so a task
-    // ends with exactly one terminal line.
-    neat.commitMergedTraining();
+    // Build and deduplicate privately until every asynchronous step settles.
+    const nextPopulation = budgeted.population;
 
     if (budgeted.dropped.length > 0 && neat.config.verbose) {
       getLogger().info(
@@ -1255,7 +1270,7 @@ export async function evolve(
     // of 48 for `populationSize: 15` on a contended CI runner). Trim back to the
     // budget, dropping the weakest non-elite creatures.
     trim = trimPopulationToSize(
-      neat.population,
+      nextPopulation,
       elitists.length,
       effectivePopSize,
     );
@@ -1280,7 +1295,7 @@ export async function evolve(
       )
     ) {
       const immigrantCount = neat.randomImmigrants.immigrantCount(
-        neat.population.length,
+        nextPopulation.length,
         elitists.length,
       );
       const feedbackEnabled = fittest.forwardOnly === false;
@@ -1292,7 +1307,7 @@ export async function evolve(
         return immigrant;
       };
       const injection = injectRandomImmigrants(
-        neat.population,
+        nextPopulation,
         elitists.length,
         immigrantCount,
         makeImmigrant,
@@ -1326,7 +1341,7 @@ export async function evolve(
     // Issue #4096 (PR #4101 review): perform()'s synchronous first pass (UUIDs,
     // genus) runs before its first await, so the phase is named before the call.
     neat.markPhase("deduplication");
-    const dedupPromise = deDuplicator.perform(neat.population);
+    const dedupPromise = deDuplicator.perform(nextPopulation, workFor("deduplication"));
 
     // Issue #2287: Pre-warm WASM compilation cache before the next generation's
     // fitness evaluation. Pre-computes topology hashes on all unevaluated
@@ -1335,7 +1350,7 @@ export async function evolve(
     // Issue #4096: name the phase for the off-main-thread watchdog breach line.
     neat.markPhase("pre-warm");
     const preWarmStartMs = Date.now();
-    preWarmResult = preWarmWasmCache(neat.population);
+    preWarmResult = preWarmWasmCache(nextPopulation);
     preWarmMs = Date.now() - preWarmStartMs;
     // Issue #2312: Snapshot after pre-warming — main thread only
     preWarmUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
@@ -1357,18 +1372,17 @@ export async function evolve(
     // hard-deadline abandon can land after the check before the commit. Re-check
     // immediately before disposal: once abandoned, the checkpoint writer may
     // still be exporting oldPopulation's members, so they are left undisposed.
-    if (neat.isRunAbandonedSince(scheduledEpoch)) {
-      getLogger().warn(
-        `[Neat] Generation ${neat.currentGeneration} abandoned past the ` +
-          `hard deadline mid-commit — leaving previous-population members ` +
-          `undisposed (Issue #4061)`,
-      );
+    if (abandoned()) {
+      neat.discardMergedUncommittedTraining();
+      return abandonedGenerationResult(neat, previousFittest, fitnessMs, Date.now() - evolveStartMs);
     } else {
+      neat.population = nextPopulation;
+      neat.commitMergedTraining();
       // Issue #1568: Dispose old population creatures not carried forward
       // Issue #3508: also dispose creatures dropped by the population budget.
       // Issue #4050: also dispose creatures dropped by the population cap (trimPopulationToSize).
       // A Set de-duplicates the sources so nothing is disposed twice.
-      const carriedForward = new Set(neat.population);
+      const carriedForward = new Set(nextPopulation);
       const toDispose = new Set<Creature>();
       for (const creature of oldPopulation) {
         if (!carriedForward.has(creature)) {
