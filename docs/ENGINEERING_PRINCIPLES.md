@@ -134,6 +134,46 @@ public Application Programming Interface (API) — the surface catalogued in
 [API_REFERENCE.md](API_REFERENCE.md). Domain behaviour lives in the private
 consumer.
 
+### 12. Share evolutionary learnings, not runtime dependencies
+
+Evolution is a continuous, decentralised search. Independent workers may
+periodically exchange their fittest creatures and experimental evidence through
+durable, asynchronous artefacts. A worker must not depend on another worker
+being online, current, or responsive. Do not introduce a central evolution
+controller, direct peer communication, distributed locks, or a mandatory shared
+service merely to avoid duplicated search.
+
+- **Learn from work already done.** Prefer cheap, opportunistic hints from
+  existing scored trials, traces and statistics over new exhaustive scans. Reuse
+  positive results, investigate neutral changes for possible compensated
+  pruning, and learn from failures. A candidate that improves on its own
+  incumbent is useful evidence even if another candidate wins the batch.
+- **Evidence is advisory.** Key learnings to the relevant creature or affected
+  structure, data/corpus, objective and evaluation context. Positive learnings
+  are proposals to replay and independently verify; negative learnings are
+  temporary, context-dependent guidance, not permanent bans. Preserve
+  exploration and reconsider evidence when its context changes. Never promote a
+  candidate based only on cached evidence or a proxy score.
+- **Sharing is best-effort.** Use existing asynchronous persistence and
+  publication boundaries where practical, with bounded time, storage and
+  retries. Retain unpublished learnings locally for later retry where possible.
+  Missing, stale, incompatible or corrupt evidence must not prevent otherwise
+  valid local evolution or publication of a verified improvement. Ignore or
+  quarantine unusable evidence with actionable diagnostics; a lost cache may
+  cost efficiency but must not break correctness. Some duplicated computation is
+  preferable to coordination fragility.
+- **Keep the scorer authoritative.** Apply the existing validation and
+  authoritative paired scoring/acceptance contract to every proposed change,
+  including replay, combination and pruning. Measure verified improvement per
+  unit of compute or host-hour, charging all additional work; preserve the
+  ordinary search budget and retain new heuristics only on evidence of benefit.
+- **Implement new optimisation and shared structural logic in Rust.** Reuse
+  existing canonical core/scorer capabilities; do not add algorithms to retiring
+  TypeScript paths. Keep transport, scheduling and deployment policy with the
+  consumer. Optional learnings are input data, not a second compute
+  implementation: their absence does not relax principle 7 or justify a
+  TypeScript fallback when the required native capability is unavailable.
+
 ## 🔁 How a migration flows
 
 ```mermaid
@@ -161,6 +201,9 @@ A recap of the principles above, in the order they usually bite:
       product (principle 10).
 - [ ] Nothing application-specific entered a public library surface (principle
       11).
+- [ ] Evolutionary learnings are optional, context-aware and bounded; workers
+      still evolve independently without shared evidence, and proposed changes
+      pass the existing authoritative acceptance gate (principle 12).
 
 ## 📚 Related reading
 
