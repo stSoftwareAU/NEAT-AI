@@ -130,6 +130,8 @@ Deno.test("a late breeding reply cannot publish offspring or read disposed paren
   const genus = parents();
   const wireChild = genus.population[2].exportJSON();
   let abandoned = false;
+  const operations: string[] = [];
+  const lateOperations: string[] = [];
   let resolveReply!: (value: unknown) => void;
   let dispatched!: () => void;
   const dispatch = new Promise<void>((resolve) => dispatched = resolve);
@@ -144,15 +146,20 @@ Deno.test("a late breeding reply cannot publish offspring or read disposed paren
     undefined,
     {
       abandoned: () => abandoned,
-      report: () => {},
+      report: (operation) => {
+        operations.push(operation);
+        if (abandoned) lateOperations.push(operation);
+      },
       yield: () => Promise.resolve(),
     },
   );
   await dispatch;
+  assert(operations.includes("breeding-serialisation"), "the request must be admitted before cancellation");
   abandoned = true;
   for (const parent of genus.population) parent.dispose();
   resolveReply({ breed: { success: true, offspring: wireChild } });
   assertEquals(await breeding, []);
+  assertEquals(lateOperations, [], "an abandoned reply must not start offspring loading");
   assertEquals(genus.population.map((c) => c.neurons.length), [0, 0, 0]);
 });
 
