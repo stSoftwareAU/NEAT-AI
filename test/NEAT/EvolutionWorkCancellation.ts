@@ -183,14 +183,12 @@ Deno.test("deduplication discards a replacement when its experiment lookup compl
     new Breed(genus, config),
     new Mutator(config),
   );
-  assertEquals(
-    await dedup.perform(population, {
-      abandoned: () => abandoned,
-      report: () => {},
-      yield: () => Promise.resolve(),
-    }),
-    false,
-  );
+  await dedup.perform(population, {
+    abandoned: () => abandoned,
+    report: () => {},
+    yield: () => Promise.resolve(),
+  });
+  assertEquals(abandoned, true);
   assertEquals(lookupReached, true);
   assertEquals(population.map((c) => c.exportJSON()), before);
 });

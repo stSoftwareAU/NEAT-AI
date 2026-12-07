@@ -993,6 +993,9 @@ export async function evolve(
     neat.mergedUncommittedTrainIDs,
   );
   const abandonedConstructionResult = (): EvolveResult => {
+    getLogger().warn(
+      `[Neat] Generation ${neat.currentGeneration} abandoned past the hard deadline — discarding its uncommitted population changes`,
+    );
     neat.discardMergedUncommittedTraining();
     for (const id of mergedExternal.discoveryIDs) {
       getLogger().warn(
@@ -1246,11 +1249,6 @@ export async function evolve(
   let deduplicationUtilisation: WorkerUtilisationSnapshot | undefined;
 
   if (wasAbandoned) {
-    getLogger().warn(
-      `[Neat] Generation ${neat.currentGeneration} abandoned past the ` +
-        `hard deadline — discarding its population changes instead of ` +
-        `committing them (Issue #4050)`,
-    );
     return abandonedConstructionResult();
   } else {
     // Build and deduplicate privately until every asynchronous step settles.

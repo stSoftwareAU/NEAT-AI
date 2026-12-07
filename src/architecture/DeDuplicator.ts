@@ -75,8 +75,8 @@ export class DeDuplicator {
   public async perform(
     creatures: Creature[],
     work?: EvolutionWork,
-  ): Promise<boolean> {
-    if (work?.abandoned()) return false;
+  ): Promise<void> {
+    if (work?.abandoned()) return;
     // Publish only a finished pass; teardown may be reading the input array.
     const destination = creatures;
     creatures = creatures.slice();
@@ -93,7 +93,7 @@ export class DeDuplicator {
     // First pass: compute UUIDs and add to genus
     for (const [index, creature] of creatures.entries()) {
       // deno-lint-ignore no-await-in-loop
-      if (!await continueEvolution(work)) return false;
+      if (!await continueEvolution(work)) return;
       work?.report(
         "dedup-register",
         creature,
@@ -116,7 +116,7 @@ export class DeDuplicator {
     }[] = [];
 
     for (let indx = 0; indx < creatures.length; indx++) {
-      if (work?.abandoned()) return false;
+      if (work?.abandoned()) return;
       const creature = creatures[indx];
       const UUID = creature.uuid;
       assert(UUID, "No creature UUID");
@@ -158,7 +158,7 @@ export class DeDuplicator {
             unique,
             work,
           );
-          if (work?.abandoned()) return false;
+          if (work?.abandoned()) return;
           if (!replaced) {
             // Could not find a unique replacement — cull this duplicate
             toRemove.push(indx);
@@ -179,7 +179,7 @@ export class DeDuplicator {
         }),
       );
 
-      if (work?.abandoned()) return false;
+      if (work?.abandoned()) return;
       previousExperimentMS += Date.now() - startPreviousExperiment;
 
       // Process results: mark previously-seen creatures as duplicates
@@ -208,7 +208,7 @@ export class DeDuplicator {
               unique,
               work,
             );
-            if (work?.abandoned()) return false;
+            if (work?.abandoned()) return;
             if (!replaced) {
               // Could not find a unique replacement — cull this duplicate
               toRemove.push(index);
@@ -243,10 +243,9 @@ export class DeDuplicator {
         })`,
       );
     }
-    if (work?.abandoned()) return false;
+    if (work?.abandoned()) return;
     destination.length = creatures.length;
     for (let i = 0; i < creatures.length; i++) destination[i] = creatures[i];
-    return true;
   }
 
   private async replaceDuplicateCreature(

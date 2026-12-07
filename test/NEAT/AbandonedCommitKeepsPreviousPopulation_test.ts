@@ -14,9 +14,8 @@ import { evolve } from "../../src/NEAT/NeatEvolution.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
-// Issue #4061: a generation abandoned past the hard deadline during its dedup
-// await must not dispose the previous population's members. The abandon lands
-// after the early abandon check and before the re-check that guards disposal.
+// Cancellation during dedup must keep the previous population in the checkpoint.
+// After teardown, the abandoned continuation must also leave the restored caller intact.
 
 /** Minimal 2-in / 1-out dataset; the model never needs to converge here. */
 function tinyDataSet(): DataRecordInterface[] {
@@ -30,7 +29,7 @@ function tinyDataSet(): DataRecordInterface[] {
 
 Deno.test({
   name:
-    "NEAT: a generation abandoned mid-commit leaves the previous population undisposed (Issue #4061)",
+    "NEAT-AI: cancellation during dedup preserves the committed checkpoint and restored caller",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
@@ -56,9 +55,9 @@ Deno.test({
     let heldDedup: Promise<void> | undefined;
     // Generation 1's population, snapshotted at the start of generation 2.
     let previousPopulation: Creature[] = [];
-    // The members the post-commit disposal would dispose: generation 1 members
-    // not carried into the committed population. Set inside the hook.
+    // Ensure the proposal would actually drop some previous members.
     let captured: Creature[] = [];
+    let expectedGenomes: ReturnType<Creature["exportJSON"]>[] = [];
 
     // Generation 2 is parked inside its dedup await, after the abandon, and is
     // released only once evolveDir has returned and restored the caller.
@@ -75,8 +74,11 @@ Deno.test({
       if (abandonOnDedup && liveNeat) {
         abandonOnDedup = false;
         hookFired = true;
-        // The commit has landed, so liveNeat.population is the new population.
-        const committed = new Set(liveNeat.population);
+        // Dedup now precedes publication; `creatures` is the private proposal.
+        expectedGenomes = previousPopulation.map((member) =>
+          member.exportJSON()
+        );
+        const committed = new Set(creatures);
         captured = previousPopulation.filter((member) =>
           !committed.has(member)
         );
@@ -114,8 +116,7 @@ Deno.test({
     };
 
     // Several iterations so generation 1 does not complete the run and generation 2 is reached.
-    // Every log line, so the check can see generation 2's mid-commit warning,
-    // which it logs after evolveDir has returned.
+    // Capture the loud deadline outcome as well as the persisted population.
     const lines: string[] = [];
     const record = (...args: unknown[]) => {
       lines.push(args.map((a) => String(a)).join(" "));
@@ -147,21 +148,45 @@ Deno.test({
       );
       assert(background.generationTwo, "generation 2 must have started");
       // Generation 2 resumes only now, after the caller has been restored.
-      await background.generationTwo.catch(() => undefined);
+      await background.generationTwo;
       // Generation 2 resumes its dedup only after release; wait for that
-      // continuation so its post-commit disposal has run before the check.
-      await heldDedup?.catch(() => undefined);
+      // continuation before checking the saved population and restored caller.
+      await heldDedup;
 
       assert(
         captured.length > 0,
-        "the previous population must be captured before generation 2 commits",
+        "the uncommitted proposal must omit previous-population members",
       );
-      captured.forEach((member, index) => {
-        assert(
-          member.neurons.length >= member.input + member.output,
-          `previous-population member ${index} was disposed by an abandoned generation (neurons: ${member.neurons.length}, input: ${member.input}, output: ${member.output})`,
-        );
-      });
+      const savedPaths: string[] = [];
+      for await (const entry of Deno.readDir(creatureStore)) {
+        if (entry.name.endsWith(".json")) {
+          savedPaths.push(`${creatureStore}/${entry.name}`);
+        }
+      }
+      const saved = await Promise.all(
+        savedPaths.map(async (path) =>
+          JSON.parse(await Deno.readTextFile(path))
+        ),
+      );
+      const genomes = (members: typeof expectedGenomes) =>
+        members.map((member) =>
+          JSON.stringify([
+            member.neurons,
+            member.synapses,
+            member.semanticVersion,
+          ])
+        ).sort();
+      assertEquals(
+        genomes(saved),
+        genomes(expectedGenomes),
+        "the checkpoint must contain the last committed genomes",
+      );
+      assert(
+        creature.neurons.length >= creature.input + creature.output,
+        "the abandoned continuation must keep the restored caller whole",
+      );
+      creature.validate();
+      assertEquals(result.generation, 1);
 
       assertEquals(
         result.terminationReason,
@@ -170,9 +195,9 @@ Deno.test({
       );
       assert(
         lines.some((line) =>
-          line.includes("abandoned past the hard deadline mid-commit")
+          line.includes("Hard deadline (timeoutMinutes + grace) exceeded")
         ),
-        "the abandoned generation must log that it left the previous population undisposed",
+        "the run must report its deadline abandonment",
       );
     } finally {
       setLogger(priorLogger);
