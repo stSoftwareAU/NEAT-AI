@@ -112,8 +112,8 @@ Not done or not checked:
 
 - No independent Spec/Standards reviewers were dispatched, because the issue has
   no acceptance-criteria heading.
-- The new emoji-heading anchors (`#️-wasmerror`,
-  `#️-compensated-neuron-pruning-core-bridge`) follow GitHub's slug rule but
-  were not checked against a rendered page.
+- The new links to the emoji headings (the `WasmError` section in
+  `docs/api/ERRORS.md` and the pruning section in `docs/api/COMPUTE.md`) follow
+  GitHub's slug rule but were not checked against a rendered page.
 - The "ship via ordinary release flow" step happens on merge, through the
   repository's auto-version and publish workflows.
