@@ -1,7 +1,8 @@
 # 🧵 Compute, WASM, and Multithreading
 
-Worker entry points, WASM (WebAssembly) preloading, and cache diagnostics for
-the compute layer that powers `Creature.activate()`.
+Worker entry points, WASM (WebAssembly) preloading, cache diagnostics, and the
+core compensated neuron-pruning bridge for the compute layer that powers
+`Creature.activate()`.
 
 > **Acronyms:** API (Application Programming Interface), WASM (WebAssembly), JSR
 > (JavaScript Registry), LRU (Least Recently Used), GC (Garbage Collection).
@@ -14,6 +15,10 @@ the compute layer that powers `Creature.activate()`.
   `getMaxCachedWasmCreatureActivations`, `setMaxCachedWasmCreatureActivations`,
   `getWasmActivationLruStats`, `resetWasmActivationLruStats`
 - `CacheStats`, `getCacheStats`
+- `corePruneNeuron`, `PruneNeuronStats`, `PruneNeuronOutcome`,
+  `PruneNeuronSuccess`, `PruneNeuronRefusal`, `PruneReport`, `PruneBiasFold`,
+  `PruneWeightShare`, `PruneUncompensated`, `PruneProxyStats` (the `WasmError`
+  these can throw is documented in [Errors](ERRORS.md#️-wasmerror))
 
 ## ⚡ WASM preloading for workers
 
@@ -146,6 +151,61 @@ for (const cache of stats) {
   console.log(cache.name, cache.hits, cache.misses, cache.currentSize);
 }
 ```
+
+---
+
+## ✂️ Compensated neuron pruning (core bridge)
+
+Issue #4221: `corePruneNeuron(creature, uuid, stats?)` is the thin bridge to
+NEAT-AI-core's Rust `prune_neuron` (Issue #3975). It removes one hidden neuron
+from a `CreatureExport`, folds your measured mean activation into each target's
+bias (`bias += weightSum · mean`) so the rest of the network keeps behaving as
+before, cascades away any survivors left with no path, validates the result, and
+carries `tags` and `frozen` (which core does not model) back onto the survivors.
+The input export is not mutated; a new export comes back. Core decides what may
+be removed and how — you supply only the candidate and your measurements, and no
+scanning or heuristic is provided.
+
+```typescript
+import { corePruneNeuron } from "@stsoftware/neat-ai";
+import type { CreatureExport } from "@stsoftware/neat-ai";
+
+declare const exported: CreatureExport;
+declare const hiddenUuid: string; // the hidden neuron you chose to remove
+
+const outcome = corePruneNeuron(exported, hiddenUuid, { meanActivation: 0.37 });
+
+if (outcome.ok) {
+  const pruned = outcome.creature; // new CreatureExport
+  console.log(outcome.transform); // "exact" | "approximate"
+  console.log(outcome.biasFolds); // bias folded into each target
+  console.log(outcome.uncompensated); // targets a bias fold could not repair
+  console.log(outcome.cascadeNeurons); // survivors removed with no path left
+} else {
+  console.warn(outcome.reason, outcome.message); // e.g. "PROTECTED_NEURON"
+}
+```
+
+A successful result reports:
+
+- `transform` — `"exact"` or `"approximate"`, and the number of `passes` taken.
+- `removedNeuron`, `cascadeNeurons`, `foldedNeurons`, `downgradedIfNeurons` and
+  `splicedNeurons` — what was removed or rewritten besides the named neuron.
+- `biasFolds` and `weightShares` — the compensation applied.
+- `uncompensated` — targets that could not be compensated, each with a `reason`
+  of `"NO_STATISTICS"` (no mean supplied) or `"AGGREGATE_TARGET"` (a squash such
+  as `MAXIMUM` that a bias fold cannot compensate).
+
+Refusals are values, not exceptions: an input or output neuron gives
+`{ ok: false, reason: "PROTECTED_NEURON", message }` and an unknown uuid gives
+`"UNKNOWN_NEURON"`. Faults throw a `WasmError` instead — `MODULE_NOT_LOADED`
+when the WASM bundle is unavailable (there is no TypeScript fallback) and
+`INVALID_REQUEST` for a non-finite statistic or a malformed core answer. See
+[Errors](ERRORS.md#️-wasmerror).
+
+Discovery's own removal path uses the same bridge; see
+[`docs/DISCOVERY_ARCHITECTURE.md`](../DISCOVERY_ARCHITECTURE.md). The public
+smoke test is `test/wasm/PublicPruneNeuron.ts`.
 
 ---
 
