@@ -49,8 +49,9 @@ the independent watchdog while the main thread is blocked. Closes #4219.
 Backend-only change. Deterministic tests stop work within one mutation batch,
 discard a late worker reply without starting offspring loading, preserve the
 committed checkpoint and restored caller, and retain synchronous/MCMC parity.
-The injected-clock scheduler test submits one task for 100 short boundaries,
-then submits another when its ten-millisecond slice expires.
+The scheduler test queues a real timer and shows it is serviced at the first
+cooperative boundary, is not waited for inside the ten-millisecond slice, and is
+serviced once that slice is consumed.
 
 ```mermaid
 flowchart LR
@@ -102,8 +103,8 @@ shared memory, independently of main-thread message delivery.
   including repository-wide formatting, linting, type checking and Bash syntax.
 - Added `test/NEAT/GenerationCancellation.ts`,
   `test/NEAT/EvolutionWorkCancellation.ts` and `test/NEAT/CooperativeYield.ts`:
-  deadline allowances, safe cancellation, late completions, MCMC parity and
-  deterministic scheduling work counts.
+  deadline allowances, safe cancellation, late completions, MCMC parity and a
+  queued timer being serviced at cooperative boundaries.
 - Added `test/creature/GenerationCancellationIntegration.ts` and its real
   evolution fixture `test/creature/fixtures/GenerationCancellationFixture.ts`:
   fallback timer responsiveness, cancellation during breeding/mutation/dedup,

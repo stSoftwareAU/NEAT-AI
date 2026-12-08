@@ -1,25 +1,40 @@
 import { assertEquals } from "@std/assert";
 import { createCooperativeYield } from "@neat/EvolutionWork.ts";
 
-Deno.test("short work shares a task turn, then yields again when its time slice is consumed", async () => {
+/** Queue a timer and report whether it has been serviced yet. */
+function queueTimer(): { fired: () => boolean; done: Promise<void> } {
+  let fired = false;
+  const done = new Promise<void>((resolve) =>
+    setTimeout(() => {
+      fired = true;
+      resolve();
+    }, 0)
+  );
+  return { fired: () => fired, done };
+}
+
+Deno.test("a cooperative yield services a queued timer before work continues", async () => {
+  const cooperate = createCooperativeYield();
+  const timer = queueTimer();
+  await cooperate();
+  assertEquals(timer.fired(), true);
+  await timer.done;
+});
+
+Deno.test("a consumed time slice services a timer queued during the work", async () => {
   let elapsed = 0;
-  const submitted: number[] = [];
-  const cooperate = createCooperativeYield(() => elapsed, () => {
-    submitted.push(elapsed);
-    return Promise.resolve();
-  });
-  for (let i = 0; i < 100; i++) {
-    // deno-lint-ignore no-await-in-loop
-    await cooperate();
-  }
-  assertEquals(submitted, [0]);
-  elapsed = 9;
+  const cooperate = createCooperativeYield(() => elapsed);
   await cooperate();
-  assertEquals(submitted, [0]);
-  elapsed = 10;
+
+  // Work inside the slice runs on without waiting for the event loop.
+  elapsed = 5;
+  const early = queueTimer();
   await cooperate();
-  assertEquals(submitted, [0, 10]);
-  elapsed = 25;
+  assertEquals(early.fired(), false);
+
+  // Once the slice is spent the next boundary lets the queued timer run.
+  elapsed = 20;
   await cooperate();
-  assertEquals(submitted, [0, 10, 25]);
+  assertEquals(early.fired(), true);
+  await early.done;
 });
