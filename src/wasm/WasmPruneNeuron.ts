@@ -3,7 +3,9 @@
  *
  * The bridge to NEAT-AI-core's `prune_neuron` — the fleet's one implementation
  * of "remove this hidden neuron and give me back something I can score"
- * (Issue #3975, core issues #590 / #592).
+ * (Issue #3975, core issues #590 / #592). It is also exported from the package
+ * root (`mod.ts`) for external candidate-selection callers that have already
+ * chosen a suspect hidden neuron (Issue #4221).
  *
  * The ABI is JSON in, JSON out, exactly as `WasmCreatureValidate` uses for
  * `creature_validate`: a whole creature does not fit a packed scalar export,
@@ -14,7 +16,7 @@
  *
  * ```mermaid
  * flowchart LR
- *   TS["removeHarmfulNeuron /<br/>removeLowImpactNeuron"] --> A["corePruneNeuron<br/>(this bridge)"]
+ *   TS["removeHarmfulNeuron /<br/>removeLowImpactNeuron /<br/>external callers via mod.ts"] --> A["corePruneNeuron<br/>(this bridge)"]
  *   A -->|"JSON request"| W["WASM prune_neuron"]
  *   W --> R["core prune_neuron —<br/>fold, cut, cascade, validate"]
  *   R -->|"JSON response"| A

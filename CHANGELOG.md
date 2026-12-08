@@ -35,6 +35,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4221:** export NEAT-AI-core's compensated hidden-neuron prune bridge,
+  `corePruneNeuron`, with its request/result types and `WasmError`, from the
+  package root so external candidate-selection callers can request core's
+  mean-compensated removal without copying graph surgery. Pruning semantics are
+  unchanged.
+
 - **Issue #4212:** the quality gate isolates its nested Rust build outputs and
   reclaims owned targets after completion or interruption, with locked, bounded
   recovery of abandoned output. Operator targets and installed artefacts are
