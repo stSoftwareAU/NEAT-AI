@@ -42,10 +42,12 @@ the independent watchdog while the main thread is blocked. Closes #4219.
   `activeOperation=<detail|untracked>`: at most 255 characters, and it may
   contain spaces.
 - Phase attribution change: `parent-selection` now covers ranking and
-  breeding-quota allocation only. Every pair, including each worker's first, is
-  selected under `breeding` (after the cooperative check at the top of each
-  pull), with `activeOperation` naming the step. `docs/TIMEOUTS.md` and the
-  `NeatEvolution` comments describe this.
+  breeding-quota allocation only. Each worker's first pair is pulled
+  synchronously (only an already-abandoned run is refused), so it is selected
+  under `parent-selection` and the Issue #2314 overlap of worker breeding with
+  result processing is preserved. Every later pair yields to the event loop
+  first and is selected under `breeding`, with `activeOperation` naming the
+  step. `docs/TIMEOUTS.md` and the `NeatEvolution` comments describe this.
 - Individual operators, repair and hashing remain synchronous. Cancellation can
   wait for the current operation; the independent watchdog remains the final
   backstop. The synthetic results do not establish the original field cause.

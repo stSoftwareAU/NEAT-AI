@@ -892,23 +892,25 @@ measurement that tells the two apart.
   (`FindTunePopulation.make`, which calls `fineTuneImprovement`) that runs
   synchronously between write-scores and parent selection. `parent-selection`
   covers ranking and breeding-quota allocation only. Pairs are selected lazily,
-  and every pair, including each worker's first, is selected under `breeding`
-  after the cooperative check at the top of the pull, with `activeOperation`
-  naming the step (`parent-selection`, then the father copy and request export).
+  and each worker's first pair, which is dispatched without waiting for a timer
+  turn so the workers breed while result processing runs, is selected under
+  `parent-selection`. Every later pair yields to the event loop first and is
+  selected under `breeding`, with `activeOperation` naming the step
+  (`parent-selection`, then the father copy and request export).
   `result-processing` covers merging the completed training and discovery
   results (`processCompletedResults`) while the workers breed. `breeding` covers
   the wait for worker breeding: in it the main thread configures the mutator,
-  selects every pair and builds its father copy (`selectParent`, `findFather`,
-  `createCompatibleFatherFromCreatures`, `Creature.fromJSON`), and handles each
-  offspring a worker returns (`Creature.fromJSON`, memetic `discover`, and
-  exporting the next pair). A stall under `breeding` can therefore be pair
-  selection or father materialisation for a large creature, not only offspring
-  handling. `NeatEvolution` sets it per generation through `neat.markPhase`, and
-  `RunWatchdog.setPhase` forwards it. A marker is cleared back to `untracked`
-  when its work returns, so spans between tracked phases (speciation,
-  pre-selection, population assembly) read `untracked`. Dedup and write-scores
-  can overlap other work in time, so the field names the most recently entered
-  phase, not necessarily the one that is stuck. The list is
+  selects every later pair and builds its father copy (`selectParent`,
+  `findFather`, `createCompatibleFatherFromCreatures`, `Creature.fromJSON`), and
+  handles each offspring a worker returns (`Creature.fromJSON`, memetic
+  `discover`, and exporting the next pair). A stall under `breeding` can
+  therefore be pair selection or father materialisation for a large creature,
+  not only offspring handling. `NeatEvolution` sets it per generation through
+  `neat.markPhase`, and `RunWatchdog.setPhase` forwards it. A marker is cleared
+  back to `untracked` when its work returns, so spans between tracked phases
+  (speciation, pre-selection, population assembly) read `untracked`. Dedup and
+  write-scores can overlap other work in time, so the field names the most
+  recently entered phase, not necessarily the one that is stuck. The list is
   `EVENT_LOOP_WATCHDOG_PHASES` in
   [`src/NEAT/EventLoopWatchdog.ts`](../src/NEAT/EventLoopWatchdog.ts).
 - **`heartbeatIntervalMS`** is the interval in force, so the age can be read

@@ -312,9 +312,19 @@ export class ParallelBreeding {
     const processQueue = async (
       worker: WorkerHandler,
     ): Promise<void> => {
+      // Each worker's first pull is dispatched synchronously: a timer turn
+      // here would hold every request back until the main thread finished
+      // result processing, which is the Issue #2314 overlap. Only an
+      // already-abandoned run is refused without a yield.
+      let firstPull = true;
       for (;;) {
-        // deno-lint-ignore no-await-in-loop
-        if (!await continueEvolution(work)) break;
+        if (firstPull) {
+          firstPull = false;
+          if (work?.abandoned()) break;
+        } else {
+          // deno-lint-ignore no-await-in-loop
+          if (!await continueEvolution(work)) break;
+        }
         work?.report("parent-selection");
         const selectStartMs = Date.now();
         const step = parentPairs.next();

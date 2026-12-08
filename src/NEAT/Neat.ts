@@ -1112,7 +1112,13 @@ export class Neat {
   }
 
   /** Run-scoped work admission and pre-operation diagnostics. */
-  evolutionWork(phase: EventLoopWatchdogPhase, epoch: number): EvolutionWork {
+  evolutionWork(
+    phaseSource: EventLoopWatchdogPhase | (() => EventLoopWatchdogPhase),
+    epoch: number,
+  ): EvolutionWork {
+    const phaseOf = typeof phaseSource === "function"
+      ? phaseSource
+      : () => phaseSource;
     let latestProgress: string | undefined;
     return {
       abandoned: () => this.isRunAbandonedSince(epoch),
@@ -1125,7 +1131,7 @@ export class Neat {
           (creature
             ? ` neurons=${creature.neurons.length} synapses=${creature.synapses.length}`
             : "");
-        this.markPhase(phase, detail);
+        this.markPhase(phaseOf(), detail);
         getLogger().debug(`[EvolutionWork] ${detail}`);
       },
     };

@@ -926,10 +926,12 @@ export async function evolve(
   // Issue #1026: Use parallel breeding for improved performance
   // Issue #2239: Time parallel breeding phase
   // Issue #4096: name the phase for the off-main-thread watchdog breach line.
-  // Ranking and breeding-quota allocation run under this phase. Every pair,
-  // including each worker's first, is pulled lazily from parentPairSource
-  // inside the breeding loop, after its cooperative check, so pair selection,
-  // father materialisation and request export are reported under `breeding`.
+  // Ranking and breeding-quota allocation run under this phase. Pairs are
+  // pulled lazily from parentPairSource inside the breeding loop. Each worker's
+  // first pull does not wait for a timer turn (Issue #2314: workers breed while
+  // result processing runs), so it runs inside the breedBatch call and is
+  // reported under this phase; later pulls yield first and are reported under
+  // `breeding`.
   neat.markPhase("parent-selection");
   const breedingStartMs = Date.now();
   const parallelBreeding = new ParallelBreeding(
@@ -973,10 +975,14 @@ export async function evolve(
       neat.speciesPlateauDetector,
     );
   }
+  let breedingPhase: EventLoopWatchdogPhase = "parent-selection";
   const rawBreedingPromise = parallelBreeding.breedBatch(
     breedingTarget,
     speciesQuotas,
-    workFor("breeding"),
+    // Each worker's first pull runs synchronously inside this call, while the
+    // phase is still `parent-selection`; later pulls report once the main
+    // thread has entered `breeding`.
+    neat.evolutionWork(() => breedingPhase, scheduledEpoch),
   );
   const breedingPromise = rawBreedingPromise.then((result) => {
     breedingWorkerEndMs = Date.now();
@@ -1038,12 +1044,13 @@ export async function evolve(
   };
   const resultProcessingMs = Date.now() - resultProcessingStartMs;
   // From here to `await breedingPromise` returning, the main thread configures
-  // the mutator, selects every pair and builds its father copy
+  // the mutator, selects every later pair and builds its father copy
   // (selectParent, findFather, createCompatibleFatherFromCreatures,
   // Creature.fromJSON), and handles each offspring a worker returns
   // (Creature.fromJSON, memetic discover, the next pair's export). Only
   // ranking and quota allocation run under `parent-selection`, so a block here
   // is in pair selection, father materialisation or offspring handling.
+  breedingPhase = "breeding";
   neat.markPhase("breeding");
 
   // Issue #2314: Compute plateau and MCMC configuration while workers breed.

@@ -206,3 +206,33 @@ Deno.test("deduplication discards a replacement when its experiment lookup compl
   assertEquals(lookupReached, true);
   assertEquals(population.map((c) => c.exportJSON()), before);
 });
+
+Deno.test("each worker receives its first breed request before the caller's next task", () => {
+  const config = createNeatConfig({ seed: 4219 });
+  const genus = parents();
+  const requests: number[] = [];
+  let abandoned = false;
+  const workers = [0, 1].map((index) =>
+    ({
+      breed: () => {
+        requests.push(index);
+        return Promise.resolve({ breed: { success: false } });
+      },
+    }) as unknown as WorkerHandler
+  );
+  const breeding = new ParallelBreeding(genus, config, workers).breedBatch(
+    2,
+    undefined,
+    {
+      abandoned: () => abandoned,
+      report: () => {},
+      // A timer turn that never arrives: later pulls stay parked here.
+      yield: () => new Promise<void>(() => {}),
+    },
+  );
+  // No await has happened since the call: the main thread's result processing
+  // would still be running, yet both workers already hold a request.
+  assertEquals(requests.sort(), [0, 1]);
+  abandoned = true;
+  void breeding;
+});
