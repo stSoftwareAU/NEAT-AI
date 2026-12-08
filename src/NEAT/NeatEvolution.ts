@@ -846,7 +846,7 @@ export async function evolve(
   const fineTuneMs = Date.now() - fineTuneStartMs;
   if (abandoned()) {
     getLogger().warn(
-      `[Neat] Generation ${neat.currentGeneration} abandoned past the hard deadline during fine-tune — discarding its uncommitted population changes (Issue #4231)`,
+      `[Neat] Generation ${neat.currentGeneration} abandoned past the hard deadline during fine-tune — leaving the committed population untouched (Issue #4231)`,
     );
     return {
       ...abandonedGenerationResult(

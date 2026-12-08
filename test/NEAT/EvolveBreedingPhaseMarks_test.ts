@@ -124,8 +124,15 @@ Deno.test(
         `fine-tune must precede parent-selection: ${received}`,
       );
 
+      // fine-tune re-announces itself with operation detail before each candidate batch (Issue #4231).
+      let closingIndex = fineTuneIndex + 1;
+      while (
+        closingIndex < received.length && received[closingIndex] === "fine-tune"
+      ) {
+        closingIndex++;
+      }
       assertEquals(
-        received[fineTuneIndex + 1],
+        received[closingIndex],
         "untracked",
         "the phase after fine-tune must be untracked",
       );
