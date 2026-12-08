@@ -15,6 +15,10 @@ import { addTag, removeTag } from "@stsoftware/tags/mod";
 import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
 import type { Approach } from "@neat/LogApproach.ts";
+import {
+  type EvolutionWork,
+  runStepsCooperatively,
+} from "@neat/EvolutionWork.ts";
 import { recordLineage } from "@archive/CreatureLineage.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
@@ -548,35 +552,42 @@ function tuneRandomize(
   };
 }
 
-export function fineTuneImprovement(
+/**
+ * The fine-tune steps for one pairing, as a generator (Issue #4231). Each
+ * accepted candidate is pushed into `fineTuned`, the caller's array, and the
+ * generator yields after every candidate step so the caller can service the
+ * event loop between candidates. Early exits (no previous fittest, non-finite
+ * or equal scores) return without yielding.
+ */
+export function* fineTuneSteps(
+  fineTuned: Creature[],
   fittest: Creature,
   previousFittest: Creature | null,
   feedbackLoop: boolean,
   popSize?: number,
   backtrack?: boolean,
   quantumStepConfig?: RequiredQuantumStepConfig,
-) {
+): Generator<void, void, void> {
   const effectivePopSize = popSize ?? 10;
   const effectiveBacktrack = backtrack ?? false;
   if (previousFittest === null) {
-    return [];
+    return;
   }
   if (!Number.isFinite(fittest.score)) {
-    return [];
+    return;
   }
 
   if (
     fittest.score === previousFittest.score ||
     !Number.isFinite(previousFittest.score)
   ) {
-    return [];
+    return;
   }
 
   const fittestUUID = CreatureUtil.makeUUID(fittest);
   const UUIDs = new Set<string>();
   UUIDs.add(fittestUUID);
 
-  const fineTuned: Creature[] = [];
   const acceptCandidate = (
     candidate: Creature | null | undefined,
     ...parents: readonly Creature[]
@@ -615,7 +626,9 @@ export function fineTuneImprovement(
   const forwardOnly = feedbackLoop !== true;
   // A compaction of the fittest has exactly one parent: the fittest.
   acceptCandidate(compactCandidates.safe, fittest);
+  yield;
   acceptCandidate(compactCandidates.aggressive, fittest);
+  yield;
   const resultSame = tuneRandomize(
     fittest,
     previousFittest,
@@ -624,6 +637,7 @@ export function fineTuneImprovement(
     quantumStepConfig,
   );
   acceptCandidate(resultSame.tuned, fittest, previousFittest);
+  yield;
 
   for (
     let attempt = 0;
@@ -638,7 +652,64 @@ export function fineTuneImprovement(
       quantumStepConfig,
     );
     acceptCandidate(resultRandomize.tuned, fittest, previousFittest);
+    yield;
   }
+}
 
+/**
+ * Fine-tunes one pairing synchronously, to completion. Same signature and
+ * results as before Issue #4231: the candidates are the generator's output run
+ * with no yield.
+ */
+export function fineTuneImprovement(
+  fittest: Creature,
+  previousFittest: Creature | null,
+  feedbackLoop: boolean,
+  popSize?: number,
+  backtrack?: boolean,
+  quantumStepConfig?: RequiredQuantumStepConfig,
+): Creature[] {
+  const fineTuned: Creature[] = [];
+  const steps = fineTuneSteps(
+    fineTuned,
+    fittest,
+    previousFittest,
+    feedbackLoop,
+    popSize,
+    backtrack,
+    quantumStepConfig,
+  );
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return fineTuned;
+}
+
+/**
+ * Fine-tunes one pairing, yielding to the event loop between candidates and
+ * stopping admission when `work` is abandoned. Returns the candidates accepted
+ * so far, so a stopped pairing returns a partial result (Issue #4231).
+ */
+export async function fineTuneImprovementCooperatively(
+  work: EvolutionWork | undefined,
+  fittest: Creature,
+  previousFittest: Creature | null,
+  feedbackLoop: boolean,
+  popSize?: number,
+  backtrack?: boolean,
+  quantumStepConfig?: RequiredQuantumStepConfig,
+): Promise<Creature[]> {
+  const fineTuned: Creature[] = [];
+  await runStepsCooperatively(
+    fineTuneSteps(
+      fineTuned,
+      fittest,
+      previousFittest,
+      feedbackLoop,
+      popSize,
+      backtrack,
+      quantumStepConfig,
+    ),
+    work,
+  );
   return fineTuned;
 }

@@ -4,8 +4,12 @@
  * `FindTunePopulation.make` orchestrates the fine-tune step across a whole
  * generation: it pairs the fittest creature with suitable lower-scoring
  * partners (the previous fittest, a restored source, and same-species
- * neighbours), drives each pairing through `fineTuneImprovement`, dedupes by
- * UUID, and adds the resulting candidates to the genus for selection.
+ * neighbours), drives each pairing through `fineTuneImprovementCooperatively`,
+ * dedupes by UUID, and adds the resulting candidates to the genus for selection.
+ *
+ * `make` yields between candidates, so a generation's fine-tune step does not
+ * freeze the event loop. It stops admitting candidates once its work controller
+ * is abandoned, and keeps the candidates it has already accepted (Issue #4231).
  *
  * @module
  */
@@ -13,14 +17,15 @@ import { assert } from "@std/assert";
 import { type Creature, CreatureUtil } from "../../mod.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import type { Genus } from "@neat/Genus.ts";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 import { Species } from "@neat/Species.ts";
 import type { Neat } from "@neat/Neat.ts";
 import { logApproach } from "@neat/LogApproach.ts";
+import { continueEvolution, type EvolutionWork } from "@neat/EvolutionWork.ts";
 import { restoreSource } from "@blackbox/RestoreSource.ts";
 import type { AdaptiveFineTuneTracker } from "@blackbox/AdaptiveFineTuneTracker.ts";
 
-import { retry } from "@blackbox/Retry.ts";
+import { retryCooperatively } from "@blackbox/Retry.ts";
 import { appendAll } from "@utils/ArrayAppend.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
@@ -37,6 +42,26 @@ function hasUsableScore(score: number | undefined): score is number {
   return typeof score === "number" && !Number.isNaN(score);
 }
 
+/**
+ * Admission for the fine-tune step (Issue #4231). Fine-tune admits candidates
+ * until the generation is abandoned or the run's end time passes, so a
+ * generation started before the end time can finish and bank instead of
+ * running into the hard deadline.
+ */
+export function fineTuneWork(
+  neat: Neat,
+  epoch: number,
+  now: () => number = Date.now,
+): EvolutionWork {
+  const base = neat.evolutionWork("fine-tune", epoch);
+  return {
+    ...base,
+    abandoned: () =>
+      neat.isRunAbandonedSince(epoch) ||
+      (neat.endTimeTS > 0 && now() >= neat.endTimeTS),
+  };
+}
+
 export class FindTunePopulation {
   private neat: Neat;
   private fineTuneTracker?: AdaptiveFineTuneTracker;
@@ -45,11 +70,14 @@ export class FindTunePopulation {
     this.fineTuneTracker = fineTuneTracker;
   }
 
-  make(
+  async make(
     fittest: Creature,
     previousFittest: Creature | undefined,
     genus: Genus,
-  ) {
+    work?: EvolutionWork,
+  ): Promise<Creature[]> {
+    if (!(await continueEvolution(work))) return [];
+
     const fittestUUID = CreatureUtil.makeUUID(fittest);
 
     const uniqueUUID = new Set<string>([fittestUUID]);
@@ -151,7 +179,13 @@ export class FindTunePopulation {
       assert(tmpPreviousFittest.uuid, "tmpPreviousFittest UUID is undefined");
       tunedUUID.add(tmpPreviousFittest.uuid);
       if (fittestUUID !== tmpPreviousFittest.uuid) {
-        fineTunedPopulation = fineTuneImprovement(
+        work?.report(
+          "fineTuneImprovement",
+          tmpPreviousFittest,
+          `${fineTunedPopulation.length}/${fineTunePopSize}`,
+        );
+        fineTunedPopulation = await fineTuneImprovementCooperatively(
+          work,
           fittest,
           tmpPreviousFittest,
           this.neat.config.feedbackLoop,
@@ -165,32 +199,47 @@ export class FindTunePopulation {
       if (restoredCreature) {
         const restoredUUID = restoredCreature.uuid;
         assert(restoredUUID);
-        if (!tunedUUID.has(restoredUUID)) {
+        if (!tunedUUID.has(restoredUUID) && !work?.abandoned()) {
           tunedUUID.add(restoredUUID);
-          const restoredTunedPopulation = fineTuneImprovement(
-            fittest,
+          work?.report(
+            "fineTuneImprovement",
             restoredCreature,
-            this.neat.config.feedbackLoop,
-            2,
-            false,
-            this.neat.config.quantumStep,
+            `${fineTunedPopulation.length}/${fineTunePopSize}`,
           );
+          const restoredTunedPopulation =
+            await fineTuneImprovementCooperatively(
+              work,
+              fittest,
+              restoredCreature,
+              this.neat.config.feedbackLoop,
+              2,
+              false,
+              this.neat.config.quantumStep,
+            );
 
           // Issue #2900: stack-safe append; fineTunedPopulation scales with
           // populationSize via fineTunePopSize, so spreading risks RangeError.
           appendAll(fineTunedPopulation, restoredTunedPopulation);
         }
-      } else {
-        const retryPopulation = retry(
+      } else if (!work?.abandoned()) {
+        work?.report(
+          "retry",
+          undefined,
+          `${fineTunedPopulation.length}/${fineTunePopSize}`,
+        );
+        const retryPopulation = await retryCooperatively(
           genus.population,
           this.neat.config.feedbackLoop,
           undefined,
           this.neat.config.quantumStep,
+          work,
         );
         appendAll(fineTunedPopulation, retryPopulation);
       }
 
       for (let attempts = 0; attempts < 12; attempts++) {
+        // Issue #4231: stop admitting pairings once the work is abandoned.
+        if (work?.abandoned()) break;
         /**
          * Now, after we do the fine tuning of the fittest versus the previous fittest,
          * I want to find another creature from the same species of the fittest creature ( but not the fittest or previous fittest creatures)
@@ -234,14 +283,22 @@ export class FindTunePopulation {
 
               assert(nextBestCreature.uuid, "Creature UUID is undefined");
               tunedUUID.add(nextBestCreature.uuid);
-              const extendedTunedPopulation = fineTuneImprovement(
-                fittest,
+              work?.report(
+                "fineTuneImprovement",
                 nextBestCreature,
-                this.neat.config.feedbackLoop,
-                speciesFineTunePopSize,
-                false,
-                this.neat.config.quantumStep,
+                `${fineTunedPopulation.length}/${fineTunePopSize}`,
               );
+              const extendedTunedPopulation =
+                // deno-lint-ignore no-await-in-loop
+                await fineTuneImprovementCooperatively(
+                  work,
+                  fittest,
+                  nextBestCreature,
+                  this.neat.config.feedbackLoop,
+                  speciesFineTunePopSize,
+                  false,
+                  this.neat.config.quantumStep,
+                );
 
               appendAll(fineTunedPopulation, extendedTunedPopulation);
             }
@@ -252,6 +309,8 @@ export class FindTunePopulation {
             "OTHER",
           );
         }
+
+        if (work?.abandoned()) break;
 
         const extendedFineTunePopSize = fineTunePopSize -
           fineTunedPopulation.length;
@@ -271,14 +330,22 @@ export class FindTunePopulation {
           }
           assert(extendedPreviousFittest.uuid, "Creature UUID is undefined");
           tunedUUID.add(extendedPreviousFittest.uuid);
-          const extendedTunedPopulation = fineTuneImprovement(
-            fittest,
+          work?.report(
+            "fineTuneImprovement",
             extendedPreviousFittest,
-            this.neat.config.feedbackLoop,
-            extendedFineTunePopSize,
-            false,
-            this.neat.config.quantumStep,
+            `${fineTunedPopulation.length}/${fineTunePopSize}`,
           );
+          const extendedTunedPopulation =
+            // deno-lint-ignore no-await-in-loop
+            await fineTuneImprovementCooperatively(
+              work,
+              fittest,
+              extendedPreviousFittest,
+              this.neat.config.feedbackLoop,
+              extendedFineTunePopSize,
+              false,
+              this.neat.config.quantumStep,
+            );
 
           appendAll(fineTunedPopulation, extendedTunedPopulation);
 

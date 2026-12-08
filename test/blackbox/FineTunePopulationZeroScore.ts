@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -68,44 +68,44 @@ function scenario(
   return { ftp: new FindTunePopulation(neat), fittest, genus };
 }
 
-Deno.test("FineTunePopulation - a population member scored exactly 0 is valid (regression #3506)", () => {
+Deno.test("FineTunePopulation - a population member scored exactly 0 is valid (regression #3506)", async () => {
   const { ftp, fittest, genus } = scenario(0.75, [0]);
 
   // Must not throw "Creature <uuid> has invalid score".
-  const fineTuned = ftp.make(fittest, undefined, genus);
+  const fineTuned = await ftp.make(fittest, undefined, genus);
 
   assertEquals(Array.isArray(fineTuned), true);
 });
 
-Deno.test("FineTunePopulation - a population member scored -0 is valid (regression #3506)", () => {
+Deno.test("FineTunePopulation - a population member scored -0 is valid (regression #3506)", async () => {
   const { ftp, fittest, genus } = scenario(0.75, [-0]);
 
-  const fineTuned = ftp.make(fittest, undefined, genus);
+  const fineTuned = await ftp.make(fittest, undefined, genus);
 
   assertEquals(Array.isArray(fineTuned), true);
 });
 
-Deno.test("FineTunePopulation - a previous fittest scored exactly 0 is valid (regression #3506)", () => {
+Deno.test("FineTunePopulation - a previous fittest scored exactly 0 is valid (regression #3506)", async () => {
   const { ftp, fittest, genus } = scenario(0.75, [0.25]);
 
   const previousFittest = score(makeCreature(0.42), 0);
 
-  const fineTuned = ftp.make(fittest, previousFittest, genus);
+  const fineTuned = await ftp.make(fittest, previousFittest, genus);
 
   assertEquals(Array.isArray(fineTuned), true);
 });
 
-Deno.test("FineTunePopulation - a -Infinity score stays acceptable (issue #2214)", () => {
+Deno.test("FineTunePopulation - a -Infinity score stays acceptable (issue #2214)", async () => {
   // Creatures that suffered a WASM panic are scored -Infinity and deliberately
   // retained in the population; they must not start throwing.
   const { ftp, fittest, genus } = scenario(0.75, [-Infinity]);
 
-  const fineTuned = ftp.make(fittest, undefined, genus);
+  const fineTuned = await ftp.make(fittest, undefined, genus);
 
   assertEquals(Array.isArray(fineTuned), true);
 });
 
-Deno.test("FineTunePopulation - a missing or NaN score still throws", () => {
+Deno.test("FineTunePopulation - a missing or NaN score still throws", async () => {
   for (const bad of [undefined, NaN]) {
     const { ftp, fittest, genus } = scenario(0.75, [0.25]);
 
@@ -117,22 +117,16 @@ Deno.test("FineTunePopulation - a missing or NaN score still throws", () => {
     // deno-lint-ignore no-explicit-any
     (ftp as any).neat.population.push(broken);
 
-    let threw = false;
-    try {
-      ftp.make(fittest, undefined, genus);
-    } catch (error) {
-      threw = true;
-      assertEquals(
-        (error as Error).message.includes("has invalid score"),
-        true,
-        `Unexpected error for score ${bad}: ${(error as Error).message}`,
-      );
-    }
-    assertEquals(threw, true, `Expected a throw for score ${bad}`);
+    // deno-lint-ignore no-await-in-loop
+    await assertRejects(
+      () => ftp.make(fittest, undefined, genus),
+      Error,
+      "has invalid score",
+    );
   }
 });
 
-Deno.test("FineTunePopulation - a predictive-coding-compact fittest does not abort make() (regression #4188)", () => {
+Deno.test("FineTunePopulation - a predictive-coding-compact fittest does not abort make() (regression #4188)", async () => {
   // Fittest UUID differs from the previous fittest's, so make() reaches
   // logApproach(fittest, tmpPreviousFittest) (FineTunePopulation.ts ~line 162).
   const { ftp, fittest, genus } = scenario(0.75, [0.25]);
@@ -142,7 +136,7 @@ Deno.test("FineTunePopulation - a predictive-coding-compact fittest does not abo
 
   const previousFittest = score(makeCreature(0.42), 0.5);
 
-  const fineTuned = ftp.make(fittest, previousFittest, genus);
+  const fineTuned = await ftp.make(fittest, previousFittest, genus);
 
   assertEquals(Array.isArray(fineTuned), true);
 });

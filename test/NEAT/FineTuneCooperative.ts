@@ -1,0 +1,252 @@
+import { assert, assertEquals } from "@std/assert";
+import { addTag } from "@stsoftware/tags/mod";
+import { Creature } from "@creature";
+import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { Neat } from "@neat/Neat.ts";
+import { Genus } from "@neat/Genus.ts";
+import type { EvolutionWork } from "@neat/EvolutionWork.ts";
+import {
+  createHeartbeatBeat,
+  type EventLoopWatchdogPhase,
+} from "@neat/EventLoopWatchdog.ts";
+import {
+  FindTunePopulation,
+  fineTuneWork,
+} from "@blackbox/FineTunePopulation.ts";
+import { buildLargeCreatureJSON } from "../fixtures/LargeCreatureFixture.ts";
+
+/**
+ * Regression tests for Issue #4231: the fine-tune population ran synchronously
+ * on the main thread with no yield and no abandonment check, so a generation
+ * could freeze the event loop for minutes. Fine-tune now yields between
+ * candidates and stops admitting work once the generation is abandoned.
+ */
+
+/** A scored population of four clones of a large forward-only creature. */
+function scoredNeat(): Neat {
+  const seed = Creature.fromJSON(buildLargeCreatureJSON({
+    inputs: 8,
+    outputs: 4,
+    hidden: 300,
+    synapses: 2000,
+    seed: 4231,
+  }));
+  const neat = new Neat(8, 4, {
+    seed: 4231,
+    populationSize: 4,
+    elitism: 2,
+    trainPerGen: 0,
+    discoverySampleRate: 0,
+    creativeThinkingConnectionCount: 0,
+    mutationRate: 1,
+    mutationAmount: 2,
+  }, []);
+  neat.population = Array.from({ length: 4 }, (_, i) => {
+    const creature = seed.shallowClone();
+    creature.synapses[0].weight += i * 0.01;
+    delete creature.uuid;
+    CreatureUtil.makeUUID(creature);
+    creature.score = 0.9 - i * 0.1;
+    addTag(creature, "error", "0.1");
+    addTag(creature, "score", String(creature.score));
+    return creature;
+  });
+  return neat;
+}
+
+Deno.test("evolve: a heartbeat tick during fine-tune reports a stall in fine-tune", async () => {
+  const neat = scoredNeat();
+  let current: EventLoopWatchdogPhase = "untracked";
+  let scheduled = false;
+  // A fixed clock: arming reads 0, every later tick reads 20_000, so the first
+  // tick is 19 s late. No timers or wall clock are read by the test itself.
+  let clockReads = 0;
+  const warned: string[] = [];
+  const beat = createHeartbeatBeat({
+    now: () => (clockReads++ === 0 ? 0 : 20_000),
+    heartbeatIntervalMS: 1_000,
+    stallReportMS: 10_000,
+    readGeneration: () => 0,
+    readPhase: () => current,
+    storeHeartbeat: () => {},
+    warn: (line) => warned.push(line),
+  });
+  neat.setPhaseObserver((phase) => {
+    current = phase;
+    if (phase === "fine-tune" && !scheduled) {
+      scheduled = true;
+      setTimeout(beat, 0);
+    }
+  });
+
+  await neat.evolve();
+
+  assertEquals(scheduled, true, "the fixture must reach fine-tune");
+  assertEquals(
+    warned.length,
+    1,
+    `expected exactly one stall line, got ${JSON.stringify(warned)}`,
+  );
+  assert(
+    warned[0].includes("phase now: fine-tune"),
+    `the stall must be attributed to fine-tune: ${warned[0]}`,
+  );
+});
+
+Deno.test("evolve: abandonment during fine-tune stops the generation before breeding", async () => {
+  const neat = scoredNeat();
+  const committed = neat.population;
+  const before = committed.map((creature) => creature.exportJSON());
+  const phases: EventLoopWatchdogPhase[] = [];
+  let abandoned = false;
+  neat.setPhaseObserver((phase) => {
+    phases.push(phase);
+    if (phase === "fine-tune" && !abandoned) {
+      abandoned = true;
+      neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
+    }
+  });
+
+  const result = await neat.evolve();
+
+  const fineTuneAt = phases.indexOf("fine-tune");
+  assert(fineTuneAt >= 0, "the fixture must reach fine-tune");
+  const afterFineTune = phases.slice(fineTuneAt + 1);
+  for (const later of ["parent-selection", "breeding", "mutation"] as const) {
+    assertEquals(
+      afterFineTune.includes(later),
+      false,
+      `${later} ran after an abandon during fine-tune (phases: ${
+        phases.join(", ")
+      })`,
+    );
+  }
+  assertEquals(result.constructionAbandoned, true);
+  assertEquals(neat.generationsCompleted, 0);
+  assert(
+    neat.population === committed,
+    "abandoned generation replaced the committed population",
+  );
+  assertEquals(
+    neat.population.map((creature) => creature.exportJSON()),
+    before,
+  );
+});
+
+/** Scores a creature the way the fitness pass does: field plus `score` tag. */
+function score(creature: Creature, value: number): Creature {
+  creature.score = value;
+  addTag(creature, "score", value.toString());
+  CreatureUtil.makeUUID(creature);
+  return creature;
+}
+
+function makeCreature(weight: number): Creature {
+  return Creature.fromJSON({
+    input: 2,
+    output: 1,
+    neurons: [
+      {
+        type: "output" as const,
+        uuid: "output-0",
+        bias: 0.1,
+        squash: "BIPOLAR_SIGMOID",
+      },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "output-0", weight },
+      { fromUUID: "input-1", toUUID: "output-0", weight: 0.8 },
+    ],
+  }, true);
+}
+
+/** The genus and fittest of `FineTunePopulationZeroScore`'s `scenario(0.75, [0.25])`. */
+function tuningScenario(): {
+  ftp: FindTunePopulation;
+  fittest: Creature;
+  genus: Genus;
+} {
+  const neat = new Neat(2, 1, { populationSize: 10 }, []);
+  const fittest = score(makeCreature(0.9), 0.75);
+  neat.population = [fittest, score(makeCreature(0.1), 0.25)];
+  const genus = new Genus();
+  for (const creature of neat.population) {
+    genus.addCreature(creature);
+  }
+  return { ftp: new FindTunePopulation(neat), fittest, genus };
+}
+
+Deno.test("FindTunePopulation.make stops admitting candidates once its work is abandoned", async () => {
+  const { ftp, fittest, genus } = tuningScenario();
+  let yields = 0;
+  const work: EvolutionWork = {
+    abandoned: () => yields >= 3,
+    yield: () => {
+      yields++;
+      return Promise.resolve();
+    },
+    report: () => {},
+  };
+
+  const stopped = await ftp.make(fittest, undefined, genus, work);
+
+  assert(
+    stopped.length <= 2,
+    `an abandoned make kept ${stopped.length} candidates`,
+  );
+  assertEquals(yields, 3);
+});
+
+Deno.test("FindTunePopulation.make admits more than two candidates when its work is never abandoned", async () => {
+  const { ftp, fittest, genus } = tuningScenario();
+  let yields = 0;
+  const work: EvolutionWork = {
+    abandoned: () => false,
+    yield: () => {
+      yields++;
+      return Promise.resolve();
+    },
+    report: () => {},
+  };
+
+  const made = await ftp.make(fittest, undefined, genus, work);
+
+  assert(
+    made.length > 2,
+    `expected more than 2 candidates, got ${made.length}`,
+  );
+  assert(
+    yields > made.length,
+    `expected a yield per candidate step, got ${yields} yields for ${made.length} candidates`,
+  );
+});
+
+Deno.test("fineTuneWork: abandons once the run's end time passes", () => {
+  const neat = new Neat(2, 1, { timeoutMinutes: 1 }, []);
+  const epoch = neat.abandonEpoch;
+  assertEquals(
+    fineTuneWork(neat, epoch, () => neat.endTimeTS).abandoned(),
+    true,
+  );
+  assertEquals(
+    fineTuneWork(neat, epoch, () => neat.endTimeTS - 1).abandoned(),
+    false,
+  );
+});
+
+Deno.test("fineTuneWork: a run without an end time is not abandoned by the clock", () => {
+  const neat = new Neat(2, 1, { populationSize: 10 }, []);
+  assertEquals(neat.endTimeTS, 0);
+  assertEquals(
+    fineTuneWork(neat, neat.abandonEpoch, () => Number.MAX_SAFE_INTEGER)
+      .abandoned(),
+    false,
+  );
+});
+
+Deno.test("fineTuneWork: an epoch captured before an abandon is abandoned even before the end time", () => {
+  const neat = new Neat(2, 1, { populationSize: 10 }, []);
+  const epoch = neat.abandonEpoch;
+  neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
+  assertEquals(fineTuneWork(neat, epoch, () => 0).abandoned(), true);
+});
