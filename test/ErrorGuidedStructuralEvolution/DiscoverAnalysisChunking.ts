@@ -151,7 +151,7 @@ async function runWithMockedAnalyzeParallel(
 
   // Force a parquetFilePath so ensureRustCombinedAnalysis proceeds.
   structure.record(makeTrainingData(), neuronPromises);
-  structure.flushRustRecording();
+  await structure.flushRustRecording();
 
   const config = createNeatConfig({
     discoveryAnalysisTimeoutMinutes: 10,

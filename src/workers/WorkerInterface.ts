@@ -8,6 +8,8 @@
  * @module
  */
 
+import type { WorkerExecutionMessage } from "@workers/WorkerExecution.ts";
+
 /**
  * Base message shape that all worker request types must satisfy.
  *
@@ -38,6 +40,11 @@ export interface BaseResponseData {
  * whether they are actual Web Workers or mock implementations.
  */
 export interface WorkerInterface<TRequest extends BaseRequestData> {
+  /** Direct workers report execution separately from their response events. */
+  setExecutionReporter?(
+    report: (message: WorkerExecutionMessage) => void,
+  ): void;
+
   /**
    * Adds an event listener to the worker.
    *

@@ -22,7 +22,7 @@ import { TopologyError } from "@errors/TopologyError.ts";
 /**
  * Lists neurons sorted by their total error, using Rust focus ranking with fallback.
  */
-export function listViableNeurons(
+export async function listViableNeurons(
   creature: Creature,
   recorded: boolean,
   parquetFilePath: string | null,
@@ -37,18 +37,18 @@ export function listViableNeurons(
     details?: unknown,
   ) => void,
   targetCount?: number,
-): {
+): Promise<{
   neurons: NeuronErrorInfo[];
   scanStats?: NeuronScanStats;
   cachedMaxOutputError?: { value: number; computedAt: number };
   removalCandidates?: RemovalCandidate[];
-} {
+}> {
   if (!recorded) {
     getLogger().warn("No recorded data to list neurons.");
     return { neurons: [] };
   }
 
-  const rustResult = tryRustFocusRanking(
+  const rustResult = await tryRustFocusRanking(
     creature,
     parquetFilePath,
     deps,
@@ -193,7 +193,7 @@ function fallbackViableNeuronsFromRecordedErrors(
 /**
  * Calls Rust `rankFocusNeurons` FFI, handles diagnostics and removal candidates.
  */
-function tryRustFocusRanking(
+async function tryRustFocusRanking(
   creature: Creature,
   parquetFilePath: string | null,
   deps: DiscoverStructureDeps,
@@ -205,12 +205,14 @@ function tryRustFocusRanking(
     details?: unknown,
   ) => void,
   targetCount?: number,
-): {
-  neurons: NeuronErrorInfo[];
-  scanStats?: NeuronScanStats;
-  cachedMaxOutputError?: { value: number; computedAt: number };
-  removalCandidates?: RemovalCandidate[];
-} | undefined {
+): Promise<
+  {
+    neurons: NeuronErrorInfo[];
+    scanStats?: NeuronScanStats;
+    cachedMaxOutputError?: { value: number; computedAt: number };
+    removalCandidates?: RemovalCandidate[];
+  } | undefined
+> {
   if (
     !parquetFilePath ||
     !deps.rankFocusNeurons ||
@@ -230,7 +232,7 @@ function tryRustFocusRanking(
     // Get parquet file size for diagnostics
     let parquetFileSizeStr = "unknown";
     try {
-      const fileInfo = Deno.statSync(parquetFilePath);
+      const fileInfo = await Deno.stat(parquetFilePath);
       const mb = (fileInfo.size / (1024 * 1024)).toFixed(2);
       parquetFileSizeStr = `${mb} MB (${fileInfo.size.toLocaleString()} bytes)`;
     } catch {
@@ -251,7 +253,7 @@ function tryRustFocusRanking(
     }
 
     const rustRankStart = Date.now();
-    const result = deps.rankFocusNeurons({
+    const result = await deps.rankFocusNeurons({
       parquetFile: parquetFilePath,
       creature: rustCreature,
       maxResults,

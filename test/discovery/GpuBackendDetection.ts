@@ -16,8 +16,8 @@ Deno.test({
   name: "getGpuBackendInfo returns structured result",
   sanitizeResources: false,
   sanitizeOps: false,
-  fn() {
-    const info = getGpuBackendInfo();
+  async fn() {
+    const info = await getGpuBackendInfo();
 
     // Should always return a valid GpuBackendInfo object
     assertEquals(typeof info.available, "boolean");
@@ -47,9 +47,9 @@ Deno.test({
   name: "getGpuBackendInfo is consistent across calls",
   sanitizeResources: false,
   sanitizeOps: false,
-  fn() {
-    const info1 = getGpuBackendInfo();
-    const info2 = getGpuBackendInfo();
+  async fn() {
+    const info1 = await getGpuBackendInfo();
+    const info2 = await getGpuBackendInfo();
 
     assertEquals(
       info1.available,
@@ -68,9 +68,9 @@ Deno.test({
   name: "isRustGpuAvailable and getGpuBackendInfo agree",
   sanitizeResources: false,
   sanitizeOps: false,
-  fn() {
-    const gpuAvailable = isRustGpuAvailable();
-    const backendInfo = getGpuBackendInfo();
+  async fn() {
+    const gpuAvailable = await isRustGpuAvailable();
+    const backendInfo = await getGpuBackendInfo();
 
     if (!rustLibraryExists()) {
       // When library doesn't exist, both should report unavailable

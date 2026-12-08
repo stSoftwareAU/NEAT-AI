@@ -88,6 +88,11 @@ export class WorkerPool<T = unknown> {
     return this.workers.length;
   }
 
+  /** Whether this pool contains a worker that may still receive work. */
+  hasHealthyWorker(): boolean {
+    return this.workers.some((worker) => worker.isHealthy());
+  }
+
   /**
    * Returns the number of workers currently processing tasks.
    *
@@ -134,10 +139,26 @@ export class WorkerPool<T = unknown> {
    * This replaces the random + linear scan approach with a more
    * intelligent selection based on actual workload.
    *
+   * Training avoids workers with discovery in flight when another healthy
+   * worker exists. If all workers in a multiple-worker pool have discovery,
+   * defer training. A sole healthy worker can share the isolate when there is
+   * no healthy alternative in another pool either.
+   *
    * @returns The selected worker, or undefined if no workers exist
    */
-  selectWorker(): WorkerHandler | undefined {
-    const selectable = this.selectableWorkers();
+  selectWorker(
+    kind?: "train",
+    hasHealthyAlternative = false,
+  ): WorkerHandler | undefined {
+    let selectable = this.selectableWorkers();
+    if (
+      kind === "train" &&
+      (selectable.length > 1 || hasHealthyAlternative)
+    ) {
+      selectable = selectable.filter((worker) =>
+        !worker.hasDiscoveryInFlight()
+      );
+    }
     if (selectable.length === 0) {
       return undefined;
     }
@@ -151,7 +172,7 @@ export class WorkerPool<T = unknown> {
 
     // All workers are busy - select the one with least in-flight load
     // (queue size plus pending tasks)
-    return this.findLeastLoadedWorker();
+    return this.findLeastLoadedWorker(selectable);
   }
 
   /**
@@ -218,11 +239,13 @@ export class WorkerPool<T = unknown> {
    *
    * @returns The least-loaded worker
    */
-  private findLeastLoadedWorker(): WorkerHandler | undefined {
+  private findLeastLoadedWorker(
+    selectable: WorkerHandler[],
+  ): WorkerHandler | undefined {
     let bestWorker: WorkerHandler | undefined;
     let leastLoad = Infinity;
 
-    for (const worker of this.selectableWorkers()) {
+    for (const worker of selectable) {
       const queue = this.queues.get(worker);
       const load = (queue?.size() ?? 0) + worker.getPendingTaskCount();
       if (load < leastLoad) {

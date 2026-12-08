@@ -16,6 +16,7 @@
  * before the response is posted.
  */
 import { adoptDiscoveryTeardownLatch } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import { reportWorkerTaskPhase } from "@workers/WorkerExecution.ts";
 import { assert } from "@std/assert";
 import {
   createSeededRng,
@@ -329,6 +330,7 @@ export class WorkerProcessor {
     request: NonNullable<RequestData["train"]>,
     debug: RequestData["debug"],
   ): Promise<ResponseData> {
+    reportWorkerTaskPhase("running");
     const start = Date.now();
     let creature: Creature | null = null;
     try {

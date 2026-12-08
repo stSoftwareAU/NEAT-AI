@@ -99,7 +99,11 @@ Deno.test("recordDiscovery carries the configured cost task descriptor (Issue #2
       ),
       "record call should succeed",
     );
-    assertEquals(structure.flushRustChunk(), true, "flush should succeed");
+    assertEquals(
+      await structure.flushRustChunk(),
+      true,
+      "flush should succeed",
+    );
 
     assertEquals(
       recordedInputs.length,
@@ -168,7 +172,7 @@ Deno.test("recordDiscovery defaults to the neutral OTHER descriptor when no cost
       ),
       "record call should succeed",
     );
-    assertEquals(structure.flushRustChunk(), true);
+    assertEquals(await structure.flushRustChunk(), true);
 
     // Missing cost defaults to the neutral OTHER descriptor, mapped to its
     // PascalCase wire form (Issue #3012).
@@ -229,7 +233,7 @@ Deno.test("analyzeParallel carries the configured cost task descriptor (Issue #2
       ),
     );
     assertEquals(
-      structure.flushRustRecording(),
+      await structure.flushRustRecording(),
       true,
       "recording should merge",
     );

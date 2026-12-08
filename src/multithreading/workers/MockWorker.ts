@@ -4,6 +4,10 @@ import type {
   ResponseData,
 } from "@multithreading/workers/WorkerHandler.ts";
 
+import {
+  runWorkerExecution,
+  type WorkerExecutionMessage,
+} from "@workers/WorkerExecution.ts";
 import { WorkerProcessor } from "@multithreading/workers/WorkerProcessor.ts";
 import { buildWorkerErrorResponse } from "@multithreading/workers/WorkerErrorResponse.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -34,6 +38,13 @@ function isCloneValidationEnvEnabled(): boolean {
 
 export class MockWorker implements WorkerInterface<RequestData> {
   private callBack: EventListener | null = null;
+  private executionReporter?: (message: WorkerExecutionMessage) => void;
+
+  setExecutionReporter(
+    report: (message: WorkerExecutionMessage) => void,
+  ): void {
+    this.executionReporter = report;
+  }
 
   addEventListener(
     _type: string,
@@ -61,7 +72,9 @@ export class MockWorker implements WorkerInterface<RequestData> {
       structuredClone(data);
     }
 
-    this.processor.process(data).then((result) => {
+    runWorkerExecution(data, (report) => {
+      this.executionReporter?.(report);
+    }, () => this.processor.process(data)).then((result) => {
       type MockEvent = Event & { data: ResponseData };
       const me = new Event("mock") as MockEvent;
       me.data = result;
@@ -85,6 +98,7 @@ export class MockWorker implements WorkerInterface<RequestData> {
   terminate(): void {
     // Clean up references to prevent memory leaks
     this.callBack = null;
+    this.executionReporter = undefined;
     clearForGc(this, "processor");
   }
 }

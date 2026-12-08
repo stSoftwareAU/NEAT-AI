@@ -52,6 +52,7 @@
  * @module
  */
 
+import { reportWorkerTaskPhase } from "@workers/WorkerExecution.ts";
 import { getLogger } from "@utils/Logger.ts";
 
 /** The backend that ran a training task. */
@@ -164,5 +165,6 @@ export function reportTrainDirPhase(
   ID: string,
   info: TrainDirPhaseInfo,
 ): void {
+  reportWorkerTaskPhase(info.phase, info.msFromDeadline);
   reportTrainDirMessage("info", formatTrainDirPhaseLine(ID, info));
 }
