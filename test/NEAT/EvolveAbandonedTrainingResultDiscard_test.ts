@@ -103,6 +103,11 @@ async function buildNeat(workers: WorkerHandler[]): Promise<Neat> {
     creatures: [seedCreature.exportJSON()],
     populationSize: 10,
     elitism: 2,
+    // The injected results must be the only completed work. Fine-tune yields
+    // to the event loop since Issue #4231, so a task this generation scheduled
+    // could otherwise reply before result processing and be counted too.
+    trainPerGen: 0,
+    discoverySampleRate: 0,
   } as NeatOptions, workers);
   await neat.populatePopulation(seedCreature);
   neat.trainingComplete.push(makeTrainingResult(TASK_ID));
