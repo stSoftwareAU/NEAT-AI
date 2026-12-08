@@ -11,6 +11,10 @@ cooperative scheduler as mutation and deduplication (#4219):
   fine-tune ends, before parent selection and breeding.
 - Before each pairing, fine-tune reports operation detail
   (`operation=fineTuneImprovement` or `operation=retry`) to the watchdog.
+- The retry step has one implementation, `retryCooperatively` in
+  `src/blackbox/Retry.ts`. The synchronous `retry` lost its only production
+  caller, so it is removed and its tests (`test/blackbox/Retry.ts`,
+  `test/blackbox/BackTrack.ts`) now drive `retryCooperatively`.
 
 Fleet verification (a `[Timing]` line from rocket@GRQ-3 on a fixed release) is
 not done yet, and the regression test replaces the issue's wall-clock assertions
@@ -30,7 +34,9 @@ with deterministic ones. Part of #4231.
   `fineTuneImprovement` runs it to completion synchronously and keeps its
   callers and results. `fineTuneImprovementCooperatively` runs it through
   `runStepsCooperatively` in `src/NEAT/EvolutionWork.ts`. So the sync and
-  cooperative paths share one copy of the rule.
+  cooperative paths share one copy of the rule. `retry` had no caller left once
+  fine-tune moved to `retryCooperatively`, so it is removed rather than kept as
+  an untested second path.
 
 ### Essential Design Decisions
 
@@ -112,7 +118,15 @@ Issue numbers the diff cites as provenance:
 - **regression test** —
   `test/NEAT/FineTuneCooperative.ts::evolve: a heartbeat tick during fine-tune reports a stall in fine-tune`
   and
-  `test/NEAT/FineTuneCooperative.ts::evolve: abandonment during fine-tune stops the generation before breeding`
+  `test/NEAT/FineTuneCooperative.ts::evolve: abandonment during fine-tune stops the generation before breeding`.
+  Two more pin that `evolve()` hands fine-tune its admission:
+  `::evolve: an abandon once a fine-tune pairing has started admits no further pairing`
+  and
+  `::evolve: a generation past the run's end time admits no fine-tune pairing and still completes`.
+  With the `fineTuneAdmission` argument removed from the `ftp.make(...)` call in
+  `src/NEAT/NeatEvolution.ts`, both fail
+  (`evolve must hand fine-tune its admission, which reports each pairing` and
+  `fine-tune kept candidates past the run's end time: ... kept 1 candidate(s)`).
 
 ## Acceptance Criteria
 
@@ -125,14 +139,17 @@ Issue numbers the diff cites as provenance:
   evidence:
   `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make stops admitting candidates once its work is abandoned`,
   `::fineTuneWork: abandons once the run's end time passes`,
-  `::evolve: abandonment during fine-tune stops the generation before breeding`
+  `::evolve: abandonment during fine-tune stops the generation before breeding`,
+  `::evolve: an abandon once a fine-tune pairing has started admits no further pairing`,
+  `::evolve: a generation past the run's end time admits no fine-tune pairing and still completes`
   — reviewer: met
 - **met** — While fine-tune runs, the stall line and the independent watchdog
   report `fine-tune`, not the last heartbeat phase — evidence:
   `test/NEAT/FineTuneCooperative.ts::evolve: a heartbeat tick during fine-tune reports a stall in fine-tune`.
   The independent watchdog reads the phase that `markPhase` writes to shared
   memory (`src/NEAT/EventLoopWatchdog.ts`), and the new `report` calls refresh
-  it with operation detail — reviewer: met
+  it with operation detail — reviewer: met (the reviewer notes no test drives
+  the Worker watchdog's breach line itself)
 - **partial** — Regression test that would have caught this: add a test under
   `test/NEAT/` that injects a deliberately slow `fineTuneImprovement`, runs
   `evolveDir` with a short `timeoutMinutes`, and asserts (a) the heartbeat never
@@ -140,11 +157,13 @@ Issue numbers the diff cites as provenance:
   `timeoutMinutes +
   grace`, and (c) any stall line names `fine-tune` —
   evidence: `test/NEAT/FineTuneCooperative.ts` — reviewer: partial — reason: (c)
-  is asserted directly. In place of (a), an injected yield counter shows the
-  loop is handed back between every candidate. In place of (b), tests show an
-  abandon or the end time stops fine-tune at its next boundary. Wall-clock
-  assertions and a slow-fake `evolveDir` run are not added, because AGENTS.md
-  forbids timing APIs in `test/`.
+  is asserted directly, but no test injects a slow `fineTuneImprovement`, runs
+  `evolveDir` with a short `timeoutMinutes`, or asserts (a) a heartbeat-gap
+  bound or (b) finishing within `timeoutMinutes + grace`; the yield-counter,
+  abandonment and end-time tests stand in for them. AGENTS.md bans timing APIs
+  in `test/` files, which explains the gap but does not close it. A
+  child-process test (as `test/config/RustScorerOption.ts` does) or a bench
+  could still supply it.
 - **missing** — Fleet verification: a quoted `[Timing]` line from a rocket@GRQ-3
   sampler Learn on the fixed release showing `fineTune` ≤ a few seconds of
   main-thread time per generation (or the cap firing), and a `[checkin-reserve]`
@@ -157,6 +176,12 @@ Issue numbers the diff cites as provenance:
   those repeats before asserting `untracked` — reviewer: unrequested — reason:
   it follows the #4230 pattern so a watchdog breach names the operation in
   fine-tune, supporting item 2.
+- **unrequested** — removal of the synchronous `retry` in
+  `src/blackbox/Retry.ts`, with `test/blackbox/Retry.ts` and
+  `test/blackbox/BackTrack.ts` moved onto `retryCooperatively` (approach-tag and
+  abandonment cases added) — reviewer: unrequested — reason: fine-tune's retry
+  step must yield, which left `retry` with no caller; keeping one path follows
+  principle 7, and `retry` is not exported from `mod.ts`.
 - **unrequested** — `docs/TIMEOUTS.md` and `CHANGELOG.md` entries — reviewer:
   unrequested — reason: the repository's docs described fine-tune as
   synchronous, and the behaviour change owes a docs change.
@@ -183,15 +208,24 @@ Issue numbers the diff cites as provenance:
 
 ## Test Plan
 
-- Added `test/NEAT/FineTuneCooperative.ts` (7 tests: two evolve-level
-  regressions, two `FindTunePopulation.make` admission tests, three
-  `fineTuneWork` predicate tests). The evolve-level pair failed on the unfixed
-  code (quoted under Reproduction) and pass after the fix.
+- Added `test/NEAT/FineTuneCooperative.ts` (9 tests: four evolve-level tests,
+  two `FindTunePopulation.make` admission tests, three `fineTuneWork` predicate
+  tests). The first evolve-level pair failed on the unfixed code (quoted under
+  Reproduction) and passes after the fix. The second pair (abandon after the
+  first pairing has started; a generation past the run's end time) fails when
+  `evolve()` stops passing `fineTuneAdmission` to `ftp.make(...)`, and passes at
+  the head.
 - Edited existing tests:
   - `test/blackbox/FineTunePopulationZeroScore.ts`: `make` is now async, so each
-    call is awaited and the throwing case uses
-    `assertRejects(..., Error, "has invalid score")`. Every behaviour assertion
-    is kept.
+    call is awaited, including the one inside the throwing case's `try`. The
+    `threw` flag and both of its `assertEquals` calls are unchanged.
+  - `test/blackbox/Retry.ts` and `test/blackbox/BackTrack.ts`: both call
+    `retryCooperatively` (the removed `retry` was the old target) and now also
+    assert the `approach` tag (`retry` / `backtrack`) on every candidate. Two
+    new tests in `Retry.ts` cover a work controller abandoned before the first
+    candidate (returns `[]`) and part-way (returns only the candidates accepted
+    so far, still tagged). With `retryCooperatively` forced to return `[]`,
+    `retry` and `backtrack` fail.
   - `test/NEAT/EvolveBreedingPhaseMarks_test.ts`: "the phase after fine-tune
     must be untracked" now skips the repeated `fine-tune` reports before it
     asserts `untracked`, so fine-tune must still be closed with `untracked`
@@ -207,6 +241,11 @@ Issue numbers the diff cites as provenance:
   `EvolveAbandonedTrainingResultDiscard_test.ts`; the fixture change above fixed
   them.
 
+- After the verifier round:
+  `deno test -A test/NEAT/FineTuneCooperative.ts test/NEAT/EvolveBreedingPhaseMarks_test.ts test/NEAT/EvolveAbandonedTrainingResultDiscard_test.ts test/NEAT/GenerationCancellation.ts`
+  passed (22 passed, 0 failed), and `deno test -A test/blackbox/*.ts` passed (98
+  passed, 0 failed). `deno fmt`, `deno lint` and `deno check` are clean on the
+  changed files.
+
 Not done or not checked: fleet verification (item 4); timing assertions under
-real load; and an `evolve()`-level test of the end-time path, which is tested
-only through the `fineTuneWork` predicate.
+real load; a slow-fake `evolveDir` run with wall-clock bounds (item 3).
