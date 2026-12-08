@@ -188,7 +188,7 @@ const gpu = await import(${
 });
 const mode = ${JSON.stringify(mode)};
 const libraryLoaded = lib.isRustLibraryAvailable();
-if (mode === ${JSON.stringify(PROBE_FIRST)}) lib.isRustGpuAvailable();
+if (mode === ${JSON.stringify(PROBE_FIRST)}) await lib.isRustGpuAvailable();
 const gpuLibsBefore = gpu.currentGpuLibraries();
 const park = () => {
   self.postMessage({
@@ -209,8 +209,8 @@ if (parkInInput && libraryLoaded) {
 let gpuAvailable;
 let info;
 if (!parkInInput) {
-  gpuAvailable = lib.isRustGpuAvailable();
-  info = lib.getGpuBackendInfo();
+  gpuAvailable = await lib.isRustGpuAvailable();
+  info = await lib.getGpuBackendInfo();
 }
 const analysis = await ops.analyzeParallel(input);
 const teardownReason = latchMod.discoveryTeardownReason() ?? null;

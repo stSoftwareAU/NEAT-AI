@@ -106,7 +106,7 @@ Deno.test("analyzeSelectedNeurons calls analyzeParallel to populate cache", asyn
       });
     }
     structure.record(trainingRecords, neuronPromises);
-    structure.flushRustRecording();
+    await structure.flushRustRecording();
 
     // Call analyzeSelectedNeurons directly
     await structure.analyzeSelectedNeurons([hidden1Id]);
@@ -185,7 +185,7 @@ Deno.test("analyzeMissingNeurons calls analyzeParallel to populate cache", async
       });
     }
     structure.record(trainingRecords, neuronPromises);
-    structure.flushRustRecording();
+    await structure.flushRustRecording();
 
     // Call analyzeMissingNeurons directly
     await structure.analyzeMissingNeurons([output0Id]);
@@ -261,7 +261,7 @@ Deno.test("analyzeSelectedNeuronsForRemoval calls analyzeParallel to populate ca
       });
     }
     structure.record(trainingRecords, neuronPromises);
-    structure.flushRustRecording();
+    await structure.flushRustRecording();
 
     // Call analyzeSelectedNeuronsForRemoval directly
     await structure.analyzeSelectedNeuronsForRemoval([output0Id]);

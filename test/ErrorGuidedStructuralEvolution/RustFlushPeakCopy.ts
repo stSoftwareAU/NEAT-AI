@@ -190,7 +190,7 @@ Deno.test("flush driven by the byte predicate hands the accumulated samples to t
     const samples = recordUntilFlush(structure);
     assertEquals(flushedSampleCounts, []);
 
-    assertEquals(structure.flushRustChunk(), true);
+    assertEquals(await structure.flushRustChunk(), true);
     assertEquals(flushedSampleCounts, [samples]);
 
     // The accumulator is cleared, so the next chunk starts from zero bytes.
@@ -204,7 +204,7 @@ Deno.test("flush driven by the byte predicate hands the accumulated samples to t
     // chunk, not just the first.
     const secondSamples = recordUntilFlush(structure);
     assertEquals(secondSamples, samples);
-    assertEquals(structure.flushRustChunk(), true);
+    assertEquals(await structure.flushRustChunk(), true);
     assertEquals(flushedSampleCounts, [samples, samples]);
   } finally {
     await structure.cleanUp();

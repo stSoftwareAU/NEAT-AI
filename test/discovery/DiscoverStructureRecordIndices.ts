@@ -88,7 +88,7 @@ Deno.test("DiscoverStructure preserves record indices for single binary chunk", 
     );
     assert(recorded, "record call should succeed");
 
-    const flushed = structure.flushRustChunk();
+    const flushed = await structure.flushRustChunk();
     assertEquals(flushed, true, "flush should succeed");
 
     assertEquals(
@@ -204,7 +204,11 @@ Deno.test(
       );
 
       // A chunk flush persists the complete, correct map.
-      assertEquals(structure.flushRustChunk(), true, "flush should succeed");
+      assertEquals(
+        await structure.flushRustChunk(),
+        true,
+        "flush should succeed",
+      );
       assertEquals(
         JSON.parse(await Deno.readTextFile(indicesFilePath)),
         { [binaryFilePath]: [...first.rawIndices, ...second.rawIndices] },
@@ -286,7 +290,7 @@ Deno.test("DiscoverStructure keeps slice offsets across multiple chunk flushes",
       ),
       "first slice should record successfully",
     );
-    assertEquals(structure.flushRustChunk(), true);
+    assertEquals(await structure.flushRustChunk(), true);
 
     const secondBatch = makeBatch(512, 4);
     assert(
@@ -298,7 +302,7 @@ Deno.test("DiscoverStructure keeps slice offsets across multiple chunk flushes",
       ),
       "second slice should record successfully",
     );
-    assertEquals(structure.flushRustChunk(), true);
+    assertEquals(await structure.flushRustChunk(), true);
 
     assertEquals(
       recordedInputs.length,

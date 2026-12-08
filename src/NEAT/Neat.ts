@@ -1001,16 +1001,16 @@ export class Neat {
     if (abandoned.length > 0) {
       getLogger().warn(
         `[Neat] Stuck-task watchdog abandoning ${abandoned.length} training ` +
-          `task(s) past per-task deadline: ${
+          `request(s) still unanswered after deadline + grace: ${
             abandoned
               .map((u) => u.substring(Math.max(0, u.length - 8)))
               .join(", ")
           }`,
       );
       // GRQ #4489: the work, not just the bookkeeping. A task still in flight
-      // here missed its own deadline plus grace, so its worker is wedged —
-      // cancel the request and take the worker out of service rather than
-      // handing it the next creature.
+      // here is unanswered past deadline plus grace. Use the worker's
+      // execution reports to distinguish an overrun from blocked delivery,
+      // then cancel and take the unresponsive worker out of service.
       for (const uuid of abandoned) {
         this.cancelTrainingWork(
           uuid,
@@ -1049,6 +1049,10 @@ export class Neat {
     if (!handle) return false;
     this.trainingTasks.delete(uuid);
 
+    if (quarantineWorker) {
+      reason = handle.worker.trainingTimeoutReason?.(handle.taskID, reason) ??
+        reason;
+    }
     const cancelled = handle.worker.cancelTask(handle.taskID, reason);
     if (cancelled && quarantineWorker) {
       handle.worker.quarantine(reason);

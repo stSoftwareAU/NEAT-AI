@@ -46,10 +46,10 @@ Deno.test({
 Deno.test({
   name: "GPU backend is a known wgpu backend when GPU is available",
   ignore: shouldSkipRustDiscoveryTests(),
-  fn: () => {
+  fn: async () => {
     try {
-      const gpuAvailable = isRustGpuAvailable();
-      const backend = getRustGpuBackend();
+      const gpuAvailable = await isRustGpuAvailable();
+      const backend = await getRustGpuBackend();
 
       if (gpuAvailable) {
         // When GPU is available, backend must be a known wgpu backend
@@ -79,9 +79,9 @@ Deno.test({
 Deno.test({
   name: "GPU backend matches platform expectations",
   ignore: shouldSkipRustDiscoveryTests(),
-  fn: () => {
+  fn: async () => {
     try {
-      const backend = getRustGpuBackend();
+      const backend = await getRustGpuBackend();
 
       if (backend !== undefined) {
         // Platform-specific backend expectations

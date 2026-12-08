@@ -7,7 +7,7 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import type { RustRecordInput } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 
-Deno.test("recordDiscovery handles stringify failure before encoding", () => {
+Deno.test("recordDiscovery handles stringify failure before encoding", async () => {
   closeRustLibrary();
 
   const extension = (() => {
@@ -120,7 +120,7 @@ Deno.test("recordDiscovery handles stringify failure before encoding", () => {
       "temp_dir": "/virtual/discovery",
     };
 
-    const result = recordDiscovery(invalidInput);
+    const result = await recordDiscovery(invalidInput);
     assert(result, "recordDiscovery should return a failure result");
     assertEquals(result.success, false);
     assert(result.errorDetails, "error details should be supplied");

@@ -83,11 +83,11 @@ Deno.test({
     await Promise.all([...neuronPromisesMap.values()]);
 
     // Flush Rust recording
-    const flushSuccess = discoverStructure.flushRustRecording();
+    const flushSuccess = await discoverStructure.flushRustRecording();
     assert(flushSuccess, "Rust recording flush should succeed");
 
     // Get all viable neurons first
-    const allViableNeurons = discoverStructure.listViableNeurons();
+    const allViableNeurons = await discoverStructure.listViableNeurons();
     assertExists(allViableNeurons, "Should have viable neurons");
     assert(
       allViableNeurons.length > 0,
@@ -218,7 +218,7 @@ Deno.test({
     assert(recorded, "Record should succeed");
     await Promise.all([...neuronPromisesMap.values()]);
 
-    const flushSuccess = discoverStructure.flushRustRecording();
+    const flushSuccess = await discoverStructure.flushRustRecording();
     assert(flushSuccess, "Rust recording flush should succeed");
 
     // Use an extremely high cost of growth that exceeds all potential error reductions

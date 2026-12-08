@@ -67,7 +67,7 @@ Deno.test({
     await Promise.all([...neuronPromisesMap.values()]);
 
     // Flush Rust recording if using Rust
-    const flushSuccess = discoverStructure.flushRustRecording();
+    const flushSuccess = await discoverStructure.flushRustRecording();
     if (recorded && !flushSuccess) {
       throw new Error("Rust recording flush failed");
     }
@@ -156,7 +156,7 @@ Deno.test({
     await Promise.all([...neuronPromisesMap.values()]);
 
     // Flush Rust recording if using Rust
-    const flushSuccess = discoverStructure.flushRustRecording();
+    const flushSuccess = await discoverStructure.flushRustRecording();
     if (recorded && !flushSuccess) {
       throw new Error("Rust recording flush failed");
     }
@@ -262,7 +262,7 @@ Deno.test({
     await Promise.all([...neuronPromisesMap.values()]);
 
     // Flush Rust recording if using Rust
-    const flushSuccess = discoverStructure.flushRustRecording();
+    const flushSuccess = await discoverStructure.flushRustRecording();
     if (recorded && !flushSuccess) {
       throw new Error("Rust recording flush failed");
     }

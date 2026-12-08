@@ -104,7 +104,7 @@ async function withStructure(
   const neuronPromises = new Map<number, Promise<void>>();
   structure.initialize(neuronPromises);
   structure.record(makeTrainingData(), neuronPromises);
-  structure.flushRustRecording();
+  await structure.flushRustRecording();
   structure.extendTimeoutForAnalysis(600);
 
   try {

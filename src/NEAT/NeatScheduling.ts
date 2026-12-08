@@ -589,25 +589,19 @@ export function scheduleTraining(
     return;
   }
 
-  neat.alreadyScheduledMap.set(uuid, Date.now());
-  if (neat.alreadyScheduledMap.size > 1000) {
-    // Clean up by removing old entries
-    const minuteAgo = Date.now() - 60_000;
-    for (const [key, value] of neat.alreadyScheduledMap) {
-      if (value < minuteAgo) {
-        neat.alreadyScheduledMap.delete(key);
-      }
-    }
-  }
-
   // Issue #2244: Prefer heavy pool for training tasks.
   // Issue #2329: When heavy pool is saturated and allowPoolBorrowing is
   // enabled, borrow an idle fast worker to reduce idle CPU time.
-  let w = neat.heavyWorkerPool.selectWorker();
+  const hasHealthyFastAlternative =
+    neat.fastWorkerPool !== neat.heavyWorkerPool &&
+    neat.fastWorkerPool.hasHealthyWorker();
+  let w = neat.heavyWorkerPool.selectWorker("train", hasHealthyFastAlternative);
   let borrowedFromFast = false;
   if (!w && neat.config.allowPoolBorrowing) {
     const idleFastWorkers = neat.fastWorkerPool !== neat.heavyWorkerPool
-      ? neat.fastWorkerPool.getIdleWorkers()
+      ? neat.fastWorkerPool.getIdleWorkers().filter((worker) =>
+        !worker.hasDiscoveryInFlight()
+      )
       : [];
     if (idleFastWorkers.length > 0) {
       w = idleFastWorkers[0];
@@ -617,6 +611,16 @@ export function scheduleTraining(
   if (!w) {
     getLogger().warn("[Neat] No workers available for training");
     return;
+  }
+
+  // A discovery reservation can defer dispatch. Only mark a creature scheduled
+  // once a worker is selected, so it remains eligible when discovery returns.
+  neat.alreadyScheduledMap.set(uuid, Date.now());
+  if (neat.alreadyScheduledMap.size > 1000) {
+    const minuteAgo = Date.now() - 60_000;
+    for (const [key, value] of neat.alreadyScheduledMap) {
+      if (value < minuteAgo) neat.alreadyScheduledMap.delete(key);
+    }
   }
 
   // Issue #4099: logged whatever `verbose` says, like the terminal lines
