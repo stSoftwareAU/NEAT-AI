@@ -33,6 +33,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   can abandon a generation without committing a partially mutated population.
   One individual mutation remains synchronous.
 
+- **Issue #4231:** yield between fine-tune candidates and stop admitting them
+  once the generation is abandoned or the run's end time passes, so fine-tune no
+  longer freezes the event loop for minutes or carries a generation past the
+  hard deadline. One candidate remains synchronous.
+
 ### Added
 
 - **Issue #4221:** export NEAT-AI-core's compensated hidden-neuron prune bridge,

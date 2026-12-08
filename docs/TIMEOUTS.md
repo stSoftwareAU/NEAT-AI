@@ -148,8 +148,8 @@ summary. The cap costs you only the _unfinished_ work, never the finished work.
 
 ## Cooperative generation construction
 
-Breeding, mutation and deduplication share the run's abandonment epoch.
-Main-thread breeding yields to the event loop before parent selection and
+Breeding, mutation, deduplication and fine-tune share the run's abandonment
+epoch. Main-thread breeding yields to the event loop before parent selection and
 crossover. The worker path checks admission before dispatch and discards a reply
 received after abandonment, before loading it or reading its parents.
 
@@ -160,6 +160,19 @@ retries and fallback mutations. A generation constructs and deduplicates its
 next population privately, then publishes it after checking abandonment again. A
 late breeding completion uses the private scored champion snapshot rather than
 reading population members that teardown may already have disposed.
+
+Fine-tune (`FindTunePopulation.make`) uses the same scheduler. It yields on
+entry and between candidates: each compaction candidate and each `tuneRandomize`
+attempt inside `fineTuneImprovement` is one step. A candidate's tune, `fix()`
+and UUID hash stay synchronous. Fine-tune stops admitting candidates once the
+generation is abandoned past the hard deadline, or once the run's soft end time
+(`timeoutMinutes`, `endTimeTS`) has passed. Candidates already accepted are kept
+and the generation finishes. At the end time, fine-tune logs
+`[Neat] fine-tune reached the run's end time` with the number of candidates
+kept. On abandonment the generation returns straight after fine-tune, before
+parent selection and breeding, and its uncommitted changes are discarded. The
+`fineTuneImprovement` call that merges a trained creature (popSize 1) is
+unchanged and stays synchronous.
 
 At these boundaries, a run-scoped scheduler yields on entry and once 10 ms have
 elapsed since its last task turn; short operations share a task turn.
@@ -1323,6 +1336,11 @@ Deno 2.9.8 (a shared host, not a gate;
 
   A second run on the same host measured 537 ms / 1.7 s / 1.3 s / 5.5 s for the
   same four cases (indicative, shared host).
+
+From Issue #4231, fine-tune yields to the event loop between candidates, so this
+block is no longer one synchronous stretch. Each candidate remains synchronous
+(see
+[cooperative generation construction](#cooperative-generation-construction)).
 
 The 7.1.41 log cannot say how much of each generation's unitemised time is the
 fine-tune population and how much is the other untracked work (discovery and
