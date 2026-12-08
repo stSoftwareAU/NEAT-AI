@@ -14,6 +14,7 @@ import {
   fineTuneWork,
 } from "@blackbox/FineTunePopulation.ts";
 import { buildLargeCreatureJSON } from "../fixtures/LargeCreatureFixture.ts";
+import { getLogger, setLogger } from "@utils/Logger.ts";
 
 /**
  * Regression tests for Issue #4231: the fine-tune population ran synchronously
@@ -131,6 +132,101 @@ Deno.test("evolve: abandonment during fine-tune stops the generation before bree
     neat.population.map((creature) => creature.exportJSON()),
     before,
   );
+});
+
+/** True for a phase mark that carries fine-tune operation detail (a pairing). */
+function isFineTuneOperation(
+  phase: EventLoopWatchdogPhase,
+  operation: string | undefined,
+): boolean {
+  return phase === "fine-tune" && operation !== undefined &&
+    operation.startsWith("operation=");
+}
+
+Deno.test("evolve: an abandon once a fine-tune pairing has started admits no further pairing", async () => {
+  const neat = scoredNeat();
+  const operations: string[] = [];
+  const phases: EventLoopWatchdogPhase[] = [];
+  neat.setPhaseObserver((phase, operation) => {
+    phases.push(phase);
+    if (!isFineTuneOperation(phase, operation)) return;
+    operations.push(operation!);
+    if (operations.length === 1) {
+      neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
+    }
+  });
+
+  const result = await neat.evolve();
+
+  assert(
+    operations.length > 0,
+    `evolve must hand fine-tune its admission, which reports each pairing (phases: ${
+      phases.join(", ")
+    })`,
+  );
+  assertEquals(
+    operations.length,
+    1,
+    `fine-tune admitted pairings after the abandon: ${
+      JSON.stringify(operations)
+    }`,
+  );
+  assertEquals(result.constructionAbandoned, true);
+  assertEquals(neat.generationsCompleted, 0);
+});
+
+Deno.test("evolve: a generation past the run's end time admits no fine-tune pairing and still completes", async () => {
+  const neat = scoredNeat();
+  // The run's end time is in the past, so fine-tune's admission is closed for
+  // the whole generation. The hard deadline is untouched, so the generation is
+  // not abandoned and must still breed and complete.
+  (neat as unknown as { endTimeTS: number }).endTimeTS = 1;
+  const operations: string[] = [];
+  const phases: EventLoopWatchdogPhase[] = [];
+  neat.setPhaseObserver((phase, operation) => {
+    phases.push(phase);
+    if (isFineTuneOperation(phase, operation)) operations.push(operation!);
+  });
+  const previousLogger = getLogger();
+  const infos: string[] = [];
+  setLogger({
+    debug: (...args) => previousLogger.debug(...args),
+    info: (...args) => infos.push(args.map(String).join(" ")),
+    warn: (...args) => previousLogger.warn(...args),
+    error: (...args) => previousLogger.error(...args),
+  });
+
+  let result;
+  try {
+    result = await neat.evolve();
+  } finally {
+    setLogger(previousLogger);
+  }
+
+  assert(phases.includes("fine-tune"), "the fixture must reach fine-tune");
+  assertEquals(
+    operations,
+    [],
+    "fine-tune admitted a pairing after the run's end time",
+  );
+  const endTimeLines = infos.filter((line) =>
+    line.includes("fine-tune reached the run's end time")
+  );
+  assertEquals(
+    endTimeLines.length,
+    1,
+    `expected one end-time line, got ${JSON.stringify(endTimeLines)}`,
+  );
+  assert(
+    endTimeLines[0].includes("kept 0 candidate(s)"),
+    `fine-tune kept candidates past the run's end time: ${endTimeLines[0]}`,
+  );
+  assertEquals(result.constructionAbandoned ?? false, false);
+  assert(
+    phases.includes("breeding"),
+    `the generation must still breed (phases: ${phases.join(", ")})`,
+  );
+  assertEquals(neat.generationsCompleted, 1);
 });
 
 /** Scores a creature the way the fitness pass does: field plus `score` tag. */

@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -117,12 +117,19 @@ Deno.test("FineTunePopulation - a missing or NaN score still throws", async () =
     // deno-lint-ignore no-explicit-any
     (ftp as any).neat.population.push(broken);
 
-    // deno-lint-ignore no-await-in-loop
-    await assertRejects(
-      () => ftp.make(fittest, undefined, genus),
-      Error,
-      "has invalid score",
-    );
+    let threw = false;
+    try {
+      // deno-lint-ignore no-await-in-loop
+      await ftp.make(fittest, undefined, genus);
+    } catch (error) {
+      threw = true;
+      assertEquals(
+        (error as Error).message.includes("has invalid score"),
+        true,
+        `Unexpected error for score ${bad}: ${(error as Error).message}`,
+      );
+    }
+    assertEquals(threw, true, `Expected a throw for score ${bad}`);
   }
 });
 

@@ -2,12 +2,12 @@
  * Re-runs fine-tuning (memetic evolution) on creatures whose live score has
  * drifted from their recorded memetic score.
  *
- * `retry` scans a population for creatures whose current score differs from the
- * score stored in their memetic record, picks one (weighted towards the largest
- * improvement), and fine-tunes it against its restored source — either pushing
- * forward (`retry`) or backtracking when the source scored higher.
- * `retryCooperatively` is the same step, yielding between candidates and
- * stopping admission when its work controller is abandoned (Issue #4231).
+ * `retryCooperatively` scans a population for creatures whose current score
+ * differs from the score stored in their memetic record, picks one (weighted
+ * towards the largest improvement), and fine-tunes it against its restored
+ * source — either pushing forward (`retry`) or backtracking when the source
+ * scored higher. It yields between candidates and stops admission when its work
+ * controller is abandoned (Issue #4231).
  *
  * @module
  */
@@ -17,10 +17,7 @@ import type { Creature } from "../../mod.ts";
 import type { RequiredQuantumStepConfig } from "@config/QuantumStepConfig.ts";
 import type { Approach } from "@neat/LogApproach.ts";
 import type { EvolutionWork } from "@neat/EvolutionWork.ts";
-import {
-  fineTuneImprovement,
-  fineTuneImprovementCooperatively,
-} from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 import { restoreSource } from "@blackbox/RestoreSource.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 
@@ -113,31 +110,10 @@ function tagRetryApproach(creatures: Creature[], approach: Approach): void {
   });
 }
 
-export function retry(
-  population: Creature[],
-  feedbackLoop: boolean,
-  filter?: Filter,
-  quantumStepConfig?: RequiredQuantumStepConfig,
-): Creature[] {
-  const pair = selectRetryPair(population, filter);
-  if (!pair) return [];
-
-  const retryPopulation = fineTuneImprovement(
-    pair.fittest,
-    pair.previous,
-    feedbackLoop,
-    2,
-    pair.approach === "backtrack",
-    quantumStepConfig,
-  );
-
-  tagRetryApproach(retryPopulation, pair.approach);
-  return retryPopulation;
-}
-
 /**
- * {@link retry} with cooperative yields (Issue #4231). A stopped retry returns
- * the candidates accepted so far, tagged the same way as a complete one.
+ * Fine-tunes a retry (or backtrack) pairing from the population, yielding
+ * between candidates (Issue #4231). A stopped retry returns the candidates
+ * accepted so far, tagged the same way as a complete one.
  */
 export async function retryCooperatively(
   population: Creature[],
