@@ -40,11 +40,11 @@ export interface RunWatchdog {
    */
   generationCompleted(generationsCompleted: number): void;
   /**
-   * Record the run's current in-flight phase and forward it to the armed
-   * watchdog. The latest phase is kept across a re-arm for the hard cap. After
+   * Record the run's current in-flight phase and optional operation detail,
+   * and forward both to the armed watchdog. The latest phase is kept across a re-arm for the hard cap. After
    * {@link RunWatchdog.disarm} it does nothing.
    */
-  setPhase(phase: EventLoopWatchdogPhase): void;
+  setPhase(phase: EventLoopWatchdogPhase, operation?: string): void;
   /** Idempotent. After it, generationCompleted never re-arms. */
   disarm(): void;
 }
@@ -93,6 +93,7 @@ export function armRunWatchdog(params: ArmRunWatchdogParams): RunWatchdog {
   let onFirstGeneration = true;
   let disarmed = false;
   let phase: EventLoopWatchdogPhase = "untracked";
+  let operation: string | undefined;
 
   const armBound = (
     boundMS: number,
@@ -109,7 +110,7 @@ export function armRunWatchdog(params: ArmRunWatchdogParams): RunWatchdog {
       (Math.max(boundMS, injected) + marginMS - startMS) / 1000,
     );
     const handle = arm({ deadlineEpochMS, breachLine: breachLine(seconds) });
-    handle.setPhase(phase);
+    handle.setPhase(phase, operation);
     return handle;
   };
 
@@ -138,10 +139,11 @@ export function armRunWatchdog(params: ArmRunWatchdogParams): RunWatchdog {
       }
       current?.setGeneration(generationsCompleted);
     },
-    setPhase(next: EventLoopWatchdogPhase): void {
+    setPhase(next: EventLoopWatchdogPhase, detail?: string): void {
       if (disarmed) return;
       phase = next;
-      current?.setPhase(next);
+      operation = detail;
+      current?.setPhase(next, detail);
     },
     disarm(): void {
       disarmed = true;

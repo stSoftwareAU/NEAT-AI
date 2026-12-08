@@ -1,3 +1,4 @@
+import { continueEvolution, type EvolutionWork } from "@neat/EvolutionWork.ts";
 import { assert } from "@std/assert";
 import { removeTag } from "@stsoftware/tags/mod";
 import type { TagInterface } from "@stsoftware/tags/mod";
@@ -424,11 +425,56 @@ export class Mutator {
    * Mutates the given (or current) population
    */
   mutate(creatures: Creature[]): void {
+    const steps = this.mutationSteps(creatures);
+    while (!steps.next().done) {
+      /* synchronous callers drain the same batch */
+    }
+  }
+
+  /**
+   * Yield within batches, preserving normal mutation and MCMC semantics.
+   * On cancellation return false; callers must discard the partial creatures.
+   */
+  async mutateAsync(
+    creatures: Creature[],
+    work?: EvolutionWork,
+  ): Promise<boolean> {
+    const steps = this.mutationSteps(creatures, work);
+    try {
+      for (;;) {
+        if (work?.abandoned()) return false;
+        const step = steps.next();
+        if (step.done) return !work?.abandoned();
+        // deno-lint-ignore no-await-in-loop
+        if (!await continueEvolution(work)) return false;
+        work?.report(
+          step.value.operation,
+          step.value.creature,
+          step.value.progress,
+        );
+      }
+    } finally {
+      steps.return();
+    }
+  }
+
+  private *mutationSteps(
+    creatures: Creature[],
+    work?: EvolutionWork,
+  ): Generator<
+    { operation: string; creature: Creature; progress?: string },
+    void
+  > {
     const rng = getRandomNumberGenerator();
     const mcmcEnabled = this.config.mcmc.enabled &&
       this.mcmcTemperature !== undefined;
 
     for (let i = creatures.length; i--;) {
+      yield {
+        operation: "mutation-prepare",
+        creature: creatures[i],
+        progress: `${creatures.length - i}/${creatures.length}`,
+      };
       if (rng.random() <= this.config.mutationRate) {
         const creature = creatures[i];
         // Issue #4004: the identity this creature would have been archived
@@ -497,6 +543,13 @@ export class Mutator {
           : undefined;
 
         for (let j = this.config.mutationAmount; j--;) {
+          yield {
+            operation: "mutation-select",
+            creature,
+            progress: `${
+              this.config.mutationAmount - j
+            }/${this.config.mutationAmount}`,
+          };
           const mutationMethod = this.selectMutationMethod(creature);
 
           const currentFocusList = rng.random() < this.config.focusRate
@@ -516,6 +569,7 @@ export class Mutator {
             mutationMethod,
             currentFocusList,
             mutationBias,
+            work,
           );
           if (flag) {
             changed = true;
@@ -535,10 +589,11 @@ export class Mutator {
         // creature still fails to compile to WASM. Revert to the pre-mutation
         // snapshot so the bad topology does not propagate into evolution.
         if (changed) {
+          yield { operation: "mutation-repair", creature };
           const repairOk = this.repairAfterMutation(creature, {
             preMutationSnapshot: diagnosticPreMutationSnapshot,
             mutationName: lastAppliedMutationName,
-          });
+          }, work);
           if (!repairOk) {
             const snapshot = mcmcSnapshot ?? original;
             if (snapshot) {
@@ -551,6 +606,8 @@ export class Mutator {
             hasTopologyMutation = false;
           }
         }
+
+        yield { operation: "mutation-finalise", creature };
 
         // Issue #2200: Metropolis-Hastings acceptance criterion.
         // For weight/bias-only mutations, compare pre/post penalty and
@@ -999,6 +1056,7 @@ export class Mutator {
       /** Issue #2672: name of the mutation operator that was just applied. */
       mutationName?: string;
     },
+    work?: EvolutionWork,
   ): boolean {
     const enforceForwardOnly = creature.forwardOnly === true ||
       (this.config.feedbackLoop !== true && creature.forwardOnly !== false);
@@ -1008,6 +1066,7 @@ export class Mutator {
     // repaired-but-still-broken intermediate.
     let preFixCreatureExport: CreatureExport | string | undefined;
     try {
+      work?.report("repair-export", creature);
       preFixCreatureExport = exportJSONUnchecked(creature);
     } catch {
       preFixCreatureExport =
@@ -1017,6 +1076,7 @@ export class Mutator {
     // Issue #2685: Attribute any gate rejection arising from the fix() pass
     // to the `Mutator.repairAfterMutation:fix` step. The `mutationName` (set
     // by the caller in `mutate()`) is still recorded in the dump context.
+    work?.report("repair-fix", creature);
     setProducerStep("Mutator.repairAfterMutation:fix");
     try {
       if (enforceForwardOnly) {
@@ -1039,6 +1099,7 @@ export class Mutator {
     // Issue #2685: Re-set the step around the probe itself so the rejection
     // record names the gate sub-step rather than leaving `currentProducerStep`
     // unset between the fix() pass and the probe.
+    work?.report("repair-compile", creature);
     setProducerStep("Mutator.repairAfterMutation:gate");
     let compileResult: ReturnType<typeof runProducerCompileProbe>;
     try {
@@ -1135,10 +1196,12 @@ export class Mutator {
     method: { name: string },
     focusList?: number[],
     mutationBias?: MutationBias,
+    work?: EvolutionWork,
   ): boolean {
     assert(method.name, "Mutate name is required");
     // Issue #3971: every invocation is a proposal, whether or not it lands.
     this.mutationTelemetry.recordProposed(method.name);
+    work?.report(`mutation-hash-before:${method.name}`, creature);
     const startUUID = CreatureUtil.makeUUID(creature);
 
     // Issue #1103: Use cached mutator instances via getMutatorInstance().
@@ -1153,6 +1216,7 @@ export class Mutator {
     setProducerStep(`Mutator.${method.name}`);
     let changed: boolean;
     try {
+      work?.report(`mutation-operator:${method.name}`, creature);
       changed = mutator.mutate(focusList, mutationBias);
     } finally {
       setProducerStep(undefined);
@@ -1176,6 +1240,7 @@ export class Mutator {
       creature.state.preparedNeurons = false;
     }
 
+    work?.report(`mutation-hash-after:${method.name}`, creature);
     const endUUID = CreatureUtil.makeUUID(creature);
     if (startUUID === endUUID) {
       // Issue #2383: Only warn when the operator claimed a change but the

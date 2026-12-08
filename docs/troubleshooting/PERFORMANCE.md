@@ -94,6 +94,24 @@ discoveryAnalysisTimeoutMinutes: 5, // Reduce from default 10
 > training will appear extremely slow or may hang. Always confirm WASM is active
 > before investigating other bottlenecks.
 
+## Main-loop stalls during generation construction
+
+When a stall names `breeding`, `mutation` or `deduplication`, inspect the
+watchdog's `activeOperation=` field. It distinguishes parent selection,
+compatible-father construction, crossover stages, individual mutation operators,
+repair and hashing. A logger accepting debug messages also receives
+`[EvolutionWork]` lines before these operations, with generation, progress and
+topology size where available.
+
+Generation construction services callbacks at time-slice boundaries and stops
+admitting work after abandonment. Each individual operation remains synchronous,
+so a single pathological operation can still require the independent watchdog. A
+watchdog breach followed by exit 137 means the watchdog sent SIGKILL; do not
+classify that alone as OOM. For a six-minute timeout, the first-generation bound
+is 36 minutes, with a further five-minute watchdog margin. See
+[timeout semantics](../TIMEOUTS.md#cooperative-generation-construction) for the
+cancellation boundaries and the bounded synthetic profiling procedure.
+
 ## See also
 
 - [WASM troubleshooting](WASM.md) — confirm WASM is initialised and not falling

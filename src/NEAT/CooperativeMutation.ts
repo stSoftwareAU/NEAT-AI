@@ -1,7 +1,7 @@
 /** Run mutation in the same reverse order as Mutator, yielding between creatures. */
 export async function mutateCooperatively<T>(
   creatures: readonly T[],
-  mutate: (creature: T) => void,
+  mutate: (creature: T) => void | boolean | Promise<void | boolean>,
   abandoned: () => boolean,
 ): Promise<boolean> {
   for (let i = creatures.length; i--;) {
@@ -9,7 +9,8 @@ export async function mutateCooperatively<T>(
     // deno-lint-ignore no-await-in-loop
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     if (abandoned()) return false;
-    mutate(creatures[i]);
+    // deno-lint-ignore no-await-in-loop
+    if (await mutate(creatures[i]) === false) return false;
   }
   return !abandoned();
 }

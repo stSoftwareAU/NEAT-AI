@@ -31,6 +31,10 @@ import {
   shouldAbandonInFlight,
 } from "@neat/HardDeadline.ts";
 import type { EventLoopWatchdogPhase } from "@neat/EventLoopWatchdog.ts";
+import {
+  createCooperativeYield,
+  type EvolutionWork,
+} from "@neat/EvolutionWork.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { MCMCState } from "@neat/MCMCState.ts";
 import { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
@@ -138,8 +142,9 @@ export class Neat {
    * Off-main-thread watchdog observer installed by {@link setPhaseObserver}
    * (Issue #4096). `undefined` when no watchdog is armed.
    */
-  private phaseObserver: ((phase: EventLoopWatchdogPhase) => void) | undefined =
-    undefined;
+  private phaseObserver:
+    | ((phase: EventLoopWatchdogPhase, operation?: string) => void)
+    | undefined = undefined;
   /**
    * Why the most recent `evolve*` run stopped (GRQ #4141). Distinguishes
    * graceful over-run self-termination from the T+15 hard-deadline abandon.
@@ -1081,7 +1086,9 @@ export class Neat {
    * watchdog so its breach line names the phase (Issue #4096).
    */
   setPhaseObserver(
-    observer: ((phase: EventLoopWatchdogPhase) => void) | undefined,
+    observer:
+      | ((phase: EventLoopWatchdogPhase, operation?: string) => void)
+      | undefined,
   ): void {
     this.phaseObserver = observer;
   }
@@ -1092,16 +1099,42 @@ export class Neat {
    * phase the main thread most recently entered. An observer that throws must
    * not take the run down, so the error is logged once and swallowed.
    */
-  markPhase(phase: EventLoopWatchdogPhase): void {
+  markPhase(phase: EventLoopWatchdogPhase, operation?: string): void {
     if (!this.phaseObserver) return;
     try {
-      this.phaseObserver(phase);
+      this.phaseObserver(phase, operation);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       getLogger().warn(
         `EventLoopWatchdog phase observer failed (phase "${phase}"): ${message}`,
       );
     }
+  }
+
+  /** Run-scoped work admission and pre-operation diagnostics. */
+  evolutionWork(
+    phaseSource: EventLoopWatchdogPhase | (() => EventLoopWatchdogPhase),
+    epoch: number,
+  ): EvolutionWork {
+    const phaseOf = typeof phaseSource === "function"
+      ? phaseSource
+      : () => phaseSource;
+    let latestProgress: string | undefined;
+    return {
+      abandoned: () => this.isRunAbandonedSince(epoch),
+      yield: createCooperativeYield(),
+      report: (operation, creature, progress) => {
+        if (progress !== undefined) latestProgress = progress;
+        const detail =
+          `operation=${operation} generation=${this.currentGeneration}` +
+          (latestProgress ? ` progress=${latestProgress}` : "") +
+          (creature
+            ? ` neurons=${creature.neurons.length} synapses=${creature.synapses.length}`
+            : "");
+        this.markPhase(phaseOf(), detail);
+        getLogger().debug(`[EvolutionWork] ${detail}`);
+      },
+    };
   }
 
   /**
@@ -1582,6 +1615,8 @@ export class Neat {
   }
 
   async populatePopulation(creature: Creature) {
+    const epoch = this.abandonEpoch;
+    const work = this.evolutionWork("mutation", epoch);
     this.warmupGenerations = readWarmupGenerationsFromCreature(creature);
 
     // Issue #3138: gate every currentGeneration computation on the LOADED
@@ -1656,7 +1691,13 @@ export class Neat {
     while (this.population.length < this.config.populationSize - 1) {
       const clonedCreature = creature.shallowClone();
       const creatures = [clonedCreature];
-      mutator.mutate(creatures);
+      // deno-lint-ignore no-await-in-loop
+      if (!await mutator.mutateAsync(creatures, work)) {
+        clonedCreature.dispose();
+        this.markPhase("untracked");
+        return;
+      }
+      work.report("population-repair", clonedCreature);
       // Issue #2302: Pass forwardOnly so self-connections are removed from
       // unmutated clones of forward-only creatures (fix() without the flag
       // preserves self-loops, which later crash prepareCreatureForBreeding).
@@ -1671,13 +1712,15 @@ export class Neat {
 
     const genus = new Genus();
 
-    for (const creature of this.population) {
-      CreatureUtil.makeUUID(creature);
-      genus.addCreature(creature);
-    }
-
+    // Registration is performed cooperatively by the deduplicator.
     const breed = new Breed(genus, this.config);
     const deDuplicator = new DeDuplicator(breed, mutator);
-    await deDuplicator.perform(this.population);
+    await deDuplicator.perform(
+      this.population,
+      this.evolutionWork("deduplication", epoch),
+    );
+    // Between phases: a stall after construction is not blamed on its last
+    // operation.
+    this.markPhase("untracked");
   }
 }
