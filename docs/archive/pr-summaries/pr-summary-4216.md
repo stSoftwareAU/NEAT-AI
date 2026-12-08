@@ -37,6 +37,11 @@ another healthy worker exists.
   attribution. An in-window finalisation is described as undelivered when a
   remaining synchronous call prevents its response, rather than as a training
   overrun. Settled requests ignore late execution reports and responses.
+- A discovery cancelled while unanswered keeps its label and active native calls
+  in handler diagnostics, independent of its pending promise and alongside its
+  placement reservation. Later native entry and exit reports update those
+  diagnostics without reviving the cancelled request, the watchdog includes
+  their active synchronous calls, and the response clears them.
 - Direct handlers receive execution reports separately from raw `MockWorker`
   response events, preserving their response contract.
 
@@ -147,7 +152,7 @@ flowchart LR
 
 - Historical replay: all five current shared-worker cases fail on `v7.1.48` at
   the result-delivery assertion after training finalised inside its window.
-- Current head: Spec reviewer independently ran **12 native-result tests**, **8
+- Current head: Spec reviewer independently ran **12 native-result tests**, **11
   attribution tests** and **11 placement tests**, all passing. Placement covers
   discovery reserved before telemetry, multiple reserved workers, a sole healthy
   worker, cross-pool borrowing and deferral, cancelled requests, late responses,
@@ -161,6 +166,28 @@ flowchart LR
   with process-exit behaviour coverage for all five heavy native operations. The
   blocking control and asynchronous success/failure assertions remain. Focused
   file run: **8 passed**; independent Standards review: clean.
+  - Obsolete base behaviour: the test
+    `RUST_DISCOVERY_SYMBOLS declares only analyze_parallel non-blocking (Issue #4126)`
+    required every data symbol except `analyze_parallel` to stay synchronous;
+    the base's descriptor map is no longer true because all five heavy
+    operations are now awaited. Remaining behaviour: a worker blocked in a
+    native call must not keep the process alive after `terminate`, plus the
+    blocking control. Covering tests:
+    `test/ErrorGuidedStructuralEvolution/AnalyzeParallelNonBlocking.ts::a worker blocked in <symbol> does not keep the process alive after terminate (Issues #4126, #4216)`
+    for `analyze_parallel`, `record_discovery`, `read_discovery_records_ffi`,
+    `merge_discovery_parquet` and `rank_focus_neurons`.
+  - `test/docs/GpuAccelerationDoc.ts` only adapts to `getGpuBackendInfo()`
+    returning a promise (`async fn` and `await`); its assertions and the
+    documented behaviour are unchanged.
+- Cancelled-discovery diagnostics: two new cases in
+  `test/workers/WorkerExecutionAttribution.ts` cancel a discovery whose
+  synchronous `free_discovery_result` call is unanswered, then fire the training
+  watchdog. The timeout reason and quarantine log name the cancelled discovery
+  and symbol while keeping the in-window finalisation provenance; once the
+  native call exits or the response arrives the discovery no longer blames
+  training, and a late entry from the cancelled request is retained until then.
+  The existing completed-discovery case still shows a finished discovery cannot
+  blame later training.
 - Cleanup regressions preserve the Parquet directory and creature until a parked
   record read and its continuation settle, and until combined analysis queued
   after awaited focus ranking settles. Both were observed failing before the
@@ -170,9 +197,14 @@ flowchart LR
 - Changed-file focused suite with deterministic discovery, stdin from
   `/dev/null`: **93 passed, 0 failed, 20 ignored**. Formatting, lint and
   `git diff --check` passed.
-- `DENO_JOBS=2 QUALITY_TRACE_LEAKS=0 ./quality.sh < /dev/null`: **passed —
-  10,814 tests, 0 failed, 55 ignored**, including formatting, lint, shell
-  syntax, type checks and pinned WASM verification. The UUID and semantic
+- Cancelled-discovery diagnostics round: `deno fmt`, `deno lint` and
+  `deno check` pass for the changed files, and the attribution, placement,
+  native-result and `test/NEAT` suites pass (**87 passed, 0 failed**). The full
+  gate below ran at the preceding head, before this round's change to
+  `WorkerHandlerBase.ts`.
+- `DENO_JOBS=2 QUALITY_TRACE_LEAKS=0 ./quality.sh < /dev/null` (preceding head):
+  **passed — 10,814 tests, 0 failed, 55 ignored**, including formatting, lint,
+  shell syntax, type checks and pinned WASM verification. The UUID and semantic
   version stability gates passed. Optional real Discovery library verification
   was skipped because that library is absent; this supplies no released-host or
   real GPU evidence.

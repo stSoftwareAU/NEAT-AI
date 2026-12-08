@@ -348,6 +348,18 @@ export abstract class WorkerHandlerBase<
    */
   private discoveryRequests = new Set<number>();
   /**
+   * Execution diagnostics for discovery requests cancelled while unanswered.
+   *
+   * `cancelTask` removes the {@link PendingTask}, but the native call may still
+   * be running, so its label and active native calls are retained here — apart
+   * from the pending promise, as `discoveryRequests` retains the placement
+   * reservation — until the response confirms completion (Issue #4216).
+   */
+  private cancelledDiscoveryDiagnostics = new Map<
+    number,
+    Pick<PendingTask<TResponse>, "label" | "nativeCalls">
+  >();
+  /**
    * False once this handler has been quarantined (GRQ #4489). A quarantined
    * worker is skipped by {@link WorkerPool} selection — a wedged isolate must
    * not be handed the next task.
@@ -721,6 +733,7 @@ export abstract class WorkerHandlerBase<
    */
   private handleCallback(data: TResponse) {
     this.discoveryRequests.delete(data.taskID);
+    this.cancelledDiscoveryDiagnostics.delete(data.taskID);
     const task = this.pending.get(data.taskID);
     if (!task) {
       this.cancelledUnanswered.delete(data.taskID);
@@ -773,9 +786,12 @@ export abstract class WorkerHandlerBase<
 
   private recordExecution(event: WorkerExecutionEvent): void {
     const task = this.pending.get(event.taskID);
-    // Late execution reports cannot revive a settled or cancelled request.
-    if (!task) return;
+    // A cancelled discovery keeps its native diagnostics (not its promise)
+    // until it answers; any other late report cannot revive a settled request.
+    const target = task ?? this.cancelledDiscoveryDiagnostics.get(event.taskID);
+    if (!target) return;
     if (event.type === "task") {
+      if (!task) return;
       const phases: WorkerTaskPhase[] = [
         "queued",
         "running",
@@ -791,18 +807,31 @@ export abstract class WorkerHandlerBase<
       }
     } else {
       if (event.phase === "entered") {
-        (task.nativeCalls ??= new Map()).set(event.callID, event);
+        (target.nativeCalls ??= new Map()).set(event.callID, event);
       } else {
-        const entered = task.nativeCalls?.get(event.callID);
+        const entered = target.nativeCalls?.get(event.callID);
         if (entered?.symbol !== event.symbol) return;
-        task.nativeCalls?.delete(event.callID);
+        target.nativeCalls?.delete(event.callID);
       }
       getLogger().info(
         `[worker-${this.workerID}] [discovery-native] request=${event.taskID} ` +
-          `discovery=${task.label ?? "unlabelled"} call=${event.callID} ` +
-          `symbol=${event.symbol} phase=${event.phase} blocking=${event.blocking}`,
+          `discovery=${target.label ?? "unlabelled"} call=${event.callID} ` +
+          `symbol=${event.symbol} phase=${event.phase} blocking=${event.blocking}` +
+          (task ? "" : " cancelled=true"),
       );
     }
+  }
+
+  /** Keep a cancelled, still-unanswered discovery's blocker evidence. */
+  private retainCancelledDiscovery(
+    taskID: number,
+    task: PendingTask<TResponse>,
+  ): void {
+    if (!this.discoveryRequests.has(taskID)) return;
+    this.cancelledDiscoveryDiagnostics.set(taskID, {
+      label: task.label,
+      nativeCalls: task.nativeCalls,
+    });
   }
 
   /** Explain a missing training response using confirmed, request-scoped state. */
@@ -829,11 +858,19 @@ export abstract class WorkerHandlerBase<
         `training task ${label} returned from native training but finalisation or delivery is incomplete`;
     }
     const blockers: string[] = [];
-    for (const [requestID, pending] of this.pending) {
+    const discoveries = [
+      ...this.pending,
+      ...this.cancelledDiscoveryDiagnostics,
+    ];
+    for (const [requestID, pending] of discoveries) {
       for (const call of pending.nativeCalls?.values() ?? []) {
         if (call.kind === "discover" && call.blocking) {
           blockers.push(
-            `discovery task ${
+            `${
+              this.pending.has(requestID)
+                ? "discovery task"
+                : "cancelled discovery task"
+            } ${
               pending.label ?? "unlabelled"
             } request ${requestID} executing synchronous native symbol ${call.symbol}`,
           );
@@ -900,6 +937,7 @@ export abstract class WorkerHandlerBase<
 
     this.pending.delete(taskID);
     this.cancelledUnanswered.add(taskID);
+    this.retainCancelledDiscovery(taskID, task);
     const error = new WorkerTaskCancelledError({
       taskID,
       workerID: this.workerID,
@@ -1157,8 +1195,9 @@ export abstract class WorkerHandlerBase<
           }) — their results are lost (GRQ #4489)`,
       );
     }
-    for (const taskID of this.pending.keys()) {
+    for (const [taskID, task] of this.pending) {
       this.cancelledUnanswered.add(taskID);
+      this.retainCancelledDiscovery(taskID, task);
     }
     this.pending.clear();
     this.idleListeners.length = 0;

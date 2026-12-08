@@ -264,3 +264,87 @@ Deno.test("overlapping asynchronous discovery contexts keep each request and sym
     fixture.cleanup();
   }
 });
+
+Deno.test("cancelled unanswered discovery still names its blocking symbol in the training timeout", async () => {
+  const fixture = setup();
+  const { worker, handler, neat, training, warnings } = fixture;
+  try {
+    const discovery = handler.send("discover", "cancelled-discovery");
+    let leave!: () => void;
+    worker.execute(discovery.request, () => {
+      leave = enterWorkerNativeCall("free_discovery_result", true);
+    });
+    const task = training("finalised");
+    assert(
+      handler.cancelTask(discovery.request.taskID, "shed at the run deadline"),
+    );
+    await assertRejects(() => discovery.response, WorkerTaskCancelledError);
+    // The native call has not exited, so the placement reservation remains.
+    assert(handler.hasDiscoveryInFlight());
+
+    neat.abandonStuckTrainingTasks(100_001, 0);
+    const error = await assertRejects(
+      () => task.response,
+      WorkerTaskCancelledError,
+    );
+    assertStringIncludes(error.reason, "cancelled-discovery");
+    assertStringIncludes(
+      error.reason,
+      "synchronous native symbol free_discovery_result",
+    );
+    assertStringIncludes(
+      error.reason,
+      "finalised inside its deadline but its response was not delivered",
+    );
+    assert(
+      warnings.some((line) =>
+        line.includes("quarantined") &&
+        line.includes("free_discovery_result")
+      ),
+    );
+    leave();
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+for (const completion of ["exit", "response"] as const) {
+  Deno.test(`cancelled discovery stops blaming training once its ${completion === "exit" ? "native call exits" : "response arrives"}`, async () => {
+    const fixture = setup();
+    try {
+      const discovery = fixture.handler.send("discover", "cancelled-discovery");
+      let leave!: () => void;
+      fixture.worker.execute(discovery.request, () => {
+        leave = enterWorkerNativeCall("free_discovery_result", true);
+      });
+      fixture.handler.cancelTask(discovery.request.taskID, "shed");
+      await assertRejects(() => discovery.response, WorkerTaskCancelledError);
+      // A late native entry from the cancelled request is retained too.
+      fixture.worker.execute(discovery.request, () => {
+        enterWorkerNativeCall("rank_focus_neurons", true);
+      });
+      if (completion === "exit") {
+        leave();
+      } else {
+        fixture.worker.emit({
+          taskID: discovery.request.taskID,
+          duration: 0,
+        });
+        assertEquals(fixture.handler.hasDiscoveryInFlight(), false);
+      }
+      const task = fixture.training("finalised");
+      fixture.neat.abandonStuckTrainingTasks(100_001, 0);
+      const error = await assertRejects(
+        () => task.response,
+        WorkerTaskCancelledError,
+      );
+      assert(!error.reason.includes("free_discovery_result"));
+      assertEquals(
+        error.reason.includes("rank_focus_neurons"),
+        completion === "exit",
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+}
