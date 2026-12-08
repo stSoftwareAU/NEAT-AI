@@ -891,15 +891,17 @@ measurement that tells the two apart.
   `deduplication`. `fine-tune` covers the fine-tune population
   (`FindTunePopulation.make`, which calls `fineTuneImprovement`) that runs
   synchronously between write-scores and parent selection. `parent-selection`
-  covers ranking and breeding-quota allocation only. Pairs are selected lazily,
-  and each worker's first pair, which is dispatched without waiting for a timer
-  turn so the workers breed while result processing runs, is selected under
-  `parent-selection`. Every later pair yields to the event loop first and is
-  selected under `breeding`, with `activeOperation` naming the step
-  (`parent-selection`, then the father copy and request export).
-  `result-processing` covers merging the completed training and discovery
-  results (`processCompletedResults`) while the workers breed. `breeding` covers
-  the wait for worker breeding: in it the main thread configures the mutator,
+  covers ranking, breeding-quota allocation and, with a worker pool, each
+  worker's first pair (selection, father copy and request export). That first
+  pair is dispatched without waiting for a timer turn so the workers breed while
+  result processing runs, as before. Every later pair yields to the event loop
+  first and is selected under `breeding`, with `activeOperation` naming the step
+  (`parent-selection`, then the father copy and request export). The main-thread
+  fallback with no worker pool is the one behaviour change: every pair, the
+  first included, is selected under `breeding`. `result-processing` covers
+  merging the completed training and discovery results
+  (`processCompletedResults`) while the workers breed. `breeding` covers the
+  wait for worker breeding: in it the main thread configures the mutator,
   selects every later pair and builds its father copy (`selectParent`,
   `findFather`, `createCompatibleFatherFromCreatures`, `Creature.fromJSON`), and
   handles each offspring a worker returns (`Creature.fromJSON`, memetic

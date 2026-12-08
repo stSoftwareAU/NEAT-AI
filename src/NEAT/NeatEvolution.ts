@@ -1047,9 +1047,10 @@ export async function evolve(
   // the mutator, selects every later pair and builds its father copy
   // (selectParent, findFather, createCompatibleFatherFromCreatures,
   // Creature.fromJSON), and handles each offspring a worker returns
-  // (Creature.fromJSON, memetic discover, the next pair's export). Only
-  // ranking and quota allocation run under `parent-selection`, so a block here
-  // is in pair selection, father materialisation or offspring handling.
+  // (Creature.fromJSON, memetic discover, the next pair's export). Ranking,
+  // quota allocation and, with a worker pool, each worker's first pair ran
+  // under `parent-selection`, so a block here is in a later pair's selection,
+  // father materialisation or offspring handling.
   breedingPhase = "breeding";
   neat.markPhase("breeding");
 
