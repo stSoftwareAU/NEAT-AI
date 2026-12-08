@@ -53,6 +53,8 @@ interface Recorded {
   generations: number[];
   phases: EventLoopWatchdogPhase[];
   operations: string[];
+  /** Every delivery in order, with its operation detail (if any). */
+  trace: { phase: EventLoopWatchdogPhase; operation?: string }[];
 }
 
 function recordingArm(): {
@@ -69,6 +71,7 @@ function recordingArm(): {
       generations: [],
       phases: [],
       operations: [],
+      trace: [],
     };
     armed.push(record);
     return {
@@ -79,6 +82,7 @@ function recordingArm(): {
         record.generations.push(generation);
       },
       setPhase(phase: EventLoopWatchdogPhase, operation?: string): void {
+        record.trace.push({ phase, operation });
         if (operation === undefined) record.phases.push(phase);
         else record.operations.push(operation);
       },
@@ -326,6 +330,61 @@ for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
     );
     assertEquals(armed[0].disarms, 1);
   });
+}
+
+for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+  Deno.test(`${entry}: an in-fitness abandonment whose result wins the race is still banked (Issue #4052)`, async () => {
+    const { armed, armWatchdog } = recordingArm();
+    let cancelled = false;
+    const generations = await runEntryPoint(entry, {
+      startTimeMS: START_MS,
+      armWatchdog,
+      onNeatReady: (neat) => {
+        const deliver = neat.markPhase.bind(neat);
+        neat.markPhase = (phase, operation) => {
+          deliver(phase, operation);
+          if (phase === "fitness" && !cancelled) {
+            cancelled = true;
+            neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
+          }
+        };
+      },
+    }, 6);
+    assertEquals(cancelled, true, "the real generation must reach fitness");
+    assert(
+      generations >= 1,
+      "the fitness-abandoned result still reaches finishGeneration",
+    );
+    for (const record of armed) assertEquals(record.disarms, 1);
+  });
+}
+
+for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+  for (const abandonIn of ["breeding", "mutation", "deduplication"] as const) {
+    Deno.test(`${entry}: an abandon in ${abandonIn} leaves the watchdog between phases`, async () => {
+      const { armed, armWatchdog } = recordingArm();
+      let cancelled = false;
+      await runEntryPoint(entry, {
+        startTimeMS: START_MS,
+        armWatchdog,
+        onNeatReady: (neat) => {
+          const deliver = neat.markPhase.bind(neat);
+          neat.markPhase = (phase, operation) => {
+            deliver(phase, operation);
+            if (phase === abandonIn && !cancelled) {
+              cancelled = true;
+              neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
+            }
+          };
+        },
+      }, 6);
+      assertEquals(cancelled, true, `the run must reach ${abandonIn}`);
+      const trace = armed.flatMap((record) => record.trace);
+      const last = trace[trace.length - 1];
+      assertEquals(last.phase, "untracked");
+      assertEquals(last.operation, undefined);
+    });
+  }
 }
 
 /**

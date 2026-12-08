@@ -27,6 +27,16 @@ the independent watchdog while the main thread is blocked. Closes #4219.
   Late generation continuations use a private scored champion snapshot.
   Training, discovery and replay discard reporting remains in the common
   abandonment path.
+- Only a generation abandoned during construction (breeding, mutation or
+  deduplication) is marked `constructionAbandoned`; `evolveDir`, `evolveEnv` and
+  `evolveRL` do not bank it. A generation abandoned while fitness was in flight
+  (Issue #4052) keeps its documented contract: its real result still reaches
+  `finishGeneration`, which adopts the champion. A construction abandon marks
+  the watchdog `untracked`, clearing the operation detail, so a stall in
+  teardown is not blamed on the last operation; `populatePopulation` does the
+  same when it finishes. `docs/TIMEOUTS.md` documents the sixth, last
+  breach-line field `activeOperation=<detail|untracked>`: at most 255
+  characters, and it may contain spaces.
 - Individual operators, repair and hashing remain synchronous. Cancellation can
   wait for the current operation; the independent watchdog remains the final
   backstop. The synthetic results do not establish the original field cause.
@@ -95,9 +105,9 @@ shared memory, independently of main-thread message delivery.
 
 ## Test Plan
 
-- Final focused run across 41 files: **257 passed, 0 failed**. It includes
-  breeding, deduplication, mutation, deadline and teardown regressions, plus
-  `test/creature/NeuronUuidStability.ts` and
+- Focused run across the changed and affected test files (see below): passed. It
+  includes breeding, deduplication, mutation, deadline and teardown regressions,
+  plus `test/creature/NeuronUuidStability.ts` and
   `test/creature/SemanticVersionStability.ts`.
 - `./quality.sh --check-only` and `./quality.sh --lint-only`: **passed**,
   including repository-wide formatting, linting, type checking and Bash syntax.
@@ -114,8 +124,11 @@ shared memory, independently of main-thread message delivery.
   operation reporting and stale-detail clearing. Existing suffix assertions now
   include the operation field; heap, phase and kill assertions remain.
 - Extended `test/creature/EvolveWatchdogWiring_test.ts` with cancellation before
-  the deadline poll for all three evolution entry points. Existing coarse phase
-  ordering remains checked separately from the additional operation details.
+  the deadline poll for all three evolution entry points, an in-fitness abandon
+  whose result still counts a generation (Issue #4052), and the watchdog being
+  left `untracked` with no operation detail after an abandon in breeding,
+  mutation or deduplication. Existing coarse phase ordering remains checked
+  separately from the additional operation details.
 - Updated `test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts`: because
   publication now follows deduplication, teardown legitimately disposes previous
   population copies. Replace the obsolete post-teardown liveness expectation

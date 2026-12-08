@@ -121,12 +121,29 @@ export interface EvolveResult {
    * distributions and depth buckets, per mutation operator.
    */
   mutationOperators: MutationOperatorReport;
+  /**
+   * Set only when construction (breeding, mutation or deduplication) was
+   * abandoned past the hard deadline. The generation did not complete, so
+   * callers must not bank it. A fitness-abandoned result (Issue #4052) leaves
+   * this unset and is still adopted by `finishGeneration`.
+   */
+  constructionAbandoned?: true;
 }
 
 /**
- * Return the last scored champion without publishing abandoned construction.
- * After selection, use its private snapshot: teardown may already have disposed
- * the committed population while a worker reply was pending.
+ * Issue #4052: the result for a generation abandoned by the hard deadline.
+ * Callers that await `evolve()` directly (`evolveEnv`, `evolveRL`, and
+ * `evolveDir` when the in-fitness watchdog beats its race poll) feed a
+ * fitness-abandoned result straight into `finishGeneration`, so it must stay
+ * real: the champion and the averages are read from a sorted *copy* of
+ * `neat.population` — the live array teardown's checkpoint write is iterating
+ * is never reordered. Breeding and mutation did not run, so the mutation
+ * report, squash histogram and breeding/result phase timings are empty.
+ *
+ * After selection, a construction abandon passes a private snapshot instead:
+ * teardown may already have disposed the committed population while a worker
+ * reply was pending. That result is marked `constructionAbandoned` and callers
+ * do not bank it.
  */
 function abandonedGenerationResult(
   neat: Neat,
@@ -1007,13 +1024,18 @@ export async function evolve(
         `Replay ${key} discarded: generation abandoned past the hard deadline`,
       );
     }
-    return abandonedGenerationResult(
-      neat,
-      previousFittest,
-      fitnessMs,
-      Date.now() - evolveStartMs,
-      cancellationSnapshot,
-    );
+    // Between phases: teardown must not be blamed on the last operation.
+    neat.markPhase("untracked");
+    return {
+      ...abandonedGenerationResult(
+        neat,
+        previousFittest,
+        fitnessMs,
+        Date.now() - evolveStartMs,
+        cancellationSnapshot,
+      ),
+      constructionAbandoned: true,
+    };
   };
   const resultProcessingMs = Date.now() - resultProcessingStartMs;
   // From here to `await breedingPromise` returning, the main thread configures

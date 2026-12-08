@@ -92,11 +92,14 @@ predicate, applying the same one-generation floor
   anything sorts or commits `neat.population`. The result it hands back is still
   real — the champion and averages come from a sorted _copy_ of the population —
   because `evolveDir`, `evolveEnv` and `evolveRL` all race `evolve()` against
-  the same deadlines and adopt that champion. The teardown's checkpoint write
-  (`writeCreatures`) also iterates a snapshot of the population taken at entry,
-  so the checkpoint holds every member exactly once (Issue #4052). **Generation
-  1 is awaited past the hard cap, but only up to the first-generation bound**
-  (Issues #3940, #4053): bounding it at the hard cap is what produced
+  the same deadlines and adopt that champion. A generation abandoned later,
+  while breeding, mutating or deduplicating, is different: nothing was
+  committed, so its result is marked `constructionAbandoned` and the callers do
+  not bank it. The teardown's checkpoint write (`writeCreatures`) also iterates
+  a snapshot of the population taken at entry, so the checkpoint holds every
+  member exactly once (Issue #4052). **Generation 1 is awaited past the hard
+  cap, but only up to the first-generation bound** (Issues #3940, #4053):
+  bounding it at the hard cap is what produced
   `keeping the 0 generation(s) already evolved`, and the per-task budgets below
   still clamp every discovery / training child to the cap, so a generation 1
   that is merely late ends on its own. One that outlives the first-generation
@@ -808,13 +811,15 @@ the start of the main try block and before the population is seeded. With no
   error and the SIGTERM path all release it.
 - **Breach.** At the scheduled deadline the watchdog writes one stderr line,
   then SIGKILLs the process, which exits with status 137. `<s>` is the run's
-  elapsed seconds at the breach. The five trailing heartbeat fields
-  (`lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB>`)
-  are appended to the end of the line; the text before them is unchanged:
+  elapsed seconds at the breach. The six trailing fields
+  (`lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB> activeOperation=<detail|untracked>`)
+  are appended to the end of the line; the text before them is unchanged.
+  `activeOperation` is always last, is bounded to 255 characters and may contain
+  spaces, so read everything after `activeOperation=` as one value:
   - during generation 1:
-    `[Neat] First generation wedged after <s>s (event loop blocked past the first-generation bound; watchdog killing the process) — first-generation-wedged lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB>`
+    `[Neat] First generation wedged after <s>s (event loop blocked past the first-generation bound; watchdog killing the process) — first-generation-wedged lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB> activeOperation=<detail|untracked>`
   - later:
-    `[Neat] Run wedged after <s>s at generation <n> (event loop blocked past the hard cap; watchdog killing the process) lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB>`,
+    `[Neat] Run wedged after <s>s at generation <n> (event loop blocked past the hard cap; watchdog killing the process) lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB> activeOperation=<detail|untracked>`,
     where `<n>` is the number of generations completed.
 
 ```mermaid
@@ -893,6 +898,11 @@ measurement that tells the two apart.
   recorded at its last heartbeat tick. **`heapLimitMB`** is the isolate's V8
   heap limit (MiB, `heap_size_limit` from `node:v8`), read once at arm. Either
   reads `unknown` when it was not measured.
+- **`activeOperation`** is the latest operation detail the run published, such
+  as `operation=mutation-operator:SUB_NODE generation=3 neurons=… synapses=…`,
+  or `untracked` when the run was between phases (including after a generation
+  was cooperatively abandoned). It is the last field, at most 255 characters,
+  and may contain spaces.
 
 Read `lastHeartbeatAgeMs` against `heartbeatIntervalMS`:
 
@@ -916,7 +926,7 @@ inference aid, not a measurement of GC time.
 An illustrative breach example, with the values made concrete:
 
 ```text
-[Neat] Run wedged after 1834s at generation 4 (event loop blocked past the hard cap; watchdog killing the process) lastHeartbeatAgeMs=312044 inFlightPhase=fitness heartbeatIntervalMS=1000 lastHeartbeatHeapUsedMB=2071 heapLimitMB=2163
+[Neat] Run wedged after 1834s at generation 4 (event loop blocked past the hard cap; watchdog killing the process) lastHeartbeatAgeMs=312044 inFlightPhase=fitness heartbeatIntervalMS=1000 lastHeartbeatHeapUsedMB=2071 heapLimitMB=2163 activeOperation=untracked
 ```
 
 Read this as: the main thread had not ticked for about 312 s, and it was last in

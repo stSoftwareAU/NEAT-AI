@@ -750,8 +750,7 @@ export async function evolveDir(
         );
         if (
           outcome === HARD_DEADLINE_BREACHED ||
-          neat.terminationReason === "first-generation-wedged" ||
-          neat.terminationReason === "hard-deadline"
+          outcome.constructionAbandoned
         ) {
           break;
         }
@@ -1251,8 +1250,7 @@ export async function evolveEnv<S, A>(
         );
         if (
           outcome === HARD_DEADLINE_BREACHED ||
-          neat.terminationReason === "first-generation-wedged" ||
-          neat.terminationReason === "hard-deadline"
+          outcome.constructionAbandoned
         ) {
           // The wedged generation never completed.
           generation--;
@@ -1921,8 +1919,7 @@ export async function evolveRL<S, A>(
         );
         if (
           outcome === HARD_DEADLINE_BREACHED ||
-          neat.terminationReason === "first-generation-wedged" ||
-          neat.terminationReason === "hard-deadline"
+          outcome.constructionAbandoned
         ) {
           // The wedged generation never completed.
           generation--;

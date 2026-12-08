@@ -1684,6 +1684,7 @@ export class Neat {
       // deno-lint-ignore no-await-in-loop
       if (!await mutator.mutateAsync(creatures, work)) {
         clonedCreature.dispose();
+        this.markPhase("untracked");
         return;
       }
       work.report("population-repair", clonedCreature);
@@ -1708,5 +1709,8 @@ export class Neat {
       this.population,
       this.evolutionWork("deduplication", epoch),
     );
+    // Between phases: a stall after construction is not blamed on its last
+    // operation.
+    this.markPhase("untracked");
   }
 }
