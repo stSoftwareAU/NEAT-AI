@@ -926,11 +926,10 @@ export async function evolve(
   // Issue #1026: Use parallel breeding for improved performance
   // Issue #2239: Time parallel breeding phase
   // Issue #4096: name the phase for the off-main-thread watchdog breach line.
-  // Parent selection, quota allocation and the synchronous start of breedBatch
-  // (ranking, and each worker's first lazy pull from parentPairSource, which
-  // selects the pair and materialises its father, plus that request's export)
-  // run here, before the first await. Later pairs are selected inside the
-  // breeding loop.
+  // Ranking and breeding-quota allocation run under this phase. Every pair,
+  // including each worker's first, is pulled lazily from parentPairSource
+  // inside the breeding loop, after its cooperative check, so pair selection,
+  // father materialisation and request export are reported under `breeding`.
   neat.markPhase("parent-selection");
   const breedingStartMs = Date.now();
   const parallelBreeding = new ParallelBreeding(
@@ -1039,11 +1038,11 @@ export async function evolve(
   };
   const resultProcessingMs = Date.now() - resultProcessingStartMs;
   // From here to `await breedingPromise` returning, the main thread configures
-  // the mutator, selects each later pair and builds its father copy
+  // the mutator, selects every pair and builds its father copy
   // (selectParent, findFather, createCompatibleFatherFromCreatures,
   // Creature.fromJSON), and handles each offspring a worker returns
-  // (Creature.fromJSON, memetic discover, the next pair's export). Only each
-  // worker's first pair is selected under `parent-selection`, so a block here
+  // (Creature.fromJSON, memetic discover, the next pair's export). Only
+  // ranking and quota allocation run under `parent-selection`, so a block here
   // is in pair selection, father materialisation or offspring handling.
   neat.markPhase("breeding");
 

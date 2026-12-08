@@ -33,10 +33,19 @@ the independent watchdog while the main thread is blocked. Closes #4219.
   (Issue #4052) keeps its documented contract: its real result still reaches
   `finishGeneration`, which adopts the champion. A construction abandon marks
   the watchdog `untracked`, clearing the operation detail, so a stall in
-  teardown is not blamed on the last operation; `populatePopulation` does the
-  same when it finishes. `docs/TIMEOUTS.md` documents the sixth, last
-  breach-line field `activeOperation=<detail|untracked>`: at most 255
-  characters, and it may contain spaces.
+  teardown is not blamed on the last operation: `NeatEvolution` does it on its
+  abandoned return, `populatePopulation` does the same when it finishes, and
+  `evolveDir`, `evolveEnv` and `evolveRL` do it themselves when the deadline
+  race or a construction abandon ends the loop, because the abandoned `evolve()`
+  may be parked on a held worker reply and never resume to do it.
+  `docs/TIMEOUTS.md` documents the sixth, last breach-line field
+  `activeOperation=<detail|untracked>`: at most 255 characters, and it may
+  contain spaces.
+- Phase attribution change: `parent-selection` now covers ranking and
+  breeding-quota allocation only. Every pair, including each worker's first, is
+  selected under `breeding` (after the cooperative check at the top of each
+  pull), with `activeOperation` naming the step. `docs/TIMEOUTS.md` and the
+  `NeatEvolution` comments describe this.
 - Individual operators, repair and hashing remain synchronous. Cancellation can
   wait for the current operation; the independent watchdog remains the final
   backstop. The synthetic results do not establish the original field cause.
@@ -127,8 +136,10 @@ shared memory, independently of main-thread message delivery.
   the deadline poll for all three evolution entry points, an in-fitness abandon
   whose result still counts a generation (Issue #4052), and the watchdog being
   left `untracked` with no operation detail after an abandon in breeding,
-  mutation or deduplication. Existing coarse phase ordering remains checked
-  separately from the additional operation details.
+  mutation or deduplication, including when the deadline race ends the run while
+  generation 2's `evolve()` is held in deduplication and never resumes (red
+  without the mark in the entry points). Existing coarse phase ordering remains
+  checked separately from the additional operation details.
 - Updated `test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts`: because
   publication now follows deduplication, teardown legitimately disposes previous
   population copies. Replace the obsolete post-teardown liveness expectation

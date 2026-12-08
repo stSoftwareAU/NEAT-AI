@@ -18,6 +18,8 @@ import {
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import type { Logger } from "@utils/Logger.ts";
+import { DeDuplicator } from "@architecture/DeDuplicator.ts";
+import { computeHardDeadlineTS } from "@neat/HardDeadline.ts";
 import type { LegacyEpisodeAdapter } from "@creature/EpisodicFitnessTypes.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -385,6 +387,83 @@ for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
       assertEquals(last.operation, undefined);
     });
   }
+}
+
+/**
+ * The deadline race, not the generation, ends the run: generation 2 is parked
+ * inside a held deduplication, so the abandoned `evolve()` never resumes to
+ * mark `untracked` itself. A stall in the teardown that follows must not be
+ * blamed on the abandoned generation's last phase or operation.
+ */
+for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+  Deno.test({
+    name:
+      `${entry}: a deadline race that ends the run while evolve() is held leaves the watchdog between phases`,
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      const { armed, armWatchdog } = recordingArm();
+      const start = Date.UTC(3000, 0, 1);
+      const hardDeadline = computeHardDeadlineTS(start, 1)!;
+      let clock = start;
+      let liveNeat: Neat | undefined;
+      let heldDedup = false;
+      let releaseHeld: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        releaseHeld = resolve;
+      });
+      const background: { generationTwo?: Promise<unknown> } = {};
+      let abandonOnDedup = false;
+
+      const originalPerform = DeDuplicator.prototype.perform;
+      DeDuplicator.prototype.perform = function (
+        this: DeDuplicator,
+        creatures: Creature[],
+      ) {
+        if (abandonOnDedup && liveNeat) {
+          abandonOnDedup = false;
+          heldDedup = true;
+          clock = hardDeadline + 1_000;
+          liveNeat.abandonInFlightPastHardDeadline(hardDeadline, clock);
+          return held.then(() => undefined);
+        }
+        return originalPerform.call(this, creatures);
+      };
+
+      try {
+        await runEntryPoint(entry, {
+          startTimeMS: start,
+          now: () => clock,
+          teardownBudgetMS: 1_000,
+          armWatchdog,
+          onNeatReady: (neat) => {
+            liveNeat = neat;
+            const realEvolve = neat.evolve.bind(neat);
+            let calls = 0;
+            (neat as { evolve: Neat["evolve"] }).evolve = (
+              previousFittest?: Creature,
+            ) => {
+              calls++;
+              if (calls !== 2) return realEvolve(previousFittest);
+              abandonOnDedup = true;
+              const generationTwo = realEvolve(previousFittest);
+              background.generationTwo = generationTwo;
+              return generationTwo;
+            };
+          },
+        }, 1);
+        assert(heldDedup, "generation 2 must reach its deduplication");
+        const trace = armed.flatMap((record) => record.trace);
+        const last = trace[trace.length - 1];
+        assertEquals(last.phase, "untracked");
+        assertEquals(last.operation, undefined);
+      } finally {
+        releaseHeld();
+        DeDuplicator.prototype.perform = originalPerform;
+        await background.generationTwo?.catch(() => undefined);
+      }
+    },
+  });
 }
 
 /**

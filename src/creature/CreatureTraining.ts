@@ -752,6 +752,10 @@ export async function evolveDir(
           outcome === HARD_DEADLINE_BREACHED ||
           outcome.constructionAbandoned
         ) {
+          // The abandoned continuation may be parked on a held worker reply and
+          // never mark `untracked` itself, so mark it here: a stall in the
+          // teardown below must not be blamed on that generation's last phase.
+          neat.markPhase("untracked");
           break;
         }
         const result = outcome;
@@ -1252,6 +1256,10 @@ export async function evolveEnv<S, A>(
           outcome === HARD_DEADLINE_BREACHED ||
           outcome.constructionAbandoned
         ) {
+          // The abandoned continuation may be parked on a held worker reply and
+          // never mark `untracked` itself, so mark it here: a stall in the
+          // teardown below must not be blamed on that generation's last phase.
+          neat.markPhase("untracked");
           // The wedged generation never completed.
           generation--;
           break;
@@ -1921,6 +1929,10 @@ export async function evolveRL<S, A>(
           outcome === HARD_DEADLINE_BREACHED ||
           outcome.constructionAbandoned
         ) {
+          // The abandoned continuation may be parked on a held worker reply and
+          // never mark `untracked` itself, so mark it here: a stall in the
+          // teardown below must not be blamed on that generation's last phase.
+          neat.markPhase("untracked");
           // The wedged generation never completed.
           generation--;
           // The abandoned generation's partial statistics stay in the live
