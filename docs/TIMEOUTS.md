@@ -162,10 +162,11 @@ late breeding completion uses the private scored champion snapshot rather than
 reading population members that teardown may already have disposed.
 
 Fine-tune (`FindTunePopulation.make`) uses the same scheduler. It yields on
-entry and between candidates: each compaction candidate and each `tuneRandomize`
-attempt inside `fineTuneImprovement` is one step. A candidate's tune, `fix()`
-and UUID hash stay synchronous. Fine-tune stops admitting candidates once the
-generation is abandoned past the hard deadline, or once the run's soft end time
+entry and between candidates: the compaction variants are computed together,
+then each accepted candidate and each `tuneRandomize` attempt inside
+`fineTuneImprovement` is its own step. A candidate's tune, `fix()` and UUID hash
+stay synchronous. Fine-tune stops admitting candidates once the generation is
+abandoned past the hard deadline, or once the run's soft end time
 (`timeoutMinutes`, `endTimeTS`) has passed. Candidates already accepted are kept
 and the generation finishes. At the end time, fine-tune logs
 `[Neat] fine-tune reached the run's end time` with the number of candidates

@@ -82,7 +82,7 @@ function selectRetryPair(
     return adjustedScoreB - adjustedScoreA;
   });
 
-  // Get the index by multiplying two random numbers (favoring the top, but can be anywhere)
+  // Get the index by multiplying two random numbers (favouring the top, but can be anywhere)
   const rng = getRandomNumberGenerator();
   const randomIndx = Math.floor(
     possibleRetryPopulation.length * rng.random() * rng.random(),

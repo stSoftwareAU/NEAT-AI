@@ -270,10 +270,11 @@ Deno.test(
       );
       // PR #4114 review: the commit must forget the task it merged, or the
       // teardown would later name a committed, persisted creature as discarded.
-      // The count from discardUnprocessedResults() is not asserted: the
-      // committed generation schedules its own training tasks, and any that
-      // settle before the teardown runs are rightly discarded under their own
-      // IDs (Issue #4099).
+      // The count from discardUnprocessedResults() is not asserted: buildNeat
+      // sets trainPerGen and discoverySampleRate to 0, so the committed
+      // generation schedules no training or discovery of its own. Any task
+      // that does settle before the teardown runs is discarded under its own
+      // ID (Issue #4099).
       neat.discardUnprocessedResults();
       assertEquals(
         captured.filter((line) =>
