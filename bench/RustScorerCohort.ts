@@ -23,13 +23,14 @@
  * - `large-near-clone` / `large-diverse` — the near-clone and diverse shapes at
  *   the large width.
  * - `many-near-clone` / `many-diverse` — the near-clone and diverse shapes at
- *   the many-creature cohort size (COHORT_BENCH_MANY_SIZE, 512). The diverse
- *   shape is expected to exceed the scorer's 65,536-node union cap, so cohort
- *   mode reports a fallback.
+ *   the many-creature cohort size (COHORT_BENCH_MANY_SIZE, 512, width 48). Both
+ *   are hosted: the diverse shape is a 512-creature cohort that shares nothing,
+ *   and it stays under the scorer's 65,536-node union cap.
  * - `production-near-clone` / `production-diverse` — the near-clone and diverse
  *   shapes at production scale: a sparse topology of about 1,500 neurons and
- *   20,000 synapses (COHORT_BENCH_PRODUCTION_*). The diverse shape is expected
- *   to exceed the union cap, so cohort mode reports a fallback.
+ *   20,000 synapses (COHORT_BENCH_PRODUCTION_*). Only the diverse shape exceeds
+ *   the union cap (65,537 nodes against a limit of 65,536), so cohort mode
+ *   reports a fallback to directory mode.
  *
  * Solo reference: after the repeats, each creature is scored alone, one run at
  * a time, and the solo results are compared with the directory and cohort
