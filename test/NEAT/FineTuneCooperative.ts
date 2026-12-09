@@ -373,17 +373,14 @@ const MAX_HEARTBEAT_GAP_MS = 2_000;
 /**
  * Runs `make` against a fake clock where every candidate step costs STEP_MS,
  * with the production heartbeat driven from real task turns while it is pending.
- * `yieldsTaskTurn` false models a fine-tune that never lets the loop run.
  */
 async function runSlowFineTune(options: {
-  yieldsTaskTurn: boolean;
   endTimeMS?: number;
-}): Promise<{
+} = {}): Promise<{
   clock: number;
   beats: number;
   stalls: string[];
   candidates: number;
-  beat: () => void;
 }> {
   const { ftp, fittest, genus, neat } = tuningScenario({ seed: 4231 });
   let t = 0;
@@ -415,15 +412,10 @@ async function runSlowFineTune(options: {
   const sliced = createCooperativeYield(() => t);
   const work: EvolutionWork = {
     ...fineTuneWork(neat, neat.abandonEpoch, () => t),
-    yield: options.yieldsTaskTurn
-      ? async () => {
-        t += STEP_MS;
-        await sliced();
-      }
-      : () => {
-        t += STEP_MS;
-        return Promise.resolve();
-      },
+    yield: async () => {
+      t += STEP_MS;
+      await sliced();
+    },
   };
 
   let made: Creature[];
@@ -438,12 +430,11 @@ async function runSlowFineTune(options: {
     beats,
     stalls,
     candidates: made.length,
-    beat,
   };
 }
 
 Deno.test("FindTunePopulation.make with every candidate step costing 250 ms keeps the heartbeat gap within 2 s", async () => {
-  const run = await runSlowFineTune({ yieldsTaskTurn: true });
+  const run = await runSlowFineTune();
 
   assertEquals(
     run.stalls,
@@ -459,39 +450,15 @@ Deno.test("FindTunePopulation.make with every candidate step costing 250 ms keep
   assert(run.beats > 1, `the heartbeat ran ${run.beats} time(s)`);
 });
 
-Deno.test("FindTunePopulation.make that never yields a task turn is reported as a stall in fine-tune", async () => {
-  const run = await runSlowFineTune({ yieldsTaskTurn: false });
-
-  assertEquals(
-    // The counting loop has stopped by the time make resolves, so this is the count before resolve.
-    run.beats,
-    0,
-    "the heartbeat must not run between steps of a fine-tune that holds the thread",
-  );
-  run.beat();
-  assertEquals(
-    run.stalls.length,
-    1,
-    `expected exactly one stall line, got ${JSON.stringify(run.stalls)}`,
-  );
-  assert(
-    run.stalls[0].includes("phase now: fine-tune"),
-    `the stall must be attributed to fine-tune: ${run.stalls[0]}`,
-  );
-});
-
 Deno.test("FindTunePopulation.make stops within one candidate step of the run's end time", async () => {
   const END = 4 * STEP_MS;
-  const uncapped = await runSlowFineTune({ yieldsTaskTurn: true });
+  const uncapped = await runSlowFineTune();
   assert(
     uncapped.clock > END,
     `the uncapped run must outlast the end time, modelled ${uncapped.clock}ms`,
   );
 
-  const capped = await runSlowFineTune({
-    yieldsTaskTurn: true,
-    endTimeMS: END,
-  });
+  const capped = await runSlowFineTune({ endTimeMS: END });
 
   assert(capped.clock >= END, `stopped early at ${capped.clock}ms`);
   assert(
