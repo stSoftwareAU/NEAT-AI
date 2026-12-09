@@ -10,7 +10,9 @@ declares a cross-repo PR from it for the worker to open. That branch links
 principle 13 from core's `AGENTS.md` and adds `docs/incidents/README.md` as
 core's incident location. NEAT-AI-Discovery, NEAT-AI-scorer, NEAT-AI-Snapshot
 and NEAT-AI-Backpropagation still need the same change, and this run cannot
-write to them. The only NEAT-AI change is this summary. Part of #4228.
+write to them. The NEAT-AI changes are this summary and the worker-generated
+handover note `docs/archive/handover/issue-4228.md` from the interrupted earlier
+run. Part of #4228.
 
 ## Spec
 
@@ -54,8 +56,10 @@ write to them. The only NEAT-AI change is this summary. Part of #4228.
 
 ## Evidence
 
-No NEAT-AI code or test changes. The NEAT-AI-core branch is documentation only
-(`git` compare against core's `Develop`: 1 commit ahead, 0 behind):
+No NEAT-AI code or test changes: the NEAT-AI diff is this summary plus the
+worker's handover note `docs/archive/handover/issue-4228.md` (new, 44 lines).
+The NEAT-AI-core branch is documentation only (`git` compare against core's
+`Develop`: 1 commit ahead, 0 behind):
 
 - `AGENTS.md`: one new bullet in "Family-wide engineering principles" that links
   principle 13 and `docs/incidents/README.md`.
@@ -79,18 +83,25 @@ flowchart LR
 
 ## Acceptance Criteria
 
-- **missing** — "Ensure each sibling points to the existing canonical policy and
-  uses a suitable Markdown learning location" — reason: NEAT-AI is done (#4237),
-  and NEAT-AI-core waits on the declared cross-repo PR from branch
-  `neat-ai-4228-incident-learning-location`. NEAT-AI-Discovery, NEAT-AI-scorer,
-  NEAT-AI-Snapshot and NEAT-AI-Backpropagation are not declared in NEAT-AI's
-  manifests, so this run cannot push there; each needs the same `AGENTS.md`
-  bullet and `docs/incidents/README.md` in its own repository.
+<!-- vibe-spec-review inputs="diff+issue-body" -->
+
+- **partial** — "Ensure each sibling points to the existing canonical policy and
+  uses a suitable Markdown learning location" — evidence: NEAT-AI-core branch
+  `neat-ai-4228-incident-learning-location` (`c0bb9dc5`: `AGENTS.md` bullet plus
+  `docs/incidents/README.md`) — reviewer: partial — reason: NEAT-AI-core's
+  change is pushed but not yet merged and has no PR. NEAT-AI-Discovery,
+  NEAT-AI-scorer, NEAT-AI-Snapshot and NEAT-AI-Backpropagation have nothing yet.
+  They are not declared in NEAT-AI's manifests, so this run cannot push to them.
+- **unrequested** — `docs/archive/handover/issue-4228.md`, the worker-generated
+  handover note from the interrupted earlier run (commit `08176293`) — reviewer:
+  unrequested — reason: the worker writes this note when a run is interrupted so
+  the next run can continue. No criterion asks for it.
 
 ## Test Plan
 
-- No NEAT-AI test or source changed. The NEAT-AI side is covered by
-  `test/docs/EngineeringPrinciples.ts` from #4237.
+- No NEAT-AI test or source changed; the NEAT-AI diff is this summary and the
+  handover note `docs/archive/handover/issue-4228.md`. The NEAT-AI side is
+  covered by `test/docs/EngineeringPrinciples.ts` from #4237.
 - This summary, on the final head: `deno fmt --check` clean, `markdownlint-cli2`
   0 issues, `cspell` 0 issues.
 - `deno test -A test/docs/EngineeringPrinciples.ts` on the final head: 18
