@@ -157,15 +157,21 @@ and `docs/ENGINEERING_PRINCIPLES.md` instead.
   production-scale shapes at default size, and `COHORT_BENCH_SOLO=off`.
 - `deno fmt`, `deno lint` and `deno check` on `bench/RustScorerCohort.ts` were
   clean. `cspell` found no issues on the bench and the evidence doc.
-- Ran `./quality.sh --rust-scorer-bin=<built rust_scorer> < /dev/null` on
-  `424b220d` twice. Each run had different failures in tests this diff does not
+- Ran `./quality.sh --rust-scorer-bin=<built rust_scorer> < /dev/null` three
+  times, the retry cap: twice on `424b220d` and once on `12a1e098`, which adds
+  only this summary. None passed. Every failure was in a test this diff does not
   touch:
   - Run 1: 10,879 passed, 2 failed
     (`test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts`,
     `test/creature/EvolveDirGenerationTwoAbandonCaller_test.ts`).
-  - Run 2: 10,880 passed, 1 failed (`test/scripts/ProtectedRefinementStudy.ts`).
+  - Runs 2 and 3: 10,880 passed, 1 failed. The failure was
+    `refineRound adopts an improving perturbation and scores what it returns` in
+    `test/scripts/ProtectedRefinementStudy.ts`.
 
-  Each failing file passes when run alone: 2 passed and 32 passed, 0 failed. No
-  `src/` or `test/` file is in this diff.
+  Each failing file passes when run alone: 2 passed and 32 passed, 0 failed. The
+  `refineRound` test builds `new Creature(2, 1, …)` with unseeded squashes (the
+  failing run drew ABSOLUTE and SELU). Whether any seed from 1 to 50 improves
+  the score therefore depends on chance. No `src/` or `test/` file is in this
+  diff, and the test is left as it is because it is out of this issue's scope.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
