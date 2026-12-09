@@ -4,7 +4,10 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Neat } from "@neat/Neat.ts";
 import { Genus } from "@neat/Genus.ts";
-import type { EvolutionWork } from "@neat/EvolutionWork.ts";
+import {
+  createCooperativeYield,
+  type EvolutionWork,
+} from "@neat/EvolutionWork.ts";
 import {
   createHeartbeatBeat,
   type EventLoopWatchdogPhase,
@@ -21,6 +24,9 @@ import { getLogger, setLogger } from "@utils/Logger.ts";
  * on the main thread with no yield and no abandonment check, so a generation
  * could freeze the event loop for minutes. Fine-tune now yields between
  * candidates and stops admitting work once the generation is abandoned.
+ *
+ * The slow-fine-tune tests at the end model a cost per `work.yield` call on a
+ * fake clock, because AGENTS.md keeps timing APIs out of test files.
  */
 
 /** A scored population of four clones of a large forward-only creature. */
@@ -256,20 +262,32 @@ function makeCreature(weight: number): Creature {
   }, true);
 }
 
-/** The genus and fittest of `FineTunePopulationZeroScore`'s `scenario(0.75, [0.25])`. */
-function tuningScenario(): {
+/**
+ * The genus and fittest of `FineTunePopulationZeroScore`'s `scenario(0.75, [0.25])`,
+ * plus the `Neat`. A `seed` is passed to the `Neat` only when given.
+ */
+function tuningScenario(options: { seed?: number } = {}): {
   ftp: FindTunePopulation;
   fittest: Creature;
   genus: Genus;
+  neat: Neat;
 } {
-  const neat = new Neat(2, 1, { populationSize: 10 }, []);
+  const neat = new Neat(
+    2,
+    1,
+    {
+      populationSize: 10,
+      ...(options.seed !== undefined ? { seed: options.seed } : {}),
+    },
+    [],
+  );
   const fittest = score(makeCreature(0.9), 0.75);
   neat.population = [fittest, score(makeCreature(0.1), 0.25)];
   const genus = new Genus();
   for (const creature of neat.population) {
     genus.addCreature(creature);
   }
-  return { ftp: new FindTunePopulation(neat), fittest, genus };
+  return { ftp: new FindTunePopulation(neat), fittest, genus, neat };
 }
 
 Deno.test("FindTunePopulation.make stops admitting candidates once its work is abandoned", async () => {
@@ -345,4 +363,92 @@ Deno.test("fineTuneWork: an epoch captured before an abandon is abandoned even b
   const epoch = neat.abandonEpoch;
   neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
   assertEquals(fineTuneWork(neat, epoch, () => 0).abandoned(), true);
+});
+
+/** Fake milliseconds each work.yield call is modelled as costing. */
+const STEP_MS = 250;
+
+/**
+ * Runs `make` against a fake clock that advances STEP_MS at every `work.yield`
+ * call, with a real `setTimeout` loop counting the task turns that run while
+ * `make` is pending. The cost is charged per yield, not per unit of work done
+ * between yields, so this shows that `make` yields and honours the end-time
+ * admission; it cannot show how long `make` holds the thread between yields.
+ */
+async function runSlowFineTune(options: {
+  endTimeMS?: number;
+} = {}): Promise<{
+  clock: number;
+  yields: number;
+  taskTurns: number;
+  candidates: number;
+}> {
+  const { ftp, fittest, genus, neat } = tuningScenario({ seed: 4231 });
+  let t = 0;
+  if (options.endTimeMS !== undefined) {
+    (neat as unknown as { endTimeTS: number }).endTimeTS = options.endTimeMS;
+  }
+  let taskTurns = 0;
+  let running = true;
+  let handle: ReturnType<typeof setTimeout> | undefined;
+  const tick = () => {
+    if (!running) return;
+    taskTurns++;
+    handle = setTimeout(tick, 0);
+  };
+  handle = setTimeout(tick, 0);
+
+  const sliced = createCooperativeYield(() => t);
+  let yields = 0;
+  const work: EvolutionWork = {
+    ...fineTuneWork(neat, neat.abandonEpoch, () => t),
+    yield: async () => {
+      yields++;
+      t += STEP_MS;
+      await sliced();
+    },
+  };
+
+  let made: Creature[];
+  try {
+    made = await ftp.make(fittest, undefined, genus, work);
+  } finally {
+    running = false;
+    if (handle !== undefined) clearTimeout(handle);
+  }
+  return { clock: t, yields, taskTurns, candidates: made.length };
+}
+
+Deno.test("FindTunePopulation.make yields a task turn between candidate steps so timers run while it is pending", async () => {
+  const run = await runSlowFineTune();
+
+  assert(
+    run.yields > run.candidates,
+    `expected a yield per candidate step, got ${run.yields} yields for ${run.candidates} candidates`,
+  );
+  assert(
+    run.taskTurns > 1,
+    `timers ran ${run.taskTurns} time(s) while make was pending`,
+  );
+});
+
+Deno.test("FindTunePopulation.make stops within one candidate step of the run's end time", async () => {
+  const END = 4 * STEP_MS;
+  const uncapped = await runSlowFineTune();
+  assert(
+    uncapped.clock > END,
+    `the uncapped run must outlast the end time, modelled ${uncapped.clock}ms`,
+  );
+
+  const capped = await runSlowFineTune({ endTimeMS: END });
+
+  assert(capped.clock >= END, `stopped early at ${capped.clock}ms`);
+  assert(
+    capped.clock <= END + STEP_MS,
+    `ran ${capped.clock - END}ms past the end time`,
+  );
+  assert(
+    capped.candidates < uncapped.candidates,
+    `capped kept ${capped.candidates}, uncapped kept ${uncapped.candidates}`,
+  );
 });
