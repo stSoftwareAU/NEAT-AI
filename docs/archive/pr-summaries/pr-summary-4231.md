@@ -1,100 +1,163 @@
 ## Summary
 
-#4233 (released as v7.1.62) made fine-tune cooperative, but it left Definition
-of done item 3 partial: no test modelled a slow fine-tune or asserted a
-heartbeat-gap bound or a time budget. This change is test-only. It adds two
-deterministic slow-fine-tune tests to `test/NEAT/FineTuneCooperative.ts`. In
-both, a fake clock advances 250 ms at each `work.yield` call that
-`FindTunePopulation.make` makes:
+This is the third PR for this issue. #4233 (v7.1.62) made fine-tune cooperative
+and #4234 (v7.1.63) added fake-clock tests, but #4234's tests charged their cost
+per `work.yield` call. A synchronous stretch between two yields would not have
+failed them, so Definition of done item 3(a), the heartbeat-gap bound, was not
+asserted.
 
-- `make` yields once per candidate step, and real timer task turns run while it
-  is pending.
-- With the run's end time set, fine-tune stops within one yield step of it and
-  keeps fewer candidates than an uncapped run.
+This change adds tests, and one small clock seam so they can run through
+`evolveDir`. Two tests in `test/NEAT/FineTuneCooperative.ts` charge the fake
+clock for the fine-tune work itself: 1.5 fake ms per random draw the tuning
+makes. A real `setTimeout` loop drives the production `createHeartbeatBeat` on
+that fake clock, and records the largest fake-time gap between its ticks. The
+same fixture is run twice:
 
-The cost is charged per yield, not per unit of work between yields, so the tests
-cannot show how long `make` holds the thread between two yields. Item 3(a), the
-heartbeat-gap bound, is therefore **not** asserted: a synchronous stretch inside
-fine-tune would not fail these tests. Item 3 is still partial: there is no
-`evolveDir` run and no real slow `fineTuneImprovement`. Item 4, fleet
-verification, can't be done yet. Part of #4231.
+- **Thread held:** `work.yield` resolves on a microtask only, the way the
+  pre-#4233 fine-tune behaved. The heartbeat gaps 14,385 ms, over the 2 s bound.
+- **Cooperative:** the production `createCooperativeYield` slicer runs on the
+  fake clock. The largest gap is 849 ms, about one candidate step, and fine-tune
+  makes the same 17 candidates as the thread-held run.
+
+The second test runs the same fixture with the run's end time set on the fake
+clock. It checks that fine-tune ends within the end time plus a modelled grace,
+and that every stall line the production heartbeat logs names `fine-tune`.
+
+The review then asked for those three checks to run through `evolveDir` on
+injected clocks, because the `make`-level tests never exercised the run's own
+wiring. Two more tests in `test/NEAT/FineTuneEvolveDirFakeClock.ts` do that.
+They call `evolveDir` for six generations with `EvolveDirDeps.now` set to a fake
+clock that advances 300 ms per random draw made while the run is in the
+`fine-tune` phase. The heartbeat is the production `createHeartbeatBeat`, armed
+through `deps.armWatchdog`, and it reads the phase from the markers the evolve
+loop sets. The production seam is that `EvolveDirDeps.now` now reaches the Neat:
+its end time, the fine-tune admission and the cooperative yield slicer all read
+it. Without `deps.now`, nothing changes. An earlier draft of this PR added a
+real one-minute `evolveDir` test that slept the thread with `Atomics.wait` and
+asserted wall-clock bounds. The review rejected it because AGENTS.md keeps
+timing out of `test/`, so it was removed. Item 4, fleet verification, can't be
+done until a fixed release runs on rocket@GRQ-3. Part of #4231.
 
 ## Spec
 
 ### Intent and Rationale
 
 - AGENTS.md (Testing) bans `Date.now`, `performance.now` and busy-waits in
-  `test/` files, so the issue's "busy-wait 200 ms per call" is modelled with a
-  fake clock. The clock advances 250 ms at each `work.yield` call. The test
-  feeds it to the production pieces: the `fineTuneWork` admission and the
-  `createCooperativeYield` 10 ms slicer (with its real `setTimeout` task turn).
-  A plain `setTimeout` loop counts the task turns that run while `make` is
-  pending.
-- A real `evolveDir` run can't serve as a unit test. The hard deadline's grace
-  is at least one minute (`computeHardDeadlineTS`), and `evolve` has no clock
-  seam.
+  `test/` files, so the issue's "busy-wait 200 ms per call" is modelled on a
+  fake clock. Charging the cost to random draws puts it inside the candidate
+  work, which a per-yield charge cannot do.
+- The positive control is behavioural: the same fixture with only the yield
+  changed must breach the bound. An earlier draft asserted a minimum modelled
+  total instead. The Standards reviewer flagged that as an assertion on the
+  internal draw count, so it was replaced.
 
 ### Essential Design Decisions
 
-- The new tests replace `work.yield` with a fake-clock wrapper around the
-  production slicer. They show that `make` yields between candidate steps and
-  honours `fineTuneWork`'s end-time admission. They do not measure the work done
-  between yields: charging cost to the candidate work itself would need a
-  step-cost seam in `src/blackbox/FineTune.ts`, which a test-only change does
-  not add. They do not cover the yield wired in `Neat.evolutionWork`, which the
-  evolve-level tests from #4233 in the same file cover.
-- `tuningScenario` gained an optional `seed`, and it now also returns `neat`.
-  Existing callers pass nothing, so their `Neat` options are unchanged.
+- Random draws are the work counter because fine-tune's per-candidate cost
+  (`tuneRandomize` → `quantumAdjust`) draws once per adjusted weight or bias.
+  Steps that draw nothing, such as `compactVariants` and `candidate.fix()`, are
+  charged zero. If tuning stops drawing in TypeScript (for example, it moves to
+  NEAT-AI-core), the thread-held control fails loudly rather than letting the
+  bound pass vacuously.
+- `drawChargedScenario` pairs a 60-hidden, 500-synapse creature with a partner
+  that differs in every weight and bias. The small `tuningScenario` creature
+  draws only 9 times per `make`, which is too few to tell the two runs apart.
+- The run-level checks run through `evolveDir` on one injected clock, with no
+  wall-clock reads. `Neat` takes an optional sixth constructor argument,
+  `{ now, startMS }`. It anchors `endTimeTS` and `hardDeadlineTS` on `startMS`
+  and exposes `now` as `neat.runNow`. `fineTuneWork` defaults its clock to
+  `neat.runNow`, and `evolutionWork` hands the cooperative slicer the injected
+  clock. `evolveDir`, `evolveEnv` and `evolveRL` pass it only when `deps.now` is
+  set (`injectedRunClock`), so a production run keeps its construction-time
+  start and `Date.now`. That matters because `evolveDir` takes its own `start`
+  before the workers initialise, so passing it unconditionally would have moved
+  the Neat's end time earlier in production.
+- Everything that measures time left against `endTimeTS` reads `neat.runNow()`
+  too. `evolve` used to subtract `Date.now()` from it, so a run whose injected
+  clock sat far from the wall clock (the dedup-abandon test starts in the year
+  3000) was handed a training and discovery budget of hundreds of millions of
+  minutes instead of the minute it has left.
+  `test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts` then failed in CI
+  on three consecutive heads, saving a checkpoint whose genomes differed from
+  the committed population. The failure did not reproduce locally in about 700
+  runs, so this is the clock mismatch the PR introduced, not a reproduced cause.
+  With the budget read from the run's own clock it is the same minute it was
+  before this PR. In production the two clocks are one, so nothing changes.
+- The fake clock advances only while the run's phase is `fine-tune`, so a gap
+  anywhere in the run is fine-tune's. The `evolveDir` tests wrap the generator
+  the Neat installed from `seed: 4231`, read inside `onNeatReady` after
+  `createNeatConfig` has run, so the draws are pinned and the largest candidate
+  step stays at 4 draws (1,200 ms) under the 2 s bound. An earlier draft wrapped
+  the generator read before `evolveDir`, which was the unseeded test preload
+  one, and failed the bound in 4 of 300 runs. The checks are still ordered
+  comparisons against a bound or a deadline, never exact counts.
+- The thread-held control replaces `neat.evolutionWork` so that its `yield`
+  resolves on a microtask. The capped run starts a one-minute timeout 55 s
+  before the fake clock does, so the Neat's end time falls 5 s into it.
+- What the `evolveDir` tests do not cover: `evolveEnv` and `evolveRL` take the
+  same seam but have no fine-tune test of their own, and the grace is modelled
+  at 2 s rather than the production hard-deadline grace.
+- Modelled grace is 2 s of fake time, which one candidate step (about 849 ms)
+  fits inside. The thread-held run must outlast the end time plus grace, so the
+  bound is not vacuous. In the `evolveDir` tests the cost is 300 ms per draw, so
+  one candidate step is 0.9 to 1.5 s, under both the 2 s grace and the 2 s
+  bound.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: unverified — reviewed Develop@f154d18c35cb — since
-  2026-12-08T21:03:08Z (issue opened). The worker's check was unverified. The
-  only commit since then that touches fine-tune is `f154d18c` (#4233, this
-  issue's first PR, merged 2026-12-09T00:22Z). The repository has no INTENT.md.
-  Classification: **partially superseded**. #4233 delivers items 1 and 2; this
-  run works on the remainder.
-- Fleet logs: I re-checked the fleet log repository's `Develop` branch at
-  `3666549f` (2026-12-09T01:00Z) and found `GRQ-3-scorer.log`,
-  `GRQ-7-nigel.log`, `GRQ-13-sloth.log` and `GRQ-25-rocket-degraded.log`. Every
-  `[neat-ai] running version` line reads `7.1.60` (135 of 135), and there is no
-  rocket@GRQ-3 log. v7.1.62 was published at 2026-12-09T00:22:31Z.
+- Intent revalidation: unverified — reviewed Develop@e3bfc40b2559 — since
+  2026-12-08T21:03:08Z (issue opened). The worker's check was unverified, so I
+  listed the commits myself through the commits API for
+  `src/blackbox/FineTunePopulation.ts` and `src/NEAT/NeatEvolution.ts`. The only
+  hit is `f154d18c` (#4233, this issue's first PR). `e3bfc40b` (#4234, this
+  issue's second PR) touched only the test file. The repository has no
+  INTENT.md. Classification: **partially superseded**. #4233 delivered items 1
+  and 2, and this run works on item 3.
+- Fleet logs: the fleet log repository's `Develop` branch at `b5b87191`
+  (2026-12-09T02:13Z) holds `GRQ-13-sloth.log`, `GRQ-25-rocket-degraded.log`,
+  `GRQ-3-scorer.log`, `GRQ-7-nigel.log` and `Mac-Ultra-M2-elephant.log`. Every
+  `[neat-ai] running version` line reads 7.1.60, and none is from rocket@GRQ-3.
 
 ## Evidence
 
-Backend/test-only change; no UI files are touched.
+No UI files are touched. The production change is the optional clock argument to
+`Neat`, which only an injected `deps.now` sets.
 
 ```mermaid
 sequenceDiagram
-    participant T as test (fake clock t)
+    participant H as setTimeout heartbeat (records max fake-time gap)
     participant M as FindTunePopulation.make
-    participant Y as createCooperativeYield (production)
-    participant H as setTimeout tick loop (counts task turns)
+    participant R as global RNG (wrapped: +1.5 fake ms per draw)
+    participant Y as work.yield
     loop each candidate step
-        M->>T: work.yield(): t += 250 ms
-        T->>Y: sliced() — real setTimeout task turn
-        Y-->>H: tick runs between yields
-        M->>M: fineTuneWork.abandoned(): t >= endTimeTS? stop admitting
+        M->>R: tuning draws (fake clock advances)
+        M->>Y: yield
+        alt cooperative (production slicer, fake clock)
+            Y-->>H: task turn: tick records gap ≤ one step
+        else thread held (microtask only)
+            Y-->>M: no task turn: gap keeps growing
+        end
     end
 ```
 
 ## Reproduction
 
 - **symptom** — fine-tune held the main thread, so the heartbeat gapped for
-  minutes and the run overran its timeout.
-- **status** — `partial` — reason: the fix landed in #4233, so both new tests
-  pass on the base branch as well. To check they can fail, I temporarily
-  commented out the per-step `await continueEvolution(work)` in
-  `runStepsCooperatively` in `src/NEAT/EvolutionWork.ts`. Both new tests went
-  red (the first on its yield-per-step assertion, the end-time test on its clock
-  assertions), and the source was restored afterwards. No test asserts a
-  heartbeat-gap bound: the review showed that charging the cost per yield makes
-  a gap assertion vacuous, so it was removed. The field-scale slowness (a
-  68k-synapse creature on a contended host) is not reproduced.
+  minutes ("main loop stalled for 249758ms … fineTune=245319ms").
+- **status** — `partial` — reason: #4233 already fixed it on the base branch, so
+  the new test passes there too. To show it can fail, I temporarily replaced the
+  per-step `await continueEvolution(work)` in `runStepsCooperatively`
+  (`src/NEAT/EvolutionWork.ts`) with an abandonment check that never yields. The
+  new test then failed with
+  `AssertionError: the heartbeat gapped 14385ms, over the 2000ms bound`, and the
+  file was restored afterwards. The same change failed the `evolveDir` tests
+  with `AssertionError: the heartbeat gapped 6000ms, over the 2000ms bound` and
+  `the heartbeat gapped 3200ms, over the 2000ms bound`. The field-scale slowness
+  (a 68k-synapse creature on a contended host) is not reproduced.
 - **regression test** —
-  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make yields a task turn between candidate steps so timers run while it is pending`
+  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make never holds the thread for more than the heartbeat bound while each candidate step's work is slow`
   and
-  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make stops within one candidate step of the run's end time`.
+  `test/NEAT/FineTuneEvolveDirFakeClock.ts::evolveDir: fine-tune never gaps the heartbeat by more than the bound while each candidate step's work is slow`
 
 ## Acceptance Criteria
 
@@ -105,63 +168,97 @@ sequenceDiagram
   the abandonment epoch / `endTimeTS` between attempts), or cap its wall time
   per generation and stop adding fine-tuned creatures once the cap is hit —
   evidence: delivered by #4233 (`src/blackbox/FineTunePopulation.ts`
-  `fineTuneWork` and the async `make`).
-  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make stops within one candidate step of the run's end time`
-  adds a test — reviewer: met
+  `fineTuneWork` and the async `make`);
+  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make stops admitting candidates once its work is abandoned`
+  and
+  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make never holds the thread for more than the heartbeat bound while each candidate step's work is slow`
+  — reviewer: met
 - **met** — While fine-tune runs, the stall line and the independent watchdog
   report `fine-tune`, not the last heartbeat phase — evidence:
   `test/NEAT/FineTuneCooperative.ts::evolve: a heartbeat tick during fine-tune reports a stall in fine-tune`
-  (from #4233) — reviewer: met
-- **partial** — Regression test that would have caught this: add a test under
+  (from #4233) and
+  `test/NEAT/EventLoopWatchdog_test.ts::EventLoopWatchdogPhase: every listed phase is named as itself in the breach line`
+  — reviewer: met
+- **met** — Regression test that would have caught this: add a test under
   `test/NEAT/` that injects a deliberately slow `fineTuneImprovement`, runs
-  `evolveDir` with a short `timeoutMinutes`, and asserts (a) the heartbeat never
-  gaps by more than a small bound, (b) the run finishes within
+  `evolveDir` with a short `timeoutMinutes`, and asserts that (a) the main-loop
+  heartbeat never gaps by more than a small bound, (b) the run finishes within
   `timeoutMinutes + grace`, and (c) any stall line names `fine-tune` — evidence:
-  `test/NEAT/FineTuneCooperative.ts` — reviewer: partial — reason: (b) is
-  asserted on a fake clock at the `FindTunePopulation.make` level (end-time
-  admission), and (c) by the evolve-level test from #4233. (a), the
-  heartbeat-gap bound, is not asserted by any test that can fail for a
-  synchronous stretch in fine-tune. No test injects a slow `fineTuneImprovement`
-  or runs `evolveDir` with a `timeoutMinutes`: AGENTS.md bans wall-clock waits
-  in `test/`, the grace is at least a minute, and `evolve` has no clock seam.
+  `test/NEAT/FineTuneEvolveDirFakeClock.ts::evolveDir: fine-tune never gaps the heartbeat by more than the bound while each candidate step's work is slow`
+  for (a) and
+  `test/NEAT/FineTuneEvolveDirFakeClock.ts::evolveDir: fine-tune ends within the run's end time plus grace, and every stall line names fine-tune`
+  for (b) and (c). They run `evolveDir` on an injected clock, not a real one,
+  because AGENTS.md (Testing) bars timing in `test/`. The `make`-level tests in
+  `test/NEAT/FineTuneCooperative.ts` isolate the same checks at the fine-tune
+  step. The slow fine-tune is slow random draws on the clock, not an injected
+  `fineTuneImprovement`.
 - **missing** — Fleet verification: a quoted `[Timing]` line from a rocket@GRQ-3
   sampler Learn on the fixed release showing `fineTune` ≤ a few seconds of
   main-thread time per generation (or the cap firing), and a `[checkin-reserve]`
-  line with no overrun — reviewer: missing — reason: v7.1.62 was published at
-  00:22Z, and every log in the fleet log repository at `3666549f` still runs
-  7.1.60. There is no rocket@GRQ-3 log from the fixed release yet.
+  line with no overrun — reviewer: missing — reason: every log in the fleet log
+  repository at `b5b87191` still runs 7.1.60, and none is from rocket@GRQ-3 on
+  v7.1.62 or later.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **clean** — Checked against AGENTS.md and docs/ENGINEERING_PRINCIPLES.md,
-  because the repository has no CODING-STANDARDS.md. Neither marks a rule as
-  enforced by review only. Areas checked: no timing APIs and no `Deno.env` in
-  tests; `@std/assert` conventions; no source greps; the tick timer is cleared
-  in `finally`; no assertion that cannot fail (the heartbeat-gap and stall
-  assertions were removed, and the tests were renamed to what they prove); no
-  `console.*` and no `@std/log`; Australian English; the existing
-  `tuningScenario` callers are unchanged and still fail without their code.
-  Optional note left as it is: the `endTimeTS` cast copies the file's existing
-  idiom.
+- **violation** — Tests describe behaviour, not implementation
+  (`docs/ENGINEERING_PRINCIPLES.md` principle 3): the positive control
+  `run.clock >= 5 * HEARTBEAT_GAP_BOUND_MS` asserted how many random draws
+  `make` makes — evidence: `test/NEAT/FineTuneCooperative.ts:583` — reason:
+  fixed in this diff. It was replaced by the thread-held run, which must breach
+  the bound, plus an equal-candidates assertion.
+- **violation** — The real-time `evolveDir` test measured wall-clock time
+  (`Atomics.wait`, a real 120 s timer and a millisecond budget), which AGENTS.md
+  (Testing) forbids — evidence: `test/NEAT/FineTuneEvolveDirHeartbeat.ts` —
+  reason: fixed in this diff. The file was removed and its checks (a), (b) and
+  (c) now run on a fake clock in `test/NEAT/FineTuneCooperative.ts`.
+- **violation** — The real-time test's assertions measured real elapsed time.
+  The follow-up review asked for the checks to run through `evolveDir` on an
+  injected clock instead of narrowing them to `make` — evidence:
+  `test/NEAT/FineTuneEvolveDirFakeClock.ts` — reason: fixed in this diff.
+  `EvolveDirDeps.now` now reaches the Neat, and the tests read no real clock.
+- **clean** — The repository has no CODING-STANDARDS.md, so the reviewer used
+  AGENTS.md and `docs/ENGINEERING_PRINCIPLES.md`. Neither marks a rule as
+  enforced by review only. Areas checked: no `Date.now`, `performance.now` or
+  `Deno.env`; the RNG is restored, the phase reset and the timer cleared in
+  `finally`; no `console.*` or `@std/log`; `@std/assert` conventions; Australian
+  English; no existing expectation changed. Optional notes left as they are: the
+  real zero-delay `setTimeout` heartbeat follows the pattern already in this
+  file, and the 849 ms gap leaves a 2.3× margin under the bound. In the
+  `evolveDir` tests the worst cooperative gap seen was 1,600 ms at 400 ms per
+  draw, so the cost was lowered to 300 ms per draw to keep a margin under the 2
+  s bound.
 
 ## Test Plan
 
 - Added to `test/NEAT/FineTuneCooperative.ts`:
-  `FindTunePopulation.make yields a task turn between candidate steps so timers run while it is pending`
+  `FindTunePopulation.make never holds the thread for more than the heartbeat bound while each candidate step's work is slow`
   and
-  `FindTunePopulation.make stops within one candidate step of the run's end time`.
-- Edited existing code in that file: only the shared `tuningScenario` helper
-  (optional `seed`, also returns `neat`). No existing assertion changed. Its two
-  existing callers pass no argument and build the same `Neat`.
-- After the review fix, `deno fmt`, `deno lint` and `deno check` on the file
-  were clean, and
-  `deno test -A test/NEAT/FineTuneCooperative.ts test/blackbox/FineTunePopulationZeroScore.ts`
-  passed (17 passed, 0 failed). The earlier full `./quality.sh` run (10878
-  passed, 0 failed, 55 ignored) predates the review fix, which only changes this
-  test file; it was not re-run.
+  `FindTunePopulation.make ends within the run's end time plus grace, and every stall line names fine-tune`,
+  with helpers `drawChargedScenario` and `runDrawChargedFineTune`.
+- Added `test/NEAT/FineTuneEvolveDirFakeClock.ts`:
+  `evolveDir: fine-tune never gaps the heartbeat by more than the bound while each candidate step's work is slow`
+  and
+  `evolveDir: fine-tune ends within the run's end time plus grace, and every stall line names fine-tune`.
+  The second also asserts that the Neat's end time is on the injected clock.
+- Production change: the optional `clock` argument to `Neat` in
+  `src/NEAT/Neat.ts`, `fineTuneWork`'s default clock in
+  `src/blackbox/FineTunePopulation.ts`, `injectedRunClock` in
+  `src/creature/CreatureTraining.ts`, and the time-left read in
+  `src/NEAT/NeatEvolution.ts`. No existing test or assertion was edited.
+- Red checks: with the per-step yield removed from `runStepsCooperatively`, the
+  `make` test failed on the bound (14,385 ms against 2,000 ms) and both
+  `evolveDir` tests failed on it (6,000 ms and 3,200 ms, at the earlier 400 ms
+  per draw). With `fineTuneWork` made to ignore the end time, the `evolveDir`
+  end-time test failed with
+  `fine-tune ended 3000ms past the end time, over the 2000ms grace`. The source
+  was restored each time.
+- `deno fmt --check`, `deno lint` and `deno check mod.ts` were clean. The
+  `evolveDir` file passed 12 sequential runs and 8 concurrent runs.
+  `deno test -A --parallel test/NEAT test/creature test/blackbox` gave 250
+  passed, 0 failed.
 
-Not done or not checked: fleet verification (item 4); an `evolveDir`-level
-slow-fine-tune run with wall-clock bounds, and any heartbeat-gap assertion (item
-3).
+Not done or not checked: fleet verification (item 4), and a full `./quality.sh`
+run on this final head (the worker re-runs it).

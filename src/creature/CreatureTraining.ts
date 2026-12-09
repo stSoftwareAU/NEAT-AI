@@ -424,6 +424,10 @@ export interface EvolveDirDeps {
   /**
    * Injectable clock (ms since epoch) for over-run enforcement (GRQ #4141).
    * Tests advance this between generations; production omits it (`Date.now`).
+   * It also reaches the {@link Neat}: its end time and hard deadline are
+   * anchored on `startTimeMS`, fine-tune closes its admission at the end time
+   * on this clock, and the cooperative yield slices are paced by it (Issue
+   * #4231).
    */
   now?: () => number;
   /**
@@ -459,6 +463,18 @@ export interface EvolveDirDeps {
    * process. Defaults to `DEFAULT_WATCHDOG_MARGIN_MS`.
    */
   watchdogMarginMS?: number;
+}
+
+/**
+ * The run clock handed to {@link Neat} (Issue #4231). Only an injected
+ * `deps.now` reaches it, so production keeps the Neat's own `Date.now` anchors
+ * and its own construction-time start.
+ */
+function injectedRunClock(
+  deps: EvolveDirDeps | undefined,
+  startMS: number,
+): { now: () => number; startMS: number } | undefined {
+  return deps?.now ? { now: deps.now, startMS } : undefined;
 }
 
 /**
@@ -622,6 +638,7 @@ export async function evolveDir(
       config,
       workers,
       fastWorkers,
+      injectedRunClock(deps, start),
     );
 
     neatForCleanup = neat;
@@ -1145,7 +1162,14 @@ export async function evolveEnv<S, A>(
     // Empty worker pool: scoring runs inline. Discovery/training scheduling
     // becomes a no-op (the schedulers warn and bail when no workers are
     // available); breeding falls back to the main-thread path.
-    const neat = new Neat(creature.input, creature.output, config, []);
+    const neat = new Neat(
+      creature.input,
+      creature.output,
+      config,
+      [],
+      undefined,
+      injectedRunClock(deps, start),
+    );
     neatForCleanup = neat;
     // Swap in the episodic scorer. The `fitness` property is `readonly` at the
     // type level for ergonomics, but this is the documented seam for
@@ -1805,7 +1829,14 @@ export async function evolveRL<S, A>(
     // Empty worker pool: scoring runs inline. Discovery/training scheduling
     // becomes a no-op (the schedulers warn and bail when no workers are
     // available); breeding falls back to the main-thread path.
-    const neat = new Neat(creature.input, creature.output, config, []);
+    const neat = new Neat(
+      creature.input,
+      creature.output,
+      config,
+      [],
+      undefined,
+      injectedRunClock(deps, start),
+    );
     // Swap in the RL scorer. The `fitness` property is `readonly` at the type
     // level for ergonomics, but this is the documented seam for alternative
     // scoring strategies.

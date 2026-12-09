@@ -51,7 +51,7 @@ function hasUsableScore(score: number | undefined): score is number {
 export function fineTuneWork(
   neat: Neat,
   epoch: number,
-  now: () => number = Date.now,
+  now: () => number = neat.runNow,
 ): EvolutionWork {
   const base = neat.evolutionWork("fine-tune", epoch);
   return {

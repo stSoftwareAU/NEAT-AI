@@ -120,6 +120,16 @@ export class Neat {
   /** Timestamp when evolution should end (if timeout is set) */
   readonly endTimeTS: number;
   /**
+   * The run's clock (ms since epoch). Anchors {@link endTimeTS} and
+   * {@link hardDeadlineTS}, closes fine-tune's admission at the end time, and
+   * paces the cooperative yield slices. Production leaves it at `Date.now`;
+   * `evolveDir`, `evolveEnv` and `evolveRL` pass `EvolveDirDeps.now`, so a test
+   * drives all of them from one injected clock (Issue #4231).
+   */
+  readonly runNow: () => number;
+  /** The injected clock, when one was given; undefined in production. */
+  private readonly injectedNow: (() => number) | undefined;
+  /**
    * Absolute hard-deadline timestamp — the wall-clock cap past which all
    * in-flight work must be abandoned (Issue #2895). 0 when no timeout is set.
    * Enforcement lands in follow-up sub-issues; this is shared plumbing.
@@ -415,6 +425,9 @@ export class Neat {
    * @param fastWorkers - Issue #2244/#2245: Prefix of `workers` dedicated to
    *   fitness evaluation. Heavy handlers are `workers.slice(fastWorkers.length)`.
    *   When omitted, all workers serve both roles (single shared pool).
+   * @param clock - Issue #4231: the run's injected clock. `startMS` anchors the
+   *   end time and the hard deadline; `now` is the run's clock. Omitted in
+   *   production, which reads `Date.now`.
    */
   constructor(
     input: number,
@@ -422,6 +435,7 @@ export class Neat {
     options: NeatOptions,
     workers: WorkerHandler[],
     fastWorkers?: WorkerHandler[],
+    clock?: { now: () => number; startMS: number },
   ) {
     this.input = input;
     this.output = output;
@@ -473,7 +487,9 @@ export class Neat {
       this.population.push(n);
     });
 
-    const startTS = Date.now();
+    this.injectedNow = clock?.now;
+    this.runNow = clock?.now ?? Date.now;
+    const startTS = clock?.startMS ?? Date.now();
     this.endTimeTS = options.timeoutMinutes
       ? startTS + Math.max(1, options.timeoutMinutes) * 60_000
       : 0;
@@ -1122,7 +1138,7 @@ export class Neat {
     let latestProgress: string | undefined;
     return {
       abandoned: () => this.isRunAbandonedSince(epoch),
-      yield: createCooperativeYield(),
+      yield: createCooperativeYield(this.injectedNow),
       report: (operation, creature, progress) => {
         if (progress !== undefined) latestProgress = progress;
         const detail =
