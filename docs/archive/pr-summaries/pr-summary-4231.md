@@ -72,6 +72,17 @@ done until a fixed release runs on rocket@GRQ-3. Part of #4231.
   start and `Date.now`. That matters because `evolveDir` takes its own `start`
   before the workers initialise, so passing it unconditionally would have moved
   the Neat's end time earlier in production.
+- Everything that measures time left against `endTimeTS` reads `neat.runNow()`
+  too. `evolve` used to subtract `Date.now()` from it, so a run whose injected
+  clock sat far from the wall clock (the dedup-abandon test starts in the year
+  3000) was handed a training and discovery budget of hundreds of millions of
+  minutes instead of the minute it has left.
+  `test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts` then failed in CI
+  on three consecutive heads, saving a checkpoint whose genomes differed from
+  the committed population. The failure did not reproduce locally in about 700
+  runs, so this is the clock mismatch the PR introduced, not a reproduced cause.
+  With the budget read from the run's own clock it is the same minute it was
+  before this PR. In production the two clocks are one, so nothing changes.
 - The fake clock advances only while the run's phase is `fine-tune`, so a gap
   anywhere in the run is fine-tune's. The `evolveDir` tests wrap the generator
   the Neat installed from `seed: 4231`, read inside `onNeatReady` after
@@ -234,8 +245,9 @@ sequenceDiagram
   The second also asserts that the Neat's end time is on the injected clock.
 - Production change: the optional `clock` argument to `Neat` in
   `src/NEAT/Neat.ts`, `fineTuneWork`'s default clock in
-  `src/blackbox/FineTunePopulation.ts`, and `injectedRunClock` in
-  `src/creature/CreatureTraining.ts`. No existing test or assertion was edited.
+  `src/blackbox/FineTunePopulation.ts`, `injectedRunClock` in
+  `src/creature/CreatureTraining.ts`, and the time-left read in
+  `src/NEAT/NeatEvolution.ts`. No existing test or assertion was edited.
 - Red checks: with the per-step yield removed from `runStepsCooperatively`, the
   `make` test failed on the bound (14,385 ms against 2,000 ms) and both
   `evolveDir` tests failed on it (6,000 ms and 3,200 ms, at the earlier 400 ms

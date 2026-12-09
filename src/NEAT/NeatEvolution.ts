@@ -645,7 +645,10 @@ export async function evolve(
   assert(error, "No error tag found");
   let trainingTimeOutMinutes = 0;
   if (neat.endTimeTS) {
-    const diff = neat.endTimeTS - Date.now();
+    // Issue #4231: `endTimeTS` is anchored on the run's clock, so the time left
+    // is read from that same clock. An injected clock far from the wall clock
+    // would otherwise hand discovery and training a budget of millions of minutes.
+    const diff = neat.endTimeTS - neat.runNow();
     trainingTimeOutMinutes = Math.round(diff / 60_000);
 
     if (trainingTimeOutMinutes < 1) {
