@@ -100,9 +100,22 @@ flowchart TD
   `bench/RustScorerCohort.ts`, with no code change.
 - `deno fmt`, `deno lint` and `deno check` on `bench/RustScorerCohort.ts` were
   clean. `markdownlint-cli2` with the repository config reported 0 issues.
-- `./quality.sh < /dev/null` on `5edba4b0` passed steps 1–8 (format, lint,
-  type-check, builds) and was stopped by its 1,700 s timeout during step 9, the
-  test suite, on a host with load average about 4. 4,463 tests had passed and
-  none had failed by then.
+- `./quality.sh < /dev/null` ran twice:
+  - On `5edba4b0`, steps 1–8 passed (format, lint, type-check, builds). Its
+    1,700 s timeout stopped it in step 9, the test suite, after 4,463 tests had
+    passed and none had failed. The host's load average was about 4.
+  - On `7c2b26b8`, it finished with 10,830 passed, 8 failed and 104 ignored. All
+    8 failures had one cause: the `rust_scorer` binary the gate built at start
+    (`/var/tmp/vibe-cargo-target/NEAT-AI-5d15f9f9/release/rust_scorer`) was
+    deleted from the shared cargo target directory during the tests. The errors
+    read "Failed to spawn '…/rust_scorer': No such file or directory", and the
+    file was gone afterwards. The failures were in
+    `bench/score_per_hour_harness_test.ts` (4),
+    `test/creature/EvolveScorerUtilisation.ts` (1) and
+    `test/scripts/RustBuildCleanup.ts` (3).
+- Re-run alone against a scorer built privately from NEAT-AI-scorer `c6af5d9`,
+  the same three files gave 23 passed and 0 failed:
+  `NEAT_AI_RUST_SCORER_BINARY_PATH=<built rust_scorer> deno test -A test/creature/EvolveScorerUtilisation.ts test/scripts/RustBuildCleanup.ts bench/score_per_hour_harness_test.ts`.
+  This diff changes no code that those tests run.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
