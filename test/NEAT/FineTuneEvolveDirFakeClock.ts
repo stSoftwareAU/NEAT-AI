@@ -82,18 +82,22 @@ async function runEvolveDir(
   let runEndTimeMS = 0;
   const stalls: string[] = [];
 
-  // Wrap the global RNG only once the Neat has installed its seeded one.
-  const inner = getRandomNumberGenerator();
+  // `evolveDir` installs its seeded RNG through `createNeatConfig`, so the
+  // generator to wrap can only be read inside `onNeatReady`. Keep the one in
+  // place before the run to restore afterwards.
+  const before = getRandomNumberGenerator();
   const charge = () => {
     if (phase === "fine-tune") t += DRAW_MS;
   };
-  const charged: RandomNumberGenerator = {
+  const chargeAround = (
+    inner: RandomNumberGenerator,
+  ): RandomNumberGenerator => ({
     random: () => (charge(), inner.random()),
     randomInt: (min, max) => (charge(), inner.randomInt(min, max)),
     choice: <T>(array: readonly T[]): T => (charge(), inner.choice(array)),
     seeded: inner.seeded,
     seed: inner.seed,
-  };
+  });
 
   const beat = createHeartbeatBeat({
     now: () => t,
@@ -166,7 +170,7 @@ async function runEvolveDir(
       armWatchdog,
       onNeatReady: (neat: Neat) => {
         runEndTimeMS = neat.endTimeTS;
-        setRandomNumberGenerator(charged);
+        setRandomNumberGenerator(chargeAround(getRandomNumberGenerator()));
         if (holdThread) {
           const original = neat.evolutionWork.bind(neat);
           neat.evolutionWork = (source, epoch) => ({
@@ -182,7 +186,7 @@ async function runEvolveDir(
   } finally {
     running = false;
     if (handle !== undefined) clearTimeout(handle);
-    setRandomNumberGenerator(inner);
+    setRandomNumberGenerator(before);
     await Deno.remove(dataSetDir, { recursive: true });
     await Deno.remove(creatureStore, { recursive: true });
   }

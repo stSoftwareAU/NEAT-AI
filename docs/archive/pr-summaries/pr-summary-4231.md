@@ -73,8 +73,12 @@ done until a fixed release runs on rocket@GRQ-3. Part of #4231.
   before the workers initialise, so passing it unconditionally would have moved
   the Neat's end time earlier in production.
 - The fake clock advances only while the run's phase is `fine-tune`, so a gap
-  anywhere in the run is fine-tune's. Fine-tune's candidate counts vary from run
-  to run (18 to 70 draws in prototype runs), so the checks are ordered
+  anywhere in the run is fine-tune's. The `evolveDir` tests wrap the generator
+  the Neat installed from `seed: 4231`, read inside `onNeatReady` after
+  `createNeatConfig` has run, so the draws are pinned and the largest candidate
+  step stays at 4 draws (1,200 ms) under the 2 s bound. An earlier draft wrapped
+  the generator read before `evolveDir`, which was the unseeded test preload
+  one, and failed the bound in 4 of 300 runs. The checks are still ordered
   comparisons against a bound or a deadline, never exact counts.
 - The thread-held control replaces `neat.evolutionWork` so that its `yield`
   resolves on a microtask. The capped run starts a one-minute timeout 55 s
