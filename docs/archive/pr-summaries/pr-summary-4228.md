@@ -19,8 +19,8 @@ summary. Part of #4228.
 - The issue asks that each sibling point to the canonical policy and keep a
   Markdown learning location. NEAT-AI's own part merged in #4237, so the
   remaining work is in the sibling repositories.
-- Core's new page holds only the location and the core-specific provenance (crate
-  version and commit, and the wasm bundle's SHA-256). It links NEAT-AI's
+- Core's new page holds only the location and the core-specific provenance
+  (crate version and commit, and the wasm bundle's SHA-256). It links NEAT-AI's
   template instead of copying it, so the template has one owner (principle 5).
 
 ### Essential Design Decisions
@@ -33,9 +33,9 @@ summary. Part of #4228.
   only NEAT-AI-core and `@stsoftware/tags`, and there is no `Cargo.toml` at the
   root. Under the undeclared-repository rule, this run pushed nothing to them.
   Each repository owns its own `AGENTS.md`, so the change belongs there.
-- The core bullet uses the rollout mechanism from #3977: core's `AGENTS.md` links
-  the canonical policy in a local bullet, as it already does for principles 2,
-  6–8 and 10.
+- The core bullet uses the rollout mechanism from #3977: core's `AGENTS.md`
+  links the canonical policy in a local bullet, as it already does for
+  principles 2, 6–8 and 10.
 
 ### Undiscoverable Facts
 
@@ -47,8 +47,8 @@ summary. Part of #4228.
 - Sibling state, read through the GitHub API on 2026-12-09: NEAT-AI-core's
   `AGENTS.md` links the canonical policy but had no incident location. The
   `AGENTS.md`, `CONTRIBUTING.md` and `README.md` of NEAT-AI-Discovery,
-  NEAT-AI-scorer, NEAT-AI-Snapshot and NEAT-AI-Backpropagation contain no link to
-  `ENGINEERING_PRINCIPLES.md`. An issue search in each of the five siblings
+  NEAT-AI-scorer, NEAT-AI-Snapshot and NEAT-AI-Backpropagation contain no link
+  to `ENGINEERING_PRINCIPLES.md`. An issue search in each of the five siblings
   (incident, blameless, `ENGINEERING_PRINCIPLES`, 4228) found no open issue
   tracking this work.
 - The GitHub API reports `push: true` on stSoftwareAU/NEAT-AI-core for this
@@ -63,9 +63,10 @@ documentation only:
   principle 13 and `docs/incidents/README.md`.
 - `docs/incidents/README.md` (new): where records go, core provenance, the
   scrubbing rule, and a link to NEAT-AI's template.
-- Checks run in that checkout: `markdownlint-cli2 AGENTS.md
-  docs/incidents/README.md` reported 0 issues, and
-  `deno run --allow-read scripts/check_mermaid.ts .` reported "all Mermaid
+- Checks run in that checkout:
+  `markdownlint-cli2 AGENTS.md
+  docs/incidents/README.md` reported 0 issues,
+  and `deno run --allow-read scripts/check_mermaid.ts .` reported "all Mermaid
   blocks passed".
 
 ```mermaid
