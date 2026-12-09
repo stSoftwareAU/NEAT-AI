@@ -2,7 +2,8 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { fineTuneImprovement } from "@blackbox/FineTune.ts";
 import type { CreatureExport } from "../../mod.ts";
-import { retry } from "@blackbox/Retry.ts";
+import { retryCooperatively } from "@blackbox/Retry.ts";
+import { getTag } from "@stsoftware/tags/mod";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
@@ -66,7 +67,7 @@ function makePrevious() {
   return creature;
 }
 
-Deno.test("backtrack", () => {
+Deno.test("backtrack", async () => {
   const fittest = makeFittest();
   const previous = makePrevious();
 
@@ -91,12 +92,17 @@ Deno.test("backtrack", () => {
     }
   });
 
-  const backtrackPopulation = retry(population, false, "BACKWARDS");
+  const backtrackPopulation = await retryCooperatively(
+    population,
+    false,
+    "BACKWARDS",
+  );
 
   assertEquals(backtrackPopulation.length, 2);
 
   for (const creature of backtrackPopulation) {
     assert(creature.memetic);
+    assertEquals(getTag(creature, "approach"), "backtrack");
     creatureValidate(creature);
   }
 });

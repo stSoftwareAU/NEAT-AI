@@ -37,3 +37,15 @@ export async function continueEvolution(
   await (work?.yield() ?? yieldToEventLoop());
   return !work?.abandoned();
 }
+
+/** Drive a generator one step per cooperative boundary; false when admission closed first. */
+export async function runStepsCooperatively(
+  steps: Iterator<unknown>,
+  work?: EvolutionWork,
+): Promise<boolean> {
+  for (;;) {
+    // deno-lint-ignore no-await-in-loop
+    if (!(await continueEvolution(work))) return false;
+    if (steps.next().done) return true;
+  }
+}

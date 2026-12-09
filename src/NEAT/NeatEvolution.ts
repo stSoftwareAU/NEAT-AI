@@ -17,7 +17,10 @@ import {
   makeElitists,
   sortCreaturesByScore,
 } from "@architecture/ElitismUtils.ts";
-import { FindTunePopulation } from "@blackbox/FineTunePopulation.ts";
+import {
+  FindTunePopulation,
+  fineTuneWork,
+} from "@blackbox/FineTunePopulation.ts";
 import { Breed } from "@breed/Breed.ts";
 import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
 import { buildCohortStdContext } from "@breed/ParentSelection.ts";
@@ -826,18 +829,41 @@ export async function evolve(
     newPopulation.push(creativeThinking);
   }
 
-  // Issue #4096: the fine-tune population runs synchronously on the main
-  // thread; it is named so a stall or breach line can point at it.
+  // Issue #4096: the fine-tune population is named so a stall or breach line
+  // can point at it. Issue #4231: it yields between candidates and stops
+  // admitting work at abandonment or the run's end time.
   neat.markPhase("fine-tune");
   const fineTuneStartMs = Date.now();
   const ftp = new FindTunePopulation(neat, neat.fineTuneTracker);
-  const fineTunedPopulation = ftp.make(
+  const fineTuneAdmission = fineTuneWork(neat, scheduledEpoch);
+  const fineTunedPopulation = await ftp.make(
     fittest,
     previousFittest,
     genus,
+    fineTuneAdmission,
   );
   neat.markPhase("untracked");
   const fineTuneMs = Date.now() - fineTuneStartMs;
+  if (abandoned()) {
+    getLogger().warn(
+      `[Neat] Generation ${neat.currentGeneration} abandoned past the hard deadline during fine-tune — leaving the committed population untouched (Issue #4231)`,
+    );
+    return {
+      ...abandonedGenerationResult(
+        neat,
+        previousFittest,
+        fitnessMs,
+        Date.now() - evolveStartMs,
+        cancellationSnapshot,
+      ),
+      constructionAbandoned: true,
+    };
+  }
+  if (fineTuneAdmission.abandoned()) {
+    getLogger().info(
+      `[Neat] fine-tune reached the run's end time; kept ${fineTunedPopulation.length} candidate(s) (Issue #4231)`,
+    );
+  }
 
   // Issue #2316: Compute effective population size via adaptive sizing.
   // When adaptive sizing is disabled, this returns the base config value.
