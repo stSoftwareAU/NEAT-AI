@@ -4,7 +4,10 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Neat } from "@neat/Neat.ts";
 import { Genus } from "@neat/Genus.ts";
-import type { EvolutionWork } from "@neat/EvolutionWork.ts";
+import {
+  createCooperativeYield,
+  type EvolutionWork,
+} from "@neat/EvolutionWork.ts";
 import {
   createHeartbeatBeat,
   type EventLoopWatchdogPhase,
@@ -21,6 +24,9 @@ import { getLogger, setLogger } from "@utils/Logger.ts";
  * on the main thread with no yield and no abandonment check, so a generation
  * could freeze the event loop for minutes. Fine-tune now yields between
  * candidates and stops admitting work once the generation is abandoned.
+ *
+ * The slow-fine-tune tests at the end model each candidate step's cost on a
+ * fake clock, because AGENTS.md keeps timing APIs out of test files.
  */
 
 /** A scored population of four clones of a large forward-only creature. */
@@ -256,20 +262,32 @@ function makeCreature(weight: number): Creature {
   }, true);
 }
 
-/** The genus and fittest of `FineTunePopulationZeroScore`'s `scenario(0.75, [0.25])`. */
-function tuningScenario(): {
+/**
+ * The genus and fittest of `FineTunePopulationZeroScore`'s `scenario(0.75, [0.25])`,
+ * plus the `Neat`. A `seed` is passed to the `Neat` only when given.
+ */
+function tuningScenario(options: { seed?: number } = {}): {
   ftp: FindTunePopulation;
   fittest: Creature;
   genus: Genus;
+  neat: Neat;
 } {
-  const neat = new Neat(2, 1, { populationSize: 10 }, []);
+  const neat = new Neat(
+    2,
+    1,
+    {
+      populationSize: 10,
+      ...(options.seed !== undefined ? { seed: options.seed } : {}),
+    },
+    [],
+  );
   const fittest = score(makeCreature(0.9), 0.75);
   neat.population = [fittest, score(makeCreature(0.1), 0.25)];
   const genus = new Genus();
   for (const creature of neat.population) {
     genus.addCreature(creature);
   }
-  return { ftp: new FindTunePopulation(neat), fittest, genus };
+  return { ftp: new FindTunePopulation(neat), fittest, genus, neat };
 }
 
 Deno.test("FindTunePopulation.make stops admitting candidates once its work is abandoned", async () => {
@@ -345,4 +363,144 @@ Deno.test("fineTuneWork: an epoch captured before an abandon is abandoned even b
   const epoch = neat.abandonEpoch;
   neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
   assertEquals(fineTuneWork(neat, epoch, () => 0).abandoned(), true);
+});
+
+/** Fake milliseconds each fine-tune candidate step is modelled as costing. */
+const STEP_MS = 250;
+/** A heartbeat gap beyond this many fake milliseconds is a stall. */
+const MAX_HEARTBEAT_GAP_MS = 2_000;
+
+/**
+ * Runs `make` against a fake clock where every candidate step costs STEP_MS,
+ * with the production heartbeat driven from real task turns while it is pending.
+ * `yieldsTaskTurn` false models a fine-tune that never lets the loop run.
+ */
+async function runSlowFineTune(options: {
+  yieldsTaskTurn: boolean;
+  endTimeMS?: number;
+}): Promise<{
+  clock: number;
+  beats: number;
+  stalls: string[];
+  candidates: number;
+  beat: () => void;
+}> {
+  const { ftp, fittest, genus, neat } = tuningScenario({ seed: 4231 });
+  let t = 0;
+  if (options.endTimeMS !== undefined) {
+    (neat as unknown as { endTimeTS: number }).endTimeTS = options.endTimeMS;
+  }
+  const stalls: string[] = [];
+  const beat = createHeartbeatBeat({
+    now: () => t,
+    heartbeatIntervalMS: 1_000,
+    // Late = gap - 1_000, so 1_001 reports only a gap above MAX_HEARTBEAT_GAP_MS.
+    stallReportMS: MAX_HEARTBEAT_GAP_MS - 1_000 + 1,
+    readPhase: () => "fine-tune",
+    readGeneration: () => 0,
+    storeHeartbeat: () => {},
+    warn: (line) => stalls.push(line),
+  });
+  let beats = 0;
+  let running = true;
+  let handle: ReturnType<typeof setTimeout> | undefined;
+  const tick = () => {
+    if (!running) return;
+    beat();
+    beats++;
+    handle = setTimeout(tick, 0);
+  };
+  handle = setTimeout(tick, 0);
+
+  const sliced = createCooperativeYield(() => t);
+  const work: EvolutionWork = {
+    ...fineTuneWork(neat, neat.abandonEpoch, () => t),
+    yield: options.yieldsTaskTurn
+      ? async () => {
+        t += STEP_MS;
+        await sliced();
+      }
+      : () => {
+        t += STEP_MS;
+        return Promise.resolve();
+      },
+  };
+
+  let made: Creature[];
+  try {
+    made = await ftp.make(fittest, undefined, genus, work);
+  } finally {
+    running = false;
+    if (handle !== undefined) clearTimeout(handle);
+  }
+  return {
+    clock: t,
+    beats,
+    stalls,
+    candidates: made.length,
+    beat,
+  };
+}
+
+Deno.test("FindTunePopulation.make with every candidate step costing 250 ms keeps the heartbeat gap within 2 s", async () => {
+  const run = await runSlowFineTune({ yieldsTaskTurn: true });
+
+  assertEquals(
+    run.stalls,
+    [],
+    `the heartbeat gapped beyond ${MAX_HEARTBEAT_GAP_MS}ms: ${
+      JSON.stringify(run.stalls)
+    }`,
+  );
+  assert(
+    run.clock > MAX_HEARTBEAT_GAP_MS,
+    `a frozen loop must have breached the limit, modelled ${run.clock}ms`,
+  );
+  assert(run.beats > 1, `the heartbeat ran ${run.beats} time(s)`);
+});
+
+Deno.test("FindTunePopulation.make that never yields a task turn is reported as a stall in fine-tune", async () => {
+  const run = await runSlowFineTune({ yieldsTaskTurn: false });
+
+  assertEquals(
+    // The counting loop has stopped by the time make resolves, so this is the count before resolve.
+    run.beats,
+    0,
+    "the heartbeat must not run between steps of a fine-tune that holds the thread",
+  );
+  run.beat();
+  assertEquals(
+    run.stalls.length,
+    1,
+    `expected exactly one stall line, got ${JSON.stringify(run.stalls)}`,
+  );
+  assert(
+    run.stalls[0].includes("phase now: fine-tune"),
+    `the stall must be attributed to fine-tune: ${run.stalls[0]}`,
+  );
+});
+
+Deno.test("FindTunePopulation.make stops within one candidate step of the run's end time", async () => {
+  const END = 4 * STEP_MS;
+  const uncapped = await runSlowFineTune({ yieldsTaskTurn: true });
+  assert(
+    uncapped.clock > END,
+    `the uncapped run must outlast the end time, modelled ${uncapped.clock}ms`,
+  );
+
+  const capped = await runSlowFineTune({
+    yieldsTaskTurn: true,
+    endTimeMS: END,
+  });
+
+  assert(capped.clock >= END, `stopped early at ${capped.clock}ms`);
+  assert(
+    capped.clock <= END + STEP_MS,
+    `ran ${capped.clock - END}ms past the end time`,
+  );
+  assert(
+    capped.candidates < uncapped.candidates,
+    `capped kept ${capped.candidates}, uncapped kept ${uncapped.candidates}`,
+  );
+  assertEquals(capped.stalls, []);
 });
