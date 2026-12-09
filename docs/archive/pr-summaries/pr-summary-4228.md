@@ -6,9 +6,10 @@ Added blameless incident learning to the canonical family engineering policy as
 principle 13 in `docs/ENGINEERING_PRINCIPLES.md`. Added
 `docs/incidents/README.md` as NEAT-AI's place for incident records, with a
 compact template. `AGENTS.md`, `CONTRIBUTING.md` and `docs/README.md` now link
-to both, and the existing docs link test checks those links. NEAT-AI-Discovery
-and NEAT-AI-scorer still do not link the canonical policy, and this run cannot
-write to them. Part of #4228.
+to both, and the existing docs link test checks those links. NEAT-AI-Discovery,
+NEAT-AI-scorer, NEAT-AI-Snapshot and NEAT-AI-Backpropagation still do not link
+the canonical policy, and no sibling has an incident location yet. This run
+cannot write to them. Part of #4228.
 
 ## Spec
 
@@ -46,8 +47,10 @@ write to them. Part of #4228.
   delivered by this issue. Classification: **actionable**.
 - Sibling state read through the GitHub API on 2026-12-09: NEAT-AI-core's
   `AGENTS.md` links the canonical policy. The `AGENTS.md` files of
-  NEAT-AI-Discovery and NEAT-AI-scorer contain no link to it.
-  NEAT-AI-Backpropagation has no `AGENTS.md`.
+  NEAT-AI-Discovery and NEAT-AI-scorer contain no link to it, and neither do
+  NEAT-AI-Snapshot's `AGENTS.md`, `CONTRIBUTING.md` and `README.md`.
+  NEAT-AI-Backpropagation has no `AGENTS.md`. No sibling has an incident-record
+  location.
 - stSoftwareAU/VibeCoder#5853, the fleet-wide practice, is open and public. The
   principle links it as the practice it applies, and nothing in this change
   depends on it landing.
@@ -70,12 +73,19 @@ flowchart LR
 
 ## Acceptance Criteria
 
-- **missing** — "Ensure each sibling points to the existing canonical policy and
-  uses a suitable Markdown learning location" — reason: NEAT-AI-Discovery and
-  NEAT-AI-scorer do not link the canonical policy, and NEAT-AI-core has no
-  incident-record location. This run's writes reach only NEAT-AI, and none of
-  this is a dependency root-cause fix the cross-repo path allows. NEAT-AI-core
-  already links the whole document, so principle 13 reaches it.
+<!-- vibe-spec-review inputs="diff+issue-body" -->
+
+- **partial** — "Ensure each sibling points to the existing canonical policy and
+  uses a suitable Markdown learning location" — evidence:
+  `docs/ENGINEERING_PRINCIPLES.md` (principle 13, "Keep records where readers
+  look"), `docs/incidents/README.md` — reviewer: partial — reason: the policy
+  now tells every repository to keep Markdown records in its own docs and link
+  principle 13, and NEAT-AI has `docs/incidents/`. No sibling has been changed:
+  NEAT-AI-core links the canonical policy but has no incident location, and
+  NEAT-AI-Discovery, NEAT-AI-scorer, NEAT-AI-Snapshot and
+  NEAT-AI-Backpropagation do not link it (read through the GitHub API on
+  2026-12-09). This run writes only to NEAT-AI, so the sibling rollout is still
+  outstanding.
 
 ## Test Plan
 
