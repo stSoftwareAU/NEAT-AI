@@ -95,5 +95,7 @@ flowchart LR
   0 issues, `cspell` 0 issues.
 - `deno test -A test/docs/EngineeringPrinciples.ts` on the final head: 18
   passed, 0 failed.
-- `./quality.sh` was not run: the diff is this Markdown summary only, already
-  checked above.
+- `./quality.sh --rust-scorer-bin=<private rust_scorer> < /dev/null` on the
+  final head passed: 10,887 passed, 0 failed, 55 ignored. The flag points at a
+  `rust_scorer` built from NEAT-AI-scorer `c6af5d9`, because the host's shared
+  cargo target had none and the default gate stops when it finds no binary.
