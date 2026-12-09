@@ -48,11 +48,11 @@ Item 3 is still partial: there is no `evolveDir` run and no real slow
   issue's first PR, merged 2026-12-09T00:22Z). The repository has no INTENT.md.
   Classification: **partially superseded**. #4233 delivers items 1 and 2; this
   run works on the remainder.
-- Fleet logs: I checked stSoftwareAU/GRQ-logs `Develop` at `21a9d601`
-  (2026-12-09T00:41Z) and found `GRQ-3-scorer.log`, `GRQ-13-sloth.log` and
-  `GRQ-25-rocket-degraded.log`. Every `[neat-ai] running version` line reads
-  `7.1.60` (66 of 66), and there is no rocket@GRQ-3 log. v7.1.62 was published
-  at 2026-12-09T00:22:31Z.
+- Fleet logs: I re-checked the fleet log repository's `Develop` branch at
+  `3666549f` (2026-12-09T01:00Z) and found `GRQ-3-scorer.log`,
+  `GRQ-7-nigel.log`, `GRQ-13-sloth.log` and `GRQ-25-rocket-degraded.log`. Every
+  `[neat-ai] running version` line reads `7.1.60` (135 of 135), and there is no
+  rocket@GRQ-3 log. v7.1.62 was published at 2026-12-09T00:22:31Z.
 
 ## Evidence
 
@@ -119,8 +119,8 @@ sequenceDiagram
   sampler Learn on the fixed release showing `fineTune` ≤ a few seconds of
   main-thread time per generation (or the cap firing), and a `[checkin-reserve]`
   line with no overrun — reviewer: missing — reason: v7.1.62 was published at
-  00:22Z, and every GRQ log at stSoftwareAU/GRQ-logs@21a9d601 still runs 7.1.60.
-  There is no rocket@GRQ-3 log from the fixed release yet.
+  00:22Z, and every log in the fleet log repository at `3666549f` still runs
+  7.1.60. There is no rocket@GRQ-3 log from the fixed release yet.
 
 ## Standards Review
 
