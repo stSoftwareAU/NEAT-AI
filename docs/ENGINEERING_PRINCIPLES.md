@@ -174,6 +174,51 @@ service merely to avoid duplicated search.
   implementation: their absence does not relax principle 7 or justify a
   TypeScript fallback when the required native capability is unavailable.
 
+### 13. Learn from significant failures without blame
+
+Repairing a significant failure is not the end of it: the family should come out
+of it better able to catch that **class** of failure. Reviews are blameless and
+apply to people and coding agents alike. They examine what the system did and
+why its safeguards let it through, never who made the change.
+
+- **Proportionate, not routine.** Review significant regressions and near
+  misses: wrong scoring, activation or gradient results; lost evolutionary
+  progress; corrupt or incompatible creatures; broken cross-engine parity;
+  regressions that invalidate performance or training evidence; security
+  failures or unsafe automation; repeated failures; substantial lost compute; or
+  consequential downstream exposure. An ordinary, isolated defect needs only its
+  failing regression test (principle 2) and the normal issue and pull-request
+  evidence. A review is never a merge gate: no pull request needs one, and no
+  check is added to demand one.
+- **Contain first.** Restore safe operation — for example, re-pin the last
+  known-good release (principle 8) or stop the harmful automation — before
+  writing anything. A review never delays an urgent fix.
+- **Record what can be observed.** Give the facts and their timeline; the
+  provenance of the revisions, fixtures, corpora and benchmarks involved;
+  causes, split into confirmed and suspected; why the existing tests and checks
+  did not catch it; and what worked. Name missing evidence rather than filling
+  the gap. Describe a coding agent's inputs, actions and outputs; do not
+  speculate about its internal reasoning.
+- **Fix the class, not just the instance.** File each preventive action — an
+  independent behavioural test, a negative test, a parity fixture, better
+  observability, a simpler owner — as a linked issue against the capability's
+  canonical owner (principles 4 and 10). Close it on independent behavioural
+  verification at the affected boundary, not on a merged document. Do not add a
+  redundant gate or a "be careful" rule where a check could catch the class.
+- **Keep records where readers look.** Each repository keeps its reviews as
+  Markdown in its own documentation and links this principle from its own agent
+  and contributor guidance, as it links the rest of this document. NEAT-AI keeps
+  them in [`docs/incidents/`](incidents/README.md), with the template. A public
+  library describes the failure in library terms and scrubs private downstream
+  evidence — product names, data, accounts, figures — before it is committed
+  (principle 11).
+- **Incident records are not algorithmic hints.** An incident record is
+  engineering history for people and agents to read. The evolutionary learnings
+  of principle 12 are advisory data a search may consume. Neither feeds the
+  other, and neither adds a shared runtime dependency between repositories or
+  workers. The fleet-wide practice this applies is
+  [stSoftwareAU/VibeCoder#5853](https://github.com/stSoftwareAU/VibeCoder/issues/5853).
+
 ## 🔁 How a migration flows
 
 ```mermaid
@@ -204,6 +249,8 @@ A recap of the principles above, in the order they usually bite:
 - [ ] Evolutionary learnings are optional, context-aware and bounded; workers
       still evolve independently without shared evidence, and proposed changes
       pass the existing authoritative acceptance gate (principle 12).
+- [ ] A fix for a significant failure links its blameless review and preventive
+      actions; an ordinary defect needs only its regression test (principle 13).
 
 ## 📚 Related reading
 
@@ -217,6 +264,8 @@ A recap of the principles above, in the order they usually bite:
   before every release, and whenever the vendored bundle is refreshed.
 - [TS_RUST_MIGRATION.md](TS_RUST_MIGRATION.md) — the migration ledger: what
   lives in TypeScript, what lives in Rust, and what is next.
+- [`incidents/README.md`](incidents/README.md) — where NEAT-AI keeps its
+  blameless incident records, and the template for a new one.
 - [DOC_STYLE.md](DOC_STYLE.md) and [GLOSSARY.md](GLOSSARY.md) — how to write the
   docs, and the canonical [acronym table](GLOSSARY.md#-acronyms).
 

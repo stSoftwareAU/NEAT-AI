@@ -8,7 +8,9 @@
  * the canonical document exists, every relative link it makes resolves on
  * disk, and the documentation index points at it. They deliberately do **not**
  * grep the prose: wording is editorial and is enforced by the Markdown linter,
- * not by substring assertions (Issue #3142).
+ * not by substring assertions (Issue #3142). They also check that the
+ * incident-learning location (Issue #4228) is linked from the policy, the docs
+ * index and both entry points.
  */
 
 import { assert } from "@std/assert";
@@ -19,6 +21,8 @@ const REPO_ROOT = resolve(fromFileUrl(import.meta.url), "..", "..", "..");
 const DOCS_DIR = join(REPO_ROOT, "docs");
 const PRINCIPLES = join(DOCS_DIR, "ENGINEERING_PRINCIPLES.md");
 const DOCS_INDEX = join(DOCS_DIR, "README.md");
+/** The Markdown home for blameless incident records (Issue #4228). */
+const INCIDENTS = join(DOCS_DIR, "incidents", "README.md");
 
 /** Entry points that must send their reader to the canonical policy (#3979). */
 const ENTRY_POINTS: ReadonlyArray<[label: string, path: string]> = [
@@ -43,6 +47,7 @@ const POLICY_CONSUMERS: ReadonlyArray<[label: string, path: string]> = [
 const LINK_CHECKED: ReadonlyArray<[label: string, path: string]> = [
   ["docs/ENGINEERING_PRINCIPLES.md", PRINCIPLES],
   ...POLICY_CONSUMERS,
+  ["docs/incidents/README.md", INCIDENTS],
 ];
 
 /** True when `content` links to `target`, however the link spells the path. */
@@ -143,6 +148,49 @@ Deno.test("docs index links to the canonical engineering principles", async () =
       "one obvious place to find the family engineering principles",
   );
 });
+
+Deno.test("the engineering principles link to the incident learning records", async () => {
+  const content = await Deno.readTextFile(PRINCIPLES);
+  assert(
+    linksTo(content, "incidents/README.md"),
+    "docs/ENGINEERING_PRINCIPLES.md must link to incidents/README.md so a " +
+      "reader of the blameless-review principle can find where records live",
+  );
+});
+
+Deno.test("docs/incidents/README.md defers to the canonical engineering principles", async () => {
+  const content = await Deno.readTextFile(INCIDENTS);
+  assert(
+    linksTo(content, "ENGINEERING_PRINCIPLES.md"),
+    "docs/incidents/README.md must link to ENGINEERING_PRINCIPLES.md: the " +
+      "incident-review policy is defined once there, and this page holds " +
+      "only the location and the template",
+  );
+});
+
+Deno.test("docs index links to the incident learning records", async () => {
+  const content = await Deno.readTextFile(DOCS_INDEX);
+  assert(
+    linksTo(content, "incidents/README.md"),
+    "docs/README.md must link to incidents/README.md so readers have one " +
+      "obvious place to find the blameless incident records",
+  );
+});
+
+for (const [label, path] of ENTRY_POINTS) {
+  Deno.test(`${label} links to the incident learning records`, async () => {
+    const content = await Deno.readTextFile(path);
+    const linked = relativeLinkTargets(content).map((t) =>
+      t.replace(/^\.\//, "")
+    );
+    assert(
+      linked.includes("docs/incidents/README.md"),
+      `${label} must link to docs/incidents/README.md so its reader — human ` +
+        "or agent — can find where blameless reviews of significant failures " +
+        "live",
+    );
+  });
+}
 
 for (const [label, path] of ENTRY_POINTS) {
   Deno.test(`${label} links to the canonical engineering principles`, async () => {
