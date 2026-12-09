@@ -96,4 +96,6 @@ flowchart LR
   finished. This is an environment fault; the diff touches no Discovery code.
   `./quality.sh --skip-discovery < /dev/null` passed dependency update,
   `deno fmt`, `deno lint`, bash checks and `deno check`. Its test stage logged
-  10,745 passing tests and no failures before my 1,500 s cap stopped it.
+  10,745 passing tests and no failures before my 1,500 s cap stopped it. A
+  re-run of `./quality.sh --skip-discovery < /dev/null` with a 2,400 s cap
+  exited 0: `ok | 10887 passed (5 steps) | 0 failed | 55 ignored (13m28s)`.
