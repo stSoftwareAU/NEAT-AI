@@ -173,7 +173,8 @@ sequenceDiagram
 - `deno fmt --check`, `deno lint` and `deno check` on the file were clean, and
   `deno test -A test/NEAT/FineTuneCooperative.ts` gave 12 passed, 0 failed.
 - `./quality.sh --rust-scorer-bin=<rust_scorer built from ../NEAT-AI-scorer c6af5d9>`:
-  result below.
+  exit 0, `ok | 10878 passed (5 steps) | 0 failed | 55 ignored (15m18s)`. The
+  new test is among the passes.
 
 Not done or not checked: an `evolveDir`-level slow-fine-tune run with a
 wall-clock bound (item 3(b) as written), and fleet verification (item 4).
