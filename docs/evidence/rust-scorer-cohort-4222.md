@@ -272,9 +272,10 @@ the question again.
 - The GPU backend. This host has no adapter. The scorer runs `--cohort` on the
   CPU only, so on a GPU host the comparison is cohort mode on the CPU against
   directory mode on the GPU. The bench supports that:
-  `COHORT_BENCH_DIRECTORY_GPU=auto` (or `on`) moves only directory mode to the
-  GPU. The scorer's GPU directory kernel hosts creatures of up to 256 neurons,
-  so only the width-48 shapes (130 neurons) would run there.
+  `COHORT_BENCH_DIRECTORY_GPU=auto` (or `on`) moves directory mode and the solo
+  reference to the GPU; cohort mode stays on the CPU. The scorer's GPU directory
+  kernel hosts creatures of up to 256 neurons, so only the width-48 shapes (130
+  neurons) would run there.
 - Production-scale cohorts larger than 64, and recurrent production-scale
   creatures. Production scale here is the AGENTS.md size; a larger creature
   reaches the union cap with fewer diverse creatures.

@@ -34,7 +34,8 @@
  *
  * Solo reference: after the repeats, each creature is scored alone, one run at
  * a time, and the solo results are compared with the directory and cohort
- * outputs. `soloMs` is the total wall time of those runs.
+ * outputs. `soloMs` is the total wall time of those runs. The solo runs use the
+ * directory-mode backend (COHORT_BENCH_DIRECTORY_GPU, see below).
  * COHORT_BENCH_SOLO=off skips the solo pass, and its fields are then null.
  *
  * Setup cost: after the repeats, each mode runs COHORT_BENCH_REPEATS times on a
@@ -69,9 +70,10 @@
  * (4), COHORT_BENCH_PRODUCTION_FAN_IN (13), and COHORT_BENCH_SOLO (`on` by
  * default, `off` skips the solo reference pass). `NEAT_SCORER_GPU` (default
  * `off`) sets the scorer's backend for both modes. COHORT_BENCH_DIRECTORY_GPU
- * overrides it for directory mode only, so a GPU host can compare directory
- * mode on the GPU (`auto` or `on`) with cohort mode, which the scorer runs on
- * the CPU only.
+ * sets it for directory mode and the solo reference, both of which use the
+ * scorer path NEAT-AI uses today, so a GPU host can compare directory mode on
+ * the GPU (`auto` or `on`) with cohort mode, which the scorer runs on the CPU
+ * only.
  *
  * Timings are indicative only: the host is shared, so expect noise between
  * runs. The parity fields are the reliable output. Large and production shapes
