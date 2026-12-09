@@ -20,6 +20,19 @@
  * - `large-near-clone` / `large-diverse` — the near-clone and diverse shapes at
  *   the large width.
  *
+ * Equal wall budget: after the timed repeats, both modes share one wall budget
+ * (COHORT_BENCH_BUDGET_MS per mode). The bench keeps scoring the same cohort,
+ * always running whichever mode has used less of its budget, until both have
+ * used it all. The report gives the completed runs and elapsed time for each
+ * mode, and creatures scored per hour.
+ *
+ * Confirmed improvements: the first creature written is the incumbent (the
+ * original parent in the near-clone, mixed and recurrent shapes). A confirmed
+ * improvement is any other creature whose full-corpus error (no sampling, so the
+ * ordinary full-corpus confirmation) is strictly below the incumbent's. The
+ * count is taken from each mode's own output. Confirmed improvements per hour
+ * for a mode is that count times its equal-budget runs per hour.
+ *
  * Usage:
  *   deno run -A bench/RustScorerCohort.ts [/path/to/rust_scorer] [--out file.jsonl]
  *
@@ -27,7 +40,11 @@
  * variable when no path is given. Overrides: COHORT_BENCH_WIDTH (48),
  * COHORT_BENCH_LARGE_WIDTH (256), COHORT_BENCH_RECORDS (4096),
  * COHORT_BENCH_SIZE (64), COHORT_BENCH_REPEATS (3), COHORT_BENCH_SHAPES (comma
- * list of shape names). `NEAT_SCORER_GPU` is passed through (default `off`).
+ * list of shape names), COHORT_BENCH_BUDGET_MS (5000, the wall budget each
+ * mode gets). `NEAT_SCORER_GPU` (default `off`) sets the scorer's backend for
+ * both modes. COHORT_BENCH_DIRECTORY_GPU overrides it for directory mode only,
+ * so a GPU host can compare directory mode on the GPU (`auto` or `on`) with
+ * cohort mode, which the scorer runs on the CPU only.
  *
  * Timings are indicative only: the host is shared, so expect noise between
  * runs. The parity fields are the reliable output. Large shapes write roughly
@@ -73,6 +90,9 @@ interface RunResult {
 
 interface Config {
   binary: string;
+  budgetMs: number;
+  cohortGpu: string;
+  directoryGpu: string;
   width: number;
   largeWidth: number;
   records: number;
@@ -98,9 +118,31 @@ interface ShapeReport {
   bitIdentical: boolean;
   orderIdentical: boolean;
   maxAbsErrorDiff: number;
-  backend: string;
+  budgetMs: number;
+  directoryBudgetRuns: number;
+  directoryBudgetElapsedMs: number;
+  cohortBudgetRuns: number;
+  cohortBudgetElapsedMs: number;
+  directoryCreaturesPerHour: number;
+  cohortCreaturesPerHour: number;
+  incumbentError: number;
+  directoryImprovementsPerCohort: number;
+  cohortImprovementsPerCohort: number;
+  directoryConfirmedImprovementsPerHour: number;
+  cohortConfirmedImprovementsPerHour: number;
+  directoryBackend: string;
+  cohortBackend: string;
   scorerBinary: string;
 }
+
+/** Completed runs of one mode inside its share of the equal wall budget. */
+interface BudgetTally {
+  runs: number;
+  elapsedMs: number;
+  lastOut: ScorerOutput;
+}
+
+const HOUR_MS = 3_600_000;
 
 const INPUTS = 32;
 const OUTPUTS = 2;
@@ -312,9 +354,16 @@ async function writePopulation(
   width: number,
   size: number,
 ): Promise<
-  { writeMs: number; count: number; neurons: number; synapses: number }
+  {
+    writeMs: number;
+    count: number;
+    neurons: number;
+    synapses: number;
+    incumbent: string;
+  }
 > {
   const stems = new Set<string>();
+  let incumbent = "";
   let writeMs = 0;
   let neurons = 0;
   let synapses = 0;
@@ -328,6 +377,7 @@ async function writePopulation(
     if (stems.has(stem)) {
       throw new Error(`duplicate creature stem in shape ${def.name}: ${stem}`);
     }
+    if (stems.size === 0) incumbent = stem;
     stems.add(stem);
     // Sequential by design: timed runs and ordered writes must not overlap.
     // deno-lint-ignore no-await-in-loop
@@ -337,7 +387,7 @@ async function writePopulation(
     );
     writeMs += performance.now() - start;
   }
-  return { writeMs, count: stems.size, neurons, synapses };
+  return { writeMs, count: stems.size, neurons, synapses, incumbent };
 }
 
 function buildRecords(count: number): DataRecordInterface[] {
@@ -354,6 +404,7 @@ async function runScorer(
   creaturesDir: string,
   dataDir: string,
   cohort: boolean,
+  gpu: string,
 ): Promise<RunResult> {
   const args = [
     "--cost",
@@ -365,7 +416,7 @@ async function runScorer(
   const start = performance.now();
   const output = await new Deno.Command(binary, {
     args,
-    env: { NEAT_SCORER_GPU: Deno.env.get("NEAT_SCORER_GPU") ?? "off" },
+    env: { NEAT_SCORER_GPU: gpu },
     stdout: "piped",
     stderr: "piped",
     stdin: "null",
@@ -442,6 +493,60 @@ function parity(dir: ScorerOutput, cohort: ScorerOutput): {
   return { bitIdentical, orderIdentical, maxAbsErrorDiff };
 }
 
+/**
+ * Confirmed improvements in one scorer output: creatures other than the
+ * incumbent whose full-corpus error is strictly below the incumbent's.
+ */
+function improvementsOf(out: ScorerOutput, incumbent: string): number {
+  const base = out[incumbent];
+  if (!base) {
+    throw new Error(`scorer output has no entry for incumbent ${incumbent}`);
+  }
+  return Object.entries(out).filter(([stem, entry]) =>
+    stem !== incumbent && entry.error < base.error
+  ).length;
+}
+
+/**
+ * Score the same cohort repeatedly until each mode has used `budgetMs` of wall
+ * time. The mode with less elapsed time always runs next, so the two modes
+ * interleave and share the host's noise. A run that crosses the budget still
+ * counts; rates divide by each mode's actual elapsed time.
+ */
+async function runEqualBudget(
+  config: Config,
+  creaturesDir: string,
+  dataDir: string,
+): Promise<{ directory: BudgetTally; cohort: BudgetTally }> {
+  const directory: BudgetTally = { runs: 0, elapsedMs: 0, lastOut: {} };
+  const cohort: BudgetTally = { runs: 0, elapsedMs: 0, lastOut: {} };
+  while (
+    directory.elapsedMs < config.budgetMs || cohort.elapsedMs < config.budgetMs
+  ) {
+    const useCohort = cohort.elapsedMs < directory.elapsedMs
+      ? cohort.elapsedMs < config.budgetMs
+      : directory.elapsedMs >= config.budgetMs;
+    const tally = useCohort ? cohort : directory;
+    // Sequential by design: timed runs must not overlap.
+    // deno-lint-ignore no-await-in-loop
+    const run = await runScorer(
+      config.binary,
+      creaturesDir,
+      dataDir,
+      useCohort,
+      useCohort ? config.cohortGpu : config.directoryGpu,
+    );
+    tally.runs++;
+    tally.elapsedMs += run.ms;
+    tally.lastOut = run.out;
+  }
+  return { directory, cohort };
+}
+
+function perHour(count: number, elapsedMs: number): number {
+  return elapsedMs > 0 ? count * HOUR_MS / elapsedMs : 0;
+}
+
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -487,6 +592,7 @@ async function benchShape(
           creaturesDir,
           dataDir,
           cohort,
+          cohort ? config.cohortGpu : config.directoryGpu,
         );
         if (cohort) {
           cohortMs.push(run.ms);
@@ -501,6 +607,15 @@ async function benchShape(
     }
 
     const check = parity(dirOut, cohortOut);
+    const budget = await runEqualBudget(config, creaturesDir, dataDir);
+    const directoryImprovements = improvementsOf(
+      budget.directory.lastOut,
+      written.incumbent,
+    );
+    const cohortImprovements = improvementsOf(
+      budget.cohort.lastOut,
+      written.incumbent,
+    );
     const directoryMedianMs = median(directoryMs);
     const cohortMedianMs = median(cohortMs);
     return {
@@ -521,9 +636,41 @@ async function benchShape(
       bitIdentical: check.bitIdentical,
       orderIdentical: check.orderIdentical,
       maxAbsErrorDiff: check.maxAbsErrorDiff,
-      backend: `cpu (NEAT_SCORER_GPU=${
-        Deno.env.get("NEAT_SCORER_GPU") ?? "off"
-      })`,
+      budgetMs: config.budgetMs,
+      directoryBudgetRuns: budget.directory.runs,
+      directoryBudgetElapsedMs: round(budget.directory.elapsedMs, 3),
+      cohortBudgetRuns: budget.cohort.runs,
+      cohortBudgetElapsedMs: round(budget.cohort.elapsedMs, 3),
+      directoryCreaturesPerHour: round(
+        perHour(
+          budget.directory.runs * written.count,
+          budget.directory.elapsedMs,
+        ),
+        0,
+      ),
+      cohortCreaturesPerHour: round(
+        perHour(budget.cohort.runs * written.count, budget.cohort.elapsedMs),
+        0,
+      ),
+      incumbentError: dirOut[written.incumbent]?.error ?? Number.NaN,
+      directoryImprovementsPerCohort: directoryImprovements,
+      cohortImprovementsPerCohort: cohortImprovements,
+      directoryConfirmedImprovementsPerHour: round(
+        perHour(
+          budget.directory.runs * directoryImprovements,
+          budget.directory.elapsedMs,
+        ),
+        0,
+      ),
+      cohortConfirmedImprovementsPerHour: round(
+        perHour(
+          budget.cohort.runs * cohortImprovements,
+          budget.cohort.elapsedMs,
+        ),
+        0,
+      ),
+      directoryBackend: `NEAT_SCORER_GPU=${config.directoryGpu}`,
+      cohortBackend: `NEAT_SCORER_GPU=${config.cohortGpu} (cohort is CPU only)`,
       scorerBinary: config.binary,
     };
   } finally {
@@ -543,6 +690,9 @@ function formatTable(reports: ShapeReport[]): string {
     "bit",
     "order",
     "max diff",
+    "budget runs dir/coh",
+    "improved/h dir",
+    "improved/h coh",
   ];
   const rows = reports.map((r) => [
     r.shape,
@@ -555,6 +705,9 @@ function formatTable(reports: ShapeReport[]): string {
     String(r.bitIdentical),
     String(r.orderIdentical),
     String(r.maxAbsErrorDiff),
+    `${r.directoryBudgetRuns}/${r.cohortBudgetRuns}`,
+    String(r.directoryConfirmedImprovementsPerHour),
+    String(r.cohortConfirmedImprovementsPerHour),
   ]);
   const all = [header, ...rows];
   const widths = header.map((_, c) =>
@@ -567,8 +720,13 @@ function formatTable(reports: ShapeReport[]): string {
 
 async function main(): Promise<void> {
   const cli = parseCli(Deno.args);
+  const cohortGpu = Deno.env.get("NEAT_SCORER_GPU")?.trim() || "off";
   const config: Config = {
     binary: resolveBinary(cli.binary),
+    budgetMs: envInt("COHORT_BENCH_BUDGET_MS", 5000),
+    cohortGpu,
+    directoryGpu: Deno.env.get("COHORT_BENCH_DIRECTORY_GPU")?.trim() ||
+      cohortGpu,
     width: envInt("COHORT_BENCH_WIDTH", 48),
     largeWidth: envInt("COHORT_BENCH_LARGE_WIDTH", 256),
     records: envInt("COHORT_BENCH_RECORDS", 4096),
