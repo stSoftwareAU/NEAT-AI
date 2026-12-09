@@ -56,7 +56,7 @@ run, and linking a NEAT-AI-scorer dependency. Part of #4222.
   scorer changes listed in the evidence doc
   (`gh issue list -R stSoftwareAU/NEAT-AI-scorer --state open --search cohort`
   returns nothing).
-- At `c6af5d9`, the scorer's GPU hostability check ignores `forwardOnly`
+- At `c6af5d9`, the scorer's GPU host-fit check ignores `forwardOnly`
   (`rust_scorer/src/multi_score.rs:1104-1107`). A recurrent creature is as
   GPU-hostable as a forward-only one of the same shape, so the bench's width-48
   `recurrent` shape belongs in the GPU-host command.
