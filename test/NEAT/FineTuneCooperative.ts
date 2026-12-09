@@ -466,6 +466,17 @@ Deno.test("FindTunePopulation.make stops within one candidate step of the run's 
 /** Fake milliseconds each random draw inside the candidate work is modelled as costing. */
 const DRAW_MS = 1.5;
 
+/** Modelled heartbeat interval, and the lateness at which it reports a stall. */
+const STALL_HEARTBEAT_INTERVAL_MS = 100;
+const STALL_REPORT_MS = 500;
+
+/**
+ * Modelled grace past the run's end time. A fine-tune that stops admitting
+ * work at the end time overruns it by at most one candidate step, which must
+ * fit inside the grace.
+ */
+const GRACE_MS = 2_000;
+
 /** The largest gap between two heartbeat ticks that Issue #4231 tolerates. */
 const HEARTBEAT_GAP_BOUND_MS = 2_000;
 
@@ -524,11 +535,16 @@ function drawChargedScenario(): {
  * synchronous fine-tune. Otherwise it is the production cooperative yield.
  */
 async function runDrawChargedFineTune(
-  { holdThread = false }: { holdThread?: boolean } = {},
+  { holdThread = false, endTimeMS }: {
+    holdThread?: boolean;
+    endTimeMS?: number;
+  } = {},
 ): Promise<{
   maxGapMS: number;
   ticks: number;
   candidates: number;
+  clock: number;
+  stalls: string[];
 }> {
   // The Neat's seed installs the global RNG, so wrap it only after construction.
   const { ftp, fittest, genus, neat } = drawChargedScenario();
@@ -551,6 +567,27 @@ async function runDrawChargedFineTune(
     seed: inner.seed,
   };
   setRandomNumberGenerator(charged);
+  if (endTimeMS !== undefined) {
+    (neat as unknown as { endTimeTS: number }).endTimeTS = endTimeMS;
+  }
+
+  // The production heartbeat on the fake clock, reading the phase the way the
+  // watchdog does: from the markers the evolve loop sets.
+  let phase: EventLoopWatchdogPhase = "untracked";
+  neat.setPhaseObserver((next) => {
+    phase = next;
+  });
+  neat.markPhase("fine-tune");
+  const stalls: string[] = [];
+  const beat = createHeartbeatBeat({
+    now: () => t,
+    heartbeatIntervalMS: STALL_HEARTBEAT_INTERVAL_MS,
+    stallReportMS: STALL_REPORT_MS,
+    readGeneration: () => 0,
+    readPhase: () => phase,
+    storeHeartbeat: () => {},
+    warn: (line) => stalls.push(line),
+  });
 
   let lastBeat = t;
   let maxGapMS = 0;
@@ -562,6 +599,7 @@ async function runDrawChargedFineTune(
     ticks++;
     maxGapMS = Math.max(maxGapMS, t - lastBeat);
     lastBeat = t;
+    beat();
     handle = setTimeout(tick, 0);
   };
   handle = setTimeout(tick, 0);
@@ -576,13 +614,23 @@ async function runDrawChargedFineTune(
   let made: Creature[];
   try {
     made = await ftp.make(fittest, undefined, genus, work);
+    // One more task turn, so the tick queued behind a thread-holding run fires
+    // while the phase still reads fine-tune.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
   } finally {
+    neat.markPhase("untracked");
     running = false;
     if (handle !== undefined) clearTimeout(handle);
     setRandomNumberGenerator(inner);
   }
   maxGapMS = Math.max(maxGapMS, t - lastBeat);
-  return { maxGapMS, ticks, candidates: made.length };
+  return {
+    maxGapMS,
+    ticks,
+    candidates: made.length,
+    clock: t,
+    stalls,
+  };
 }
 
 Deno.test("FindTunePopulation.make never holds the thread for more than the heartbeat bound while each candidate step's work is slow", async () => {
@@ -606,4 +654,46 @@ Deno.test("FindTunePopulation.make never holds the thread for more than the hear
     held.candidates,
     "yielding must not change which candidates fine-tune makes",
   );
+});
+
+Deno.test("FindTunePopulation.make ends within the run's end time plus grace, and every stall line names fine-tune", async () => {
+  const END = 5_000;
+  const held = await runDrawChargedFineTune({ holdThread: true });
+  assert(
+    held.clock > END + GRACE_MS,
+    `the uncapped run must outlast the end time plus grace, modelled ${held.clock}ms`,
+  );
+  assert(
+    held.stalls.length > 0,
+    "a run that holds the thread must be reported by the heartbeat",
+  );
+
+  const run = await runDrawChargedFineTune({ endTimeMS: END });
+
+  // (b) It ends within the end time plus grace.
+  assert(run.clock >= END, `stopped early at ${run.clock}ms`);
+  assert(
+    run.clock <= END + GRACE_MS,
+    `ended ${
+      run.clock - END
+    }ms past the end time, over the ${GRACE_MS}ms grace`,
+  );
+  assert(
+    run.candidates < held.candidates,
+    `capped kept ${run.candidates}, uncapped kept ${held.candidates}`,
+  );
+
+  // (a) The heartbeat never gaps by more than the bound.
+  assert(
+    run.maxGapMS <= HEARTBEAT_GAP_BOUND_MS,
+    `the heartbeat gapped ${run.maxGapMS}ms, over the ${HEARTBEAT_GAP_BOUND_MS}ms bound`,
+  );
+
+  // (c) Every stall line, in either run, names fine-tune.
+  for (const line of [...held.stalls, ...run.stalls]) {
+    assert(
+      /phase (at last heartbeat|now): fine-tune\b/.test(line),
+      `a stall line does not name fine-tune: ${line}`,
+    );
+  }
 });
