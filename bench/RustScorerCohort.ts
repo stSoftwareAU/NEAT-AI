@@ -4,8 +4,9 @@
  * Compares the scorer's ordinary directory mode against its `--cohort` mode
  * (NEAT-AI-scorer#683) on synthetic NEAT-AI populations. Each shape writes a
  * directory of `<uuid>.json` creatures, scores it once per mode per repeat, and
- * checks that both modes agree: the same key set, bit-identical `error` and
- * `score` per creature, and the same ranking by error.
+ * reports whether both modes agree: the same key set, bit-identical `error` and
+ * `score` per creature, and the same ranking by error. It does not assert these;
+ * a parity mismatch is recorded in the output and never fails the run.
  *
  * Shapes:
  * - `near-clone` — one incumbent plus variants that each change one random
