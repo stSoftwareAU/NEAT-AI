@@ -18,6 +18,11 @@ import {
 } from "@blackbox/FineTunePopulation.ts";
 import { buildLargeCreatureJSON } from "../fixtures/LargeCreatureFixture.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
+import {
+  getRandomNumberGenerator,
+  type RandomNumberGenerator,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
 
 /**
  * Regression tests for Issue #4231: the fine-tune population ran synchronously
@@ -25,8 +30,12 @@ import { getLogger, setLogger } from "@utils/Logger.ts";
  * could freeze the event loop for minutes. Fine-tune now yields between
  * candidates and stops admitting work once the generation is abandoned.
  *
- * The slow-fine-tune tests at the end model a cost per `work.yield` call on a
- * fake clock, because AGENTS.md keeps timing APIs out of test files.
+ * The slow-fine-tune tests at the end model cost on a fake clock, because
+ * AGENTS.md keeps timing APIs out of test files. Most charge a cost per
+ * `work.yield` call, which shows that `make` yields but not how long it holds
+ * the thread between yields. The last test charges the cost per random draw
+ * inside the candidate work instead, so a synchronous stretch between yields
+ * advances the fake clock and breaches the heartbeat-gap bound.
  */
 
 /** A scored population of four clones of a large forward-only creature. */
@@ -450,5 +459,137 @@ Deno.test("FindTunePopulation.make stops within one candidate step of the run's 
   assert(
     capped.candidates < uncapped.candidates,
     `capped kept ${capped.candidates}, uncapped kept ${uncapped.candidates}`,
+  );
+});
+
+/** Fake milliseconds each random draw inside the candidate work is modelled as costing. */
+const DRAW_MS = 1.5;
+
+/** The largest gap between two heartbeat ticks that Issue #4231 tolerates. */
+const HEARTBEAT_GAP_BOUND_MS = 2_000;
+
+/**
+ * A fittest creature and a partner that differs from it in every synapse
+ * weight and every hidden/output bias, so tuning has something to adjust
+ * everywhere and each candidate step does real work.
+ */
+function drawChargedScenario(): {
+  ftp: FindTunePopulation;
+  fittest: Creature;
+  genus: Genus;
+  neat: Neat;
+} {
+  const neat = new Neat(8, 4, {
+    seed: 4231,
+    populationSize: 20,
+    elitism: 1,
+    trainPerGen: 0,
+    discoverySampleRate: 0,
+  }, []);
+  const json = buildLargeCreatureJSON({
+    inputs: 8,
+    outputs: 4,
+    hidden: 60,
+    synapses: 500,
+    seed: 4231,
+  });
+  const shifted = Creature.fromJSON(json);
+  shifted.synapses.forEach((synapse, i) => {
+    synapse.weight += 0.05 * ((i % 7) - 3) + 0.01;
+  });
+  shifted.neurons.forEach((neuron, i) => {
+    if (neuron.type !== "input") neuron.bias += 0.05 * ((i % 7) - 3) + 0.01;
+  });
+  const fittest = Creature.fromJSON(json);
+  const population = [score(fittest, 0.75), score(shifted, 0.25)];
+  for (const creature of population) {
+    addTag(creature, "error", "0.1");
+  }
+  neat.population = population;
+  const genus = new Genus();
+  for (const creature of population) genus.addCreature(creature);
+  return { ftp: new FindTunePopulation(neat), fittest, genus, neat };
+}
+
+/**
+ * Runs `make` with the production cooperative slicer on a fake clock that
+ * advances DRAW_MS at every random draw the fine-tune work makes, so the clock
+ * measures work done rather than yields taken. A real `setTimeout` loop stands
+ * in for the main-loop heartbeat and records the largest fake-time gap between
+ * its ticks, including the tail after the last tick.
+ */
+async function runDrawChargedFineTune(): Promise<{
+  clock: number;
+  maxGapMS: number;
+  ticks: number;
+  candidates: number;
+}> {
+  // The Neat's seed installs the global RNG, so wrap it only after construction.
+  const { ftp, fittest, genus, neat } = drawChargedScenario();
+  let t = 0;
+  const inner = getRandomNumberGenerator();
+  const charged: RandomNumberGenerator = {
+    random: () => {
+      t += DRAW_MS;
+      return inner.random();
+    },
+    randomInt: (min, max) => {
+      t += DRAW_MS;
+      return inner.randomInt(min, max);
+    },
+    choice: <T>(array: readonly T[]): T => {
+      t += DRAW_MS;
+      return inner.choice(array);
+    },
+    seeded: inner.seeded,
+    seed: inner.seed,
+  };
+  setRandomNumberGenerator(charged);
+
+  let lastBeat = t;
+  let maxGapMS = 0;
+  let ticks = 0;
+  let running = true;
+  let handle: ReturnType<typeof setTimeout> | undefined;
+  const tick = () => {
+    if (!running) return;
+    ticks++;
+    maxGapMS = Math.max(maxGapMS, t - lastBeat);
+    lastBeat = t;
+    handle = setTimeout(tick, 0);
+  };
+  handle = setTimeout(tick, 0);
+
+  const work: EvolutionWork = {
+    ...fineTuneWork(neat, neat.abandonEpoch, () => t),
+    yield: createCooperativeYield(() => t),
+  };
+
+  let made: Creature[];
+  try {
+    made = await ftp.make(fittest, undefined, genus, work);
+  } finally {
+    running = false;
+    if (handle !== undefined) clearTimeout(handle);
+    setRandomNumberGenerator(inner);
+  }
+  maxGapMS = Math.max(maxGapMS, t - lastBeat);
+  return { clock: t, maxGapMS, ticks, candidates: made.length };
+}
+
+Deno.test("FindTunePopulation.make never holds the thread for more than the heartbeat bound while each candidate step's work is slow", async () => {
+  const run = await runDrawChargedFineTune();
+
+  assert(
+    run.clock >= 5 * HEARTBEAT_GAP_BOUND_MS,
+    `the modelled work (${run.clock}ms) must dwarf the ${HEARTBEAT_GAP_BOUND_MS}ms bound, or one synchronous block would not breach it`,
+  );
+  assert(
+    run.maxGapMS <= HEARTBEAT_GAP_BOUND_MS,
+    `the heartbeat gapped ${run.maxGapMS}ms, over the ${HEARTBEAT_GAP_BOUND_MS}ms bound`,
+  );
+  assert(
+    run.candidates > 2,
+    `expected more than 2 candidates, got ${run.candidates}`,
   );
 });
