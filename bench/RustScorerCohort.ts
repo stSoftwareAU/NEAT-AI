@@ -542,7 +542,7 @@ function formatTable(reports: ShapeReport[]): string {
     "status",
     "bit",
     "order",
-    "maxdiff",
+    "max diff",
   ];
   const rows = reports.map((r) => [
     r.shape,

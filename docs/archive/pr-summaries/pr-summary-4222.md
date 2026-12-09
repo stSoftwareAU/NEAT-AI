@@ -27,7 +27,7 @@ improvements per hour were not measured. Part of #4222.
 
 - **`--cohort` is not forwarded.** The gain is not proven for ordinary
   evolution, which scores bred, mixed populations. The scorer's preflight only
-  refuses unhostable cohorts and does not decline a hostable one that shares
+  refuses cohorts it cannot host and does not decline a hostable one that shares
   little. `--cohort` is rejected with `--race-stdio` and runs only on the CPU. A
   cohort refused after loading (the recurrent case measured) loads every
   creature twice (`rust_scorer/src/cli.rs`, cohort branch,

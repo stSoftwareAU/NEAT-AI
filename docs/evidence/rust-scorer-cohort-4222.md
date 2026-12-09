@@ -121,9 +121,10 @@ NEAT-AI does not forward `--cohort`. Production scoring is unchanged.
 - (a) Only near-clone cohorts gain. Generation populations are bred and mixed
   (0.84× at 65,536 records, 1.10× at 8,192), and a diverse population is 5–12%
   slower. The gain is not proven for ordinary evolution.
-- (b) No cheap selector exists. The scorer's preflight refuses only unhostable
-  cohorts; it does not decline a hostable cohort that shares little. The issue
-  rules out an extra scoring scan or TypeScript-side grouping to choose a mode.
+- (b) No cheap selector exists. The scorer's preflight refuses only cohorts it
+  cannot host cohorts; it does not decline a hostable cohort that shares little.
+  The issue rules out an extra scoring scan or TypeScript-side grouping to
+  choose a mode.
 - (c) Forwarding the flag would forfeit racing (`--race-stdio`, which `--cohort`
   is rejected with) and the scorer's GPU path. `--cohort` runs on the CPU, and
   NEAT-AI passes no `--gpu` flag, so it relies on the scorer's default.
