@@ -222,6 +222,36 @@ budget. Improvements per cohort are the same in both modes in every row.
   `--cohort` is rejected with `--race-stdio` and `--gpu on`, and it runs on the
   CPU. These are scorer-side claims this document does not check.
 
+## Backend routing
+
+- NEAT-AI-scorer `c6af5d9`: the single-creature path
+  (`rust_scorer <creature-file> <data>`) stays on the CPU under every `--gpu`
+  mode and `NEAT_SCORER_GPU` value (`rust_scorer/src/cli.rs:397-400`,
+  `:497-498`). The bench's solo reference is therefore always CPU.
+- NEAT-AI-scorer `c6af5d9`: `--race-stdio` directory runs always run on the CPU,
+  resolved before any GPU routing (`rust_scorer/src/cli.rs:471-476`). NEAT-AI
+  passes `--race-stdio` when racing
+  (`src/score/BatchRustScorerBridge.ts:191-192`), so a racing generation run is
+  CPU on every host.
+- NEAT-AI-scorer `c6af5d9`: in GPU directory routing, creatures of at most 256
+  neurons use the private-array kernel. Larger creatures use the
+  `forward_mse_scratch` kernel, which has no compile-time neuron cap
+  (`rust_scorer/src/gpu/forward_mse_batched.rs:46-54`). So `--gpu on` can host
+  the width-256 and production-scale shapes on the GPU too.
+- NEAT-AI-scorer `c6af5d9`: under `--gpu auto` (the scorer default; NEAT-AI
+  passes no `--gpu` flag), a non-racing directory goes to the GPU only when
+  every creature fits the private kernel or the pool is shallow scratch (at most
+  256 non-input neurons). Mixed and deep scratch pools stay on the CPU with a
+  stderr note (`rust_scorer/src/gpu/mod.rs:287-306`,
+  `rust_scorer/src/cli/gpu_plan.rs:165-198`).
+- Of the bench's shapes, only the width-48 ones (130 neurons) would go to the
+  GPU under `auto`. Width 256 (546 neurons, 514 non-input) and production scale
+  (1,498 neurons, 1,466 non-input) stay on the CPU, so for them the CPU
+  comparison already is the backend `auto` picks on a GPU host. The scorer's own
+  docs cite a shallow production shape (2,461 inputs, 19 hidden) that `auto`
+  sends to the GPU (`rust_scorer/src/gpu/forward_mse_batched.rs:56-66`); the
+  bench does not model it.
+
 ## Decision
 
 NEAT-AI does not forward `--cohort`. Production scoring is unchanged.
@@ -236,7 +266,9 @@ NEAT-AI does not forward `--cohort`. Production scoring is unchanged.
   issue rules out an extra scoring scan or TypeScript-side grouping to choose a
   mode.
 - (c) Forwarding the flag would forfeit racing (`--race-stdio`, which `--cohort`
-  is rejected with) and the scorer's GPU path. `--cohort` runs on the CPU, and
+  is rejected with). Racing runs are CPU anyway, so that costs no GPU path. The
+  GPU path forfeited is only that of non-racing directory runs of private-kernel
+  or shallow pools (see Backend routing). `--cohort` runs on the CPU, and
   NEAT-AI passes no `--gpu` flag, so it relies on the scorer's default.
 - (d) Both fallbacks measured here (recurrent, union cap) parse the creatures
   twice.
@@ -269,13 +301,16 @@ the question again.
 
 ## Not measured
 
-- The GPU backend. This host has no adapter. The scorer runs `--cohort` on the
-  CPU only, so on a GPU host the comparison is cohort mode on the CPU against
-  directory mode on the GPU. The bench supports that:
-  `COHORT_BENCH_DIRECTORY_GPU=auto` (or `on`) moves directory mode and the solo
-  reference to the GPU; cohort mode stays on the CPU. The scorer's GPU directory
-  kernel hosts creatures of up to 256 neurons, so only the width-48 shapes (130
-  neurons) would run there.
+- The GPU backend. This host has no adapter. The only shapes `auto` would send
+  to the GPU are the width-48 ones, plus shallow production shapes the bench
+  does not model. On a GPU host, `COHORT_BENCH_DIRECTORY_GPU=auto` moves
+  directory mode for those shapes to the GPU, while cohort mode (CPU only) and
+  the solo reference (always CPU, see Backend routing) stay on the CPU. `on`
+  also forces the deep shapes onto the scratch kernel. A GPU host would run:
+
+  ```bash
+  COHORT_BENCH_DIRECTORY_GPU=auto COHORT_BENCH_SHAPES=near-clone,mixed,diverse,many-near-clone,many-diverse COHORT_BENCH_RECORDS=65536 COHORT_BENCH_BUDGET_MS=20000 deno run -A bench/RustScorerCohort.ts <path>/rust_scorer --out <file>.jsonl
+  ```
 - Production-scale cohorts larger than 64, and recurrent production-scale
   creatures. Production scale here is the AGENTS.md size; a larger creature
   reaches the union cap with fewer diverse creatures.
