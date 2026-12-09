@@ -2,73 +2,83 @@
 
 ## Summary
 
-Added blameless incident learning to the canonical family engineering policy as
-principle 13 in `docs/ENGINEERING_PRINCIPLES.md`. Added
-`docs/incidents/README.md` as NEAT-AI's place for incident records, with a
-compact template. `AGENTS.md`, `CONTRIBUTING.md` and `docs/README.md` now link
-to both, and the existing docs link test checks those links. NEAT-AI-Discovery,
-NEAT-AI-scorer, NEAT-AI-Snapshot and NEAT-AI-Backpropagation still do not link
-the canonical policy, and no sibling has an incident location yet. This run
-cannot write to them. Part of #4228.
+Principle 13 and NEAT-AI's `docs/incidents/` location already landed in #4237.
+This PR covers NEAT-AI-core's part of the sibling rollout. Branch
+`neat-ai-4228-incident-learning-location` (commit `c0bb9dc5`) is pushed to
+stSoftwareAU/NEAT-AI-core, one commit ahead of its `Develop`, and the run
+declares a cross-repo PR from it for the worker to open. That branch links
+principle 13 from core's `AGENTS.md` and adds `docs/incidents/README.md` as
+core's incident location. NEAT-AI-Discovery, NEAT-AI-scorer, NEAT-AI-Snapshot
+and NEAT-AI-Backpropagation still need the same change, and this run cannot
+write to them. The NEAT-AI changes are this summary and the worker-generated
+handover note `docs/archive/handover/issue-4228.md` from the interrupted earlier
+run. Part of #4228.
 
 ## Spec
 
 ### Intent and Rationale
 
-- The owner asked to extend the existing canonical document rather than add a
-  parallel standard, so the policy is one new principle. The new page holds only
-  the location and template, and links back to the principle.
-- Reviews are proportionate. An ordinary defect still needs only its failing
-  regression test (principle 2). The principle says outright that a review is
-  never a merge gate and that no check demands one.
+- The issue asks that each sibling point to the canonical policy and keep a
+  Markdown learning location. NEAT-AI's own part merged in #4237, so the
+  remaining work is in the sibling repositories.
+- Core's new page holds only the location and the core-specific provenance
+  (crate version and commit, and the wasm bundle's SHA-256). It links NEAT-AI's
+  template instead of copying it, so the template has one owner (principle 5).
 
 ### Essential Design Decisions
 
-- No test checks the policy wording. Following #3142 and the existing
-  `test/docs/EngineeringPrinciples.ts` style, the tests assert link targets
-  only. The repository-wide anchor test also checks every
-  `#13-learn-from-significant-failures-without-blame` citation, so renaming the
-  heading breaks the build.
-- Records go in `docs/incidents/`, not `docs/archive/`. `docs/README.md`
-  describes the archive as "historical material … Read on demand, not as part of
-  the topic flow", and these records are meant to be found.
-- The principle keeps incident records (engineering history) apart from the
-  evolutionary learnings of principle 12 (advisory search data). Neither feeds
-  the other, and neither adds a runtime dependency.
-- The sibling rollout uses the mechanism #3977 established: each sibling links
-  `NEAT-AI/docs/ENGINEERING_PRINCIPLES.md` from its own agent guidance. A
-  sibling that already does so picks up principle 13 with no change in that
-  repository.
+- NEAT-AI-core is in scope because NEAT-AI's `deno.json` declares it
+  (`neatCore.repo: "stSoftwareAU/NEAT-AI-core"`) and the GitHub API reports
+  `push: true` on it for this worker. The change takes the cross-repo path: a
+  pushed branch plus a declared PR, not a follow-up issue.
+- NEAT-AI's manifests do not declare the other four siblings. `deno.json` names
+  only NEAT-AI-core and `@stsoftware/tags`, and there is no root `Cargo.toml`.
+  Under the undeclared-repository rule nothing was pushed to them; each owns its
+  own `AGENTS.md`, so the change belongs in that repository.
+- The core bullet follows the rollout mechanism from #3977: core's `AGENTS.md`
+  links the canonical policy in a local bullet, as it already does for
+  principles 2, 6–8 and 10.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: clear — reviewed Develop@43d688f98cb0 — since
-  2026-12-07T18:57:20Z (issue opened) — 0 overlapping, 0 cited by an owner, 0
-  delivered by this issue. Classification: **actionable**.
-- Sibling state read through the GitHub API on 2026-12-09: NEAT-AI-core's
-  `AGENTS.md` links the canonical policy. The `AGENTS.md` files of
-  NEAT-AI-Discovery and NEAT-AI-scorer contain no link to it, and neither do
-  NEAT-AI-Snapshot's `AGENTS.md`, `CONTRIBUTING.md` and `README.md`.
-  NEAT-AI-Backpropagation has no `AGENTS.md`. No sibling has an incident-record
-  location.
-- stSoftwareAU/VibeCoder#5853, the fleet-wide practice, is open and public. The
-  principle links it as the practice it applies, and nothing in this change
-  depends on it landing.
+- Intent revalidation: clear — reviewed Develop@40c307997696 — since
+  2026-12-07T18:57:20Z (issue opened) — 0 overlapping, 0 cited by an owner, 1
+  delivered by this issue. Classification: **partially superseded** — #4237
+  (`9e0f6772`) delivered principle 13, `docs/incidents/` and the NEAT-AI links.
+  The sibling rollout remains.
+- Sibling state, read through the GitHub API on 2026-12-09: none of the
+  `AGENTS.md`, `CONTRIBUTING.md` or `README.md` files of NEAT-AI-Discovery,
+  NEAT-AI-scorer, NEAT-AI-Snapshot and NEAT-AI-Backpropagation mentions
+  `ENGINEERING_PRINCIPLES` (or the file is absent), and none has
+  `docs/incidents/`.
+- An earlier run of this issue pushed the core branch and timed out before it
+  declared the PR; no PR exists on that branch yet. This run declares it.
 
 ## Evidence
 
-This change is documentation plus one docs test: no runtime code changes and no
-UI files.
+No NEAT-AI code or test changes: the NEAT-AI diff is this summary plus the
+worker's handover note `docs/archive/handover/issue-4228.md` (new, 44 lines).
+The NEAT-AI-core branch is documentation only (`git` compare against core's
+`Develop`: 1 commit ahead, 0 behind):
+
+- `AGENTS.md`: one new bullet in "Family-wide engineering principles" that links
+  principle 13 and `docs/incidents/README.md`.
+- `docs/incidents/README.md` (new): where records go, core provenance, the
+  scrubbing rule, and a link to NEAT-AI's template (`#-template`, the anchor of
+  `## 📝 Template` in NEAT-AI's `docs/incidents/README.md`).
+- Checks the earlier run ran in that checkout:
+  `markdownlint-cli2 AGENTS.md
+  docs/incidents/README.md` reported 0 issues,
+  and `deno run --allow-read scripts/check_mermaid.ts .` reported "all Mermaid
+  blocks passed". Core's CI runs on the PR the worker opens.
 
 ```mermaid
 flowchart LR
-    P["ENGINEERING_PRINCIPLES.md<br/>principle 13"] <--> I["docs/incidents/README.md<br/>location + template"]
-    A["AGENTS.md"] --> P
-    A --> I
-    C["CONTRIBUTING.md"] --> P
-    C --> I
-    D["docs/README.md"] --> I
-    S["Sibling AGENTS.md<br/>(NEAT-AI-core today)"] -. "links canonical policy" .-> P
+    P["NEAT-AI<br/>ENGINEERING_PRINCIPLES.md §13"] --> T["NEAT-AI<br/>docs/incidents/ template"]
+    CA["NEAT-AI-core AGENTS.md<br/>(declared PR branch)"] --> P
+    CA --> CI["NEAT-AI-core<br/>docs/incidents/README.md"]
+    CI --> T
+    O["Discovery · scorer ·<br/>Snapshot · Backpropagation"] -. "not yet linked" .-> P
 ```
 
 ## Acceptance Criteria
@@ -76,36 +86,27 @@ flowchart LR
 <!-- vibe-spec-review inputs="diff+issue-body" -->
 
 - **partial** — "Ensure each sibling points to the existing canonical policy and
-  uses a suitable Markdown learning location" — evidence:
-  `docs/ENGINEERING_PRINCIPLES.md` (principle 13, "Keep records where readers
-  look"), `docs/incidents/README.md` — reviewer: partial — reason: the policy
-  now tells every repository to keep Markdown records in its own docs and link
-  principle 13, and NEAT-AI has `docs/incidents/`. No sibling has been changed:
-  NEAT-AI-core links the canonical policy but has no incident location, and
-  NEAT-AI-Discovery, NEAT-AI-scorer, NEAT-AI-Snapshot and
-  NEAT-AI-Backpropagation do not link it (read through the GitHub API on
-  2026-12-09). This run writes only to NEAT-AI, so the sibling rollout is still
-  outstanding.
+  uses a suitable Markdown learning location" — evidence: NEAT-AI-core branch
+  `neat-ai-4228-incident-learning-location` (`c0bb9dc5`: `AGENTS.md` bullet plus
+  `docs/incidents/README.md`) — reviewer: partial — reason: NEAT-AI-core's
+  change is pushed but not yet merged and has no PR. NEAT-AI-Discovery,
+  NEAT-AI-scorer, NEAT-AI-Snapshot and NEAT-AI-Backpropagation have nothing yet.
+  They are not declared in NEAT-AI's manifests, so this run cannot push to them.
+- **unrequested** — `docs/archive/handover/issue-4228.md`, the worker-generated
+  handover note from the interrupted earlier run (commit `08176293`) — reviewer:
+  unrequested — reason: the worker writes this note when a run is interrupted so
+  the next run can continue. No criterion asks for it.
 
 ## Test Plan
 
-- `test/docs/EngineeringPrinciples.ts` (edited, additive only; no existing
-  assertion removed). New tests:
-  - `docs/incidents/README.md internal links resolve`
-  - `the engineering principles link to the incident learning records`
-  - `docs/incidents/README.md defers to the canonical engineering principles`
-  - `docs index links to the incident learning records`
-  - `AGENTS.md links to the incident learning records`
-  - `CONTRIBUTING.md links to the incident learning records`
-- TDD: these six tests ran before the docs existed and failed (12 passed, 6
-  failed). After the docs change the file gives 18 passed, 0 failed.
-- `deno test -A test/docs/*.ts`: 324 passed, 0 failed. This covers the
-  docs-index and private-repo-reference guards on the new page.
-- Gate: `./quality.sh < /dev/null` failed at the optional Discovery step with
-  "❌ Discovery library file not found" after the NEAT-AI-Discovery build
-  finished. This is an environment fault; the diff touches no Discovery code.
-  `./quality.sh --skip-discovery < /dev/null` passed dependency update,
-  `deno fmt`, `deno lint`, bash checks and `deno check`. Its test stage logged
-  10,745 passing tests and no failures before my 1,500 s cap stopped it. A
-  re-run of `./quality.sh --skip-discovery < /dev/null` with a 2,400 s cap
-  exited 0: `ok | 10887 passed (5 steps) | 0 failed | 55 ignored (13m28s)`.
+- No NEAT-AI test or source changed; the NEAT-AI diff is this summary and the
+  handover note `docs/archive/handover/issue-4228.md`. The NEAT-AI side is
+  covered by `test/docs/EngineeringPrinciples.ts` from #4237.
+- This summary, on the final head: `deno fmt --check` clean, `markdownlint-cli2`
+  0 issues, `cspell` 0 issues.
+- `deno test -A test/docs/EngineeringPrinciples.ts` on the final head: 18
+  passed, 0 failed.
+- `./quality.sh --rust-scorer-bin=<private rust_scorer> < /dev/null` on the
+  final head passed: 10,887 passed, 0 failed, 55 ignored. The flag points at a
+  `rust_scorer` built from NEAT-AI-scorer `c6af5d9`, because the host's shared
+  cargo target had none and the default gate stops when it finds no binary.
