@@ -614,6 +614,9 @@ the canonical description.
 - See [AGENTS.md](./AGENTS.md) for detailed coding conventions and architecture.
 - See [docs/ENGINEERING_PRINCIPLES.md](./docs/ENGINEERING_PRINCIPLES.md) for the
   family-wide engineering policy.
+- See [docs/incidents/](./docs/incidents/README.md) for blameless reviews of
+  significant failures
+  ([principle 13](./docs/ENGINEERING_PRINCIPLES.md#13-learn-from-significant-failures-without-blame)).
 - Browse [docs/README.md](./docs/README.md) for the topic-by-topic index.
 
 ## 🔗 Sibling docs
