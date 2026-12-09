@@ -32,6 +32,10 @@ For deep dives on a single topic, follow the dedicated docs (full index in
 - **Family-wide engineering principles** —
   [`docs/ENGINEERING_PRINCIPLES.md`](./docs/ENGINEERING_PRINCIPLES.md). The
   canonical policy this file defers to; read it before changing behaviour.
+- **Incident learning** — significant failures get a blameless review under
+  [principle 13](./docs/ENGINEERING_PRINCIPLES.md#13-learn-from-significant-failures-without-blame);
+  records and the template live in
+  [`docs/incidents/`](./docs/incidents/README.md).
 - **Activation / squash functions** —
   [`docs/ACTIVATION_FUNCTIONS.md`](./docs/ACTIVATION_FUNCTIONS.md) and
   [`src/methods/activations/README.md`](./src/methods/activations/README.md).
