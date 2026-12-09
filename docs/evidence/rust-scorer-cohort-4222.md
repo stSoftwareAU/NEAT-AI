@@ -306,10 +306,14 @@ the question again.
   does not model. On a GPU host, `COHORT_BENCH_DIRECTORY_GPU=auto` moves
   directory mode for those shapes to the GPU, while cohort mode (CPU only) and
   the solo reference (always CPU, see Backend routing) stay on the CPU. `on`
-  also forces the deep shapes onto the scratch kernel. A GPU host would run:
+  also forces the deep shapes onto the scratch kernel. The `recurrent` shape is
+  in the list because `forwardOnly` plays no part in the GPU hostability check
+  (`rust_scorer/src/multi_score.rs:1104-1107` at `c6af5d9`), so its directory
+  fallback goes to the GPU under `auto` like any width-48 shape. A GPU host
+  would run:
 
   ```bash
-  COHORT_BENCH_DIRECTORY_GPU=auto COHORT_BENCH_SHAPES=near-clone,mixed,diverse,many-near-clone,many-diverse COHORT_BENCH_RECORDS=65536 COHORT_BENCH_BUDGET_MS=20000 deno run -A bench/RustScorerCohort.ts <path>/rust_scorer --out <file>.jsonl
+  COHORT_BENCH_DIRECTORY_GPU=auto COHORT_BENCH_SHAPES=near-clone,mixed,diverse,recurrent,many-near-clone,many-diverse COHORT_BENCH_RECORDS=65536 COHORT_BENCH_BUDGET_MS=20000 deno run -A bench/RustScorerCohort.ts <path>/rust_scorer --out <file>.jsonl
   ```
 - Production-scale cohorts larger than 64, and recurrent production-scale
   creatures. Production scale here is the AGENTS.md size; a larger creature

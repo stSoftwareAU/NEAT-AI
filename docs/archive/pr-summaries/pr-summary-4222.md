@@ -15,7 +15,8 @@ Racing (`--race-stdio`) runs are always CPU. Under `--gpu auto`, only private-
 kernel or shallow pools go to the GPU, so of the bench's shapes only the
 width-48 ones would. Decision (c) and "Not measured" now say what forwarding
 `--cohort` actually gives up, and "Not measured" gives the command a GPU host
-would run. No production code changed.
+would run, now with every width-48 shape, `recurrent` included. No production
+code changed.
 
 Two parts of the issue stay open, both outside this run's reach: the GPU-host
 run, and linking a NEAT-AI-scorer dependency. Part of #4222.
@@ -50,9 +51,15 @@ run, and linking a NEAT-AI-scorer dependency. Part of #4222.
   `c6af5d9` ("Replace yanked pin-project-lite dependency (Issue #698)"). Cohort
   code lives only in that repository (`rust_scorer/src/cohort.rs`). A code
   search of NEAT-AI-core finds no cohort implementation.
-- A REST search of NEAT-AI-scorer's issues for "cohort" on 2026-12-09 found
-  #683, #684 and #692, all closed. No issue tracks the scorer changes listed in
-  the evidence doc.
+- A REST search of NEAT-AI-scorer for "cohort" on 2026-12-09 found one issue,
+  #683 (closed), and two merged PRs, #684 and #692. No open issue tracks the
+  scorer changes listed in the evidence doc
+  (`gh issue list -R stSoftwareAU/NEAT-AI-scorer --state open --search cohort`
+  returns nothing).
+- At `c6af5d9`, the scorer's GPU hostability check ignores `forwardOnly`
+  (`rust_scorer/src/multi_score.rs:1104-1107`). A recurrent creature is as
+  GPU-hostable as a forward-only one of the same shape, so the bench's width-48
+  `recurrent` shape belongs in the GPU-host command.
 - This host has no GPU (`/dev/dri` absent, no `nvidia-smi`).
 
 ## Evidence
@@ -76,28 +83,35 @@ flowchart TD
 
 ## Acceptance Criteria
 
-- **missing** — "Benchmark existing Rust cohort route on representative
+<!-- vibe-spec-review inputs="diff+issue-body" -->
+
+- **partial** — "Benchmark existing Rust cohort route on representative
   near-clone, diverse, mixed, recurrent and large cohorts, same
-  scores/corpus/sample/cost and equal wall budget" (the GPU-backend comparison
-  only) — reason: external: needs a host with a GPU adapter. On that host, an
-  operator or a worker with GPU access runs the command in §Not measured of
-  `docs/evidence/rust-scorer-cohort-4222.md`
-  (`COHORT_BENCH_DIRECTORY_GPU=auto … deno run -A bench/RustScorerCohort.ts`).
-  The CPU comparison of every shape is already measured, and §Backend routing
-  shows that the CPU is what `auto` picks for the deep shapes.
-- **missing** — "If native cohort eligibility/routing or partitioning needs an
-  enhancement, put it in Rust scorer/core and link the dependency" — reason:
-  external: the cohort code is in stSoftwareAU/NEAT-AI-scorer
-  (`rust_scorer/src/cohort.rs`), which NEAT-AI's manifests do not declare, so
-  this run cannot push there or file an issue there. An operator files the three
-  changes in §"Scorer-side changes that would reopen the decision" in
-  NEAT-AI-scorer with the worker's `route-issue` command, then links it from
-  that section.
+  scores/corpus/sample/cost and equal wall budget" — evidence:
+  `docs/evidence/rust-scorer-cohort-4222.md` (§Results, §Backend routing, §Not
+  measured), `bench/RustScorerCohort.ts` — reviewer: partial — reason: the CPU
+  comparison of every shape is measured (#4236, #4238), but the GPU-backend run
+  is not, because this host has no GPU adapter (`/dev/dri` absent, no
+  `nvidia-smi`, no Vulkan ICD). An operator or a worker with GPU access runs the
+  command in §Not measured on a GPU host. That command now lists every width-48
+  shape, `recurrent` included.
+- **partial** — "If native cohort eligibility/routing or partitioning needs an
+  enhancement, put it in Rust scorer/core and link the dependency" — evidence:
+  `docs/evidence/rust-scorer-cohort-4222.md` §"Scorer-side changes that would
+  reopen the decision" — reviewer: partial — reason: the three enhancements are
+  named and assigned to their owning repository, stSoftwareAU/NEAT-AI-scorer
+  (`rust_scorer/src/cohort.rs`), and no grouping logic went into TypeScript. No
+  dependency is linked: no open scorer issue tracks the changes, and NEAT-AI's
+  manifests do not declare that repository, so this run cannot file there. An
+  operator files the three changes with the worker's `route-issue` command, then
+  links the new issue from that section.
 
 ## Test Plan
 
 - No test was added or edited. The diff is an evidence doc and a comment in
   `bench/RustScorerCohort.ts`, with no code change.
+- Every shape name in the §Not measured command, `recurrent` included, is a
+  `SHAPES` entry in `bench/RustScorerCohort.ts`, so `selectShapes` accepts it.
 - `deno fmt`, `deno lint` and `deno check` on `bench/RustScorerCohort.ts` were
   clean. `markdownlint-cli2` with the repository config reported 0 issues.
 - `./quality.sh < /dev/null` ran twice:
