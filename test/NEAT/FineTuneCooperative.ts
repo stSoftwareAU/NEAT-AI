@@ -35,7 +35,8 @@ import {
  * `work.yield` call, which shows that `make` yields but not how long it holds
  * the thread between yields. The last test charges the cost per random draw
  * inside the candidate work instead, so a synchronous stretch between yields
- * advances the fake clock and breaches the heartbeat-gap bound.
+ * advances the fake clock. It shows that a run which holds the thread breaches
+ * the heartbeat-gap bound while the cooperative run stays within it.
  */
 
 /** A scored population of four clones of a large forward-only creature. */
@@ -517,9 +518,14 @@ function drawChargedScenario(): {
  * measures work done rather than yields taken. A real `setTimeout` loop stands
  * in for the main-loop heartbeat and records the largest fake-time gap between
  * its ticks, including the tail after the last tick.
+ *
+ * With `holdThread` the work's `yield` resolves on a microtask only, never
+ * handing the thread back for a task turn, which models the pre-fix
+ * synchronous fine-tune. Otherwise it is the production cooperative yield.
  */
-async function runDrawChargedFineTune(): Promise<{
-  clock: number;
+async function runDrawChargedFineTune(
+  { holdThread = false }: { holdThread?: boolean } = {},
+): Promise<{
   maxGapMS: number;
   ticks: number;
   candidates: number;
@@ -562,7 +568,9 @@ async function runDrawChargedFineTune(): Promise<{
 
   const work: EvolutionWork = {
     ...fineTuneWork(neat, neat.abandonEpoch, () => t),
-    yield: createCooperativeYield(() => t),
+    yield: holdThread
+      ? () => Promise.resolve()
+      : createCooperativeYield(() => t),
   };
 
   let made: Creature[];
@@ -574,16 +582,17 @@ async function runDrawChargedFineTune(): Promise<{
     setRandomNumberGenerator(inner);
   }
   maxGapMS = Math.max(maxGapMS, t - lastBeat);
-  return { clock: t, maxGapMS, ticks, candidates: made.length };
+  return { maxGapMS, ticks, candidates: made.length };
 }
 
 Deno.test("FindTunePopulation.make never holds the thread for more than the heartbeat bound while each candidate step's work is slow", async () => {
-  const run = await runDrawChargedFineTune();
-
+  const held = await runDrawChargedFineTune({ holdThread: true });
   assert(
-    run.clock >= 5 * HEARTBEAT_GAP_BOUND_MS,
-    `the modelled work (${run.clock}ms) must dwarf the ${HEARTBEAT_GAP_BOUND_MS}ms bound, or one synchronous block would not breach it`,
+    held.maxGapMS > HEARTBEAT_GAP_BOUND_MS,
+    `holding the thread gapped only ${held.maxGapMS}ms, so it must breach the ${HEARTBEAT_GAP_BOUND_MS}ms bound; otherwise the modelled cost is too small for the bound to mean anything`,
   );
+
+  const run = await runDrawChargedFineTune();
   assert(
     run.maxGapMS <= HEARTBEAT_GAP_BOUND_MS,
     `the heartbeat gapped ${run.maxGapMS}ms, over the ${HEARTBEAT_GAP_BOUND_MS}ms bound`,
@@ -591,5 +600,10 @@ Deno.test("FindTunePopulation.make never holds the thread for more than the hear
   assert(
     run.candidates > 2,
     `expected more than 2 candidates, got ${run.candidates}`,
+  );
+  assertEquals(
+    run.candidates,
+    held.candidates,
+    "yielding must not change which candidates fine-tune makes",
   );
 });
