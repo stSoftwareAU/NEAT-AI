@@ -24,6 +24,8 @@ import {
   chunkFocusList,
   runAnalysisLoop,
 } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts";
+import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
+import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorder.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { RustParallelAnalysisInput } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
@@ -109,6 +111,7 @@ async function runWithMockedAnalyzeParallel(
   capturedFocusSizes: number[];
   capturedCalls: CapturedCall[];
   perfStats: DiscoveryPerformanceStats;
+  result: DiscoverResult;
 }> {
   await initWasmForTests();
 
@@ -167,8 +170,9 @@ async function runWithMockedAnalyzeParallel(
   // Give the DiscoverStructure a matching deadline
   structure.extendTimeoutForAnalysis(600);
 
+  let result: DiscoverResult;
   try {
-    await runAnalysisLoop(
+    result = await runAnalysisLoop(
       {
         ID: "T-2380",
         config,
@@ -197,7 +201,7 @@ async function runWithMockedAnalyzeParallel(
     }
   }
 
-  return { capturedFocusSizes, capturedCalls, perfStats };
+  return { capturedFocusSizes, capturedCalls, perfStats, result };
 }
 
 Deno.test("chunkFocusList splits into fixed-size sublists", () => {
@@ -396,4 +400,80 @@ Deno.test("runAnalysisLoop does not mark analysisStalled when all chunks finish 
     perfStats.analysisStalled,
     "analysisStalled must stay false when chunks complete within per-chunk budget",
   );
+});
+
+const EMPTY_SUCCESS = () => ({
+  success: true as const,
+  helpfulNeurons: [],
+  helpfulSynapses: [],
+  harmfulSynapses: [],
+});
+
+Deno.test("runAnalysisLoop labels a normal end as completed", async () => {
+  const { result } = await runWithMockedAnalyzeParallel({
+    analyzeParallel: EMPTY_SUCCESS,
+    analysisChunkSize: 2,
+    perChunkMaxMs: 60_000,
+    discoveryMaxNeurons: 6,
+  });
+
+  assertEquals(result.analysisOutcome, "completed");
+});
+
+Deno.test("runAnalysisLoop labels a throughput stall as stalled, not completed", async () => {
+  let tick = 1_000_000;
+  const advanceNow = () => {
+    tick += 5_000;
+    return tick;
+  };
+
+  const { result, perfStats } = await runWithMockedAnalyzeParallel({
+    analyzeParallel: EMPTY_SUCCESS,
+    analysisChunkSize: 1,
+    perChunkMaxMs: 100,
+    discoveryMaxNeurons: 6,
+    now: advanceNow,
+  });
+
+  assert(perfStats.analysisStalled);
+  assertEquals(result.analysisOutcome, "stalled");
+});
+
+Deno.test("runAnalysisLoop labels discoveryMaxNeurons <= 0 as skipped-max-neurons", async () => {
+  const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
+    analyzeParallel: EMPTY_SUCCESS,
+    analysisChunkSize: 2,
+    perChunkMaxMs: 60_000,
+    discoveryMaxNeurons: 0,
+  });
+
+  assertEquals(capturedFocusSizes.length, 0);
+  assertEquals(result.analysisOutcome, "skipped-max-neurons");
+});
+
+Deno.test("runAnalysisLoop labels a refused native analysis as native-analysis-unavailable", async () => {
+  const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
+    analyzeParallel: () => ({
+      success: false as const,
+      error: "GPU unavailable",
+    }),
+    analysisChunkSize: 2,
+    perChunkMaxMs: 60_000,
+    discoveryMaxNeurons: 6,
+  });
+
+  assert(capturedFocusSizes.length > 0, "native analysis must be attempted");
+  assertEquals(result.analysisOutcome, "native-analysis-unavailable");
+});
+
+Deno.test("recordDirectory labels an unavailable discovery library as skipped-discovery-unavailable", async () => {
+  await initWasmForTests();
+  const creature = makeTestCreature();
+  const config = createNeatConfig({ log: 0 });
+
+  const result = await recordDirectory(creature, ".tmp/not-used", config, {
+    isRustDiscoveryEnabled: () => false,
+  });
+
+  assertEquals(result.analysisOutcome, "skipped-discovery-unavailable");
 });

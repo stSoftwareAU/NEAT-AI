@@ -63,6 +63,9 @@ export function fromRustRemovalCandidate(
 export type DiscoveryAnalysisOutcome =
   | "completed"
   | "heap-aborted"
+  | "stalled"
+  | "skipped-max-neurons"
+  | "native-analysis-unavailable"
   | "skipped-discovery-unavailable"
   | "skipped-recording-failed"
   | "skipped-record-coverage"

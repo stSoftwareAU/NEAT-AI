@@ -426,6 +426,12 @@ export async function runAnalysisLoop(
     (() => isHeapCritical(config.memory));
   let stalledFlag = false;
   let heapAbortedFlag = false;
+  let skippedNoNeuronsFlag = false;
+  // Chunks submitted to the native combined analysis, and how many of those
+  // came back with a result. A chunk the native library refused (GPU off or
+  // unavailable, missing wire uuid, failure) returns `undefined`.
+  let chunksSubmitted = 0;
+  let chunksWithNativeResult = 0;
   while (retryAttempt <= maxRetries) {
     // Issue #2735: in-loop heap guard. The extension-boundary guard
     // (Issue #2594) only samples heap once, before analysis starts. With a
@@ -467,6 +473,7 @@ export async function runAnalysisLoop(
           } skipping analysis phase because discoveryMaxNeurons <= 0`,
         );
       }
+      skippedNoNeuronsFlag = true;
       break;
     }
     const focusSelectStart = now();
@@ -627,7 +634,9 @@ export async function runAnalysisLoop(
       );
       const chunkElapsed = now() - chunkStart;
       perfStats.rustCombinedAnalysisTime += chunkElapsed;
+      chunksSubmitted++;
       if (combinedResult) {
+        chunksWithNativeResult++;
         ctx.refreshAnalysisTimeout(discoverStructure);
       }
 
@@ -1052,6 +1061,18 @@ export async function runAnalysisLoop(
   // Surface the in-loop heap abort (Issue #2735) so callers can distinguish a
   // graceful memory-pressure bail-out from normal completion.
   perfStats.analysisHeapAborted = heapAbortedFlag;
+  // Record why the loop ended. `completed` is reserved for a loop that reached
+  // its normal end; every early exit or refused native analysis is named so a
+  // caller never mistakes a cut-short pass for a genuine empty search.
+  discoverResult.analysisOutcome = heapAbortedFlag
+    ? "heap-aborted"
+    : stalledFlag
+    ? "stalled"
+    : skippedNoNeuronsFlag
+    ? "skipped-max-neurons"
+    : chunksSubmitted > 0 && chunksWithNativeResult === 0
+    ? "native-analysis-unavailable"
+    : "completed";
 
   // Collect low-impact removal candidates from Rust focus ranking
   const removalCandidates = discoverStructure.getRemovalCandidates();

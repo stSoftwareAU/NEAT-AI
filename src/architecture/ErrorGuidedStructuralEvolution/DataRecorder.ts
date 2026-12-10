@@ -493,9 +493,6 @@ export class DataRecorder {
 
       perfStats.logSummary(this.ID, config);
 
-      discoverResult.analysisOutcome = perfStats.analysisHeapAborted
-        ? "heap-aborted"
-        : "completed";
       return discoverResult;
     } catch (error) {
       // On error, show diagnostics unconditionally (indicates a bug)
