@@ -67,6 +67,7 @@ export type DiscoveryAnalysisOutcome =
   | "analysis-timeout"
   | "skipped-max-neurons"
   | "native-analysis-unavailable"
+  | "native-analysis-partial"
   | "skipped-discovery-unavailable"
   | "skipped-recording-failed"
   | "skipped-record-coverage"

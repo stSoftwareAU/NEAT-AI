@@ -433,6 +433,10 @@ export async function runAnalysisLoop(
   // unavailable, missing wire uuid, failure) returns `undefined`.
   let chunksSubmitted = 0;
   let chunksWithNativeResult = 0;
+  // The same counts for the first pass alone, so a pass where some chunks were
+  // refused natively is not reported as having run to its end.
+  let firstPassChunksSubmitted = 0;
+  let firstPassChunksWithNativeResult = 0;
   while (retryAttempt <= maxRetries) {
     // Issue #2735: in-loop heap guard. The extension-boundary guard
     // (Issue #2594) only samples heap once, before analysis starts. With a
@@ -636,8 +640,16 @@ export async function runAnalysisLoop(
       const chunkElapsed = now() - chunkStart;
       perfStats.rustCombinedAnalysisTime += chunkElapsed;
       chunksSubmitted++;
+      if (retryAttempt === 0) firstPassChunksSubmitted++;
       if (combinedResult) {
         chunksWithNativeResult++;
+        if (retryAttempt === 0) {
+          firstPassChunksWithNativeResult++;
+          // The native call stops at its own deadline and still reports
+          // success with partial results, so a returned result is not proof
+          // the chunk was fully analysed.
+          if (combinedResult.truncated) deadlineCutFirstPassFlag = true;
+        }
         ctx.refreshAnalysisTimeout(discoverStructure);
       }
 
@@ -1082,6 +1094,8 @@ export async function runAnalysisLoop(
     ? "skipped-max-neurons"
     : chunksSubmitted > 0 && chunksWithNativeResult === 0
     ? "native-analysis-unavailable"
+    : firstPassChunksWithNativeResult < firstPassChunksSubmitted
+    ? "native-analysis-partial"
     : "completed";
 
   // Collect low-impact removal candidates from Rust focus ranking

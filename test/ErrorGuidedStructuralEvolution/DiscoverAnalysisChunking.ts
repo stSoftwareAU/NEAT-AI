@@ -457,6 +457,59 @@ Deno.test("runAnalysisLoop labels a first pass cut short by the analysis deadlin
   assertEquals(result.analysisOutcome, "analysis-timeout");
 });
 
+Deno.test("runAnalysisLoop labels a single chunk truncated by the native deadline as analysis-timeout", async () => {
+  let tick = 1_000_000;
+  const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
+    // The native call stops at the deadline and still reports success with
+    // empty candidate arrays and metadata naming the truncation.
+    analyzeParallel: (input) => {
+      tick += 11 * 60 * 1000;
+      return {
+        success: true as const,
+        helpfulNeurons: [],
+        helpfulSynapses: [],
+        harmfulSynapses: [],
+        synapseMetadata: {
+          candidatesFound: 0,
+          candidatesReturned: 0,
+          timedOut: true,
+          completedFocusNeurons: 0,
+          totalFocusNeurons: input.focusNeurons.length,
+          starved: true,
+        },
+      };
+    },
+    analysisChunkSize: 0,
+    perChunkMaxMs: 0,
+    discoveryMaxNeurons: 6,
+    now: () => tick,
+  });
+
+  assertEquals(capturedFocusSizes.length, 1);
+  assertEquals(result.analysisOutcome, "analysis-timeout");
+});
+
+Deno.test("runAnalysisLoop labels a first pass with one natively refused chunk as native-analysis-partial", async () => {
+  let call = 0;
+  const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
+    analyzeParallel: () => {
+      call++;
+      return call === 2
+        ? {
+          success: false as const,
+          error: "analysis cancelled by memory pressure",
+        }
+        : EMPTY_SUCCESS();
+    },
+    analysisChunkSize: 1,
+    perChunkMaxMs: 60_000,
+    discoveryMaxNeurons: 6,
+  });
+
+  assert(capturedFocusSizes.length > 1, "several chunks must be attempted");
+  assertEquals(result.analysisOutcome, "native-analysis-partial");
+});
+
 Deno.test("runAnalysisLoop labels discoveryMaxNeurons <= 0 as skipped-max-neurons", async () => {
   const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
     analyzeParallel: EMPTY_SUCCESS,
