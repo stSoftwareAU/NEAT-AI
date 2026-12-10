@@ -1,6 +1,6 @@
 /**
  * `recordDirectory` reports why a discovery pass produced no candidates
- * (stSoftwareAU/GRQ#5914). These tests pin the labels for the record-phase
+ * (the discovery analysis outcome carried to `discoveryDir` callers). These tests pin the labels for the record-phase
  * early exits, so a caller can tell a skipped pass from a genuine empty search.
  */
 import { assertEquals } from "@std/assert";
