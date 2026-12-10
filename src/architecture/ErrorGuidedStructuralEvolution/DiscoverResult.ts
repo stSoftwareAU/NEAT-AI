@@ -64,6 +64,7 @@ export type DiscoveryAnalysisOutcome =
   | "completed"
   | "heap-aborted"
   | "stalled"
+  | "analysis-timeout"
   | "skipped-max-neurons"
   | "native-analysis-unavailable"
   | "skipped-discovery-unavailable"

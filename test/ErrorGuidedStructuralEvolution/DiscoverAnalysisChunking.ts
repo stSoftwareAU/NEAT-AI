@@ -439,6 +439,24 @@ Deno.test("runAnalysisLoop labels a throughput stall as stalled, not completed",
   assertEquals(result.analysisOutcome, "stalled");
 });
 
+Deno.test("runAnalysisLoop labels a first pass cut short by the analysis deadline as analysis-timeout", async () => {
+  let tick = 1_000_000;
+  const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
+    // The first chunk returns normally but burns the whole 10 minute budget.
+    analyzeParallel: () => {
+      tick += 11 * 60 * 1000;
+      return EMPTY_SUCCESS();
+    },
+    analysisChunkSize: 2,
+    perChunkMaxMs: 0,
+    discoveryMaxNeurons: 6,
+    now: () => tick,
+  });
+
+  assertEquals(capturedFocusSizes.length, 1);
+  assertEquals(result.analysisOutcome, "analysis-timeout");
+});
+
 Deno.test("runAnalysisLoop labels discoveryMaxNeurons <= 0 as skipped-max-neurons", async () => {
   const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
     analyzeParallel: EMPTY_SUCCESS,

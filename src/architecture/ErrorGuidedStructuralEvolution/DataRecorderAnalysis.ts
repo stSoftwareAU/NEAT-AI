@@ -427,6 +427,7 @@ export async function runAnalysisLoop(
   let stalledFlag = false;
   let heapAbortedFlag = false;
   let skippedNoNeuronsFlag = false;
+  let deadlineCutFirstPassFlag = false;
   // Chunks submitted to the native combined analysis, and how many of those
   // came back with a result. A chunk the native library refused (GPU off or
   // unavailable, missing wire uuid, failure) returns `undefined`.
@@ -993,6 +994,13 @@ export async function runAnalysisLoop(
       // deadline check route to the proper "analysis timeout reached" log.
       const chunkTimeRemaining = ctx.getTimeoutTS() - now();
       if (chunkTimeRemaining <= 0) {
+        // The first pass never submitted the rest of its focus list: the
+        // search was cut short by the budget, not run to its end. Later retry
+        // passes are best-effort extras, so running out of time in one is the
+        // normal end of the loop.
+        if (retryAttempt === 0 && chunkIdx < chunks.length) {
+          deadlineCutFirstPassFlag = true;
+        }
         break;
       }
     }
@@ -1068,6 +1076,8 @@ export async function runAnalysisLoop(
     ? "heap-aborted"
     : stalledFlag
     ? "stalled"
+    : deadlineCutFirstPassFlag
+    ? "analysis-timeout"
     : skippedNoNeuronsFlag
     ? "skipped-max-neurons"
     : chunksSubmitted > 0 && chunksWithNativeResult === 0
