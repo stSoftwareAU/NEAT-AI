@@ -321,6 +321,13 @@ export interface RustAnalyzeAllResult {
   synapse?: RustAnalyzeSynapsesResult;
   neuron?: RustAnalyzeNeuronsResult;
   error?: string;
+  /**
+   * True when the native analysis stopped at its wall-clock deadline and
+   * returned partial results (`success` is still true). Derived from the
+   * synapse/neuron metadata, which `convertParallelAnalysisResult` otherwise
+   * drops when the candidate arrays are empty.
+   */
+  truncated?: boolean;
 }
 
 /**
@@ -546,6 +553,12 @@ export interface RustSynapseDiagnostic {
 export interface RustCandidateMetadata {
   candidatesFound: number;
   candidatesReturned: number;
+  /** Set when the native analysis hit its wall-clock deadline. */
+  timedOut?: boolean;
+  completedFocusNeurons?: number;
+  totalFocusNeurons?: number;
+  /** Set when the native analysis ran out of budget before finishing. */
+  starved?: boolean;
 }
 
 export type RustNeuronDiagnosticReason =

@@ -426,6 +426,17 @@ export async function runAnalysisLoop(
     (() => isHeapCritical(config.memory));
   let stalledFlag = false;
   let heapAbortedFlag = false;
+  let skippedNoNeuronsFlag = false;
+  let deadlineCutFirstPassFlag = false;
+  // Chunks submitted to the native combined analysis, and how many of those
+  // came back with a result. A chunk the native library refused (GPU off or
+  // unavailable, missing wire uuid, failure) returns `undefined`.
+  let chunksSubmitted = 0;
+  let chunksWithNativeResult = 0;
+  // The same counts for the first pass alone, so a pass where some chunks were
+  // refused natively is not reported as having run to its end.
+  let firstPassChunksSubmitted = 0;
+  let firstPassChunksWithNativeResult = 0;
   while (retryAttempt <= maxRetries) {
     // Issue #2735: in-loop heap guard. The extension-boundary guard
     // (Issue #2594) only samples heap once, before analysis starts. With a
@@ -467,6 +478,7 @@ export async function runAnalysisLoop(
           } skipping analysis phase because discoveryMaxNeurons <= 0`,
         );
       }
+      skippedNoNeuronsFlag = true;
       break;
     }
     const focusSelectStart = now();
@@ -627,7 +639,17 @@ export async function runAnalysisLoop(
       );
       const chunkElapsed = now() - chunkStart;
       perfStats.rustCombinedAnalysisTime += chunkElapsed;
+      chunksSubmitted++;
+      if (retryAttempt === 0) firstPassChunksSubmitted++;
       if (combinedResult) {
+        chunksWithNativeResult++;
+        if (retryAttempt === 0) {
+          firstPassChunksWithNativeResult++;
+          // The native call stops at its own deadline and still reports
+          // success with partial results, so a returned result is not proof
+          // the chunk was fully analysed.
+          if (combinedResult.truncated) deadlineCutFirstPassFlag = true;
+        }
         ctx.refreshAnalysisTimeout(discoverStructure);
       }
 
@@ -984,6 +1006,13 @@ export async function runAnalysisLoop(
       // deadline check route to the proper "analysis timeout reached" log.
       const chunkTimeRemaining = ctx.getTimeoutTS() - now();
       if (chunkTimeRemaining <= 0) {
+        // The first pass never submitted the rest of its focus list: the
+        // search was cut short by the budget, not run to its end. Later retry
+        // passes are best-effort extras, so running out of time in one is the
+        // normal end of the loop.
+        if (retryAttempt === 0 && chunkIdx < chunks.length) {
+          deadlineCutFirstPassFlag = true;
+        }
         break;
       }
     }
@@ -1052,6 +1081,22 @@ export async function runAnalysisLoop(
   // Surface the in-loop heap abort (Issue #2735) so callers can distinguish a
   // graceful memory-pressure bail-out from normal completion.
   perfStats.analysisHeapAborted = heapAbortedFlag;
+  // Record why the loop ended. `completed` is reserved for a loop that reached
+  // its normal end; every early exit or refused native analysis is named so a
+  // caller never mistakes a cut-short pass for a genuine empty search.
+  discoverResult.analysisOutcome = heapAbortedFlag
+    ? "heap-aborted"
+    : stalledFlag
+    ? "stalled"
+    : deadlineCutFirstPassFlag
+    ? "analysis-timeout"
+    : skippedNoNeuronsFlag
+    ? "skipped-max-neurons"
+    : chunksSubmitted > 0 && chunksWithNativeResult === 0
+    ? "native-analysis-unavailable"
+    : firstPassChunksWithNativeResult < firstPassChunksSubmitted
+    ? "native-analysis-partial"
+    : "completed";
 
   // Collect low-impact removal candidates from Rust focus ranking
   const removalCandidates = discoverStructure.getRemovalCandidates();

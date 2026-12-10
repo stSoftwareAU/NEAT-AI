@@ -354,3 +354,27 @@ Deno.test("WorkerProcessor: evaluate errors do not dump diagnostics", async () =
     await Deno.remove(dataSetDir, { recursive: true });
   }
 });
+
+Deno.test(
+  "buildDiscoverResponsePayload: propagates analysisOutcome completed",
+  () => {
+    const result = makeMinimalDiscoverResult();
+    result.analysisOutcome = "completed";
+    assertEquals(
+      buildDiscoverResponsePayload(result).analysisOutcome,
+      "completed",
+    );
+  },
+);
+
+Deno.test(
+  "buildDiscoverResponsePayload: propagates a skipped analysisOutcome",
+  () => {
+    const result = makeMinimalDiscoverResult();
+    result.analysisOutcome = "skipped-record-coverage";
+    assertEquals(
+      buildDiscoverResponsePayload(result).analysisOutcome,
+      "skipped-record-coverage",
+    );
+  },
+);

@@ -266,6 +266,10 @@ export class DiscoveryRunner {
         noveltyEscalationActive: rawDiscover.noveltyEscalationActive ??
           undefined,
         creatureDroughtAlarm: rawDiscover.creatureDroughtAlarm ?? undefined,
+        heapAbortedAtExtensionBoundary:
+          rawDiscover.heapAbortedAtExtensionBoundary ??
+            undefined,
+        analysisOutcome: rawDiscover.analysisOutcome ?? undefined,
       };
 
       // Issue #3072: A drought escalation (novelty escalation active or the

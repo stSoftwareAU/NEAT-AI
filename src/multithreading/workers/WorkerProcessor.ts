@@ -227,6 +227,7 @@ export function buildDiscoverResponsePayload(
     // worker boundary so the parent thread can surface it via the
     // `discovery_complete` event.
     heapAbortedAtExtensionBoundary: result.heapAbortedAtExtensionBoundary,
+    analysisOutcome: result.analysisOutcome,
   };
 }
 

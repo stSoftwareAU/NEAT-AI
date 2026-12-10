@@ -11,6 +11,7 @@ import type {
   RustAnalyzeAllResult,
   RustAnalyzeNeuronsResult,
   RustAnalyzeSynapsesResult,
+  RustCandidateMetadata,
   RustParallelAnalysisInput,
   RustParallelAnalysisResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
@@ -280,10 +281,29 @@ export function convertParallelAnalysisResult(
     }
     : undefined;
 
+  const truncated = isMetadataTruncated(parallel.synapseMetadata) ||
+    isMetadataTruncated(parallel.neuronMetadata);
+
   return {
     success: parallel.success,
     synapse: synapseResult,
     neuron: neuronResult,
     error: parallel.error,
+    ...(truncated ? { truncated: true } : {}),
   };
+}
+
+/**
+ * Whether native candidate metadata reports an analysis that stopped before it
+ * covered every focus neuron (deadline hit, or the budget starved it).
+ */
+function isMetadataTruncated(
+  metadata: RustCandidateMetadata | undefined,
+): boolean {
+  if (!metadata) return false;
+  if (metadata.starved === true) return true;
+  return metadata.timedOut === true &&
+    (metadata.completedFocusNeurons === undefined ||
+      metadata.totalFocusNeurons === undefined ||
+      metadata.completedFocusNeurons < metadata.totalFocusNeurons);
 }
