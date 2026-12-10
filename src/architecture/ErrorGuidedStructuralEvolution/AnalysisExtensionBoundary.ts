@@ -24,7 +24,10 @@
 import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import type { MemoryUsageProvider } from "@neat/MemoryMonitor.ts";
 import type { Logger } from "@utils/Logger.ts";
-import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
+import type {
+  DiscoverResult,
+  DiscoveryAnalysisOutcome,
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import {
   checkAnalysisHeapAbort,
   type HeapGuardSample,
@@ -38,6 +41,8 @@ import {
 
 /** Options for {@link buildEmptyDiscoverResult}. */
 export interface EmptyDiscoverResultOptions {
+  /** Why the analysis produced no candidates (required for every empty result). */
+  analysisOutcome: DiscoveryAnalysisOutcome;
   /**
    * When `true`, marks the empty result as a heap-driven analysis-extension
    * abort so the upstream pipeline can emit `"heap_critical_skip"` rather than
@@ -57,7 +62,7 @@ export interface EmptyDiscoverResultOptions {
  */
 export function buildEmptyDiscoverResult(
   ID: string,
-  options: EmptyDiscoverResultOptions = {},
+  options: EmptyDiscoverResultOptions,
 ): DiscoverResult {
   const result: DiscoverResult = {
     ID,
@@ -68,6 +73,7 @@ export function buildEmptyDiscoverResult(
     removeHarmfulNeurons: undefined,
     removalCandidates: undefined,
     candidateSquashes: undefined,
+    analysisOutcome: options.analysisOutcome,
   };
   // Only attach the signal when explicitly requested so happy-path and
   // non-heap early returns leave the field `undefined` on the wire.
@@ -103,6 +109,7 @@ export function resolveHeapAbortBoundary(
   const heapAbort = checkAnalysisHeapAbort(ID, memoryConfig, logger, provider);
   if (!heapAbort.abort) return null;
   return buildEmptyDiscoverResult(ID, {
+    analysisOutcome: "skipped-heap-critical",
     heapAbortedAtExtensionBoundary: true,
   });
 }

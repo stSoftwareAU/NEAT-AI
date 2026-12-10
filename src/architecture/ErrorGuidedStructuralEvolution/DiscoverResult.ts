@@ -57,8 +57,25 @@ export function fromRustRemovalCandidate(
   };
 }
 
+/**
+ * What the discovery analysis phase actually did.
+ */
+export type DiscoveryAnalysisOutcome =
+  | "completed"
+  | "heap-aborted"
+  | "skipped-discovery-unavailable"
+  | "skipped-recording-failed"
+  | "skipped-record-coverage"
+  | "skipped-heap-critical";
+
 export interface DiscoverResult {
   ID: string;
+  /**
+   * What the analysis phase actually did. `completed` is the only value that
+   * is evidence a search ran to the end; every other value means the search
+   * was skipped or cut short. Absent on results from older versions.
+   */
+  analysisOutcome?: DiscoveryAnalysisOutcome;
   addHelpfulSynapses: CandidateSynapse[] | undefined;
   addHelpfulNeurons: CandidateNeuron[] | undefined;
   /** Grouped candidates with an ordered `operations[]` list. */

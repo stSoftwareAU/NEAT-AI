@@ -29,7 +29,9 @@ function provider(sample: MemoryUsageSample): () => MemoryUsageSample {
 }
 
 Deno.test("buildEmptyDiscoverResult: every candidate field is undefined, no heap flag", () => {
-  const result = buildEmptyDiscoverResult("disc-1");
+  const result = buildEmptyDiscoverResult("disc-1", {
+    analysisOutcome: "skipped-discovery-unavailable",
+  });
   assertEquals(result.ID, "disc-1");
   assertEquals(result.addHelpfulSynapses, undefined);
   assertEquals(result.addHelpfulNeurons, undefined);
@@ -45,6 +47,7 @@ Deno.test("buildEmptyDiscoverResult: every candidate field is undefined, no heap
 
 Deno.test("buildEmptyDiscoverResult: heap-abort option sets the structured flag", () => {
   const result = buildEmptyDiscoverResult("disc-2", {
+    analysisOutcome: "skipped-heap-critical",
     heapAbortedAtExtensionBoundary: true,
   });
   assertEquals(result.heapAbortedAtExtensionBoundary, true);
@@ -52,8 +55,19 @@ Deno.test("buildEmptyDiscoverResult: heap-abort option sets the structured flag"
 
 Deno.test("buildEmptyDiscoverResult: heap-abort option false leaves the flag unset", () => {
   const result = buildEmptyDiscoverResult("disc-3", {
+    analysisOutcome: "skipped-heap-critical",
     heapAbortedAtExtensionBoundary: false,
   });
+  assertEquals(result.heapAbortedAtExtensionBoundary, undefined);
+});
+
+Deno.test("buildEmptyDiscoverResult: carries the analysis outcome and no candidates", () => {
+  const result = buildEmptyDiscoverResult("disc-o", {
+    analysisOutcome: "skipped-recording-failed",
+  });
+  assertEquals(result.analysisOutcome, "skipped-recording-failed");
+  assertEquals(result.addHelpfulSynapses, undefined);
+  assertEquals(result.removalCandidates, undefined);
   assertEquals(result.heapAbortedAtExtensionBoundary, undefined);
 });
 
@@ -77,6 +91,7 @@ Deno.test("resolveHeapAbortBoundary: returns aborted result on legacy CRITICAL (
   assert(decision !== null);
   assertEquals(decision?.heapAbortedAtExtensionBoundary, true);
   assertEquals(decision?.ID, "disc-5");
+  assertEquals(decision?.analysisOutcome, "skipped-heap-critical");
 });
 
 Deno.test("resolveHeapAbortBoundary: native-budget headroom suppresses the abort despite CRITICAL V8 fraction", () => {

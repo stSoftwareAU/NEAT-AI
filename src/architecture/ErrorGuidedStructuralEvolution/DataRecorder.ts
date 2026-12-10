@@ -262,7 +262,9 @@ export class DataRecorder {
         );
       }
       // Return empty result - discovery is skipped
-      return buildEmptyDiscoverResult(this.ID);
+      return buildEmptyDiscoverResult(this.ID, {
+        analysisOutcome: "skipped-discovery-unavailable",
+      });
     }
 
     const binaryFiles = await this.getBinaryFiles(dataDir);
@@ -354,7 +356,9 @@ export class DataRecorder {
       fileProcessTime = perfStats.fileProcessingTime;
 
       if (!recordingSuccess) {
-        return buildEmptyDiscoverResult(this.ID);
+        return buildEmptyDiscoverResult(this.ID, {
+          analysisOutcome: "skipped-recording-failed",
+        });
       }
 
       // Issue #3073: Record-coverage guard. When recording timed out having
@@ -386,7 +390,9 @@ export class DataRecorder {
             }%).`,
         );
         await this.runCleanup(discoverStructure, perfStats, startTime);
-        return buildEmptyDiscoverResult(this.ID);
+        return buildEmptyDiscoverResult(this.ID, {
+          analysisOutcome: "skipped-record-coverage",
+        });
       }
 
       // Issue #3026: Release record-phase JS retainers before sampling the
@@ -487,6 +493,9 @@ export class DataRecorder {
 
       perfStats.logSummary(this.ID, config);
 
+      discoverResult.analysisOutcome = perfStats.analysisHeapAborted
+        ? "heap-aborted"
+        : "completed";
       return discoverResult;
     } catch (error) {
       // On error, show diagnostics unconditionally (indicates a bug)
