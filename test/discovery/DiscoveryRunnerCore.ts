@@ -497,3 +497,32 @@ Deno.test("DiscoveryRunner returns no improvement when candidates are not better
     // nothing
   }
 });
+
+Deno.test("DiscoveryRunner carries analysisOutcome and heapAbortedAtExtensionBoundary to discoverDir callers", async () => {
+  const discoveryResult: DiscoverResult = {
+    ID: "OUTCOME",
+    addHelpfulSynapses: undefined,
+    addHelpfulNeurons: undefined,
+    coordinatedStructuralCandidates: undefined,
+    removeHarmfulSynapse: undefined,
+    removeHarmfulNeurons: undefined,
+    removalCandidates: undefined,
+    candidateSquashes: undefined,
+    analysisOutcome: "skipped-record-coverage",
+    heapAbortedAtExtensionBoundary: true,
+  };
+
+  const runner = new DiscoveryRunner({
+    rustDiscoveryEnabled: () => true,
+    workerFactory: () => new FakeWorker(discoveryResult, () => 1.0),
+  });
+
+  const result = await runner.discoverDir({
+    creature: makeBaseCreature(),
+    dataDir: "/tmp/data",
+    options: makeOptions(),
+  });
+
+  assertEquals(result.discovery.analysisOutcome, "skipped-record-coverage");
+  assertEquals(result.discovery.heapAbortedAtExtensionBoundary, true);
+});

@@ -194,7 +194,7 @@ export async function loadNeuronRecords(
   }
 
   // Read from Parquet via Rust FFI
-  const readResult = deps.readDiscoveryRecords({
+  const readResult = await deps.readDiscoveryRecords({
     parquet_file: parquetFilePath,
     neuron_uuid: neuronIdStr,
   });

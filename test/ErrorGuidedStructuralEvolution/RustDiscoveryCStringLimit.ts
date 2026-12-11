@@ -25,7 +25,7 @@ const hasFfiPermission = (() => {
 Deno.test({
   name: "readDiscoveryRecords accepts large JSON payloads from Rust",
   ignore: !hasFfiPermission,
-  fn() {
+  async fn() {
     closeRustLibrary();
 
     const extension = (() => {
@@ -147,7 +147,7 @@ Deno.test({
     const envSetStub = stub(Deno.env, "set");
 
     try {
-      const result = readDiscoveryRecords(
+      const result = await readDiscoveryRecords(
         {
           parquet_file: "/tmp/fake.parquet",
           neuron_uuid: "neuron-0",

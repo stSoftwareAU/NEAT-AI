@@ -22,6 +22,8 @@
  *   to tick. An age at or below about one interval means the loop was alive
  *   and the run was simply over budget.
  * - `inFlightPhase` is the phase the run last declared with `setPhase`.
+ * - `activeOperation` is the latest pre-operation detail published in shared
+ *   memory, or `untracked` after a phase without detail.
  * - `heartbeatIntervalMS` is the interval the heartbeat is measured against.
  * - `lastHeartbeatHeapUsedMB` is the V8 heap used, in MiB, when the main thread
  *   last ticked.
@@ -56,6 +58,8 @@ interface ArmMessage {
    * limit, both in bytes; 0 means not measured.
    */
   heapBuffer: SharedArrayBuffer;
+  /** Two bounded UTF-8 operation slots, preceded by their published index. */
+  operationBuffer: SharedArrayBuffer;
   /** Phase names, indexed by the phase slot. */
   phaseNames: readonly string[];
   /** The interval the heartbeat is measured against, echoed in the breach line. */
@@ -100,6 +104,7 @@ self.onmessage = (event: MessageEvent<ArmMessage>) => {
     generationBuffer,
     heartbeatBuffer,
     heapBuffer,
+    operationBuffer,
     phaseNames,
     heartbeatIntervalMS,
   } = event.data;
@@ -121,10 +126,23 @@ self.onmessage = (event: MessageEvent<ArmMessage>) => {
     const label = value < 0 ? "unknown" : String(value);
     const line = breachLine.replaceAll("{generation}", label);
     const ageMs = Math.max(0, Date.now() - Number(Atomics.load(heartbeat, 0)));
+    const operationSlot = Atomics.load(
+      new Int32Array(operationBuffer, 0, 1),
+      0,
+    );
+    const operationBytes = new Uint8Array(
+      operationBuffer,
+      4 + operationSlot * 1024,
+      1024,
+    );
+    const end = operationBytes.indexOf(0);
+    const operation = new TextDecoder().decode(
+      operationBytes.subarray(0, end < 0 ? 1024 : end),
+    );
     const phase = phaseNames[Atomics.load(generation, 1)];
     return `${line} lastHeartbeatAgeMs=${ageMs} inFlightPhase=${phase} heartbeatIntervalMS=${heartbeatIntervalMS} lastHeartbeatHeapUsedMB=${
       heapMB(0)
-    } heapLimitMB=${heapMB(1)}\n`;
+    } heapLimitMB=${heapMB(1)} activeOperation=${operation || "untracked"}\n`;
   };
 
   const breach = (): void => {

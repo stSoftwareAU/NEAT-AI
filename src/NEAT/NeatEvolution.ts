@@ -17,7 +17,10 @@ import {
   makeElitists,
   sortCreaturesByScore,
 } from "@architecture/ElitismUtils.ts";
-import { FindTunePopulation } from "@blackbox/FineTunePopulation.ts";
+import {
+  FindTunePopulation,
+  fineTuneWork,
+} from "@blackbox/FineTunePopulation.ts";
 import { Breed } from "@breed/Breed.ts";
 import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
 import { buildCohortStdContext } from "@breed/ParentSelection.ts";
@@ -32,6 +35,8 @@ import { computePerTaskTimeoutMinutes } from "@neat/PerTaskTrainingTimeout.ts";
 import { flushTrainingGainLog } from "@neat/NeatScheduling.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { mutateCooperatively } from "@neat/CooperativeMutation.ts";
+import type { EvolutionWork } from "@neat/EvolutionWork.ts";
+import type { EventLoopWatchdogPhase } from "@neat/EventLoopWatchdog.ts";
 import { CRISPR } from "@reconstruct/CRISPR.ts";
 import { CrisprError } from "@errors/CrisprError.ts";
 import { simplify } from "@optimize/Simplify.ts";
@@ -119,34 +124,53 @@ export interface EvolveResult {
    * distributions and depth buckets, per mutation operator.
    */
   mutationOperators: MutationOperatorReport;
+  /**
+   * Set only when construction (breeding, mutation or deduplication) was
+   * abandoned past the hard deadline. The generation did not complete, so
+   * callers must not bank it. A fitness-abandoned result (Issue #4052) leaves
+   * this unset and is still adopted by `finishGeneration`.
+   */
+  constructionAbandoned?: true;
 }
 
 /**
- * Issue #4052: the result for a generation abandoned by the hard deadline once
- * its fitness phase returned. Callers that await `evolve()` directly
- * (`evolveEnv`, `evolveRL`, and `evolveDir` when the in-fitness watchdog beats
- * its race poll) feed this straight into `finishGeneration`, so it must stay
+ * Issue #4052: the result for a generation abandoned by the hard deadline.
+ * Callers that await `evolve()` directly (`evolveEnv`, `evolveRL`, and
+ * `evolveDir` when the in-fitness watchdog beats its race poll) feed a
+ * fitness-abandoned result straight into `finishGeneration`, so it must stay
  * real: the champion and the averages are read from a sorted *copy* of
  * `neat.population` — the live array teardown's checkpoint write is iterating
  * is never reordered. Breeding and mutation did not run, so the mutation
  * report, squash histogram and breeding/result phase timings are empty.
+ *
+ * After selection, a construction abandon passes a private snapshot instead:
+ * teardown may already have disposed the committed population while a worker
+ * reply was pending. That result is marked `constructionAbandoned` and callers
+ * do not bank it.
  */
 function abandonedGenerationResult(
   neat: Neat,
   previousFittest: Creature | undefined,
   fitnessMs: number,
   totalMs: number,
+  snapshot?: Pick<
+    EvolveResult,
+    "fittest" | "averageScore" | "topologyAverages"
+  >,
 ): EvolveResult {
-  const ranked = sortCreaturesByScore([...neat.population]);
-  let champion = ranked[0];
-  assert(champion?.uuid, "Fittest creature has no UUID");
-  assert(champion.score, "No fittest creature score found");
-  // Same rule as the normal path: a tie keeps the previous champion.
-  if (previousFittest?.score !== undefined) {
-    if (previousFittest.score >= champion.score) champion = previousFittest;
+  let fittest = snapshot?.fittest;
+  if (!fittest) {
+    const ranked = sortCreaturesByScore([...neat.population]);
+    let champion = ranked[0];
+    assert(champion?.uuid, "Fittest creature has no UUID");
+    assert(champion.score, "No fittest creature score found");
+    // Same rule as the normal path: a tie keeps the previous champion.
+    if (previousFittest?.score !== undefined) {
+      if (previousFittest.score >= champion.score) champion = previousFittest;
+    }
+    fittest = champion.shallowClone();
+    fittest.score = champion.score;
   }
-  const fittest = champion.shallowClone();
-  fittest.score = champion.score;
   addTag(fittest, "score", fittest.score!.toString());
   applySeedWarmupTagsAtSave(
     fittest,
@@ -155,7 +179,8 @@ function abandonedGenerationResult(
   );
   return {
     fittest,
-    averageScore: computeAverageScore(neat.population),
+    averageScore: snapshot?.averageScore ??
+      computeAverageScore(neat.population),
     plateau: {
       onPlateau: neat.plateauDetector.isOnPlateau(),
       generationsOnPlateau: neat.plateauDetector.getGenerationsOnPlateau(),
@@ -179,7 +204,8 @@ function abandonedGenerationResult(
       heavyQueueMaxDepth: 0,
     }),
     squashHistogram: {},
-    topologyAverages: computeTopologyAverages(neat.population),
+    topologyAverages: snapshot?.topologyAverages ??
+      computeTopologyAverages(neat.population),
     mutationOperators: {
       operators: {},
       mcmc: { proposed: 0, accepted: 0, rejected: 0 },
@@ -218,7 +244,9 @@ export async function evolve(
   // anything sorts or otherwise rewrites neat.population in place — that
   // array is the one teardown's checkpoint write is iterating.
   const scheduledEpoch = neat.abandonEpoch;
-  const isAbandoned = () => neat.isRunAbandonedSince(scheduledEpoch);
+  const abandoned = () => neat.isRunAbandonedSince(scheduledEpoch);
+  const workFor = (phase: EventLoopWatchdogPhase): EvolutionWork =>
+    neat.evolutionWork(phase, scheduledEpoch);
 
   // Issue #2239: Per-generation timing diagnostics
   const evolveStartMs = Date.now();
@@ -581,6 +609,11 @@ export async function evolve(
 
   // Issue #1025: Use shallowClone() instead of fromJSON(exportJSON())
   const fittest = tmpFittest.shallowClone();
+  const cancellationSnapshot = {
+    fittest,
+    averageScore: results.averageScore,
+    topologyAverages: computeTopologyAverages(neat.population),
+  };
 
   fittest.score = tmpFittest.score;
   assert(fittest.score, "No fittest score found");
@@ -612,7 +645,10 @@ export async function evolve(
   assert(error, "No error tag found");
   let trainingTimeOutMinutes = 0;
   if (neat.endTimeTS) {
-    const diff = neat.endTimeTS - Date.now();
+    // Issue #4231: `endTimeTS` is anchored on the run's clock, so the time left
+    // is read from that same clock. An injected clock far from the wall clock
+    // would otherwise hand discovery and training a budget of millions of minutes.
+    const diff = neat.endTimeTS - neat.runNow();
     trainingTimeOutMinutes = Math.round(diff / 60_000);
 
     if (trainingTimeOutMinutes < 1) {
@@ -796,18 +832,41 @@ export async function evolve(
     newPopulation.push(creativeThinking);
   }
 
-  // Issue #4096: the fine-tune population runs synchronously on the main
-  // thread; it is named so a stall or breach line can point at it.
+  // Issue #4096: the fine-tune population is named so a stall or breach line
+  // can point at it. Issue #4231: it yields between candidates and stops
+  // admitting work at abandonment or the run's end time.
   neat.markPhase("fine-tune");
   const fineTuneStartMs = Date.now();
   const ftp = new FindTunePopulation(neat, neat.fineTuneTracker);
-  const fineTunedPopulation = ftp.make(
+  const fineTuneAdmission = fineTuneWork(neat, scheduledEpoch);
+  const fineTunedPopulation = await ftp.make(
     fittest,
     previousFittest,
     genus,
+    fineTuneAdmission,
   );
   neat.markPhase("untracked");
   const fineTuneMs = Date.now() - fineTuneStartMs;
+  if (abandoned()) {
+    getLogger().warn(
+      `[Neat] Generation ${neat.currentGeneration} abandoned past the hard deadline during fine-tune — leaving the committed population untouched (Issue #4231)`,
+    );
+    return {
+      ...abandonedGenerationResult(
+        neat,
+        previousFittest,
+        fitnessMs,
+        Date.now() - evolveStartMs,
+        cancellationSnapshot,
+      ),
+      constructionAbandoned: true,
+    };
+  }
+  if (fineTuneAdmission.abandoned()) {
+    getLogger().info(
+      `[Neat] fine-tune reached the run's end time; kept ${fineTunedPopulation.length} candidate(s) (Issue #4231)`,
+    );
+  }
 
   // Issue #2316: Compute effective population size via adaptive sizing.
   // When adaptive sizing is disabled, this returns the base config value.
@@ -896,11 +955,12 @@ export async function evolve(
   // Issue #1026: Use parallel breeding for improved performance
   // Issue #2239: Time parallel breeding phase
   // Issue #4096: name the phase for the off-main-thread watchdog breach line.
-  // Parent selection, quota allocation and the synchronous start of breedBatch
-  // (ranking, and each worker's first lazy pull from parentPairSource, which
-  // selects the pair and materialises its father, plus that request's export)
-  // run here, before the first await. Later pairs are selected inside the
-  // breeding loop.
+  // Ranking and breeding-quota allocation run under this phase. Pairs are
+  // pulled lazily from parentPairSource inside the breeding loop. Each worker's
+  // first pull does not wait for a timer turn (Issue #2314: workers breed while
+  // result processing runs), so it runs inside the breedBatch call and is
+  // reported under this phase; later pulls yield first and are reported under
+  // `breeding`.
   neat.markPhase("parent-selection");
   const breedingStartMs = Date.now();
   const parallelBreeding = new ParallelBreeding(
@@ -944,10 +1004,14 @@ export async function evolve(
       neat.speciesPlateauDetector,
     );
   }
+  let breedingPhase: EventLoopWatchdogPhase = "parent-selection";
   const rawBreedingPromise = parallelBreeding.breedBatch(
     breedingTarget,
     speciesQuotas,
-    isAbandoned,
+    // Each worker's first pull runs synchronously inside this call, while the
+    // phase is still `parent-selection`; later pulls report once the main
+    // thread has entered `breeding`.
+    neat.evolutionWork(() => breedingPhase, scheduledEpoch),
   );
   const breedingPromise = rawBreedingPromise.then((result) => {
     breedingWorkerEndMs = Date.now();
@@ -979,14 +1043,44 @@ export async function evolve(
     mergedExternal,
     neat.mergedUncommittedTrainIDs,
   );
+  const abandonedConstructionResult = (): EvolveResult => {
+    getLogger().warn(
+      `[Neat] Generation ${neat.currentGeneration} abandoned past the hard deadline — discarding its uncommitted population changes`,
+    );
+    neat.discardMergedUncommittedTraining();
+    for (const id of mergedExternal.discoveryIDs) {
+      getLogger().warn(
+        `Discovery ${id} discarded: generation abandoned past the hard deadline`,
+      );
+    }
+    for (const key of mergedExternal.replayKeys) {
+      getLogger().warn(
+        `Replay ${key} discarded: generation abandoned past the hard deadline`,
+      );
+    }
+    // Between phases: teardown must not be blamed on the last operation.
+    neat.markPhase("untracked");
+    return {
+      ...abandonedGenerationResult(
+        neat,
+        previousFittest,
+        fitnessMs,
+        Date.now() - evolveStartMs,
+        cancellationSnapshot,
+      ),
+      constructionAbandoned: true,
+    };
+  };
   const resultProcessingMs = Date.now() - resultProcessingStartMs;
   // From here to `await breedingPromise` returning, the main thread configures
-  // the mutator, selects each later pair and builds its father copy
+  // the mutator, selects every later pair and builds its father copy
   // (selectParent, findFather, createCompatibleFatherFromCreatures,
   // Creature.fromJSON), and handles each offspring a worker returns
-  // (Creature.fromJSON, memetic discover, the next pair's export). Only each
-  // worker's first pair is selected under `parent-selection`, so a block here
-  // is in pair selection, father materialisation or offspring handling.
+  // (Creature.fromJSON, memetic discover, the next pair's export). Ranking,
+  // quota allocation and, with a worker pool, each worker's first pair ran
+  // under `parent-selection`, so a block here is in a later pair's selection,
+  // father materialisation or offspring handling.
+  breedingPhase = "breeding";
   neat.markPhase("breeding");
 
   // Issue #2314: Compute plateau and MCMC configuration while workers breed.
@@ -1074,6 +1168,9 @@ export async function evolve(
   // Issue #2314: Await breeding results now that all overlapped main-thread
   // work is complete.
   const offspringBatch = await breedingPromise;
+  if (abandoned()) {
+    return abandonedConstructionResult();
+  }
   // Issue #3932: where the bred slice starts, so pre-selection screens the
   // offspring and nothing else. The creative-thinking clone ahead of it is
   // derived from an elite and is never a screening candidate.
@@ -1104,15 +1201,15 @@ export async function evolve(
   neat.mutationOperatorTelemetry.setParentBaselines(
     parallelBreeding.lastParentBaselines,
   );
+  const mutationWork = workFor("mutation");
   const mutationCompleted = await mutateCooperatively(
     newPopulation,
-    (creature) =>
-      mutator.mutateOffspring(
-        creature,
-        isAbandoned,
-      ),
-    isAbandoned,
+    (creature) => mutator.mutateAsync([creature], mutationWork),
+    abandoned,
   );
+  if (!mutationCompleted) {
+    return abandonedConstructionResult();
+  }
   // Issue #4096 (PR #4101 review): selection, assembly and trimming follow.
   neat.markPhase("untracked");
   const mutationMs = Date.now() - mutationStartMs;
@@ -1199,7 +1296,7 @@ export async function evolve(
   // result once it has been abandoned. The guard is checked here, before the
   // commit, and again before disposal (Issue #4061), because the dedup await
   // below can span a hard-deadline abandon.
-  const abandoned = neat.isRunAbandonedSince(scheduledEpoch);
+  const wasAbandoned = abandoned();
   // PR #4051 review: both are only ever read after being reassigned in the
   // `!abandoned` branch below, so no placeholder initial value is needed.
   let trim: ReturnType<typeof trimPopulationToSize>;
@@ -1209,38 +1306,11 @@ export async function evolve(
   let deduplicationMs = 0;
   let deduplicationUtilisation: WorkerUtilisationSnapshot | undefined;
 
-  if (abandoned) {
-    getLogger().warn(
-      `[Neat] Generation ${neat.currentGeneration} abandoned past the ` +
-        `hard deadline — discarding its population changes instead of ` +
-        `committing them (Issue #4050)`,
-    );
-    // Issue #4107: name each training task merged this generation, once,
-    // because the abandon drops its creatures. The IDs come from the merged
-    // results, not from creature tags: a discovery or replay creature built
-    // from a trained fittest keeps that task's trainID tag, although the task
-    // was committed in an earlier generation. If the teardown already named
-    // them (this evolve() resumed after it), the map is empty and nothing is
-    // logged twice.
-    neat.discardMergedUncommittedTraining();
-    // Issue #4115: name each discovery/replay creature this abandon discards.
-    for (const id of mergedExternal.discoveryIDs) {
-      getLogger().warn(
-        `Discovery ${id} discarded: generation abandoned past the hard deadline`,
-      );
-    }
-    for (const key of mergedExternal.replayKeys) {
-      getLogger().warn(
-        `Replay ${key} discarded: generation abandoned past the hard deadline`,
-      );
-    }
+  if (wasAbandoned) {
+    return abandonedConstructionResult();
   } else {
-    neat.population = budgeted.population; // Keep pseudo sorted.
-    // Issue #4107: this generation's trained creatures are committed now, so
-    // its merged training tasks are no longer at risk of being discarded.
-    // Issue #4099: log each one's `completed` line here, at commit, so a task
-    // ends with exactly one terminal line.
-    neat.commitMergedTraining();
+    // Build and deduplicate privately until every asynchronous step settles.
+    const nextPopulation = budgeted.population;
 
     if (budgeted.dropped.length > 0 && neat.config.verbose) {
       getLogger().info(
@@ -1261,7 +1331,7 @@ export async function evolve(
     // of 48 for `populationSize: 15` on a contended CI runner). Trim back to the
     // budget, dropping the weakest non-elite creatures.
     trim = trimPopulationToSize(
-      neat.population,
+      nextPopulation,
       elitists.length,
       effectivePopSize,
     );
@@ -1286,7 +1356,7 @@ export async function evolve(
       )
     ) {
       const immigrantCount = neat.randomImmigrants.immigrantCount(
-        neat.population.length,
+        nextPopulation.length,
         elitists.length,
       );
       const feedbackEnabled = fittest.forwardOnly === false;
@@ -1298,7 +1368,7 @@ export async function evolve(
         return immigrant;
       };
       const injection = injectRandomImmigrants(
-        neat.population,
+        nextPopulation,
         elitists.length,
         immigrantCount,
         makeImmigrant,
@@ -1329,12 +1399,14 @@ export async function evolve(
     //   • At worst, a few replacement templates are compiled lazily during
     //     fitness — a harmless cache overshoot.
     const deduplicationStartMs = Date.now();
-    // Issue #4096 (PR #4101 review): perform()'s synchronous first pass (UUIDs,
-    // genus) runs before its first await, so the phase is named before the call.
+    // Name the pass before registration yields to cancellation.
     neat.markPhase("deduplication");
+    if (abandoned()) {
+      return abandonedConstructionResult();
+    }
     const dedupPromise = deDuplicator.perform(
-      neat.population,
-      isAbandoned,
+      nextPopulation,
+      workFor("deduplication"),
     );
 
     // Issue #2287: Pre-warm WASM compilation cache before the next generation's
@@ -1344,7 +1416,7 @@ export async function evolve(
     // Issue #4096: name the phase for the off-main-thread watchdog breach line.
     neat.markPhase("pre-warm");
     const preWarmStartMs = Date.now();
-    preWarmResult = preWarmWasmCache(neat.population);
+    preWarmResult = preWarmWasmCache(nextPopulation);
     preWarmMs = Date.now() - preWarmStartMs;
     // Issue #2312: Snapshot after pre-warming — main thread only
     preWarmUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
@@ -1366,18 +1438,16 @@ export async function evolve(
     // hard-deadline abandon can land after the check before the commit. Re-check
     // immediately before disposal: once abandoned, the checkpoint writer may
     // still be exporting oldPopulation's members, so they are left undisposed.
-    if (neat.isRunAbandonedSince(scheduledEpoch)) {
-      getLogger().warn(
-        `[Neat] Generation ${neat.currentGeneration} abandoned past the ` +
-          `hard deadline mid-commit — leaving previous-population members ` +
-          `undisposed (Issue #4061)`,
-      );
+    if (abandoned()) {
+      return abandonedConstructionResult();
     } else {
+      neat.population = nextPopulation;
+      neat.commitMergedTraining();
       // Issue #1568: Dispose old population creatures not carried forward
       // Issue #3508: also dispose creatures dropped by the population budget.
       // Issue #4050: also dispose creatures dropped by the population cap (trimPopulationToSize).
       // A Set de-duplicates the sources so nothing is disposed twice.
-      const carriedForward = new Set(neat.population);
+      const carriedForward = new Set(nextPopulation);
       const toDispose = new Set<Creature>();
       for (const creature of oldPopulation) {
         if (!carriedForward.has(creature)) {

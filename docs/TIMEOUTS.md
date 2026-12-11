@@ -92,11 +92,14 @@ predicate, applying the same one-generation floor
   anything sorts or commits `neat.population`. The result it hands back is still
   real — the champion and averages come from a sorted _copy_ of the population —
   because `evolveDir`, `evolveEnv` and `evolveRL` all race `evolve()` against
-  the same deadlines and adopt that champion. The teardown's checkpoint write
-  (`writeCreatures`) also iterates a snapshot of the population taken at entry,
-  so the checkpoint holds every member exactly once (Issue #4052). **Generation
-  1 is awaited past the hard cap, but only up to the first-generation bound**
-  (Issues #3940, #4053): bounding it at the hard cap is what produced
+  the same deadlines and adopt that champion. A generation abandoned later,
+  while breeding, mutating or deduplicating, is different: nothing was
+  committed, so its result is marked `constructionAbandoned` and the callers do
+  not bank it. The teardown's checkpoint write (`writeCreatures`) also iterates
+  a snapshot of the population taken at entry, so the checkpoint holds every
+  member exactly once (Issue #4052). **Generation 1 is awaited past the hard
+  cap, but only up to the first-generation bound** (Issues #3940, #4053):
+  bounding it at the hard cap is what produced
   `keeping the 0 generation(s) already evolved`, and the per-task budgets below
   still clamp every discovery / training child to the cap, so a generation 1
   that is merely late ends on its own. One that outlives the first-generation
@@ -142,6 +145,70 @@ In every case the **partial results already gathered are kept** and the **best
 creature found so far is loaded onto the caller's creature**, `creatureStore` is
 written, and the run returns its normal `{ error, score, generation, time }`
 summary. The cap costs you only the _unfinished_ work, never the finished work.
+
+## Cooperative generation construction
+
+Breeding, mutation, deduplication and fine-tune share the run's abandonment
+epoch. Main-thread breeding yields to the event loop before parent selection and
+crossover. The worker path checks admission before dispatch and discards a reply
+received after abandonment, before loading it or reading its parents.
+
+Mutation yields inside each creature's batch, between operators and before batch
+repair and finalisation. Initial population seeding uses the same cooperative
+mutation path. Deduplication yields during population registration, replacement
+retries and fallback mutations. A generation constructs and deduplicates its
+next population privately, then publishes it after checking abandonment again. A
+late breeding completion uses the private scored champion snapshot rather than
+reading population members that teardown may already have disposed.
+
+Fine-tune (`FindTunePopulation.make`) uses the same scheduler. It yields on
+entry and between candidates: the compaction variants are computed together,
+then each accepted candidate and each `tuneRandomize` attempt inside
+`fineTuneImprovement` is its own step. A candidate's tune, `fix()` and UUID hash
+stay synchronous. Fine-tune stops admitting candidates once the generation is
+abandoned past the hard deadline, or once the run's soft end time
+(`timeoutMinutes`, `endTimeTS`) has passed. Candidates already accepted are kept
+and the generation finishes. At the end time, fine-tune logs
+`[Neat] fine-tune reached the run's end time` with the number of candidates
+kept. On abandonment the generation returns straight after fine-tune, before
+parent selection and breeding, and its uncommitted changes are discarded. The
+`fineTuneImprovement` call that merges a trained creature (popSize 1) is
+unchanged and stays synchronous.
+
+At these boundaries, a run-scoped scheduler yields on entry and once 10 ms have
+elapsed since its last task turn; short operations share a task turn.
+Abandonment is checked at every boundary, including those inside a time slice.
+An individual operator, repair, serialisation or hash is still synchronous. The
+independent watchdog remains the final backstop for a single operation that
+blocks the loop. The first-generation allowance is unchanged: **T=6 means 36
+minutes for generation 1, followed by the five-minute watchdog margin**, not a
+six-minute kill.
+
+Before instrumented construction operations, `getLogger().debug()` receives an
+`[EvolutionWork]` line with the operation, generation, progress and topology
+size where available. Mutation operator names appear in labels such as
+`mutation-operator:SUB_NODE`; repair export, fix and compilation, parent
+selection, compatible-father construction, serialisation and hashing have
+separate labels. The latest detail is also stored in shared memory. The watchdog
+appends `activeOperation=` to its breach line, even if the main thread cannot
+deliver a message or finish its timing report. A phase without detail clears the
+operation to `untracked`. The detail is limited to 255 characters and control
+characters are replaced with spaces.
+
+For diagnosis, retain the breach line and debug operation lines, the seed
+creature, random seed and mutation configuration.
+`bench/GenerationSynchronousProfile.ts` profiles the individual operations on a
+seeded synthetic creature:
+
+```sh
+deno run -A bench/GenerationSynchronousProfile.ts 9600
+```
+
+Bound that diagnostic process externally (`timeout` on Linux, `gtimeout` from
+coreutils on macOS). Synthetic timings do not identify the blocking operation in
+a field creature with a different topology or configuration. Exit 137
+accompanied by the watchdog breach line records its SIGKILL; it is not evidence
+of an OS OOM.
 
 ## 🧹 The post-loop teardown is bounded too (GRQ #4472)
 
@@ -370,9 +437,10 @@ Every abandon path now settles the work as well as the bookkeeping:
   [`WorkerTaskCancelledError`](../src/workers/WorkerTaskCancelledError.ts)
   naming the task, the worker, the elapsed time and the reason. NEAT's normal
   training-failure path reports it per task.
-- A worker that missed its own per-task deadline is **quarantined**: it is
-  marked unhealthy (skipped by `WorkerPool` selection) and terminated, because
-  handing a wedged isolate the next creature just buys another stuck task.
+- A worker with an unanswered training request past its deadline and grace is
+  **quarantined**: it is marked unhealthy (skipped by `WorkerPool` selection)
+  and terminated, because handing a wedged isolate the next creature just buys
+  another stuck task.
 - A worker `error` / `messageerror` event _after_ init no longer vanishes; it
   fails that worker's in-flight tasks with the crash as the cause and
   quarantines it.
@@ -384,10 +452,10 @@ Every abandon path now settles the work as well as the bookkeeping:
 - A labelled task (a training or discovery task, labelled with the creature uuid
   passed to `trainTracked` / `discover`) that fails because its worker was
   quarantined now carries its **own** label in its `WorkerTaskCancelledError`
-  reason, and says it was queued on the quarantined worker. It no longer repeats
-  the culprit task's reason. Other request kinds (evaluate, score, ...) are
-  unlabelled and keep the quarantine reason unchanged. The task that actually
-  missed its deadline keeps its own reason.
+  reason, and records its observed state: queued, running, native-returned or
+  finalised but undelivered (queued when no execution report was received). The
+  quarantine cause is retained. Other request kinds (evaluate, score, ...) are
+  unlabelled and keep the quarantine reason unchanged.
 
 A response that arrives after its task was cancelled is logged and discarded —
 never asserted on, since an assertion inside the worker's message listener would
@@ -566,6 +634,24 @@ relay. Read them as follows:
   the native call returned: in parsing, packaging or finalisation.
 - On a predictive-coding task, a `[training-backend]` line with no `finalised`
   line means the predictive-coding trainer had not returned.
+
+The parent also receives structured execution reports keyed by worker request
+ID. If a synchronous discovery FFI call is executing when the watchdog fires,
+the cancellation names that discovery UUID and native symbol. It does not
+attribute the isolate stall to a queued training request. A training result
+observed as `finalised` inside its window is described as undelivered, rather
+than as a training deadline overrun. Discovery's `[discovery-native]` records
+carry separate call IDs, so overlapping asynchronous work does not overwrite the
+synchronous blocker. Without an execution report, the watchdog describes the
+execution state as unconfirmed. Settled requests discard late reports and
+responses.
+
+To protect delivery, discovery's GPU probe, recording, ranking, record reads and
+Parquet merging are awaited off the isolate's event loop. New training avoids a
+worker with discovery in flight whenever another healthy worker exists,
+including across the fast and heavy pools. Training can borrow an idle fast
+worker when allowed, or wait until a worker is eligible. Deferred dispatch does
+not consume the creature's once-per-run training opportunity.
 
 ## 🔀 How the deadline propagates
 
@@ -758,13 +844,15 @@ the start of the main try block and before the population is seeded. With no
   error and the SIGTERM path all release it.
 - **Breach.** At the scheduled deadline the watchdog writes one stderr line,
   then SIGKILLs the process, which exits with status 137. `<s>` is the run's
-  elapsed seconds at the breach. The five trailing heartbeat fields
-  (`lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB>`)
-  are appended to the end of the line; the text before them is unchanged:
+  elapsed seconds at the breach. The six trailing fields
+  (`lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB> activeOperation=<detail|untracked>`)
+  are appended to the end of the line; the text before them is unchanged.
+  `activeOperation` is always last, is bounded to 255 characters and may contain
+  spaces, so read everything after `activeOperation=` as one value:
   - during generation 1:
-    `[Neat] First generation wedged after <s>s (event loop blocked past the first-generation bound; watchdog killing the process) — first-generation-wedged lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB>`
+    `[Neat] First generation wedged after <s>s (event loop blocked past the first-generation bound; watchdog killing the process) — first-generation-wedged lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB> activeOperation=<detail|untracked>`
   - later:
-    `[Neat] Run wedged after <s>s at generation <n> (event loop blocked past the hard cap; watchdog killing the process) lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB>`,
+    `[Neat] Run wedged after <s>s at generation <n> (event loop blocked past the hard cap; watchdog killing the process) lastHeartbeatAgeMs=<ms> inFlightPhase=<phase> heartbeatIntervalMS=<ms> lastHeartbeatHeapUsedMB=<MiB> heapLimitMB=<MiB> activeOperation=<detail|untracked>`,
     where `<n>` is the number of generations completed.
 
 ```mermaid
@@ -817,14 +905,18 @@ measurement that tells the two apart.
   `deduplication`. `fine-tune` covers the fine-tune population
   (`FindTunePopulation.make`, which calls `fineTuneImprovement`) that runs
   synchronously between write-scores and parent selection. `parent-selection`
-  covers parent selection, breeding-quota allocation and the synchronous start
-  of breeding before the first await: ranking, and each worker's first pair
-  (selection, father copy and request export). Pairs are selected lazily, so
-  only each worker's first pair is selected here. `result-processing` covers
+  covers ranking, breeding-quota allocation and, with a worker pool, each
+  worker's first pair (selection, father copy and request export). That first
+  pair is dispatched without waiting for a timer turn so the workers breed while
+  result processing runs, as before. Every later pair yields to the event loop
+  first and is selected under `breeding`, with `activeOperation` naming the step
+  (`parent-selection`, then the father copy and request export). The main-thread
+  fallback with no worker pool is the one behaviour change: every pair, the
+  first included, is selected under `breeding`. `result-processing` covers
   merging the completed training and discovery results
   (`processCompletedResults`) while the workers breed. `breeding` covers the
   wait for worker breeding: in it the main thread configures the mutator,
-  selects each later pair and builds its father copy (`selectParent`,
+  selects every later pair and builds its father copy (`selectParent`,
   `findFather`, `createCompatibleFatherFromCreatures`, `Creature.fromJSON`), and
   handles each offspring a worker returns (`Creature.fromJSON`, memetic
   `discover`, and exporting the next pair). A stall under `breeding` can
@@ -843,6 +935,11 @@ measurement that tells the two apart.
   recorded at its last heartbeat tick. **`heapLimitMB`** is the isolate's V8
   heap limit (MiB, `heap_size_limit` from `node:v8`), read once at arm. Either
   reads `unknown` when it was not measured.
+- **`activeOperation`** is the latest operation detail the run published, such
+  as `operation=mutation-operator:SUB_NODE generation=3 neurons=… synapses=…`,
+  or `untracked` when the run was between phases (including after a generation
+  was cooperatively abandoned). It is the last field, at most 255 characters,
+  and may contain spaces.
 
 Read `lastHeartbeatAgeMs` against `heartbeatIntervalMS`:
 
@@ -866,7 +963,7 @@ inference aid, not a measurement of GC time.
 An illustrative breach example, with the values made concrete:
 
 ```text
-[Neat] Run wedged after 1834s at generation 4 (event loop blocked past the hard cap; watchdog killing the process) lastHeartbeatAgeMs=312044 inFlightPhase=fitness heartbeatIntervalMS=1000 lastHeartbeatHeapUsedMB=2071 heapLimitMB=2163
+[Neat] Run wedged after 1834s at generation 4 (event loop blocked past the hard cap; watchdog killing the process) lastHeartbeatAgeMs=312044 inFlightPhase=fitness heartbeatIntervalMS=1000 lastHeartbeatHeapUsedMB=2071 heapLimitMB=2163 activeOperation=untracked
 ```
 
 Read this as: the main thread had not ticked for about 312 s, and it was last in
@@ -1240,6 +1337,11 @@ Deno 2.9.8 (a shared host, not a gate;
 
   A second run on the same host measured 537 ms / 1.7 s / 1.3 s / 5.5 s for the
   same four cases (indicative, shared host).
+
+From Issue #4231, fine-tune yields to the event loop between candidates, so this
+block is no longer one synchronous stretch. Each candidate remains synchronous
+(see
+[cooperative generation construction](#cooperative-generation-construction)).
 
 The 7.1.41 log cannot say how much of each generation's unitemised time is the
 fine-tune population and how much is the other untracked work (discovery and

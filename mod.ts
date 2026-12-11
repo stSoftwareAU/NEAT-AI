@@ -717,6 +717,37 @@ export {
 export { clearStaleSynapseRoles } from "@architecture/StaleSynapseRoles.ts";
 
 /**
+ * Compensated hidden-neuron removal through NEAT-AI-core (Issue #4221).
+ *
+ * For external candidate-selection callers (Intelligent Design, custom
+ * pruning policies) that have already chosen a suspect hidden neuron.
+ * {@link corePruneNeuron} hands the `CreatureExport` and the neuron's wire UUID
+ * to core's `prune_neuron` (Issue #3975), which folds the caller's measured
+ * mean activation into each target's bias, removes the neuron, cascades away
+ * survivors left with no path, and validates the result. The input export is
+ * never mutated. Core's refusals (for example `PROTECTED_NEURON` for an input
+ * or output) come back as `{ ok: false }`; targets core could not compensate
+ * are listed in `uncompensated`. There is no TypeScript fallback: an
+ * unavailable bundle or a malformed answer throws {@link WasmError}.
+ *
+ * @see {@link module:src/wasm/WasmPruneNeuron}
+ */
+export { corePruneNeuron } from "@wasm/WasmPruneNeuron.ts";
+export type {
+  PruneBiasFold,
+  PruneNeuronOutcome,
+  PruneNeuronRefusal,
+  PruneNeuronStats,
+  PruneNeuronSuccess,
+  PruneProxyStats,
+  PruneUncompensated,
+  PruneWeightShare,
+} from "@wasm/WasmPruneNeuron.ts";
+export type { PruneReport } from "@wasm/WasmPruneShared.ts";
+export { WasmError } from "@errors/WasmError.ts";
+export type { WasmErrorReason } from "@errors/WasmError.ts";
+
+/**
  * Upgrade to version 2.0.0
  *
  * Migrates a creature export whose `semanticVersion` starts with `1.` to

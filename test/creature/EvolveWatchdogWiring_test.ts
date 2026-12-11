@@ -18,6 +18,8 @@ import {
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import type { Logger } from "@utils/Logger.ts";
+import { DeDuplicator } from "@architecture/DeDuplicator.ts";
+import { computeHardDeadlineTS } from "@neat/HardDeadline.ts";
 import type { LegacyEpisodeAdapter } from "@creature/EpisodicFitnessTypes.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -52,6 +54,9 @@ interface Recorded {
   disarms: number;
   generations: number[];
   phases: EventLoopWatchdogPhase[];
+  operations: string[];
+  /** Every delivery in order, with its operation detail (if any). */
+  trace: { phase: EventLoopWatchdogPhase; operation?: string }[];
 }
 
 function recordingArm(): {
@@ -67,6 +72,8 @@ function recordingArm(): {
       disarms: 0,
       generations: [],
       phases: [],
+      operations: [],
+      trace: [],
     };
     armed.push(record);
     return {
@@ -76,8 +83,10 @@ function recordingArm(): {
       setGeneration(generation: number): void {
         record.generations.push(generation);
       },
-      setPhase(phase: EventLoopWatchdogPhase): void {
-        record.phases.push(phase);
+      setPhase(phase: EventLoopWatchdogPhase, operation?: string): void {
+        record.trace.push({ phase, operation });
+        if (operation === undefined) record.phases.push(phase);
+        else record.operations.push(operation);
       },
     };
   };
@@ -296,6 +305,167 @@ const GENERATION_PHASES: EventLoopWatchdogPhase[] = [
   "untracked",
 ];
 
+for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+  Deno.test(`${entry}: cooperative abandonment that wins the deadline poll does not bank a generation`, async () => {
+    const { armed, armWatchdog } = recordingArm();
+    let cancelled = false;
+    const generations = await runEntryPoint(entry, {
+      startTimeMS: START_MS,
+      armWatchdog,
+      onNeatReady: (neat) => {
+        const deliver = neat.markPhase.bind(neat);
+        neat.markPhase = (phase, operation) => {
+          deliver(phase, operation);
+          if (phase === "mutation" && !cancelled) {
+            cancelled = true;
+            neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
+          }
+        };
+      },
+    }, 6);
+    assertEquals(cancelled, true, "the real generation must reach mutation");
+    assertEquals(generations, 0);
+    assertEquals(
+      armed.length,
+      1,
+      "an abandoned first generation never re-arms the hard cap",
+    );
+    assertEquals(armed[0].disarms, 1);
+  });
+}
+
+for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+  Deno.test(`${entry}: an in-fitness abandonment whose result wins the race is still banked (Issue #4052)`, async () => {
+    const { armed, armWatchdog } = recordingArm();
+    let cancelled = false;
+    const generations = await runEntryPoint(entry, {
+      startTimeMS: START_MS,
+      armWatchdog,
+      onNeatReady: (neat) => {
+        const deliver = neat.markPhase.bind(neat);
+        neat.markPhase = (phase, operation) => {
+          deliver(phase, operation);
+          if (phase === "fitness" && !cancelled) {
+            cancelled = true;
+            neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
+          }
+        };
+      },
+    }, 6);
+    assertEquals(cancelled, true, "the real generation must reach fitness");
+    assert(
+      generations >= 1,
+      "the fitness-abandoned result still reaches finishGeneration",
+    );
+    for (const record of armed) assertEquals(record.disarms, 1);
+  });
+}
+
+for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+  for (const abandonIn of ["breeding", "mutation", "deduplication"] as const) {
+    Deno.test(`${entry}: an abandon in ${abandonIn} leaves the watchdog between phases`, async () => {
+      const { armed, armWatchdog } = recordingArm();
+      let cancelled = false;
+      await runEntryPoint(entry, {
+        startTimeMS: START_MS,
+        armWatchdog,
+        onNeatReady: (neat) => {
+          const deliver = neat.markPhase.bind(neat);
+          neat.markPhase = (phase, operation) => {
+            deliver(phase, operation);
+            if (phase === abandonIn && !cancelled) {
+              cancelled = true;
+              neat.abandonWedgedFirstGeneration(36 * 60_000 + 1);
+            }
+          };
+        },
+      }, 6);
+      assertEquals(cancelled, true, `the run must reach ${abandonIn}`);
+      const trace = armed.flatMap((record) => record.trace);
+      const last = trace[trace.length - 1];
+      assertEquals(last.phase, "untracked");
+      assertEquals(last.operation, undefined);
+    });
+  }
+}
+
+/**
+ * The deadline race, not the generation, ends the run: generation 2 is parked
+ * inside a held deduplication, so the abandoned `evolve()` never resumes to
+ * mark `untracked` itself. A stall in the teardown that follows must not be
+ * blamed on the abandoned generation's last phase or operation.
+ */
+for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+  Deno.test({
+    name:
+      `${entry}: a deadline race that ends the run while evolve() is held leaves the watchdog between phases`,
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      const { armed, armWatchdog } = recordingArm();
+      const start = Date.UTC(3000, 0, 1);
+      const hardDeadline = computeHardDeadlineTS(start, 1)!;
+      let clock = start;
+      let liveNeat: Neat | undefined;
+      let heldDedup = false;
+      let releaseHeld: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        releaseHeld = resolve;
+      });
+      const background: { generationTwo?: Promise<unknown> } = {};
+      let abandonOnDedup = false;
+
+      const originalPerform = DeDuplicator.prototype.perform;
+      DeDuplicator.prototype.perform = function (
+        this: DeDuplicator,
+        creatures: Creature[],
+      ) {
+        if (abandonOnDedup && liveNeat) {
+          abandonOnDedup = false;
+          heldDedup = true;
+          clock = hardDeadline + 1_000;
+          liveNeat.abandonInFlightPastHardDeadline(hardDeadline, clock);
+          return held.then(() => undefined);
+        }
+        return originalPerform.call(this, creatures);
+      };
+
+      try {
+        await runEntryPoint(entry, {
+          startTimeMS: start,
+          now: () => clock,
+          teardownBudgetMS: 1_000,
+          armWatchdog,
+          onNeatReady: (neat) => {
+            liveNeat = neat;
+            const realEvolve = neat.evolve.bind(neat);
+            let calls = 0;
+            (neat as { evolve: Neat["evolve"] }).evolve = (
+              previousFittest?: Creature,
+            ) => {
+              calls++;
+              if (calls !== 2) return realEvolve(previousFittest);
+              abandonOnDedup = true;
+              const generationTwo = realEvolve(previousFittest);
+              background.generationTwo = generationTwo;
+              return generationTwo;
+            };
+          },
+        }, 1);
+        assert(heldDedup, "generation 2 must reach its deduplication");
+        const trace = armed.flatMap((record) => record.trace);
+        const last = trace[trace.length - 1];
+        assertEquals(last.phase, "untracked");
+        assertEquals(last.operation, undefined);
+      } finally {
+        releaseHeld();
+        DeDuplicator.prototype.perform = originalPerform;
+        await background.generationTwo?.catch(() => undefined);
+      }
+    },
+  });
+}
+
 /**
  * Issue #4096: the generation phases reach the watchdog, so its breach line
  * can name the phase the main thread was in. Phases from every armed handle
@@ -320,9 +490,12 @@ for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
         onNeatReady: (neat: Neat) => {
           neatRef = neat;
           const deliver = neat.markPhase.bind(neat);
-          neat.markPhase = (phase: EventLoopWatchdogPhase): void => {
-            marked.push(phase);
-            deliver(phase);
+          neat.markPhase = (
+            phase: EventLoopWatchdogPhase,
+            operation?: string,
+          ): void => {
+            if (operation === undefined) marked.push(phase);
+            deliver(phase, operation);
           };
         },
       }, TIMEOUT_MINUTES);
@@ -347,6 +520,13 @@ for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
         );
       }
 
+      const operations = armed.flatMap((record) => record.operations);
+      assert(
+        operations.some((operation) =>
+          operation.includes("neurons=") && operation.includes("generation=")
+        ),
+        "topology and generation reach the watchdog",
+      );
       const phases = armed.flatMap((record) => record.phases);
       assert(phases.includes("fitness"), "fitness phase is reported");
       assert(phases.includes("mutation"), "mutation phase is reported");

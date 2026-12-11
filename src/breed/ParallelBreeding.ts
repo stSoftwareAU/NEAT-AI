@@ -18,7 +18,32 @@ import {
   findFather,
   selectParent,
 } from "@breed/ParentSelection.ts";
+import { continueEvolution, type EvolutionWork } from "@neat/EvolutionWork.ts";
 import { getLogger } from "@utils/Logger.ts";
+
+/**
+ * The branch passes an `abandoned()` probe; Develop passes an `EvolutionWork`.
+ * Both contracts are supported: each keeps the cooperative boundary it expects.
+ */
+type BreedingWork = EvolutionWork | (() => boolean);
+
+function splitWork(workOrAbandoned?: BreedingWork): {
+  work?: EvolutionWork;
+  abandoned?: () => boolean;
+} {
+  return typeof workOrAbandoned === "function"
+    ? { abandoned: workOrAbandoned }
+    : { work: workOrAbandoned };
+}
+
+function continueOrCheckpoint(
+  work: EvolutionWork | undefined,
+  abandoned: (() => boolean) | undefined,
+): Promise<boolean> {
+  // generationCheckpoint is the branch's exact boundary (check, timer turn,
+  // check); continueEvolution is Develop's, with the caller's own yield.
+  return abandoned ? generationCheckpoint(abandoned) : continueEvolution(work);
+}
 
 /**
  * Represents a parent pair for breeding.
@@ -34,7 +59,7 @@ interface ParentPair {
  * This class parallelises the breeding process by:
  * 1. Selecting parent pairs from the population (main thread)
  * 2. Creating offspring in parallel using the worker pool (if provided)
- *    or serially on the main thread (fallback)
+ *    or serially on the main thread with a cooperative boundary (fallback)
  *
  * Issue #1026: Parallelise breeding loop using worker pool.
  * Issue #1538: Cache NeatConfig per generation instead of re-creating per batch.
@@ -135,9 +160,12 @@ export class ParallelBreeding {
   async breedBatch(
     count: number,
     speciesQuotas?: ReadonlyMap<string, number>,
-    abandoned: () => boolean = () => false,
+    workOrAbandoned?: BreedingWork,
   ): Promise<Creature[]> {
-    if (count <= 0) {
+    const { work, abandoned } = splitWork(workOrAbandoned);
+    const isAbandoned = () =>
+      abandoned ? abandoned() : (work?.abandoned() ?? false);
+    if (count <= 0 || isAbandoned()) {
       this.lastBreedingSubPhases = undefined;
       this.lastQueueMaxDepth = 0;
       this.lastCorruptParentSkips = 0;
@@ -204,6 +232,8 @@ export class ParallelBreeding {
       speciesQuotas,
       stats,
       fatherCache,
+      work,
+      abandoned,
     );
 
     // Step 1 and 2: Select and create offspring
@@ -217,27 +247,41 @@ export class ParallelBreeding {
         parentPairs,
         config,
         acc,
+        work,
         abandoned,
       );
     } else {
       // Fallback to main thread: breed one pair at a time.
-      // A task boundary gives deadline timers a turn between parent selections.
+      // A cooperative boundary gives deadline timers a turn before each
+      // parent selection and crossover.
       results = [];
       for (;;) {
         // deno-lint-ignore no-await-in-loop
-        if (!await generationCheckpoint(abandoned)) break;
+        if (!await continueOrCheckpoint(work, abandoned)) break;
+        work?.report(
+          "parent-selection",
+          undefined,
+          `${results.length + 1}/${count}`,
+        );
         const selectStartMs = Date.now();
         const step = parentPairs.next();
         acc.parentSelectionMs += Date.now() - selectStartMs;
         if (step.done) break;
         const pair = step.value;
         if (!pair) continue;
-        const child = this.breedSingle(
+        // deno-lint-ignore no-await-in-loop
+        const child = await this.breedSingle(
           pair.mother,
           pair.father,
           config,
           acc,
+          work,
+          abandoned,
         );
+        if (isAbandoned()) {
+          child?.dispose();
+          break;
+        }
         results.push(child);
       }
     }
@@ -255,6 +299,11 @@ export class ParallelBreeding {
       getLogger().warn(
         `[ParallelBreeding] corruptParentSkips=${stats.corruptParentSkips} count=${count}`,
       );
+    }
+
+    if (isAbandoned()) {
+      for (const child of results) child?.dispose();
+      return [];
     }
 
     // Step 3: Filter out failed breeding attempts (undefined results)
@@ -288,11 +337,14 @@ export class ParallelBreeding {
     parentPairs: Generator<ParentPair | undefined>,
     config: NeatConfig,
     acc: BreedingSubPhaseAccumulator,
-    abandoned: () => boolean,
+    work?: EvolutionWork,
+    abandoned?: () => boolean,
   ): Promise<(Creature | undefined)[]> {
     const workers = this.workers!;
     const results: (Creature | undefined)[] = [];
     let resultIndex = 0;
+    const isAbandoned = () =>
+      abandoned ? abandoned() : (work?.abandoned() ?? false);
 
     // Work-stealing pattern: each worker iteratively pulls the next pair from
     // the shared lazy source. The pull is synchronous and happens right before
@@ -301,9 +353,24 @@ export class ParallelBreeding {
     const processQueue = async (
       worker: WorkerHandler,
     ): Promise<void> => {
+      // Each worker's first pull is dispatched synchronously: a timer turn
+      // here would hold every request back until the main thread finished
+      // result processing, which is the Issue #2314 overlap. Only an
+      // already-abandoned run is refused without a yield.
+      let firstPull = true;
       for (;;) {
-        // deno-lint-ignore no-await-in-loop
-        if (!await generationCheckpoint(abandoned)) break;
+        if (abandoned) {
+          // Branch contract: every pull gets a timer checkpoint.
+          // deno-lint-ignore no-await-in-loop
+          if (!await generationCheckpoint(abandoned)) break;
+        } else if (firstPull) {
+          firstPull = false;
+          if (work?.abandoned()) break;
+        } else {
+          // deno-lint-ignore no-await-in-loop
+          if (!await continueEvolution(work)) break;
+        }
+        work?.report("parent-selection");
         const selectStartMs = Date.now();
         const step = parentPairs.next();
         acc.parentSelectionMs += Date.now() - selectStartMs;
@@ -314,6 +381,12 @@ export class ParallelBreeding {
         const currentIndex = resultIndex++;
 
         try {
+          if (isAbandoned()) break;
+          work?.report(
+            "breeding-serialisation",
+            pair.mother,
+            String(currentIndex + 1),
+          );
           // Each worker must await sequentially to implement work-stealing:
           // a worker finishes one task before grabbing the next from the queue.
           // deno-lint-ignore no-await-in-loop
@@ -324,7 +397,8 @@ export class ParallelBreeding {
             config.feedbackLoop !== true, // forwardOnly
           );
 
-          if (abandoned()) break;
+          if (isAbandoned()) break;
+          work?.report("offspring-load", pair.mother, String(currentIndex + 1));
           if (response.breed?.success && response.breed.offspring) {
             const child = Creature.fromJSON(
               response.breed.offspring,
@@ -385,6 +459,7 @@ export class ParallelBreeding {
     config: NeatConfig,
     stats?: BreedSelectionStats,
     fatherCache?: FatherSelectionCache,
+    work?: EvolutionWork,
   ): ParentPair | undefined {
     const mum = selectParent(populationRanking, config);
     if (!mum) {
@@ -393,7 +468,7 @@ export class ParallelBreeding {
 
     let dad: Creature | undefined;
     try {
-      dad = findFather(mum, this.genus, config, stats, fatherCache);
+      dad = findFather(mum, this.genus, config, stats, fatherCache, work);
     } catch (error) {
       // Issue #2523: BreedExhaustionError is recoverable — skip this
       // mother and let the batch continue. Anything else propagates.
@@ -435,14 +510,20 @@ export class ParallelBreeding {
     speciesQuotas?: ReadonlyMap<string, number>,
     stats?: BreedSelectionStats,
     fatherCache?: FatherSelectionCache,
+    work?: EvolutionWork,
+    abandoned?: () => boolean,
   ): Generator<ParentPair | undefined> {
+    const isAbandoned = () =>
+      abandoned ? abandoned() : (work?.abandoned() ?? false);
     if (!speciesQuotas || speciesQuotas.size === 0) {
       for (let i = 0; i < count; i++) {
+        if (isAbandoned()) return;
         const pair = this.selectParentPair(
           populationRanking,
           config,
           stats,
           fatherCache,
+          work,
         );
         yield pair;
       }
@@ -469,6 +550,7 @@ export class ParallelBreeding {
         ? fatherCache.speciesRanking(speciesKey, species.creatures)
         : new FitnessRanking(species.creatures);
       for (let i = 0; i < take; i++) {
+        if (isAbandoned()) return;
         const mum = selectParent(speciesRanking, config);
         if (!mum) {
           yield undefined;
@@ -476,7 +558,7 @@ export class ParallelBreeding {
         }
         let dad: Creature | undefined;
         try {
-          dad = findFather(mum, this.genus, config, stats, fatherCache);
+          dad = findFather(mum, this.genus, config, stats, fatherCache, work);
         } catch (error) {
           if (error instanceof BreedExhaustionError) {
             yield undefined;
@@ -492,11 +574,13 @@ export class ParallelBreeding {
     // rounding or empty species. Quotas should sum to count; the cap above
     // guarantees they can never exceed the requested batch (Issue #4202).
     for (let i = allocated; i < count; i++) {
+      if (isAbandoned()) return;
       const pair = this.selectParentPair(
         populationRanking,
         config,
         stats,
         fatherCache,
+        work,
       );
       yield pair;
     }
@@ -529,18 +613,25 @@ export class ParallelBreeding {
    *
    * Applies memetic knowledge from the mother after a successful breed.
    *
+   * A cooperative boundary runs before `Offspring.breed()`; it also:
+   * - Calls discover() to apply memetic knowledge from the mother
+   *
    * @param mother - The mother creature
    * @param father - The father creature
    * @param config - NEAT configuration
    * @returns The offspring creature, or undefined if breeding fails
    */
-  private breedSingle(
+  private async breedSingle(
     mother: Creature,
     father: Creature,
     config: NeatConfig,
     acc?: BreedingSubPhaseAccumulator,
-  ): Creature | undefined {
+    work?: EvolutionWork,
+    abandoned?: () => boolean,
+  ): Promise<Creature | undefined> {
+    if (!await continueOrCheckpoint(work, abandoned)) return undefined;
     try {
+      work?.report("crossover", mother);
       const child = Offspring.breed(
         mother,
         father,
@@ -548,6 +639,7 @@ export class ParallelBreeding {
           geneticCompatibilityThreshold: config.geneticCompatibilityThreshold,
           forwardOnly: config.feedbackLoop !== true,
           subPhaseAccumulator: acc,
+          onStage: (stage) => work?.report(stage, mother),
         },
       );
 

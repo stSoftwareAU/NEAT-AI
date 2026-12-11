@@ -182,7 +182,7 @@ export function runSingleEpoch(
           if (isTrainingBudgetTooSmall(budgetMs)) {
             getLogger().warn(
               `Training ${blue(setup.ID)} had an implausibly small budget of ${
-                yellow(format(Math.max(0, budgetMs), { ignoreZero: true }))
+                yellow(`${budgetMs}ms`)
               } (< ${MIN_TRAINING_BUDGET_MS}ms) — likely a queue delay or ` +
                 `misconfiguration; no useful training performed.`,
             );

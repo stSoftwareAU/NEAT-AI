@@ -313,6 +313,9 @@ Project-level policies, audits, and release plumbing.
   with no fallback or shadow path, rollback by pinning, and application-agnostic
   public libraries (Issue #3978). It carries the canonical wording; the
   repository-specific files hold the local mechanics.
+- **[incidents/README.md](incidents/README.md)** — blameless incident records
+  for significant failures and near misses, and the template for a new one
+  (principle 13, Issue #4228).
 - **[../AGENTS.md](../AGENTS.md)** — coding guidelines for human and AI
   contributors (terminology, invariants, testing rules).
 - **[../CONTRIBUTING.md](../CONTRIBUTING.md)** — first-time contributor guide.

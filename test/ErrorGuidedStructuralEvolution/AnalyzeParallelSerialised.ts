@@ -136,7 +136,7 @@ async function withStructure(
       });
     }
     structure.record(trainingRecords, neuronPromises);
-    structure.flushRustRecording();
+    await structure.flushRustRecording();
     await body(structure);
   } finally {
     await structure.cleanUp();
@@ -297,7 +297,7 @@ Deno.test("cleanup preserves the discovery directory until queued analyses settl
     input: Float32Array.from([0.1, 0.2]),
     output: Float32Array.from([0.3]),
   }], neuronPromises);
-  structure.flushRustRecording();
+  await structure.flushRustRecording();
   const analysis = structure.analyzeSelectedNeurons([hiddenId]);
   await entered;
   const cleanup = structure.cleanUp();
@@ -348,7 +348,7 @@ Deno.test("cleanup defers shared library close until another discovery finishes 
     input: Float32Array.from([0.1, 0.2]),
     output: Float32Array.from([0.3]),
   }], promises);
-  b.flushRustRecording();
+  await b.flushRustRecording();
   const analysis = b.analyzeSelectedNeurons([
     runtimeIdForUuid(creatureB, "hidden-1"),
   ]);
@@ -389,4 +389,101 @@ Deno.test("a requested library close waits for all analyses, including failures"
     assertEquals((error as Error).message, "analysis failed");
   }
   assertEquals(closed, 1);
+});
+
+Deno.test("cleanup preserves discovery data until a parked squash read and its continuation settle (Issue #4216)", async () => {
+  await initWasmForTests();
+  const creature = makeCreature();
+  const hiddenId = runtimeIdForUuid(creature, "hidden-1");
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const base = await Deno.makeTempDir();
+  const structure = new DiscoverStructure(creature, 60, 100, {
+    ...makeDeps(() => Promise.resolve(SUCCESS)),
+    mergeDiscoveryParquet: async ({ outputFile }) => {
+      await Deno.writeTextFile(outputFile, "fixture");
+      return { success: true, outputFile };
+    },
+    readDiscoveryRecords: async ({ parquet_file }) => {
+      entered.resolve();
+      await release.promise;
+      assertEquals(await Deno.readTextFile(parquet_file), "fixture");
+      return { success: true, records: [] };
+    },
+  }, { baseDirectory: base });
+  const promises = new Map<number, Promise<void>>();
+  structure.initialize(promises);
+  structure.record([{
+    input: Float32Array.from([0.1, 0.2]),
+    output: Float32Array.from([0.3]),
+  }], promises);
+  await structure.flushRustRecording();
+  const parquet = `${structure.getTempDir()}/discovery_data.parquet`;
+  const analysis = structure.analyzeSelectedNeuronsSquashes([hiddenId]);
+  const outcome = analysis.then((value) => ({ value }), (error) => ({ error }));
+  await entered.promise;
+  const cleanup = structure.cleanUp();
+  try {
+    await yieldToEventLoop();
+    assertEquals(await Deno.readTextFile(parquet), "fixture");
+    assertEquals(
+      creature.neurons.length,
+      4,
+      "cleanup retains the creature while the read is pending",
+    );
+  } finally {
+    release.resolve();
+    await cleanup;
+    await Deno.remove(base, { recursive: true });
+  }
+  assertEquals(await outcome, { value: [] });
+});
+
+Deno.test("cleanup waits for combined analysis queued after an awaited focus ranking (Issue #4216)", async () => {
+  await initWasmForTests();
+  const creature = makeCreature();
+  const rankingEntered = Promise.withResolvers<void>();
+  const rankingRelease = Promise.withResolvers<void>();
+  const analysisEntered = Promise.withResolvers<void>();
+  const analysisRelease = Promise.withResolvers<void>();
+  const base = await Deno.makeTempDir();
+  const structure = new DiscoverStructure(creature, 60, 100, {
+    ...makeDeps(async () => {
+      analysisEntered.resolve();
+      await analysisRelease.promise;
+      return SUCCESS;
+    }),
+    rankFocusNeurons: async () => {
+      rankingEntered.resolve();
+      await rankingRelease.promise;
+      return {
+        success: true,
+        maxOutputError: 1,
+        neurons: [{ neuronUuid: "hidden-1", totalError: 1, impact: 1 }],
+      };
+    },
+  }, { baseDirectory: base });
+  const promises = new Map<number, Promise<void>>();
+  structure.initialize(promises);
+  structure.record([{
+    input: Float32Array.from([0.1, 0.2]),
+    output: Float32Array.from([0.3]),
+  }], promises);
+  await structure.flushRustRecording();
+  const analysis = structure.analyze(1, 0);
+  const outcome = analysis.then((value) => ({ value }), (error) => ({ error }));
+  await rankingEntered.promise;
+  const cleanup = structure.cleanUp();
+  rankingRelease.resolve();
+  await analysisEntered.promise;
+  try {
+    await yieldToEventLoop();
+    assertEquals((await Deno.stat(structure.getTempDir())).isDirectory, true);
+    assertEquals(creature.neurons.length, 4);
+  } finally {
+    analysisRelease.resolve();
+    await cleanup;
+    await Deno.remove(base, { recursive: true });
+  }
+  assert("value" in await outcome);
 });

@@ -726,6 +726,11 @@ for GPU-accelerated structural analysis.
 | `rankFocusNeurons()`      | Rank neurons by structural impact (no Parquet) |
 | `mergeDiscoveryParquet()` | Merge multiple Parquet files                   |
 
+All five operations return promises and must be awaited. Their native calls run
+off the isolate's event loop, so a parked discovery call cannot prevent delivery
+of training that has already finalised. The input buffer and library handle
+remain owned through native completion, result decoding and freeing.
+
 Two further exports cover analysis memory (see
 [Analysis memory controls](#-analysis-memory-controls)):
 `getDiscoveryMemoryUsageBytes()` and `cancelAnalysisMemoryPressure()`.
@@ -772,10 +777,12 @@ does not yet list. Pinned by
   for a GPU. Analysis is GPU-only, so this returning `true` does not mean
   proposals will be produced.
 - `isRustLibraryAvailable()` checks library loading only.
-- `isRustGpuAvailable()` checks whether a GPU backend (Metal/Vulkan/DX12) is
-  available for acceleration. When `NEAT_AI_DISCOVERY_GPU` disables the GPU it
-  does not probe at all and returns `false` (Issue #4200).
-- `getGpuBackendInfo()` returns details about the selected GPU backend.
+- `await isRustGpuAvailable()` checks whether a GPU backend (Metal/Vulkan/DX12)
+  is available for acceleration. When `NEAT_AI_DISCOVERY_GPU` disables the GPU
+  it does not probe at all and returns `false` (Issue #4200).
+- `await getGpuBackendInfo()` returns details about the selected GPU backend.
+  The lifecycle GPU probe runs on a native thread; library enablement alone does
+  not start a probe. `getRustGpuBackend()` also returns a promise.
 - `getDiscoveryVersion()` returns the cached Rust library version string.
 - Library loading is dynamic via Deno FFI (`.dylib` / `.so` / `.dll`).
 
@@ -784,6 +791,29 @@ does not yet list. Pinned by
 > selection is automatic via wgpu (Metal on macOS, Vulkan on Linux, DX12 on
 > Windows), but an adapter **is** required: without one, `analyzeParallel()`
 > refuses every pass and discovery yields no proposals.
+
+### Worker execution diagnostics
+
+Discovery FFI calls made within a worker request emit parent-visible
+`[discovery-native]` entry and exit records. They name the worker, request ID,
+discovery UUID, call ID, symbol and whether the call is synchronous. This
+includes GPU lifecycle calls, memory controls and result freeing. Calls keep
+separate IDs across asynchronous overlap; an exited call cannot replace an
+active synchronous call in the watchdog diagnostic.
+
+Training placement reserves a worker as soon as discovery is queued, before its
+first execution report. While any other healthy worker exists, training avoids
+that worker; an idle fast worker can be borrowed when pool borrowing is enabled.
+Otherwise training is deferred and remains eligible after discovery returns. A
+sole healthy worker can still share discovery and training. Cancelling discovery
+does not release the reservation until its response confirms it returned.
+
+Training reports queued, running, native-returned and finalised states. The
+training watchdog describes a missing execution report as unconfirmed. A
+finalised result still awaiting delivery is reported as undelivered. If a
+synchronous discovery call is still executing on that worker, the watchdog names
+its discovery and native symbol. Cancellation, quarantine and bounded teardown
+still apply when the response cannot be recovered.
 
 ### 🧠 Analysis memory controls
 

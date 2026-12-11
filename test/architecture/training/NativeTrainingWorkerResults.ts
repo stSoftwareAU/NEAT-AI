@@ -150,3 +150,123 @@ Deno.test({
     }
   },
 });
+
+for (
+  const symbol of [
+    "check_gpu_available_in_lifecycle",
+    "rank_focus_neurons",
+    "read_discovery_records_ffi",
+    "merge_discovery_parquet",
+    "record_discovery",
+  ]
+) {
+  Deno.test({
+    name:
+      `shared worker delivers in-window finalised training while native discovery ${symbol} is parked`,
+    ignore: Deno.build.os === "windows", // POSIX threads ABI fixture.
+    fn: async () => {
+      const dir = await Deno.makeTempDir({
+        prefix: "shared-discovery-training-",
+      });
+      try {
+        const fixture = await nativeProcessFixture(dir);
+        const library = `${dir}/discovery.${
+          Deno.build.os === "darwin" ? "dylib" : "so"
+        }`;
+        const compiled = await new Deno.Command("cc", {
+          args: [
+            Deno.build.os === "darwin" ? "-dynamiclib" : "-shared",
+            "-fPIC",
+            "-pthread", // cspell:ignore pthread
+            "-o",
+            library,
+            fromFileUrl(
+              new URL("fixtures/DiscoveryProbeBlocker.c", import.meta.url),
+            ),
+          ],
+          stdin: "null",
+          stderr: "piped",
+          signal: AbortSignal.timeout(30_000),
+        }).output();
+        assertEquals(
+          compiled.code,
+          0,
+          new TextDecoder().decode(compiled.stderr),
+        );
+        const child = new Deno.Command(Deno.execPath(), {
+          args: [
+            "run",
+            "-A",
+            "--no-lock",
+            "--config",
+            fromFileUrl(new URL("deno.json", REPO_ROOT)),
+            fromFileUrl(
+              new URL("fixtures/SharedDiscoveryTraining.ts", import.meta.url),
+            ),
+          ],
+          env: {
+            ...fixture.env,
+            NEAT_TEST_NO_WAIT: "1",
+            NEAT_AI_DISCOVERY_LIB_PATH: library,
+            NEAT_TEST_DISCOVERY_SYMBOL: symbol,
+          },
+          stdin: "null",
+          stdout: "piped",
+          stderr: "piped",
+        }).spawn();
+        // SIGKILL also bounds an isolate stuck inside synchronous native code.
+        const watchdog = setTimeout(() => child.kill("SIGKILL"), 30_000);
+        try {
+          const output = await child.output();
+          const text = new TextDecoder().decode(output.stdout) +
+            new TextDecoder().decode(output.stderr);
+          assertEquals(output.code, 0, text);
+          assertStringIncludes(
+            text,
+            "SHARED_TRAINING_DELIVERED",
+          );
+        } finally {
+          clearTimeout(watchdog);
+        }
+      } finally {
+        await Deno.remove(dir, { recursive: true });
+      }
+    },
+  });
+}
+
+Deno.test({
+  name: "direct worker watchdog receives the real training execution state",
+  ignore: Deno.build.os === "windows", // POSIX native trainer fixture.
+  fn: async () => {
+    const dir = await Deno.makeTempDir({
+      prefix: "direct-training-attribution-",
+    });
+    try {
+      const fixture = await nativeProcessFixture(dir);
+      const output = await new Deno.Command(Deno.execPath(), {
+        args: [
+          "run",
+          "-A",
+          "--no-lock",
+          "--config",
+          fromFileUrl(new URL("deno.json", REPO_ROOT)),
+          fromFileUrl(
+            new URL("fixtures/DirectTrainingAttribution.ts", import.meta.url),
+          ),
+        ],
+        env: fixture.env,
+        stdin: "null",
+        stdout: "piped",
+        stderr: "piped",
+        signal: AbortSignal.timeout(30_000),
+      }).output();
+      const text = new TextDecoder().decode(output.stdout) +
+        new TextDecoder().decode(output.stderr);
+      assertEquals(output.code, 0, text);
+      assertStringIncludes(text, "DIRECT_EXECUTION_ATTRIBUTED");
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  },
+});

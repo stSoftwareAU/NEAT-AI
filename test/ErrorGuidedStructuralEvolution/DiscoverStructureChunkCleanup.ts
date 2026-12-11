@@ -124,19 +124,19 @@ Deno.test({
       discovery.record([samples[0]], neuronPromises, "/tmp/fake.bin", [0]),
       true,
     );
-    assertEquals(discovery.flushRustChunk(), true);
+    assertEquals(await discovery.flushRustChunk(), true);
 
     assertEquals(
       discovery.record([samples[1]], neuronPromises, "/tmp/fake.bin", [1]),
       true,
     );
-    assertEquals(discovery.flushRustChunk(), true);
+    assertEquals(await discovery.flushRustChunk(), true);
 
     // Sanity: chunk files are present before merge cleanup.
     assertEquals(await pathExists(createdChunkFiles[0]), true);
     assertEquals(await pathExists(createdChunkFiles[1]), true);
 
-    assertEquals(discovery.flushRustRecording(), true);
+    assertEquals(await discovery.flushRustRecording(), true);
 
     // Post-merge cleanup should remove chunk files and their directories.
     assertEquals(await pathExists(createdChunkFiles[0]), false);
@@ -216,15 +216,15 @@ Deno.test({
       discovery.record([samples[0]], neuronPromises, "/tmp/fake.bin", [0]),
       true,
     );
-    assertEquals(discovery.flushRustChunk(), true);
+    assertEquals(await discovery.flushRustChunk(), true);
 
     assertEquals(
       discovery.record([samples[1]], neuronPromises, "/tmp/fake.bin", [1]),
       true,
     );
-    assertEquals(discovery.flushRustChunk(), true);
+    assertEquals(await discovery.flushRustChunk(), true);
 
-    assertEquals(discovery.flushRustRecording(), true);
+    assertEquals(await discovery.flushRustRecording(), true);
 
     // Cleanup disabled - chunk files/dirs should still exist.
     assertEquals(await pathExists(createdChunkFiles[0]), true);

@@ -1,4 +1,5 @@
 import { generationCheckpoint } from "@neat/GenerationCheckpoint.ts";
+import { continueEvolution, type EvolutionWork } from "@neat/EvolutionWork.ts";
 import { assert } from "@std/assert";
 import { inheritLineage } from "@archive/CreatureLineage.ts";
 import { format } from "@std/fmt/duration";
@@ -14,6 +15,30 @@ import {
   passesProducerCompileGate,
   withProducerStep,
 } from "@wasm/ProducerCompileGuard.ts";
+
+/**
+ * The branch passes an `abandoned()` probe; Develop passes an `EvolutionWork`.
+ * Both contracts are supported: each keeps the cooperative boundary it expects.
+ */
+type DedupWork = EvolutionWork | (() => boolean);
+
+function splitWork(workOrAbandoned?: DedupWork): {
+  work?: EvolutionWork;
+  abandoned?: () => boolean;
+} {
+  return typeof workOrAbandoned === "function"
+    ? { abandoned: workOrAbandoned }
+    : { work: workOrAbandoned };
+}
+
+function continueOrCheckpoint(
+  work: EvolutionWork | undefined,
+  abandoned: (() => boolean) | undefined,
+): Promise<boolean> {
+  // generationCheckpoint is the branch's exact boundary (check, timer turn,
+  // check); continueEvolution is Develop's, with the caller's own yield.
+  return abandoned ? generationCheckpoint(abandoned) : continueEvolution(work);
+}
 
 /**
  * DeDuplicator - Removes duplicate creatures from a population.
@@ -72,7 +97,17 @@ export class DeDuplicator {
     this.bloomFilter = BloomFilter.create(expectedItems, 0.01);
   }
 
-  public async perform(creatures: Creature[], abandoned?: () => boolean) {
+  public async perform(
+    creatures: Creature[],
+    workOrAbandoned?: DedupWork,
+  ): Promise<void> {
+    const { work, abandoned } = splitWork(workOrAbandoned);
+    const isAbandoned = () =>
+      abandoned ? abandoned() : (work?.abandoned() ?? false);
+    if (isAbandoned()) return;
+    // Publish only a finished pass; teardown may be reading the input array.
+    const destination = creatures;
+    creatures = creatures.slice();
     const start = Date.now();
     let previousExperimentMS = 0;
     this.logPopulationSize(creatures);
@@ -84,9 +119,14 @@ export class DeDuplicator {
     this.previousExperimentCache.clear();
 
     // First pass: compute UUIDs and add to genus
-    for (const creature of creatures) {
+    for (const [index, creature] of creatures.entries()) {
       // deno-lint-ignore no-await-in-loop
-      if (abandoned && !await generationCheckpoint(abandoned)) return;
+      if (!await continueOrCheckpoint(work, abandoned)) return;
+      work?.report(
+        "dedup-register",
+        creature,
+        `${index + 1}/${creatures.length}`,
+      );
       CreatureUtil.makeUUID(creature);
       this.breed.genus.addCreature(creature);
     }
@@ -104,6 +144,7 @@ export class DeDuplicator {
     }[] = [];
 
     for (let indx = 0; indx < creatures.length; indx++) {
+      if (isAbandoned()) return;
       const creature = creatures[indx];
       const UUID = creature.uuid;
       assert(UUID, "No creature UUID");
@@ -143,9 +184,9 @@ export class DeDuplicator {
             creatures,
             indx,
             unique,
-            abandoned,
+            workOrAbandoned,
           );
-          if (abandoned?.()) return;
+          if (isAbandoned()) return;
           if (!replaced) {
             // Could not find a unique replacement — cull this duplicate
             toRemove.push(indx);
@@ -166,7 +207,7 @@ export class DeDuplicator {
         }),
       );
 
-      if (abandoned?.()) return;
+      if (isAbandoned()) return;
       previousExperimentMS += Date.now() - startPreviousExperiment;
 
       // Process results: mark previously-seen creatures as duplicates
@@ -193,9 +234,9 @@ export class DeDuplicator {
               creatures,
               index,
               unique,
-              abandoned,
+              workOrAbandoned,
             );
-            if (abandoned?.()) return;
+            if (isAbandoned()) return;
             if (!replaced) {
               // Could not find a unique replacement — cull this duplicate
               toRemove.push(index);
@@ -230,21 +271,32 @@ export class DeDuplicator {
         })`,
       );
     }
+    if (isAbandoned()) return;
+    destination.length = creatures.length;
+    for (let i = 0; i < creatures.length; i++) destination[i] = creatures[i];
   }
 
   private async replaceDuplicateCreature(
     creatures: Creature[],
     index: number,
     unique: Set<string>,
-    abandoned?: () => boolean,
+    workOrAbandoned?: DedupWork,
   ): Promise<boolean> {
+    const { work, abandoned } = splitWork(workOrAbandoned);
+    const isAbandoned = () =>
+      abandoned ? abandoned() : (work?.abandoned() ?? false);
     const globalBreedingRate = this.breed.options.globalBreedingRate;
     // Issue #2286: Cap replacement retries at configurable maximum (default 16)
     const maxRetries = this.breed.options.maxDedupRetries ?? 16;
     try {
       for (let attempts = 0; attempts < maxRetries; attempts++) {
         // deno-lint-ignore no-await-in-loop
-        if (abandoned && !await generationCheckpoint(abandoned)) return false;
+        if (!await continueOrCheckpoint(work, abandoned)) return false;
+        work?.report(
+          "dedup-replacement",
+          creatures[index],
+          `${attempts + 1}/${maxRetries}`,
+        );
         if (attempts === 12) {
           this.breed.options.globalBreedingRate = 1;
         }
@@ -255,7 +307,7 @@ export class DeDuplicator {
         // breed attempt as a no-op and fall through to the mutation fallback.
         let child: Creature | undefined;
         try {
-          child = this.breed.breed();
+          child = this.breed.breed(undefined, work);
         } catch (error) {
           if (
             error instanceof TopologyError || error instanceof ValidationError
@@ -272,7 +324,12 @@ export class DeDuplicator {
           }
         }
 
+        if (isAbandoned()) {
+          child?.dispose();
+          return false;
+        }
         if (child) {
+          work?.report("dedup-hash", child);
           const key2 = CreatureUtil.makeUUID(child);
 
           // Issue #1292: Use Bloom filter as fast pre-check
@@ -284,7 +341,10 @@ export class DeDuplicator {
             // deno-lint-ignore no-await-in-loop
             duplicate2 = await this.previousExperiment(key2);
           }
-          if (abandoned?.()) return false;
+          if (isAbandoned()) {
+            child.dispose();
+            return false;
+          }
           if (!duplicate2) {
             // Issue #2671: defence-in-depth — even though `Offspring.breed`
             // already runs the producer-compile gate, re-check the bred
@@ -307,6 +367,9 @@ export class DeDuplicator {
         }
         // Issue #2308: Use shallowClone() instead of fromJSON(exportJSON())
         // for a ~19x speed improvement per clone at production scale.
+        // deno-lint-ignore no-await-in-loop
+        if (!await continueOrCheckpoint(work, abandoned)) return false;
+        work?.report("dedup-clone", creatures[index]);
         const tmpCreature = creatures[index].shallowClone();
         // Issue #4004: lineage is keyed on the creature object, so the clone
         // starts with none. The source may be a bred offspring that is about to
@@ -318,7 +381,12 @@ export class DeDuplicator {
           await this.mutator.mutateOffspring(tmpCreature, abandoned);
           if (abandoned()) return false;
         } else {
-          this.mutator.mutate([tmpCreature]);
+          // deno-lint-ignore no-await-in-loop
+          if (!await this.mutator.mutateAsync([tmpCreature], work)) {
+            tmpCreature.dispose();
+            return false;
+          }
+          work?.report("dedup-hash", tmpCreature);
         }
         const key3 = CreatureUtil.makeUUID(tmpCreature);
 
@@ -331,7 +399,10 @@ export class DeDuplicator {
           // deno-lint-ignore no-await-in-loop
           duplicate3 = await this.previousExperiment(key3);
         }
-        if (abandoned?.()) return false;
+        if (isAbandoned()) {
+          tmpCreature.dispose();
+          return false;
+        }
         if (!duplicate3) {
           // Issue #2671: gate the mutate-clone replacement at the commit seam.
           if (
@@ -359,7 +430,12 @@ export class DeDuplicator {
       const maxFallbackAttempts = 50;
       for (let fb = 0; fb < maxFallbackAttempts; fb++) {
         // deno-lint-ignore no-await-in-loop
-        if (abandoned && !await generationCheckpoint(abandoned)) return false;
+        if (!await continueOrCheckpoint(work, abandoned)) return false;
+        work?.report(
+          "dedup-fallback",
+          creatures[index],
+          `${fb + 1}/${maxFallbackAttempts}`,
+        );
         // Issue #2308: Use shallowClone() for performance.
         const fallbackCreature = creatures[index].shallowClone();
         // Issue #4004: as above — carry the source's parents onto the clone.
@@ -369,7 +445,12 @@ export class DeDuplicator {
           await this.mutator.mutateOffspring(fallbackCreature, abandoned);
           if (abandoned()) return false;
         } else {
-          this.mutator.mutate([fallbackCreature]);
+          // deno-lint-ignore no-await-in-loop
+          if (!await this.mutator.mutateAsync([fallbackCreature], work)) {
+            fallbackCreature.dispose();
+            return false;
+          }
+          work?.report("dedup-hash", fallbackCreature);
         }
         const fallbackKey = CreatureUtil.makeUUID(fallbackCreature);
 

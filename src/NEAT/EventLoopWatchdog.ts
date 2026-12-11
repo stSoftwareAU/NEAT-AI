@@ -25,6 +25,9 @@
  * bound: by the time it fires, the cooperative bounds have already failed, and
  * the run's completed work is what has been persisted so far.
  *
+ * The latest optional operation detail is published in shared memory too, so
+ * the breach line can identify a synchronous operation without message delivery.
+ *
  * Liveness. The main thread also bumps a heartbeat in shared memory once at arm
  * and then every `heartbeatIntervalMS` on a timer. The breach line carries
  * `lastHeartbeatAgeMs`, the age of the newest heartbeat at breach, plus the
@@ -141,11 +144,13 @@ export interface EventLoopWatchdog {
   setGeneration(generation: number): void;
   /**
    * Record the phase the run is in, for the breach line. Must be one of
-   * {@link EVENT_LOOP_WATCHDOG_PHASES}.
+   * {@link EVENT_LOOP_WATCHDOG_PHASES}. Optional operation detail is bounded to
+   * 255 characters, with ASCII controls below U+0020 replaced by spaces; omitting it
+   * clears the previous detail.
    *
    * @throws {ConfigurationError} `INVALID_TYPE` if `phase` is not in the list.
    */
-  setPhase(phase: EventLoopWatchdogPhase): void;
+  setPhase(phase: EventLoopWatchdogPhase, operation?: string): void;
 }
 
 /** Stored in the shared generation slot until {@link setGeneration} is called. */
@@ -296,6 +301,12 @@ export function armEventLoopWatchdog(
   // time, so it sees the latest values even when the main thread blocks straight
   // after writing them, with no dependence on the order in which messages are
   // delivered.
+  // Double-buffered text: publish a completed slot with one atomic store.
+  // The Worker can read it even if the main thread blocks before a message runs.
+  const operationBuffer = new SharedArrayBuffer(4 + 2 * 1024);
+  const operationSlot = new Int32Array(operationBuffer, 0, 1);
+  const operationBytes = new Uint8Array(operationBuffer, 4);
+  const operationEncoder = new TextEncoder();
   const generationBuffer = new SharedArrayBuffer(8);
   const generation = new Int32Array(generationBuffer);
   Atomics.store(generation, 0, GENERATION_UNKNOWN);
@@ -371,6 +382,7 @@ export function armEventLoopWatchdog(
     generationBuffer,
     heartbeatBuffer,
     heapBuffer,
+    operationBuffer,
     phaseNames: EVENT_LOOP_WATCHDOG_PHASES,
     heartbeatIntervalMS,
   });
@@ -396,7 +408,7 @@ export function armEventLoopWatchdog(
       }
       Atomics.store(generation, 0, next);
     },
-    setPhase(phase: EventLoopWatchdogPhase): void {
+    setPhase(phase: EventLoopWatchdogPhase, operation = ""): void {
       const index = EVENT_LOOP_WATCHDOG_PHASES.indexOf(phase);
       if (index < 0) {
         throw new ConfigurationError(
@@ -406,6 +418,18 @@ export function armEventLoopWatchdog(
           "INVALID_TYPE",
         );
       }
+      const nextSlot = 1 - Atomics.load(operationSlot, 0);
+      const bytes = operationBytes.subarray(
+        nextSlot * 1024,
+        (nextSlot + 1) * 1024,
+      );
+      bytes.fill(0);
+      operationEncoder.encodeInto(
+        Array.from(operation.slice(0, 255), (char) => char < " " ? " " : char)
+          .join(""),
+        bytes,
+      );
+      Atomics.store(operationSlot, 0, nextSlot);
       Atomics.store(generation, 1, index);
     },
   };

@@ -174,9 +174,12 @@ export class Offspring {
       forwardOnly?: boolean;
       /** Issue #2284: Optional accumulator for sub-phase timing instrumentation. */
       subPhaseAccumulator?: BreedingSubPhaseAccumulator;
+      /** Report before synchronous work so a watchdog can name a blocked step. */
+      onStage?: (stage: string) => void;
     } = {},
   ): Creature | undefined {
     const acc = options.subPhaseAccumulator;
+    options.onStage?.("crossover-start");
     const rng = getRandomNumberGenerator();
     // Issue #1095: Use shallowClone() instead of JSON serialisation/deserialisation
     // for parent preparation. shallowClone() is 3-4x faster as it:
@@ -188,6 +191,7 @@ export class Offspring {
     // typed error by `WasmTopologyOps.withWasmTrapGuard`), drop the offspring
     // instead of letting the error abort the whole evolution run. Other
     // unexpected errors still propagate.
+    options.onStage?.("crossover-prepare");
     const mother = safelyPrepareParent(mum, "mother");
     if (!mother) return undefined;
     CreatureUtil.makeUUID(mother);
@@ -201,6 +205,7 @@ export class Offspring {
 
     // Issue #2284: Time genetic compatibility sub-phase
     const compatStartMs = acc ? Date.now() : 0;
+    options.onStage?.("crossover-compatibility");
     const compatibility = geneticCompatibility(mother, father);
     if (acc) acc.geneticCompatibilityMs += Date.now() - compatStartMs;
 
@@ -268,6 +273,7 @@ export class Offspring {
       fatherNeuronMap.set(neuron.id, neuron);
     }
 
+    options.onStage?.("crossover-alignment");
     const shouldBeForwardOnly = options.forwardOnly === true ||
       (options.forwardOnly === undefined &&
         (mother.forwardOnly === true || father.forwardOnly === true));
@@ -428,6 +434,7 @@ export class Offspring {
 
     // Issue #2284: End alignment/crossover, start sortNeurons sub-phase
     if (acc) acc.alignmentCrossoverMs += Date.now() - alignStartMs;
+    options.onStage?.("crossover-sort");
     const sortStartMs = acc ? Date.now() : 0;
 
     try {
@@ -469,6 +476,7 @@ export class Offspring {
     }
 
     // Issue #2284: Time batch connection sub-phase
+    options.onStage?.("crossover-connections");
     const batchStartMs = acc ? Date.now() : 0;
 
     // Issue #1102: Collect all connections first, then batch connect
@@ -562,6 +570,7 @@ export class Offspring {
 
     // Issue #2284: End batch connection, start post-breeding repair sub-phase
     if (acc) acc.batchConnectionMs += Date.now() - batchStartMs;
+    options.onStage?.("crossover-repair");
     const repairStartMs = acc ? Date.now() : 0;
 
     // Issue #1097: Prebuild inward index for large offspring.

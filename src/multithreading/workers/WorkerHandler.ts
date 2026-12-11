@@ -29,7 +29,10 @@ import type {
 import type {
   CoordinatedStructuralCandidate,
 } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
-import type { RemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
+import type {
+  DiscoveryAnalysisOutcome,
+  RemovalCandidate,
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import type {
   CandidateHarmfulNeuron,
   CandidateNeuron,
@@ -326,6 +329,7 @@ export interface ResponseData {
      * result.
      */
     heapAbortedAtExtensionBoundary?: boolean;
+    analysisOutcome?: DiscoveryAnalysisOutcome;
   };
   /**
    * Issue #1567: Response after applying cache configuration.

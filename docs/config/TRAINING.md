@@ -130,6 +130,11 @@ The worker-side training loop evaluates this deadline on **every sample** (not
 only behind the 60s progress-log gate), so a task that exceeds its cap is
 abandoned promptly rather than overrunning by up to a full sample batch.
 
+When this loop times out with an effective budget below 1000ms at epoch start,
+its "implausibly small budget" warning reports signed milliseconds, including
+`0ms` and negative values such as `-500ms`. A negative value shows how far past
+the deadline the epoch started.
+
 A second, **Neat-level** watchdog (`Neat.abandonStuckTrainingTasks()`, swept at
 the start of each finish-up cycle) covers the case the worker-side check cannot:
 a task whose worker promise **never settles**. Each in-flight task's per-task

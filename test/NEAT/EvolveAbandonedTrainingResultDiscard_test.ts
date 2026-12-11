@@ -6,7 +6,7 @@
  * `completed` (Issue #4099: that line is written only at commit).
  *
  * The abandon lands deterministically between `processCompletedResults` and
- * the commit guard: the hook sits on the first `Mutator.prototype.mutate` call
+ * the commit guard: the hook sits on the first `Mutator.prototype.mutateAsync` call
  * of the generation, which `evolve()` makes after result processing and before
  * the guard. The hard-deadline argument is a fixed past instant (no timing API
  * is used).
@@ -24,6 +24,7 @@ import { Creature } from "../../src/Creature.ts";
 import type { NeatOptions } from "../../src/config/NeatOptions.ts";
 import { Neat } from "../../src/NEAT/Neat.ts";
 import { evolve } from "../../src/NEAT/NeatEvolution.ts";
+import type { EvolutionWork } from "../../src/NEAT/EvolutionWork.ts";
 import { Mutator } from "../../src/NEAT/Mutator.ts";
 import type { ResponseData } from "../../src/multithreading/workers/WorkerHandler.ts";
 import { WorkerHandler } from "../../src/multithreading/workers/WorkerHandler.ts";
@@ -102,6 +103,11 @@ async function buildNeat(workers: WorkerHandler[]): Promise<Neat> {
     creatures: [seedCreature.exportJSON()],
     populationSize: 10,
     elitism: 2,
+    // The injected results must be the only completed work. Fine-tune yields
+    // to the event loop since Issue #4231, so a task this generation scheduled
+    // could otherwise reply before result processing and be counted too.
+    trainPerGen: 0,
+    discoverySampleRate: 0,
   } as NeatOptions, workers);
   await neat.populatePopulation(seedCreature);
   neat.trainingComplete.push(makeTrainingResult(TASK_ID));
@@ -152,7 +158,7 @@ Deno.test(
   async () => {
     const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
     const previousLogger = getLogger();
-    const originalMutate = Mutator.prototype.mutate;
+    const originalMutate = Mutator.prototype.mutateAsync;
     const captured: CapturedLine[] = [];
     let hookFired = false;
 
@@ -161,10 +167,11 @@ Deno.test(
       // Members are identified by object reference after the run.
       const before = [...neat.population];
 
-      Mutator.prototype.mutate = function (
+      Mutator.prototype.mutateAsync = function (
         this: Mutator,
         creatures: Creature[],
-      ): void {
+        work?: EvolutionWork,
+      ): Promise<boolean> {
         if (!hookFired) {
           hookFired = true;
           neat.generationsCompleted = 1;
@@ -173,7 +180,7 @@ Deno.test(
             "the hard-deadline abandon must actually fire",
           );
         }
-        originalMutate.call(this, creatures);
+        return originalMutate.call(this, creatures, work);
       };
       setLogger(captureLogger(captured));
 
@@ -227,7 +234,7 @@ Deno.test(
         "an abandoned generation must not replace neat.population's members",
       );
     } finally {
-      Mutator.prototype.mutate = originalMutate;
+      Mutator.prototype.mutateAsync = originalMutate;
       setLogger(previousLogger);
       await terminateWorkers(workers);
     }
@@ -263,10 +270,11 @@ Deno.test(
       );
       // PR #4114 review: the commit must forget the task it merged, or the
       // teardown would later name a committed, persisted creature as discarded.
-      // The count from discardUnprocessedResults() is not asserted: the
-      // committed generation schedules its own training tasks, and any that
-      // settle before the teardown runs are rightly discarded under their own
-      // IDs (Issue #4099).
+      // The count from discardUnprocessedResults() is not asserted: buildNeat
+      // sets trainPerGen and discoverySampleRate to 0, so the committed
+      // generation schedules no training or discovery of its own. Any task
+      // that does settle before the teardown runs is discarded under its own
+      // ID (Issue #4099).
       neat.discardUnprocessedResults();
       assertEquals(
         captured.filter((line) =>
@@ -287,7 +295,7 @@ Deno.test(
   async () => {
     const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
     const previousLogger = getLogger();
-    const originalMutate = Mutator.prototype.mutate;
+    const originalMutate = Mutator.prototype.mutateAsync;
     const captured: CapturedLine[] = [];
     let hookFired = false;
 
@@ -297,10 +305,11 @@ Deno.test(
         makeDiscoveryResultWithStaleTrainID(EARLIER_TASK_ID),
       );
 
-      Mutator.prototype.mutate = function (
+      Mutator.prototype.mutateAsync = function (
         this: Mutator,
         creatures: Creature[],
-      ): void {
+        work?: EvolutionWork,
+      ): Promise<boolean> {
         if (!hookFired) {
           hookFired = true;
           neat.generationsCompleted = 1;
@@ -309,7 +318,7 @@ Deno.test(
             "the hard-deadline abandon must actually fire",
           );
         }
-        originalMutate.call(this, creatures);
+        return originalMutate.call(this, creatures, work);
       };
       setLogger(captureLogger(captured));
 
@@ -339,7 +348,7 @@ Deno.test(
         "only the training and discovery results merged in the abandoned generation are named",
       );
     } finally {
-      Mutator.prototype.mutate = originalMutate;
+      Mutator.prototype.mutateAsync = originalMutate;
       setLogger(previousLogger);
       await terminateWorkers(workers);
     }

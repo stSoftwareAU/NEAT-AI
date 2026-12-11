@@ -45,6 +45,7 @@ import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
 import type { SynapseExport } from "@architecture/SynapseInterfaces.ts";
 import type { TagInterface } from "@stsoftware/tags/mod";
 import { WasmError } from "@errors/WasmError.ts";
+import { WasmRequestError } from "@errors/WasmRequestError.ts";
 import { mergeTagsByNameValue } from "@utils/TagUtils.ts";
 import {
   type SynapseRole,
@@ -682,6 +683,50 @@ export function callPrune<T extends { creature: CreatureExport }>(
   );
 }
 
+/** Format a path component only when reporting an invalid number. */
+function requestPathComponent(parent: object, key: string): string {
+  return Array.isArray(parent)
+    ? `[${key}]`
+    : /^[A-Za-z_$][\w$]*$/.test(key)
+    ? `.${key}`
+    : `[${JSON.stringify(key)}]`;
+}
+
+/** Serialise once, rejecting numbers JSON would silently replace with null. */
+function stringifyFiniteRequest(request: unknown, exportName: string): string {
+  // Reuse depth-sized stacks. A production graph has many sibling rows, so
+  // storing a path string for every container would create avoidable garbage.
+  const ancestors: object[] = [];
+  const keys: string[] = [];
+  return JSON.stringify(
+    request,
+    function (this: object, key: string, value: unknown) {
+      const nonfinite = typeof value === "number" && !Number.isFinite(value);
+      const container = typeof value === "object" && value !== null;
+      if (!nonfinite && !container) return value;
+      while (ancestors.length && ancestors[ancestors.length - 1] !== this) {
+        ancestors.pop();
+        keys.pop();
+      }
+      if (nonfinite) {
+        let path = "$";
+        for (let i = 1; i < keys.length; i++) {
+          path += requestPathComponent(ancestors[i - 1], keys[i]);
+        }
+        if (ancestors.length) path += requestPathComponent(this, key);
+        throw new WasmRequestError(
+          `${exportName} request contains non-finite number at ${path}: ${
+            String(value)
+          }`,
+        );
+      }
+      ancestors.push(value as object);
+      keys.push(key);
+      return value;
+    },
+  );
+}
+
 /** Shared JSON transport; compound responses are decoded without serialising again. */
 export function callRewrite<T>(
   exportName: string,
@@ -695,7 +740,7 @@ export function callRewrite<T>(
     throw bundleUnavailable(exportName, subject, loadError);
   }
 
-  const answer = pruneFn(JSON.stringify(buildRequest()));
+  const answer = pruneFn(stringifyFiniteRequest(buildRequest(), exportName));
   const ctx: WireContext = { exportName, answer };
 
   let parsed: unknown;
@@ -732,6 +777,12 @@ export function readRewriteResponse<T>(
   }
 
   if (response.ok === true) return readSuccess(response, ctx);
+  if (response.ok !== false) {
+    throw new WasmError(
+      `${exportName} sent a response without a boolean ok: ${describe(answer)}`,
+      "INVALID_REQUEST",
+    );
+  }
 
   const failure = asRecord(response.failure);
   if (!failure) {
@@ -742,19 +793,19 @@ export function readRewriteResponse<T>(
   }
 
   const message = requiredString(failure, "message", "failure", ctx);
+  const reason = requiredString(failure, "reason", "failure", ctx);
   // `malformed` says the payload never reached the rewrite, so it says nothing
   // about the creature. Reporting it as a refusal would let a bridge bug
   // masquerade as a removal core declined to make.
   if (failure.malformed === true) {
-    throw new WasmError(
+    throw new WasmRequestError(
       `${exportName} refused the request built for it: ${message}`,
-      "INVALID_REQUEST",
     );
   }
 
   return {
     ok: false,
-    reason: requiredString(failure, "reason", "failure", ctx),
+    reason,
     message,
   };
 }

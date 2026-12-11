@@ -31,6 +31,10 @@ import {
   shouldAbandonInFlight,
 } from "@neat/HardDeadline.ts";
 import type { EventLoopWatchdogPhase } from "@neat/EventLoopWatchdog.ts";
+import {
+  createCooperativeYield,
+  type EvolutionWork,
+} from "@neat/EvolutionWork.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { MCMCState } from "@neat/MCMCState.ts";
 import { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
@@ -116,6 +120,16 @@ export class Neat {
   /** Timestamp when evolution should end (if timeout is set) */
   readonly endTimeTS: number;
   /**
+   * The run's clock (ms since epoch). Anchors {@link endTimeTS} and
+   * {@link hardDeadlineTS}, closes fine-tune's admission at the end time, and
+   * paces the cooperative yield slices. Production leaves it at `Date.now`;
+   * `evolveDir`, `evolveEnv` and `evolveRL` pass `EvolveDirDeps.now`, so a test
+   * drives all of them from one injected clock (Issue #4231).
+   */
+  readonly runNow: () => number;
+  /** The injected clock, when one was given; undefined in production. */
+  private readonly injectedNow: (() => number) | undefined;
+  /**
    * Absolute hard-deadline timestamp — the wall-clock cap past which all
    * in-flight work must be abandoned (Issue #2895). 0 when no timeout is set.
    * Enforcement lands in follow-up sub-issues; this is shared plumbing.
@@ -138,8 +152,9 @@ export class Neat {
    * Off-main-thread watchdog observer installed by {@link setPhaseObserver}
    * (Issue #4096). `undefined` when no watchdog is armed.
    */
-  private phaseObserver: ((phase: EventLoopWatchdogPhase) => void) | undefined =
-    undefined;
+  private phaseObserver:
+    | ((phase: EventLoopWatchdogPhase, operation?: string) => void)
+    | undefined = undefined;
   /**
    * Why the most recent `evolve*` run stopped (GRQ #4141). Distinguishes
    * graceful over-run self-termination from the T+15 hard-deadline abandon.
@@ -410,6 +425,9 @@ export class Neat {
    * @param fastWorkers - Issue #2244/#2245: Prefix of `workers` dedicated to
    *   fitness evaluation. Heavy handlers are `workers.slice(fastWorkers.length)`.
    *   When omitted, all workers serve both roles (single shared pool).
+   * @param clock - Issue #4231: the run's injected clock. `startMS` anchors the
+   *   end time and the hard deadline; `now` is the run's clock. Omitted in
+   *   production, which reads `Date.now`.
    */
   constructor(
     input: number,
@@ -417,6 +435,7 @@ export class Neat {
     options: NeatOptions,
     workers: WorkerHandler[],
     fastWorkers?: WorkerHandler[],
+    clock?: { now: () => number; startMS: number },
   ) {
     this.input = input;
     this.output = output;
@@ -468,7 +487,9 @@ export class Neat {
       this.population.push(n);
     });
 
-    const startTS = Date.now();
+    this.injectedNow = clock?.now;
+    this.runNow = clock?.now ?? Date.now;
+    const startTS = clock?.startMS ?? Date.now();
     this.endTimeTS = options.timeoutMinutes
       ? startTS + Math.max(1, options.timeoutMinutes) * 60_000
       : 0;
@@ -996,16 +1017,16 @@ export class Neat {
     if (abandoned.length > 0) {
       getLogger().warn(
         `[Neat] Stuck-task watchdog abandoning ${abandoned.length} training ` +
-          `task(s) past per-task deadline: ${
+          `request(s) still unanswered after deadline + grace: ${
             abandoned
               .map((u) => u.substring(Math.max(0, u.length - 8)))
               .join(", ")
           }`,
       );
       // GRQ #4489: the work, not just the bookkeeping. A task still in flight
-      // here missed its own deadline plus grace, so its worker is wedged —
-      // cancel the request and take the worker out of service rather than
-      // handing it the next creature.
+      // here is unanswered past deadline plus grace. Use the worker's
+      // execution reports to distinguish an overrun from blocked delivery,
+      // then cancel and take the unresponsive worker out of service.
       for (const uuid of abandoned) {
         this.cancelTrainingWork(
           uuid,
@@ -1044,6 +1065,10 @@ export class Neat {
     if (!handle) return false;
     this.trainingTasks.delete(uuid);
 
+    if (quarantineWorker) {
+      reason = handle.worker.trainingTimeoutReason?.(handle.taskID, reason) ??
+        reason;
+    }
     const cancelled = handle.worker.cancelTask(handle.taskID, reason);
     if (cancelled && quarantineWorker) {
       handle.worker.quarantine(reason);
@@ -1077,7 +1102,9 @@ export class Neat {
    * watchdog so its breach line names the phase (Issue #4096).
    */
   setPhaseObserver(
-    observer: ((phase: EventLoopWatchdogPhase) => void) | undefined,
+    observer:
+      | ((phase: EventLoopWatchdogPhase, operation?: string) => void)
+      | undefined,
   ): void {
     this.phaseObserver = observer;
   }
@@ -1088,16 +1115,42 @@ export class Neat {
    * phase the main thread most recently entered. An observer that throws must
    * not take the run down, so the error is logged once and swallowed.
    */
-  markPhase(phase: EventLoopWatchdogPhase): void {
+  markPhase(phase: EventLoopWatchdogPhase, operation?: string): void {
     if (!this.phaseObserver) return;
     try {
-      this.phaseObserver(phase);
+      this.phaseObserver(phase, operation);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       getLogger().warn(
         `EventLoopWatchdog phase observer failed (phase "${phase}"): ${message}`,
       );
     }
+  }
+
+  /** Run-scoped work admission and pre-operation diagnostics. */
+  evolutionWork(
+    phaseSource: EventLoopWatchdogPhase | (() => EventLoopWatchdogPhase),
+    epoch: number,
+  ): EvolutionWork {
+    const phaseOf = typeof phaseSource === "function"
+      ? phaseSource
+      : () => phaseSource;
+    let latestProgress: string | undefined;
+    return {
+      abandoned: () => this.isRunAbandonedSince(epoch),
+      yield: createCooperativeYield(this.injectedNow),
+      report: (operation, creature, progress) => {
+        if (progress !== undefined) latestProgress = progress;
+        const detail =
+          `operation=${operation} generation=${this.currentGeneration}` +
+          (latestProgress ? ` progress=${latestProgress}` : "") +
+          (creature
+            ? ` neurons=${creature.neurons.length} synapses=${creature.synapses.length}`
+            : "");
+        this.markPhase(phaseOf(), detail);
+        getLogger().debug(`[EvolutionWork] ${detail}`);
+      },
+    };
   }
 
   /**
@@ -1578,6 +1631,8 @@ export class Neat {
   }
 
   async populatePopulation(creature: Creature) {
+    const epoch = this.abandonEpoch;
+    const work = this.evolutionWork("mutation", epoch);
     this.warmupGenerations = readWarmupGenerationsFromCreature(creature);
 
     // Issue #3138: gate every currentGeneration computation on the LOADED
@@ -1652,7 +1707,13 @@ export class Neat {
     while (this.population.length < this.config.populationSize - 1) {
       const clonedCreature = creature.shallowClone();
       const creatures = [clonedCreature];
-      mutator.mutate(creatures);
+      // deno-lint-ignore no-await-in-loop
+      if (!await mutator.mutateAsync(creatures, work)) {
+        clonedCreature.dispose();
+        this.markPhase("untracked");
+        return;
+      }
+      work.report("population-repair", clonedCreature);
       // Issue #2302: Pass forwardOnly so self-connections are removed from
       // unmutated clones of forward-only creatures (fix() without the flag
       // preserves self-loops, which later crash prepareCreatureForBreeding).
@@ -1667,13 +1728,15 @@ export class Neat {
 
     const genus = new Genus();
 
-    for (const creature of this.population) {
-      CreatureUtil.makeUUID(creature);
-      genus.addCreature(creature);
-    }
-
+    // Registration is performed cooperatively by the deduplicator.
     const breed = new Breed(genus, this.config);
     const deDuplicator = new DeDuplicator(breed, mutator);
-    await deDuplicator.perform(this.population);
+    await deDuplicator.perform(
+      this.population,
+      this.evolutionWork("deduplication", epoch),
+    );
+    // Between phases: a stall after construction is not blamed on its last
+    // operation.
+    this.markPhase("untracked");
   }
 }

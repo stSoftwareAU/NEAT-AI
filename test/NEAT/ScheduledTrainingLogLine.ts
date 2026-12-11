@@ -13,6 +13,7 @@ import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 const worker = {
+  hasDiscoveryInFlight: () => false,
   trainTracked: () => ({
     taskID: 1,
     response: new Promise<never>(() => {}), // never settles
@@ -28,6 +29,7 @@ function stubNeat(heavyIdle: boolean): Neat {
   const fast = {
     selectWorker: () => undefined,
     getIdleWorkers: () => [worker],
+    hasHealthyWorker: () => true,
   };
   return {
     config: createNeatConfig({ verbose: false, allowPoolBorrowing: true }),

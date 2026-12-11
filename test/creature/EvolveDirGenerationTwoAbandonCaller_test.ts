@@ -13,12 +13,8 @@ import {
 import { computeHardDeadlineTS } from "@neat/HardDeadline.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
-// Issue #4061: a generation 2 abandoned after its population commit must not
-// leave the caller creature without neurons. The abandon is triggered while
-// generation 2's deduplication is pending: that is after the commit and before
-// the post-commit disposal of the previous population. The disposal then runs
-// before evolveDir's persist step restores the champion from the previous best
-// creature.
+// A generation abandoned during dedup must not dispose the restored caller
+// when its continuation resumes after teardown. Dedup now precedes publication.
 
 /** Minimal 2-in / 1-out dataset; the model never needs to converge here. */
 function tinyDataSet(): DataRecordInterface[] {
@@ -32,7 +28,7 @@ function tinyDataSet(): DataRecordInterface[] {
 
 Deno.test({
   name:
-    "evolveDir: a generation 2 abandoned after its commit leaves the caller creature whole",
+    "evolveDir: a generation 2 abandoned during dedup leaves the caller creature whole",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
@@ -54,7 +50,7 @@ Deno.test({
     const background: { generationTwo?: Promise<unknown> } = {};
     let liveNeat: Neat | undefined;
     let abandonOnDedup = false;
-    let callerOutsideCommittedPopulation = false;
+    let callerOutsideProposedPopulation = false;
     let previousPopulation: Creature[] = [];
 
     // Generation 2 is parked inside its dedup await, after the abandon, and is
@@ -73,7 +69,7 @@ Deno.test({
     ) {
       if (abandonOnDedup && liveNeat) {
         abandonOnDedup = false;
-        // The commit has landed; the previous population is not yet disposed.
+        // The proposal is still private; the previous population is not yet disposed.
         clock = breachMS;
         liveNeat.abandonInFlightPastHardDeadline(hardDeadline, breachMS);
         // Generation 1 disposed the caller (it was not carried forward) and
@@ -82,7 +78,7 @@ Deno.test({
         // forward: exactly what the post-commit disposal empties when it is
         // not skipped. The disposal iterates this array after the dedup await.
         previousPopulation.push(creature);
-        callerOutsideCommittedPopulation = !creatures.includes(creature);
+        callerOutsideProposedPopulation = !creatures.includes(creature);
         // The held dedup deliberately skips the real pass: by release time the
         // run's teardown has disposed these members, and deduplicating them
         // would throw before generation 2 reaches its post-commit disposal.
@@ -105,7 +101,7 @@ Deno.test({
           calls++;
           if (calls !== 2) return realEvolve(previousFittest);
           abandonOnDedup = true;
-          // The array generation 2 will commit over: its previous population.
+          // The array generation 2 would replace: its previous population.
           previousPopulation = neat.population;
           const generationTwo = realEvolve(previousFittest);
           background.generationTwo = generationTwo;
@@ -132,8 +128,8 @@ Deno.test({
       });
     assert(background.generationTwo, "generation 2 must have started");
     assert(
-      callerOutsideCommittedPopulation,
-      "the caller must be outside generation 2's committed population",
+      callerOutsideProposedPopulation,
+      "the caller must be outside generation 2's proposed population",
     );
     // Generation 2 resumes only now, after the caller has been restored.
     await background.generationTwo.catch(() => undefined);

@@ -12,6 +12,7 @@ and the validation patterns the library expects callers to follow.
 - `CrisprError`, `CrisprErrorCode`
 - `BreedExhaustionError`, `BreedExhaustionReason`
 - `DatasetError`, `DatasetErrorReason`
+- `WasmError`, `WasmErrorReason`
 - `ValidationError` (internal — thrown by creature validation but not
   re-exported from `mod.ts`; documented here so callers know what to catch)
 - `RepairError`, `RepairErrorReason` (internal — thrown by the load-time repair
@@ -81,6 +82,37 @@ is one of the `DatasetErrorReason` values:
 `DatasetError.path` carries the file or directory path that could not be read,
 so operators debug the real fault (the dataset disappeared) rather than a
 numeric-stability assertion.
+
+## ⚙️ WasmError
+
+```typescript
+import { corePruneNeuron, WasmError } from "@stsoftware/neat-ai";
+import type { WasmErrorReason } from "@stsoftware/neat-ai";
+
+try {
+  corePruneNeuron(exported, hiddenUuid, { meanActivation: 0.37 });
+} catch (err) {
+  if (err instanceof WasmError) {
+    const reason: WasmErrorReason = err.reason;
+    console.error(reason, err.message);
+  }
+}
+```
+
+Thrown by operations that live only in NEAT-AI-core's WASM bundle, such as
+`corePruneNeuron`. There is no TypeScript fallback: a missing or unusable bundle
+fails fast rather than degrading. `WasmError.reason` is one of the
+`WasmErrorReason` values:
+
+- `"COMPILATION_FAILED"` — the WASM module could not be compiled.
+- `"ACTIVATION_FAILED"` — an activation or scoring call failed inside WASM.
+- `"MODULE_NOT_LOADED"` — the WASM bundle is unavailable; run `./build.sh`.
+- `"INVALID_REQUEST"` — the request was unusable (for example a non-finite
+  statistic) or core returned a malformed answer.
+
+A refusal such as `PROTECTED_NEURON` from `corePruneNeuron` is a returned value,
+not a `WasmError`. See
+[Compute / WASM](COMPUTE.md#️-compensated-neuron-pruning-core-bridge).
 
 ## 🔒 ValidationError
 
@@ -182,10 +214,10 @@ try {
 }
 ```
 
-For programmatic discrimination of CRISPR, breeding, and vanished-dataset
+For programmatic discrimination of CRISPR, breeding, vanished-dataset, and WASM
 failures, prefer `instanceof CrisprError`, `instanceof BreedExhaustionError`,
-and `instanceof DatasetError` respectively — all three classes are stable public
-exports.
+`instanceof DatasetError`, and `instanceof WasmError` respectively — all four
+classes are stable public exports.
 
 ---
 

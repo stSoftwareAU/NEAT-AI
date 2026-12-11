@@ -21,6 +21,7 @@ import {
   planWorkerHeapBudget,
   resolveDiscoveryHeapBudgetMb,
 } from "@workers/WorkerHeapBudget.ts";
+import { runWorkerExecution } from "@workers/WorkerExecution.ts";
 import { getLogger } from "@utils/Logger.ts";
 
 /**
@@ -137,7 +138,11 @@ export function setupWorkerMessageLoop<
           timeoutPromise,
         ]);
       } else {
-        result = await processor.process(message.data);
+        result = await runWorkerExecution(
+          message.data,
+          (report) => workerSelf.postMessage(report as unknown as TResponse),
+          () => processor.process(message.data),
+        );
       }
       workerSelf.postMessage(result);
     } catch (error) {

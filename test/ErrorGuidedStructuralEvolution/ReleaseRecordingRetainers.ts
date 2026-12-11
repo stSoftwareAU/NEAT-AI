@@ -116,7 +116,7 @@ async function buildRecordedStructure(): Promise<
     "/data/training-data.bin",
     recordIndices,
   );
-  structure.flushRustRecording();
+  await structure.flushRustRecording();
 
   return { structure, tempParquetPath };
 }

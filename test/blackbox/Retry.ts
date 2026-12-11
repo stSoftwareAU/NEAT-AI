@@ -2,7 +2,9 @@ import { assert, assertEquals } from "@std/assert";
 import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
 import { fineTuneImprovement } from "@blackbox/FineTune.ts";
-import { retry } from "@blackbox/Retry.ts";
+import { retryCooperatively } from "@blackbox/Retry.ts";
+import type { EvolutionWork } from "@neat/EvolutionWork.ts";
+import { getTag } from "@stsoftware/tags/mod";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -65,7 +67,8 @@ function makePrevious() {
   return creature;
 }
 
-Deno.test("retry", () => {
+/** Fine-tuned candidates with memetic records, half scored above their source. */
+function retryPopulation(): Creature[] {
   const fittest = makeFittest();
   const previous = makePrevious();
 
@@ -90,7 +93,68 @@ Deno.test("retry", () => {
     }
   });
 
-  const retryPopulation = retry(population, false, "FORWARD");
+  return population;
+}
 
-  assertEquals(retryPopulation.length, 2);
+/** A work controller that is abandoned once it has yielded `limit` times. */
+function workAbandonedAfter(
+  limit: number,
+): EvolutionWork & { yields(): number } {
+  let yields = 0;
+  return {
+    abandoned: () => yields >= limit,
+    yield: () => {
+      yields++;
+      return Promise.resolve();
+    },
+    report: () => {},
+    yields: () => yields,
+  };
+}
+
+Deno.test("retry", async () => {
+  const population = retryPopulation();
+
+  const retried = await retryCooperatively(population, false, "FORWARD");
+
+  assertEquals(retried.length, 2);
+  for (const creature of retried) {
+    assertEquals(getTag(creature, "approach"), "retry");
+  }
+});
+
+Deno.test("retry: a work controller abandoned before the first candidate admits none", async () => {
+  const population = retryPopulation();
+  const work = workAbandonedAfter(1);
+
+  const retried = await retryCooperatively(
+    population,
+    false,
+    "FORWARD",
+    undefined,
+    work,
+  );
+
+  assertEquals(retried, []);
+  assertEquals(work.yields(), 1);
+});
+
+Deno.test("retry: a work controller abandoned part-way returns only the candidates accepted so far", async () => {
+  const population = retryPopulation();
+  const work = workAbandonedAfter(2);
+
+  const retried = await retryCooperatively(
+    population,
+    false,
+    "FORWARD",
+    undefined,
+    work,
+  );
+
+  // One candidate step ran between the two yields, so at most one candidate.
+  assertEquals(work.yields(), 2);
+  assert(retried.length <= 1, `kept ${retried.length} candidates`);
+  for (const creature of retried) {
+    assertEquals(getTag(creature, "approach"), "retry");
+  }
 });

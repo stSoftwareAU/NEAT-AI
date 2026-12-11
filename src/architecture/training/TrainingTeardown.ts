@@ -8,6 +8,8 @@
  */
 
 import { Creature } from "@creature";
+import { WasmRequestError } from "@errors/WasmRequestError.ts";
+import { getLogger } from "@utils/Logger.ts";
 import { compactUnused } from "@compact/CompactUnused.ts";
 import { ageNewbornGrace } from "@architecture/NewbornGrace.ts";
 import { selectCompactVariant } from "@compact/CompactVariants.ts";
@@ -268,20 +270,33 @@ export function finaliseTraining(
   };
   if (compactionSkipped()) return withoutCompactedCopy();
 
-  let compact = compactUnused(bestTraceJSON, iterationConfig.plankConstant);
-  // Issue #3970: `compactUnused` spends a grace round on the copy it returns.
-  // The `compactVariants` fallback below does not, so record which lineage
-  // produced `compact` and spend the round explicitly when it did not.
-  const compactWasAged = compact !== undefined;
-  if (!compact) {
-    // Issue #4119: `compactUnused` can take long enough to spend the window;
-    // the variant search that follows is the larger, optional cost.
-    if (compactionSkipped()) return withoutCompactedCopy();
-    // Issue #3037: select the best of the safe + aggressive compaction
-    // candidates (the safe variant is the floor; identical variants dedupe).
-    compact = selectCompactVariant(
-      Creature.fromJSON(bestTraceJSON).compactVariants(feedbackLoop),
+  let compact: Creature | undefined;
+  let compactWasAged = false;
+  try {
+    compact = compactUnused(bestTraceJSON, iterationConfig.plankConstant);
+    // Issue #3970: `compactUnused` spends a grace round on the copy it returns.
+    // The `compactVariants` fallback below does not, so record which lineage
+    // produced `compact` and spend the round explicitly when it did not.
+    compactWasAged = compact !== undefined;
+    if (!compact) {
+      // Issue #4119: `compactUnused` can take long enough to spend the window;
+      // the variant search that follows is the larger, optional cost.
+      if (compactionSkipped()) return withoutCompactedCopy();
+      // Issue #3037: select the best of the safe + aggressive compaction
+      // candidates (the safe variant is the floor; identical variants dedupe).
+      compact = selectCompactVariant(
+        Creature.fromJSON(bestTraceJSON).compactVariants(feedbackLoop),
+      );
+    }
+  } catch (error) {
+    // Optional compaction must not discard completed training on a rejected
+    // request. This retains the trained result; it runs no replacement graph
+    // algorithm. Missing WASM, malformed responses and other faults propagate.
+    if (!(error instanceof WasmRequestError)) throw error;
+    getLogger().warn(
+      `[training-compaction] task=${ID} request refused; retaining trained result without compacted copy: ${error.message}`,
     );
+    return withoutCompactedCopy();
   }
 
   // Issue #3383: validate (and repair) the compact creature before it is

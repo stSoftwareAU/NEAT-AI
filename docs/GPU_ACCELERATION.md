@@ -113,7 +113,7 @@ use `getGpuBackendInfo()` to query which backend was selected:
 ```typescript
 import { getGpuBackendInfo } from "@stsoftware/neat-ai";
 
-const info = getGpuBackendInfo();
+const info = await getGpuBackendInfo();
 if (info.available) {
   console.log(`GPU: ${info.backendName} (${info.adapterName})`);
 } else {
@@ -145,15 +145,16 @@ Rust neuron analysis unavailable (Rust synapse/neuron analysis unavailable (GPU 
 
 ### Method 2: Query Backend Info
 
-`getGpuBackendInfo()` is exported from the package entry point and never throws
-— without the Rust library, without `--allow-ffi`, or with
-`NEAT_AI_DISCOVERY_GPU=off`, it reports `{ available: false, reason }` (the last
-naming the variable):
+`getGpuBackendInfo()` is asynchronous and exported from the package entry point.
+Await it so the native GPU probe leaves the calling event loop available. It
+reports an unavailable reason — without the Rust library, without `--allow-ffi`,
+or with `NEAT_AI_DISCOVERY_GPU=off`, it reports `{ available: false, reason }`
+(the last naming the variable):
 
 ```typescript
 import { getGpuBackendInfo, type GpuBackendInfo } from "@stsoftware/neat-ai";
 
-const info: GpuBackendInfo = getGpuBackendInfo();
+const info: GpuBackendInfo = await getGpuBackendInfo();
 // info.available: boolean
 // info.backendName: "Metal" | "Vulkan" | "Dx12" | "Gl" | undefined
 // info.adapterName: e.g. "Apple M1 Pro" | undefined

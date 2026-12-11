@@ -26,6 +26,7 @@ import { DiscoveryPerformanceStats } from "@architecture/ErrorGuidedStructuralEv
 import { PhaseDiagnostics } from "@architecture/ErrorGuidedStructuralEvolution/PhaseDiagnostics.ts";
 import { runAnalysisLoop } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts";
 import { _setHeapGuardProviderForTests } from "@architecture/ErrorGuidedStructuralEvolution/AnalysisHeapGuard.ts";
+import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { MemoryUsageSample } from "@neat/MemoryMonitor.ts";
@@ -85,7 +86,11 @@ interface RunOptions {
 
 async function runWith(
   options: RunOptions,
-): Promise<{ perfStats: DiscoveryPerformanceStats; chunkCalls: number }> {
+): Promise<{
+  perfStats: DiscoveryPerformanceStats;
+  chunkCalls: number;
+  result: DiscoverResult;
+}> {
   await initWasmForTests();
 
   const creature = makeTestCreature();
@@ -120,7 +125,7 @@ async function runWith(
   const neuronPromises = new Map<number, Promise<void>>();
   structure.initialize(neuronPromises);
   structure.record(makeTrainingData(), neuronPromises);
-  structure.flushRustRecording();
+  await structure.flushRustRecording();
 
   const config = createNeatConfig({
     discoveryAnalysisTimeoutMinutes: 10,
@@ -138,9 +143,10 @@ async function runWith(
   const deadlineMs = Date.now() + 10 * 60 * 1000;
   structure.extendTimeoutForAnalysis(600);
 
+  let result: DiscoverResult;
   _setHeapGuardProviderForTests(() => options.heapSample);
   try {
-    await runAnalysisLoop(
+    result = await runAnalysisLoop(
       {
         ID: "T-2735",
         config,
@@ -166,19 +172,24 @@ async function runWith(
     }
   }
 
-  return { perfStats, chunkCalls };
+  return { perfStats, chunkCalls, result };
 }
 
 Deno.test(
   "in-loop heap guard: CRITICAL heap aborts the analysis loop before any chunk runs",
   async () => {
-    const { perfStats, chunkCalls } = await runWith({
+    const { perfStats, chunkCalls, result } = await runWith({
       heapSample: { heapUsed: 95, heapTotal: 100 },
     });
 
     assert(
       perfStats.analysisHeapAborted,
       "CRITICAL heap must set perfStats.analysisHeapAborted",
+    );
+    assertEquals(
+      result.analysisOutcome,
+      "heap-aborted",
+      "a heap abort must be labelled so callers do not read it as a completed search",
     );
     assertFalse(
       perfStats.analysisStalled,
@@ -223,10 +234,11 @@ Deno.test(
 Deno.test(
   "in-loop heap guard: normal heap runs the loop without aborting",
   async () => {
-    const { perfStats, chunkCalls } = await runWith({
+    const { perfStats, chunkCalls, result } = await runWith({
       heapSample: { heapUsed: 10, heapTotal: 100 },
     });
 
+    assertEquals(result.analysisOutcome, "completed");
     assertFalse(
       perfStats.analysisHeapAborted,
       "normal heap must not trip the heap-abort guard",
