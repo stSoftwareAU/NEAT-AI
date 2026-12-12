@@ -15,8 +15,9 @@ in Rust or throws a `RustTrainDirError`. The Rust trainer does not model frozen
 genes, so a creature with a frozen synapse or neuron is now refused with reason
 `FROZEN` instead of having its frozen values silently moved.
 
-The neat-core half of step 1 (removing `PropagateOutcome::Special`) is still
-outstanding: see criterion 2. Part of #4240.
+The neat-core half of step 1 (removing `PropagateOutcome::Special`) is in its
+own open PR, NEAT-AI-core#957, which merges after this one: see criterion 2.
+Part of #4240.
 
 ## Spec
 
@@ -54,12 +55,13 @@ outstanding: see criterion 2. Part of #4240.
 - Owner comment: NEAT-AI-core#929 was closed as not planned, and its step 1
   (removing `Special`) is now part of this issue. Phase 1 (the in-loop
   IF/MIN/MAX/MEAN training, NEAT-AI-core#950) is merged.
-- This run made the core change on branch `issue-4240-remove-propagate-special`
-  (commit `d0d5571`), but could not push it. The worker's pre-push gate refused
-  every push in this run with
-  `[PRE_PUSH_BLOCKED] CI's cargo checks cannot be reproduced locally: .github/workflows/discovery-gpu-off.yml: "(cd "${src}" && CARGO_TARGET_DIR=… cargo test --release --lib lifecycle_tests::)" cannot be reproduced faithfully`.
-  The gate's spec is built from NEAT-AI's own workflow. That is a
-  worker-environment fault, and the gate may not be bypassed.
+- The core removal of `Special` is NEAT-AI-core#957 (branch
+  `issue-4240-remove-special`, open). It also removes the WASM
+  `propagate_topological` export. Its body sets the merge order: after
+  NEAT-AI-Backpropagation #234 and #235 and this PR (#4250). This branch no
+  longer calls that export. `grep -rn "propagate_topological" src mod.ts` finds
+  nothing, and the only matches are in the vendored `wasm_activation/pkg`, which
+  the next core re-pin replaces.
 
 ## Evidence
 
@@ -87,26 +89,23 @@ flowchart LR
 - **met** — `grep -rn "propagate(" src --include=*.ts` finds no backprop
   implementation, only calls into WASM/FFI — evidence: the grep prints nothing
   at the head; deleted files are listed in the diff — reviewer: met
-- **missing** — `PropagateOutcome::Special` no longer exists in neat-core —
-  reviewer: partial — reason: the core change (variant removed; the checked loop
-  refuses a role-less IF/MAX/MIN with `PropagateError::AggregateWithoutRoles`;
-  the legacy loop and WASM export report it `Skipped`; tests and `RELEASING.md`
-  entry; `cargo clippy -D warnings` clean, neat-core tests 0 failed) was made
-  locally but could not be pushed: the pre-push gate blocked it (see
-  Undiscoverable Facts). The Standards reviewer also found that core's
-  `RELEASING.md` three-phase flow wants `Special` marked `#[deprecated]` in a
-  released version before it is removed. So the next attempt first ships that
-  deprecation, then the removal. Nothing has changed in neat-core yet, so
-  `missing` rather than the reviewer's `partial`.
+- **partial** — `PropagateOutcome::Special` no longer exists in neat-core —
+  evidence: NEAT-AI-core#957 (open) removes the variant and every use of it.
+  `git grep` on its branch finds only comments, while NEAT-AI-core `Develop`
+  still defines it at `neat-core/src/topological_backprop.rs:185` — reviewer:
+  partial — reason: `Special` is still on neat-core `Develop` until #957 merges,
+  and #957 is ordered to merge after this PR
 - **met** — Every `trainDir` call runs in Rust, or fails loudly. There is no
   TypeScript fallback. — evidence:
   `src/architecture/training/RustTrainDirBridge.ts` (`FROZEN` refusal added
   here; the other refusals come from #4249);
   `test/architecture/training/RustTrainDirBridge.ts` — reviewer: met
 - **partial** — Each of the four steps ships as its own PR, so the changes can
-  be merged one at a time — evidence: step 3 is #4249, step 4 is this PR, step 1
-  phase 1 is NEAT-AI-core#950 (merged) — reviewer: partial — reason: the step-1
-  `Special` removal still needs its own NEAT-AI-core PR (criterion 2)
+  be merged one at a time — evidence: step 1 is NEAT-AI-core#950 (merged) and
+  NEAT-AI-core#957 (open); step 2 is NEAT-AI-Backpropagation #234 and #235
+  (open); step 3 is #4249 (open); step 4 is this PR — reviewer: partial —
+  reason: no PR mixes two steps, but steps 1 and 2 each span two PRs, and step
+  1's last PR (#957) cannot merge until steps 2 and 4 have merged
 - **unrequested** — `trainDir` refuses a creature with a frozen neuron or
   synapse (`FROZEN`) — reviewer: unrequested — reason: the Rust trainer does not
   model freezing, so without the refusal trainDir would silently move frozen
@@ -142,11 +141,14 @@ flowchart LR
   UUID rules, `semanticVersion` untouched, no integer ids on wire formats,
   principle 7 (no TypeScript fallback), TDD for the `FROZEN` refusal, and
   changed test expectations still go red without their code. The reviewer's core
-  three-phase-flow finding concerns the NEAT-AI-core commit that was not pushed,
-  not this PR, and is recorded under criterion 2. The optional notes that were
-  fixed here: `TrainOptions.ts` now lists `FROZEN`, `scripts/test-timings.json`
-  drops the deleted `TrainingOutcome.ts`, and `AGENTS.md` no longer lists the
-  backprop loop as a core operation NEAT-AI wraps.
+  three-phase-flow finding was about an earlier, unpushed NEAT-AI-core commit,
+  not this PR. The core removal is now NEAT-AI-core#957, which carries a
+  breaking-change marker and a `RELEASING.md` entry and passes core's
+  breaking-change version gate; it is reviewed there. The optional notes that
+  were fixed here: `TrainOptions.ts` now lists `FROZEN`,
+  `scripts/test-timings.json` drops the deleted `TrainingOutcome.ts`, and
+  `AGENTS.md` no longer lists the backprop loop as a core operation NEAT-AI
+  wraps.
 
 ## Test Plan
 
