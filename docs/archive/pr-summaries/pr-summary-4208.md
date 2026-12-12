@@ -117,12 +117,12 @@ inbound edge.
 | Trace-dependent unused-neuron removal       | `src/compact/CompactUnused.ts`                                                                      | Pinned core still adds its zero reconnect                              | Already Rust; the reconnect is gone once the pin passes core #935                           |
 | Worker population (breed and train handoff) | `src/multithreading/workers/WorkerProcessor.ts:357-359,629-651`, `src/NEAT/Neat.ts:1708-1727`       | Carries the zeros above; the population seed keeps imported zeros      | None at the handoff; TS `fix()` on each clone, not on the seed                              |
 
-Wiring core `safe` into the unfinalised rows was rejected. `safe` runs every
-fold, not only the zero prune, and it drops `memetic`. On breed, train, load and
-CRISPR it would restructure every creature and erase lineage. Core #909 also
-asks for a "cheap batch boundary, not repeated full graph compaction". These
-rows need the narrow core mode described under "Not done" first, as the issue
-directs.
+Wiring core `safe` into the rows not yet finalised was rejected. `safe` runs
+every fold, not only the zero prune, and it drops `memetic`. On breed, train,
+load and CRISPR it would restructure every creature and erase lineage. Core #909
+also asks for a "cheap batch boundary, not repeated full graph compaction".
+These rows need the narrow core mode described under "Not done" first, as the
+issue directs.
 
 ```mermaid
 flowchart LR
@@ -282,8 +282,8 @@ flowchart LR
   replacement edge (#908), keep or report `memetic`, and answer `noOp` on a
   clean creature. It should also settle whether a weight that rounds to `0` in
   f32 counts as exact zero. With that released, `fix()`'s zero filter and
-  `ensureInboundConnectionsWithRandomSynapses` can be deleted, and the
-  unfinalised rows can call it at their batch boundary.
+  `ensureInboundConnectionsWithRandomSynapses` can be deleted, and the rows not
+  yet finalised can call it at their batch boundary.
 - Not verified here: cancellation, f32 underflow (observed to persist under the
   pinned core), recursive cleanup, IF and aggregate exceptions, legacy import
   and performance, all against a released bundle that contains #908.
