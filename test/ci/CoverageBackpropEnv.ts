@@ -95,3 +95,20 @@ Deno.test("Issue #4241: coverage.yaml carries no retired trainDir switch", async
     );
   }
 });
+
+Deno.test("Issue #4241: the shared library is built for any runner's CPU", async () => {
+  // NEAT-AI-Backpropagation's .cargo/config.toml builds with
+  // `target-cpu=native`. The library is built on one runner and loaded on
+  // others, so a native build can die with SIGILL (exit 132) on a shard whose
+  // CPU lacks the builder's instructions. An exported RUSTFLAGS replaces that
+  // config list, so the job must set a portable baseline.
+  const wf = await readWorkflow();
+  const job = wf.jobs?.["backprop-lib"];
+  assert(job, "coverage.yaml must define a `backprop-lib` job");
+  const flags = job.env?.RUSTFLAGS ?? "";
+  assert(
+    /target-cpu=x86-64(-v2)?\b/.test(flags),
+    `backprop-lib must set a portable target-cpu in RUSTFLAGS, got: ${flags}`,
+  );
+  assert(!flags.includes("native"), "backprop-lib must not build for native");
+});

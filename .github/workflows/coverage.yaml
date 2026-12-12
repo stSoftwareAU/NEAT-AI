@@ -89,6 +89,10 @@ jobs:
       contents: read
     env:
       ENGINE_REV: 6f75139fad19191beb8fe19e0c316d2f121ace7d
+      # The engine repo builds with `target-cpu=native`, but this library runs
+      # on other runners, where a native build can die with SIGILL (exit 132).
+      # An exported RUSTFLAGS replaces that config, so build for any x86-64-v2 CPU.
+      RUSTFLAGS: "-C target-cpu=x86-64-v2"
     steps:
       - name: Build the pinned engine
         run: |
