@@ -23,6 +23,25 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **Issue #4240 (breaking):** the TypeScript back-propagation code is gone;
+  training runs only in the Rust trainer through `trainDir`. Removed
+  `Creature.propagate`, `propagateUpdate`, `applyLearnings` and `traceDir`, the
+  `src/propagate/` accumulate and apply modules (`Bias`, `Weight`, `Dropout`,
+  `TopologicalBackprop*`, `WasmTopologicalBackprop`, the Muon hooks and
+  buffers), `NeuronPropagation`, `NoChangePropagate`, `DenseNumberMap`, the
+  TypeScript training loop, and the `--native-core-backprop` flag of
+  `quality.sh`, together with their tests and benches. Discovery recording
+  (elastic error distribution) is unchanged.
+
+### Changed
+
+- **Issue #4240:** `trainDir` refuses a creature with a frozen synapse or neuron
+  with `RustTrainDirError` reason `FROZEN`. The Rust trainer does not model
+  freezing, so it would have moved the frozen values silently. Call
+  `unfreezeAll()` before training.
+
 ### Fixed
 
 - **Issue #4241:** `trainDir` returns the trace the Rust trainer writes when a

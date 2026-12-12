@@ -11,16 +11,10 @@ import { format } from "@std/fmt/duration";
 import { getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
 import { TopologyError } from "@errors/TopologyError.ts";
-import { DatasetError } from "@errors/DatasetError.ts";
-import {
-  assertWholeRecordRead,
-  openDatasetFileSync,
-} from "@architecture/DatasetIO.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
-import { dataFiles } from "@architecture/Training.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { EVOLUTION_ONLY_TRAIN_PER_GEN } from "@config/TrainPerGen.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
@@ -47,20 +41,6 @@ import {
   HARD_DEADLINE_BREACHED,
 } from "@neat/HardDeadlineRace.ts";
 import {
-  type BackPropagationConfig,
-  createBackPropagationConfig,
-} from "@propagate/BackPropagation.ts";
-import { propagateTopological } from "@propagate/TopologicalBackpropagation.ts";
-import {
-  applyMuonGradientOrthogonalisation,
-  applyMuonOrthogonalisationToDeltas,
-  snapshotWeights,
-} from "@propagate/MuonGradientHook.ts";
-import { buildOutgoingSynapsesMap } from "@propagate/sparse/CalculatePathsToOutput.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { BufferPool } from "@utils/BufferPool.ts";
-import {
   type DiscoveryDirResult,
   DiscoveryRunner,
   type DiscoveryRunnerLike,
@@ -71,7 +51,6 @@ import {
   type DiscoveryReplayRunnerLike,
 } from "@discovery/DiscoveryReplayRunner.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { setMaxCachedWasmCreatureActivations } from "@wasm/WasmCreatureActivationLRU.ts";
 import { setWasmCompilationCacheSize } from "@wasm/WasmCompilationCache.ts";
 import { emitTrainingEvent } from "@neat/TrainingEventEmitter.ts";
@@ -137,25 +116,6 @@ import { createScoreTrajectory } from "@creature/ScoreImprovementMilestones.ts";
 import { serialiseOptionsEcho } from "@creature/EvolveOptionsEcho.ts";
 
 /**
- * Propagate expected values backward through the network for all output neurons.
- *
- * Issue #1641: Uses iterative topological ordering instead of recursive
- * traversal. Each neuron is visited exactly once, eliminating the
- * combinatorial explosion of revisits in densely connected networks.
- */
-export function propagate(
-  creature: Creature,
-  expected: Float32Array,
-  config: BackPropagationConfig,
-  sparseConfig: SparseConfig,
-): void {
-  propagateTopological(creature, expected, config, sparseConfig);
-  // Issue #2529: optional Muon-style orthogonalised gradient updates.
-  // No-op for the default `gradientOrthogonalisation = "none"` setting.
-  applyMuonGradientOrthogonalisation(creature, config);
-}
-
-/**
  * Record expected values for discovery (error-guided structural evolution).
  */
 export function record(
@@ -205,198 +165,6 @@ export function record(
   }
 
   return errorMap;
-}
-
-/**
- * Update propagated gradients in neurons. Invalidates WASM if weights changed.
- */
-export function propagateUpdate(
-  creature: Creature,
-  config: BackPropagationConfig,
-  sparseConfig: SparseConfig,
-): void {
-  // Issue #2529: Capture pre-update weights so the optional Muon hook
-  // below can compute the per-neuron delta the standard step applied
-  // and orthogonalise it. The snapshot is only taken when Muon mode
-  // is enabled; the default ("none") path remains zero-cost.
-  const muonSnapshot = config.gradientOrthogonalisation === "muon"
-    ? snapshotWeights(creature)
-    : undefined;
-
-  let didUpdate = false;
-  for (let indx = creature.input; indx < creature.neurons.length; indx++) {
-    const n = creature.neurons[indx];
-    if (sparseConfig.updateNeeded(n.id)) {
-      n.propagateUpdate(config);
-      didUpdate = true;
-    }
-  }
-
-  // Issue #2529: Optional Muon-style orthogonalised gradient updates,
-  // applied to the (post-update − snapshot) delta per topological layer.
-  // No-op for the default `gradientOrthogonalisation = "none"` setting.
-  if (muonSnapshot !== undefined) {
-    applyMuonOrthogonalisationToDeltas(creature, muonSnapshot, config);
-  }
-
-  creature.state.preparedNeurons = false;
-
-  if (didUpdate && creature.cachedWasmActivation) {
-    creature.cachedWasmActivation.free();
-    creature.cachedWasmActivation = undefined;
-  }
-}
-
-/**
- * Apply learned weight/bias changes from backpropagation.
- */
-export function applyLearnings(
-  creature: Creature,
-  config: BackPropagationConfig,
-  sparseConfig: SparseConfig,
-): boolean {
-  propagateUpdate(creature, config, sparseConfig);
-
-  let changed = false;
-  for (
-    let indx = creature.neurons.length - 1;
-    indx >= creature.input;
-    indx--
-  ) {
-    if (config.trainingMutationRate > getRandomNumberGenerator().random()) {
-      const n = creature.neurons[indx];
-      if (sparseConfig.updateNeeded(n.id)) {
-        changed ||= n.applyLearnings();
-      }
-    }
-  }
-
-  // Issue #3843: `propagateUpdate` above rewrote weights and biases throughout
-  // the creature, and both are inputs to the creature hash — so the identity is
-  // stale regardless of what `changed` says. `changed` reports only an
-  // IF/MAXIMUM/MINIMUM structural downgrade from `Neuron.applyLearnings`, not
-  // whether the gradient step moved anything, so an ordinary backprop pass left
-  // `changed === false` and the uuid survived a full training step. Identity is
-  // shed unconditionally; the structural repair below stays gated on `changed`.
-  delete creature.uuid;
-
-  if (changed) {
-    delete creature.memetic;
-    creature.state.preparedNeurons = false;
-    // Issue #2302: Respect the creature's forward-only flag so self-connections
-    // (if present from legacy data) are removed during training repair.
-    creature.fix(
-      creature.forwardOnly === true ? { forwardOnly: true } : undefined,
-    );
-  }
-
-  return changed;
-}
-
-/**
- * Trace and propagate on a dataset directory.
- * Returns score and error.
- */
-export function traceDir(
-  creature: Creature,
-  dataDir: string,
-  options: NeatOptions,
-): { score: number; error: number } {
-  const dataResult = dataFiles(dataDir);
-  // Issue #3412: an empty file list means the dataset vanished / holds no
-  // `.bin` files — fail loud with a DatasetError naming the directory.
-  if (dataResult.files.length === 0) {
-    throw new DatasetError(
-      `no .bin training data files found in ${dataDir} (dataset vanished?)`,
-      "NO_DATA_FILES",
-      dataDir,
-    );
-  }
-  const config = createNeatConfig(options);
-  const cost = Costs.find(config.costName);
-  let error = 0;
-  let count = 0;
-  const backPropConfig = createBackPropagationConfig(config);
-  const creatureJSON = exportJSONWithRuntimeIds(creature);
-  const outgoingSynapsesMap = buildOutgoingSynapsesMap(creatureJSON);
-  const sparseConfig = new SparseConfig(
-    creatureJSON,
-    backPropConfig,
-    outgoingSynapsesMap,
-  );
-
-  const valuesCount = creature.input + creature.output;
-  const BYTES_PER_RECORD = valuesCount * 4;
-  const NVME_OPTIMAL_READ_SIZE = 512 * 1024;
-  const BATCH_SIZE = Math.max(
-    1,
-    Math.floor(NVME_OPTIMAL_READ_SIZE / BYTES_PER_RECORD),
-  );
-  const BYTES_PER_BATCH = BYTES_PER_RECORD * BATCH_SIZE;
-
-  const batchBuffer = new Uint8Array(BYTES_PER_BATCH);
-  const batchArray = new Float32Array(batchBuffer.buffer);
-
-  const bufferPool = new BufferPool({ maxBuffersPerSize: 4 });
-  const observationsBuffer = bufferPool.acquire(creature.input);
-  const targetsBuffer = bufferPool.acquire(creature.output);
-
-  for (let fileIndx = dataResult.files.length; fileIndx--;) {
-    const filePath = dataResult.files[fileIndx];
-    // Issue #3412: a vanished `.bin` file fails loud as a DatasetError naming
-    // the path rather than a bare NotFound.
-    const file = openDatasetFileSync(filePath);
-
-    try {
-      while (true) {
-        const bytesRead = file.readSync(batchBuffer);
-        if (bytesRead === null) break;
-        // Issue #3541: name the file and the byte counts — the bare
-        // `AssertionError: Invalid number of bytes read` named neither.
-        assertWholeRecordRead(filePath, bytesRead, BYTES_PER_RECORD, {
-          inputs: creature.input,
-          outputs: creature.output,
-        });
-
-        const recordsRead = Math.floor(bytesRead / BYTES_PER_RECORD);
-
-        for (let recordIndex = 0; recordIndex < recordsRead; recordIndex++) {
-          const offset = recordIndex * valuesCount;
-          const inputEnd = offset + creature.input;
-
-          observationsBuffer.set(batchArray.subarray(offset, inputEnd));
-          targetsBuffer.set(
-            batchArray.subarray(inputEnd, offset + valuesCount),
-          );
-
-          const actuals = creature.activateAndTrace(
-            observationsBuffer,
-            true,
-            sparseConfig,
-          );
-
-          propagate(creature, targetsBuffer, backPropConfig, sparseConfig);
-
-          error += cost.calculate(targetsBuffer, actuals);
-          count++;
-        }
-      }
-    } finally {
-      file.close();
-    }
-  }
-
-  let averageError = 0;
-  if (count > 0) {
-    averageError = error / count;
-  }
-  creature.score = calculateScore(
-    creature,
-    averageError,
-    config.costOfGrowth,
-  );
-
-  return { error: averageError, score: creature.score };
 }
 
 /**

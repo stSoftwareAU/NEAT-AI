@@ -248,6 +248,19 @@ export function rustTrainDirUnsupportedReason(
       message: "feedbackLoop is not supported",
     };
   }
+  // The Rust trainer does not model freezing; it would move frozen values.
+  if (creature.synapses.some((synapse) => synapse.frozen)) {
+    return {
+      reason: "FROZEN",
+      message: "a creature with a frozen synapse is not supported",
+    };
+  }
+  if (creature.neurons.some((neuron) => neuron.frozen)) {
+    return {
+      reason: "FROZEN",
+      message: "a creature with a frozen neuron is not supported",
+    };
+  }
   return undefined;
 }
 
@@ -442,8 +455,6 @@ function packageTrainingResult(
     bestCreatureJSON: creature.exportJSON(),
     // The Rust trainer accumulates the trace; the TypeScript state stays empty.
     bestTraceJSON: nativeTrace ?? creature.traceJSON(),
-    // No sparseConfig: the Rust trainer ignores the TypeScript sparse
-    // selection and writes a trace only for the genes it accumulated.
     timedOut: summary.timedOut,
   };
 

@@ -190,10 +190,6 @@ Deno.test(
         "Expected help output to mention --lint-only flag",
       );
       assert(
-        result.stdout.includes("--native-core-backprop"),
-        "Expected help output to mention --native-core-backprop flag",
-      );
-      assert(
         result.stdout.includes("--check-only"),
         "Expected help output to mention --check-only flag",
       );
@@ -499,10 +495,6 @@ Deno.test(
       assert(
         result.stdout.includes(".quality-in-flight"),
         "Expected help to name the default in-flight directory",
-      );
-      assert(
-        result.stdout.includes("--native-core-backprop"),
-        "Expected help to document the libneat_core CLI opt-in",
       );
       assert(
         result.stdout.includes(
@@ -937,8 +929,7 @@ Deno.test({
 });
 
 Deno.test({
-  name:
-    "quality.sh --dry-run plans the trainDir library and ignores leftover native-core env",
+  name: "quality.sh --dry-run plans the trainDir library",
   permissions: { run: true, read: true, env: true },
   fn: async () => {
     const command = new Deno.Command("bash", {
@@ -946,10 +937,6 @@ Deno.test({
       stdout: "piped",
       stderr: "piped",
       cwd: Deno.cwd(),
-      env: {
-        ...Deno.env.toObject(),
-        NEAT_AI_NATIVE_CORE_BACKPROP: "1",
-      },
     });
     const output = await command.output();
     const stdout = new TextDecoder().decode(output.stdout);
@@ -962,11 +949,6 @@ Deno.test({
       stdout.includes("Rust scorer mode"),
       "Expected the rust_scorer test step",
     );
-    assert(
-      !stdout.includes("Building native neat-core") &&
-        !stdout.includes("Verifying native neat-core"),
-      `a plain run must not load leftover native-core backprop; got: ${stdout}`,
-    );
     // Issue #4241: trainDir runs only on libneat_ai_backpropagation, so every
     // test run builds or verifies it.
     assert(
@@ -978,8 +960,7 @@ Deno.test({
 });
 
 Deno.test({
-  name:
-    "quality.sh forces native-core backprop off and honours NEAT_AI_TEST_HEAP_MB",
+  name: "quality.sh honours NEAT_AI_TEST_HEAP_MB",
   permissions: { run: true, read: true, write: true, env: true },
   fn: async () => {
     const home = await Deno.makeTempDir({ prefix: "neat-quality-wasm-heap-" });
@@ -991,9 +972,7 @@ Deno.test({
       await Deno.writeTextFile(
         `${binDir}/deno`,
         `#!/usr/bin/env bash
-printf 'NEAT_AI_NATIVE_CORE_BACKPROP=%s argv:%s\\n' \\
-  "\${NEAT_AI_NATIVE_CORE_BACKPROP-<unset>}" \\
-  "$*" >> "${callLog}"
+printf 'argv:%s\\n' "$*" >> "${callLog}"
 exit 0
 `,
       );
@@ -1014,7 +993,6 @@ exit 0
           HOME: home,
           DENO_JOBS: "2",
           NEAT_AI_TEST_HEAP_MB: "2048",
-          NEAT_AI_NATIVE_CORE_BACKPROP: "1",
           NEAT_AI_BACKPROP_LIB_PATH: await writeFakeBackpropLib(home),
         },
       });
@@ -1034,10 +1012,6 @@ exit 0
       assert(
         testCall !== undefined,
         `expected a 'deno test' invocation; got: ${JSON.stringify(calls)}`,
-      );
-      assert(
-        testCall.includes("NEAT_AI_NATIVE_CORE_BACKPROP=0"),
-        `a plain run must force native backprop off; got: ${testCall}`,
       );
       assert(
         testCall.includes("--max-old-space-size=2048"),
@@ -1108,137 +1082,6 @@ Deno.test({
       await Deno.remove(home, { recursive: true });
       await Deno.remove(workDir, { recursive: true });
       await Deno.remove(neighbour, { recursive: true });
-    }
-  },
-});
-
-Deno.test({
-  name:
-    "quality.sh --dry-run --native-core-backprop plans the libneat_core gate",
-  permissions: { run: true, read: true },
-  fn: async () => {
-    const result = await runQuality(["--dry-run", "--native-core-backprop"]);
-    assertEquals(result.code, 0, result.stderr);
-    assert(
-      result.stdout.includes("Building native neat-core") ||
-        result.stdout.includes("Verifying native neat-core"),
-      `Expected native neat-core step; got: ${result.stdout}`,
-    );
-  },
-});
-
-Deno.test({
-  name:
-    "quality.sh --native-core-backprop fails loud when libneat_core is missing",
-  permissions: { run: true, read: true, write: true, env: true },
-  fn: async () => {
-    const tmp = await Deno.makeTempDir({ prefix: "neat-quality-core-ffi-" });
-    try {
-      await Deno.copyFile("./quality.sh", `${tmp}/quality.sh`);
-      await copyRustCleanupHelper(tmp);
-      await Deno.chmod(`${tmp}/quality.sh`, 0o755);
-      const command = new Deno.Command("bash", {
-        args: [
-          "./quality.sh",
-          "--native-core-backprop",
-          `--rust-scorer-bin=${await writeFakeRustScorer(tmp)}`,
-        ],
-        stdout: "piped",
-        stderr: "piped",
-        cwd: tmp,
-        env: {
-          PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-          HOME: tmp,
-          NEAT_AI_CORE_LIB_PATH: "/nonexistent/libneat_core.dylib",
-        },
-      });
-      const output = await command.output();
-      assert(
-        output.code !== 0,
-        "quality.sh --native-core-backprop must fail when libneat_core cannot be resolved",
-      );
-      const stderr = new TextDecoder().decode(output.stderr);
-      assert(
-        stderr.includes("libneat_core backprop was requested") &&
-          stderr.includes("--native-core-backprop") &&
-          stderr.includes("will not silently fall back"),
-        `Expected fail-loud native-core-backprop error; got: ${stderr}`,
-      );
-    } finally {
-      await Deno.remove(tmp, { recursive: true });
-    }
-  },
-});
-
-Deno.test({
-  name:
-    "quality.sh --native-core-backprop passes NEAT_AI_NATIVE_CORE_BACKPROP=1 to deno test",
-  permissions: { run: true, read: true, write: true, env: true },
-  fn: async () => {
-    const home = await Deno.makeTempDir({ prefix: "neat-quality-core-env-" });
-    try {
-      const binDir = `${home}/.deno/bin`;
-      await Deno.mkdir(binDir, { recursive: true });
-      const callLog = `${home}/deno-calls.log`;
-      await Deno.writeTextFile(
-        `${binDir}/deno`,
-        `#!/usr/bin/env bash
-printf 'NEAT_AI_NATIVE_CORE_BACKPROP=%s argv:%s\\n' \\
-  "\${NEAT_AI_NATIVE_CORE_BACKPROP-<unset>}" \\
-  "$*" >> "${callLog}"
-exit 0
-`,
-      );
-      await Deno.chmod(`${binDir}/deno`, 0o755);
-
-      const fakeLib = `${home}/libneat_core.dylib`;
-      await Deno.writeTextFile(fakeLib, "");
-
-      await Deno.copyFile("./quality.sh", `${home}/quality.sh`);
-      await copyRustCleanupHelper(home);
-      await Deno.chmod(`${home}/quality.sh`, 0o755);
-
-      const command = new Deno.Command("bash", {
-        args: [
-          "./quality.sh",
-          "--native-core-backprop",
-          `--rust-scorer-bin=${await writeFakeRustScorer(home)}`,
-          "--skip-discovery",
-          "--skip-wasm",
-        ],
-        stdout: "piped",
-        stderr: "piped",
-        cwd: home,
-        env: {
-          PATH: Deno.env.get("PATH") ?? "",
-          HOME: home,
-          NEAT_AI_CORE_LIB_PATH: fakeLib,
-          NEAT_AI_BACKPROP_LIB_PATH: await writeFakeBackpropLib(home),
-        },
-      });
-      const output = await command.output();
-      assertEquals(
-        output.code,
-        0,
-        `quality.sh must succeed with the shim; stderr=${
-          new TextDecoder().decode(output.stderr)
-        }`,
-      );
-
-      const calls = (await Deno.readTextFile(callLog))
-        .split("\n")
-        .filter((l) => l.trim().length > 0);
-      const testCall = calls.find((l) => l.includes("argv:test "));
-      assert(
-        testCall !== undefined,
-        `expected a 'deno test' invocation; got: ${JSON.stringify(calls)}`,
-      );
-      assert(
-        testCall.includes("NEAT_AI_NATIVE_CORE_BACKPROP=1"),
-        `--native-core-backprop must enable the FFI loop for tests; got: ${testCall}`,
-      );
-    } finally {
-      await Deno.remove(home, { recursive: true });
     }
   },
 });

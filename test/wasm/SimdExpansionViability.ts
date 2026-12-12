@@ -8,7 +8,7 @@
  * This test exercises real code with test data and asserts on outcomes,
  * not implementation details. It verifies:
  *   1. Loss functions produce valid error values for various output sizes
- *   2. Gradient accumulation produces valid state updates
+ *   2. (Gradient accumulation: removed in Issue #4240, now in Rust)
  *   3. Score calculation produces valid scores via WASM
  *   4. Population aggregation produces correct averages
  *   5. Set intersection produces correct overlap counts
@@ -23,14 +23,6 @@ import {
 import { Costs } from "@costs";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
-import {
-  accumulateWeight,
-  accumulateWeightBatch4Way,
-} from "@propagate/Weight.ts";
-import { accumulateBiasBatch4Way } from "@propagate/Bias.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { NeuronState } from "@architecture/CreatureState.ts";
-import { SynapseState } from "@propagate/SynapseState.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import {
   initWasmActivation,
@@ -151,106 +143,6 @@ Deno.test("Issue #2277 — Candidate 1: Loss functions handle various output siz
 });
 
 // ─── Candidate 2: Gradient Accumulation ──────────────────────────────────────
-
-Deno.test("Issue #2277 — Candidate 2: Weight accumulation updates synapse state", () => {
-  const config = createBackPropagationConfig({
-    generations: 10,
-    learningRate: 0.01,
-    plankConstant: 0.000_000_1,
-    maximumWeightAdjustmentScale: 1,
-    maximumBiasAdjustmentScale: 1,
-  });
-
-  // Single accumulation
-  const ss = new SynapseState();
-  accumulateWeight(0.5, ss, 0.8, 0.3, config);
-
-  assertGreater(ss.count, 0, "Count should be incremented");
-  assertGreater(
-    ss.totalPositiveActivation,
-    0,
-    "Positive activation should be tracked",
-  );
-});
-
-Deno.test("Issue #2277 — Candidate 2: Batch weight accumulation matches single", () => {
-  const config = createBackPropagationConfig({
-    generations: 10,
-    learningRate: 0.01,
-    plankConstant: 0.000_000_1,
-    maximumWeightAdjustmentScale: 1,
-    maximumBiasAdjustmentScale: 1,
-  });
-
-  // Run single accumulations
-  const singles: SynapseState[] = [];
-  const weights = [0.3, -0.5, 0.7, 0.1];
-  const targets = [0.8, -0.2, 0.4, 0.6];
-  const acts = [0.5, -0.3, 0.9, 0.2];
-
-  for (let i = 0; i < 4; i++) {
-    const ss = new SynapseState();
-    accumulateWeight(weights[i], ss, targets[i], acts[i], config);
-    singles.push(ss);
-  }
-
-  // Run batch accumulation
-  const batchStates: SynapseState[] = Array.from(
-    { length: 4 },
-    () => new SynapseState(),
-  );
-  accumulateWeightBatch4Way(weights, batchStates, targets, acts, config);
-
-  // Batch and single should produce same results
-  for (let i = 0; i < 4; i++) {
-    assertEquals(
-      batchStates[i].count,
-      singles[i].count,
-      `Item ${i}: count should match`,
-    );
-    assertEquals(
-      batchStates[i].totalPositiveActivation,
-      singles[i].totalPositiveActivation,
-      `Item ${i}: positive activation should match`,
-    );
-    assertEquals(
-      batchStates[i].totalNegativeActivation,
-      singles[i].totalNegativeActivation,
-      `Item ${i}: negative activation should match`,
-    );
-  }
-});
-
-Deno.test("Issue #2277 — Candidate 2: Bias batch accumulation updates neuron state", () => {
-  const config = createBackPropagationConfig({
-    generations: 10,
-    learningRate: 0.01,
-    plankConstant: 0.000_000_1,
-    maximumWeightAdjustmentScale: 1,
-    maximumBiasAdjustmentScale: 1,
-  });
-
-  const nsArray = Array.from({ length: 4 }, () => new NeuronState());
-  const targetPreActs = [0.5, -0.3, 0.8, 0.1];
-  const preActs = [0.2, -0.1, 0.5, 0.3];
-  const currentBiases = [0.1, -0.2, 0.3, 0.0];
-
-  accumulateBiasBatch4Way(
-    nsArray,
-    targetPreActs,
-    preActs,
-    currentBiases,
-    config,
-  );
-
-  for (let i = 0; i < 4; i++) {
-    assertGreater(
-      nsArray[i].count,
-      0,
-      `Neuron ${i}: count should be incremented`,
-    );
-  }
-});
 
 // ─── Candidate 3: Score Statistics Extraction ────────────────────────────────
 

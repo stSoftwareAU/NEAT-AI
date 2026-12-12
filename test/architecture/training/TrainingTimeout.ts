@@ -1,5 +1,5 @@
 /**
- * Tests for training-outcome timeout computation (Issue #2899).
+ * Tests for the training timeout computation (Issue #2899).
  *
  * `computeTimeoutTS` is pure and `now`-injectable, so these tests assert on
  * computed timestamps with injected clock values — no elapsed-time
@@ -7,7 +7,7 @@
  */
 
 import { assertEquals } from "@std/assert";
-import { computeTimeoutTS } from "@architecture/training/TrainingOutcome.ts";
+import { computeTimeoutTS } from "@architecture/training/TrainingTimeout.ts";
 
 // A fixed, injected "now" — never Date.now().
 const NOW = 1_000_000_000_000;

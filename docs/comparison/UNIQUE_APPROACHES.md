@@ -382,19 +382,19 @@ correlations between row directions of the per-neuron gradient.
 > 2-D weight matrices of fixed-architecture networks. A per-neuron fan-in matrix
 > in a sparse evolved topology is **small** — often a handful of rows, and a
 > plain vector at fan-in 1, where orthogonalisation is a no-op — so the effect
-> may be near-nil at production scale. The only measurement we have is
-> [`bench/MuonVsBaseline.ts`](../../bench/MuonVsBaseline.ts) on a hand-built
-> 4→4→2 creature: 415 → 251 iterations to target error (~40% fewer), ~19%
-> cheaper per step (Issue #2529, recorded in
+> may be near-nil at production scale. The only measurement we have came from
+> `bench/MuonVsBaseline.ts` (removed in Issue #4240) on a hand-built 4→4→2
+> creature: 415 → 251 iterations to target error (~40% fewer), ~19% cheaper per
+> step (Issue #2529, recorded in
 > [the DeepSeek papers index](../archive/research/deepseek-papers-index.md)).
 > That is one synthetic topology, not a production population: at production
 > topology and sparsity the gain is **unproven**.
 
-**Configuration**: Opt-in via `gradientOrthogonalisation: "muon"` in
-`BackPropagationArguments` (default `"none"`).
-
-**Reference**: See
-[`src/propagate/MuonOrthogonalisation.ts`](../../src/propagate/MuonOrthogonalisation.ts).
+**Status**: Not available. Muon ran only in the TypeScript backpropagation,
+which was removed in Issue #4240. Training now runs only in Rust, and the Rust
+trainer refuses `gradientOrthogonalisation: "muon"` with an error rather than
+ignoring it. The option stays in `BackPropagationArguments` (default `"none"`)
+so that a request for it fails loudly.
 
 ## 12. 🔗 Synthetic Synapse Training
 

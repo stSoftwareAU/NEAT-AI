@@ -420,15 +420,15 @@ flowchart LR
     S --> N
 ```
 
-When PC mode is active it **replaces** the elastic backpropagation step
-(`Neuron.propagate()`) — the PC learner
+When PC mode is active it **replaces** the elastic backpropagation step — the PC
+learner
 ([`src/predictiveCoding/PredictiveCodingTrainer.ts`](../src/predictiveCoding/PredictiveCodingTrainer.ts))
 trains instead of standard backprop. (`trainDir` used to route here; since Issue
-#4241 it refuses PC because it runs only on the Rust trainer.) The existing
-`Neuron.propagateUpdate()` mechanism for applying accumulated weight/bias
-changes is reused — the only difference is **how** the deltas are computed. (A
-`complement` mode that runs both was part of the original design but is not yet
-implemented; see [Phase 5](#-phase-5--complement-mode-and-advanced-features).)
+#4241 it refuses PC because it runs only on the Rust trainer, and the TypeScript
+backprop was removed in Issue #4240.) The only difference is **how** the deltas
+are computed. (A `complement` mode that runs both was part of the original
+design but is not yet implemented; see
+[Phase 5](#-phase-5--complement-mode-and-advanced-features).)
 
 ### 2.6 🔌 Integration with Existing Forward Activation
 
@@ -516,7 +516,7 @@ The existing training pipeline:
 ```
 evolveDir() → NEAT.evolve() → per generation:
   1. Fitness evaluation (WASM activation)
-  2. Backprop training (propagate → propagateUpdate)
+  2. Backprop training (the Rust trainer)
   3. Memetic fine-tuning (FineTune.ts)
   4. Breeding (crossover + mutation)
   5. Discovery (Error-Guided Structural Evolution)
@@ -529,7 +529,6 @@ With PC enabled, step 2 is augmented:
 2. Training:
    a. PC inference settling (new — iterative inner loop)
    b. PC weight update (replaces elastic backprop OR runs alongside it)
-   c. Existing propagateUpdate() applies accumulated changes
 ```
 
 Steps 1, 3, 4, 5, and 6 remain entirely unchanged. The creature's fitness is

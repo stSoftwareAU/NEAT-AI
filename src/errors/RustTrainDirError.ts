@@ -28,6 +28,11 @@ export type RustTrainDirErrorReason =
   | "RECURRENT"
   /** `feedbackLoop: true`. */
   | "FEEDBACK_LOOP"
+  /**
+   * A frozen neuron or synapse: the Rust trainer does not model freezing, so
+   * it would change values that must stay fixed (Issue #4240).
+   */
+  | "FROZEN"
   /** `libneat_ai_backpropagation` could not be resolved or opened. */
   | "LIBRARY_MISSING";
 
