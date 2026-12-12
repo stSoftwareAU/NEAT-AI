@@ -143,7 +143,6 @@ Deno.test(
 
     const ready = await initEvolveWorkers({
       threads: 5,
-      nativeTrainingEnabled: true,
       preferDirect: false,
       logger,
       createWorker: () => {
@@ -172,7 +171,6 @@ Deno.test(
 
     const ready = await initEvolveWorkers({
       threads: 2,
-      nativeTrainingEnabled: true,
       preferDirect: false,
       logger,
       createWorker: () => handles.shift() as EvolveWorkerHandle,
@@ -196,7 +194,6 @@ Deno.test(
       () =>
         initEvolveWorkers({
           threads: 3,
-          nativeTrainingEnabled: true,
           preferDirect: false,
           logger,
           createWorker: () => new FakeWorker(false, new Error(REAL_INIT_ERROR)),
@@ -213,26 +210,27 @@ Deno.test(
 );
 
 Deno.test(
-  "GRQ #5815: non-native failed init falls back to a direct worker for that slot",
+  "Issue #4241: a failed init is retired, never rebuilt as a direct worker",
   async () => {
     const { logger, warnings } = recordingLogger();
+    const built: boolean[] = [];
 
     const ready = await initEvolveWorkers({
       threads: 2,
-      nativeTrainingEnabled: false,
       preferDirect: false,
       logger,
       createWorker: (direct: boolean) => {
-        // The non-direct attempt fails; the direct fallback succeeds.
+        built.push(direct);
+        // The first slot fails; the second initialises.
         return new FakeWorker(
           direct,
-          direct ? undefined : new Error(REAL_INIT_ERROR),
+          built.length === 1 ? new Error(REAL_INIT_ERROR) : undefined,
         );
       },
     });
 
-    assertEquals(ready.length, 2);
-    assert(ready.every((w) => w.direct));
-    assertEquals(warnings.length, 2);
+    assertEquals(ready.length, 1);
+    assertEquals(built, [false, false]);
+    assertEquals(warnings.length, 1);
   },
 );

@@ -15,14 +15,12 @@ import {
 } from "@std/assert";
 import { Creature } from "@creature";
 import {
-  type FusedErrorDistributionResult,
   initWasmActivation,
   SquashType,
   type WasmActivationRange,
   wasmCalculateError,
   WasmCreatureActivation,
   wasmDerivative,
-  wasmFusedErrorDistribution,
   wasmGetRange,
   wasmSafeZoneAdjustment,
   wasmSafeZoneAdjustmentBatch,
@@ -88,29 +86,6 @@ Deno.test("wasmCalculateError returns positive error for LOGISTIC when target ex
   assert(
     error > 0,
     `Expected positive error when target (0.8) > current (0.0), got ${error}`,
-  );
-});
-
-Deno.test("wasmFusedErrorDistribution returns expected structure", () => {
-  const result: FusedErrorDistributionResult = wasmFusedErrorDistribution(
-    SquashType.Logistic,
-    0.5,
-    0.8,
-    0.0,
-    new Uint8Array([SquashType.Relu]),
-    new Float32Array([0.3]),
-    new Float32Array([0.3]),
-    new Float32Array([1.0]),
-  );
-  assert(
-    Number.isFinite(result.error),
-    `Expected finite error, got ${result.error}`,
-  );
-  assertEquals(result.safeZoneFactors.length, 1);
-  assertEquals(result.perLinkError.length, 1);
-  assert(
-    result.safeZoneFactors[0] >= 0 && result.safeZoneFactors[0] <= 1,
-    `safeZoneFactors[0] should be in [0, 1], got ${result.safeZoneFactors[0]}`,
   );
 });
 

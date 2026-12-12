@@ -12,10 +12,9 @@
  *   - **Teacher problem** — targets are `logistic(Σ wᵢxᵢ)`, with teacher weights and
  *     sample inputs drawn uniformly from `[-1, 1)`.
  *   - **Fitness** — mean absolute error over every sample and output.
- *   - **One Lamarckian step** — `activateAndTrace` / `propagate` over the dataset for
- *     `innerIters` inner iterations, then `applyLearnings`, under a fixed backprop
- *     config (`plankConstant: 1e-7`, unit adjustment scales, `disableRandomSamples`,
- *     `batchSize: 1`).
+ *   - **One Lamarckian step** — `innerIters` epochs of the Rust trainer over the
+ *     dataset, under a fixed backprop config (`plankConstant: 1e-7`, unit
+ *     adjustment scales, `disableRandomSamples`, `batchSize: 1`).
  *   - **Perturbation** — jitters every synapse weight and neuron bias by `±scale`.
  *
  * Each benchmark keeps its own constants and passes them in. A future experiment that
@@ -24,8 +23,9 @@
  */
 
 import { Creature } from "@creature";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
+import { makeDataDir } from "@architecture/DataSet.ts";
+import { trainDir } from "@architecture/Training.ts";
+import { Costs } from "@costs";
 
 /** One supervised training example: an input vector and its teacher target. */
 export interface Sample {
@@ -100,8 +100,8 @@ export function meanAbsoluteError(
 
 /**
  * Runs one Lamarckian (memetic) training step over the whole dataset, mutating
- * `creature` in place: `innerIters` passes of `activateAndTrace` + `propagate`,
- * followed by a single `applyLearnings`.
+ * `creature` in place: `innerIters` epochs of the Rust trainer (Issue #4240).
+ * With zero inner iterations the creature is left untouched.
  */
 export function trainOneGeneration(
   creature: Creature,
@@ -109,24 +109,28 @@ export function trainOneGeneration(
   learningRate: number,
   innerIters: number,
 ): void {
-  const json = creature.exportJSON();
-  const config = createBackPropagationConfig({
-    generations: 1,
-    learningRate,
-    plankConstant: 1e-7,
-    maximumWeightAdjustmentScale: 1,
-    maximumBiasAdjustmentScale: 1,
-    disableRandomSamples: true,
-    batchSize: 1,
+  if (innerIters === 0) return;
+  creature.forwardOnly = true;
+  const dataSet = data.map(({ input, target }) => ({ input, output: target }));
+  const dir = makeDataDir(dataSet, dataSet.length, {
+    input: creature.input,
+    output: creature.output,
   });
-  const sparse = new SparseConfig(json, config);
-  for (let iter = 0; iter < innerIters; iter++) {
-    for (const { input, target } of data) {
-      creature.activateAndTrace(input, false, sparse);
-      creature.propagate(target, config, sparse);
-    }
+  try {
+    trainDir(creature, dir, {
+      iterations: innerIters,
+      targetError: 0,
+      generations: 1,
+      learningRate,
+      plankConstant: 1e-7,
+      maximumWeightAdjustmentScale: 1,
+      maximumBiasAdjustmentScale: 1,
+      disableRandomSamples: true,
+      batchSize: 1,
+    }, Costs.find("MSE"));
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
   }
-  creature.applyLearnings(config, sparse);
 }
 
 /**

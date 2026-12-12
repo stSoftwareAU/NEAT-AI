@@ -46,8 +46,6 @@ import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { CostInterface } from "@costs/CostInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { pickOutputSquashForCost } from "@costs/CostOutputSquash.ts";
-import type { BackPropagationConfig } from "@propagate/BackPropagation.ts";
-import type { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import type { SparseConfigLike } from "@propagate/sparse/SparseConfigLike.ts";
 import type { WasmCreatureActivation } from "@wasm/mod.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
@@ -1028,7 +1026,9 @@ export class Creature implements CreatureInternal {
 
   /**
    * Freezes or unfreezes a neuron's bias.
-   * When frozen, the bias will not be modified by backpropagation or mutation.
+   * When frozen, the bias will not be modified by mutation. The Rust trainer
+   * does not model freezing, so training refuses a creature with a frozen
+   * neuron (Issue #4240).
    */
   setNeuronFrozen(index: number, frozen: boolean): void {
     const neuron = this.neurons[index];
@@ -1037,7 +1037,9 @@ export class Creature implements CreatureInternal {
 
   /**
    * Freezes or unfreezes a synapse's weight.
-   * When frozen, the weight will not be modified by backpropagation or mutation.
+   * When frozen, the weight will not be modified by mutation. The Rust trainer
+   * does not model freezing, so training refuses a creature with a frozen
+   * synapse (Issue #4240).
    *
    * Issue #3873: with `type` omitted every role the ordered pair carries is
    * frozen, so freezing an `IF` source freezes both of its branches.
@@ -1060,7 +1062,8 @@ export class Creature implements CreatureInternal {
 
   /**
    * Freezes all hidden neurons and their interconnecting synapses.
-   * Useful for transfer learning where only output weights should be trained.
+   * Training refuses a creature with frozen parts, so call
+   * {@link unfreezeAll} before training it (Issue #4240).
    */
   freezeHiddenLayers(): void {
     for (const neuron of this.neurons) {
@@ -1110,27 +1113,8 @@ export class Creature implements CreatureInternal {
 
   // ── Training ───────────────────────────────────────────────────────────
 
-  applyLearnings(
-    config: BackPropagationConfig,
-    sparseConfig: SparseConfig,
-  ): boolean {
-    return training.applyLearnings(this, config, sparseConfig);
-  }
-
-  propagate(
-    expected: Float32Array,
-    config: BackPropagationConfig,
-    sparseConfig: SparseConfig,
-  ) {
-    training.propagate(this, expected, config, sparseConfig);
-  }
-
   record(expected: Float32Array): Map<number, DiscoverRecord> {
     return training.record(this, expected);
-  }
-
-  propagateUpdate(config: BackPropagationConfig, sparseConfig: SparseConfig) {
-    training.propagateUpdate(this, config, sparseConfig);
   }
 
   evolveDir(
@@ -1208,13 +1192,6 @@ export class Creature implements CreatureInternal {
     deps?: { runner?: DiscoveryReplayRunnerLike },
   ): Promise<DiscoveryReplayDirResult> {
     return training.discoveryReplayDir(this, dataDir, options, deps);
-  }
-
-  traceDir(
-    dataDir: string,
-    options: NeatOptions,
-  ): { score: number; error: number } {
-    return training.traceDir(this, dataDir, options);
   }
 
   evaluateDir(

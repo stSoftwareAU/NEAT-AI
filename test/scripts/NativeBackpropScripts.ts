@@ -1,10 +1,10 @@
 /**
  * The native-backprop check and the deadline probe (Issue #4119).
  *
- * Both are driven by `quality.sh --next` and the engine-gated integration
- * test. The decisions they make (which adapter a scenario forces, when the
- * precondition refuses, what the fixtures contain, how the library check
- * reports) run here without a native engine.
+ * Both are driven by `quality.sh` and the engine-gated integration test. The
+ * decisions they make (which scenarios exist, when the precondition refuses,
+ * what the fixtures contain, how the library check reports) run here without a
+ * native engine.
  */
 
 import { assert, assertEquals } from "@std/assert";
@@ -16,11 +16,11 @@ import {
 import {
   adapterFrom,
   chainCreatureJSON,
-  checkAdapterPrecondition,
+  checkLibraryPrecondition,
   fail,
   installRecorder,
   recordsFor,
-  SCENARIO_ADAPTER,
+  SCENARIOS,
   wideCreatureJSON,
 } from "../../scripts/native_deadline_probe.ts";
 
@@ -112,17 +112,14 @@ Deno.test("native check: a non-Error throw is reported as text", () => {
 
 // --- native_deadline_probe ---------------------------------------------------
 
-Deno.test("probe: every scenario forces the adapter its name says", () => {
-  assertEquals(SCENARIO_ADAPTER, {
-    "ffi-productive": "ffi",
-    "cli-productive": "cli",
-    "ffi-expired": "ffi",
-    "cli-expired": "cli",
-    "legacy-ffi": "ffi",
-    "legacy-cli": "cli",
-    "worker-productive": "ffi",
-    "scheduler-productive": "ffi",
-  });
+Deno.test("probe: Issue #4241 — no scenario drives a CLI adapter", () => {
+  assertEquals([...SCENARIOS], [
+    "ffi-productive",
+    "ffi-expired",
+    "legacy-ffi",
+    "worker-productive",
+    "scheduler-productive",
+  ]);
 });
 
 /** Run `body` with `Deno.exit` and `console.error` captured. */
@@ -184,58 +181,19 @@ Deno.test("probe: adapterFrom names the adapter the bridge logged", () => {
     log: "x trainDir using FFI y",
   });
   assertEquals(adapterFrom(["trainDir using CLI"]), {
-    adapter: "cli",
-    log: "trainDir using CLI",
+    adapter: "none",
+    log: null,
   });
 });
 
-Deno.test("probe: an FFI scenario needs a library and REQUIRE_FFI=1", () => {
-  const noLib = captureExit(() =>
-    checkAdapterPrecondition("ffi", null, () => "1")
-  );
+Deno.test("probe: every scenario needs a resolvable library", () => {
+  const noLib = captureExit(() => checkLibraryPrecondition(null));
   assertEquals(noLib.code, 2);
   assert(noLib.messages[0].includes("no libneat_ai_backpropagation resolves"));
 
-  const noRequire = captureExit(() =>
-    checkAdapterPrecondition("ffi", "/lib/x.so", () => undefined)
-  );
-  assertEquals(noRequire.code, 2);
-  assert(noRequire.messages[0].includes("NEAT_AI_BACKPROP_REQUIRE_FFI=1"));
-
-  const wrongValue = captureExit(() =>
-    checkAdapterPrecondition("ffi", "/lib/x.so", () => "0")
-  );
-  assertEquals(wrongValue.code, 2);
-
-  const ok = captureExit(() =>
-    checkAdapterPrecondition("ffi", "/lib/x.so", () => "1")
-  );
+  const ok = captureExit(() => checkLibraryPrecondition("/lib/x.so"));
   assertEquals(ok.code, undefined);
   assertEquals(ok.messages, []);
-});
-
-Deno.test("probe: a CLI scenario needs no library and a binary path", () => {
-  const withLib = captureExit(() =>
-    checkAdapterPrecondition("cli", "/lib/x.so", () => "bin")
-  );
-  assertEquals(withLib.code, 2);
-  assert(withLib.messages[0].includes("/lib/x.so"));
-
-  const noBinary = captureExit(() =>
-    checkAdapterPrecondition("cli", null, () => undefined)
-  );
-  assertEquals(noBinary.code, 2);
-  assert(noBinary.messages[0].includes("NEAT_AI_BACKPROP_BINARY_PATH"));
-
-  const emptyBinary = captureExit(() =>
-    checkAdapterPrecondition("cli", null, () => "")
-  );
-  assertEquals(emptyBinary.code, 2);
-
-  const ok = captureExit(() =>
-    checkAdapterPrecondition("cli", null, () => "/bin/neat")
-  );
-  assertEquals(ok.code, undefined);
 });
 
 Deno.test("probe: recordsFor cycles x through 0.1..1.0 and doubles it", () => {

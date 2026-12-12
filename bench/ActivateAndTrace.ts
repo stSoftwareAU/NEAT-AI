@@ -46,7 +46,6 @@ creature.clearState();
 const inputs = makeInputs(creature);
 
 export function perform() {
-  const config = createBackPropagationConfig({});
   const sparseConfig = new SparseConfig(
     creature.exportJSON(),
     createBackPropagationConfig({}),
@@ -55,7 +54,6 @@ export function perform() {
   for (let i = 0; i < 100; i++) {
     const input = inputs[i % inputs.length];
     creature.activateAndTrace(input, false, sparseConfig);
-    creature.propagate(new Float32Array([i % 2]), config, sparseConfig);
   }
 }
 

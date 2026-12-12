@@ -1,11 +1,12 @@
 import { assert, assertEquals } from "@std/assert";
 import { exists } from "@std/fs";
 
-/** Host environment minus Cargo target overrides, so a host-set CARGO_TARGET_DIR cannot turn an owned-target case into a preserved one; cases that probe overrides pass them explicitly. */
+/** Host environment minus Cargo target overrides and native library paths, so a host-set CARGO_TARGET_DIR cannot turn an owned-target case into a preserved one and a host-set NEAT_AI_BACKPROP_LIB_PATH (CI sets it, Issue #4241) cannot point the fixture at a real library instead of the one its stub cargo builds; cases that probe overrides pass them explicitly. */
 function isolatedEnv(extra: Record<string, string>): Record<string, string> {
   const env = Deno.env.toObject();
   delete env.CARGO_TARGET_DIR;
   delete env.CARGO_BUILD_TARGET_DIR;
+  delete env.NEAT_AI_BACKPROP_LIB_PATH;
   return { ...env, ...extra };
 }
 
@@ -28,7 +29,7 @@ async function fixture() {
     }
   }
   await Promise.all(
-    ["scorer", "core", "Backpropagation"].map(async (sibling) => {
+    ["scorer", "Backpropagation"].map(async (sibling) => {
       await Deno.mkdir(`${root}/NEAT-AI-${sibling}/target/release`, {
         recursive: true,
       });
@@ -52,9 +53,7 @@ mkdir -p "$target/release"
 printf '%s\\n' "$target" >> "$FIXTURE_ROOT/targets"
 printf '#!/usr/bin/env bash\\nexit 0\\n' > "$target/release/rust_scorer"
 chmod +x "$target/release/rust_scorer"
-printf data > "$target/release/libneat_core.so"
 printf data > "$target/release/libneat_ai_backpropagation.so"
-printf data > "$target/release/libneat_core.dylib"
 printf data > "$target/release/libneat_ai_backpropagation.dylib"
 exit "\${CARGO_EXIT:-0}"
 `,
@@ -66,12 +65,10 @@ set -eu
 if [ "$1" = eval ]; then exec "$DENO_REAL" "$@"; fi
 if [ "$1" = run ]; then
   case "$*" in
-    *check_native_backprop.ts*) test -f "$NEAT_AI_CORE_LIB_PATH/libneat_core.so" ;;
     *check_native_backprop_train.ts*) test -f "$NEAT_AI_BACKPROP_LIB_PATH/libneat_ai_backpropagation.so" ;;
   esac
 fi
 if [ "$1" = test ]; then
-  test -f "$NEAT_AI_CORE_LIB_PATH/libneat_core.so"
   test -f "$NEAT_AI_BACKPROP_LIB_PATH/libneat_ai_backpropagation.so"
   while IFS= read -r target; do test -f "$target/release/rust_scorer"; done < "$FIXTURE_ROOT/targets"
   test -x "$NEAT_AI_RUST_SCORER_BINARY_PATH"
@@ -101,8 +98,6 @@ for (
           "quality.sh",
           "--skip-discovery",
           "--skip-wasm",
-          "--native-core-backprop",
-          "--next",
         ],
         cwd: f.repo,
         clearEnv: true,
@@ -129,7 +124,7 @@ for (
         );
       }));
       await Promise.all(
-        ["scorer", "core", "Backpropagation"].map(async (sibling) => {
+        ["scorer", "Backpropagation"].map(async (sibling) => {
           assertEquals(
             await Deno.readTextFile(`${f.root}/NEAT-AI-${sibling}/target/keep`),
             "operator output",

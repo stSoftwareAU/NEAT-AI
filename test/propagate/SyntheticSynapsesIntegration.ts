@@ -89,6 +89,7 @@ Deno.test(
         disableRandomSamples: true,
       };
 
+      creature.forwardOnly = true;
       const result = trainDir(creature, dataSetDir, options, cost);
 
       assert(Number.isFinite(result.error), "Error should be finite");
@@ -119,6 +120,7 @@ Deno.test(
         disableRandomSamples: true,
       };
 
+      creature.forwardOnly = true;
       trainDir(creature, dataSetDir, options, cost);
 
       // Without synthetic synapses, the creature should have at most the
@@ -153,6 +155,7 @@ Deno.test(
         disableRandomSamples: true,
       };
 
+      creature.forwardOnly = true;
       const result = trainDir(creature, dataSetDir, options, cost);
 
       // The result should have a valid trace
@@ -188,6 +191,7 @@ Deno.test(
         disableRandomSamples: true,
       };
 
+      creature.forwardOnly = true;
       const result = trainDir(creature, dataSetDir, options, cost);
       assert(Number.isFinite(result.error), "Error should be finite");
     } finally {
@@ -218,6 +222,7 @@ Deno.test(
         disableRandomSamples: true,
       };
 
+      creature.forwardOnly = true;
       const result = trainDir(creature, dataSetDir, options, cost);
 
       assert(Number.isFinite(result.error), "Error should be finite");
@@ -251,6 +256,7 @@ Deno.test(
         disableRandomSamples: true,
       };
 
+      creature.forwardOnly = true;
       const result = trainDir(creature, dataSetDir, options, cost);
 
       if (result.compact) {
@@ -283,6 +289,7 @@ Deno.test(
         disableRandomSamples: true,
       };
 
+      creature.forwardOnly = true;
       const result = trainDir(creature, dataSetDir, options, cost);
 
       assert(Number.isFinite(result.error), "Error should be finite");
@@ -310,6 +317,7 @@ Deno.test(
     try {
       // Without synthetic synapses
       const creatureA = makeGappyCreature();
+      creatureA.forwardOnly = true;
       const resultA = trainDir(
         creatureA,
         dataSetDir,
@@ -319,6 +327,7 @@ Deno.test(
 
       // With synthetic synapses (same initial topology)
       const creatureB = makeGappyCreature();
+      creatureB.forwardOnly = true;
       const resultB = trainDir(
         creatureB,
         dataSetDir,

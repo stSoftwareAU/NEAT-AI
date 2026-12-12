@@ -11,8 +11,6 @@ SKIP_WASM=false
 LINT_ONLY=false
 CHECK_ONLY=false
 DRY_RUN=false
-NEXT=false
-NATIVE_CORE_BACKPROP=false
 GPU_SCORER=false
 RUST_SCORER_BINARY_PATH="${NEAT_AI_RUST_SCORER_BINARY_PATH:-rust_scorer}"
 RUST_SCORER_TIMEOUT_MS="${NEAT_AI_RUST_SCORER_TIMEOUT_MS:-0}"
@@ -33,19 +31,6 @@ Options:
   --skip-tests        Skip test execution
   --skip-discovery    Skip discovery library build and verification
   --skip-wasm         Skip WASM package sync from NEAT-AI-core
-  --next              Migrate trainDir onto Rust FFI
-                      (libneat_ai_backpropagation, Issue #3765). Builds the
-                      sibling crate (cdylib + CLI), requires the library,
-                      and runs tests with NEAT_AI_BACKPROP_ENABLED=1 and
-                      NEAT_AI_BACKPROP_REQUIRE_FFI=1. Missing library is an
-                      error (no silent CLI/WASM fallback). Per-sample WASM
-                      propagate stays for in-process callers and for
-                      options that skip Rust.
-  --native-core-backprop
-                      Run the packed propagate loop via in-process
-                      libneat_core (C ABI). Builds sibling neat-core and
-                      runs tests with NEAT_AI_NATIVE_CORE_BACKPROP=1.
-                      Missing library is an error. Not what --next does.
   --gpu-scorer        Opt-in GPU smoke lane (Issue #3869). Adds an extra
                       test lane after the default ones with
                       NEAT_SCORER_GPU=auto — the rust_scorer default — so
@@ -78,14 +63,11 @@ Environment:
                       `deno outdated --update --latest`. Default 24h. Mirrors
                       bump-deps.sh; dodges fast-flagged supply-chain attacks
                       (Issue #2742). Must be a non-negative integer.
-  NEAT_AI_NATIVE_CORE_BACKPROP
-                      Native topological backprop is on by default in the
-                      library; 0/false/no/off forces WASM. quality.sh ignores
-                      inherited values and uses --native-core-backprop.
-  NEAT_AI_BACKPROP_ENABLED
-                      Eligible trainDir native backprop is on by default in
-                      the library; 0/false/no/off forces TypeScript / WASM.
-                      quality.sh ignores inherited values and uses --next.
+  NEAT_AI_BACKPROP_LIB_PATH
+                      libneat_ai_backpropagation (file or directory) for
+                      trainDir, which runs only on it (Issue #4241). When a
+                      sibling ../NEAT-AI-Backpropagation exists, quality.sh
+                      builds it and points here unless already set.
   DENO_JOBS
                       Parallel `deno test` workers. Default: sized so each
                       worker can keep an 8192 MB V8 heap (evolve tests sit
@@ -120,11 +102,10 @@ Native gates (fail loud, no silent WASM fallback):
   A scorer exec/parse failure throws with the scorer's stderr verbatim
   (Issue #3815); Issue #3871 deleted the WASM fallback that used to
   reconcile such a failure to green, so this is now unconditional.
-  Leftover NEAT_AI_BACKPROP_ENABLED / NEAT_AI_NATIVE_CORE_BACKPROP
-  exports are ignored; pass --next and/or --native-core-backprop.
-  --next requires libneat_ai_backpropagation (Deno FFI). trainDir must
-  not fall back to CLI/WASM on that path.
-  --native-core-backprop requires native libneat_core (FFI loop).
+  libneat_ai_backpropagation (Deno FFI) is required for every test run
+  (Issue #4241): trainDir runs only on it, with no CLI or TypeScript
+  fallback. The gate builds the sibling crate when present and fails if
+  the library cannot be resolved or loaded.
 
 Exit codes:
   0   All enabled steps passed
@@ -138,8 +119,14 @@ for arg in "$@"; do
     --skip-tests) SKIP_TESTS=true ;;
     --skip-discovery) SKIP_DISCOVERY=true ;;
     --skip-wasm) SKIP_WASM=true ;;
-    --next) NEXT=true ;;
-    --native-core-backprop) NATIVE_CORE_BACKPROP=true ;;
+    --next)
+      # Issue #4241: trainDir always runs on libneat_ai_backpropagation, so
+      # every test run needs the library and there is nothing left to opt in.
+      echo "❌ --next was removed in Issue #4241." >&2
+      echo "   trainDir runs only on libneat_ai_backpropagation; every test run" >&2
+      echo "   now builds or requires it. Run ./quality.sh without --next." >&2
+      exit 1
+      ;;
     --gpu-scorer) GPU_SCORER=true ;;
     --rust-scorer-bin=*)
       RUST_SCORER_BINARY_PATH="${arg#*=}"
@@ -215,33 +202,9 @@ gpu_scorer_wanted() {
   [ "$GPU_SCORER" = true ]
 }
 
-native_core_backprop_wanted() {
-  if [ "$RUN_TESTS" != true ]; then
-    return 1
-  fi
-  [ "$NATIVE_CORE_BACKPROP" = true ]
-}
-
 native_train_dir_wanted() {
-  if [ "$RUN_TESTS" != true ]; then
-    return 1
-  fi
-  [ "$NEXT" = true ]
-}
-
-native_core_lib_file_name() {
-  case "$(uname -s)" in
-    Darwin) printf '%s\n' "libneat_core.dylib" ;;
-    MINGW* | MSYS* | CYGWIN* | Windows_NT) printf '%s\n' "neat_core.dll" ;;
-    *) printf '%s\n' "libneat_core.so" ;;
-  esac
-}
-
-native_train_dir_file_name() {
-  case "$(uname -s)" in
-    MINGW* | MSYS* | CYGWIN* | Windows_NT) printf '%s\n' "neat_ai_backpropagation.exe" ;;
-    *) printf '%s\n' "neat_ai_backpropagation" ;;
-  esac
+  # Issue #4241: trainDir runs only on libneat_ai_backpropagation.
+  [ "$RUN_TESTS" = true ]
 }
 
 native_train_dir_lib_file_name() {
@@ -272,32 +235,8 @@ rust_scorer_can_be_resolved() {
   return 1
 }
 
-native_core_backprop_can_be_resolved() {
-  local name
-  name="$(native_core_lib_file_name)"
-  if [ -n "${NEAT_AI_CORE_LIB_PATH:-}" ]; then
-    if [ -f "${NEAT_AI_CORE_LIB_PATH}" ] || [ -f "${NEAT_AI_CORE_LIB_PATH}/${name}" ]; then
-      return 0
-    fi
-  fi
-  if [ -f "${HOME}/.cargo/lib/${name}" ]; then
-    return 0
-  fi
-  if [ -f "./target/release/${name}" ]; then
-    return 0
-  fi
-  if [ -f "../NEAT-AI-core/target/release/${name}" ]; then
-    return 0
-  fi
-  if [ -d ../NEAT-AI-core ]; then
-    return 0
-  fi
-  return 1
-}
-
 native_train_dir_can_be_resolved() {
-  local name lib
-  name="$(native_train_dir_file_name)"
+  local lib
   lib="$(native_train_dir_lib_file_name)"
   if [ -n "${NEAT_AI_BACKPROP_LIB_PATH:-}" ]; then
     if [ -f "${NEAT_AI_BACKPROP_LIB_PATH}" ] ||
@@ -305,17 +244,13 @@ native_train_dir_can_be_resolved() {
       return 0
     fi
   fi
-  if [ -n "${NEAT_AI_BACKPROP_BINARY_PATH:-}" ]; then
-    if [ -f "${NEAT_AI_BACKPROP_BINARY_PATH}" ] ||
-      [ -f "${NEAT_AI_BACKPROP_BINARY_PATH}/${name}" ]; then
-      return 0
-    fi
-  fi
-  if [ -f "./target/release/${lib}" ] || [ -f "./target/release/${name}" ]; then
+  if [ -f "${HOME}/.cargo/lib/${lib}" ]; then
     return 0
   fi
-  if [ -f "../NEAT-AI-Backpropagation/target/release/${lib}" ] ||
-    [ -f "../NEAT-AI-Backpropagation/target/release/${name}" ]; then
+  if [ -f "./target/release/${lib}" ]; then
+    return 0
+  fi
+  if [ -f "../NEAT-AI-Backpropagation/target/release/${lib}" ]; then
     return 0
   fi
   if [ -d ../NEAT-AI-Backpropagation ]; then
@@ -335,19 +270,9 @@ fail_missing_rust_scorer() {
   exit 1
 }
 
-fail_missing_native_core_backprop() {
-  echo "❌ Native libneat_core backprop was requested (--native-core-backprop)" >&2
-  echo "   but the library was not found. Tests will not silently fall back to WASM." >&2
-  echo "" >&2
-  echo "   Fix one of:" >&2
-  echo "     - Clone NEAT-AI-core next to this repo, then cargo build --release -p neat-core" >&2
-  echo "     - Set NEAT_AI_CORE_LIB_PATH to the library file or its directory" >&2
-  exit 1
-}
-
 fail_missing_native_train_dir() {
-  echo "❌ Native libneat_ai_backpropagation was requested (--next)" >&2
-  echo "   but the library was not found. trainDir will not silently fall back to CLI/WASM." >&2
+  echo "❌ Native libneat_ai_backpropagation is required (trainDir runs only on it," >&2
+  echo "   Issue #4241) but was not found or failed to load. There is no CLI/WASM fallback." >&2
   echo "" >&2
   echo "   Fix one of:" >&2
   echo "     - Clone NEAT-AI-Backpropagation next to this repo, then cargo build --release -p neat_ai_backpropagation" >&2
@@ -491,11 +416,6 @@ if [ "$RUN_TESTS" = true ]; then
     [ -d ../NEAT-AI-scorer ]; then
     TOTAL=$((TOTAL + 1))
   fi
-  # Native trainDir defaults on in library code; quality without --next
-  # forces NEAT_AI_BACKPROP_ENABLED=0 so the WASM path stays covered.
-  if native_core_backprop_wanted; then
-    TOTAL=$((TOTAL + 1))
-  fi
   if native_train_dir_wanted; then
     TOTAL=$((TOTAL + 1))
   fi
@@ -527,25 +447,14 @@ if [ "$DRY_RUN" = true ]; then
       [ -d ../NEAT-AI-scorer ]; then
       progress "Building rust_scorer..."
     fi
-    if native_core_backprop_wanted; then
-      if [ -d ../NEAT-AI-core ]; then
-        progress "Building native neat-core library..."
-      else
-        progress "Verifying native neat-core library..."
-      fi
-    fi
     if native_train_dir_wanted; then
       if [ -d ../NEAT-AI-Backpropagation ]; then
-        progress "Building native neat_ai_backpropagation (cdylib + CLI)..."
+        progress "Building native neat_ai_backpropagation..."
       else
         progress "Verifying native libneat_ai_backpropagation..."
       fi
     fi
-    if [ "$NEXT" = true ]; then
-      progress "Running tests (--next FFI trainDir, Rust scorer)..."
-    else
-      progress "Running tests (Rust scorer mode)..."
-    fi
+    progress "Running tests (Rust scorer mode)..."
     echo "V8 heap ${TEST_HEAP_MB} MB × DENO_JOBS=${TEST_JOBS} (leak tracing: ${TRACE_LEAKS_STATE})"
     if gpu_scorer_wanted; then
       progress "Probing rust_scorer GPU backend..."
@@ -562,11 +471,6 @@ quality_rust_targets_init "$(pwd)"
 if rust_scorer_wanted; then
   if ! rust_scorer_can_be_resolved; then
     fail_missing_rust_scorer
-  fi
-fi
-if native_core_backprop_wanted; then
-  if ! native_core_backprop_can_be_resolved; then
-    fail_missing_native_core_backprop
   fi
 fi
 if native_train_dir_wanted; then
@@ -641,30 +545,10 @@ run_test_suite() {
     # Issue #3869: `auto` *is* the rust_scorer default. Setting it
     # explicitly rather than unsetting the variable means a leftover
     # `export NEAT_SCORER_GPU=off` in the operator's shell cannot quietly
-    # turn the GPU lane back into a second CPU lane — the same reasoning
-    # the backprop flags below already apply.
+    # turn the GPU lane back into a second CPU lane.
     env_args+=("NEAT_SCORER_GPU=auto")
   else
     env_args+=("NEAT_SCORER_GPU=off")
-  fi
-
-  # CLI flags own these. Always set both so a leftover operator export
-  # cannot enable a path the corresponding cargo/verify step did not run.
-  if [ "$NEXT" = true ]; then
-    env_args+=(
-      "NEAT_AI_BACKPROP_ENABLED=1"
-      "NEAT_AI_BACKPROP_REQUIRE_FFI=1"
-    )
-  else
-    env_args+=(
-      "NEAT_AI_BACKPROP_ENABLED=0"
-      "NEAT_AI_BACKPROP_REQUIRE_FFI=0"
-    )
-  fi
-  if [ "$NATIVE_CORE_BACKPROP" = true ]; then
-    env_args+=("NEAT_AI_NATIVE_CORE_BACKPROP=1")
-  else
-    env_args+=("NEAT_AI_NATIVE_CORE_BACKPROP=0")
   fi
 
   echo "V8 heap ${TEST_HEAP_MB} MB × DENO_JOBS=${lane_jobs} (leak tracing: ${TRACE_LEAKS_STATE})"
@@ -816,37 +700,12 @@ if rust_scorer_wanted; then
   echo "✅ rust_scorer ready at $resolved"
 fi
 
-if native_core_backprop_wanted; then
-  if [ -d ../NEAT-AI-core ]; then
-    progress "Building native neat-core library..."
-    quality_rust_target ../NEAT-AI-core
-    (cd ../NEAT-AI-core && cargo build --release -p neat-core --target-dir "$QUALITY_RUST_TARGET")
-    export NEAT_AI_CORE_LIB_PATH="${NEAT_AI_CORE_LIB_PATH:-$QUALITY_RUST_TARGET/release}"
-  elif ! native_core_backprop_can_be_resolved; then
-    fail_missing_native_core_backprop
-  else
-    progress "Verifying native neat-core library..."
-  fi
-
-  native_check_exit=0
-  deno run \
-    --allow-read \
-    --allow-env \
-    --allow-ffi \
-    --config ./deno.json \
-    scripts/check_native_backprop.ts || native_check_exit=$?
-  if [ "$native_check_exit" -ne 0 ]; then
-    fail_missing_native_core_backprop
-  fi
-fi
-
 if native_train_dir_wanted; then
   if [ -d ../NEAT-AI-Backpropagation ]; then
-    progress "Building native neat_ai_backpropagation (cdylib + CLI)..."
+    progress "Building native neat_ai_backpropagation..."
     quality_rust_target ../NEAT-AI-Backpropagation
     (cd ../NEAT-AI-Backpropagation && cargo build --release -p neat_ai_backpropagation --target-dir "$QUALITY_RUST_TARGET")
     export NEAT_AI_BACKPROP_LIB_PATH="${NEAT_AI_BACKPROP_LIB_PATH:-$QUALITY_RUST_TARGET/release}"
-    export NEAT_AI_BACKPROP_BINARY_PATH="${NEAT_AI_BACKPROP_BINARY_PATH:-$QUALITY_RUST_TARGET/release}"
   elif ! native_train_dir_can_be_resolved; then
     fail_missing_native_train_dir
   else
@@ -874,13 +733,8 @@ if [ "$RUN_WASM" = true ]; then
 fi
 
 if [ "$RUN_TESTS" = true ]; then
-  if [ "$NEXT" = true ]; then
-    progress "Running tests (--next FFI trainDir, Rust scorer)..."
-    run_test_suite "rust"
-  else
-    progress "Running tests (Rust scorer mode)..."
-    run_test_suite "rust"
-  fi
+  progress "Running tests (Rust scorer mode)..."
+  run_test_suite "rust"
 
   # Opt-in GPU smoke lane (Issue #3869). Added after the default lanes, never
   # in place of one: the lanes above keep NEAT_SCORER_GPU=off.

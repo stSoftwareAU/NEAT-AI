@@ -23,17 +23,36 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **Issue #4240 (breaking):** the TypeScript back-propagation code is gone;
+  training runs only in the Rust trainer through `trainDir`. Removed
+  `Creature.propagate`, `propagateUpdate`, `applyLearnings` and `traceDir`, the
+  `src/propagate/` accumulate and apply modules (`Bias`, `Weight`, `Dropout`,
+  `TopologicalBackprop*`, `WasmTopologicalBackprop`, the Muon hooks and
+  buffers), `NeuronPropagation`, `NoChangePropagate`, `DenseNumberMap`, the
+  TypeScript training loop, and the `--native-core-backprop` flag of
+  `quality.sh`, together with their tests and benches. Discovery recording
+  (elastic error distribution) is unchanged.
+
 ### Changed
 
-- `trainDir` / `trainDirAsync` no longer fall back to the TypeScript loop when
-  Rust is enabled. A request `neat_ai_backpropagation` cannot train (custom
-  cost, dropout, Muon, a recurrent creature, `feedbackLoop`) throws a
-  `ConfigurationError` with reason `UNSUPPORTED_BY_NATIVE_TRAINER` that names
-  the cause. A request whose hard deadline has already passed now goes to Rust,
-  which returns at once. Only an explicit `NEAT_AI_BACKPROP_ENABLED=0` still
-  selects the TypeScript loop (Issue #4241).
+- **Issue #4240:** `trainDir` refuses a creature with a frozen synapse or neuron
+  with `RustTrainDirError` reason `FROZEN`. The Rust trainer does not model
+  freezing, so it would have moved the frozen values silently. Call
+  `unfreezeAll()` before training.
 
 ### Fixed
+
+- **Issue #4241:** `trainDir` returns the trace the Rust trainer writes when a
+  `traceStore` is set, so the saved training traces carry each neuron's
+  accumulated bias again. TypeScript's sparse selection no longer strips it,
+  because the Rust trainer traces only the genes it trained.
+
+- **Issue #4239:** write the creature-store checkpoint before loading the
+  champion into the caller creature. The caller is a population member, so the
+  old order could save the champion's genome in its place. The champion is still
+  restored when the write fails.
 
 - Preserve distinct `IF` synapse roles in production benchmark fixtures and
   carry seeded random streams into worker breeding, so the score-per-hour
@@ -838,6 +857,44 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `verbose`.
 
 ### Removed
+
+- **Issue #4241 (breaking):** `trainDir` and `trainDirAsync` now run only on the
+  native `libneat_ai_backpropagation` (FFI). The TypeScript / WASM training
+  loop, the spawned `neat_ai_backpropagation` CLI and the `trainDir`
+  predictive-coding path are no longer reachable from them.
+  - A request the native trainer cannot take now throws a `RustTrainDirError`
+    (exported from `mod.ts`) whose `reason` names it, before the creature is
+    touched: `PREDICTIVE_CODING`, `COST` (a cost other than `MSE`, `MAE`, `RMSE`
+    or GRQ's `CostFX`, custom costs included, or one of those on a library too
+    old to measure it), `DROPOUT`, `MUON`, `RECURRENT` (a creature that is not
+    forward-only) and `FEEDBACK_LOOP`. Each used to fall back to the TypeScript
+    loop. This replaces the `ConfigurationError` reason
+    `UNSUPPORTED_BY_NATIVE_TRAINER` added earlier in this release, which is
+    gone.
+  - A request whose `hardDeadlineTS` has already passed goes to the trainer like
+    any other, and a deadline-capable trainer returns at once with the weights
+    unchanged, so a routine end-of-run timeout is not a worker error.
+  - A host without the library (or a process without `--allow-ffi`) throws
+    `RustTrainDirError` with reason `LIBRARY_MISSING`, naming
+    `NEAT_AI_BACKPROP_LIB_PATH` and the build command.
+  - `NEAT_AI_BACKPROP_ENABLED`, `NEAT_AI_BACKPROP_REQUIRE_FFI` and
+    `NEAT_AI_BACKPROP_BINARY_PATH` are gone and now ignored. Setting
+    `NEAT_AI_BACKPROP_ENABLED=0` no longer selects the TypeScript loop.
+  - `evolveDir` no longer falls back to in-process (direct) workers when a
+    worker fails to initialise; the slot is retired.
+  - `quality.sh --next` is removed (it exits 1 naming this issue): every test
+    run needs the library. The coverage workflow builds it from a pinned
+    NEAT-AI-Backpropagation commit.
+  - `MAE`, `RMSE` and GRQ's `CostFX` are measured by the native trainer: the
+    cost goes to the library in the request's `cost` field (MSE, the default,
+    sends none), and a library that does not advertise the cost in its `cost`
+    capability is refused rather than left to measure MSE. The native `RMSE` is
+    the square root of the mean squared error, not the mean of per-record RMSEs
+    the TypeScript loop took. The gradient is the same for every cost; the cost
+    picks what counts as better.
+  - **Not removed yet:** the TypeScript `runTrainingLoop` / `TrainingEpoch` code
+    and `trainWithPredictiveCoding`, which no `trainDir` path reaches now.
+    Deleting them is Issue #4240.
 
 - **Issue #3871 (stage 3 of #3861):** The TypeScript/WASM **fallback** for
   dataset scoring. A `rust_scorer` that is present and fails — exec failure,

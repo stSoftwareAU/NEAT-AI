@@ -1,13 +1,9 @@
 import type { Neuron } from "@architecture/Neuron.ts";
 // Issue #1143 - WASM backpropagation integration
-import {
-  squash as wasmSquash,
-  unSquash as wasmUnSquash,
-} from "@wasm/ActivationMethods.ts";
+import { unSquash as wasmUnSquash } from "@wasm/ActivationMethods.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 
-// Issue #2219: Named constants for backpropagation configuration defaults
-// and adaptive learning rate thresholds.
+// Issue #2219: Named constants for backpropagation configuration defaults.
 
 /** Maximum range for random generation selection (1 to this value). */
 export const MAX_RANDOM_GENERATIONS = 10;
@@ -23,21 +19,6 @@ export const LEARNING_RATE_DECAY_FACTOR = 0.95;
 
 /** Default coordination factor for bias-weight update coordination. */
 export const COORDINATION_FACTOR = 0.2;
-
-/** Error ratio threshold below which improvement is considered significant. */
-export const ERROR_IMPROVEMENT_THRESHOLD = 0.95;
-
-/** Error ratio threshold below which stagnation is detected. */
-export const ERROR_STAGNATION_THRESHOLD = 1.0;
-
-/** Learning rate multiplier when error is improving significantly. */
-export const IMPROVEMENT_BOOST_FACTOR = 1.1;
-
-/** Learning rate multiplier when error is stagnating. */
-export const STAGNATION_BOOST_FACTOR = 1.3;
-
-/** Minimum error adjustment factor when error worsens. */
-export const MIN_ERROR_ADJUSTMENT = 0.5;
 
 export type BackPropagationArguments = {
   disableRandomSamples: boolean;
@@ -302,100 +283,6 @@ export function createBackPropagationConfig(
   return Object.freeze(config);
 }
 
-/**
- * Optional error feedback for the adaptive learning rate strategy.
- * When provided, the adaptive strategy adjusts the learning rate based on
- * whether training is improving, stagnating, or worsening.
- */
-export interface ErrorFeedback {
-  /** Error from the previous iteration */
-  previousError: number;
-  /** Error from the current iteration */
-  currentError: number;
-}
-
-export function calculateLearningRate(
-  config: BackPropagationConfig,
-  iteration: number,
-  errorFeedback?: ErrorFeedback,
-): number {
-  switch (config.learningRateStrategy) {
-    case "fixed":
-      return config.learningRate;
-    case "decay":
-      return config.initialLearningRate *
-        Math.pow(config.learningRateDecay, iteration);
-    case "adaptive": {
-      // Issue #1480: Adaptive strategy with error-proportional scaling.
-      // Two components:
-      //   1. Direction adjustment: boost when improving/stagnating, reduce when worsening.
-      //   2. Magnitude scaling: larger steps when error is large (far from optimum),
-      //      smaller steps when error is small (fine-tuning region), inspired by
-      //      QuantumStepConfig's adaptive step sizing in fine-tuning.
-      const baseRate = config.initialLearningRate;
-
-      // Apply a slower decay than the pure decay strategy
-      const adaptiveDecay = Math.sqrt(config.learningRateDecay);
-      const adaptiveFactor = Math.pow(adaptiveDecay, iteration);
-
-      let errorAdjustment = 1;
-      let magnitudeScale = 1;
-      if (
-        errorFeedback &&
-        Number.isFinite(errorFeedback.previousError) &&
-        Number.isFinite(errorFeedback.currentError) &&
-        errorFeedback.previousError > 0
-      ) {
-        // Ratio of current to previous error: <1 = improving, ~1 = stagnant, >1 = worsening
-        const errorRatio = errorFeedback.currentError /
-          errorFeedback.previousError;
-
-        if (errorRatio < ERROR_IMPROVEMENT_THRESHOLD) {
-          // Good improvement: maintain or slightly boost the rate
-          errorAdjustment = IMPROVEMENT_BOOST_FACTOR;
-        } else if (errorRatio < ERROR_STAGNATION_THRESHOLD) {
-          // Stagnation: increase rate to escape plateau
-          errorAdjustment = STAGNATION_BOOST_FACTOR;
-        } else {
-          // Error worsened: reduce the rate to avoid overshooting.
-          // The worse the ratio, the more we reduce (down to MIN_ERROR_ADJUSTMENT).
-          errorAdjustment = Math.max(
-            MIN_ERROR_ADJUSTMENT,
-            ERROR_STAGNATION_THRESHOLD / errorRatio,
-          );
-        }
-
-        // Issue #1480: Error-magnitude scaling.
-        // Uses the same normalisation as fine-tuning's QuantumStepConfig:
-        //   normalisedError = |error| / (1 + |error|)  => bounded in [0, 1)
-        // When error is large, magnitudeScale approaches 2.0 (bigger steps).
-        // When error is small, magnitudeScale approaches 1.0 (conservative steps).
-        const absError = Math.abs(errorFeedback.currentError);
-        const normalisedError = absError / (1 + absError);
-        magnitudeScale = 1 + normalisedError;
-      }
-
-      return baseRate * adaptiveFactor * errorAdjustment * magnitudeScale;
-    }
-    case "warm_restart": {
-      // Issue #1656: Cosine annealing with warm restarts (SGDR).
-      // Uses the cosine schedule from Loshchilov & Hutter (2017):
-      //   lr = lr_min + 0.5 * (lr_max - lr_min) * (1 + cos(π * T_cur / T_i))
-      // Decays slowly at first (exploration), accelerates in the middle,
-      // and slows near the minimum (fine-tuning), before resetting.
-      const period = config.warmRestartPeriod;
-      const positionInPeriod = iteration % period;
-      const lrMax = config.initialLearningRate;
-      const lrMin = lrMax * Math.pow(config.learningRateDecay, period);
-      return lrMin +
-        0.5 * (lrMax - lrMin) *
-          (1 + Math.cos(Math.PI * positionInPeriod / period));
-    }
-    default:
-      return config.learningRate;
-  }
-}
-
 export function toValue(neuron: Neuron, activation: number, hint?: number) {
   if (neuron.type === "input" || neuron.type === "constant") {
     return activation;
@@ -408,14 +295,6 @@ export function toValue(neuron: Neuron, activation: number, hint?: number) {
   }
 
   return activation;
-}
-
-export function toActivation(neuron: Neuron, value: number) {
-  // Issue #1143 - Use WASM squash when available
-  const squashedActivation = wasmSquash(neuron.squash!, value);
-  const squash = neuron.findSquash();
-  squash.range.validate(squashedActivation);
-  return squashedActivation;
 }
 
 export function limitValue(value: number) {

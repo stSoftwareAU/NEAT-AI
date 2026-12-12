@@ -159,29 +159,12 @@ let hingeSumBatchPackedFn:
     forwardOnly: boolean,
   ) => number)
   | null = null;
-let fusedErrorDistributionFn:
-  | ((
-    neuronSquashType: number,
-    neuronActivation: number,
-    neuronTargetActivation: number,
-    neuronHintValue: number,
-    upstreamSquashTypes: Uint8Array,
-    upstreamHintValues: Float32Array,
-    upstreamActivations: Float32Array,
-    synapseWeights: Float32Array,
-  ) => Float32Array)
-  | null = null;
 let getRangeFn: ((squashType: number) => Float32Array) | null = null;
 let validateRangeFn:
   | ((squashType: number, activation: number) => boolean)
   | null = null;
 let limitRangeFn: ((squashType: number, value: number) => number) | null = null;
 let versionFn: (() => string) | null = null;
-
-// Issue #1954 - Topological backpropagation loop
-let propagateTopologicalFn:
-  | ((data: Uint8Array) => Float64Array)
-  | null = null;
 
 // Issue #1959 - Selective WASM residency for read-heavy topology operations
 let validateTopologyFn:
@@ -279,7 +262,7 @@ export type TracedConstantsIndexedFn = (
 ) => Float64Array;
 let tracedConstantsIndexedFn: TracedConstantsIndexedFn | null = null;
 
-// Issue #1519 - Standalone elastic error distribution
+// Issue #1519 - Standalone elastic error distribution (Discovery recording)
 let distributeElasticErrorFn:
   | ((
     error: number,
@@ -288,176 +271,6 @@ let distributeElasticErrorFn:
     weights: Float32Array,
     plankConstant: number,
   ) => Float32Array)
-  | null = null;
-
-// Issue #1518 - Accumulation function pointers
-let accumulateWeightBatch4WayFn:
-  | ((
-    currentWeights: Float64Array,
-    targetValues: Float64Array,
-    activations: Float64Array,
-    plankConstant: number,
-    learningRate: number,
-    maxWeightAdjScale: number,
-    limitWeightScale: number,
-  ) => Float64Array)
-  | null = null;
-let accumulateWeightBatch8WayFn:
-  | ((
-    currentWeights: Float64Array,
-    targetValues: Float64Array,
-    activations: Float64Array,
-    plankConstant: number,
-    learningRate: number,
-    maxWeightAdjScale: number,
-    limitWeightScale: number,
-  ) => Float64Array)
-  | null = null;
-let accumulateBiasBatch4WayFn:
-  | ((
-    targetPreActivations: Float64Array,
-    preActivations: Float64Array,
-    currentBiases: Float64Array,
-    plankConstant: number,
-    learningRate: number,
-    maxBiasAdjScale: number,
-    limitBiasScale: number,
-  ) => Float64Array)
-  | null = null;
-let accumulateBiasBatch8WayFn:
-  | ((
-    targetPreActivations: Float64Array,
-    preActivations: Float64Array,
-    currentBiases: Float64Array,
-    plankConstant: number,
-    learningRate: number,
-    maxBiasAdjScale: number,
-    limitBiasScale: number,
-  ) => Float64Array)
-  | null = null;
-let calculateWeightWasmFn:
-  | ((
-    count: number,
-    totalPositiveActivation: number,
-    totalNegativeActivation: number,
-    countPositive: number,
-    countNegative: number,
-    totalPositiveAdjustedValue: number,
-    totalNegativeAdjustedValue: number,
-    currentWeight: number,
-    generations: number,
-    plankConstant: number,
-    learningRate: number,
-    maxWeightAdjScale: number,
-    limitWeightScale: number,
-    l1WeightDecay: number,
-    l2WeightDecay: number,
-  ) => number)
-  | null = null;
-let calculateBiasWasmFn:
-  | ((
-    count: number,
-    totalAdjustedBias: number,
-    currentBias: number,
-    noChange: boolean,
-    generations: number,
-    plankConstant: number,
-    learningRate: number,
-    maxBiasAdjScale: number,
-    limitBiasScale: number,
-    l1BiasDecay: number,
-    l2BiasDecay: number,
-  ) => number)
-  | null = null;
-
-// Issue #1522 - Persistent training state function pointers
-let initTrainingStateFn:
-  | ((numSynapses: number, numNeurons: number) => void)
-  | null = null;
-let resetTrainingStateFn: (() => void) | null = null;
-let freeTrainingStateFn: (() => void) | null = null;
-let readSynapseStateFn:
-  | ((index: number) => Float64Array)
-  | null = null;
-let readNeuronStateFn:
-  | ((index: number) => Float64Array)
-  | null = null;
-let readAllSynapseStateFn: (() => Float64Array) | null = null;
-let readAllNeuronStateFn: (() => Float64Array) | null = null;
-let accumulateWeightPersistent4WayFn:
-  | ((
-    startIndex: number,
-    currentWeights: Float64Array,
-    targetValues: Float64Array,
-    activations: Float64Array,
-    plankConstant: number,
-    learningRate: number,
-    maxWeightAdjScale: number,
-    limitWeightScale: number,
-  ) => void)
-  | null = null;
-let accumulateWeightPersistent8WayFn:
-  | ((
-    startIndex: number,
-    currentWeights: Float64Array,
-    targetValues: Float64Array,
-    activations: Float64Array,
-    plankConstant: number,
-    learningRate: number,
-    maxWeightAdjScale: number,
-    limitWeightScale: number,
-  ) => void)
-  | null = null;
-let accumulateBiasPersistent4WayFn:
-  | ((
-    startIndex: number,
-    targetPreActivations: Float64Array,
-    preActivations: Float64Array,
-    currentBiases: Float64Array,
-    plankConstant: number,
-    learningRate: number,
-    maxBiasAdjScale: number,
-    limitBiasScale: number,
-  ) => void)
-  | null = null;
-let accumulateBiasPersistent8WayFn:
-  | ((
-    startIndex: number,
-    targetPreActivations: Float64Array,
-    preActivations: Float64Array,
-    currentBiases: Float64Array,
-    plankConstant: number,
-    learningRate: number,
-    maxBiasAdjScale: number,
-    limitBiasScale: number,
-  ) => void)
-  | null = null;
-
-// Issue #1960 - Batch calculate weight/bias function pointers
-let calculateWeightBatch4WayFn:
-  | ((
-    packedState: Float64Array,
-    generations: number,
-    plankConstant: number,
-    learningRate: number,
-    maxWeightAdjScale: number,
-    limitWeightScale: number,
-    l1WeightDecay: number,
-    l2WeightDecay: number,
-  ) => Float64Array)
-  | null = null;
-let calculateBiasBatch4WayFn:
-  | ((
-    packedState: Float64Array,
-    noChangeFlags: Uint8Array,
-    generations: number,
-    plankConstant: number,
-    learningRate: number,
-    maxBiasAdjScale: number,
-    limitBiasScale: number,
-    l1BiasDecay: number,
-    l2BiasDecay: number,
-  ) => Float64Array)
   | null = null;
 
 // Issue #1960 - Batch topology validation function pointer
@@ -503,7 +316,6 @@ function assignFunctionPointers(module: WasmModule): void {
   safeZoneAdjustmentFn = module.safe_zone_adjustment;
   safeZoneAdjustmentBatchFn = module.safe_zone_adjustment_batch;
   calculateErrorFn = module.calculate_error;
-  fusedErrorDistributionFn = module.fused_error_distribution;
   mseSumBatchPackedFn = module.mse_sum_batch_packed;
   maeSumBatchPackedFn = module.mae_sum_batch_packed;
   crossEntropySumBatchPackedFn = module.cross_entropy_sum_batch_packed;
@@ -514,8 +326,6 @@ function assignFunctionPointers(module: WasmModule): void {
   validateRangeFn = module.validate_range;
   limitRangeFn = module.limit_range;
   versionFn = module.version;
-  // Issue #1954 - Topological backpropagation loop
-  propagateTopologicalFn = module.propagate_topological;
   // Issue #1959 - Selective WASM residency for read-heavy topology operations
   validateTopologyFn = module.validate_topology;
   validateTopologyTypedFn = module.validate_topology_typed;
@@ -550,32 +360,11 @@ function assignFunctionPointers(module: WasmModule): void {
   tracedConstantsIndexedFn = typeof indexedFold === "function"
     ? indexedFold as TracedConstantsIndexedFn
     : null;
-  // Issue #1519 - Standalone elastic error distribution
-  distributeElasticErrorFn = module.distribute_elastic_error;
-  // Issue #1518 - Accumulation functions
-  accumulateWeightBatch4WayFn = module.accumulate_weight_batch_4way;
-  accumulateWeightBatch8WayFn = module.accumulate_weight_batch_8way;
-  accumulateBiasBatch4WayFn = module.accumulate_bias_batch_4way;
-  accumulateBiasBatch8WayFn = module.accumulate_bias_batch_8way;
-  calculateWeightWasmFn = module.calculate_weight;
-  calculateBiasWasmFn = module.calculate_bias;
-  // Issue #1522 - Persistent training state functions
-  initTrainingStateFn = module.init_training_state;
-  resetTrainingStateFn = module.reset_training_state;
-  freeTrainingStateFn = module.free_training_state;
-  readSynapseStateFn = module.read_synapse_state;
-  readNeuronStateFn = module.read_neuron_state;
-  readAllSynapseStateFn = module.read_all_synapse_state;
-  readAllNeuronStateFn = module.read_all_neuron_state;
-  accumulateWeightPersistent4WayFn = module.accumulate_weight_persistent_4way;
-  accumulateWeightPersistent8WayFn = module.accumulate_weight_persistent_8way;
-  accumulateBiasPersistent4WayFn = module.accumulate_bias_persistent_4way;
-  accumulateBiasPersistent8WayFn = module.accumulate_bias_persistent_8way;
-  // Issue #1960 - Batch calculate weight/bias and topology validation
-  calculateWeightBatch4WayFn = module.calculate_weight_batch_4way;
-  calculateBiasBatch4WayFn = module.calculate_bias_batch_4way;
+  // Issue #1960 - Batch topology validation
   validateTopologyBatchFn = module.validate_topology_batch;
   // Issue #1521 - Score scan functions
+  // Issue #1519 - Standalone elastic error distribution
+  distributeElasticErrorFn = module.distribute_elastic_error;
   computeScoreComponentsFn = module.compute_score_components;
   scanMaxWeightFn = module.scan_max_weight;
   scanMaxBiasFn = module.scan_max_bias;
@@ -810,10 +599,6 @@ export function getHingeSumBatchPackedFn(): typeof hingeSumBatchPackedFn {
   return hingeSumBatchPackedFn;
 }
 
-export function getFusedErrorDistributionFn(): typeof fusedErrorDistributionFn {
-  return fusedErrorDistributionFn;
-}
-
 export function getGetRangeFn(): typeof getRangeFn {
   return getRangeFn;
 }
@@ -835,76 +620,6 @@ export function getDistributeElasticErrorFn(): typeof distributeElasticErrorFn {
   return distributeElasticErrorFn;
 }
 
-// Issue #1518 - Accumulation function pointer getters
-export function getAccumulateWeightBatch4WayFn(): typeof accumulateWeightBatch4WayFn {
-  return accumulateWeightBatch4WayFn;
-}
-
-export function getAccumulateWeightBatch8WayFn(): typeof accumulateWeightBatch8WayFn {
-  return accumulateWeightBatch8WayFn;
-}
-
-export function getAccumulateBiasBatch4WayFn(): typeof accumulateBiasBatch4WayFn {
-  return accumulateBiasBatch4WayFn;
-}
-
-export function getAccumulateBiasBatch8WayFn(): typeof accumulateBiasBatch8WayFn {
-  return accumulateBiasBatch8WayFn;
-}
-
-export function getCalculateWeightWasmFn(): typeof calculateWeightWasmFn {
-  return calculateWeightWasmFn;
-}
-
-export function getCalculateBiasWasmFn(): typeof calculateBiasWasmFn {
-  return calculateBiasWasmFn;
-}
-
-// Issue #1522 - Persistent training state function pointer getters
-export function getInitTrainingStateFn(): typeof initTrainingStateFn {
-  return initTrainingStateFn;
-}
-
-export function getResetTrainingStateFn(): typeof resetTrainingStateFn {
-  return resetTrainingStateFn;
-}
-
-export function getFreeTrainingStateFn(): typeof freeTrainingStateFn {
-  return freeTrainingStateFn;
-}
-
-export function getReadSynapseStateFn(): typeof readSynapseStateFn {
-  return readSynapseStateFn;
-}
-
-export function getReadNeuronStateFn(): typeof readNeuronStateFn {
-  return readNeuronStateFn;
-}
-
-export function getReadAllSynapseStateFn(): typeof readAllSynapseStateFn {
-  return readAllSynapseStateFn;
-}
-
-export function getReadAllNeuronStateFn(): typeof readAllNeuronStateFn {
-  return readAllNeuronStateFn;
-}
-
-export function getAccumulateWeightPersistent4WayFn(): typeof accumulateWeightPersistent4WayFn {
-  return accumulateWeightPersistent4WayFn;
-}
-
-export function getAccumulateWeightPersistent8WayFn(): typeof accumulateWeightPersistent8WayFn {
-  return accumulateWeightPersistent8WayFn;
-}
-
-export function getAccumulateBiasPersistent4WayFn(): typeof accumulateBiasPersistent4WayFn {
-  return accumulateBiasPersistent4WayFn;
-}
-
-export function getAccumulateBiasPersistent8WayFn(): typeof accumulateBiasPersistent8WayFn {
-  return accumulateBiasPersistent8WayFn;
-}
-
 // Issue #1521 - Score scan function pointer getters
 export function getComputeScoreComponentsFn(): typeof computeScoreComponentsFn {
   return computeScoreComponentsFn;
@@ -916,11 +631,6 @@ export function getScanMaxWeightFn(): typeof scanMaxWeightFn {
 
 export function getScanMaxBiasFn(): typeof scanMaxBiasFn {
   return scanMaxBiasFn;
-}
-
-// Issue #1954 - Topological backpropagation getter
-export function getPropagateTopologicalFn(): typeof propagateTopologicalFn {
-  return propagateTopologicalFn;
 }
 
 // Issue #1959 - Topology operation getters
@@ -1006,15 +716,7 @@ export function getCompactCreatureFn(): typeof compactCreatureFn {
   return compactCreatureFn;
 }
 
-// Issue #1960 - Batch operation function pointer getters
-export function getCalculateWeightBatch4WayFn(): typeof calculateWeightBatch4WayFn {
-  return calculateWeightBatch4WayFn;
-}
-
-export function getCalculateBiasBatch4WayFn(): typeof calculateBiasBatch4WayFn {
-  return calculateBiasBatch4WayFn;
-}
-
+// Issue #1960 - Batch topology validation getter
 export function getValidateTopologyBatchFn(): typeof validateTopologyBatchFn {
   return validateTopologyBatchFn;
 }

@@ -32,9 +32,8 @@ const char *neat_backprop_version(void) { return "0.1.49"; }
 const char *neat_backprop_version(void) { return "0.1.50"; }
 #endif
 /*
- * TRAINER_LEGACY mirrors the real 0.1.49 engine: no capabilities symbol (and
- * no `capabilities` CLI subcommand), and a request carrying an unknown field is
- * rejected rather than ignored.
+ * TRAINER_LEGACY mirrors the real 0.1.49 engine: no capabilities symbol, and a
+ * request carrying an unknown field is rejected rather than ignored.
  */
 #ifndef TRAINER_LEGACY
 const char *neat_backprop_capabilities(void) {
@@ -44,12 +43,10 @@ const char *neat_backprop_capabilities(void) {
 }
 #endif
 
-#ifndef TRAINER_CLI
 __attribute__((destructor)) static void unloaded(void) {
   puts("NATIVE_LIBRARY_UNLOADED");
   fflush(stdout);
 }
-#endif
 
 static void wait_for_release(void) {
   if (getenv("NEAT_TEST_NO_WAIT")) return;
@@ -112,42 +109,3 @@ void neat_backprop_buffer_free(Buffer *out) {
   free(out->data);
   memset(out, 0, sizeof(*out));
 }
-
-#ifdef TRAINER_CLI
-int main(int argc, char **argv) {
-#ifndef TRAINER_LEGACY
-  if (argc == 2 && !strcmp(argv[1], "capabilities")) {
-    puts(neat_backprop_capabilities());
-    return 0;
-  }
-#endif
-  if (argc < 4 || strcmp(argv[1], "train")) return 2;
-  char *creature = read_file(argv[2]);
-  free(creature);
-  struct stat dataset;
-  if (stat(argv[3], &dataset) || !S_ISDIR(dataset.st_mode)) {
-    fputs("native fixture dataset directory not found\n", stderr);
-    return 2;
-  }
-  const char *output = NULL;
-  for (int i = 4; i + 1 < argc; ++i) {
-    if (!strcmp(argv[i], "--output-dir")) output = argv[i + 1];
-  }
-  if (!output) return 2;
-  wait_for_release();
-  if (getenv("NEAT_TEST_ERROR")) {
-    fputs("native fixture rejected training\n", stderr);
-    return 3;
-  }
-  char *result = read_file(getenv("NEAT_TEST_RESPONSE"));
-  char *path = malloc(strlen(output) + 13);
-  if (!path) abort();
-  sprintf(path, "%s/result.json", output);
-  FILE *file = fopen(path, "w");
-  if (!file || fputs(result, file) < 0) abort();
-  fclose(file);
-  free(path);
-  free(result);
-  return 0;
-}
-#endif

@@ -1,5 +1,4 @@
 import { assert } from "@std/assert";
-import { ensureDirSync } from "@std/fs";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import type { NeuronTrace } from "@architecture/NeuronInterfaces.ts";
@@ -30,6 +29,9 @@ Deno.test("traceNode", async () => {
     output: 1,
   };
   const network = Creature.fromJSON(json);
+  // Issue #4241: trainDir runs only on the Rust trainer, which refuses a
+  // recurrent creature, and the traces come from training.
+  network.forwardOnly = true;
   network.validate();
 
   const ts = [];
@@ -45,10 +47,9 @@ Deno.test("traceNode", async () => {
     ts.push(item);
   }
 
-  const traceDir = ".trace";
-  ensureDirSync(traceDir);
-  const creaturesDir = ".creatures";
-  ensureDirSync(creaturesDir);
+  // Private directories, so tests running in parallel cannot share them.
+  const traceDir = await Deno.makeTempDir({ prefix: "neat-trace-" });
+  const creaturesDir = await Deno.makeTempDir({ prefix: "neat-creatures-" });
 
   const options: NeatOptions = {
     iterations: 10,
@@ -81,6 +82,9 @@ Deno.test("traceNode", async () => {
       });
     }
   }
+
+  await Deno.remove(traceDir, { recursive: true });
+  await Deno.remove(creaturesDir, { recursive: true });
 
   assert(
     totalBiasCount > 0,

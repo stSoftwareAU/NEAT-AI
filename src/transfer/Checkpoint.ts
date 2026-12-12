@@ -129,7 +129,8 @@ export interface CheckpointImportOptions {
 
   /**
    * Whether to freeze all hidden neuron weights.
-   * When true, only output weights are trainable.
+   * The Rust trainer does not model freezing, so training refuses a frozen
+   * creature; call `unfreezeAll()` before training it (Issue #4240).
    * Default: false
    */
   freezeHidden?: boolean;

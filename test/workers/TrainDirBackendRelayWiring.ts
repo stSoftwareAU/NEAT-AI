@@ -9,32 +9,49 @@
  * parent-side logger received. Dropping the install from `worker.ts` turns
  * this red: the line would go to the worker isolate's own console instead.
  *
- * The child runs with `NEAT_AI_BACKPROP_ENABLED=0` (set on the child, never on
- * this process) so the task takes the TypeScript loop and needs no native
- * library; the backend is irrelevant to what is asserted here.
+ * Issue #4241: `trainDir` runs only on the native trainer, so the child trains
+ * against the C stand-in library from `_nativeProcessFixture.ts` (set on the
+ * child, never on this process), which answers at once with a captured
+ * response.
  */
 
 import { assert, assertEquals, assertMatch } from "@std/assert";
 import { fromFileUrl } from "@std/path";
+import { nativeProcessFixture } from "../architecture/training/_nativeProcessFixture.ts";
 
 const ROOT = fromFileUrl(new URL("../../", import.meta.url));
 
-Deno.test("Issue #4146: the real pooled worker relays its training backend line to the parent logger", () => {
-  const child = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      "--config",
-      `${ROOT}deno.json`,
-      "--preload",
-      `${ROOT}test/_preload.ts`,
-      `${ROOT}test/workers/fixtures/RelayWiringDriver.ts`,
-    ],
-    env: { NEAT_AI_BACKPROP_ENABLED: "0" },
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-  }).outputSync();
+Deno.test({
+  name:
+    "Issue #4146: the real pooled worker relays its training backend line to the parent logger",
+  ignore: Deno.build.os === "windows", // POSIX C ABI fixture.
+  fn: async () => {
+    const dir = await Deno.makeTempDir({ prefix: "relay-wiring-" });
+    try {
+      const fixture = await nativeProcessFixture(dir);
+      const child = await new Deno.Command(Deno.execPath(), {
+        args: [
+          "run",
+          "-A",
+          "--config",
+          `${ROOT}deno.json`,
+          "--preload",
+          `${ROOT}test/_preload.ts`,
+          `${ROOT}test/workers/fixtures/RelayWiringDriver.ts`,
+        ],
+        env: { ...fixture.env, NEAT_TEST_NO_WAIT: "1" },
+        stdin: "null",
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      assertRelayed(child);
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  },
+});
+
+function assertRelayed(child: Deno.CommandOutput): void {
   const stdout = new TextDecoder().decode(child.stdout);
   const stderr = new TextDecoder().decode(child.stderr);
   assert(child.success, `driver failed: ${stderr}`);
@@ -59,6 +76,6 @@ Deno.test("Issue #4146: the real pooled worker relays its training backend line 
   );
   assertMatch(
     backendLines[0],
-    /^\[training-backend\] task=\S+ backend=wasm deadlineSent=no capability=none$/,
+    /^\[training-backend\] task=\S+ backend=ffi deadlineSent=no capability=1$/,
   );
-});
+}

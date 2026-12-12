@@ -19,7 +19,7 @@ import {
 } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { isRustDiscoveryEnabled } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
-import { computeTimeoutTS } from "@architecture/training/TrainingOutcome.ts";
+import { computeTimeoutTS } from "@architecture/training/TrainingTimeout.ts";
 import {
   computeEffectiveTrainingBudgetMs,
   isTrainingBudgetTooSmall,

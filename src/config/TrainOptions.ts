@@ -17,12 +17,12 @@
  *
  * ## Rust `trainDir` (`neat_ai_backpropagation`) — what is honoured
  *
- * Eligible requests prefer in-process Deno FFI
- * (`libneat_ai_backpropagation`, Issue #3765) and fall back to spawning the
- * CLI when the cdylib is absent (see `RustTrainDirBridge.ts` /
- * `NativeBackpropLibrary.ts`). `./quality.sh --next` requires the FFI path.
+ * `trainDir` runs only on the in-process Rust trainer
+ * (`libneat_ai_backpropagation` over Deno FFI; see `RustTrainDirBridge.ts` /
+ * `NativeBackpropLibrary.ts`). There is no CLI or TypeScript / WASM fallback
+ * (Issue #4241): a missing library throws a `RustTrainDirError`.
  *
- * **Forwarded / applied by Rust (FFI and CLI)**
+ * **Forwarded / applied by Rust**
  * - `iterations` → epochs
  * - `learningRate`, `learningRateStrategy`, `learningRateDecay`
  * - `maximumBiasAdjustmentScale`, `maximumWeightAdjustmentScale`
@@ -35,29 +35,28 @@
  * - `syntheticSynapses` — TypeScript generates synapses before the call;
  *   Rust trains the resulting topology
  *
- * **Skip Rust (TypeScript / WASM loop)** — not backpropagation:
- * `predictiveCoding`, `dropoutRate`, `gradientOrthogonalisation: "muon"`,
- * `feedbackLoop`, recurrent (`forwardOnly !== true`), non-MSE cost.
+ * **Refused with a `RustTrainDirError` naming the reason** (Issue #4241; each
+ * used to divert silently to the TypeScript / WASM loop): `predictiveCoding`,
+ * `dropoutRate > 0`, `gradientOrthogonalisation: "muon"`, `feedbackLoop`, a
+ * recurrent creature (`forwardOnly !== true`), a cost other than MSE, a
+ * creature with a frozen neuron or synapse (`FROZEN`, Issue #4240; call
+ * `unfreezeAll()` first), and a `hardDeadlineTS` that has already passed.
  *
  * **TypeScript-only orchestration (Rust path ignores today)**
  * - `log`, `targetError` (FFI unlocks honouring these without re-spawning;
  *   not wired yet)
  * - Most other `BackPropagationArguments` (e.g. `sparseRatio`,
- *   `generations`, L1/L2, `batchSize`) are not ABI/CLI fields yet
+ *   `generations`, L1/L2, `batchSize`) are not ABI fields yet
  *
  * **Task deadline (Issue #4119)**: `trainingTimeOutMinutes` and
  * `hardDeadlineTS` feed one effective deadline, the earlier of `hardDeadlineTS`
  * and now + `trainingTimeOutMinutes` (whichever are set), computed once when
  * training is set up (on the scheduler path `hardDeadlineTS` already is that
  * deadline, Issue #4118) and floored to whole milliseconds. That deadline is
- * what is forwarded as `deadlineEpochMs` / `--deadline-epoch-ms`, and only when
- * the backend advertises the `deadline` capability; otherwise the native trainer
- * does not enforce it.
- *
- * **FFI-only convenience** (same fields as CLI, no process spawn): shared
- * in-process creature JSON, lower overhead per memetic `trainDir`. Mid-epoch
- * cancellation for `targetError` remains a follow-up. A deadline-capable
- * backend stops within an epoch when the task deadline above passes.
+ * what is forwarded as `deadlineEpochMs`, and only when the library advertises
+ * the `deadline` capability; otherwise the native trainer does not enforce it.
+ * A deadline-capable library stops within an epoch when that deadline passes.
+ * Mid-epoch cancellation for `targetError` remains a follow-up.
  */
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 import type { PredictiveCodingConfig } from "@config/PredictiveCodingConfig.ts";
@@ -81,8 +80,7 @@ export interface TrainArguments extends BackPropagationArguments {
    * Directory to store network trace JSON when an iteration makes the error
    * worse (TypeScript path writes `failed/<uuid>.json`).
    *
-   * Rust path (FFI and CLI): forwarded as `traceStore` /
-   * `--trace-store` (NEAT-AI-Backpropagation#78).
+   * Rust trainer: forwarded as `traceStore` (NEAT-AI-Backpropagation#78).
    */
   traceStore?: string;
 
@@ -140,15 +138,15 @@ export interface TrainArguments extends BackPropagationArguments {
    * now + {@link trainingTimeOutMinutes}, whichever are set, computed once when
    * training is set up; on the scheduler path this already is that deadline,
    * Issue #4118) is forwarded, floored to whole milliseconds, to
-   * `neat_ai_backpropagation` as `deadlineEpochMs` (FFI) /
-   * `--deadline-epoch-ms` (CLI) only when the backend advertises the `deadline`
-   * capability v1 (NEAT-AI-Backpropagation issue
-   * #214, crate 0.1.50 or later). A backend without it runs with no deadline
-   * field or flag, NEAT-AI logs a warning once per backend, and the stuck-task
+   * `libneat_ai_backpropagation` as `deadlineEpochMs` only when the library
+   * advertises the `deadline` capability v1 (NEAT-AI-Backpropagation issue
+   * #214, crate 0.1.50 or later). A library without it runs with no deadline
+   * field, NEAT-AI logs a warning once per library, and the stuck-task
    * watchdog is the only stop.
    *
-   * Issue #4146: the predictive-coding trainer also stops at that same
-   * effective deadline, checked after every sample.
+   * Issue #4241: a `hardDeadlineTS` already past when `trainDir` starts goes
+   * to the trainer like any other; a deadline-capable trainer returns at once
+   * with the weights unchanged.
    */
   hardDeadlineTS?: number;
 
@@ -157,7 +155,8 @@ export interface TrainArguments extends BackPropagationArguments {
    * Useful for time-series forecasting and recurrent neural networks.
    * More information: https://www.mathworks.com/help/deeplearning/ug/design-time-series-narx-feedback-neural-networks.html
    *
-   * Skips the Rust trainer (not trained by the WASM/Rust backprop path).
+   * `trainDir` refuses it (`RustTrainDirError`, `FEEDBACK_LOOP`): the Rust
+   * trainer does not support it (Issue #4241).
    */
   feedbackLoop: boolean;
 
@@ -168,7 +167,9 @@ export interface TrainArguments extends BackPropagationArguments {
    * local Hebbian learning rules driven by prediction error minimisation
    * instead of standard backpropagation.
    *
-   * Skips the Rust trainer.
+   * `trainDir` refuses it (`RustTrainDirError`, `PREDICTIVE_CODING`):
+   * predictive coding is not backpropagation and has no Rust trainer yet
+   * (Issue #4241).
    */
   predictiveCoding: PredictiveCodingConfig;
 

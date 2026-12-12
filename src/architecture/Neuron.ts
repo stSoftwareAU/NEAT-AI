@@ -18,8 +18,6 @@ import { Activations } from "@methods/activations/Activations.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
 import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 import type { FunctionCache } from "@optimize/FunctionCache.ts";
-import type { BackPropagationConfig } from "@propagate/BackPropagation.ts";
-import type { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { getSquashType } from "@wasm/SquashType.ts";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { stripRolesAndCoalesceSources } from "@architecture/RepairInvalidIfNeurons.ts";
@@ -30,7 +28,6 @@ import type {
 
 // Extracted modules
 import * as activation from "@neuron/NeuronActivation.ts";
-import * as propagation from "@neuron/NeuronPropagation.ts";
 import * as recording from "@neuron/NeuronRecord.ts";
 import * as topology from "@neuron/NeuronTopology.ts";
 import * as serialisation from "@neuron/NeuronSerialization.ts";
@@ -285,40 +282,11 @@ export class Neuron implements TagsInterface, NeuronInternal {
     throw new TopologyError("Not implemented", "INVALID_STATE");
   }
 
-  applyLearnings(): boolean {
-    return activation.applyLearnings(this);
-  }
-
-  propagateUpdate(config: BackPropagationConfig) {
-    propagation.propagateUpdate(this, config);
-  }
-
-  propagate(
-    requestedActivation: number,
-    config: BackPropagationConfig,
-    sparseConfig: SparseConfig,
-  ): number {
-    return propagation.propagate(
-      this,
-      requestedActivation,
-      config,
-      sparseConfig,
-    );
-  }
-
   record(
     requestedActivation: number,
     discoverMap: Map<number, DiscoverRecord>,
   ): void {
     recording.record(this, requestedActivation, discoverMap);
-  }
-
-  adjustedActivation(config: BackPropagationConfig): number {
-    return propagation.adjustedActivation(this, config);
-  }
-
-  rawAdjustedActivation(config: BackPropagationConfig): number {
-    return propagation.rawAdjustedActivation(this, config);
   }
 
   disconnect(to: number, twoSided: boolean) {

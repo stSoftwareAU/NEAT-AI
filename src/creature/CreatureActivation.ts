@@ -365,8 +365,8 @@ function applyWasmTraceData(
         // Issue #3635/#3640: this WASM trace is the production path —
         // Creature.activateAndTrace() never reaches the TypeScript
         // MAXIMUM/MINIMUM activateAndTrace bodies. Apply the same runner-up
-        // proximity rule they and propagate use, so applyLearnings never
-        // disconnects a connection that still receives leaked gradient.
+        // proximity rule they and the Rust trainer use, so a connection that
+        // still receives leaked gradient is never disconnected.
         // Regression cover: test/creature/WasmTraceRunnerUpProximity.ts.
         if (inwardList.length > 1) {
           const activations = creature.state.activations;
