@@ -141,9 +141,9 @@ flowchart LR
   UUID rules, `semanticVersion` untouched, no integer ids on wire formats,
   principle 7 (no TypeScript fallback), TDD for the `FROZEN` refusal, and
   changed test expectations still go red without their code. The reviewer's core
-  three-phase-flow finding was about an earlier, unpushed NEAT-AI-core commit,
-  not this PR. The core removal is now NEAT-AI-core#957, which carries a
-  breaking-change marker and a `RELEASING.md` entry and passes core's
+  three-phase-flow finding was about an earlier NEAT-AI-core commit that was
+  never pushed, not this PR. The core removal is now NEAT-AI-core#957, which
+  carries a breaking-change marker and a `RELEASING.md` entry and passes core's
   breaking-change version gate; it is reviewed there. The optional notes that
   were fixed here: `TrainOptions.ts` now lists `FROZEN`,
   `scripts/test-timings.json` drops the deleted `TrainingOutcome.ts`, and
