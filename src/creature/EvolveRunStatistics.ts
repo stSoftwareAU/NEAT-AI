@@ -61,7 +61,7 @@ export interface EvolveRunStatistics {
 }
 
 /**
- * The full run-level result returned by `evolveDir`/`evolveDataSet`/`evolveEnv`
+ * The full run-level result returned by `evolveDir`/`evolveDataSet`/`evolveRL`
  * — the existing throughput/score fields plus the Issue #3422 tuning-statistics
  * group. `evolveRL` extends this with an optional `milestones` array.
  */

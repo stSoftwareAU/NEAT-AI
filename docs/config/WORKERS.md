@@ -210,8 +210,7 @@ const config = createNeatConfig({
 ```
 
 The option takes effect in `evolveDir`, the entry point that schedules
-native-trainer tasks. It is accepted but has no effect in `evolveEnv` or
-`evolveRL` today: `evolveEnv` has no worker pool, and `evolveRL`'s
+native-trainer tasks. It is accepted but has no effect in `evolveRL` today: its
 EpisodeWorkerPool does not report unstoppable workers.
 
 The default is `false`, because a library does not exit its host unasked. Enable

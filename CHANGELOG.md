@@ -44,6 +44,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   binary validator now accepts squash bytes up to 34. The test fixtures that
   used these activations were rewritten (`MEAN` as `IDENTITY` with scaled
   weights, `HYPOT`/`HYPOTv2` as `MAXIMUM`).
+- **Breaking:** `Creature.evolveEnv()` and its object-shaped episode API are
+  gone: `evolveEnv` (method and function), `EpisodicFitness`,
+  `LegacyEpisodeAdapter` and `EpisodicOptions` (`trialsPerScore`,
+  `initialPerturbation`, `rewardToError`). Subclass `EpisodeAdapter` and call
+  `Creature.evolveRL()`; `episodesPerCreature` replaces `trialsPerScore`.
+  `EpisodeTrialsEvent` and `defaultRewardToError` are still exported, now from
+  `src/creature/EpisodeTrials.ts`.
 
 ### Changed
 

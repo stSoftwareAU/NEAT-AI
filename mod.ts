@@ -60,14 +60,9 @@ export type {
 /**
  * Episode-rollout API.
  *
- * - {@link EpisodeAdapter} (abstract class, Issue #2626) is the class-shaped
- *   contract for `Creature.evolveRL()` and the milestone reinforcement-learning
- *   rewrite. New code should subclass this.
- * - {@link LegacyEpisodeAdapter} (interface, Issue #2611) is the original
- *   `evolveEnv()` adapter shape. Retained until the runner sub-issue
- *   replaces `evolveEnv()`. {@link EpisodicOptions} extends `NeatOptions`
- *   with the trial-averaging and reward-mapping knobs specific to that
- *   legacy episode-based fitness path.
+ * {@link EpisodeAdapter} (abstract class, Issue #2626) is the contract for
+ * `Creature.evolveRL()`: subclass it to evolve a creature against a
+ * simulator.
  */
 export { EpisodeAdapter } from "@creature/EpisodeAdapter.ts";
 export type { StepResult } from "@creature/EpisodeAdapter.ts";
@@ -95,12 +90,8 @@ export type {
 // Issue #3779: run-level training-outcome totals (improvements, regressions,
 // no-change, skipped) recorded on every evolve* result.
 export type { TrainingOutcomeTotals } from "@creature/TrainingOutcomeTotals.ts";
-export type {
-  EpisodeTrialsEvent,
-  EpisodicOptions,
-  LegacyEpisodeAdapter,
-} from "@creature/EpisodicFitnessTypes.ts";
-export { defaultRewardToError } from "@creature/EpisodicFitnessTypes.ts";
+export type { EpisodeTrialsEvent } from "@creature/EpisodeTrials.ts";
+export { defaultRewardToError } from "@creature/EpisodeTrials.ts";
 
 /**
  * Creature Interfaces

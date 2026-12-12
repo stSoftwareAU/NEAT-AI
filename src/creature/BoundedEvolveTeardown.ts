@@ -3,8 +3,8 @@
  * GRQ #4469).
  *
  * Breaking out of the evolve generation loop on time is only half of returning
- * control to the caller. After the loop breaks, `evolveDir` (and its `evolveEnv`
- * / `evolveRL` siblings) still has to terminate every worker, drain the
+ * control to the caller. After the loop breaks, `evolveDir` (and its `evolveRL`
+ * sibling) still has to terminate every worker, drain the
  * background discovery replay queue, restore the champion and write the
  * checkpoint. Every one of those steps could block indefinitely:
  *
@@ -448,8 +448,7 @@ async function drainReplayQueue(
 }
 
 /**
- * Run the bounded post-loop teardown shared by `evolveDir`, `evolveEnv` and
- * `evolveRL`.
+ * Run the bounded post-loop teardown shared by `evolveDir` and `evolveRL`.
  *
  * Order matters: tell the workers teardown has begun, then persist, then let
  * native Discovery calls already dispatched return, then terminate workers, then name unmerged work, then
