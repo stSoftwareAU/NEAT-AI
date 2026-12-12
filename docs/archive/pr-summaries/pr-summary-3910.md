@@ -11,8 +11,12 @@ It adds an opt-in harness (`deno task exchange-patch-study`,
 `scripts/exchange_patch_study.ts` and `scripts/lib/exchangePatchStudy.ts`) with
 its tests. It also adds the machine-readable artefact and an evidence page. The
 measurement and decision are also posted on the issue
-([comment](https://github.com/stSoftwareAU/NEAT-AI/issues/3910#issuecomment-7649986821)).
-Nothing under `src/` changes and no default changes. Closes #3910.
+([original comment](https://github.com/stSoftwareAU/NEAT-AI/issues/3910#issuecomment-7649986821)).
+That comment's git column is superseded: the
+[correction comment](https://github.com/stSoftwareAU/NEAT-AI/issues/3910#issuecomment-7651624305)
+labels the 20 git figures unvalidated estimates, and #4248 owns re-running them
+as observed fetch bytes. Nothing under `src/` changes and no default changes.
+Closes #3910.
 
 ## Spec
 
@@ -118,11 +122,13 @@ flowchart TD
 - **met** — Measured Δ-vs-full size on real island exchanges, published in the
   issue. — evidence: `docs/evidence/exchange-patch-3910.json`,
   `docs/evidence/exchange-patch-3910.md`, issue comment
-  https://github.com/stSoftwareAU/NEAT-AI/issues/3910#issuecomment-7649986821 —
-  reviewer: partial — reason: the reviewer saw only the diff and said "a
-  committed evidence page is not a post on #3910". The table, medians and
-  decision were posted on the issue in this run (linked), so the publication
-  part is done.
+  https://github.com/stSoftwareAU/NEAT-AI/issues/3910#issuecomment-7649986821
+  (git column superseded by the correction at
+  https://github.com/stSoftwareAU/NEAT-AI/issues/3910#issuecomment-7651624305;
+  re-run owned by #4248) — reviewer: partial — reason: the reviewer saw only the
+  diff and said "a committed evidence page is not a post on #3910". The table,
+  medians and decision were posted on the issue in this run (linked), so the
+  publication part is done.
 - **met** — A decision recorded: adopt patch transport, adopt seed
   reconstruction, or neither, with the numbers behind it. — evidence:
   `docs/evidence/exchange-patch-3910.md` (Decision section) — reviewer: met
