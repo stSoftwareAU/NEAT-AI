@@ -26,7 +26,7 @@ if (import.meta.main) {
   setLogger(capture);
 
   // The creature the stand-in's captured response was trained from.
-  const capture = JSON.parse(
+  const fixture = JSON.parse(
     await Deno.readTextFile(
       new URL(
         "../../fixtures/native-backprop/ffi-response-new-timed-out-expired.json",
@@ -34,7 +34,7 @@ if (import.meta.main) {
       ),
     ),
   );
-  const creature = Creature.fromJSON(JSON.parse(capture.bestCreatureJson));
+  const creature = Creature.fromJSON(JSON.parse(fixture.bestCreatureJson));
   const dir = makeDataDir([
     { input: new Float32Array([0.5]), output: new Float32Array([1]) },
   ], 1);

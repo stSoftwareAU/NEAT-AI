@@ -67,6 +67,7 @@ Deno.test("BackpropBuffers - multi-level training produces correct results", asy
   const creature = Creature.fromJSON(json);
   creature.validate();
 
+  creature.forwardOnly = true;
   const result = train(creature, dataSet, {
     iterations: 100,
     targetError: 0,
@@ -133,6 +134,7 @@ Deno.test("BackpropBuffers - training with wider network exercises buffer reuse"
   const perturbedCreature = Creature.fromJSON(json);
   perturbedCreature.validate();
 
+  perturbedCreature.forwardOnly = true;
   const result = train(perturbedCreature, dataSet, {
     iterations: 200,
     targetError: 0,

@@ -355,11 +355,10 @@ abandoned still-running — the process may stay alive until the detached work e
 > [!WARNING]
 > **Returning from `evolveDir` and exiting the process are separate steps.** A
 > worker blocked in a synchronous native call can outlive `Worker.terminate()`.
-> Scheduled native training now awaits its FFI call, so its
-> quarantine does not hold the worker thread in that blocking call (Issue
-> #4126). This does not cancel in-process native computation or fix native
-> deadline overruns. Other synchronous native calls can still hold a worker
-> thread.
+> Scheduled native training now awaits its FFI call, so its quarantine does not
+> hold the worker thread in that blocking call (Issue #4126). This does not
+> cancel in-process native computation or fix native deadline overruns. Other
+> synchronous native calls can still hold a worker thread.
 >
 > A worker busy in synchronous JavaScript/WASM or native code is not reaped by
 > `Worker.terminate()`. Re-measured on 2026-11-13 with Deno 2.9.8 on Linux, a
@@ -481,10 +480,11 @@ Issue #4241. An engine is **deadline-capable** when it advertises
 What happens next depends on the probe:
 
 1. **Legacy engine (no `deadline` capability, for example 0.1.49 or earlier).**
-   The task runs exactly as before, with no `deadlineEpochMs` field. NEAT-AI logs a warning, once per backend, that
-   the native deadline is **not enforced**. The stuck-task watchdog is the only
-   stop: the task's deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s). A
-   wedged native call still ends in cancellation and quarantine (see
+   The task runs exactly as before, with no `deadlineEpochMs` field. NEAT-AI
+   logs a warning, once per backend, that the native deadline is **not
+   enforced**. The stuck-task watchdog is the only stop: the task's deadline
+   plus `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s). A wedged native call still
+   ends in cancellation and quarantine (see
    [Abandoning a task](#-abandoning-a-task-means-cancelling-it-grq-4489)).
 2. **Deadline-capable engine.** The task's effective deadline (the earlier of
    `endTimeTS`, `hardDeadlineTS` and now + `trainingTimeOutMinutes`, whichever
@@ -591,8 +591,8 @@ log:
 A training task runs in a pooled worker, whose console the parent cannot see.
 The worker therefore relays the line to the parent, and the **parent's logger**
 writes it. The once-per-backend `[NEAT-AI] trainDir using ...` lines and the
-legacy-deadline warning take the same route. A `deadlineSent=no` line means the engine was never sent a deadline,
-so only the stuck-task watchdog can stop it.
+legacy-deadline warning take the same route. A `deadlineSent=no` line means the
+engine was never sent a deadline, so only the stuck-task watchdog can stop it.
 
 Each task also writes two `[training-phase]` lines at info level, after the
 backend line.
@@ -604,9 +604,9 @@ backend line.
 - `native-returned` is written as soon as the native call returns, before the
   response is parsed or packaged.
 - `timedOut` is the response's outcome. On the `native-returned` line it is
-  `unknown` when the engine did not report it (a legacy library).
-  On the `finalised` line it is always `yes` or `no`, taken from the packaged
-  summary, never `unknown`.
+  `unknown` when the engine did not report it (a legacy library). On the
+  `finalised` line it is always `yes` or `no`, taken from the packaged summary,
+  never `unknown`.
 - `finalised` is written when packaging and compaction finish, just before the
   result is returned.
 - `msFromDeadline` is wall-clock now minus the task deadline, in whole

@@ -50,12 +50,16 @@ import {
   closeNativeBackpropLibrary,
   findNativeBackpropLibrary,
   isNativeBackpropAvailable,
+  isNativeTrainCost,
+  NATIVE_TRAIN_COSTS,
+  nativeBackpropCostCapability,
   nativeBackpropDeadlineCapability,
   type NativeBackpropMeasure,
   nativeBackpropTrain,
   nativeBackpropTrainAsync,
   type NativeBackpropTrainRequest,
   type NativeBackpropTrainResponse,
+  type NativeTrainCost,
 } from "@architecture/training/NativeBackpropLibrary.ts";
 import {
   reportTrainDirBackend,
@@ -216,10 +220,13 @@ export function rustTrainDirUnsupportedReason(
         "predictive coding is not backpropagation and has no Rust trainer",
     };
   }
-  if (cost.getName() !== MSE.NAME) {
+  if (!isNativeTrainCost(cost.getName())) {
     return {
       reason: "COST",
-      message: `cost ${cost.getName()} is not supported (the Rust trainer is MSE only)`,
+      message:
+        `cost ${cost.getName()} is not supported (the Rust trainer takes ${
+          NATIVE_TRAIN_COSTS.join(", ")
+        })`,
     };
   }
   if ((options.dropoutRate ?? 0) > 0) {
@@ -269,6 +276,25 @@ export function assertRustTrainDirReady(
     );
   }
   assertNativeLibraryAvailable();
+  assertLibraryTakesCost(cost);
+}
+
+/**
+ * A cost other than MSE needs a library that advertises it (Issue #4241); an
+ * older library measures MSE only and must not be sent `cost`.
+ */
+function assertLibraryTakesCost(cost: CostInterface): void {
+  const name = cost.getName();
+  if (name === MSE.NAME) return;
+  const advertised = nativeBackpropCostCapability();
+  if (advertised.includes(name)) return;
+  throw new RustTrainDirError(
+    `trainDir runs only on the Rust trainer (libneat_ai_backpropagation), ` +
+      `and the loaded library cannot measure cost ${name} (it advertises ${
+        advertised.length === 0 ? "no cost capability" : advertised.join(", ")
+      }). Update NEAT-AI-Backpropagation to a release with the cost capability.`,
+    "COST",
+  );
 }
 
 /**
@@ -548,6 +574,15 @@ export function __resetNativeDeadlineDiagnosticsForTests(): void {
   legacyDeadlineWarnedBackends.clear();
 }
 
+/**
+ * `cost` for any cost but MSE; absent for MSE, the trainer's default, so a
+ * library without the cost capability still takes an MSE run.
+ */
+function costRequestField(cost: CostInterface): { cost?: NativeTrainCost } {
+  const name = cost.getName();
+  return name !== MSE.NAME && isNativeTrainCost(name) ? { cost: name } : {};
+}
+
 /** `deadlineEpochMs` for a deadline-capable trainer; absent otherwise. */
 function deadlineRequestField(
   deadlineCapable: boolean,
@@ -569,6 +604,7 @@ function prepareFfiTrain(
   dataDir: string,
   options: TrainOptions,
   setup: TrainingSetupState,
+  cost: CostInterface,
   workDir: string,
 ): FfiTrainPlan {
   const outputDir = join(workDir, "out");
@@ -600,6 +636,7 @@ function prepareFfiTrain(
     stepScale: fields.stepScale,
     traceStore: fields.traceStore ?? null,
     ...deadlineRequestField(deadlineCapable, setup.timeoutTS),
+    ...costRequestField(cost),
   };
 
   const backendKey = `ffi:${libraryPath}`;
@@ -676,9 +713,17 @@ function ffiTrainDir(
   dataDir: string,
   options: TrainOptions,
   setup: TrainingSetupState,
+  cost: CostInterface,
   workDir: string,
 ): TrainingResult {
-  const plan = prepareFfiTrain(creature, dataDir, options, setup, workDir);
+  const plan = prepareFfiTrain(
+    creature,
+    dataDir,
+    options,
+    setup,
+    cost,
+    workDir,
+  );
   const response = nativeBackpropTrain(plan.request);
   return finishFfiTrain(creature, setup, response, plan.deadlineCapable);
 }
@@ -688,9 +733,17 @@ async function ffiTrainDirAsync(
   dataDir: string,
   options: TrainOptions,
   setup: TrainingSetupState,
+  cost: CostInterface,
   workDir: string,
 ): Promise<TrainingResult> {
-  const plan = prepareFfiTrain(creature, dataDir, options, setup, workDir);
+  const plan = prepareFfiTrain(
+    creature,
+    dataDir,
+    options,
+    setup,
+    cost,
+    workDir,
+  );
   const response = await nativeBackpropTrainAsync(plan.request);
   return finishFfiTrain(creature, setup, response, plan.deadlineCapable);
 }
@@ -705,10 +758,11 @@ export function runRustTrainDir(
   dataDir: string,
   options: TrainOptions,
   setup: TrainingSetupState,
+  cost: CostInterface,
 ): TrainingResult {
   const workDir = Deno.makeTempDirSync({ prefix: "neat-ai-backprop-" });
   try {
-    return ffiTrainDir(creature, dataDir, options, setup, workDir);
+    return ffiTrainDir(creature, dataDir, options, setup, cost, workDir);
   } finally {
     removeWorkDir(workDir);
   }
@@ -723,6 +777,7 @@ export async function runRustTrainDirAsync(
   dataDir: string,
   options: TrainOptions,
   setup: TrainingSetupState,
+  cost: CostInterface,
 ): Promise<TrainingResult> {
   const workDir = await Deno.makeTempDir({ prefix: "neat-ai-backprop-" });
   try {
@@ -731,6 +786,7 @@ export async function runRustTrainDirAsync(
       dataDir,
       options,
       setup,
+      cost,
       workDir,
     );
   } finally {

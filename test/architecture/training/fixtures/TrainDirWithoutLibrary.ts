@@ -15,10 +15,14 @@ import { setLogger, SILENT_LOGGER } from "@utils/Logger.ts";
 if (import.meta.main) {
   setLogger(SILENT_LOGGER);
   const creature = new Creature(2, 1);
-  const dir = makeDataDir([
-    { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
-    { input: new Float32Array([1, 1]), output: new Float32Array([1]) },
-  ], 2, { input: 2, output: 1 });
+  const dir = makeDataDir(
+    [
+      { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
+      { input: new Float32Array([1, 1]), output: new Float32Array([1]) },
+    ],
+    2,
+    { input: 2, output: 1 },
+  );
   try {
     trainDir(
       creature,

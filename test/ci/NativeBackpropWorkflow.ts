@@ -80,7 +80,7 @@ Deno.test(
         "NEAT_AI_BACKPROP_REQUIRE_FFI",
         "NEAT_AI_BACKPROP_REQUIRE_LEGACY",
         "NEAT_AI_BACKPROP_BINARY_PATH",
-        "release/neat_ai_backpropagation\"",
+        'release/neat_ai_backpropagation"',
       ]
     ) {
       assert(!text.includes(retired), `workflow must not mention ${retired}`);

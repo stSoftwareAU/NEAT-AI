@@ -40,12 +40,20 @@ import {
 } from "@errors/RustTrainDirError.ts";
 import { DEFAULT_PREDICTIVE_CODING_CONFIG } from "@config/PredictiveCodingConfig.ts";
 
-class ConstantCost implements CostInterface {
+/** A cost known only by its name, like GRQ's CostFX seen from NEAT-AI. */
+class NamedCost implements CostInterface {
+  constructor(private readonly name: string) {}
   getName(): string {
-    return "ConstantCost";
+    return this.name;
   }
   calculate(_target: Float32Array, _output: Float32Array): number {
     return 1;
+  }
+}
+
+class ConstantCost extends NamedCost {
+  constructor() {
+    super("ConstantCost");
   }
 }
 
@@ -106,10 +114,10 @@ const REFUSED: RefusedCase[] = [
   },
   {
     reason: "COST",
-    needle: "cost MAE",
+    needle: "cost HINGE",
     creature: () => new Creature(2, 1),
     options: { iterations: 1, disableRandomSamples: true },
-    cost: Costs.find("MAE"),
+    cost: Costs.find("HINGE"),
   },
   {
     reason: "DROPOUT",
@@ -182,7 +190,7 @@ for (const c of REFUSED) {
       );
       assertRefusal(error, c);
     } finally {
-      Deno.removeSync(dir, { recursive: true });
+      await Deno.remove(dir, { recursive: true });
     }
   });
 }
@@ -210,6 +218,31 @@ Deno.test("Issue #4241: the options production trains with are all taken by the 
       JSON.stringify(options),
     );
   }
+});
+
+Deno.test("Issue #4241: the costs the Rust trainer measures with are not refused", () => {
+  const creature = new Creature(2, 1);
+  const options: TrainOptions = { iterations: 1 };
+  const costs: CostInterface[] = [
+    MSE,
+    Costs.find("MAE"),
+    Costs.find("RMSE"),
+    new NamedCost("CostFX"),
+  ];
+  for (const cost of costs) {
+    assertEquals(
+      rustTrainDirUnsupportedReason(creature, options, cost),
+      undefined,
+      cost.getName(),
+    );
+  }
+  const refused = rustTrainDirUnsupportedReason(
+    creature,
+    options,
+    Costs.find("HINGE"),
+  );
+  assertEquals(refused?.reason, "COST");
+  assertStringIncludes(refused?.message ?? "", "MSE, MAE, RMSE, CostFX");
 });
 
 Deno.test("Issue #4241: an expired deadline is named first, before any other reason", () => {
@@ -294,7 +327,8 @@ Deno.test("Native backprop library: missing candidates return null", () => {
 });
 
 Deno.test({
-  name: "Rust trainDir FFI: MSE forward-only trains (requires native libneat_ai_backpropagation)",
+  name:
+    "Rust trainDir FFI: MSE forward-only trains (requires native libneat_ai_backpropagation)",
   fn: () => {
     closeNativeBackpropLibrary();
     __closeNativeBackpropLibraryForTests();

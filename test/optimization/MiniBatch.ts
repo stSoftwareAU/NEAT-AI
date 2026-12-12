@@ -35,6 +35,7 @@ Deno.test("optimization/MiniBatch - different batch sizes converge to similar er
     targetError: 0.001,
   };
 
+  creature.forwardOnly = true;
   const resultBatch1 = train(creature, trainingData, optionsBatch1);
 
   // Test with batch size 4 (all samples in one batch)
@@ -59,6 +60,7 @@ Deno.test("optimization/MiniBatch - different batch sizes converge to similar er
     targetError: 0.001,
   };
 
+  creature2.forwardOnly = true;
   const resultBatch4 = train(creature2, trainingData, optionsBatch4);
 
   // Both should converge to similar results
@@ -107,6 +109,7 @@ Deno.test("optimization/MiniBatch - partial batch (5 samples / batch size 3) tra
     targetError: 0.001,
   };
 
+  creature.forwardOnly = true;
   const result = train(creature, trainingData, options);
 
   assert(Number.isFinite(result.error), "Error should be finite");

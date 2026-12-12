@@ -623,7 +623,8 @@ Deno.test(
 );
 
 Deno.test({
-  name: "quality.sh --next is rejected with the reason it was removed (Issue #4241)",
+  name:
+    "quality.sh --next is rejected with the reason it was removed (Issue #4241)",
   permissions: { run: true, read: true },
   fn: async () => {
     const result = await runQuality(["--dry-run", "--next"]);

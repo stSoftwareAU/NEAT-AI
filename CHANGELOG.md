@@ -837,10 +837,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   predictive-coding path are no longer reachable from them.
   - A request the native trainer cannot take now throws a `RustTrainDirError`
     (exported from `mod.ts`) whose `reason` names it, before the creature is
-    touched: `DEADLINE_EXPIRED`, `PREDICTIVE_CODING`, `COST` (any cost but
-    MSE, custom costs included), `DROPOUT`, `MUON`, `RECURRENT` (a creature
-    that is not forward-only) and `FEEDBACK_LOOP`. Each used to fall back to
-    the TypeScript loop.
+    touched: `DEADLINE_EXPIRED`, `PREDICTIVE_CODING`, `COST` (a cost other than
+    `MSE`, `MAE`, `RMSE` or GRQ's `CostFX`, custom costs included, or one of
+    those on a library too old to measure it), `DROPOUT`, `MUON`, `RECURRENT` (a
+    creature that is not forward-only) and `FEEDBACK_LOOP`. Each used to fall
+    back to the TypeScript loop.
   - A host without the library (or a process without `--allow-ffi`) throws
     `RustTrainDirError` with reason `LIBRARY_MISSING`, naming
     `NEAT_AI_BACKPROP_LIB_PATH` and the build command.
@@ -852,9 +853,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - `quality.sh --next` is removed (it exits 1 naming this issue): every test
     run needs the library. The coverage workflow builds it from a pinned
     NEAT-AI-Backpropagation commit.
-  - **Not removed yet:** the TypeScript `runTrainingLoop` / `TrainingEpoch`
-    code and `trainWithPredictiveCoding`, which no `trainDir` path reaches
-    now. Deleting them is Issue #4240.
+  - `MAE`, `RMSE` and GRQ's `CostFX` are measured by the native trainer: the
+    cost goes to the library in the request's `cost` field (MSE, the default,
+    sends none), and a library that does not advertise the cost in its `cost`
+    capability is refused rather than left to measure MSE. The native `RMSE` is
+    the square root of the mean squared error, not the mean of per-record RMSEs
+    the TypeScript loop took. The gradient is the same for every cost; the cost
+    picks what counts as better.
+  - **Not removed yet:** the TypeScript `runTrainingLoop` / `TrainingEpoch` code
+    and `trainWithPredictiveCoding`, which no `trainDir` path reaches now.
+    Deleting them is Issue #4240.
 
 - **Issue #3871 (stage 3 of #3861):** The TypeScript/WASM **fallback** for
   dataset scoring. A `rust_scorer` that is present and fails — exec failure,

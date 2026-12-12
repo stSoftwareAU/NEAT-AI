@@ -423,13 +423,12 @@ flowchart LR
 When PC mode is active it **replaces** the elastic backpropagation step
 (`Neuron.propagate()`) — the PC learner
 ([`src/predictiveCoding/PredictiveCodingTrainer.ts`](../src/predictiveCoding/PredictiveCodingTrainer.ts))
-trains instead of standard backprop. (`trainDir` used to route here; since
-Issue #4241 it refuses PC because it runs only on the Rust trainer.) The
-existing `Neuron.propagateUpdate()` mechanism for applying accumulated
-weight/bias changes is reused — the only difference is **how** the deltas are
-computed. (A `complement` mode that runs both was part of the original design
-but is not yet implemented; see
-[Phase 5](#-phase-5--complement-mode-and-advanced-features).)
+trains instead of standard backprop. (`trainDir` used to route here; since Issue
+#4241 it refuses PC because it runs only on the Rust trainer.) The existing
+`Neuron.propagateUpdate()` mechanism for applying accumulated weight/bias
+changes is reused — the only difference is **how** the deltas are computed. (A
+`complement` mode that runs both was part of the original design but is not yet
+implemented; see [Phase 5](#-phase-5--complement-mode-and-advanced-features).)
 
 ### 2.6 🔌 Integration with Existing Forward Activation
 

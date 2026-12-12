@@ -37,7 +37,8 @@ export type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
  * @param creature - The creature to train
  * @param dataDir - Directory containing binary training data files
  * @param options - Training configuration options
- * @param cost - Cost function; the Rust trainer supports MSE only
+ * @param cost - Cost the trainer measures its error with: MSE, MAE, RMSE or
+ *        CostFX (GRQ's FX cost); the gradient is the same for all of them
  * @returns Training result with error metrics and trace data
  * @throws {Error} When no training files are found in the directory
  * @throws {RustTrainDirError} When the request uses an option the Rust
@@ -51,7 +52,7 @@ export function trainDir(
   cost: CostInterface,
 ): TrainingResult {
   const setup = prepareTrainDir(creature, dataDir, options, cost);
-  return runRustTrainDir(creature, dataDir, options, setup);
+  return runRustTrainDir(creature, dataDir, options, setup, cost);
 }
 
 /**
@@ -66,7 +67,7 @@ export async function trainDirAsync(
   cost: CostInterface,
 ): Promise<TrainingResult> {
   const setup = prepareTrainDir(creature, dataDir, options, cost);
-  return await runRustTrainDirAsync(creature, dataDir, options, setup);
+  return await runRustTrainDirAsync(creature, dataDir, options, setup, cost);
 }
 
 /**

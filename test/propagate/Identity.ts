@@ -107,6 +107,7 @@ Deno.test("backprop reduces error after bias perturbation on IDENTITY network", 
     `Bias perturbation should create measurable error, got ${modifiedError}`,
   );
 
+  modifiedCreature.forwardOnly = true;
   const result = train(modifiedCreature, dataSet, {
     iterations: 100,
     targetError: 0,

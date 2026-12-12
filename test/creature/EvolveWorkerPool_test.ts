@@ -194,7 +194,7 @@ Deno.test(
       () =>
         initEvolveWorkers({
           threads: 3,
-              preferDirect: false,
+          preferDirect: false,
           logger,
           createWorker: () => new FakeWorker(false, new Error(REAL_INIT_ERROR)),
         }),

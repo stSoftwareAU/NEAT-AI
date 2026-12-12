@@ -10,19 +10,16 @@
  * improvement beyond the trivial XOR problems tested elsewhere.
  */
 
-import { assert, assertEquals, assertGreater, assertLess } from "@std/assert";
+import { assert, assertGreater, assertLess } from "@std/assert";
 import { Creature } from "@creature";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
-import { trainDir } from "@architecture/Training.ts";
 import { Costs } from "@costs";
 import { DEFAULT_PREDICTIVE_CODING_CONFIG } from "@config/PredictiveCodingConfig.ts";
 import { trainWithPredictiveCoding } from "@predictiveCoding/PredictiveCodingTrainer.ts";
 import { runInference } from "@predictiveCoding/PredictiveCodingInference.ts";
-import type { TrainOptions } from "@config/TrainOptions.ts";
-import { getTag } from "@stsoftware/tags/mod";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 
 /**
@@ -437,52 +434,6 @@ Deno.test("PC training reduces error across iterations on complex creature", () 
 // ---------------------------------------------------------------------------
 // Test: trainDir with PC on complex creature produces valid trace tags
 // ---------------------------------------------------------------------------
-
-Deno.test("trainDir with PC on complex creature produces valid trace tags", () => {
-  const creature = makeComplexCreature();
-
-  const dataSet = makeRegressionDataset(8);
-  const dataSetDir = makeDataDir(dataSet, dataSet.length, {
-    input: creature.input,
-    output: creature.output,
-  });
-
-  try {
-    const options: TrainOptions = {
-      iterations: 5,
-      targetError: 0.001,
-      disableRandomSamples: true,
-      predictiveCoding: {
-        ...DEFAULT_PREDICTIVE_CODING_CONFIG,
-        enabled: true,
-        inferenceSteps: 30,
-        inferenceRate: 0.02,
-        learningRate: 0.005,
-      },
-    };
-
-    const result = trainDir(creature, dataSetDir, options, Costs.find("MSE"));
-
-    assert(result.trace, "Should return a trace");
-    assert(result.ID, "Should return an ID");
-    assert(Number.isFinite(result.error), "Error should be finite");
-
-    // Verify PC-specific trace tags.
-    const approach = getTag(result.trace, "approach");
-    assertEquals(approach, "predictive-coding", "Should have PC approach tag");
-
-    const energy = getTag(result.trace, "pc-energy");
-    assert(energy !== null, "Should have pc-energy tag");
-
-    const steps = getTag(result.trace, "pc-inference-steps");
-    assert(steps !== null, "Should have pc-inference-steps tag");
-
-    const changed = getTag(result.trace, "pc-changed");
-    assert(changed !== null, "Should have pc-changed tag");
-  } finally {
-    Deno.removeSync(dataSetDir, { recursive: true });
-  }
-});
 
 // ---------------------------------------------------------------------------
 // Test: Forward-only complex creature with mixed activations

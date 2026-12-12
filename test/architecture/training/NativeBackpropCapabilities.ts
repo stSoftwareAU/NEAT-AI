@@ -3,6 +3,9 @@ import {
   __installNativeBackpropLibraryForTests,
   closeNativeBackpropLibrary,
   findNativeBackpropLibrary,
+  isNativeTrainCost,
+  NATIVE_TRAIN_COSTS,
+  nativeBackpropCostCapability,
   nativeBackpropDeadlineCapability,
   type NativeBackpropHandle,
   nativeBackpropTrain,
@@ -24,6 +27,7 @@ function readFixture(name: string): string {
 }
 
 const CAPABILITIES = readFixture("capabilities-new.json");
+const COST_CAPABILITIES = readFixture("capabilities-cost.json");
 const LEGACY_RESPONSE = readFixture("ffi-response-legacy.json");
 const COMPLETED_RESPONSE = readFixture("ffi-response-new-completed.json");
 const EXPIRED_RESPONSE = readFixture("ffi-response-new-timed-out-expired.json");
@@ -192,6 +196,129 @@ Deno.test("parseNativeBackpropCapabilities refuses a version-1 deadline whose co
     });
     const error = captureError(() => parseNativeBackpropCapabilities(raw));
     assertStringIncludes(error.message, field);
+  }
+});
+
+// --- cost capability (Issue #4241) -----------------------------------------
+
+Deno.test("parseNativeBackpropCapabilities reads the costs the real cost-capable library advertises", () => {
+  const parsed = parseNativeBackpropCapabilities(COST_CAPABILITIES);
+  assertEquals(parsed.costs, ["MSE", "MAE", "RMSE", "CostFX"]);
+  assertEquals(parsed.deadline?.version, 1);
+  // Everything the library offers is something NEAT-AI knows how to send.
+  assertEquals(parsed.costs.every(isNativeTrainCost), true);
+  assertEquals(parsed.costs, [...NATIVE_TRAIN_COSTS]);
+});
+
+Deno.test("parseNativeBackpropCapabilities reports no costs for a library without the cost capability or at another version", () => {
+  assertEquals(parseNativeBackpropCapabilities(CAPABILITIES).costs, []);
+  const raw = withChanges(COST_CAPABILITIES, {
+    capabilities: { cost: { version: 2, values: ["MSE"] } },
+  });
+  assertEquals(parseNativeBackpropCapabilities(raw).costs, []);
+});
+
+Deno.test("parseNativeBackpropCapabilities refuses a version-1 cost entry whose contract differs, naming the field", () => {
+  const good = {
+    version: 1,
+    requestField: "cost",
+    cliFlag: "--cost",
+    values: ["MSE"],
+  };
+  const wrong: [string, unknown][] = [
+    ["requestField", "loss"],
+    ["cliFlag", "--loss"],
+    ["values", "MSE"],
+    ["values", [1, 2]],
+  ];
+  for (const [field, value] of wrong) {
+    const raw = withChanges(COST_CAPABILITIES, {
+      capabilities: { cost: { ...good, [field]: value } },
+    });
+    const error = captureError(() => parseNativeBackpropCapabilities(raw));
+    assertStringIncludes(error.message, `capabilities.cost.${field}`);
+  }
+});
+
+Deno.test("isNativeTrainCost knows the Rust trainer's costs by their exact names", () => {
+  for (const name of ["MSE", "MAE", "RMSE", "CostFX"]) {
+    assertEquals(isNativeTrainCost(name), true, name);
+  }
+  for (const name of ["HINGE", "mae", "CostFx", "CROSS_ENTROPY", ""]) {
+    assertEquals(isNativeTrainCost(name), false, name);
+  }
+});
+
+Deno.test("nativeBackpropTrain refuses a cost on a library without the cost capability before the native train call", () => {
+  const { handle, received } = makeDouble({
+    capabilities: CAPABILITIES,
+    train: () => ({ status: 0, payload: COMPLETED_RESPONSE }),
+  });
+  try {
+    assert(__installNativeBackpropLibraryForTests(handle));
+    assertEquals(nativeBackpropCostCapability(), []);
+    const error = captureError(() =>
+      nativeBackpropTrain(trainRequest({ cost: "MAE" }))
+    );
+    assertStringIncludes(error.message, "cost MAE");
+    assertStringIncludes(error.message, "NEAT-AI-Backpropagation");
+    assertEquals(received.length, 0);
+  } finally {
+    closeNativeBackpropLibrary();
+  }
+});
+
+Deno.test("nativeBackpropTrain forwards the cost to a cost-capable library and accepts the echo", () => {
+  const { handle, received } = makeDouble({
+    capabilities: COST_CAPABILITIES,
+    train: (request) => ({
+      status: 0,
+      payload: withChanges(COMPLETED_RESPONSE, { cost: request.cost }),
+    }),
+  });
+  try {
+    assert(__installNativeBackpropLibraryForTests(handle));
+    const response = nativeBackpropTrain(trainRequest({ cost: "CostFX" }));
+    assertEquals(received[0].cost, "CostFX");
+    assertEquals(response.cost, "CostFX");
+  } finally {
+    closeNativeBackpropLibrary();
+  }
+});
+
+Deno.test("nativeBackpropTrain sends no cost field when none is asked for", () => {
+  const { handle, received } = makeDouble({
+    capabilities: COST_CAPABILITIES,
+    train: () => ({ status: 0, payload: COMPLETED_RESPONSE }),
+  });
+  try {
+    assert(__installNativeBackpropLibraryForTests(handle));
+    nativeBackpropTrain(trainRequest());
+    assertEquals("cost" in received[0], false);
+  } finally {
+    closeNativeBackpropLibrary();
+  }
+});
+
+Deno.test("nativeBackpropTrain refuses a response that measured with another cost than the one sent", () => {
+  for (const echoed of ["MSE", undefined]) {
+    const { handle } = makeDouble({
+      capabilities: COST_CAPABILITIES,
+      train: () => ({
+        status: 0,
+        payload: withChanges(COMPLETED_RESPONSE, { cost: echoed }),
+      }),
+    });
+    try {
+      assert(__installNativeBackpropLibraryForTests(handle));
+      const error = captureError(() =>
+        nativeBackpropTrain(trainRequest({ cost: "RMSE" }))
+      );
+      assertStringIncludes(error.message, '"cost"');
+      assertStringIncludes(error.message, "RMSE");
+    } finally {
+      closeNativeBackpropLibrary();
+    }
   }
 });
 
@@ -480,6 +607,11 @@ Deno.test({
       probe.close();
 
       const capability = nativeBackpropDeadlineCapability();
+      // Every cost the real library offers is one NEAT-AI knows how to send.
+      assertEquals(
+        nativeBackpropCostCapability().every(isNativeTrainCost),
+        true,
+      );
       if (advertises) {
         assertEquals(capability?.version, 1);
       } else {

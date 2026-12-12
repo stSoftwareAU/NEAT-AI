@@ -103,6 +103,7 @@ function trainCreature(
   };
 
   const cost = Costs.find("MSE");
+  clone.forwardOnly = true;
   const result = trainDir(clone, dataSetDir, options, cost);
 
   return { result, creature: clone };
@@ -279,6 +280,7 @@ Deno.test(
         iterations: 5,
         disableRandomSamples: true,
       };
+      creature.forwardOnly = true;
       trainDir(creature, dataSetDir, options, cost);
 
       // Now remove near-zero synthetic synapses.
@@ -353,6 +355,7 @@ Deno.test(
       // Without synthetic synapses.
       const creatureA = Creature.fromJSON(json);
       creatureA.validate();
+      creatureA.forwardOnly = true;
       const resultA = trainDir(
         creatureA,
         dataSetDir,
@@ -367,6 +370,7 @@ Deno.test(
       // With synthetic synapses.
       const creatureB = Creature.fromJSON(json);
       creatureB.validate();
+      creatureB.forwardOnly = true;
       const resultB = trainDir(
         creatureB,
         dataSetDir,
@@ -441,6 +445,7 @@ Deno.test(
       const creature = Creature.fromJSON(json);
       creature.validate();
 
+      creature.forwardOnly = true;
       const result = trainDir(
         creature,
         dataSetDir,

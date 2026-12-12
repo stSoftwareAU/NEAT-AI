@@ -152,6 +152,7 @@ Deno.test("INVERSE activation: backprop converges towards original weights and b
     const creatureB = Creature.fromJSON(exportJSON);
     creatureB.validate();
 
+    creatureB.forwardOnly = true;
     const result1 = train(creatureB, ts, {
       iterations: 2,
       targetError: 0,
@@ -162,6 +163,7 @@ Deno.test("INVERSE activation: backprop converges towards original weights and b
       JSON.stringify(creatureB.exportJSON(), null, 1),
     );
 
+    creatureB.forwardOnly = true;
     const result2 = train(creatureB, ts, {
       iterations: 100,
       targetError: 0,

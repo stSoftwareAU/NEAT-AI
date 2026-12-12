@@ -39,7 +39,6 @@ const TINY: StudySettings = {
   trainingIterations: 1,
 };
 
-
 Deno.test("buildStudyCorpus - the same seed builds the same corpus", () => {
   const first = buildStudyCorpus(TINY);
   const second = buildStudyCorpus(TINY);
@@ -208,9 +207,16 @@ Deno.test("runMemeticArm - the random arm trains past the top rule's reach", asy
 Deno.test("runMemeticArm - no creature is trained twice in a run (#3553)", async () => {
   await initWasmForTests();
   await withRngTestLock(() => {
-    // Long enough for the top rule to keep meeting the elites it already
-    // trained: with elitism 2 the head of the population survives generations.
-    const arm = runMemeticArm("top", { ...TINY, generations: 8 });
+    // Train the whole population every generation, so the top rule meets the
+    // elites it already trained when they survive into the next one. With
+    // two slots it never does on the Rust trainer (Issue #4241): every step
+    // improves these tiny creatures, so each kept one is a new creature.
+    const settings = {
+      ...TINY,
+      generations: 8,
+      trainPerGen: TINY.populationSize,
+    };
+    const arm = runMemeticArm("top", settings);
     const trained = new Set(arm.events.map((event) => event.creatureUuid));
     assertEquals(
       trained.size,
@@ -224,7 +230,7 @@ Deno.test("runMemeticArm - no creature is trained twice in a run (#3553)", async
     );
     assertEquals(
       arm.events.length + arm.skippedAlreadyTrained,
-      8 * TINY.trainPerGen,
+      settings.generations * settings.trainPerGen,
     );
   });
 });

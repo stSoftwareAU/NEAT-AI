@@ -69,8 +69,8 @@ flowchart LR
   deno --version   # Must be 2.x or later
   ```
 
-- **Rust toolchain** — Install via [rustup](https://rustup.rs/). `trainDir`
-  runs only on `libneat_ai_backpropagation` from
+- **Rust toolchain** — Install via [rustup](https://rustup.rs/). `trainDir` runs
+  only on `libneat_ai_backpropagation` from
   [NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation)
   (Issue #4241), so the test suite needs that library. Clone it beside this
   repository (`../NEAT-AI-Backpropagation`) and `./quality.sh` builds it, or

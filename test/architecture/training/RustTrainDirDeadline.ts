@@ -8,11 +8,7 @@
  * a fixed epoch constant, and no test reads a clock or a timing API (#2888).
  */
 
-import {
-  assert,
-  assertEquals,
-  assertStringIncludes,
-} from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { Creature } from "@creature";
 import { Costs } from "@costs";
 import { addTag } from "@stsoftware/tags/mod";
