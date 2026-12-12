@@ -23,6 +23,7 @@ const config = createNeatConfig({
 | Option                            | Type       | Default            | Description                                                                                               |
 | --------------------------------- | ---------- | ------------------ | --------------------------------------------------------------------------------------------------------- |
 | `costName`                        | `CostName` | `"MSE"`            | Cost/fitness function name                                                                                |
+| `outputWeights`                   | `number[]` | unset              | Per-output weights for a weighted MSE / RMSE, applied by the Rust scorer and trainer                      |
 | `populationSize`                  | `integer`  | `50`               | Target population size (min: 2)                                                                           |
 | `iterations`                      | `integer`  | `MAX_SAFE_INTEGER` | Maximum generations to evolve                                                                             |
 | `targetError`                     | `number`   | `0.05`             | Stop when error falls below this (0–1)                                                                    |
@@ -186,6 +187,45 @@ Set to `0` to disable the growth penalty entirely.
 
 The cost (fitness) function used to evaluate creatures. Common options include
 `"MSE"` (Mean Squared Error) and others defined in `src/costs/`.
+
+### `outputWeights`
+
+**Default: unset** | Type: `number[]`
+
+Per-output weights for a weighted mean squared error. Each output's squared
+error is multiplied by its weight and the weighted errors are averaged over the
+outputs; RMSE is the root of that weighted MSE. Use it when a multi-output
+creature's outputs are not equally important (GRQ's FX creatures forecast five
+horizons, 30 to 365 days ahead).
+
+```ts
+const config = createNeatConfig({
+  costName: "MSE",
+  outputWeights: [3, 1, 0.5],
+});
+```
+
+The weighted cost is computed **only in Rust**: by `rust_scorer` with
+`--output-weights` when scoring, and by `libneat_ai_backpropagation` (the train
+request's `outputWeights`) when training, including per-generation training.
+There is no TypeScript or WASM implementation and no fallback, so a weighted run
+fails loud rather than silently scoring or training unweighted:
+
+- `createNeatConfig()` throws a `ConfigurationError` when the list is empty or
+  holds a value that is not a finite number greater than zero, when `costName`
+  is not `"MSE"` or `"RMSE"`, or when it is combined with `customCost` or
+  `outputRanges`.
+- Scoring or training a creature whose output count differs from the number of
+  weights throws a `ConfigurationError`.
+- Scoring throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`) when
+  `rust_scorer` is disabled, missing, or too old to advertise
+  `--output-weights`, or when the creature cannot be scored natively (for
+  example a recurrent creature with `feedbackLoop: true`).
+- Training throws a `RustTrainDirError` (reason `OUTPUT_WEIGHTS`) when the
+  loaded library does not advertise the `outputWeights` capability for the cost.
+- `evolveEnv` and `evolveRL` have no dataset to weight and refuse the option.
+
+`trainDir` takes the same option on its `TrainOptions`, validated the same way.
 
 ## 🔁 Topology mode
 

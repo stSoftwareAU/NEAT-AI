@@ -263,6 +263,13 @@ export class WorkerProcessor {
    */
   private rustScorer?: RequiredRustScorerConfig;
 
+  /**
+   * Per-output weights for the weighted MSE / RMSE, sent by the main thread at
+   * init and passed to `rust_scorer --output-weights`. Undefined scores
+   * unweighted.
+   */
+  private outputWeights?: readonly number[];
+
   private wasmInitAttempted = false;
 
   /** Issue #2260: Cache dataset file list across evaluate calls. */
@@ -427,6 +434,7 @@ export class WorkerProcessor {
       if (data.initialize.outputRanges) {
         this.outputRanges = data.initialize.outputRanges;
       }
+      this.outputWeights = data.initialize.outputWeights;
 
       return {
         taskID: data.taskID,
@@ -484,6 +492,7 @@ export class WorkerProcessor {
           this.outputRanges,
           cachedFiles,
           this.rustScorer,
+          this.outputWeights,
         );
 
         return {

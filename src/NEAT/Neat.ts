@@ -479,6 +479,9 @@ export class Neat {
       // Issue #3928: racing must leave enough creatures scoring to completion
       // to fill every elite slot with an exact score.
       this.config.elitism,
+      // The batch scorer applies the weighted MSE; the workers get the same
+      // weights through WorkerHandler.
+      this.config.outputWeights,
     );
 
     this.population = [];

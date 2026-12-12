@@ -33,6 +33,12 @@ export type RustTrainDirErrorReason =
    * it would change values that must stay fixed (Issue #4240).
    */
   | "FROZEN"
+  /**
+   * `outputWeights` was set but the loaded library does not advertise the
+   * output-weights capability for the request's cost, so it would train
+   * unweighted.
+   */
+  | "OUTPUT_WEIGHTS"
   /** `libneat_ai_backpropagation` could not be resolved or opened. */
   | "LIBRARY_MISSING";
 

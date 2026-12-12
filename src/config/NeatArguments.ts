@@ -87,6 +87,28 @@ export interface NeatArguments {
   customCost?: { filePath: string };
 
   /**
+   * Per-output weights for a weighted MSE, one positive finite weight per
+   * creature output, in output order. Each output's squared error is
+   * multiplied by its weight and the weighted errors are averaged over the
+   * outputs (RMSE is the root of that). Used for both scoring and training, so
+   * a multi-output creature whose outputs sit on very different scales is not
+   * dominated by its largest output.
+   *
+   * Only the Rust engines apply it: `rust_scorer --output-weights` scores and
+   * `libneat_ai_backpropagation` trains. There is no TypeScript or WASM
+   * implementation and no fallback, so a run with weights needs the Rust
+   * scorer enabled and a scorer and trainer that advertise the capability; a
+   * request neither can serve fails loud rather than running unweighted.
+   *
+   * Requires `costName` `"MSE"` (the default) or `"RMSE"`, and cannot be
+   * combined with `customCost`. Validated by `createNeatConfig()`; the count is
+   * checked against the creature's outputs before scoring or training.
+   *
+   * Default: unset (plain, unweighted cost).
+   */
+  outputWeights?: readonly number[];
+
+  /**
    * Enable feedback loop where the previous result feeds back into the next interaction.
    * Useful for time-series forecasting and recurrent neural networks.
    * More information: https://www.mathworks.com/help/deeplearning/ug/design-time-series-narx-feedback-neural-networks.html

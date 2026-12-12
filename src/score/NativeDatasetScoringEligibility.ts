@@ -46,6 +46,12 @@
  * - `FEEDBACK_LOOP` stays until the native recurrent path can carry state
  *   across records.
  *
+ * `outputWeights` is deliberately not an input here: the weighted cost is a
+ * native-only capability, so weights never make a request ineligible. A
+ * weighted request that is refused for one of the reasons above fails loud at
+ * the call site instead of reaching the TypeScript/WASM engine, which has no
+ * weighted cost.
+ *
  * A refusal routes the request to the TypeScript/WASM engine. That is *not*
  * the fallback Issue #3871 deleted: a `rust_scorer` that was asked to serve a
  * request and failed now throws rather than handing it here.

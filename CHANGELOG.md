@@ -23,6 +23,22 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `outputWeights` on `NeatOptions` and `TrainOptions`: per-output weights that
+  turn `MSE` / `RMSE` into a weighted cost (each output's squared error times
+  its weight, averaged over the outputs), for multi-output creatures such as
+  GRQ's five-horizon FX models. The weighted cost is computed only in Rust:
+  `rust_scorer --output-weights` scores it on the per-creature, batch and worker
+  paths, and `libneat_ai_backpropagation` trains with it (the request's
+  `outputWeights`, sent only to a library that advertises the capability), per
+  generation too. There is no TypeScript or WASM fallback: invalid weights, a
+  cost other than `MSE` / `RMSE`, `customCost`, `outputRanges` or a weight count
+  that differs from the creature's outputs throw a `ConfigurationError`; a
+  scorer that cannot apply the weights throws a `ScorerStrictError` (reason
+  `OUTPUT_WEIGHTS`), and a trainer that cannot throws a `RustTrainDirError`
+  (reason `OUTPUT_WEIGHTS`). `customCost` and `CostFX` are unchanged.
+
 ### Removed
 
 - **Issue #4240 (breaking):** the TypeScript back-propagation code is gone;

@@ -62,6 +62,7 @@ interface BackPropagationOptions {
 | `predictiveCoding`   | `PredictiveCodingConfig` | disabled | Use local Hebbian learning rules instead of standard backpropagation.                     |
 | `feedbackLoop`       | `boolean`                | `false`  | Feed previous output back as input for time-series tasks.                                 |
 | `trainingSampleRate` | `number`                 | `1`      | Fraction of the dataset each **backprop** iteration reads (0.0001–1). Not a fitness knob. |
+| `outputWeights`      | `number[]`               | unset    | Per-output weights for a weighted MSE / RMSE, applied only by the Rust trainer.           |
 
 > [!IMPORTANT]
 > **`trainingSampleRate` samples records for backpropagation only.** It resolves

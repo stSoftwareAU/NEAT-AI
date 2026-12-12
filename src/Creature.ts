@@ -1204,6 +1204,7 @@ export class Creature implements CreatureInternal {
     cachedFiles?: string[],
     rustScorer?:
       import("./config/RustScorerConfig.ts").RequiredRustScorerConfig,
+    outputWeights?: readonly number[],
   ): Promise<{ error: number }> {
     return activation.evaluateDir(
       this,
@@ -1213,6 +1214,7 @@ export class Creature implements CreatureInternal {
       outputRanges,
       cachedFiles,
       rustScorer,
+      outputWeights,
     );
   }
 
