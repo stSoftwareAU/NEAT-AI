@@ -232,19 +232,10 @@ const SLICE_C: RollupEntry[] = [
  *
  * `stabilityAdaptation` was one of the twelve entries; #3562 removed the option
  * outright, so it no longer has a source key to classify. `crossValidation`,
- * `dataFuzzing` and `dataQuantisation` went the same way in 7.0.0 (#3874).
+ * `dataFuzzing` and `dataQuantisation` went the same way in 7.0.0 (#3874), and
+ * `predictiveCoding` when predictive coding was removed in 9.0.0.
  */
 const SLICE_D: RollupEntry[] = [
-  inUse("predictiveCoding", "D", {
-    interfaces: [
-      "src/config/PredictiveCodingConfig.ts::PredictiveCodingConfig",
-    ],
-    fieldDefault: "KEEP",
-    fieldOverrides: { enabled: { verdict: "IN USE" } },
-    note:
-      "The downstream production consumer sets only `.enabled`; the other four " +
-      "defaults then drive inference.",
-  }),
   inUse("outputRanges", "D", {
     interfaces: ["src/config/OutputRangeConfig.ts::OutputRange"],
   }),

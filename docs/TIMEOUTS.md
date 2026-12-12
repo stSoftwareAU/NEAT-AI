@@ -129,9 +129,8 @@ predicate, applying the same one-generation floor
   is forwarded to the engine only when the engine can enforce it (Issue #4119);
   see
   [the native trainer and the per-task deadline](#-the-native-trainer-and-the-per-task-deadline-issue-4119).
-  `trainDir` refuses `predictiveCoding.enabled` with a `RustTrainDirError`
-  (reason `PREDICTIVE_CODING`), because the native trainer has no predictive
-  coding (Issue #4241).
+  Predictive coding, which the native trainer never had, was removed from
+  NEAT-AI in 9.0.0, so `trainDir` no longer has a predictive-coding refusal.
 - **Discovery replay** — `DiscoveryReplayQueue.scheduleReplay()` refuses to
   start a replay once the cap has passed, and
   `waitForCompletion(hardDeadlineTS)` drops any queued replay and signals the

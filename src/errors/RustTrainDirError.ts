@@ -13,8 +13,6 @@
  */
 
 export type RustTrainDirErrorReason =
-  /** Predictive coding is not backpropagation and has no Rust trainer. */
-  | "PREDICTIVE_CODING"
   /**
    * A cost the Rust trainer does not measure with (it takes MSE, MAE, RMSE
    * and CostFX), or one the loaded library does not advertise.

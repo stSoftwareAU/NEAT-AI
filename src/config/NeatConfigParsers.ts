@@ -33,10 +33,7 @@ export {
   parseRandomImmigrants,
   parseSpeciesStagnation,
 } from "@config/parsers/PopulationParsers.ts";
-export {
-  parsePredictiveCoding,
-  parseQuantumStep,
-} from "@config/parsers/TrainingParsers.ts";
+export { parseQuantumStep } from "@config/parsers/TrainingParsers.ts";
 export { parseSelectionPressure } from "@config/parsers/SelectionParsers.ts";
 export {
   parseBiasRegularisation,

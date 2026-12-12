@@ -30,7 +30,6 @@ import {
   getOverflowGuardStats,
   resetOverflowGuardStats,
 } from "@utils/OverflowGuardStats.ts";
-import { applyHebbianUpdate } from "@predictiveCoding/PredictiveCodingLearning.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -154,45 +153,6 @@ Deno.test(
         stats.counts["mutation.bias"]
       }`,
     );
-  },
-);
-
-Deno.test(
-  "applyHebbianUpdate proactively clamps overflow produced by a large delta",
-  () => {
-    const creature = makeWeightCreature(1);
-    // Put the synapse within range so the starting state is plausible.
-    creature.synapses[0].weight = 1;
-    const initialBias = creature.neurons[creature.input].bias;
-
-    // Simulate a pathological gradient: a large positive delta applied in a
-    // single Hebbian step. The predictive-coding learner normally keeps deltas
-    // small, but we want to prove the guard catches any delta that overflows.
-    const gradients = {
-      synapseGradients: [{
-        synapseIndex: 0,
-        delta: 1e200,
-      }],
-      biasGradients: [{
-        neuronIndex: creature.input,
-        delta: 1e200,
-      }],
-    };
-
-    resetOverflowGuardStats();
-    applyHebbianUpdate(creature, gradients);
-
-    assertEquals(creature.synapses[0].weight, MAX_SAFE_WEIGHT_BIAS);
-    const newBias = creature.neurons[creature.input].bias;
-    assert(
-      Math.abs(newBias) <= MAX_SAFE_WEIGHT_BIAS,
-      `Bias ${newBias} (started ${initialBias}) exceeded MAX_SAFE_WEIGHT_BIAS`,
-    );
-    assertEquals(newBias, MAX_SAFE_WEIGHT_BIAS);
-
-    const stats = getOverflowGuardStats();
-    assertEquals(stats.counts["predictiveCoding.weight"], 1);
-    assertEquals(stats.counts["predictiveCoding.bias"], 1);
   },
 );
 

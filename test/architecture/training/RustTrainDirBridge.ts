@@ -38,7 +38,6 @@ import {
   RustTrainDirError,
   type RustTrainDirErrorReason,
 } from "@errors/RustTrainDirError.ts";
-import { DEFAULT_PREDICTIVE_CODING_CONFIG } from "@config/PredictiveCodingConfig.ts";
 
 /** A cost known only by its name, like GRQ's CostFX seen from NEAT-AI. */
 class NamedCost implements CostInterface {
@@ -87,17 +86,6 @@ interface RefusedCase {
 const MSE = Costs.find("MSE");
 
 const REFUSED: RefusedCase[] = [
-  {
-    reason: "PREDICTIVE_CODING",
-    needle: "predictive coding",
-    creature: () => new Creature(2, 1),
-    options: {
-      iterations: 1,
-      disableRandomSamples: true,
-      predictiveCoding: { ...DEFAULT_PREDICTIVE_CODING_CONFIG, enabled: true },
-    },
-    cost: MSE,
-  },
   {
     reason: "COST",
     needle: "cost ConstantCost",
@@ -219,10 +207,6 @@ Deno.test("Issue #4241: the options production trains with are all taken by the 
     { iterations: 1, disableRandomSamples: false, trainingSampleRate: 0.5 },
     { iterations: 1, dropoutRate: 0, gradientOrthogonalisation: "none" },
     { iterations: 1, feedbackLoop: false },
-    {
-      iterations: 1,
-      predictiveCoding: { ...DEFAULT_PREDICTIVE_CODING_CONFIG, enabled: false },
-    },
     // A deadline, passed or not, is sent to the trainer, not refused.
     { iterations: 1, hardDeadlineTS: 1 },
   ];

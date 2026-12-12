@@ -118,9 +118,9 @@ link here for them — and for the
 - **NEAT-AI** — **this project**. Started from pure NEAT but extends it well
   beyond the 2002 algorithm with memetic evolution, error-guided **Discovery**,
   MCMC (Markov Chain Monte Carlo) mutation acceptance, synthetic synapses,
-  predictive coding, Muon-style orthogonalised gradients, and other modern
-  algorithms. Use this term for **all** references to features, behaviour, or
-  APIs in this repository.
+  Muon-style orthogonalised gradients, and other modern algorithms. Use this
+  term for **all** references to features, behaviour, or APIs in this
+  repository.
 
 A few terms are specific to this codebase and are **not** in the glossary:
 

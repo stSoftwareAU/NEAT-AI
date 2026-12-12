@@ -27,7 +27,6 @@ flowchart LR
         Breed["Grafting / Islands"]
         Score["Scoring and validation"]
         Crispr["CRISPR injection"]
-        PC["Predictive coding"]
         Muon["Muon orthogonalisation"]
     end
     subgraph Lit["Literature section"]
@@ -40,7 +39,6 @@ flowchart LR
         Link["🔗 Linkage and epistasis"]
         Valid["📏 Evaluation validity"]
         Seed["💉 Population seeding"]
-        Pred["🔮 Predictive coding"]
         Orth["🧮 Orthogonalised gradients"]
     end
     Disc --> Growth
@@ -52,7 +50,6 @@ flowchart LR
     Breed --> Link
     Score --> Valid
     Crispr --> Seed
-    PC --> Pred
     Muon --> Orth
 ```
 
@@ -102,26 +99,6 @@ that NEAT-AI is competitive.
 - [Gradient Descent Optimization](https://ruder.io/optimizing-gradient-descent/)
   — Sebastian Ruder — survey of the optimiser family.
 - [Backpropagation](https://en.wikipedia.org/wiki/Backpropagation) —
-  orientation.
-
-## 🔮 Predictive coding
-
-The local, error-minimising alternative to backpropagation that NEAT-AI ships as
-an optional training mode. The full bibliography for the implementation is in
-[`PREDICTIVE_CODING.md`](../PREDICTIVE_CODING.md#8--references); these are the
-three the comparison docs cite.
-
-- [Predictive Coding in the Visual Cortex: a Functional Interpretation of Some Extra-Classical Receptive-Field Effects](https://doi.org/10.1038/4580)
-  — Rao & Ballard (1999) — **the primary source**: perception as a hierarchy
-  that predicts its own input and propagates only the residual.
-- [An Approximation of the Error Backpropagation Algorithm in a Predictive Coding Network with Local Hebbian Synaptic Plasticity](https://doi.org/10.1162/NECO_a_00949)
-  — Whittington & Bogacz (2017) — the result NEAT-AI's implementation leans on:
-  settle the latents, then a purely local Hebbian update approximates
-  backpropagation.
-- [Predictive Coding: a Theoretical and Experimental Review](https://arxiv.org/abs/2107.12979)
-  — Millidge, Seth & Buckley (2021) — the review of where the family stands,
-  including what it does and does not buy over backpropagation.
-- [Predictive Coding](https://en.wikipedia.org/wiki/Predictive_coding) —
   orientation.
 
 ## 🧮 Orthogonalised gradient updates

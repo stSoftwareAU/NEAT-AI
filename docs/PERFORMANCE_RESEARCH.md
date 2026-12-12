@@ -16,9 +16,6 @@ whichever matches your task:
   optimisations worked, which did not, and why.
 - **[PERFORMANCE_TUNING.md](./PERFORMANCE_TUNING.md)** — operational knobs for a
   running training pipeline (caches, thread pools, memory).
-- **[PREDICTIVE_CODING_BENCHMARKS.md](./PREDICTIVE_CODING_BENCHMARKS.md)** —
-  benchmark companion to the [Predictive Coding](./PREDICTIVE_CODING.md) deep
-  dive.
 
 See also the [docs index](./README.md) for the full topic map.
 
@@ -1176,10 +1173,6 @@ acceptable outcome — document it and keep the free mix.
 
 - [PERFORMANCE_TUNING.md](./PERFORMANCE_TUNING.md) — Operational tuning guide
   for WASM caches, thread pools, memory management, and scaling.
-- [PREDICTIVE_CODING.md](./PREDICTIVE_CODING.md) — Deep dive on the predictive
-  coding training mode (theory and architecture).
-- [PREDICTIVE_CODING_BENCHMARKS.md](./PREDICTIVE_CODING_BENCHMARKS.md) —
-  Benchmark companion to the predictive coding deep dive.
 - [CONFIGURATION_GUIDE.md](./CONFIGURATION_GUIDE.md) — Complete reference of
   every `NeatOptions` / `NeatConfig` field.
 - [GPU_ACCELERATION.md](./GPU_ACCELERATION.md) — GPU compute layer details

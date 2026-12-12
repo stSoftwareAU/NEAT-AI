@@ -208,13 +208,6 @@ export function rustTrainDirUnsupportedReason(
   // An expired `hardDeadlineTS` is not a reason: it reaches the trainer as
   // `deadlineEpochMs`, and a run already out of time returns on the normal
   // result path rather than as a worker error (Issue #4241).
-  if (options.predictiveCoding?.enabled) {
-    return {
-      reason: "PREDICTIVE_CODING",
-      message:
-        "predictive coding is not backpropagation and has no Rust trainer",
-    };
-  }
   if (!isNativeTrainCost(cost.getName())) {
     return {
       reason: "COST",

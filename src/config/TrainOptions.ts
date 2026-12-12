@@ -7,8 +7,7 @@
  * {@link TrainArguments} is the fully-resolved shape (every field present) and
  * extends `BackPropagationArguments`, so learning-rate and gradient settings
  * sit alongside training-loop settings such as `iterations`, `targetError`,
- * `log`, cross-validation, data fuzzing/quantisation, predictive coding and
- * synthetic synapses. {@link TrainOptions} is the caller-facing
+ * `log`, cross-validation, data fuzzing/quantisation and synthetic synapses. {@link TrainOptions} is the caller-facing
  * `Partial<TrainArguments>`: supply only what you want to override and the
  * training code fills in the documented defaults.
  *
@@ -36,9 +35,9 @@
  *   Rust trains the resulting topology
  *
  * **Refused with a `RustTrainDirError` naming the reason** (Issue #4241; each
- * used to divert silently to the TypeScript / WASM loop): `predictiveCoding`,
- * `dropoutRate > 0`, `gradientOrthogonalisation: "muon"`, `feedbackLoop`, a
- * recurrent creature (`forwardOnly !== true`), a cost other than MSE, a
+ * used to divert silently to the TypeScript / WASM loop): `dropoutRate > 0`,
+ * `gradientOrthogonalisation: "muon"`, `feedbackLoop`, a recurrent creature
+ * (`forwardOnly !== true`), a cost other than MSE, MAE, RMSE or CostFX, a
  * creature with a frozen neuron or synapse (`FROZEN`, Issue #4240; call
  * `unfreezeAll()` first), and a `hardDeadlineTS` that has already passed.
  *
@@ -59,7 +58,6 @@
  * Mid-epoch cancellation for `targetError` remains a follow-up.
  */
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
-import type { PredictiveCodingConfig } from "@config/PredictiveCodingConfig.ts";
 
 export interface TrainArguments extends BackPropagationArguments {
   /** If set to n, will output the training status every n iterations (log : 1 will log every iteration) */
@@ -89,10 +87,6 @@ export interface TrainArguments extends BackPropagationArguments {
    *
    * TypeScript path: per-file random sample via `selectFileSampleIndexes`
    * unless `disableRandomSamples` is set.
-   * The predictive-coding trainer applies the same per-file selection, chosen
-   * once per run so every iteration is measured on the same records (Issue
-   * #4180).
-   *
    * Rust path: forwarded as `maxRecords` / `--max-records` when this is
    * `< 1`. Default is a seeded random draw across files; set
    * `disableRandomSamples: true` for a deterministic per-file prefix
@@ -108,9 +102,6 @@ export interface TrainArguments extends BackPropagationArguments {
    * `trainingTimeOutMinutes` (whichever are set), computed once when training
    * is set up. It reaches a deadline-capable native trainer only via that
    * deadline.
-   *
-   * Issue #4146: the predictive-coding trainer also stops at that same
-   * effective deadline, checked after every sample.
    */
   trainingTimeOutMinutes: number;
 
@@ -159,19 +150,6 @@ export interface TrainArguments extends BackPropagationArguments {
    * trainer does not support it (Issue #4241).
    */
   feedbackLoop: boolean;
-
-  /**
-   * Predictive Coding configuration.
-   *
-   * Issue #1556: When predictiveCoding.enabled is true, training uses
-   * local Hebbian learning rules driven by prediction error minimisation
-   * instead of standard backpropagation.
-   *
-   * `trainDir` refuses it (`RustTrainDirError`, `PREDICTIVE_CODING`):
-   * predictive coding is not backpropagation and has no Rust trainer yet
-   * (Issue #4241).
-   */
-  predictiveCoding: PredictiveCodingConfig;
 
   /**
    * Enable synthetic synapse generation during training.

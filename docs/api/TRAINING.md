@@ -56,12 +56,11 @@ interface BackPropagationOptions {
 
 `TrainOptions` extends `BackPropagationOptions` with these optional fields:
 
-| Field                | Type                     | Default  | Description                                                                               |
-| -------------------- | ------------------------ | -------- | ----------------------------------------------------------------------------------------- |
-| `syntheticSynapses`  | `boolean`                | `false`  | Generate dense inter-layer synapses before backprop, then prune near-zero ones after.     |
-| `predictiveCoding`   | `PredictiveCodingConfig` | disabled | Use local Hebbian learning rules instead of standard backpropagation.                     |
-| `feedbackLoop`       | `boolean`                | `false`  | Feed previous output back as input for time-series tasks.                                 |
-| `trainingSampleRate` | `number`                 | `1`      | Fraction of the dataset each **backprop** iteration reads (0.0001–1). Not a fitness knob. |
+| Field                | Type      | Default | Description                                                                               |
+| -------------------- | --------- | ------- | ----------------------------------------------------------------------------------------- |
+| `syntheticSynapses`  | `boolean` | `false` | Generate dense inter-layer synapses before backprop, then prune near-zero ones after.     |
+| `feedbackLoop`       | `boolean` | `false` | Feed previous output back as input for time-series tasks.                                 |
+| `trainingSampleRate` | `number`  | `1`     | Fraction of the dataset each **backprop** iteration reads (0.0001–1). Not a fitness knob. |
 
 > [!IMPORTANT]
 > **`trainingSampleRate` samples records for backpropagation only.** It resolves
@@ -156,9 +155,8 @@ exported from `mod.ts`. They are documented here for architectural reference.
 `trainDir(creature, dataDir, options, cost)` remains synchronous.
 `WorkerProcessor` awaits `trainDirAsync` with the same arguments and result
 contract. Its native FFI call or CLI subprocess is asynchronous, allowing a
-quarantined worker to terminate without waiting for training (Issue #4126). The
-TypeScript/WASM loop and predictive coding still run synchronously. Neither
-entry point is exported from `mod.ts`.
+quarantined worker to terminate without waiting for training (Issue #4126).
+Neither entry point is exported from `mod.ts`.
 
 Native-enabled `evolveDir` uses a real worker even with `threads: 1` and refuses
 an in-process initialisation fallback, so quarantine can drop the isolate's
@@ -351,8 +349,6 @@ flowchart LR
   generation.
 - [`docs/BACKPROP_ELASTICITY.md`](../BACKPROP_ELASTICITY.md) — narrative on
   minimum-change weight updates.
-- [`docs/PREDICTIVE_CODING.md`](../PREDICTIVE_CODING.md) — predictive coding
-  training mode.
 
 ---
 

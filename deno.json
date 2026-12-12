@@ -59,7 +59,6 @@
     "@neuron/": "./src/neuron/",
     "@onnx/": "./src/onnx/",
     "@optimize/": "./src/optimize/",
-    "@predictiveCoding/": "./src/predictiveCoding/",
     "@presets/": "./src/presets/",
     "@propagate/": "./src/propagate/",
     "@reconstruct/": "./src/reconstruct/",

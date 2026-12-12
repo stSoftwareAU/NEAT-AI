@@ -35,6 +35,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `quality.sh`, together with their tests and benches. Discovery recording
   (elastic error distribution) is unchanged.
 
+- **Predictive coding (breaking):** removed the experimental predictive-coding
+  training mode and everything that served it: the `predictiveCoding` option on
+  `NeatOptions` and `TrainOptions`, `PredictiveCodingConfig`,
+  `src/predictiveCoding/` (inference, learning, adaptive scaling and the
+  prediction-error-guided mutation bias), the prediction fields on
+  `CreatureState`, the `predictive-coding` approach tags, and their tests,
+  benches and docs. Passing `predictiveCoding` to `createNeatConfig` now throws
+  a `ConfigurationError` with reason `REMOVED_OPTION` instead of being ignored.
+  Creatures saved with an old predictive-coding approach tag still load.
+
 ### Changed
 
 - **Issue #4240:** `trainDir` refuses a creature with a frozen synapse or neuron

@@ -35,7 +35,7 @@ const UNIQUE = `${REPO_ROOT}/docs/comparison/UNIQUE_APPROACHES.md`;
 const REFERENCES = `${REPO_ROOT}/docs/comparison/REFERENCES.md`;
 
 /**
- * The twelve house sections, by exact `## ` heading text. Changing any of these
+ * The eleven house sections, by exact `## ` heading text. Changing any of these
  * strings changes a house name — which this issue explicitly forbids.
  */
 const HOUSE_SECTIONS: ReadonlyArray<string> = [
@@ -45,12 +45,11 @@ const HOUSE_SECTIONS: ReadonlyArray<string> = [
   "4. 🌐 Distributed Evolution with Centralised Combination",
   "5. 💉 CRISPR Gene Injection",
   "6. 🌿 Grafting for Incompatible Parents",
-  "7. 🧠 Predictive Coding Training",
-  "8. 🔍 Discovery Caching and Disk Space Management",
-  "9. 🎲 MCMC Mutation Acceptance",
-  "10. 🧬 Advanced Breeding Strategies",
-  "11. 🧮 Muon-Style Orthogonalised Gradient Updates",
-  "12. 🔗 Synthetic Synapse Training",
+  "7. 🔍 Discovery Caching and Disk Space Management",
+  "8. 🎲 MCMC Mutation Acceptance",
+  "9. 🧬 Advanced Breeding Strategies",
+  "10. 🧮 Muon-Style Orthogonalised Gradient Updates",
+  "11. 🔗 Synthetic Synapse Training",
 ];
 
 /**
@@ -84,17 +83,9 @@ const PRIOR_ART: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["4", ["island model", "Cohoon", "1987", "Tanese", "1989"]],
   ["5", ["population seeding", "Grefenstette", "1987"]],
   ["6", ["Barr", "2015", "competing-conventions", "Montana & Davis", "1989"]],
-  ["7", [
-    "Rao & Ballard",
-    "1999",
-    "Whittington & Bogacz",
-    "2017",
-    "Millidge",
-    "2021",
-  ]],
-  ["8", ["Glover", "1986", "tabu", "Fialho", "2010"]],
-  ["9", ["Metropolis", "1953", "Kirkpatrick", "1983", "simulated annealing"]],
-  ["10", [
+  ["7", ["Glover", "1986", "tabu", "Fialho", "2010"]],
+  ["8", ["Metropolis", "1953", "Kirkpatrick", "1983", "simulated annealing"]],
+  ["9", [
     "Goldberg & Richardson",
     "1987",
     "fitness sharing",
@@ -102,8 +93,8 @@ const PRIOR_ART: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
     "1997",
     "linkage",
   ]],
-  ["11", ["Jordan", "2024"]],
-  ["12", ["Han", "2017", "DSD", "Mocanu", "2018", "Evci", "2020"]],
+  ["10", ["Jordan", "2024"]],
+  ["11", ["Han", "2017", "DSD", "Mocanu", "2018", "Evci", "2020"]],
 ]);
 
 interface Section {
@@ -246,7 +237,7 @@ Deno.test("UNIQUE_APPROACHES.md citations resolve to a REFERENCES.md heading", a
 });
 
 Deno.test("the MCMC section treats the ~23.4% target as a heuristic, not theory", async () => {
-  const section = sectionByNumber(await readSections(), "9");
+  const section = sectionByNumber(await readSections(), "8");
   assert(
     section.body.includes("23.4"),
     "the acceptance-rate knob must still be documented",
@@ -266,7 +257,7 @@ Deno.test("the MCMC section treats the ~23.4% target as a heuristic, not theory"
 });
 
 Deno.test("the Muon section states the scale caveat and marks the production effect unproven", async () => {
-  const section = sectionByNumber(await readSections(), "11");
+  const section = sectionByNumber(await readSections(), "10");
   assert(
     /dense/i.test(section.body) && /small|tiny/i.test(section.body),
     "the Muon section must say the published benefit is on large dense matrices while per-neuron fan-in matrices here are small",

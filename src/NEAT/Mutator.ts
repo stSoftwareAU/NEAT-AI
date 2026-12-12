@@ -18,8 +18,6 @@ import { ModBias } from "@mutate/ModBias.ts";
 import { ModActivation as ModSquash } from "@mutate/ModSquash.ts";
 import { ModWeight } from "@mutate/ModWeight.ts";
 import type { RadioactiveInterface } from "@mutate/RadioactiveInterface.ts";
-import { computeMutationBias } from "@predictiveCoding/PredictionErrorGuidedMutation.ts";
-import type { MutationBias } from "@predictiveCoding/PredictionErrorGuidedMutation.ts";
 import { SubBackCon } from "@mutate/SubBackCon.ts";
 import { SubConnection } from "@mutate/SubConnection.ts";
 import { SubNeuron } from "@mutate/SubNeuron.ts";
@@ -535,13 +533,6 @@ export class Mutator {
         // Only clear focus cache when the focus list changes between mutations.
         let lastFocusList: number[] | undefined;
 
-        // Issue #1557: Compute prediction-error-guided mutation bias when
-        // Predictive Coding is enabled. The bias is computed once per creature
-        // and reused across all mutation rounds for that creature.
-        const mutationBias = this.config.predictiveCoding.enabled
-          ? computeMutationBias(creature)
-          : undefined;
-
         for (let j = this.config.mutationAmount; j--;) {
           yield {
             operation: "mutation-select",
@@ -568,7 +559,6 @@ export class Mutator {
             creature,
             mutationMethod,
             currentFocusList,
-            mutationBias,
             work,
           );
           if (flag) {
@@ -1187,15 +1177,12 @@ export class Mutator {
    * @param {Object} method - The mutation method.
    * @param {string} method.name - The name of the mutation method.
    * @param {number[]} [focusList] - The list of focus indices.
-   * @param {MutationBias} [mutationBias] - Issue #1557: Optional bias to
-   *   guide structural mutations.
    * @returns {boolean} true if the creature was changed by this mutation.
    */
   public mutateCreature(
     creature: Creature,
     method: { name: string },
     focusList?: number[],
-    mutationBias?: MutationBias,
     work?: EvolutionWork,
   ): boolean {
     assert(method.name, "Mutate name is required");
@@ -1217,7 +1204,7 @@ export class Mutator {
     let changed: boolean;
     try {
       work?.report(`mutation-operator:${method.name}`, creature);
-      changed = mutator.mutate(focusList, mutationBias);
+      changed = mutator.mutate(focusList);
     } finally {
       setProducerStep(undefined);
     }
