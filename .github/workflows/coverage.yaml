@@ -88,7 +88,7 @@ jobs:
     permissions:
       contents: read
     env:
-      ENGINE_REV: 8c620815df8c9be8e7ce6f75e3ad40982feed4da
+      ENGINE_REV: a848267adf56174b33f715f8edeff9041c7cee6d
       # The engine repo builds with `target-cpu=native`, but this library runs
       # on other runners, where a native build can die with SIGILL (exit 132).
       # An exported RUSTFLAGS replaces that config, so build for any x86-64-v2 CPU.

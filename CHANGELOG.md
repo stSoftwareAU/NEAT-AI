@@ -23,6 +23,18 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Issue #4241:** `trainDir` stops at `targetError` again. The TypeScript loop
+  stopped once the best error met `targetError`; the Rust trainer ignored it and
+  ran every epoch. `targetError` (default 0.05) now goes to the trainer when the
+  library advertises the `targetError` capability (NEAT-AI-Backpropagation
+  0.1.59), and the trainer stops after the epoch whose best error, measured with
+  the run's cost, meets it. An older library is not sent the field; the run
+  trains every epoch and logs one warning per library. The deleted test
+  "trainDir stops when it reaches the target error" is restored against the Rust
+  trainer.
+
 ### Removed
 
 - **Issue #4240 (breaking):** the TypeScript back-propagation code is gone;

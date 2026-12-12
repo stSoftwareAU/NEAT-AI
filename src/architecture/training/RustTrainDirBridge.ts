@@ -58,6 +58,7 @@ import {
   nativeBackpropCostCapability,
   nativeBackpropDeadlineCapability,
   type NativeBackpropMeasure,
+  nativeBackpropTargetErrorCapability,
   nativeBackpropTrain,
   nativeBackpropTrainAsync,
   type NativeBackpropTrainRequest,
@@ -581,6 +582,7 @@ function warnLegacyDeadlineOnce(backendKey: string, backend: string): void {
 /** Test seam: forget which backends have already been warned about. */
 export function __resetNativeDeadlineDiagnosticsForTests(): void {
   legacyDeadlineWarnedBackends.clear();
+  targetErrorWarnedBackends.clear();
 }
 
 /**
@@ -590,6 +592,35 @@ export function __resetNativeDeadlineDiagnosticsForTests(): void {
 function costRequestField(cost: CostInterface): { cost?: NativeTrainCost } {
   const name = cost.getName();
   return name !== MSE.NAME && isNativeTrainCost(name) ? { cost: name } : {};
+}
+
+/** Backends already warned about the missing targetError capability (Issue #4241). */
+const targetErrorWarnedBackends = new Set<string>();
+
+/**
+ * Warn once per backend that the trainer cannot stop at `targetError`
+ * (Issue #4241). The run trains every epoch; nothing else changes.
+ */
+function warnTargetErrorNotHonouredOnce(
+  backendKey: string,
+  backend: string,
+): void {
+  if (targetErrorWarnedBackends.has(backendKey)) return;
+  targetErrorWarnedBackends.add(backendKey);
+  reportTrainDirMessage(
+    "warn",
+    `[NEAT-AI] trainDir backend ${backend} does not advertise the targetError capability, ` +
+      `so targetError is NOT honoured and every epoch runs; ` +
+      `upgrade NEAT-AI-Backpropagation to a release with the targetError capability.`,
+  );
+}
+
+/** `targetError` for a trainer that honours it; absent otherwise. */
+function targetErrorRequestField(
+  capable: boolean,
+  targetError: number,
+): { targetError?: number } {
+  return capable ? { targetError } : {};
 }
 
 /** `deadlineEpochMs` for a deadline-capable trainer; absent otherwise. */
@@ -627,6 +658,7 @@ function prepareFfiTrain(
   );
   const deadlineCapability = nativeBackpropDeadlineCapability();
   const deadlineCapable = deadlineCapability !== undefined;
+  const targetErrorCapable = nativeBackpropTargetErrorCapability();
   const libraryPath = findNativeBackpropLibrary() ?? "loaded";
   const request: NativeBackpropTrainRequest = {
     creatureJson: fields.creatureJson,
@@ -646,6 +678,7 @@ function prepareFfiTrain(
     traceStore: fields.traceStore ?? null,
     ...deadlineRequestField(deadlineCapable, setup.timeoutTS),
     ...costRequestField(cost),
+    ...targetErrorRequestField(targetErrorCapable, setup.targetError),
   };
 
   const backendKey = `ffi:${libraryPath}`;
@@ -658,6 +691,13 @@ function prepareFfiTrain(
   }
   if (!deadlineCapable && setup.timeoutTS > 0) {
     warnLegacyDeadlineOnce(
+      backendKey,
+      `libneat_ai_backpropagation at ${libraryPath}`,
+    );
+  }
+
+  if (!targetErrorCapable) {
+    warnTargetErrorNotHonouredOnce(
       backendKey,
       `libneat_ai_backpropagation at ${libraryPath}`,
     );
