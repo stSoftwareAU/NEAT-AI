@@ -300,7 +300,6 @@
     "test/architecture/TypedTopology.ts": 0.011,
     "test/architecture/training/CompactResultValidation.ts": 0.05,
     "test/architecture/training/RustTrainDirBridge.ts": 0.058,
-    "test/architecture/training/TrainingOutcome.ts": 0.001,
     "test/architecture/training/TrainingSamples.ts": 0.001,
     "test/architecture/training/TrainingSetup.ts": 0.011,
     "test/architecture/training/TrainingTeardown.ts": 0.013,

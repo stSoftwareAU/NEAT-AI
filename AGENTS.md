@@ -802,11 +802,12 @@ The two rules contributors most often trip over:
    ([principle 7](./docs/ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path)).
    The operations already moved into NEAT-AI-core are topology
    validation/scanning, reverse topological order, structural integrity, cycle
-   detection, the topological backprop loop, elastic weight distribution,
-   hidden-neuron pruning (`prune_neuron`, Issue #3975) and forward-synapse
-   pruning (`prune_synapse`, Issue #3976). Their wrappers in `src/wasm/` and
-   `src/propagate/` call into WASM and fail fast if the bundle is unavailable —
-   do not reintroduce `*TS` fallbacks.
+   detection, elastic weight distribution, hidden-neuron pruning
+   (`prune_neuron`, Issue #3975) and forward-synapse pruning (`prune_synapse`,
+   Issue #3976). Their wrappers in `src/wasm/` and `src/propagate/` call into
+   WASM and fail fast if the bundle is unavailable — do not reintroduce `*TS`
+   fallbacks. Training (back-propagation) has no NEAT-AI wrapper: it runs only
+   in the Rust trainer (Issue #4240).
 
 ## 🔄 Feed-forward vs Recurrent Connections
 

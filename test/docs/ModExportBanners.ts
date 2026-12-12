@@ -81,7 +81,7 @@ Deno.test("mod.ts banner — CreatureTrace adds trace state only after activatio
     false,
     sparseConfig,
   );
-  // Record the trace as the Rust trainer does during training.
+  // Record a forward-activation trace fixture.
   recordTrace(creature);
   for (const synapse of creature.synapses) {
     creature.state.connectionFor(synapse).count++;

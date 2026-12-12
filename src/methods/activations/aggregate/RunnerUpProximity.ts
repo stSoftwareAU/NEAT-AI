@@ -3,11 +3,10 @@
  * aggregates (MAXIMUM, MINIMUM).
  *
  * A losing connection whose value sits close to the winning connection's
- * magnitude still participates: it is marked `used` during tracing, and it
- * receives a leaked fraction of the gradient during propagation. Both halves
- * MUST agree — if tracing declined to mark a connection that propagation still
- * leaks gradient to, training would disconnect a connection that is actively
- * learning.
+ * magnitude is still marked `used` during tracing. The TypeScript propagation
+ * half was deleted in Issue #4240 and the Rust trainer is winner-take-all, so
+ * the links tracing keeps are a superset of the links the trainer trains and
+ * compaction can never cut a link that is being trained.
  *
  * Issue #3635: the rule was copy-pasted into four method bodies and the copies
  * drifted on the floor constant (`1e-12` while tracing, `config.plankConstant`
@@ -32,11 +31,10 @@ export const RUNNER_UP_PROXIMITY_FLOOR = 0.000_000_1;
 export const RUNNER_UP_PROXIMITY_WINDOW = 0.2;
 
 /**
- * Fraction of the error a runner-up inside the window receives, scaled by its
- * proximity. Exported here for the same reason the window is: Issue #3635's
- * hazard was two copies of one rule drifting apart, and Issue #3972's
- * gradient-health probe is a third reader that must agree with `MINIMUM` and
- * `MAXIMUM` about which inward synapses still carry signal.
+ * Fraction of the error a runner-up inside the window is modelled as receiving,
+ * scaled by its proximity. Read only by Issue #3972's gradient-health probe
+ * (`src/propagate/GradientDepthProbe.ts`); it is not a statement about what
+ * the Rust trainer does for `MINIMUM` or `MAXIMUM`.
  */
 export const RUNNER_UP_LEAK_FRACTION = 0.15;
 

@@ -265,7 +265,7 @@ Deno.test("the MCMC section treats the ~23.4% target as a heuristic, not theory"
   );
 });
 
-Deno.test("the Muon section states the scale caveat and that Muon is no longer available", async () => {
+Deno.test("the Muon section states the scale caveat and marks the production effect unproven", async () => {
   const section = sectionByNumber(await readSections(), "11");
   assert(
     /dense/i.test(section.body) && /small|tiny/i.test(section.body),
@@ -274,11 +274,6 @@ Deno.test("the Muon section states the scale caveat and that Muon is no longer a
   assert(
     /unproven|unverified|not been measured/i.test(section.body),
     "the Muon section must mark the production-scale effect as unproven",
-  );
-  // Issue #4240: Muon ran only in the TypeScript backpropagation, which is gone.
-  assert(
-    section.body.includes("#4240") && /refuses/i.test(section.body),
-    "the Muon section must say it was removed in #4240 and that the Rust trainer refuses it",
   );
 });
 

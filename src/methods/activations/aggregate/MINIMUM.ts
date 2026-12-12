@@ -8,13 +8,12 @@
  * letting evolution express "the weakest upstream signal gates the output" as a
  * single neuron rather than a subgraph.
  *
- * Backpropagation through a min is the interesting part, and why this module is
- * large: the gradient belongs to the winning connection, but a losing
- * connection whose value sits close to the winner still receives a leaked
- * fraction (the shared runner-up proximity rule, Issue #1874). Tracing and
- * propagation must agree about that window — `RunnerUpProximity.ts` is its
- * single source of truth — or training would disconnect a synapse that is
- * still learning.
+ * Training through a min is winner-take-all: the Rust trainer (Issue #4240)
+ * sends the gradient to the single winning connection only. Tracing is
+ * deliberately more generous: it still marks close runner-ups `used` through
+ * `RunnerUpProximity.ts` (Issue #1874), so the links tracing keeps are a
+ * superset of the links the trainer trains and compaction can never cut a link
+ * that is being trained.
  */
 import { assert } from "@std/assert";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
@@ -159,9 +158,9 @@ export class MINIMUM
 
     usedState!.used = true;
 
-    // Issue #1874: Mark close runner-up connections as used, consistent with
-    // the Rust trainer's gradient leak. This prevents training from
-    // disconnecting connections that receive partial gradient flow.
+    // Issue #1874: Mark close runner-up connections as used through
+    // RunnerUpProximity.ts. The Rust trainer is winner-take-all (Issue #4240),
+    // so this is a superset of the links it trains.
     if (connectionValues.length > 1) {
       for (const info of connectionValues) {
         if (info.cs === usedState) continue;
