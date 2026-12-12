@@ -66,7 +66,7 @@ import { buildRLSeedSet } from "@creature/EvolveRLSeedSet.ts";
 import {
   assertEvolveCallerUsable,
   disposeEvolvePopulation,
-  persistCheckpointThenRestoreChampion,
+  persistEvolveOutcome,
   releaseEvolveCaches,
   restoreEvolveChampion,
   snapshotEvolveCaller,
@@ -644,10 +644,10 @@ export async function evolveDir(
       }
 
       // GRQ #4472: the post-loop teardown is bounded, so "the loop ended on time"
-      // translates into "the process returned on time". The champion restore and
-      // the checkpoint write run first — before worker termination or the Issue
-      // #1509 replay drain, either of which can be abandoned without losing the
-      // generations already evolved.
+      // translates into "the process returned on time". The checkpoint write and
+      // the champion restore run first (Issue #4239) — before worker termination
+      // or the Issue #1509 replay drain, either of which can be abandoned without
+      // losing the generations already evolved.
       await runBoundedEvolveTeardown({
         label: "evolveDir",
         neat,
@@ -657,8 +657,7 @@ export async function evolveDir(
           unreclaimableWorkersHandled = true;
         },
         persist: async () => {
-          // Issue #4239: checkpoint first; the caller may be a population member.
-          await persistCheckpointThenRestoreChampion({
+          await persistEvolveOutcome({
             source: neat,
             creatureStore: config.creatureStore,
             caller: creature,
@@ -1136,15 +1135,14 @@ export async function evolveEnv<S, A>(
       // No worker pool to terminate — episode rollouts ran inline. The replay queue
       // never had a chance to schedule anything (no dataDir was provided), but it
       // is drained for symmetry with evolveDir() in case a future change wires one
-      // through. GRQ #4472: same bounded teardown, so the champion restore and the
-      // checkpoint write cannot be stranded behind a drain that will not end.
+      // through. GRQ #4472: same bounded teardown, so the checkpoint write and the
+      // champion restore cannot be stranded behind a drain that will not end.
       await runBoundedEvolveTeardown({
         label: "evolveEnv",
         neat,
         exitOnUnreclaimableWorkers: config.exitOnUnreclaimableWorkers,
         persist: async () => {
-          // Issue #4239: checkpoint first; the caller may be a population member.
-          await persistCheckpointThenRestoreChampion({
+          await persistEvolveOutcome({
             source: neat,
             creatureStore: config.creatureStore,
             caller: creature,
@@ -1903,8 +1901,7 @@ export async function evolveRL<S, A>(
         neat,
         exitOnUnreclaimableWorkers: config.exitOnUnreclaimableWorkers,
         persist: async () => {
-          // Issue #4239: checkpoint first; the caller may be a population member.
-          await persistCheckpointThenRestoreChampion({
+          await persistEvolveOutcome({
             source: neat,
             creatureStore: config.creatureStore,
             caller: creature,
