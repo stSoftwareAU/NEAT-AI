@@ -90,10 +90,10 @@ give removed/placed counts.
 > The git column below was produced by that estimate and has **not** been
 > re-measured. The harness now measures observed bytes instead: it commits the
 > base to a sender repository, clones it into a receiver, commits the target and
-> records the pack the receiver's `git fetch` is sent (`gitFetchBytes`, reported
-> as `gitFetchBytes`). The 21 private exports were not available when that
-> change was made, so the 20 rows were not re-run. Re-run the command above to
-> replace the estimate column with observed fetch bytes.
+> records the pack the receiver's `git fetch` is sent (`gitFetchBytes`). The 21
+> private exports were not available when that change was made, so the 20 rows
+> were not re-run. Re-run the command above to replace the estimate column with
+> observed fetch bytes.
 
 | Pair                    | Full bytes | Full gzip | Patch gzip | Git delta est. | Full gzip ÷ patch gzip | Neurons −/+ | Synapses −/+ |
 | ----------------------- | ---------: | --------: | ---------: | -------------: | ---------------------: | ----------: | -----------: |

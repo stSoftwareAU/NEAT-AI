@@ -528,8 +528,9 @@ What happens next depends on the probe:
    unmeasured, with the weights unchanged.
 
 4. **Expired before the request.** A request whose `hardDeadlineTS` has already
-   expired still skips Rust and stays on the TypeScript loop (existing
-   behaviour, `rustTrainDirSkipReason`).
+   expired goes to Rust like any other (Issue #4241). A deadline-capable trainer
+   returns at once as in point 3; it no longer falls back to the TypeScript
+   loop.
 5. **Result source.** A deadline-capable CLI is read from
    `<output-dir>/result.json`, the same object the FFI returns. A legacy CLI is
    still read from `journal.jsonl`. A deadline-capable backend whose response
@@ -568,7 +569,7 @@ does. "Deadline sent" means the `deadlineEpochMs` field or the
 | Deadline-capable, 0.1.50 or later, FFI                  | Yes                      | Yes, as `deadlineEpochMs`     | Trainer stops within an epoch     | FFI response                  | OK with `timedOut`, the best creature so far, and `bestMeasure` / `error` as in point 3.                                      |
 | Deadline-capable, 0.1.50 or later, CLI                  | Yes                      | Yes, as `--deadline-epoch-ms` | Trainer stops within an epoch     | `<output-dir>/result.json`    | Same as FFI.                                                                                                                  |
 | Deadline-capable, new fields missing or inconsistent    | Yes                      | Yes                           | Not applicable (result rejected)  | FFI response or `result.json` | Rejected with an error naming the field. No fallback.                                                                         |
-| Any engine, deadline already expired before the request | Not applicable           | No (Rust not called)          | Not applicable                    | Not applicable                | Stays on the TypeScript loop (`rustTrainDirSkipReason`).                                                                      |
+| Any engine, deadline already expired before the request | As the rows above        | As the rows above             | As the rows above                 | As the rows above             | Sent to Rust like any other request (Issue #4241). A deadline-capable trainer returns phase `start`, weights unchanged.       |
 
 ## 🧾 Which backend ran, and whether a deadline was sent (Issue #4146)
 
