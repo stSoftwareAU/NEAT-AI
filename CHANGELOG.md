@@ -33,6 +33,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   which returns at once. Only an explicit `NEAT_AI_BACKPROP_ENABLED=0` still
   selects the TypeScript loop (Issue #4241).
 
+- The `discovery_complete` training event now reports
+  `outcome: "analysis_incomplete"` instead of `"no_change"` when discovery's
+  analysis was skipped or cut short (the discover result's `analysisOutcome` is
+  not `completed`) and no improvement was found. Consumers switching
+  exhaustively on `outcome` must handle the new member (Issue #4245).
+
 ### Fixed
 
 - Preserve distinct `IF` synapse roles in production benchmark fixtures and

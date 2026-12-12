@@ -154,6 +154,9 @@ export function processCompletedResults(
     // (`"heap_critical_skip"`) is picked over the silent
     // `"no_change"` fallback when `DataRecorder.recordFiles()` aborted at
     // the analysis-extension boundary.
+    // Issue #4245: a skipped or cut-short analysis (`analysisOutcome` not
+    // `"completed"`) with no improvement is reported as
+    // `"analysis_incomplete"`.
     const outcome = chooseDiscoveryCompleteOutcome(r.discover);
     emitTrainingEvent(neat.config.onTrainingEvent, {
       kind: "discovery_complete",

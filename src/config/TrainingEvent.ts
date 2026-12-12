@@ -409,7 +409,8 @@ export interface DiscoveryCompleteEvent {
    * Outcome of the discovery operation.
    *
    * - `"improved"` — discovery found and applied an improvement.
-   * - `"no_change"` — discovery ran to completion but found no improvement.
+   * - `"no_change"` — discovery's analysis ran to completion (or the result
+   *   predates `analysisOutcome`) and found no improvement.
    * - `"timeout"` — discovery exceeded its wall-clock budget.
    * - `"heap_critical_skip"` (Issue #2737) — the analysis phase was skipped
    *   because the V8 heap was at MemoryMonitor CRITICAL pressure at the
@@ -417,12 +418,20 @@ export interface DiscoveryCompleteEvent {
    *   structural search was performed; callers should treat this as a
    *   surfaced warning that memory pressure prevented analysis, not as
    *   evidence that no structural improvement exists.
+   * - `"analysis_incomplete"` (Issue #4245) — the analysis phase was skipped
+   *   or cut short (the discover result's `analysisOutcome` is present and
+   *   not `completed`: for example the recording failed, record coverage was
+   *   too low, discovery was unavailable, or the analysis stalled or hit its
+   *   deadline) and no improvement was found; treat it as a surfaced
+   *   operational warning, not evidence that no structural improvement
+   *   exists.
    */
   readonly outcome:
     | "improved"
     | "no_change"
     | "timeout"
-    | "heap_critical_skip";
+    | "heap_critical_skip"
+    | "analysis_incomplete";
   /** Number of discovery candidates that were evaluated. */
   readonly candidateCount: number;
   /** Time elapsed for the discovery operation in milliseconds. */
