@@ -1,7 +1,5 @@
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { Creature } from "@creature";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
-import { assert, assertEquals } from "@std/assert";
+import { assert } from "@std/assert";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -72,49 +70,4 @@ Deno.test("Trace - exportJSON round-trip preserves memetic data", () => {
   );
   const creature2 = Creature.fromJSON(creature.exportJSON());
   checkMemetic(creature2);
-});
-
-Deno.test("Trace - applyLearnings modifies creature and remains valid", () => {
-  const creature = Creature.fromJSON(
-    JSON.parse(Deno.readTextFileSync("test/data/traced.json")),
-  );
-  creature.validate();
-  const jsonBefore = creature.exportJSON();
-
-  const config = createBackPropagationConfig({
-    learningRate: 0.02,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.applyLearnings(config, sparseConfig);
-  creature.validate();
-  const jsonAfter = creature.exportJSON();
-
-  // Verify neuron count is preserved (synapses may be pruned)
-  assertEquals(jsonAfter.neurons.length, jsonBefore.neurons.length);
-
-  // Verify that learning modified the creature (weights, biases, or synapse count changed)
-  const structureChanged =
-    jsonAfter.synapses.length !== jsonBefore.synapses.length;
-
-  let valuesChanged = false;
-  if (!structureChanged) {
-    for (let i = 0; i < jsonBefore.synapses.length; i++) {
-      if (jsonBefore.synapses[i].weight !== jsonAfter.synapses[i].weight) {
-        valuesChanged = true;
-        break;
-      }
-    }
-    if (!valuesChanged) {
-      for (let i = 0; i < jsonBefore.neurons.length; i++) {
-        if (jsonBefore.neurons[i].bias !== jsonAfter.neurons[i].bias) {
-          valuesChanged = true;
-          break;
-        }
-      }
-    }
-  }
-  assert(
-    structureChanged || valuesChanged,
-    "applyLearnings should modify at least one weight, bias, or synapse",
-  );
 });

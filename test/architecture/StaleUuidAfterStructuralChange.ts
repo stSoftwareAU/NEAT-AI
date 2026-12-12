@@ -44,9 +44,6 @@ import { shoutAboutRepair } from "@architecture/RepairDiagnostics.ts";
 import { pruneOrphanMemeticReferences } from "@compact/MemeticCleanup.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 function baseExport(): CreatureExport {
@@ -282,46 +279,6 @@ Deno.test("Issue #3843: repairInvalidIfNeuronsInCreature sheds identity when it 
     creature.uuid,
     undefined,
     "the repair rewrites squash and synapse roles — identity must be shed",
-  );
-});
-
-Deno.test("Issue #3843: a backprop step sheds identity even when no neuron downgrades", async () => {
-  // `applyLearnings` gated identity invalidation on `changed`, which reports
-  // only an IF/MAXIMUM/MINIMUM structural downgrade from
-  // `Neuron.applyLearnings` — not whether the gradient step moved anything. The
-  // `propagateUpdate` above it rewrites every weight and bias, both hash
-  // inputs, so an ordinary training pass left the uuid describing the
-  // pre-training creature. `trainingMutationRate: 0` forces `changed === false`.
-  await initWasmForTests();
-  const creature = Creature.fromJSON(baseExport());
-  const before = CreatureUtil.makeUUID(creature);
-
-  const config = createBackPropagationConfig({ trainingMutationRate: 0 });
-  const sparseConfig = new SparseConfig(
-    exportJSONWithRuntimeIds(creature),
-    config,
-  );
-  for (let i = 0; i < 10; i++) {
-    const row = new Float32Array([(i % 5) / 5 - 0.5, (i % 3) / 3 - 0.5]);
-    creature.activateAndTrace(row, false, sparseConfig);
-    creature.propagate(
-      new Float32Array([row[0] * 0.5 + 0.25]),
-      config,
-      sparseConfig,
-    );
-  }
-
-  const changed = creature.applyLearnings(config, sparseConfig);
-  assertEquals(changed, false, "no neuron should have downgraded");
-  assertEquals(
-    creature.uuid,
-    undefined,
-    "the gradient step rewrote weights and biases — identity must be shed",
-  );
-  assertNotEquals(
-    CreatureUtil.makeUUID(creature),
-    before,
-    "the trained creature must not report its pre-training identity",
   );
 });
 

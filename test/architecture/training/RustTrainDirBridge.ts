@@ -138,6 +138,28 @@ const REFUSED: RefusedCase[] = [
     cost: MSE,
   },
   {
+    reason: "FROZEN",
+    needle: "frozen synapse",
+    creature: () => {
+      const creature = new Creature(2, 1);
+      creature.synapses[0].frozen = true;
+      return creature;
+    },
+    options: { iterations: 1, disableRandomSamples: true },
+    cost: MSE,
+  },
+  {
+    reason: "FROZEN",
+    needle: "frozen neuron",
+    creature: () => {
+      const creature = new Creature(2, 1);
+      creature.setNeuronFrozen(creature.neurons.length - 1, true);
+      return creature;
+    },
+    options: { iterations: 1, disableRandomSamples: true },
+    cost: MSE,
+  },
+  {
     reason: "FEEDBACK_LOOP",
     needle: "feedbackLoop",
     creature: () => new Creature(2, 1),

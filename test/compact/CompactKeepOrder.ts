@@ -6,6 +6,7 @@ import { Creature } from "@creature";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
+import { recordTrace } from "../_recordTrace.ts";
 
 function makeCreature() {
   const json: CreatureExport = {
@@ -107,7 +108,7 @@ Deno.test("compactUnused - preserves constant neuron ordering and behaviour", ()
       false,
       sparseConfig,
     );
-    creature.propagate(new Float32Array(outputs[i]), config, sparseConfig);
+    recordTrace(creature);
     assertAlmostEquals(
       actual[0],
       outputs[i][0],
@@ -164,7 +165,7 @@ Deno.test("compactUnused - preserves constant neuron ordering and behaviour", ()
       false,
       sparseConfig,
     );
-    compacted.propagate(new Float32Array(outputs[i]), config, sparseConfig);
+    recordTrace(compacted);
     assertAlmostEquals(
       actual[0],
       outputs[i][0],

@@ -6,8 +6,8 @@
  * magnitude still participates: it is marked `used` during tracing, and it
  * receives a leaked fraction of the gradient during propagation. Both halves
  * MUST agree — if tracing declined to mark a connection that propagation still
- * leaks gradient to, `applyLearnings` would disconnect a connection that is
- * actively learning.
+ * leaks gradient to, training would disconnect a connection that is actively
+ * learning.
  *
  * Issue #3635: the rule was copy-pasted into four method bodies and the copies
  * drifted on the floor constant (`1e-12` while tracing, `config.plankConstant`

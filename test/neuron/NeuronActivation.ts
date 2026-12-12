@@ -1,6 +1,5 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import {
-  hasApplyLearnings,
   isFixableActivation,
   isNodeActivation,
 } from "@neuron/NeuronActivation.ts";
@@ -21,23 +20,6 @@ Deno.test("isNodeActivation - returns false for plain ActivationInterface", () =
     range: { low: -1, high: 1, limit: (v: number) => v, validate: () => {} },
   };
   assertFalse(isNodeActivation(activation as never));
-});
-
-Deno.test("hasApplyLearnings - returns true when applyLearnings is defined", () => {
-  const activation = {
-    applyLearnings: () => true,
-    squash: (v: number) => v,
-    range: { low: -1, high: 1, limit: (v: number) => v, validate: () => {} },
-  };
-  assert(hasApplyLearnings(activation as never));
-});
-
-Deno.test("hasApplyLearnings - returns false when applyLearnings is absent", () => {
-  const activation = {
-    squash: (v: number) => v,
-    range: { low: -1, high: 1, limit: (v: number) => v, validate: () => {} },
-  };
-  assertFalse(hasApplyLearnings(activation as never));
 });
 
 Deno.test("isFixableActivation - returns true when fix is defined", () => {
@@ -66,15 +48,6 @@ Deno.test("isNodeActivation - returns false for undefined activateAndTrace", () 
   assertFalse(isNodeActivation(activation as never));
 });
 
-Deno.test("hasApplyLearnings - returns false for undefined applyLearnings", () => {
-  const activation = {
-    applyLearnings: undefined,
-    squash: (v: number) => v,
-    range: { low: -1, high: 1, limit: (v: number) => v, validate: () => {} },
-  };
-  assertFalse(hasApplyLearnings(activation as never));
-});
-
 Deno.test("isFixableActivation - returns false for undefined fix", () => {
   const activation = {
     fix: undefined,
@@ -87,7 +60,6 @@ Deno.test("isFixableActivation - returns false for undefined fix", () => {
 Deno.test("Type guards handle empty objects correctly", () => {
   const empty = {} as never;
   assertFalse(isNodeActivation(empty));
-  assertFalse(hasApplyLearnings(empty));
   assertFalse(isFixableActivation(empty));
 });
 

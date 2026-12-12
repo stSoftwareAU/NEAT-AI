@@ -82,8 +82,8 @@ sequenceDiagram
 
 There are two related flows:
 
-- **Training back propagation** (`Neuron.propagate()`): decides how to adjust
-  weights/biases.
+- **Training back propagation** (the Rust trainer,
+  `libneat_ai_backpropagation`): decides how to adjust weights/biases.
 - **Recording/backprop attribution** (`Creature.record()` / `Neuron.record()`):
   records per-neuron error signals for Explorer visualisation and for discovery.
 
@@ -225,11 +225,9 @@ operations fail fast with a `WasmError` — there is **no TypeScript fallback**.
 
 - Elastic distribution adapter (TS shim around the WASM kernel):
   [`src/propagate/ElasticDistribution.ts`](../src/propagate/ElasticDistribution.ts)
-- Topological backprop wrapper (calls into WASM):
-  [`src/propagate/WasmTopologicalBackprop.ts`](../src/propagate/WasmTopologicalBackprop.ts)
-- Back-propagation application:
-  [`src/architecture/Neuron.ts`](../src/architecture/Neuron.ts)
-  (`Neuron.propagate()`)
+- Training bridge to the Rust trainer (the TypeScript backprop was removed in
+  Issue #4240):
+  [`src/architecture/training/RustTrainDirBridge.ts`](../src/architecture/training/RustTrainDirBridge.ts)
 - Example saturating squash:
   [`src/methods/activations/types/ArcTan.ts`](../src/methods/activations/types/ArcTan.ts)
 - WASM artefacts (vendored from the pinned NEAT-AI-core revision):

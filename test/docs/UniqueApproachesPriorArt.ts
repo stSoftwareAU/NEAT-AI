@@ -106,9 +106,6 @@ const PRIOR_ART: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
   ["12", ["Han", "2017", "DSD", "Mocanu", "2018", "Evci", "2020"]],
 ]);
 
-/** The in-repo Muon measurement the section is allowed to lean on. */
-const MUON_BENCH = "bench/MuonVsBaseline.ts";
-
 interface Section {
   readonly heading: string;
   /** Leading `N` of an `N. …` heading, or `""` for an unnumbered section. */
@@ -268,7 +265,7 @@ Deno.test("the MCMC section treats the ~23.4% target as a heuristic, not theory"
   );
 });
 
-Deno.test("the Muon section states the scale caveat and cites its own measurement", async () => {
+Deno.test("the Muon section states the scale caveat and that Muon is no longer available", async () => {
   const section = sectionByNumber(await readSections(), "11");
   assert(
     /dense/i.test(section.body) && /small|tiny/i.test(section.body),
@@ -278,11 +275,11 @@ Deno.test("the Muon section states the scale caveat and cites its own measuremen
     /unproven|unverified|not been measured/i.test(section.body),
     "the Muon section must mark the production-scale effect as unproven",
   );
+  // Issue #4240: Muon ran only in the TypeScript backpropagation, which is gone.
   assert(
-    section.body.includes(MUON_BENCH),
-    `the Muon section must cite the in-repo measurement (${MUON_BENCH})`,
+    section.body.includes("#4240") && /refuses/i.test(section.body),
+    "the Muon section must say it was removed in #4240 and that the Rust trainer refuses it",
   );
-  await Deno.stat(`${REPO_ROOT}/${MUON_BENCH}`);
 });
 
 Deno.test("no house name changed in UNIQUE_APPROACHES.md", async () => {

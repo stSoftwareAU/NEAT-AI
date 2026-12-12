@@ -1,8 +1,8 @@
 /**
  * Issue #1519 - Tests for standalone WASM elastic error distribution.
  *
- * Verifies that the WASM `distribute_elastic_error` function produces
- * results matching the TypeScript `distributeElasticError` implementation,
+ * Verifies that the raw WASM `distribute_elastic_error` export produces
+ * results matching the `distributeElasticError` wrapper used by discovery,
  * including the weight-based fallback and equal-split last resort.
  */
 
@@ -12,9 +12,22 @@ import {
   distributeElasticError,
   type ElasticLink,
 } from "@propagate/ElasticDistribution.ts";
-import { wasmDistributeElasticError } from "@wasm/WasmStandaloneFunctions.ts";
+import { getDistributeElasticErrorFn } from "@wasm/WasmModuleLoader.ts";
 
 await ensureWasmActivation();
+
+/** Call the raw WASM `distribute_elastic_error` export directly. */
+function wasmDistributeElasticError(
+  error: number,
+  activations: Float32Array,
+  safeZoneFactors: Float32Array,
+  weights: Float32Array,
+  plankConstant: number,
+): Float32Array | undefined {
+  const fn = getDistributeElasticErrorFn();
+  if (!fn) return undefined;
+  return fn(error, activations, safeZoneFactors, weights, plankConstant);
+}
 
 /** Tolerance for f32 comparisons. */
 const F32_TOLERANCE = 1e-5;

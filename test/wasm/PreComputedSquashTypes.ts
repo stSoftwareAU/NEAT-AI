@@ -5,10 +5,8 @@
  * and that the cache is correctly invalidated when the squash function
  * changes via setSquash().
  */
-import { assertEquals, assertNotEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { getSquashType, SquashType } from "@wasm/SquashType.ts";
 
 Deno.test("cachedSquashType returns correct type for each neuron", () => {
@@ -205,43 +203,4 @@ Deno.test("cachedSquashType for input neurons returns Identity", () => {
   // Input neurons have no squash function — should return Identity
   assertEquals(creature.neurons[0].cachedSquashType(), SquashType.Identity);
   assertEquals(creature.neurons[1].cachedSquashType(), SquashType.Identity);
-});
-
-Deno.test("propagate still produces correct results with cached squash types", () => {
-  const creature = Creature.fromJSON({
-    neurons: [
-      { type: "hidden", bias: 0.1, squash: "TANH", index: 2 },
-      { type: "hidden", bias: -0.2, squash: "LOGISTIC", index: 3 },
-      { type: "output", bias: 0.0, squash: "IDENTITY", index: 4 },
-    ],
-    synapses: [
-      { from: 0, to: 2, weight: 0.5 },
-      { from: 1, to: 3, weight: -0.3 },
-      { from: 2, to: 4, weight: 0.8 },
-      { from: 3, to: 4, weight: 0.2 },
-    ],
-    input: 2,
-    output: 1,
-  });
-
-  const config = createBackPropagationConfig({
-    disableRandomSamples: false,
-    generations: 0,
-    learningRate: 1,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-
-  // Activate and propagate to verify correctness is preserved
-  const input = new Float32Array([0.5, -0.3]);
-  const result1 = creature.activateAndTrace(input, false, sparseConfig);
-  assertNotEquals(result1, undefined);
-
-  // Propagate back with a target
-  const target = new Float32Array([0.7]);
-  creature.propagate(target, config, sparseConfig);
-
-  // Activate again - should still produce valid output
-  const result2 = creature.activate(input);
-  assertNotEquals(result2, undefined);
-  assertEquals(result2.length, 1);
 });
