@@ -2,6 +2,7 @@ import type { Neuron } from "@architecture/Neuron.ts";
 // Issue #1143 - WASM backpropagation integration
 import { unSquash as wasmUnSquash } from "@wasm/ActivationMethods.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import { ConfigurationError } from "@errors/ConfigurationError.ts";
 
 // Issue #2219: Named constants for backpropagation configuration defaults.
 
@@ -16,9 +17,6 @@ export const DEFAULT_WEIGHT_LIMIT_SCALE = 100_000;
 
 /** Default decay factor for learning rate decay/warm_restart strategies. */
 export const LEARNING_RATE_DECAY_FACTOR = 0.95;
-
-/** Default coordination factor for bias-weight update coordination. */
-export const COORDINATION_FACTOR = 0.2;
 
 export type BackPropagationArguments = {
   disableRandomSamples: boolean;
@@ -74,7 +72,14 @@ export type BackPropagationArguments = {
   /** Determine how many neurons to select based on the sparseRatio. */
   sparseRatio: number;
 
-  /** Learning rate strategy: 'fixed', 'decay', 'adaptive', 'warm_restart' */
+  /**
+   * Learning rate strategy: 'fixed', 'decay', 'adaptive', 'warm_restart'.
+   *
+   * On the Rust trainer (Issue #4241), `adaptive` raises or lowers the rate
+   * from each epoch's outcome; it has no error-magnitude scaling (that was the
+   * TypeScript trainer's, removed in #4240). `warm_restart` restarts every 10
+   * iterations; the period is fixed, so there is no `warmRestartPeriod`.
+   */
   learningRateStrategy: "fixed" | "decay" | "adaptive" | "warm_restart";
 
   /** Initial learning rate for decay/adaptive/warm_restart strategies */
@@ -82,17 +87,6 @@ export type BackPropagationArguments = {
 
   /** Learning rate decay factor for decay/warm_restart strategies */
   learningRateDecay: number;
-
-  /** Number of iterations between warm restarts. Default 10, minimum 2. */
-  warmRestartPeriod: number;
-
-  /**
-   * Issue #1471: Reduction factor for bias-weight coordination.
-   * When bias and weight updates oppose each other, the smaller opposing
-   * change is scaled by this factor (0..1). Default 0.2 matches fine-tuning.
-   * Set to 1.0 to disable coordination (all changes pass through).
-   */
-  biasWeightCoordinationFactor: number;
 
   /**
    * Issue #1859: L1 weight regularisation strength (weight sparsity).
@@ -161,9 +155,37 @@ export type BackPropagationOptions = Partial<BackPropagationArguments>;
 
 export type BackPropagationConfig = Readonly<BackPropagationArguments>;
 
+/**
+ * Options NEAT-AI no longer has (Issue #4241), with why. Only the TypeScript
+ * trainer read them (removed in #4240), and the Rust trainer has no such
+ * setting. NEAT-AI does not reject unknown option keys, so each is refused
+ * rather than ignored without a word.
+ */
+const REMOVED_OPTIONS: Readonly<Record<string, string>> = {
+  warmRestartPeriod:
+    "the Rust trainer's warm-restart cycle is fixed at 10 iterations",
+  biasWeightCoordinationFactor:
+    "the Rust trainer has no bias-weight coordination step",
+};
+
+/** Throws a `REMOVED_OPTION` {@link ConfigurationError} for a removed option that is set. */
+function refuseRemovedOptions(options: BackPropagationOptions | undefined) {
+  if (options === undefined) return;
+  const given = options as Record<string, unknown>;
+  for (const [option, why] of Object.entries(REMOVED_OPTIONS)) {
+    if (given[option] === undefined) continue;
+    throw new ConfigurationError(
+      `${option}: ${why}, so this option was removed from NEAT-AI (Issue #4241); ` +
+        "remove it from the training options",
+      "REMOVED_OPTION",
+    );
+  }
+}
+
 export function createBackPropagationConfig(
   options?: BackPropagationOptions,
 ): BackPropagationConfig {
+  refuseRemovedOptions(options);
   const rng = getRandomNumberGenerator();
   const config: BackPropagationArguments = {
     disableRandomSamples: options?.disableRandomSamples ?? false,
@@ -242,14 +264,6 @@ export function createBackPropagationConfig(
       Math.max(
         options?.learningRateDecay ?? LEARNING_RATE_DECAY_FACTOR,
         0.1,
-      ),
-      1,
-    ),
-    warmRestartPeriod: Math.max(options?.warmRestartPeriod ?? 10, 2),
-    biasWeightCoordinationFactor: Math.min(
-      Math.max(
-        options?.biasWeightCoordinationFactor ?? COORDINATION_FACTOR,
-        0,
       ),
       1,
     ),

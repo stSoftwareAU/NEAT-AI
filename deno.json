@@ -1,7 +1,7 @@
 {
   "name": "@stsoftware/neat-ai",
   "exports": "./mod.ts",
-  "version": "8.0.5",
+  "version": "9.0.0",
   "license": "Apache-2.0",
   "neatCore": {
     "repo": "stSoftwareAU/NEAT-AI-core",
@@ -48,6 +48,7 @@
     "@config/": "./src/config/",
     "@costs/": "./src/costs/",
     "@creature/": "./src/creature/",
+    "@deprecated/": "./src/deprecated/",
     "@discovery/": "./src/discovery/",
     "@errors/": "./src/errors/",
     "@intelligentDesign/": "./src/intelligentDesign/",
