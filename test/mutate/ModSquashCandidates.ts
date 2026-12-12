@@ -20,7 +20,9 @@ Deno.test("uniqueSquashCandidates excludes the current squash", () => {
 
 Deno.test("uniqueSquashCandidates offers only squashes with a mutation probability", () => {
   const selectable = new Set(
-    Activations.list().filter((a) => a.mutationProbability > 0).map((a) => a.getName()),
+    Activations.list().filter((a) => a.mutationProbability > 0).map((a) =>
+      a.getName()
+    ),
   );
   for (const name of uniqueSquashCandidates(undefined)) {
     assert(selectable.has(name), `${name} is not selectable`);
