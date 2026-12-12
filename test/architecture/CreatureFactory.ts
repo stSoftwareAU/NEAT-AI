@@ -327,28 +327,51 @@ Deno.test("creatureForDataset: regression output bias matches target mean", () =
   assertEquals(output.bias, 7);
 });
 
-Deno.test("creatureForDataset: zeroes synapses out of dead inputs", () => {
+Deno.test("creatureForDataset: Rust finalisation removes zeroed synapses out of dead inputs (Issue #4208)", () => {
   const records: DataRecordInterface[] = [
     { input: new Float32Array([0, 1, 2]), output: new Float32Array([0.1]) },
     { input: new Float32Array([0, 3, 4]), output: new Float32Array([0.2]) },
     { input: new Float32Array([0, 5, 6]), output: new Float32Array([0.3]) },
   ];
   const creature = creatureForDataset(records, { cost: "MSE" });
-  // Input neuron 0 is constant — every synapse from index 0 must be zeroed.
-  let zeroed = 0;
+  // Input neuron 0 is constant — its synapses are zeroed, then the Rust safe
+  // compaction removes them, so no zero-weight synapse may persist (-0 too).
   let nonZeroFromOtherInputs = 0;
   for (const synapse of creature.synapses) {
-    if (synapse.from === 0) {
-      assertEquals(synapse.weight, 0);
-      zeroed++;
-    } else if (synapse.from === 1 || synapse.from === 2) {
-      if (synapse.weight !== 0) nonZeroFromOtherInputs++;
-    }
+    assert(
+      synapse.weight !== 0,
+      `zero-weight synapse persisted: ${synapse.from} -> ${synapse.to}`,
+    );
+    assert(
+      synapse.from !== 0,
+      `synapse from dead input 0 persisted: 0 -> ${synapse.to}`,
+    );
+    if (synapse.from === 1 || synapse.from === 2) nonZeroFromOtherInputs++;
   }
-  assert(zeroed > 0, "expected at least one synapse from dead input 0");
   assert(
     nonZeroFromOtherInputs > 0,
     "live inputs must keep some non-zero synapses",
+  );
+  creature.validate();
+  for (const record of records) {
+    for (const value of creature.activate(record.input)) {
+      assert(Number.isFinite(value), `non-finite output: ${value}`);
+    }
+  }
+});
+
+Deno.test("creatureForDataset: keeps synapses from input 0 when no input is dead (Issue #4208)", () => {
+  // Control for the test above: every column varies, so nothing is dead and
+  // the removal must not strip input 0 wholesale.
+  const records: DataRecordInterface[] = [
+    { input: new Float32Array([1, 2, 3]), output: new Float32Array([0.1]) },
+    { input: new Float32Array([4, 5, 6]), output: new Float32Array([0.2]) },
+    { input: new Float32Array([7, 9, 8]), output: new Float32Array([0.3]) },
+  ];
+  const creature = creatureForDataset(records, { cost: "MSE" });
+  assert(
+    creature.synapses.some((synapse) => synapse.from === 0),
+    "expected a synapse leaving input 0 when no input is dead",
   );
 });
 

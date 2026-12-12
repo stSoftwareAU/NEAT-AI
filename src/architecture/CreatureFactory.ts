@@ -45,6 +45,8 @@ import { Creature } from "@creature";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { pickOutputSquashForCost } from "@costs/CostOutputSquash.ts";
 import { assignSeedSynapseRoles } from "@architecture/SeedSynapseRoles.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
+import { coreCompactCreature } from "@wasm/WasmCompactCreature.ts";
 import {
   addTag,
   getTag,
@@ -650,8 +652,10 @@ export interface DatasetFactoryOptions {
  *
  * - **Dead-feature pruning** — synapses originating from constant inputs
  *   are zeroed so the initial forward pass does not propagate their
- *   noise. The input neuron itself is left in place because input arity
- *   is fixed for the lifetime of a creature.
+ *   noise, then the canonical Rust safe compaction removes the zero edges
+ *   (keeping only those its guards retain, such as an output's last
+ *   inbound edge). The input neuron itself is left in place because input
+ *   arity is fixed for the lifetime of a creature.
  * - **Output bias warm-start** — for regression-style costs (no
  *   classification output activation), each output neuron's bias is set
  *   to the mean of its target column. The model can therefore predict
@@ -709,6 +713,22 @@ export function creatureForDataset(
     const dead = new Set(scan.deadInputIndices);
     for (const synapse of creature.synapses) {
       if (dead.has(synapse.from)) synapse.weight = 0;
+    }
+    // A weight edit sheds the cached content-derived uuid (AGENTS.md).
+    delete creature.uuid;
+    // Rust safe compaction owns removing the zeroed edges (Issue #4208).
+    const result = coreCompactCreature({
+      creature: creature.exportJSON(),
+      mode: "safe",
+    });
+    if (!result.ok) {
+      throw new TopologyError(
+        `creatureForDataset: core safe compaction refused: ${result.reason}: ${result.message}`,
+        "INVALID_STATE",
+      );
+    }
+    if (result.outcome === "changed") {
+      creature.loadFrom(result.creature, false);
     }
   }
 
