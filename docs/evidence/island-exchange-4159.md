@@ -199,8 +199,10 @@ this change does not alter that harness's behaviour.
 
 ## Coordination
 
-The transport format is the scope of #3910 (still open). This study measures
-bytes but does not change the transport.
+The transport format was the scope of #3910. The decision is recorded in
+[`exchange-patch-3910.md`](exchange-patch-3910.md), which measured a UUID-keyed
+patch, git's delta and the whole creature on real promotions of the cluster
+champion. This study measures bytes but does not change the transport.
 
 ---
 
