@@ -101,18 +101,29 @@ Deno.test({
       teardownBudgetMS: 1_000,
       onNeatReady: (neat) => {
         liveNeat = neat;
-        // Issue #4239: rank the caller second so it stays a committed elite but
-        // is not the champion — the case the checkpoint used to lose.
+        // Issue #4239: rank the caller strictly second so it stays a committed
+        // elite but is not the champion — the case the checkpoint used to lose.
+        // Ties are broken explicitly: members that share the top score (for
+        // example identical genomes) would otherwise push the caller to third,
+        // outside generation 1's two elitists.
         const fitness = neat.fitness;
         const realCalculate = fitness.calculate.bind(fitness);
         fitness.calculate =
           (async (...args: Parameters<typeof realCalculate>) => {
             await realCalculate(...args);
-            const others = args[0].filter((member) => member !== creature);
-            creature.score = Math.max(...others.map((member) =>
-              member.score!
-            )) -
-              1e-6;
+            const members = args[0];
+            if (!members.includes(creature)) return;
+            const others = members.filter((member) => member !== creature);
+            const top = others.reduce((best, member) =>
+              member.score! > best.score! ? member : best
+            );
+            const gap = Math.max(1, Math.abs(top.score!) * 1e-3);
+            creature.score = top.score! - gap;
+            for (const member of others) {
+              if (member !== top && member.score! >= creature.score) {
+                member.score = creature.score - gap;
+              }
+            }
           }) as typeof fitness.calculate;
         const realEvolve = (previousFittest?: Creature) =>
           evolve(neat, previousFittest);

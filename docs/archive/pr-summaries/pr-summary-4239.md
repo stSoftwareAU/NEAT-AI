@@ -14,8 +14,8 @@ the test failed only now and then.
 
 The new `persistEvolveOutcome` in `src/creature/EvolveTeardown.ts` owns the
 order: it writes the checkpoint first, then restores the champion. `evolveDir`,
-`evolveEnv` and `evolveRL` all call it. The test now ranks the caller second, so
-it covers the case on every run instead of by chance. Closes #4239.
+`evolveEnv` and `evolveRL` all call it. The test now ranks the caller strictly
+second, so it covers the case on every run instead of by chance. Closes #4239.
 
 ## Spec
 
@@ -66,23 +66,30 @@ sequenceDiagram
 ```
 
 - **Before the fix:** the edited
-  `test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts` failed 3 of 3 runs
-  against the base production files
-  (`git checkout HEAD --
+  `test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts` failed 8 of 8
+  concurrent runs against the base production files
+  (`git checkout Develop --
   src/creature/{CreatureTraining,EvolveTeardown,BoundedEvolveTeardown}.ts`).
   It failed with the exact line from the issue:
   `AssertionError: Values are not
   equal: the checkpoint must contain the last committed genomes`.
-- **After the fix:** that test passed 3 of 3 runs on its own, and again inside
-  the full gate.
+- **After the fix:** that test passed 64 of 64 runs under concurrent load (8
+  batches of 8 at a time). An earlier version of the ranking wrapper, which only
+  set the caller's score just below the best other member, failed the
+  committed-caller control 1 of 48 times in the pre-PR verifier: when two other
+  members tied for the top score, the caller ranked third and fell outside
+  generation 1's two elitists. The wrapper now breaks ties explicitly.
 
 ## Test Plan
 
 - `test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts` (edited). It now
-  wraps `neat.fitness.calculate` so the caller scores just below the best other
-  member, which makes it a committed elite but not the champion. It also asserts
-  that the caller was in the committed population when generation 2 started, as
-  a positive control. No assertion was removed or changed.
+  wraps `neat.fitness.calculate` so the caller is ranked strictly second: it
+  picks the first other member with the highest score as the top, sets the
+  caller's score a clear gap below it, and lowers every other member scoring at
+  or above the caller to below it. The caller is therefore a committed elite but
+  not the champion on every run. It also asserts that the caller was in the
+  committed population when generation 2 started, as a positive control. No
+  assertion was removed or changed.
 - `test/creature/PersistEvolveOutcome_test.ts` (new):
   - the checkpoint holds the caller's original genome and not the champion's,
     and the caller ends up holding the champion;
@@ -93,9 +100,12 @@ sequenceDiagram
   - with no `creatureStore`, the champion is restored and nothing reads the
     population.
 - `./quality.sh --rust-scorer-bin=<built rust_scorer> < /dev/null` was run on
-  the final code commit and passed:
+  the production fix commit and passed:
   `ok | 10930 passed (5 steps) | 0 failed | 55
-  ignored`.
+  ignored`. The later
+  tie-breaking change touches only the regression test; it was checked with
+  `deno fmt`, `deno lint`, `deno check` and the concurrent runs above, and the
+  worker re-runs the full gate.
 - Docs updated to state the new order: `docs/TIMEOUTS.md` (the Persist first
   step), the `BoundedEvolveTeardown.ts` header and `persist` docs, the
   `EvolveTeardown.ts` header, and `CHANGELOG.md` (Fixed).
