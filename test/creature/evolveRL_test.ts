@@ -16,16 +16,21 @@
  * 7. `fixedSeedSet = true` — every generation uses the same seed set.
  * 8. Determinism — two runs with the same `seed` and `EpisodeAdapter` return
  *    matching `{ error, score, generation }`.
- * 9. AbortSignal interrupts the run (parity with `evolveEnv`'s SIGTERM
- *    handling — sending an OS signal from a worker would abort the parallel
- *    test runner, see `EvolveEnv.ts`).
+ * 9. AbortSignal interrupts the run (instead of SIGTERM: sending an OS
+ *    signal from a worker would abort the parallel test runner).
+ *
+ * Also covers the reward → error mapping and the `generation_complete`
+ * lifecycle event, both moved here from the retired `evolveEnv()` tests.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { buildRLSeedSet, deriveRLSeed } from "@creature/EvolveRLSeedSet.ts";
-import type { EpisodeTrialsEvent } from "@creature/EpisodicFitnessTypes.ts";
+import {
+  defaultRewardToError,
+  type EpisodeTrialsEvent,
+} from "@creature/EpisodeTrials.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 await initWasmForTests();
@@ -204,7 +209,7 @@ Deno.test("evolveRL: timeoutMinutes option is accepted and run completes", async
   // so the smallest realistic timeout is one minute. We verify the option is
   // accepted and the run still honours the iterations cap as a secondary
   // stop. Real timeout behaviour shares the identical stop-condition code
-  // path with `evolveDir()`/`evolveEnv()`.
+  // path with `evolveDir()`.
   const creature = new Creature(1, 1);
   const adapter = new TargetAdapter(99); // unreachable target
   const result = await creature.evolveRL(adapter, {
@@ -411,7 +416,7 @@ Deno.test("evolveRL: deterministic given the same seed", async () => {
   // by floating-point ordering inside `Score.calculate`'s growth penalty —
   // creature size varies by a neuron or two across runs because neuron
   // UUIDs use `crypto.randomUUID()` and downstream Maps iterate in
-  // insertion order. The tight epsilon mirrors `EvolveEnv.ts`.
+  // insertion order.
   assertEquals(a.generation, b.generation);
   assert(
     Math.abs(a.error - b.error) <= 1e-6,
@@ -424,7 +429,7 @@ Deno.test("evolveRL: deterministic given the same seed", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// 9. AbortSignal interrupts the run (parity with evolveEnv SIGTERM behaviour)
+// 9. AbortSignal interrupts the run (in place of SIGTERM)
 // ---------------------------------------------------------------------------
 
 Deno.test("evolveRL: abort signal interrupts the run", async () => {
@@ -452,6 +457,38 @@ Deno.test("evolveRL: abort signal interrupts the run", async () => {
   } finally {
     clearTimeout(interrupt);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Reward → error mapping and lifecycle events (moved from the evolveEnv tests)
+// ---------------------------------------------------------------------------
+
+Deno.test("evolveRL: defaultRewardToError flattens non-negative rewards to 0", () => {
+  assertEquals(defaultRewardToError(5), 0);
+  assertEquals(defaultRewardToError(0), 0);
+  assertEquals(defaultRewardToError(-2), 2);
+  assertEquals(defaultRewardToError(Number.NaN), Number.MAX_SAFE_INTEGER);
+});
+
+Deno.test("evolveRL: emits generation_complete events", async () => {
+  const creature = new Creature(1, 1);
+  const adapter = new TargetAdapter(99);
+  const kinds: string[] = [];
+  await creature.evolveRL(adapter, {
+    iterations: 3,
+    populationSize: 5,
+    targetError: 0,
+    seed: 3,
+    threads: 1,
+    episodesPerCreature: 1,
+    onTrainingEvent: (event) => {
+      kinds.push(event.kind);
+    },
+  });
+  assert(
+    kinds.includes("generation_complete"),
+    `Expected generation_complete in ${JSON.stringify(kinds)}`,
+  );
 });
 
 // ---------------------------------------------------------------------------

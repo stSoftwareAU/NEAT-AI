@@ -124,9 +124,8 @@ guard is armed only in that case.
 
 The option takes effect in `evolveDir`, the entry point that schedules
 native-trainer and discovery tasks. It is accepted but has no effect in
-`evolveEnv` or `evolveRL` today: `evolveEnv` has no worker pool, and
-`evolveRL`'s EpisodeWorkerPool does not report unstoppable workers. A process
-that hangs after `evolveEnv` or `evolveRL` therefore needs Option 2.
+`evolveRL` today: its EpisodeWorkerPool does not report unstoppable workers. A
+process that hangs after `evolveRL` therefore needs Option 2.
 
 The default is `false`, because a library should not exit its host unasked. Only
 enable it in a script that has nothing left to do after `evolveDir` returns, or
