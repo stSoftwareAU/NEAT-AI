@@ -1,13 +1,11 @@
-import { Creature } from "@creature";
+import type { Creature } from "@creature";
 import { exportJSONUnchecked } from "@creature/CreatureSerialization.ts";
 import { repairInvalidIfNeuronsInCreature } from "@architecture/RepairInvalidIfNeurons.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { pruneOrphanMemeticReferences } from "@compact/CompactUtils.ts";
-import { exportJSONWithRuntimeIdsUnchecked } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import type { ValidationError } from "@errors/ValidationError.ts";
 import { writeDiagnostics } from "@utils/Diagnostics.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { upgradeTwo } from "@upgrade/UpgradeTwo.ts";
 
 /**
  * The current major version.
@@ -255,38 +253,10 @@ export function upgrade(creature: Creature): Creature {
     return tryUpgradeToFour(creature);
   }
 
-  // Upgrade from 1.x → 2.x, then try 4.x
-  if (majorVersion === 1) {
-    // Issue #2546: legacy 1.x creatures pre-date forward-only enforcement and
-    // may carry recurrent edges that the upgrade's `fix()` pass repairs. Use
-    // the unchecked export so the upgrader can serialise the not-yet-repaired
-    // creature without tripping the writer-side forward-only assertion.
-    const v2 = upgradeTwo(exportJSONWithRuntimeIdsUnchecked(creature));
-    // Issue #2514: legacy 1.x creatures pre-date forward-only enforcement
-    // and may legitimately carry recurrent edges through the upgrade
-    // pipeline. Opt out of the load-side throw so the upgrader can finish
-    // its pass without aborting on still-to-be-fixed topology.
-    const upgraded = Creature.fromJSON(v2, false, "upgrade:oneToTwo", {
-      throwOnRecurrent: "never",
-    });
-    return tryUpgradeToFour(upgraded);
-  }
-
-  // Version 0 or unknown - set to 1.0.0 first, then upgrade to 2.x, then try 4.x
-  // This handles undefined versions, invalid formats, and "0.x" versions
-  if (majorVersion === 0) {
-    // Issue #2546: see major-1 branch — legacy v0 creatures pre-date the
-    // forward-only invariant; bypass the writer-side assertion until the
-    // upgrade's `fix()` pass runs.
-    const json = exportJSONWithRuntimeIdsUnchecked(creature);
-    json.semanticVersion = "1.0.0"; // Set to 1.0.0 so upgradeTwo can process it
-    const v2 = upgradeTwo(json);
-    // Issue #2514: see above — same rationale for the v0 → v2 upgrade path.
-    const upgraded = Creature.fromJSON(v2, false, "upgrade:zeroToTwo", {
-      throwOnRecurrent: "never",
-    });
-    return tryUpgradeToFour(upgraded);
-  }
-
-  return creature;
+  // Versions 0.x and 1.x differ from 2.x only by the HYPOT, HYPOTv2 and MEAN
+  // activations, which NEAT-AI no longer loads at all. A creature that got
+  // this far is therefore already a valid 2.x genome: promote it, then try 4.x.
+  // This also covers creatures with no (or an unparseable) semanticVersion.
+  creature.semanticVersion = "2.0.0";
+  return tryUpgradeToFour(creature);
 }

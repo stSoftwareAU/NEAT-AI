@@ -44,7 +44,7 @@ Most important:
 
 Lower priority: FFI to the optional Rust Discovery and native core libraries
 (`Deno.dlopen` of a library the operator installs), the optional `rust_scorer`
-subprocess, ONNX export, and `src/deprecated/`. `bench/`, `test/`, `scripts/`
+subprocess and ONNX export. `bench/`, `test/`, `scripts/`
 and `docs/` do not ship to consumers.
 
 ## How to exercise it

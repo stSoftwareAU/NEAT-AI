@@ -11,23 +11,6 @@
 import { assert } from "@std/assert";
 import { ActivationError } from "@errors/ActivationError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
-// best-practice-ignore: BP-91862f495db6 — HYPOT is deprecated but must stay
-// registered so pre-v2.0.0 creatures still deserialise and can be repaired /
-// upgraded to SQRT & SQUARE (see src/upgrade/UpgradeTwo.ts). Its
-// `mutationProbability` is 0, so evolution never selects it. Issue #3446.
-import { HYPOT } from "@deprecated/HYPOT.ts";
-// best-practice-ignore: BP-6b1e9a008759 — HYPOTv2 is deprecated but must stay
-// registered so pre-v2.0.0 creatures still deserialise and can be repaired /
-// upgraded to SQRT & SQUARE (see src/upgrade/UpgradeTwo.ts). Its
-// `mutationProbability` is 0, so evolution never selects it. Issue #3447.
-import { HYPOTv2 } from "@deprecated/HYPOTv2.ts";
-// best-practice-ignore: BP-619a32c95d3a — MEAN is deprecated but must stay
-// registered so already-serialised creatures (and CRISPR DNA fragments) that
-// carry it still deserialise. The replacement is an IDENTITY neuron with each
-// inbound weight divided by the inbound synapse count; there is no automatic
-// rewrite, so the registration is load-bearing. Its `mutationProbability` is 0,
-// so evolution never selects it. Issue #3448.
-import { MEAN } from "@deprecated/MEAN.ts";
 import type { AbstractActivationInterface } from "@methods/activations/AbstractActivationInterface.ts";
 import { IF } from "@methods/activations/aggregate/IF.ts";
 import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
@@ -76,6 +59,17 @@ export interface ActivationOptions {
  * https://en.wikipedia.org/wiki/Activation_function
  * https://stats.stackexchange.com/questions/115258/comprehensive-list-of-activation-functions-in-neural-networks-with-pros-cons
  */
+/**
+ * Activation names that NEAT-AI used to register and has since removed.
+ * Loading a creature that still names one fails with a message saying so,
+ * rather than the generic "Unknown activation".
+ */
+const REMOVED_ACTIVATIONS: ReadonlySet<string> = new Set([
+  "HYPOT",
+  "HYPOTv2",
+  "MEAN",
+]);
+
 export class Activations {
   /**
    * Issue #3796: reserved key in a squash-weights map supplying the default
@@ -156,6 +150,17 @@ export class Activations {
   ): AbstractActivationInterface {
     const activation = this.MAP.get(name);
     if (activation === undefined) {
+      if (REMOVED_ACTIVATIONS.has(name)) {
+        throw new ActivationError(
+          `Activation ${name} was removed from NEAT-AI. Creatures that still ` +
+            `use it cannot be loaded: re-evolve them, or rewrite those neurons ` +
+            `by hand (HYPOT/HYPOTv2 to SQUARE inputs feeding SQRT, MEAN to ` +
+            `IDENTITY with each inbound weight divided by the inbound count).`,
+          "UNKNOWN_ACTIVATION",
+          name,
+          0,
+        );
+      }
       throw new ActivationError(
         `Unknown activation: ${name}`,
         "UNKNOWN_ACTIVATION",
@@ -552,11 +557,6 @@ const activationClasses = [
 
   HARD_TANH,
 
-  // best-practice-ignore: BP-91862f495db6 — deliberate; see import above.
-  HYPOT,
-  // best-practice-ignore: BP-6b1e9a008759 — deliberate; see import above.
-  HYPOTv2,
-
   IDENTITY,
   IF,
 
@@ -567,8 +567,6 @@ const activationClasses = [
   LogSigmoid,
 
   MAXIMUM,
-  // best-practice-ignore: BP-619a32c95d3a — deliberate; see import above.
-  MEAN,
   MINIMUM,
   Mish,
 

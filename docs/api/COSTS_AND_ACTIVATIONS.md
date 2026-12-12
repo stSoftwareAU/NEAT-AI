@@ -311,17 +311,14 @@ authoritative if they ever diverge.
 | **SQRT**            |   1    | [0, +Inf)      | Square root transform                     |
 | **SQUARE**          |   1    | [0, +Inf)      | Quadratic transform                       |
 | **StdInverse**      |   1    | (-Inf, +Inf)   | Inverse function                          |
-| **HYPOT**           |   0    | Special        | Euclidean distance (deprecated)           |
-| **HYPOTv2**         |   0    | Special        | Euclidean distance variant (deprecated)   |
-| **MEAN**            |   0    | (-Inf, +Inf)   | Mean of inputs (deprecated)               |
 | **SOFTMAX**         |   0    | (0, 1)         | Multi-class output (vector-normalised)    |
 
 > [!NOTE]
-> The four weight-`0` entries are the only activations random mutation never
-> picks. **SOFTMAX** is intended as an output-layer activation: per-neuron it
-> behaves like **LOGISTIC**, and true vector normalisation across the output
-> layer happens at the caller layer. **HYPOT**, **HYPOTv2** and **MEAN** are
-> deprecated and kept only so existing genomes keep loading.
+> **SOFTMAX**, the weight-`0` entry, is the only activation in this table that
+> random mutation never picks. It is intended as an output-layer activation:
+> per-neuron it behaves like **LOGISTIC**, and true vector normalisation across
+> the output layer happens at the caller layer. **HYPOT**, **HYPOTv2** and
+> **MEAN** have been removed; genomes that still use them no longer load.
 
 For detailed backpropagation strategy notes, see
 [`src/methods/activations/README.md`](../../src/methods/activations/README.md)
@@ -337,8 +334,7 @@ selection guide.
 - [Training](TRAINING.md) — backpropagation uses cost functions to score each
   batch.
 - [Interop](INTEROP.md) — `checkOnnxCompatibility()` rejects creatures that use
-  aggregate activations (IF, MIN, MAX) or deprecated activations (HYPOT,
-  HYPOTv2, MEAN).
+  aggregate activations (IF, MIN, MAX).
 - [`docs/ACTIVATION_FUNCTIONS.md`](../ACTIVATION_FUNCTIONS.md) — narrative
   selection guide for the 30+ built-in squash functions.
 

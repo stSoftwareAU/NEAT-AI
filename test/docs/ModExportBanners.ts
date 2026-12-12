@@ -29,7 +29,6 @@ import {
   randomConnectMissing,
   Selection,
   Upgrade,
-  upgradeTwo,
 } from "../../mod.ts";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
@@ -275,20 +274,4 @@ Deno.test("mod.ts banner — NeuronExport/SynapseExport are UUID-keyed wire shap
       "normaliseCreatureExport populates the runtime integer ids",
     );
   }
-});
-
-/** Banner: `upgradeTwo` migrates 1.x and throws on 2.x or higher. */
-Deno.test("mod.ts banner — upgradeTwo migrates 1.x and rejects 2.x or higher", () => {
-  const base = new Creature(2, 1).exportJSON();
-
-  const legacy: CreatureExport = { ...base, semanticVersion: "1.0.0" };
-  assertEquals(upgradeTwo(legacy).semanticVersion, "2.0.0");
-
-  const modern: CreatureExport = { ...base, semanticVersion: "2.0.0" };
-  assertThrows(
-    () => upgradeTwo(modern),
-    Error,
-    undefined,
-    "upgradeTwo is not safe to call unconditionally",
-  );
 });

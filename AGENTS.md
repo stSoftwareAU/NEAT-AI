@@ -422,7 +422,7 @@ throughout the pipeline were dead code for 4.x creatures and have been removed.
 flowchart LR
     Disk[(JSON on disk<br/>any version)] -->|fromJSON / loadFrom| Up{semanticVersion<br/>== 4.x?}
     Up -- "yes" --> Carry[Carry version unchanged]
-    Up -- "no (legacy)" --> Repair[upgrade() / upgradeTwo()<br/>one-time repair]
+    Up -- "no (legacy)" --> Repair[upgrade()<br/>one-time repair]
     Repair --> Carry
     Carry --> Mut[mutate]
     Carry --> Brd[breed]

@@ -9,8 +9,7 @@ other categories.
 ## `checkOnnxCompatibility` reports unsupported squashes
 
 The ONNX format does not support NEAT-AI's aggregate functions (IF, MINIMUM,
-MAXIMUM) or deprecated functions (HYPOT, HYPOTv2, MEAN). If your creature uses
-these, consider:
+MAXIMUM). If your creature uses these, consider:
 
 - Running **Intelligent Design** with restricted squash lists that exclude
   unsupported functions

@@ -14,14 +14,12 @@ const AGGREGATION_SQUASH_NAMES: ReadonlySet<string> = new Set([
   "MAXIMUM",
   "MINIMUM",
   "IF",
-  "HYPOT",
-  "HYPOTv2",
 ]);
 
 /**
  * Determines whether a squash function is an aggregation type.
  *
- * Aggregation squashes (MAXIMUM, MINIMUM, IF, HYPOT, HYPOTv2) are not
+ * Aggregation squashes (MAXIMUM, MINIMUM, IF) are not
  * scale-homogeneous: scaling all inputs does not simply scale the output.
  * This distinction matters for compaction (weight folding) and simplification
  * (identity neuron removal), which are only safe for scale-homogeneous squashes.
@@ -62,7 +60,7 @@ export function isAggregationSquash(name?: string): boolean {
  * - GELU, Swish, ELU, SELU, Mish, etc.: All non-linear, non-additive.
  *
  * **Not mergeable (aggregation — process inputs non-additively):**
- * - MAXIMUM, MINIMUM, IF, HYPOT, HYPOTv2: These use special input
+ * - MAXIMUM, MINIMUM, IF: These use special input
  *   aggregation (max, min, conditional) rather than weighted sum.
  */
 const PARALLEL_MERGEABLE_SQUASH_NAMES: ReadonlySet<string> = new Set([

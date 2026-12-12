@@ -48,8 +48,6 @@ Deno.test("alternativeSquashes does not contain unstable functions", () => {
     "StdInverse",
     "IDENTITY",
     "IF",
-    "HYPOT",
-    "HYPOTv2",
     "MAXIMUM",
   ];
 

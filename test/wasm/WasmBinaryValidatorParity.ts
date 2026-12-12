@@ -10,10 +10,10 @@
  * validator with defensive parity checks for the remaining well-formedness
  * invariants the producer must honour:
  *
- *   1. `squash_type` byte in `0..=37` (matches `SquashType.ts` and
- *      `neat-core/src/squash.rs`). Rust's `From<u8>` silently falls back to
- *      `Identity` for out-of-range, masking a real producer bug. The
- *      validator catches it loud.
+ *   1. `squash_type` byte in `0..=34` (matches `SquashType.ts`; 35 to 37
+ *      were the removed HYPOT, HYPOTv2 and MEAN). Rust's `From<u8>` silently
+ *      falls back to `Identity` for out-of-range, masking a real producer
+ *      bug. The validator catches it loud.
  *   2. `isConstant` flag is exactly `0` or `1`. Rust treats any non-zero as
  *      true, so an out-of-range byte (e.g. `0x42`) is silently accepted, but
  *      again the producer should never emit one.
@@ -114,13 +114,13 @@ Deno.test(
 );
 
 // =============================================================================
-// Invariant 1: squash_type byte must be in 0..=37.
+// Invariant 1: squash_type byte must be in 0..=34.
 // =============================================================================
 
 Deno.test(
-  "Issue #2686: rejects out-of-range squash_type (38, just past the enum)",
+  "Issue #2686: rejects out-of-range squash_type (35, just past the enum)",
   () => {
-    const body = buildNeuronBody({ squash: 38 });
+    const body = buildNeuronBody({ squash: 35 });
     const data = buildBinary(3, 2, body);
     const err = assertThrows(
       () => assertWasmBinaryWellFormed(data),
@@ -128,8 +128,8 @@ Deno.test(
     );
     assertEquals(err.reason, "COMPILATION_FAILED");
     assert(
-      err.message.includes("squash_type=38"),
-      `expected message to name squash_type=38, got: ${err.message}`,
+      err.message.includes("squash_type=35"),
+      `expected message to name squash_type=35, got: ${err.message}`,
     );
   },
 );
@@ -152,9 +152,9 @@ Deno.test(
 );
 
 Deno.test(
-  "Issue #2686: accepts squash_type = 37 (Mean, the largest valid value)",
+  "Issue #2686: accepts squash_type = 34 (If, the largest valid value)",
   () => {
-    const body = buildNeuronBody({ squash: SquashType.Mean });
+    const body = buildNeuronBody({ squash: SquashType.If });
     const data = buildBinary(3, 2, body);
     assertWasmBinaryWellFormed(data);
   },
