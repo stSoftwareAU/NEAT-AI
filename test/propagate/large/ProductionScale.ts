@@ -82,6 +82,7 @@ Deno.test("production-scale: backprop converges with normalised gradients", () =
 
   const initialError = calculateMSE(creature, trainingData);
 
+  creature.forwardOnly = true;
   const results = train(creature, trainingData, {
     targetError: 0.01,
     iterations: 10,
@@ -158,6 +159,7 @@ Deno.test("production-scale: normalised vs unnormalised gradient convergence com
   const creatureA = Creature.fromJSON(jsonA);
   const initialErrorA = calculateMSE(creatureA, trainingData);
 
+  creatureA.forwardOnly = true;
   const resultsOld = train(creatureA, trainingData, {
     ...commonOptions,
     normaliseGradients: false,
@@ -169,6 +171,7 @@ Deno.test("production-scale: normalised vs unnormalised gradient convergence com
   const creatureB = Creature.fromJSON(jsonB);
   const initialErrorB = calculateMSE(creatureB, trainingData);
 
+  creatureB.forwardOnly = true;
   const resultsNew = train(creatureB, trainingData, {
     ...commonOptions,
     normaliseGradients: true,
@@ -226,6 +229,7 @@ Deno.test("production-scale: weights and biases remain finite across iterations"
 
   // Run 5 single-iteration training passes, checking finiteness each time
   for (let iteration = 0; iteration < 5; iteration++) {
+    creature.forwardOnly = true;
     train(creature, trainingData, {
       targetError: 0.01,
       iterations: 1,

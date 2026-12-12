@@ -8,13 +8,12 @@
  * letting evolution express "the weakest upstream signal gates the output" as a
  * single neuron rather than a subgraph.
  *
- * Backpropagation through a min is the interesting part, and why this module is
- * large: the gradient belongs to the winning connection, but a losing
- * connection whose value sits close to the winner still receives a leaked
- * fraction (the shared runner-up proximity rule, Issue #1874). Tracing and
- * propagation must agree about that window — `RunnerUpProximity.ts` is its
- * single source of truth — or `applyLearnings` would disconnect a synapse that
- * is still learning.
+ * Training through a min is winner-take-all: the Rust trainer (Issue #4240)
+ * sends the gradient to the single winning connection only. Tracing is
+ * deliberately more generous: it still marks close runner-ups `used` through
+ * `RunnerUpProximity.ts` (Issue #1874), so the links tracing keeps are a
+ * superset of the links the trainer trains and compaction can never cut a link
+ * that is being trained.
  */
 import { assert } from "@std/assert";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
@@ -24,28 +23,17 @@ import type { InlineActivationInterface } from "@optimize/InlineActivationInterf
 import type { MakeActivationFunctionInterface } from "@optimize/MakeActivationFunctionInterface.ts";
 import { makeSynapsesValue } from "@optimize/makeSynapsesValue.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import {
-  type BackPropagationConfig,
-  toValue,
-} from "@propagate/BackPropagation.ts";
-import { accumulateBias, adjustedBias } from "@propagate/Bias.ts";
+import { toValue } from "@propagate/BackPropagation.ts";
 import { getOrComputeRecordValue } from "@propagate/RecordElasticity.ts";
-import type { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import type { SynapseState } from "@propagate/SynapseState.ts";
-import { accumulateWeight, adjustedWeight } from "@propagate/Weight.ts";
-import type { ApplyLearningsInterface } from "@methods/activations/ApplyLearningsInterface.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
-import {
-  RUNNER_UP_LEAK_FRACTION,
-  runnerUpProximity,
-} from "@methods/activations/aggregate/RunnerUpProximity.ts";
+import { runnerUpProximity } from "@methods/activations/aggregate/RunnerUpProximity.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { recordAggregateSelf } from "@neuron/AggregateRecord.ts";
 
 export class MINIMUM
   implements
     NeuronActivationInterface,
-    ApplyLearningsInterface,
     MakeActivationFunctionInterface,
     InlineActivationInterface {
   public mutationProbability = 1;
@@ -170,9 +158,9 @@ export class MINIMUM
 
     usedState!.used = true;
 
-    // Issue #1874: Mark close runner-up connections as used, consistent with
-    // the gradient leak logic in propagate. This prevents applyLearnings from
-    // disconnecting connections that receive partial gradient flow.
+    // Issue #1874: Mark close runner-up connections as used through
+    // RunnerUpProximity.ts. The Rust trainer is winner-take-all (Issue #4240),
+    // so this is a superset of the links it trains.
     if (connectionValues.length > 1) {
       for (const info of connectionValues) {
         if (info.cs === usedState) continue;
@@ -209,191 +197,6 @@ export class MINIMUM
         neuron.creature.makeRandomConnection(neuron.index);
         break;
     }
-  }
-
-  applyLearnings(neuron: Neuron): boolean {
-    let changed = false;
-
-    const state = neuron.creature.state;
-    const inward = neuron.creature.inwardConnections(neuron.index);
-    for (let i = inward.length; i--;) {
-      const c = inward[i];
-
-      assert(c.to === neuron.index, "mismatched index");
-      if (c.from === c.to) continue;
-
-      const cs = state.connectionFor(c); // Issue #3089: cached state lookup
-      if (!cs.used) {
-        neuron.creature.disconnect(c.from, c.to, c.type);
-        changed = true;
-      }
-    }
-
-    return changed;
-  }
-
-  propagate(
-    neuron: Neuron,
-    targetActivation: number,
-    config: BackPropagationConfig,
-    sparseConfig: SparseConfig,
-  ): number {
-    const activation = neuron.adjustedActivation(config);
-
-    const error = targetActivation - activation;
-
-    if (Math.abs(error) < config.plankConstant) return targetActivation;
-
-    const inward = neuron.creature.inwardConnections(neuron.index);
-    const state = neuron.creature.state;
-
-    let remainingError = error;
-    const currentBias = adjustedBias(neuron, config);
-    let improvedValue = 0;
-    if (inward.length) {
-      let tmpValue = Infinity;
-
-      let mainConnection;
-      let mainActivation;
-      let mainFromNeuron;
-
-      // Issue #1874: Collect all connection values for proximity-based
-      // gradient distribution to non-winning connections.
-      const connectionInfo: {
-        c: typeof inward[0];
-        fromActivation: number;
-        fromValue: number;
-      }[] = [];
-
-      for (let indx = inward.length; indx--;) {
-        const c = inward[indx];
-
-        const fromNeuron = neuron.creature.neurons[c.from];
-
-        const fromActivation = fromNeuron.adjustedActivation(config);
-
-        const fromWeight = adjustedWeight(state, c, config);
-        const fromValue = fromWeight * fromActivation;
-
-        connectionInfo.push({ c, fromActivation, fromValue });
-
-        if (fromValue < tmpValue) {
-          tmpValue = fromValue;
-          mainConnection = c;
-          mainActivation = fromActivation;
-          mainFromNeuron = fromNeuron;
-        }
-      }
-
-      const { from, to, weight } = mainConnection!;
-
-      const mainCS = state.connectionFor(mainConnection!); // Issue #3089: cached state lookup
-      accumulateWeight(
-        weight,
-        mainCS,
-        tmpValue,
-        mainActivation!,
-        config,
-      );
-
-      const fromWeightAdjusted = adjustedWeight(
-        state,
-        mainConnection!,
-        config,
-      );
-      let targetFromActivation = mainActivation!;
-      let improvedFromActivation = targetFromActivation;
-      const fromValue = fromWeightAdjusted * mainActivation!;
-      if (sparseConfig.propagateNeeded(mainFromNeuron!.id)) {
-        const targetFromValue = fromValue + error;
-        const fromType = mainFromNeuron!.type;
-        if (
-          fromWeightAdjusted &&
-          fromType !== "input" &&
-          fromType !== "constant"
-        ) {
-          targetFromActivation = targetFromValue / fromWeightAdjusted;
-
-          if (from !== to) {
-            improvedFromActivation = mainFromNeuron!.propagate(
-              targetFromActivation,
-              config,
-              sparseConfig,
-            );
-
-            const improvedFromValue = improvedFromActivation *
-              fromWeightAdjusted;
-
-            remainingError = targetFromValue - improvedFromValue;
-          }
-        }
-      }
-
-      const targetFromValue2 = fromValue + remainingError;
-
-      accumulateWeight(
-        weight,
-        mainCS,
-        targetFromValue2,
-        targetFromActivation,
-        config,
-      );
-
-      const aWeight = adjustedWeight(
-        state,
-        mainConnection!,
-        config,
-      );
-
-      const improvedAdjustedFromValue = improvedFromActivation *
-        aWeight;
-
-      improvedValue = improvedAdjustedFromValue + currentBias;
-
-      // Issue #1874: Partial gradient flow to non-winning connections.
-      // Connections whose values are close to the winner (minimum) receive
-      // a small fraction of the error signal via weight accumulation. This
-      // prevents dead gradient paths while keeping the winner dominant.
-      if (connectionInfo.length > 1) {
-        const LEAK_FRACTION = RUNNER_UP_LEAK_FRACTION;
-
-        for (const info of connectionInfo) {
-          if (info.c === mainConnection) continue;
-          // For MINIMUM, runner-ups are above the winner
-          const distance = info.fromValue - tmpValue;
-          const proximity = runnerUpProximity(tmpValue, distance);
-          if (proximity >= 0) {
-            const leakError = error * LEAK_FRACTION * proximity;
-            if (Math.abs(leakError) > config.plankConstant) {
-              const cs = state.connectionFor(info.c); // Issue #3089: cached state lookup
-              const targetValue = info.fromValue + leakError;
-              accumulateWeight(
-                info.c.weight,
-                cs,
-                targetValue,
-                info.fromActivation,
-                config,
-              );
-            }
-          }
-        }
-      }
-    }
-
-    const ns = neuron.creature.state.node(neuron.index);
-    accumulateBias(
-      ns,
-      targetActivation,
-      improvedValue,
-      currentBias,
-      config,
-    );
-
-    const aBias = adjustedBias(neuron, config);
-
-    const adjustedActivation = improvedValue - currentBias + aBias;
-
-    return adjustedActivation;
   }
 
   record(

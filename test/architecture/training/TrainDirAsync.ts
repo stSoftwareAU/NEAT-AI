@@ -17,7 +17,6 @@ import {
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import { trainDir, trainDirAsync } from "@architecture/Training.ts";
-import { __setRustTrainDirEnabledForTests } from "@architecture/training/RustTrainDirBridge.ts";
 import {
   __installNativeBackpropLibraryForTests,
   closeNativeBackpropLibrary,
@@ -63,7 +62,6 @@ Deno.test("trainDirAsync preserves trainDir error metrics and deadline outcome",
   const asyncCreature = Creature.fromJSON(JSON.parse(INPUT_CREATURE_JSON));
   const dataDir = makeSingleDataDir(syncCreature);
   closeNativeBackpropLibrary();
-  __setRustTrainDirEnabledForTests(true);
   try {
     assert(
       __installNativeBackpropLibraryForTests(
@@ -98,7 +96,6 @@ Deno.test("trainDirAsync preserves trainDir error metrics and deadline outcome",
     );
   } finally {
     closeNativeBackpropLibrary();
-    __setRustTrainDirEnabledForTests(undefined);
     await Deno.remove(dataDir, { recursive: true });
   }
 });

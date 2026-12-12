@@ -688,11 +688,14 @@ actionable error pointing at `./build.sh`.
   `validateStructuralIntegrity`, `detectCycles`. Backed by
   `neat-core/src/topology_ops.rs`. The previous `*TS` fallbacks were removed in
   Issue #2415 once core stabilised.
-- **Topological backprop loop and elastic distribution**
-  (`src/propagate/WasmTopologicalBackprop.ts`,
-  `src/propagate/ElasticDistribution.ts`): the per-iteration backprop traversal
-  and elastic weight redistribution run inside core. The previous TypeScript
-  loop and elastic-distribution fallbacks were removed in Issue #2416.
+- **Backpropagation and elastic distribution**: training runs only in the Rust
+  trainer (`libneat_ai_backpropagation`, via
+  `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request
+  it cannot honour with a `RustTrainDirError`. The TypeScript backprop
+  (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was removed in
+  Issue #4240. Elastic weight redistribution for discovery recording
+  (`src/propagate/ElasticDistribution.ts`) runs inside core; its TypeScript
+  fallback was removed in Issue #2416.
 - **Topology export** (DOT / JSON): when available from core (Issue #2417), the
   thin TS wrapper delegates formatting to core; there is no TS re-implementation
   of the DOT or JSON formatter.
@@ -721,15 +724,15 @@ re-implement a TypeScript fallback** — fail fast via `requireWasm(...)` instea
 ### WASM smoke audit gate in `bump-deps.sh` (Issue #2465)
 
 Because the WASM-only operations above have no TS fallback, a freshly bumped
-WASM bundle that traps at runtime (e.g. `RuntimeError: unreachable` inside
-`propagate_topological`) cannot be detected by `deno check` — the static
+WASM bundle that traps at runtime (e.g. `RuntimeError: unreachable` inside an
+activation or scoring export) cannot be detected by `deno check` — the static
 type-check still passes. Issue #2460 demonstrated 120 silent test failures
 landing on `main` from exactly this class of regression.
 
 `bump-deps.sh` therefore runs a two-phase audit gate after the bumps:
 
 1. **WASM smoke gate** — a curated subset of `deno test` specs covering the
-   `propagate_topological`, `wasmTopologicalBackprop`, and
+   activate-and-trace, elastic error distribution, and
    `compute_score_components` paths. The list is intentionally small so the
    total wall-clock stays under ~120 seconds; the gate is hard-capped via
    `$TIMEOUT_CMD` (`gtimeout` on macOS, `timeout` on Linux).
@@ -799,11 +802,12 @@ The two rules contributors most often trip over:
    ([principle 7](./docs/ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path)).
    The operations already moved into NEAT-AI-core are topology
    validation/scanning, reverse topological order, structural integrity, cycle
-   detection, the topological backprop loop, elastic weight distribution,
-   hidden-neuron pruning (`prune_neuron`, Issue #3975) and forward-synapse
-   pruning (`prune_synapse`, Issue #3976). Their wrappers in `src/wasm/` and
-   `src/propagate/` call into WASM and fail fast if the bundle is unavailable —
-   do not reintroduce `*TS` fallbacks.
+   detection, elastic weight distribution, hidden-neuron pruning
+   (`prune_neuron`, Issue #3975) and forward-synapse pruning (`prune_synapse`,
+   Issue #3976). Their wrappers in `src/wasm/` and `src/propagate/` call into
+   WASM and fail fast if the bundle is unavailable — do not reintroduce `*TS`
+   fallbacks. Training (back-propagation) has no NEAT-AI wrapper: it runs only
+   in the Rust trainer (Issue #4240).
 
 ## 🔄 Feed-forward vs Recurrent Connections
 

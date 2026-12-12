@@ -65,47 +65,6 @@ Deno.test("PC trainer returns finite error for simple dataset", () => {
   }
 });
 
-Deno.test("trainDir delegates to PC trainer when enabled", () => {
-  const creature = new Creature(2, 1, {
-    layers: [{ count: 3 }],
-  });
-
-  const dataSet: DataRecordInterface[] = [
-    { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
-    { input: new Float32Array([1, 0]), output: new Float32Array([1]) },
-  ];
-
-  const dataSetDir = makeDataDir(dataSet, dataSet.length, {
-    input: creature.input,
-    output: creature.output,
-  });
-
-  try {
-    const options: TrainOptions = {
-      iterations: 3,
-      targetError: 0.001,
-      disableRandomSamples: true,
-      predictiveCoding: {
-        ...DEFAULT_PREDICTIVE_CODING_CONFIG,
-        enabled: true,
-      },
-    };
-
-    const result = trainDir(
-      creature,
-      dataSetDir,
-      options,
-      Costs.find("MSE"),
-    );
-
-    assert(Number.isFinite(result.error), "Error should be finite");
-    assert(result.trace, "Should return a trace");
-    assert(result.ID, "Should return an ID");
-  } finally {
-    Deno.removeSync(dataSetDir, { recursive: true });
-  }
-});
-
 Deno.test("trainDir uses standard backprop when PC is disabled", () => {
   const creature = new Creature(2, 1, {
     layers: [{ count: 3 }],

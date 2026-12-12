@@ -27,6 +27,7 @@ import {
   Mutation,
   PlateauDetector,
   randomConnectMissing,
+  RustTrainDirError,
   Selection,
   setLogger,
   setRandomNumberGenerator,
@@ -45,6 +46,7 @@ import type {
   NeuronExport,
   RandomNumberGenerator,
   RequiredPlateauDetectionConfig,
+  RustTrainDirErrorReason,
   SynapseExport,
 } from "../../mod.ts";
 
@@ -111,6 +113,14 @@ Deno.test("Public API: WorkerInitFailedError is exported and constructable", () 
   assertEquals(error.name, "WorkerInitFailedError");
   assertEquals(error.failedSlots, 3);
   assertEquals(error.threads, 3);
+  assert(error instanceof Error);
+});
+
+Deno.test("Public API: RustTrainDirError is exported and constructable (Issue #4241)", () => {
+  const reason: RustTrainDirErrorReason = "LIBRARY_MISSING";
+  const error = new RustTrainDirError("trainDir requires the library", reason);
+  assertEquals(error.name, "RustTrainDirError");
+  assertEquals(error.reason, "LIBRARY_MISSING");
   assert(error instanceof Error);
 });
 

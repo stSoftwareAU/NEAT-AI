@@ -101,6 +101,7 @@ Deno.test("MINIMUM: non-winner connections close to winner receive gradient", ()
   // error, yielding a zero delta for the exported weights.
   const trainedCreature = Creature.fromJSON(exportBefore);
   trainedCreature.validate();
+  trainedCreature.forwardOnly = true;
   train(trainedCreature, ts, {
     iterations: 1,
     disableRandomSamples: true,
@@ -210,6 +211,7 @@ Deno.test("MINIMUM: convergence with close runner-up connections", () => {
 
     const creatureC = Creature.fromJSON(exportJSON);
     creatureC.validate();
+    creatureC.forwardOnly = true;
     const resultC = train(creatureC, ts, {
       iterations: 200,
       targetError: errorB - 0.001,

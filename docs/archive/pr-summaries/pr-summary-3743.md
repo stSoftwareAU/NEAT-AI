@@ -6,6 +6,7 @@ NEAT-AI vendored the **wasm32** `wasm_activation` bundle, so WASM linear memory
 was capped at 4 GiB no matter how much RAM the host had. NEAT-AI-core
 [#541](https://github.com/stSoftwareAU/NEAT-AI-core/issues/541) now dual-ships a
 Memory64 asset alongside the wasm32 one; this change makes NEAT-AI the consumer.
+
 Closes #3743.
 
 - **Pin advanced** to NEAT-AI-core `7c9f3de` and its

@@ -33,17 +33,9 @@ export {
 
 // Issue #1405 - Standalone WASM functions from WasmStandaloneFunctions
 export {
-  type FusedErrorDistributionResult,
-  wasmAccumulateBiasBatch4Way,
-  wasmAccumulateBiasBatch8Way,
-  wasmAccumulateWeightBatch4Way,
-  wasmAccumulateWeightBatch8Way,
   type WasmActivationRange,
-  wasmCalculateBias,
   wasmCalculateError,
-  wasmCalculateWeight,
   wasmDerivative,
-  wasmFusedErrorDistribution,
   wasmGetRange,
   wasmLimitRange,
   wasmSafeZoneAdjustment,
@@ -77,7 +69,6 @@ export { ensureWasmActivation } from "@wasm/EnsureWasmActivation.ts";
 // Issue #1241 - Removed shouldUseWasmBackprop/resetWasmBackpropFlag (WASM is unconditional)
 export {
   calculateError,
-  fusedErrorDistribution,
   isWasmSquashSupported,
   safeZoneAdjustment,
   safeZoneAdjustmentBatch,
@@ -107,31 +98,8 @@ export {
   resetLastWasmCreateFailure,
 } from "@wasm/WasmActivation.ts";
 
-// Issue #1522 - Persistent training state in WASM linear memory
-export {
-  bulkUnpackNeuronState,
-  bulkUnpackSynapseState,
-  freeTrainingState,
-  initTrainingState,
-  readAllNeuronState,
-  readAllSynapseState,
-  readNeuronState,
-  readSynapseState,
-  resetTrainingState,
-  unpackNeuronState,
-  unpackSynapseState,
-  wasmAccumulateBiasPersistent4Way,
-  wasmAccumulateBiasPersistent8Way,
-  wasmAccumulateWeightPersistent4Way,
-  wasmAccumulateWeightPersistent8Way,
-} from "@wasm/WasmTrainingState.ts";
-
 // Issue #1960 - Batch APIs for amortising WASM boundary crossing
-export {
-  calculateBiasBatch4Way,
-  calculateWeightBatch4Way,
-  validateTopologyBatch,
-} from "@wasm/WasmBatchOps.ts";
+export { validateTopologyBatch } from "@wasm/WasmBatchOps.ts";
 
 // Issue #1338 - Bound cached WASM activations under memory pressure
 // Issue #1504 - Added getCachedWasmActivationCount for cache diagnostics

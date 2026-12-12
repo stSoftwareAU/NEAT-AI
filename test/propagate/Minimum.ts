@@ -58,6 +58,7 @@ Deno.test("MINIMUM activation: training reduces error after bias and weight pert
       disableRandomSamples: true,
     };
 
+    creatureC.forwardOnly = true;
     const resultC = train(creatureC, ts, to);
 
     if (attempts < 24) {

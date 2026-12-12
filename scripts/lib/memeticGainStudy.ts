@@ -31,11 +31,9 @@
  * - **The creatures** are small. A 5,317-neuron GRQ creature cannot be trained
  *   hundreds of times inside a script's budget, and the question being asked —
  *   does rank order gain — is about the *ordering*, not the magnitude.
- * - **The trainer** is whichever one the environment has. Production prefers the
- *   Rust `neat_ai_backpropagation` trainer and refuses to fall back when it is
- *   enabled but absent, which is the state of a plain checkout — so on one of
- *   those the harness needs `NEAT_AI_BACKPROP_ENABLED=0` and the TypeScript/WASM
- *   loop, and it says so rather than silently measuring nothing.
+ * - **The trainer** is the production one: `trainDir` runs only on the Rust
+ *   `libneat_ai_backpropagation` library (Issue #4241), so the harness needs it
+ *   built and says so up front rather than failing on every event.
  *
  * @module memeticGainStudy
  */
@@ -51,10 +49,6 @@ import {
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import { trainDir } from "@architecture/Training.ts";
-import {
-  findRustTrainDirBinary,
-  isRustTrainDirEnabled,
-} from "@architecture/training/RustTrainDirBridge.ts";
 import { findNativeBackpropLibrary } from "@architecture/training/NativeBackpropLibrary.ts";
 import { Costs } from "@costs";
 import { getLogger } from "@utils/Logger.ts";
@@ -267,37 +261,30 @@ export function runMemeticArm(
 }
 
 /**
- * True when a trainer this checkout actually has will run the gradient step.
+ * True when the Rust trainer `trainDir` needs is present.
  *
- * `trainDir` prefers the Rust `neat_ai_backpropagation` trainer and **throws**
- * rather than falling back when it is enabled but its library and binary are
- * both absent — which is the state of a plain checkout. Saying so here, with the
+ * `trainDir` runs only on `libneat_ai_backpropagation` and **throws** when it is
+ * absent (Issue #4241) — the state of a plain checkout. Saying so here, with the
  * fix, beats a stack trace from three frames down and a run of nothing but
  * failed events.
  *
- * Either trainer is fine: when the Rust one is present the study uses it, and
- * `./quality.sh --next` runs exactly that way.
- *
- * @returns True when `trainDir` will train rather than throw.
+ * @returns True when `trainDir` can find its library.
  */
 export function isStudyTrainerAvailable(): boolean {
-  if (!isRustTrainDirEnabled()) return true;
-  return findNativeBackpropLibrary() !== null ||
-    findRustTrainDirBinary() !== null;
+  return findNativeBackpropLibrary() !== null;
 }
 
 /**
  * Refuse to run when the trainer would not actually train.
  *
- * @throws {Error} When Rust backpropagation is enabled but unavailable.
+ * @throws {Error} When `libneat_ai_backpropagation` is not found.
  */
 function assertTrainerAvailable(): void {
   if (isStudyTrainerAvailable()) return;
   throw new Error(
-    "memeticGainStudy cannot train: NEAT_AI_BACKPROP_ENABLED is on but " +
-      "neither the neat_ai_backpropagation library nor its binary was found, " +
-      "and trainDir refuses to fall back. Set NEAT_AI_BACKPROP_ENABLED=0 to " +
-      "use the TypeScript/WASM loop, or build the Rust trainer.",
+    "memeticGainStudy cannot train: trainDir runs only on the Rust trainer " +
+      "and libneat_ai_backpropagation was not found. Build it in " +
+      "NEAT-AI-Backpropagation and set NEAT_AI_BACKPROP_LIB_PATH.",
   );
 }
 

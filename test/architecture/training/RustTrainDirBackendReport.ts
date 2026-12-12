@@ -4,13 +4,12 @@
  *
  * `trainDir` runs for real. The native trainer is a double installed through
  * `__installNativeBackpropLibraryForTests` (the same captures the deadline
- * tests use, test/fixtures/native-backprop/README.md). The CLI path runs in a
- * child process so it is isolated from any FFI library on the host. No test
- * reads a clock or a timing API (#2888).
+ * tests use, test/fixtures/native-backprop/README.md). Since Issue #4241 the
+ * FFI library is the only backend. No test reads a clock or a timing API
+ * (#2888).
  */
 
-import { assert, assertEquals } from "@std/assert";
-import { fromFileUrl, join } from "@std/path";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
 import { Costs } from "@costs";
 import {
@@ -21,7 +20,6 @@ import { trainDir } from "@architecture/Training.ts";
 import {
   __resetNativeDeadlineDiagnosticsForTests,
   __setFinalisationNowForTests,
-  __setRustTrainDirEnabledForTests,
 } from "@architecture/training/RustTrainDirBridge.ts";
 import {
   __installNativeBackpropLibraryForTests,
@@ -33,6 +31,7 @@ import {
   setTrainDirReporter,
 } from "@architecture/training/TrainDirBackendReport.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
+import { RustTrainDirError } from "@errors/RustTrainDirError.ts";
 
 const FIXTURE_DIR = new URL("../../fixtures/native-backprop/", import.meta.url);
 
@@ -123,7 +122,6 @@ function makeDouble(options: {
 /** Install `double` as the native library for `body`, then restore everything. */
 function withNativeLibrary<T>(double: NativeBackpropHandle, body: () => T): T {
   closeNativeBackpropLibrary();
-  __setRustTrainDirEnabledForTests(true);
   try {
     assert(
       __installNativeBackpropLibraryForTests(double),
@@ -132,7 +130,6 @@ function withNativeLibrary<T>(double: NativeBackpropHandle, body: () => T): T {
     return body();
   } finally {
     closeNativeBackpropLibrary();
-    __setRustTrainDirEnabledForTests(undefined);
   }
 }
 
@@ -276,10 +273,9 @@ Deno.test("Issue #4146: a legacy FFI train reports backend=ffi deadlineSent=no c
   }
 });
 
-// --- WASM: the TypeScript loop ----------------------------------------------
+// --- No other backend: a refused request reports none ----------------------
 
-Deno.test("Issue #4146: the TypeScript loop reports backend=wasm deadlineSent=no capability=none", () => {
-  __setRustTrainDirEnabledForTests(false);
+Deno.test("Issue #4241: a request the Rust trainer refuses writes no backend line", () => {
   const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
   const records: DataRecordInterface[] = [0, 1, 2, 3].map((i) => ({
     input: new Float32Array([i & 1, (i >> 1) & 1]),
@@ -294,238 +290,24 @@ Deno.test("Issue #4146: the TypeScript loop reports backend=wasm deadlineSent=no
     reports.push(`${level}|${message}`);
   });
   try {
-    trainDir(creature, dataDir, {
-      iterations: 1,
-      disableRandomSamples: true,
-    }, Costs.find("MSE"));
-    const lines = reports.filter((r) => r.includes("[training-backend]"));
-    assertEquals(lines.length, 1, "one backend line per task");
-    assert(
-      BACKEND_LINE("backend=wasm deadlineSent=no capability=none").test(
-        lines[0],
-      ),
-      `unexpected backend line: ${lines[0]}`,
+    assertThrows(
+      () =>
+        trainDir(creature, dataDir, {
+          iterations: 1,
+          disableRandomSamples: true,
+          dropoutRate: 0.2,
+        }, Costs.find("MSE")),
+      RustTrainDirError,
     );
-  } finally {
-    setTrainDirReporter(undefined);
-    __setRustTrainDirEnabledForTests(undefined);
-    Deno.removeSync(dataDir, { recursive: true });
-  }
-});
-
-Deno.test("Issue #4146: the predictive-coding trainer reports backend=wasm deadlineSent=no capability=none", () => {
-  const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
-  const records: DataRecordInterface[] = [0, 1, 2, 3].map((i) => ({
-    input: new Float32Array([i & 1, (i >> 1) & 1]),
-    output: new Float32Array([(i & 1) ^ ((i >> 1) & 1)]),
-  }));
-  const dataDir = makeDataDir(records, records.length, {
-    input: creature.input,
-    output: creature.output,
-  });
-  const reports: string[] = [];
-  setTrainDirReporter((level, message) => {
-    reports.push(`${level}|${message}`);
-  });
-  try {
-    trainDir(creature, dataDir, {
-      iterations: 1,
-      disableRandomSamples: true,
-      predictiveCoding: { enabled: true },
-    }, Costs.find("MSE"));
-    const lines = reports.filter((r) => r.includes("[training-backend]"));
-    assertEquals(lines.length, 1, "one backend line per task");
-    assert(
-      BACKEND_LINE("backend=wasm deadlineSent=no capability=none").test(
-        lines[0],
-      ),
-      `unexpected backend line: ${lines[0]}`,
+    assertEquals(
+      reports.filter((r) => r.includes("[training-backend]")),
+      [],
+      "no backend ran, so none is reported",
     );
   } finally {
     setTrainDirReporter(undefined);
     Deno.removeSync(dataDir, { recursive: true });
   }
-});
-
-// --- CLI: a fake binary in a child process ----------------------------------
-
-const LEGACY_CLI_STDERR = `error: unrecognized subcommand 'capabilities'
-Usage: neat_ai_backpropagation <COMMAND>
-For more information, try '--help'.
-`;
-
-/**
- * Run the CLI driver in a child process with a fake `neat_ai_backpropagation`
- * shell script, and return the child's stdout. The FFI library is pointed at an
- * invalid file so the CLI path is taken. `driverArgs` go to the driver
- * (`--no-deadline` omits every deadline option).
- */
-function runCliChild(script: string, driverArgs: string[] = []): string {
-  const dir = Deno.makeTempDirSync({ prefix: "backend-report-cli-" });
-  try {
-    const binary = join(dir, "neat_ai_backpropagation");
-    const invalidLib = join(dir, "invalid-lib");
-    Deno.writeTextFileSync(invalidLib, "not a library");
-    Deno.writeTextFileSync(binary, `#!/bin/sh\n${script}\n`);
-    Deno.chmodSync(binary, 0o755);
-    const root = fromFileUrl(new URL("../../../", import.meta.url));
-    const child = new Deno.Command(Deno.execPath(), {
-      args: [
-        "run",
-        "-A",
-        "--config",
-        join(root, "deno.json"),
-        "--preload",
-        join(root, "test/_preload.ts"),
-        join(
-          root,
-          "test/architecture/training/fixtures/CliBackendReportDriver.ts",
-        ),
-        ...driverArgs,
-      ],
-      cwd: dir,
-      env: {
-        NEAT_AI_BACKPROP_ENABLED: "1",
-        NEAT_AI_BACKPROP_REQUIRE_FFI: "0",
-        NEAT_AI_BACKPROP_LIB_PATH: invalidLib,
-        NEAT_AI_BACKPROP_BINARY_PATH: binary,
-      },
-      stdout: "piped",
-      stderr: "piped",
-    }).outputSync();
-    const stderr = new TextDecoder().decode(child.stderr);
-    assert(child.success, stderr);
-    return new TextDecoder().decode(child.stdout);
-  } finally {
-    Deno.removeSync(dir, { recursive: true });
-  }
-}
-
-Deno.test({
-  name:
-    "Issue #4146: a deadline-capable CLI train reports backend=cli deadlineSent=yes capability=1 (POSIX shell fake CLI)",
-  ignore: Deno.build.os === "windows",
-  fn() {
-    const script = `if [ "$1" = capabilities ]; then
-  cat <<'CAPABILITIES'
-${CAPABILITIES}
-CAPABILITIES
-  exit 0
-fi
-output=""
-while [ "$#" -gt 0 ]; do
-  if [ "$1" = --output-dir ]; then shift; output="$1"; fi
-  shift
-done
-cat > "$output/result.json" <<'RESULT'
-${COMPLETED_RESPONSE}
-RESULT`;
-    const lines = runCliChild(script).split("\n").filter((l) =>
-      l.includes("[training-backend]")
-    );
-    assertEquals(lines.length, 1, "one backend line per task");
-    assert(
-      BACKEND_LINE("backend=cli deadlineSent=yes capability=1").test(lines[0]),
-      `unexpected backend line: ${lines[0]}`,
-    );
-  },
-});
-
-Deno.test({
-  name:
-    "Issue #4146: a deadline-capable CLI train with no timeout reports backend=cli deadlineSent=no capability=1 (POSIX shell fake CLI)",
-  ignore: Deno.build.os === "windows",
-  fn() {
-    // The fake CLI records its arguments so the test can prove no deadline flag
-    // reached it, alongside the reported line.
-    const script = `if [ "$1" = capabilities ]; then
-  cat <<'CAPABILITIES'
-${CAPABILITIES}
-CAPABILITIES
-  exit 0
-fi
-output=""
-while [ "$#" -gt 0 ]; do
-  if [ "$1" = --deadline-epoch-ms ]; then echo "UNEXPECTED_DEADLINE_FLAG" >&2; exit 9; fi
-  if [ "$1" = --output-dir ]; then shift; output="$1"; fi
-  shift
-done
-cat > "$output/result.json" <<'RESULT'
-${COMPLETED_RESPONSE}
-RESULT`;
-    const stdout = runCliChild(script, ["--no-deadline"]);
-    const lines = stdout.split("\n").filter((
-      l,
-    ) => l.includes("[training-backend]"));
-    assertEquals(lines.length, 1, "one backend line per task");
-    assert(
-      BACKEND_LINE("backend=cli deadlineSent=no capability=1").test(lines[0]),
-      `unexpected backend line: ${lines[0]}`,
-    );
-    // No deadline, so msFromDeadline is none whatever the clock says. The CLI
-    // has not read result.json when native-returned is written.
-    const phases = stdout.split("\n").filter((l) =>
-      l.includes("[training-phase]")
-    );
-    assertEquals(phases.length, 2, "two phase lines per task");
-    assertEquals(
-      phases.filter(
-        phaseLinePredicate(
-          "phase=native-returned timedOut=unknown msFromDeadline=none",
-        ),
-      ).length,
-      1,
-      "one native-returned line with timedOut=unknown",
-    );
-    assertEquals(
-      phases.filter(
-        phaseLinePredicate("phase=finalised timedOut=no msFromDeadline=none"),
-      ).length,
-      1,
-      "one finalised line",
-    );
-  },
-});
-
-Deno.test({
-  name:
-    "Issue #4146: a legacy CLI train reports backend=cli deadlineSent=no capability=none (POSIX shell fake CLI)",
-  ignore: Deno.build.os === "windows",
-  fn() {
-    const fixtures = fromFileUrl(
-      new URL(
-        "../../fixtures/native-backprop/cli-train-legacy/",
-        import.meta.url,
-      ),
-    );
-    const script = `if [ "$1" = capabilities ]; then
-  cat >&2 <<'EOF'
-${LEGACY_CLI_STDERR}EOF
-  exit 2
-fi
-output=""
-while [ "$#" -gt 0 ]; do
-  if [ "$1" = --output-dir ]; then shift; output="$1"; fi
-  shift
-done
-cp "${fixtures}best.json" "${fixtures}journal.jsonl" "$output/"`;
-    const stdout = runCliChild(script);
-    const lines = stdout.split("\n").filter((l) =>
-      l.includes("[training-backend]")
-    );
-    assertEquals(lines.length, 1, "one backend line per task");
-    assert(
-      BACKEND_LINE("backend=cli deadlineSent=no capability=none").test(
-        lines[0],
-      ),
-      `unexpected backend line: ${lines[0]}`,
-    );
-    assert(
-      stdout.includes("warn|") &&
-        stdout.includes("does not advertise the native deadline capability"),
-      "the legacy-deadline warning must reach the reporter",
-    );
-  },
 });
 
 // --- Phase lines: native-returned and finalised -----------------------------

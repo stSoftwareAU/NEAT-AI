@@ -141,6 +141,7 @@ Deno.test(
         // Train
         const trainedCreature = Creature.fromJSON(exportBefore);
         trainedCreature.validate();
+        trainedCreature.forwardOnly = true;
         train(trainedCreature, ts, {
           iterations: 100,
           disableRandomSamples: true,
@@ -302,6 +303,7 @@ Deno.test("IF: convergence with activation-weighted error distribution", async (
 
         const creatureC = Creature.fromJSON(exportJSON);
         creatureC.validate();
+        creatureC.forwardOnly = true;
         const resultC = train(creatureC, ts, {
           iterations: 500,
           targetError: errorB - 0.001,

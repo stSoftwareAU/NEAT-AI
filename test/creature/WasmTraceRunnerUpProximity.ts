@@ -5,17 +5,17 @@
  * `Creature.activateAndTrace()` always goes through WASM, so the TypeScript
  * `MAXIMUM.activateAndTrace` / `MINIMUM.activateAndTrace` bodies — which mark
  * close runner-ups as `used` — are never reached in production. Backpropagation
- * is still TypeScript and does leak a fraction of the gradient to those close
- * runner-ups, so a WASM trace that marked only the winner would leave a
- * connection with gradient but `used === false`, and `applyLearnings` would
- * disconnect a connection that is still learning.
+ * leaks a fraction of the gradient to those close runner-ups, so a WASM trace
+ * that marked only the winner would leave a connection with gradient but
+ * `used === false`, and compaction would disconnect a connection that is still
+ * learning.
  *
  * These tests exercise the creature-level path and assert on the resulting
  * synapse state, so they keep passing through any rewrite of how the trace data
  * gets back from WASM.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
 import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
@@ -68,17 +68,6 @@ function traceViaCreature(
     runnerUp: creature.state.connection(RUNNER_UP_INDEX, OUTPUT_INDEX),
     creature,
   };
-}
-
-/**
- * The hazard the rule exists to prevent: a synapse that received leaked
- * gradient but was never marked `used` gets disconnected by `applyLearnings`.
- */
-function assertNoGradientToUnusedSynapse(cs: SynapseState, label: string) {
-  assert(
-    cs.count === 0 || cs.used === true,
-    `${label}: runner-up received gradient (count=${cs.count}) but was not marked used (used=${cs.used})`,
-  );
 }
 
 Deno.test("MAXIMUM: WASM trace marks a close runner-up as used (#3640)", () => {
@@ -146,46 +135,4 @@ Deno.test("WASM trace agrees with the TypeScript trace on close runner-ups (#364
       }: WASM trace and TypeScript trace must agree on the runner-up`,
     );
   }
-});
-
-Deno.test("MAXIMUM: no gradient reaches an unused synapse after a WASM trace (#3640)", () => {
-  const creature = twoInputExtremum("MAXIMUM");
-  const config = createBackPropagationConfig({
-    generations: 1,
-    disableRandomSamples: true,
-    batchSize: 1000,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-
-  creature.activateAndTrace(
-    new Float32Array([1e-9, 9e-10]),
-    false,
-    sparseConfig,
-  );
-  creature.propagate(new Float32Array([0.5]), config, sparseConfig);
-
-  const runnerUp = creature.state.connection(RUNNER_UP_INDEX, OUTPUT_INDEX);
-  assertNoGradientToUnusedSynapse(runnerUp, "MAXIMUM");
-  assert(runnerUp.count > 0, "close runner-up must receive leaked gradient");
-});
-
-Deno.test("MINIMUM: no gradient reaches an unused synapse after a WASM trace (#3640)", () => {
-  const creature = twoInputExtremum("MINIMUM");
-  const config = createBackPropagationConfig({
-    generations: 1,
-    disableRandomSamples: true,
-    batchSize: 1000,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-
-  creature.activateAndTrace(
-    new Float32Array([-1e-9, -9e-10]),
-    false,
-    sparseConfig,
-  );
-  creature.propagate(new Float32Array([-0.5]), config, sparseConfig);
-
-  const runnerUp = creature.state.connection(RUNNER_UP_INDEX, OUTPUT_INDEX);
-  assertNoGradientToUnusedSynapse(runnerUp, "MINIMUM");
-  assert(runnerUp.count > 0, "close runner-up must receive leaked gradient");
 });

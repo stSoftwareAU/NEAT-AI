@@ -12,8 +12,11 @@
  * answer this produces is about the **ordering** rank implies, not about the
  * magnitude a GRQ-scale creature would see.
  *
+ * Needs `libneat_ai_backpropagation` (`NEAT_AI_BACKPROP_LIB_PATH`): `trainDir`
+ * is Rust only (Issue #4241).
+ *
  * Run with:
- *   NEAT_AI_BACKPROP_ENABLED=0 deno task memetic-gain-study \
+ *   deno task memetic-gain-study \
  *     --seeds=5 --json=docs/evidence/memetic-gain-3934.json
  *
  * @module memetic_gain_study

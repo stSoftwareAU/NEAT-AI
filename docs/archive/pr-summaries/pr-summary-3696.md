@@ -7,6 +7,7 @@ reference pages that contradicted the source — wrong option keys, wrong
 signatures, a stale priority scale and samples that could not type-check. Each
 cited line is now corrected to the source value, and a new fact-check guard pins
 every corrected claim to the shipped code so it cannot drift again silently.
+
 Closes #3696.
 
 ### `docs/api/COSTS_AND_ACTIVATIONS.md`
