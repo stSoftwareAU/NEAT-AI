@@ -58,6 +58,8 @@ Deno.test({
     // Ensure the proposal would actually drop some previous members.
     let captured: Creature[] = [];
     let expectedGenomes: ReturnType<Creature["exportJSON"]>[] = [];
+    // Issue #4239: whether the caller was a committed member when generation 2 started.
+    let callerCommitted = false;
 
     // Generation 2 is parked inside its dedup await, after the abandon, and is
     // released only once evolveDir has returned and restored the caller.
@@ -74,6 +76,7 @@ Deno.test({
       if (abandonOnDedup && liveNeat) {
         abandonOnDedup = false;
         hookFired = true;
+        callerCommitted = previousPopulation.includes(creature);
         // Dedup now precedes publication; `creatures` is the private proposal.
         expectedGenomes = previousPopulation.map((member) =>
           member.exportJSON()
@@ -98,6 +101,19 @@ Deno.test({
       teardownBudgetMS: 1_000,
       onNeatReady: (neat) => {
         liveNeat = neat;
+        // Issue #4239: rank the caller second so it stays a committed elite but
+        // is not the champion — the case the checkpoint used to lose.
+        const fitness = neat.fitness;
+        const realCalculate = fitness.calculate.bind(fitness);
+        fitness.calculate =
+          (async (...args: Parameters<typeof realCalculate>) => {
+            await realCalculate(...args);
+            const others = args[0].filter((member) => member !== creature);
+            creature.score = Math.max(...others.map((member) =>
+              member.score!
+            )) -
+              1e-6;
+          }) as typeof fitness.calculate;
         const realEvolve = (previousFittest?: Creature) =>
           evolve(neat, previousFittest);
         let calls = 0;
@@ -145,6 +161,10 @@ Deno.test({
       assert(
         hookFired,
         "the abandon hook must fire during generation 2's dedup",
+      );
+      assert(
+        callerCommitted,
+        "the caller must be a committed member so the checkpoint can lose it",
       );
       assert(background.generationTwo, "generation 2 must have started");
       // Generation 2 resumes only now, after the caller has been restored.

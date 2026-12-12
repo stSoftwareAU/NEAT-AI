@@ -3,8 +3,10 @@
  * entry points (Issue #3434).
  *
  * `evolveDir`, `evolveEnv`, and `evolveRL` share the same outer shape: they
- * track a champion clone across generations, restore it into the caller
- * creature at the end, then return. The caller's genome is snapshotted before
+ * track a champion clone across generations, checkpoint the population, then
+ * restore the champion into the caller creature at the end and return. The
+ * checkpoint is written before the restore, because the caller is itself a
+ * population member (Issue #4239). The caller's genome is snapshotted before
  * the population is built, and the snapshot is restored instead when the
  * champion is unusable (Issue #4061). The caller is validated at entry, so an
  * unusable caller is rejected before anything is touched (Issue #4078). Before
@@ -25,6 +27,10 @@
  */
 
 import type { Creature } from "@creature";
+import {
+  type CheckpointSource,
+  writeCreatures,
+} from "@creature/CheckpointWriter.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { clearDistanceCache } from "@breed/DistanceCache.ts";
 import { clearWasmCompilationCache } from "@wasm/WasmCompilationCache.ts";
@@ -137,6 +143,70 @@ export function restoreEvolveChampion(
     );
   }
   caller.loadFrom(snapshot, debug, label);
+}
+
+/** Inputs to {@link persistEvolveOutcome}. */
+export interface PersistEvolveOutcomeOptions {
+  /** Population to checkpoint (the run's `Neat`). */
+  source: CheckpointSource;
+  /** Checkpoint directory; nothing is written when absent. */
+  creatureStore?: string;
+  /** The caller creature, restored last. */
+  caller: Creature;
+  /** The run's champion, if one was adopted. */
+  champion: Creature | undefined;
+  /** The caller's original genome from {@link snapshotEvolveCaller}. */
+  snapshot: Creature;
+  /** Passed through to `restoreEvolveChampion`. */
+  debug: boolean;
+  /** Context label for log lines and thrown errors. */
+  label: string;
+}
+
+/**
+ * Checkpoint the run's population, then restore the champion into the caller
+ * (Issue #4239).
+ *
+ * The caller is itself a population member: `Neat.populatePopulation` adopts it
+ * as member 0. Restoring first would overwrite that committed member with the
+ * champion, so the checkpoint would save the champion in its place and the
+ * caller's committed genome would be lost. The write therefore runs first.
+ *
+ * If the write fails, the restore still runs so the caller ends with the
+ * champion, and the write error is rethrown. If the restore also fails, both
+ * errors are thrown together as an `AggregateError`. A restore failure after a
+ * successful write propagates unchanged.
+ *
+ * @param options The population, checkpoint directory, caller and champion.
+ * @throws The checkpoint write error, after the restore has run; an
+ *   `AggregateError` when the write and the restore both fail; or the restore
+ *   error when the write succeeded.
+ */
+export async function persistEvolveOutcome(
+  options: PersistEvolveOutcomeOptions,
+): Promise<void> {
+  const { source, creatureStore, caller, champion, snapshot, debug, label } =
+    options;
+  const restore = () =>
+    restoreEvolveChampion(caller, champion, snapshot, debug, label);
+  if (!creatureStore) {
+    restore();
+    return;
+  }
+  try {
+    await writeCreatures(source, creatureStore);
+  } catch (writeError) {
+    try {
+      restore();
+    } catch (restoreError) {
+      throw new AggregateError(
+        [writeError, restoreError],
+        `${label}: checkpoint write and champion restore both failed`,
+      );
+    }
+    throw writeError;
+  }
+  restore();
 }
 
 /**
