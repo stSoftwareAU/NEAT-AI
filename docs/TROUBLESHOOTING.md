@@ -188,8 +188,8 @@ the full surface.
 
 See [`troubleshooting/ONNX.md`](troubleshooting/ONNX.md) for full details.
 
-- **`checkOnnxCompatibility` reports unsupported squashes** — IF, MINIMUM,
-  MAXIMUM, HYPOT, HYPOTv2, MEAN are not exportable. →
+- **`checkOnnxCompatibility` reports unsupported squashes** — IF, MINIMUM and
+  MAXIMUM are not exportable. →
   [Unsupported squashes](troubleshooting/ONNX.md#checkonnxcompatibility-reports-unsupported-squashes).
 - **Exported ONNX model produces different outputs** — small differences (<
   1e-10) are expected; larger differences usually indicate recurrent

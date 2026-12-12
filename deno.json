@@ -48,7 +48,6 @@
     "@config/": "./src/config/",
     "@costs/": "./src/costs/",
     "@creature/": "./src/creature/",
-    "@deprecated/": "./src/deprecated/",
     "@discovery/": "./src/discovery/",
     "@errors/": "./src/errors/",
     "@intelligentDesign/": "./src/intelligentDesign/",

@@ -3,11 +3,9 @@
 > **TL;DR** — A **squash** function ([NEAT-AI](../AGENTS.md#-terminology)'s name
 > for an activation function) is the small per-neuron non-linearity that turns a
 > neuron's pre-activation sum `v = b + Σ(wᵢ·aᵢ)` into its output. NEAT-AI ships
-> 32 standard squashes, 3 aggregate functions, and 3 deprecated squashes kept
-> only for backward compatibility — every name in the tables below resolves to a
-> real export under [`src/methods/activations/`](../src/methods/activations/)
-> (or [`src/deprecated/`](../src/deprecated/) for the deprecated set). This
-> guide explains how to pick one. Acronyms used here: **ReLU** (Rectified Linear
+> 32 standard squashes and 3 aggregate functions — every name in the tables
+> below resolves to a real export under
+> [`src/methods/activations/`](../src/methods/activations/). This guide explains how to pick one. Acronyms used here: **ReLU** (Rectified Linear
 > Unit), **GELU** (Gaussian Error Linear Unit), **ELU** (Exponential Linear
 > Unit), **SELU** (Scaled ELU), **TANH** (hyperbolic tangent), **NaN** (Not a
 > Number).
@@ -117,46 +115,17 @@ activation functions that transform a single value.
 | MAXIMUM | (-inf, inf)  |          1           | Outputs the largest input value plus bias                   |
 | MINIMUM | (-inf, inf)  |          1           | Outputs the smallest input value plus bias                  |
 
-### 🗄️ Deprecated Functions
+### 🗄️ Removed Functions
 
-These functions have a mutation probability of **0**, meaning NEAT-AI will never
-select them for new neurons. They remain available for backward compatibility
-with existing trained models.
+`HYPOT`, `HYPOTv2` and `MEAN` have been removed. A creature that still uses one
+no longer loads: NEAT-AI throws an `ActivationError` saying the activation was
+removed. Re-evolve the creature, or rewrite those neurons by hand first:
 
-> [!WARNING]
-> The deprecated functions below (HYPOT, HYPOTv2, MEAN) will never be assigned
-> to neurons by NEAT-AI's evolution. If you load a model that uses them, they
-> will continue to function correctly, but you should plan to migrate away from
-> them in future training runs.
-
-`HYPOT` is rewritten automatically: loading a pre-v2.0.0 creature runs
-[`UpgradeTwo`](../src/upgrade/UpgradeTwo.ts), which feeds each inbound synapse
-through a `SQUARE` neuron, turns the `HYPOT` neuron itself into `SQRT`, and
-moves its bias onto a following `IDENTITY` neuron — reproducing
-`hypot(…) + bias` from standard activations. The registration and the compaction
-support for `HYPOT` are therefore retained deliberately so those legacy
-creatures still load and compact (Issue #3446).
-
-`HYPOTv2` is rewritten automatically: loading a pre-v2.0.0 creature runs
-[`UpgradeTwo`](../src/upgrade/UpgradeTwo.ts), which replaces each `HYPOTv2`
-neuron with an equivalent `SQRT` neuron fed by `SQUARE` neurons. The
-registration and the compaction support for `HYPOTv2` are therefore retained
-deliberately so those legacy creatures still load and compact (Issue #3447).
-
-`MEAN` has **no** automatic rewrite. Its replacement is an `IDENTITY` neuron
-whose inbound weights are each divided by the neuron's inbound synapse count —
-`MEAN` computes `Σ(wᵢ·xᵢ)/n + bias`, which is exactly `IDENTITY` over weights
-`wᵢ/n`. Migrate by hand when re-training; note the two forms only stay
-equivalent while `n` is fixed, so evolution adding a synapse changes a `MEAN`
-neuron's scale but not the `IDENTITY` form's. Because nothing rewrites `MEAN`
-for you, its registry entry and compaction support are retained deliberately so
-creatures still carrying it keep loading and compacting (Issue #3448).
-
-| Name                                    | Output Range | Replacement                              | Why Deprecated                                      |
-| :-------------------------------------- | :----------- | :--------------------------------------- | :-------------------------------------------------- |
-| [HYPOT](../src/deprecated/HYPOT.ts)     | (-inf, inf)  | `SQRT` + `SQUARE` neurons                | Expensive, unpredictable behaviour as a squash      |
-| [HYPOTv2](../src/deprecated/HYPOTv2.ts) | [0, inf)     | `SQRT` + `SQUARE` neurons                | Same issues as HYPOT                                |
-| [MEAN](../src/deprecated/MEAN.ts)       | (-inf, inf)  | `IDENTITY` neuron, inbound weights ÷ `n` | A standard neuron can replicate averaging behaviour |
+| Name      | Rewrite                                                                            |
+| :-------- | :--------------------------------------------------------------------------------- |
+| `HYPOT`   | Each inbound synapse into a `SQUARE` neuron, those into `SQRT`, bias on `IDENTITY` |
+| `HYPOTv2` | Same as `HYPOT`                                                                    |
+| `MEAN`    | `IDENTITY` neuron with each inbound weight divided by the inbound synapse count    |
 
 ### 🧮 Output-Only Activations (Issue #2793)
 
@@ -237,11 +206,6 @@ flowchart TD
     Load -->|normalised + warn| Out
     Hidden["Hidden neurons"] -->|unchanged| Free[Free / allow-listed mix]
 ```
-
-All three deprecated squashes still load and activate correctly so legacy models
-keep working — they are just excluded from the mutation pool. New training runs
-will never select them. See [`src/deprecated/`](../src/deprecated/) for the
-implementations.
 
 ### 🔄 Where the Squash Sits in the Compute Pipeline
 
@@ -468,7 +432,7 @@ two opt-in levers (both default to off, so the free 34-type mix is unchanged):
 ```
 
 The wildcard only covers squashes evolution may normally introduce
-(`mutationProbability > 0`), so deprecated and output-only activations stay out
+(`mutationProbability > 0`), so output-only activations stay out
 unless you name them explicitly. When both levers are set the allow-list is the
 hard boundary and the weights apply within it. Invalid budgets — unknown names,
 negative weights, or a map that leaves nothing selectable — fail loud at

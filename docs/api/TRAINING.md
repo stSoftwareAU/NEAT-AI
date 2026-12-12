@@ -280,7 +280,7 @@ The safe variant is exactly these exact, lossless transforms:
    contribution `weight · constant.bias` is folded into `B.bias` and the synapse
    dropped; once a constant has no outbound synapses it is deleted. A constant
    feeding an **aggregate** consumer
-   (`MAXIMUM`/`MINIMUM`/`IF`/`HYPOT`/`HYPOTv2`) is retained.
+   (`MAXIMUM`/`MINIMUM`/`IF`) is retained.
    (`src/compact/ConstantFold.ts`)
 2. **Transitive constant fold to a fixpoint + zero-varying-input collapse.**
    Each fold can turn another neuron's inputs entirely constant, so the pass
@@ -317,7 +317,7 @@ The safe variant is exactly these exact, lossless transforms:
    member **latest in the export's neuron order**, so every redirected synapse
    stays forward rather than becoming a stripped recurrent edge; the target must
    **sum** the contributions, so every aggregate target
-   (`MAXIMUM`/`MINIMUM`/`HYPOT`/`HYPOTv2`/`IF`) is declined — `IF` included,
+   (`MAXIMUM`/`MINIMUM`/`IF`) is declined — `IF` included,
    because re-associating one of its per-role float32 sums is exact only in real
    arithmetic, and a rounding-sized shift either flips its branch selector or
    moves the selected branch's value. (`src/compact/ParallelBridgeMerge.ts`)

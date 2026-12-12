@@ -124,7 +124,7 @@ Deno.bench({
   baseline: true,
 }, () => {
   const result = getSquashType(singleName);
-  if (result === SquashType.Hypotenuse) throw new Error("unreachable");
+  if (result === SquashType.If) throw new Error("unreachable");
 });
 
 Deno.bench({
@@ -132,7 +132,7 @@ Deno.bench({
   group: "single-lookup",
 }, () => {
   const result = singleArray[0];
-  if (result === SquashType.Hypotenuse) throw new Error("unreachable");
+  if (result === SquashType.If) throw new Error("unreachable");
 });
 
 console.log("\n" + "=".repeat(70));

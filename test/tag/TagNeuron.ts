@@ -14,7 +14,7 @@ Deno.test("TagNode", () => {
       {
         bias: 0,
         type: "output",
-        squash: "MEAN",
+        squash: "IDENTITY",
         index: 3,
         tags: [
           {

@@ -8,7 +8,6 @@
  *
  * Limitations:
  * - Aggregate functions (IF, MINIMUM, MAXIMUM) are not supported
- * - Deprecated functions (HYPOT, HYPOTv2, MEAN) are not supported
  * - Recurrent connections (feedback loops) are not supported
  *
  * Uses Australian English spelling throughout.

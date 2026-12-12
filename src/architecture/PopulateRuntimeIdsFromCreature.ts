@@ -80,9 +80,7 @@ export function exportJSONWithRuntimeIds(creature: Creature): CreatureExport {
  * Internal-only runtime-ids export that **bypasses** the Issue #2546
  * forward-only assertion. Use only on paths that legitimately need to
  * serialise a potentially-corrupt creature for further processing
- * (e.g. the legacy `upgrade()` / `upgradeTwo()` pipeline before `fix()`
- * finishes its repair pass on residual recurrent edges from 1.x/2.x
- * genomes, and the `NeatScheduling` training-failure diagnostic write
+ * (e.g. the `NeatScheduling` training-failure diagnostic write
  * already on an error path that must not be masked by another throw).
  *
  * Always pair the call with a code comment naming the bypass — when in

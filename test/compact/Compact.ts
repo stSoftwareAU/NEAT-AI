@@ -14,7 +14,7 @@ Deno.test("compact - removes hidden neurons with no reachable output path", () =
       { type: "hidden", squash: "LOGISTIC", bias: -0.5, index: 4 },
       { type: "hidden", squash: "LOGISTIC", bias: 0, index: 5 },
       { type: "hidden", squash: "LOGISTIC", bias: 0.5, index: 6 },
-      { type: "hidden", squash: "MEAN", bias: -0.25, index: 7 },
+      { type: "hidden", squash: "IDENTITY", bias: -0.25, index: 7 },
       {
         type: "output",
         squash: "IDENTITY",
@@ -245,7 +245,7 @@ Deno.test("compact - removes self-loops and unused paths preserving behaviour", 
       { type: "hidden", squash: "LOGISTIC", bias: -0.5, index: 4 },
       { type: "hidden", squash: "LOGISTIC", bias: 0, index: 5 },
       { type: "hidden", squash: "LOGISTIC", bias: 0.5, index: 6 },
-      { type: "hidden", squash: "MEAN", bias: -0.25, index: 7 },
+      { type: "hidden", squash: "IDENTITY", bias: -0.25, index: 7 },
       {
         type: "output",
         squash: "LOGISTIC",

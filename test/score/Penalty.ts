@@ -1,7 +1,6 @@
-import { assert, assertAlmostEquals, fail } from "@std/assert";
+import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { calculate, valuePenalty } from "@architecture/Score.ts";
-import { upgradeTwo } from "../../mod.ts";
 
 function setupCreature() {
   const creature = Creature.fromJSON(
@@ -24,14 +23,6 @@ function setupCreature() {
 Deno.test("Score: Calculation with given parameters", () => {
   const creature = setupCreature();
   const score = calculate(creature, 0.603, 0.000_000_1);
-  const upgradeExport = upgradeTwo(creature.exportJSON());
-  const upgradeCreature = Creature.fromJSON(upgradeExport);
-  const upgradedScore = calculate(upgradeCreature, 0.603, 0.000_000_1);
-  if (upgradedScore < score) {
-    fail(
-      `Upgraded score: ${upgradedScore} difference: ${upgradedScore - score}`,
-    );
-  }
 
   // The fitness score is defined in src/architecture/Score.ts as:
   //   score = 1 - error - complexityPenalty - versionPenalty
