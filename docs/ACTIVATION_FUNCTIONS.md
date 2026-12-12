@@ -5,10 +5,10 @@
 > neuron's pre-activation sum `v = b + Σ(wᵢ·aᵢ)` into its output. NEAT-AI ships
 > 32 standard squashes and 3 aggregate functions — every name in the tables
 > below resolves to a real export under
-> [`src/methods/activations/`](../src/methods/activations/). This guide explains how to pick one. Acronyms used here: **ReLU** (Rectified Linear
-> Unit), **GELU** (Gaussian Error Linear Unit), **ELU** (Exponential Linear
-> Unit), **SELU** (Scaled ELU), **TANH** (hyperbolic tangent), **NaN** (Not a
-> Number).
+> [`src/methods/activations/`](../src/methods/activations/). This guide explains
+> how to pick one. Acronyms used here: **ReLU** (Rectified Linear Unit),
+> **GELU** (Gaussian Error Linear Unit), **ELU** (Exponential Linear Unit),
+> **SELU** (Scaled ELU), **TANH** (hyperbolic tangent), **NaN** (Not a Number).
 
 ## 🔗 Sibling docs in the **Compute / WASM** cluster
 
@@ -432,13 +432,12 @@ two opt-in levers (both default to off, so the free 34-type mix is unchanged):
 ```
 
 The wildcard only covers squashes evolution may normally introduce
-(`mutationProbability > 0`), so output-only activations stay out
-unless you name them explicitly. When both levers are set the allow-list is the
-hard boundary and the weights apply within it. Invalid budgets — unknown names,
-negative weights, or a map that leaves nothing selectable — fail loud at
-configuration time. See
-[PERFORMANCE_RESEARCH.md](./PERFORMANCE_RESEARCH.md#what-shipped) for the
-rationale and measurements.
+(`mutationProbability > 0`), so output-only activations stay out unless you name
+them explicitly. When both levers are set the allow-list is the hard boundary
+and the weights apply within it. Invalid budgets — unknown names, negative
+weights, or a map that leaves nothing selectable — fail loud at configuration
+time. See [PERFORMANCE_RESEARCH.md](./PERFORMANCE_RESEARCH.md#what-shipped) for
+the rationale and measurements.
 
 A third lever is **depth-aware** rather than global: `deepChainSquashBias`
 (#3974) down-weights _gradient-blocking_ activations — the ones this document

@@ -35,8 +35,8 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `quality.sh`, together with their tests and benches. Discovery recording
   (elastic error distribution) is unchanged.
 - **Breaking:** the `HYPOT`, `HYPOTv2` and `MEAN` activations are gone, with
-  `src/deprecated/`, `upgradeOne`, `upgradeTwo` and the `upgradeTwo` export
-  from `mod.ts`. A creature that still uses one of them no longer loads:
+  `src/deprecated/`, `upgradeOne`, `upgradeTwo` and the `upgradeTwo` export from
+  `mod.ts`. A creature that still uses one of them no longer loads:
   `Activations.find()` throws an `ActivationError` saying the activation was
   removed. Every current GRQ creature (4.x) was checked and uses none of them.
   `upgrade()` now promotes 0.x and 1.x creatures straight to 2.0.0 before the
