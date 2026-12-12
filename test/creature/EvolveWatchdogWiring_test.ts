@@ -3,7 +3,6 @@ import { Creature } from "@creature";
 import {
   evolveDir,
   type EvolveDirDeps,
-  evolveEnv,
   evolveRL,
 } from "../../src/creature/CreatureTraining.ts";
 import type { Neat } from "@neat/Neat.ts";
@@ -20,17 +19,16 @@ import {
 import type { Logger } from "@utils/Logger.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
 import { computeHardDeadlineTS } from "@neat/HardDeadline.ts";
-import type { LegacyEpisodeAdapter } from "@creature/EpisodicFitnessTypes.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 /**
- * Issue #4067: `evolveDir`, `evolveEnv` and `evolveRL` arm the run's
+ * Issue #4067: `evolveDir` and `evolveRL` arm the run's
  * event-loop watchdog, keep it in step with completed generations, and
  * disarm it on every exit. These tests run in-process with a recording
  * `deps.armWatchdog` stub, so no Worker is spawned and nothing is killed.
  *
- * The run starts far in the future, as in `EvolveEnvHardDeadline_test.ts`, so
+ * The run starts far in the future, as in `EvolveRLHardDeadline_test.ts`, so
  * no bound is reached and the normal path is what gets exercised.
  */
 
@@ -47,7 +45,7 @@ const RUN_LINE =
   "[Neat] Run wedged after 720s at generation {generation} (event loop blocked past the hard cap; watchdog killing the process)";
 const STUCK_MESSAGE = "staged evolve failure";
 
-type EntryPoint = "evolveDir" | "evolveEnv" | "evolveRL";
+type EntryPoint = "evolveDir" | "evolveRL";
 
 interface Recorded {
   options: EventLoopWatchdogOptions;
@@ -108,27 +106,6 @@ function tinyDataSet(): DataRecordInterface[] {
     { input: new Float32Array([1, 0]), output: new Float32Array([1]) },
     { input: new Float32Array([1, 1]), output: new Float32Array([0]) },
   ];
-}
-
-/** Single-tick adapter that can never reach `targetError`. */
-function buildLegacyAdapter(): LegacyEpisodeAdapter<null, number> {
-  return {
-    inputCount: 1,
-    outputCount: 1,
-    maxSteps: 1,
-    reset(_seed?: number): null {
-      return null;
-    },
-    observe(_state: null): Float32Array {
-      return new Float32Array([1.0]);
-    },
-    decode(output: Float32Array): number {
-      return output[0];
-    },
-    step(_state: null, action: number) {
-      return { state: null, reward: -Math.abs(action - 99), done: true };
-    },
-  };
 }
 
 class UnreachableAdapter extends EpisodeAdapter<null, number> {
@@ -193,15 +170,6 @@ async function runEntryPoint(
         await Deno.remove(dataSetDir, { recursive: true });
       }
     }
-    if (entry === "evolveEnv") {
-      const result = await evolveEnv(
-        new Creature(1, 1),
-        buildLegacyAdapter(),
-        options,
-        deps,
-      );
-      return result.generation;
-    }
     const result = await evolveRL(
       new Creature(1, 1),
       new UnreachableAdapter(),
@@ -237,7 +205,7 @@ function assertArmedThroughRun(armed: Recorded[], generation: number): void {
   }
 }
 
-for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+for (const entry of ["evolveDir", "evolveRL"] as const) {
   Deno.test({
     name:
       `${entry}: arms the first-generation watchdog, re-arms the hard cap after generation 1, and disarms on return`,
@@ -305,7 +273,7 @@ const GENERATION_PHASES: EventLoopWatchdogPhase[] = [
   "untracked",
 ];
 
-for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+for (const entry of ["evolveDir", "evolveRL"] as const) {
   Deno.test(`${entry}: cooperative abandonment that wins the deadline poll does not bank a generation`, async () => {
     const { armed, armWatchdog } = recordingArm();
     let cancelled = false;
@@ -334,7 +302,7 @@ for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
   });
 }
 
-for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+for (const entry of ["evolveDir", "evolveRL"] as const) {
   Deno.test(`${entry}: an in-fitness abandonment whose result wins the race is still banked (Issue #4052)`, async () => {
     const { armed, armWatchdog } = recordingArm();
     let cancelled = false;
@@ -361,7 +329,7 @@ for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
   });
 }
 
-for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+for (const entry of ["evolveDir", "evolveRL"] as const) {
   for (const abandonIn of ["breeding", "mutation", "deduplication"] as const) {
     Deno.test(`${entry}: an abandon in ${abandonIn} leaves the watchdog between phases`, async () => {
       const { armed, armWatchdog } = recordingArm();
@@ -395,7 +363,7 @@ for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
  * mark `untracked` itself. A stall in the teardown that follows must not be
  * blamed on the abandoned generation's last phase or operation.
  */
-for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+for (const entry of ["evolveDir", "evolveRL"] as const) {
   Deno.test({
     name:
       `${entry}: a deadline race that ends the run while evolve() is held leaves the watchdog between phases`,
@@ -471,7 +439,7 @@ for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
  * can name the phase the main thread was in. Phases from every armed handle
  * are concatenated in arm order, which is the order the run emitted them.
  */
-for (const entry of ["evolveDir", "evolveEnv", "evolveRL"] as const) {
+for (const entry of ["evolveDir", "evolveRL"] as const) {
   Deno.test({
     name:
       `${entry}: generation phases reach the watchdog, fitness before mutation, and stop once the run returns`,

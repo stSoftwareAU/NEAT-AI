@@ -34,6 +34,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   TypeScript training loop, and the `--native-core-backprop` flag of
   `quality.sh`, together with their tests and benches. Discovery recording
   (elastic error distribution) is unchanged.
+- **Breaking:** `Creature.evolveEnv()` and its object-shaped episode API are
+  gone: `evolveEnv` (method and function), `EpisodicFitness`,
+  `LegacyEpisodeAdapter` and `EpisodicOptions` (`trialsPerScore`,
+  `initialPerturbation`, `rewardToError`). Subclass `EpisodeAdapter` and call
+  `Creature.evolveRL()`; `episodesPerCreature` replaces `trialsPerScore`.
+  `EpisodeTrialsEvent` and `defaultRewardToError` are still exported, now from
+  `src/creature/EpisodeTrials.ts`.
 
 - **Predictive coding (breaking):** removed the experimental predictive-coding
   training mode and everything that served it: the `predictiveCoding` option on

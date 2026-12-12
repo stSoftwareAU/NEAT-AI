@@ -2,7 +2,7 @@
 
 How long can an evolution run actually take? This document is the single source
 of truth for the **`timeoutMinutes`** option and the **absolute hard cap** that
-bounds `evolveDir` (and its siblings `evolveDataSet`, `evolveEnv`, `evolveRL`).
+bounds `evolveDir` (and its siblings `evolveDataSet` and `evolveRL`).
 
 > [!IMPORTANT]
 > **The guarantee in one line:** a run configured with `timeoutMinutes = T`
@@ -26,8 +26,8 @@ That guarantee has exactly one carve-out.
 > (`[Neat] First generation wedged after Ns … in-flight: <ids>`) and `evolveDir`
 > returns with `generation === 0` and
 > `terminationReason: "first-generation-wedged"`. Every generation after the
-> first is capped exactly as described below. `evolveEnv` and `evolveRL` apply
-> the same first-generation bound and hard cap as `evolveDir` (Issue #4056);
+> first is capped exactly as described below. `evolveRL` applies the same
+> first-generation bound and hard cap as `evolveDir` (Issue #4056);
 > `evolveDataSet` delegates to `evolveDir`.
 
 ## 🧩 The deadlines
@@ -91,21 +91,21 @@ predicate, applying the same one-generation floor
   phase returns `evolve()` checks `isRunAbandonedSince` and returns before
   anything sorts or commits `neat.population`. The result it hands back is still
   real — the champion and averages come from a sorted _copy_ of the population —
-  because `evolveDir`, `evolveEnv` and `evolveRL` all race `evolve()` against
-  the same deadlines and adopt that champion. A generation abandoned later,
-  while breeding, mutating or deduplicating, is different: nothing was
-  committed, so its result is marked `constructionAbandoned` and the callers do
-  not bank it. The teardown's checkpoint write (`writeCreatures`) also iterates
-  a snapshot of the population taken at entry, so the checkpoint holds every
-  member exactly once (Issue #4052). **Generation 1 is awaited past the hard
-  cap, but only up to the first-generation bound** (Issues #3940, #4053):
-  bounding it at the hard cap is what produced
-  `keeping the 0 generation(s) already evolved`, and the per-task budgets below
-  still clamp every discovery / training child to the cap, so a generation 1
-  that is merely late ends on its own. One that outlives the first-generation
-  bound is abandoned with `terminationReason` `"first-generation-wedged"`; its
-  in-flight training tasks are cancelled (their schedule-time captures under
-  `NEAT_AI_TRAINING_TASK_CAPTURE_DIR` are kept, GRQ #4794) and named in the log.
+  because `evolveDir` and `evolveRL` both race `evolve()` against the same
+  deadlines and adopt that champion. A generation abandoned later, while
+  breeding, mutating or deduplicating, is different: nothing was committed, so
+  its result is marked `constructionAbandoned` and the callers do not bank it.
+  The teardown's checkpoint write (`writeCreatures`) also iterates a snapshot of
+  the population taken at entry, so the checkpoint holds every member exactly
+  once (Issue #4052). **Generation 1 is awaited past the hard cap, but only up
+  to the first-generation bound** (Issues #3940, #4053): bounding it at the hard
+  cap is what produced `keeping the 0 generation(s) already evolved`, and the
+  per-task budgets below still clamp every discovery / training child to the
+  cap, so a generation 1 that is merely late ends on its own. One that outlives
+  the first-generation bound is abandoned with `terminationReason`
+  `"first-generation-wedged"`; its in-flight training tasks are cancelled (their
+  schedule-time captures under `NEAT_AI_TRAINING_TASK_CAPTURE_DIR` are kept, GRQ
+  #4794) and named in the log.
 - **Over-run** — independently of the hard cap, when elapsed exceeds
   `timeoutMinutes × factor` after at least one generation, the loop stops
   starting new generations and finishes with the population committed, after at
@@ -219,9 +219,9 @@ A GRQ-22 `location` child was silent for ~2.5 h, which was equally consistent
 with a wedge in the teardown as with one in the loop.
 
 [`src/creature/BoundedEvolveTeardown.ts`](../src/creature/BoundedEvolveTeardown.ts)
-is the single teardown shared by `evolveDir`, `evolveEnv` and `evolveRL`. It
-runs three steps, in this order (with a short naming pass between steps 2 and 3,
-described after the list):
+is the single teardown shared by `evolveDir` and `evolveRL`. It runs three
+steps, in this order (with a short naming pass between steps 2 and 3, described
+after the list):
 
 1. **Persist first.** The `creatureStore` write and then the champion restore
    run _before_ anything that can block, so the evolved improvement is on disk
@@ -253,17 +253,17 @@ terminating the workers, so those tasks are named there too.
 
 On a normal finish, `finishUp()` also checks `trainingComplete` and
 `discoveryComplete`, even when neither in-progress map contains work. A queued
-result keeps the loop open for another generation to process it. In `evolveDir`,
-`evolveEnv` and `evolveRL`, the over-run guard trips at the same instant the
-time budget ends the last generation, so it fires on every run that ends on its
-time budget. When it stops new generations while a mergeable result is still
-queued (a training result with a finite error, or any discovery result), the
-loop runs exactly one more `evolve()` to merge and commit it, so a training
-result gets its `Training <id> completed` line and reaches the population and
-creature store (Issue #4099). A failed training task, queued with a non-finite
-error that `processCompletedResults()` skips, does not claim the pass and is
-left for the teardown. `Neat.claimOverrunMergePass()` grants that pass at most
-once per run and logs
+result keeps the loop open for another generation to process it. In `evolveDir`
+and `evolveRL`, the over-run guard trips at the same instant the time budget
+ends the last generation, so it fires on every run that ends on its time budget.
+When it stops new generations while a mergeable result is still queued (a
+training result with a finite error, or any discovery result), the loop runs
+exactly one more `evolve()` to merge and commit it, so a training result gets
+its `Training <id> completed` line and reaches the population and creature store
+(Issue #4099). A failed training task, queued with a non-finite error that
+`processCompletedResults()` skips, does not claim the pass and is left for the
+teardown. `Neat.claimOverrunMergePass()` grants that pass at most once per run
+and logs
 `[Neat] Over-run stop: running one more generation to merge N settled result(s) (training: T, discovery: D) before finishing`.
 The pass is still bounded by the hard deadline like every generation: if the
 hard cap passes during it, the generation is abandoned and its merged tasks are
@@ -307,11 +307,11 @@ discovery or replay creature built from a trained fittest keeps that earlier
 task's `trainID` tag.
 
 Issue #4061 narrows what the restore step may hand back. Each entry point
-(`evolveDir`, `evolveEnv`, `evolveRL`) validates the caller's creature on entry
-(Issue #4078) and then snapshots it. A caller with fewer than `input + output`
-neurons, or one that fails `validate()`, is rejected with a `ValidationError`
-before any signal listener, worker or population is registered or built, and is
-left untouched. The restore (`restoreEvolveChampion` in
+(`evolveDir`, `evolveRL`) validates the caller's creature on entry (Issue #4078)
+and then snapshots it. A caller with fewer than `input + output` neurons, or one
+that fails `validate()`, is rejected with a `ValidationError` before any signal
+listener, worker or population is registered or built, and is left untouched.
+The restore (`restoreEvolveChampion` in
 [`src/creature/EvolveTeardown.ts`](../src/creature/EvolveTeardown.ts)) loads the
 champion only when it is usable: at least `input + output` neurons, and
 `validate()` passes. Otherwise it puts the caller's original genome back from
@@ -328,20 +328,19 @@ instead, because that population can still hold the caller's creature.
 
 Issue #4072 covers the failure path, which the teardown above does not. Each
 entry point's outer `finally` removes its SIGTERM listener on every exit, and
-`evolveEnv` and `evolveRL` also remove their abort listener, so a run that
-throws no longer swallows a supervisor's SIGTERM. When the run fails before the
-success path's teardown has completed, that `finally` also terminates the
-`WorkerHandler`s (`evolveDir`) or the `EpisodeWorkerPool` (`evolveRL`, when one
-was created), names the tasks the run leaves behind
-(`abandonInFlightAtTeardown()` for those in flight, then
-`discardUnprocessedResults()` for results queued but never merged), disposes the
-population except the caller's creature, disposes the champion and releases the
-process-global evolve caches. `evolveEnv` creates no workers. Each of those
-cleanup steps is isolated: an error is logged and never replaces the error that
-caused the failure, which still propagates to the caller. The Issue #4061
-restore still runs first, before the population is disposed. The success and
-failure paths release the same resources; the failure path differs only in
-running that release when the success teardown has not completed.
+`evolveRL` also removes its abort listener, so a run that throws no longer
+swallows a supervisor's SIGTERM. When the run fails before the success path's
+teardown has completed, that `finally` also terminates the `WorkerHandler`s
+(`evolveDir`) or the `EpisodeWorkerPool` (`evolveRL`, when one was created),
+names the tasks the run leaves behind (`abandonInFlightAtTeardown()` for those
+in flight, then `discardUnprocessedResults()` for results queued but never
+merged), disposes the population except the caller's creature, disposes the
+champion and releases the process-global evolve caches. Each of those cleanup
+steps is isolated: an error is logged and never replaces the error that caused
+the failure, which still propagates to the caller. The Issue #4061 restore still
+runs first, before the population is disposed. The success and failure paths
+release the same resources; the failure path differs only in running that
+release when the success teardown has not completed.
 
 The budget defaults to `DEFAULT_TEARDOWN_STEP_BUDGET_MS` (5 s) per step. The
 teardown always emits **one summary line** naming what it left behind, so the
@@ -809,8 +808,8 @@ applies.
 
 ### Armed by the training entry points (Issue #4067)
 
-When `timeoutMinutes` is set, `evolveDir`, `evolveEnv` and `evolveRL` arm the
-watchdog through `armRunWatchdog` in
+When `timeoutMinutes` is set, `evolveDir` and `evolveRL` arm the watchdog
+through `armRunWatchdog` in
 [`src/creature/EvolveRunWatchdog.ts`](../src/creature/EvolveRunWatchdog.ts), at
 the start of the main try block and before the population is seeded. With no
 `timeoutMinutes` nothing is armed.
@@ -1449,11 +1448,9 @@ unit-covered in
 never settles with `timeoutMinutes` 5 and asserts `evolveDir` returns with
 `first-generation-wedged` once the bound passes; the bound itself is
 unit-covered in `test/NEAT/HardDeadline.ts`.
-[`test/creature/EvolveEnvHardDeadline_test.ts`](../test/creature/EvolveEnvHardDeadline_test.ts)
-and
 [`test/creature/EvolveRLHardDeadline_test.ts`](../test/creature/EvolveRLHardDeadline_test.ts)
-drive the same cases through `evolveEnv` and `evolveRL` (Issue #4056). The
-replay-queue hard-cap bound has dedicated coverage in
+drives the same cases through `evolveRL` (Issue #4056). The replay-queue
+hard-cap bound has dedicated coverage in
 [`test/NEAT/DiscoveryReplayQueueDeadline.ts`](../test/NEAT/DiscoveryReplayQueueDeadline.ts).
 
 The bounded teardown has its own two layers:

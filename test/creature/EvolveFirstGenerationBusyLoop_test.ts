@@ -72,7 +72,7 @@ async function runFixture(mode: string): Promise<FixtureResult> {
   }
 }
 
-for (const mode of ["dir", "env", "rl"] as const) {
+for (const mode of ["dir", "rl"] as const) {
   Deno.test(
     `EvolveFirstGenerationBusyLoop (${mode}): a synchronous first generation is SIGKILLed at its bound`,
     async () => {
@@ -95,7 +95,7 @@ for (const mode of ["dir", "env", "rl"] as const) {
   );
 }
 
-for (const entry of ["dir", "env", "rl"] as const) {
+for (const entry of ["dir", "rl"] as const) {
   Deno.test(
     `EvolveFirstGenerationBusyLoop (${entry}-return): a normal run returns and its watchdog does not keep the process alive`,
     async () => {

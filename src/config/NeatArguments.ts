@@ -142,9 +142,8 @@ export interface NeatArguments {
    * `Worker.terminate()`).
    *
    * Takes effect in `evolveDir`, the entry point that schedules native-trainer
-   * tasks. It is accepted but has no effect in `evolveEnv` or `evolveRL` today:
-   * `evolveEnv` has no worker pool, and `evolveRL`'s EpisodeWorkerPool does not
-   * report unstoppable workers.
+   * tasks. It is accepted but has no effect in `evolveRL` today: its
+   * EpisodeWorkerPool does not report unstoppable workers.
    *
    * Default false: a library does not exit its host unasked. Only enable it in a
    * script that has nothing left to do after the evolve call returns (or finishes

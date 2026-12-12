@@ -44,8 +44,8 @@ Stable-Baselines3 recognise it immediately.
 > the working name `evolveEnv`. The name was changed to `evolveRL` before the
 > contract was finalised — there is no migration path to worry about, because
 > the contract documented here is the one the implementation sub-issues build
-> against. Older PRs and design comments that say `evolveEnv` refer to the same
-> method.
+> against. A separate, object-shaped `evolveEnv()` API did ship earlier; it has
+> since been removed, and `evolveRL()` is the only episode-based entry point.
 
 ## 📋 Table of contents
 
