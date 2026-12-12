@@ -23,16 +23,6 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Changed
-
-- `trainDir` / `trainDirAsync` no longer fall back to the TypeScript loop when
-  Rust is enabled. A request `neat_ai_backpropagation` cannot train (custom
-  cost, dropout, Muon, a recurrent creature, `feedbackLoop`) throws a
-  `ConfigurationError` with reason `UNSUPPORTED_BY_NATIVE_TRAINER` that names
-  the cause. A request whose hard deadline has already passed now goes to Rust,
-  which returns at once. Only an explicit `NEAT_AI_BACKPROP_ENABLED=0` still
-  selects the TypeScript loop (Issue #4241).
-
 ### Fixed
 
 - Preserve distinct `IF` synapse roles in production benchmark fixtures and
@@ -837,11 +827,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   predictive-coding path are no longer reachable from them.
   - A request the native trainer cannot take now throws a `RustTrainDirError`
     (exported from `mod.ts`) whose `reason` names it, before the creature is
-    touched: `DEADLINE_EXPIRED`, `PREDICTIVE_CODING`, `COST` (a cost other than
-    `MSE`, `MAE`, `RMSE` or GRQ's `CostFX`, custom costs included, or one of
-    those on a library too old to measure it), `DROPOUT`, `MUON`, `RECURRENT` (a
-    creature that is not forward-only) and `FEEDBACK_LOOP`. Each used to fall
-    back to the TypeScript loop.
+    touched: `PREDICTIVE_CODING`, `COST` (a cost other than `MSE`, `MAE`, `RMSE`
+    or GRQ's `CostFX`, custom costs included, or one of those on a library too
+    old to measure it), `DROPOUT`, `MUON`, `RECURRENT` (a creature that is not
+    forward-only) and `FEEDBACK_LOOP`. Each used to fall back to the TypeScript
+    loop. This replaces the `ConfigurationError` reason
+    `UNSUPPORTED_BY_NATIVE_TRAINER` added earlier in this release, which is
+    gone.
+  - A request whose `hardDeadlineTS` has already passed goes to the trainer like
+    any other, and a deadline-capable trainer returns at once with the weights
+    unchanged, so a routine end-of-run timeout is not a worker error.
   - A host without the library (or a process without `--allow-ffi`) throws
     `RustTrainDirError` with reason `LIBRARY_MISSING`, naming
     `NEAT_AI_BACKPROP_LIB_PATH` and the build command.

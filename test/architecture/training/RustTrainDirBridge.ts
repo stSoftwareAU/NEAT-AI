@@ -88,13 +88,6 @@ const MSE = Costs.find("MSE");
 
 const REFUSED: RefusedCase[] = [
   {
-    reason: "DEADLINE_EXPIRED",
-    needle: "hardDeadlineTS has already expired",
-    creature: () => new Creature(2, 1),
-    options: { iterations: 1, disableRandomSamples: true, hardDeadlineTS: 1 },
-    cost: MSE,
-  },
-  {
     reason: "PREDICTIVE_CODING",
     needle: "predictive coding",
     creature: () => new Creature(2, 1),
@@ -208,12 +201,12 @@ Deno.test("Issue #4241: the options production trains with are all taken by the 
       iterations: 1,
       predictiveCoding: { ...DEFAULT_PREDICTIVE_CODING_CONFIG, enabled: false },
     },
-    // A deadline still ahead is sent to the trainer, not refused.
-    { iterations: 1, hardDeadlineTS: 2_000 },
+    // A deadline, passed or not, is sent to the trainer, not refused.
+    { iterations: 1, hardDeadlineTS: 1 },
   ];
   for (const options of eligible) {
     assertEquals(
-      rustTrainDirUnsupportedReason(creature, options, MSE, 1_000),
+      rustTrainDirUnsupportedReason(creature, options, MSE),
       undefined,
       JSON.stringify(options),
     );
@@ -243,16 +236,6 @@ Deno.test("Issue #4241: the costs the Rust trainer measures with are not refused
   );
   assertEquals(refused?.reason, "COST");
   assertStringIncludes(refused?.message ?? "", "MSE, MAE, RMSE, CostFX");
-});
-
-Deno.test("Issue #4241: an expired deadline is named first, before any other reason", () => {
-  const refused = rustTrainDirUnsupportedReason(
-    new Creature(2, 1, { feedbackEnabled: true }),
-    { iterations: 1, hardDeadlineTS: 1_000, dropoutRate: 0.5 },
-    new ConstantCost(),
-    1_000,
-  );
-  assertEquals(refused?.reason, "DEADLINE_EXPIRED");
 });
 
 Deno.test("Issue #4241: a host without libneat_ai_backpropagation fails loud with the fix", async () => {

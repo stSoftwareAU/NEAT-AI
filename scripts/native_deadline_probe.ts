@@ -87,12 +87,11 @@ const SCHEDULED_DEADLINE_MS = 2_000;
 const SCHEDULED_RECORDS = 40_000;
 const SCHEDULED_HIDDEN = 1_000;
 /**
- * Expired-before-useful-work deadline. `trainDir` refuses a `hardDeadlineTS`
- * that has already passed (`RustTrainDirError`, `DEADLINE_EXPIRED`, Issue
- * #4241), and a deadline one millisecond out loses that race in practice. The
- * expiry is therefore carried by the relative budget: the run's one deadline is
- * `min(now + budget, hardDeadlineTS)`, which is `now` here, while the hard
- * deadline stays far in the future and the native trainer is still reached.
+ * Expired-before-useful-work deadline, carried by the relative budget so the
+ * scenario does not depend on how a past `hardDeadlineTS` is routed: the run's
+ * one deadline is `min(now + budget, hardDeadlineTS)`, which is `now` here,
+ * while the hard deadline stays far in the future and the native trainer is
+ * still reached.
  */
 const EXPIRED_BUDGET_MINUTES = 1e-9;
 const EXPIRED_HARD_DEADLINE_OFFSET_MS = 600_000;

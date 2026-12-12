@@ -143,8 +143,9 @@ export interface TrainArguments extends BackPropagationArguments {
    * field, NEAT-AI logs a warning once per library, and the stuck-task
    * watchdog is the only stop.
    *
-   * Issue #4241: a `hardDeadlineTS` already past when `trainDir` starts is
-   * refused with a `RustTrainDirError` (`DEADLINE_EXPIRED`).
+   * Issue #4241: a `hardDeadlineTS` already past when `trainDir` starts goes
+   * to the trainer like any other; a deadline-capable trainer returns at once
+   * with the weights unchanged.
    */
   hardDeadlineTS?: number;
 

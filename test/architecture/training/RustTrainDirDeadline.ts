@@ -309,6 +309,30 @@ for (const hardDeadline of [true, false]) {
 
 // --- (b) a timed-out run returns on the normal result path -------------------
 
+Deno.test("Rust trainDir deadline: a deadline already passed goes to the trainer and returns timed out (Issue #4241)", () => {
+  const received: Record<string, unknown>[] = [];
+  const creature = fixtureCreature();
+  const before = weightsOf(creature);
+  const dataDir = makeSingleDataDir(creature);
+  try {
+    const result = withNativeLibrary(
+      makeDouble({
+        capabilities: CAPABILITIES,
+        payload: EXPIRED_RESPONSE,
+        received,
+      }),
+      () => trainWith(creature, dataDir, { hardDeadlineTS: 1 }),
+    );
+
+    assertEquals(received.length, 1);
+    assertEquals(received[0].deadlineEpochMs, 1);
+    assertEquals(result.timedOut, true);
+    assertEquals(weightsOf(creature), before);
+  } finally {
+    Deno.removeSync(dataDir, { recursive: true });
+  }
+});
+
 Deno.test("Rust trainDir deadline: a timed-out run without a pre-training error tag yields NaN", () => {
   const creature = fixtureCreature();
   const before = weightsOf(creature);

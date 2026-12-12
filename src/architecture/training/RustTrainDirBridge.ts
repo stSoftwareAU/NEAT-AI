@@ -201,18 +201,10 @@ export function rustTrainDirUnsupportedReason(
   creature: Creature,
   options: TrainOptions,
   cost: CostInterface,
-  now: number = Date.now(),
 ): RustTrainDirUnsupported | undefined {
-  const hardDeadlineTS = options.hardDeadlineTS;
-  if (
-    hardDeadlineTS !== undefined && hardDeadlineTS > 0 &&
-    hardDeadlineTS <= now
-  ) {
-    return {
-      reason: "DEADLINE_EXPIRED",
-      message: "hardDeadlineTS has already expired",
-    };
-  }
+  // An expired `hardDeadlineTS` is not a reason: it reaches the trainer as
+  // `deadlineEpochMs`, and a run already out of time returns on the normal
+  // result path rather than as a worker error (Issue #4241).
   if (options.predictiveCoding?.enabled) {
     return {
       reason: "PREDICTIVE_CODING",

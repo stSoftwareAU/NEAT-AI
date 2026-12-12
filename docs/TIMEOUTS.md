@@ -526,11 +526,10 @@ What happens next depends on the probe:
    So is an already-expired deadline: the trainer returns phase `start`,
    unmeasured, with the weights unchanged.
 
-4. **Expired before the request.** `trainDir` refuses a request whose
-   `hardDeadlineTS` has already expired. It throws a `RustTrainDirError` with
-   reason `DEADLINE_EXPIRED` before it touches the creature, and calls no
-   trainer (Issue #4241). A scheduled task records that as a failed training
-   task.
+4. **Expired before the request.** A request whose `hardDeadlineTS` has already
+   expired goes to the trainer like any other (Issue #4241). A deadline-capable
+   trainer returns at once as in point 3, so a routine end-of-run timeout is not
+   a worker error.
 5. **Result source.** The result is the FFI response. A deadline-capable engine
    whose response misses the new fields, or is inconsistent (for example a
    number for a `partial` measure), is **rejected** with an error that names the
@@ -565,7 +564,7 @@ does. "Deadline sent" means the `deadlineEpochMs` field is passed.
 | Legacy, 0.1.49 or earlier                               | No                       | No                        | Stuck-task watchdog only (+ 30 s) | FFI response     | Runs as before. One warning per backend that the native deadline is not enforced. A wedged call is cancelled and quarantined. |
 | Deadline-capable, 0.1.50 or later                       | Yes                      | Yes, as `deadlineEpochMs` | Trainer stops within an epoch     | FFI response     | OK with `timedOut`, the best creature so far, and `bestMeasure` / `error` as in point 3.                                      |
 | Deadline-capable, new fields missing or inconsistent    | Yes                      | Yes                       | Not applicable (result rejected)  | FFI response     | Rejected with an error naming the field. No fallback.                                                                         |
-| Any engine, deadline already expired before the request | Not applicable           | No (Rust not called)      | Not applicable                    | Not applicable   | Refused with `RustTrainDirError` reason `DEADLINE_EXPIRED` (Issue #4241).                                                     |
+| Any engine, deadline already expired before the request | As the rows above        | As the rows above         | As the rows above                 | FFI response     | Sent like any other request (Issue #4241). A deadline-capable trainer returns phase `start`, weights unchanged.               |
 
 ## 🧾 Which backend ran, and whether a deadline was sent (Issue #4146)
 

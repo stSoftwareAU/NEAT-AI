@@ -13,11 +13,12 @@
  */
 
 export type RustTrainDirErrorReason =
-  /** The task's hard deadline had passed before training started. */
-  | "DEADLINE_EXPIRED"
   /** Predictive coding is not backpropagation and has no Rust trainer. */
   | "PREDICTIVE_CODING"
-  /** A cost other than MSE (built-in or custom). */
+  /**
+   * A cost the Rust trainer does not measure with (it takes MSE, MAE, RMSE
+   * and CostFX), or one the loaded library does not advertise.
+   */
   | "COST"
   /** `dropoutRate > 0`. */
   | "DROPOUT"

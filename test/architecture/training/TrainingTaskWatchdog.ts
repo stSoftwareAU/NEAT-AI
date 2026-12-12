@@ -9,8 +9,7 @@
  * timing. A fixed past deadline (`hardDeadlineTS: 1`, i.e. 1970) drives the
  * timeout deterministically without any timing API (#2888 policy).
  *
- * Issue #4241: `trainDir` runs only on the Rust trainer and refuses an expired
- * deadline (`RustTrainDirError`, `DEADLINE_EXPIRED`), so these drive the
+ * Issue #4241: `trainDir` runs only on the Rust trainer, so these drive the
  * TypeScript loop directly; it stays until Issue #4240 deletes it.
  */
 
