@@ -3,7 +3,6 @@ import { Creature } from "@creature";
 import {
   evolveDir,
   type EvolveDirDeps,
-  evolveEnv,
   evolveRL,
 } from "../../src/creature/CreatureTraining.ts";
 import type { Neat } from "@neat/Neat.ts";
@@ -13,7 +12,6 @@ import {
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
-import type { LegacyEpisodeAdapter } from "@creature/EpisodicFitnessTypes.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { EpisodeWorkerPool } from "@creature/EpisodeWorkerPool.ts";
 import {
@@ -32,12 +30,12 @@ import { initWasmForTests } from "../_initWasm.ts";
 import { assertEvolveCallerUsable } from "@creature/EvolveTeardown.ts";
 import SeedRewardAdapterFixture from "./fixtures/SeedRewardAdapterFixture.ts";
 
-// Issue #4072: when the generation loop throws, `evolveDir` / `evolveEnv` /
-// `evolveRL` must release everything they took for the run: every
+// Issue #4072: when the generation loop throws, `evolveDir` / `evolveRL` must
+// release everything they took for the run: every
 // WorkerHandler is terminated (evolveDir), the episode worker pool is terminated
 // (evolveRL), the population other than the caller is disposed, the distance
-// cache is released, the SIGTERM listener is removed, and for evolveEnv /
-// evolveRL the `options.signal` 'abort' listener is removed. The original
+// cache is released, the SIGTERM listener is removed, and for evolveRL the
+// `options.signal` 'abort' listener is removed. The original
 // rejection must reach the caller, a cleanup error must never replace it, and a
 // second run in the same process must start clean.
 //
@@ -72,27 +70,6 @@ function tinyDataSet(): DataRecordInterface[] {
     { input: new Float32Array([1, 0]), output: new Float32Array([1]) },
     { input: new Float32Array([1, 1]), output: new Float32Array([0]) },
   ];
-}
-
-/** Single-tick adapter that can never reach `targetError`. */
-function buildEnvAdapter(): LegacyEpisodeAdapter<null, number> {
-  return {
-    inputCount: 1,
-    outputCount: 1,
-    maxSteps: 1,
-    reset(_seed?: number): null {
-      return null;
-    },
-    observe(_state: null): Float32Array {
-      return new Float32Array([1.0]);
-    },
-    decode(output: Float32Array): number {
-      return output[0];
-    },
-    step(_state: null, action: number) {
-      return { state: null, reward: -Math.abs(action - 99), done: true };
-    },
-  };
 }
 
 /** Single-tick RL adapter that can never reach `targetError`. */
@@ -647,116 +624,6 @@ Deno.test({
 
 Deno.test({
   name:
-    "evolveEnv: a rejected generation removes its SIGTERM and abort listeners, and a second run starts clean (Issue #4072)",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    await initWasmForTests();
-
-    const creatureStore = await Deno.makeTempDir({ prefix: "neat-4072-env-" });
-    const creature = new Creature(1, 1, { layers: [{ count: 3 }] });
-    const failure = new Error("boom");
-    const priorLogger = getLogger();
-    const controller = new AbortController();
-    const sigterm = watchSigterm();
-    const abort = watchAbort(controller.signal);
-
-    try {
-      let population: Creature[] = [];
-      let seededCacheSize = 0;
-      const counter = { calls: 0 };
-      const deps: EvolveDirDeps = {
-        startTimeMS: START_MS,
-        now: () => START_MS,
-        onNeatReady: (neat) => {
-          population = [...neat.population];
-          seededCacheSize = seedDistanceCache();
-          rejectEvolve(neat, failure, counter);
-        },
-      };
-
-      let caught: unknown;
-      try {
-        await evolveEnv(creature, buildEnvAdapter(), {
-          populationSize: 6,
-          iterations: 500,
-          timeoutMinutes: TIMEOUT_MINUTES,
-          threads: 1,
-          creatureStore,
-          logger: silentLogger,
-          signal: controller.signal,
-        }, deps);
-      } catch (error) {
-        caught = error;
-      }
-
-      assertEquals(counter.calls, 1, "generation 1 must be entered once");
-      assertEquals(caught, failure, "the original rejection must be rethrown");
-      assert(
-        seededCacheSize > 0,
-        "positive control: seeding must populate the distance cache",
-      );
-      assertPopulationDisposed(population, creature);
-      assertEquals(
-        getDistanceCacheSize(),
-        0,
-        "the distance cache must be released after a rejected generation",
-      );
-      assert(
-        sigterm.adds > 0,
-        "positive control: evolveEnv must register a SIGTERM listener",
-      );
-      assertEquals(
-        sigterm.live.size,
-        0,
-        "no SIGTERM listener may outlive a rejected generation",
-      );
-      assert(
-        abort.adds > 0,
-        "positive control: evolveEnv must register an abort listener",
-      );
-      assertEquals(
-        abort.live.size,
-        0,
-        "no abort listener may outlive a rejected generation",
-      );
-      assertCallerUsable(creature);
-
-      const second = await evolveEnv(creature, buildEnvAdapter(), {
-        populationSize: 6,
-        iterations: 2,
-        timeoutMinutes: TIMEOUT_MINUTES,
-        threads: 1,
-        creatureStore,
-        logger: silentLogger,
-        signal: controller.signal,
-      }, { startTimeMS: START_MS, now: () => START_MS });
-
-      assert(
-        Number.isFinite(second.score),
-        "a fresh run after a failure must complete with a finite score",
-      );
-      assertEquals(
-        sigterm.live.size,
-        0,
-        "the second run must leave no SIGTERM listener behind",
-      );
-      assertEquals(
-        abort.live.size,
-        0,
-        "the second run must leave no abort listener behind",
-      );
-    } finally {
-      abort.restore();
-      sigterm.restore();
-      setLogger(priorLogger);
-      await Deno.remove(creatureStore, { recursive: true });
-    }
-  },
-});
-
-Deno.test({
-  name:
     "evolveRL: a rejected generation removes its SIGTERM and abort listeners, and a second run starts clean (Issue #4072)",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -968,52 +835,6 @@ Deno.test({
 
 Deno.test({
   name:
-    "evolveEnv: a rejection after a champion exists disposes the champion (Issue #4072)",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    await initWasmForTests();
-
-    const creatureStore = await Deno.makeTempDir({
-      prefix: "neat-4072-champ-env-",
-    });
-    const creature = new Creature(1, 1, { layers: [{ count: 3 }] });
-    const failure = new Error("boom");
-    const priorLogger = getLogger();
-    const ledger: ChampionLedger = { calls: 0, championNeurons: 0 };
-
-    try {
-      const deps: EvolveDirDeps = {
-        startTimeMS: START_MS,
-        now: () => START_MS,
-        onNeatReady: (neat) => rejectAfterChampion(neat, failure, ledger),
-      };
-
-      let caught: unknown;
-      try {
-        await evolveEnv(creature, buildEnvAdapter(), {
-          populationSize: 6,
-          iterations: 500,
-          timeoutMinutes: TIMEOUT_MINUTES,
-          threads: 1,
-          creatureStore,
-          logger: silentLogger,
-        }, deps);
-      } catch (error) {
-        caught = error;
-      }
-
-      assertEquals(caught, failure, "the original rejection must be rethrown");
-      assertChampionDisposed(ledger);
-    } finally {
-      setLogger(priorLogger);
-      await Deno.remove(creatureStore, { recursive: true });
-    }
-  },
-});
-
-Deno.test({
-  name:
     "evolveRL: a rejection after a champion exists disposes the champion (Issue #4072)",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -1122,41 +943,6 @@ Deno.test({
     } finally {
       setLogger(priorLogger);
       await Deno.remove(dataSetDir, { recursive: true });
-      await Deno.remove(creatureStore, { recursive: true });
-    }
-  },
-});
-
-Deno.test({
-  name:
-    "evolveEnv: a successful run logs no cleanup failure and leaves the caller usable (Issue #4072)",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    await initWasmForTests();
-
-    const creatureStore = await Deno.makeTempDir({
-      prefix: "neat-4072-ok-env-",
-    });
-    const creature = new Creature(1, 1, { layers: [{ count: 3 }] });
-    const priorLogger = getLogger();
-    const capture = captureLogger();
-
-    try {
-      await evolveEnv(creature, buildEnvAdapter(), {
-        populationSize: 6,
-        iterations: 2,
-        timeoutMinutes: TIMEOUT_MINUTES,
-        threads: 1,
-        creatureStore,
-        logger: capture.logger,
-      }, { startTimeMS: START_MS, now: () => START_MS });
-
-      assertNoCleanupFailure(capture.messages);
-      assertEvolveCallerUsable(creature, "evolveEnv");
-      assertCallerUsable(creature);
-    } finally {
-      setLogger(priorLogger);
       await Deno.remove(creatureStore, { recursive: true });
     }
   },

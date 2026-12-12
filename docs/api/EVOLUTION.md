@@ -16,8 +16,7 @@ presets, and plateau detection.
 - Reinforcement-learning episode contract: `EpisodeAdapter`, `StepResult`,
   `DEFAULT_MAX_STEPS`, `DEFAULT_WALL_CLOCK_MS`, `EpisodeResult`,
   `TruncationReason`, `EvolveRLOptions`, `EvolveRLMilestone`,
-  `EpisodeTrialsEvent`, `EpisodicOptions`, `LegacyEpisodeAdapter`,
-  `defaultRewardToError`
+  `EpisodeTrialsEvent`, `defaultRewardToError`
 - `Selection`
 - `Mutation`
 - `QUICK_START_PRESET`, `FAST_CONVERGENCE_PRESET`, `LARGE_NETWORK_PRESET`,
@@ -310,11 +309,15 @@ episode is reported as an `EpisodeResult` (`returnValue`, `steps`, `terminated`,
 `truncated`, optional `truncationReason: TruncationReason`, `elapsedMs`,
 `seed`).
 
+`EvolveRLOptions.onEpisodeTrials` receives an `EpisodeTrialsEvent` (the
+per-episode rewards, their mean and spread, and the mapped error) for each
+scored creature. `defaultRewardToError` is the reward → error mapping
+(`error = max(0, -reward)`) that keeps `targetError` meaningful.
+
 > [!NOTE]
-> `LegacyEpisodeAdapter`, `EpisodicOptions`, `EpisodeTrialsEvent`, and
-> `defaultRewardToError` are the **legacy** `evolveEnv()` episode shape,
-> retained until the runner replaces it. New code should subclass
-> `EpisodeAdapter`.
+> The old object-shaped `evolveEnv()` API (`LegacyEpisodeAdapter`,
+> `EpisodicOptions`) has been removed. Subclass `EpisodeAdapter` and call
+> `evolveRL()` instead.
 
 For the full walkthrough and a worked `CountingAdapter` example, see
 [`docs/REINFORCEMENT_LEARNING.md`](../REINFORCEMENT_LEARNING.md#-driving-evolution-with-evolverl)

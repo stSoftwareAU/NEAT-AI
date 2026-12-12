@@ -2,14 +2,14 @@
  * RLEpisodeFitness.ts — Episode-rollout scorer for `Creature.evolveRL()`
  * (Issue #2628, part of #2624; parallel-pool path added in #2612).
  *
- * Counterpart to {@link EpisodicFitness} but speaks the new class-shaped
- * {@link EpisodeAdapter} contract from Issue #2626 and drives the
+ * Speaks the class-shaped {@link EpisodeAdapter} contract from Issue #2626
+ * and drives the
  * library-owned {@link runEpisode} runner from Issue #2627. The shared
  * per-generation seed set (see `EvolveRLSeedSet.ts`) is set by
  * `Creature.evolveRL()` before each fitness phase so every creature in
  * generation `g` is evaluated against the same seeds.
  *
- * Like {@link EpisodicFitness}, this scorer extends {@link Fitness} so it
+ * This scorer extends {@link Fitness} so it
  * satisfies the structural contract used by `NeatEvolution.ts`. The base
  * constructor is invoked with an empty worker pool because the dataset
  * pool has no role here; an optional {@link EpisodeWorkerPool} (Issue
@@ -31,8 +31,8 @@ import { getLogger } from "@utils/Logger.ts";
 import type { EpisodeAdapter } from "@creature/EpisodeAdapter.ts";
 import { runEpisode } from "@creature/EpisodeRunner.ts";
 import type { EpisodeWorkerPool } from "@creature/EpisodeWorkerPool.ts";
-import type { EpisodeTrialsEvent } from "@creature/EpisodicFitnessTypes.ts";
-import { defaultRewardToError } from "@creature/EpisodicFitnessTypes.ts";
+import type { EpisodeTrialsEvent } from "@creature/EpisodeTrials.ts";
+import { defaultRewardToError } from "@creature/EpisodeTrials.ts";
 
 /**
  * Per-trial outcome captured during fitness evaluation. We retain `steps`
