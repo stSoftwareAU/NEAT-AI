@@ -4,6 +4,7 @@
   "dirty": false,
   "generatedAt": "2026-12-12T10:12:26.7476521Z",
   "dir": "ordered",
+  "gitDeltaNote": "gitDeltaBytes and medianGitDeltaBytes below are ESTIMATES: the size of a git pack holding base and target less a pack holding the base alone. They are not observed fetch bytes. The harness now reports observed fetch bytes as gitFetchBytes; this file has not been regenerated because the private exports were unavailable.",
   "result": {
     "pairs": [
       {

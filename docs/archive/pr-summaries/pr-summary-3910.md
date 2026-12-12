@@ -3,7 +3,9 @@
 Measures what an island exchange costs on the wire in three forms: a UUID-keyed
 patch, git's own delta, and the whole creature. The data is 20 real consecutive
 promotions of the fleet's cluster champion. The change records the decision as
-**neither**: no patch transport in NEAT-AI and no seed reconstruction.
+**neither**: no patch transport in NEAT-AI and no seed reconstruction. The git
+figures for the 20 promotions are **estimates**; only one fetch was observed
+(see Undiscoverable Facts).
 
 It adds an opt-in harness (`deno task exchange-patch-study`,
 `scripts/exchange_patch_study.ts` and `scripts/lib/exchangePatchStudy.ts`) with
@@ -22,15 +24,19 @@ Nothing under `src/` changes and no default changes. Closes #3910.
     and preserves order.
   - It identifies the base by SHA-256 and refuses a drifted base.
   - It proves the patch by rebuilding the target exactly. All 20 rebuilt.
-- Git's delta is measured beside the patch because the fleet already moves
-  champions through git. Whether git already delivers the delta is the deciding
-  fact.
+- Git is measured beside the patch because the fleet already moves champions
+  through git. Whether git already delivers a delta is the deciding fact. The
+  harness measures it as the pack a receiver's `git fetch` is sent, with the
+  receiver holding the base (`gitFetchBytes`).
+- Each export is read under a 64 MiB limit (`DEFAULT_MAX_EXPORT_BYTES`), and an
+  oversized file is refused by name before it is held in full.
 
 ### Essential Design Decisions
 
 - **Patch transport is not adopted.** The gzipped patch has a median of 44,999
-  B. Git's delta has a median of 32,353 B and is smaller in 18 of 20 promotions.
-  The full file compresses to about 1.16 MB.
+  B. The git delta estimate has a median of 32,353 B and is smaller in 18 of 20
+  promotions. The one observed fetch (cluster-19 → cluster-20) was 3,083 B. The
+  full file compresses to about 1.16 MB.
   - The whole-blob cost appears only on a `--filter=blob:none` partial clone.
     Its lazy blob fetch was observed to receive the whole 1,222,973 B blob,
     against a 3,083 B thin pack for an unfiltered fetch.
@@ -68,6 +74,16 @@ Nothing under `src/` changes and no default changes. Closes #3910.
   2026-12-03 to 2026-12-12.
 - The git transfer observation used git 2.47.3 against a local `file://` bare
   repository, not GitHub.
+- The 20-row git figures are **estimates, not observed transfers**. They were
+  produced by an earlier harness method: the size of a pack holding base and
+  target, less a pack holding the base alone. A review pointed out that git can
+  store the target whole and delta the base against it, so that difference need
+  not equal what a receiver holding the base is sent. The harness now measures
+  the fetch itself, but the 21 private exports were not available in this
+  environment, so the 20 pairs were **not re-run**. The committed JSON labels
+  the column as an estimate (`gitDeltaNote`), and the evidence page says the
+  same. The decision therefore rests on one observed fetch plus the estimate
+  until the study is re-run on the private repository's exports.
 - `./quality.sh` needs a native `rust_scorer`. None was installed, so
   NEAT-AI-scorer was cloned and built in `/tmp` and passed with
   `--rust-scorer-bin`.
@@ -78,20 +94,20 @@ Purely a study harness plus documentation, with no UI. The evidence page is
 `docs/evidence/exchange-patch-3910.md`, and the artefact is
 `docs/evidence/exchange-patch-3910.json`.
 
-| median over 20 promotions       | bytes       |
-| ------------------------------- | ----------- |
-| whole creature                  | 9,192,601   |
-| whole creature, gzip            | 1,160,721.5 |
-| UUID patch                      | 312,542.5   |
-| UUID patch, gzip                | 44,999      |
-| git delta (receiver holds base) | 32,353      |
+| median over 20 promotions         | bytes       |
+| --------------------------------- | ----------- |
+| whole creature                    | 9,192,601   |
+| whole creature, gzip              | 1,160,721.5 |
+| UUID patch                        | 312,542.5   |
+| UUID patch, gzip                  | 44,999      |
+| git delta estimate (not observed) | 32,353      |
 
 ```mermaid
 flowchart TD
     A["Receiver fetches new champion"] --> B{"Holds the previous version?"}
     B -- "no" --> W["Whole creature (~1.16 MB compressed)"]
     B -- "yes" --> C{"Clone blob-filtered?"}
-    C -- "no" --> D["git thin-pack delta (median 32 KB, ≈ gzipped UUID patch)"]
+    C -- "no" --> D["git thin-pack delta (estimated median 32 KB, ≈ gzipped UUID patch)"]
     C -- "yes" --> E["Lazy blob fetch: whole blob (~1.2 MB)"]
 ```
 
@@ -135,8 +151,8 @@ flowchart TD
 
 ## Test Plan
 
-- Added `test/scripts/ExchangePatchStudy.ts`, 10 tests with hand-built exports.
-  They cover:
+- Added `test/scripts/ExchangePatchStudy.ts`, 16 tests, 6 of them for the review
+  round, with hand-built exports. They cover:
   - an exact rebuild covering a removed neuron, an inserted neuron, a changed
     neuron, a moved neuron, re-weighted, added and removed synapses, and two IF
     roles from one source;
@@ -148,22 +164,33 @@ flowchart TD
   - refusal of a duplicate synapse triple;
   - file-name pair ordering;
   - refusal of fewer than two exports;
-  - git delta for one changed weight against all changed weights, using real
-    `git`.
+  - git fetch for one changed weight against all changed weights, using real
+    `git`;
+  - git fetch for a growing export (400 synapses appended) and for the reverse
+    shrinking pair, each far under the whole-target cost, with a receiver that
+    holds only the base;
+  - git fetch for an identical blob (no blob sent);
+  - the export size limit: an accepted input exactly at the limit, refusal one
+    byte over, an oversized first export, an oversized later export (each named
+    in the error), and a non-positive limit.
 - `deno test --allow-read --allow-write --allow-env --allow-run=git test/scripts/ExchangePatchStudy.ts`:
-  10 passed.
-- `./quality.sh --rust-scorer-bin=<locally built rust_scorer>` on the head
-  before this summary: passed.
-  `ok | 10912 passed (5 steps) | 0 failed | 55 ignored`, and fmt, lint and check
-  were clean.
-- Real-data run:
+  16 passed. `deno fmt`, `deno lint` and `deno check` are clean.
+- `./quality.sh --rust-scorer-bin=<locally built rust_scorer>` on the earlier
+  head (before the review round's harness change): passed.
+  `ok | 10912 passed (5 steps) | 0 failed | 55 ignored`. It was **not re-run**
+  on this head, because no `rust_scorer` binary is installed here. Only the
+  changed harness, its tests, fmt, lint and check were run.
+- Real-data run, on the earlier head and the earlier git method:
   `deno task exchange-patch-study --dir=<20-promotion directory> --json=…`
-  reported `Pairs: 20; every pair reconstructs exactly: true`.
+  reported `Pairs: 20; every pair reconstructs exactly: true`. The patch and
+  rebuild figures do not depend on the git method.
 - No existing test was edited.
 
 Not done or not checked:
 
 - Team submissions to the per-team archive were not measured.
+- The 20 git figures were not re-measured as observed fetches (private inputs
+  unavailable); re-run the study to replace them.
 - GitHub's own pack generation was not observed; only a local `file://` remote
   was.
 - No change was made to GRQ's clone policy, because GRQ is outside this

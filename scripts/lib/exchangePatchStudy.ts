@@ -4,8 +4,8 @@
  * An island exchange moves a creature between machines as its export JSON. The
  * question this module answers is how much smaller a patch keyed by neuron
  * `uuid` and synapse identity `(fromUUID, toUUID, type ?? null)` is than the
- * whole target file, and how that compares with the delta git itself would
- * send to a receiver that already holds the base.
+ * whole target file, and how that compares with what a git fetch actually
+ * delivers to a receiver that already holds the base.
  *
  * Neurons and synapses are diffed as ordered sequences because array order is
  * load-bearing and must be reproduced exactly. A patch therefore records where
@@ -20,6 +20,8 @@
  *
  * @module exchangePatchStudy
  */
+
+// cspell:ignore PACKFILE
 
 import { join } from "@std/path";
 
@@ -64,7 +66,11 @@ export interface PairReport {
   fullGzipBytes: number;
   patchBytes: number;
   patchGzipBytes: number;
-  gitDeltaBytes: number | null;
+  /**
+   * Bytes a receiver that already holds the base receives when it fetches the
+   * target over git: the size of the thin pack observed on a real fetch.
+   */
+  gitFetchBytes: number | null;
   neuronsRemoved: number;
   neuronsPlaced: number;
   synapsesRemoved: number;
@@ -81,7 +87,7 @@ export interface StudySummary {
   medianFullGzipBytes: number;
   medianPatchBytes: number;
   medianPatchGzipBytes: number;
-  medianGitDeltaBytes: number | null;
+  medianGitFetchBytes: number | null;
   minRatioGzip: number;
   medianRatioGzip: number;
   maxRatioGzip: number;
@@ -502,10 +508,14 @@ async function gzipBytes(bytes: Uint8Array<ArrayBuffer>): Promise<number> {
 async function runGit(
   git: string,
   args: string[],
-  stdin: Uint8Array | null,
+  options: { stdin?: Uint8Array; cwd?: string; env?: Record<string, string> } =
+    {},
 ): Promise<Uint8Array> {
+  const stdin = options.stdin ?? null;
   const child = new Deno.Command(git, {
     args,
+    cwd: options.cwd,
+    env: options.env,
     stdin: stdin === null ? "null" : "piped",
     stdout: "piped",
     stderr: "piped",
@@ -527,59 +537,73 @@ async function runGit(
 }
 
 /**
- * Bytes git would send for the target to a receiver that already holds the
- * base: the size of a pack holding both objects, less the size of a pack
- * holding the base alone. A delta shows up as a small difference; a target
- * stored whole shows up as roughly its own compressed size.
+ * Bytes a receiver that already holds `baseBytes` receives when it fetches
+ * `targetBytes` over git. Observed, not estimated: a sender repository holds the
+ * base commit and then the target commit, a receiver clones the base, and the
+ * pack the receiver's `git fetch` is sent is captured with `GIT_TRACE_PACKFILE`.
+ * The remote is a local `file://` bare repository, so git's own pack-objects
+ * negotiates the thin pack against the base the receiver reports holding. The
+ * count includes the new commit and tree, which are a few hundred bytes.
  *
- * @throws {Error} With git's stderr when any git invocation fails.
+ * @throws {Error} With git's stderr when any git invocation fails, or when the
+ * fetch sent no pack.
  */
-export async function gitDeltaBytes(
+export async function gitFetchBytes(
   baseBytes: Uint8Array,
   targetBytes: Uint8Array,
   git = "git",
 ): Promise<number> {
-  const dir = await Deno.makeTempDir({ prefix: "exchange-patch-git-" });
+  const root = await Deno.makeTempDir({ prefix: "exchange-patch-git-" });
   try {
-    await runGit(git, ["init", "-q", "--bare", dir], null);
-    const gitDir = [`--git-dir=${dir}`];
-    const decode = (bytes: Uint8Array) =>
-      new TextDecoder().decode(bytes).trim();
-    const baseId = decode(
-      await runGit(
-        git,
-        [...gitDir, "hash-object", "-w", "--stdin"],
-        baseBytes,
-      ),
-    );
-    const targetId = decode(
-      await runGit(
-        git,
-        [...gitDir, "hash-object", "-w", "--stdin"],
-        targetBytes,
-      ),
-    );
-    const packArgs = [
-      ...gitDir,
-      "pack-objects",
-      "--stdout",
-      "-q",
-      "--window=10",
-      "--depth=50",
+    const origin = join(root, "origin.git");
+    const work = join(root, "work");
+    const receiver = join(root, "receiver");
+    const tracePath = join(root, "fetch.pack");
+    const identity = [
+      "-c",
+      "user.name=study",
+      "-c",
+      "user.email=s@example.invalid",
     ];
-    const baseOnly = await runGit(
-      git,
-      packArgs,
-      encoder.encode(`${baseId}\n`),
-    );
-    const both = await runGit(
-      git,
-      packArgs,
-      encoder.encode(`${baseId}\n${targetId}\n`),
-    );
-    return both.byteLength - baseOnly.byteLength;
+    const config = ["-c", "gc.auto=0"];
+
+    await runGit(git, ["init", "-q", "--bare", origin]);
+    await runGit(git, ["init", "-q", "-b", "main", work]);
+
+    const publish = async (bytes: Uint8Array, message: string) => {
+      await Deno.writeFile(join(work, "champion.json"), bytes);
+      await runGit(git, [...config, "add", "champion.json"], { cwd: work });
+      await runGit(
+        git,
+        [
+          ...config,
+          ...identity,
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          message,
+        ],
+        { cwd: work },
+      );
+      await runGit(git, [...config, "push", "-q", origin, "main"], {
+        cwd: work,
+      });
+    };
+
+    await publish(baseBytes, "base");
+    await runGit(git, [...config, "clone", "-q", `file://${origin}`, receiver]);
+    await publish(targetBytes, "target");
+
+    await runGit(git, [...config, "fetch", "-q", "origin"], {
+      cwd: receiver,
+      env: { GIT_TRACE_PACKFILE: tracePath },
+    });
+    const received = (await Deno.stat(tracePath)).size;
+    if (received === 0) throw new Error("git fetch sent no pack");
+    return received;
   } finally {
-    await Deno.remove(dir, { recursive: true });
+    await Deno.remove(root, { recursive: true });
   }
 }
 
@@ -608,8 +632,8 @@ async function pairReport(
     fullGzipBytes: await gzipBytes(target.bytes),
     patchBytes: patchBytes.byteLength,
     patchGzipBytes: await gzipBytes(patchBytes),
-    gitDeltaBytes: gitDelta
-      ? await gitDeltaBytes(base.bytes, target.bytes)
+    gitFetchBytes: gitDelta
+      ? await gitFetchBytes(base.bytes, target.bytes)
       : null,
     neuronsRemoved: patch.neurons.removed.length,
     neuronsPlaced: patch.neurons.placed.length,
@@ -623,7 +647,7 @@ async function pairReport(
 
 function summarise(pairs: PairReport[], gitDelta: boolean): StudySummary {
   const ratios = pairs.map((p) => p.fullGzipBytes / p.patchGzipBytes);
-  const deltas = pairs.map((p) => p.gitDeltaBytes ?? 0);
+  const fetches = pairs.map((p) => p.gitFetchBytes ?? 0);
   return {
     pairCount: pairs.length,
     reconstructedAll: pairs.every((p) => p.reconstructsExactly),
@@ -631,7 +655,7 @@ function summarise(pairs: PairReport[], gitDelta: boolean): StudySummary {
     medianFullGzipBytes: median(pairs.map((p) => p.fullGzipBytes)),
     medianPatchBytes: median(pairs.map((p) => p.patchBytes)),
     medianPatchGzipBytes: median(pairs.map((p) => p.patchGzipBytes)),
-    medianGitDeltaBytes: gitDelta ? median(deltas) : null,
+    medianGitFetchBytes: gitDelta ? median(fetches) : null,
     minRatioGzip: ratios.reduce((a, b) => Math.min(a, b)),
     medianRatioGzip: median(ratios),
     maxRatioGzip: ratios.reduce((a, b) => Math.max(a, b)),
@@ -639,16 +663,66 @@ function summarise(pairs: PairReport[], gitDelta: boolean): StudySummary {
 }
 
 /**
- * Studies every consecutive pair of `*.json` exports in `dir`, in file-name
- * ascending order (publication order, oldest first).
+ * Largest export `studyDirectory` reads, in bytes. A real creature export is
+ * about 10 MB, so 64 MiB leaves generous headroom while keeping a stray or
+ * hostile file from being allocated whole and then decoded, parsed and copied.
+ */
+export const DEFAULT_MAX_EXPORT_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Reads `path` in full, but never holds more than `limit` bytes and never reads
+ * past `limit + 1`: the size is checked on the bytes actually read, so a file
+ * that grows after a stat, or a special file that reports no size, is still
+ * refused.
  *
- * @throws {Error} When fewer than two `.json` files are present, or a file is
- * not valid UTF-8, or either side of a pair fails to diff.
+ * @throws {Error} Naming the file and the limit when the file is larger.
+ */
+async function readBounded(
+  path: string,
+  name: string,
+  limit: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const tooLarge = () =>
+    new Error(`export ${name} is larger than the ${limit}-byte limit`);
+  using file = await Deno.open(path, { read: true });
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let total = 0;
+  while (total <= limit) {
+    const chunk = new Uint8Array(Math.min(1 << 20, limit + 1 - total));
+    // deno-lint-ignore no-await-in-loop -- each read depends on how much has been read so far
+    const n = await file.read(chunk);
+    if (n === null) break;
+    total += n;
+    if (total > limit) throw tooLarge();
+    chunks.push(chunk.subarray(0, n));
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+/**
+ * Studies every consecutive pair of `*.json` exports in `dir`, in file-name
+ * ascending order (publication order, oldest first). Each export is read under
+ * `maxExportBytes` (default {@link DEFAULT_MAX_EXPORT_BYTES}); only regular
+ * files directly inside `dir` are read.
+ *
+ * @throws {Error} When fewer than two `.json` files are present, an export is
+ * larger than `maxExportBytes`, a file is not valid UTF-8, or either side of a
+ * pair fails to diff.
  */
 export async function studyDirectory(
   dir: string,
-  options: { gitDelta: boolean },
+  options: { gitDelta: boolean; maxExportBytes?: number },
 ): Promise<StudyResult> {
+  const limit = options.maxExportBytes ?? DEFAULT_MAX_EXPORT_BYTES;
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error(`maxExportBytes must be a positive integer, got ${limit}`);
+  }
   const names: string[] = [];
   for await (const entry of Deno.readDir(dir)) {
     if (entry.isFile && entry.name.endsWith(".json")) names.push(entry.name);
@@ -663,11 +737,11 @@ export async function studyDirectory(
   const pairs: PairReport[] = [];
   let previous = {
     name: names[0],
-    bytes: await Deno.readFile(join(dir, names[0])),
+    bytes: await readBounded(join(dir, names[0]), names[0], limit),
   };
   for (let i = 1; i < names.length; i++) {
     // deno-lint-ignore no-await-in-loop -- sequential on purpose: at most two exports are held in memory at once
-    const bytes = await Deno.readFile(join(dir, names[i]));
+    const bytes = await readBounded(join(dir, names[i]), names[i], limit);
     const current = { name: names[i], bytes };
     // deno-lint-ignore no-await-in-loop -- sequential on purpose, so each pair's report is ordered and its files are released
     pairs.push(await pairReport(previous, current, options.gitDelta));

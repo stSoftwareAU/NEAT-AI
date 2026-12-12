@@ -4,7 +4,8 @@
  * The harness reports how small a UUID-keyed patch is, so its arithmetic is
  * tested rather than trusted: the patch must rebuild the target exactly, array
  * order must survive, a patch must refuse the wrong base, malformed exports must
- * be named, and git's delta must actually be a delta.
+ * be named, the size limit must hold, and the git figure must be bytes a receiver
+ * holding the base really receives.
  *
  * The fixtures are hand-built. Expected patch contents are worked out by hand
  * in the comments beside them, not computed from the implementation.
@@ -21,6 +22,7 @@ import {
   applyExchange,
   canonicalJson,
   diffExchange,
+  gitFetchBytes,
   type PairReport,
   studyDirectory,
 } from "../../scripts/lib/exchangePatchStudy.ts";
@@ -231,7 +233,7 @@ Deno.test("study directory — pairs follow file-name order, not creation order"
     assertEquals(study.pairs[1].target, "c.json");
     assertEquals(study.summary.pairCount, 2);
     assertEquals(study.summary.reconstructedAll, true);
-    assertEquals(study.summary.medianGitDeltaBytes, null);
+    assertEquals(study.summary.medianGitFetchBytes, null);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
@@ -263,12 +265,12 @@ function weightsFrom(seed: number, count: number): number[] {
 const NEURON_COUNT = 100;
 const SYNAPSE_COUNT = 3000;
 
-/** The first `SYNAPSE_COUNT` neuron pairs in lexical order, each once. */
-function synapsePairs(): [number, number][] {
+/** The first `count` neuron pairs in lexical order, each once. */
+function synapsePairs(count: number): [number, number][] {
   const pairs: [number, number][] = [];
   for (let i = 0; i < NEURON_COUNT; i++) {
     for (let j = i + 1; j < NEURON_COUNT; j++) {
-      if (pairs.length === SYNAPSE_COUNT) return pairs;
+      if (pairs.length === count) return pairs;
       pairs.push([i, j]);
     }
   }
@@ -285,7 +287,7 @@ function bigExport(weights: number[]): string {
     type: "hidden",
     bias: 0,
   }));
-  const synapses = synapsePairs().map(([from, to], k) => ({
+  const synapses = synapsePairs(weights.length).map(([from, to], k) => ({
     fromUUID: uuidOf(from),
     toUUID: uuidOf(to),
     weight: weights[k],
@@ -311,27 +313,156 @@ async function studyOnePair(base: string, target: string): Promise<PairReport> {
   }
 }
 
-Deno.test("git delta — one changed weight costs far less than the whole export, and all weights cost far more", async () => {
+Deno.test("git fetch — one changed weight costs far less than the whole export, and all weights cost far more", async () => {
   const baseWeights = weightsFrom(42, SYNAPSE_COUNT);
   const base = bigExport(baseWeights);
 
   const oneChanged = baseWeights.map((w, k) => k === 1500 ? w + 0.5 : w);
   const one = await studyOnePair(base, bigExport(oneChanged));
   assert(one.reconstructsExactly);
-  assert(one.gitDeltaBytes !== null);
+  assert(one.gitFetchBytes !== null);
   assert(
-    one.gitDeltaBytes < one.fullGzipBytes / 10,
-    `one-weight git delta ${one.gitDeltaBytes} should be under a tenth of ` +
+    one.gitFetchBytes < one.fullGzipBytes / 10,
+    `one-weight git fetch ${one.gitFetchBytes} should be under a tenth of ` +
       `the full gzip ${one.fullGzipBytes}`,
   );
 
   const allChanged = weightsFrom(7, SYNAPSE_COUNT);
   const all = await studyOnePair(base, bigExport(allChanged));
   assert(all.reconstructsExactly);
-  assert(all.gitDeltaBytes !== null);
+  assert(all.gitFetchBytes !== null);
   assert(
-    all.gitDeltaBytes > 10 * one.gitDeltaBytes,
-    `all-weight git delta ${all.gitDeltaBytes} should be much larger than ` +
-      `the one-weight delta ${one.gitDeltaBytes}`,
+    all.gitFetchBytes > 10 * one.gitFetchBytes,
+    `all-weight git fetch ${all.gitFetchBytes} should be much larger than ` +
+      `the one-weight delta ${one.gitFetchBytes}`,
   );
+});
+
+Deno.test("git fetch — a receiver holding the base is sent a delta when the export grows and when it shrinks", async () => {
+  const baseWeights = weightsFrom(42, SYNAPSE_COUNT);
+  const extra = weightsFrom(99, 400);
+  const small = bigExport(baseWeights);
+  // 400 synapses appended: the target is larger than the base.
+  const grown = bigExport([...baseWeights, ...extra]);
+  // And the reverse pair: the target is smaller than the base.
+  assert(grown.length > small.length);
+
+  const growing = await studyOnePair(small, grown);
+  const shrinking = await studyOnePair(grown, small);
+  assert(growing.reconstructsExactly && shrinking.reconstructsExactly);
+  assert(growing.gitFetchBytes !== null && shrinking.gitFetchBytes !== null);
+
+  // Whole-target cost would be about fullGzipBytes. A receiver holding the base
+  // is sent only the difference: 400 appended synapses, or their removal.
+  assert(
+    growing.gitFetchBytes < growing.fullGzipBytes / 4,
+    `growing fetch ${growing.gitFetchBytes} should be well under a quarter of ` +
+      `the full gzip ${growing.fullGzipBytes}`,
+  );
+  assert(
+    shrinking.gitFetchBytes < shrinking.fullGzipBytes / 10,
+    `shrinking fetch ${shrinking.gitFetchBytes} should be under a tenth of ` +
+      `the full gzip ${shrinking.fullGzipBytes}`,
+  );
+});
+
+Deno.test("git fetch — identical base and target is a few hundred bytes of commit and tree", async () => {
+  const bytes = new TextEncoder().encode(bigExport(weightsFrom(5, 500)));
+  // The target is a new commit holding the same blob: no blob is sent.
+  const sent = await gitFetchBytes(bytes, bytes);
+  assert(sent > 0 && sent < 2000, `identical fetch sent ${sent} bytes`);
+});
+
+async function dirWithExports(
+  files: Record<string, string | Uint8Array>,
+): Promise<string> {
+  const dir = await Deno.makeTempDir({ prefix: "exchange-patch-test-" });
+  await Promise.all(
+    Object.entries(files).map(([name, content]) =>
+      Deno.writeFile(
+        join(dir, name),
+        typeof content === "string"
+          ? new TextEncoder().encode(content)
+          : content,
+      )
+    ),
+  );
+  return dir;
+}
+
+Deno.test("study directory — exports at the byte limit are accepted, one byte over is refused", async () => {
+  const encoder = new TextEncoder();
+  const limitBytes = Math.max(
+    encoder.encode(BASE).byteLength,
+    encoder.encode(TARGET).byteLength,
+  );
+
+  const dir = await dirWithExports({ "a.json": BASE, "b.json": TARGET });
+  try {
+    const study = await studyDirectory(dir, {
+      gitDelta: false,
+      maxExportBytes: limitBytes,
+    });
+    assertEquals(study.pairs.length, 1);
+    assertEquals(study.summary.reconstructedAll, true);
+
+    await assertRejects(
+      () =>
+        studyDirectory(dir, {
+          gitDelta: false,
+          maxExportBytes: limitBytes - 1,
+        }),
+      Error,
+      "larger than the",
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("study directory — an oversized first export is refused and named", async () => {
+  const oversized = JSON.stringify({ ...BASE_DOC, tags: ["x".repeat(5000)] });
+  const dir = await dirWithExports({ "a.json": oversized, "b.json": TARGET });
+  try {
+    const error = await assertRejects(
+      () => studyDirectory(dir, { gitDelta: false, maxExportBytes: 2000 }),
+      Error,
+      "a.json",
+    );
+    assertStringIncludes(error.message, "2000-byte limit");
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("study directory — an oversized later export is refused and named", async () => {
+  const oversized = JSON.stringify({ ...BASE_DOC, tags: ["x".repeat(5000)] });
+  const dir = await dirWithExports({
+    "a.json": BASE,
+    "b.json": TARGET,
+    "c.json": oversized,
+  });
+  try {
+    const error = await assertRejects(
+      () => studyDirectory(dir, { gitDelta: false, maxExportBytes: 2000 }),
+      Error,
+      "c.json",
+    );
+    assertStringIncludes(error.message, "2000-byte limit");
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("study directory — a non-positive byte limit is refused", async () => {
+  const dir = await dirWithExports({ "a.json": BASE, "b.json": TARGET });
+  try {
+    await assertRejects(
+      () => studyDirectory(dir, { gitDelta: false, maxExportBytes: 0 }),
+      Error,
+      "maxExportBytes",
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
 });

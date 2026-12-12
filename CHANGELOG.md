@@ -565,10 +565,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   nothing under `src/` changed. See
   [`docs/evidence/island-exchange-4159.md`](./docs/evidence/island-exchange-4159.md).
 - **Issue #3910:** an opt-in `deno task exchange-patch-study` measures an island
-  exchange as a UUID-keyed patch, as git's delta and as the whole creature, on
-  20 real promotions of the cluster champion. Git's delta is about as small as
-  the patch, so patch transport is not adopted and seed reconstruction is not
-  reachable. Nothing under `src/` changes and no default changes. See
+  exchange as a UUID-keyed patch, as the bytes a git fetch delivers to a
+  receiver holding the base and as the whole creature, on 20 real promotions of
+  the cluster champion. Git's delta is estimated to be about as small as the
+  patch (one fetch observed, 19 estimated), so patch transport is not adopted
+  and seed reconstruction is not reachable. Nothing under `src/` changes and no
+  default changes. See
   [the evidence page](docs/evidence/exchange-patch-3910.md).
 - **Issue #4157:** an opt-in study, `deno task census-restart-study`, compares
   restarting on an offspring census (Good–Turing unseen estimate over species

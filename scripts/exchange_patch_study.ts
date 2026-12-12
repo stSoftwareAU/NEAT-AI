@@ -46,13 +46,13 @@ function bytesOrNa(value: number | null): string {
 
 function printPairs(pairs: readonly PairReport[]): void {
   console.info(
-    "\n| base → target | full bytes | full gzip | patch bytes | patch gzip | git delta | ratio gzip | neurons −/+ | synapses −/+ | top changed | exact |",
+    "\n| base → target | full bytes | full gzip | patch bytes | patch gzip | git fetch | ratio gzip | neurons −/+ | synapses −/+ | top changed | exact |",
   );
   console.info("|---|---|---|---|---|---|---|---|---|---|---|");
   for (const p of pairs) {
     console.info(
       `| ${p.base} → ${p.target} | ${p.fullBytes} | ${p.fullGzipBytes} | ${p.patchBytes} | ${p.patchGzipBytes} | ${
-        bytesOrNa(p.gitDeltaBytes)
+        bytesOrNa(p.gitFetchBytes)
       } | ${
         (p.fullGzipBytes / p.patchGzipBytes).toFixed(2)
       } | ${p.neuronsRemoved}/${p.neuronsPlaced} | ${p.synapsesRemoved}/${p.synapsesPlaced} | ${p.topChanged} | ${p.reconstructsExactly} |`,
@@ -67,8 +67,8 @@ function printSummary(study: StudyResult): void {
     `Pairs: ${s.pairCount}; every pair reconstructs exactly: ${s.reconstructedAll}`,
   );
   console.info(
-    `Medians: full ${s.medianFullBytes} B, full gzip ${s.medianFullGzipBytes} B, patch ${s.medianPatchBytes} B, patch gzip ${s.medianPatchGzipBytes} B, git delta ${
-      s.medianGitDeltaBytes === null ? "n/a" : `${s.medianGitDeltaBytes} B`
+    `Medians: full ${s.medianFullBytes} B, full gzip ${s.medianFullGzipBytes} B, patch ${s.medianPatchBytes} B, patch gzip ${s.medianPatchGzipBytes} B, git fetch ${
+      s.medianGitFetchBytes === null ? "n/a" : `${s.medianGitFetchBytes} B`
     }`,
   );
   console.info(
@@ -105,7 +105,7 @@ if (import.meta.main) {
     console.info(
       `Exchange patch study — Issue #3910, commit ${commit}${
         dirty ? " (dirty)" : ""
-      }, directory ${basename(dir)}, git delta ${gitDelta ? "on" : "off"}`,
+      }, directory ${basename(dir)}, git fetch ${gitDelta ? "on" : "off"}`,
     );
 
     const study = await studyDirectory(dir, { gitDelta });
