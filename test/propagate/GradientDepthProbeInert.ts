@@ -3,18 +3,17 @@
  *
  * A diagnostic that changes what it measures is worse than no diagnostic. Two
  * things are checked here: the creature handed to the probe is byte-identical
- * afterwards, and a seeded training run produces the same weights whether or
- * not the probe ran first (the probe must not advance the global RNG either).
+ * afterwards, and the probe does not advance the global RNG, so a seeded run
+ * behaves the same whether or not the probe ran first.
  */
 
-import { assertEquals, assertNotEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { probeGradientDepth } from "@propagate/GradientDepthProbe.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import {
   createSeededRng,
+  getRandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -43,8 +42,8 @@ const rows: Float32Array[] = Array.from(
   (_, i) => new Float32Array([(i % 5) / 5 - 0.5, (i % 3) / 3 - 0.5]),
 );
 
-/** Ten seeded training iterations; returns the resulting weights and biases. */
-function train(seed: number, probeFirst: boolean): string {
+/** The next few global RNG draws after a seeded start, with or without the probe. */
+function drawsAfter(seed: number, probeFirst: boolean): number[] {
   setRandomNumberGenerator(createSeededRng(seed));
   const creature = Creature.fromJSON(trainable());
 
@@ -52,18 +51,8 @@ function train(seed: number, probeFirst: boolean): string {
     probeGradientDepth(creature, rows);
   }
 
-  const config = createBackPropagationConfig({ generations: 1 });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  for (const row of rows) {
-    creature.activateAndTrace(row, false, sparseConfig);
-    creature.propagate(
-      new Float32Array([row[0] * 0.5 + 0.25]),
-      config,
-      sparseConfig,
-    );
-  }
-  creature.applyLearnings(config, sparseConfig);
-  return JSON.stringify(creature.exportJSON());
+  const rng = getRandomNumberGenerator();
+  return Array.from({ length: 5 }, () => rng.random());
 }
 
 Deno.test("GradientDepthProbe - leaves the creature it profiled untouched", async () => {
@@ -76,23 +65,12 @@ Deno.test("GradientDepthProbe - leaves the creature it profiled untouched", asyn
   assertEquals(JSON.stringify(creature.exportJSON()), before);
 });
 
-Deno.test("GradientDepthProbe - same seed trains identically with the probe on or off", async () => {
+Deno.test("GradientDepthProbe - does not advance the global RNG", async () => {
   await initWasmForTests();
 
-  const withoutProbe = train(1234, false);
-  const withProbe = train(1234, true);
-
   assertEquals(
-    withProbe,
-    withoutProbe,
-    "the probe changed the trained result — it is not inert",
-  );
-
-  // Guard the guard: training must actually have moved the weights, otherwise
-  // the assertion above would pass on a run that learned nothing at all.
-  assertNotEquals(
-    withoutProbe,
-    JSON.stringify(Creature.fromJSON(trainable()).exportJSON()),
-    "training left the creature unchanged — the inertness check is vacuous",
+    drawsAfter(1234, true),
+    drawsAfter(1234, false),
+    "the probe advanced the global RNG — it is not inert",
   );
 });

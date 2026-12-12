@@ -228,6 +228,7 @@ Deno.test("training with syntheticSynapses=true and IF neuron produces valid cre
 
   try {
     const cost = Costs.find("MSE");
+    creature.forwardOnly = true;
     const result = trainDir(creature, dataDir, {
       iterations: 2,
       targetError: 0.01,
@@ -270,6 +271,7 @@ Deno.test("training with syntheticSynapses=true and IF neuron, single iteration"
     const cost = Costs.find("MSE");
     // Single iteration — the specific corner case where applyLearnings
     // can modify the creature without loadFrom restoring the best state.
+    creature.forwardOnly = true;
     const result = trainDir(creature, dataDir, {
       iterations: 1,
       targetError: 0.01,
@@ -306,6 +308,7 @@ Deno.test("training with syntheticSynapses=true and MAXIMUM neuron produces vali
 
   try {
     const cost = Costs.find("MSE");
+    creature.forwardOnly = true;
     const result = trainDir(creature, dataDir, {
       iterations: 2,
       targetError: 0.01,
@@ -338,6 +341,7 @@ Deno.test("training with syntheticSynapses=true and MINIMUM neuron produces vali
 
   try {
     const cost = Costs.find("MSE");
+    creature.forwardOnly = true;
     const result = trainDir(creature, dataDir, {
       iterations: 2,
       targetError: 0.01,
@@ -466,6 +470,7 @@ Deno.test("syntheticSynapses with well-connected IDENTITY network trains without
     modifiedCreature.validate();
 
     const cost = Costs.find("MSE");
+    modifiedCreature.forwardOnly = true;
     const result = trainDir(modifiedCreature, dataDir, {
       iterations: 10,
       targetError: 0,

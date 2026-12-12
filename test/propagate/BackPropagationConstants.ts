@@ -8,13 +8,8 @@ import {
   createBackPropagationConfig,
   DEFAULT_BIAS_LIMIT_SCALE,
   DEFAULT_WEIGHT_LIMIT_SCALE,
-  ERROR_IMPROVEMENT_THRESHOLD,
-  ERROR_STAGNATION_THRESHOLD,
-  IMPROVEMENT_BOOST_FACTOR,
   LEARNING_RATE_DECAY_FACTOR,
   MAX_RANDOM_GENERATIONS,
-  MIN_ERROR_ADJUSTMENT,
-  STAGNATION_BOOST_FACTOR,
 } from "@propagate/BackPropagation.ts";
 
 // ---------------------------------------------------------------------------
@@ -39,26 +34,6 @@ Deno.test("BackPropConstants - LEARNING_RATE_DECAY_FACTOR is 0.95", () => {
 
 Deno.test("BackPropConstants - COORDINATION_FACTOR is 0.2", () => {
   assertAlmostEquals(COORDINATION_FACTOR, 0.2, 1e-10);
-});
-
-Deno.test("BackPropConstants - ERROR_IMPROVEMENT_THRESHOLD is 0.95", () => {
-  assertAlmostEquals(ERROR_IMPROVEMENT_THRESHOLD, 0.95, 1e-10);
-});
-
-Deno.test("BackPropConstants - ERROR_STAGNATION_THRESHOLD is 1.0", () => {
-  assertAlmostEquals(ERROR_STAGNATION_THRESHOLD, 1.0, 1e-10);
-});
-
-Deno.test("BackPropConstants - IMPROVEMENT_BOOST_FACTOR is 1.1", () => {
-  assertAlmostEquals(IMPROVEMENT_BOOST_FACTOR, 1.1, 1e-10);
-});
-
-Deno.test("BackPropConstants - STAGNATION_BOOST_FACTOR is 1.3", () => {
-  assertAlmostEquals(STAGNATION_BOOST_FACTOR, 1.3, 1e-10);
-});
-
-Deno.test("BackPropConstants - MIN_ERROR_ADJUSTMENT is 0.5", () => {
-  assertAlmostEquals(MIN_ERROR_ADJUSTMENT, 0.5, 1e-10);
 });
 
 // ---------------------------------------------------------------------------

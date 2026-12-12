@@ -3,8 +3,6 @@ import { Creature, type CreatureExport } from "../../mod.ts";
 import { Costs } from "@costs";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { train } from "../TrainTestOnlyUtil.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 const NODE_ID = "identity-6";
 function makeCreature() {
@@ -107,6 +105,7 @@ Deno.test("backprop reduces error after bias perturbation on IDENTITY network", 
     `Bias perturbation should create measurable error, got ${modifiedError}`,
   );
 
+  modifiedCreature.forwardOnly = true;
   const result = train(modifiedCreature, dataSet, {
     iterations: 100,
     targetError: 0,
@@ -115,63 +114,6 @@ Deno.test("backprop reduces error after bias perturbation on IDENTITY network", 
   assert(
     result.error < modifiedError,
     `Backprop should reduce error: was ${modifiedError}, now ${result.error}`,
-  );
-});
-
-Deno.test("backprop produces minimal change when network nearly matches targets", () => {
-  const creature = makeCreature();
-  const dataSet = makeDataSet(creature);
-
-  const cleanError = calculateError(creature, dataSet);
-  assertAlmostEquals(cleanError, 0, 0.0000001);
-
-  // Tiny perturbation — the network should remain close to optimal
-  const exportJSON = creature.exportJSON();
-  exportJSON.neurons.forEach((neuron, indx) => {
-    neuron.bias = neuron.bias + (indx % 2 ? 1e-10 : -1e-10);
-  });
-  exportJSON.synapses.forEach((s, indx) => {
-    s.weight = s.weight + (indx % 2 ? 1e-10 : -1e-10);
-  });
-
-  const nearOptimalCreature = Creature.fromJSON(exportJSON);
-  nearOptimalCreature.validate();
-
-  const beforeError = calculateError(nearOptimalCreature, dataSet);
-  assertAlmostEquals(beforeError, 0, 0.0000001);
-
-  const config = createBackPropagationConfig({
-    generations: 0,
-    learningRate: 1,
-    disableRandomSamples: true,
-  });
-
-  const sparseConfig = new SparseConfig(
-    nearOptimalCreature.exportJSON(),
-    config,
-  );
-  for (const item of dataSet) {
-    nearOptimalCreature.activateAndTrace(
-      new Float32Array(item.input),
-      false,
-      sparseConfig,
-    );
-    nearOptimalCreature.propagate(
-      new Float32Array(item.output),
-      config,
-      sparseConfig,
-    );
-  }
-
-  nearOptimalCreature.propagateUpdate(config, sparseConfig);
-
-  const afterError = calculateError(nearOptimalCreature, dataSet);
-
-  assertAlmostEquals(
-    beforeError,
-    afterError,
-    0.001,
-    `Error should barely change: before ${beforeError}, after ${afterError}`,
   );
 });
 

@@ -8,6 +8,7 @@ outputs by up to `2.3e-1` and emitted hundreds of backward synapses that
 `loadFrom` stripped with
 `🚨 [loadFrom] Stripping recurrent synapse … depth=-338` warnings. Two
 independent root causes, both fixed in `src/compact/ParallelBridgeMerge.ts`.
+
 Closes #3809.
 
 **1. The target was never checked.** The pass validated the _bridge's_ squash

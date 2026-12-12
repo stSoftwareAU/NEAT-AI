@@ -64,6 +64,7 @@ Deno.test("IF activation: training reduces error after weight perturbation", asy
     const creatureC = Creature.fromJSON(exportJSON);
     creatureC.validate();
 
+    creatureC.forwardOnly = true;
     const resultC = train(creatureC, ts, {
       iterations: 1000,
       targetError: errorB - 0.01,
@@ -165,6 +166,7 @@ Deno.test("IF activation: training reduces error and recovers bias after perturb
     const creatureC = Creature.fromJSON(exportJSON);
     creatureC.validate();
 
+    creatureC.forwardOnly = true;
     const resultC = train(creatureC, ts, {
       iterations: 1000,
       targetError: errorB - 0.01,

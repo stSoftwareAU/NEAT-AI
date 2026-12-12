@@ -15,6 +15,7 @@ else throw new ValidationError(`Creature ${creatureUUID} has invalid score`, "OT
 member that landed on `0` aborted the entire evolution run. This is the same
 falsy-zero class of bug already fixed in `FineTune.ts` under #2295
 (`test/blackbox/FineTuneZeroScore.ts`); `FineTunePopulation.ts` was missed.
+
 Closes #3506.
 
 The guards are now an explicit real-number predicate, `hasUsableScore`:

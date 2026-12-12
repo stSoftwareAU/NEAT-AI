@@ -1,4 +1,3 @@
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { Neuron } from "@architecture/Neuron.ts";
 import { Mutation } from "@neat/Mutation.ts";
@@ -8,23 +7,13 @@ import type { MakeActivationFunctionInterface } from "@optimize/MakeActivationFu
 import { makeSynapsesValue } from "@optimize/makeSynapsesValue.ts";
 import type { Synapse } from "@architecture/Synapse.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { BackpropBuffers } from "@propagate/BackpropBuffers.ts";
-import {
-  type BackPropagationConfig,
-  limitValue,
-  toValue,
-} from "@propagate/BackPropagation.ts";
-import { accumulateBias, adjustedBias } from "@propagate/Bias.ts";
+import { limitValue, toValue } from "@propagate/BackPropagation.ts";
 import {
   buildRecordElasticLinks,
   constrainAndRedistributeRecordShares,
   distributeRecordError,
 } from "@propagate/RecordElasticity.ts";
-import type { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
-import { accumulateWeight, adjustedWeight } from "@propagate/Weight.ts";
-import type { ApplyLearningsInterface } from "@methods/activations/ApplyLearningsInterface.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
-import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { recordAggregateSelf } from "@neuron/AggregateRecord.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { stripRolesAndCoalesceSources } from "@architecture/RepairInvalidIfNeurons.ts";
@@ -59,7 +48,6 @@ const eligibleScratchPool: Synapse[][] = [];
 export class IF
   implements
     NeuronActivationInterface,
-    ApplyLearningsInterface,
     MakeActivationFunctionInterface,
     InlineActivationInterface {
   public mutationProbability = 1;
@@ -407,242 +395,6 @@ export class IF
 
     const activation = (condition > 0 ? positive : negative) + neuron.bias;
     const limitedActivation = this.range.limit(activation);
-    return limitedActivation;
-  }
-
-  applyLearnings(neuron: Neuron): boolean {
-    const inward = neuron.creature.inwardConnections(neuron.index);
-
-    let foundPositive = false;
-
-    let foundNegative = false;
-    const state = neuron.creature.state;
-    for (let i = inward.length; i--;) {
-      const c = inward[i];
-      const cs = state.connectionFor(c); // Issue #3089: cached state lookup
-      switch (c.type) {
-        case "condition":
-          break;
-        case "negative":
-          if (cs.used) {
-            foundNegative = true;
-          }
-          break;
-        default:
-          if (cs.used) {
-            foundPositive = true;
-          }
-      }
-    }
-
-    if (foundNegative && foundPositive) {
-      return false;
-    }
-
-    for (let i = inward.length; i--;) {
-      const c = inward[i];
-
-      switch (c.type) {
-        case "condition":
-          neuron.creature.disconnect(c.from, c.to, c.type);
-          break;
-        case "negative":
-          if (foundPositive) {
-            neuron.creature.disconnect(c.from, c.to, c.type);
-          }
-          break;
-        default:
-          if (foundNegative) {
-            neuron.creature.disconnect(c.from, c.to, c.type);
-          }
-      }
-    }
-
-    neuron.setSquash(IDENTITY.NAME);
-
-    return true;
-  }
-
-  propagate(
-    neuron: Neuron,
-    targetActivation: number,
-    config: BackPropagationConfig,
-    sparseConfig: SparseConfig,
-  ): number {
-    const activation = neuron.adjustedActivation(config);
-
-    const inward = neuron.creature.inwardConnections(neuron.index);
-    let condition = 0;
-    let negativeCount = 0;
-    let positiveCount = 0;
-    const state = neuron.creature.state;
-    const activations = state.activations;
-    for (let i = inward.length; i--;) {
-      const c = inward[i];
-
-      const value = activations[c.from] * c.weight;
-
-      switch (c.type) {
-        case "condition":
-          condition = limitValue(condition + value);
-          break;
-        case "negative":
-          negativeCount++;
-          break;
-        default:
-          positiveCount++;
-      }
-    }
-
-    const ns = state.node(neuron.index);
-    const currentBias = adjustedBias(neuron, config);
-    const targetValue = toValue(neuron, targetActivation - currentBias);
-
-    const activationValue = toValue(neuron, activation - currentBias);
-    const error = targetValue - activationValue;
-
-    let improvedValue = currentBias;
-
-    const listLength = inward.length;
-
-    // Issue #3087: Acquire pooled scratch buffers instead of allocating a
-    // fresh `indices` (previously via the slow `Int32Array.from({length}, cb)`
-    // form) and `errorShares` typed array on every call. The pool is the same
-    // stack-based one used by the regular backprop path, so recursive
-    // `fromNeuron.propagate(...)` calls below each get their own buffer set.
-    let backpropBuffers = state.backpropBuffers;
-    if (backpropBuffers === undefined) {
-      backpropBuffers = new BackpropBuffers();
-      state.backpropBuffers = backpropBuffers;
-    }
-    const buf = backpropBuffers.acquire(listLength);
-    const indices = buf.indices;
-    for (let i = 0; i < listLength; i++) {
-      indices[i] = i;
-    }
-
-    if (!config.disableRandomSamples) {
-      // Shuffle only the used `0..listLength-1` slice of the pooled buffer.
-      CreatureUtil.shuffle(indices, listLength);
-    }
-
-    // Issue #1874: Compute activation-magnitude-weighted error shares
-    // instead of equal distribution. Connections with larger activation
-    // magnitudes absorb proportionally more error, consistent with the
-    // elastic distribution used by standard neurons.
-    const eligibleCount = condition > 0 ? positiveCount : negativeCount;
-    // Issue #3087: Reuse the pooled `errorShares` slice. Only eligible
-    // connections are written below; ineligible entries are never read because
-    // the consuming loops re-apply the same eligibility checks before use.
-    const errorShares = buf.errorShares;
-    let totalMagnitude = 0;
-
-    for (let i = listLength; i--;) {
-      const c = inward[i];
-      if (c.from === c.to) continue;
-      if (c.type === "condition") continue;
-      if (c.type === "positive" && condition <= 0) continue;
-      if (c.type === "negative" && condition > 0) continue;
-
-      const fromActivation = activations[c.from];
-      const fromWeight = adjustedWeight(state, c, config);
-      const magnitude = Math.abs(fromWeight * fromActivation);
-      errorShares[i] = magnitude;
-      totalMagnitude += magnitude;
-    }
-
-    // Distribute error proportionally to magnitude, or equally as fallback
-    if (totalMagnitude > config.plankConstant) {
-      for (let i = listLength; i--;) {
-        errorShares[i] = error * (errorShares[i] / totalMagnitude);
-      }
-    } else {
-      const equalShare = eligibleCount > 0 ? error / eligibleCount : 0;
-      for (let i = listLength; i--;) {
-        const c = inward[i];
-        if (c.from === c.to) continue;
-        if (c.type === "condition") continue;
-        if (c.type === "positive" && condition <= 0) continue;
-        if (c.type === "negative" && condition > 0) continue;
-        errorShares[i] = equalShare;
-      }
-    }
-
-    // Iterate over the shuffled indices
-    for (let i = listLength; i--;) {
-      const indx = indices[i];
-      const linkError = errorShares[indx];
-
-      const c = inward[indx];
-
-      if (c.from === c.to) continue;
-      if (c.type === "condition") continue;
-      if (c.type === "positive" && condition <= 0) continue;
-      if (c.type === "negative" && condition > 0) continue;
-
-      const fromNeuron = neuron.creature.neurons[c.from];
-      const fromActivation = fromNeuron.adjustedActivation(config);
-
-      const cs = state.connectionFor(c); // Issue #3089: cached state lookup
-
-      const fromWeight = adjustedWeight(state, c, config);
-      const fromValue = fromWeight * fromActivation;
-
-      let improvedFromActivation = fromActivation;
-      let targetFromActivation = fromActivation;
-      const targetFromValue = fromValue + linkError;
-      let improvedFromValue = fromValue;
-      let thisPerLinkError = linkError;
-      if (
-        fromWeight &&
-        fromNeuron.type !== "input" &&
-        fromNeuron.type !== "constant"
-      ) {
-        targetFromActivation = targetFromValue / fromWeight;
-        if (sparseConfig.propagateNeeded(fromNeuron.id)) {
-          improvedFromActivation = fromNeuron.propagate(
-            targetFromActivation,
-            config,
-            sparseConfig,
-          );
-        }
-        improvedFromValue = improvedFromActivation * fromWeight;
-
-        thisPerLinkError = targetFromValue - improvedFromValue;
-      }
-
-      const targetFromValue2 = fromValue + thisPerLinkError;
-      accumulateWeight(
-        c.weight,
-        cs,
-        targetFromValue2,
-        targetFromActivation,
-        config,
-      );
-
-      const aWeight = adjustedWeight(state, c, config);
-      const improvedAdjustedFromValue = improvedFromActivation *
-        aWeight;
-
-      improvedValue += improvedAdjustedFromValue;
-    }
-
-    // Issue #3087: Return the pooled scratch buffers for reuse. All recursive
-    // `fromNeuron.propagate(...)` calls have completed by this point.
-    backpropBuffers.release(buf);
-
-    accumulateBias(
-      ns,
-      targetValue,
-      improvedValue,
-      currentBias,
-      config,
-    );
-
-    const aBias = adjustedBias(neuron, config);
-
-    const adjustedActivation = improvedValue + aBias - currentBias;
-    const limitedActivation = this.range.limit(adjustedActivation);
     return limitedActivation;
   }
 

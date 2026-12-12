@@ -157,6 +157,7 @@ Deno.test("multi-hidden-layer IDENTITY network: training improves error with ran
     const creatureB = Creature.fromJSON(internalJSON);
     creatureB.validate();
 
+    creatureB.forwardOnly = true;
     const result1 = train(creatureB, dataSet, {
       iterations: 2,
       targetError: 0,
@@ -167,6 +168,7 @@ Deno.test("multi-hidden-layer IDENTITY network: training improves error with ran
       JSON.stringify(creatureB.exportJSON(), null, 1),
     );
 
+    creatureB.forwardOnly = true;
     const result2 = train(creatureB, dataSet, {
       iterations: 100,
       targetError: 0,
@@ -374,6 +376,7 @@ Deno.test("multi-hidden-layer IDENTITY network: training improves error with kno
     const creatureB = Creature.fromJSON(internalJSON);
     creatureB.validate();
 
+    creatureB.forwardOnly = true;
     const result1 = train(creatureB, dataSet, {
       iterations: 2,
       targetError: 0,
@@ -385,6 +388,7 @@ Deno.test("multi-hidden-layer IDENTITY network: training improves error with kno
       JSON.stringify(creatureB.exportJSON(), null, 1),
     );
 
+    creatureB.forwardOnly = true;
     const result2 = train(creatureB, dataSet, {
       iterations: 10000,
       targetError: 0,

@@ -14,10 +14,34 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
-import { trainDir } from "@architecture/Training.ts";
+import { dataFiles, trainDir } from "@architecture/Training.ts";
 import { Costs } from "@costs";
 import { DEFAULT_PREDICTIVE_CODING_CONFIG } from "@config/PredictiveCodingConfig.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
+import { trainWithPredictiveCoding } from "@predictiveCoding/PredictiveCodingTrainer.ts";
+
+/**
+ * Issue #4241: `trainDir` is Rust only and refuses predictive coding, so the
+ * PC cases call the TypeScript PC learner directly.
+ */
+function trainPredictiveCoding(creature: Creature, dataSetDir: string): void {
+  trainWithPredictiveCoding(
+    creature,
+    dataFiles(dataSetDir, {}).files,
+    {
+      ...DEFAULT_PREDICTIVE_CODING_CONFIG,
+      enabled: true,
+      inferenceSteps: 30,
+      learningRate: 0.01,
+    },
+    Costs.find("MSE"),
+    {
+      iterations: TRAINING_ITERATIONS,
+      targetError: 0.001,
+      disableRandomSamples: true,
+    },
+  );
+}
 
 // ── XOR Data ─────────────────────────────────────────────────────────
 
@@ -88,19 +112,7 @@ Deno.bench({
     });
 
     try {
-      const options: TrainOptions = {
-        iterations: TRAINING_ITERATIONS,
-        targetError: 0.001,
-        disableRandomSamples: true,
-        predictiveCoding: {
-          ...DEFAULT_PREDICTIVE_CODING_CONFIG,
-          enabled: true,
-          inferenceSteps: 30,
-          learningRate: 0.01,
-        },
-      };
-
-      trainDir(creature, dataSetDir, options, Costs.find("MSE"));
+      trainPredictiveCoding(creature, dataSetDir);
     } finally {
       Deno.removeSync(dataSetDir, { recursive: true });
     }
@@ -152,19 +164,7 @@ Deno.bench({
     });
 
     try {
-      const options: TrainOptions = {
-        iterations: TRAINING_ITERATIONS,
-        targetError: 0.001,
-        disableRandomSamples: true,
-        predictiveCoding: {
-          ...DEFAULT_PREDICTIVE_CODING_CONFIG,
-          enabled: true,
-          inferenceSteps: 30,
-          learningRate: 0.01,
-        },
-      };
-
-      trainDir(creature, dataSetDir, options, Costs.find("MSE"));
+      trainPredictiveCoding(creature, dataSetDir);
     } finally {
       Deno.removeSync(dataSetDir, { recursive: true });
     }

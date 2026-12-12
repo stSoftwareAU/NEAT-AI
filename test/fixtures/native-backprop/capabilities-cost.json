@@ -1,0 +1,24 @@
+{
+  "abiVersion": 1,
+  "capabilities": {
+    "cost": {
+      "cliFlag": "--cost",
+      "requestField": "cost",
+      "values": [
+        "MSE",
+        "MAE",
+        "RMSE",
+        "CostFX"
+      ],
+      "version": 1
+    },
+    "deadline": {
+      "cliFlag": "--deadline-epoch-ms",
+      "requestField": "deadlineEpochMs",
+      "resultFile": "result.json",
+      "unit": "epochMilliseconds",
+      "version": 1
+    }
+  },
+  "version": "0.1.58"
+}

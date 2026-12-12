@@ -6,15 +6,11 @@
  * Issue #1241 - Final cleanup: WASM is unconditional, no feature flags
  *
  * These tests verify that the WASM wrapper functions produce correct results
- * and that training works correctly with WASM backpropagation.
+ * used by the trace and discovery paths.
  */
 
 import { assert, assertAlmostEquals } from "@std/assert";
-import { Creature } from "@creature";
-import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { Activations } from "@methods/activations/Activations.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import {
   calculateError,
   initWasmActivation,
@@ -191,152 +187,6 @@ Deno.test({
 });
 
 Deno.test({
-  name: "WASM Backpropagation: Training iteration executes without error",
-  fn() {
-    // This test verifies that the WASM backpropagation code path executes
-    // correctly without errors. Training convergence is not guaranteed with
-    // a small network and fixed parameters, so we just verify the pipeline works.
-    const creatureJson: CreatureInternal = {
-      neurons: [
-        { type: "hidden", index: 2, bias: 0, squash: "TANH" },
-        { type: "output", index: 3, bias: 0, squash: "TANH" },
-      ],
-      synapses: [
-        { from: 0, to: 2, weight: 1.0 },
-        { from: 1, to: 2, weight: 0.5 },
-        { from: 2, to: 3, weight: 1.0 },
-      ],
-      input: 2,
-      output: 1,
-    };
-
-    const creature = Creature.fromJSON(creatureJson);
-    creature.fix();
-
-    // Training data
-    const trainingData = [
-      { input: new Float32Array([0.2, 0.8]), output: [0.6] },
-      { input: new Float32Array([0.8, 0.2]), output: [0.8] },
-    ];
-
-    // Train with WASM backpropagation - just verify it runs without error
-    const config = createBackPropagationConfig({
-      learningRate: 0.1,
-      generations: 0,
-      plankConstant: 1e-7,
-    });
-    const sparseConfig = new SparseConfig(
-      creature.exportJSON(),
-      config,
-    );
-
-    // Run training iterations
-    for (const data of trainingData) {
-      creature.activateAndTrace(data.input, false, sparseConfig);
-      creature.propagate(new Float32Array(data.output), config, sparseConfig);
-    }
-    creature.propagateUpdate(config, sparseConfig);
-
-    // If we got here without errors, the test passes
-    assert(true, "WASM backpropagation pipeline executes successfully");
-  },
-});
-
-Deno.test({
-  name: "WASM Backpropagation: Cloned networks produce same initial output",
-  fn() {
-    // Verify cloned networks produce identical initial results via WASM
-    const createNetwork = () => {
-      const json: CreatureInternal = {
-        neurons: [
-          { type: "hidden", index: 2, bias: 0.5, squash: "TANH" },
-          { type: "output", index: 3, bias: 0, squash: "LOGISTIC" },
-        ],
-        synapses: [
-          { from: 0, to: 2, weight: 0.8 },
-          { from: 1, to: 2, weight: -0.6 },
-          { from: 2, to: 3, weight: 1.2 },
-        ],
-        input: 2,
-        output: 1,
-      };
-      const creature = Creature.fromJSON(json);
-      creature.fix();
-      return creature;
-    };
-
-    // Training data
-    const trainingData = [
-      { input: new Float32Array([0.2, 0.3]), output: [0.6] },
-      { input: new Float32Array([0.8, 0.1]), output: [0.8] },
-      { input: new Float32Array([0.5, 0.5]), output: [0.5] },
-    ];
-
-    // Calculate error for a creature
-    const calculateTotalError = (creature: Creature) => {
-      let error = 0;
-      for (const data of trainingData) {
-        const output = creature.activate(data.input, false);
-        error += Math.abs(output[0] - data.output[0]);
-      }
-      return error;
-    };
-
-    const creature1 = createNetwork();
-    const creature2 = createNetwork();
-
-    // Verify both start at the same state
-    const error1 = calculateTotalError(creature1);
-    const error2 = calculateTotalError(creature2);
-    assertAlmostEquals(
-      error1,
-      error2,
-      TOLERANCE,
-      "Initial errors should match",
-    );
-
-    // Verify both can run training iteration without errors
-    const config = createBackPropagationConfig({
-      learningRate: 0.3,
-      generations: 0,
-      plankConstant: 1e-7,
-    });
-    const sparseConfig1 = new SparseConfig(
-      creature1.exportJSON(),
-      config,
-    );
-    const sparseConfig2 = new SparseConfig(
-      creature2.exportJSON(),
-      config,
-    );
-
-    // Run one epoch on each
-    for (const data of trainingData) {
-      creature1.activateAndTrace(data.input, false, sparseConfig1);
-      creature1.propagate(
-        new Float32Array(data.output),
-        config,
-        sparseConfig1,
-      );
-    }
-    creature1.propagateUpdate(config, sparseConfig1);
-
-    for (const data of trainingData) {
-      creature2.activateAndTrace(data.input, false, sparseConfig2);
-      creature2.propagate(
-        new Float32Array(data.output),
-        config,
-        sparseConfig2,
-      );
-    }
-    creature2.propagateUpdate(config, sparseConfig2);
-
-    // Both should have processed training without error
-    assert(true, "Both training pipelines execute successfully");
-  },
-});
-
-Deno.test({
   name:
     "WASM Backpropagation: All standard squash functions work with WASM wrapper",
   fn() {
@@ -404,71 +254,5 @@ Deno.test({
         );
       }
     }
-  },
-});
-
-Deno.test({
-  name:
-    "WASM Backpropagation: Network with multiple squash types processes training",
-  fn() {
-    // Test that a network with various squash functions can process training
-    // without errors when WASM backpropagation is enabled.
-    const creatureJson: CreatureInternal = {
-      neurons: [
-        { type: "hidden", index: 2, bias: 0, squash: "ReLU" },
-        { type: "hidden", index: 3, bias: 0, squash: "TANH" },
-        { type: "hidden", index: 4, bias: 0, squash: "LOGISTIC" },
-        { type: "output", index: 5, bias: 0, squash: "IDENTITY" },
-      ],
-      synapses: [
-        { from: 0, to: 2, weight: 1.0 },
-        { from: 1, to: 2, weight: 0.5 },
-        { from: 0, to: 3, weight: -0.5 },
-        { from: 1, to: 3, weight: 1.0 },
-        { from: 2, to: 4, weight: 1.0 },
-        { from: 3, to: 4, weight: 1.0 },
-        { from: 4, to: 5, weight: 2.0 },
-      ],
-      input: 2,
-      output: 1,
-    };
-
-    const creature = Creature.fromJSON(creatureJson);
-    creature.fix();
-
-    // Training data
-    const trainingData = [
-      { input: new Float32Array([0.1, 0.9]), output: [0.5] },
-      { input: new Float32Array([0.9, 0.1]), output: [1.0] },
-      { input: new Float32Array([0.5, 0.5]), output: [0.75] },
-    ];
-
-    // Activate to get initial outputs
-    for (const data of trainingData) {
-      creature.activate(data.input, false);
-    }
-
-    // Train - verify it processes without error
-    const config = createBackPropagationConfig({
-      learningRate: 0.3,
-      generations: 0,
-      plankConstant: 1e-7,
-    });
-    const sparseConfig = new SparseConfig(
-      creature.exportJSON(),
-      config,
-    );
-
-    for (const data of trainingData) {
-      creature.activateAndTrace(data.input, false, sparseConfig);
-      creature.propagate(new Float32Array(data.output), config, sparseConfig);
-    }
-    creature.propagateUpdate(config, sparseConfig);
-
-    // If we got here without errors, the multi-squash network processes WASM backprop correctly
-    assert(
-      true,
-      "Multi-squash network processes WASM backpropagation successfully",
-    );
   },
 });

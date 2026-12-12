@@ -24,8 +24,8 @@ cd "$SCRIPT_DIR"
 #
 # Audit gate (two-phase, Issue #2465):
 #   1. WASM smoke tests — runs a small, fast subset of `deno test`
-#      specs that exercise the WASM `propagate_topological`,
-#      `wasmTopologicalBackprop`, and `compute_score_components` paths.
+#      specs that exercise the WASM traced activation,
+#      `compute_score_components` and elastic error distribution paths.
 #      This catches runtime traps (e.g. `RuntimeError: unreachable`) in
 #      a freshly bumped WASM bundle that `deno check` cannot detect,
 #      which was the root cause of Issue #2460's 120 silent failures.
@@ -68,14 +68,14 @@ if [[ -z "$TIMEOUT_CMD" ]]; then
 fi
 
 # Curated WASM smoke specs (Issue #2465). Kept small so the gate stays
-# under ~120 seconds on a slow runner. Each entry must exercise the
-# WASM propagate_topological / wasmTopologicalBackprop /
-# compute_score_components hot paths so a trapping bundle fails here
-# instead of in main.
+# under ~120 seconds on a slow runner. Each entry must exercise a WASM
+# hot path (traced activation, compute_score_components, elastic error
+# distribution) so a trapping bundle fails here instead of in main. The
+# backprop specs went with the TypeScript backpropagation (Issue #4240).
 WASM_SMOKE_SPECS=(
-  "test/propagate/WasmTopologicalBackprop.ts"
-  "test/propagate/SingleNeuron.ts"
-  "test/propagate/TopologicalBackpropagation.ts"
+  "test/wasm/ActivateAndTraceBatch4Way.ts"
+  "test/score/WasmScoreScan.ts"
+  "test/wasm/ElasticDistribution.ts"
 )
 WASM_SMOKE_TIMEOUT_SECONDS="${BUMP_DEPS_SMOKE_TIMEOUT_SECONDS:-120}"
 

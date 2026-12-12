@@ -59,7 +59,6 @@ Deno.test("record - playback error remains consistent after recording and replay
     backProductionConfig,
   );
 
-  // console.log("Back Production Config", backProductionConfig);
   errorSum = 0;
   counter = 0;
   trainingSet.forEach((dataSet: DataRecordInterface) => {
@@ -74,11 +73,6 @@ Deno.test("record - playback error remains consistent after recording and replay
     );
     errorSum += sampleError;
     counter++;
-    creature.propagate(
-      new Float32Array(dataSet.output),
-      backProductionConfig,
-      sparseConfig,
-    );
   });
 
   const error = errorSum / counter;
@@ -95,32 +89,25 @@ Deno.test("record - playback error remains consistent after recording and replay
     0.0001,
     "Error should be almost the same as before",
   );
-  let worseError = 0;
-  let worseNeuron: NeuronTrace | undefined;
-  trace.neurons.forEach((neuron) => {
-    if (!neuron.trace || !neuron.trace.totalErrorAbsolute) {
-      return;
-    }
-    const averageError = neuron.trace.totalErrorAbsolute / neuron.trace.count;
-    if (averageError > worseError) {
-      worseError = averageError;
-      worseNeuron = neuron;
-    }
-  });
+  // Record the first hidden neuron whose squash can calculate its error.
+  const recordNeuron: NeuronTrace | undefined = trace.neurons.find((neuron) =>
+    neuron.type === "hidden" && neuron.squash !== undefined &&
+    (Activations.find(neuron.squash) as ActivationInterface)?.calculateError !==
+      undefined
+  );
 
-  assert(worseNeuron, "Worse neuron should be found");
-  console.log(`Worse neuron, Error:${worseError}`, worseNeuron);
+  assert(recordNeuron, "A hidden neuron to record should be found");
   const squash: ActivationInterface = Activations.find(
-    worseNeuron.squash!,
+    recordNeuron.squash!,
   ) as ActivationInterface;
   assert(squash, "Worse neuron should have a squash function");
   assert(squash.calculateError, "Must have a calculate error function");
-  const record = new ReplaySquash(String(worseNeuron.id), squash);
+  const record = new ReplaySquash(String(recordNeuron.id), squash);
 
   //"801f2ede-a53a-4b0e-901c-b31c228953cc"
   const exported = exportJSONWithRuntimeIds(creature);
   for (const neuron of exported.neurons) {
-    if (neuron.id === worseNeuron.id) {
+    if (neuron.id === recordNeuron.id) {
       neuron.squash = record.getName();
     }
   }
@@ -141,11 +128,6 @@ Deno.test("record - playback error remains consistent after recording and replay
     );
     errorSum += sampleError;
     counter++;
-    recordedCreature.propagate(
-      new Float32Array(dataSet.output),
-      backProductionConfig,
-      sparseConfig,
-    );
   });
 
   const recordingError = errorSum / counter;
