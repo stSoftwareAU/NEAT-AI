@@ -16,7 +16,12 @@
  *  - Optional `forDataset` scan adds non-declarable smarts (dead-feature
  *    pruning, target stats) — not normalization.
  */
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertThrows,
+} from "@std/assert";
 import { getTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import {
@@ -34,6 +39,8 @@ import {
 } from "@architecture/CreatureFactory.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
+import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { coreCompactCreature } from "@wasm/WasmCompactCreature.ts";
 
 // ─── Output squash selection ────────────────────────────────────────────
 
@@ -361,9 +368,9 @@ Deno.test("creatureForDataset: Rust finalisation removes zeroed synapses out of 
 });
 
 Deno.test("creatureForDataset: Rust finalisation keeps live-input synapses while removing the dead input's (Issue #4208)", () => {
-  // Control for the test above: input 1 is constant (dead) while inputs 0 and
-  // 2 vary, so the zero+compact path runs. This proves the removal targets the
-  // dead input only — live inputs on either side keep their non-zero synapses.
+  // A second dead-input layout: input 1 is constant (dead) while inputs 0 and
+  // 2 vary. No synapse may leave input 1, and each live input on either side
+  // keeps at least one non-zero synapse.
   const records: DataRecordInterface[] = [
     { input: new Float32Array([1, 0, 3]), output: new Float32Array([0.1]) },
     { input: new Float32Array([4, 0, 6]), output: new Float32Array([0.2]) },
@@ -392,6 +399,103 @@ Deno.test("creatureForDataset: Rust finalisation keeps live-input synapses while
     ),
     "expected a non-zero synapse leaving live input 2",
   );
+});
+
+/** Records whose input 1 is constant (dead) beside live inputs 0 and 2. */
+function deadMiddleInputRecords(): DataRecordInterface[] {
+  return [
+    { input: new Float32Array([1, 0, 3]), output: new Float32Array([0.1]) },
+    { input: new Float32Array([4, 0, 6]), output: new Float32Array([0.2]) },
+    { input: new Float32Array([7, 0, 8]), output: new Float32Array([0.3]) },
+  ];
+}
+
+Deno.test("creatureForDataset: Rust finalisation is idempotent — a second safe compaction is a no-op (Issue #4208)", () => {
+  const creature = creatureForDataset(deadMiddleInputRecords(), {
+    cost: "MSE",
+  });
+  const again = coreCompactCreature({
+    creature: creature.exportJSON(),
+    mode: "safe",
+  });
+  assert(again.ok, "the released bundle refused the finalised creature");
+  assertEquals(again.outcome, "noOp");
+});
+
+Deno.test("creatureForDataset: the finalised creature round-trips to the same uuid, keeps semanticVersion and carries no compaction tags (regression guard, Issue #4208)", () => {
+  // A regression guard, not proof of the finalisation itself: these hold on
+  // the base code too. They pin that routing the seed through core compaction
+  // leaves an identity a clean reload agrees with, and no compaction tags.
+  const creature = creatureForDataset(deadMiddleInputRecords(), {
+    cost: "MSE",
+  });
+  const reloaded = Creature.fromJSON(creature.exportJSON());
+  assertEquals(
+    CreatureUtil.makeUUID(creature),
+    CreatureUtil.makeUUID(reloaded),
+  );
+  assertEquals(creature.semanticVersion, "4.0.0");
+  // Finalisation is not a compaction of an evolved creature: no approach tag.
+  assertEquals(getTag(creature, "approach"), null);
+  assertEquals(getTag(creature, "old-neurons"), null);
+});
+
+Deno.test("creatureForDataset: after Rust finalisation the dead input has no outward synapse, so its value cannot change activations (Issue #4208)", () => {
+  const records = deadMiddleInputRecords();
+  const creature = creatureForDataset(records, { cost: "MSE" });
+  assertEquals(
+    creature.outwardConnections(1).length,
+    0,
+    "dead input 1 still has outward synapses",
+  );
+  for (const record of records) {
+    const expected = creature.activate(record.input);
+    for (const deadValue of [-5, 0.5, 1e6]) {
+      const perturbed = new Float32Array(record.input);
+      perturbed[1] = deadValue;
+      assertEquals(
+        Array.from(creature.activate(perturbed)),
+        Array.from(expected),
+        `dead input value ${deadValue} changed the activations`,
+      );
+    }
+  }
+});
+
+Deno.test("core safe compaction (pinned bundle) removes a -0 weight, sent as 0 over JSON, from a target with siblings and keeps predictions (Issue #4208)", () => {
+  // Pins the vendored bundle the factory relies on, not the factory change:
+  // `JSON.stringify(-0)` is "0", so core receives +0. The TypeScript side's
+  // `weight !== 0` checks also catch -0.
+  const creature = creatureForDataset(deadMiddleInputRecords(), {
+    cost: "MSE",
+  });
+  // A synapse whose target keeps another inbound edge, so no last-inbound
+  // guard applies; its weight becomes negative zero.
+  const target = creature.synapses.find((synapse) =>
+    creature.synapses.filter((other) => other.to === synapse.to).length > 1
+  );
+  assert(target, "fixture needs a target with two inbound synapses");
+  target.weight = -0;
+  delete creature.uuid;
+  const before = creature.exportJSON();
+  const result = coreCompactCreature({ creature: before, mode: "safe" });
+  assert(result.ok, "the released bundle refused a signed-zero synapse");
+  assertEquals(result.outcome, "changed");
+  for (const synapse of result.creature.synapses) {
+    assert(
+      synapse.weight !== 0,
+      `zero-weight synapse persisted: ${synapse.fromUUID} -> ${synapse.toUUID}`,
+    );
+  }
+  const finalised = Creature.fromJSON(result.creature);
+  const original = Creature.fromJSON(before);
+  for (const record of deadMiddleInputRecords()) {
+    const want = original.activate(record.input);
+    const got = finalised.activate(record.input);
+    for (let i = 0; i < want.length; i++) {
+      assertAlmostEquals(got[i], want[i], 1e-6);
+    }
+  }
 });
 
 Deno.test("creatureForDataset: classification output bias is NOT overridden", () => {

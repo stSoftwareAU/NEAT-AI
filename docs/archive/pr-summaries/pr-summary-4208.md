@@ -8,10 +8,11 @@ TypeScript producer that manufactures persisted zero edges. The zeroing batch
 now ends by handing the creature to the canonical Rust safe compaction
 (`coreCompactCreature`, mode `safe`). Rust removes the zero edges, applying its
 own role, aggregate and last-inbound guards and orphan cascade. A core refusal
-throws a `TopologyError`; there is no fallback. Most of the remaining scope can
-only be delivered once NEAT-AI consumes a released core bundle that contains
-NEAT-AI-core #908, and this sandbox cannot download one (see below). Part of
-#4208.
+throws a `TopologyError`; there is no fallback. A follow-up pass traced every
+boundary the issue names (audit table below) and added integration tests. Most
+of the remaining scope needs two things first: a released core bundle that
+contains NEAT-AI-core #908, which this sandbox cannot download, and a narrow
+exact-zero finalisation mode in core, which does not exist yet. Part of #4208.
 
 ## Spec
 
@@ -41,7 +42,7 @@ NEAT-AI-core #908, and this sandbox cannot download one (see below). Part of
 - `fix()`'s TS zero filter and random inbound repair were left in place. The
   pinned core offers only the whole `safe` / `aggressive` pipeline, `postPrune`
   (cleanup only) and narrow modes (`mergeDuplicates`, `cleanupOrphans`,
-  `removeHidden`, `simplify`, `tracedConstants`). None runs
+  `removeHidden`, `simplify`, `tracedConstants`, `traceDependent`). None runs
   `prune_zero_weight_synapses` alone. Per the issue, that capability must come
   from core first.
 
@@ -71,24 +72,57 @@ NEAT-AI-core #908, and this sandbox cannot download one (see below). Part of
   artifact could not be vendored, and nothing could be verified against it.
 - `./quality.sh` needs the native `rust_scorer`. It was built from a
   `NEAT-AI-scorer` clone under `/tmp` and passed via `--rust-scorer-bin`.
+- A later pass (2026-12-12) retried
+  `gh release download wasm-bundle-8cd2525… -p wasm_activation-wasm64-pkg.tar.gz.sha256`
+  and got the same 403. That host has no `rustup` or `wasm-pack`, so a wasm64
+  bundle could not be built locally either.
+- Core's `compact_creature` JSON ABI has no stand-alone exact-zero prune, either
+  at the pinned `ca0a73d` or at the latest `8cd2525`. The only mode added since
+  the pin is `repairInward`, which coalesces one target's inward rows. The
+  pipeline step `pruneZeroWeightSynapses` runs only inside `safe`. So `fix()`
+  cannot be moved to Rust until core adds that mode. Creating a core issue for
+  it from this run was refused (`WRITE_REPO_BLOCKED`: the run's allowlist covers
+  NEAT-AI only). The request is written up under "Not done" for the reviewer to
+  raise. Core #909 tracks the family-wide gate, but it has no narrow-mode ask.
+- Probe against the pinned bundle: a `1e-46` weight is non-zero in f64 but
+  rounds to exactly `0` in the scorer's f32. Core `safe` returns `noOp` on it,
+  so it persists. That f32-underflow case is core's to settle (#908 or #895). It
+  is not filtered in TypeScript.
 
 ## Evidence
 
 Backend-only change; no UI files touched.
 
-Producer-boundary audit at the head, built from a `graft_find_all` search of
-`src/` for zero-weight writes (`weight: 0`, `.weight = 0`, `connect…(…, 0)`)
-plus reading each compaction caller:
+Producer-boundary audit at the head. Each boundary the issue names was traced
+from the zero-weight writes (`weight: 0`, `.weight = 0`, `connect…(…, 0)`) and
+through every path that hands a creature on to UUID, scoring or promotion. "TS
+`fix()`" removes zero (`-0` too) and non-finite weights, except an output's last
+inbound edge.
 
-| Boundary                                   | Where                                                                          | Status                                                                                                                        |
-| ------------------------------------------ | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Dataset factory dead-input zeroing         | `src/architecture/CreatureFactory.ts` `creatureForDataset`                     | **Wired in this PR**: Rust safe compaction after the batch                                                                    |
-| Trace-dependent unused-neuron removal      | `src/compact/CompactUnused.ts`                                                 | Already Rust; zero reconnect gone only once the pin advances past core #935                                                   |
-| Backprop commit                            | `src/architecture/training/TrainingTeardown.ts`, `TrainingPredictiveCoding.ts` | Already Rust (`selectCompactVariant(compactVariants)`)                                                                        |
-| Synthetic probes                           | `src/propagate/RemoveSyntheticSynapses.ts`                                     | Near-zero untyped probes zeroed, then Rust `compactVariants`; TS threshold left (score-verified near-zero is core #895, open) |
-| `fix()` zero filter, random inbound repair | `src/creature/CreatureMutation.ts`                                             | Not replaced: no narrow Rust zero-prune mode in the pinned core                                                               |
-| Fine-tune alignment probes                 | `src/blackbox/FineTune.ts` `addMissingSynapses`                                | Not wired: compaction would drop `memetic`                                                                                    |
-| Discovery replay descriptor                | `src/discovery/ReplayEntryApplication.ts`                                      | Not a synapse write (a `weight: 0` field on a removal candidate)                                                              |
+| Boundary                                    | Where                                                                                               | Can an exact zero persist?                                             | Finalisation before UUID/score                                                              |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Dataset factory dead-input zeroing          | `src/architecture/CreatureFactory.ts` `creatureForDataset`                                          | No                                                                     | **Wired in this PR**: Rust `safe` after the batch                                           |
+| `connect` / `connectBatch`                  | `src/Creature.ts:851-990`                                                                           | Accepts 0; the caller decides                                          | Primitive; finalisation belongs to the caller's batch                                       |
+| Constructor without `layers`                | `src/Creature.ts:537-539` (random immigrants)                                                       | Only on a draw of exactly 0                                            | None                                                                                        |
+| Import / load                               | `src/creature/CreatureSerialization.ts:871-901`                                                     | Yes, kept (finite check only)                                          | None, by design (`validate: false` hot path, AGENTS.md)                                     |
+| Mutation                                    | `src/mutate/*`, `src/NEAT/Mutator.ts:591-596`                                                       | Only by `ModWeight` cancelling to 0, or core's `SubConnection` IF edge | TS `fix()` when the mutation changed the creature                                           |
+| Crossover (standard)                        | `src/architecture/Offspring.ts:539-597`                                                             | Parent zeros are copied                                                | None in breed; only a later mutation's `fix()`                                              |
+| Crossover (input-weight, subgraph)          | `src/breed/InputWeightCrossover.ts:228`, `SubgraphTransplant.ts:361`                                | A blend can cancel to 0                                                | TS `fix()`                                                                                  |
+| Module graft                                | `src/transfer/CompactModuleGraft.ts:518-521` `ensureBoundaries`                                     | No zero, but adds `0.001` placeholder edges                            | None                                                                                        |
+| CRISPR `cleaveDNA`                          | `src/reconstruct/CRISPR.ts:477,615,633`                                                             | Yes (a DNA weight of 0 is accepted)                                    | None (validate and compile gate only)                                                       |
+| Discovery application, replay               | `src/ErrorGuidedStructuralEvolution/*`, `src/discovery/CandidateApplicationOps.ts:465-467`          | Only if a supplied weight or delta is 0                                | Core prune where it removes; TS `fix()` only on validate failure                            |
+| Fine tune alignment probes                  | `src/blackbox/FineTune.ts:222-224` `addMissingSynapses`                                             | Written as 0                                                           | TS `fix()` in `acceptCandidate`                                                             |
+| Synthetic probes                            | `src/propagate/SyntheticSynapses.ts:158`, `RemoveSyntheticSynapses.ts:57-80`                        | Zeroed, then kept if core refuses or answers `noOp`                    | Rust `compactVariants` (`selectCompactVariant`)                                             |
+| Backprop commit                             | `src/architecture/training/TrainingTeardown.ts:276-285`, `src/creature/CreatureTraining.ts:283-291` | Possible: no zero snap after the Rust weight update                    | None on the trained creature; Rust compaction makes only a separate optional `compact` copy |
+| Trace-dependent unused-neuron removal       | `src/compact/CompactUnused.ts`                                                                      | Pinned core still adds its zero reconnect                              | Already Rust; the reconnect is gone once the pin passes core #935                           |
+| Worker population (breed and train handoff) | `src/multithreading/workers/WorkerProcessor.ts:357-359,629-651`, `src/NEAT/Neat.ts:1708-1727`       | Carries the zeros above; the population seed keeps imported zeros      | None at the handoff; TS `fix()` on each clone, not on the seed                              |
+
+Wiring core `safe` into the unfinalised rows was rejected. `safe` runs every
+fold, not only the zero prune, and it drops `memetic`. On breed, train, load and
+CRISPR it would restructure every creature and erase lineage. Core #909 also
+asks for a "cheap batch boundary, not repeated full graph compaction". These
+rows need the narrow core mode described under "Not done" first, as the issue
+directs.
 
 ```mermaid
 flowchart LR
@@ -112,14 +146,12 @@ flowchart LR
   selection, pruning, orphan traversal, role/aggregate tests, replacement/repair
   or near-zero logic in TS. If API lacks a capability, raise/fix in core Rust
   first, not in TS. — evidence: `src/architecture/CreatureFactory.ts`
-  `creatureForDataset`; audit table above — reviewer: partial — reason:
-  external: only the dataset-factory boundary is wired. `fix()` needs a narrow
-  exact-zero prune mode added to NEAT-AI-core's `compact_creature_json.rs` and
-  released. Consuming that release, like the #935 pin, needs
-  `./build.sh --rev <release sha>` on a host whose proxy allows
-  `release-assets.githubusercontent.com`. Fine tune needs a memetic-preserving
-  finalisation. Crossover, mutation, import/load, CRISPR and worker-population
-  boundaries were covered only by the zero-literal search, not audited in depth.
+  `creatureForDataset`; the per-boundary audit table above (now traced in depth
+  for every named boundary) — reviewer: partial — reason: only the
+  dataset-factory boundary is wired, and it uses pinned core `ca0a73d`, which
+  predates #908. Wiring the other boundaries needs a narrow exact-zero
+  finalisation mode that core lacks. The core issue asking for it could not be
+  filed from this run (`WRITE_REPO_BLOCKED`); it is drafted under "Not done".
 - **missing** — Historical evidence in retired CompactUnused.ts (zero random
   replacement), CreatureMutation.ts fix() (non-role-aware zero filtering and
   random inbound repairs), and SyntheticSynapses.ts (temporary probes) is for
@@ -127,37 +159,61 @@ flowchart LR
   algorithms. Replace any remaining overlapping TS structural rule with the Rust
   call and delete the obsolete implementation and obsolete
   implementation-specific tests after preserving coverage in Rust. — reviewer:
-  missing — reason: external: `fix()`'s zero filter has no narrow Rust
-  counterpart in pinned core `ca0a73d`, and no newer bundle can be downloaded
-  here (403 from the release asset host). Next step on a host with asset access:
-  `./build.sh --rev 4e152aa8352ac94116fdb93a8b65621ca2171c40`, then replace the
-  `fix()` rule once core exposes the zero prune alone.
-- **missing** — Keep only necessary API conversion, orchestration, lifecycle
+  missing — reason: `fix()`'s zero filter and
+  `ensureInboundConnectionsWithRandomSynapses` remain. Core has no stand-alone
+  zero-prune mode, at `ca0a73d` or at `8cd2525`. The pinned core still adds its
+  trace-dependent zero reconnect, and the #935 bundle cannot be downloaded here
+  (HTTP 403). Synthetic probes still persist when core refuses or answers
+  `noOp`.
+- **partial** — Keep only necessary API conversion, orchestration, lifecycle
   hooks and integration tests. Verify exact signed zero, cancellation, f32
   underflow, recursive cleanup, role/aggregate exceptions, idempotence,
   cache/metadata, legacy import, actual scorer input and performance using
   released Rust artifacts. — evidence: `test/architecture/CreatureFactory.ts`
-  (exact and signed zero, no fallback, live-input control) — reviewer: partial —
-  reason: external: verification "using released Rust artifacts" needs the #935
-  bundle vendored, which this sandbox cannot download (HTTP 403). Recorded as
-  missing, not partial, because the remaining checks all depend on that
-  artifact.
+  "Issue #4208" tests (exact zero and `-0`, idempotence `noOp`,
+  uuid/semanticVersion/tags, dead input with no outward synapse, predictions
+  kept) — reviewer: partial — reason: cancellation, f32 underflow (`1e-46`
+  observed to persist under pinned core), recursive cleanup, IF and aggregate
+  exceptions, legacy import and performance are not verified. Nothing was run
+  against a released bundle containing #908.
+- **unrequested** — `creatureForDataset` runs core's whole `safe` pipeline, not
+  only a zero prune — reviewer: unrequested — reason: no narrower core mode
+  exists. Safe mode's folds are exact and behaviour-preserving; the effect is
+  listed as a remaining risk.
+- **unrequested** — `docs/archive/handover/issue-4208.md` — reviewer:
+  unrequested — reason: the worker writes this handover note when a run is
+  interrupted; it is a process record, not part of the change.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — Principle 1 ("fail for the right reason"): the control test
-  used records with no dead input, so it never reached the Rust compaction it
-  claimed to control for — evidence: `test/architecture/CreatureFactory.ts:363`
-  — reason: fixed in this diff. The control now has dead input 1 beside live
-  inputs 0 and 2 and was observed red against base production code.
-- **clean** — Creature UUID rule (`delete creature.uuid` after the weight edit;
-  reload through `loadFrom`), neuron UUID stability (UUID-only export), semantic
-  version untouched, principle 7 no fallback (refusal throws), typed errors from
-  `src/errors/`, `loadFrom` validate default, what-not-how tests, no timing or
-  `Deno.env` in tests, logging policy, Australian English. Optional notes taken
-  up: the doc comment now says safe mode may also apply its other exact folds.
+- **violation** — Principle 1: the dead-input-reach test passed without the
+  change, because a zero weight already blocks the input — evidence:
+  `test/architecture/CreatureFactory.ts` "the dead input has no outward synapse"
+  — reason: fixed in this diff. It now asserts `outwardConnections(1)` is empty
+  and fails on base.
+- **violation** — Principle 1 / over-claiming name: the identity test passed on
+  base while claiming to cover finalisation — evidence:
+  `test/architecture/CreatureFactory.ts` "… (regression guard, Issue #4208)" —
+  reason: fixed in this diff. It is renamed and documented as a regression
+  guard.
+- **violation** — Over-claiming name: the "signed zero across the JSON wire"
+  test cannot carry a sign, because `JSON.stringify(-0)` is `"0"`, and it pins
+  the bundle, not the change — evidence: `test/architecture/CreatureFactory.ts`
+  "core safe compaction (pinned bundle) removes a -0 weight, sent as 0 over JSON
+  …" — reason: fixed in this diff. It is renamed and commented.
+- **violation** — Principle 1 (earlier pass): the control test had no dead input
+  — evidence: `test/architecture/CreatureFactory.ts` "keeps live-input synapses"
+  — reason: fixed in this diff, and its comment no longer calls it a control.
+- **clean** — Typed `TopologyError` from `src/errors/`; no `console.*`, timing
+  APIs, `Deno.env` mutation or source grepping; principle 7 (no fallback);
+  Creature UUID rule (`delete creature.uuid`, `loadFrom` as safe harbour);
+  neuron UUID stability; `semanticVersion` preserved; Australian English; lint
+  clean. Optional notes not taken up:
+  - the vacuous-precondition guard for input 0;
+  - an injected-refusal test (it would need a `compactFn` seam);
+  - deleting `memetic` on `noOp` (a fresh seed has none).
 
 ## Test Plan
 
@@ -180,7 +236,32 @@ flowchart LR
   - `zero-weight synapse persisted: 0 -> 3`
   - `synapse from dead input 1 persisted: 1 -> 3`
 
-  Green at head over three runs (37 passed).
+  Green at that head over three runs (37 passed; the file now has 41 with the
+  follow-up tests below).
+- Added in the follow-up pass (`test/architecture/CreatureFactory.ts`, shared
+  fixture `deadMiddleInputRecords`, dead input 1). All run against the pinned
+  released bundle:
+  - `Rust finalisation is idempotent — a second safe compaction is a no-op`:
+    `coreCompactCreature` `safe` on the factory's output answers `noOp`.
+  - `the finalised creature round-trips to the same uuid, keeps semanticVersion and carries no compaction tags (regression guard)`:
+    `makeUUID` equals that of a clean `fromJSON` reload. `semanticVersion` is
+    `4.0.0`. There is no `approach` or `old-neurons` tag. It is named a
+    regression guard because it passes on base too.
+  - `after Rust finalisation the dead input has no outward synapse, so its value cannot change activations`:
+    `outwardConnections(1)` is empty. Setting the dead input to `-5`, `0.5` or
+    `1e6` leaves every activation unchanged.
+  - `core safe compaction (pinned bundle) removes a -0 weight, sent as 0 over JSON, from a target with siblings and keeps predictions`:
+    this pins the vendored bundle, not the factory change. `JSON.stringify(-0)`
+    is `"0"`, so core sees `+0`. The edge is removed (`changed`), and
+    activations match the creature before compaction within `1e-6`.
+  - Red against base (production file restored to `origin/Develop`): 4 failed.
+    Those are the two earlier tests, the idempotence test and the dead-input
+    outward-synapse test. The regression-guard and pinned-bundle tests pass on
+    base, as their names say. Green at head: `ok | 41 passed | 0 failed`.
+  - Standards-review follow-ups: the second dead-input test's comment no longer
+    calls itself a control.
+  - `deno test -A test/wasm/CompactCreature.ts test/architecture/CreatureFactory.ts`:
+    `ok | 158 passed | 0 failed`.
 - `./quality.sh --rust-scorer-bin=<built rust_scorer>` on the head after merging
   `origin/Develop`:
   `ok | 10931 passed (5 steps) | 0 failed | 55 ignored (10m26s)`.
@@ -189,9 +270,23 @@ flowchart LR
 
 - The released core artifact containing #908 is not vendored, so the
   trace-dependent removal path still runs the pinned core's zero reconnect.
-- `fix()` and `FineTune` boundaries are unchanged.
-- Mutation, crossover, import/load, CRISPR and worker-population boundaries were
-  covered only by the zero-literal search, not audited in depth.
+- `fix()` and `FineTune` boundaries are unchanged. CRISPR, standard crossover,
+  the backprop commit, import/load and the worker population seed have no
+  finalisation, and so can persist an exact zero (audit table above). The module
+  graft adds `0.001` placeholder edges.
+- **Core issue to raise** (this run could not; `WRITE_REPO_BLOCKED`). Title:
+  "Expose a narrow exact-zero finalisation mode in compact_creature for NEAT-AI
+  fix() and fine tune". The new native and WASM mode should run only
+  `prune_zero_weight_synapses` (with its role, aggregate and last-inbound
+  guards) plus the #894 fixed-point orphan cleanup. It must fabricate no
+  replacement edge (#908), keep or report `memetic`, and answer `noOp` on a
+  clean creature. It should also settle whether a weight that rounds to `0` in
+  f32 counts as exact zero. With that released, `fix()`'s zero filter and
+  `ensureInboundConnectionsWithRandomSynapses` can be deleted, and the
+  unfinalised rows can call it at their batch boundary.
+- Not verified here: cancellation, f32 underflow (observed to persist under the
+  pinned core), recursive cleanup, IF and aggregate exceptions, legacy import
+  and performance, all against a released bundle that contains #908.
 - `creatureForDataset` now runs core's whole safe pipeline on a fresh seed. That
   pipeline's folds are exact, but any newborn with a dead input may come out
   structurally different from before.
