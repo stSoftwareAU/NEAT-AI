@@ -128,7 +128,7 @@ issue directs.
 flowchart LR
     S[scanTrainingData] --> Z[zero dead-input synapses]
     Z --> U[delete creature.uuid]
-    U --> R{{coreCompactCreature safe}}
+    U --> R[coreCompactCreature safe]
     R -- changed --> L[creature.loadFrom]
     R -- noOp --> K[keep creature]
     R -- refused --> E[throw TopologyError]
