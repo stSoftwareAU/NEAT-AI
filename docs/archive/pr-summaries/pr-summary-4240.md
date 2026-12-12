@@ -17,6 +17,7 @@ genes, so a creature with a frozen synapse or neuron is now refused with reason
 
 The neat-core half of step 1 (removing `PropagateOutcome::Special`) is in its
 own open PR, NEAT-AI-core#957, which merges after this one: see criterion 2.
+
 Part of #4240.
 
 ## Spec
