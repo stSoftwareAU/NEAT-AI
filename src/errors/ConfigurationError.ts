@@ -12,7 +12,9 @@ export type ConfigurationErrorReason =
   | "OUT_OF_RANGE"
   | "NOT_INTEGER"
   | "NOT_FINITE"
-  | "CROSS_FIELD_VALIDATION";
+  | "CROSS_FIELD_VALIDATION"
+  /** An option that NEAT-AI no longer has, such as `predictiveCoding`. */
+  | "REMOVED_OPTION";
 
 export class ConfigurationError extends Error {
   override readonly name = "ConfigurationError";

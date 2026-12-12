@@ -133,11 +133,6 @@ Deno.test("BackPropConfig - limitWeightScale minimum is 1", () => {
   assertEquals(config.limitWeightScale, 1);
 });
 
-Deno.test("BackPropConfig - warmRestartPeriod minimum is 2", () => {
-  const config = createBackPropagationConfig({ warmRestartPeriod: 1 });
-  assertEquals(config.warmRestartPeriod, 2);
-});
-
 Deno.test("BackPropConfig - learningRateDecay clamped to [0.1, 1]", () => {
   const low = createBackPropagationConfig({ learningRateDecay: 0.01 });
   assertGreaterOrEqual(low.learningRateDecay, 0.1);
@@ -152,18 +147,6 @@ Deno.test("BackPropConfig - initialLearningRate clamped to [0.001, 1]", () => {
 
   const high = createBackPropagationConfig({ initialLearningRate: 5 });
   assertLessOrEqual(high.initialLearningRate, 1);
-});
-
-Deno.test("BackPropConfig - biasWeightCoordinationFactor clamped to [0, 1]", () => {
-  const low = createBackPropagationConfig({
-    biasWeightCoordinationFactor: -0.5,
-  });
-  assertEquals(low.biasWeightCoordinationFactor, 0);
-
-  const high = createBackPropagationConfig({
-    biasWeightCoordinationFactor: 2,
-  });
-  assertEquals(high.biasWeightCoordinationFactor, 1);
 });
 
 Deno.test("BackPropConfig - maximumBiasAdjustmentScale cannot be negative", () => {
