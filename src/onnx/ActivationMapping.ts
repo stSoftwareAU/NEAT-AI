@@ -29,15 +29,12 @@ export interface ActivationMapping {
 /** Aggregate functions that need special neuron-level handling. */
 const AGGREGATE_FUNCTIONS = new Set(["IF", "MINIMUM", "MAXIMUM"]);
 
-/** Deprecated functions that cannot be exported. */
-const DEPRECATED_FUNCTIONS = new Set(["HYPOT", "HYPOTv2", "MEAN"]);
-
 /**
  * Whether a given squash function is supported for ONNX export.
- * Aggregate and deprecated functions are not supported.
+ * Aggregate functions are not supported.
  */
 export function isSquashSupported(squash: string): boolean {
-  if (AGGREGATE_FUNCTIONS.has(squash) || DEPRECATED_FUNCTIONS.has(squash)) {
+  if (AGGREGATE_FUNCTIONS.has(squash)) {
     return false;
   }
   return SQUASH_TO_ONNX_MAPPING.has(squash);

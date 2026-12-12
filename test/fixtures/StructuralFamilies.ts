@@ -81,7 +81,7 @@ export function ifOutputWithRelays(): CreatureExport {
 }
 
 /**
- * Aggregate activations — `MINIMUM`, `MAXIMUM` and `HYPOTv2`.
+ * Aggregate activations — `MINIMUM` and `MAXIMUM`, one feeding the other.
  *
  * They read every inbound synapse as a set rather than a sum, so dropping one
  * because its weight is small changes the answer by an amount no weight
@@ -96,7 +96,7 @@ export function aggregateCreature(): CreatureExport {
     neurons: [
       { type: "hidden", uuid: "agg-min", squash: "MINIMUM", bias: 0 },
       { type: "hidden", uuid: "agg-max", squash: "MAXIMUM", bias: 0 },
-      { type: "hidden", uuid: "agg-hypot", squash: "HYPOTv2", bias: 0 },
+      { type: "hidden", uuid: "agg-top", squash: "MAXIMUM", bias: 0 },
       { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
     ],
     synapses: [
@@ -104,10 +104,10 @@ export function aggregateCreature(): CreatureExport {
       { fromUUID: "input-1", toUUID: "agg-min", weight: 0.75 },
       { fromUUID: "input-1", toUUID: "agg-max", weight: -1 },
       { fromUUID: "input-2", toUUID: "agg-max", weight: 0.5 },
-      { fromUUID: "agg-min", toUUID: "agg-hypot", weight: 1 },
-      { fromUUID: "agg-max", toUUID: "agg-hypot", weight: 1 },
-      { fromUUID: "input-3", toUUID: "agg-hypot", weight: 0.3 },
-      { fromUUID: "agg-hypot", toUUID: "output-0", weight: 0.8 },
+      { fromUUID: "agg-min", toUUID: "agg-top", weight: 1 },
+      { fromUUID: "agg-max", toUUID: "agg-top", weight: 1 },
+      { fromUUID: "input-3", toUUID: "agg-top", weight: 0.3 },
+      { fromUUID: "agg-top", toUUID: "output-0", weight: 0.8 },
     ],
   };
 }
@@ -151,7 +151,7 @@ export function structuralFamilies(): { name: string; json: CreatureExport }[] {
       json: graftedIfForestWithZeroLeaf(),
     },
     { name: "IF output with relays", json: ifOutputWithRelays() },
-    { name: "aggregates (MINIMUM/MAXIMUM/HYPOTv2)", json: aggregateCreature() },
+    { name: "aggregates (MINIMUM/MAXIMUM)", json: aggregateCreature() },
     { name: "legacy v1.x", json: legacyValidCreature("1.0.0") },
     { name: "legacy v2.x", json: legacyValidCreature("2.0.0") },
   ];

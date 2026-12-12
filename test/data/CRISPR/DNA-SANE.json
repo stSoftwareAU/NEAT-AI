@@ -14,7 +14,7 @@
       "bias": 0,
       "index": 1001,
       "type": "output",
-      "squash": "MEAN"
+      "squash": "IDENTITY"
     },
     {
       "uuid": "ed56a8a6-003-4a53-9eab-583c499d231b",
@@ -29,9 +29,9 @@
     { "fromRelative": 998, "toRelative": 1000, "weight": 1 },
     { "fromRelative": 999, "toRelative": 1000, "weight": 1 },
 
-    { "fromRelative": 997, "toRelative": 1001, "weight": 1 },
-    { "fromRelative": 998, "toRelative": 1001, "weight": 1 },
-    { "fromRelative": 999, "toRelative": 1001, "weight": 1 },
+    { "fromRelative": 997, "toRelative": 1001, "weight": 0.3333333333333333 },
+    { "fromRelative": 998, "toRelative": 1001, "weight": 0.3333333333333333 },
+    { "fromRelative": 999, "toRelative": 1001, "weight": 0.3333333333333333 },
 
     { "fromRelative": 997, "toRelative": 1002, "weight": 1 },
     { "fromRelative": 998, "toRelative": 1002, "weight": 1 },

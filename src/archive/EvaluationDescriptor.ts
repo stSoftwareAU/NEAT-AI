@@ -50,6 +50,9 @@ export const EVALUATION_DESCRIPTOR_VERSION = 1;
  * would let a newly registered activation silently change the vector length —
  * exactly the drift the version contract exists to prevent. Anything not named
  * here is counted in the trailing `squash:other` slot.
+ *
+ * `HYPOT`, `HYPOTv2` and `MEAN` have since been removed from NEAT-AI. Their
+ * slots stay so the v1 layout does not change; they now always count zero.
  */
 export const DESCRIPTOR_V1_SQUASH_NAMES: readonly string[] = Object.freeze([
   "ABSOLUTE",

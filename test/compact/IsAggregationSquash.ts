@@ -7,7 +7,7 @@ import { assertEquals } from "@std/assert";
 import { isAggregationSquash } from "@methods/activations/SquashUtils.ts";
 
 Deno.test("isAggregationSquash - returns true for aggregation squashes", () => {
-  const aggregationSquashes = ["MAXIMUM", "MINIMUM", "IF", "HYPOT", "HYPOTv2"];
+  const aggregationSquashes = ["MAXIMUM", "MINIMUM", "IF"];
   for (const squash of aggregationSquashes) {
     assertEquals(
       isAggregationSquash(squash),
