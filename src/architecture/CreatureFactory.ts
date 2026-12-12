@@ -45,6 +45,8 @@ import { Creature } from "@creature";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { pickOutputSquashForCost } from "@costs/CostOutputSquash.ts";
 import { assignSeedSynapseRoles } from "@architecture/SeedSynapseRoles.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
+import { coreCompactCreature } from "@wasm/WasmCompactCreature.ts";
 import {
   addTag,
   getTag,
@@ -649,9 +651,14 @@ export interface DatasetFactoryOptions {
  * (dead features, target stats) and seeds the creature accordingly:
  *
  * - **Dead-feature pruning** — synapses originating from constant inputs
- *   are zeroed so the initial forward pass does not propagate their
- *   noise. The input neuron itself is left in place because input arity
- *   is fixed for the lifetime of a creature.
+ *   are zeroed, then the creature is handed to the canonical Rust safe
+ *   compaction, which removes the zero edges (keeping those its guards
+ *   retain, such as an output's last inbound edge) and may apply its other
+ *   exact, behaviour-preserving folds. The input neuron itself is left in
+ *   place because input arity is fixed for the lifetime of a creature.
+ *   While a seed warm-up is configured (`warmupGenerations > 0`, Issue
+ *   #2828) the compaction is deferred: the edges stay zeroed but present, so
+ *   the seed keeps its trainable topology.
  * - **Output bias warm-start** — for regression-style costs (no
  *   classification output activation), each output neuron's bias is set
  *   to the mean of its target column. The model can therefore predict
@@ -709,6 +716,29 @@ export function creatureForDataset(
     const dead = new Set(scan.deadInputIndices);
     for (const synapse of creature.synapses) {
       if (dead.has(synapse.from)) synapse.weight = 0;
+    }
+    // A weight edit sheds the cached content-derived uuid (AGENTS.md).
+    delete creature.uuid;
+    // Issue #2828: a fresh seed has no `currentGeneration` yet, so a
+    // positive `warmupGenerations` keeps the structural lock active. Rust
+    // safe compaction folds structure, so it is deferred and the zeroed
+    // edges stay trainable until the warm-up window has elapsed.
+    if (isSeedWarmupStructuralLockActive(options.warmupGenerations ?? 0, 0)) {
+      return creature;
+    }
+    // Rust safe compaction owns removing the zeroed edges (Issue #4208).
+    const result = coreCompactCreature({
+      creature: creature.exportJSON(),
+      mode: "safe",
+    });
+    if (!result.ok) {
+      throw new TopologyError(
+        `creatureForDataset: core safe compaction refused: ${result.reason}: ${result.message}`,
+        "INVALID_STATE",
+      );
+    }
+    if (result.outcome === "changed") {
+      creature.loadFrom(result.creature, false);
     }
   }
 
