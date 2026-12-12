@@ -142,11 +142,11 @@ flowchart LR
   UUID rules, `semanticVersion` untouched, no integer ids on wire formats,
   principle 7 (no TypeScript fallback), TDD for the `FROZEN` refusal, and
   changed test expectations still go red without their code. The reviewer's core
-  three-phase-flow finding concerns the unpushed NEAT-AI-core commit, not this
-  PR, and is recorded under criterion 2. The optional notes that were fixed
-  here: `TrainOptions.ts` now lists `FROZEN`, `scripts/test-timings.json` drops
-  the deleted `TrainingOutcome.ts`, and `AGENTS.md` no longer lists the backprop
-  loop as a core operation NEAT-AI wraps.
+  three-phase-flow finding concerns the NEAT-AI-core commit that was not pushed,
+  not this PR, and is recorded under criterion 2. The optional notes that were
+  fixed here: `TrainOptions.ts` now lists `FROZEN`, `scripts/test-timings.json`
+  drops the deleted `TrainingOutcome.ts`, and `AGENTS.md` no longer lists the
+  backprop loop as a core operation NEAT-AI wraps.
 
 ## Test Plan
 
