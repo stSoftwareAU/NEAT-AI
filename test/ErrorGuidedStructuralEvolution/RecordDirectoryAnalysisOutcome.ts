@@ -19,6 +19,8 @@ import type {
   RustRecordInput,
   RustRecordResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
+import { buildDiscoverResponsePayload } from "@multithreading/workers/WorkerProcessor.ts";
+import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 /**
@@ -152,6 +154,10 @@ Deno.test("recordDirectory labels a failed recording flush as skipped-recording-
   );
 
   assertEquals(result.analysisOutcome, "skipped-recording-failed");
+  assertEquals(
+    chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result)),
+    "analysis_incomplete",
+  );
 });
 
 Deno.test("recordDirectory labels a record timeout with too little coverage as skipped-record-coverage", async () => {
@@ -182,6 +188,10 @@ Deno.test("recordDirectory labels a record timeout with too little coverage as s
   );
 
   assertEquals(result.analysisOutcome, "skipped-record-coverage");
+  assertEquals(
+    chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result)),
+    "analysis_incomplete",
+  );
 });
 
 Deno.test("recordDirectory labels a pass that searched to the end as completed", async () => {
@@ -196,4 +206,8 @@ Deno.test("recordDirectory labels a pass that searched to the end as completed",
   );
 
   assertEquals(result.analysisOutcome, "completed");
+  assertEquals(
+    chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result)),
+    "no_change",
+  );
 });
