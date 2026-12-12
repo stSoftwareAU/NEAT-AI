@@ -5,9 +5,8 @@
  * synapse densities, exercising the SIMD-optimised weighted sum paths
  * including the dual-accumulator approach.
  *
- * The SIMD optimisations in this issue include:
- * - Dual-accumulator weighted sum (processes 8 synapses per iteration)
- * - SIMD aggregate helpers (sum-of-squares for Hypotenuse, no-bias sum for Mean)
+ * The SIMD optimisations in this issue include the dual-accumulator weighted
+ * sum (processes 8 synapses per iteration).
  *
  * Run with:
  *   deno bench --allow-read --allow-ffi bench/SimdSynapseProcessing.ts

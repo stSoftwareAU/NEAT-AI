@@ -34,6 +34,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   TypeScript training loop, and the `--native-core-backprop` flag of
   `quality.sh`, together with their tests and benches. Discovery recording
   (elastic error distribution) is unchanged.
+- **Breaking:** the `HYPOT`, `HYPOTv2` and `MEAN` activations are gone, with
+  `src/deprecated/`, `upgradeOne`, `upgradeTwo` and the `upgradeTwo` export from
+  `mod.ts`. A creature that still uses one of them no longer loads:
+  `Activations.find()` throws an `ActivationError` saying the activation was
+  removed. Every current GRQ creature (4.x) was checked and uses none of them.
+  `upgrade()` now promotes 0.x and 1.x creatures straight to 2.0.0 before the
+  usual 4.x check. `SquashType` numbers 35 to 37 stay unused, and the WASM
+  binary validator now accepts squash bytes up to 34. The test fixtures that
+  used these activations were rewritten (`MEAN` as `IDENTITY` with scaled
+  weights, `HYPOT`/`HYPOTv2` as `MAXIMUM`).
 - **Breaking:** `Creature.evolveEnv()` and its object-shaped episode API are
   gone: `evolveEnv` (method and function), `EpisodicFitness`,
   `LegacyEpisodeAdapter` and `EpisodicOptions` (`trialsPerScore`,

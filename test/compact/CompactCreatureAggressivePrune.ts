@@ -11,7 +11,7 @@ import { initWasmForTests } from "../_initWasm.ts";
 
 // Issue #3038: the aggressive compaction variant speculatively prunes
 // low-impact structure (small-magnitude synapse weights) — including synapses
-// feeding aggregate consumers (MAXIMUM/MINIMUM/HYPOT) that the exact/safe pass
+// feeding aggregate consumers (MAXIMUM/MINIMUM) that the exact/safe pass
 // must leave untouched. It is judged purely structurally (no training data), is
 // built on top of the safe floor, and is returned as a score-gated candidate.
 

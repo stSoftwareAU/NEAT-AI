@@ -59,6 +59,5 @@ export const alternativeSquashes = [
  * - StdInverse: Obscure, niche application — generally unstable
  * - IDENTITY: Neutral; generally wastes a neuron slot in NEAT-style evolution
  * - IF: Non-differentiable, discrete logic unsuitable for smooth fitness landscape
- * - HYPOT/HYPOTv2: Deprecated
  * - MAXIMUM: Non-differentiable, not useful in neuron isolation
  */

@@ -19,14 +19,6 @@ Deno.test("isAggregationSquash returns true for IF", () => {
   assertEquals(isAggregationSquash("IF"), true);
 });
 
-Deno.test("isAggregationSquash returns true for HYPOT", () => {
-  assertEquals(isAggregationSquash("HYPOT"), true);
-});
-
-Deno.test("isAggregationSquash returns true for HYPOTv2", () => {
-  assertEquals(isAggregationSquash("HYPOTv2"), true);
-});
-
 Deno.test("isAggregationSquash returns false for ReLU", () => {
   assertEquals(isAggregationSquash("ReLU"), false);
 });

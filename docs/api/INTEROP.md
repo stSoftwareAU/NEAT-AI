@@ -176,8 +176,7 @@ import type {
 ### `checkOnnxCompatibility(creature)`
 
 Checks whether a creature can be exported to ONNX format. Aggregate functions
-(IF, MINIMUM, MAXIMUM) and deprecated functions (HYPOT, HYPOTv2, MEAN) are not
-supported.
+(IF, MINIMUM, MAXIMUM) are not supported.
 
 ```typescript
 const compat: OnnxCompatibilityResult = checkOnnxCompatibility(creature);

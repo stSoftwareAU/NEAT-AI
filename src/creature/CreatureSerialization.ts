@@ -56,7 +56,6 @@ import { computeCreatureStructuralHash } from "@utils/CreatureStructuralHash.ts"
 import { cleanupOrphanedNeuronsInCreature } from "@compact/OrphanedNeuronCleanup.ts";
 import { pruneOrphanMemeticReferences } from "@compact/MemeticCleanup.ts";
 import { mergeDuplicateSynapsesInCreature } from "@compact/SynapsePruning.ts";
-import { upgradeOne } from "@upgrade/UpgradeOne.ts";
 import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
 
 /** Keys that must never be copied from untrusted data to prevent prototype pollution. */
@@ -1026,7 +1025,6 @@ export function loadFrom(
 
 /**
  * Factory method to create a creature from JSON.
- * Handles semantic version upgrades via upgradeOne().
  * Normalises legacy properties (nodes -> neurons, connections -> synapses).
  */
 export function fromJSON(
@@ -1043,14 +1041,6 @@ export function fromJSON(
   options?: LoadFromOptions,
 ): Creature {
   const sourceTag = source ?? "fromJSON";
-  // Issue #2349: treat empty/falsy semanticVersion the same as missing.
-  // An empty version is NOT a genuine "0.x" legacy creature — it's a
-  // lost/corrupt version field. Only run upgradeOne for real 0.x versions.
-  const rawVersion = json.semanticVersion || undefined;
-  if (rawVersion && rawVersion.startsWith("0.")) {
-    json = upgradeOne(json);
-  }
-
   // Issue #3672: the lazy constructor stores `input`/`output` unchecked, so
   // reject a hostile shape before it is stored — `loadFrom` re-checks for
   // callers that reach it directly.
