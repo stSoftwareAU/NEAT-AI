@@ -153,11 +153,14 @@ export class ModActivation extends AbstractMutationOperator {
 /**
  * Build the candidate squash list for biased sampling. Aliases
  * (e.g. RELU → ReLU) and the current squash are excluded so the draw
- * always proposes a real change.
+ * always proposes a real change. Retired activations (`mutationProbability`
+ * 0, e.g. HYPOT, HYPOTv2, SOFTMAX) are excluded too: the uniform draw never
+ * picks them and the Rust scorer rejects them.
  */
-function uniqueSquashCandidates(exclude: string | undefined): string[] {
+export function uniqueSquashCandidates(exclude: string | undefined): string[] {
   const result: string[] = [];
   for (const activation of Activations.list()) {
+    if (activation.mutationProbability <= 0) continue;
     const name = activation.getName();
     if (name === exclude) continue;
     result.push(name);
