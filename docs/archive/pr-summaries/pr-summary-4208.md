@@ -30,6 +30,17 @@ exact-zero finalisation mode in core, which does not exist yet. Part of #4208.
 
 - A core refusal fails loud with `TopologyError("INVALID_STATE")` and the core
   reason and message. A `noOp` keeps the creature as built.
+- **Seed warm-up lock (Issue #2828).** When `options.warmupGenerations > 0`, the
+  factory zeroes the dead input's edges as before but defers the Rust safe
+  compaction. A fresh seed has no `currentGeneration`, so
+  `isSeedWarmupStructuralLockActive(warmupGenerations, 0)` is true by design
+  ("never prune a warm-up seed before we can prove the window has elapsed"). The
+  pinned core `safe` pipeline has no warm-up check, so the factory must not call
+  it while locked. The zeroed edges stay present and trainable, and the
+  `warmupGenerations` tag is kept. The graph decision stays in Rust: the factory
+  only chooses not to ask yet. Scope deferred: nothing finalises a warm-up
+  seed's zero edges once the lock lifts, since no later boundary calls Rust for
+  them (see "Not done").
 - `delete creature.uuid` runs right after the weight edit (AGENTS.md: every
   mutation sheds identity), and the result is reloaded through `loadFrom`.
 - `FineTune` was deliberately not wired. Its zero-weight alignment probes
@@ -227,6 +238,12 @@ flowchart LR
   - Kept: the "live inputs must keep some non-zero synapses" assertion.
   - Added: `validate()` and finite activations on every record.
 - Added
+  `creatureForDataset: a warm-up seed keeps its trainable topology and warm-up tag (Issues #2828, #4208)`:
+  a dead-input fixture with `warmupGenerations: 25` keeps the
+  `warmupGenerations` tag `25`, keeps the dead input's synapses at weight `0`,
+  holds more synapses than the same seed built without warm-up, and validates.
+  It answers the review finding that finalisation bypassed the warm-up lock.
+- Added
   `creatureForDataset: Rust finalisation keeps live-input synapses while removing the dead input's (Issue #4208)`:
   - Fixture: dead input 1 between live inputs 0 and 2.
   - Asserts no synapse leaves input 1, non-zero synapses leave inputs 0 and 2,
@@ -236,7 +253,7 @@ flowchart LR
   - `zero-weight synapse persisted: 0 -> 3`
   - `synapse from dead input 1 persisted: 1 -> 3`
 
-  Green at that head over three runs (37 passed; the file now has 41 with the
+  Green at that head over three runs (37 passed; the file now has 42 with the
   follow-up tests below).
 - Added in the follow-up pass (`test/architecture/CreatureFactory.ts`, shared
   fixture `deadMiddleInputRecords`, dead input 1). All run against the pinned
@@ -257,11 +274,11 @@ flowchart LR
   - Red against base (production file restored to `origin/Develop`): 4 failed.
     Those are the two earlier tests, the idempotence test and the dead-input
     outward-synapse test. The regression-guard and pinned-bundle tests pass on
-    base, as their names say. Green at head: `ok | 41 passed | 0 failed`.
+    base, as their names say. Green at head: `ok | 42 passed | 0 failed`.
   - Standards-review follow-ups: the second dead-input test's comment no longer
     calls itself a control.
   - `deno test -A test/wasm/CompactCreature.ts test/architecture/CreatureFactory.ts`:
-    `ok | 158 passed | 0 failed`.
+    `ok | 159 passed | 0 failed`.
 - `./quality.sh --rust-scorer-bin=<built rust_scorer>` on the head after merging
   `origin/Develop`:
   `ok | 10931 passed (5 steps) | 0 failed | 55 ignored (10m26s)`.
@@ -287,6 +304,10 @@ flowchart LR
 - Not verified here: cancellation, f32 underflow (observed to persist under the
   pinned core), recursive cleanup, IF and aggregate exceptions, legacy import
   and performance, all against a released bundle that contains #908.
+- A warm-up seed (`warmupGenerations > 0`) keeps its zeroed dead-input edges.
+  Nothing finalises them when the lock lifts, so they persist until a later
+  mutation's `fix()` removes them. Closing that needs the narrow core mode
+  above.
 - `creatureForDataset` now runs core's whole safe pipeline on a fresh seed. That
   pipeline's folds are exact, but any newborn with a dead input may come out
   structurally different from before.

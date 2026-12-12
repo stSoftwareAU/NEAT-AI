@@ -36,6 +36,7 @@ import {
   rescaleWeightsForInit,
   scanTrainingData,
   targetInitStddev,
+  WARMUP_GENERATIONS_TAG,
 } from "@architecture/CreatureFactory.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
@@ -438,6 +439,29 @@ Deno.test("creatureForDataset: the finalised creature round-trips to the same uu
   // Finalisation is not a compaction of an evolved creature: no approach tag.
   assertEquals(getTag(creature, "approach"), null);
   assertEquals(getTag(creature, "old-neurons"), null);
+});
+
+Deno.test("creatureForDataset: a warm-up seed keeps its trainable topology and warm-up tag (Issues #2828, #4208)", () => {
+  const records = deadMiddleInputRecords();
+  const creature = creatureForDataset(records, {
+    cost: "MSE",
+    warmupGenerations: 25,
+  });
+  assertEquals(getTag(creature, WARMUP_GENERATIONS_TAG), "25");
+  // The dead input's synapses are still present (weight zero), so warm-up
+  // can train them; Rust safe compaction is deferred until the lock lifts.
+  const fromDead = creature.synapses.filter((synapse) => synapse.from === 1);
+  assert(fromDead.length > 0, "warm-up seed lost the dead input's synapses");
+  for (const synapse of fromDead) assertEquals(synapse.weight, 0);
+  // Structure matches the same seed with the dead input's weights left as the
+  // factory built them: nothing was folded away.
+  const lockedCount = creature.synapses.length;
+  const unlocked = creatureForDataset(records, { cost: "MSE" });
+  assert(
+    lockedCount > unlocked.synapses.length,
+    "warm-up seed should hold more synapses than the finalised seed",
+  );
+  creature.validate();
 });
 
 Deno.test("creatureForDataset: after Rust finalisation the dead input has no outward synapse, so its value cannot change activations (Issue #4208)", () => {

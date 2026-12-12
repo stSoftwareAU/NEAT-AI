@@ -656,6 +656,9 @@ export interface DatasetFactoryOptions {
  *   retain, such as an output's last inbound edge) and may apply its other
  *   exact, behaviour-preserving folds. The input neuron itself is left in
  *   place because input arity is fixed for the lifetime of a creature.
+ *   While a seed warm-up is configured (`warmupGenerations > 0`, Issue
+ *   #2828) the compaction is deferred: the edges stay zeroed but present, so
+ *   the seed keeps its trainable topology.
  * - **Output bias warm-start** — for regression-style costs (no
  *   classification output activation), each output neuron's bias is set
  *   to the mean of its target column. The model can therefore predict
@@ -716,6 +719,13 @@ export function creatureForDataset(
     }
     // A weight edit sheds the cached content-derived uuid (AGENTS.md).
     delete creature.uuid;
+    // Issue #2828: a fresh seed has no `currentGeneration` yet, so a
+    // positive `warmupGenerations` keeps the structural lock active. Rust
+    // safe compaction folds structure, so it is deferred and the zeroed
+    // edges stay trainable until the warm-up window has elapsed.
+    if (isSeedWarmupStructuralLockActive(options.warmupGenerations ?? 0, 0)) {
+      return creature;
+    }
     // Rust safe compaction owns removing the zeroed edges (Issue #4208).
     const result = coreCompactCreature({
       creature: creature.exportJSON(),
