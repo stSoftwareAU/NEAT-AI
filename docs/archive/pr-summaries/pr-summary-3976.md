@@ -12,6 +12,7 @@ the demote-to-constant, the orphan cascade, the wholesale
 `delete
 creature.memetic`, and the `#wouldBreakIfNeuron` guard — is deleted,
 with no runtime fallback ([principle 7](../../ENGINEERING_PRINCIPLES.md)).
+
 Closes #3976.
 
 Two behaviours change deliberately, and both are improvements core proved:

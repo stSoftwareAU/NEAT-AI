@@ -1,8 +1,6 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import {
   RUNNER_UP_PROXIMITY_FLOOR,
   RUNNER_UP_PROXIMITY_WINDOW,
@@ -71,10 +69,10 @@ Deno.test("runnerUpProximity: a zero window only admits an exact tie", () => {
 });
 
 /**
- * Issue #3635 regression: `activateAndTrace` and `propagate` used different
- * floors (1e-12 vs config.plankConstant), so when the winner's magnitude fell
- * between them a runner-up could receive leaked gradient in `propagate` while
- * never being marked `used` — and `applyLearnings` then disconnected it.
+ * Issue #3635 regression: `activateAndTrace` and backpropagation used
+ * different floors (1e-12 vs config.plankConstant), so when the winner's
+ * magnitude fell between them a runner-up could receive leaked gradient while
+ * never being marked `used`, and was then disconnected.
  *
  * The winner's value here is 1e-9 (below the plank constant), the runner-up
  * sits 1e-8 towards the losing side — inside the floored window (2e-8) but
@@ -107,60 +105,22 @@ function buildExtremum(squash: "MAXIMUM" | "MINIMUM"): Creature {
 }
 
 for (const squash of ["MAXIMUM", "MINIMUM"] as const) {
-  Deno.test(`${squash}: a runner-up in the window survives applyLearnings`, () => {
+  Deno.test(`${squash}: the trace marks a runner-up in the window as used`, () => {
     const creature = buildExtremum(squash);
     const neuron = creature.neurons[creature.neurons.length - 1];
     neuron.prepare();
     neuron.activateAndTraceNeuron();
 
-    const sparseConfig = new SparseConfig(
-      exportJSONWithRuntimeIds(creature),
-      createBackPropagationConfig({ sparseRatio: 1 }),
-    );
-    const changed = creature.applyLearnings(
-      createBackPropagationConfig({ trainingMutationRate: 1 }),
-      sparseConfig,
-    );
-    assert(changed, "the connection outside the window should be disconnected");
-
-    const survivors = new Set(
-      creature.exportJSON().synapses.map((s) => s.fromUUID),
-    );
-
-    assert(survivors.has("input-0"), "the winner must survive");
-    assert(
-      survivors.has("input-1"),
-      "a runner-up inside the shared proximity window must survive",
-    );
-    assert(
-      !survivors.has("input-2"),
-      "a connection outside the window must be disconnected",
-    );
-  });
-
-  Deno.test(`${squash}: the same runner-up receives leaked gradient`, () => {
-    const creature = buildExtremum(squash);
-    const neuron = creature.neurons[creature.neurons.length - 1];
-    neuron.prepare();
-    const activation = neuron.activateAndTraceNeuron().activation;
-
-    const config = createBackPropagationConfig({});
-    const sparseConfig = new SparseConfig(
-      exportJSONWithRuntimeIds(creature),
-      createBackPropagationConfig({ sparseRatio: 1 }),
-    );
-    neuron.propagate(activation + 1, config, sparseConfig);
-
     const state = creature.state;
     const inward = creature.inwardConnections(neuron.index);
-    const countFor = (from: number) =>
-      state.connectionFor(inward.find((c) => c.from === from)!).count;
+    const usedFor = (from: number) =>
+      state.connectionFor(inward.find((c) => c.from === from)!).used === true;
 
-    assert(countFor(1) > 0, "the runner-up must receive leaked gradient");
-    assertEquals(
-      countFor(2),
-      0,
-      "a connection outside the window must not receive gradient",
+    assert(usedFor(0), "the winner must be marked used");
+    assert(
+      usedFor(1),
+      "a runner-up inside the shared proximity window must be marked used",
     );
+    assert(!usedFor(2), "a connection outside the window must not be used");
   });
 }

@@ -12,6 +12,7 @@ would silently stop being comparable across the experiment family.
 
 That shared knowledge now lives once in `bench/lamarckian_harness.ts`, and the
 three benches call it, each keeping its own constants and passing them in.
+
 Closes #3638.
 
 - New: `bench/lamarckian_harness.ts` — `buildTeacherDataset`,

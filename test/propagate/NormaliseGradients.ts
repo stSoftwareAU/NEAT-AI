@@ -12,7 +12,8 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
+import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
+import { train } from "../TrainTestOnlyUtil.ts";
 
 // ---------------------------------------------------------------------------
 // Test 1: Default behaviour preserves sum (backwards compatible)
@@ -31,12 +32,46 @@ Deno.test("NormaliseGradients - default false preserves summing behaviour", () =
   );
 });
 
+const ONE_STEP_OPTIONS = {
+  iterations: 1,
+  targetError: 0,
+  generations: 1,
+  learningRate: 0.1,
+  plankConstant: 1e-12,
+  maximumWeightAdjustmentScale: 10,
+  maximumBiasAdjustmentScale: 10,
+  disableRandomSamples: true,
+  batchSize: 1,
+};
+
+/**
+ * One Rust training step on a single sample; returns the input synapse's
+ * weight change.
+ */
+function inputWeightChange(
+  json: CreatureExport,
+  target: Float32Array,
+  normaliseGradients: boolean,
+): number {
+  const creature = Creature.fromJSON(json);
+  creature.forwardOnly = true;
+  const input = new Float32Array(json.input).fill(1.0);
+  train(creature, [{ input, output: target }], {
+    ...ONE_STEP_OPTIONS,
+    normaliseGradients,
+  });
+  const weight =
+    exportJSONWithRuntimeIds(creature).synapses.find((s) =>
+      s.fromUUID === "input-0"
+    )!.weight;
+  return Math.abs(weight - 1.0);
+}
+
 // ---------------------------------------------------------------------------
-// Test 2: Normalisation reduces gradient magnification
+// Test 2: Normalisation reduces gradient magnification for high fan-out
 // ---------------------------------------------------------------------------
 Deno.test("NormaliseGradients - reduces gradient magnification for high fan-out", () => {
-  // Build a network where a hidden neuron fans out to 20 outputs.
-  // Compare weight updates with and without normalisation.
+  // A hidden neuron fans out to 20 outputs.
   const outputCount = 20;
 
   const neurons: CreatureExport["neurons"] = [
@@ -60,75 +95,16 @@ Deno.test("NormaliseGradients - reduces gradient magnification for high fan-out"
     neurons,
     synapses,
   };
-
-  const input = new Float32Array([1.0]);
   const target = new Float32Array(outputCount).fill(1.1);
 
-  const configOpts = {
-    generations: 1,
-    learningRate: 0.1,
-    plankConstant: 1e-12,
-    maximumWeightAdjustmentScale: 10,
-    maximumBiasAdjustmentScale: 10,
-    disableRandomSamples: true,
-    batchSize: 1,
-  };
+  const sumWeightChange = inputWeightChange(json, target, false);
+  const normWeightChange = inputWeightChange(json, target, true);
 
-  // Train WITHOUT normalisation (sum behaviour).
-  const sumCreature = Creature.fromJSON(json);
-  const sumConfig = createBackPropagationConfig({
-    ...configOpts,
-    normaliseGradients: false,
-  });
-  const sumSparse = new SparseConfig(
-    sumCreature.exportJSON(),
-    sumConfig,
-  );
-
-  sumCreature.activateAndTrace(input, false, sumSparse);
-  sumCreature.propagate(target, sumConfig, sumSparse);
-  sumCreature.applyLearnings(sumConfig, sumSparse);
-
-  const sumWeightChange = Math.abs(sumCreature.synapses[0].weight - 1.0);
-
-  // Train WITH normalisation (sqrt-damped).
-  const normCreature = Creature.fromJSON(json);
-  const normConfig = createBackPropagationConfig({
-    ...configOpts,
-    normaliseGradients: true,
-  });
-  const normSparse = new SparseConfig(
-    normCreature.exportJSON(),
-    normConfig,
-  );
-
-  normCreature.activateAndTrace(input, false, normSparse);
-  normCreature.propagate(target, normConfig, normSparse);
-  normCreature.applyLearnings(normConfig, normSparse);
-
-  const normWeightChange = Math.abs(normCreature.synapses[0].weight - 1.0);
-
-  // Both should produce changes.
   assert(sumWeightChange > 0, `Sum mode should produce weight change`);
   assert(normWeightChange > 0, `Normalised mode should produce weight change`);
-
-  // The normalised weight change should be smaller than the summed one
-  // because we divide by sqrt(20) ≈ 4.47.
   assert(
     normWeightChange < sumWeightChange,
-    `Normalised weight change (${
-      normWeightChange.toFixed(6)
-    }) should be smaller ` +
-      `than summed (${sumWeightChange.toFixed(6)})`,
-  );
-
-  // The ratio should be approximately sqrt(outputCount).
-  const ratio = sumWeightChange / normWeightChange;
-  const expectedRatio = Math.sqrt(outputCount);
-  console.log(
-    `Normalisation ratio: ${ratio.toFixed(2)} (expected ~${
-      expectedRatio.toFixed(2)
-    })`,
+    `Normalised weight change (${normWeightChange}) should be smaller than summed (${sumWeightChange})`,
   );
 });
 
@@ -136,8 +112,6 @@ Deno.test("NormaliseGradients - reduces gradient magnification for high fan-out"
 // Test 3: Single downstream path is unaffected by normalisation
 // ---------------------------------------------------------------------------
 Deno.test("NormaliseGradients - single downstream unaffected", () => {
-  // When a neuron has only 1 downstream connection, normalisation should
-  // have no effect (count=1, sqrt(1)=1).
   const json: CreatureExport = {
     input: 1,
     output: 1,
@@ -150,201 +124,20 @@ Deno.test("NormaliseGradients - single downstream unaffected", () => {
       { fromUUID: "h1", toUUID: "output-0", weight: 1.0 },
     ],
   };
-
-  const input = new Float32Array([1.0]);
   const target = new Float32Array([1.1]);
 
-  const configOpts = {
-    generations: 1,
-    learningRate: 0.1,
-    plankConstant: 1e-12,
-    maximumWeightAdjustmentScale: 10,
-    maximumBiasAdjustmentScale: 10,
-    disableRandomSamples: true,
-    batchSize: 1,
-  };
-
-  // Train without normalisation.
-  const sumCreature = Creature.fromJSON(json);
-  const sumConfig = createBackPropagationConfig({
-    ...configOpts,
-    normaliseGradients: false,
-  });
-  const sumSparse = new SparseConfig(
-    sumCreature.exportJSON(),
-    sumConfig,
+  const diff = Math.abs(
+    inputWeightChange(json, target, false) -
+      inputWeightChange(json, target, true),
   );
-  sumCreature.activateAndTrace(input, false, sumSparse);
-  sumCreature.propagate(target, sumConfig, sumSparse);
-  sumCreature.applyLearnings(sumConfig, sumSparse);
-  const sumWeight = sumCreature.synapses[0].weight;
-
-  // Train with normalisation.
-  const normCreature = Creature.fromJSON(json);
-  const normConfig = createBackPropagationConfig({
-    ...configOpts,
-    normaliseGradients: true,
-  });
-  const normSparse = new SparseConfig(
-    normCreature.exportJSON(),
-    normConfig,
-  );
-  normCreature.activateAndTrace(input, false, normSparse);
-  normCreature.propagate(target, normConfig, normSparse);
-  normCreature.applyLearnings(normConfig, normSparse);
-  const normWeight = normCreature.synapses[0].weight;
-
-  // With single downstream, both should produce identical results.
-  const diff = Math.abs(sumWeight - normWeight);
   assert(
-    diff < 1e-10,
+    diff < 1e-6,
     `Single downstream: normalised and sum weights should match, diff=${diff}`,
   );
 });
 
 // ---------------------------------------------------------------------------
-// Test 4: Normalisation improves convergence for skewed connectivity
-// ---------------------------------------------------------------------------
-Deno.test("NormaliseGradients - improves convergence for skewed topology", () => {
-  // Network with highly skewed connectivity: one neuron fans out to all
-  // outputs, others have minimal fan-out. Normalisation should help
-  // by preventing the high fan-out neuron from dominating weight updates.
-  const outputCount = 10;
-
-  const neurons: CreatureExport["neurons"] = [
-    { type: "hidden", uuid: "h-high", squash: "TANH", bias: 0 },
-    { type: "hidden", uuid: "h-low", squash: "TANH", bias: 0 },
-  ];
-  const synapses: CreatureExport["synapses"] = [
-    { fromUUID: "input-0", toUUID: "h-high", weight: 0.5 },
-    { fromUUID: "input-1", toUUID: "h-low", weight: 0.5 },
-  ];
-  for (let i = 0; i < outputCount; i++) {
-    neurons.push({
-      type: "output",
-      uuid: `output-${i}`,
-      squash: "IDENTITY",
-      bias: 0,
-    });
-    // h-high fans out to ALL outputs.
-    synapses.push({
-      fromUUID: "h-high",
-      toUUID: `output-${i}`,
-      weight: 0.3,
-    });
-  }
-  // h-low only connects to the first output.
-  synapses.push({ fromUUID: "h-low", toUUID: "output-0", weight: 0.3 });
-
-  const json: CreatureExport = {
-    input: 2,
-    output: outputCount,
-    neurons,
-    synapses,
-  };
-
-  const input = new Float32Array([0.5, 0.8]);
-  const target = new Float32Array(outputCount);
-  for (let i = 0; i < outputCount; i++) {
-    target[i] = 0.1 + i * 0.05;
-  }
-
-  const iterations = 100;
-  const configOpts = {
-    generations: 1,
-    learningRate: 0.05,
-    plankConstant: 1e-7,
-    maximumWeightAdjustmentScale: 1,
-    maximumBiasAdjustmentScale: 1,
-    disableRandomSamples: true,
-    batchSize: 1,
-  };
-
-  // Train WITHOUT normalisation.
-  const sumCreature = Creature.fromJSON(json);
-  const sumConfig = createBackPropagationConfig({
-    ...configOpts,
-    normaliseGradients: false,
-  });
-  const sumSparse = new SparseConfig(
-    sumCreature.exportJSON(),
-    sumConfig,
-  );
-
-  const sumInitial = sumCreature.activate(input);
-  let sumInitialError = 0;
-  for (let i = 0; i < target.length; i++) {
-    sumInitialError += (sumInitial[i] - target[i]) ** 2;
-  }
-
-  for (let i = 0; i < iterations; i++) {
-    sumCreature.activateAndTrace(input, false, sumSparse);
-    sumCreature.propagate(target, sumConfig, sumSparse);
-  }
-  sumCreature.applyLearnings(sumConfig, sumSparse);
-
-  const sumFinal = sumCreature.activate(input);
-  let sumFinalError = 0;
-  for (let i = 0; i < target.length; i++) {
-    sumFinalError += (sumFinal[i] - target[i]) ** 2;
-  }
-
-  // Train WITH normalisation.
-  const normCreature = Creature.fromJSON(json);
-  const normConfig = createBackPropagationConfig({
-    ...configOpts,
-    normaliseGradients: true,
-  });
-  const normSparse = new SparseConfig(
-    normCreature.exportJSON(),
-    normConfig,
-  );
-
-  const normInitial = normCreature.activate(input);
-  let normInitialError = 0;
-  for (let i = 0; i < target.length; i++) {
-    normInitialError += (normInitial[i] - target[i]) ** 2;
-  }
-
-  for (let i = 0; i < iterations; i++) {
-    normCreature.activateAndTrace(input, false, normSparse);
-    normCreature.propagate(target, normConfig, normSparse);
-  }
-  normCreature.applyLearnings(normConfig, normSparse);
-
-  const normFinal = normCreature.activate(input);
-  let normFinalError = 0;
-  for (let i = 0; i < target.length; i++) {
-    normFinalError += (normFinal[i] - target[i]) ** 2;
-  }
-
-  // Both should converge.
-  assert(
-    sumFinalError < sumInitialError,
-    `Sum mode should converge: ${sumInitialError.toFixed(4)} → ${
-      sumFinalError.toFixed(4)
-    }`,
-  );
-  assert(
-    normFinalError < normInitialError,
-    `Normalised mode should converge: ${normInitialError.toFixed(4)} → ${
-      normFinalError.toFixed(4)
-    }`,
-  );
-
-  const sumReduction = 1 - sumFinalError / sumInitialError;
-  const normReduction = 1 - normFinalError / normInitialError;
-  console.log(
-    `Skewed topology convergence:\n` +
-      `  Sum mode:        ${
-        (sumReduction * 100).toFixed(1)
-      }% error reduction\n` +
-      `  Normalised mode: ${(normReduction * 100).toFixed(1)}% error reduction`,
-  );
-});
-
-// ---------------------------------------------------------------------------
-// Test 5: Config option is correctly frozen
+// Test 4: Config option is correctly frozen
 // ---------------------------------------------------------------------------
 Deno.test("NormaliseGradients - config option correctly set and frozen", () => {
   const configTrue = createBackPropagationConfig({

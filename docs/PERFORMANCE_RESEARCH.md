@@ -813,8 +813,7 @@ The most relevant scripts are:
 | ------------------------------------ | ------------------------------------------------------------------------ |
 | Breeding / crossover                 | `bench/BreedPerformance.ts`, `bench/ParallelBreeding.ts`                 |
 | Breeding sub-phase profile           | `bench/BreedingSubPhaseProfile.ts`                                       |
-| Backprop allocation / WASM overhead  | `bench/BackpropAllocation.ts`, `bench/BackpropWasmOverhead.ts`           |
-| Topological backprop profile         | `bench/TopologicalBackpropProfile.ts`                                    |
+| Backprop WASM overhead               | `bench/BackpropWasmOverhead.ts`                                          |
 | Discovery batch validation / timeout | `bench/BatchDiscoveryValidation.ts`, `bench/AdaptiveDiscoveryTimeout.ts` |
 | `evolveDir` per-phase profile        | `bench/EvolveDirPhaseProfile.ts`, `bench/ProfileEvolveDirPhases.ts`      |
 | `evolveDir` WASM migration analysis  | `bench/EvolveDirWasmMigrationAnalysis.ts`                                |
@@ -895,7 +894,6 @@ bench that measures it **in isolation**:
 - `bench/AdaptivePopulationSizing.ts` — adaptive population sizing,
 - `bench/TrainPerGenConvergence.ts` — per-generation training depth,
 - `bench/MCMCAdvantageConvergence.ts` — MCMC mutation acceptance,
-- `bench/AdaptiveLearningRateConvergence.ts` — learning-rate schedules,
 - `bench/ParallelFitnessEvaluation.ts` — parallel fitness evaluation.
 
 What was missing was a **single experiment** running the _same_ fixed problem

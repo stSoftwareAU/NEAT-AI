@@ -69,8 +69,8 @@ export function record(
     }
   }
 
-  const propagateUpdateMethod = squashMethod as NeuronActivationInterface;
-  if (propagateUpdateMethod.record !== undefined) {
+  const recordMethod = squashMethod as NeuronActivationInterface;
+  if (recordMethod.record !== undefined) {
     // Issue #3389: aggregate-squash neurons (MAXIMUM/MINIMUM/IF) delegate their
     // record() wholly to the selected input path, so previously the aggregate
     // neuron's own quantities were discarded and it exported a fully-null
@@ -89,7 +89,7 @@ export function record(
       }
       discoverRecord.errors.push(ownError);
     }
-    propagateUpdateMethod.record(
+    recordMethod.record(
       neuron,
       requestedActivation,
       discoverMap,

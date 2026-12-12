@@ -18,9 +18,6 @@ const REQUIRED_ARTEFACTS = [
   // GRPO advantage signal — Issue #2527
   "bench/MCMCAdvantageConvergence.ts",
   "test/NEAT/GroupRelativeAdvantage.ts",
-  // Muon orthogonalised gradients — Issue #2529
-  "bench/MuonVsBaseline.ts",
-  "test/propagate/MuonOrthogonalisation.ts",
   // Engram subnetwork hash index — Issue #2531
   "bench/SubnetworkHashLookup.ts",
   "test/discovery/SubnetworkHashIndex.ts",

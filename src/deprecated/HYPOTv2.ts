@@ -1,4 +1,3 @@
-import { assert } from "@std/assert";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { Neuron } from "@architecture/Neuron.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
@@ -8,8 +7,6 @@ import type { InlineActivationInterface } from "@optimize/InlineActivationInterf
 import type { MakeActivationFunctionInterface } from "@optimize/MakeActivationFunctionInterface.ts";
 import { makeSynapsesValue } from "@optimize/makeSynapsesValue.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import type { BackPropagationConfig } from "@propagate/BackPropagation.ts";
-import type { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 /**
  * @deprecated No longer used since v2.0.0. A normal neural network can mimic the behavior using SQRT & SQUARE.
@@ -83,50 +80,6 @@ export class HYPOTv2
     );
     cache.function = bondedFunction;
     return bondedFunction;
-  }
-
-  propagate(
-    neuron: Neuron,
-    targetActivation: number,
-    config: BackPropagationConfig,
-    sparseConfig: SparseConfig,
-  ): number {
-    const activation = neuron.adjustedActivation(config);
-
-    const error = targetActivation - activation;
-
-    const hypotValue = activation || 1;
-    assert(Number.isFinite(hypotValue), "hypotValue must be finite");
-    const inward = neuron.creature.inwardConnections(neuron.index);
-    const values: number[] = new Array(inward.length);
-    for (let indx = inward.length; indx--;) {
-      const c = inward[indx];
-
-      const fromNeuron = neuron.creature.neurons[c.from];
-
-      const fromActivation = fromNeuron.adjustedActivation(config);
-      if (fromNeuron.type === "hidden") {
-        let improvedActivation = fromActivation;
-        if (c.to !== c.from) {
-          if (sparseConfig.propagateNeeded(fromNeuron.id)) {
-            const currentValue = neuron.bias + improvedActivation * c.weight;
-            const partialDerivative = currentValue / hypotValue;
-            const fromError = error * partialDerivative;
-            improvedActivation = fromNeuron.propagate(
-              fromActivation + fromError,
-              config,
-              sparseConfig,
-            );
-          }
-        }
-        values[indx] = neuron.bias + improvedActivation * c.weight;
-      } else {
-        values[indx] = neuron.bias + fromActivation * c.weight;
-      }
-    }
-
-    const value = Math.hypot(...values);
-    return this.range.limit(value);
   }
 
   getName() {

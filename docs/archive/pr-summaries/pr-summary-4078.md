@@ -9,6 +9,7 @@ original genome is never altered. The new helper `assertEvolveCallerUsable` in
 `src/creature/EvolveTeardown.ts` reuses the existing `unusableReason()` test.
 The "neither usable" throw in `restoreEvolveChampion()` stays as a backstop, and
 its JSDoc, `docs/TIMEOUTS.md` and `CHANGELOG.md` now describe the entry check.
+
 Closes #4078.
 
 ## Spec

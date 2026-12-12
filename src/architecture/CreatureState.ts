@@ -10,10 +10,7 @@
 import { assert } from "@std/assert";
 import type { Creature } from "@creature";
 import type { Synapse } from "@architecture/Synapse.ts";
-import type { BackpropBuffers } from "@propagate/BackpropBuffers.ts";
-import type { TopologicalBackpropCache } from "@propagate/TopologicalBackpropCache.ts";
 import { SynapseState } from "@propagate/SynapseState.ts";
-import { DenseNumberMap } from "@architecture/DenseNumberMap.ts";
 import {
   SYNAPSE_ROLE_COUNT,
   type SynapseRole,
@@ -152,26 +149,6 @@ export class CreatureState {
    */
   private stateGeneration = 0;
   public activations: Float32Array = new Float32Array(0);
-  /**
-   * Cache for adjusted activation values per neuron index.
-   * Uses TypedArray-backed storage for better cache locality with dense indices.
-   * Issue #1041: Use TypedArray for dense neuron state storage.
-   */
-  readonly cacheAdjustedActivation: DenseNumberMap;
-  /**
-   * Issue #1379: Pre-allocated reusable buffers for backward pass.
-   * Lazily initialised on first backward pass to avoid overhead for
-   * creatures that are only used for forward activation (evaluation).
-   */
-  backpropBuffers?: BackpropBuffers;
-
-  /**
-   * Issue #3479: Cached topology-invariant serialisation state for the
-   * topological backprop WASM call. Rebuilt when
-   * {@link Creature.topologyInvalidationGeneration} changes; reused across every
-   * training record for a fixed topology.
-   */
-  backpropTopologyCache?: TopologicalBackpropCache;
   public preparedNeurons = false;
 
   constructor(creature: Creature) {
@@ -182,11 +159,6 @@ export class CreatureState {
       this.nodeArray[i] = new NeuronState();
     }
     this.connectionMap = new Map<number, Map<number, SynapseState>>();
-    // Start with a reasonable default size that will auto-resize if needed.
-    // The creature's neurons array may not be populated yet at construction time
-    // (class properties are initialised before the constructor runs).
-    const initialCapacity = neuronCount || 16;
-    this.cacheAdjustedActivation = new DenseNumberMap(initialCapacity);
   }
 
   /**

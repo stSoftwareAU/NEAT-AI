@@ -3,8 +3,7 @@
  *
  * Issue #2399: Extracted from Training.ts. Applies the best creature
  * snapshot back, prunes synthetic synapses, filters trace data to match
- * the pruned topology, drops traces for neurons/synapses that were not
- * actually tracked, and compacts the final creature.
+ * the pruned topology, and compacts the final creature.
  */
 
 import { Creature } from "@creature";
@@ -20,33 +19,13 @@ import type {
   CreatureExport,
   CreatureTrace,
 } from "@architecture/CreatureInterfaces.ts";
-import type { SparseConfigLike } from "@propagate/sparse/SparseConfigLike.ts";
 import type { SynapseTrace } from "@architecture/SynapseInterfaces.ts";
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import type { TrainingLoopResult } from "@architecture/training/TrainingLoop.ts";
 
 /**
- * Resolve canonical wire UUIDs to runtime ids for an export that
- * includes both (internal snapshot).
- */
-export function wireToRuntimeIdFromExport(
-  json: CreatureExport,
-): Map<string, number> {
-  const map = new Map<string, number>();
-  for (let i = 0; i < json.input; i++) {
-    map.set(`input-${i}`, i);
-  }
-  for (const n of json.neurons) {
-    if (typeof n.uuid === "string" && n.id !== undefined) {
-      map.set(n.uuid, n.id);
-    }
-  }
-  return map;
-}
-
-/**
- * Re-align a pre-`applyLearnings` trace to the cleaned creature's synapse
+ * Re-align a trace to the cleaned creature's synapse
  * roles (Issue #3873).
  *
  * `cleanedRolesByPair` maps `"fromUUID->toUUID"` to the roles that pair still
@@ -160,7 +139,7 @@ export function pruneSyntheticSynapses(
       typeof n.uuid === "string" && remainingNeuronUuids.has(n.uuid)
     ).map((n) => {
       // Sync neuron properties (squash, bias, type) with the
-      // cleaned creature. applyLearnings can change squash types
+      // cleaned creature. Training can change squash types
       // (e.g. IF → IDENTITY) which must be reflected in the trace.
       const uuid = n.uuid as string;
       const props = creatureNeuronProps.get(uuid);
@@ -178,40 +157,8 @@ export function pruneSyntheticSynapses(
 }
 
 /**
- * Strip trace data from neurons/synapses that were not actually tracked
- * by the sparse configuration. Mutates the provided trace in place.
- */
-export function stripUntrackedTraces(
-  bestTraceJSON: CreatureTrace,
-  bestCreatureJSON: CreatureExport,
-  sparseConfig: SparseConfigLike,
-): void {
-  const wireToRuntimeId = wireToRuntimeIdFromExport(bestCreatureJSON);
-
-  bestTraceJSON.neurons.forEach((n) => {
-    const uuid = typeof n.uuid === "string" ? n.uuid : undefined;
-    const runtimeId = uuid !== undefined
-      ? wireToRuntimeId.get(uuid)
-      : undefined;
-    if (runtimeId === undefined || !sparseConfig.traceNeeded(runtimeId)) {
-      delete (n as { trace?: unknown }).trace;
-    }
-  });
-
-  bestTraceJSON.synapses.forEach((s) => {
-    const toUuid = typeof s.toUUID === "string" ? s.toUUID : undefined;
-    const runtimeId = toUuid !== undefined
-      ? wireToRuntimeId.get(toUuid)
-      : undefined;
-    if (runtimeId === undefined || !sparseConfig.traceNeeded(runtimeId)) {
-      delete (s as { trace?: unknown }).trace;
-    }
-  });
-}
-
-/**
  * Finalise training: load best creature, prune synthetic synapses,
- * strip unused traces, compact, and package the final result.
+ * compact, and package the final result.
  *
  * `options.skipCompaction` returns the trained creature without the compacted
  * copy (Issue #4119: the finalisation budget is already spent). A function is
@@ -231,7 +178,7 @@ export function finaliseTraining(
   let { bestCreatureJSON, bestTraceJSON } = loop;
 
   // Issue #3776: single-epoch runs are deliberately not restored — the best
-  // snapshot is taken *before* `applyLearnings`, so reloading it would discard
+  // snapshot is taken *before* the epoch's update, so reloading it would discard
   // the only epoch's learning entirely. Rollback needs a second epoch to
   // compare against, which is why scheduled training requests two.
   if (iterations > 1) {
@@ -247,10 +194,6 @@ export function finaliseTraining(
   );
   bestCreatureJSON = pruned.bestCreatureJSON;
   bestTraceJSON = pruned.bestTraceJSON;
-
-  if (loop.sparseConfig) {
-    stripUntrackedTraces(bestTraceJSON, bestCreatureJSON, loop.sparseConfig);
-  }
 
   // Issue #4119: a native run that is already past its deadline-plus-grace
   // window returns the trained weights without the optional compacted copy.

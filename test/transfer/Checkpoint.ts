@@ -9,12 +9,12 @@
  * - Round-trip serialisation of frozen flags
  */
 
-import { assert, assertEquals, assertExists } from "@std/assert";
+import { assert, assertEquals, assertExists, assertThrows } from "@std/assert";
+import { RustTrainDirError } from "@errors/RustTrainDirError.ts";
 import { Creature } from "@creature";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { initWasmForTests } from "../_initWasm.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
+import { train } from "../TrainTestOnlyUtil.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -312,72 +312,59 @@ Deno.test("unfreezeAll - removes all freeze flags", async () => {
   }
 });
 
-Deno.test("frozen weights are preserved during backpropagation", async () => {
+type Sample = { input: Float32Array; output: Float32Array };
+
+/** Trains a creature in place with the Rust trainer. */
+function trainOn(creature: Creature, data: Sample[], iterations = 10): void {
+  creature.forwardOnly = true;
+  train(creature, data, { iterations, targetError: 0 });
+}
+
+const ONE_SAMPLE: Sample[] = [
+  { input: new Float32Array([0.5, 0.5]), output: new Float32Array([1.0]) },
+];
+
+/**
+ * The Rust trainer does not model freezing, so training a creature with a
+ * frozen part is refused rather than silently moving frozen values
+ * (Issue #4240).
+ */
+function assertTrainingRefusedAsFrozen(creature: Creature): void {
+  const before = JSON.stringify(creature.exportJSON());
+  const error = assertThrows(
+    () => trainOn(creature, ONE_SAMPLE),
+    RustTrainDirError,
+  );
+  assertEquals(error.reason, "FROZEN");
+  assertEquals(JSON.stringify(creature.exportJSON()), before);
+}
+
+Deno.test("training refuses frozen synapses and leaves the weights unchanged", async () => {
   await initWasmForTests();
   const creature = new Creature(2, 1, {
     layers: [{ count: 2, squash: "TANH" }],
   });
-
-  // Record original weights
-  const originalWeights = creature.synapses.map((s) => s.weight);
-
-  // Freeze all synapses
+  creature.forwardOnly = true;
   for (const s of creature.synapses) {
     s.frozen = true;
   }
 
-  // Run backpropagation
-  const json = creature.exportJSON();
-  const bpConfig = createBackPropagationConfig({});
-  const sparseConfig = new SparseConfig(json, bpConfig);
-
-  const input = new Float32Array([0.5, 0.5]);
-  creature.activateAndTrace(input, false, sparseConfig);
-  creature.propagate(new Float32Array([1.0]), bpConfig, sparseConfig);
-
-  // Weights should not have changed
-  for (let i = 0; i < creature.synapses.length; i++) {
-    assertEquals(
-      creature.synapses[i].weight,
-      originalWeights[i],
-      `Frozen synapse ${i} weight should not change during backprop`,
-    );
-  }
+  assertTrainingRefusedAsFrozen(creature);
 });
 
-Deno.test("frozen biases are preserved during backpropagation", async () => {
+Deno.test("training refuses frozen neurons and leaves the biases unchanged", async () => {
   await initWasmForTests();
   const creature = new Creature(2, 1, {
     layers: [{ count: 2, squash: "TANH" }],
   });
-
-  // Record original biases for hidden neurons
-  const originalBiases = new Map<number, number>();
+  creature.forwardOnly = true;
   for (const n of creature.neurons) {
     if (n.type === "hidden") {
-      originalBiases.set(n.index, n.bias);
       creature.setNeuronFrozen(n.index, true);
     }
   }
 
-  // Run backpropagation
-  const json = creature.exportJSON();
-  const bpConfig = createBackPropagationConfig({});
-  const sparseConfig = new SparseConfig(json, bpConfig);
-
-  const input = new Float32Array([0.5, 0.5]);
-  creature.activateAndTrace(input, false, sparseConfig);
-  creature.propagate(new Float32Array([1.0]), bpConfig, sparseConfig);
-  creature.propagateUpdate(bpConfig, sparseConfig);
-
-  // Biases should not have changed for frozen neurons
-  for (const [index, originalBias] of originalBiases) {
-    assertEquals(
-      creature.neurons[index].bias,
-      originalBias,
-      `Frozen neuron ${index} bias should not change during backprop`,
-    );
-  }
+  assertTrainingRefusedAsFrozen(creature);
 });
 
 Deno.test("transfer learning - train on task A, fine-tune on task B", async () => {
@@ -387,24 +374,12 @@ Deno.test("transfer learning - train on task A, fine-tune on task B", async () =
   const creatureA = new Creature(2, 1, {
     layers: [{ count: 3, squash: "TANH" }],
   });
-
-  // Simulate training by doing a few propagation steps
-  const jsonA = creatureA.exportJSON();
-  const bpConfig = createBackPropagationConfig({});
-  const sparseConfig = new SparseConfig(jsonA, bpConfig);
-
-  const andData = [
+  trainOn(creatureA, [
     { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
     { input: new Float32Array([0, 1]), output: new Float32Array([0]) },
     { input: new Float32Array([1, 0]), output: new Float32Array([0]) },
     { input: new Float32Array([1, 1]), output: new Float32Array([1]) },
-  ];
-
-  for (const sample of andData) {
-    creatureA.activateAndTrace(sample.input, false, sparseConfig);
-    creatureA.propagate(sample.output, bpConfig, sparseConfig);
-  }
-  creatureA.propagateUpdate(bpConfig, sparseConfig);
+  ]);
 
   // Export checkpoint from task A
   const checkpoint = exportCheckpoint(creatureA, {
@@ -427,71 +402,17 @@ Deno.test("transfer learning - train on task A, fine-tune on task B", async () =
   }
   assert(frozenHiddenCount > 0, "Should have frozen hidden neurons");
 
-  // Task B: OR gate - train with output weights unfrozen
-  const jsonB = creatureB.exportJSON();
-  const sparseConfigB = new SparseConfig(jsonB, bpConfig);
-
-  const orData = [
+  // Task B: OR gate. The Rust trainer refuses frozen parts, so unfreeze first.
+  creatureB.unfreezeAll();
+  trainOn(creatureB, [
     { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
     { input: new Float32Array([0, 1]), output: new Float32Array([1]) },
     { input: new Float32Array([1, 0]), output: new Float32Array([1]) },
     { input: new Float32Array([1, 1]), output: new Float32Array([1]) },
-  ];
-
-  for (const sample of orData) {
-    creatureB.activateAndTrace(sample.input, false, sparseConfigB);
-    creatureB.propagate(sample.output, bpConfig, sparseConfigB);
-  }
+  ]);
 
   // Verify the creature is still valid after fine-tuning
   creatureB.validate();
-});
-
-Deno.test("non-frozen weights change during backpropagation", async () => {
-  await initWasmForTests();
-  const creature = new Creature(2, 1, {
-    layers: [{ count: 2, squash: "TANH" }],
-  });
-
-  // Freeze only some synapses
-  let frozenCount = 0;
-  for (const s of creature.synapses) {
-    if (frozenCount < 2) {
-      s.frozen = true;
-      frozenCount++;
-    }
-  }
-
-  const originalNonFrozenWeights: number[] = [];
-  for (const s of creature.synapses) {
-    if (!s.frozen) {
-      originalNonFrozenWeights.push(s.weight);
-    }
-  }
-
-  const json = creature.exportJSON();
-  const bpConfig = createBackPropagationConfig({});
-  const sparseConfig = new SparseConfig(json, bpConfig);
-
-  // Multiple backprop iterations
-  for (let i = 0; i < 10; i++) {
-    creature.activateAndTrace(
-      new Float32Array([0.5, 0.5]),
-      false,
-      sparseConfig,
-    );
-    creature.propagate(new Float32Array([1.0]), bpConfig, sparseConfig);
-  }
-  creature.propagateUpdate(bpConfig, sparseConfig);
-
-  // Check frozen synapses didn't change
-  let frozenIdx = 0;
-  for (const s of creature.synapses) {
-    if (s.frozen) {
-      frozenIdx++;
-    }
-  }
-  assertEquals(frozenIdx, 2, "Should still have 2 frozen synapses");
 });
 
 Deno.test("importCheckpoint - explicit UUID mapping works", async () => {

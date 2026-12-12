@@ -18,7 +18,7 @@ import { createNeatConfig } from "../../src/config/NeatConfig.ts";
 import type { TrainOptions } from "../../src/config/TrainOptions.ts";
 import { Creature } from "../../src/Creature.ts";
 import { CreatureUtil } from "../../src/architecture/CreatureUtils.ts";
-import { computeTimeoutTS } from "../../src/architecture/training/TrainingOutcome.ts";
+import { computeTimeoutTS } from "../../src/architecture/training/TrainingTimeout.ts";
 import { Neat } from "../../src/NEAT/Neat.ts";
 import { scheduleTraining } from "../../src/NEAT/NeatScheduling.ts";
 import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "../../src/NEAT/PerTaskTrainingTimeout.ts";

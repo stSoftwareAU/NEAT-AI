@@ -13,6 +13,7 @@ import { compactUnused } from "@compact/CompactUnused.ts";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
+import { recordTrace } from "../_recordTrace.ts";
 
 /**
  * Trace a creature with random data and run compactUnused.
@@ -49,7 +50,7 @@ function traceAndCompact(
       false,
       sparseConfig,
     );
-    creature.propagate(outputs[i], config, sparseConfig);
+    recordTrace(creature);
   }
 
   return compactUnused(creature.traceJSON(), config.plankConstant);

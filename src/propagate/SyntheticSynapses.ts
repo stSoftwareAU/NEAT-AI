@@ -97,8 +97,8 @@ export function generateSyntheticSynapses(
   // Pre-compute which neuron indices are invalid targets:
   // constant neurons, input neurons, frozen neurons, and aggregate neurons.
   // Aggregate neurons (IF, MAXIMUM, MINIMUM) have special structural
-  // requirements (typed connections) and their applyLearnings can
-  // disconnect connections and change squash types, so adding untyped
+  // requirements (typed connections) and training can disconnect their
+  // connections and change their squash types, so adding untyped
   // synthetic connections to them is architecturally unsound.
   const AGGREGATE_SQUASHES = new Set(["IF", "MAXIMUM", "MINIMUM"]);
   const skipTargets = new Set<number>();

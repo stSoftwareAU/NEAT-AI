@@ -5,6 +5,7 @@
 Phase 2 of the documentation audit (#2956). Fact-checked the three operational
 guides — `docs/CONFIGURATION_GUIDE.md`, `docs/TROUBLESHOOTING.md`,
 `docs/TIMEOUTS.md` — against the current code and corrected obsolete content.
+
 Closes #2969.
 
 Findings and changes:

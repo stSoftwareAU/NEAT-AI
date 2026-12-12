@@ -35,11 +35,11 @@ import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCr
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { recordTrace } from "../_recordTrace.ts";
 
 /** Banner: `CreatureExport` carries no activation state; `CreatureTrace` does. */
 Deno.test("mod.ts banner — CreatureTrace adds trace state only after activation", async () => {
   await initWasmForTests();
-  // Fixed weights and squashes: a random squash such as STEP can already output the target 1, giving zero error and no synapse updates (Issue #4091).
   const fixture: CreatureExport = {
     input: 2,
     output: 1,
@@ -81,7 +81,11 @@ Deno.test("mod.ts banner — CreatureTrace adds trace state only after activatio
     false,
     sparseConfig,
   );
-  creature.propagate(Float32Array.from([1]), config, sparseConfig);
+  // Record a forward-activation trace fixture.
+  recordTrace(creature);
+  for (const synapse of creature.synapses) {
+    creature.state.connectionFor(synapse).count++;
+  }
 
   const traced = creature.traceJSON();
   assert(

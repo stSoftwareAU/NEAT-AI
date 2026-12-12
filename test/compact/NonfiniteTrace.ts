@@ -11,12 +11,6 @@ import { finaliseTraining } from "@architecture/training/TrainingTeardown.ts";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import {
-  bulkUnpackNeuronState,
-  freeTrainingState,
-  initTrainingState,
-  wasmAccumulateBiasPersistent4Way,
-} from "@wasm/WasmTrainingState.ts";
-import {
   coreCompactCreature,
   type CoreCompactRequest,
 } from "@wasm/WasmCompactCreature.ts";
@@ -49,7 +43,6 @@ function finalise(creature: Creature, plankConstant = 1e-7) {
       bestError: 0.125,
       bestCreatureJSON: exportJSONWithRuntimeIds(creature),
       bestTraceJSON: creature.traceJSON(),
-      sparseConfig: { traceNeeded: () => true } as never,
       timedOut: true,
     },
     createBackPropagationConfig({ plankConstant }),
@@ -60,27 +53,14 @@ function finalise(creature: Creature, plankConstant = 1e-7) {
   );
 }
 
-Deno.test("finaliseTraining retains a counted WASM trace with no activation observations", () => {
+Deno.test("finaliseTraining retains a counted trace with no activation observations", () => {
   const creature = fixture();
   try {
-    assert(
-      initTrainingState(creature.synapses.length, creature.neurons.length),
-    );
-    assert(
-      wasmAccumulateBiasPersistent4Way(0, [1, 1, 1, 1], [0, 0, 0, 0], [
-        0,
-        0,
-        0,
-        0,
-      ], createBackPropagationConfig()),
-    );
-    const states = creature.neurons.map((_, index) =>
-      creature.state.node(index)
-    );
-    assert(bulkUnpackNeuronState(states, states.length));
-    assertEquals(states[1].count, 1);
-    assertEquals(states[1].minimumActivation, Infinity);
-    assertEquals(states[1].maximumActivation, -Infinity);
+    // A neuron the trainer counted but never saw activate (Issue #4217).
+    const state = creature.state.node(1);
+    state.count = 1;
+    state.minimumActivation = Infinity;
+    state.maximumActivation = -Infinity;
     const trained = creature.exportJSON();
     const result = finalise(creature);
     assertEquals(result.ID, "sentinel-task");
@@ -89,7 +69,6 @@ Deno.test("finaliseTraining retains a counted WASM trace with no activation obse
     assert(result.trace);
     assertEquals(creature.exportJSON(), trained);
   } finally {
-    freeTrainingState();
     creature.dispose();
   }
 });

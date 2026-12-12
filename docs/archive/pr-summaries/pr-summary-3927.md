@@ -4,6 +4,7 @@ Nothing in the repository measured whether a **cheap fitness ranks creatures the
 way the expensive one does** — the property Jin (2011) §2/§4 says selection
 actually consumes. #3926 made a sampled corpus obtainable and measured what it
 _costs_; this is the evidence gate that decides whether it is safe to use.
+
 Closes #3927.
 
 The change is a measurement harness plus its recorded result. Nothing under

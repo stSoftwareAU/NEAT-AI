@@ -12,6 +12,7 @@ only when one of those paths changed. The required `merge` job ("Merge coverage
   failed filter is not allowed to pass for a docs-only result.
 
 `quality.yml` stays unscoped because its hygiene checks apply to every change.
+
 Closes #4041.
 
 ```mermaid

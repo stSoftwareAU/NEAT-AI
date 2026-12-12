@@ -24,7 +24,7 @@ import type {
   CreatureExport,
   CreatureTrace,
 } from "@architecture/CreatureInterfaces.ts";
-import { computeTimeoutTS } from "@architecture/training/TrainingOutcome.ts";
+import { computeTimeoutTS } from "@architecture/training/TrainingTimeout.ts";
 
 /**
  * Formats a fractional percentage value with colour highlighting.

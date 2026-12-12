@@ -7,7 +7,6 @@
 
 import type { Neuron } from "@architecture/Neuron.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import type { ApplyLearningsInterface } from "@methods/activations/ApplyLearningsInterface.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
 import type { NeuronFixableInterface } from "@methods/activations/NeuronFixableInterface.ts";
 import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
@@ -28,19 +27,6 @@ export function isNodeActivation(
 ): activation is NeuronActivationInterface {
   return (activation as NeuronActivationInterface).activateAndTrace !==
     undefined;
-}
-
-/**
- * Type guard: checks if an activation has applyLearnings support.
- */
-export function hasApplyLearnings(
-  activation:
-    | ApplyLearningsInterface
-    | NeuronActivationInterface
-    | ActivationInterface
-    | UnSquashInterface,
-): activation is ApplyLearningsInterface {
-  return (activation as ApplyLearningsInterface).applyLearnings !== undefined;
 }
 
 /**
@@ -212,23 +198,4 @@ function activateAndTraceNeuronActivation(
 
   activations[neuron.index] = activation;
   return { activation, value: 0 };
-}
-
-/**
- * Apply the learnings from the previous training.
- * @returns true if changed
- */
-export function applyLearnings(neuron: Neuron): boolean {
-  const state = neuron.creature.state;
-  const neuronState = state.node(neuron.index);
-  if (neuronState.noChange) return false;
-  if (neuron.type === "hidden" || neuron.type === "output") {
-    const squashMethod = neuron.findSquash();
-
-    if (hasApplyLearnings(squashMethod)) {
-      return squashMethod.applyLearnings(neuron);
-    }
-  }
-
-  return false;
 }

@@ -1,6 +1,6 @@
 import { assertAlmostEquals } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
-import { toActivation, toValue } from "@propagate/BackPropagation.ts";
+import { toValue } from "@propagate/BackPropagation.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 
@@ -60,7 +60,7 @@ function makeCreature() {
   return creature;
 }
 
-Deno.test("toValue/toActivation - round-trip preserves value for all squash functions", () => {
+Deno.test("toValue - round-trip through squash preserves value for all squash functions", () => {
   const creature = makeCreature();
   const neuron = creature.neurons[3];
 
@@ -79,7 +79,7 @@ Deno.test("toValue/toActivation - round-trip preserves value for all squash func
 
         const value = toValue(neuron, expected);
 
-        const actualActivation = toActivation(neuron, value);
+        const actualActivation = (squash as ActivationInterface).squash(value);
 
         const value2 = toValue(neuron, actualActivation, value);
 
