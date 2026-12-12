@@ -25,6 +25,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4241 (breaking):** the training options `warmRestartPeriod` and
+  `biasWeightCoordinationFactor`, and the `COORDINATION_FACTOR` export, are
+  gone. Only the TypeScript trainer read them; the Rust trainer restarts every
+  10 iterations and has no bias-weight coordination step. Setting either option
+  now throws a `ConfigurationError` with reason `REMOVED_OPTION` instead of
+  being ignored. The Rust `adaptive` strategy has no error-magnitude scaling;
+  the `learningRateStrategy` docs now say so.
+
 - **Issue #4240 (breaking):** the TypeScript back-propagation code is gone;
   training runs only in the Rust trainer through `trainDir`. Removed
   `Creature.propagate`, `propagateUpdate`, `applyLearnings` and `traceDir`, the

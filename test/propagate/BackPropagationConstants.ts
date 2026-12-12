@@ -4,7 +4,6 @@
  */
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import {
-  COORDINATION_FACTOR,
   createBackPropagationConfig,
   DEFAULT_BIAS_LIMIT_SCALE,
   DEFAULT_WEIGHT_LIMIT_SCALE,
@@ -32,10 +31,6 @@ Deno.test("BackPropConstants - LEARNING_RATE_DECAY_FACTOR is 0.95", () => {
   assertAlmostEquals(LEARNING_RATE_DECAY_FACTOR, 0.95, 1e-10);
 });
 
-Deno.test("BackPropConstants - COORDINATION_FACTOR is 0.2", () => {
-  assertAlmostEquals(COORDINATION_FACTOR, 0.2, 1e-10);
-});
-
 // ---------------------------------------------------------------------------
 // Verify config defaults use the named constants
 // ---------------------------------------------------------------------------
@@ -55,15 +50,6 @@ Deno.test("BackPropConstants - default learningRateDecay uses LEARNING_RATE_DECA
   assertAlmostEquals(
     config.learningRateDecay,
     LEARNING_RATE_DECAY_FACTOR,
-    1e-10,
-  );
-});
-
-Deno.test("BackPropConstants - default biasWeightCoordinationFactor uses COORDINATION_FACTOR", () => {
-  const config = createBackPropagationConfig();
-  assertAlmostEquals(
-    config.biasWeightCoordinationFactor,
-    COORDINATION_FACTOR,
     1e-10,
   );
 });
