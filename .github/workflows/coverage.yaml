@@ -321,6 +321,22 @@ jobs:
             fi
           fi
 
+          # Spread the raw V8 coverage files over sub-directories by the first
+          # character of their UUID name (Issue #4240). actions/upload-artifact's
+          # file search spreads each directory listing into one Array.push call,
+          # which overflows the call stack past ~125k entries, and a shard can
+          # write more raw files than that. `deno coverage` reads sub-directories,
+          # so the merge job is unchanged. Done before the status checks so every
+          # path that uploads coverage uploads it bucketed.
+          if [ -d "${COV_DIR}" ]; then
+            for b in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do
+              # The inner sh expands "$0" and "$@" itself (portable `mv -t`).
+              # shellcheck disable=SC2016
+              find "${COV_DIR}" -maxdepth 1 -type f -name "${b}*.json" -print0 |
+                xargs -0 -r sh -c 'mkdir -p "$0" && mv "$@" "$0"' "${COV_DIR}/raw-${b}"
+            done
+          fi
+
           # Record this shard's outcome for the merge job's gate. Test failures
           # (exit 1) stay green here so every shard can upload its results;
           # runner crashes fail this required shard check after writing status.

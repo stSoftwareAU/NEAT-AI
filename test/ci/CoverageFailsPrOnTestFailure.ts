@@ -46,6 +46,8 @@ interface ShardOptions {
   verifyExit?: number;
   /** When true, the fake `deno test` does not create `coverage-<shard>/`. */
   skipCoverage?: boolean;
+  /** Raw coverage file names the fake `deno test` writes into `coverage-<shard>/`. */
+  rawFiles?: string[];
 }
 
 interface ShardResult {
@@ -55,6 +57,8 @@ interface ShardResult {
   hasCoverage: boolean;
   /** Number of times the fake `deno test` ran. */
   runs: number;
+  /** Every file under `coverage-<shard>/`, relative to it, sorted. */
+  coverageFiles: string[];
 }
 
 async function runShard(
@@ -91,7 +95,14 @@ case "$*" in
 esac
 if [ "$1" = test ]; then
   for arg do
-    case "$arg" in --coverage=*) [ "\${RUNNER_NO_COVERAGE:-0}" = 1 ] || mkdir -p "\${arg#--coverage=}" ;; esac
+    case "$arg" in --coverage=*)
+      cov="\${arg#--coverage=}"
+      if [ "\${RUNNER_NO_COVERAGE:-0}" != 1 ]; then
+        mkdir -p "$cov"
+        for f in $(printf '%s' "\${RUNNER_RAW_FILES:-}" | tr , ' '); do echo '{}' > "$cov/$f"; done
+      fi
+      ;;
+    esac
   done
   count=0
   [ ! -f .runner-count ] || count=$(cat .runner-count)
@@ -127,6 +138,7 @@ exit 90
         RUNNER_OOM_RUNS: oomRuns.join(","),
         RUNNER_VERIFY_EXIT: String(opts.verifyExit ?? 0),
         RUNNER_NO_COVERAGE: opts.skipCoverage ? "1" : "0",
+        RUNNER_RAW_FILES: (opts.rawFiles ?? []).join(","),
         SHARD_TOTAL: "8",
       },
     }).output();
@@ -154,6 +166,7 @@ exit 90
       junit,
       hasCoverage: await isDirectory(join(dir, "coverage-0")),
       runs,
+      coverageFiles: await listFiles(join(dir, "coverage-0")),
     };
   } finally {
     await Deno.remove(dir, { recursive: true });
@@ -168,6 +181,17 @@ async function exists(path: string): Promise<boolean> {
     if (error instanceof Deno.errors.NotFound) return false;
     throw error;
   }
+}
+
+async function listFiles(root: string, prefix = ""): Promise<string[]> {
+  if (!(await isDirectory(root))) return [];
+  const files: string[] = [];
+  for await (const entry of Deno.readDir(join(root, prefix))) {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory) files.push(...await listFiles(root, path));
+    else files.push(path);
+  }
+  return files.sort();
 }
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -328,6 +352,32 @@ Deno.test("a fatal-OOM exit 1 recovered by the retry leaves the shard green", as
   assertEquals(result.status, "passed");
   assertEquals(result.code, 0);
 });
+
+// actions/upload-artifact's file search spreads each directory listing into one
+// Array.push call, which overflows the call stack past ~125k entries. A shard
+// can write more raw V8 coverage files than that, so the shard spreads them
+// over sub-directories by the first character of the file name (Issue #4240).
+// `deno coverage` reads sub-directories, so the merge job needs no change.
+const RAW_FILES = ["0a1b.json", "0f00.json", "9c2d.json", "fe31.json"];
+const BUCKETED = [
+  "raw-0/0a1b.json",
+  "raw-0/0f00.json",
+  "raw-9/9c2d.json",
+  "raw-f/fe31.json",
+];
+
+for (
+  const [label, codes] of [
+    ["a passing run", [0]],
+    ["an ordinary test failure", [1]],
+    ["a runner crash", [2]],
+  ] as const
+) {
+  Deno.test(`${label} spreads raw coverage over sub-directories before upload (Issue #4240)`, async () => {
+    const result = await runShard([...codes], [], { rawFiles: RAW_FILES });
+    assertEquals(result.coverageFiles, BUCKETED);
+  });
+}
 
 Deno.test("coverage shard failures still upload status and JUnit artifacts", async () => {
   const wf = await readWorkflow();
