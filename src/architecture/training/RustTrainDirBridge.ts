@@ -1,39 +1,29 @@
 /**
- * Drive eligible `trainDir` through sibling `neat_ai_backpropagation`
- * (Issues #3741, #3765, #4119).
+ * Drive `trainDir` through `libneat_ai_backpropagation` over Deno FFI
+ * (Issues #3741, #3765, #4119, #4241).
  *
- * Prefers in-process Deno FFI (`libneat_ai_backpropagation`, Backpropagation
- * #84) when the cdylib resolves. Falls back to spawning the CLI binary when
- * the library is absent. `./quality.sh --next` requires the FFI library so
- * that path is exercised; set `NEAT_AI_BACKPROP_REQUIRE_FFI=1` to refuse the
- * CLI fallback in other environments.
+ * Rust is the only trainer behind `trainDir` (Issue #4241). There is no
+ * TypeScript / WASM training loop behind it, no CLI-spawn fallback and no
+ * switch that turns Rust off. A request the Rust trainer cannot honour (see
+ * {@link rustTrainDirUnsupportedReason}) throws a {@link RustTrainDirError}
+ * that names the reason before any work starts, and a library that cannot be
+ * resolved or opened throws one that names the fix.
+ *
+ * `trainingSampleRate` maps to `maxRecords` (seeded random sample unless
+ * `disableRandomSamples`). `traceStore` is forwarded to the ABI.
  *
  * Deadline (Issue #4119): the run's one absolute timeout, `setup.timeoutTS`,
- * goes to the trainer as `deadlineEpochMs` / `--deadline-epoch-ms` only when
- * the backend advertises the deadline capability (probed per backend). A
- * capable trainer's response is the whole summary: the FFI response, or
- * `result.json` for the CLI. A timed-out run returns on the normal result
- * path. A legacy backend never receives the deadline, and a run with a
- * deadline on one logs a warning once per backend.
+ * goes to the trainer as `deadlineEpochMs` only when the library advertises
+ * the deadline capability. A capable trainer's response is the whole summary.
+ * A timed-out run returns on the normal result path. A legacy library never
+ * receives the deadline, and a run with a deadline on one logs a warning once
+ * per library.
  *
  * Backend report (Issue #4146): each native train writes one
  * `[training-backend]` line before invoking native training (see
- * `TrainDirBackendReport.ts`). The once-per-backend `[NEAT-AI] trainDir using
- * ...` lines and the legacy-deadline warning go through the same reporter, so a
+ * `TrainDirBackendReport.ts`). The once-per-library `[NEAT-AI] trainDir using
+ * ...` line and the legacy-deadline warning go through the same reporter, so a
  * pooled worker relays them to the parent's logger.
- *
- * Options that are not backpropagation (custom costs, dropout, Muon,
- * recurrent / `feedbackLoop`) cannot go to Rust. With Rust enabled,
- * `trainDir` throws a `ConfigurationError` that names the reason instead of
- * running the TypeScript loop (Issue #4241). Predictive coding is routed to
- * its own trainer before this check. `trainingSampleRate` maps to `maxRecords`
- * (seeded random sample unless `disableRandomSamples`). `traceStore` is
- * forwarded to the ABI / `--trace-store`.
- *
- * Default on for eligible `trainDir` (`NEAT_AI_BACKPROP_ENABLED=0` forces the
- * TypeScript / WASM loop). When Rust is enabled there is no silent WASM
- * fallback for a request the native trainer claimed: a missing library and
- * binary is an error.
  */
 
 import { join, resolve } from "@std/path";
@@ -42,9 +32,11 @@ import type { CostInterface } from "@costs/CostInterface.ts";
 import { MSE } from "@costs/MSE.ts";
 import type { Creature } from "@creature";
 import type { TrainOptions } from "@config/TrainOptions.ts";
-import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import type {
+  CreatureExport,
+  CreatureTrace,
+} from "@architecture/CreatureInterfaces.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
 import { getTag } from "@stsoftware/tags/mod";
 import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
 import { finaliseTraining } from "@architecture/training/TrainingTeardown.ts";
@@ -54,18 +46,23 @@ import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import { msFromDeadline } from "@architecture/training/TrainDirBackendReport.ts";
 import { readDatasetDirEntriesSync } from "@architecture/DatasetIO.ts";
 import {
+  RustTrainDirError,
+  type RustTrainDirErrorReason,
+} from "@errors/RustTrainDirError.ts";
+import {
   closeNativeBackpropLibrary,
   findNativeBackpropLibrary,
   isNativeBackpropAvailable,
-  type NativeBackpropDeadlineCapability,
+  isNativeTrainCost,
+  NATIVE_TRAIN_COSTS,
+  nativeBackpropCostCapability,
   nativeBackpropDeadlineCapability,
   type NativeBackpropMeasure,
   nativeBackpropTrain,
   nativeBackpropTrainAsync,
   type NativeBackpropTrainRequest,
   type NativeBackpropTrainResponse,
-  parseNativeBackpropCapabilities,
-  parseNativeBackpropTrainResponse,
+  type NativeTrainCost,
 } from "@architecture/training/NativeBackpropLibrary.ts";
 import {
   reportTrainDirBackend,
@@ -133,12 +130,6 @@ function summariseTrainJournal(journalPath: string): TrainSummary {
   };
 }
 
-export interface RustTrainDirSearchOptions {
-  overridePath?: string;
-  cwd?: string;
-  siblingPath?: string;
-}
-
 function readEnvString(key: string): string | undefined {
   try {
     const v = Deno.env.get(key);
@@ -149,148 +140,13 @@ function readEnvString(key: string): string | undefined {
   }
 }
 
-function envFlagOn(raw: string | undefined): boolean {
-  if (raw === undefined) return false;
-  const v = raw.trim().toLowerCase();
-  return v === "1" || v === "true" || v === "yes";
-}
-
-function rustTrainDirFileName(): string {
-  return Deno.build.os === "windows"
-    ? "neat_ai_backpropagation.exe"
-    : "neat_ai_backpropagation";
-}
-
-function resolveBinaryCandidate(candidate: string): string | null {
-  try {
-    const stat = Deno.statSync(candidate);
-    if (stat.isFile) return candidate;
-    if (stat.isDirectory) {
-      const nested = join(candidate, rustTrainDirFileName());
-      if (Deno.statSync(nested).isFile) return nested;
-    }
-  } catch {
-    // Candidate path is not viable.
-  }
-  return null;
-}
-
-/** Sibling-crate binary beside a local checkout; null under JSR HTTPS loads. */
-function siblingReleaseBinary(): string | null {
-  return pathFromModuleUrl(
-    "../../../../NEAT-AI-Backpropagation/target/release/" +
-      rustTrainDirFileName(),
-  );
-}
-
-/**
- * Resolve `neat_ai_backpropagation` from explicit search inputs.
- */
-export function findRustTrainDirBinaryFromOptions(
-  options: RustTrainDirSearchOptions,
-): string | null {
-  const overridePath = options.overridePath?.trim();
-  if (overridePath) {
-    const resolved = resolveBinaryCandidate(overridePath);
-    if (resolved) return resolved;
-  }
-
-  const cwd = options.cwd ?? Deno.cwd();
-  const localTarget = resolveBinaryCandidate(
-    join(cwd, "target", "release", rustTrainDirFileName()),
-  );
-  if (localTarget) return localTarget;
-
-  const sibling = options.siblingPath ?? siblingReleaseBinary();
-  if (sibling) {
-    const siblingTarget = resolveBinaryCandidate(sibling);
-    if (siblingTarget) return siblingTarget;
-  }
-
-  const cwdSibling = resolveBinaryCandidate(
-    join(
-      cwd,
-      "..",
-      "NEAT-AI-Backpropagation",
-      "target",
-      "release",
-      rustTrainDirFileName(),
-    ),
-  );
-  if (cwdSibling) return cwdSibling;
-
-  return null;
-}
-
-/**
- * Resolve `neat_ai_backpropagation` from the environment and well-known
- * locations.
- */
-export function findRustTrainDirBinary(): string | null {
-  return findRustTrainDirBinaryFromOptions({
-    overridePath: readEnvString("NEAT_AI_BACKPROP_BINARY_PATH"),
-  });
-}
-
-function toCliStrategy(
-  strategy: TrainingSetupState["backPropConfig"]["learningRateStrategy"],
-): string {
-  return strategy === "warm_restart" ? "warm-restart" : strategy;
-}
-
 function toAbiStrategy(
   strategy: TrainingSetupState["backPropConfig"]["learningRateStrategy"],
 ): NativeBackpropTrainRequest["learningRateStrategy"] {
   return strategy === "warm_restart" ? "warmRestart" : strategy;
 }
 
-/**
- * Parse `NEAT_AI_BACKPROP_ENABLED`. Default is on: unset and unrecognised
- * values (e.g. `on`, `enabled`) stay enabled. Only an explicit off
- * (`0` / `false` / `no` / `off`) forces the TypeScript / WASM loop.
- */
-export function parseRustTrainDirEnabledFlag(
-  raw: string | undefined,
-): boolean {
-  if (raw === undefined) return true;
-  const v = raw.trim().toLowerCase();
-  if (v === "0" || v === "false" || v === "no" || v === "off") return false;
-  return true;
-}
-
-let testEnabledOverride: boolean | undefined;
 let loggedTrainDirBackend: string | undefined;
-let legacyWrapperDepth = 0;
-
-/** Isolate-local enable override for tests (do not mutate process env). */
-export function __setRustTrainDirEnabledForTests(
-  enabled: boolean | undefined,
-): void {
-  testEnabledOverride = enabled;
-}
-
-/**
- * True when `trainDir` should use the Rust trainer for eligible requests.
- *
- * Default is on. Set `NEAT_AI_BACKPROP_ENABLED=0` to force the TypeScript /
- * WASM loop. `./quality.sh` without `--next` sets that so the WASM path
- * stays covered; `./quality.sh --next` sets `=1` and requires the FFI
- * library.
- */
-export function isRustTrainDirEnabled(): boolean {
-  if (testEnabledOverride !== undefined) return testEnabledOverride;
-  return parseRustTrainDirEnabledFlag(
-    readEnvString("NEAT_AI_BACKPROP_ENABLED"),
-  );
-}
-
-/**
- * When true, refuse the CLI spawn fallback and require the cdylib
- * (`NEAT_AI_BACKPROP_REQUIRE_FFI=1`, set by `./quality.sh --next`).
- */
-export function isRustTrainDirFfiRequired(): boolean {
-  return envFlagOn(readEnvString("NEAT_AI_BACKPROP_REQUIRE_FFI"));
-}
 
 function stepScale(): number {
   const raw = readEnvString("NEAT_AI_BACKPROP_STEP_SCALE");
@@ -330,139 +186,127 @@ function countDatasetRecords(
   return total;
 }
 
-/**
- * Run the TypeScript `trainDir` wrappers (and allow WASM
- * `propagateTopological` inside them) for options the old backprop
- * engine never honoured.
- */
-export function runLegacyTrainDirWrappers<T>(fn: () => T): T {
-  legacyWrapperDepth++;
-  try {
-    return fn();
-  } finally {
-    legacyWrapperDepth--;
-  }
-}
-
-/** True while {@link runLegacyTrainDirWrappers} is on the stack. */
-export function isLegacyTrainDirWrapperActive(): boolean {
-  return legacyWrapperDepth > 0;
+/** Why the Rust trainer cannot take a request, with its typed reason. */
+export interface RustTrainDirUnsupported {
+  reason: RustTrainDirErrorReason;
+  message: string;
 }
 
 /**
- * Why `neat_ai_backpropagation` cannot train this request, or `undefined`
- * when it can. With Rust enabled, `trainDir` turns a reason into a
- * `ConfigurationError` (Issue #4241); it never runs the TypeScript loop.
+ * Why the Rust trainer cannot take this `trainDir` request, or `undefined`
+ * when it can (Issue #4241). Each of these used to divert the request to the
+ * TypeScript / WASM loop without a word; each is now an error.
+ *
+ * Reads the options themselves rather than the training setup, so it can run
+ * before setup touches the creature (synthetic synapses) or exports it.
  */
-export function rustTrainDirSkipReason(
+export function rustTrainDirUnsupportedReason(
   creature: Creature,
   options: TrainOptions,
   cost: CostInterface,
-  setup: TrainingSetupState,
-): string | undefined {
-  // Issue #4241: an expired `hardDeadlineTS` is not a reason to skip Rust.
-  // The deadline reaches the trainer as `deadlineEpochMs`, and a run that is
-  // already out of time returns on the normal result path.
+): RustTrainDirUnsupported | undefined {
+  // An expired `hardDeadlineTS` is not a reason: it reaches the trainer as
+  // `deadlineEpochMs`, and a run already out of time returns on the normal
+  // result path rather than as a worker error (Issue #4241).
   if (options.predictiveCoding?.enabled) {
-    return "predictive coding is not backpropagation";
+    return {
+      reason: "PREDICTIVE_CODING",
+      message:
+        "predictive coding is not backpropagation and has no Rust trainer",
+    };
   }
-  if (cost.getName() !== MSE.NAME) {
-    return `cost ${cost.getName()} is not supported by neat_ai_backpropagation (MSE only)`;
+  if (!isNativeTrainCost(cost.getName())) {
+    return {
+      reason: "COST",
+      message:
+        `cost ${cost.getName()} is not supported (the Rust trainer takes ${
+          NATIVE_TRAIN_COSTS.join(", ")
+        })`,
+    };
   }
-  if (setup.iterationConfig.dropoutRate > 0) {
-    return "dropout is not backpropagation";
+  if ((options.dropoutRate ?? 0) > 0) {
+    return {
+      reason: "DROPOUT",
+      message: `dropout (dropoutRate ${options.dropoutRate}) is not supported`,
+    };
   }
-  if (setup.iterationConfig.gradientOrthogonalisation === "muon") {
-    return "Muon orthogonalisation is not backpropagation";
+  if (options.gradientOrthogonalisation === "muon") {
+    return {
+      reason: "MUON",
+      message: "Muon gradient orthogonalisation is not supported",
+    };
   }
   if (creature.forwardOnly !== true) {
-    return "recurrent topology is not trained by backpropagation";
+    return {
+      reason: "RECURRENT",
+      message: "a recurrent creature (forwardOnly !== true) is not supported",
+    };
   }
   if (options.feedbackLoop === true) {
-    return "feedbackLoop is not backpropagation";
-  }
-  return undefined;
-}
-
-function rustBackendAvailable(): boolean {
-  if (isNativeBackpropAvailable()) return true;
-  if (isRustTrainDirFfiRequired()) return false;
-  return findRustTrainDirBinary() !== null;
-}
-
-/**
- * Why a request the old WASM backprop *did* handle cannot go to Rust,
- * or `undefined` when it can (or when it should skip Rust instead).
- */
-export function rustTrainDirRefusalReason(
-  creature: Creature,
-  options: TrainOptions,
-  cost: CostInterface,
-  setup: TrainingSetupState,
-): string | undefined {
-  if (rustTrainDirSkipReason(creature, options, cost, setup) !== undefined) {
-    return undefined;
-  }
-  if (isRustTrainDirFfiRequired() && !isNativeBackpropAvailable()) {
-    return "libneat_ai_backpropagation was not found (FFI required)";
-  }
-  if (!rustBackendAvailable()) {
-    return "neat_ai_backpropagation library/binary was not found";
+    return {
+      reason: "FEEDBACK_LOOP",
+      message: "feedbackLoop is not supported",
+    };
   }
   return undefined;
 }
 
 /**
- * True when this `trainDir` request is one the Rust trainer can honour.
+ * Throws a {@link RustTrainDirError} when the Rust trainer cannot run this
+ * request: first an unsupported option, named; then a missing library, with
+ * the fix. Call it before setting the run up, so a refused request leaves the
+ * creature untouched.
  */
-export function canUseRustTrainDir(
+export function assertRustTrainDirReady(
   creature: Creature,
   options: TrainOptions,
   cost: CostInterface,
-  setup: TrainingSetupState,
-  enabled: boolean = isRustTrainDirEnabled(),
-): boolean {
-  return enabled &&
-    rustTrainDirSkipReason(creature, options, cost, setup) === undefined &&
-    rustTrainDirRefusalReason(creature, options, cost, setup) === undefined;
+): void {
+  const unsupported = rustTrainDirUnsupportedReason(creature, options, cost);
+  if (unsupported !== undefined) {
+    throw new RustTrainDirError(
+      `trainDir runs only on the Rust trainer (libneat_ai_backpropagation), ` +
+        `which cannot take this request: ${unsupported.message}.`,
+      unsupported.reason,
+    );
+  }
+  assertNativeLibraryAvailable();
+  assertLibraryTakesCost(cost);
 }
 
-interface SpawnedTrain {
-  success: boolean;
-  code: number;
-  stdout: string;
-  stderr: string;
+/**
+ * A cost other than MSE needs a library that advertises it (Issue #4241); an
+ * older library measures MSE only and must not be sent `cost`.
+ */
+function assertLibraryTakesCost(cost: CostInterface): void {
+  const name = cost.getName();
+  if (name === MSE.NAME) return;
+  const advertised = nativeBackpropCostCapability();
+  if (advertised.includes(name)) return;
+  throw new RustTrainDirError(
+    `trainDir runs only on the Rust trainer (libneat_ai_backpropagation), ` +
+      `and the loaded library cannot measure cost ${name} (it advertises ${
+        advertised.length === 0 ? "no cost capability" : advertised.join(", ")
+      }). Update NEAT-AI-Backpropagation to a release with the cost capability.`,
+    "COST",
+  );
 }
 
-function decodeSpawned(
-  output: Deno.CommandOutput,
-): SpawnedTrain {
-  return {
-    success: output.success,
-    code: output.code,
-    stdout: new TextDecoder().decode(output.stdout),
-    stderr: new TextDecoder().decode(output.stderr),
-  };
-}
-
-function trainCommand(binary: string, args: string[]): Deno.Command {
-  return new Deno.Command(binary, {
-    args,
-    stdout: "piped",
-    stderr: "piped",
-  });
-}
-
-function spawnTrain(binary: string, args: string[]): SpawnedTrain {
-  return decodeSpawned(trainCommand(binary, args).outputSync());
-}
-
-/** Awaits the child so a terminated worker is not stuck in a blocking call (Issue #4126). */
-async function spawnTrainAsync(
-  binary: string,
-  args: string[],
-): Promise<SpawnedTrain> {
-  return decodeSpawned(await trainCommand(binary, args).output());
+/**
+ * Throws a {@link RustTrainDirError} naming the fix when
+ * `libneat_ai_backpropagation` cannot be resolved or opened.
+ */
+function assertNativeLibraryAvailable(): void {
+  if (isNativeBackpropAvailable()) return;
+  throw new RustTrainDirError(
+    "trainDir requires libneat_ai_backpropagation, which was not found or " +
+      "failed to load. Build it with `cargo build --release -p " +
+      "neat_ai_backpropagation` in NEAT-AI-Backpropagation and point " +
+      "NEAT_AI_BACKPROP_LIB_PATH at the library (or its directory), or put " +
+      "it in ~/.cargo/lib/ or a sibling ../NEAT-AI-Backpropagation/target/release/. " +
+      "The process also needs --allow-ffi.",
+    "LIBRARY_MISSING",
+  );
 }
 
 function buildTrainRequestFields(
@@ -562,6 +406,7 @@ function packageTrainingResult(
   setup: TrainingSetupState,
   bestJson: CreatureExport,
   summary: TrainSummary,
+  nativeTrace?: CreatureTrace,
 ): TrainingResult {
   // Read before `loadFrom`, while the creature still carries its pre-training tags.
   const carriedError = preTrainingErrorTag(creature);
@@ -595,8 +440,10 @@ function packageTrainingResult(
     iteration: Math.max(1, summary.completedEpochs),
     bestError,
     bestCreatureJSON: creature.exportJSON(),
-    bestTraceJSON: creature.traceJSON(),
-    sparseConfig: setup.sparseConfig,
+    // The Rust trainer accumulates the trace; the TypeScript state stays empty.
+    bestTraceJSON: nativeTrace ?? creature.traceJSON(),
+    // No sparseConfig: the Rust trainer ignores the TypeScript sparse
+    // selection and writes a trace only for the genes it accumulated.
     timedOut: summary.timedOut,
   };
 
@@ -725,6 +572,15 @@ export function __resetNativeDeadlineDiagnosticsForTests(): void {
   legacyDeadlineWarnedBackends.clear();
 }
 
+/**
+ * `cost` for any cost but MSE; absent for MSE, the trainer's default, so a
+ * library without the cost capability still takes an MSE run.
+ */
+function costRequestField(cost: CostInterface): { cost?: NativeTrainCost } {
+  const name = cost.getName();
+  return name !== MSE.NAME && isNativeTrainCost(name) ? { cost: name } : {};
+}
+
 /** `deadlineEpochMs` for a deadline-capable trainer; absent otherwise. */
 function deadlineRequestField(
   deadlineCapable: boolean,
@@ -746,6 +602,7 @@ function prepareFfiTrain(
   dataDir: string,
   options: TrainOptions,
   setup: TrainingSetupState,
+  cost: CostInterface,
   workDir: string,
 ): FfiTrainPlan {
   const outputDir = join(workDir, "out");
@@ -777,6 +634,7 @@ function prepareFfiTrain(
     stepScale: fields.stepScale,
     traceStore: fields.traceStore ?? null,
     ...deadlineRequestField(deadlineCapable, setup.timeoutTS),
+    ...costRequestField(cost),
   };
 
   const backendKey = `ffi:${libraryPath}`;
@@ -817,12 +675,14 @@ function finishFfiTrain(
     msFromDeadline: msFromDeadlineNow(setup),
   });
   const bestJson = JSON.parse(response.bestCreatureJson) as CreatureExport;
+  const nativeTrace = readNativeBestTrace(response.bestTracePath);
   if (deadlineCapable) {
     return packageTrainingResult(
       creature,
       setup,
       bestJson,
       summaryFromNativeResponse(response),
+      nativeTrace,
     );
   }
   // Legacy library: the parser guarantees numeric MSEs for a legacy response.
@@ -845,355 +705,104 @@ function finishFfiTrain(
   } catch {
     // Response fields are authoritative when the journal is missing.
   }
-  return packageTrainingResult(creature, setup, bestJson, summary);
+  return packageTrainingResult(creature, setup, bestJson, summary, nativeTrace);
 }
 
-function tryFfiTrainDir(
+/**
+ * The best epoch's trace the Rust trainer wrote beside `best.json` when the
+ * request named a `traceStore` (NEAT-AI-Backpropagation#78), read before the
+ * work directory is removed. `undefined` when the response names none.
+ */
+function readNativeBestTrace(
+  path: string | null | undefined,
+): CreatureTrace | undefined {
+  if (!path) return undefined;
+  return JSON.parse(Deno.readTextFileSync(path)) as CreatureTrace;
+}
+
+function ffiTrainDir(
   creature: Creature,
   dataDir: string,
   options: TrainOptions,
   setup: TrainingSetupState,
+  cost: CostInterface,
   workDir: string,
 ): TrainingResult {
-  const plan = prepareFfiTrain(creature, dataDir, options, setup, workDir);
-  const response = nativeBackpropTrain(plan.request);
-  return finishFfiTrain(creature, setup, response, plan.deadlineCapable);
-}
-
-async function tryFfiTrainDirAsync(
-  creature: Creature,
-  dataDir: string,
-  options: TrainOptions,
-  setup: TrainingSetupState,
-  workDir: string,
-): Promise<TrainingResult> {
-  const plan = prepareFfiTrain(creature, dataDir, options, setup, workDir);
-  const response = await nativeBackpropTrainAsync(plan.request);
-  return finishFfiTrain(creature, setup, response, plan.deadlineCapable);
-}
-
-/** The stderr line that names a failure: the first `error` line, else the first non-empty line. */
-function causeLine(stderr: string): string {
-  const lines = stderr.split("\n").map((line) => line.trim()).filter((line) =>
-    line.length > 0
-  );
-  return lines.find((line) => /error/i.test(line)) ?? lines[0] ??
-    "(no stderr output)";
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * The deadline capability the CLI advertises (Issue #4119).
- *
- * @returns `undefined` for a legacy CLI (no `capabilities` subcommand) or one
- *          advertising an unsupported version. Any other failure throws rather
- *          than falling back silently.
- */
-export function cliDeadlineCapability(
-  binary: string,
-): NativeBackpropDeadlineCapability | undefined {
-  // SIMPLE-ON-PURPOSE: one capabilities spawn per train (a few ms beside a multi-second train); upgrade when CLI trains become sub-second.
-  const probe = spawnTrain(binary, ["capabilities"]);
-  if (probe.success) {
-    return parseNativeBackpropCapabilities(probe.stdout).deadline;
-  }
-  if (probe.stderr.includes("unrecognized subcommand")) return undefined;
-  throw new Error(
-    `neat_ai_backpropagation capabilities failed (exit ${probe.code}): ${
-      causeLine(probe.stderr)
-    }`,
-  );
-}
-
-/** Whether the CLI advertises the deadline capability (Issue #4119). */
-export function cliDeadlineCapable(binary: string): boolean {
-  return cliDeadlineCapability(binary) !== undefined;
-}
-
-/**
- * `result.json` written by a deadline-capable CLI: the same object the FFI
- * returns. A missing or malformed file throws, and the message names it.
- */
-function readCliResultFile(outputDir: string): NativeBackpropTrainResponse {
-  const resultPath = join(outputDir, "result.json");
-  let text: string;
-  try {
-    text = Deno.readTextFileSync(resultPath);
-  } catch (error) {
-    throw new Error(
-      `neat_ai_backpropagation train exited 0 but ${resultPath} could not be read: ${
-        errorMessage(error)
-      }`,
-    );
-  }
-  try {
-    return parseNativeBackpropTrainResponse(text, true);
-  } catch (error) {
-    throw new Error(
-      `${resultPath} is not a valid train response: ${errorMessage(error)}`,
-    );
-  }
-}
-
-interface CliTrainPlan {
-  binary: string;
-  args: string[];
-  outputDir: string;
-  deadlineCapable: boolean;
-}
-
-/** Build the CLI args and write the backend report; shared by the sync and async paths. */
-function prepareCliTrain(
-  creature: Creature,
-  dataDir: string,
-  options: TrainOptions,
-  setup: TrainingSetupState,
-  workDir: string,
-): CliTrainPlan {
-  const binary = findRustTrainDirBinary();
-  if (binary === null) {
-    throw new Error(
-      "trainDir must use neat_ai_backpropagation when Rust trainDir is enabled; " +
-        "refusing WASM/TypeScript fallback (neat_ai_backpropagation binary was not found).",
-    );
-  }
-  const deadlineCapability = cliDeadlineCapability(binary);
-  const deadlineCapable = deadlineCapability !== undefined;
-
-  const creaturePath = join(workDir, "creature.json");
-  const outputDir = join(workDir, "out");
-  Deno.mkdirSync(outputDir);
-  const fields = buildTrainRequestFields(
+  const plan = prepareFfiTrain(
     creature,
     dataDir,
     options,
     setup,
-    outputDir,
+    cost,
+    workDir,
   );
-  Deno.writeTextFileSync(creaturePath, fields.creatureJson);
-
-  const args = [
-    "train",
-    resolve(Deno.cwd(), creaturePath),
-    fields.trainingData,
-    "--epochs",
-    String(fields.epochs),
-    "--output-dir",
-    fields.outputDir,
-    "--learning-rate",
-    String(fields.learningRate),
-    "--learning-rate-strategy",
-    toCliStrategy(fields.learningRateStrategy),
-    "--learning-rate-decay",
-    String(fields.learningRateDecay),
-    "--maximum-bias-adjustment-scale",
-    String(fields.maximumBiasAdjustmentScale),
-    "--maximum-weight-adjustment-scale",
-    String(fields.maximumWeightAdjustmentScale),
-    "--step-scale",
-    String(fields.stepScale),
-    "--seed",
-    String(fields.seed),
-  ];
-  if (fields.normaliseGradients) args.push("--normalise-gradients");
-  if (fields.disableRandomSamples) args.push("--disable-random-samples");
-  if (fields.maxRecords !== undefined) {
-    args.push("--max-records", String(fields.maxRecords));
-  }
-  if (fields.traceStore !== undefined) {
-    args.push("--trace-store", fields.traceStore);
-  }
-  let deadlineSent = false;
-  if (deadlineCapable && setup.timeoutTS > 0) {
-    args.push("--deadline-epoch-ms", String(Math.floor(setup.timeoutTS)));
-    deadlineSent = true;
-  }
-
-  const backendKey = `cli:${binary}`;
-  if (loggedTrainDirBackend !== binary) {
-    loggedTrainDirBackend = binary;
-    reportTrainDirMessage(
-      "info",
-      `[NEAT-AI] trainDir using CLI neat_ai_backpropagation at ${binary}`,
-    );
-  }
-  if (!deadlineCapable && setup.timeoutTS > 0) {
-    warnLegacyDeadlineOnce(
-      backendKey,
-      `CLI neat_ai_backpropagation at ${binary}`,
-    );
-  }
-
-  reportTrainDirBackend(setup.ID, {
-    backend: "cli",
-    deadlineSent,
-    capability: deadlineCapability === undefined
-      ? "none"
-      : String(deadlineCapability.version),
-  });
-  return { binary, args, outputDir, deadlineCapable };
+  const response = nativeBackpropTrain(plan.request);
+  return finishFfiTrain(creature, setup, response, plan.deadlineCapable);
 }
 
-/** Package a finished CLI run; shared by the sync and async paths. */
-function finishCliTrain(
-  creature: Creature,
-  setup: TrainingSetupState,
-  spawned: SpawnedTrain,
-  plan: CliTrainPlan,
-): TrainingResult {
-  const { outputDir, deadlineCapable } = plan;
-  // The result file is not read yet, so the outcome is unknown here.
-  reportTrainDirPhase(setup.ID, {
-    phase: "native-returned",
-    timedOut: undefined,
-    msFromDeadline: msFromDeadlineNow(setup),
-  });
-  if (!spawned.success) {
-    throw new Error(
-      `neat_ai_backpropagation train failed (exit ${spawned.code}): ` +
-        spawned.stderr.trim(),
-    );
-  }
-
-  if (deadlineCapable) {
-    const response = readCliResultFile(outputDir);
-    const bestJson = JSON.parse(response.bestCreatureJson) as CreatureExport;
-    return packageTrainingResult(
-      creature,
-      setup,
-      bestJson,
-      summaryFromNativeResponse(response),
-    );
-  }
-
-  const bestPath = join(outputDir, "best.json");
-  const journalPath = join(outputDir, "journal.jsonl");
-  const bestJson = JSON.parse(
-    Deno.readTextFileSync(bestPath),
-  ) as CreatureExport;
-  const summary = summariseTrainJournal(journalPath);
-  return packageTrainingResult(creature, setup, bestJson, summary);
-}
-
-function tryCliTrainDir(
+async function ffiTrainDirAsync(
   creature: Creature,
   dataDir: string,
   options: TrainOptions,
   setup: TrainingSetupState,
-  workDir: string,
-): TrainingResult {
-  const plan = prepareCliTrain(creature, dataDir, options, setup, workDir);
-  const spawned = spawnTrain(plan.binary, plan.args);
-  return finishCliTrain(creature, setup, spawned, plan);
-}
-
-async function tryCliTrainDirAsync(
-  creature: Creature,
-  dataDir: string,
-  options: TrainOptions,
-  setup: TrainingSetupState,
+  cost: CostInterface,
   workDir: string,
 ): Promise<TrainingResult> {
-  const plan = prepareCliTrain(creature, dataDir, options, setup, workDir);
-  const spawned = await spawnTrainAsync(plan.binary, plan.args);
-  return finishCliTrain(creature, setup, spawned, plan);
+  const plan = prepareFfiTrain(
+    creature,
+    dataDir,
+    options,
+    setup,
+    cost,
+    workDir,
+  );
+  const response = await nativeBackpropTrainAsync(plan.request);
+  return finishFfiTrain(creature, setup, response, plan.deadlineCapable);
 }
 
 /**
  * Run the Rust trainer and package a TypeScript {@link TrainingResult}.
- *
- * @returns the result, or `undefined` when the Rust trainer is not
- *          enabled or the request uses options the old WASM backprop
- *          never honoured. When the trainer **is** enabled, a request
- *          the old engine handled but Rust cannot (or a missing
- *          library/binary) throws — no silent WASM fallback.
+ * The caller checks the request first with {@link assertRustTrainDirReady}.
+ * There is no fallback: a native failure throws.
  */
-export function tryRustTrainDir(
+export function runRustTrainDir(
   creature: Creature,
   dataDir: string,
   options: TrainOptions,
-  cost: CostInterface,
   setup: TrainingSetupState,
-): TrainingResult | undefined {
-  if (!rustTrainDirGate(creature, options, cost, setup)) return undefined;
+  cost: CostInterface,
+): TrainingResult {
   const workDir = Deno.makeTempDirSync({ prefix: "neat-ai-backprop-" });
   try {
-    if (isNativeBackpropAvailable()) {
-      return tryFfiTrainDir(creature, dataDir, options, setup, workDir);
-    }
-    refuseCliWhenFfiRequired();
-    return tryCliTrainDir(creature, dataDir, options, setup, workDir);
+    return ffiTrainDir(creature, dataDir, options, setup, cost, workDir);
   } finally {
     removeWorkDir(workDir);
   }
 }
 
 /**
- * Async twin of {@link tryRustTrainDir} for the worker path (Issue #4126): the
+ * Async twin of {@link runRustTrainDir} for the worker path (Issue #4126): the
  * native trainer is awaited, so the thread is not blocked inside it.
  */
-export async function tryRustTrainDirAsync(
+export async function runRustTrainDirAsync(
   creature: Creature,
   dataDir: string,
   options: TrainOptions,
-  cost: CostInterface,
   setup: TrainingSetupState,
-): Promise<TrainingResult | undefined> {
-  if (!rustTrainDirGate(creature, options, cost, setup)) return undefined;
+  cost: CostInterface,
+): Promise<TrainingResult> {
   const workDir = await Deno.makeTempDir({ prefix: "neat-ai-backprop-" });
   try {
-    if (isNativeBackpropAvailable()) {
-      return await tryFfiTrainDirAsync(
-        creature,
-        dataDir,
-        options,
-        setup,
-        workDir,
-      );
-    }
-    refuseCliWhenFfiRequired();
-    return await tryCliTrainDirAsync(
+    return await ffiTrainDirAsync(
       creature,
       dataDir,
       options,
       setup,
+      cost,
       workDir,
     );
   } finally {
     await removeWorkDirAsync(workDir);
-  }
-}
-
-/** False to skip Rust; throws when Rust is enabled but cannot take the request. */
-function rustTrainDirGate(
-  creature: Creature,
-  options: TrainOptions,
-  cost: CostInterface,
-  setup: TrainingSetupState,
-): boolean {
-  if (!isRustTrainDirEnabled()) return false;
-  if (rustTrainDirSkipReason(creature, options, cost, setup) !== undefined) {
-    return false;
-  }
-  const reason = rustTrainDirRefusalReason(creature, options, cost, setup);
-  if (reason !== undefined) {
-    throw new Error(
-      `trainDir must use neat_ai_backpropagation when Rust trainDir is enabled; ` +
-        `refusing WASM/TypeScript fallback (${reason}).`,
-    );
-  }
-  return true;
-}
-
-function refuseCliWhenFfiRequired(): void {
-  if (isRustTrainDirFfiRequired()) {
-    throw new Error(
-      "trainDir must use libneat_ai_backpropagation FFI when REQUIRE_FFI is set; " +
-        "refusing CLI/WASM fallback.",
-    );
   }
 }
 

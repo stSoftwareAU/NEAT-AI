@@ -20,7 +20,7 @@ import type {
   CreatureExport,
   CreatureTrace,
 } from "@architecture/CreatureInterfaces.ts";
-import type { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
+import type { SparseConfigLike } from "@propagate/sparse/SparseConfigLike.ts";
 import type { SynapseTrace } from "@architecture/SynapseInterfaces.ts";
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
@@ -184,7 +184,7 @@ export function pruneSyntheticSynapses(
 export function stripUntrackedTraces(
   bestTraceJSON: CreatureTrace,
   bestCreatureJSON: CreatureExport,
-  sparseConfig: SparseConfig,
+  sparseConfig: SparseConfigLike,
 ): void {
   const wireToRuntimeId = wireToRuntimeIdFromExport(bestCreatureJSON);
 
@@ -248,7 +248,9 @@ export function finaliseTraining(
   bestCreatureJSON = pruned.bestCreatureJSON;
   bestTraceJSON = pruned.bestTraceJSON;
 
-  stripUntrackedTraces(bestTraceJSON, bestCreatureJSON, loop.sparseConfig);
+  if (loop.sparseConfig) {
+    stripUntrackedTraces(bestTraceJSON, bestCreatureJSON, loop.sparseConfig);
+  }
 
   // Issue #4119: a native run that is already past its deadline-plus-grace
   // window returns the trained weights without the optional compacted copy.

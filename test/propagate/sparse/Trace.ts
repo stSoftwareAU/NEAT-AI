@@ -14,6 +14,7 @@ Deno.test("sparse training with low sparseRatio traces only a subset of neurons 
 
   const td = makeTrainData(creature);
 
+  creature.forwardOnly = true;
   const results = train(creature, td, {
     targetError: 0.01,
     iterations: 1,

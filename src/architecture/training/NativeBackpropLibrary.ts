@@ -1,7 +1,8 @@
 /**
  * Native `libneat_ai_backpropagation` for in-process `trainDir` (Issue #3765).
  *
- * Prefers Deno FFI over spawning the CLI (`RustTrainDirBridge.ts`). The C ABI
+ * The only `trainDir` backend since Issue #4241 (no CLI, no TypeScript
+ * fallback; see `RustTrainDirBridge.ts`). The C ABI
  * is owned by NEAT-AI-Backpropagation (issue #84): JSON request bytes in, an
  * owned {@link NeatBackpropBuffer} out. Resolution mirrors Discovery / native
  * core:
@@ -11,9 +12,8 @@
  * 2. `./target/release/` (cwd)
  * 3. sibling `../NEAT-AI-Backpropagation/target/release/`
  *
- * The library is not opened at module load. Callers load it on first use so
- * the default TypeScript / WASM path (when Rust trainDir is disabled) never
- * `dlopen`s in every worker.
+ * The library is not opened at module load. Callers load it on first use, so
+ * a worker that never trains never `dlopen`s it.
  *
  * Deadline capability (Issue #4119; NEAT-AI-Backpropagation issue #214, ABI
  * version stays 1): `neat_backprop_capabilities` advertises the per-task
@@ -154,12 +154,32 @@ export interface NativeBackpropDeadlineCapability {
   resultFile: string;
 }
 
+/**
+ * Costs the Rust trainer can measure its error with (Issue #4241). The names
+ * match NEAT-AI's and GRQ's cost names; `CostFX` is GRQ's FX cost.
+ */
+export const NATIVE_TRAIN_COSTS = ["MSE", "MAE", "RMSE", "CostFX"] as const;
+
+/** One of {@link NATIVE_TRAIN_COSTS}. */
+export type NativeTrainCost = typeof NATIVE_TRAIN_COSTS[number];
+
+/** True when `name` is a cost the Rust trainer can measure with. */
+export function isNativeTrainCost(name: string): name is NativeTrainCost {
+  return (NATIVE_TRAIN_COSTS as readonly string[]).includes(name);
+}
+
 /** Parsed `neat_backprop_capabilities` (or `capabilities` CLI) payload. */
 export interface NativeBackpropCapabilities {
   abiVersion: number;
   version: string;
   /** `undefined` when the library advertises no deadline, or an unsupported version. */
   deadline: NativeBackpropDeadlineCapability | undefined;
+  /**
+   * Cost names the library accepts in the request's `cost` field. Empty when
+   * the library advertises no cost capability (or an unsupported version):
+   * it then measures MSE only and must not be sent `cost`.
+   */
+  costs: readonly string[];
 }
 
 /** JSON request for `neat_backprop_train` (camelCase wire, deny unknown). */
@@ -191,6 +211,12 @@ export interface NativeBackpropTrainRequest {
    * otherwise.
    */
   deadlineEpochMs?: number;
+  /**
+   * The cost the trainer measures its error with (Issue #4241). Omitted means
+   * MSE. It MUST be omitted unless the loaded library advertises this cost in
+   * its cost capability; {@link nativeBackpropTrain} refuses it otherwise.
+   */
+  cost?: NativeTrainCost;
 }
 
 /** A measure of MSE over the selection (`baselineMeasure` / `bestMeasure`). */
@@ -232,6 +258,8 @@ export interface NativeBackpropTrainResponse {
   completedEpochs?: number;
   baselineMeasure?: NativeBackpropMeasure;
   bestMeasure?: NativeBackpropMeasure;
+  /** The cost the trainer measured with; echoed by a cost-capable library. */
+  cost?: string;
 }
 
 let nativeLib: NativeBackpropHandle | null = null;
@@ -240,9 +268,10 @@ const pendingCalls = new Map<NativeBackpropHandle, number>();
 const deferredClose = new Set<NativeBackpropHandle>();
 let loadAttempted = false;
 let loggedAvailability = false;
-/** Capability of the currently loaded handle; `null` until first probed. */
-let deadlineCapabilityCache: {
-  capability: NativeBackpropDeadlineCapability | undefined;
+/** Capabilities of the currently loaded handle; `null` until first probed. */
+let capabilitiesCache: {
+  deadline: NativeBackpropDeadlineCapability | undefined;
+  costs: readonly string[];
 } | null = null;
 
 const MISSING_LIBRARY_MESSAGE =
@@ -265,6 +294,12 @@ const DEADLINE_CONTRACT_V1 = {
   cliFlag: "--deadline-epoch-ms",
   unit: "epochMilliseconds",
   resultFile: "result.json",
+} as const;
+
+/** The version-1 cost contract (Issue #4241); any other value is refused. */
+const COST_CONTRACT_V1 = {
+  requestField: "cost",
+  cliFlag: "--cost",
 } as const;
 
 const CAPABILITIES_SCOPE = "libneat_ai_backpropagation capabilities";
@@ -331,10 +366,19 @@ export function parseNativeBackpropCapabilities(
   if (!isRecord(capabilities)) {
     throw fieldError(CAPABILITIES_SCOPE, "capabilities", "must be an object");
   }
-  const deadlineRaw = capabilities.deadline;
-  if (deadlineRaw === undefined) {
-    return { abiVersion, version, deadline: undefined };
-  }
+  return {
+    abiVersion,
+    version,
+    deadline: parseDeadlineCapability(capabilities.deadline),
+    costs: parseCostCapability(capabilities.cost),
+  };
+}
+
+/** `capabilities.deadline`: the version-1 contract, or `undefined`. */
+function parseDeadlineCapability(
+  deadlineRaw: unknown,
+): NativeBackpropDeadlineCapability | undefined {
+  if (deadlineRaw === undefined) return undefined;
   if (!isRecord(deadlineRaw)) {
     throw fieldError(
       CAPABILITIES_SCOPE,
@@ -350,9 +394,7 @@ export function parseNativeBackpropCapabilities(
       "must be a number",
     );
   }
-  if (contractVersion !== 1) {
-    return { abiVersion, version, deadline: undefined };
-  }
+  if (contractVersion !== 1) return undefined;
   for (const [field, expected] of Object.entries(DEADLINE_CONTRACT_V1)) {
     const actual = deadlineRaw[field];
     if (actual !== expected) {
@@ -365,11 +407,52 @@ export function parseNativeBackpropCapabilities(
       );
     }
   }
-  return {
-    abiVersion,
-    version,
-    deadline: { version: 1, ...DEADLINE_CONTRACT_V1 },
-  };
+  return { version: 1, ...DEADLINE_CONTRACT_V1 };
+}
+
+/**
+ * `capabilities.cost` (Issue #4241): the cost names a version-1 contract
+ * lists, or none when the entry is absent or at another version.
+ */
+function parseCostCapability(costRaw: unknown): readonly string[] {
+  if (costRaw === undefined) return [];
+  if (!isRecord(costRaw)) {
+    throw fieldError(
+      CAPABILITIES_SCOPE,
+      "capabilities.cost",
+      "must be an object when present",
+    );
+  }
+  if (typeof costRaw.version !== "number") {
+    throw fieldError(
+      CAPABILITIES_SCOPE,
+      "capabilities.cost.version",
+      "must be a number",
+    );
+  }
+  if (costRaw.version !== 1) return [];
+  for (const [field, expected] of Object.entries(COST_CONTRACT_V1)) {
+    if (costRaw[field] !== expected) {
+      throw fieldError(
+        CAPABILITIES_SCOPE,
+        `capabilities.cost.${field}`,
+        `must be ${JSON.stringify(expected)} for cost version 1 (got ${
+          JSON.stringify(costRaw[field])
+        })`,
+      );
+    }
+  }
+  const values = costRaw.values;
+  if (
+    !Array.isArray(values) || !values.every((v) => typeof v === "string")
+  ) {
+    throw fieldError(
+      CAPABILITIES_SCOPE,
+      "capabilities.cost.values",
+      "must be an array of cost names",
+    );
+  }
+  return values;
 }
 
 function parseMeasure(
@@ -698,7 +781,7 @@ export function closeNativeBackpropLibrary(): void {
   nativeLibPath = undefined;
   loadAttempted = false;
   loggedAvailability = false;
-  deadlineCapabilityCache = null;
+  capabilitiesCache = null;
 }
 
 /**
@@ -741,14 +824,36 @@ export function isNativeBackpropAvailable(): boolean {
 export function nativeBackpropDeadlineCapability():
   | NativeBackpropDeadlineCapability
   | undefined {
+  return probeCapabilities().deadline;
+}
+
+/**
+ * Cost names the loaded library accepts in the request's `cost` field
+ * (Issue #4241). Empty for a library that advertises no cost capability.
+ *
+ * @throws as {@link nativeBackpropDeadlineCapability}.
+ */
+export function nativeBackpropCostCapability(): readonly string[] {
+  return probeCapabilities().costs;
+}
+
+/** Probe `neat_backprop_capabilities` once per loaded handle. */
+function probeCapabilities(): {
+  deadline: NativeBackpropDeadlineCapability | undefined;
+  costs: readonly string[];
+} {
   if (!loadNativeBackpropLibrary() || nativeLib === null) {
     throw new Error(MISSING_LIBRARY_MESSAGE);
   }
-  if (deadlineCapabilityCache !== null) {
-    return deadlineCapabilityCache.capability;
-  }
+  if (capabilitiesCache !== null) return capabilitiesCache;
   const probe = nativeLib.symbols["neat_backprop_capabilities"];
-  let capability: NativeBackpropDeadlineCapability | undefined;
+  let parsed: {
+    deadline: NativeBackpropDeadlineCapability | undefined;
+    costs: readonly string[];
+  } = {
+    deadline: undefined,
+    costs: [],
+  };
   if (probe !== null) {
     const ptr = probe();
     if (ptr === null) {
@@ -757,10 +862,11 @@ export function nativeBackpropDeadlineCapability():
       );
     }
     const raw = new Deno.UnsafePointerView(ptr).getCString();
-    capability = parseNativeBackpropCapabilities(raw).deadline;
+    const { deadline, costs } = parseNativeBackpropCapabilities(raw);
+    parsed = { deadline, costs };
   }
-  deadlineCapabilityCache = { capability };
-  return capability;
+  capabilitiesCache = parsed;
+  return parsed;
 }
 
 /**
@@ -827,7 +933,36 @@ function prepareTrain(
       );
     }
   }
+  if (
+    request.cost !== undefined &&
+    !nativeBackpropCostCapability().includes(request.cost)
+  ) {
+    throw new Error(
+      `request sets cost ${request.cost} but the loaded libneat_ai_backpropagation does not advertise it ` +
+        `(advertised costs: ${
+          JSON.stringify(nativeBackpropCostCapability())
+        }); update NEAT-AI-Backpropagation to a release with the cost capability (NEAT-AI #4241)`,
+    );
+  }
   return { lib, deadlineCapable, libraryPath: nativeLibPath };
+}
+
+/**
+ * A library sent a `cost` must echo it in the response; anything else means
+ * it measured with another cost, which the result would then misreport.
+ */
+function assertCostEchoed(
+  request: NativeBackpropTrainRequest,
+  response: NativeBackpropTrainResponse,
+): NativeBackpropTrainResponse {
+  if (request.cost !== undefined && response.cost !== request.cost) {
+    throw new Error(
+      `${RESPONSE_SCOPE}: "cost" must echo the requested ${request.cost} (got ${
+        JSON.stringify(response.cost)
+      })`,
+    );
+  }
+  return response;
 }
 
 /** Shared response handling: read the owned payload, check status, parse. */
@@ -881,7 +1016,10 @@ export function nativeBackpropTrain(
       BigInt(requestBytes.byteLength),
       outStruct,
     );
-    return readTrainResponse(status, outStruct, deadlineCapable);
+    return assertCostEchoed(
+      request,
+      readTrainResponse(status, outStruct, deadlineCapable),
+    );
   } finally {
     freeOwnedBuffer(lib, outStruct);
   }
@@ -925,7 +1063,10 @@ export async function nativeBackpropTrainAsync(
     const local = new Uint8Array(BACKPROP_BUFFER_BYTES);
     new Deno.UnsafePointerView(outPtr).copyInto(local);
     try {
-      return readTrainResponse(status, local, deadlineCapable);
+      return assertCostEchoed(
+        request,
+        readTrainResponse(status, local, deadlineCapable),
+      );
     } finally {
       freeOwnedBuffer(lib, local);
     }

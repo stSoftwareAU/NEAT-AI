@@ -74,6 +74,47 @@ jobs:
               - "deno.lock"
               - ".github/workflows/coverage.yaml"
 
+  # trainDir runs only on libneat_ai_backpropagation (Issue #4241): there is no
+  # CLI, WASM or TypeScript fallback, so every shard needs the real library.
+  # Build it once from a pinned NEAT-AI-Backpropagation commit (the same NEW
+  # engine native-backprop.yml pins; move the two pins together) and hand it to
+  # the shards as an artifact.
+  backprop-lib:
+    name: Build libneat_ai_backpropagation
+    needs: changes
+    if: (needs.changes.outputs.code == 'true') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      ENGINE_REV: 6f75139fad19191beb8fe19e0c316d2f121ace7d
+      # The engine repo builds with `target-cpu=native`, but this library runs
+      # on other runners, where a native build can die with SIGILL (exit 132).
+      # An exported RUSTFLAGS replaces that config, so build for any x86-64-v2 CPU.
+      RUSTFLAGS: "-C target-cpu=x86-64-v2"
+    steps:
+      - name: Build the pinned engine
+        run: |
+          set -euo pipefail
+          src="${RUNNER_TEMP}/backprop-src"
+          target="${RUNNER_TEMP}/backprop-target"
+          git clone --quiet https://github.com/stSoftwareAU/NEAT-AI-Backpropagation.git "${src}"
+          git -C "${src}" checkout --quiet "${ENGINE_REV}"
+          (cd "${src}" && CARGO_TARGET_DIR="${target}" \
+            cargo build --release -p neat_ai_backpropagation)
+          mkdir -p backprop-lib
+          cp "${target}/release/libneat_ai_backpropagation.so" backprop-lib/
+
+      - name: Upload the library
+        # actions/upload-artifact@v7.0.1 — Node 24 runtime (Issue #2767)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: backprop-lib
+          path: backprop-lib/libneat_ai_backpropagation.so
+          retention-days: 1
+          if-no-files-found: error
+
   # Fan out the ~1k-file suite across N shards (Issue #3173). `deno test` has no
   # native --shard flag, so scripts/shard_test_files.ts partitions the
   # test/**/*.ts list itself, packing files heaviest-first by their measured
@@ -87,8 +128,11 @@ jobs:
   # file count (the OOM root cause is tracked separately).
   coverage:
     name: Coverage shard ${{ matrix.shard }}
-    needs: changes
-    if: (needs.changes.outputs.code == 'true') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: [changes, backprop-lib]
+    # `!cancelled()` keeps the required shard checks running when the library
+    # build fails, so its download step fails them loudly. Without it GitHub
+    # would mark the shards skipped, and a skipped required check passes.
+    if: (!cancelled()) && (needs.changes.outputs.code == 'true') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     # Each shard runs only ~1/N of the suite, but keep the generous hour-long
     # cap (Issue #3168) as a safety bound against a wedged shard.
@@ -104,12 +148,6 @@ jobs:
       # Enable per-process discovery directory isolation so parallel test
       # workers don't collide on the same creature-UUID subdirectory.
       DENO_TEST: "1"
-      # Rust trainDir defaults on in library code, but coverage shards do not
-      # build sibling neat_ai_backpropagation. Force the TypeScript / WASM
-      # path here (same as ./quality.sh without --next). Missing binary must
-      # not fail-loud across the suite (Issue #3765).
-      NEAT_AI_BACKPROP_ENABLED: "0"
-      NEAT_AI_BACKPROP_REQUIRE_FFI: "0"
       NEAT_AI_NATIVE_CORE_BACKPROP: "0"
 
     steps:
@@ -135,8 +173,18 @@ jobs:
       - name: Setup Deno and sync WASM package
         uses: ./.github/actions/setup-neat
 
+      # trainDir's only backend (Issue #4241), built once by `backprop-lib`.
+      - name: Download libneat_ai_backpropagation
+        # actions/download-artifact@v8.0.1 — Node 24 runtime
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: backprop-lib
+          path: ${{ runner.temp }}/backprop-lib
+
       - id: run_shard
         name: Run test shard
+        env:
+          NEAT_AI_BACKPROP_LIB_PATH: ${{ runner.temp }}/backprop-lib
         run: |
           set -euo pipefail
           export NO_COLOR=true
@@ -194,7 +242,7 @@ jobs:
 
           # Skipped tests (~35): optional NEAT-AI-Discovery Rust library is not
           # built here (see NEAT_RUST_DISCOVERY_OPTIONAL); those tests self-skip.
-          # -A grants --allow-ffi required for Rust discovery.
+          # -A grants --allow-ffi, required for Rust discovery and for trainDir.
           # `--parallel` is ALWAYS passed; `jobs` sets DENO_JOBS to bound the
           # worker count (empty = auto, one per core).
           run_tests() {

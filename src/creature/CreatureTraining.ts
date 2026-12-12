@@ -10,7 +10,6 @@ import { yellow } from "@std/fmt/colors";
 import { format } from "@std/fmt/duration";
 import { getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
-import { writeCreatures } from "@creature/CheckpointWriter.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { DatasetError } from "@errors/DatasetError.ts";
 import {
@@ -22,7 +21,6 @@ import { makeDataDir } from "@architecture/DataSet.ts";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import { dataFiles } from "@architecture/Training.ts";
-import { isRustTrainDirEnabled } from "@architecture/training/RustTrainDirBridge.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { EVOLUTION_ONLY_TRAIN_PER_GEN } from "@config/TrainPerGen.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
@@ -89,6 +87,7 @@ import { buildRLSeedSet } from "@creature/EvolveRLSeedSet.ts";
 import {
   assertEvolveCallerUsable,
   disposeEvolvePopulation,
+  persistCheckpointThenRestoreChampion,
   releaseEvolveCaches,
   restoreEvolveChampion,
   snapshotEvolveCaller,
@@ -596,10 +595,10 @@ export async function evolveDir(
     ) ?? 0;
 
     const threads = config.threads;
-    const nativeTrainingEnabled = isRustTrainDirEnabled();
 
     // Native work must leave the main isolate when this worker is quarantined.
-    const preferDirect = threads === 1 && !nativeTrainingEnabled;
+    // Issue #4241: training is always native, so no slot runs direct.
+    const preferDirect = false;
     // Issue #1567: Propagate WASM cache limits to worker threads.
     // Issue #1620: Propagate output range constraints to worker threads.
     const outputRanges = config.outputRanges.length > 0
@@ -609,7 +608,6 @@ export async function evolveDir(
     // The pool only throws (WorkerInitFailedError) when no slot initialised.
     await initEvolveWorkers({
       threads,
-      nativeTrainingEnabled,
       preferDirect,
       readyWorkers: workers,
       createWorker: (direct: boolean) =>
@@ -891,16 +889,16 @@ export async function evolveDir(
           unreclaimableWorkersHandled = true;
         },
         persist: async () => {
-          restoreEvolveChampion(
-            creature,
-            bestCreature,
-            callerSnapshot,
-            config.debug,
-            "training:restoreBest",
-          );
-          if (config.creatureStore) {
-            await writeCreatures(neat, config.creatureStore);
-          }
+          // Issue #4239: checkpoint first; the caller may be a population member.
+          await persistCheckpointThenRestoreChampion({
+            source: neat,
+            creatureStore: config.creatureStore,
+            caller: creature,
+            champion: bestCreature,
+            snapshot: callerSnapshot,
+            debug: config.debug,
+            label: "training:restoreBest",
+          });
           // Issue #3934: the run's last chance to append the training events that
           // settled after the final generation's flush. Without it the last
           // generation's measurements stay in the buffer and are lost — a log that
@@ -1377,16 +1375,16 @@ export async function evolveEnv<S, A>(
         neat,
         exitOnUnreclaimableWorkers: config.exitOnUnreclaimableWorkers,
         persist: async () => {
-          restoreEvolveChampion(
-            creature,
-            bestCreature,
-            callerSnapshot,
-            config.debug,
-            "evolveEnv:restoreBest",
-          );
-          if (config.creatureStore) {
-            await writeCreatures(neat, config.creatureStore);
-          }
+          // Issue #4239: checkpoint first; the caller may be a population member.
+          await persistCheckpointThenRestoreChampion({
+            source: neat,
+            creatureStore: config.creatureStore,
+            caller: creature,
+            champion: bestCreature,
+            snapshot: callerSnapshot,
+            debug: config.debug,
+            label: "evolveEnv:restoreBest",
+          });
           // Issue #3934: the run's last chance to append the training events that
           // settled after the final generation's flush. Without it the last
           // generation's measurements stay in the buffer and are lost — a log that
@@ -2137,16 +2135,16 @@ export async function evolveRL<S, A>(
         neat,
         exitOnUnreclaimableWorkers: config.exitOnUnreclaimableWorkers,
         persist: async () => {
-          restoreEvolveChampion(
-            creature,
-            bestCreature,
-            callerSnapshot,
-            config.debug,
-            "evolveRL:restoreBest",
-          );
-          if (config.creatureStore) {
-            await writeCreatures(neat, config.creatureStore);
-          }
+          // Issue #4239: checkpoint first; the caller may be a population member.
+          await persistCheckpointThenRestoreChampion({
+            source: neat,
+            creatureStore: config.creatureStore,
+            caller: creature,
+            champion: bestCreature,
+            snapshot: callerSnapshot,
+            debug: config.debug,
+            label: "evolveRL:restoreBest",
+          });
           // Issue #3934: the run's last chance to append the training events that
           // settled after the final generation's flush. Without it the last
           // generation's measurements stay in the buffer and are lost — a log that

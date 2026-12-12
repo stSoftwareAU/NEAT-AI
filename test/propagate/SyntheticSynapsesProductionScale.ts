@@ -189,6 +189,7 @@ Deno.test("synthetic synapses: full training lifecycle at production scale", () 
   const trainingData = generateTrainingData(10, 3, 30, dataRng);
 
   // Train with synthetic synapses enabled (1 iteration to keep fast)
+  creature.forwardOnly = true;
   const results = train(creature, trainingData, {
     targetError: 0.01,
     iterations: 1,

@@ -35,10 +35,7 @@ if (import.meta.main) {
         response.error.message,
         "native fixture rejected training",
       );
-      assertStringIncludes(
-        response.error.message,
-        Deno.args.includes("--cli") ? "exit 3" : "status 2",
-      );
+      assertStringIncludes(response.error.message, "status 2");
       assertEquals(response.train, undefined);
     } else {
       const expected = JSON.parse(
@@ -56,26 +53,24 @@ if (import.meta.main) {
       assertEquals(trained.exportJSON().synapses, golden.exportJSON().synapses);
       assertEquals(trained.semanticVersion, golden.semanticVersion);
     }
-    if (!Deno.args.includes("--cli")) {
-      const request = JSON.parse(await Deno.readTextFile(requestPath));
-      assertEquals(request.trainingData, dir);
-      const sent = Creature.fromJSON(JSON.parse(request.creatureJson));
-      assertEquals(sent.exportJSON().neurons, creature.exportJSON().neurons);
-      assertEquals(sent.exportJSON().synapses, creature.exportJSON().synapses);
-      assertEquals(
-        "deadlineEpochMs" in request,
-        !Deno.args.includes("--legacy"),
-      );
-      // Completed and failed calls release the bridge's own working directory.
-      let removed = false;
-      try {
-        await Deno.stat(request.outputDir);
-      } catch (error) {
-        if (!(error instanceof Deno.errors.NotFound)) throw error;
-        removed = true;
-      }
-      assertEquals(removed, true);
+    const request = JSON.parse(await Deno.readTextFile(requestPath));
+    assertEquals(request.trainingData, dir);
+    const sent = Creature.fromJSON(JSON.parse(request.creatureJson));
+    assertEquals(sent.exportJSON().neurons, creature.exportJSON().neurons);
+    assertEquals(sent.exportJSON().synapses, creature.exportJSON().synapses);
+    assertEquals(
+      "deadlineEpochMs" in request,
+      !Deno.args.includes("--legacy"),
+    );
+    // Completed and failed calls release the bridge's own working directory.
+    let removed = false;
+    try {
+      await Deno.stat(request.outputDir);
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+      removed = true;
     }
+    assertEquals(removed, true);
     console.log("WORKER_RESULT_VERIFIED");
   } finally {
     worker.terminate();

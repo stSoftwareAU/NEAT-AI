@@ -12,9 +12,8 @@
  * {@link wasmTopologicalBackprop}. This module is now a thin entry point that
  * dispatches to WASM and fails fast when WASM is unavailable.
  *
- * `./quality.sh --next` migrates directory `trainDir` onto the Rust app; this
- * per-sample WASM engine stays for in-process callers (and for `trainDir`
- * options that skip Rust).
+ * Directory `trainDir` runs only on the native `libneat_ai_backpropagation`
+ * (Issue #4241); this per-sample WASM engine stays for in-process callers.
  */
 
 import type { Creature } from "@creature";

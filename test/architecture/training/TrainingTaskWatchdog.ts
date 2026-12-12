@@ -8,13 +8,37 @@
  * These are "what" tests: they assert on the returned iteration count, not on
  * timing. A fixed past deadline (`hardDeadlineTS: 1`, i.e. 1970) drives the
  * timeout deterministically without any timing API (#2888 policy).
+ *
+ * Issue #4241: `trainDir` runs only on the Rust trainer, so these drive the
+ * TypeScript loop directly; it stays until Issue #4240 deletes it.
  */
 
 import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { trainDir } from "@architecture/Training.ts";
+import { dataFiles } from "@architecture/Training.ts";
 import { Costs } from "@costs";
-import { __setRustTrainDirEnabledForTests } from "@architecture/training/RustTrainDirBridge.ts";
+import type { TrainOptions } from "@config/TrainOptions.ts";
+import { prepareTraining } from "@architecture/training/TrainingSetup.ts";
+import {
+  runTrainingLoop,
+  type TrainingLoopResult,
+} from "@architecture/training/TrainingLoop.ts";
+
+/** Run the TypeScript loop over every binary file in `dir`. */
+function runLoop(
+  creature: Creature,
+  dir: string,
+  options: TrainOptions,
+): TrainingLoopResult {
+  const setup = prepareTraining(creature, options, "watch001");
+  return runTrainingLoop(
+    creature,
+    dataFiles(dir, options).files,
+    options,
+    Costs.find("MSE"),
+    setup,
+  );
+}
 
 /** Write a sequence of XOR-shaped records to a binary file. */
 function writeXorDataset(path: string, samples: number): void {
@@ -34,16 +58,12 @@ function writeXorDataset(path: string, samples: number): void {
 }
 
 Deno.test("TrainingTaskWatchdog - an already-expired deadline stops on the first iteration", () => {
-  // hardDeadlineTS is TypeScript loop behaviour here: rust trainDir is disabled
-  // for this case. A deadline-capable native trainer honours the deadline
-  // (Issue #4119); a legacy one does not, and only the watchdog stops it.
-  __setRustTrainDirEnabledForTests(false);
   const dir = Deno.makeTempDirSync({ prefix: "training-watchdog-" });
   try {
     writeXorDataset(`${dir}/xor.bin`, 8);
 
     const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
-    const result = trainDir(creature, dir, {
+    const result = runLoop(creature, dir, {
       // Many iterations requested, target unreachable — only the watchdog
       // can stop the run early.
       iterations: 50,
@@ -53,35 +73,30 @@ Deno.test("TrainingTaskWatchdog - an already-expired deadline stops on the first
       // check evaluated per-sample, training must abandon on the first
       // iteration rather than completing all 50.
       hardDeadlineTS: 1,
-    }, Costs.find("MSE"));
+    });
 
     assertEquals(result.iteration, 1);
   } finally {
-    __setRustTrainDirEnabledForTests(undefined);
     Deno.removeSync(dir, { recursive: true });
   }
 });
 
 Deno.test("TrainingTaskWatchdog - no deadline runs the full iteration budget", () => {
-  // Iteration-budget exhaustion is TypeScript loop behaviour; rust trainDir
-  // may accept/rollback and report a different completed-epoch count.
-  __setRustTrainDirEnabledForTests(false);
   const dir = Deno.makeTempDirSync({ prefix: "training-watchdog-" });
   try {
     writeXorDataset(`${dir}/xor.bin`, 8);
 
     const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
-    const result = trainDir(creature, dir, {
+    const result = runLoop(creature, dir, {
       iterations: 5,
       targetError: 0.000_000_1,
       disableRandomSamples: true,
-    }, Costs.find("MSE"));
+    });
 
     // Without a deadline the watchdog never trips, so the loop exhausts the
     // requested iterations (target is unreachable on XOR with this budget).
     assertEquals(result.iteration, 5);
   } finally {
-    __setRustTrainDirEnabledForTests(undefined);
     Deno.removeSync(dir, { recursive: true });
   }
 });

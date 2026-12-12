@@ -6,8 +6,9 @@ const ROOT = new URL("../../", import.meta.url);
 /** Expected stdout marker per mode, printed by the fixture on success. */
 const MARKERS: Record<string, string> = {
   "native": "NATIVE_INIT_REFUSED",
-  "wasm-direct": "WASM_RUN_COMPLETE",
-  "wasm-fallback": "WASM_RUN_COMPLETE",
+  // Issue #4241: no slot falls back to a direct worker, so two refused slots
+  // fail the run as one does.
+  "native-parallel": "NATIVE_INIT_REFUSED",
   // GRQ #5815: one of two native slots heartbeats and never answers init; the
   // run must complete on the other slot instead of rejecting.
   "native-silent-slot": "SILENT_SLOT_RUN_COMPLETE",
@@ -27,15 +28,13 @@ for (const mode of Object.keys(MARKERS)) {
           fromFileUrl(
             new URL("fixtures/EvolveDirWorkerInitFailure.ts", import.meta.url),
           ),
-          ...(mode === "native" ? ["--native"] : []),
-          ...(mode === "wasm-fallback" ? ["--parallel"] : []),
+          ...(mode === "native-parallel" ? ["--parallel"] : []),
           ...(mode === "native-silent-slot"
-            ? ["--native", "--parallel", "--silent-slot"]
+            ? ["--parallel", "--silent-slot"]
             : []),
         ],
         env: {
           TMPDIR: dir,
-          NEAT_AI_BACKPROP_ENABLED: mode.startsWith("native") ? "1" : "0",
           // The silent slot is retired after the init timeout, but the healthy
           // slot shares that timeout and must finish its real init inside it,
           // which takes over 1 s on a loaded CI runner. Keep it well clear of

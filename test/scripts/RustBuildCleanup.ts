@@ -1,11 +1,13 @@
 import { assert, assertEquals } from "@std/assert";
 import { exists } from "@std/fs";
 
-/** Host environment minus Cargo target overrides, so a host-set CARGO_TARGET_DIR cannot turn an owned-target case into a preserved one; cases that probe overrides pass them explicitly. */
+/** Host environment minus Cargo target overrides and native library paths, so a host-set CARGO_TARGET_DIR cannot turn an owned-target case into a preserved one and a host-set NEAT_AI_BACKPROP_LIB_PATH (CI sets it, Issue #4241) cannot point the fixture at a real library instead of the one its stub cargo builds; cases that probe overrides pass them explicitly. */
 function isolatedEnv(extra: Record<string, string>): Record<string, string> {
   const env = Deno.env.toObject();
   delete env.CARGO_TARGET_DIR;
   delete env.CARGO_BUILD_TARGET_DIR;
+  delete env.NEAT_AI_BACKPROP_LIB_PATH;
+  delete env.NEAT_AI_CORE_LIB_PATH;
   return { ...env, ...extra };
 }
 
@@ -102,7 +104,6 @@ for (
           "--skip-discovery",
           "--skip-wasm",
           "--native-core-backprop",
-          "--next",
         ],
         cwd: f.repo,
         clearEnv: true,
