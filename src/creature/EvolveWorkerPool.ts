@@ -2,10 +2,10 @@
  * EvolveWorkerPool.ts — creates the worker slots for `evolveDir` (GRQ #5815).
  *
  * Each slot is built by the caller's factory and must finish its init
- * handshake before the run starts. A slot whose init fails on the native
- * (or direct-only) path is retired: its handle is terminated, one warn line
- * is logged, and the run continues with the remaining workers. The non-native
- * fallback to direct execution is unchanged.
+ * handshake before the run starts. A slot whose init fails is retired: its
+ * handle is terminated, one warn line is logged, and the run continues with
+ * the remaining workers. Issue #4241: training is native only, so there is no
+ * fallback that rebuilds a failed slot as a direct worker.
  *
  * Only when no slot initialises does the pool throw
  * {@link WorkerInitFailedError}, so the failure is typed and catchable rather
@@ -28,8 +28,6 @@ export interface InitEvolveWorkersOptions<T extends EvolveWorkerHandle> {
   readonly threads: number;
   /** Builds the handle for one slot. `true` selects direct execution. */
   readonly createWorker: (preferDirect: boolean) => T;
-  /** Whether native trainDir is enabled for this run. */
-  readonly nativeTrainingEnabled: boolean;
   /** `preferDirect` for each slot, as the caller computes it. */
   readonly preferDirect: boolean;
   /**
@@ -45,21 +43,20 @@ export interface InitEvolveWorkersOptions<T extends EvolveWorkerHandle> {
  * Build and initialise the evolveDir worker slots.
  *
  * Returns the workers that initialised, in the order they were accepted. A
- * slot that fails on the native path is terminated and retired. Throws
+ * slot that fails is terminated and retired. Throws
  * {@link WorkerInitFailedError} when slots were requested and none
  * initialised.
  */
 export async function initEvolveWorkers<T extends EvolveWorkerHandle>(
   options: InitEvolveWorkersOptions<T>,
 ): Promise<T[]> {
-  const { threads, createWorker, nativeTrainingEnabled, preferDirect } =
-    options;
+  const { threads, createWorker, preferDirect } = options;
   const logger = options.logger ?? getLogger();
   const workers: T[] = options.readyWorkers ?? [];
   const initErrors: unknown[] = [];
 
   for (let i = threads; i--;) {
-    let w = createWorker(preferDirect);
+    const w = createWorker(preferDirect);
     try {
       // deno-lint-ignore no-await-in-loop
       await w.waitUntilReady();
@@ -69,22 +66,12 @@ export async function initEvolveWorkers<T extends EvolveWorkerHandle>(
       } catch {
         // Ignore termination errors.
       }
-      if (!preferDirect && !nativeTrainingEnabled) {
-        logger.warn(
-          "[Creature.evolveDir] Worker init failed; falling back to direct execution for this worker slot.",
-          err,
-        );
-        w = createWorker(true);
-        // deno-lint-ignore no-await-in-loop
-        await w.waitUntilReady();
-      } else {
-        initErrors.push(err);
-        logger.warn(
-          "[Creature.evolveDir] Worker init failed; retiring this worker slot and continuing with the remaining workers (GRQ #5815).",
-          err,
-        );
-        continue;
-      }
+      initErrors.push(err);
+      logger.warn(
+        "[Creature.evolveDir] Worker init failed; retiring this worker slot and continuing with the remaining workers (GRQ #5815).",
+        err,
+      );
+      continue;
     }
     workers.push(w);
   }

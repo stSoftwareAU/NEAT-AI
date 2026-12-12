@@ -58,6 +58,7 @@ Deno.test("simple backpropagation converges after bias and weight perturbation",
       `${directory}/C${i}--start.json`,
       JSON.stringify(modifiedCreature.exportJSON(), null, 1),
     );
+    modifiedCreature.forwardOnly = true;
     const results = train(modifiedCreature, td, {
       targetError: 0.01,
       iterations: 1,

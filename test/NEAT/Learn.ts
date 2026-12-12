@@ -75,6 +75,7 @@ Deno.test("Learn: training completes and returns finite error", async () => {
     dataSet.push(dr);
   }
 
+  nn.forwardOnly = true;
   const result = train(nn, dataSet, options);
 
   nn.validate();

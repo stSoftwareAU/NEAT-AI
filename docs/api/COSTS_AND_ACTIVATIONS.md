@@ -130,6 +130,20 @@ cost: `rust_scorer` hardcodes it at `DEFAULT_COST_OF_GROWTH` and offers no flag,
 while `Fitness` passes whatever the run configured. Both facts are pinned as
 assertions, so a formula move on either side fails the lane.
 
+### 🦀 Training costs (`trainDir`, Issue #4241)
+
+`trainDir` and `trainDirAsync` run only on `libneat_ai_backpropagation`, which
+measures its error with `MSE`, `MAE`, `RMSE` or GRQ's `CostFX`. The cost only
+decides what counts as better (the baseline, which epochs are kept, the best
+epoch); the gradient is the same for all of them. `RMSE` is the square root of
+the mean squared error, as on the scorer.
+
+- `MSE` sends no `cost` field, so any library takes it.
+- Any other of the four is sent as `cost`, and only to a library that lists it
+  in its `cost` capability; an older library is refused with a
+  `RustTrainDirError` (reason `COST`) naming the update, before training.
+- Any other cost, custom costs included, is refused the same way.
+
 ### 📐 CostInterface
 
 Custom cost functions implement this interface:

@@ -65,6 +65,7 @@ Deno.test("optimization/SparseSelection - sparse training reduces error across d
       targetError: 0.1,
     };
 
+    creature.forwardOnly = true;
     const result = train(creature, trainingData, options);
 
     assert(

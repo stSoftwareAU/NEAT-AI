@@ -1,7 +1,7 @@
 /**
  * Mixed squash function chain backpropagation corner cases.
  *
- * Exercises backpropagation through chains of different squash functions
+ * Exercises Rust-trainer backpropagation through chains of different squash functions
  * to identify where gradient flow degrades. Each test builds a small
  * multi-layer network with a specific squash chain, trains it, and
  * verifies convergence direction plus gradient sanity.
@@ -12,8 +12,7 @@ import { assert } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
+import { train } from "../TrainTestOnlyUtil.ts";
 
 /**
  * Builds a multi-layer creature: input → h1 → h2 → h3 → output (IDENTITY).
@@ -150,13 +149,21 @@ function makeMaximumChain(
   return { creature, json };
 }
 
-/**
- * Trains a creature with backpropagation and returns initial/final errors.
- * Allows multiple attempts for stochastic elements.
- */
+/** Trains a creature in place with the Rust trainer on one sample. */
+function trainOnSample(
+  creature: Creature,
+  input: Float32Array,
+  target: Float32Array,
+  iterations: number,
+): void {
+  creature.forwardOnly = true;
+  train(creature, [{ input, output: target }], { iterations, targetError: 0 });
+  creature.clearState();
+}
+
+/** Trains a creature on one sample and returns initial/final errors. */
 function trainAndMeasure(
   creature: Creature,
-  json: CreatureExport,
   inputValue: number,
   targetValue: number,
   iterations: number,
@@ -167,20 +174,7 @@ function trainAndMeasure(
   const initialOutput = creature.activate(input);
   const initialError = Math.abs(initialOutput[0] - targetValue);
 
-  const config = createBackPropagationConfig({
-    generations: 0,
-    learningRate: 0.5,
-    disableRandomSamples: true,
-    batchSize: 1,
-  });
-  const sparseConfig = new SparseConfig(json, config);
-
-  for (let i = 0; i < iterations; i++) {
-    creature.activateAndTrace(input, false, sparseConfig);
-    creature.propagate(target, config, sparseConfig);
-  }
-  creature.propagateUpdate(config, sparseConfig);
-  creature.clearState();
+  trainOnSample(creature, input, target, iterations);
 
   const finalOutput = creature.activate(input);
   const finalError = Math.abs(finalOutput[0] - targetValue);
@@ -203,10 +197,9 @@ function attemptConvergence(
   let bestFinal = Infinity;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const { creature, json } = makeFn();
+    const { creature } = makeFn();
     const result = trainAndMeasure(
       creature,
-      json,
       inputValue,
       targetValue,
       iterations,
@@ -396,22 +389,12 @@ Deno.test("Gradient magnitude: error at first hidden layer is non-trivial and fi
   ];
 
   for (const chain of chains) {
-    const { creature, json } = makeChainCreature(chain);
+    const { creature } = makeChainCreature(chain);
     const input = new Float32Array([0.5]);
     const target = new Float32Array([0.3]);
 
-    const config = createBackPropagationConfig({
-      generations: 0,
-      learningRate: 0.5,
-      disableRandomSamples: true,
-      batchSize: 1,
-    });
-    const sparseConfig = new SparseConfig(json, config);
-
-    // Forward + backward pass.
-    creature.activateAndTrace(input, false, sparseConfig);
-    creature.propagate(target, config, sparseConfig);
-    creature.propagateUpdate(config, sparseConfig);
+    // One training pass.
+    trainOnSample(creature, input, target, 1);
 
     // After update, the first hidden neuron's bias or inbound weight
     // should have changed (indicating gradient reached it).
@@ -441,24 +424,11 @@ Deno.test("Gradient magnitude: error at first hidden layer is non-trivial and fi
 Deno.test("Aggregate mixed: IF → TANH → output convergence", () => {
   // IF aggregate needs a custom convergence test since the creature
   // has 2 inputs, not compatible with the single-input attemptConvergence.
-  const { creature, json } = makeAggregateChain("TANH", "TANH");
+  const { creature } = makeAggregateChain("TANH", "TANH");
   const input = new Float32Array([0.5, 0.3]);
   const target = new Float32Array([0.3]);
 
-  const config = createBackPropagationConfig({
-    generations: 0,
-    learningRate: 0.5,
-    disableRandomSamples: true,
-    batchSize: 1,
-  });
-  const sparseConfig = new SparseConfig(json, config);
-
-  for (let i = 0; i < 300; i++) {
-    creature.activateAndTrace(input, false, sparseConfig);
-    creature.propagate(target, config, sparseConfig);
-  }
-  creature.propagateUpdate(config, sparseConfig);
-  creature.clearState();
+  trainOnSample(creature, input, target, 300);
 
   const finalOutput = creature.activate(input);
   const result = {
@@ -524,20 +494,7 @@ Deno.test("Safe zone: mixed squash types compose correctly through connections",
   const initialOutput = creature.activate(input);
   const initialError = Math.abs(initialOutput[0] - target[0]);
 
-  const config = createBackPropagationConfig({
-    generations: 0,
-    learningRate: 0.5,
-    disableRandomSamples: true,
-    batchSize: 1,
-  });
-  const sparseConfig = new SparseConfig(json, config);
-
-  for (let i = 0; i < 200; i++) {
-    creature.activateAndTrace(input, false, sparseConfig);
-    creature.propagate(target, config, sparseConfig);
-  }
-  creature.propagateUpdate(config, sparseConfig);
-  creature.clearState();
+  trainOnSample(creature, input, target, 200);
 
   const finalOutput = creature.activate(input);
   const finalError = Math.abs(finalOutput[0] - target[0]);

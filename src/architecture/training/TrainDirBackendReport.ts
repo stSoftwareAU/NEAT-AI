@@ -8,39 +8,30 @@
  * written before the blocking native call:
  *
  * ```text
- * [training-backend] task=<ID> backend=<ffi|cli|wasm> deadlineSent=<yes|no> capability=<version|none>
+ * [training-backend] task=<ID> backend=ffi deadlineSent=<yes|no> capability=<version|none>
  * ```
  *
- * Two `[training-phase]` lines follow it per native (`ffi` / `cli`) task. A
- * predictive-coding (`wasm`) task writes one
- * `[training-phase] … phase=finalised timedOut=yes|no msFromDeadline=…` line
- * when its result is packaged (Issue #4146). Its `deadlineSent` keeps its
- * meaning (a native request carried a deadline), so it stays `no` for `wasm`
- * even though the predictive-coding trainer enforces the deadline itself.
- * For a native task:
+ * Two `[training-phase]` lines follow it per task:
  *
  * - `native-returned` is written as soon as the blocking native call returns,
  *   before the response is parsed or packaged. `timedOut=unknown` means the
- *   response has not been read yet (CLI) or the engine did not report it
- *   (legacy FFI). A native call that throws writes no phase line: the task
- *   fails with its error.
+ *   engine did not report it (legacy FFI). A native call that throws writes no
+ *   phase line: the task fails with its error.
  * - `finalised` is written when packaging and compaction finish.
  *
- * Triage for a native task: a backend line with no `native-returned` line means
- * the native call had not returned, or it threw (the task's error says which).
- * A `native-returned` line with no `finalised` line means the task hung after
- * the native call returned: in parsing, packaging or finalisation. For a
- * predictive-coding task, a backend line with no `finalised` line means the
- * trainer had not returned.
+ * Triage: a backend line with no `native-returned` line means the native call
+ * had not returned, or it threw (the task's error says which). A
+ * `native-returned` line with no `finalised` line means the task hung after
+ * the native call returned: in parsing, packaging or finalisation.
  *
  * - `task` — the task's `setup.ID` (the 8-char creature id).
- * - `backend` — `ffi` (in-process `libneat_ai_backpropagation`), `cli`
- *   (spawned `neat_ai_backpropagation`), or `wasm` (the TypeScript / WASM loop,
- *   including the predictive-coding trainer).
+ * - `backend` — always `ffi` (in-process `libneat_ai_backpropagation`). Since
+ *   Issue #4241 `trainDir` has no CLI or TypeScript backend; the field stays so
+ *   log readers keep one format.
  * - `deadlineSent` — `yes` when the request carried a deadline
- *   (`deadlineEpochMs` / `--deadline-epoch-ms`).
- * - `capability` — the version of the deadline capability the backend
- *   advertised, or `none` when it advertised none (or the run is `wasm`).
+ *   (`deadlineEpochMs`).
+ * - `capability` — the version of the deadline capability the library
+ *   advertised, or `none` when it advertised none.
  *
  * Messages are routed through a reporter hook. In a pooled worker the
  * reporter is replaced by one that posts the message to the parent, whose
@@ -55,8 +46,8 @@
 import { reportWorkerTaskPhase } from "@workers/WorkerExecution.ts";
 import { getLogger } from "@utils/Logger.ts";
 
-/** The backend that ran a training task. */
-export type TrainDirBackend = "ffi" | "cli" | "wasm";
+/** The backend that ran a training task: only the FFI library (Issue #4241). */
+export type TrainDirBackend = "ffi";
 
 /** What a training task reports about its backend before the native call. */
 export interface TrainDirBackendInfo {

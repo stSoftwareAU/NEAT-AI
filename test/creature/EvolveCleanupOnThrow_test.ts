@@ -29,7 +29,6 @@ import {
   setWasmCompilationCacheSize,
 } from "@wasm/WasmCompilationCache.ts";
 import { initWasmForTests } from "../_initWasm.ts";
-import { __setRustTrainDirEnabledForTests } from "@architecture/training/RustTrainDirBridge.ts";
 import { assertEvolveCallerUsable } from "@creature/EvolveTeardown.ts";
 import SeedRewardAdapterFixture from "./fixtures/SeedRewardAdapterFixture.ts";
 
@@ -1294,7 +1293,7 @@ Deno.test({
 
 Deno.test({
   name:
-    "evolveDir: a worker init failure terminates the failed worker and falls back to a direct worker (Issue #4072)",
+    "evolveDir: a worker init failure terminates the failed worker and retires its slot (Issue #4072, #4241)",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
@@ -1309,10 +1308,8 @@ Deno.test({
     const terminate = watchTerminate();
     const init = failFirstInit();
     const spawns = watchWorkerSpawns();
-    // This case describes the WASM lane's direct fallback. Native-enabled runs
-    // refuse it (Issue #4126), so pin the isolate-local flag rather than
-    // inheriting NEAT_AI_BACKPROP_ENABLED.
-    __setRustTrainDirEnabledForTests(false);
+    // Issue #4241: training is native only, so there is no direct-worker
+    // fallback; the failed slot is retired and the run goes on with the other.
 
     try {
       const counter = { calls: 0 };
@@ -1342,7 +1339,7 @@ Deno.test({
       assertEquals(
         caught,
         failure,
-        "the direct fallback must let the run reach the generation loop, whose rejection is rethrown",
+        "the remaining worker must let the run reach the generation loop, whose rejection is rethrown",
       );
       assert(
         init.failedWorker !== undefined,
@@ -1350,20 +1347,19 @@ Deno.test({
       );
       assert(
         terminate.terminated.has(init.failedWorker),
-        "the failed worker must be terminated before the direct fallback",
+        "the failed worker must be terminated when its slot is retired",
       );
       assertEquals(
         init.waitCalls,
-        3,
-        "waitUntilReady must be awaited for the failed worker, the fallback, and the second worker",
+        2,
+        "waitUntilReady must be awaited for the failed worker and the second worker, with no fallback",
       );
       assertEquals(
         spawns.spawns,
         2,
-        "the fallback must be a direct (mock) worker, so only the two non-direct workers spawn real threads",
+        "both slots spawn a real worker thread; no direct (mock) worker is built",
       );
     } finally {
-      __setRustTrainDirEnabledForTests(undefined);
       spawns.restore();
       init.restore();
       terminate.restore();

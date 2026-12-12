@@ -45,6 +45,7 @@ Deno.test("MAXIMUM activation: training reduces error after bias and weight pert
     const creatureC = Creature.fromJSON(exportJSON);
     creatureC.validate();
 
+    creatureC.forwardOnly = true;
     const resultC = train(creatureC, ts, {
       iterations: 100,
       targetError: errorB - 0.001,

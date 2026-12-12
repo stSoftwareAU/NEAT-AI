@@ -29,11 +29,11 @@ const LIVE_DEPS: NativeBackpropCheckDeps = {
 };
 
 /**
- * Fail loud when native libneat_ai_backpropagation was requested but cannot
- * be loaded (Issue #3765).
+ * Fail loud when native libneat_ai_backpropagation cannot be loaded (Issue
+ * #3765).
  *
- * quality.sh --next calls this after an optional sibling cargo build so
- * tests exercise the FFI path and cannot silently stay on CLI/WASM.
+ * quality.sh calls this before the tests: `trainDir` runs only on this library
+ * (Issue #4241), so a test run without it would fail on every training test.
  *
  * It also reports the per-task deadline capability (Issue #4119). A legacy
  * library is a warning; a library that advertises a malformed capability fails.
@@ -46,13 +46,13 @@ export function checkNativeBackprop(
   const libPath = deps.findLibrary();
   if (libPath === null) {
     deps.error(
-      "❌ Native libneat_ai_backpropagation was requested but was not found.",
+      "❌ Native libneat_ai_backpropagation was not found; trainDir needs it.",
     );
     deps.error(
       "   Clone ../NEAT-AI-Backpropagation and cargo build --release -p neat_ai_backpropagation,",
     );
     deps.error(
-      "   or set NEAT_AI_BACKPROP_LIB_PATH. Silent CLI/WASM fallback is not allowed for --next.",
+      "   or set NEAT_AI_BACKPROP_LIB_PATH. trainDir has no other backend (Issue #4241).",
     );
     return 1;
   }

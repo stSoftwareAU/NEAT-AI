@@ -10,6 +10,7 @@ any stalled phase and cancels in-flight training, whose schedule-time captures
 are kept. It returns with `generation: 0` and the new `terminationReason`
 `"first-generation-wedged"`. A generation 1 that merely runs past the hard cap
 but finishes inside the new bound is still completed and banked (Issue #3940).
+
 Closes #4053.
 
 ## Spec

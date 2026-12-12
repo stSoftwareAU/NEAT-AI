@@ -171,6 +171,7 @@ Deno.test("docs/api/TRAINING.md: syntheticSynapses is opt-in on the training opt
     syntheticSynapses: true,
   };
 
+  creature.forwardOnly = true;
   const result = train(creature, dataSet, options);
   assert(Number.isFinite(result.error), "training error should be finite");
 });
