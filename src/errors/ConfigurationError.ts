@@ -12,7 +12,9 @@ export type ConfigurationErrorReason =
   | "OUT_OF_RANGE"
   | "NOT_INTEGER"
   | "NOT_FINITE"
-  | "CROSS_FIELD_VALIDATION";
+  | "CROSS_FIELD_VALIDATION"
+  /** `trainDir` options the native trainer cannot honour (Issue #4241). */
+  | "UNSUPPORTED_BY_NATIVE_TRAINER";
 
 export class ConfigurationError extends Error {
   override readonly name = "ConfigurationError";

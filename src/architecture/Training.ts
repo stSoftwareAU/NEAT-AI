@@ -12,6 +12,7 @@ import type { CostInterface } from "@costs/CostInterface.ts";
 import type { Creature } from "@creature";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import {
   dataFiles,
   prepareTraining,
@@ -69,8 +70,8 @@ export function trainDir(
     options,
     cost,
   );
-  if (prepared.skipRust) {
-    return runLegacyTrainDirWrappers(prepared.runTypeScriptLoop);
+  if (prepared.skipReason !== undefined) {
+    return runUnsupportedRequest(prepared);
   }
 
   const rust = tryRustTrainDir(
@@ -108,8 +109,8 @@ export async function trainDirAsync(
     options,
     cost,
   );
-  if (prepared.skipRust) {
-    return runLegacyTrainDirWrappers(prepared.runTypeScriptLoop);
+  if (prepared.skipReason !== undefined) {
+    return runUnsupportedRequest(prepared);
   }
 
   const rust = await tryRustTrainDirAsync(
@@ -140,12 +141,12 @@ function runPredictiveCoding(
 /**
  * Setup for a single-fold binary run (setup → loop → teardown).
  *
- * Eligible `trainDir` uses sibling `neat_ai_backpropagation train` by
- * default. Set `NEAT_AI_BACKPROP_ENABLED=0` to force the TypeScript /
- * WASM loop. `./quality.sh --next` builds the binary and sets `=1`.
- * Options the old WASM backprop never honoured stay on the TypeScript
- * loop. A missing binary is an error when Rust is enabled — no silent
- * WASM fallback.
+ * `trainDir` uses sibling `neat_ai_backpropagation train` by default. A
+ * request it cannot train is an error that names the reason (Issue #4241),
+ * and so is a missing library and binary — there is no TypeScript / WASM
+ * fallback while Rust is enabled. `NEAT_AI_BACKPROP_ENABLED=0` still selects
+ * the TypeScript loop; `./quality.sh` without `--next` sets it so the test
+ * suite runs without the native engine.
  */
 function prepareBinaryRun(
   creature: Creature,
@@ -154,7 +155,7 @@ function prepareBinaryRun(
   cost: CostInterface,
 ): {
   setup: TrainingSetupState;
-  skipRust: boolean;
+  skipReason: string | undefined;
   runTypeScriptLoop: () => TrainingResult;
 } {
   const uuid = CreatureUtil.makeUUID(creature);
@@ -189,10 +190,30 @@ function prepareBinaryRun(
 
   return {
     setup,
-    skipRust: rustTrainDirSkipReason(creature, options, cost, setup) !==
-      undefined,
+    skipReason: rustTrainDirSkipReason(creature, options, cost, setup),
     runTypeScriptLoop,
   };
+}
+
+/**
+ * A request `neat_ai_backpropagation` cannot train (Issue #4241). With Rust
+ * enabled this throws and names the reason; it never runs the TypeScript loop
+ * in Rust's place. Only an explicit `NEAT_AI_BACKPROP_ENABLED=0` reaches the
+ * TypeScript loop.
+ */
+function runUnsupportedRequest(prepared: {
+  skipReason: string | undefined;
+  runTypeScriptLoop: () => TrainingResult;
+}): TrainingResult {
+  if (isRustTrainDirEnabled()) {
+    throw new ConfigurationError(
+      `trainDir cannot train this request: ${prepared.skipReason}. ` +
+        "neat_ai_backpropagation does not support it, and there is no " +
+        "TypeScript fallback (Issue #4241).",
+      "UNSUPPORTED_BY_NATIVE_TRAINER",
+    );
+  }
+  return runLegacyTrainDirWrappers(prepared.runTypeScriptLoop);
 }
 
 /** The Rust result, else the TypeScript loop; an enabled Rust that declined is an error. */
