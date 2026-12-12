@@ -296,7 +296,7 @@ for (const c of UNSUPPORTED_REQUESTS) {
       assert(error.message.includes(c.needle));
     } finally {
       __setRustTrainDirEnabledForTests(undefined);
-      Deno.removeSync(dataDir, { recursive: true });
+      await Deno.remove(dataDir, { recursive: true });
     }
   });
 }
