@@ -4,6 +4,7 @@
 
 Removed the `parallelEvaluation.maxConcurrentEvaluations` option — slice E of
 the #3505 option-removal audit, following the #3502 / #3562 removal pattern.
+
 Closes #3566.
 
 The field defaulted to `0`, and with `0` the only branch that read it took the

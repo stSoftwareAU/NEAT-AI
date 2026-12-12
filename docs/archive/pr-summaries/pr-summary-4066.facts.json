@@ -1,113 +1,113 @@
 {
-  "version": 1,
   "branchOutcomes": {
-    "noneAdded": false,
     "entries": [
       {
-        "path": "src/NEAT/EventLoopWatchdog.ts",
+        "flipWentRed": "removing the check turned it red: Expected function to throw",
         "line": 109,
         "outcome": "non-finite deadline refused with NOT_FINITE",
+        "path": "src/NEAT/EventLoopWatchdog.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "armEventLoopWatchdog refuses a non-finite deadline",
-        "flipWentRed": "removing the check turned it red: Expected function to throw"
+        "testName": "armEventLoopWatchdog refuses a non-finite deadline"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdog.ts",
+        "flipWentRed": "deleting only the typeof operand turned it red: TypeError instead of ConfigurationError",
         "line": 116,
         "outcome": "operand typeof breachLine !== string: non-string line refused with INVALID_TYPE",
+        "path": "src/NEAT/EventLoopWatchdog.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "armEventLoopWatchdog refuses a non-string breach line",
-        "flipWentRed": "deleting only the typeof operand turned it red: TypeError instead of ConfigurationError"
+        "testName": "armEventLoopWatchdog refuses a non-string breach line"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdog.ts",
+        "flipWentRed": "deleting only the trim operand turned it red: Expected function to throw",
         "line": 117,
         "outcome": "operand trimmed length === 0: blank line refused with INVALID_TYPE",
+        "path": "src/NEAT/EventLoopWatchdog.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "armEventLoopWatchdog refuses an empty breach line",
-        "flipWentRed": "deleting only the trim operand turned it red: Expected function to throw"
+        "testName": "armEventLoopWatchdog refuses an empty breach line"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdog.ts",
+        "flipWentRed": "negating the Error ternary turned it red: unavailable line named 'Error: staged spawn failure'; returning undefined turned it red: TypeError calling setGeneration",
         "line": 141,
         "outcome": "synchronous new Worker throw (Error or non-Error) logs unavailable naming the cause and returns a no-op handle",
+        "path": "src/NEAT/EventLoopWatchdog.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "EventLoopWatchdog unavailable: a Worker constructor that throws logs the cause and returns a no-op handle",
-        "flipWentRed": "negating the Error ternary turned it red: unavailable line named 'Error: staged spawn failure'; returning undefined turned it red: TypeError calling setGeneration"
+        "testName": "EventLoopWatchdog unavailable: a Worker constructor that throws logs the cause and returns a no-op handle"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdog.ts",
+        "flipWentRed": "removing the logUnavailable call turned it red: unavailable line missing from stderr",
         "line": 150,
         "outcome": "Worker load failure (no read permission) logs one unavailable line naming the cause and the process exits 0",
+        "path": "src/NEAT/EventLoopWatchdog.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "EventLoopWatchdog unavailable: a Worker that cannot load logs one loud line and returns a no-op handle",
-        "flipWentRed": "removing the logUnavailable call turned it red: unavailable line missing from stderr"
+        "testName": "EventLoopWatchdog unavailable: a Worker that cannot load logs one loud line and returns a no-op handle"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdog.ts",
+        "flipWentRed": "removing the check turned it red: Expected function to throw",
         "line": 167,
         "outcome": "non-integer generation refused with NOT_INTEGER",
+        "path": "src/NEAT/EventLoopWatchdog.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "setGeneration refuses a non-integer or out-of-range generation",
-        "flipWentRed": "removing the check turned it red: Expected function to throw"
+        "testName": "setGeneration refuses a non-integer or out-of-range generation"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdog.ts",
+        "flipWentRed": "removing the negative operand turned it red: Expected function to throw",
         "line": 173,
         "outcome": "operand next < 0: negative generation refused with OUT_OF_RANGE",
+        "path": "src/NEAT/EventLoopWatchdog.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "setGeneration refuses a non-integer or out-of-range generation",
-        "flipWentRed": "removing the negative operand turned it red: Expected function to throw"
+        "testName": "setGeneration refuses a non-integer or out-of-range generation"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdog.ts",
+        "flipWentRed": "removing the upper-bound operand turned it red: Expected function to throw",
         "line": 173,
         "outcome": "operand next > GENERATION_MAX: 2^31 refused with OUT_OF_RANGE",
+        "path": "src/NEAT/EventLoopWatchdog.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "setGeneration refuses a non-integer or out-of-range generation",
-        "flipWentRed": "removing the upper-bound operand turned it red: Expected function to throw"
+        "testName": "setGeneration refuses a non-integer or out-of-range generation"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdogWorker.ts",
+        "flipWentRed": "negating the Error ternary turned it red: stderr named 'Error: staged kill failure'",
         "line": 52,
         "outcome": "Deno.kill failure is written to stderr after the breach line and rethrown",
+        "path": "src/NEAT/EventLoopWatchdogWorker.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "EventLoopWatchdogWorker: a kill that fails is reported on stderr after the breach line",
-        "flipWentRed": "negating the Error ternary turned it red: stderr named 'Error: staged kill failure'"
+        "testName": "EventLoopWatchdogWorker: a kill that fails is reported on stderr after the breach line"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdogWorker.ts",
+        "flipWentRed": "changing the label to -1 turned it red: breach line missing from stderr",
         "line": 71,
         "outcome": "no generation set: breach line names generation unknown",
+        "path": "src/NEAT/EventLoopWatchdogWorker.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "EventLoopWatchdog breach line names an unknown generation when none was set",
-        "flipWentRed": "changing the label to -1 turned it red: breach line missing from stderr"
+        "testName": "EventLoopWatchdog breach line names an unknown generation when none was set"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdogWorker.ts",
+        "flipWentRed": "removing the replaceAll substitution turned it red: breach line missing from stderr",
         "line": 71,
         "outcome": "generation set: breach line names that generation",
+        "path": "src/NEAT/EventLoopWatchdogWorker.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "EventLoopWatchdogKillsBlockedMainThread: SIGKILLs a busy-looping main thread that swallows SIGTERM",
-        "flipWentRed": "removing the replaceAll substitution turned it red: breach line missing from stderr"
+        "testName": "EventLoopWatchdogKillsBlockedMainThread: SIGKILLs a busy-looping main thread that swallows SIGTERM"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdogWorker.ts",
+        "flipWentRed": "sending SIGTERM instead of SIGKILL turned it red: the hang guard ended the process, not the watchdog",
         "line": 84,
         "outcome": "deadline passed: breach writes the line and SIGKILLs the process (exit 137)",
+        "path": "src/NEAT/EventLoopWatchdogWorker.ts",
         "test": "test/NEAT/EventLoopWatchdog_test.ts",
-        "testName": "EventLoopWatchdogKillsBlockedMainThread: SIGKILLs a busy-looping main thread that swallows SIGTERM",
-        "flipWentRed": "sending SIGTERM instead of SIGKILL turned it red: the hang guard ended the process, not the watchdog"
+        "testName": "EventLoopWatchdogKillsBlockedMainThread: SIGKILLs a busy-looping main thread that swallows SIGTERM"
       },
       {
-        "path": "src/NEAT/EventLoopWatchdogWorker.ts",
-        "line": 88,
-        "outcome": "deadline still ahead: re-check the wall clock after min(remaining, POLL_MS)",
         "exempt": {
           "kind": "untestable",
           "reason": "observing a re-check needs a real wait for the timer, which policy #2888 forbids in tests; the only harness, test/NEAT/EventLoopWatchdog_test.ts, reaches this path in the disarm and setGeneration tests but terminates the Worker before any re-check"
-        }
+        },
+        "line": 88,
+        "outcome": "deadline still ahead: re-check the wall clock after min(remaining, POLL_MS)",
+        "path": "src/NEAT/EventLoopWatchdogWorker.ts"
       }
-    ]
-  }
+    ],
+    "noneAdded": false
+  },
+  "version": 1
 }
