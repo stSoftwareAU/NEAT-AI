@@ -27,15 +27,15 @@
  */
 
 import type { Creature } from "@creature";
-import {
-  type CheckpointSource,
-  writeCreatures,
-} from "@creature/CheckpointWriter.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { clearDistanceCache } from "@breed/DistanceCache.ts";
 import { clearWasmCompilationCache } from "@wasm/WasmCompilationCache.ts";
 import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
 import { getLogger } from "@utils/Logger.ts";
+import {
+  type CheckpointSource,
+  writeCreatures,
+} from "@creature/CheckpointWriter.ts";
 
 /**
  * Snapshot the caller creature before `neat.populatePopulation()` adopts it
