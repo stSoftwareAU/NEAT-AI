@@ -25,6 +25,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4239:** write the creature-store checkpoint before loading the
+  champion into the caller creature. The caller is a population member, so the
+  old order could save the champion's genome in its place. The champion is still
+  restored when the write fails.
+
 - Preserve distinct `IF` synapse roles in production benchmark fixtures and
   carry seeded random streams into worker breeding, so the score-per-hour
   regression gate starts with a valid graph and reproduces its trajectory.

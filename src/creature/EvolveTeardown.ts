@@ -30,6 +30,10 @@ import { clearDistanceCache } from "@breed/DistanceCache.ts";
 import { clearWasmCompilationCache } from "@wasm/WasmCompilationCache.ts";
 import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
 import { getLogger } from "@utils/Logger.ts";
+import {
+  type CheckpointSource,
+  writeCreatures,
+} from "@creature/CheckpointWriter.ts";
 
 /**
  * Snapshot the caller creature before `neat.populatePopulation()` adopts it
@@ -137,6 +141,35 @@ export function restoreEvolveChampion(
     );
   }
   caller.loadFrom(snapshot, debug, label);
+}
+
+/**
+ * Write the checkpoint, then load the champion into the caller (Issue #4239).
+ *
+ * `populatePopulation()` adopts the caller creature itself, so the caller can
+ * still be a population member at teardown. Restoring the champion first would
+ * save the champion's genome in the caller's place, so the checkpoint is
+ * written first. The restore runs even when the write fails, and the write's
+ * error is still thrown.
+ */
+export async function persistCheckpointThenRestoreChampion(options: {
+  source: CheckpointSource;
+  creatureStore: string | undefined;
+  caller: Creature;
+  champion: Creature | undefined;
+  snapshot: Creature;
+  debug: boolean;
+  label: string;
+}): Promise<void> {
+  const { source, creatureStore, caller, champion, snapshot, debug, label } =
+    options;
+  try {
+    if (creatureStore) {
+      await writeCreatures(source, creatureStore);
+    }
+  } finally {
+    restoreEvolveChampion(caller, champion, snapshot, debug, label);
+  }
 }
 
 /**
