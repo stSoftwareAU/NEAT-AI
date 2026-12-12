@@ -38,7 +38,7 @@ jobs:
     permissions:
       contents: read
     env:
-      NEW_ENGINE_REV: 6f75139fad19191beb8fe19e0c316d2f121ace7d
+      NEW_ENGINE_REV: 8c620815df8c9be8e7ce6f75e3ad40982feed4da
       LEGACY_ENGINE_REV: f444bc4c1d73c088e8ec1188252df6da4501efca
     steps:
       - name: Checkout Code
