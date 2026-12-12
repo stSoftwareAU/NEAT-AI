@@ -143,6 +143,11 @@ Tuning guides and benchmark research.
   island-exchange study (Issue #4159): a neighbour-only ring against the global
   champion broadcast on equal budgets. A negative finding: the ring keeps
   topology diverse but does not beat the broadcast on held-out error.
+- **[evidence/exchange-patch-3910.md](evidence/exchange-patch-3910.md)** — the
+  island-exchange transport study (Issue #3910): a UUID-keyed patch, git's delta
+  and the whole creature, measured on 20 real promotions of the cluster
+  champion. Git's delta is about as small as the patch, so no patch transport is
+  adopted and nothing under `src/` changes.
 - **[evidence/protected-refinement-4158.md](evidence/protected-refinement-4158.md)**
   — a negative result (Issue #4158): holding major topology mutations in a
   protected pen for short refinement rounds lowered their retention and did not
