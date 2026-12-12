@@ -360,18 +360,37 @@ Deno.test("creatureForDataset: Rust finalisation removes zeroed synapses out of 
   }
 });
 
-Deno.test("creatureForDataset: keeps synapses from input 0 when no input is dead (Issue #4208)", () => {
-  // Control for the test above: every column varies, so nothing is dead and
-  // the removal must not strip input 0 wholesale.
+Deno.test("creatureForDataset: Rust finalisation keeps live-input synapses while removing the dead input's (Issue #4208)", () => {
+  // Control for the test above: input 1 is constant (dead) while inputs 0 and
+  // 2 vary, so the zero+compact path runs. This proves the removal targets the
+  // dead input only — live inputs on either side keep their non-zero synapses.
   const records: DataRecordInterface[] = [
-    { input: new Float32Array([1, 2, 3]), output: new Float32Array([0.1]) },
-    { input: new Float32Array([4, 5, 6]), output: new Float32Array([0.2]) },
-    { input: new Float32Array([7, 9, 8]), output: new Float32Array([0.3]) },
+    { input: new Float32Array([1, 0, 3]), output: new Float32Array([0.1]) },
+    { input: new Float32Array([4, 0, 6]), output: new Float32Array([0.2]) },
+    { input: new Float32Array([7, 0, 8]), output: new Float32Array([0.3]) },
   ];
   const creature = creatureForDataset(records, { cost: "MSE" });
+  for (const synapse of creature.synapses) {
+    assert(
+      synapse.from !== 1,
+      `synapse from dead input 1 persisted: 1 -> ${synapse.to}`,
+    );
+    assert(
+      synapse.weight !== 0,
+      `zero-weight synapse persisted: ${synapse.from} -> ${synapse.to}`,
+    );
+  }
   assert(
-    creature.synapses.some((synapse) => synapse.from === 0),
-    "expected a synapse leaving input 0 when no input is dead",
+    creature.synapses.some((synapse) =>
+      synapse.from === 0 && synapse.weight !== 0
+    ),
+    "expected a non-zero synapse leaving live input 0",
+  );
+  assert(
+    creature.synapses.some((synapse) =>
+      synapse.from === 2 && synapse.weight !== 0
+    ),
+    "expected a non-zero synapse leaving live input 2",
   );
 });
 

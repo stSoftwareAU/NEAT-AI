@@ -651,11 +651,11 @@ export interface DatasetFactoryOptions {
  * (dead features, target stats) and seeds the creature accordingly:
  *
  * - **Dead-feature pruning** — synapses originating from constant inputs
- *   are zeroed so the initial forward pass does not propagate their
- *   noise, then the canonical Rust safe compaction removes the zero edges
- *   (keeping only those its guards retain, such as an output's last
- *   inbound edge). The input neuron itself is left in place because input
- *   arity is fixed for the lifetime of a creature.
+ *   are zeroed, then the creature is handed to the canonical Rust safe
+ *   compaction, which removes the zero edges (keeping those its guards
+ *   retain, such as an output's last inbound edge) and may apply its other
+ *   exact, behaviour-preserving folds. The input neuron itself is left in
+ *   place because input arity is fixed for the lifetime of a creature.
  * - **Output bias warm-start** — for regression-style costs (no
  *   classification output activation), each output neuron's bias is set
  *   to the mean of its target column. The model can therefore predict
