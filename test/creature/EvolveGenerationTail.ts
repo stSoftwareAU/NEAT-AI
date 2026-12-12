@@ -1,6 +1,6 @@
 /**
- * Tests for the shared end-of-generation bookkeeping used by `evolveDir`,
- * `evolveEnv`, and `evolveRL` (Issue #3636).
+ * Tests for the shared end-of-generation bookkeeping used by `evolveDir` and
+ * `evolveRL` (Issue #3636).
  *
  * These call the real {@link finishGeneration} with real configs, real
  * accumulators and real creatures, asserting on the observable outcome —

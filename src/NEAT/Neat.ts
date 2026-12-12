@@ -123,7 +123,7 @@ export class Neat {
    * The run's clock (ms since epoch). Anchors {@link endTimeTS} and
    * {@link hardDeadlineTS}, closes fine-tune's admission at the end time, and
    * paces the cooperative yield slices. Production leaves it at `Date.now`;
-   * `evolveDir`, `evolveEnv` and `evolveRL` pass `EvolveDirDeps.now`, so a test
+   * `evolveDir` and `evolveRL` pass `EvolveDirDeps.now`, so a test
    * drives all of them from one injected clock (Issue #4231).
    */
   readonly runNow: () => number;

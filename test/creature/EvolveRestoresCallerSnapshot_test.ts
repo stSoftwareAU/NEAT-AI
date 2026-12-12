@@ -3,7 +3,6 @@ import { Creature } from "@creature";
 import {
   evolveDir,
   type EvolveDirDeps,
-  evolveEnv,
   evolveRL,
 } from "../../src/creature/CreatureTraining.ts";
 import type { Neat } from "@neat/Neat.ts";
@@ -14,7 +13,6 @@ import {
 } from "@architecture/DataSet.ts";
 import { computeFirstGenerationDeadlineTS } from "@neat/HardDeadline.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
-import type { LegacyEpisodeAdapter } from "@creature/EpisodicFitnessTypes.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -37,27 +35,6 @@ function tinyDataSet(): DataRecordInterface[] {
     { input: new Float32Array([1, 0]), output: new Float32Array([1]) },
     { input: new Float32Array([1, 1]), output: new Float32Array([0]) },
   ];
-}
-
-/** Single-tick adapter that can never reach `targetError`. */
-function buildEnvAdapter(): LegacyEpisodeAdapter<null, number> {
-  return {
-    inputCount: 1,
-    outputCount: 1,
-    maxSteps: 1,
-    reset(_seed?: number): null {
-      return null;
-    },
-    observe(_state: null): Float32Array {
-      return new Float32Array([1.0]);
-    },
-    decode(output: Float32Array): number {
-      return output[0];
-    },
-    step(_state: null, action: number) {
-      return { state: null, reward: -Math.abs(action - 99), done: true };
-    },
-  };
 }
 
 /** Single-tick RL adapter that can never reach `targetError`. */
@@ -307,49 +284,6 @@ function assertRejectionRestored(
 
 Deno.test({
   name:
-    "evolveEnv: a rejected generation preserves the original error and restores a disposed caller (Issue #4061)",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    await initWasmForTests();
-    const creatureStore = await Deno.makeTempDir({
-      prefix: "neat-4061-env-reject-",
-    });
-    const creature = new Creature(1, 1, { layers: [{ count: 3 }] });
-    const originalUUIDs = creature.neurons.map((neuron) => neuron.uuid);
-    const failure = new Error("simulated generation rejection");
-    const { deps, evolveCalls } = disposeThenReject(creature, failure);
-    const priorLogger = getLogger();
-
-    try {
-      let caught: unknown;
-      try {
-        await evolveEnv(creature, buildEnvAdapter(), {
-          populationSize: 6,
-          iterations: 500,
-          timeoutMinutes: TIMEOUT_MINUTES,
-          threads: 1,
-          creatureStore,
-        }, deps);
-      } catch (error) {
-        caught = error;
-      }
-      assertRejectionRestored(
-        creature,
-        caught,
-        failure,
-        evolveCalls(),
-        originalUUIDs,
-      );
-    } finally {
-      setLogger(priorLogger);
-      await Deno.remove(creatureStore, { recursive: true });
-    }
-  },
-});
-
-Deno.test({
-  name:
     "evolveRL: a rejected generation preserves the original error and restores a disposed caller (Issue #4061)",
   sanitizeOps: false,
   sanitizeResources: false,
@@ -384,37 +318,6 @@ Deno.test({
         evolveCalls(),
         originalUUIDs,
       );
-    } finally {
-      setLogger(priorLogger);
-      await Deno.remove(creatureStore, { recursive: true });
-    }
-  },
-});
-
-Deno.test({
-  name:
-    "evolveEnv: a disposed caller with no champion is restored from its original genome (Issue #4061)",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    await initWasmForTests();
-
-    const creatureStore = await Deno.makeTempDir({ prefix: "neat-4061-" });
-    const creature = new Creature(1, 1, { layers: [{ count: 3 }] });
-    const originalUUIDs = creature.neurons.map((n) => n.uuid);
-    const wedge = disposeThenWedge(creature);
-    const priorLogger = getLogger();
-
-    try {
-      const result = await evolveEnv(creature, buildEnvAdapter(), {
-        populationSize: 6,
-        iterations: 500,
-        timeoutMinutes: TIMEOUT_MINUTES,
-        threads: 1,
-        creatureStore,
-        logger: wedge.logger,
-      }, wedge.deps);
-      assertCallerRestored(creature, wedge, result, originalUUIDs);
     } finally {
       setLogger(priorLogger);
       await Deno.remove(creatureStore, { recursive: true });
