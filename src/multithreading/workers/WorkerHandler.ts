@@ -329,6 +329,11 @@ export interface ResponseData {
      * result.
      */
     heapAbortedAtExtensionBoundary?: boolean;
+    /**
+     * How far the analysis phase got. The parent thread maps a non-`"completed"`
+     * value to an `"analysis_incomplete"` discovery_complete outcome
+     * (Issue #4245).
+     */
     analysisOutcome?: DiscoveryAnalysisOutcome;
   };
   /**
