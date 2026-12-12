@@ -1,5 +1,7 @@
 # Island exchange: patch, git delta or whole creature, measured (Issue #3910)
 
+<!-- cspell:ignore PACKFILE uploadpack promisor -->
+
 Should an island exchange ship a UUID-keyed patch, or a seed, instead of the
 whole creature? This page measures the bytes on real promotions of the fleet's
 shared cluster champion and records the decision. Produced by
