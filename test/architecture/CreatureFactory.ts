@@ -16,7 +16,12 @@
  *  - Optional `forDataset` scan adds non-declarable smarts (dead-feature
  *    pruning, target stats) — not normalization.
  */
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertThrows,
+} from "@std/assert";
 import { getTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import {
@@ -31,9 +36,12 @@ import {
   rescaleWeightsForInit,
   scanTrainingData,
   targetInitStddev,
+  WARMUP_GENERATIONS_TAG,
 } from "@architecture/CreatureFactory.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
+import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { coreCompactCreature } from "@wasm/WasmCompactCreature.ts";
 
 // ─── Output squash selection ────────────────────────────────────────────
 
@@ -327,29 +335,191 @@ Deno.test("creatureForDataset: regression output bias matches target mean", () =
   assertEquals(output.bias, 7);
 });
 
-Deno.test("creatureForDataset: zeroes synapses out of dead inputs", () => {
+Deno.test("creatureForDataset: Rust finalisation removes zeroed synapses out of dead inputs (Issue #4208)", () => {
   const records: DataRecordInterface[] = [
     { input: new Float32Array([0, 1, 2]), output: new Float32Array([0.1]) },
     { input: new Float32Array([0, 3, 4]), output: new Float32Array([0.2]) },
     { input: new Float32Array([0, 5, 6]), output: new Float32Array([0.3]) },
   ];
   const creature = creatureForDataset(records, { cost: "MSE" });
-  // Input neuron 0 is constant — every synapse from index 0 must be zeroed.
-  let zeroed = 0;
+  // Input neuron 0 is constant — its synapses are zeroed, then the Rust safe
+  // compaction removes them, so no zero-weight synapse may persist (-0 too).
   let nonZeroFromOtherInputs = 0;
   for (const synapse of creature.synapses) {
-    if (synapse.from === 0) {
-      assertEquals(synapse.weight, 0);
-      zeroed++;
-    } else if (synapse.from === 1 || synapse.from === 2) {
-      if (synapse.weight !== 0) nonZeroFromOtherInputs++;
-    }
+    assert(
+      synapse.weight !== 0,
+      `zero-weight synapse persisted: ${synapse.from} -> ${synapse.to}`,
+    );
+    assert(
+      synapse.from !== 0,
+      `synapse from dead input 0 persisted: 0 -> ${synapse.to}`,
+    );
+    if (synapse.from === 1 || synapse.from === 2) nonZeroFromOtherInputs++;
   }
-  assert(zeroed > 0, "expected at least one synapse from dead input 0");
   assert(
     nonZeroFromOtherInputs > 0,
     "live inputs must keep some non-zero synapses",
   );
+  creature.validate();
+  for (const record of records) {
+    for (const value of creature.activate(record.input)) {
+      assert(Number.isFinite(value), `non-finite output: ${value}`);
+    }
+  }
+});
+
+Deno.test("creatureForDataset: Rust finalisation keeps live-input synapses while removing the dead input's (Issue #4208)", () => {
+  // A second dead-input layout: input 1 is constant (dead) while inputs 0 and
+  // 2 vary. No synapse may leave input 1, and each live input on either side
+  // keeps at least one non-zero synapse.
+  const records: DataRecordInterface[] = [
+    { input: new Float32Array([1, 0, 3]), output: new Float32Array([0.1]) },
+    { input: new Float32Array([4, 0, 6]), output: new Float32Array([0.2]) },
+    { input: new Float32Array([7, 0, 8]), output: new Float32Array([0.3]) },
+  ];
+  const creature = creatureForDataset(records, { cost: "MSE" });
+  for (const synapse of creature.synapses) {
+    assert(
+      synapse.from !== 1,
+      `synapse from dead input 1 persisted: 1 -> ${synapse.to}`,
+    );
+    assert(
+      synapse.weight !== 0,
+      `zero-weight synapse persisted: ${synapse.from} -> ${synapse.to}`,
+    );
+  }
+  assert(
+    creature.synapses.some((synapse) =>
+      synapse.from === 0 && synapse.weight !== 0
+    ),
+    "expected a non-zero synapse leaving live input 0",
+  );
+  assert(
+    creature.synapses.some((synapse) =>
+      synapse.from === 2 && synapse.weight !== 0
+    ),
+    "expected a non-zero synapse leaving live input 2",
+  );
+});
+
+/** Records whose input 1 is constant (dead) beside live inputs 0 and 2. */
+function deadMiddleInputRecords(): DataRecordInterface[] {
+  return [
+    { input: new Float32Array([1, 0, 3]), output: new Float32Array([0.1]) },
+    { input: new Float32Array([4, 0, 6]), output: new Float32Array([0.2]) },
+    { input: new Float32Array([7, 0, 8]), output: new Float32Array([0.3]) },
+  ];
+}
+
+Deno.test("creatureForDataset: Rust finalisation is idempotent — a second safe compaction is a no-op (Issue #4208)", () => {
+  const creature = creatureForDataset(deadMiddleInputRecords(), {
+    cost: "MSE",
+  });
+  const again = coreCompactCreature({
+    creature: creature.exportJSON(),
+    mode: "safe",
+  });
+  assert(again.ok, "the released bundle refused the finalised creature");
+  assertEquals(again.outcome, "noOp");
+});
+
+Deno.test("creatureForDataset: the finalised creature round-trips to the same uuid, keeps semanticVersion and carries no compaction tags (regression guard, Issue #4208)", () => {
+  // A regression guard, not proof of the finalisation itself: these hold on
+  // the base code too. They pin that routing the seed through core compaction
+  // leaves an identity a clean reload agrees with, and no compaction tags.
+  const creature = creatureForDataset(deadMiddleInputRecords(), {
+    cost: "MSE",
+  });
+  const reloaded = Creature.fromJSON(creature.exportJSON());
+  assertEquals(
+    CreatureUtil.makeUUID(creature),
+    CreatureUtil.makeUUID(reloaded),
+  );
+  assertEquals(creature.semanticVersion, "4.0.0");
+  // Finalisation is not a compaction of an evolved creature: no approach tag.
+  assertEquals(getTag(creature, "approach"), null);
+  assertEquals(getTag(creature, "old-neurons"), null);
+});
+
+Deno.test("creatureForDataset: a warm-up seed keeps its trainable topology and warm-up tag (Issues #2828, #4208)", () => {
+  const records = deadMiddleInputRecords();
+  const creature = creatureForDataset(records, {
+    cost: "MSE",
+    warmupGenerations: 25,
+  });
+  assertEquals(getTag(creature, WARMUP_GENERATIONS_TAG), "25");
+  // The dead input's synapses are still present (weight zero), so warm-up
+  // can train them; Rust safe compaction is deferred until the lock lifts.
+  const fromDead = creature.synapses.filter((synapse) => synapse.from === 1);
+  assert(fromDead.length > 0, "warm-up seed lost the dead input's synapses");
+  for (const synapse of fromDead) assertEquals(synapse.weight, 0);
+  // Structure matches the same seed with the dead input's weights left as the
+  // factory built them: nothing was folded away.
+  const lockedCount = creature.synapses.length;
+  const unlocked = creatureForDataset(records, { cost: "MSE" });
+  assert(
+    lockedCount > unlocked.synapses.length,
+    "warm-up seed should hold more synapses than the finalised seed",
+  );
+  creature.validate();
+});
+
+Deno.test("creatureForDataset: after Rust finalisation the dead input has no outward synapse, so its value cannot change activations (Issue #4208)", () => {
+  const records = deadMiddleInputRecords();
+  const creature = creatureForDataset(records, { cost: "MSE" });
+  assertEquals(
+    creature.outwardConnections(1).length,
+    0,
+    "dead input 1 still has outward synapses",
+  );
+  for (const record of records) {
+    const expected = creature.activate(record.input);
+    for (const deadValue of [-5, 0.5, 1e6]) {
+      const perturbed = new Float32Array(record.input);
+      perturbed[1] = deadValue;
+      assertEquals(
+        Array.from(creature.activate(perturbed)),
+        Array.from(expected),
+        `dead input value ${deadValue} changed the activations`,
+      );
+    }
+  }
+});
+
+Deno.test("core safe compaction (pinned bundle) removes a -0 weight, sent as 0 over JSON, from a target with siblings and keeps predictions (Issue #4208)", () => {
+  // Pins the vendored bundle the factory relies on, not the factory change:
+  // `JSON.stringify(-0)` is "0", so core receives +0. The TypeScript side's
+  // `weight !== 0` checks also catch -0.
+  const creature = creatureForDataset(deadMiddleInputRecords(), {
+    cost: "MSE",
+  });
+  // A synapse whose target keeps another inbound edge, so no last-inbound
+  // guard applies; its weight becomes negative zero.
+  const target = creature.synapses.find((synapse) =>
+    creature.synapses.filter((other) => other.to === synapse.to).length > 1
+  );
+  assert(target, "fixture needs a target with two inbound synapses");
+  target.weight = -0;
+  delete creature.uuid;
+  const before = creature.exportJSON();
+  const result = coreCompactCreature({ creature: before, mode: "safe" });
+  assert(result.ok, "the released bundle refused a signed-zero synapse");
+  assertEquals(result.outcome, "changed");
+  for (const synapse of result.creature.synapses) {
+    assert(
+      synapse.weight !== 0,
+      `zero-weight synapse persisted: ${synapse.fromUUID} -> ${synapse.toUUID}`,
+    );
+  }
+  const finalised = Creature.fromJSON(result.creature);
+  const original = Creature.fromJSON(before);
+  for (const record of deadMiddleInputRecords()) {
+    const want = original.activate(record.input);
+    const got = finalised.activate(record.input);
+    for (let i = 0; i < want.length; i++) {
+      assertAlmostEquals(got[i], want[i], 1e-6);
+    }
+  }
 });
 
 Deno.test("creatureForDataset: classification output bias is NOT overridden", () => {
