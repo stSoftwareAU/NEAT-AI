@@ -4,7 +4,7 @@
       "type": "hidden",
       "uuid": "6ea0e3fa-6604-47d8-8e36-4ade7a486bcd",
       "bias": -6.2955517,
-      "squash": "MEAN"
+      "squash": "IDENTITY"
     },
     {
       "type": "output",
@@ -15,12 +15,12 @@
   ],
   "synapses": [
     {
-      "weight": 6.1284484,
+      "weight": 3.0642242,
       "fromUUID": "input-0",
       "toUUID": "6ea0e3fa-6604-47d8-8e36-4ade7a486bcd"
     },
     {
-      "weight": -1.0153550999999998,
+      "weight": -0.5076775499999999,
       "fromUUID": "6ea0e3fa-6604-47d8-8e36-4ade7a486bcd",
       "toUUID": "6ea0e3fa-6604-47d8-8e36-4ade7a486bcd"
     },

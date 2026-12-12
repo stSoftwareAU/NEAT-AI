@@ -33,7 +33,6 @@ import {
   setRandomNumberGenerator,
   SILENT_LOGGER,
   Upgrade,
-  upgradeTwo,
   WorkerInitFailedError,
 } from "../../mod.ts";
 
@@ -231,10 +230,6 @@ Deno.test("Public API: RandomNumberGenerator is functional", () => {
 Deno.test("Public API: Upgrade class is exported", () => {
   assert(Upgrade !== undefined);
   assert(typeof Upgrade.correct === "function");
-});
-
-Deno.test("Public API: upgradeTwo function is exported", () => {
-  assert(typeof upgradeTwo === "function");
 });
 
 Deno.test("Public API: randomConnectMissing is exported", () => {

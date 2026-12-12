@@ -21,7 +21,7 @@ Creature lifecycle, hand-edited gene modification, and serialisation types.
 - `randomConnectMissing`
 - `CreatureExport`, `CreatureTrace`, `NeuronExport`, `SynapseExport`
 - `exportSnapshotJSON`, `normaliseCreatureExport`, `normalised`
-- `Upgrade`, `upgradeTwo`
+- `Upgrade`
 - `TypedTopology`
 
 ## 🐛 Creature
@@ -436,11 +436,12 @@ const trace = creature.traceJSON();
 
 ## 🔄 Upgrade and version migration
 
-Legacy creature formats (v0.x, v1.x) are automatically upgraded when loaded via
-`Creature.fromJSON()`. Use `upgradeTwo()` for explicit v2.0.0 migration.
+Legacy creature formats (v0.x, v1.x) still load through `Creature.fromJSON()`
+unless a neuron uses one of the removed activations (`HYPOT`, `HYPOTv2`,
+`MEAN`); those creatures are refused with an `ActivationError`.
 
 ```typescript
-import { Upgrade, upgradeTwo } from "@stsoftware/neat-ai";
+import { Upgrade } from "@stsoftware/neat-ai";
 
 // Correct a creature export (fixes missing/incorrect data)
 const corrected = Upgrade.correct(creatureJson, inputCount);
@@ -448,9 +449,6 @@ const corrected = Upgrade.correct(creatureJson, inputCount);
 // Upgrade legacy CRISPR format
 const upgradedDna = Upgrade.CRISPR(legacyDna);
 ```
-
-`upgradeTwo(json)` migrates a v1.x creature in-place to the current v2 wire
-format.
 
 ---
 

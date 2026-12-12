@@ -743,20 +743,6 @@ export { WasmError } from "@errors/WasmError.ts";
 export type { WasmErrorReason } from "@errors/WasmError.ts";
 
 /**
- * Upgrade to version 2.0.0
- *
- * Migrates a creature export whose `semanticVersion` starts with `1.` to
- * `2.0.0` by expanding the activation functions deprecated in that release —
- * `HYPOT` and `HYPOTv2` — into equivalent `SQUARE`/`SQRT`/`IDENTITY`
- * sub-networks, so the upgraded creature adds neurons and synapses. Throws
- * when the creature is already at `2.x` or higher, so it is not safe to call
- * unconditionally — check `semanticVersion` first.
- *
- * @see {@link module:src/upgrade/UpgradeTwo}
- */
-export { upgradeTwo } from "@upgrade/UpgradeTwo.ts";
-
-/**
  * Discovery formatting utilities
  *
  * These utilities format discovery evaluation summaries consistently.

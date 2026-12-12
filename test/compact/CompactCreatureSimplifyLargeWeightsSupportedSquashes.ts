@@ -8,9 +8,6 @@ import { MINIMUM } from "@methods/activations/aggregate/MINIMUM.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { LeakyReLU } from "@methods/activations/types/LeakyReLU.ts";
 import { ReLU } from "@methods/activations/types/ReLU.ts";
-import { HYPOT } from "@deprecated/HYPOT.ts";
-import { HYPOTv2 } from "@deprecated/HYPOTv2.ts";
-import { MEAN } from "@deprecated/MEAN.ts";
 
 function maxAbsWeightAndBias(creature: Creature): number {
   let max = 0;
@@ -172,60 +169,6 @@ assertCompactionSimplifies(
     output: 1,
   },
   [[-2, -3, -4], [-2, 3, 4], [2, -3, -4], [2, 3, 4]],
-);
-
-assertCompactionSimplifies(
-  HYPOT.NAME,
-  {
-    neurons: [
-      { uuid: "hidden-0", type: "hidden", squash: HYPOT.NAME, bias: 1e6 },
-      { uuid: "output-0", type: "output", squash: IDENTITY.NAME, bias: 0 },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "hidden-0", weight: 1e6 },
-      { fromUUID: "input-1", toUUID: "hidden-0", weight: -2e6 },
-      { fromUUID: "hidden-0", toUUID: "output-0", weight: 1e-6 },
-    ],
-    input: 2,
-    output: 1,
-  },
-  [[-2, -2], [-2, 2], [2, -2], [2, 2]],
-);
-
-assertCompactionSimplifies(
-  HYPOTv2.NAME,
-  {
-    neurons: [
-      { uuid: "hidden-0", type: "hidden", squash: HYPOTv2.NAME, bias: 1e6 },
-      { uuid: "output-0", type: "output", squash: IDENTITY.NAME, bias: 0 },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "hidden-0", weight: 1e6 },
-      { fromUUID: "input-1", toUUID: "hidden-0", weight: -2e6 },
-      { fromUUID: "hidden-0", toUUID: "output-0", weight: 1e-6 },
-    ],
-    input: 2,
-    output: 1,
-  },
-  [[-2, -2], [-2, 2], [2, -2], [2, 2]],
-);
-
-assertCompactionSimplifies(
-  MEAN.NAME,
-  {
-    neurons: [
-      { uuid: "hidden-0", type: "hidden", squash: MEAN.NAME, bias: 1e6 },
-      { uuid: "output-0", type: "output", squash: IDENTITY.NAME, bias: 0 },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "hidden-0", weight: 1e6 },
-      { fromUUID: "input-1", toUUID: "hidden-0", weight: -2e6 },
-      { fromUUID: "hidden-0", toUUID: "output-0", weight: 1e-6 },
-    ],
-    input: 2,
-    output: 1,
-  },
-  [[-2, -2], [-2, 2], [2, -2], [2, 2]],
 );
 
 // ABSOLUTE is already tested in CompactCreatureSimplifyLargeWeights.ts
