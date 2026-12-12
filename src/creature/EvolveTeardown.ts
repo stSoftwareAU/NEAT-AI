@@ -2,7 +2,7 @@
  * EvolveTeardown.ts - Run-level lifecycle teardown shared by the `evolve*`
  * entry points (Issue #3434).
  *
- * `evolveDir`, `evolveEnv`, and `evolveRL` share the same outer shape: they
+ * `evolveDir` and `evolveRL` share the same outer shape: they
  * track a champion clone across generations, checkpoint the population, then
  * restore the champion into the caller creature at the end and return. The
  * checkpoint is written before the restore, because the caller is itself a

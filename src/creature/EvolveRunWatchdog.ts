@@ -1,5 +1,5 @@
 /**
- * Run-level event-loop watchdog for `evolveDir`, `evolveEnv` and `evolveRL` —
+ * Run-level event-loop watchdog for `evolveDir` and `evolveRL` —
  * Issue #4067, part of #4060.
  *
  * The in-process generation bounds poll on the same event loop as the work they

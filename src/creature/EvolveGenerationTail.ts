@@ -1,6 +1,6 @@
 /**
  * EvolveGenerationTail.ts — the end-of-generation bookkeeping shared by
- * `evolveDir`, `evolveEnv`, and `evolveRL` (Issue #3636).
+ * `evolveDir` and `evolveRL` (Issue #3636).
  *
  * Every training loop in `CreatureTraining.ts` ends a generation the same way:
  * adopt the champion when it improved, optionally write a timed checkpoint,
