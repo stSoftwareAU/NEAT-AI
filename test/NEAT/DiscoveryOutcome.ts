@@ -6,9 +6,14 @@
  * heap-driven analysis-extension abort surfaces as `"heap_critical_skip"`,
  * not the catch-all `"no_change"` — otherwise callers cannot tell a
  * memory-pressure skip apart from a clean "found nothing" run.
+ *
+ * Issue #4245: a skipped or cut-short analysis phase (the result's
+ * `analysisOutcome` is present and not `completed`) with no improvement is
+ * reported as `"analysis_incomplete"`, not `"no_change"`.
  */
 import { assertEquals } from "@std/assert";
 import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
+import type { DiscoveryAnalysisOutcome } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 
 Deno.test("chooseDiscoveryCompleteOutcome: no inputs → no_change", () => {
   assertEquals(chooseDiscoveryCompleteOutcome({}), "no_change");
@@ -70,3 +75,60 @@ Deno.test(
     );
   },
 );
+
+Deno.test("chooseDiscoveryCompleteOutcome: every cut-short analysisOutcome without an improvement → analysis_incomplete", () => {
+  const cutShort: ReadonlyArray<DiscoveryAnalysisOutcome> = [
+    "heap-aborted",
+    "stalled",
+    "analysis-timeout",
+    "skipped-max-neurons",
+    "native-analysis-unavailable",
+    "native-analysis-partial",
+    "skipped-discovery-unavailable",
+    "skipped-recording-failed",
+    "skipped-record-coverage",
+    "skipped-heap-critical",
+  ];
+  for (const analysisOutcome of cutShort) {
+    assertEquals(
+      chooseDiscoveryCompleteOutcome({ analysisOutcome }),
+      "analysis_incomplete",
+      `analysisOutcome "${analysisOutcome}" should be analysis_incomplete`,
+    );
+  }
+});
+
+Deno.test("chooseDiscoveryCompleteOutcome: analysisOutcome completed without an improvement → no_change", () => {
+  assertEquals(
+    chooseDiscoveryCompleteOutcome({ analysisOutcome: "completed" }),
+    "no_change",
+  );
+});
+
+Deno.test("chooseDiscoveryCompleteOutcome: improvedCreature wins over a cut-short analysisOutcome → improved", () => {
+  for (
+    const analysisOutcome of [
+      "analysis-timeout",
+      "native-analysis-partial",
+    ] as const
+  ) {
+    assertEquals(
+      chooseDiscoveryCompleteOutcome({
+        analysisOutcome,
+        improvedCreature: { foo: "bar" },
+      }),
+      "improved",
+      `analysisOutcome "${analysisOutcome}" with an improvement should be improved`,
+    );
+  }
+});
+
+Deno.test("chooseDiscoveryCompleteOutcome: heap label wins over skipped-heap-critical analysisOutcome → heap_critical_skip", () => {
+  assertEquals(
+    chooseDiscoveryCompleteOutcome({
+      heapAbortedAtExtensionBoundary: true,
+      analysisOutcome: "skipped-heap-critical",
+    }),
+    "heap_critical_skip",
+  );
+});

@@ -49,6 +49,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   freezing, so it would have moved the frozen values silently. Call
   `unfreezeAll()` before training.
 
+- The `discovery_complete` training event now reports
+  `outcome: "analysis_incomplete"` instead of `"no_change"` when discovery's
+  analysis was skipped or cut short (the discover result's `analysisOutcome` is
+  not `completed`) and no improvement was found. Consumers switching
+  exhaustively on `outcome` must handle the new member (Issue #4245).
+
 ### Fixed
 
 - **Issue #4241:** `trainDir` returns the trace the Rust trainer writes when a
