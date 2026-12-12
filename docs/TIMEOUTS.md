@@ -224,11 +224,13 @@ is the single teardown shared by `evolveDir`, `evolveEnv` and `evolveRL`. It
 runs three steps, in this order (with a short naming pass between steps 2 and 3,
 described after the list):
 
-1. **Persist first.** The champion restore and the `creatureStore` write run
-   _before_ anything that can block, so the evolved improvement is on disk even
-   in the worst case. A failing write is logged and re-thrown — never swallowed
-   — but only after the workers are down, so a failed checkpoint can neither
-   hide nor leave a live pool behind.
+1. **Persist first.** The `creatureStore` write and then the champion restore
+   run _before_ anything that can block, so the evolved improvement is on disk
+   even in the worst case. The write comes first because the caller is itself a
+   population member: restoring first would overwrite its committed genome in
+   the checkpoint (Issue #4239). A failing write is logged and re-thrown — never
+   swallowed — but only after the workers are down, so a failed checkpoint can
+   neither hide nor leave a live pool behind.
 2. **Terminate workers, on a budget.** A handler that throws, or one whose
    `terminate()` never settles, is detached and named in the log instead of
    waited on. Before this, one unguarded `terminate()` throw skipped the drain,

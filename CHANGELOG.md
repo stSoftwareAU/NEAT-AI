@@ -35,6 +35,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4239:** the end-of-run checkpoint written by `evolveDir`, `evolveEnv`
+  and `evolveRL` could save the champion's genome in place of the caller's
+  committed genome. The champion was restored into the caller before the
+  checkpoint was written, and the caller is itself a population member. The
+  checkpoint is now written first, then the champion is restored.
+
 - Preserve distinct `IF` synapse roles in production benchmark fixtures and
   carry seeded random streams into worker breeding, so the score-per-hour
   regression gate starts with a valid graph and reproduces its trajectory.
