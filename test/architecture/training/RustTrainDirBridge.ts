@@ -1,4 +1,9 @@
-import { assert, assertEquals } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertThrows,
+} from "@std/assert";
 import { join } from "@std/path";
 import { Creature } from "@creature";
 import { Costs } from "@costs";
@@ -8,7 +13,8 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
-import { trainDir } from "@architecture/Training.ts";
+import { trainDir, trainDirAsync } from "@architecture/Training.ts";
+import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import {
   __closeNativeBackpropLibraryForTests,
   __setRustTrainDirEnabledForTests,
@@ -101,7 +107,7 @@ Deno.test("Native backprop library: missing candidates return null", () => {
   }
 });
 
-Deno.test("Rust trainDir: custom cost stays on the TypeScript loop", () => {
+Deno.test("Rust trainDir: custom cost cannot go to Rust", () => {
   const creature = new Creature(2, 1);
   const uuid = CreatureUtil.makeUUID(creature);
   const setup = prepareTraining(
@@ -125,7 +131,7 @@ Deno.test("Rust trainDir: custom cost stays on the TypeScript loop", () => {
       { iterations: 1 },
       new ConstantCost(),
       setup,
-    )?.includes("not used by WASM backprop"),
+    )?.includes("MSE only"),
     true,
   );
   assertEquals(
@@ -191,40 +197,114 @@ Deno.test("Rust trainDir is on by default unless NEAT_AI_BACKPROP_ENABLED=0", ()
   }
 });
 
-Deno.test("Rust trainDir: an expired hard deadline stays on TypeScript", () => {
-  const creature = new Creature(2, 1);
-  const uuid = CreatureUtil.makeUUID(creature);
-  const options: TrainOptions = {
-    iterations: 1,
-    disableRandomSamples: true,
-    hardDeadlineTS: 1,
-  };
-  const setup = prepareTraining(
-    creature,
-    options,
-    uuid.substring(Math.max(0, uuid.length - 8)),
-  );
-  assertEquals(
-    rustTrainDirSkipReason(creature, options, Costs.find("MSE"), setup),
-    "hardDeadlineTS has already expired",
-  );
-  assertEquals(
-    canUseRustTrainDir(creature, options, Costs.find("MSE"), setup, true),
-    false,
-  );
-});
-
-Deno.test("Rust trainDir: custom cost skips Rust and trains on the TypeScript loop", () => {
-  const creature = new Creature(2, 1);
+/** Two-record data directory shaped for `creature`. */
+function twoRecordDataDir(creature: Creature): string {
   const dataSet: DataRecordInterface[] = [
     { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
     { input: new Float32Array([1, 1]), output: new Float32Array([1]) },
   ];
-  const dataDir = makeDataDir(dataSet, dataSet.length, {
+  return makeDataDir(dataSet, dataSet.length, {
     input: creature.input,
     output: creature.output,
   });
-  __setRustTrainDirEnabledForTests(true);
+}
+
+/**
+ * Issue #4241: with Rust enabled, a request neat_ai_backpropagation cannot
+ * train is an error that names the reason. It never trains on the TypeScript
+ * loop instead.
+ */
+const UNSUPPORTED_REQUESTS: Array<{
+  name: string;
+  creature: () => Creature;
+  options: TrainOptions;
+  cost: () => CostInterface;
+  needle: string;
+}> = [
+  {
+    name: "custom cost",
+    creature: () => new Creature(2, 1),
+    options: { iterations: 1, disableRandomSamples: true },
+    cost: () => new ConstantCost(),
+    needle: "MSE only",
+  },
+  {
+    name: "dropout",
+    creature: () => new Creature(2, 1),
+    options: { iterations: 1, disableRandomSamples: true, dropoutRate: 0.2 },
+    cost: () => Costs.find("MSE"),
+    needle: "dropout",
+  },
+  {
+    name: "Muon",
+    creature: () => new Creature(2, 1),
+    options: {
+      iterations: 1,
+      disableRandomSamples: true,
+      gradientOrthogonalisation: "muon",
+    },
+    cost: () => Costs.find("MSE"),
+    needle: "Muon",
+  },
+  {
+    name: "recurrent",
+    creature: () => new Creature(2, 1, { feedbackEnabled: true }),
+    options: { iterations: 1, disableRandomSamples: true },
+    cost: () => Costs.find("MSE"),
+    needle: "recurrent",
+  },
+  {
+    name: "feedbackLoop",
+    creature: () => new Creature(2, 1),
+    options: { iterations: 1, disableRandomSamples: true, feedbackLoop: true },
+    cost: () => Costs.find("MSE"),
+    needle: "feedbackLoop",
+  },
+];
+
+for (const c of UNSUPPORTED_REQUESTS) {
+  Deno.test(`Rust trainDir: ${c.name} throws and names the reason (Issue #4241)`, () => {
+    const creature = c.creature();
+    const dataDir = twoRecordDataDir(creature);
+    __setRustTrainDirEnabledForTests(true);
+    try {
+      const error = assertThrows(
+        () => trainDir(creature, dataDir, c.options, c.cost()),
+        ConfigurationError,
+      );
+      assertEquals(error.reason, "UNSUPPORTED_BY_NATIVE_TRAINER");
+      assert(
+        error.message.includes(c.needle),
+        `the error should name ${c.needle}, got ${error.message}`,
+      );
+    } finally {
+      __setRustTrainDirEnabledForTests(undefined);
+      Deno.removeSync(dataDir, { recursive: true });
+    }
+  });
+
+  Deno.test(`Rust trainDirAsync: ${c.name} rejects and names the reason (Issue #4241)`, async () => {
+    const creature = c.creature();
+    const dataDir = twoRecordDataDir(creature);
+    __setRustTrainDirEnabledForTests(true);
+    try {
+      const error = await assertRejects(
+        () => trainDirAsync(creature, dataDir, c.options, c.cost()),
+        ConfigurationError,
+      );
+      assertEquals(error.reason, "UNSUPPORTED_BY_NATIVE_TRAINER");
+      assert(error.message.includes(c.needle));
+    } finally {
+      __setRustTrainDirEnabledForTests(undefined);
+      Deno.removeSync(dataDir, { recursive: true });
+    }
+  });
+}
+
+Deno.test("Rust trainDir: an explicit opt-out still trains a custom cost on the TypeScript loop", () => {
+  const creature = new Creature(2, 1);
+  const dataDir = twoRecordDataDir(creature);
+  __setRustTrainDirEnabledForTests(false);
   try {
     const result = trainDir(
       creature,
@@ -240,70 +320,23 @@ Deno.test("Rust trainDir: custom cost skips Rust and trains on the TypeScript lo
   }
 });
 
-Deno.test("Rust trainDir: dropout skips Rust and trains on the TypeScript loop", () => {
+Deno.test("Rust trainDir: an expired hard deadline is not a reason to skip Rust (Issue #4241)", () => {
   const creature = new Creature(2, 1);
-  const dataSet: DataRecordInterface[] = [
-    { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
-    { input: new Float32Array([1, 1]), output: new Float32Array([1]) },
-  ];
-  const dataDir = makeDataDir(dataSet, dataSet.length, {
-    input: creature.input,
-    output: creature.output,
-  });
-  __setRustTrainDirEnabledForTests(true);
-  try {
-    const result = trainDir(
-      creature,
-      dataDir,
-      { iterations: 1, disableRandomSamples: true, dropoutRate: 0.2 },
-      Costs.find("MSE"),
-    );
-    assert(Number.isFinite(result.error), "error should be finite");
-  } finally {
-    __setRustTrainDirEnabledForTests(undefined);
-    Deno.removeSync(dataDir, { recursive: true });
-  }
-});
-
-Deno.test("Rust trainDir: recurrent skips Rust and trains on the TypeScript loop", () => {
-  const creature = new Creature(2, 1, { feedbackEnabled: true });
+  const options: TrainOptions = {
+    iterations: 1,
+    disableRandomSamples: true,
+    hardDeadlineTS: 1,
+  };
   const uuid = CreatureUtil.makeUUID(creature);
   const setup = prepareTraining(
     creature,
-    { iterations: 1, disableRandomSamples: true },
+    options,
     uuid.substring(Math.max(0, uuid.length - 8)),
   );
   assertEquals(
-    rustTrainDirSkipReason(
-      creature,
-      { iterations: 1, disableRandomSamples: true },
-      Costs.find("MSE"),
-      setup,
-    )?.includes("recurrent"),
-    true,
+    rustTrainDirSkipReason(creature, options, Costs.find("MSE"), setup),
+    undefined,
   );
-
-  const dataSet: DataRecordInterface[] = [
-    { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
-    { input: new Float32Array([1, 1]), output: new Float32Array([1]) },
-  ];
-  const dataDir = makeDataDir(dataSet, dataSet.length, {
-    input: creature.input,
-    output: creature.output,
-  });
-  __setRustTrainDirEnabledForTests(true);
-  try {
-    const result = trainDir(
-      creature,
-      dataDir,
-      { iterations: 1, disableRandomSamples: true },
-      Costs.find("MSE"),
-    );
-    assert(Number.isFinite(result.error), "error should be finite");
-  } finally {
-    __setRustTrainDirEnabledForTests(undefined);
-    Deno.removeSync(dataDir, { recursive: true });
-  }
 });
 
 Deno.test("Rust trainDir: non-backprop options skip the Rust app", () => {
@@ -329,7 +362,7 @@ Deno.test("Rust trainDir: non-backprop options skip the Rust app", () => {
       creature: forward,
       options: { iterations: 1 },
       cost: new ConstantCost(),
-      needle: "not used by WASM backprop",
+      needle: "MSE only",
     },
     {
       name: "dropout",

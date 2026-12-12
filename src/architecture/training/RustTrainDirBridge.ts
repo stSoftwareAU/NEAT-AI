@@ -22,9 +22,11 @@
  * ...` lines and the legacy-deadline warning go through the same reporter, so a
  * pooled worker relays them to the parent's logger.
  *
- * Options that are not backpropagation skip Rust (predictive coding,
- * cross-validation, custom costs, dropout, fuzzing, quantisation, Muon,
- * recurrent / `feedbackLoop`). `trainingSampleRate` maps to `maxRecords`
+ * Options that are not backpropagation (custom costs, dropout, Muon,
+ * recurrent / `feedbackLoop`) cannot go to Rust. With Rust enabled,
+ * `trainDir` throws a `ConfigurationError` that names the reason instead of
+ * running the TypeScript loop (Issue #4241). Predictive coding is routed to
+ * its own trainer before this check. `trainingSampleRate` maps to `maxRecords`
  * (seeded random sample unless `disableRandomSamples`). `traceStore` is
  * forwarded to the ABI / `--trace-store`.
  *
@@ -348,9 +350,9 @@ export function isLegacyTrainDirWrapperActive(): boolean {
 }
 
 /**
- * Options that are not backpropagation (or that we do not want the
- * Rust trainer to support). When set, do not call Rust — keep the
- * TypeScript wrappers.
+ * Why `neat_ai_backpropagation` cannot train this request, or `undefined`
+ * when it can. With Rust enabled, `trainDir` turns a reason into a
+ * `ConfigurationError` (Issue #4241); it never runs the TypeScript loop.
  */
 export function rustTrainDirSkipReason(
   creature: Creature,
@@ -358,18 +360,14 @@ export function rustTrainDirSkipReason(
   cost: CostInterface,
   setup: TrainingSetupState,
 ): string | undefined {
-  if (
-    setup.hardDeadlineTS !== undefined &&
-    setup.hardDeadlineTS > 0 &&
-    setup.hardDeadlineTS <= Date.now()
-  ) {
-    return "hardDeadlineTS has already expired";
-  }
+  // Issue #4241: an expired `hardDeadlineTS` is not a reason to skip Rust.
+  // The deadline reaches the trainer as `deadlineEpochMs`, and a run that is
+  // already out of time returns on the normal result path.
   if (options.predictiveCoding?.enabled) {
     return "predictive coding is not backpropagation";
   }
   if (cost.getName() !== MSE.NAME) {
-    return `cost ${cost.getName()} is not used by WASM backprop`;
+    return `cost ${cost.getName()} is not supported by neat_ai_backpropagation (MSE only)`;
   }
   if (setup.iterationConfig.dropoutRate > 0) {
     return "dropout is not backpropagation";

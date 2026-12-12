@@ -23,6 +23,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `trainDir` / `trainDirAsync` no longer fall back to the TypeScript loop when
+  Rust is enabled. A request `neat_ai_backpropagation` cannot train (custom
+  cost, dropout, Muon, a recurrent creature, `feedbackLoop`) throws a
+  `ConfigurationError` with reason `UNSUPPORTED_BY_NATIVE_TRAINER` that names
+  the cause. A request whose hard deadline has already passed now goes to Rust,
+  which returns at once. Only an explicit `NEAT_AI_BACKPROP_ENABLED=0` still
+  selects the TypeScript loop (Issue #4241).
+
 ### Fixed
 
 - Preserve distinct `IF` synapse roles in production benchmark fixtures and
