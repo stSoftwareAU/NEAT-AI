@@ -17,7 +17,7 @@
  * Why `SIGKILL` and not the usual alternatives:
  *
  * - `SIGTERM` is swallowed when the main thread has a `SIGTERM` listener, and
- *   `evolveDir`, `evolveEnv` and `evolveRL` register one in
+ *   `evolveDir` and `evolveRL` register one in
  *   `src/creature/CreatureTraining.ts`.
  * - `Deno.exit` called from a Worker ends only that Worker, not the process.
  *
@@ -50,7 +50,7 @@
  * itself.
  *
  * `armRunWatchdog` in `src/creature/EvolveRunWatchdog.ts` arms this primitive
- * for `evolveDir`, `evolveEnv` and `evolveRL` when `timeoutMinutes` is set
+ * for `evolveDir` and `evolveRL` when `timeoutMinutes` is set
  * (Issue #4067).
  *
  * @module

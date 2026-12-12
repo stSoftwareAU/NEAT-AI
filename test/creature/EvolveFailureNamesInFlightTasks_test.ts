@@ -3,7 +3,6 @@ import { Creature } from "@creature";
 import {
   evolveDir,
   type EvolveDirDeps,
-  evolveEnv,
   evolveRL,
 } from "../../src/creature/CreatureTraining.ts";
 import type { Neat } from "@neat/Neat.ts";
@@ -12,7 +11,6 @@ import {
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
-import type { LegacyEpisodeAdapter } from "@creature/EpisodicFitnessTypes.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -35,22 +33,6 @@ function tinyDataSet(): DataRecordInterface[] {
     { input: new Float32Array([1, 0]), output: new Float32Array([1]) },
     { input: new Float32Array([1, 1]), output: new Float32Array([0]) },
   ];
-}
-
-function buildEnvAdapter(): LegacyEpisodeAdapter<null, number> {
-  return {
-    inputCount: 1,
-    outputCount: 1,
-    maxSteps: 1,
-    reset: () => null,
-    observe: () => new Float32Array([1.0]),
-    decode: (output: Float32Array) => output[0],
-    step: (_state: null, action: number) => ({
-      state: null,
-      reward: -Math.abs(action - 99),
-      done: true,
-    }),
-  };
 }
 
 class UnreachableAdapter extends EpisodeAdapter<null, number> {
@@ -172,46 +154,6 @@ Deno.test({
     } finally {
       setLogger(prior);
       await Deno.remove(dataSetDir, { recursive: true });
-    }
-  },
-});
-
-Deno.test({
-  name:
-    "evolveEnv: a rejected generation names in-flight and unmerged training tasks (Issue #4099)",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    await initWasmForTests();
-    const creature = new Creature(1, 1, { layers: [{ count: 3 }] });
-    const failure = new Error("boom");
-    const prior = getLogger();
-    const lines: string[] = [];
-    let captured: Neat | undefined;
-    const deps: EvolveDirDeps = {
-      startTimeMS: START_MS,
-      now: () => START_MS,
-      onNeatReady: (neat) => {
-        captured = neat;
-        strandWorkThenFail(neat, failure, lines);
-      },
-    };
-    try {
-      let caught: unknown;
-      try {
-        await evolveEnv(creature, buildEnvAdapter(), {
-          populationSize: 6,
-          iterations: 500,
-          timeoutMinutes: 5,
-          threads: 1,
-        }, deps);
-      } catch (error) {
-        caught = error;
-      }
-      assertTasksNamed(lines, failure, caught);
-      assertNothingStranded(captured);
-    } finally {
-      setLogger(prior);
     }
   },
 });

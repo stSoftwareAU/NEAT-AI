@@ -2,7 +2,7 @@
  * Subprocess fixture for `test/creature/EvolveFirstGenerationBusyLoop_test.ts`
  * (Issue #4067, part of #4060). Run as
  * `deno run ... BusyLoopFirstGenerationFixture.ts <mode>`, where mode is
- * `dir|env|rl` (busy loop) or `dir-return|env-return|rl-return` (normal run).
+ * `dir|rl` (busy loop) or `dir-return|rl-return` (normal run).
  *
  * `neat.evolve` is replaced with a synchronous `for (;;) {}`. The loop never
  * yields, so the in-process bound cannot fire. Only the off-main-thread
@@ -20,7 +20,6 @@ import { Creature } from "@creature";
 import {
   evolveDir,
   type EvolveDirDeps,
-  evolveEnv,
   evolveRL,
 } from "@creature/CreatureTraining.ts";
 import type { Neat } from "@neat/Neat.ts";
@@ -28,7 +27,6 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
-import type { LegacyEpisodeAdapter } from "@creature/EpisodicFitnessTypes.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { initWasmForTests } from "../../_initWasm.ts";
 
@@ -42,26 +40,6 @@ function tinyDataSet(): DataRecordInterface[] {
     { input: new Float32Array([1, 0]), output: new Float32Array([1]) },
     { input: new Float32Array([1, 1]), output: new Float32Array([0]) },
   ];
-}
-
-function buildLegacyAdapter(): LegacyEpisodeAdapter<null, number> {
-  return {
-    inputCount: 1,
-    outputCount: 1,
-    maxSteps: 1,
-    reset(_seed?: number): null {
-      return null;
-    },
-    observe(_state: null): Float32Array {
-      return new Float32Array([1.0]);
-    },
-    decode(output: Float32Array): number {
-      return output[0];
-    },
-    step(_state: null, action: number) {
-      return { state: null, reward: -Math.abs(action - 99), done: true };
-    },
-  };
 }
 
 class UnreachableAdapter extends EpisodeAdapter<null, number> {
@@ -95,7 +73,7 @@ if (import.meta.main) {
   const mode = Deno.args[0];
   const returns = mode.endsWith("-return");
   const entry = returns ? mode.slice(0, -"-return".length) : mode;
-  if (entry !== "dir" && entry !== "env" && entry !== "rl") {
+  if (entry !== "dir" && entry !== "rl") {
     throw new Error(`unknown mode: ${mode}`);
   }
 
@@ -130,8 +108,6 @@ if (import.meta.main) {
       options,
       deps,
     );
-  } else if (entry === "env") {
-    await evolveEnv(new Creature(1, 1), buildLegacyAdapter(), options, deps);
   } else {
     await evolveRL(new Creature(1, 1), new UnreachableAdapter(), options, deps);
   }

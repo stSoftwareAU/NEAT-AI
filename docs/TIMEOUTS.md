@@ -2,7 +2,7 @@
 
 How long can an evolution run actually take? This document is the single source
 of truth for the **`timeoutMinutes`** option and the **absolute hard cap** that
-bounds `evolveDir` (and its siblings `evolveDataSet`, `evolveEnv`, `evolveRL`).
+bounds `evolveDir` (and its siblings `evolveDataSet` and `evolveRL`).
 
 > [!IMPORTANT]
 > **The guarantee in one line:** a run configured with `timeoutMinutes = T`
@@ -26,7 +26,7 @@ That guarantee has exactly one carve-out.
 > (`[Neat] First generation wedged after Ns … in-flight: <ids>`) and `evolveDir`
 > returns with `generation === 0` and
 > `terminationReason: "first-generation-wedged"`. Every generation after the
-> first is capped exactly as described below. `evolveEnv` and `evolveRL` apply
+> first is capped exactly as described below. `evolveRL` applies
 > the same first-generation bound and hard cap as `evolveDir` (Issue #4056);
 > `evolveDataSet` delegates to `evolveDir`.
 
@@ -91,7 +91,7 @@ predicate, applying the same one-generation floor
   phase returns `evolve()` checks `isRunAbandonedSince` and returns before
   anything sorts or commits `neat.population`. The result it hands back is still
   real — the champion and averages come from a sorted _copy_ of the population —
-  because `evolveDir`, `evolveEnv` and `evolveRL` all race `evolve()` against
+  because `evolveDir` and `evolveRL` both race `evolve()` against
   the same deadlines and adopt that champion. A generation abandoned later,
   while breeding, mutating or deduplicating, is different: nothing was
   committed, so its result is marked `constructionAbandoned` and the callers do
@@ -220,7 +220,7 @@ A GRQ-22 `location` child was silent for ~2.5 h, which was equally consistent
 with a wedge in the teardown as with one in the loop.
 
 [`src/creature/BoundedEvolveTeardown.ts`](../src/creature/BoundedEvolveTeardown.ts)
-is the single teardown shared by `evolveDir`, `evolveEnv` and `evolveRL`. It
+is the single teardown shared by `evolveDir` and `evolveRL`. It
 runs three steps, in this order (with a short naming pass between steps 2 and 3,
 described after the list):
 
@@ -254,8 +254,8 @@ terminating the workers, so those tasks are named there too.
 
 On a normal finish, `finishUp()` also checks `trainingComplete` and
 `discoveryComplete`, even when neither in-progress map contains work. A queued
-result keeps the loop open for another generation to process it. In `evolveDir`,
-`evolveEnv` and `evolveRL`, the over-run guard trips at the same instant the
+result keeps the loop open for another generation to process it. In `evolveDir`
+and `evolveRL`, the over-run guard trips at the same instant the
 time budget ends the last generation, so it fires on every run that ends on its
 time budget. When it stops new generations while a mergeable result is still
 queued (a training result with a finite error, or any discovery result), the
@@ -308,7 +308,7 @@ discovery or replay creature built from a trained fittest keeps that earlier
 task's `trainID` tag.
 
 Issue #4061 narrows what the restore step may hand back. Each entry point
-(`evolveDir`, `evolveEnv`, `evolveRL`) validates the caller's creature on entry
+(`evolveDir`, `evolveRL`) validates the caller's creature on entry
 (Issue #4078) and then snapshots it. A caller with fewer than `input + output`
 neurons, or one that fails `validate()`, is rejected with a `ValidationError`
 before any signal listener, worker or population is registered or built, and is
@@ -329,7 +329,7 @@ instead, because that population can still hold the caller's creature.
 
 Issue #4072 covers the failure path, which the teardown above does not. Each
 entry point's outer `finally` removes its SIGTERM listener on every exit, and
-`evolveEnv` and `evolveRL` also remove their abort listener, so a run that
+`evolveRL` also removes its abort listener, so a run that
 throws no longer swallows a supervisor's SIGTERM. When the run fails before the
 success path's teardown has completed, that `finally` also terminates the
 `WorkerHandler`s (`evolveDir`) or the `EpisodeWorkerPool` (`evolveRL`, when one
@@ -337,7 +337,7 @@ was created), names the tasks the run leaves behind
 (`abandonInFlightAtTeardown()` for those in flight, then
 `discardUnprocessedResults()` for results queued but never merged), disposes the
 population except the caller's creature, disposes the champion and releases the
-process-global evolve caches. `evolveEnv` creates no workers. Each of those
+process-global evolve caches. Each of those
 cleanup steps is isolated: an error is logged and never replaces the error that
 caused the failure, which still propagates to the caller. The Issue #4061
 restore still runs first, before the population is disposed. The success and
@@ -810,7 +810,7 @@ applies.
 
 ### Armed by the training entry points (Issue #4067)
 
-When `timeoutMinutes` is set, `evolveDir`, `evolveEnv` and `evolveRL` arm the
+When `timeoutMinutes` is set, `evolveDir` and `evolveRL` arm the
 watchdog through `armRunWatchdog` in
 [`src/creature/EvolveRunWatchdog.ts`](../src/creature/EvolveRunWatchdog.ts), at
 the start of the main try block and before the population is seeded. With no
@@ -1450,10 +1450,8 @@ unit-covered in
 never settles with `timeoutMinutes` 5 and asserts `evolveDir` returns with
 `first-generation-wedged` once the bound passes; the bound itself is
 unit-covered in `test/NEAT/HardDeadline.ts`.
-[`test/creature/EvolveEnvHardDeadline_test.ts`](../test/creature/EvolveEnvHardDeadline_test.ts)
-and
 [`test/creature/EvolveRLHardDeadline_test.ts`](../test/creature/EvolveRLHardDeadline_test.ts)
-drive the same cases through `evolveEnv` and `evolveRL` (Issue #4056). The
+drives the same cases through `evolveRL` (Issue #4056). The
 replay-queue hard-cap bound has dedicated coverage in
 [`test/NEAT/DiscoveryReplayQueueDeadline.ts`](../test/NEAT/DiscoveryReplayQueueDeadline.ts).
 

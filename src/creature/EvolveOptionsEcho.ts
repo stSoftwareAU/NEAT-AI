@@ -3,7 +3,7 @@
  * (Issue #3422, revised by Issue #3427).
  *
  * Only the options the calling program actually requested are echoed — the raw
- * options object passed to `evolveDir`/`evolveDataSet`/`evolveEnv`/`evolveRL`,
+ * options object passed to `evolveDir`/`evolveDataSet`/`evolveRL`,
  * i.e. the changes from defaults. The fully-resolved config is deliberately not
  * recorded because the defaults can be inferred downstream; capturing just the
  * request keeps the persisted `result.json` small and shows exactly which knobs
