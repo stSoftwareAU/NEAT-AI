@@ -10,7 +10,6 @@ import { yellow } from "@std/fmt/colors";
 import { format } from "@std/fmt/duration";
 import { getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
-import { writeCreatures } from "@creature/CheckpointWriter.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { DatasetError } from "@errors/DatasetError.ts";
 import {
@@ -89,6 +88,7 @@ import { buildRLSeedSet } from "@creature/EvolveRLSeedSet.ts";
 import {
   assertEvolveCallerUsable,
   disposeEvolvePopulation,
+  persistEvolveOutcome,
   releaseEvolveCaches,
   restoreEvolveChampion,
   snapshotEvolveCaller,
@@ -878,10 +878,10 @@ export async function evolveDir(
       }
 
       // GRQ #4472: the post-loop teardown is bounded, so "the loop ended on time"
-      // translates into "the process returned on time". The champion restore and
-      // the checkpoint write run first — before worker termination or the Issue
-      // #1509 replay drain, either of which can be abandoned without losing the
-      // generations already evolved.
+      // translates into "the process returned on time". The checkpoint write and
+      // the champion restore run first (Issue #4239) — before worker termination
+      // or the Issue #1509 replay drain, either of which can be abandoned without
+      // losing the generations already evolved.
       await runBoundedEvolveTeardown({
         label: "evolveDir",
         neat,
@@ -891,16 +891,15 @@ export async function evolveDir(
           unreclaimableWorkersHandled = true;
         },
         persist: async () => {
-          restoreEvolveChampion(
-            creature,
-            bestCreature,
-            callerSnapshot,
-            config.debug,
-            "training:restoreBest",
-          );
-          if (config.creatureStore) {
-            await writeCreatures(neat, config.creatureStore);
-          }
+          await persistEvolveOutcome({
+            source: neat,
+            creatureStore: config.creatureStore,
+            caller: creature,
+            champion: bestCreature,
+            snapshot: callerSnapshot,
+            debug: config.debug,
+            label: "training:restoreBest",
+          });
           // Issue #3934: the run's last chance to append the training events that
           // settled after the final generation's flush. Without it the last
           // generation's measurements stay in the buffer and are lost — a log that
@@ -1370,23 +1369,22 @@ export async function evolveEnv<S, A>(
       // No worker pool to terminate — episode rollouts ran inline. The replay queue
       // never had a chance to schedule anything (no dataDir was provided), but it
       // is drained for symmetry with evolveDir() in case a future change wires one
-      // through. GRQ #4472: same bounded teardown, so the champion restore and the
-      // checkpoint write cannot be stranded behind a drain that will not end.
+      // through. GRQ #4472: same bounded teardown, so the checkpoint write and the
+      // champion restore cannot be stranded behind a drain that will not end.
       await runBoundedEvolveTeardown({
         label: "evolveEnv",
         neat,
         exitOnUnreclaimableWorkers: config.exitOnUnreclaimableWorkers,
         persist: async () => {
-          restoreEvolveChampion(
-            creature,
-            bestCreature,
-            callerSnapshot,
-            config.debug,
-            "evolveEnv:restoreBest",
-          );
-          if (config.creatureStore) {
-            await writeCreatures(neat, config.creatureStore);
-          }
+          await persistEvolveOutcome({
+            source: neat,
+            creatureStore: config.creatureStore,
+            caller: creature,
+            champion: bestCreature,
+            snapshot: callerSnapshot,
+            debug: config.debug,
+            label: "evolveEnv:restoreBest",
+          });
           // Issue #3934: the run's last chance to append the training events that
           // settled after the final generation's flush. Without it the last
           // generation's measurements stay in the buffer and are lost — a log that
@@ -2137,16 +2135,15 @@ export async function evolveRL<S, A>(
         neat,
         exitOnUnreclaimableWorkers: config.exitOnUnreclaimableWorkers,
         persist: async () => {
-          restoreEvolveChampion(
-            creature,
-            bestCreature,
-            callerSnapshot,
-            config.debug,
-            "evolveRL:restoreBest",
-          );
-          if (config.creatureStore) {
-            await writeCreatures(neat, config.creatureStore);
-          }
+          await persistEvolveOutcome({
+            source: neat,
+            creatureStore: config.creatureStore,
+            caller: creature,
+            champion: bestCreature,
+            snapshot: callerSnapshot,
+            debug: config.debug,
+            label: "evolveRL:restoreBest",
+          });
           // Issue #3934: the run's last chance to append the training events that
           // settled after the final generation's flush. Without it the last
           // generation's measurements stay in the buffer and are lost — a log that

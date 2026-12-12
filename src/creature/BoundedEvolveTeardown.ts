@@ -20,9 +20,9 @@
  * This module makes the teardown itself bounded, so "the loop ended on time"
  * always translates into "the process returned on time":
  *
- *  1. **Persist first.** The champion restore and the checkpoint write run
+ *  1. **Persist first.** The checkpoint write and then the champion restore run
  *     before anything that can block, so completed work reaches disk even in
- *     the worst case.
+ *     the worst case (Issue #4239).
  *  2. **Bound each blocking step.** Worker termination and the replay drain get
  *     a short, explicit budget. Detaching something we cannot stop is
  *     acceptable; hanging on it is not.
@@ -139,9 +139,11 @@ export interface BoundedEvolveTeardownOptions {
   /** Entry point being torn down (`"evolveDir"`, …) — used in log lines. */
   label: string;
   /**
-   * Champion restore + checkpoint write. Runs unbounded, first, so the evolved
-   * improvement is on disk before any step that can block. A failure is logged, the rest of the teardown still
-   * runs, and the error is re-thrown once the workers are down — never swallowed.
+   * Checkpoint write, then champion restore (Issue #4239). Runs unbounded,
+   * first, so the evolved improvement is on disk before any step that can block.
+   * The write precedes the restore because the caller is itself a population
+   * member. A failure is logged, the rest of the teardown still runs, and the
+   * error is re-thrown once the workers are down — never swallowed.
    */
   persist: () => Promise<void>;
   /**
