@@ -10,23 +10,19 @@
  *
  * Usage: `deno run -A scripts/native_deadline_probe.ts <scenario>`
  *
- * The caller sets the environment; this driver never sets it. It checks the
- * preconditions that make the forced adapter real and exits 2 when they do not
- * hold:
- *   - FFI scenarios need a resolvable `libneat_ai_backpropagation` and
- *     `NEAT_AI_BACKPROP_REQUIRE_FFI=1`, so the CLI fallback is refused.
- *   - CLI scenarios need no resolvable library (so the bridge spawns the CLI),
- *     and `NEAT_AI_BACKPROP_BINARY_PATH` set.
+ * The caller sets the environment; this driver never sets it. Every scenario
+ * needs a resolvable `libneat_ai_backpropagation` (`trainDir` has no other
+ * backend since Issue #4241); the driver exits 2 when none resolves.
  *
  * The adapter that ran is read from the bridge's own info log
- * (`trainDir using FFI ...` / `trainDir using CLI ...`), not inferred.
+ * (`trainDir using FFI ...`), not inferred.
  *
  * Scenarios:
- *   ffi-productive, cli-productive  8000 records, 500 identity hidden neurons,
- *                                   1 s deadline (the first epoch outlasts it).
- *   ffi-expired, cli-expired        deadline now + 1 ms (expires before useful work).
- *   legacy-ffi, legacy-cli          100 records, 3 hidden neurons, far-future
- *                                   deadline, on a legacy engine.
+ *   ffi-productive       8000 records, 500 identity hidden neurons, 1 s
+ *                        deadline (the first epoch outlasts it).
+ *   ffi-expired          a run deadline of now (expires before useful work).
+ *   legacy-ffi           100 records, 3 hidden neurons, far-future deadline, on
+ *                        a legacy engine.
  *   worker-productive               the productive fixture through a real
  *                                   `WorkerHandler` (a Deno Worker).
  *   scheduler-productive            the productive fixture dispatched by the
@@ -62,29 +58,19 @@ import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import type { ResponseData } from "@multithreading/workers/WorkerHandler.ts";
 import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
 
-export type Adapter = "ffi" | "cli";
+/** The only `trainDir` adapter since Issue #4241. */
+export type Adapter = "ffi";
 
-export type Scenario =
-  | "ffi-productive"
-  | "cli-productive"
-  | "ffi-expired"
-  | "cli-expired"
-  | "legacy-ffi"
-  | "legacy-cli"
-  | "worker-productive"
-  | "scheduler-productive";
+/** Every scenario this driver runs; each one trains through the FFI library. */
+export const SCENARIOS = [
+  "ffi-productive",
+  "ffi-expired",
+  "legacy-ffi",
+  "worker-productive",
+  "scheduler-productive",
+] as const;
 
-/** Scenario -> the adapter it must force. */
-export const SCENARIO_ADAPTER: Record<Scenario, Adapter> = {
-  "ffi-productive": "ffi",
-  "cli-productive": "cli",
-  "ffi-expired": "ffi",
-  "cli-expired": "cli",
-  "legacy-ffi": "ffi",
-  "legacy-cli": "cli",
-  "worker-productive": "ffi",
-  "scheduler-productive": "ffi",
-};
+export type Scenario = typeof SCENARIOS[number];
 
 const PRODUCTIVE_RECORDS = 8_000;
 const PRODUCTIVE_HIDDEN = 500;
@@ -101,17 +87,22 @@ const SCHEDULED_DEADLINE_MS = 2_000;
 const SCHEDULED_RECORDS = 40_000;
 const SCHEDULED_HIDDEN = 1_000;
 /**
- * Expired-before-useful-work deadline, carried by the relative budget so the
- * scenario does not depend on how a past `hardDeadlineTS` is routed: the run's
- * one deadline is `min(now + budget, hardDeadlineTS)`, which is `now` here,
- * while the hard deadline stays far in the future and the native trainer is
- * still reached.
+ * Expired-before-useful-work deadline. `trainDir` refuses a `hardDeadlineTS`
+ * that has already passed (`RustTrainDirError`, `DEADLINE_EXPIRED`, Issue
+ * #4241), and a deadline one millisecond out loses that race in practice. The
+ * expiry is therefore carried by the relative budget: the run's one deadline is
+ * `min(now + budget, hardDeadlineTS)`, which is `now` here, while the hard
+ * deadline stays far in the future and the native trainer is still reached.
  */
 const EXPIRED_BUDGET_MINUTES = 1e-9;
 const EXPIRED_HARD_DEADLINE_OFFSET_MS = 600_000;
 const SMALL_RECORDS = 100;
 const SMALL_HIDDEN = 3;
 const LEGACY_DEADLINE_MS = 600_000;
+
+/** How a worker scenario knows FFI ran: its isolate's log is not captured. */
+const FFI_ONLY_ADAPTER_SOURCE =
+  "inferred: trainDir has no backend but the FFI library (Issue #4241), so a train response proves FFI ran (worker isolate log not captured)";
 
 /** Fields of the JSON line the test reads. `null` means not applicable or NaN. */
 interface ProbeOutput {
@@ -186,47 +177,24 @@ export function installRecorder(): Recorded {
   return recorded;
 }
 
-/** The adapter the bridge logged, or `none` when it fell through to TypeScript. */
+/** The adapter the bridge logged, or `none` when no FFI line was logged. */
 export function adapterFrom(
   infos: string[],
 ): { adapter: Adapter | "none"; log: string | null } {
-  const line = infos.find((message) =>
-    message.includes("trainDir using FFI") ||
-    message.includes("trainDir using CLI")
-  );
+  const line = infos.find((message) => message.includes("trainDir using FFI"));
   if (line === undefined) return { adapter: "none", log: null };
-  return { adapter: line.includes("using FFI") ? "ffi" : "cli", log: line };
+  return { adapter: "ffi", log: line };
 }
 
-/** Refuse to run a forced-adapter scenario whose adapter would not be the one forced. */
-export function checkAdapterPrecondition(
-  adapter: Adapter,
+/** Refuse to run when no `libneat_ai_backpropagation` resolves. */
+export function checkLibraryPrecondition(
   lib: string | null = findNativeBackpropLibrary(),
-  readEnv: (name: string) => string | undefined = (name) => Deno.env.get(name),
 ): void {
-  if (adapter === "ffi") {
-    if (lib === null) {
-      fail(
-        2,
-        "FFI scenario: no libneat_ai_backpropagation resolves; set NEAT_AI_BACKPROP_LIB_PATH",
-      );
-    }
-    if (readEnv("NEAT_AI_BACKPROP_REQUIRE_FFI") !== "1") {
-      fail(
-        2,
-        "FFI scenario: set NEAT_AI_BACKPROP_REQUIRE_FFI=1 so the CLI fallback is refused",
-      );
-    }
-    return;
-  }
-  if (lib !== null) {
+  if (lib === null) {
     fail(
       2,
-      `CLI scenario: the FFI library resolves to ${lib}; the CLI would not be exercised`,
+      "no libneat_ai_backpropagation resolves; set NEAT_AI_BACKPROP_LIB_PATH",
     );
-  }
-  if (!readEnv("NEAT_AI_BACKPROP_BINARY_PATH")) {
-    fail(2, "CLI scenario: set NEAT_AI_BACKPROP_BINARY_PATH");
   }
 }
 
@@ -404,9 +372,9 @@ function runTrainScenario(
 /**
  * The productive fixture through a real `WorkerHandler` (a Deno Worker). The
  * worker runs the same `trainDir`, with the same environment as this process.
- * Logs from the worker isolate do not reach this recorder; the adapter is
- * taken from `NEAT_AI_BACKPROP_REQUIRE_FFI=1`, which refuses the CLI, so a
- * train response proves FFI ran.
+ * Logs from the worker isolate do not reach this recorder; `trainDir` has no
+ * backend but the FFI library (Issue #4241), so a train response proves FFI
+ * ran.
  */
 async function runWorkerScenario(recorded: Recorded): Promise<ProbeOutput> {
   const creature = creatureFrom(wideCreatureJSON(PRODUCTIVE_HIDDEN));
@@ -445,13 +413,11 @@ async function runWorkerScenario(recorded: Recorded): Promise<ProbeOutput> {
 
     const train = data?.train;
     const returned = train ? parameterMap(train.creature) : undefined;
-    const requireFfi = Deno.env.get("NEAT_AI_BACKPROP_REQUIRE_FFI") === "1";
     return {
       scenario: "worker-productive",
-      adapter: train !== undefined && requireFfi ? "ffi" : "none",
+      adapter: train !== undefined ? "ffi" : "none",
       adapterLog: null,
-      adapterSource:
-        "inferred: NEAT_AI_BACKPROP_REQUIRE_FFI=1 refuses the CLI, so a train response proves FFI ran (worker isolate log not captured)",
+      adapterSource: FFI_ONLY_ADAPTER_SOURCE,
       deadlineEpochMs,
       timedOut: train?.timedOut ?? null,
       timedOutOnWire: train !== undefined && "timedOut" in train,
@@ -534,13 +500,9 @@ async function runSchedulerScenario(recorded: Recorded): Promise<ProbeOutput> {
     const returned = train ? parameterMap(train.creature) : undefined;
     return {
       scenario: "scheduler-productive",
-      adapter: train !== undefined &&
-          Deno.env.get("NEAT_AI_BACKPROP_REQUIRE_FFI") === "1"
-        ? "ffi"
-        : "none",
+      adapter: train !== undefined ? "ffi" : "none",
       adapterLog: null,
-      adapterSource:
-        "inferred: NEAT_AI_BACKPROP_REQUIRE_FFI=1 refuses the CLI, so a train response proves FFI ran (worker isolate log not captured)",
+      adapterSource: FFI_ONLY_ADAPTER_SOURCE,
       deadlineEpochMs,
       timedOut: train?.timedOut ?? null,
       timedOutOnWire: train !== undefined && "timedOut" in train,
@@ -573,15 +535,18 @@ async function runSchedulerScenario(recorded: Recorded): Promise<ProbeOutput> {
 
 async function main(): Promise<void> {
   const scenario = Deno.args[0] as Scenario | undefined;
-  if (scenario === undefined || !(scenario in SCENARIO_ADAPTER)) {
+  if (
+    scenario === undefined ||
+    !(SCENARIOS as readonly string[]).includes(scenario)
+  ) {
     fail(
       2,
       `usage: deno run -A scripts/native_deadline_probe.ts <${
-        Object.keys(SCENARIO_ADAPTER).join("|")
+        SCENARIOS.join("|")
       }>`,
     );
   }
-  checkAdapterPrecondition(SCENARIO_ADAPTER[scenario]);
+  checkLibraryPrecondition();
   const recorded = installRecorder();
 
   const output = scenario === "worker-productive"

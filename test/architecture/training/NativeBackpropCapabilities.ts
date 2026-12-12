@@ -451,20 +451,20 @@ Deno.test("nativeBackpropTrain throws the native error message on a non-OK statu
   }
 });
 
-// --- real library (optional) -----------------------------------------------
+// --- real library ------------------------------------------------------------
 
-const REQUIRE_FFI = Deno.env.get("NEAT_AI_BACKPROP_REQUIRE_FFI") === "1";
 const realLibPath = findNativeBackpropLibrary();
 
+// Issue #4241: trainDir needs the library, so a run without it fails here too
+// rather than skipping the case.
 Deno.test({
   name:
-    "real libneat_ai_backpropagation deadline capability matches what the binary advertises (requires native libneat_ai_backpropagation)",
-  ignore: realLibPath === null && !REQUIRE_FFI,
+    "real libneat_ai_backpropagation deadline capability matches what the library exports (requires native libneat_ai_backpropagation)",
   fn: () => {
     try {
       if (realLibPath === null) {
         throw new Error(
-          "NEAT_AI_BACKPROP_REQUIRE_FFI=1 but no libneat_ai_backpropagation was found",
+          "no libneat_ai_backpropagation was found; trainDir requires it (set NEAT_AI_BACKPROP_LIB_PATH)",
         );
       }
       const probeSymbols = {

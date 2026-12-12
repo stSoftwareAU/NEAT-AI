@@ -4,9 +4,10 @@ import { parse } from "@std/yaml";
 /**
  * The native deadline job runs the real NEAT-AI-Backpropagation engines
  * (Issue #4119). These checks pin the workflow's shape so the gate cannot be
- * silently weakened: FFI must be required, the test files must run, the engine
- * pins must stay distinct, the job must be bounded, and the build step must
- * export the engine paths the tests read.
+ * silently weakened: the test files must run, the engine pins must stay
+ * distinct, the job must be bounded, and the build step must export the engine
+ * paths the tests read (an engine whose path is set is required, so exporting
+ * both makes a missing engine fail the job).
  */
 
 interface Step {
@@ -70,26 +71,20 @@ function findStep(job: Job, name: string): Step {
 }
 
 Deno.test(
-  "native-backprop.yml test step requires FFI (NEAT_AI_BACKPROP_REQUIRE_FFI=1)",
+  "Issue #4241: native-backprop.yml uses no retired switch and builds no CLI binary",
   async () => {
-    const step = findStep(findJob(await loadWorkflow()), TEST_STEP);
-    assertEquals(
-      step.env?.NEAT_AI_BACKPROP_REQUIRE_FFI,
-      "1",
-      "missing engines must fail the job, not skip the deadline cases",
-    );
-  },
-);
-
-Deno.test(
-  "native-backprop.yml test step requires the LEGACY engine (NEAT_AI_BACKPROP_REQUIRE_LEGACY=1)",
-  async () => {
-    const step = findStep(findJob(await loadWorkflow()), TEST_STEP);
-    assertEquals(
-      step.env?.NEAT_AI_BACKPROP_REQUIRE_LEGACY,
-      "1",
-      "a missing or mis-detected legacy engine must fail the job, not skip the legacy cases",
-    );
+    const text = await Deno.readTextFile(WORKFLOW);
+    for (
+      const retired of [
+        "NEAT_AI_BACKPROP_ENABLED",
+        "NEAT_AI_BACKPROP_REQUIRE_FFI",
+        "NEAT_AI_BACKPROP_REQUIRE_LEGACY",
+        "NEAT_AI_BACKPROP_BINARY_PATH",
+        "release/neat_ai_backpropagation\"",
+      ]
+    ) {
+      assert(!text.includes(retired), `workflow must not mention ${retired}`);
+    }
   },
 );
 

@@ -29,10 +29,6 @@ import {
 } from "@architecture/training/TrainingSetup.ts";
 import { runSingleEpoch } from "@architecture/training/TrainingEpoch.ts";
 import {
-  isLegacyTrainDirWrapperActive,
-  isRustTrainDirEnabled,
-} from "@architecture/training/RustTrainDirBridge.ts";
-import {
   applyEpochOutcome,
   createEpochState,
 } from "@architecture/training/TrainingOutcome.ts";
@@ -51,6 +47,10 @@ export interface TrainingLoopResult {
 
 /**
  * Executes the main training loop over the provided binary files.
+ *
+ * Issue #4241: `trainDir` no longer reaches this loop — it runs only on the
+ * Rust trainer. The loop is kept until the TypeScript backpropagation is
+ * deleted in Issue #4240.
  */
 export function runTrainingLoop(
   creature: Creature,
@@ -59,14 +59,6 @@ export function runTrainingLoop(
   cost: CostInterface,
   setup: TrainingSetupState,
 ): TrainingLoopResult {
-  if (isRustTrainDirEnabled() && !isLegacyTrainDirWrapperActive()) {
-    throw new Error(
-      "trainDir must not use the TypeScript/WASM training loop when " +
-        "NEAT_AI_BACKPROP_ENABLED=1. neat_ai_backpropagation must handle " +
-        "this request; silent WASM fallback is not allowed.",
-    );
-  }
-
   const { backPropConfig, iterationConfig, targetError, iterations, ID } =
     setup;
 

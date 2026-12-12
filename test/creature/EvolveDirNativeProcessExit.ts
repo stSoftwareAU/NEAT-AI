@@ -8,7 +8,6 @@ import {
 
 async function runQuarantine(
   lateReturn: boolean,
-  cli = false,
   singleThread = false,
 ): Promise<void> {
   const dir = await Deno.makeTempDir({ prefix: "evolve-native-exit-" });
@@ -17,7 +16,7 @@ async function runQuarantine(
   let killed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const fixture = await nativeProcessFixture(dir, cli);
+    const fixture = await nativeProcessFixture(dir);
     child = new Deno.Command(Deno.execPath(), {
       args: [
         "run",
@@ -84,24 +83,6 @@ async function runQuarantine(
     assertEquals(killed, false, output);
     assertEquals(status.code, 0, output);
     assertStringIncludes(output, "native work may still be running", output);
-    if (cli) {
-      const marker = stdout.find((line) =>
-        line.startsWith("NATIVE_CALL_STARTED pid=")
-      )!;
-      const pid = marker.slice("NATIVE_CALL_STARTED pid=".length);
-      const check = await new Deno.Command("ps", {
-        args: ["-p", pid, "-o", "stat="],
-        stdin: "null",
-        stdout: "piped",
-        stderr: "piped",
-      }).output();
-      // A zombie has exited too; its parent/runtime reaps it, never runs training.
-      const state = new TextDecoder().decode(check.stdout).trim();
-      assert(
-        check.code === 1 || state.startsWith("Z"),
-        `CLI child ${pid} survived worker termination: ${state}`,
-      );
-    }
     if (lateReturn) {
       assertStringIncludes(output, "NATIVE_TRAIN_FINISHED", output);
       const request = JSON.parse(
@@ -137,20 +118,7 @@ Deno.test({
 });
 
 Deno.test({
-  name:
-    "evolveDir exits and kills the CLI trainer when its worker is quarantined",
-  ignore: Deno.build.os === "windows", // POSIX C fixture.
-  fn: () => runQuarantine(false, true),
-});
-
-Deno.test({
   name: "evolveDir with threads=1 exits after native training is quarantined",
   ignore: Deno.build.os === "windows", // POSIX C fixture.
-  fn: () => runQuarantine(false, false, true),
-});
-
-Deno.test({
-  name: "evolveDir with threads=1 kills a quarantined CLI trainer and exits",
-  ignore: Deno.build.os === "windows", // POSIX C fixture.
-  fn: () => runQuarantine(false, true, true),
+  fn: () => runQuarantine(false, true),
 });

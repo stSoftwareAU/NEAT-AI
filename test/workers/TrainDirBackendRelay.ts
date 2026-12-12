@@ -188,14 +188,14 @@ Deno.test("Issue #4146: a relayed worker log line reaches the parent logger and 
     worker.emit(
       buildWorkerLogMessage(
         "info",
-        "[training-backend] task=abcd1234 backend=wasm deadlineSent=no capability=none",
+        "[training-backend] task=abcd1234 backend=ffi deadlineSent=no capability=none",
       ),
     );
     await pending;
     assertEquals(sink, [{
       level: "info",
       message:
-        "[training-backend] task=abcd1234 backend=wasm deadlineSent=no capability=none",
+        "[training-backend] task=abcd1234 backend=ffi deadlineSent=no capability=none",
     }]);
   } finally {
     handler.terminate();

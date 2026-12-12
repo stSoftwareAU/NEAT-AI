@@ -12,9 +12,7 @@ import {
   assert,
   assertEquals,
   assertStringIncludes,
-  assertThrows,
 } from "@std/assert";
-import { fromFileUrl, join } from "@std/path";
 import { Creature } from "@creature";
 import { Costs } from "@costs";
 import { addTag } from "@stsoftware/tags/mod";
@@ -27,8 +25,6 @@ import { trainDir } from "@architecture/Training.ts";
 import {
   __resetNativeDeadlineDiagnosticsForTests,
   __setFinalisationNowForTests,
-  __setRustTrainDirEnabledForTests,
-  cliDeadlineCapable,
 } from "@architecture/training/RustTrainDirBridge.ts";
 import {
   __installNativeBackpropLibraryForTests,
@@ -172,7 +168,6 @@ function makeDouble(options: {
 /** Install `double` as the native library for `body`, then restore everything. */
 function withNativeLibrary<T>(double: NativeBackpropHandle, body: () => T): T {
   closeNativeBackpropLibrary();
-  __setRustTrainDirEnabledForTests(true);
   try {
     assert(
       __installNativeBackpropLibraryForTests(double),
@@ -181,7 +176,6 @@ function withNativeLibrary<T>(double: NativeBackpropHandle, body: () => T): T {
     return body();
   } finally {
     closeNativeBackpropLibrary();
-    __setRustTrainDirEnabledForTests(undefined);
   }
 }
 
@@ -599,274 +593,6 @@ Deno.test("Rust trainDir deadline: a legacy library never receives the deadline 
     Deno.removeSync(dataDir, { recursive: true });
   }
 });
-
-// --- (e) the CLI capability probe, against tiny fake CLIs ------------------
-
-/**
- * The stderr and exit code of `neat_ai_backpropagation capabilities` from a
- * legacy CLI, copied verbatim. Observed from NEAT-AI-Backpropagation f444bc4
- * / v0.1.49: clap rejects the unknown subcommand with exit 2.
- */
-const LEGACY_CLI_STDERR = `error: unrecognized subcommand 'capabilities'
-
-Usage: neat_ai_backpropagation <COMMAND>
-
-For more information, try '--help'.
-`;
-
-const POSIX_ONLY = { ignore: Deno.build.os === "windows" };
-const POSIX_SUFFIX = " (POSIX shell fake CLI; skipped on Windows)";
-
-/** Writes an executable `#!/bin/sh` fake CLI, runs `fn` with its path, then removes it. */
-function withFakeCli(script: string, fn: (binary: string) => void): void {
-  const dir = Deno.makeTempDirSync({ prefix: "fake-cli-" });
-  try {
-    const binary = join(dir, "neat_ai_backpropagation");
-    Deno.writeTextFileSync(binary, `#!/bin/sh\n${script}\n`);
-    Deno.chmodSync(binary, 0o755);
-    fn(binary);
-  } finally {
-    Deno.removeSync(dir, { recursive: true });
-  }
-}
-
-Deno.test(
-  "Rust trainDir deadline: a legacy CLI without the capabilities subcommand is not deadline-capable" +
-    POSIX_SUFFIX,
-  POSIX_ONLY,
-  () => {
-    const script = `cat >&2 <<'EOF'
-${LEGACY_CLI_STDERR}EOF
-exit 2`;
-    withFakeCli(script, (binary) => {
-      assertEquals(cliDeadlineCapable(binary), false);
-    });
-  },
-);
-
-Deno.test(
-  "Rust trainDir deadline: a CLI printing the new capability JSON is deadline-capable" +
-    POSIX_SUFFIX,
-  POSIX_ONLY,
-  () => {
-    const script = `cat <<'EOF'
-${CAPABILITIES}
-EOF
-exit 0`;
-    withFakeCli(script, (binary) => {
-      assertEquals(cliDeadlineCapable(binary), true);
-    });
-  },
-);
-
-Deno.test(
-  "Rust trainDir deadline: a failing capabilities probe throws and quotes its cause" +
-    POSIX_SUFFIX,
-  POSIX_ONLY,
-  () => {
-    withFakeCli(`echo "error: boom: disk full" >&2\nexit 1`, (binary) => {
-      assertThrows(
-        () => cliDeadlineCapable(binary),
-        Error,
-        "boom: disk full",
-      );
-    });
-  },
-);
-
-Deno.test(
-  "Rust trainDir deadline: a zero-exit capabilities probe with non-JSON output throws, not legacy" +
-    POSIX_SUFFIX,
-  POSIX_ONLY,
-  () => {
-    withFakeCli(`echo "this is not json"\nexit 0`, (binary) => {
-      assertThrows(
-        () => cliDeadlineCapable(binary),
-        Error,
-        "not valid JSON",
-      );
-    });
-  },
-);
-
-// A child isolates backend selection from any library installed on the host.
-for (const hardDeadline of [true, false]) {
-  Deno.test({
-    name: `Rust trainDir deadline: CLI forwards a relative budget ${
-      hardDeadline ? "with" : "without"
-    } a hard deadline${POSIX_SUFFIX}`,
-    ...POSIX_ONLY,
-    fn() {
-      const dir = Deno.makeTempDirSync({ prefix: "deadline-cli-" });
-      try {
-        const binary = join(dir, "neat_ai_backpropagation");
-        const argv = join(dir, "argv");
-        const invalidLib = join(dir, "invalid-lib");
-        Deno.writeTextFileSync(invalidLib, "not a library");
-        Deno.writeTextFileSync(
-          binary,
-          `#!/bin/sh
-if [ "$1" = capabilities ]; then
-  cat <<'CAPABILITIES'
-${CAPABILITIES}
-CAPABILITIES
-  exit 0
-fi
-printf '%s\n' "$@" > "$FAKE_ARGV"
-while [ "$#" -gt 0 ]; do
-  if [ "$1" = --output-dir ]; then shift; output="$1"; fi
-  shift
-done
-cat > "$output/result.json" <<'RESULT'
-${EXPIRED_RESPONSE}
-RESULT
-`,
-        );
-        Deno.chmodSync(binary, 0o755);
-        const root = fromFileUrl(new URL("../../../", import.meta.url));
-        const child = new Deno.Command(Deno.execPath(), {
-          args: [
-            "run",
-            "-A",
-            "--config",
-            join(root, "deno.json"),
-            "--preload",
-            join(root, "test/_preload.ts"),
-            join(
-              root,
-              "test/architecture/training/fixtures/CliDeadlineDriver.ts",
-            ),
-            hardDeadline ? String(HARD_DEADLINE_TS) : "none",
-          ],
-          cwd: dir,
-          env: {
-            NEAT_AI_BACKPROP_ENABLED: "1",
-            NEAT_AI_BACKPROP_REQUIRE_FFI: "0",
-            NEAT_AI_BACKPROP_LIB_PATH: invalidLib,
-            NEAT_AI_BACKPROP_BINARY_PATH: binary,
-            FAKE_ARGV: argv,
-          },
-          stdout: "piped",
-          stderr: "piped",
-        }).outputSync();
-        assert(child.success, new TextDecoder().decode(child.stderr));
-        const args = Deno.readTextFileSync(argv).trimEnd().split("\n");
-        const index = args.indexOf("--deadline-epoch-ms");
-        assert(index >= 0, "CLI must receive --deadline-epoch-ms");
-        const value = Number(args[index + 1]);
-        assert(
-          Number.isSafeInteger(value) && value > 0 && value < HARD_DEADLINE_TS,
-        );
-      } finally {
-        Deno.removeSync(dir, { recursive: true });
-      }
-    },
-  });
-}
-
-// The legacy CLI `train` contract: the argument list and output directory a
-// real legacy `neat_ai_backpropagation train` (f444bc4 / v0.1.49) was given and
-// wrote, replayed by a fake CLI. See test/fixtures/native-backprop/README.md.
-Deno.test(
-  "Rust trainDir deadline: a legacy CLI train run gets no deadline flag, runs as before and is warned" +
-    POSIX_SUFFIX,
-  POSIX_ONLY,
-  () => {
-    const fixtures = fromFileUrl(
-      new URL(
-        "../../fixtures/native-backprop/cli-train-legacy/",
-        import.meta.url,
-      ),
-    );
-    const dir = Deno.makeTempDirSync({ prefix: "legacy-cli-train-" });
-    try {
-      const binary = join(dir, "neat_ai_backpropagation");
-      const argv = join(dir, "argv");
-      const invalidLib = join(dir, "invalid-lib");
-      Deno.writeTextFileSync(invalidLib, "not a library");
-      Deno.writeTextFileSync(
-        binary,
-        `#!/bin/sh
-if [ "$1" = capabilities ]; then
-  cat >&2 <<'EOF'
-${LEGACY_CLI_STDERR}EOF
-  exit 2
-fi
-printf '%s\n' "$@" > "$FAKE_ARGV"
-while [ "$#" -gt 0 ]; do
-  if [ "$1" = --output-dir ]; then shift; output="$1"; fi
-  shift
-done
-cp "${fixtures}best.json" "${fixtures}journal.jsonl" "$output/"
-`,
-      );
-      Deno.chmodSync(binary, 0o755);
-      const root = fromFileUrl(new URL("../../../", import.meta.url));
-      const child = new Deno.Command(Deno.execPath(), {
-        args: [
-          "run",
-          "-A",
-          "--config",
-          join(root, "deno.json"),
-          "--preload",
-          join(root, "test/_preload.ts"),
-          join(
-            root,
-            "test/architecture/training/fixtures/CliLegacyTrainDriver.ts",
-          ),
-        ],
-        cwd: dir,
-        env: {
-          NEAT_AI_BACKPROP_ENABLED: "1",
-          NEAT_AI_BACKPROP_REQUIRE_FFI: "0",
-          NEAT_AI_BACKPROP_LIB_PATH: invalidLib,
-          NEAT_AI_BACKPROP_BINARY_PATH: binary,
-          FAKE_ARGV: argv,
-        },
-        stdout: "piped",
-        stderr: "piped",
-      }).outputSync();
-      assert(child.success, new TextDecoder().decode(child.stderr));
-      const lines = new TextDecoder().decode(child.stdout).trim().split("\n");
-      const observed = JSON.parse(lines[lines.length - 1]) as {
-        error: number | null;
-        iteration: number;
-        timedOut: boolean | null;
-        bestMeasure: string | null;
-        weightsChanged: boolean;
-        warnings: string[];
-      };
-
-      // Prior execution behaviour: the arguments are the captured real ones,
-      // with the per-run paths replaced, and nothing more.
-      const sent = Deno.readTextFileSync(argv).trimEnd().split("\n");
-      assert(
-        !sent.includes("--deadline-epoch-ms"),
-        "a legacy CLI must not receive --deadline-epoch-ms",
-      );
-      const flagsOf = (args: string[]) =>
-        args.filter((arg) => arg.startsWith("--") || arg === "train");
-      const captured = Deno.readTextFileSync(`${fixtures}argv.txt`).trimEnd()
-        .split("\n");
-      assertEquals(flagsOf(sent), flagsOf(captured));
-
-      // The result comes from the journal and best.json, as before.
-      assertEquals(observed.timedOut, null);
-      assertEquals(observed.bestMeasure, null);
-      assertEquals(observed.iteration, 3);
-      assertEquals(observed.error, 0.3834493141684288);
-      assertEquals(observed.weightsChanged, true);
-
-      const warnings = observed.warnings.filter((message) =>
-        message.includes("does not advertise the native deadline capability")
-      );
-      assertEquals(warnings.length, 1);
-      assertStringIncludes(warnings[0], "NOT enforced natively");
-    } finally {
-      Deno.removeSync(dir, { recursive: true });
-    }
-  },
-);
 
 // --- (f) prepareTraining computes the one timeout ---------------------------
 

@@ -43,14 +43,11 @@ if (import.meta.main) {
       assert(Number.isFinite(result.score));
       assertEquals(result.generation, 1);
       console.log("SILENT_SLOT_RUN_COMPLETE");
-    } else if (Deno.args.includes("--native")) {
+    } else {
+      // Issue #4241: training is native only, so a refused init is never
+      // rebuilt as a direct (main-isolate) worker, single slot or parallel.
       await assertRejects(evolve, Error, "fixture worker init rejected");
       console.log("NATIVE_INIT_REFUSED");
-    } else {
-      const result = await evolve();
-      assert(Number.isFinite(result.score));
-      assertEquals(result.generation, 1);
-      console.log("WASM_RUN_COMPLETE");
     }
   } finally {
     await Deno.remove(dir, { recursive: true });

@@ -12,7 +12,6 @@ import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import {
   buildStudyCorpus,
   DEFAULT_STUDY_SETTINGS,
-  isStudyTrainerAvailable,
   runMemeticArm,
   scoreExactly,
   SELECTION_POLICIES,
@@ -28,7 +27,6 @@ import {
 } from "@utils/RandomNumberGenerator.ts";
 import { withRngTestLock } from "../_rngTestLock.ts";
 import { initWasmForTests } from "../_initWasm.ts";
-import { __setRustTrainDirEnabledForTests } from "@architecture/training/RustTrainDirBridge.ts";
 
 /** A settings block small enough to run inside a unit test's budget. */
 const TINY: StudySettings = {
@@ -41,25 +39,6 @@ const TINY: StudySettings = {
   trainingIterations: 1,
 };
 
-/**
- * Run `body` against whichever trainer this checkout actually has.
- *
- * `trainDir` prefers the Rust trainer and refuses to fall back when it is
- * enabled with nothing to run it — the state of a plain checkout, and the state
- * a bare `deno test` inherits because the flag defaults on. The harness is
- * trainer-agnostic, so the WASM loop is forced for the isolate rather than
- * letting an absent binary fail a test about selection. `./quality.sh --next`
- * has the Rust trainer and takes the untouched path.
- */
-function withAvailableTrainer<T>(body: () => T): T {
-  if (isStudyTrainerAvailable()) return body();
-  __setRustTrainDirEnabledForTests(false);
-  try {
-    return body();
-  } finally {
-    __setRustTrainDirEnabledForTests(undefined);
-  }
-}
 
 Deno.test("buildStudyCorpus - the same seed builds the same corpus", () => {
   const first = buildStudyCorpus(TINY);
@@ -181,7 +160,7 @@ Deno.test("selectUnderPolicy - asking for more than exists returns what exists",
 Deno.test("runMemeticArm - a real arm logs one event per scheduled step", async () => {
   await initWasmForTests();
   await withRngTestLock(() => {
-    const arm = withAvailableTrainer(() => runMemeticArm("top", TINY));
+    const arm = runMemeticArm("top", TINY);
     assertEquals(arm.policy, "top");
     assertEquals(arm.seed, TINY.seed);
     assertEquals(
@@ -214,9 +193,7 @@ Deno.test("runMemeticArm - a real arm logs one event per scheduled step", async 
 Deno.test("runMemeticArm - the random arm trains past the top rule's reach", async () => {
   await initWasmForTests();
   await withRngTestLock(() => {
-    const arm = withAvailableTrainer(() =>
-      runMemeticArm("random", { ...TINY, generations: 6 })
-    );
+    const arm = runMemeticArm("random", { ...TINY, generations: 6 });
     assertEquals(
       arm.events.length + arm.skippedAlreadyTrained,
       6 * TINY.trainPerGen,
@@ -233,9 +210,7 @@ Deno.test("runMemeticArm - no creature is trained twice in a run (#3553)", async
   await withRngTestLock(() => {
     // Long enough for the top rule to keep meeting the elites it already
     // trained: with elitism 2 the head of the population survives generations.
-    const arm = withAvailableTrainer(() =>
-      runMemeticArm("top", { ...TINY, generations: 8 })
-    );
+    const arm = runMemeticArm("top", { ...TINY, generations: 8 });
     const trained = new Set(arm.events.map((event) => event.creatureUuid));
     assertEquals(
       trained.size,
@@ -258,8 +233,8 @@ Deno.test("runMemeticArm - the same seed runs the same search", async () => {
   await initWasmForTests();
   await withRngTestLock(() => {
     const settings = { ...TINY, generations: 8 };
-    const first = withAvailableTrainer(() => runMemeticArm("top", settings));
-    const second = withAvailableTrainer(() => runMemeticArm("top", settings));
+    const first = runMemeticArm("top", settings);
+    const second = runMemeticArm("top", settings);
     assertEquals(second.bestScorePerGeneration, first.bestScorePerGeneration);
     assertEquals(second.skippedAlreadyTrained, first.skippedAlreadyTrained);
     assertEquals(second.events.length, first.events.length);
@@ -272,7 +247,7 @@ Deno.test("runMemeticArm - the caller's random generator is restored", async () 
     const mine = createSeededRng(99);
     setRandomNumberGenerator(mine);
     try {
-      withAvailableTrainer(() => runMemeticArm("top", TINY));
+      runMemeticArm("top", TINY);
       assertEquals(getRandomNumberGenerator(), mine);
     } finally {
       setRandomNumberGenerator(createSeededRng(1));

@@ -2,28 +2,17 @@
 //
 // Runs one real training task through a real `WorkerHandler` (the production
 // `deno/worker.ts` isolate) and prints, as JSON on stdout, every line the
-// PARENT's logger received. The parent test starts this with
-// `NEAT_AI_BACKPROP_ENABLED=0` so the task takes the TypeScript loop and needs
-// no native library; the worker inherits that environment.
+// PARENT's logger received. The parent test points `NEAT_AI_BACKPROP_LIB_PATH`
+// at the C stand-in library (`_nativeProcessFixture.ts`): `trainDir` runs only
+// on the native trainer (Issue #4241); the worker inherits that environment.
 import { Creature } from "@creature";
+import { makeDataDir } from "@architecture/DataSet.ts";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { type Logger, setLogger } from "@utils/Logger.ts";
-
-/** Write XOR-shaped records (2 inputs, 1 output, Float32) to a binary file. */
-function writeXorDataset(path: string, samples: number): void {
-  const buffer = new Uint8Array(3 * 4 * samples);
-  const view = new Float32Array(buffer.buffer);
-  for (let i = 0; i < samples; i++) {
-    const a = i & 1;
-    const b = (i >> 1) & 1;
-    view[i * 3] = a;
-    view[i * 3 + 1] = b;
-    view[i * 3 + 2] = a ^ b;
-  }
-  Deno.writeFileSync(path, buffer);
-}
+import { initWasmForTests } from "../../_initWasm.ts";
 
 if (import.meta.main) {
+  await initWasmForTests();
   const lines: string[] = [];
   const record = (...args: unknown[]) => {
     lines.push(args.map((arg) => String(arg)).join(" "));
@@ -36,14 +25,24 @@ if (import.meta.main) {
   };
   setLogger(capture);
 
-  const dir = Deno.makeTempDirSync({ prefix: "train-relay-wiring-" });
+  // The creature the stand-in's captured response was trained from.
+  const capture = JSON.parse(
+    await Deno.readTextFile(
+      new URL(
+        "../../fixtures/native-backprop/ffi-response-new-timed-out-expired.json",
+        import.meta.url,
+      ),
+    ),
+  );
+  const creature = Creature.fromJSON(JSON.parse(capture.bestCreatureJson));
+  const dir = makeDataDir([
+    { input: new Float32Array([0.5]), output: new Float32Array([1]) },
+  ], 1);
   let handler: WorkerHandler | undefined;
   try {
-    writeXorDataset(`${dir}/xor.bin`, 8);
     // `direct = false`: the real `deno/worker.ts` isolate, not the in-process
     // mock, so the relay install in the worker entry is what is exercised.
     handler = new WorkerHandler(dir, "MSE", false);
-    const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
     await handler.train(creature, {
       iterations: 2,
       targetError: 0.01,

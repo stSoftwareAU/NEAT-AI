@@ -2,15 +2,37 @@
  * Tests for the training loop phase (Issue #2399).
  *
  * Exercises the loop by writing a tiny binary training file to a temp
- * directory, driving the orchestrator through `trainDir`, and asserting
- * on the structure of the returned {@link TrainingResult}.
+ * directory and running it directly. Issue #4241: `trainDir` runs only on the
+ * Rust trainer and no longer reaches this loop, which stays until the
+ * TypeScript backpropagation is deleted (Issue #4240).
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { trainDir } from "@architecture/Training.ts";
+import { dataFiles } from "@architecture/Training.ts";
 import { Costs } from "@costs";
-import { __setRustTrainDirEnabledForTests } from "@architecture/training/RustTrainDirBridge.ts";
+import type { TrainOptions } from "@config/TrainOptions.ts";
+import { prepareTraining } from "@architecture/training/TrainingSetup.ts";
+import {
+  runTrainingLoop,
+  type TrainingLoopResult,
+} from "@architecture/training/TrainingLoop.ts";
+
+/** Run the TypeScript loop over every binary file in `dir`. */
+function runLoop(
+  creature: Creature,
+  dir: string,
+  options: TrainOptions,
+): TrainingLoopResult {
+  const setup = prepareTraining(creature, options, "loop0001");
+  return runTrainingLoop(
+    creature,
+    dataFiles(dir, options).files,
+    options,
+    Costs.find("MSE"),
+    setup,
+  );
+}
 
 /** Write a sequence of XOR-shaped records to a binary file. */
 function writeXorDataset(path: string, samples: number): void {
@@ -30,52 +52,44 @@ function writeXorDataset(path: string, samples: number): void {
   Deno.writeFileSync(path, buffer);
 }
 
-Deno.test("TrainingLoop - trainDir returns a well-formed result for a tiny dataset", () => {
+Deno.test("TrainingLoop - returns a well-formed result for a tiny dataset", () => {
   const dir = Deno.makeTempDirSync({ prefix: "training-loop-" });
   try {
     writeXorDataset(`${dir}/xor.bin`, 8);
 
     const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
-    const result = trainDir(creature, dir, {
+    const result = runLoop(creature, dir, {
       iterations: 2,
       targetError: 0.01,
       disableRandomSamples: true,
-    }, Costs.find("MSE"));
+    });
 
-    assertEquals(typeof result.ID, "string");
-    assert(result.ID.length <= 8);
     assert(result.iteration >= 1);
-    assert(Number.isFinite(result.error));
-    assert(result.trace !== undefined);
+    assert(Number.isFinite(result.bestError));
+    assert(result.bestTraceJSON !== undefined);
+    assertEquals(result.timedOut, false);
   } finally {
     Deno.removeSync(dir, { recursive: true });
   }
 });
 
-Deno.test("TrainingLoop - trainDir stops when it reaches the target error", () => {
-  // targetError early-stop is TypeScript loop behaviour; rust train runs
-  // a fixed epoch budget and does not honour targetError yet.
-  __setRustTrainDirEnabledForTests(false);
+Deno.test("TrainingLoop - stops when it reaches the target error", () => {
   const dir = Deno.makeTempDirSync({ prefix: "training-loop-" });
   try {
     writeXorDataset(`${dir}/xor.bin`, 4);
 
     const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
-    // Force the TypeScript loop: neat_ai_backpropagation has no mid-run
-    // --target-error abort, so early-stop semantics are TS-only.
-    const result = trainDir(creature, dir, {
+    const result = runLoop(creature, dir, {
       iterations: 50,
       targetError: 10,
       disableRandomSamples: true,
-      gradientOrthogonalisation: "muon",
-    }, Costs.find("MSE"));
+    });
 
     // With such a loose target, the loop must exit within the first
     // pass rather than running all 50 iterations.
     assert(result.iteration < 50);
-    assert(result.error <= 10);
+    assert(result.bestError <= 10);
   } finally {
-    __setRustTrainDirEnabledForTests(undefined);
     Deno.removeSync(dir, { recursive: true });
   }
 });

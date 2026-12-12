@@ -22,7 +22,6 @@ import { makeDataDir } from "@architecture/DataSet.ts";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import { dataFiles } from "@architecture/Training.ts";
-import { isRustTrainDirEnabled } from "@architecture/training/RustTrainDirBridge.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { EVOLUTION_ONLY_TRAIN_PER_GEN } from "@config/TrainPerGen.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
@@ -596,10 +595,10 @@ export async function evolveDir(
     ) ?? 0;
 
     const threads = config.threads;
-    const nativeTrainingEnabled = isRustTrainDirEnabled();
 
     // Native work must leave the main isolate when this worker is quarantined.
-    const preferDirect = threads === 1 && !nativeTrainingEnabled;
+    // Issue #4241: training is always native, so no slot runs direct.
+    const preferDirect = false;
     // Issue #1567: Propagate WASM cache limits to worker threads.
     // Issue #1620: Propagate output range constraints to worker threads.
     const outputRanges = config.outputRanges.length > 0
@@ -609,7 +608,6 @@ export async function evolveDir(
     // The pool only throws (WorkerInitFailedError) when no slot initialised.
     await initEvolveWorkers({
       threads,
-      nativeTrainingEnabled,
       preferDirect,
       readyWorkers: workers,
       createWorker: (direct: boolean) =>

@@ -129,9 +129,9 @@ predicate, applying the same one-generation floor
   is forwarded to the engine only when the engine can enforce it (Issue #4119);
   see
   [the native trainer and the per-task deadline](#-the-native-trainer-and-the-per-task-deadline-issue-4119).
-  The predictive-coding trainer (`predictiveCoding.enabled`) checks the same
-  deadline after every sample and returns a `timedOut` result, discarding the
-  partial iteration (Issue #4146).
+  `trainDir` refuses `predictiveCoding.enabled` with a `RustTrainDirError`
+  (reason `PREDICTIVE_CODING`), because the native trainer has no predictive
+  coding (Issue #4241).
 - **Discovery replay** — `DiscoveryReplayQueue.scheduleReplay()` refuses to
   start a replay once the cap has passed, and
   `waitForCompletion(hardDeadlineTS)` drops any queued replay and signals the
@@ -355,7 +355,7 @@ abandoned still-running — the process may stay alive until the detached work e
 > [!WARNING]
 > **Returning from `evolveDir` and exiting the process are separate steps.** A
 > worker blocked in a synchronous native call can outlive `Worker.terminate()`.
-> Scheduled native training now awaits its FFI call or CLI subprocess, so its
+> Scheduled native training now awaits its FFI call, so its
 > quarantine does not hold the worker thread in that blocking call (Issue
 > #4126). This does not cancel in-process native computation or fix native
 > deadline overruns. Other synchronous native calls can still hold a worker
@@ -472,17 +472,16 @@ loop (see
 Whether the engine can enforce that deadline depends on its version, so NEAT-AI
 probes the engine before it sends anything.
 
-**The probe.** NEAT-AI asks the backend for its capabilities: the FFI symbol
-`neat_backprop_capabilities()`, or the `capabilities` subcommand of the CLI. An
-engine is **deadline-capable** when it advertises
+**The probe.** NEAT-AI asks the library for its capabilities through the FFI
+symbol `neat_backprop_capabilities()`. `trainDir` has no other backend since
+Issue #4241. An engine is **deadline-capable** when it advertises
 `capabilities.deadline.version` `== 1`. That is NEAT-AI-Backpropagation issue
 #214, in crate 0.1.50 or later. The native ABI version stays `1`.
 
 What happens next depends on the probe:
 
 1. **Legacy engine (no `deadline` capability, for example 0.1.49 or earlier).**
-   The task runs exactly as before, with no `deadlineEpochMs` field and no
-   `--deadline-epoch-ms` flag. NEAT-AI logs a warning, once per backend, that
+   The task runs exactly as before, with no `deadlineEpochMs` field. NEAT-AI logs a warning, once per backend, that
    the native deadline is **not enforced**. The stuck-task watchdog is the only
    stop: the task's deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s). A
    wedged native call still ends in cancellation and quarantine (see
@@ -527,18 +526,17 @@ What happens next depends on the probe:
    So is an already-expired deadline: the trainer returns phase `start`,
    unmeasured, with the weights unchanged.
 
-4. **Expired before the request.** A request whose `hardDeadlineTS` has already
-   expired goes to Rust like any other (Issue #4241). A deadline-capable trainer
-   returns at once as in point 3; it no longer falls back to the TypeScript
-   loop.
-5. **Result source.** A deadline-capable CLI is read from
-   `<output-dir>/result.json`, the same object the FFI returns. A legacy CLI is
-   still read from `journal.jsonl`. A deadline-capable backend whose response
-   misses the new fields, or is inconsistent (for example a number for a
-   `partial` measure), is **rejected** with an error that names the field. There
-   is no silent TypeScript or WASM fallback.
+4. **Expired before the request.** `trainDir` refuses a request whose
+   `hardDeadlineTS` has already expired. It throws a `RustTrainDirError` with
+   reason `DEADLINE_EXPIRED` before it touches the creature, and calls no
+   trainer (Issue #4241). A scheduled task records that as a failed training
+   task.
+5. **Result source.** The result is the FFI response. A deadline-capable engine
+   whose response misses the new fields, or is inconsistent (for example a
+   number for a `partial` measure), is **rejected** with an error that names the
+   field. There is no TypeScript or WASM fallback.
 6. **Preflight.** `scripts/check_native_backprop_train.ts`, run by
-   `./quality.sh --next`, reports the deadline capability. A malformed
+   `./quality.sh` before the tests, reports the deadline capability. A malformed
    capability payload fails it. A legacy library is a warning.
 
 ```mermaid
@@ -547,7 +545,7 @@ flowchart TD
     P -- "no: legacy engine" --> L["Run as before, no deadline field or flag<br/>warn once per backend: not enforced"]
     L --> LW["Stuck-task watchdog is the only stop<br/>(deadline + 30 s grace)"]
     LW --> LC["Wedged call: cancelled, worker quarantined"]
-    P -- "yes" --> F["Forward effective task deadline<br/>deadlineEpochMs / --deadline-epoch-ms"]
+    P -- "yes" --> F["Forward effective task deadline<br/>deadlineEpochMs"]
     F --> R{"Result"}
     R -- "fields missing or inconsistent" --> X["Rejected, error names the field<br/>no TypeScript or WASM fallback"]
     R -- "OK, timedOut true or false" --> B{"bestMeasure"}
@@ -560,16 +558,14 @@ flowchart TD
 ```
 
 The compatibility matrix below records what each engine and request combination
-does. "Deadline sent" means the `deadlineEpochMs` field or the
-`--deadline-epoch-ms` flag is passed.
+does. "Deadline sent" means the `deadlineEpochMs` field is passed.
 
-| Engine                                                  | Advertises `deadline` v1 | Deadline sent                 | Stop when the deadline passes     | Result read from              | Outcome                                                                                                                       |
-| ------------------------------------------------------- | ------------------------ | ----------------------------- | --------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Legacy, 0.1.49 or earlier, FFI or CLI                   | No                       | No                            | Stuck-task watchdog only (+ 30 s) | `journal.jsonl` (legacy CLI)  | Runs as before. One warning per backend that the native deadline is not enforced. A wedged call is cancelled and quarantined. |
-| Deadline-capable, 0.1.50 or later, FFI                  | Yes                      | Yes, as `deadlineEpochMs`     | Trainer stops within an epoch     | FFI response                  | OK with `timedOut`, the best creature so far, and `bestMeasure` / `error` as in point 3.                                      |
-| Deadline-capable, 0.1.50 or later, CLI                  | Yes                      | Yes, as `--deadline-epoch-ms` | Trainer stops within an epoch     | `<output-dir>/result.json`    | Same as FFI.                                                                                                                  |
-| Deadline-capable, new fields missing or inconsistent    | Yes                      | Yes                           | Not applicable (result rejected)  | FFI response or `result.json` | Rejected with an error naming the field. No fallback.                                                                         |
-| Any engine, deadline already expired before the request | As the rows above        | As the rows above             | As the rows above                 | As the rows above             | Sent to Rust like any other request (Issue #4241). A deadline-capable trainer returns phase `start`, weights unchanged.       |
+| Engine                                                  | Advertises `deadline` v1 | Deadline sent             | Stop when the deadline passes     | Result read from | Outcome                                                                                                                       |
+| ------------------------------------------------------- | ------------------------ | ------------------------- | --------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Legacy, 0.1.49 or earlier                               | No                       | No                        | Stuck-task watchdog only (+ 30 s) | FFI response     | Runs as before. One warning per backend that the native deadline is not enforced. A wedged call is cancelled and quarantined. |
+| Deadline-capable, 0.1.50 or later                       | Yes                      | Yes, as `deadlineEpochMs` | Trainer stops within an epoch     | FFI response     | OK with `timedOut`, the best creature so far, and `bestMeasure` / `error` as in point 3.                                      |
+| Deadline-capable, new fields missing or inconsistent    | Yes                      | Yes                       | Not applicable (result rejected)  | FFI response     | Rejected with an error naming the field. No fallback.                                                                         |
+| Any engine, deadline already expired before the request | Not applicable           | No (Rust not called)      | Not applicable                    | Not applicable   | Refused with `RustTrainDirError` reason `DEADLINE_EXPIRED` (Issue #4241).                                                     |
 
 ## 🧾 Which backend ran, and whether a deadline was sent (Issue #4146)
 
@@ -578,34 +574,28 @@ Every training task writes one `[training-backend]` line at info level,
 log:
 
 ```text
-[training-backend] task=<ID> backend=<ffi|cli|wasm> deadlineSent=<yes|no> capability=<version|none>
+[training-backend] task=<ID> backend=ffi deadlineSent=<yes|no> capability=<version|none>
 ```
 
 - `task` is the task's `setup.ID`, the 8-character creature id.
-- `backend` is `ffi` for the in-process `libneat_ai_backpropagation`, `cli` for
-  the spawned `neat_ai_backpropagation`, or `wasm` for the TypeScript / WASM
-  loop, which includes the predictive-coding trainer (it uses no native trainer,
-  so it reports `deadlineSent=no capability=none`).
+- `backend` is always `ffi`, the in-process `libneat_ai_backpropagation`.
+  `trainDir` has had no other backend since Issue #4241; older logs may show
+  `cli` (the retired spawned binary) or `wasm` (the retired TypeScript / WASM
+  and predictive-coding paths). A request the library cannot take is refused
+  before this line, so it writes none.
 - `deadlineSent` is `yes` when the request carried the deadline
-  (`deadlineEpochMs` or `--deadline-epoch-ms`), and `no` otherwise: a legacy
-  engine, no timeout, or the WASM loop. It stays `no` on a predictive-coding
-  task even though that trainer enforces the deadline itself, because no native
-  request was sent.
+  (`deadlineEpochMs`), and `no` otherwise: a legacy engine or no timeout.
 - `capability` is the `deadline` capability version the engine advertised (`1`
   for a deadline-capable engine), or `none` when it advertised none.
 
 A training task runs in a pooled worker, whose console the parent cannot see.
 The worker therefore relays the line to the parent, and the **parent's logger**
 writes it. The once-per-backend `[NEAT-AI] trainDir using ...` lines and the
-legacy-deadline warning take the same route. A `deadlineSent=no` line on a
-`backend=cli` or `backend=ffi` task means the engine was never sent a deadline,
+legacy-deadline warning take the same route. A `deadlineSent=no` line means the engine was never sent a deadline,
 so only the stuck-task watchdog can stop it.
 
-A native (`ffi` or `cli`) task also writes two `[training-phase]` lines at info
-level, after the backend line. A predictive-coding task (`backend=wasm`) writes
-one: a `phase=finalised timedOut=yes|no msFromDeadline=…` line when its result
-is packaged, and no `native-returned` line, because it makes no native call. The
-standard TypeScript loop (also `backend=wasm`) writes neither.
+Each task also writes two `[training-phase]` lines at info level, after the
+backend line.
 
 ```text
 [training-phase] task=<ID> phase=<native-returned|finalised> timedOut=<yes|no|unknown> msFromDeadline=<integer|none>
@@ -614,8 +604,7 @@ standard TypeScript loop (also `backend=wasm`) writes neither.
 - `native-returned` is written as soon as the native call returns, before the
   response is parsed or packaged.
 - `timedOut` is the response's outcome. On the `native-returned` line it is
-  `unknown` when the response has not been read yet (CLI, where `result.json` is
-  read after this line) or the engine did not report it (a legacy FFI library).
+  `unknown` when the engine did not report it (a legacy library).
   On the `finalised` line it is always `yes` or `no`, taken from the packaged
   summary, never `unknown`.
 - `finalised` is written when packaging and compaction finish, just before the
@@ -633,8 +622,6 @@ relay. Read them as follows:
   call had not returned, or it threw. The task's error, if any, says which.
 - A `native-returned` line with no `finalised` line means the task hung after
   the native call returned: in parsing, packaging or finalisation.
-- On a predictive-coding task, a `[training-backend]` line with no `finalised`
-  line means the predictive-coding trainer had not returned.
 
 The parent also receives structured execution reports keyed by worker request
 ID. If a synchronous discovery FFI call is executing when the watchdog fires,

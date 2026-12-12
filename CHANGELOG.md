@@ -831,6 +831,31 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4241 (breaking):** `trainDir` and `trainDirAsync` now run only on the
+  native `libneat_ai_backpropagation` (FFI). The TypeScript / WASM training
+  loop, the spawned `neat_ai_backpropagation` CLI and the `trainDir`
+  predictive-coding path are no longer reachable from them.
+  - A request the native trainer cannot take now throws a `RustTrainDirError`
+    (exported from `mod.ts`) whose `reason` names it, before the creature is
+    touched: `DEADLINE_EXPIRED`, `PREDICTIVE_CODING`, `COST` (any cost but
+    MSE, custom costs included), `DROPOUT`, `MUON`, `RECURRENT` (a creature
+    that is not forward-only) and `FEEDBACK_LOOP`. Each used to fall back to
+    the TypeScript loop.
+  - A host without the library (or a process without `--allow-ffi`) throws
+    `RustTrainDirError` with reason `LIBRARY_MISSING`, naming
+    `NEAT_AI_BACKPROP_LIB_PATH` and the build command.
+  - `NEAT_AI_BACKPROP_ENABLED`, `NEAT_AI_BACKPROP_REQUIRE_FFI` and
+    `NEAT_AI_BACKPROP_BINARY_PATH` are gone and now ignored. Setting
+    `NEAT_AI_BACKPROP_ENABLED=0` no longer selects the TypeScript loop.
+  - `evolveDir` no longer falls back to in-process (direct) workers when a
+    worker fails to initialise; the slot is retired.
+  - `quality.sh --next` is removed (it exits 1 naming this issue): every test
+    run needs the library. The coverage workflow builds it from a pinned
+    NEAT-AI-Backpropagation commit.
+  - **Not removed yet:** the TypeScript `runTrainingLoop` / `TrainingEpoch`
+    code and `trainWithPredictiveCoding`, which no `trainDir` path reaches
+    now. Deleting them is Issue #4240.
+
 - **Issue #3871 (stage 3 of #3861):** The TypeScript/WASM **fallback** for
   dataset scoring. A `rust_scorer` that is present and fails — exec failure,
   unparseable output, non-finite error, or an unreconcilable batch — now always

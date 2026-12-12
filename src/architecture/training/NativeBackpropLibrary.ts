@@ -1,7 +1,8 @@
 /**
  * Native `libneat_ai_backpropagation` for in-process `trainDir` (Issue #3765).
  *
- * Prefers Deno FFI over spawning the CLI (`RustTrainDirBridge.ts`). The C ABI
+ * The only `trainDir` backend since Issue #4241 (no CLI, no TypeScript
+ * fallback; see `RustTrainDirBridge.ts`). The C ABI
  * is owned by NEAT-AI-Backpropagation (issue #84): JSON request bytes in, an
  * owned {@link NeatBackpropBuffer} out. Resolution mirrors Discovery / native
  * core:
@@ -11,9 +12,8 @@
  * 2. `./target/release/` (cwd)
  * 3. sibling `../NEAT-AI-Backpropagation/target/release/`
  *
- * The library is not opened at module load. Callers load it on first use so
- * the default TypeScript / WASM path (when Rust trainDir is disabled) never
- * `dlopen`s in every worker.
+ * The library is not opened at module load. Callers load it on first use, so
+ * a worker that never trains never `dlopen`s it.
  *
  * Deadline capability (Issue #4119; NEAT-AI-Backpropagation issue #214, ABI
  * version stays 1): `neat_backprop_capabilities` advertises the per-task

@@ -69,9 +69,14 @@ flowchart LR
   deno --version   # Must be 2.x or later
   ```
 
-- **Rust toolchain** (optional) — Only needed if you want to build the
+- **Rust toolchain** — Install via [rustup](https://rustup.rs/). `trainDir`
+  runs only on `libneat_ai_backpropagation` from
+  [NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation)
+  (Issue #4241), so the test suite needs that library. Clone it beside this
+  repository (`../NEAT-AI-Backpropagation`) and `./quality.sh` builds it, or
+  point `NEAT_AI_BACKPROP_LIB_PATH` at a built library. Building the optional
   [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) FFI
-  extension locally. Install via [rustup](https://rustup.rs/).
+  extension also needs it.
 
 ### 🔧 Setup
 
@@ -286,7 +291,9 @@ The quality gate runs (see `quality.sh` for the canonical step list):
 5. Type checking (`deno check`)
 6. Discovery library build (if `../NEAT-AI-Discovery` exists)
 7. WASM package sync from pinned NEAT-AI-core (`./build.sh --verify-only`)
-8. All tests in parallel (`DENO_JOBS` sized from host RAM so each worker can
+8. Native `libneat_ai_backpropagation` build and load check (required by
+   `trainDir`, Issue #4241)
+9. All tests in parallel (`DENO_JOBS` sized from host RAM so each worker can
    keep an 8 GB heap; a 24 GB laptop gets one worker). `--trace-leaks` is on
    only when the host has ≥ 32 GiB; set `QUALITY_TRACE_LEAKS=1` to force it. If
    the runner is jetsammed (`Killed: 9`), leftover files in
@@ -309,8 +316,7 @@ the script's `show_help` block):
 | `--skip-tests`                | Skip test execution.                                                                                                                                                                                                                                                                                                                                                            |
 | `--skip-discovery`            | Skip discovery library build and verification.                                                                                                                                                                                                                                                                                                                                  |
 | `--skip-wasm`                 | Skip WASM package sync from NEAT-AI-core.                                                                                                                                                                                                                                                                                                                                       |
-| `--next`                      | Run tests with the Rust `trainDir` app (`neat_ai_backpropagation`) and require the binary. Without `--next`, `quality.sh` sets `NEAT_AI_BACKPROP_ENABLED=0` so the TypeScript / WASM loop stays covered. Leftover env is ignored. Per-sample WASM `propagate` remains for in-process callers.                                                                                   |
-| `--native-core-backprop`      | Run the packed propagate loop via in-process `libneat_core` and require the library. Native core is default-on in library code; the quality gate ignores leftover `NEAT_AI_NATIVE_CORE_BACKPROP` env. Not what `--next` does.                                                                                                                                                   |
+| `--native-core-backprop`      | Run the packed propagate loop via in-process `libneat_core` and require the library. Native core is default-on in library code; the quality gate ignores leftover `NEAT_AI_NATIVE_CORE_BACKPROP` env.                                                                                                                                                                           |
 | `--gpu-scorer`                | Opt-in GPU smoke lane, added _after_ the default lanes (which keep `NEAT_SCORER_GPU=off` — GPU is **not** exercised by default). Runs `test/score/` at `DENO_JOBS=1` with `NEAT_SCORER_GPU=auto`. A pre-flight asks `rust_scorer` which backend it selected: no GPU is a clean skip, `cpu-fallback` fails loud. See [`docs/troubleshooting/CI.md`](docs/troubleshooting/CI.md). |
 | `--rust-scorer-bin=PATH`      | Path to `rust_scorer` binary.                                                                                                                                                                                                                                                                                                                                                   |
 | `--rust-scorer-timeout-ms=MS` | Per-call scorer timeout.                                                                                                                                                                                                                                                                                                                                                        |

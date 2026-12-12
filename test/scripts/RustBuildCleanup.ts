@@ -102,7 +102,6 @@ for (
           "--skip-discovery",
           "--skip-wasm",
           "--native-core-backprop",
-          "--next",
         ],
         cwd: f.repo,
         clearEnv: true,

@@ -1,19 +1,19 @@
 name: Native backprop deadline
 
-# Runs the real libneat_ai_backpropagation / neat_ai_backpropagation engines
-# against the native deadline contract (Issue #4119). The coverage shards force
-# the TypeScript / WASM path, so without this job nothing in CI would notice the
-# FFI or CLI adapter dropping the deadline. Both engines are built from pinned
-# commits of NEAT-AI-Backpropagation:
+# Runs the real libneat_ai_backpropagation engines against the native deadline
+# contract (Issue #4119). trainDir has no CLI or TypeScript backend (Issue
+# #4241); this job proves the FFI adapter keeps the deadline on both a current
+# and a legacy engine. Both engines are built from pinned commits of
+# NEAT-AI-Backpropagation:
 #
 #   NEW    - advertises the `deadline` capability (v0.1.50)
 #   LEGACY - predates it (v0.1.49), proving older engines keep working
 #
-# The tests run with NEAT_AI_BACKPROP_REQUIRE_FFI=1 and
-# NEAT_AI_BACKPROP_REQUIRE_LEGACY=1, so a missing, unloadable or mis-detected
-# NEW or LEGACY engine fails the job instead of skipping the cases. Fixtures under
-# test/fixtures/native-backprop/ come from these same two commits; move the pins
-# and the fixtures together.
+# The build step exports NEAT_AI_BACKPROP_DEADLINE_NEW and
+# NEAT_AI_BACKPROP_DEADLINE_LEGACY; an engine whose directory is set is required,
+# so a missing, unloadable or mis-detected NEW or LEGACY engine fails the job
+# instead of skipping the cases. Fixtures under test/fixtures/native-backprop/
+# come from these same two commits; move the pins and the fixtures together.
 
 on:
   pull_request:
@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   native-deadline:
-    name: Native deadline (real FFI and CLI engines)
+    name: Native deadline (real FFI engines)
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -66,7 +66,6 @@ jobs:
               cargo build --release -p neat_ai_backpropagation)
             mkdir -p "${out}"
             cp "${engines}/${lower}-target/release/libneat_ai_backpropagation.so" "${out}/"
-            cp "${engines}/${lower}-target/release/neat_ai_backpropagation" "${out}/"
           done
           {
             echo "NEAT_AI_BACKPROP_DEADLINE_NEW=${engines}/new"
@@ -83,9 +82,6 @@ jobs:
             scripts/check_native_backprop_train.ts
 
       - name: Run the native deadline tests against the real engines
-        env:
-          NEAT_AI_BACKPROP_REQUIRE_FFI: "1"
-          NEAT_AI_BACKPROP_REQUIRE_LEGACY: "1"
         run: |
           set -euo pipefail
           timeout 1200 deno test -A \
