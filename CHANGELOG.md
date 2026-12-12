@@ -25,6 +25,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4241:** `trainDir` returns the trace the Rust trainer writes when a
+  `traceStore` is set, so the saved training traces carry each neuron's
+  accumulated bias again. TypeScript's sparse selection no longer strips it,
+  because the Rust trainer traces only the genes it trained.
+
 - **Issue #4239:** write the creature-store checkpoint before loading the
   champion into the caller creature. The caller is a population member, so the
   old order could save the champion's genome in its place. The champion is still

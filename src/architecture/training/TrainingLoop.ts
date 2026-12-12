@@ -18,7 +18,7 @@ import {
   calculateLearningRate,
   type ErrorFeedback,
 } from "@propagate/BackPropagation.ts";
-import type { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
+import type { SparseConfigLike } from "@propagate/sparse/SparseConfigLike.ts";
 import type {
   CreatureExport,
   CreatureTrace,
@@ -41,7 +41,11 @@ export interface TrainingLoopResult {
   bestError: number;
   bestCreatureJSON: CreatureExport;
   bestTraceJSON: CreatureTrace;
-  sparseConfig: SparseConfig;
+  /**
+   * Which neurons' traces to keep. Absent on the Rust path, whose trace holds
+   * only the genes the trainer accumulated, so all of it is kept.
+   */
+  sparseConfig?: SparseConfigLike;
   timedOut: boolean;
 }
 

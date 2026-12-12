@@ -32,7 +32,10 @@ import type { CostInterface } from "@costs/CostInterface.ts";
 import { MSE } from "@costs/MSE.ts";
 import type { Creature } from "@creature";
 import type { TrainOptions } from "@config/TrainOptions.ts";
-import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import type {
+  CreatureExport,
+  CreatureTrace,
+} from "@architecture/CreatureInterfaces.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { getTag } from "@stsoftware/tags/mod";
 import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
@@ -403,6 +406,7 @@ function packageTrainingResult(
   setup: TrainingSetupState,
   bestJson: CreatureExport,
   summary: TrainSummary,
+  nativeTrace?: CreatureTrace,
 ): TrainingResult {
   // Read before `loadFrom`, while the creature still carries its pre-training tags.
   const carriedError = preTrainingErrorTag(creature);
@@ -436,8 +440,10 @@ function packageTrainingResult(
     iteration: Math.max(1, summary.completedEpochs),
     bestError,
     bestCreatureJSON: creature.exportJSON(),
-    bestTraceJSON: creature.traceJSON(),
-    sparseConfig: setup.sparseConfig,
+    // The Rust trainer accumulates the trace; the TypeScript state stays empty.
+    bestTraceJSON: nativeTrace ?? creature.traceJSON(),
+    // No sparseConfig: the Rust trainer ignores the TypeScript sparse
+    // selection and writes a trace only for the genes it accumulated.
     timedOut: summary.timedOut,
   };
 
@@ -669,12 +675,14 @@ function finishFfiTrain(
     msFromDeadline: msFromDeadlineNow(setup),
   });
   const bestJson = JSON.parse(response.bestCreatureJson) as CreatureExport;
+  const nativeTrace = readNativeBestTrace(response.bestTracePath);
   if (deadlineCapable) {
     return packageTrainingResult(
       creature,
       setup,
       bestJson,
       summaryFromNativeResponse(response),
+      nativeTrace,
     );
   }
   // Legacy library: the parser guarantees numeric MSEs for a legacy response.
@@ -697,7 +705,19 @@ function finishFfiTrain(
   } catch {
     // Response fields are authoritative when the journal is missing.
   }
-  return packageTrainingResult(creature, setup, bestJson, summary);
+  return packageTrainingResult(creature, setup, bestJson, summary, nativeTrace);
+}
+
+/**
+ * The best epoch's trace the Rust trainer wrote beside `best.json` when the
+ * request named a `traceStore` (NEAT-AI-Backpropagation#78), read before the
+ * work directory is removed. `undefined` when the response names none.
+ */
+function readNativeBestTrace(
+  path: string | null | undefined,
+): CreatureTrace | undefined {
+  if (!path) return undefined;
+  return JSON.parse(Deno.readTextFileSync(path)) as CreatureTrace;
 }
 
 function ffiTrainDir(
