@@ -399,8 +399,9 @@ export class CRISPR {
         }
       });
 
-      adjustIndx = firstNetworkOutputIndex - firstDnaOutputIndex +
-        dna.neurons.length;
+      adjustIndx = firstDnaOutputIndex === -1
+        ? tmpCreature.neurons.length
+        : firstNetworkOutputIndex - firstDnaOutputIndex + dna.neurons.length;
 
       let outputIndx = 0;
       dna.neurons.forEach((dnaNeuron) => {
@@ -415,7 +416,7 @@ export class CRISPR {
         }
         const indx = dnaNeuron.index !== undefined
           ? dnaNeuron.index + adjustIndx
-          : UUIDs.size - 1;
+          : tmpCreature.neurons.length;
 
         const neuron = new Neuron(
           uuid,
@@ -462,13 +463,19 @@ export class CRISPR {
           "MISSING_UUID",
         );
       }
-      if (from === undefined || !Number.isFinite(from) || from < 0) {
+      if (
+        from === undefined || !Number.isInteger(from) || from < 0 ||
+        from >= tmpCreature.neurons.length
+      ) {
         throw new CrisprError(
           `Invalid connection (from): ${from}`,
           "INVALID_CONNECTION",
         );
       }
-      if (to === undefined || !Number.isFinite(to) || to < 0) {
+      if (
+        to === undefined || !Number.isInteger(to) || to < 0 ||
+        to >= tmpCreature.neurons.length
+      ) {
         throw new CrisprError(
           `Invalid connection (to): ${to}`,
           "INVALID_CONNECTION",
