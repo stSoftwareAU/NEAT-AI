@@ -180,6 +180,12 @@ export interface NativeBackpropCapabilities {
    * it then measures MSE only and must not be sent `cost`.
    */
   costs: readonly string[];
+  /**
+   * True when the library honours the request's `targetError` (Issue #4241):
+   * it stops after the epoch whose best error meets it. A library without
+   * this must not be sent `targetError`.
+   */
+  targetError: boolean;
 }
 
 /** JSON request for `neat_backprop_train` (camelCase wire, deny unknown). */
@@ -217,6 +223,13 @@ export interface NativeBackpropTrainRequest {
    * its cost capability; {@link nativeBackpropTrain} refuses it otherwise.
    */
   cost?: NativeTrainCost;
+  /**
+   * Stop after the epoch whose best error, measured with `cost`, is at or
+   * below this (Issue #4241). A finite number at or above 0. It MUST be
+   * omitted unless the loaded library advertises the `targetError`
+   * capability; {@link nativeBackpropTrain} refuses it otherwise.
+   */
+  targetError?: number;
 }
 
 /** A measure of MSE over the selection (`baselineMeasure` / `bestMeasure`). */
@@ -269,10 +282,13 @@ const deferredClose = new Set<NativeBackpropHandle>();
 let loadAttempted = false;
 let loggedAvailability = false;
 /** Capabilities of the currently loaded handle; `null` until first probed. */
-let capabilitiesCache: {
-  deadline: NativeBackpropDeadlineCapability | undefined;
-  costs: readonly string[];
-} | null = null;
+let capabilitiesCache: ProbedCapabilities | null = null;
+
+/** What {@link probeCapabilities} keeps per loaded handle. */
+type ProbedCapabilities = Omit<
+  NativeBackpropCapabilities,
+  "abiVersion" | "version"
+>;
 
 const MISSING_LIBRARY_MESSAGE =
   "libneat_ai_backpropagation was not found or failed to load";
@@ -300,6 +316,12 @@ const DEADLINE_CONTRACT_V1 = {
 const COST_CONTRACT_V1 = {
   requestField: "cost",
   cliFlag: "--cost",
+} as const;
+
+/** The version-1 targetError contract (Issue #4241); any other value is refused. */
+const TARGET_ERROR_CONTRACT_V1 = {
+  requestField: "targetError",
+  cliFlag: "--target-error",
 } as const;
 
 const CAPABILITIES_SCOPE = "libneat_ai_backpropagation capabilities";
@@ -371,7 +393,43 @@ export function parseNativeBackpropCapabilities(
     version,
     deadline: parseDeadlineCapability(capabilities.deadline),
     costs: parseCostCapability(capabilities.cost),
+    targetError: parseTargetErrorCapability(capabilities.targetError),
   };
+}
+
+/**
+ * `capabilities.targetError` (Issue #4241): true for the version-1 contract,
+ * false when the entry is absent or at another version.
+ */
+function parseTargetErrorCapability(raw: unknown): boolean {
+  if (raw === undefined) return false;
+  if (!isRecord(raw)) {
+    throw fieldError(
+      CAPABILITIES_SCOPE,
+      "capabilities.targetError",
+      "must be an object when present",
+    );
+  }
+  if (typeof raw.version !== "number") {
+    throw fieldError(
+      CAPABILITIES_SCOPE,
+      "capabilities.targetError.version",
+      "must be a number",
+    );
+  }
+  if (raw.version !== 1) return false;
+  for (const [field, expected] of Object.entries(TARGET_ERROR_CONTRACT_V1)) {
+    if (raw[field] !== expected) {
+      throw fieldError(
+        CAPABILITIES_SCOPE,
+        `capabilities.targetError.${field}`,
+        `must be ${JSON.stringify(expected)} for targetError version 1 (got ${
+          JSON.stringify(raw[field])
+        })`,
+      );
+    }
+  }
+  return true;
 }
 
 /** `capabilities.deadline`: the version-1 contract, or `undefined`. */
@@ -837,22 +895,26 @@ export function nativeBackpropCostCapability(): readonly string[] {
   return probeCapabilities().costs;
 }
 
+/**
+ * True when the loaded library honours `targetError` (Issue #4241).
+ *
+ * @throws as {@link nativeBackpropDeadlineCapability}.
+ */
+export function nativeBackpropTargetErrorCapability(): boolean {
+  return probeCapabilities().targetError;
+}
+
 /** Probe `neat_backprop_capabilities` once per loaded handle. */
-function probeCapabilities(): {
-  deadline: NativeBackpropDeadlineCapability | undefined;
-  costs: readonly string[];
-} {
+function probeCapabilities(): ProbedCapabilities {
   if (!loadNativeBackpropLibrary() || nativeLib === null) {
     throw new Error(MISSING_LIBRARY_MESSAGE);
   }
   if (capabilitiesCache !== null) return capabilitiesCache;
   const probe = nativeLib.symbols["neat_backprop_capabilities"];
-  let parsed: {
-    deadline: NativeBackpropDeadlineCapability | undefined;
-    costs: readonly string[];
-  } = {
+  let parsed: ProbedCapabilities = {
     deadline: undefined,
     costs: [],
+    targetError: false,
   };
   if (probe !== null) {
     const ptr = probe();
@@ -862,8 +924,10 @@ function probeCapabilities(): {
       );
     }
     const raw = new Deno.UnsafePointerView(ptr).getCString();
-    const { deadline, costs } = parseNativeBackpropCapabilities(raw);
-    parsed = { deadline, costs };
+    const { deadline, costs, targetError } = parseNativeBackpropCapabilities(
+      raw,
+    );
+    parsed = { deadline, costs, targetError };
   }
   capabilitiesCache = parsed;
   return parsed;
@@ -944,7 +1008,29 @@ function prepareTrain(
         }); update NEAT-AI-Backpropagation to a release with the cost capability (NEAT-AI #4241)`,
     );
   }
+  assertTargetErrorAcceptable(request.targetError);
   return { lib, deadlineCapable, libraryPath: nativeLibPath };
+}
+
+/**
+ * `targetError` goes only to a library that advertises it, and only as a
+ * finite number at or above 0 (Issue #4241).
+ */
+function assertTargetErrorAcceptable(targetError: number | undefined): void {
+  if (targetError === undefined) return;
+  if (!Number.isFinite(targetError) || targetError < 0) {
+    throw new Error(
+      `targetError must be a finite number at or above 0; got ${
+        String(targetError)
+      }`,
+    );
+  }
+  if (!nativeBackpropTargetErrorCapability()) {
+    throw new Error(
+      "request sets targetError but the loaded libneat_ai_backpropagation has no targetError capability; " +
+        "it rejects unknown request fields, so targetError must not be sent to it (NEAT-AI #4241)",
+    );
+  }
 }
 
 /**
