@@ -31,6 +31,9 @@
  *   prefix — NEAT-AI-Backpropagation#77)
  * - `disableRandomSamples` / seed (`NEAT_AI_BACKPROP_SEED` override)
  * - `traceStore` → CreatureTrace artefacts (NEAT-AI-Backpropagation#78)
+ * - `targetError` → the trainer stops after the epoch whose best error meets
+ *   it, when the library advertises the `targetError` capability (Issue
+ *   #4241); an older library trains every epoch and the run warns once
  * - `syntheticSynapses` — TypeScript generates synapses before the call;
  *   Rust trains the resulting topology
  *
@@ -42,8 +45,7 @@
  * `unfreezeAll()` first), and a `hardDeadlineTS` that has already passed.
  *
  * **TypeScript-only orchestration (Rust path ignores today)**
- * - `log`, `targetError` (FFI unlocks honouring these without re-spawning;
- *   not wired yet)
+ * - `log`
  * - Most other `BackPropagationArguments` (e.g. `sparseRatio`,
  *   `generations`, L1/L2, `batchSize`) are not ABI fields yet
  *
@@ -55,7 +57,6 @@
  * what is forwarded as `deadlineEpochMs`, and only when the library advertises
  * the `deadline` capability; otherwise the native trainer does not enforce it.
  * A deadline-capable library stops within an epoch when that deadline passes.
- * Mid-epoch cancellation for `targetError` remains a follow-up.
  */
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 
