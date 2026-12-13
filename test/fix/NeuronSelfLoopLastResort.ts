@@ -21,9 +21,11 @@ Deno.test("Neuron.fix(): in recurrent mode, self-loop is only used as a last res
 
   // Recurrent mode (not forward-only): self-loops are allowed.
   creature.forwardOnly = false;
-  creature.fix();
+  const hidden = creature.neurons.find((n) => n.uuid === "hidden-tail")!;
+  hidden.fix();
 
   // We intentionally do not validate here because the neuron ordering is invalid by design.
-  // The point is to exercise the "self-loop as last resort" branch.
+  // Exercise the neuron-level branch, not whole-creature finalisation which
+  // removes dead subgraphs that cannot affect any output.
   assertEquals(creature.synapses.some((s) => s.from === s.to), true);
 });
