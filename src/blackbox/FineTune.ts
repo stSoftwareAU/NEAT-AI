@@ -45,6 +45,10 @@ import {
   calculateTrajectoryMomentum,
   createAncestorSnapshot,
 } from "@blackbox/MemeticTrajectory.ts";
+import {
+  type CoreCompactProbeSynapse,
+  finaliseExactZero,
+} from "@wasm/WasmCompactCreature.ts";
 
 export const MIN_STEP = DEFAULT_QUANTUM_STEP_CONFIG.minStep;
 
@@ -163,12 +167,23 @@ export function quantumAdjust(
   return { value: currentBest, changed: false };
 }
 
+/**
+ * Copy synapses the target lacks from `from` into `to` as zero-weight
+ * alignment probes, so the two genomes line up for the quantum diff.
+ *
+ * Returns the probes added to `to` in wire terms (Issue #4268), so the
+ * fine-tune acceptance can hand them to core's exact-zero finalisation: an
+ * edge the optimiser leaves at zero is temporary alignment scaffolding, not a
+ * connection the candidate should carry. The probes stay visible to the
+ * optimiser exactly as before — only the accepted candidate is finalised.
+ */
 function addMissingSynapses(
   from: CreatureExport,
   to: CreatureExport,
   options: { forwardOnly: boolean },
-) {
+): CoreCompactProbeSynapse[] {
   const forwardOnly = options.forwardOnly === true;
+  const probes: CoreCompactProbeSynapse[] = [];
 
   // In forward-only mode, a synapse is valid only when its source neuron appears
   // earlier than its destination neuron in the *target* creature's ordering.
@@ -222,6 +237,11 @@ function addMissingSynapses(
         const toSynapse: SynapseExport = JSON.parse(JSON.stringify(s));
         toSynapse.weight = 0;
         to.synapses.push(toSynapse);
+        probes.push({
+          fromUUID: toSynapse.fromUUID!,
+          toUUID: toSynapse.toUUID!,
+          type: toSynapse.type,
+        });
         const neuron = toNeuronsMap.get(s.toId!);
         if (neuron) {
           if (neuron.type === "constant") {
@@ -235,6 +255,8 @@ function addMissingSynapses(
       }
     }
   });
+
+  return probes;
 }
 
 function tuneRandomize(
@@ -279,7 +301,9 @@ function tuneRandomize(
   addMissingSynapses(fittestJSON, previousJSON, {
     forwardOnly: effectiveForwardOnly,
   });
-  addMissingSynapses(previousJSON, fittestJSON, {
+  // Only the probes added to the tuned copy travel with an accepted candidate;
+  // those added to `previousJSON` align the diff and go no further.
+  const probes = addMissingSynapses(previousJSON, fittestJSON, {
     forwardOnly: effectiveForwardOnly,
   });
 
@@ -507,6 +531,7 @@ function tuneRandomize(
       changeBiasCount: changeBiasCount,
       changeWeightCount: changeWeightCount,
       tuned: null,
+      probes,
     };
   }
 
@@ -549,6 +574,7 @@ function tuneRandomize(
     changeBiasCount: changeBiasCount,
     changeWeightCount: changeWeightCount,
     tuned: tuned,
+    probes,
   };
 }
 
@@ -590,6 +616,7 @@ export function* fineTuneSteps(
 
   const acceptCandidate = (
     candidate: Creature | null | undefined,
+    probes: CoreCompactProbeSynapse[],
     ...parents: readonly Creature[]
   ): void => {
     if (!candidate) return;
@@ -604,6 +631,16 @@ export function* fineTuneSteps(
 
     if (!candidate.memetic && memetic) {
       candidate.memetic = memetic;
+    }
+    // Issue #4268: `fix()` finalises without knowing which edges are temporary
+    // alignment probes, so a zero-weight probe that its last-inbound guard
+    // keeps would survive into the accepted candidate. Hand those probes
+    // (wire triples captured by `addMissingSynapses`) to core's exact-zero
+    // mode: it removes the ones still at zero and keeps the memetic record,
+    // pruning only rows for edges it removes. Probe semantics are unchanged —
+    // the optimiser saw the same edges at the same weights.
+    if (probes.length > 0) {
+      finaliseExactZero(candidate, probes);
     }
     pruneOrphanMemeticReferences(candidate);
 
@@ -624,10 +661,11 @@ export function* fineTuneSteps(
   // placeholder collapses into the safe candidate rather than being scored.
   const compactCandidates = fittest.compactVariants(feedbackLoop);
   const forwardOnly = feedbackLoop !== true;
-  // A compaction of the fittest has exactly one parent: the fittest.
-  acceptCandidate(compactCandidates.safe, fittest);
+  // A compaction of the fittest has exactly one parent: the fittest; it
+  // fabricates no alignment probes, so none are marked.
+  acceptCandidate(compactCandidates.safe, [], fittest);
   yield;
-  acceptCandidate(compactCandidates.aggressive, fittest);
+  acceptCandidate(compactCandidates.aggressive, [], fittest);
   yield;
   const resultSame = tuneRandomize(
     fittest,
@@ -636,7 +674,12 @@ export function* fineTuneSteps(
     effectiveBacktrack,
     quantumStepConfig,
   );
-  acceptCandidate(resultSame.tuned, fittest, previousFittest);
+  acceptCandidate(
+    resultSame.tuned,
+    resultSame.probes,
+    fittest,
+    previousFittest,
+  );
   yield;
 
   for (
@@ -651,7 +694,12 @@ export function* fineTuneSteps(
       effectiveBacktrack,
       quantumStepConfig,
     );
-    acceptCandidate(resultRandomize.tuned, fittest, previousFittest);
+    acceptCandidate(
+      resultRandomize.tuned,
+      resultRandomize.probes,
+      fittest,
+      previousFittest,
+    );
     yield;
   }
 }
