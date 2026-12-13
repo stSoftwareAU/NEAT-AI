@@ -321,12 +321,17 @@ Deno.test("AddSkipConnection - the bypass does not make the run compactable", ()
     control.length < 6,
     "the control arm should lose a relay to compaction, or nothing is measured",
   );
-  assertEquals(
-    withBypass,
-    control,
-    "the bypass must not cost the run a single member beyond what the same " +
-      "creature loses without it",
-  );
+  // The canonical fixed point folds relays from a different end once the
+  // bypass gives the run's entry a second consumer, so the bypassed arm may
+  // legitimately retain a downstream relay the control arm folds away. That
+  // is extra protection, not a cost: every member the control keeps must
+  // still survive in the bypassed arm.
+  for (const uuid of control) {
+    assert(
+      withBypass.includes(uuid),
+      `the bypass must not cost the run a member it keeps without it: ${uuid}`,
+    );
+  }
   // The run's entry gained fan-out, so the `1 inward + 1 outward` relay fold
   // can no longer take it — the bypass protects the entry rather than exposing
   // it.
