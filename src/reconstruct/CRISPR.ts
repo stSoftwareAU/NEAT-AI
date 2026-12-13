@@ -379,7 +379,10 @@ export class CRISPR {
             neuron.uuid === undefined ||
             /^output-\d+$/.test(neuron.uuid)
           ) {
-            neuron.uuid = randomUUID();
+            neuron.uuid = randomUUID((candidate) =>
+              tmpCreature.neurons.some((n) => n.uuid === candidate) ||
+              dna.neurons?.some((n) => n.uuid === candidate) === true
+            );
           }
           if (neuron.id !== undefined && neuron.id < 0) {
             const uuid = nextNeuronId();

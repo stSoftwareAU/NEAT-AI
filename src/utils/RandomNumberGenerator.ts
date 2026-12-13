@@ -328,12 +328,30 @@ export function resetGlobalRandomNumberGeneratorForTesting(): void {
  * must not take identity from the OS entropy pool: neuron UUIDs feed the
  * creature content hash that breeding compares (Issue #4261). Otherwise this
  * is `crypto.randomUUID()`.
+ *
+ * A seeded stream is only unique within one generator's life: a fresh
+ * generator with the same seed replays the same sequence, and a creature
+ * saved by an earlier run still carries those identities. Pass `isTaken` —
+ * true for any UUID already present in the structure the new identity joins —
+ * and a seeded draw is repeated until it is free, so a new neuron never takes
+ * an existing neuron's identity. The unseeded path never calls `isTaken`:
+ * `crypto.randomUUID()` does not repeat.
+ *
+ * @param isTaken - Optional predicate: is this UUID already in use?
  */
-export function randomUUID(): string {
-  if (uuidRng === null) return crypto.randomUUID();
+export function randomUUID(isTaken?: (uuid: string) => boolean): string {
+  const stream = uuidRng;
+  if (stream === null) return crypto.randomUUID();
+  for (;;) {
+    const uuid = mintSeededUuid(stream);
+    if (isTaken === undefined || !isTaken(uuid)) return uuid;
+  }
+}
+
+function mintSeededUuid(stream: SeededRng): string {
   const bytes = new Uint8Array(16);
   for (let i = 0; i < 4; i++) {
-    const word = Math.floor(uuidRng.random() * 0x1_0000_0000);
+    const word = Math.floor(stream.random() * 0x1_0000_0000);
     bytes[i * 4] = (word >>> 24) & 0xff;
     bytes[i * 4 + 1] = (word >>> 16) & 0xff;
     bytes[i * 4 + 2] = (word >>> 8) & 0xff;

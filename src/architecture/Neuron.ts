@@ -159,7 +159,11 @@ export class Neuron implements TagsInterface, NeuronInternal {
     if (uuid) {
       this.uuid = uuid;
     } else if (type === "hidden" || type === "constant") {
-      this.uuid = randomUUID();
+      // Issue #4261: a seeded stream can replay identities the creature
+      // already carries (fresh same-seed generator, or a loaded creature).
+      this.uuid = randomUUID((candidate) =>
+        creature?.neurons?.some((n) => n.uuid === candidate) === true
+      );
     }
   }
 

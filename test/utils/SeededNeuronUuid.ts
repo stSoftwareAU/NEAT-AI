@@ -5,10 +5,11 @@
  * seeded run must mint the same identities every time.
  */
 
-import { assertEquals, assertNotEquals } from "@std/assert";
+import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { Neuron } from "@architecture/Neuron.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
+import { AddNeuron } from "@mutate/AddNeuron.ts";
 import {
   createSeededRng,
   createUnseededRng,
@@ -118,4 +119,86 @@ Deno.test("restoring a previous generator carries on its UUID stream", () => {
   } finally {
     resetGlobalRandomNumberGeneratorForTesting();
   }
+});
+
+function hiddenUuidsOf(creature: Creature): string[] {
+  return creature.neurons
+    .filter((n) => n.type === "hidden" || n.type === "constant")
+    .map((n) => n.uuid as string);
+}
+
+function assertIdentityIntact(
+  creature: Creature,
+  originals: string[],
+  expectedHidden: number,
+) {
+  const now = hiddenUuidsOf(creature);
+  assertEquals(now.length, expectedHidden);
+  assertEquals(new Set(now).size, now.length, "neuron UUIDs must be unique");
+  for (const uuid of originals) {
+    assert(now.includes(uuid), `original neuron ${uuid} lost its identity`);
+  }
+  // The export must survive an import with every identity unchanged.
+  const reloaded = Creature.fromJSON(creature.exportJSON());
+  assertEquals(
+    new Set(hiddenUuidsOf(reloaded)),
+    new Set(now),
+    "export/import round-trip changed neuron identities",
+  );
+}
+
+Deno.test("a fresh same-seed generator does not reuse a live neuron's UUID", () => {
+  try {
+    createNeatConfig({ seed: 4242 });
+    const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
+    new AddNeuron(creature).mutate();
+    const originals = hiddenUuidsOf(creature);
+
+    // A new run with the same seed replays the same UUID sequence.
+    createNeatConfig({ seed: 4242 });
+    assertEquals(new AddNeuron(creature).mutate(), true);
+    assertIdentityIntact(creature, originals, originals.length + 1);
+
+    assertEquals(new AddNeuron(creature).mutate(), true);
+    assertIdentityIntact(creature, originals, originals.length + 2);
+  } finally {
+    resetGlobalRandomNumberGeneratorForTesting();
+  }
+});
+
+Deno.test("a creature loaded from a previous seeded run keeps its UUIDs", () => {
+  try {
+    createNeatConfig({ seed: 4242 });
+    const saved = new Creature(2, 1, { layers: [{ count: 2 }] });
+    new AddNeuron(saved).mutate();
+    const json = saved.exportJSON();
+    const originals = hiddenUuidsOf(saved);
+
+    // The next run restarts the seed and loads the saved creature.
+    createNeatConfig({ seed: 4242 });
+    const loaded = Creature.fromJSON(json);
+    assertEquals(hiddenUuidsOf(loaded), originals);
+
+    assertEquals(new AddNeuron(loaded).mutate(), true);
+    assertIdentityIntact(loaded, originals, originals.length + 1);
+    assertEquals(new AddNeuron(loaded).mutate(), true);
+    assertIdentityIntact(loaded, originals, originals.length + 2);
+  } finally {
+    resetGlobalRandomNumberGeneratorForTesting();
+  }
+});
+
+Deno.test("a seeded run is still repeatable when identities must be skipped", () => {
+  const run = () => {
+    try {
+      createNeatConfig({ seed: 77 });
+      const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
+      createNeatConfig({ seed: 77 });
+      new AddNeuron(creature).mutate();
+      return hiddenUuidsOf(creature);
+    } finally {
+      resetGlobalRandomNumberGeneratorForTesting();
+    }
+  };
+  assertEquals(run(), run());
 });

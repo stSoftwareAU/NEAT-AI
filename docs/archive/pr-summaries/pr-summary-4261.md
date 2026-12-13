@@ -48,11 +48,22 @@ does not control: background training (`trainPerGen` > 0) and wall-clock budgets
     `setRandomNumberGenerator(createSeededRng(seed))` installs a new generator,
     which gets its own deterministic UUID stream. Restoring the worker's
     previous generator afterwards carries that generator's stream on.
+- A seeded stream is unique only within one generator's life. A fresh generator
+  with the same seed replays the same sequence, and a creature kept from an
+  earlier run (or loaded from JSON) still carries those identities. So
+  `randomUUID(isTaken?)` takes a predicate and redraws from the seeded stream
+  until the UUID is free in the structure it joins. Existing neuron UUIDs are
+  never touched, and the result stays repeatable for a given seed and starting
+  creature. The unseeded path never calls the predicate.
 - An unseeded run, or a custom `rng` whose `seed` is not a number, still uses
   `crypto.randomUUID()`.
-- Only neuron and creature identity sites were switched: `Neuron`, `Offspring`
-  dedup, `DiscoveryNeuronAddition`, `SubgraphTransplant`, `CompactUnused` and
-  `CRISPR`. Temp file names and `runId` still use `crypto.randomUUID()`.
+- Only neuron and creature identity sites were switched, each passing the
+  identities already present where it mints: `Neuron` (the owning creature's
+  neurons), `Offspring` dedup (every UUID in the child),
+  `DiscoveryNeuronAddition` (the working export, including neurons added earlier
+  in the pass), `SubgraphTransplant` (the mother's neurons and those minted so
+  far), `CompactUnused` (the exported neurons) and `CRISPR` (the host creature
+  and the DNA). Temp file names and `runId` still use `crypto.randomUUID()`.
 - Background training was not made deterministic. That would mean waiting for
   every training task each generation, which is a scheduling redesign. It is
   documented as outside the seed's control instead.
@@ -91,7 +102,8 @@ flowchart LR
   unfixed production code in a worktree of the base commit:
   - run 1 failed with `seed 4242 diverged between runs`;
   - run 2 failed with `seed 1 diverged between runs`.
-- After the fix it passed on 3 of 3 runs, each taking about 9 s.
+- After the fix it passed on 3 of 3 runs, each taking about 9 s. It was re-run
+  as part of the 583-test pass on the final head.
 
 ## Test Plan
 
@@ -103,9 +115,16 @@ flowchart LR
   - `createNeatConfig({ seed })`, then minting UUIDs, then
     `createNeatConfig(config)` again, then minting more, never repeats a UUID;
   - installing another generator and then restoring the first carries on the
-    first generator's UUID stream without repeats.
-  - The last two tests fail on the previous head (`81cf160e`, which restarted
-    the stream on every install) and pass at this head.
+    first generator's UUID stream without repeats;
+  - a fresh same-seed generator, after a creature with seeded hidden neurons
+    gained another, adds two more neurons: every new UUID is distinct, the
+    original UUIDs are unchanged, and the export imports back with the same
+    identities;
+  - the same, for a creature saved by an earlier seeded run and loaded with
+    `Creature.fromJSON` before the seed restarts;
+  - a seeded run that has to skip identities is still repeatable.
+  - The two fresh-generator tests fail with the previous `Neuron.ts` (which did
+    not check the creature) and pass at this head.
 - Added `test/NEAT/SeededEvolveDeterminism.ts`. For seeds 4242, 1, 2, 3, 5 and
   8, it runs `evolveDataSet` twice from one starting creature, with `threads: 1`
   and `trainPerGen: 0`. It asserts equal error, neuron types, squashes, biases
@@ -113,9 +132,10 @@ flowchart LR
   fix (see Evidence).
 - On the final head I ran:
   `deno test -A --parallel test/utils/SeededNeuronUuid.ts test/NEAT/SeededEvolveDeterminism.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts test/architecture/StaleUuidAfterStructuralChange.ts`
-  It passed: 45 passed, 0 failed.
-- `deno test -A --parallel test/utils/*.ts test/breed/*.ts` passed: 539 passed,
-  0 failed.
+  It passed before the collision fix was added; the suites below were re-run on
+  the final head.
+- `deno test -A --parallel test/utils/*.ts test/breed/*.ts test/NEAT/SeededEvolveDeterminism.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts test/architecture/StaleUuidAfterStructuralChange.ts test/compact test/reconstruct test/mutate`
+  passed on the final head: 583 passed, 0 failed.
 - `deno check`, `deno fmt` and `deno lint` on the changed files were clean.
 - No existing test was edited.
 

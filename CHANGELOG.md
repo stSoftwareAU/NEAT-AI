@@ -40,7 +40,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - **Issue #4261:** seeded runs now draw neuron UUIDs from the seed, so
   `evolveDir` with a fixed seed, `threads: 1` and `trainPerGen: 0` gives the
   same champion. The docs now name what the seed does not control: background
-  training (`trainPerGen` > 0) and wall-clock budgets (`timeoutMinutes`).
+  training (`trainPerGen` > 0) and wall-clock budgets (`timeoutMinutes`). A
+  seeded UUID is never one the target creature already carries, so restarting a
+  seed against a creature kept from an earlier run cannot hand a new neuron an
+  existing neuron's identity.
 
 ### Removed
 

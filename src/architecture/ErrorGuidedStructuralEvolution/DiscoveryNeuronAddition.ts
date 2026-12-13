@@ -177,7 +177,11 @@ export function addHelpfulNeurons(
     }
 
     const newNeuronId = nextNeuronId();
-    const newNeuronUuid = randomUUID();
+    // Issue #4261: avoid identities already in the export, including those
+    // added by earlier candidates in this pass.
+    const newNeuronUuid = randomUUID((candidate) =>
+      exportJSON.neurons.some((n) => n.uuid === candidate)
+    );
     // Issue #2421: Clamp Rust-supplied bias/weights before applying them.
     const clampedBias = clampAndTrack(
       candidate.bias,

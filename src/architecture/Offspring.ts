@@ -1015,6 +1015,12 @@ export class Offspring {
 
   private static ensureUniqueNeuronUuids(creature: Creature): void {
     const seen = new Set<string>();
+    // Issue #4261: a replacement must also avoid UUIDs held by neurons not
+    // yet visited, so collect every identity first.
+    const inUse = new Set<string>();
+    for (const neuron of creature.neurons) {
+      if (neuron.uuid) inUse.add(neuron.uuid);
+    }
     for (const neuron of creature.neurons) {
       if (neuron.type !== "hidden" && neuron.type !== "constant") continue;
       const uuid = neuron.uuid;
@@ -1023,7 +1029,9 @@ export class Offspring {
         seen.add(uuid);
         continue;
       }
-      neuron.uuid = randomUUID();
+      const fresh = randomUUID((candidate) => inUse.has(candidate));
+      inUse.add(fresh);
+      neuron.uuid = fresh;
     }
   }
 
