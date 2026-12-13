@@ -4,7 +4,7 @@
  * The Rust trainer commits its weight update through `loadFrom`, and training
  * teardown hands the creature to core's narrow `exactZero` mode once. An
  * update that arithmetically cancels a weight to exact zero (or leaves one
- * underflowing f32) must not leave that edge on the trained creature. Core
+ * underflow to zero f32) must not leave that edge on the trained creature. Core
  * owns the prune and its guards; this suite asserts the boundary wired it.
  */
 
