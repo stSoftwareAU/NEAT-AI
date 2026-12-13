@@ -9,6 +9,8 @@
  * - `setRandomNumberGenerator(rng)` replaces the global instance
  * - `createSeededRng(seed)` creates a seeded (deterministic) instance
  * - `createUnseededRng()` creates an unseeded instance backed by `crypto.getRandomValues()`
+ * - `randomUUID()` mints identity UUIDs, from a dedicated seeded stream when
+ *   the global RNG is seeded (Issue #4261)
  *
  * All code that previously called `Math.random()` should instead call
  * `getRandomNumberGenerator().random()`.
@@ -254,6 +256,22 @@ class UnseededRng implements RandomNumberGenerator {
 let globalRng: RandomNumberGenerator = new UnseededRng();
 
 /**
+ * Dedicated stream for identity UUIDs, non-null only while the global RNG is
+ * seeded. Kept apart from `globalRng` so minting a UUID never shifts the main
+ * seeded draw sequence (Issue #4261).
+ */
+let uuidRng: SeededRng | null = null;
+
+/**
+ * Derives the UUID stream seed from the global seed: XOR with the 32-bit golden
+ * ratio constant, kept as an unsigned 32-bit integer (the range `initState`
+ * keeps intact; zero is mapped to 1 by `initState`).
+ */
+function deriveUuidSeed(seed: number): number {
+  return (Math.trunc(seed) ^ 0x9e3779b9) >>> 0;
+}
+
+/**
  * Returns the currently active random number generator.
  *
  * All NEAT-AI code should call this instead of `Math.random()`.
@@ -269,6 +287,9 @@ export function getRandomNumberGenerator(): RandomNumberGenerator {
  */
 export function setRandomNumberGenerator(rng: RandomNumberGenerator): void {
   globalRng = rng;
+  uuidRng = rng.seeded && typeof rng.seed === "number"
+    ? new SeededRng(deriveUuidSeed(rng.seed))
+    : null;
 }
 
 /**
@@ -279,6 +300,36 @@ export function setRandomNumberGenerator(rng: RandomNumberGenerator): void {
  */
 export function resetGlobalRandomNumberGeneratorForTesting(): void {
   globalRng = new UnseededRng();
+  uuidRng = null;
+}
+
+/**
+ * Returns a version-4 UUID for neuron/creature identity.
+ *
+ * When the active RNG is seeded the UUID is built from a dedicated seeded
+ * stream, so a seeded run mints the same identities every time. A seeded run
+ * must not take identity from the OS entropy pool: neuron UUIDs feed the
+ * creature content hash that breeding compares (Issue #4261). Otherwise this
+ * is `crypto.randomUUID()`.
+ */
+export function randomUUID(): string {
+  if (uuidRng === null) return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 4; i++) {
+    const word = Math.floor(uuidRng.random() * 0x1_0000_0000);
+    bytes[i * 4] = (word >>> 24) & 0xff;
+    bytes[i * 4 + 1] = (word >>> 16) & 0xff;
+    bytes[i * 4 + 2] = (word >>> 8) & 0xff;
+    bytes[i * 4 + 3] = word & 0xff;
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+    "",
+  );
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${
+    hex.slice(16, 20)
+  }-${hex.slice(20)}`;
 }
 
 /**

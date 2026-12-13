@@ -35,6 +35,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   "trainDir stops when it reaches the target error" is restored against the Rust
   trainer.
 
+### Fixed
+
+- **Issue #4261:** seeded runs now draw neuron UUIDs from the seed, so
+  `evolveDir` with a fixed seed, `threads: 1` and `trainPerGen: 0` gives the
+  same champion. The docs now name what the seed does not control: background
+  training (`trainPerGen` > 0) and wall-clock budgets (`timeoutMinutes`).
+
 ### Removed
 
 - **Issue #4241 (breaking):** the training options `warmRestartPeriod` and

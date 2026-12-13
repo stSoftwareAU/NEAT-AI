@@ -53,6 +53,8 @@ experiments:
 ```ts
 const config = createNeatConfig({
   seed: 42,
+  threads: 1,
+  trainPerGen: 0,
   populationSize: 50,
   iterations: 1_000,
   targetError: 0.05,

@@ -19,6 +19,7 @@ import type { NeuronActivationInterface } from "@methods/activations/NeuronActiv
 import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 import type { FunctionCache } from "@optimize/FunctionCache.ts";
 import { getSquashType } from "@wasm/SquashType.ts";
+import { randomUUID } from "@utils/RandomNumberGenerator.ts";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { stripRolesAndCoalesceSources } from "@architecture/RepairInvalidIfNeurons.ts";
 import type {
@@ -158,7 +159,7 @@ export class Neuron implements TagsInterface, NeuronInternal {
     if (uuid) {
       this.uuid = uuid;
     } else if (type === "hidden" || type === "constant") {
-      this.uuid = crypto.randomUUID();
+      this.uuid = randomUUID();
     }
   }
 

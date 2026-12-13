@@ -16,7 +16,10 @@ import { Creature } from "@creature";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { neuronWireLabelForDiagnostics } from "@neuron/NeuronSerialization.ts";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import {
+  getRandomNumberGenerator,
+  randomUUID,
+} from "@utils/RandomNumberGenerator.ts";
 import { prepareCreatureForBreeding } from "@upgrade/Upgrade.ts";
 import { writeDiagnostics } from "@utils/Diagnostics.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -1020,7 +1023,7 @@ export class Offspring {
         seen.add(uuid);
         continue;
       }
-      neuron.uuid = crypto.randomUUID();
+      neuron.uuid = randomUUID();
     }
   }
 
