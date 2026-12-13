@@ -11,6 +11,8 @@ const config = createNeatConfig({
   log: 1,
   logLevel: "info",
   seed: 42,
+  threads: 1, // single thread, so work happens in a fixed order
+  trainPerGen: 0, // background training merges by wall-clock completion
   // Fix non-deterministic defaults to make runs reproducible:
   sparseRatio: 0.5,
   globalBreedingRate: 0.5,
@@ -58,14 +60,22 @@ systems.
 
 Seed for reproducible random number generation. When provided, all stochastic
 operations (mutation, selection, breeding, shuffling) use a deterministic
-xoshiro256** PRNG (Pseudo-Random Number Generator). Two runs with the same seed
-and configuration produce identical results.
+xoshiro256** PRNG (Pseudo-Random Number Generator), and neuron UUIDs are drawn
+from the seeded stream too (Issue #4261). With the same seed, starting creature,
+data and options, `threads: 1`, `trainPerGen: 0` and no `timeoutMinutes`, two
+runs produce the same champion. Background training (`trainPerGen` > 0) merges
+its results in whichever generation it finishes, and `timeoutMinutes` stops on
+the clock, so the seed does not control either.
 
 > [!TIP]
 > Always set `seed`, `sparseRatio`, and `globalBreedingRate` to fixed values
-> when running reproducibility experiments. Both `sparseRatio` and
-> `globalBreedingRate` default to random values, which produce different results
-> between runs even when a `seed` is provided if these are left as defaults.
+> when running reproducibility experiments, together with `threads: 1`,
+> `trainPerGen: 0` and no `timeoutMinutes`. The starting creature must also be
+> identical: construct it after seeding, or load it from the same JSON, because
+> `new Creature(...)` draws from the global RNG at construction. Both
+> `sparseRatio` and `globalBreedingRate` default to random values, which produce
+> different results between runs even when a `seed` is provided if these are
+> left as defaults.
 
 ### `rng`
 

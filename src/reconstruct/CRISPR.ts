@@ -7,6 +7,7 @@ import type { Creature } from "@creature";
 import { CrisprError } from "@errors/CrisprError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { randomUUID } from "@utils/RandomNumberGenerator.ts";
 import { validateDNA } from "@reconstruct/validateDNA.ts";
 import {
   passesProducerCompileGate,
@@ -378,7 +379,10 @@ export class CRISPR {
             neuron.uuid === undefined ||
             /^output-\d+$/.test(neuron.uuid)
           ) {
-            neuron.uuid = crypto.randomUUID();
+            neuron.uuid = randomUUID((candidate) =>
+              tmpCreature.neurons.some((n) => n.uuid === candidate) ||
+              dna.neurons?.some((n) => n.uuid === candidate) === true
+            );
           }
           if (neuron.id !== undefined && neuron.id < 0) {
             const uuid = nextNeuronId();

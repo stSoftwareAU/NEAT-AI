@@ -7,7 +7,10 @@ import {
   coreCompactCreature,
   type CoreCompactSuccess,
 } from "@wasm/WasmCompactCreature.ts";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import {
+  getRandomNumberGenerator,
+  randomUUID,
+} from "@utils/RandomNumberGenerator.ts";
 import {
   ageNewbornGrace,
   newbornGraceRemaining,
@@ -38,7 +41,9 @@ function compactTrace(
       shuffled,
       plankConstant,
       unitySlots,
-      unityUuid: crypto.randomUUID(),
+      unityUuid: randomUUID((candidate) =>
+        exported.neurons.some((n) => n.uuid === candidate)
+      ),
       reconnectDraws: Array.from(
         { length: exported.synapses.length },
         () => getRandomNumberGenerator().random(),

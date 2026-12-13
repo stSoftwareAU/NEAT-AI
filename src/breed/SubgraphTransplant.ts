@@ -22,7 +22,10 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
 import type { SynapseExport } from "@architecture/SynapseInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import {
+  getRandomNumberGenerator,
+  randomUUID,
+} from "@utils/RandomNumberGenerator.ts";
 
 /** Minimum number of neurons in a transplantable subgraph. */
 const MIN_SUBGRAPH_SIZE = 2;
@@ -238,9 +241,17 @@ export function subgraphTransplant(
   ) => ({ ...s }));
 
   // 3. Map old subgraph UUIDs to new UUIDs for the transplanted neurons
+  // Issue #4261: a seeded stream can replay identities the mother already
+  // carries, so a new UUID must avoid hers and those minted so far.
+  const uuidsInUse = new Set<string>();
+  for (const n of offspringNeurons) {
+    if (n.uuid) uuidsInUse.add(n.uuid);
+  }
   const uuidMap = new Map<string, string>();
   for (const oldUuid of subgraph.neuronUuids) {
-    uuidMap.set(oldUuid, crypto.randomUUID());
+    const fresh = randomUUID((candidate) => uuidsInUse.has(candidate));
+    uuidsInUse.add(fresh);
+    uuidMap.set(oldUuid, fresh);
   }
 
   // Find donor neuron data for transplanted neurons
