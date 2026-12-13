@@ -16,7 +16,10 @@ import { Creature } from "@creature";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { neuronWireLabelForDiagnostics } from "@neuron/NeuronSerialization.ts";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import {
+  getRandomNumberGenerator,
+  randomUUID,
+} from "@utils/RandomNumberGenerator.ts";
 import { prepareCreatureForBreeding } from "@upgrade/Upgrade.ts";
 import { writeDiagnostics } from "@utils/Diagnostics.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -1012,6 +1015,12 @@ export class Offspring {
 
   private static ensureUniqueNeuronUuids(creature: Creature): void {
     const seen = new Set<string>();
+    // Issue #4261: a replacement must also avoid UUIDs held by neurons not
+    // yet visited, so collect every identity first.
+    const inUse = new Set<string>();
+    for (const neuron of creature.neurons) {
+      if (neuron.uuid) inUse.add(neuron.uuid);
+    }
     for (const neuron of creature.neurons) {
       if (neuron.type !== "hidden" && neuron.type !== "constant") continue;
       const uuid = neuron.uuid;
@@ -1020,7 +1029,9 @@ export class Offspring {
         seen.add(uuid);
         continue;
       }
-      neuron.uuid = crypto.randomUUID();
+      const fresh = randomUUID((candidate) => inUse.has(candidate));
+      inUse.add(fresh);
+      neuron.uuid = fresh;
     }
   }
 

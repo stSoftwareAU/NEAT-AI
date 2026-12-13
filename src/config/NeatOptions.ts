@@ -261,8 +261,13 @@ export type NeatOptions =
      *
      * Issue #1400: When provided, all stochastic operations (mutation,
      * selection, breeding, shuffling) use a deterministic xoshiro256**
-     * PRNG seeded with this value. Two runs with the same seed and
-     * configuration produce identical results.
+     * PRNG seeded with this value, and neuron UUIDs are drawn from the
+     * seeded stream too (Issue #4261). With the same seed, starting
+     * creature, data and options, `threads: 1`, `trainPerGen: 0` and no
+     * `timeoutMinutes`, two runs produce the same champion. Background
+     * training (`trainPerGen` > 0) merges its results in whichever
+     * generation it finishes, and `timeoutMinutes` stops on the clock, so
+     * the seed does not control either.
      *
      * When omitted, an unseeded RNG backed by `Math.random()` is used
      * for backward compatibility.
