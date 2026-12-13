@@ -257,22 +257,32 @@ Deno.test("finaliseExactZero - a core refusal raises TopologyError", async () =>
 Deno.test("finaliseExactZero - memetic record survives finalisation", async () => {
   await initWasmForTests();
   const json = zeroEdgeCreature();
-  // Host form: weights keyed by runtime from-id (input-0=0, input-1=1,
-  // h-1=2, output-0=3), rows by toId.
+  // An export carries memetic in the wire form exportJSON() writes:
+  // UUID-keyed weight rows and biases (MemeticWireExport.ts). Core keys its
+  // row pruning on those identities, so a runtime-id keyed record here would
+  // be read as rows for neurons that do not exist.
   json.memetic = {
     generation: 3,
     score: -1,
-    weights: {
-      0: [{ toId: 2, weight: 1 }],
-      1: [{ toId: 2, weight: 0 }],
-    },
-    biases: { 2: 0.1 },
-  };
+    weights: [
+      { fromUUID: "input-0", toUUID: "h-1", weight: 1 },
+      { fromUUID: "input-1", toUUID: "h-1", weight: 0 },
+    ],
+    biases: { "h-1": 0.1 },
+  } as unknown as CreatureExport["memetic"];
   const result = finaliseExactZeroExport(json);
-  const memetic = result.memetic;
+  const memetic = result.memetic as unknown as {
+    generation: number;
+    weights: { fromUUID: string; toUUID: string; weight: number }[];
+    biases: Record<string, number>;
+  };
   assert(memetic !== undefined, "memetic record kept");
   assertEquals(memetic.generation, 3, "generation kept");
   // The removed edge's row is pruned; the record itself stays.
-  assertEquals(memetic.weights[1] ?? [], [], "removed edge's row pruned");
-  assertEquals(memetic.weights[0][0]?.weight, 1, "live row kept");
+  assertEquals(
+    memetic.weights,
+    [{ fromUUID: "input-0", toUUID: "h-1", weight: 1 }],
+    "removed edge's row pruned, live row kept",
+  );
+  assertEquals(memetic.biases, { "h-1": 0.1 }, "live neuron's bias kept");
 });

@@ -6,9 +6,10 @@ public compaction dispatch (Issue #4196). Canonical rewrites execute in Rust.
 
 ## Files
 
-- `compact_wasm_parity.json`: 102 cases, including safe/aggressive/postPrune,
+- `compact_wasm_parity.json`: 113 cases, including safe/aggressive/postPrune,
   malformed/refused requests, additive simplify, traced-constant and narrow
-  graph operations, inward-role repair, and the fixed-point cases.
+  graph operations, inward-role repair, the fixed-point cases and the 11
+  `exactZero` finalisation cases (core Issue #967).
 - `compact_unused_wasm_parity.json`: 15 cases. Groups `traceDependent` and
   `accepted`.
 
@@ -20,8 +21,8 @@ is a `CreatureExport` in the UUID wire shape. `response` is either
 
 - Core repository paths: `neat-core/tests/golden/compact_wasm_parity.json` and
   `neat-core/tests/golden/compact_unused_wasm_parity.json`.
-- Core revision: released v0.38.0, `8de7623455ac7a5386d0a4df626206c5b366da6b`
-  (contains core PR #935 for issue #908).
+- Core revision: released v0.38.1, `83b97ed77311c8b90d9f03fbc678f157a66cd9c4`
+  (contains core PR #935 for issue #908 and core PR #968 for issue #967).
 - Core issue #779 and PR #840 (stSoftwareAU/NEAT-AI-core).
 - The requests were captured from the frozen TypeScript `buildSafeCompact` at
   NEAT-AI revision `60d6b4e5`.
