@@ -33,13 +33,21 @@ does not control: background training (`trainPerGen` > 0) and wall-clock budgets
 ### Essential Design Decisions
 
 - `randomUUID()` (`src/utils/RandomNumberGenerator.ts`) draws from a
-  **dedicated** seeded stream, derived from the global seed and reset by every
-  `setRandomNumberGenerator`.
+  **dedicated** seeded stream, derived from the global seed.
   - The main stream is not touched, so the existing sequence of seeded draws
     does not shift.
+  - The UUID stream belongs to the generator **instance**: a
+    `WeakMap<RandomNumberGenerator, SeededRng>` creates it the first time that
+    generator is installed. Re-installing the generator that is already active
+    carries the stream on instead of restarting it, and so does restoring a
+    previous generator. A mid-run `createNeatConfig(config)` re-installs the
+    active generator, and `DiscoveryReplayQueue.scheduleReplay` does that each
+    generation when `discoveryCacheDir` is set. A restarted stream would have
+    given new neurons UUIDs that were already in use.
   - The breeding worker's per-task
-    `setRandomNumberGenerator(createSeededRng(seed))` also gives it a
-    deterministic UUID stream.
+    `setRandomNumberGenerator(createSeededRng(seed))` installs a new generator,
+    which gets its own deterministic UUID stream. Restoring the worker's
+    previous generator afterwards carries that generator's stream on.
 - An unseeded run, or a custom `rng` whose `seed` is not a number, still uses
   `crypto.randomUUID()`.
 - Only neuron and creature identity sites were switched: `Neuron`, `Offspring`
@@ -91,7 +99,13 @@ flowchart LR
   - the same seed gives the same neuron UUIDs, in RFC 4122 v4 format;
   - a different seed gives different UUIDs;
   - minting UUIDs does not shift the main seeded stream;
-  - an unseeded RNG still gives distinct v4 UUIDs.
+  - an unseeded RNG still gives distinct v4 UUIDs;
+  - `createNeatConfig({ seed })`, then minting UUIDs, then
+    `createNeatConfig(config)` again, then minting more, never repeats a UUID;
+  - installing another generator and then restoring the first carries on the
+    first generator's UUID stream without repeats.
+  - The last two tests fail on the previous head (`81cf160e`, which restarted
+    the stream on every install) and pass at this head.
 - Added `test/NEAT/SeededEvolveDeterminism.ts`. For seeds 4242, 1, 2, 3, 5 and
   8, it runs `evolveDataSet` twice from one starting creature, with `threads: 1`
   and `trainPerGen: 0`. It asserts equal error, neuron types, squashes, biases
@@ -99,7 +113,9 @@ flowchart LR
   fix (see Evidence).
 - On the final head I ran:
   `deno test -A --parallel test/utils/SeededNeuronUuid.ts test/NEAT/SeededEvolveDeterminism.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts test/architecture/StaleUuidAfterStructuralChange.ts`
-  It passed: 43 passed, 0 failed.
+  It passed: 45 passed, 0 failed.
+- `deno test -A --parallel test/utils/*.ts test/breed/*.ts` passed: 539 passed,
+  0 failed.
 - `deno check`, `deno fmt` and `deno lint` on the changed files were clean.
 - No existing test was edited.
 

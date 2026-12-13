@@ -263,6 +263,25 @@ let globalRng: RandomNumberGenerator = new UnseededRng();
 let uuidRng: SeededRng | null = null;
 
 /**
+ * UUID stream per seeded generator instance. The stream belongs to the
+ * generator, not to one install of it: re-installing the generator that is
+ * already active (as a mid-run `createNeatConfig(config)` does), or restoring
+ * a previous one, carries on its UUID stream instead of restarting it and
+ * minting UUIDs already in use (Issue #4261).
+ */
+const uuidStreams = new WeakMap<RandomNumberGenerator, SeededRng>();
+
+function uuidStreamFor(rng: RandomNumberGenerator): SeededRng | null {
+  if (!rng.seeded || typeof rng.seed !== "number") return null;
+  let stream = uuidStreams.get(rng);
+  if (stream === undefined) {
+    stream = new SeededRng(deriveUuidSeed(rng.seed));
+    uuidStreams.set(rng, stream);
+  }
+  return stream;
+}
+
+/**
  * Derives the UUID stream seed from the global seed: XOR with the 32-bit golden
  * ratio constant, kept as an unsigned 32-bit integer (the range `initState`
  * keeps intact; zero is mapped to 1 by `initState`).
@@ -287,9 +306,7 @@ export function getRandomNumberGenerator(): RandomNumberGenerator {
  */
 export function setRandomNumberGenerator(rng: RandomNumberGenerator): void {
   globalRng = rng;
-  uuidRng = rng.seeded && typeof rng.seed === "number"
-    ? new SeededRng(deriveUuidSeed(rng.seed))
-    : null;
+  uuidRng = uuidStreamFor(rng);
 }
 
 /**
