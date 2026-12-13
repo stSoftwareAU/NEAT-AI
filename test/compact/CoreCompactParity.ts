@@ -52,8 +52,8 @@ const EXPECTED_COMPARED: Readonly<Record<Mode, number>> = {
   aggressive: 30,
   exactZero: 9,
 };
-const EXPECTED_SKIPPED = 66;
-const EXPECTED_TOTAL = 136;
+const EXPECTED_SKIPPED = 58;
+const EXPECTED_TOTAL = 128;
 
 /** An accepted divergence: why it exists and the exact differences it may show. */
 interface KnownDivergence {
@@ -416,6 +416,10 @@ Deno.test("CoreCompactParity - public safe candidate matches canonical Rust", as
 
 Deno.test("CoreCompactParity - public aggressive candidate matches canonical Rust", async () => {
   await assertModeParity("aggressive");
+});
+
+Deno.test("CoreCompactParity - exactZero finalisation matches canonical Rust", async () => {
+  await assertModeParity("exactZero");
 });
 
 Deno.test("CoreCompactParity - every golden case is compared or skipped with a reason", async () => {
