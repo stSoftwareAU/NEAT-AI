@@ -22,9 +22,15 @@ import {
 import { repairInvalidIfNeuronsInCreature } from "@architecture/RepairInvalidIfNeurons.ts";
 import { cleanupOrphanedNeuronsInCreature } from "@compact/OrphanedNeuronCleanup.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
-import { neuronWireLabelForDiagnostics } from "@neuron/NeuronSerialization.ts";
+import {
+  neuronUuid,
+  neuronWireLabelForDiagnostics,
+} from "@neuron/NeuronSerialization.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import {
+  getRandomNumberGenerator,
+  randomUUID,
+} from "@utils/RandomNumberGenerator.ts";
 import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 
 /**
@@ -240,6 +246,24 @@ export function fix(
   // orphan logic here — and answers noOp on a clean creature. It must run at
   // the end of the batch, before the UUID recompute below, so the identity
   // rule (delete → recompute → compare) sees the finalised structure.
+  // A legacy hidden neuron can carry a reserved output wire label. Runtime
+  // indices distinguish the two, but the Rust UUID-only request cannot.
+  // Repair only actual collisions with outputs before crossing that boundary.
+  const outputUUIDs = new Set(
+    creature.neurons.filter((n) => n.type === "output").map(neuronUuid),
+  );
+  for (const neuron of creature.neurons) {
+    if (
+      (neuron.type === "hidden" || neuron.type === "constant") &&
+      neuron.uuid !== undefined && outputUUIDs.has(neuron.uuid)
+    ) {
+      neuron.uuid = randomUUID((candidate) =>
+        outputUUIDs.has(candidate) ||
+        creature.neurons.some((n) => n.uuid === candidate)
+      );
+      delete creature.uuid;
+    }
+  }
   finaliseExactZero(creature);
 
   const tmpDebug = creature.DEBUG;
