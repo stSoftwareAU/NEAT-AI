@@ -84,6 +84,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4262:** `evolveDir` refuses to start when `trainPerGen > 0` and
+  `libneat_ai_backpropagation` cannot be loaded, throwing `RustTrainDirError`
+  (`LIBRARY_MISSING`) that names the paths searched, instead of evolving with
+  every training task failing. Set `trainPerGen: 0` to evolve without backprop.
+  `evolveRL` is unaffected (it never dispatches training).
+
 - **Issue #4240:** `trainDir` refuses a creature with a frozen synapse or neuron
   with `RustTrainDirError` reason `FROZEN`. The Rust trainer does not model
   freezing, so it would have moved the frozen values silently. Call

@@ -19,6 +19,8 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import { EVOLUTION_ONLY_TRAIN_PER_GEN } from "@config/TrainPerGen.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Costs } from "@costs";
+import { assertBackpropLibraryForRun } from "@architecture/training/BackpropPreflight.ts";
+import type { NativeBackpropSearchOptions } from "@architecture/training/NativeBackpropLibrary.ts";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { initEvolveWorkers } from "@creature/EvolveWorkerPool.ts";
 import { AWAIT_IN_FLIGHT_TIMEOUT_MS, Neat } from "@neat/Neat.ts";
@@ -200,6 +202,12 @@ export interface EvolveDirDeps {
    * Defaults to {@link DEFAULT_OVERRUN_ENFORCEMENT_FACTOR}.
    */
   overrunEnforcementFactor?: number;
+  /**
+   * Where evolveDir's start-up check looks for libneat_ai_backpropagation
+   * (Issue #4262). Production omits it and searches
+   * `NEAT_AI_BACKPROP_LIB_PATH` and the well-known locations.
+   */
+  backpropSearch?: NativeBackpropSearchOptions;
   /** Invoked with the constructed {@link Neat} instance before the evolve loop. */
   onNeatReady?: (neat: Neat) => void;
   /**
@@ -340,6 +348,12 @@ export async function evolveDir(
     const start = deps?.startTimeMS ?? Date.now();
     const config = createNeatConfig(options);
     exitOnUnreclaimableWorkers = config.exitOnUnreclaimableWorkers;
+    // Issue #4262: refuse to start a training run whose library cannot load.
+    assertBackpropLibraryForRun(
+      "evolveDir",
+      config.trainPerGen,
+      deps?.backpropSearch,
+    );
 
     // Issue #1566: Apply WASM cache caps from config before training starts.
     setMaxCachedWasmCreatureActivations(config.wasmCache.maxCachedActivations);
@@ -1130,7 +1144,8 @@ export async function evolveRL<S, A>(
 
     // Empty worker pool: scoring runs inline. Discovery/training scheduling
     // becomes a no-op (the schedulers warn and bail when no workers are
-    // available); breeding falls back to the main-thread path.
+    // available); breeding falls back to the main-thread path. So it needs no
+    // libneat_ai_backpropagation and runs no start-up check for it (Issue #4262).
     const neat = new Neat(
       creature.input,
       creature.output,
