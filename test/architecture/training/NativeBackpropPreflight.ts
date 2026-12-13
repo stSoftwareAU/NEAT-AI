@@ -80,12 +80,6 @@ Deno.test("preflight: a library that cannot be opened stops a training run (Issu
   });
 });
 
-Deno.test("preflight: trainPerGen 0 needs no library (Issue #4262)", () => {
-  withTemp((root) => {
-    assertBackpropLibraryForRun("evolveDir", 0, missingOptions(root));
-  });
-});
-
 Deno.test("preflight: the real library loads (Issue #4262)", () => {
   assertBackpropLibraryForRun("evolveDir", 3);
   const check = checkNativeBackpropLoadable();

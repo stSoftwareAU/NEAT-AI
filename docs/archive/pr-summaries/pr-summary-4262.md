@@ -77,44 +77,59 @@ flowchart LR
     P -- not found / failed to load --> X[throw RustTrainDirError<br/>LIBRARY_MISSING, paths searched]
 ```
 
-- `test/creature/EvolveDirBackpropPreflight.ts` drives the real `evolveDir`:
+- `test/creature/EvolveDirBackpropPreflight.ts` runs the real `evolveDir` on a
+  small bounded run (`iterations: 1`, six creatures, one worker). It stubs
+  nothing and asserts only what a caller can observe:
   - With `trainPerGen: 2` and an empty search it rejects with `LIBRARY_MISSING`
-    naming the searched `.cargo/lib` path, and no population is built.
-  - With `trainPerGen: 0` it reaches population building.
-  - With the default (production) search and the real library it also reaches
-    population building.
-- `test/architecture/training/NativeBackpropPreflight.ts` covers four cases:
+    naming the searched `.cargo/lib` path. The caller creature's exported JSON
+    is unchanged and the creature store is empty, so no evolution output exists.
+  - With `trainPerGen: 0` and the same empty search it completes: the result
+    reports at least one generation and a finite error and score.
+  - With the default (production) search and the real library, `trainPerGen: 2`
+    completes the same way.
+- `test/architecture/training/NativeBackpropPreflight.ts` covers three cases:
   - a missing library: all five searched paths appear in the message;
   - an unloadable file: the message names the path and the `dlopen` error text,
     which the test takes from a real `Deno.dlopen` call;
-  - `trainPerGen: 0` with no library: no error;
-  - the real library: it loads.
+  - the real library: it loads. The `trainPerGen: 0` case moved out of this
+    file: it only called a void helper, and the `evolveDir` run above now covers
+    it with outcome assertions.
 - Issue numbers cited in the diff: #4262 (this issue). #4241 was already cited
   in the touched files.
 
 ## Test Plan
 
-- New: `test/architecture/training/NativeBackpropPreflight.ts` (four tests) and
+- New: `test/architecture/training/NativeBackpropPreflight.ts` (three tests) and
   `test/creature/EvolveDirBackpropPreflight.ts` (three tests). No existing test
   was edited.
-- **Red run on base code:** I put the base `src/creature/CreatureTraining.ts`
-  back and ran `test/creature/EvolveDirBackpropPreflight.ts` with `--no-check`.
-  The `trainPerGen > 0` test failed with
-  `Expected error to be instance of "RustTrainDirError", but was "Error"`: base
-  `evolveDir` went on to build the population. The two control tests passed.
-  With the change, all three pass.
+- **Review change:** the first version of the `evolveDir` tests replaced
+  `Neat.prototype.populatePopulation` with a rejecting stub and asserted its
+  call count. Those tests are now real bounded runs that assert returned results
+  and observable state, as described under Evidence.
+- **Red run on base behaviour:** I removed the `assertBackpropLibraryForRun`
+  call from `evolveDir` and ran `test/creature/EvolveDirBackpropPreflight.ts`.
+  The `trainPerGen > 0` test failed: the run carried on and each training task
+  logged `RustTrainDirError`, so nothing rejected. With the call restored, the
+  library-free cases pass.
 - **Existing tests:**
   `test/architecture/training/NativeBackpropCargoLibLayout.ts` and
   `test/architecture/training/RustTrainDirBridge.ts` pin the search order that
   `findNativeBackpropLibraryFromOptions` now takes from
   `nativeBackpropSearchPaths`. Both pass.
-- **Full gate:** ran
-  `./quality.sh --rust-scorer-bin=<scratch build> < /dev/null` with
-  `NEAT_AI_BACKPROP_LIB_PATH` set to the pinned build. It ran on the code commit
-  `f173f33b`. Result: 10374 passed, 0 failed, 45 ignored.
+- **Full gate:** the earlier full run
+  (`./quality.sh --rust-scorer-bin=<scratch build> < /dev/null` with
+  `NEAT_AI_BACKPROP_LIB_PATH` set to the pinned build, code commit `f173f33b`:
+  10374 passed, 0 failed, 45 ignored) predates the test rewrite. After the
+  rewrite I ran `deno fmt`, `deno lint` and `deno check` on both test files
+  (clean) and ran both files. The container used for the rewrite has no
+  `libneat_ai_backpropagation`, so the two tests that need the real library
+  (`the real library loads` and
+  `the default search finds the real library and
+  trains`) were not run there;
+  the other four pass. CI runs them.
 - **Not checked:**
   - There is no test for a library that loads but reports the wrong ABI, since
     that needs a native double built for the purpose. The branch is three lines
     in `checkNativeBackpropLoadable`.
-  - The test that uses the real library needs it to be resolvable. The quality
+  - The tests that use the real library need it to be resolvable. The quality
     gate already requires that.
