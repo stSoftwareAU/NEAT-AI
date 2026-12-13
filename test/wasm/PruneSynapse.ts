@@ -146,7 +146,7 @@ Deno.test("corePruneSynapse: removing the last IF condition flattens to the bran
   );
 });
 
-Deno.test("corePruneSynapse: emptying one IF branch restores it with a zero-weight support edge", () => {
+Deno.test("corePruneSynapse: emptying one IF branch restores it with a zero-valued support edge", () => {
   const outcome = corePruneSynapse(ifFixture(), {
     fromUUID: "input-1",
     toUUID: "if-1",
@@ -163,10 +163,20 @@ Deno.test("corePruneSynapse: emptying one IF branch restores it with a zero-weig
     s.toUUID === "if-1" && s.type === "positive"
   );
   assert(support, "the emptied branch must be given a row back");
+  const supportSource = outcome.creature.neurons.find((n) =>
+    n.uuid === support.fromUUID
+  );
+  assert(supportSource, "the support row must come from a constant");
+  assertEquals(supportSource.type, "constant");
+  assertEquals(
+    supportSource.bias,
+    0,
+    "an empty branch sums to zero, and so does this zero-bias constant",
+  );
   assertEquals(
     support.weight,
-    0,
-    "an empty branch sums to zero, and so does this",
+    1,
+    "the zero-bias support constant carries a unit weight",
   );
   const stillIf = outcome.creature.neurons.find((n) => n.uuid === "if-1");
   assertEquals(stillIf?.squash, "IF", "the IF must stay an IF");

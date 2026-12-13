@@ -45,7 +45,12 @@ Deno.test("compactCreature: removes orphaned neurons when backward synapses are 
   hiddenA.index = 1;
 
   // hidden-B (index 2)
-  const hiddenB = new Neuron(5002, "hidden", 0.2, creature, "IDENTITY");
+  //
+  // A non-IDENTITY squash keeps this fixture about orphan cleanup. The
+  // canonical safe pass now folds an all-IDENTITY chain to a fixed point, so
+  // an IDENTITY hidden-B would disappear as a legitimate merge and turn the
+  // count assertion below into a chain-folding test.
+  const hiddenB = new Neuron(5002, "hidden", 0.2, creature, "TANH");
   hiddenB.index = 2;
 
   // Output neuron (index 3)

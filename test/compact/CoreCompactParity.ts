@@ -48,12 +48,12 @@ const UNUSED_FIXTURE = new URL("compact_unused_wasm_parity.json", FIXTURE_DIR);
 
 /** Positive control: the number of cases each mode must actually compare. */
 const EXPECTED_COMPARED: Readonly<Record<Mode, number>> = {
-  safe: 28,
-  aggressive: 27,
+  safe: 31,
+  aggressive: 30,
   exactZero: 9,
 };
-const EXPECTED_SKIPPED = 64;
-const EXPECTED_TOTAL = 128;
+const EXPECTED_SKIPPED = 66;
+const EXPECTED_TOTAL = 136;
 
 /** An accepted divergence: why it exists and the exact differences it may show. */
 interface KnownDivergence {
@@ -94,6 +94,14 @@ const NO_TS_EQUIVALENT = new Map<string, string>([
   [
     "traceDependent",
     "core-only trace-dependent entry point; no public TS equivalent",
+  ],
+  [
+    "accepted",
+    "core's ABI-parity acceptance of the ignored trace-dependent reconnect draws; no public TS caller sends them",
+  ],
+  [
+    "repairInward",
+    "wire-level inward-role repair; covered by core's golden cases and the adapter test",
   ],
   ...[
     "simplify",

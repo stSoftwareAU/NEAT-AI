@@ -25,8 +25,10 @@
  *   rewiring its sources into its targets is exact — and the branch ends up
  *   wired straight into the target;
  * - a `positive` / `negative` branch is emptied while the condition still
- *   varies → a **zero-weight** edge from a support constant is put back into
- *   that role, because an empty branch sum is `0` and so is `0 · 1`.
+ *   varies → a **unit-weight** edge from a zero-bias support constant is put
+ *   back into that role, because an empty branch sum is `0` and so is
+ *   `1 · 0`. Core Issue #908 forbids the superseded zero-weight row, so the
+ *   support constant carries the zero instead of the edge.
  */
 
 import { assert, assertEquals } from "@std/assert";
@@ -172,7 +174,7 @@ Deno.test("SubConnection: removing the last IF condition flattens the IF instead
   creatureValidate(creature);
 });
 
-Deno.test("SubConnection: emptying one IF branch restores it with a zero-weight support edge", () => {
+Deno.test("SubConnection: emptying one IF branch restores it with a zero-valued support edge", () => {
   const creature = ifFixture();
   assert(
     removeEdge(creature, 1, indexOf(creature, "if-1"), "positive"),
@@ -193,10 +195,21 @@ Deno.test("SubConnection: emptying one IF branch restores it with a zero-weight 
     1,
     "the emptied branch must be given a row back",
   );
+  const support = creature.neurons[positive[0].from];
+  assertEquals(
+    support.type,
+    "constant",
+    "the support row must come from a constant",
+  );
+  assertEquals(
+    support.bias,
+    0,
+    "an empty branch sums to zero, and so does this zero-bias constant",
+  );
   assertEquals(
     positive[0].weight,
-    0,
-    "an empty branch sums to zero, and so does this",
+    1,
+    "the zero-bias support constant carries a unit weight",
   );
   creatureValidate(creature);
 });
