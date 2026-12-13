@@ -45,10 +45,13 @@ export interface RemoveSyntheticSynapsesResult {
  * to exactly zero, then the standard compact function handles the actual
  * removal, orphan cleanup, and structural tidying (DRY).
  *
- * Safety rules (enforced by compact):
- * - Typed synapses (IF condition/positive/negative) are never removed
- * - Output neurons always retain at least one inward connection
+ * Safety rules:
+ * - Typed synapses (IF condition/positive/negative) are never zeroed
  * - Cascade orphan removal is handled iteratively
+ * - Issue #4268: the zeroed edges are caller-marked probes for core's
+ *   exact-zero finalisation, so an untrained probe is removed even where the
+ *   ordinary last-inbound guard would keep it. Core's aggregate (MINIMUM /
+ *   MAXIMUM / MEAN) and IF-role guards still apply.
  *
  * @param creature The creature to prune (modified in place)
  * @param syntheticKeys Set of "from-to" keys identifying synthetic synapses
