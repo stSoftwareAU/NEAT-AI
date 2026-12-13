@@ -197,8 +197,8 @@ export function finaliseTraining(
   bestTraceJSON = pruned.bestTraceJSON;
 
   // Issue #4268: the Rust trainer's weight update is committed by now, and an
-  // update can leave an edge arithmetically at exact zero (or underflow to zero
-  // f32). Finalise the trained creature once through core's narrow
+  // update can leave an edge arithmetically at exact zero (or at zero due to f32
+  // underflow). Finalise the trained creature once through core's narrow
   // `exactZero` mode, which owns the zero prune, its role/aggregate/
   // last-inbound guards, and the fixed-point orphan cleanup. It runs after
   // the synthetic prune because `syntheticKeys` is keyed by runtime indices,
