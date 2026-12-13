@@ -49,6 +49,11 @@ weight mutation alone.
 > the default `trainPerGen` is `10`, giving 20% gradient coverage per generation
 > rather than the previous ~2% (a single creature).
 
+When `trainPerGen > 0`, `evolveDir` checks that `libneat_ai_backpropagation`
+loads before the first generation and throws `RustTrainDirError`
+(`LIBRARY_MISSING`) naming the paths searched if it does not (Issue #4262). Set
+`trainPerGen: 0` to evolve without backprop; no library is needed then.
+
 **How the default is chosen**
 
 - **Recognised built-in supervised costs** (`MSE`, `MAE`, `MAPE`, `MSLE`,

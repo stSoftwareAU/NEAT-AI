@@ -12,6 +12,11 @@
  * 2. `./target/release/` (cwd)
  * 3. sibling `../NEAT-AI-Backpropagation/target/release/`
  *
+ * {@link checkNativeBackpropLoadable} is the start-up pre-flight (Issue #4262):
+ * `evolveDir` runs it before the first generation when it will train, so a
+ * missing library stops the run instead of failing every training task. It
+ * opens and closes its own handle and leaves the state below untouched.
+ *
  * The library is not opened at module load. Callers load it on first use, so
  * a worker that never trains never `dlopen`s it.
  *
@@ -727,47 +732,51 @@ function siblingReleaseDir(): string | null {
 }
 
 /**
+ * The locations {@link findNativeBackpropLibraryFromOptions} searches, in
+ * order (Issue #4262). The one owner of the search order, so an error naming
+ * "where we looked" cannot drift from where the search looked.
+ */
+export function nativeBackpropSearchPaths(
+  options: NativeBackpropSearchOptions,
+): string[] {
+  const paths: string[] = [];
+  const overridePath = options.overridePath?.trim();
+  if (overridePath) paths.push(overridePath);
+  if (options.homeDir) paths.push(join(options.homeDir, ".cargo", "lib"));
+  const cwd = options.cwd ?? Deno.cwd();
+  paths.push(join(cwd, "target", "release"));
+  const sibling = options.siblingDir ?? siblingReleaseDir();
+  if (sibling) paths.push(sibling);
+  paths.push(join(cwd, "..", "NEAT-AI-Backpropagation", "target", "release"));
+  return paths;
+}
+
+/**
  * Resolve `libneat_ai_backpropagation` from explicit search inputs.
  */
 export function findNativeBackpropLibraryFromOptions(
   options: NativeBackpropSearchOptions,
 ): string | null {
   const libName = nativeBackpropLibFileName();
-
-  const overridePath = options.overridePath?.trim();
-  if (overridePath) {
-    const resolved = resolveLibraryCandidate(overridePath, libName);
+  for (const candidate of nativeBackpropSearchPaths(options)) {
+    const resolved = resolveLibraryCandidate(candidate, libName);
     if (resolved) return resolved;
   }
-
-  if (options.homeDir) {
-    const cargoLib = resolveLibraryCandidate(
-      join(options.homeDir, ".cargo", "lib"),
-      libName,
-    );
-    if (cargoLib) return cargoLib;
-  }
-
-  const cwd = options.cwd ?? Deno.cwd();
-  const localTarget = resolveLibraryCandidate(
-    join(cwd, "target", "release"),
-    libName,
-  );
-  if (localTarget) return localTarget;
-
-  const sibling = options.siblingDir ?? siblingReleaseDir();
-  if (sibling) {
-    const siblingTarget = resolveLibraryCandidate(sibling, libName);
-    if (siblingTarget) return siblingTarget;
-  }
-
-  const cwdSibling = resolveLibraryCandidate(
-    join(cwd, "..", "NEAT-AI-Backpropagation", "target", "release"),
-    libName,
-  );
-  if (cwdSibling) return cwdSibling;
-
   return null;
+}
+
+/** The search inputs production uses: environment plus well-known locations. */
+export function defaultNativeBackpropSearchOptions(): NativeBackpropSearchOptions {
+  let homeDir: string | undefined;
+  try {
+    homeDir = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? undefined;
+  } catch {
+    homeDir = undefined;
+  }
+  return {
+    overridePath: readEnvString("NEAT_AI_BACKPROP_LIB_PATH"),
+    homeDir,
+  };
 }
 
 /**
@@ -775,16 +784,56 @@ export function findNativeBackpropLibraryFromOptions(
  * locations.
  */
 export function findNativeBackpropLibrary(): string | null {
-  let homeDir: string | undefined;
+  return findNativeBackpropLibraryFromOptions(
+    defaultNativeBackpropSearchOptions(),
+  );
+}
+
+/** Outcome of {@link checkNativeBackpropLoadable}. */
+export type NativeBackpropLoadCheck =
+  | { loadable: true; path: string }
+  | {
+    loadable: false;
+    searched: readonly string[];
+    /** Set when a file was found but could not be used. */
+    path?: string;
+    cause: string;
+  };
+
+/**
+ * Pre-flight check (Issue #4262): can the library be found, opened and does it
+ * report the ABI this module speaks? Uses a local handle that is always
+ * closed, and never touches the module's loaded-library state.
+ */
+export function checkNativeBackpropLoadable(
+  options: NativeBackpropSearchOptions = defaultNativeBackpropSearchOptions(),
+): NativeBackpropLoadCheck {
+  const searched = nativeBackpropSearchPaths(options);
+  const path = findNativeBackpropLibraryFromOptions(options);
+  if (path === null) return { loadable: false, searched, cause: "not found" };
+
+  let lib: Deno.DynamicLibrary<NativeBackpropSymbols>;
   try {
-    homeDir = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? undefined;
-  } catch {
-    homeDir = undefined;
+    lib = Deno.dlopen(path, NATIVE_BACKPROP_SYMBOLS);
+  } catch (error) {
+    return { loadable: false, path, searched, cause: errorText(error) };
   }
-  return findNativeBackpropLibraryFromOptions({
-    overridePath: readEnvString("NEAT_AI_BACKPROP_LIB_PATH"),
-    homeDir,
-  });
+  try {
+    const abi = lib.symbols["neat_backprop_abi_version"]();
+    if (abi !== NEAT_BACKPROP_ABI_VERSION) {
+      return {
+        loadable: false,
+        path,
+        searched,
+        cause: `reports ABI ${abi}; expected ${NEAT_BACKPROP_ABI_VERSION}`,
+      };
+    }
+    return { loadable: true, path };
+  } catch (error) {
+    return { loadable: false, path, searched, cause: errorText(error) };
+  } finally {
+    lib.close();
+  }
 }
 
 function loadNativeBackpropLibrary(): boolean {
