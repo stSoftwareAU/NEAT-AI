@@ -222,22 +222,22 @@ why its safeguards let it through, never who made the change.
 ### 14. Let evolution determine the required precision
 
 **Let evolution decide the precision it needs, but discourage excessive
-precision by constraining each experiment.** Prefer improvements that
-generalise across training-data refreshes to fragile optima on one sample.
+precision by constraining each experiment.** Prefer improvements that generalise
+across training-data refreshes to fragile optima on one sample.
 
 - **Quantise hard conditions.** Every newly generated or materially modified
-  hard decision predicate (including an `IF` condition) in evolutionary
-  search is quantised before candidate evaluation. Use a stable, scale-aware
-  grid on the effective predicate, not rounding of its serialised numbers or
+  hard decision predicate (including an `IF` condition) in evolutionary search
+  is quantised before candidate evaluation. Use a stable, scale-aware grid on
+  the effective predicate, not rounding of its serialised numbers or
   sample-dependent quantile boundaries. Fit and score the actual candidate.
-- **Experiment with precision; never freeze it.** Each ordinary run selects
-  one positive quantisation factor at random from a documented experimental
-  set, reproducibly from its seed. Explicit positive factors are useful for
+- **Experiment with precision; never freeze it.** Each ordinary run selects one
+  positive quantisation factor at random from a documented experimental set,
+  reproducibly from its seed. Explicit positive factors are useful for
   controlled experiments. There is no unquantised arm for new or modified
-  conditions. Existing conditions may evolve their thresholds, relative
-  weights, topology and factor in later runs, including towards finer or
-  coarser grids. Quantisation alone is never a reason to freeze structure.
-  Leave untouched predicates and unrelated continuous weights alone.
+  conditions. Existing conditions may evolve their thresholds, relative weights,
+  topology and factor in later runs, including towards finer or coarser grids.
+  Quantisation alone is never a reason to freeze structure. Leave untouched
+  predicates and unrelated continuous weights alone.
 - **Keep one numerical contract.** Shared predicate normalisation and
   quantisation belong in Rust/core (principles 4, 5 and 10); consumers own
   experiment selection and scheduling. Preserve exact historical replay,
@@ -247,11 +247,11 @@ generalise across training-data refreshes to fragile optima on one sample.
 - **Make the experiment measurable.** Record the run factor and seed even when
   no candidate wins. Accepted new or changed predicates carry machine-readable
   factor, scheme and data/patch lineage; preserve original provenance and
-  distinguish unchanged survival from later modification. Evaluate survival
-  and paired score contribution on refreshed, appropriately independent data,
+  distinguish unchanged survival from later modification. Evaluate survival and
+  paired score contribution on refreshed, appropriately independent data,
   accounting for exposure, unsuccessful trials and compute cost. The factor
-  range and distribution are experimental settings, not permanent policy:
-  revise them on evidence, preserving exploration.
+  range and distribution are experimental settings, not permanent policy: revise
+  them on evidence, preserving exploration.
 
 ## 🔁 How a migration flows
 
