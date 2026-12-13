@@ -90,22 +90,12 @@ export class CompiledNetwork {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Issue #1212 - Batch activate and trace for 4 records simultaneously.
-     *
-     * Processes 4 input records through the network in parallel, capturing trace
-     * data for backpropagation. Uses SIMD via
-     * [`weighted_sum_simd_4records_unchecked`] for standard squash functions.
-     *
-     * # Arguments
-     * * `inputs` - Packed input array: [input0..., input1..., input2..., input3...]
-     * * `input_size` - Number of input values per record
-     * * `num_outputs` - Number of output neurons
-     *
-     * # Returns
-     * Four `Vec<f32>` values, one per record. Each has the same format as `activate_and_trace`:
-     * [outputs..., activations..., hints..., trace_data...]
+     * Activate the network with the given input values
+     * Returns the output values
+     * Issue #1175 - Uses typed structs for better cache locality
+     * Issue #1177 - Inlines common squash functions to avoid function call overhead
      */
-    activate_and_trace_batch_4way(inputs: Float32Array | number[], input_size: number, num_outputs: number): Float32Array;
+    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
      * Activate the network with tracing for backpropagation support
      * Issue #1121 - WASM Migration Phase 4: activateAndTrace
@@ -132,12 +122,22 @@ export class CompiledNetwork {
      */
     activate_and_trace(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
-     * Activate the network with the given input values
-     * Returns the output values
-     * Issue #1175 - Uses typed structs for better cache locality
-     * Issue #1177 - Inlines common squash functions to avoid function call overhead
+     * Issue #1212 - Batch activate and trace for 4 records simultaneously.
+     *
+     * Processes 4 input records through the network in parallel, capturing trace
+     * data for backpropagation. Uses SIMD via
+     * [`weighted_sum_simd_4records_unchecked`] for standard squash functions.
+     *
+     * # Arguments
+     * * `inputs` - Packed input array: [input0..., input1..., input2..., input3...]
+     * * `input_size` - Number of input values per record
+     * * `num_outputs` - Number of output neurons
+     *
+     * # Returns
+     * Four `Vec<f32>` values, one per record. Each has the same format as `activate_and_trace`:
+     * [outputs..., activations..., hints..., trace_data...]
      */
-    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
+    activate_and_trace_batch_4way(inputs: Float32Array | number[], input_size: number, num_outputs: number): Float32Array;
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
      * Issue #1171 - Avoids per-call Float32Array allocation overhead
@@ -350,6 +350,12 @@ export function accumulate_weight_persistent_4way(start_index: number, current_w
  * Accumulate weight adjustments for 8 synapses into persistent state.
  */
 export function accumulate_weight_persistent_8way(start_index: number, current_weights: Float64Array | number[], target_values: Float64Array | number[], activations: Float64Array | number[], plank_constant: number, learning_rate: number, max_weight_adj_scale: number, limit_weight_scale: number): void;
+
+/**
+ * Apply discovery removal compensation to row views without graph cleanup.
+ * Numeric buffers preserve NaN, infinities and signed zero; JSON holds labels.
+ */
+export function apply_remove_neuron_compensation_rows(descriptor_json: string, biases: Float64Array | number[], weights: Float64Array | number[], constant_deltas: Float64Array | number[], mean_activation: number, delta_weight: number): Float64Array;
 
 /**
  * Issue #1518 - Calculate the finalised bias after accumulation.
@@ -743,14 +749,6 @@ export function mse_sum_batch_packed(network: CompiledNetwork, records: Float32A
 export function msle_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
- * JS `propagate_topological(data: Uint8Array) -> Float64Array`.
- *
- * Decodes the byte-packed buffer, runs the reverse-topological backprop
- * loop, and re-encodes the result with the TS↔WASM sentinel contract.
- */
-export function propagate_topological(data: Uint8Array | number[]): Float64Array;
-
-/**
  * JS `prune_neuron(request: string) -> string`.
  */
 export function prune_neuron(request: string): string;
@@ -847,6 +845,20 @@ export function scan_max_bias(weights: Float64Array | number[], biases: Float64A
  * JS `scan_max_weight(weights, biases, exclude_idx, new_weight) -> Float64Array of [max, second_max]`.
  */
 export function scan_max_weight(weights: Float64Array | number[], biases: Float64Array | number[], exclude_idx: number, new_weight: number): Float64Array;
+
+/**
+ * JS `score_verified_prune(request: string, scorer: (creature: string) => string,
+ * expired: () => boolean) -> string`.
+ *
+ * The scorer must return a JSON string. A scorer that throws answers
+ * `SCORER_FAILED` carrying the thrown string or `Error.message` (an object whose
+ * `message` accessor throws answers `SCORER_FAILED` too); one that
+ * returns a non-string answers `SCORER_FAILED` too. A deadline callback that
+ * throws, or answers a non-boolean, stops the search exactly as an expired
+ * deadline does (`DEADLINE_EXCEEDED`, no creature, the caller keeps its own),
+ * so it can never promote a result. Nothing here panics.
+ */
+export function score_verified_prune(request: string, scorer: (creature: string) => string, expired: () => boolean): string;
 
 /**
  * JS `squash(squash_type, value)` → `apply_squash(SquashType, f32)`.
@@ -952,6 +964,7 @@ export interface InitOutput {
     readonly accumulate_weight_batch_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly accumulate_weight_persistent_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly accumulate_weight_persistent_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly apply_remove_neuron_compensation_rows: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
     readonly calculate_bias: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly calculate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly calculate_error: (a: number, b: number, c: number, d: number) => number;
@@ -991,7 +1004,6 @@ export interface InitOutput {
     readonly mape_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
-    readonly propagate_topological: (a: number, b: number) => [number, number];
     readonly prune_neuron: (a: number, b: number) => [number, number];
     readonly prune_synapse: (a: number, b: number) => [number, number];
     readonly read_all_neuron_state: () => [number, number];
@@ -1004,6 +1016,7 @@ export interface InitOutput {
     readonly scan_available_connections: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly scan_max_bias: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly scan_max_weight: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly score_verified_prune: (a: number, b: number, c: any, d: any) => [number, number];
     readonly squash: (a: number, b: number) => number;
     readonly unsquash: (a: number, b: number, c: number) => number;
     readonly validate_range: (a: number, b: number) => number;
@@ -1012,10 +1025,12 @@ export interface InitOutput {
     readonly validate_topology_batch: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly validate_topology_typed: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly version: () => [number, number];
-    readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }

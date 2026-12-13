@@ -211,9 +211,12 @@ Deno.test("runMemeticArm - no creature is trained twice in a run (#3553)", async
     // elites it already trained when they survive into the next one. With
     // two slots it never does on the Rust trainer (Issue #4241): every step
     // improves these tiny creatures, so each kept one is a new creature.
+    // Three elites survive the canonical fixed-point compaction with the
+    // pinned core, which keeps the already-trained branch exercised.
     const settings = {
       ...TINY,
       generations: 8,
+      elitism: 3,
       trainPerGen: TINY.populationSize,
     };
     const arm = runMemeticArm("top", settings);
