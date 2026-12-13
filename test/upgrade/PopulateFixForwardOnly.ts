@@ -48,6 +48,7 @@ Deno.test(
     // intact on creatures that are not forward-only.
     const creature = new Creature(2, 1, { layers: [{ count: 3 }] });
     creature.semanticVersion = "4.0.0";
+    creature.forwardOnly = false;
     const hiddenIndex = creature.input;
     // A random MAXIMUM/MINIMUM squash strips self-loops in Neuron.fix(), which
     // made this test flaky; pin one that tolerates them.
