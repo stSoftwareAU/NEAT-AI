@@ -1,15 +1,21 @@
 /**
- * Public compaction adapter parity against the frozen native Rust answers.
+ * Public compaction adapter parity against the frozen native Rust answers,
+ * including the exactZero finalisation lane replayed through the shared
+ * adapter from Issue #4266.
  * The original TypeScript implementation is retired; its deliberately different
  * surplus-constant shape and f64 fold arithmetic are documented in core's
  * compaction-native-api contract. Every safe/aggressive public result must now
  * match the recorded canonical structure and existing numeric tolerance.
  */
 import { assert, assertEquals } from "@std/assert";
+import {
+  type CoreCompactProbeSynapse,
+  finaliseExactZeroExport,
+} from "@wasm/WasmCompactCreature.ts";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 
-type Mode = "safe" | "aggressive";
+type Mode = "safe" | "aggressive" | "exactZero";
 
 interface GoldenCase {
   name: string;
@@ -22,6 +28,7 @@ interface GoldenCase {
     frozenSynapses?: unknown[];
     traceDependent?: unknown;
     mcmc?: { temperature: number; draws: number[] };
+    probeSynapses?: unknown[];
   };
   requestText: string;
   response: {
@@ -43,9 +50,10 @@ const UNUSED_FIXTURE = new URL("compact_unused_wasm_parity.json", FIXTURE_DIR);
 const EXPECTED_COMPARED: Readonly<Record<Mode, number>> = {
   safe: 28,
   aggressive: 27,
+  exactZero: 9,
 };
-const EXPECTED_SKIPPED = 54;
-const EXPECTED_TOTAL = 109;
+const EXPECTED_SKIPPED = 64;
+const EXPECTED_TOTAL = 128;
 
 /** An accepted divergence: why it exists and the exact differences it may show. */
 interface KnownDivergence {
@@ -69,6 +77,14 @@ const NOT_COMPARABLE = new Map<string, string>([
   [
     "aggressive/explicit_threshold_and_frozen_synapse",
     "TS compactVariants() takes no weightThreshold or frozenSynapses list, so the request cannot be replayed",
+  ],
+  [
+    "exactZero/malformed_unknown_probe_role",
+    "wire-decoding failure; covered by the adapter test",
+  ],
+  [
+    "exactZero/malformed_probes_elsewhere",
+    "wire-decoding failure; covered by the adapter test",
   ],
 ]);
 
@@ -103,7 +119,7 @@ function classify(c: GoldenCase): Lane {
   if (notComparable !== undefined) return { skip: notComparable };
 
   const group = c.name.split("/")[0];
-  if (group === "safe" || group === "aggressive") {
+  if (group === "safe" || group === "aggressive" || group === "exactZero") {
     assertEquals(
       c.request.mode ?? "safe",
       group,
@@ -275,6 +291,15 @@ function runTs(
     if (mode === "safe") {
       return creature.compact(feedbackLoop, request.mcmc?.temperature);
     }
+    if (mode === "exactZero") {
+      const finalised = finaliseExactZeroExport(
+        structuredClone(request.creature),
+        Array.isArray(request.probeSynapses)
+          ? request.probeSynapses as CoreCompactProbeSynapse[]
+          : [],
+      );
+      return Creature.fromJSON(finalised);
+    }
     return creature.compactVariants(feedbackLoop, request.mcmc?.temperature)
       .aggressive;
   } finally {
@@ -387,7 +412,7 @@ Deno.test("CoreCompactParity - public aggressive candidate matches canonical Rus
 
 Deno.test("CoreCompactParity - every golden case is compared or skipped with a reason", async () => {
   const cases = await loadGoldenCases();
-  const counts: Record<Mode, number> = { safe: 0, aggressive: 0 };
+  const counts: Record<Mode, number> = { safe: 0, aggressive: 0, exactZero: 0 };
   let skipped = 0;
   for (const c of cases) {
     const lane = classify(c);

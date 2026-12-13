@@ -44,6 +44,7 @@
  */
 
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import type { Creature } from "../Creature.ts";
 import { WasmError } from "@errors/WasmError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import {
@@ -76,7 +77,8 @@ export type CoreCompactMode =
   | "simplify"
   | "mergeDuplicates"
   | "cleanupOrphans"
-  | "removeHidden";
+  | "removeHidden"
+  | "exactZero";
 
 /** An observed constant supplied by the caller's training-data analysis. */
 export interface TracedConstant {
@@ -129,7 +131,8 @@ export interface CoreCompactTraceDependent {
 /**
  * A `compact_creature` request, in the wire shape core parses. `weightThreshold`
  * and `frozenSynapses` belong to aggressive mode and `traceDependent` to
- * traceDependent mode; core rejects a request that sets them elsewhere.
+ * traceDependent mode; `probeSynapses` belongs to `exactZero` mode. Core
+ * rejects a request that sets them elsewhere.
  */
 export interface CoreCompactRequest {
   creature: CreatureExport;
@@ -142,6 +145,18 @@ export interface CoreCompactRequest {
   selectionDraw?: number;
   neuronUUID?: string;
   mcmc?: { temperature: number; draws: number[] };
+  probeSynapses?: CoreCompactProbeSynapse[];
+}
+
+/**
+ * One caller-marked temporary probe edge for `exactZero` mode (core Issue
+ * #967): matched by its `(from, to, type)` triple; a key without `type`
+ * matches only untyped edges, and a key matching no edge is ignored.
+ */
+export interface CoreCompactProbeSynapse {
+  fromUUID: string;
+  toUUID: string;
+  type?: string;
 }
 
 /** One compaction rule core applied, as core reported it. */
@@ -437,4 +452,94 @@ export function coreCompactVariants(
       return { ok: true, safe, aggressive: decode("aggressive") };
     },
   );
+}
+
+/**
+ * Finalise a creature's exact-zero edges through core's narrow `exactZero`
+ * mode (core Issue #967; NEAT-AI #4266) — the single owner of exact-zero
+ * finalisation in NEAT-AI. No weight, prune, role or orphan logic lives here:
+ * core runs the narrow zero-weight prune (f32-underflow weights count as exact
+ * zero) and the Issue #894 fixed-point orphan cleanup, fabricates no edge
+ * (Issue #908), and keeps the `memetic` record.
+ *
+ * `probes` are caller-marked temporary edges — optimiser alignment probes the
+ * caller declares removable. A marked untyped edge still at zero is removed
+ * even where the last-inbound guard would keep it; the aggregate and `IF`
+ * role guards still apply. A probe key matching no edge is ignored.
+ *
+ * A refusal throws a {@link TopologyError} naming core's reason — the creature
+ * is never passed on as if it had been finalised. There is no fallback.
+ */
+
+/**
+ * Finalise an export and answer the finalised creature as a new export.
+ *
+ * A `noOp` answer returns the input export unchanged, byte for byte.
+ *
+ * @param compactFn Injectable for testing an unavailable or misbehaving
+ *   bundle; defaults to the loader's own pointer.
+ * @param loadError Injectable for the same reason; defaults to the loader's
+ *   recorded failure.
+ * @throws {TopologyError} When core refuses the creature.
+ * @throws {WasmError} When the bundle is unavailable or the answer is not one
+ *   this bridge can trust.
+ */
+export function finaliseExactZeroExport(
+  creature: CreatureExport,
+  probes: CoreCompactProbeSynapse[] = [],
+  compactFn: ((request: string) => string) | null = getCompactCreatureFn(),
+  loadError: Error | null = getWasmLoadError(),
+): CreatureExport {
+  const request: CoreCompactRequest = {
+    creature,
+    mode: "exactZero",
+  };
+  if (probes.length > 0) request.probeSynapses = probes;
+  const result = coreCompactCreature(request, compactFn, loadError);
+  if (!result.ok) {
+    throw new TopologyError(
+      `Rust exact-zero finalisation refused (${result.reason}): ${result.message}`,
+      "INVALID_STATE",
+    );
+  }
+  return result.outcome === "noOp" ? creature : result.creature;
+}
+
+/**
+ * Finalise a live creature in place.
+ *
+ * A `noOp` answer keeps the creature untouched. A `changed` answer reloads it
+ * through {@link Creature.loadFrom}, which discards the incoming
+ * creature-level `uuid` (so the first `makeUUID` recomputes it) while
+ * preserving `semanticVersion` and tags.
+ *
+ * @param compactFn Injectable for testing an unavailable or misbehaving
+ *   bundle; defaults to the loader's own pointer.
+ * @param loadError Injectable for the same reason; defaults to the loader's
+ *   recorded failure.
+ * @throws {TopologyError} When core refuses the creature.
+ * @throws {WasmError} When the bundle is unavailable or the answer is not one
+ *   this bridge can trust.
+ */
+export function finaliseExactZero(
+  creature: Creature,
+  probes: CoreCompactProbeSynapse[] = [],
+  compactFn: ((request: string) => string) | null = getCompactCreatureFn(),
+  loadError: Error | null = getWasmLoadError(),
+): void {
+  const request: CoreCompactRequest = {
+    creature: creature.exportJSON(),
+    mode: "exactZero",
+  };
+  if (probes.length > 0) request.probeSynapses = probes;
+  const result = coreCompactCreature(request, compactFn, loadError);
+  if (!result.ok) {
+    throw new TopologyError(
+      `Rust exact-zero finalisation refused (${result.reason}): ${result.message}`,
+      "INVALID_STATE",
+    );
+  }
+  if (result.outcome === "changed") {
+    creature.loadFrom(result.creature, false, "exactZero:finalise");
+  }
 }

@@ -25,6 +25,7 @@ import { ValidationError } from "@errors/ValidationError.ts";
 import { neuronWireLabelForDiagnostics } from "@neuron/NeuronSerialization.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 
 /**
  * Create a random connection for the neuron at the given index.
@@ -77,36 +78,18 @@ export function makeRandomConnection(
 }
 
 /**
- * Ensures every hidden and output neuron has at least one inbound synapse by
- * adding a single random forward connection where missing (GRQ-12 class:
- * corrupt genomes where stripping left a computational neuron with no inputs).
- */
-function ensureInboundConnectionsWithRandomSynapses(creature: Creature): void {
-  const maxPasses = Math.max(4, creature.neurons.length * 2);
-  for (let pass = 0; pass < maxPasses; pass++) {
-    creature.clearCache();
-    let anyAdded = false;
-    for (let indx = creature.input; indx < creature.neurons.length; indx++) {
-      const neuron = creature.neurons[indx];
-      if (neuron.type !== "hidden" && neuron.type !== "output") continue;
-      if (creature.inwardConnections(indx).length > 0) continue;
-      const syn = makeRandomConnection(creature, indx);
-      if (syn !== null) {
-        anyAdded = true;
-        creature.synapses.sort(compareSynapses);
-      }
-    }
-    if (!anyAdded) break;
-  }
-}
-
-/**
  * Repair the creature into a structurally valid shape.
  *
  * Can remove recurrent synapses (when requested),
- * drop zero-weight synapses (with a guard for the last output inbound),
  * remove disconnected hidden neurons, run orphan cleanup, prune stale memetic
  * references, and bump semantic version to 4.0.0 when forced forward-only.
+ *
+ * Exact-zero finalisation is core's alone (Issue #4266): the batch ends in
+ * {@link finaliseExactZero}, the narrow `exactZero` mode that removes redundant
+ * exact-zero edges (f32-underflow included) with core's role, aggregate and
+ * last-inbound guards, then runs the fixed-point orphan cleanup. No edge is
+ * fabricated — core does not build the random inbound synapses this module
+ * used to repair stripped genomes with (GRQ-12 class).
  *
  * Prefer **not** calling this on hot evolution paths when the genome is already
  * valid: structural edits and memetic clearing can **reduce fitness** relative
@@ -162,7 +145,6 @@ export function fix(
   }
 
   const tmpList: Synapse[] = [];
-  const inboundCountsByTo = new Map<number, number>();
 
   for (const synapse of creature.synapses) {
     if (removeSelfConnections && synapse.from === synapse.to) continue;
@@ -178,28 +160,9 @@ export function fix(
     }
 
     tmpList.push(synapse);
-    inboundCountsByTo.set(
-      synapse.to,
-      (inboundCountsByTo.get(synapse.to) ?? 0) + 1,
-    );
   }
 
-  const tmpSynapses: Synapse[] = [];
-  for (const synapse of tmpList) {
-    if (synapse.weight !== 0 && Number.isFinite(synapse.weight)) {
-      tmpSynapses.push(synapse);
-      continue;
-    }
-
-    if (creature.neurons[synapse.to].type === "output") {
-      const inbound = inboundCountsByTo.get(synapse.to) ?? 0;
-      if (inbound === 1) {
-        tmpSynapses.push(synapse);
-      }
-    }
-  }
-
-  creature.synapses = tmpSynapses;
+  creature.synapses = tmpList;
 
   creature.synapses.sort(compareSynapses);
 
@@ -245,10 +208,6 @@ export function fix(
     neuron.fix();
   });
 
-  // Add random inbound edges before orphan cleanup so hiddens with outward
-  // edges but no inputs stay hiddens (uuid-stable) instead of becoming constants.
-  ensureInboundConnectionsWithRandomSynapses(creature);
-
   // Some mutation/breed paths can still strand a hidden neuron with outward
   // connections but no valid inbound source. Reuse the canonical orphan cleanup
   // pass here so fix() repairs those before validation retries.
@@ -275,6 +234,13 @@ export function fix(
   if (forwardOnly) {
     creature.forwardOnly = true;
   }
+
+  // Exact-zero finalisation is core's alone (Issue #4266): the narrow
+  // `exactZero` mode prunes redundant exact-zero edges — no TS weight, role or
+  // orphan logic here — and answers noOp on a clean creature. It must run at
+  // the end of the batch, before the UUID recompute below, so the identity
+  // rule (delete → recompute → compare) sees the finalised structure.
+  finaliseExactZero(creature);
 
   const tmpDebug = creature.DEBUG;
   creature.DEBUG = false;
