@@ -341,9 +341,39 @@ Deno.test(
     const compacted = compactCreature(creature, false);
     assert(compacted !== undefined, "should have compacted");
     creatureValidate(compacted!, { forwardOnly: true });
+
+    // Issue #908: mergeable constants collapse onto the canonical bias-1
+    // slots. A zero-valued constant whose edge reads `1.0 * 0.0` is a genuine
+    // semantic term and must survive unmerged, so only the fixture's own
+    // zero-valued constants may remain outside the canonical slots.
+    const surviving = constants(compacted!);
+    const zeroValuedBefore = constants(creature).filter((n) => n.bias === 0);
+    const canonical = surviving.filter((n) =>
+      CANONICAL_CONSTANT_UUIDS.includes(n.uuid ?? "")
+    );
     assert(
-      constants(compacted!).length <= CANONICAL_CONSTANT_UUIDS.length,
-      "compaction must not leave the constant pile behind",
+      canonical.length <= CANONICAL_CONSTANT_UUIDS.length,
+      "mergeable constants must fit the canonical slots",
+    );
+    for (const neuron of canonical) {
+      assertEquals(
+        neuron.bias,
+        1,
+        `${neuron.uuid} must use the canonical constant bias`,
+      );
+    }
+    for (const neuron of surviving) {
+      if (CANONICAL_CONSTANT_UUIDS.includes(neuron.uuid ?? "")) continue;
+      assertEquals(
+        neuron.bias,
+        0,
+        `${neuron.uuid}: only zero-valued semantic constants may survive unmerged`,
+      );
+    }
+    assert(
+      surviving.length <=
+        CANONICAL_CONSTANT_UUIDS.length + zeroValuedBefore.length,
+      "compaction must not leave the distinct-bias constant pile behind",
     );
   },
 );

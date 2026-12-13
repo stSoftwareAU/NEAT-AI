@@ -44,7 +44,7 @@
  * | What the removal left | Rewrite |
  * |---|---|
  * | no condition edge, or a structurally fixed condition | the branch the condition always takes, as an `IDENTITY` sum |
- * | an emptied `positive` / `negative` branch, condition still varying | a zero-weight support edge into that role |
+ * | an emptied `positive` / `negative` branch, condition still varying | a unit-weight support edge from a zero-bias constant into that role |
  *
  * A flattened `IF` is an `IDENTITY`, and core splices hidden `IDENTITY`
  * neurons out recursively (core Issue #688) — it only forwards

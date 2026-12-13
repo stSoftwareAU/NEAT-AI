@@ -5,12 +5,17 @@ shared graph-cleanup operations through NEAT-AI-core. TypeScript retains request
 packing, identity conversion, runtime hydration and caller-owned metadata. There
 is no legacy graph-rewrite fallback.
 
-The migration pins released NEAT-AI-core v0.30.2, revision
-`ca0a73d326567799f5bf024bb17f68c9d7339ce4` (core PR #910). `build.sh` downloaded
-the published wasm64 bundle and verified its release sidecar. The archive
-SHA-256 is `3de6ae6402991a73b187d251a550dbdc68bbad8e369acee8e161d20c888bf623`.
-Native parity fixtures are copied verbatim from that same revision. Locally
-generated bundles remain test artifacts and are not production dependencies.
+The migration pins released NEAT-AI-core v0.38.0, revision
+`8de7623455ac7a5386d0a4df626206c5b366da6b` (contains core PR #935 for issue
+#908). `build.sh` downloaded the published wasm64 bundle and verified its
+release sidecar. The archive SHA-256 is
+`a9a059b60eadefdcef67866b00f6c93b8f8312460d0d03a2988db9e89520b50b`. Native
+parity fixtures are copied verbatim from that same revision, except that the
+trace-dependent requests drop the reconnect-draws field core still accepts and
+ignores for ABI parity. Trace-dependent unused-neuron removal no longer
+manufactures a zero-weight reconnect, so NEAT-AI no longer sends that field.
+Locally generated bundles remain test artifacts and are not production
+dependencies.
 
 ## Release sequence
 
@@ -74,15 +79,18 @@ historical captures. Public TypeScript integration tests remain.
 Fixture changes preserve observable contracts. MAXIMUM zero edges are retained
 because deleting a zero term changes negative-input outputs. Role-preservation
 coverage uses a valid IF consumer; non-IF role labels are canonicalized by core.
-The identity-chain tag fixture uses a non-unit input weight to select the
-listed-source chain rule, independently of core's exact input-relay rule.
+An emptied IF branch is restored with a unit-weight edge from a zero-bias
+support constant, because core no longer manufactures a zero-weight synapse
+(core issue #908). The identity-chain tag fixture uses a non-unit input weight
+to select the listed-source chain rule, independently of core's exact
+input-relay rule.
 
 ## Published-artifact verification
 
 Use the normal installer and parity gate to reproduce the exact release:
 
 ```bash
-./build.sh --rev ca0a73d326567799f5bf024bb17f68c9d7339ce4
+./build.sh --rev 8de7623455ac7a5386d0a4df626206c5b366da6b
 scripts/parity-gate.sh
 ./quality.sh
 ```

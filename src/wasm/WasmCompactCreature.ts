@@ -123,7 +123,6 @@ export interface CoreCompactTraceDependent {
   plankConstant: number;
   unitySlots: CoreCompactUnitySlot[];
   unityUuid: string;
-  reconnectDraws: number[];
 }
 
 /**
@@ -171,6 +170,11 @@ export interface CoreCompactSuccess {
   steps: CoreCompactStep[];
   /** Neuron count before compaction. */
   oldNeurons: number;
+  /**
+   * How many fixed-point pipeline passes core ran (core Issue #894). Omitted
+   * when the answer does not report one.
+   */
+  passes?: number;
   provenance: {
     /** The mode core ran — always the mode that was requested. */
     mode: CoreCompactMode;
@@ -294,6 +298,7 @@ function readSuccess(
       synapsesAfter: requiredNumber(step, "synapsesAfter", `steps[${i}]`, ctx),
     })),
     oldNeurons: requiredNumber(response, "oldNeurons", "response", ctx),
+    passes: typeof response.passes === "number" ? response.passes : undefined,
     provenance: {
       mode: requestedMode,
       sourceRevision: requiredString(

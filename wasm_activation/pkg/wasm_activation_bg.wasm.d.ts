@@ -10,6 +10,7 @@ export const accumulate_weight_batch_4way: (a: number, b: number, c: number, d: 
 export const accumulate_weight_batch_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
 export const accumulate_weight_persistent_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
 export const accumulate_weight_persistent_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+export const apply_remove_neuron_compensation_rows: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
 export const calculate_bias: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
 export const calculate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
 export const calculate_error: (a: number, b: number, c: number, d: number) => number;
@@ -49,7 +50,6 @@ export const mae_sum_batch_packed: (a: number, b: number, c: number, d: number, 
 export const mape_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
-export const propagate_topological: (a: number, b: number) => [number, number];
 export const prune_neuron: (a: number, b: number) => [number, number];
 export const prune_synapse: (a: number, b: number) => [number, number];
 export const read_all_neuron_state: () => [number, number];
@@ -62,6 +62,7 @@ export const safe_zone_adjustment_batch: (a: number, b: number, c: number, d: nu
 export const scan_available_connections: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
 export const scan_max_bias: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const scan_max_weight: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+export const score_verified_prune: (a: number, b: number, c: any, d: any) => [number, number];
 export const squash: (a: number, b: number) => number;
 export const unsquash: (a: number, b: number, c: number) => number;
 export const validate_range: (a: number, b: number) => number;
@@ -70,9 +71,11 @@ export const validate_topology: (a: number, b: number, c: number, d: number) => 
 export const validate_topology_batch: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const validate_topology_typed: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const version: () => [number, number];
-export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
-export const __wbindgen_free: (a: number, b: number, c: number) => void;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_exn_store: (a: number) => void;
+export const __externref_table_alloc: () => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
 export const __externref_table_dealloc: (a: number) => void;
 export const __wbindgen_start: () => void;
