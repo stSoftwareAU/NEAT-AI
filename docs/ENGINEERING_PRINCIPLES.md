@@ -233,7 +233,7 @@ across training-data refreshes to fragile optima on one sample.
 - **Experiment with precision; never freeze it.** Each ordinary run selects one
   positive quantisation factor at random from a documented experimental set,
   reproducibly from its seed. Explicit positive factors are useful for
-  controlled experiments. There is no unquantised arm for new or modified
+  controlled experiments. Quantisation is mandatory for new or modified
   conditions. Existing conditions may evolve their thresholds, relative weights,
   topology and factor in later runs, including towards finer or coarser grids.
   Quantisation alone is never a reason to freeze structure. Leave untouched
