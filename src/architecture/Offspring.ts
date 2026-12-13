@@ -46,6 +46,7 @@ import {
 } from "@wasm/ProducerCompileGuard.ts";
 import { exportJSONUnchecked } from "@creature/CreatureSerialization.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 
 /**
  * Issue #3473: The pre-fix offspring snapshot is only consumed by the rare
@@ -826,6 +827,16 @@ export class Offspring {
       if (acc) acc.postBreedingRepairMs += Date.now() - repairStartMs;
       return undefined;
     }
+
+    // Issue #4267: finalise the child at the producer boundary. Crossover
+    // copies parent synapse weights verbatim, so an exact-zero edge either
+    // parent carries survives into the offspring unless it is finalised here.
+    // NEAT-AI-core's narrow `exactZero` mode owns that finalisation (no weight,
+    // prune, role or orphan logic here); a `changed` answer reloads the
+    // offspring and leaves its content uuid to be recomputed, and a refusal
+    // throws `TopologyError`. This is the last edit in the breed batch, so the
+    // creature handed to scoring is the finalised one.
+    finaliseExactZero(offspring);
 
     // Issue #2284: End post-breeding repair sub-phase, record successful offspring
     if (acc) {

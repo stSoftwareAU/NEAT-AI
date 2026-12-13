@@ -262,6 +262,11 @@ export async function evolve(
     neat.currentGeneration > neat.warmupGenerations
   ) {
     neat.warmupLockLiftLogged = true;
+    // Issue #4267: the lock has lifted for this seed, so finalise the zeroed
+    // dead-input edges `creatureForDataset` deferred (Issue #2828) before this
+    // generation is scored. A seed the run has already replaced is skipped —
+    // its offspring were finalised by the breeding boundary.
+    neat.finaliseDeferredWarmupSeeds();
     getLogger().info(
       `warm-up: structural lock lifted at currentGeneration=` +
         `${neat.currentGeneration} (warmupGenerations=${neat.warmupGenerations})`,

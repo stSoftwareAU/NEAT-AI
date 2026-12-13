@@ -13,6 +13,7 @@ import {
   passesProducerCompileGate,
   withProducerStep,
 } from "@wasm/ProducerCompileGuard.ts";
+import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 
 /**
  * Recommended `index` for the first output neuron in append-mode CRISPR DNA
@@ -712,6 +713,23 @@ export class CRISPR {
 
     delete modifiedCreature.uuid;
     delete modifiedCreature.memetic;
+
+    // Issue #4267: finalise exact-zero edges at the producer boundary, after
+    // the DNA has been applied and before validation and the compile gate, so
+    // both gates see the finalised topology. NEAT-AI-core's narrow `exactZero`
+    // mode owns the rewrite (no weight, prune, role or orphan logic here). A
+    // refusal means this DNA produces a creature core cannot finalise; DNA
+    // that yields an invalid creature is already skipped rather than killing
+    // the run, so the refusal is reported and the original is returned.
+    try {
+      finaliseExactZero(modifiedCreature);
+    } catch (e) {
+      if (e instanceof TopologyError) {
+        warnSkippedCrisprDNA(dna, e.reason, e.message);
+        return this.creature;
+      }
+      throw e;
+    }
 
     try {
       if (enforceForwardOnly) {
