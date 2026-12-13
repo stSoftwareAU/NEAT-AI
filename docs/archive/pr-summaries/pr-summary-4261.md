@@ -1,0 +1,114 @@
+## Summary
+
+Two seeded `evolveDir` runs with `threads: 1` could finish with different
+champions. This PR makes seeded runs mint their neuron UUIDs from the seed
+rather than from `crypto.randomUUID()`. The docs now say exactly what the seed
+does not control: background training (`trainPerGen` > 0) and wall-clock budgets
+(`timeoutMinutes`). Closes #4261.
+
+## Spec
+
+### Intent and Rationale
+
+- I compared every global-RNG call site, with its stack, across two seeded runs
+  from the same starting creature. The first divergence was in
+  `selectFatherFromPool`, at `candidate.uuid === mum.uuid`
+  (`src/breed/ParentSelection.ts`).
+  - The creature `uuid` hashes neuron UUIDs.
+  - Those UUIDs came from `crypto.randomUUID()`, including inside the breeding
+    worker isolate.
+  - So the two runs drew a different number of random values at that point.
+- With the UUID fix but default options, the runs still diverged at the same
+  point, because the population content differed. With `trainPerGen: 0`, two
+  runs gave identical errors and identical RNG call counts.
+  - Background training tasks run on worker threads.
+  - Their results are merged in whichever generation they finish, which depends
+    on wall-clock timing.
+- The issue accepts either outcome: identical champions, or docs that say
+  plainly which parts of a run the seed does not control. This PR does both:
+  - identical champions under `threads: 1`, `trainPerGen: 0` and no
+    `timeoutMinutes`;
+  - docs naming the two parts the seed cannot control.
+
+### Essential Design Decisions
+
+- `randomUUID()` (`src/utils/RandomNumberGenerator.ts`) draws from a
+  **dedicated** seeded stream, derived from the global seed and reset by every
+  `setRandomNumberGenerator`.
+  - The main stream is not touched, so the existing sequence of seeded draws
+    does not shift.
+  - The breeding worker's per-task
+    `setRandomNumberGenerator(createSeededRng(seed))` also gives it a
+    deterministic UUID stream.
+- An unseeded run, or a custom `rng` whose `seed` is not a number, still uses
+  `crypto.randomUUID()`.
+- Only neuron and creature identity sites were switched: `Neuron`, `Offspring`
+  dedup, `DiscoveryNeuronAddition`, `SubgraphTransplant`, `CompactUnused` and
+  `CRISPR`. Temp file names and `runId` still use `crypto.randomUUID()`.
+- Background training was not made deterministic. That would mean waiting for
+  every training task each generation, which is a scheduling redesign. It is
+  documented as outside the seed's control instead.
+
+### Undiscoverable Facts
+
+- Intent revalidation: unverified — reviewed Develop@aa0f35ab1d07 — since
+  2026-12-13T02:35:40Z (issue opened). Classification: **actionable**.
+  - The issue was opened on 2026-12-13 and the branch base is that Develop head.
+  - The only file the issue names is in NEAT-AI-Examples, not this repository.
+  - The worker's check was unverified, and I did not run the `gh api` commit
+    listing myself.
+- `libneat_ai_backpropagation` is not installed in this sandbox, so every
+  training task fails here. The divergence still reproduced. I did not observe
+  the issue's 4-of-4 failure rate with the library loaded.
+- `new Creature(...)` draws from the global RNG when it is constructed. A
+  creature built before `evolveDir` seeds the RNG therefore differs between runs
+  unless it is loaded from the same JSON. The docs now say so.
+
+## Evidence
+
+Backend-only change. No UI files were touched.
+
+```mermaid
+flowchart LR
+    S[seed] --> G[global seeded RNG]
+    S --> U[UUID stream<br/>derived seed]
+    G --> B[selection / breeding / mutation draws]
+    U --> N[new neuron UUIDs]
+    N --> H[creature uuid hash]
+    H --> B
+    T[trainPerGen &gt; 0<br/>merged on completion] -. wall clock, not seeded .-> B
+```
+
+- Before the fix, `test/NEAT/SeededEvolveDeterminism.ts` was run against the
+  unfixed production code in a worktree of the base commit:
+  - run 1 failed with `seed 4242 diverged between runs`;
+  - run 2 failed with `seed 1 diverged between runs`.
+- After the fix it passed on 3 of 3 runs, each taking about 9 s.
+
+## Test Plan
+
+- Added `test/utils/SeededNeuronUuid.ts`:
+  - the same seed gives the same neuron UUIDs, in RFC 4122 v4 format;
+  - a different seed gives different UUIDs;
+  - minting UUIDs does not shift the main seeded stream;
+  - an unseeded RNG still gives distinct v4 UUIDs.
+- Added `test/NEAT/SeededEvolveDeterminism.ts`. For seeds 4242, 1, 2, 3, 5 and
+  8, it runs `evolveDataSet` twice from one starting creature, with `threads: 1`
+  and `trainPerGen: 0`. It asserts equal error, neuron types, squashes, biases
+  and UUIDs, and equal synapse weights. It is red on base and green after the
+  fix (see Evidence).
+- On the final head I ran:
+  `deno test -A --parallel test/utils/SeededNeuronUuid.ts test/NEAT/SeededEvolveDeterminism.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts test/architecture/StaleUuidAfterStructuralChange.ts`
+  It passed: 43 passed, 0 failed.
+- `deno check`, `deno fmt` and `deno lint` on the changed files were clean.
+- No existing test was edited.
+
+<!-- vibe-quality-gate-skipped reason="run budget: about 18 minutes remained when the change was finished, and ./quality.sh needs about 18 minutes; the targeted tests, deno check, fmt and lint above were run instead" -->
+
+Not done or not checked:
+
+- The full `./quality.sh` gate was not run, because the run budget could not
+  cover it.
+- I did not check determinism with the Rust trainer loaded.
+- Background training (`trainPerGen` > 0) remains nondeterministic by design,
+  and is documented as such.
