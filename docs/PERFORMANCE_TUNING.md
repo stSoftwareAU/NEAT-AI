@@ -11,11 +11,6 @@
   behind every "what worked" and "what did not" claim referenced here.
 - **PERFORMANCE_TUNING.md** (this file) — operational tuning of caches, thread
   pools, memory, and scaling.
-- **[PREDICTIVE_CODING.md](./PREDICTIVE_CODING.md)** and
-  **[PREDICTIVE_CODING_BENCHMARKS.md](./PREDICTIVE_CODING_BENCHMARKS.md)** —
-  background and benchmark numbers for the optional Predictive Coding (PC)
-  training mode. Tuning recipes for PC live in this file under
-  [Memetic Evolution](#-memetic-evolution-backpropagation--evolution).
 
 See the [docs index](./README.md) for the full topic map.
 
@@ -28,8 +23,7 @@ All configuration is passed via `NeatOptionsInput` to `createNeatConfig()`. See
 the [Configuration Guide](./CONFIGURATION_GUIDE.md) for the full reference of
 every option. Acronyms used throughout: **CPU** (Central Processing Unit),
 **GPU** (Graphics Processing Unit), **WASM** (WebAssembly), **LRU** (Least
-Recently Used), **FFI** (Foreign Function Interface), **PC** (Predictive
-Coding).
+Recently Used), **FFI** (Foreign Function Interface).
 
 ## 🛣️ Tuning decision flow
 
@@ -1029,10 +1023,6 @@ pressure event.
 
 - [PERFORMANCE_RESEARCH.md](./PERFORMANCE_RESEARCH.md) — Investigation log for
   every tuning trade-off; cited inline above as "the research".
-- [PREDICTIVE_CODING.md](./PREDICTIVE_CODING.md) — Architectural background for
-  the optional Predictive Coding training mode.
-- [PREDICTIVE_CODING_BENCHMARKS.md](./PREDICTIVE_CODING_BENCHMARKS.md) — PC
-  benchmark numbers, with the same `bench/predictiveCoding/` scripts cited.
 - [CONFIGURATION_GUIDE.md](./CONFIGURATION_GUIDE.md) — Complete reference for
   every `NeatOptions` field touched here.
 - [DISCOVERY_GUIDE.md](./DISCOVERY_GUIDE.md) — Distributed discovery workflows

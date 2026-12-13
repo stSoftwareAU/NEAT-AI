@@ -185,8 +185,6 @@ Tuning guides and benchmark research.
   no benefit, and individual survival is 0 at 100 and 1000 generations.
 - **[PERFORMANCE_RESEARCH.md](PERFORMANCE_RESEARCH.md)** — research notes and
   migration learnings from the WASM transition.
-- **[PREDICTIVE_CODING_BENCHMARKS.md](PREDICTIVE_CODING_BENCHMARKS.md)** —
-  benchmark results for the predictive-coding training mode.
 - **[PROFILING_REPORT_3397.md](PROFILING_REPORT_3397.md)** — the production
   learn/sampler profiling report behind the #3396 milestone: the per-phase
   wall-clock breakdown at production topology, and each hotspot routed to the
@@ -280,8 +278,6 @@ Subsystems that only some users need.
   → element → repair table, and the two `RepairError` refusals that stop a
   "repair" handing back a creature worse than it was given (Issues #3845,
   #3848).
-- **[PREDICTIVE_CODING.md](PREDICTIVE_CODING.md)** — neuroscience-inspired
-  predictive-coding training mode.
 - **[REINFORCEMENT_LEARNING.md](REINFORCEMENT_LEARNING.md)** — streaming-
   observation / agent-rollout pattern for episode-based tasks (Snake,
   Cart-Pole). Names the use case, documents the `Creature.activate` contract,

@@ -4,12 +4,8 @@
 
 import { assertEquals, assertThrows } from "@std/assert";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
-import { DEFAULT_PREDICTIVE_CODING_CONFIG } from "@config/PredictiveCodingConfig.ts";
 import { DEFAULT_QUANTUM_STEP_CONFIG } from "@config/QuantumStepConfig.ts";
-import {
-  parsePredictiveCoding,
-  parseQuantumStep,
-} from "@config/parsers/TrainingParsers.ts";
+import { parseQuantumStep } from "@config/parsers/TrainingParsers.ts";
 
 Deno.test("parseQuantumStep - returns defaults", () => {
   const cfg = parseQuantumStep(undefined);
@@ -32,37 +28,6 @@ Deno.test("parseQuantumStep - applies overrides", () => {
 Deno.test("parseQuantumStep - rejects errorScale below 0", () => {
   assertThrows(
     () => parseQuantumStep({ errorScale: -0.1 }),
-    ConfigurationError,
-  );
-});
-
-Deno.test("parsePredictiveCoding - returns defaults", () => {
-  const cfg = parsePredictiveCoding(undefined);
-  assertEquals(cfg.enabled, DEFAULT_PREDICTIVE_CODING_CONFIG.enabled);
-  assertEquals(
-    cfg.inferenceSteps,
-    DEFAULT_PREDICTIVE_CODING_CONFIG.inferenceSteps,
-  );
-});
-
-Deno.test("parsePredictiveCoding - applies overrides", () => {
-  const cfg = parsePredictiveCoding({
-    enabled: true,
-    inferenceSteps: 5,
-    inferenceRate: 0.5,
-    learningRate: 0.01,
-    energyThreshold: 0.001,
-  });
-  assertEquals(cfg.enabled, true);
-  assertEquals(cfg.inferenceSteps, 5);
-  assertEquals(cfg.inferenceRate, 0.5);
-  assertEquals(cfg.learningRate, 0.01);
-  assertEquals(cfg.energyThreshold, 0.001);
-});
-
-Deno.test("parsePredictiveCoding - rejects inferenceSteps below 1", () => {
-  assertThrows(
-    () => parsePredictiveCoding({ inferenceSteps: 0 }),
     ConfigurationError,
   );
 });

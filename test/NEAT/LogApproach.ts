@@ -188,8 +188,6 @@ function captureLogs(fn: () => void): CapturedLogs {
 const EVERY_APPROACH: Record<Approach, true> = {
   "fine": true,
   "trained": true,
-  "predictive-coding": true,
-  "predictive-coding-compact": true,
   "simplified": true,
   "compact": true,
   "backtrack": true,
@@ -214,63 +212,6 @@ Deno.test(
       `warn line should name the unknown approach, got: ${logs.warn[0]}`,
     );
     assertEquals(logs.info.length, 0, "expected no info lines");
-  },
-);
-
-Deno.test(
-  "logApproach: predictive-coding-compact logs the compacted result without throwing (issue #4188)",
-  () => {
-    const fittest = createTestCreatureWithApproach(
-      0.9,
-      "predictive-coding-compact",
-    );
-    addTag(fittest, "old-neurons", "7");
-    addTag(fittest, "old-synapses", "12");
-    addTag(fittest, "trainID", "pc-train-1");
-    const previous = createPreviousCreature(0.8);
-
-    // A throw from logApproach would fail this test here.
-    const logs = captureLogs(() => logApproach(fittest, previous));
-
-    assertEquals(logs.info.length, 1, "expected exactly one info line");
-    assertEquals(logs.warn.length, 0, "expected no warn lines");
-    const line = logs.info[0];
-    assert(
-      /was: 7\b/.test(line),
-      `info line should carry old neuron count 7 after 'was:', got: ${line}`,
-    );
-    assert(
-      /was: 12\b/.test(line),
-      `info line should carry old synapse count 12 after 'was:', got: ${line}`,
-    );
-    assert(
-      line.includes("Predictive-coding compacting"),
-      `info line should say Predictive-coding compacting, got: ${line}`,
-    );
-  },
-);
-
-Deno.test(
-  "logApproach: predictive-coding logs the training result without throwing (issue #4188)",
-  () => {
-    const fittest = createTestCreatureWithApproach(0.9, "predictive-coding");
-    addTag(fittest, "trainID", "pc-train-2");
-    const previous = createPreviousCreature(0.8);
-
-    // A throw from logApproach would fail this test here.
-    const logs = captureLogs(() => logApproach(fittest, previous));
-
-    assertEquals(logs.info.length, 1, "expected exactly one info line");
-    assertEquals(logs.warn.length, 0, "expected no warn lines");
-    const line = logs.info[0];
-    assert(
-      line.includes("pc-train-2"),
-      `info line should carry the trainID, got: ${line}`,
-    );
-    assert(
-      line.includes("Predictive coding"),
-      `info line should say Predictive coding, got: ${line}`,
-    );
   },
 );
 

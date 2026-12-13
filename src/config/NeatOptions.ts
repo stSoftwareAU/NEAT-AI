@@ -11,7 +11,6 @@ import type { RandomImmigrantsConfig } from "@config/RandomImmigrantsConfig.ts";
 import type { SpeciesStagnationConfig } from "@config/SpeciesStagnationConfig.ts";
 import type { NeatArguments } from "@config/NeatArguments.ts";
 import type { PlateauDetectionConfig } from "@neat/PlateauDetector.ts";
-import type { PredictiveCodingConfig } from "@config/PredictiveCodingConfig.ts";
 import type { QuantumStepConfig } from "@config/QuantumStepConfig.ts";
 import type { BiasRegularisationConfig } from "@config/BiasRegularisationConfig.ts";
 import type { MemoryConfig } from "@config/MemoryConfig.ts";
@@ -110,7 +109,6 @@ export type NeatOptions =
     | "discoveryMinCandidatesPerCategory"
     | "adaptiveMutationThresholds"
     | "plateauDetection"
-    | "predictiveCoding"
     | "weightRegularisation"
     | "biasRegularisation"
     | "quantumStep"
@@ -148,8 +146,6 @@ export type NeatOptions =
     adaptiveMutationThresholds?: AdaptiveMutationThresholds;
     /** Partial overrides for plateau detection configuration (defaults applied if not specified) */
     plateauDetection?: PlateauDetectionConfig;
-    /** Partial overrides for Predictive Coding configuration (defaults applied if not specified) */
-    predictiveCoding?: PredictiveCodingConfig;
     /** Partial overrides for weight regularisation configuration (defaults applied if not specified) */
     weightRegularisation?: WeightRegularisationConfig;
     /** Partial overrides for bias regularisation configuration (defaults applied if not specified) */
@@ -315,7 +311,6 @@ export type NeatOptionsInput =
     | "discoveryMinCandidatesPerCategory"
     | "adaptiveMutationThresholds"
     | "plateauDetection"
-    | "predictiveCoding"
     | "weightRegularisation"
     | "biasRegularisation"
     | "quantumStep"
@@ -359,7 +354,6 @@ export type NeatOptionsInput =
     >;
     adaptiveMutationThresholds?: CoerceNumeric<AdaptiveMutationThresholds>;
     plateauDetection?: CoerceNumeric<PlateauDetectionConfig>;
-    predictiveCoding?: CoerceNumeric<PredictiveCodingConfig>;
     weightRegularisation?: CoerceNumeric<WeightRegularisationConfig>;
     biasRegularisation?: CoerceNumeric<BiasRegularisationConfig>;
     quantumStep?: CoerceNumeric<QuantumStepConfig>;

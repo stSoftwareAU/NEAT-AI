@@ -101,15 +101,6 @@ to a dedicated guide, the contrast with standard NEAT is documented there.
     matters here is [Dwork et al. (2015)](./REFERENCES.md#-evaluation-validity):
     the same held-out data is reused for thousands of stop/continue decisions,
     which erodes its validity.
-- ✅ **Predictive Coding** _(NEAT-AI extension)_: Optional training paradigm
-  based on [Rao & Ballard (1999)](https://www.nature.com/articles/nn0199_79)
-  that uses iterative inference settling and local Hebbian learning rules.
-  Configurable via `PredictiveCodingConfig` with inference steps, learning rate,
-  and energy convergence thresholds. See
-  [PREDICTIVE_CODING.md](../PREDICTIVE_CODING.md) for architecture details and
-  the contrast with standard NEAT (which has no equivalent).
-  - **Prior art (📚 borrowed):** Rao & Ballard (1999), linked above — the
-    neuroscience model this implements directly.
 - ✅ **Dropout Regularisation** _(NEAT-AI extension)_: True
   [inverted dropout](https://arxiv.org/abs/1207.0580) during training — randomly
   disables a configurable fraction of hidden neurons per forward pass and scales

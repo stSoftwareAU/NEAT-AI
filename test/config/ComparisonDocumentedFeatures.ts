@@ -43,22 +43,6 @@ Deno.test(
 );
 
 Deno.test(
-  "COMPARISON documented features - predictive coding config is accessible",
-  () => {
-    const config = createNeatConfig({
-      predictiveCoding: {
-        enabled: true,
-        inferenceSteps: 30,
-        learningRate: 0.002,
-      },
-    });
-    assertEquals(config.predictiveCoding.enabled, true);
-    assertEquals(config.predictiveCoding.inferenceSteps, 30);
-    assertEquals(config.predictiveCoding.learningRate, 0.002);
-  },
-);
-
-Deno.test(
   "COMPARISON documented features - adaptive mutation thresholds config is accessible",
   () => {
     const config = createNeatConfig({
@@ -99,16 +83,12 @@ Deno.test(
     // All documented features should have default values
     assert(config.weightRegularisation !== undefined);
     assert(config.biasRegularisation !== undefined);
-    assert(config.predictiveCoding !== undefined);
     assert(config.adaptiveMutationThresholds !== undefined);
     assert(config.plateauDetection !== undefined);
     assert(config.quantumStep !== undefined);
 
     // feedbackLoop defaults to false (forward-only)
     assertEquals(config.feedbackLoop, false);
-
-    // Predictive coding defaults to disabled
-    assertEquals(config.predictiveCoding.enabled, false);
 
     // Quantum step has sensible bounds
     assertNotEquals(config.quantumStep.minStep, 0);

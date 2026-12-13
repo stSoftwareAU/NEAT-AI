@@ -203,42 +203,7 @@ of the search space.
 
 **Reference**: See Feature #8 in [README.md](../../README.md).
 
-## 7. 🧠 Predictive Coding Training
-
-**What it is**: An optional training paradigm based on predictive coding theory
-([Rao & Ballard, 1999](https://www.nature.com/articles/nn0199_79)) that
-minimises prediction error through iterative inference settling and local
-Hebbian learning rules.
-
-**How it works**:
-
-1. Input and target values are clamped to the network.
-2. An iterative settling loop adjusts latent values to minimise prediction error
-   energy (E = ½ Σ ε²).
-3. Once settled, local Hebbian weight updates are computed: ΔW = η · f'(a) · ε ·
-   x.
-4. Updates are applied with symmetric (shared) weights rather than separate
-   prediction weights.
-
-**Why it's unique**: Predictive coding uses only local information for learning,
-which aligns naturally with NEAT-AI's neuron-centric topology and provides an
-alternative to standard backpropagation. **Standard NEAT has no equivalent.**
-
-> **Prior art:** the model is
-> [Rao & Ballard (1999)](./REFERENCES.md#-predictive-coding); the reason the
-> local Hebbian rule above is a legitimate substitute for backpropagation is
-> [Whittington & Bogacz (2017)](./REFERENCES.md#-predictive-coding), which
-> proved the approximation for a settled network;
-> [Millidge, Seth & Buckley (2021)](./REFERENCES.md#-predictive-coding) is the
-> review of what the family does and does not buy. NEAT-AI contributes the
-> integration — predictive coding on an irregular evolved topology — not the
-> learning rule.
-
-**Configuration**: Controlled via `PredictiveCodingConfig`; disabled by default.
-
-**Reference**: See [PREDICTIVE_CODING.md](../PREDICTIVE_CODING.md).
-
-## 8. 🔍 Discovery Caching and Disk Space Management
+## 7. 🔍 Discovery Caching and Disk Space Management
 
 **What it is**: A suite of enhancements to the discovery pipeline that cache
 evaluation results, inform future candidate building from historical data, and
@@ -263,7 +228,7 @@ from its own history.
 > ([Fialho, Da Costa, Schoenauer & Sebag, 2010](./REFERENCES.md#-surrogate-assisted-search-and-racing)).
 > The disk-space monitoring is plumbing, with no literature to claim.
 
-## 9. 🎲 MCMC Mutation Acceptance
+## 8. 🎲 MCMC Mutation Acceptance
 
 **What it is**: A
 [Metropolis-Hastings](https://en.wikipedia.org/wiki/Metropolis%E2%80%93Hastings_algorithm)
@@ -313,7 +278,7 @@ via the nested `diversityAwareMCMC` block.
 
 **Reference**: See Feature #20 in [README.md](../../README.md).
 
-## 10. 🧬 Advanced Breeding Strategies
+## 9. 🧬 Advanced Breeding Strategies
 
 **What it is**: Multiple breeding strategies for genetically incompatible
 creatures that go beyond standard NEAT crossover.
@@ -353,7 +318,7 @@ meaningful genetic information across species boundaries.
 
 **Reference**: See Feature #21 in [README.md](../../README.md).
 
-## 11. 🧮 Muon-Style Orthogonalised Gradient Updates
+## 10. 🧮 Muon-Style Orthogonalised Gradient Updates
 
 **What it is**: An optional gradient orthogonalisation step that runs a
 Newton-Schulz polynomial iteration on per-neuron incoming-weight gradient
@@ -396,7 +361,7 @@ trainer refuses `gradientOrthogonalisation: "muon"` with an error rather than
 ignoring it. The option stays in `BackPropagationArguments` (default `"none"`)
 so that a request for it fails loudly.
 
-## 12. 🔗 Synthetic Synapse Training
+## 11. 🔗 Synthetic Synapse Training
 
 **What it is**: Temporary dense inter-layer connectivity during backpropagation
 that addresses the inherent sparse connectivity of NEAT-evolved networks.

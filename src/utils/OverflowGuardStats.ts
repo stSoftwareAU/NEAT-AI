@@ -3,8 +3,8 @@
  *
  * Issue #2378/#2384 added a reactive clamp at load time via
  * {@link clampWeightBiasDetail}. Issue #2421 extends that defence by clamping
- * proactively at every write site — mutation operators, backprop propagation,
- * predictive-coding Hebbian updates, and Rust/WASM FFI ingestion — before a
+ * proactively at every write site — mutation operators, backprop propagation
+ * and Rust/WASM FFI ingestion — before a
  * runaway value can propagate through scoring, mutation decisions, or
  * serialisation.
  *
@@ -12,7 +12,7 @@
  *   1. A tagged clamp helper {@link clampAndTrack} that records per-source
  *      clamp events.
  *   2. An in-memory counter keyed by logical source (mutation, training,
- *      predictive-coding, rust-ffi) that MemoryMonitor (and tests) can read.
+ *      rust-ffi) that MemoryMonitor (and tests) can read.
  *   3. A reset helper for tests and per-run reporting.
  *
  * The counter is intentionally a small, module-level singleton: these events
@@ -36,8 +36,6 @@ export type OverflowGuardSource =
   | "mutation.synapse" // new-synapse weights (AddConnection / AddNeuron)
   | "training.weight"
   | "training.bias"
-  | "predictiveCoding.weight"
-  | "predictiveCoding.bias"
   | "rustFfi.weight"
   | "rustFfi.bias";
 
@@ -57,8 +55,6 @@ function emptyCounts(): Record<OverflowGuardSource, number> {
     "mutation.synapse": 0,
     "training.weight": 0,
     "training.bias": 0,
-    "predictiveCoding.weight": 0,
-    "predictiveCoding.bias": 0,
     "rustFfi.weight": 0,
     "rustFfi.bias": 0,
   };

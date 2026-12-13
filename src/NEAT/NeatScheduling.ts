@@ -652,7 +652,6 @@ export function scheduleTraining(
     maximumWeightAdjustmentScale: neat.config.maximumWeightAdjustmentScale,
     feedbackLoop: neat.config.feedbackLoop,
     sparseRatio: neat.config.sparseRatio,
-    predictiveCoding: neat.config.predictiveCoding,
   };
 
   // Issue #3435: capture the abandon token at schedule time so a late-resolving

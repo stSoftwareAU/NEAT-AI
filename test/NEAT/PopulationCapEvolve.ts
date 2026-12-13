@@ -55,8 +55,8 @@ function variant(): Creature {
  * worker returns: the trained creature plus its backtracked, forward and
  * compact siblings — four population members from a single result.
  *
- * `trace` is omitted: the drain path treats it as optional (it only copies
- * predictive-coding tags across when present), so the stub stays minimal.
+ * `trace` is omitted: the drain path treats it as optional, so the stub stays
+ * minimal.
  */
 function stubTrainingResult(taskID: number): ResponseData {
   // The compact variant carries the before/after topology tags a real

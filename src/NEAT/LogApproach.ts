@@ -25,8 +25,6 @@ import { getLogger } from "@utils/Logger.ts";
 export type Approach =
   | "fine"
   | "trained"
-  | "predictive-coding"
-  | "predictive-coding-compact"
   | "simplified"
   | "compact"
   | "backtrack"
@@ -109,18 +107,6 @@ export function logApproach(fittest: Creature, previous: Creature) {
           );
           break;
         }
-        case "predictive-coding": {
-          const trainID = getTag(fittest, "trainID");
-          getLogger().info(
-            bold(cyan("Predictive coding")),
-            blue(`${trainID}`),
-            "increased fitness by",
-            fScore - pScore,
-            "to",
-            fScore,
-          );
-          break;
-        }
         case "discovery":
         case "discovered":
         case "discovery-replay": {
@@ -139,17 +125,13 @@ export function logApproach(fittest: Creature, previous: Creature) {
           );
           break;
         }
-        case "compact":
-        case "predictive-coding-compact": {
+        case "compact": {
           // The aggressive compact variant is tagged `compact` without
           // `old-neurons`, so missing counts are logged as unknown, not asserted.
           const oldNeurons = getTag(fittest, "old-neurons") ?? "unknown";
           const oldSynapses = getTag(fittest, "old-synapses") ?? "unknown";
-          const label = approach === "compact"
-            ? "Compacting increased fitness by"
-            : "Predictive-coding compacting increased fitness by";
           getLogger().info(
-            label,
+            "Compacting increased fitness by",
             fScore - pScore,
             "to",
             fScore,

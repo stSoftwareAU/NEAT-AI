@@ -2,11 +2,6 @@ import { assert } from "@std/assert";
 import type { ConnectionOptions } from "@connectionOptions";
 import type { Neuron } from "@architecture/Neuron.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import type { MutationBias } from "@predictiveCoding/PredictionErrorGuidedMutation.ts";
-import {
-  neuronBiasToIndexWeights,
-  selectWeightedIndex,
-} from "@predictiveCoding/PredictionErrorGuidedMutation.ts";
 import { Synapse } from "@architecture/Synapse.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
@@ -44,36 +39,15 @@ export class AddConnection extends AbstractMutationOperator {
    *
    * @param focusList - The list of focus indices.
    * @param options - The options for the connection.
-   * @param options.weightScale - A scaling factor for the weight of the connection.
-   */
-  /**
-   * Issue #1557: Accepts optional MutationBias for prediction-error-guided
-   * connection selection. When provided, neuron pairs where at least one
-   * neuron has high prediction error are more likely to be connected.
-   *
-   * The second parameter accepts either ConnectionOptions (for backward
-   * compatibility with direct callers) or MutationBias (from the Mutator).
+   * @param options.weightScale - A scaling factor for the weight of the
+   *   connection; defaults to the structural mutation weight scale.
    */
   public override mutate(
     focusList?: number[],
-    optionsOrBias?: ConnectionOptions | MutationBias,
-    extraBias?: MutationBias,
-  ): boolean {
-    // Disambiguate the overloaded second parameter.
-    let options: ConnectionOptions = {
+    options: ConnectionOptions = {
       weightScale: this.structural.structuralWeightScale,
-    };
-    let mutationBias: MutationBias | undefined;
-
-    if (optionsOrBias) {
-      if ("weightScale" in optionsOrBias) {
-        options = optionsOrBias as ConnectionOptions;
-        mutationBias = extraBias;
-      } else if ("neuronWeights" in optionsOrBias) {
-        mutationBias = optionsOrBias as MutationBias;
-      }
-    }
-
+    },
+  ): boolean {
     // Issue #3971: this operator overrides `mutate()`, so it clears the site
     // itself rather than relying on the base class.
     this.noteMutationSite(-1);
@@ -93,14 +67,12 @@ export class AddConnection extends AbstractMutationOperator {
       }
     }
 
-    // Issue #1587: Use rejection sampling for the simple case (no focusList,
-    // no mutationBias). Randomly pick (from, to) pairs and check validity
-    // in O(1) instead of building the full O(N²) available-connections list.
+    // Issue #1587: Use rejection sampling for the simple case (no focusList).
+    // Randomly pick (from, to) pairs and check validity in O(1) instead of
+    // building the full O(N²) available-connections list.
     const hasFocus = focusList !== undefined && focusList.length > 0;
-    const hasBias = mutationBias !== undefined &&
-      mutationBias.neuronWeights.size > 0;
 
-    if (!hasFocus && !hasBias) {
+    if (!hasFocus) {
       const result = this.tryRejectionSampling(options);
       if (result !== undefined) {
         return result;
@@ -109,14 +81,9 @@ export class AddConnection extends AbstractMutationOperator {
     }
 
     // Full scan path: build the complete available-connections list.
-    // Used when rejection sampling fails (dense network), or when
-    // focusList/mutationBias requires weighted selection over all candidates.
-    return this.fullScanMutate(
-      focusList,
-      options,
-      mutationBias,
-      enforceForwardOnly,
-    );
+    // Used when rejection sampling fails (dense network), or when a
+    // focusList restricts the candidates.
+    return this.fullScanMutate(focusList, options, enforceForwardOnly);
   }
 
   /**
@@ -184,12 +151,11 @@ export class AddConnection extends AbstractMutationOperator {
   /**
    * Original full-scan approach: builds the complete list of available
    * connections and selects from it. Used as fallback from rejection
-   * sampling, and always used when focusList or mutationBias is active.
+   * sampling, and always used when a focusList is active.
    */
   private fullScanMutate(
     focusList: number[] | undefined,
     options: ConnectionOptions,
-    mutationBias: MutationBias | undefined,
     enforceForwardOnly: boolean,
   ): boolean {
     const neurons = this.creature.neurons;
@@ -206,31 +172,9 @@ export class AddConnection extends AbstractMutationOperator {
       return false;
     }
 
-    // Issue #1557: Use prediction-error-weighted selection when bias is available.
-    let pair: [number, number, Neuron, Neuron];
-    if (mutationBias && mutationBias.neuronWeights.size > 0) {
-      const biasIndexWeights = neuronBiasToIndexWeights(
-        mutationBias,
-        this.creature,
-      );
-      const pairWeights = new Map<number, number>();
-      for (let i = 0; i < available.length; i++) {
-        const [fromIdx, toIdx] = available[i];
-        const fromW = biasIndexWeights.get(fromIdx) ?? 0;
-        const toW = biasIndexWeights.get(toIdx) ?? 0;
-        pairWeights.set(i, Math.max(fromW, toW));
-      }
-      const pairCandidates = Array.from(
-        { length: available.length },
-        (_, i) => i,
-      );
-      const selectedIndex = selectWeightedIndex(pairCandidates, pairWeights);
-      pair = available[selectedIndex];
-    } else {
-      pair = available[
-        Math.floor(getRandomNumberGenerator().random() * available.length)
-      ];
-    }
+    const pair = available[
+      Math.floor(getRandomNumberGenerator().random() * available.length)
+    ];
     const fromIndex = pair[0];
     const toIndex = pair[1];
 
