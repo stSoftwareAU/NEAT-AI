@@ -14246,7 +14246,7 @@
     "response": {
       "failure": {
         "malformed": true,
-        "message": "MALFORMED_REQUEST: unknown field `statz`, expected one of `creature`, `mode`, `feedbackLoop`, `weightThreshold`, `frozenSynapses`, `traceDependent`, `mcmc`, `selectionDraw`, `constants`, `neuronUUID`, `clearRoles` at line 1 column 477",
+        "message": "MALFORMED_REQUEST: unknown field `statz`, expected one of `creature`, `mode`, `feedbackLoop`, `weightThreshold`, `frozenSynapses`, `traceDependent`, `mcmc`, `selectionDraw`, `constants`, `neuronUUID`, `clearRoles`, `probeSynapses` at line 1 column 477",
         "reason": "MALFORMED_REQUEST"
       },
       "ok": false
@@ -14834,6 +14834,911 @@
         "malformed": false,
         "message": "Must have at least one input neurons was: 0",
         "reason": "INVALID_CREATURE"
+      },
+      "ok": false
+    }
+  },
+  {
+    "name": "exactZero/removes_plus_zero",
+    "note": "an exact +0 edge into a hidden goes; no edge is fabricated",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 0.1,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "h-1",
+            "weight": 0.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "exactZero"
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":2,\"neurons\":[{\"bias\":0.1,\"squash\":\"LOGISTIC\",\"type\":\"hidden\",\"uuid\":\"h-1\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"h-1\",\"weight\":1.0},{\"fromUUID\":\"input-1\",\"toUUID\":\"h-1\",\"weight\":0.0},{\"fromUUID\":\"h-1\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"exactZero\"}",
+    "response": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 0.1,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "ok": true,
+      "oldNeurons": 1,
+      "outcome": "changed",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": [
+        {
+          "removedNeurons": [],
+          "rescaledNeurons": 0,
+          "rule": "zeroWeightPrune",
+          "synapsesAfter": 2,
+          "synapsesBefore": 3
+        }
+      ]
+    }
+  },
+  {
+    "name": "exactZero/removes_negative_zero",
+    "note": "an exact -0 edge is an exact zero too",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 0.1,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "h-1",
+            "weight": -0.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "exactZero"
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":2,\"neurons\":[{\"bias\":0.1,\"squash\":\"LOGISTIC\",\"type\":\"hidden\",\"uuid\":\"h-1\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"h-1\",\"weight\":1.0},{\"fromUUID\":\"input-1\",\"toUUID\":\"h-1\",\"weight\":-0.0},{\"fromUUID\":\"h-1\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"exactZero\"}",
+    "response": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 0.1,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "ok": true,
+      "oldNeurons": 1,
+      "outcome": "changed",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": [
+        {
+          "removedNeurons": [],
+          "rescaledNeurons": 0,
+          "rule": "zeroWeightPrune",
+          "synapsesAfter": 2,
+          "synapsesBefore": 3
+        }
+      ]
+    }
+  },
+  {
+    "name": "exactZero/removes_f32_underflow",
+    "note": "a finite weight that underflows f32 is functionally an exact zero",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 0.1,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "h-1",
+            "weight": 1e-46
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "exactZero"
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":2,\"neurons\":[{\"bias\":0.1,\"squash\":\"LOGISTIC\",\"type\":\"hidden\",\"uuid\":\"h-1\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"h-1\",\"weight\":1.0},{\"fromUUID\":\"input-1\",\"toUUID\":\"h-1\",\"weight\":1e-46},{\"fromUUID\":\"h-1\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"exactZero\"}",
+    "response": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 0.1,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "ok": true,
+      "oldNeurons": 1,
+      "outcome": "changed",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": [
+        {
+          "removedNeurons": [],
+          "rescaledNeurons": 0,
+          "rule": "zeroWeightPrune",
+          "synapsesAfter": 2,
+          "synapsesBefore": 3
+        }
+      ]
+    }
+  },
+  {
+    "name": "exactZero/multi_hop_cascade",
+    "note": "stranded neurons cascade to the fixed point; the folded tail becomes a bias-1 support constant",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-0"
+          },
+          {
+            "bias": 0.1,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.2,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-2"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "h-0",
+            "toUUID": "h-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "h-2",
+            "weight": 0.0
+          },
+          {
+            "fromUUID": "h-2",
+            "toUUID": "output-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "exactZero"
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":2,\"neurons\":[{\"bias\":0.0,\"squash\":\"LOGISTIC\",\"type\":\"hidden\",\"uuid\":\"h-0\"},{\"bias\":0.1,\"squash\":\"LOGISTIC\",\"type\":\"hidden\",\"uuid\":\"h-1\"},{\"bias\":0.2,\"squash\":\"LOGISTIC\",\"type\":\"hidden\",\"uuid\":\"h-2\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"h-0\",\"weight\":1.0},{\"fromUUID\":\"h-0\",\"toUUID\":\"h-1\",\"weight\":1.0},{\"fromUUID\":\"h-1\",\"toUUID\":\"h-2\",\"weight\":0.0},{\"fromUUID\":\"h-2\",\"toUUID\":\"output-0\",\"weight\":1.0},{\"fromUUID\":\"input-1\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"exactZero\"}",
+    "response": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 1.0,
+            "type": "constant",
+            "uuid": "h-2"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "h-2",
+            "toUUID": "output-0",
+            "weight": 0.5498339533805847
+          }
+        ]
+      },
+      "ok": true,
+      "oldNeurons": 3,
+      "outcome": "changed",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": [
+        {
+          "removedNeurons": [],
+          "rescaledNeurons": 0,
+          "rule": "zeroWeightPrune",
+          "synapsesAfter": 4,
+          "synapsesBefore": 5
+        },
+        {
+          "removedNeurons": [
+            "h-0",
+            "h-1"
+          ],
+          "rescaledNeurons": 0,
+          "rule": "cleanup",
+          "synapsesAfter": 2,
+          "synapsesBefore": 4
+        }
+      ]
+    }
+  },
+  {
+    "name": "exactZero/if_last_role_edge_kept",
+    "note": "the last edge of an IF role stays (rule 12)",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IF",
+            "type": "hidden",
+            "uuid": "if-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "if-1",
+            "type": "condition",
+            "weight": 0.0
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "if-1",
+            "type": "positive",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "if-1",
+            "type": "negative",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "if-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "exactZero"
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":1,\"neurons\":[{\"bias\":0.0,\"squash\":\"IF\",\"type\":\"hidden\",\"uuid\":\"if-1\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"if-1\",\"type\":\"condition\",\"weight\":0.0},{\"fromUUID\":\"input-0\",\"toUUID\":\"if-1\",\"type\":\"positive\",\"weight\":1.0},{\"fromUUID\":\"input-0\",\"toUUID\":\"if-1\",\"type\":\"negative\",\"weight\":1.0},{\"fromUUID\":\"if-1\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"exactZero\"}",
+    "response": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IF",
+            "type": "hidden",
+            "uuid": "if-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "if-1",
+            "type": "condition",
+            "weight": 0.0
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "if-1",
+            "type": "positive",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "if-1",
+            "type": "negative",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "if-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "ok": true,
+      "oldNeurons": 1,
+      "outcome": "noOp",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": []
+    }
+  },
+  {
+    "name": "exactZero/minimum_zero_term_kept",
+    "note": "a zero term into MINIMUM counts, so it stays",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "MINIMUM",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 0.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "exactZero"
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":1,\"neurons\":[{\"bias\":0.0,\"squash\":\"MINIMUM\",\"type\":\"hidden\",\"uuid\":\"h-1\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"h-1\",\"weight\":0.0},{\"fromUUID\":\"h-1\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"exactZero\"}",
+    "response": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "MINIMUM",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 0.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "ok": true,
+      "oldNeurons": 1,
+      "outcome": "noOp",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": []
+    }
+  },
+  {
+    "name": "exactZero/probe_removes_output_last_inbound",
+    "note": "a caller-marked probe goes even as an output's last inbound; without the mark the guard keeps it",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 0.0
+          }
+        ]
+      },
+      "mode": "exactZero",
+      "probeSynapses": [
+        {
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":1,\"neurons\":[{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\",\"weight\":0.0}]},\"mode\":\"exactZero\",\"probeSynapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\"}]}",
+    "response": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": []
+      },
+      "ok": true,
+      "oldNeurons": 0,
+      "outcome": "changed",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": [
+        {
+          "removedNeurons": [],
+          "rescaledNeurons": 0,
+          "rule": "zeroWeightPrune",
+          "synapsesAfter": 0,
+          "synapsesBefore": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "exactZero/probe_into_minimum_stays",
+    "note": "a marked probe into MINIMUM stays: the zero term counts",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "MINIMUM",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 0.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "exactZero",
+      "probeSynapses": [
+        {
+          "fromUUID": "input-0",
+          "toUUID": "h-1"
+        }
+      ]
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":1,\"neurons\":[{\"bias\":0.0,\"squash\":\"MINIMUM\",\"type\":\"hidden\",\"uuid\":\"h-1\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"h-1\",\"weight\":0.0},{\"fromUUID\":\"h-1\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"exactZero\",\"probeSynapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"h-1\"}]}",
+    "response": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "MINIMUM",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 0.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "ok": true,
+      "oldNeurons": 1,
+      "outcome": "noOp",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": []
+    }
+  },
+  {
+    "name": "exactZero/noop_on_clean_creature",
+    "note": "a clean creature answers noOp with the input unchanged",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 0.1,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "exactZero"
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":2,\"neurons\":[{\"bias\":0.1,\"squash\":\"LOGISTIC\",\"type\":\"hidden\",\"uuid\":\"h-1\"},{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"h-1\",\"weight\":1.0},{\"fromUUID\":\"h-1\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"exactZero\"}",
+    "response": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "neurons": [
+          {
+            "bias": 0.1,
+            "squash": "LOGISTIC",
+            "type": "hidden",
+            "uuid": "h-1"
+          },
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "h-1",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "h-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "ok": true,
+      "oldNeurons": 1,
+      "outcome": "noOp",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": []
+    }
+  },
+  {
+    "name": "exactZero/malformed_unknown_probe_role",
+    "note": "a probe key naming a role this crate does not carry is malformed",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 0.0
+          }
+        ]
+      },
+      "mode": "exactZero",
+      "probeSynapses": [
+        {
+          "fromUUID": "input-0",
+          "toUUID": "output-0",
+          "type": "bogus"
+        }
+      ]
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":1,\"neurons\":[{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\",\"weight\":0.0}]},\"mode\":\"exactZero\",\"probeSynapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\",\"type\":\"bogus\"}]}",
+    "response": {
+      "failure": {
+        "malformed": true,
+        "message": "MALFORMED_REQUEST: synapse type 'bogus' is not one of standard, condition, negative, positive",
+        "reason": "MALFORMED_REQUEST"
+      },
+      "ok": false
+    }
+  },
+  {
+    "name": "exactZero/malformed_probes_elsewhere",
+    "note": "probeSynapses is read only in exactZero mode",
+    "request": {
+      "creature": {
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "safe",
+      "probeSynapses": [
+        {
+          "fromUUID": "input-0",
+          "toUUID": "output-0"
+        }
+      ]
+    },
+    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"safe\",\"probeSynapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\"}]}",
+    "response": {
+      "failure": {
+        "malformed": true,
+        "message": "MALFORMED_REQUEST: probeSynapses is read only in exactZero mode",
+        "reason": "MALFORMED_REQUEST"
       },
       "ok": false
     }
