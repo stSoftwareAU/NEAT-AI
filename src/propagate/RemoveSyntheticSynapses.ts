@@ -11,9 +11,25 @@
 
 import type { Creature } from "@creature";
 import { selectCompactVariant } from "@compact/CompactVariants.ts";
+import { neuronUuid } from "@neuron/NeuronSerialization.ts";
+import {
+  type CoreCompactProbeSynapse,
+  finaliseExactZero,
+} from "@wasm/WasmCompactCreature.ts";
 
 /** Default threshold: same as the backpropagation plankConstant. */
 const DEFAULT_THRESHOLD = 0.000_000_1;
+
+/**
+ * Wire endpoint for a runtime neuron index, matching `Creature.exportJSON()`:
+ * inputs are canonical `input-N`, every other neuron answers with its own
+ * stable uuid (outputs `output-N`).
+ */
+function wireUuid(creature: Creature, index: number): string {
+  return index < creature.input
+    ? `input-${index}`
+    : neuronUuid(creature.neurons[index]);
+}
 
 /** Result of removing synthetic synapses. */
 export interface RemoveSyntheticSynapsesResult {
@@ -29,10 +45,13 @@ export interface RemoveSyntheticSynapsesResult {
  * to exactly zero, then the standard compact function handles the actual
  * removal, orphan cleanup, and structural tidying (DRY).
  *
- * Safety rules (enforced by compact):
- * - Typed synapses (IF condition/positive/negative) are never removed
- * - Output neurons always retain at least one inward connection
+ * Safety rules:
+ * - Typed synapses (IF condition/positive/negative) are never zeroed
  * - Cascade orphan removal is handled iteratively
+ * - Issue #4268: the zeroed edges are caller-marked probes for core's
+ *   exact-zero finalisation, so an untrained probe is removed even where the
+ *   ordinary last-inbound guard would keep it. Core's aggregate (MINIMUM /
+ *   MAXIMUM / MEAN) and IF-role guards still apply.
  *
  * @param creature The creature to prune (modified in place)
  * @param syntheticKeys Set of "from-to" keys identifying synthetic synapses
@@ -49,8 +68,12 @@ export function removeSyntheticSynapses(
   }
 
   // Zero out near-zero synthetic synapse weights so that the standard
-  // compact function will remove them along with any resulting orphans.
+  // compact function will remove them along with any resulting orphans. The
+  // zeroed edges are also recorded as probes (Issue #4268): they are
+  // temporary, and an edge the optimiser left untouched must not survive
+  // finalisation even where an ordinary zero prune's guard would keep it.
   let zeroed = 0;
+  const probes: CoreCompactProbeSynapse[] = [];
   for (const synapse of creature.synapses) {
     const key = `${synapse.from}-${synapse.to}`;
     if (!syntheticKeys.has(key)) continue;
@@ -63,6 +86,10 @@ export function removeSyntheticSynapses(
 
     synapse.weight = 0;
     zeroed++;
+    probes.push({
+      fromUUID: wireUuid(creature, synapse.from),
+      toUUID: wireUuid(creature, synapse.to),
+    });
   }
 
   if (zeroed > 0) {
@@ -77,6 +104,12 @@ export function removeSyntheticSynapses(
         false,
         "compact:removeSynthetic",
       );
+    } else {
+      // Issue #4268: core refused or answered `noOp`, so the zeroed probes
+      // are still there. Core's exact-zero finalisation removes the marked
+      // edges that are still at zero (its aggregate and IF-role guards still
+      // apply) and runs the fixed-point orphan cleanup. No TS prune logic.
+      finaliseExactZero(creature, probes);
     }
   }
 

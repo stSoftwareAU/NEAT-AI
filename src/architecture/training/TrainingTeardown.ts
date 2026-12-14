@@ -15,6 +15,7 @@ import { selectCompactVariant } from "@compact/CompactVariants.ts";
 import { validateOrDiagnose } from "@utils/Diagnostics.ts";
 import { removeSyntheticSynapses } from "@propagate/RemoveSyntheticSynapses.ts";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
+import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 import type {
   CreatureExport,
   CreatureTrace,
@@ -194,6 +195,17 @@ export function finaliseTraining(
   );
   bestCreatureJSON = pruned.bestCreatureJSON;
   bestTraceJSON = pruned.bestTraceJSON;
+
+  // Issue #4268: the Rust trainer's weight update is committed by now, and an
+  // update can leave an edge arithmetically at exact zero (or at zero due to f32
+  // underflow). Finalise the trained creature once through core's narrow
+  // `exactZero` mode, which owns the zero prune, its role/aggregate/
+  // last-inbound guards, and the fixed-point orphan cleanup. It runs after
+  // the synthetic prune because `syntheticKeys` is keyed by runtime indices,
+  // which a structural finalisation can shift; the synthetic prune itself
+  // marks its zeroed edges as probes. A refusal throws `TopologyError`; there
+  // is no TS fallback.
+  finaliseExactZero(creature);
 
   // Issue #4119: a native run that is already past its deadline-plus-grace
   // window returns the trained weights without the optional compacted copy.
