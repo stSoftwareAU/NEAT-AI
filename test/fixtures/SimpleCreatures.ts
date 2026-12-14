@@ -75,6 +75,58 @@ export function makeBaseCreature(): Creature {
 }
 
 /**
+ * Creates a 2-input, 1-hidden, 1-output forward-only IDENTITY creature that
+ * carries an exact-zero edge.
+ *
+ * Synapses: input-0 → hidden-1 (weight 0 — the exact-zero edge),
+ * input-1 → hidden-1 (`inputHiddenWeight`, default 0.5) and
+ * hidden-1 → output-0 (`hiddenOutputWeight`, default 0.5).
+ *
+ * `hidden-1` keeps a second, non-zero inbound, so core's exact-zero
+ * finalisation can remove the zero edge without stranding the neuron or
+ * tripping the last-inbound guard. The weight overrides let two parents differ
+ * without changing their shared zero edge, which is what the crossover
+ * boundary test needs.
+ *
+ * Issue #4267: shared producer-boundary fixture.
+ */
+export function makeExactZeroEdgeCreature(options: {
+  inputHiddenWeight?: number;
+  hiddenOutputWeight?: number;
+} = {}): Creature {
+  const creature = Creature.fromJSON({
+    input: 2,
+    output: 1,
+    forwardOnly: true,
+    neurons: [
+      {
+        type: "hidden",
+        uuid: "hidden-1",
+        bias: 0,
+        squash: "IDENTITY",
+      },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "hidden-1", weight: 0 },
+      {
+        fromUUID: "input-1",
+        toUUID: "hidden-1",
+        weight: options.inputHiddenWeight ?? 0.5,
+      },
+      {
+        fromUUID: "hidden-1",
+        toUUID: "output-0",
+        weight: options.hiddenOutputWeight ?? 0.5,
+      },
+    ],
+  });
+  creature.validate({ forwardOnly: true });
+  CreatureUtil.makeUUID(creature);
+  return creature;
+}
+
+/**
  * Creates a minimal 1-input, 1-output forward-only IDENTITY creature.
  *
  * Hidden neuron has bias 0.1.
