@@ -86,6 +86,9 @@ export function calculateSquashError(
   return totalError / idealActivations.length;
 }
 
+/** Records processed between deadline checks inside a synchronous compute (Issue #4280). */
+const DEADLINE_CHECK_INTERVAL_RECORDS = 1_024;
+
 /**
  * Fused squash-error evaluation for a single candidate activation function.
  *
@@ -100,15 +103,33 @@ export function calculateSquashError(
  * @param squashFunction - The candidate activation function to evaluate.
  * @param rawValues - Pre-squash neuron input values.
  * @param idealActivations - Target activations to compare against.
- * @returns Mean squared error between the squashed raw values and the ideals.
+ * @param isPastDeadline - Issue #4280: checked every 1,024 records; once past,
+ *   returns `undefined` and the partial sum is discarded.
+ * @returns Mean squared error between the squashed raw values and the ideals,
+ *   or `undefined` if the deadline passed during the pass.
  */
 export function calculateSquashErrorFromRaw(
   squashFunction: ActivationInterface,
   rawValues: number[],
   idealActivations: number[],
-): number {
+): number;
+export function calculateSquashErrorFromRaw(
+  squashFunction: ActivationInterface,
+  rawValues: number[],
+  idealActivations: number[],
+  isPastDeadline: () => boolean,
+): number | undefined;
+export function calculateSquashErrorFromRaw(
+  squashFunction: ActivationInterface,
+  rawValues: number[],
+  idealActivations: number[],
+  isPastDeadline: () => boolean = () => false,
+): number | undefined {
   let totalError = 0;
   for (let i = 0; i < rawValues.length; i++) {
+    if (i % DEADLINE_CHECK_INTERVAL_RECORDS === 0 && isPastDeadline()) {
+      return undefined;
+    }
     const d = Math.fround(squashFunction.squash(rawValues[i])) -
       Math.fround(idealActivations[i]);
     totalError += d * d;
@@ -116,9 +137,6 @@ export function calculateSquashErrorFromRaw(
 
   return totalError / rawValues.length;
 }
-
-/** Records processed between deadline checks inside a synchronous compute (Issue #4280). */
-const DEADLINE_CHECK_INTERVAL_RECORDS = 1_024;
 
 /**
  * Sentinel distinguishing "aggregate neuron excluded from swap scoring" from
@@ -163,9 +181,10 @@ function resolveScoringSquash(
  * @param calculateNeuronImpactFn - Function to calculate neuron impact
  * @param loggingEnabled - Whether verbose logging is enabled
  * @param logFn - Logging function
- * @param isPastDeadline - Issue #4280: checked every 1,024 records and before
- *   each candidate squash function. Once past, the analysis returns
- *   `undefined` and discards its partial result.
+ * @param isPastDeadline - Issue #4280: checked every 1,024 records while
+ *   records are prepared and within each candidate squash function's scoring
+ *   pass. Once past, the analysis returns `undefined` and discards its partial
+ *   result.
  * @returns Best candidate squash, or undefined if current squash is already
  *   optimal or the deadline passed
  */
@@ -339,17 +358,18 @@ export function findCandidateSquash(
   }
 
   for (const squashFunction of squashFunctions) {
-    if (isPastDeadline()) {
-      clearArrays();
-      return undefined;
-    }
     // Issue #3092: fused, allocation-free evaluation — no per-candidate
     // `tempActivations` array and no per-sample `mse.calculate` churn.
     const newError = calculateSquashErrorFromRaw(
       squashFunction,
       rawValues,
       idealActivations,
+      isPastDeadline,
     );
+    if (newError === undefined) {
+      clearArrays();
+      return undefined;
+    }
 
     if (newError < lowestError - 0.0001) {
       lowestError = newError;

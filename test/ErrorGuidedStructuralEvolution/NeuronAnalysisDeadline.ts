@@ -28,6 +28,7 @@ import {
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
+import { TANH } from "@methods/activations/types/TANH.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -594,6 +595,79 @@ Deno.test("findCandidateSquash - a deadline passing during the synchronous compu
     "without a deadline the same records yield a candidate",
   );
   assertEquals(controlResult.neuronUuid, "hidden-a");
+});
+
+Deno.test("findCandidateSquash - a deadline passing inside one candidate squash's scoring pass stops within one check interval (Issue #4280)", async () => {
+  await initWasmForTests();
+  const creature = makeTestCreature();
+  const id = buildWireToRuntimeIdMap(creature).get("hidden-a");
+  assert(id !== undefined, "hidden-a must resolve");
+
+  const records: DiscoverRecord[] = Array.from(
+    { length: COMPUTE_RECORD_COUNT },
+    (_, i) => ({
+      activation: (i % 100) / 100,
+      value: (i % 100) / 100,
+      errors: [0.05],
+    }),
+  );
+
+  const start = 1_000_000;
+  const deadline = start + 5_000;
+
+  // Each TANH squash call is one fake millisecond of synchronous work. The
+  // IDENTITY squash used for record preparation does not advance the clock.
+  let clock = start;
+  const nowStub = stub(Date, "now", () => clock);
+  const tanhStub = stub(
+    TANH.prototype,
+    "squash",
+    function (x: number) {
+      clock += 1;
+      return Math.tanh(x);
+    },
+  );
+  try {
+    const isPastDeadline = () => Date.now() > deadline;
+    const result = findCandidateSquash(
+      creature,
+      id,
+      records,
+      () => 0,
+      false,
+      () => {},
+      undefined,
+      undefined,
+      isPastDeadline,
+    );
+    assertEquals(result, undefined);
+    assert(
+      clock - deadline <= 1_024,
+      `the scoring pass must stop within one 1,024-record check interval, overran by ${
+        clock - deadline
+      } ms`,
+    );
+
+    clock = start;
+    findCandidateSquash(
+      creature,
+      id,
+      records,
+      () => 0,
+      false,
+      () => {},
+      undefined,
+      undefined,
+      () => false,
+    );
+    assert(
+      clock - start >= COMPUTE_RECORD_COUNT,
+      "without a deadline the whole TANH scoring pass must run",
+    );
+  } finally {
+    tanhStub.restore();
+    nowStub.restore();
+  }
 });
 
 Deno.test("harmful-neuron analysis - a deadline passing during the synchronous compute yields no candidate and logs a compute-stage skip (Issue #4280)", async () => {
