@@ -102,6 +102,14 @@ flowchart TD
   `DiscoverAnalysisChunking.ts`, `AnalysisCacheRelease.ts`,
   `DiscoverAnalysisStallWarmup.ts`, `AnalysisLoopHeapGuard.ts`,
   `DiscoverSquashAnalysis.ts` and `WasmCompileFailureRecovery.ts` all passed.
+- After the logging-gate fix, `NeuronAnalysisDeadline.ts`,
+  `DiscoverAnalysisPerChunkTimeout.ts` and `DiscoverSquashAnalysis.ts` passed
+  (33 tests). An ad-hoc `deno test --parallel` over every file in
+  `test/ErrorGuidedStructuralEvolution/` failed one or two different tests per
+  run. Each failure came from tests sharing a `.discovery/<creature-uuid>`
+  directory, for example `NotFound … selected_indices.json`. The same command on
+  `origin/Develop` failed in 2 of 3 runs, so the flake is not from this branch.
+  Each failing file passes when run on its own.
 
 ## Reproduction
 
