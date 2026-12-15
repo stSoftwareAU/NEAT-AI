@@ -29,25 +29,12 @@
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
 import { EvolutionControlError } from "@errors/EvolutionControlError.ts";
-import { EXACT_FIDELITY } from "@archive/EvaluationArchive.ts";
 
-/**
- * Tag key a creature's score fidelity is recorded under.
- *
- * Deliberately **not** `"fidelity"`: Issue #3929 uses that name for the
- * archive record's own fidelity field and asserts it never appears as a
- * creature tag or in a creature export. Two different concepts must not share
- * one name on the wire.
- */
+/** Tag key a creature's score fidelity is recorded under. */
 export const SCORE_FIDELITY_TAG = "scoreFidelity";
 
-/**
- * The fidelity of a full-corpus, ground-truth evaluation.
- *
- * The same `1` the evaluation archive records (Issue #3929); aliased rather
- * than restated so there is one definition of "exact" in the codebase.
- */
-export const EXACT_SCORE_FIDELITY = EXACT_FIDELITY;
+/** The fidelity of a full-corpus, ground-truth evaluation. */
+export const EXACT_SCORE_FIDELITY = 1;
 
 /**
  * Lowest fidelity that may be recorded.
