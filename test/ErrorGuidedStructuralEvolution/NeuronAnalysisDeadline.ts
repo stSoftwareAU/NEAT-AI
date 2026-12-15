@@ -98,7 +98,9 @@ interface PreparedStructure {
   readonly ids: { a: number; b: number };
 }
 
-async function prepareStructure(): Promise<PreparedStructure> {
+async function prepareStructure(
+  options: { readThrows?: boolean } = {},
+): Promise<PreparedStructure> {
   await initWasmForTests();
 
   const creature = makeTestCreature();
@@ -119,6 +121,7 @@ async function prepareStructure(): Promise<PreparedStructure> {
     analyzeParallel: () => null,
     readDiscoveryRecords: () => {
       reads.count++;
+      if (options.readThrows) throw new Error("stub read failure");
       return { success: true, records: SAMPLE_RECORDS };
     },
   };
@@ -232,6 +235,31 @@ Deno.test("squash analysis - without a chunk deadline each neuron loads once and
   }
 });
 
+Deno.test("squash analysis - with discovery logging off a failing load logs no trace line", async () => {
+  const prepared = await prepareStructure({ readThrows: true });
+  const { logs, restore } = captureLogs();
+  try {
+    prepared.structure.configureLogging({
+      verbose: false,
+      discoveryID: "quiet-squash",
+    });
+    await assertRejects(() =>
+      prepared.structure.analyzeSelectedNeuronsSquashes([prepared.ids.a])
+    );
+
+    assertEquals(prepared.reads.count, 1, "the load must have been reached");
+    assertEquals(
+      logs.filter((entry) => entry.message.includes("[discovery-analysis]")),
+      [],
+      "no per-neuron trace line may be logged with discovery logging off",
+    );
+  } finally {
+    restore();
+    await prepared.structure.cleanUp();
+    await Deno.remove(prepared.tempParquetPath);
+  }
+});
+
 // ── harmful-neuron analysis ──────────────────────────────────────────────
 
 Deno.test("harmful-neuron analysis - an already-past chunk deadline skips every neuron before load", async () => {
@@ -315,6 +343,33 @@ Deno.test("harmful-neuron analysis - without a chunk deadline each neuron loads 
 });
 
 // ── runTracedNeuronAnalysis directly ─────────────────────────────────────
+
+Deno.test("harmful-neuron analysis - with discovery logging off a failing load logs no trace line", async () => {
+  const prepared = await prepareStructure({ readThrows: true });
+  const { logs, restore } = captureLogs();
+  try {
+    prepared.structure.configureLogging({
+      verbose: false,
+      discoveryID: "quiet-harmful",
+    });
+    // The harmful-neuron analysis may swallow or rethrow the read failure;
+    // either way it must not log a per-neuron trace line.
+    await prepared.structure
+      .analyzeSelectedNeuronsForHarmfulRemoval([prepared.ids.a])
+      .catch(() => undefined);
+
+    assertEquals(prepared.reads.count, 1, "the load must have been reached");
+    assertEquals(
+      logs.filter((entry) => entry.message.includes("[discovery-analysis]")),
+      [],
+      "no per-neuron trace line may be logged with discovery logging off",
+    );
+  } finally {
+    restore();
+    await prepared.structure.cleanUp();
+    await Deno.remove(prepared.tempParquetPath);
+  }
+});
 
 Deno.test("runTracedNeuronAnalysis - a deadline passing during load skips compute", async () => {
   const logs: CapturedLog[] = [];

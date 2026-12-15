@@ -745,7 +745,11 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
         kind: "squash",
         neuronUuid: wireUuid,
         isPastDeadline,
-        log: (level, message) => this.log(level, message),
+        // Gated like the harmful-neuron trace, so default runs stay quiet
+        // (Issue #4280).
+        log: (level, message) => {
+          if (this.loggingEnabled) this.log(level, message);
+        },
         load: () => this.loadNeuronRecords(`${this.tempDir}/${wireUuid}`),
         compute: (records) =>
           findCandidateSquashImpl(

@@ -55,7 +55,10 @@ bound on an in-flight neuron (see Acceptance Criteria). Part of #4280.
   now runs per neuron.
 - The per-neuron log lines appear only when discovery logging is enabled, like
   the existing `analyze squashes` / `analyze harmful neurons` lines, so default
-  runs stay quiet.
+  runs stay quiet. That includes the `outcome=error` exit line, which is logged
+  at warn: both the squash and the harmful-neuron traces check `loggingEnabled`
+  before they log, because `logDiscovery` would otherwise let a warn through
+  with discovery logging off.
 - `cleanUp()` still drains abandoned work before releasing resources, which
   #4126 requires. A native read in flight cannot be cancelled, so it can still
   hold cleanup, and through it the result checkpoint write, for up to
@@ -128,10 +131,12 @@ flowchart TD
   `[discovery-native]` already does for FFI calls. — evidence:
   `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts`,
   `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts::squash analysis - without a chunk deadline each neuron loads once and logs its outcome`
-  — reviewer: partial — reason: external: the "at minimum" logging is in place,
-  but naming what the worker was doing needs a GRQ-7 run on a release with this
-  change, read for the last `[discovery-analysis] … phase=entered` line with no
-  matching `exited`.
+  — reviewer: partial — reason: the "at minimum" logging is in place, but the
+  root cause (a synchronous `findCandidateSquash`, a promise that never settles,
+  or blocked FFI callbacks) is not identified; that needs a GRQ-7 run on a
+  release with this change, read for the last
+  `[discovery-analysis] …
+  phase=entered` line with no matching `exited`.
 - **partial** — A discovery past its analysis deadline always answers its
   request, with partial results or an explicit timeout, in the
   native-analysis-unavailable path too. — evidence:
@@ -139,24 +144,25 @@ flowchart TD
   (`analysisRaceBudgetMs`, the fallback race, and the deadline forwarded in
   `runParallelAnalysis`),
   `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts::runAnalysisLoop answers by the analysis deadline when native analysis is unavailable and a neuron's squash/harmful analysis outlasts it (Issue #4280)`
-  — reviewer: partial — reason: the loop now answers by the deadline plus grace,
-  but two things can still delay the answer. A single neuron's synchronous
-  compute cannot be interrupted, so the race timer fires only once it returns. A
-  native read in flight cannot be cancelled, so it can hold `cleanUp()`, and the
-  result checkpoint write behind it, for up to 60 s.
+  — reviewer: partial — reason: one neuron's synchronous compute
+  (`findCandidateSquash` or the harmful loop) is still not interruptible, so the
+  race timer fires only once it returns, and that synchronous stretch is the
+  issue's own leading hypothesis. A native read in flight cannot be cancelled
+  either, so it can hold `cleanUp()`, and the result checkpoint write behind it,
+  for up to 60 s.
 - **partial** — Regression test: run the analysis with native analysis
   unavailable and one focus neuron whose squash / harmful analysis outlasts the
   deadline. Assert that the request settles by the deadline plus its grace
   period, and that the worker terminates cleanly. — evidence:
   `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts::runAnalysisLoop answers by the analysis deadline when native analysis is unavailable and a neuron's squash/harmful analysis outlasts it (Issue #4280)`,
   `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts::runAnalysisLoop forwards the analysis deadline to the fallback squash and harmful-neuron analyses so a neuron past it is skipped before its read (Issue #4280)`
-  — reviewer: partial — reason: the test runs the real fallback analysis with
-  one focus neuron, the stall guard off and a stalled read, and asserts that the
-  loop answers (`analysisStalled`) while the read is still outstanding. It tests
-  `runAnalysisLoop`, not a worker request. "By the deadline plus grace" is shown
-  by the 250 ms race budget, not by measuring time, which the repo's test rules
-  forbid. Clean termination is shown only by `cleanUp()` settling once the
-  stalled read is released.
+  — reviewer: partial — reason: the slow part is a stalled async Parquet read,
+  not a squash/harmful compute that outlasts the deadline, so the synchronous
+  case is untested. The test asserts `analysisStalled`, not that the loop
+  settled by the deadline plus grace (a fake clock could do that without timing
+  APIs). No Worker is involved: it tests `runAnalysisLoop`, and clean
+  termination is shown only by `cleanUp()` settling once the stalled read is
+  released.
 - **missing** — Closing evidence: a quoted GRQ-7 log on the fixed release where
   a discovery completes and its `evolveDir` teardown has no `results are lost`
   and no `could not be stopped` line. — reviewer: missing — reason: external:
@@ -170,6 +176,10 @@ flowchart TD
   `(Rust FFI exceeded per-chunk budget …)` — reviewer: unrequested — reason:
   this branch runs only when native analysis is unavailable, so "Rust FFI" was
   false there, and the new deadline case needed its own reason.
+- **unrequested** — `perfStats.analysisStalled` is now also set when the
+  analysis deadline fires the race, not only when the stall guard does —
+  reviewer: unrequested — reason: the loop reports a deadline abort through the
+  same flag its callers already read for a stalled chunk.
 - **unrequested** — the race timer is cleared in a `finally`, so it is also
   cleared when the analysis rejects — reviewer: unrequested — reason: the timer
   can now be the whole remaining deadline (minutes, not 121 s), so leaving it
@@ -212,7 +222,11 @@ flowchart TD
     `candidate`/`none` outcome;
   - `runTracedNeuronAnalysis` skips compute when the deadline passes during the
     load (`stage=after-load`), and rejects and logs `outcome=error` when compute
-    throws.
+    throws;
+  - with discovery logging off, a squash or harmful-neuron analysis whose record
+    load throws logs no `[discovery-analysis]` line. The squash case failed (it
+    logged the `outcome=error` warn) with the squash trace's `loggingEnabled`
+    check removed.
 - Extended
   `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts`. The
   harness gains `getTimeoutTS`, `readDiscoveryRecords` and `beforeCleanUp`
