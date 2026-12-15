@@ -37,8 +37,8 @@ import { initWasmForTests } from "../../_initWasm.ts";
 export const FIXTURE_RECORD_COUNT = 20_000;
 /** Analysis budget on the fake clock. */
 export const FIXTURE_BUDGET_MS = 5_000;
-/** Grace period the loop allows past the analysis deadline. */
-export const FIXTURE_GRACE_MS = 1_000;
+/** Grace past the analysis deadline: above one 1,024-record check interval. */
+export const FIXTURE_GRACE_MS = 2_000;
 
 /** What the worker reports back for a `discover` request. */
 export interface FallbackDeadlineReport {

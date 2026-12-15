@@ -18,8 +18,9 @@ The compute now checks the deadline itself:
 
 PR #4286 (merged) already bounded the fallback race by the analysis deadline,
 forwarded that deadline to these analyses, and added the per-neuron entry and
-exit trace. This PR builds on it. The closing field log from GRQ-7 needs a
-release, and no test runs a discovery Worker, so this is Part of #4280.
+exit trace. This PR builds on it, and adds a test that runs the fallback
+analysis inside a real discovery Worker. The closing field log from GRQ-7 needs
+a release, so this is Part of #4280.
 
 ## Spec
 
@@ -106,8 +107,9 @@ flowchart LR
   `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts`
   (#4286, plus the `stage=compute` exit here),
   `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts::runTracedNeuronAnalysis - a compute stopped by the deadline logs a compute-stage skip`
-  — reviewer: met — reason: external: the "at minimum" logging is in place, as
-  the reviewer found. Finding what the worker is doing still needs a GRQ-7 run
+  — reviewer: partial — reason: external: the "at minimum" logging is in place,
+  and the Worker test shows both analyses' entry and exit lines in a real
+  worker. Finding what the worker is doing still needs a GRQ-7 run
   (`NEAT_AI_DISCOVERY_GPU=off`, discovery logging on) on a release with this
   change, read for the last `[discovery-analysis] … phase=entered` line that has
   no matching `exited`.
@@ -120,21 +122,14 @@ flowchart LR
   deadline-bounded race from #4286),
   `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts::squash analysis - a synchronous compute that outlasts the chunk deadline settles at the deadline, not after the whole compute (Issue #4280)`
   — reviewer: met
-- **partial** — Regression test: run the analysis with native analysis
-  unavailable and one focus neuron whose squash / harmful analysis outlasts the
-  deadline. Assert that the request settles by the deadline plus its grace
-  period, and that the worker terminates cleanly. — evidence:
-  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts::squash analysis - a synchronous compute that outlasts the chunk deadline settles at the deadline, not after the whole compute (Issue #4280)`,
-  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts::harmful-neuron analysis - a deadline passing during the synchronous compute yields no candidate and logs a compute-stage skip (Issue #4280)`,
-  `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts::runAnalysisLoop answers by the analysis deadline when native analysis is unavailable and a neuron's squash/harmful analysis outlasts it (Issue #4280)`
-  — reviewer: partial — reason: the reviewer judged an earlier head, before the
-  request-level test existed. That test now runs a synchronous squash compute
-  through the real `DiscoverStructure` fallback request on a fake clock, and
-  asserts it settles less than 5,000 fake ms after the deadline, when 15,000 ms
-  of synchronous work remained. Still missing: no test runs a discovery Worker
-  and asserts that it terminates cleanly. That is shown only by `cleanUp()`
-  settling, and a synchronous harmful compute is covered at the function level,
-  not through a request.
+- **met** — Regression test: run the analysis with native analysis unavailable
+  and one focus neuron whose squash / harmful analysis outlasts the deadline.
+  Assert that the request settles by the deadline plus its grace period, and
+  that the worker terminates cleanly. — evidence:
+  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts::discovery Worker with native analysis unavailable answers by the analysis deadline plus grace when a focus neuron's squash/harmful compute outlasts it, and terminates cleanly (Issue #4280)`,
+  with its control
+  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts::discovery Worker terminated with an unanswered request cannot be stopped cleanly (control for Issue #4280)`
+  — reviewer: met
 - **missing** — Closing evidence: a quoted GRQ-7 log on the fixed release where
   a discovery completes and its `evolveDir` teardown has no `results are lost`
   and no `could not be stopped` line. — reviewer: missing — reason: external:
@@ -185,6 +180,35 @@ flowchart LR
     - With `--no-check`, the squash, harmful-neuron and request-level tests each
       returned a candidate where none was expected, and the trace test failed
       with `TypeError: isPastDeadline is not a function`.
+- `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` (new),
+  with its worker
+  `test/ErrorGuidedStructuralEvolution/fixtures/FallbackAnalysisDeadlineWorker.ts`:
+  - `discovery Worker with native analysis unavailable answers by the analysis deadline plus grace when a focus neuron's squash/harmful compute outlasts it, and terminates cleanly (Issue #4280)`.
+    A real Deno Worker, behind the production `setupWorkerMessageLoop`, runs the
+    real `runAnalysisLoop` with every native analysis returning no result. One
+    focus neuron has 20,000 records, and each `IDENTITY` squash call moves the
+    worker's fake clock 1 ms, so its compute outlasts the 5,000 ms budget. The
+    test asserts that the request is answered; that it settled at or after the
+    deadline and no more than the 2,000 ms grace past it (more than one
+    1,024-record check interval); that both analyses logged `phase=entered` and
+    a `skipped-deadline` exit, one of them at `stage=compute`; and that after
+    `terminate()` the handler's `couldNotBeStopped()` is false and no
+    `results are lost` warning was logged.
+  - `discovery Worker terminated with an unanswered request cannot be stopped cleanly (control for Issue #4280)`:
+    the same worker, terminated with a request in flight, reports
+    `couldNotBeStopped()` and logs `results are lost`. This shows the
+    clean-termination assertion can fail.
+  - Head: `ok | 2 passed | 0 failed`. Red on the base code (the three source
+    files restored from `2118181b`, run with `--no-check`): the first test fails
+    with
+    `the request must settle by the deadline plus its 1000 ms grace,
+    overran by 35100 ms of 20000 ms of work`.
+    That red run used a 1,000 ms grace, since raised to 2,000 ms, which is still
+    far below the overrun.
+  - Known limits, from the spec reviewer: there is no timeout around the
+    request, so a real hang would hang the test rather than fail it; and
+    "settles by" is measured on the worker's fake clock when the analysis loop
+    returns, not when the parent receives the answer.
 - On the head: every file in `test/ErrorGuidedStructuralEvolution/`, plus
   `test/discovery/DiscoverStructureSquash.ts`,
   `test/discovery/EGSETypedErrors.ts` and
@@ -198,8 +222,12 @@ flowchart LR
 Not done or not checked:
 
 - The full `./quality.sh` test stage.
-- A test that runs a discovery Worker on the fallback path and asserts that it
-  terminates cleanly (criterion 3 stays `partial`).
+- The full `test/ErrorGuidedStructuralEvolution/` suite was not re-run after the
+  Worker test was added; only that new file was run.
+- The Worker test drives `runAnalysisLoop` through a test worker, not the
+  production `WorkerProcessor` `discover` path. That path starts with
+  `recordDirectory`, which needs the native Discovery library, and that library
+  is not installed in this sandbox.
 - The GRQ-7 closing log and the field root cause (external, above).
 - One candidate squash's `calculateSquashErrorFromRaw` pass is still
   uninterruptible. It is bounded by the record count, with no loop inside.
