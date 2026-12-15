@@ -17,7 +17,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { readEvaluationArchive } from "@archive/EvaluationArchiveFormat.ts";
 import type { EvaluationArchiveRecord } from "@archive/EvaluationArchiveFormat.ts";
-import { captureArchive } from "../../scripts/surrogate_archive_capture.ts";
+import { captureArchive } from "../../scripts/evaluation_archive_capture.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 /**

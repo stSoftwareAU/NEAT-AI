@@ -38,7 +38,7 @@ import {
 const HARNESS_FILES = [
   "scripts/island_exchange_study.ts",
   "scripts/lib/islandExchangeStudy.ts",
-  "scripts/lib/preSelectionAB.ts",
+  "scripts/lib/studyHarness.ts",
 ] as const;
 
 /** SHA-256 over the harness files, in a fixed order, name and content. */

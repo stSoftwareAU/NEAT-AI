@@ -38,7 +38,7 @@ import {
   validateCell,
   verdict,
 } from "../../scripts/lib/connectivityPriorStudy.ts";
-import { scoreCreature } from "../../scripts/lib/preSelectionAB.ts";
+import { scoreCreature } from "../../scripts/lib/studyHarness.ts";
 import { withRngTestLock } from "../_rngTestLock.ts";
 
 const SMALL: StudySettings = {

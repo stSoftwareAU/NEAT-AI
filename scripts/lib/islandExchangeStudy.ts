@@ -22,7 +22,7 @@
  *
  * Real: the creatures, the crossover (`Offspring.breed`, reached through
  * `breedOffspring`), the {@link Mutator}, and {@link geneticCompatibility}.
- * Stand-in: the corpus is the synthetic regression of `preSelectionAB`
+ * Stand-in: the corpus is the synthetic regression of `studyHarness`
  * (`buildCorpus` / `scoreCreature`). Cost is counted in **records scored**,
  * which is what the real corpus charges for. Transport is the creature JSON
  * export/import round-trip that the fleet's file exchange moves, measured in
@@ -61,7 +61,7 @@ import {
   DEFAULT_AB_SETTINGS,
   scoreCreature,
   seedPopulation,
-} from "./preSelectionAB.ts";
+} from "./studyHarness.ts";
 
 /**
  * Run `fn` with `crypto.randomUUID` replaced by a seeded RFC-4122 v4-shaped

@@ -58,7 +58,7 @@ import {
   type StudyRecord,
   type StudySettings,
 } from "./lineageTargetingStudy.ts";
-import { seedPopulation } from "./preSelectionAB.ts";
+import { seedPopulation } from "./studyHarness.ts";
 
 /** How many calibration records form the behavioural-diversity probe. */
 export const PROBE_RECORDS = 64;

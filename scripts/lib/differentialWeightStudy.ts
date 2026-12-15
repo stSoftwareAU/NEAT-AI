@@ -23,7 +23,7 @@
  * Real: the creatures, the crossover and mutation operators, speciation with a
  * real {@link Genus}, the plateau detector, and the adaptive sizing rule.
  *
- * Stand-ins, as in {@link ./preSelectionAB.ts}:
+ * Stand-ins, as in {@link ./studyHarness.ts}:
  *
  * - **The corpus** is a small deterministic regression scored in-process, not
  *   the production corpus behind the Rust scorer. Cost is counted in **records
@@ -65,7 +65,7 @@ import {
   DEFAULT_AB_SETTINGS,
   scoreCreature,
   seedPopulation,
-} from "./preSelectionAB.ts";
+} from "./studyHarness.ts";
 import { median } from "./rankFidelity.ts";
 
 // ---------------------------------------------------------------------------

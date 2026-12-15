@@ -70,7 +70,7 @@ import {
   createSeededRng,
   type RandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
-import { type ABRecord, scoreCreature } from "./preSelectionAB.ts";
+import { type ABRecord, scoreCreature } from "./studyHarness.ts";
 import {
   buildStudyCorpus,
   pairedBootstrapCi,

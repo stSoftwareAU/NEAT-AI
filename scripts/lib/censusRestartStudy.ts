@@ -13,7 +13,7 @@
  *
  * Real: the creatures, crossover and mutation, speciation with a real
  * {@link Genus}, and the plateau detector. Stand-ins, as in
- * {@link ./preSelectionAB.ts}: the corpus is a small deterministic regression
+ * {@link ./studyHarness.ts}: the corpus is a small deterministic regression
  * scored in-process (cost is counted in records charged), and behavioural
  * diversity is the mean pairwise RMS output difference over a small probe set,
  * measured and never charged.
@@ -51,7 +51,7 @@ import {
   DEFAULT_AB_SETTINGS,
   scoreCreature,
   seedPopulation,
-} from "./preSelectionAB.ts";
+} from "./studyHarness.ts";
 import { median } from "./rankFidelity.ts";
 
 // ---------------------------------------------------------------------------

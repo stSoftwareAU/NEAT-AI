@@ -19,7 +19,7 @@
  * ({@link geneticCompatibility}).
  *
  * Stand-in: the **corpus** is the small deterministic synthetic regression from
- * `preSelectionAB`, scored in-process, and the **refinement** is a stochastic
+ * `studyHarness`, scored in-process, and the **refinement** is a stochastic
  * hill climb on a strided sub-sample of the training records rather than
  * back-propagation. Cost is counted in **records charged**, which is what the
  * real corpus charges for. The holdout is measured once at the end, is never
@@ -54,7 +54,7 @@ import {
   meanGeneticDistance,
   scoreCreature,
   seedPopulation,
-} from "./preSelectionAB.ts";
+} from "./studyHarness.ts";
 import { median } from "./rankFidelity.ts";
 
 /** First seed of the validation runs. */

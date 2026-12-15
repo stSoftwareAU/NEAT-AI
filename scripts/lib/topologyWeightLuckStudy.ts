@@ -51,7 +51,7 @@ import {
   type ABRecord,
   breedOffspring,
   scoreCreature,
-} from "./preSelectionAB.ts";
+} from "./studyHarness.ts";
 import { median } from "./rankFidelity.ts";
 import {
   buildControlCreature,
