@@ -1,9 +1,10 @@
 /**
  * TrainingSetup.ts — Pre-training setup phase.
  *
- * Issue #2399: Responsible for dataset discovery, option resolution,
- * buffer pool allocation, and synthetic synapse injection — everything
- * that must happen once before the training loop begins.
+ * Issue #2399: Responsible for dataset discovery, option resolution and
+ * synthetic synapse injection — everything that must happen once before
+ * the Rust trainer is called (Issue #4240: the TypeScript epoch loop and
+ * its buffers are gone).
  */
 
 import { yellow } from "@std/fmt/colors";
@@ -11,19 +12,11 @@ import { readDatasetDirEntriesSync } from "@architecture/DatasetIO.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import type { Creature } from "@creature";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
-import { BufferPool } from "@utils/BufferPool.ts";
 import {
   type BackPropagationArguments,
   createBackPropagationConfig,
 } from "@propagate/BackPropagation.ts";
-import { buildOutgoingSynapsesMap } from "@propagate/sparse/CalculatePathsToOutput.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { generateSyntheticSynapses } from "@propagate/SyntheticSynapses.ts";
-import type {
-  CreatureExport,
-  CreatureTrace,
-} from "@architecture/CreatureInterfaces.ts";
 import { computeTimeoutTS } from "@architecture/training/TrainingTimeout.ts";
 
 /**
@@ -110,8 +103,9 @@ export function resolveTrainingSampleRate(options: TrainOptions): number {
 }
 
 /**
- * Fully resolved state produced by the setup phase. The loop module
- * consumes this and never touches the raw options again for these fields.
+ * Fully resolved state produced by the setup phase. The Rust trainDir
+ * bridge consumes this and never touches the raw options again for these
+ * fields.
  */
 export interface TrainingSetupState {
   backPropConfig: ReturnType<typeof createBackPropagationConfig>;
@@ -129,30 +123,20 @@ export interface TrainingSetupState {
   /**
    * The run's single absolute timeout (epoch ms; 0 = none), computed once by
    * {@link prepareTraining} as `computeTimeoutTS(now, trainingTimeOutMinutes,
-   * hardDeadlineTS)` (Issue #4119). Every backend and the TypeScript epoch
-   * loop read this value, so none can restart the budget.
+   * hardDeadlineTS)` (Issue #4119). The Rust trainDir bridge reads this
+   * value, so nothing can restart the budget.
    */
   timeoutTS: number;
   ID: string;
   BYTES_PER_RECORD: number;
-  recordBuffer: Uint8Array;
-  recordArray: Float32Array;
-  bufferPool: BufferPool;
-  observationsBuffer: Float32Array;
-  targetsBuffer: Float32Array;
   syntheticKeys: Set<string> | undefined;
-  sparseConfig: SparseConfig;
-  bestCreatureJSON: CreatureExport;
-  bestTraceJSON: CreatureTrace;
-  outgoingSynapsesMap: ReturnType<typeof buildOutgoingSynapsesMap>;
 }
 
 /**
- * Runs the pre-training setup phase: resolves options, allocates reusable
- * buffers, injects synthetic synapses when enabled, and builds the initial
- * sparse configuration.
+ * Runs the pre-training setup phase: resolves options and injects
+ * synthetic synapses when enabled.
  *
- * After this returns, the caller is ready to enter the training loop.
+ * After this returns, the caller is ready to call the Rust trainer.
  */
 export function prepareTraining(
   creature: Creature,
@@ -178,17 +162,6 @@ export function prepareTraining(
   const valuesCount = creature.input + creature.output;
   const BYTES_PER_RECORD = valuesCount * 4; // Each float is 4 bytes
 
-  // Reusable record buffer to avoid repeated allocations
-  const recordBuffer = new Uint8Array(BYTES_PER_RECORD);
-  const recordArray = new Float32Array(recordBuffer.buffer);
-
-  // Issue #1297: Pre-allocated buffers for batch operations reused
-  // throughout the training loop to avoid Float32Array allocations in
-  // the hot path.
-  const bufferPool = new BufferPool({ maxBuffersPerSize: 4 });
-  const observationsBuffer = bufferPool.acquire(creature.input);
-  const targetsBuffer = bufferPool.acquire(creature.output);
-
   // Issue #1923: Generate synthetic synapses before backpropagation.
   let syntheticKeys: Set<string> | undefined;
   if (options.syntheticSynapses) {
@@ -204,17 +177,6 @@ export function prepareTraining(
     // for the whole run (it reaches disk as a trace filename).
     delete creature.uuid;
   }
-
-  const bestCreatureJSON = exportJSONWithRuntimeIds(creature);
-  const bestTraceJSON = creature.traceJSON();
-
-  // Issue #1294: Build outgoing synapse map once and cache it.
-  const outgoingSynapsesMap = buildOutgoingSynapsesMap(bestCreatureJSON);
-  const sparseConfig = new SparseConfig(
-    bestCreatureJSON,
-    backPropConfig,
-    outgoingSynapsesMap,
-  );
 
   // Issue #1540: Pre-allocate a mutable iteration config and update in
   // place each iteration, avoiding a frozen copy per iteration.
@@ -236,15 +198,6 @@ export function prepareTraining(
     timeoutTS,
     ID: shortId,
     BYTES_PER_RECORD,
-    recordBuffer,
-    recordArray,
-    bufferPool,
-    observationsBuffer,
-    targetsBuffer,
     syntheticKeys,
-    sparseConfig,
-    bestCreatureJSON,
-    bestTraceJSON,
-    outgoingSynapsesMap,
   };
 }
