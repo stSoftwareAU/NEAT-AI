@@ -113,15 +113,24 @@ flowchart LR
   (`NEAT_AI_DISCOVERY_GPU=off`, discovery logging on) on a release with this
   change, read for the last `[discovery-analysis] … phase=entered` line that has
   no matching `exited`.
-- **met** — A discovery past its analysis deadline always answers its request,
-  with partial results or an explicit timeout, in the
+- **partial** — A discovery past its analysis deadline always answers its
+  request, with partial results or an explicit timeout, in the
   native-analysis-unavailable path too. — evidence:
   `src/architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts`
   (deadline checks inside `findCandidateSquash` and the harmful-neuron compute),
   `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts` (the
   deadline-bounded race from #4286),
   `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts::squash analysis - a synchronous compute that outlasts the chunk deadline settles at the deadline, not after the whole compute (Issue #4280)`
-  — reviewer: met
+  — reviewer: partial — reason: the deadline is now polled while records are
+  prepared and before each candidate squash, but not inside one candidate's
+  scoring pass. `calculateSquashErrorFromRaw` evaluates the whole record array
+  synchronously with no poll or yield. If preparation finishes before the
+  deadline and one candidate's pass outlasts the remaining budget plus grace,
+  the race timer in `DataRecorderAnalysis.ts` cannot fire until that pass
+  finishes, so teardown can still arrive before an answer. This is inferred from
+  the source, not reproduced, and no test covers it: the Worker fixture's clock
+  expires during the initial `IDENTITY` preparation pass. Bounding that pass
+  needs a further change to `calculateSquashErrorFromRaw`.
 - **met** — Regression test: run the analysis with native analysis unavailable
   and one focus neuron whose squash / harmful analysis outlasts the deadline.
   Assert that the request settles by the deadline plus its grace period, and
@@ -142,13 +151,14 @@ flowchart LR
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
 - **violation** — "Tests describe behaviour, not implementation"
-  (`docs/ENGINEERING_PRINCIPLES.md` principle 3, `AGENTS.md` §Testing): the
-  first version of the two synchronous-compute tests asserted
-  `reads() <= 1_024`, which is a hand copy of the private check interval. The
-  squash test's control also never checked its result. — evidence:
-  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts:576` — reason:
-  fixed in this diff. The tests now assert that the compute stops well short of
-  the whole record set, and the control asserts a `hidden-a` candidate.
+  (`docs/ENGINEERING_PRINCIPLES.md` principle 3, `AGENTS.md` §Testing): earlier
+  versions of the two synchronous-compute tests asserted how many times a record
+  `value` getter was read, which pins how the analyser consumes its input rather
+  than the result. — evidence:
+  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts` — reason:
+  fixed in this diff. The tests assert only the observable result (no candidate
+  when the deadline passes during the compute, plus the compute-stage skip line)
+  against a no-deadline control that returns a `hidden-a` candidate.
 - **clean** — reviewed against `AGENTS.md` and `docs/ENGINEERING_PRINCIPLES.md`
   (this repository has no `CODING-STANDARDS.md`). Review-enforced rules checked:
   no timing APIs in unit tests (a stubbed `Date.now` serves as the fake clock);
@@ -162,8 +172,8 @@ flowchart LR
 
 - `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts`:
   - New tests:
-    - `findCandidateSquash - a deadline passing during the synchronous compute stops it well short of the whole record set (Issue #4280)`.
-      The control returns a `hidden-a` candidate and reads every record.
+    - `findCandidateSquash - a deadline passing during the synchronous compute yields no candidate (Issue #4280)`.
+      The control returns a `hidden-a` candidate.
     - `harmful-neuron analysis - a deadline passing during the synchronous compute yields no candidate and logs a compute-stage skip (Issue #4280)`.
       The control returns a 1-element candidate array.
     - `squash analysis - a synchronous compute that outlasts the chunk deadline settles at the deadline, not after the whole compute (Issue #4280)`.
@@ -230,6 +240,7 @@ Not done or not checked:
   is not installed in this sandbox.
 - The GRQ-7 closing log and the field root cause (external, above).
 - One candidate squash's `calculateSquashErrorFromRaw` pass is still
-  uninterruptible. It is bounded by the record count, with no loop inside.
+  uninterruptible. It is bounded by the record count, with no loop inside. This
+  is why the "always answers" criterion is `partial`, not `met`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
