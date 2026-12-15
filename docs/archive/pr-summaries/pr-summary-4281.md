@@ -112,22 +112,22 @@ flowchart LR
   operation set includes that operation. — evidence:
   `test/NEAT/EventLoopWatchdog_test.ts::createHeartbeatBeat: a stall names the active operation (Issue #4281)`
   — reviewer: met
-- **met** — Per-step timings for one mutation and one breeding on a synthetic
-  creature of ~10.6k neurons and ~64k synapses (clone, operator, UUID hash,
-  export, `fix()`, compile probe), recorded on this issue, so the slow step is
-  measured rather than guessed. — evidence:
+- **partial** — Per-step timings for one mutation and one breeding on a
+  synthetic creature of ~10.6k neurons and ~64k synapses (clone, operator, UUID
+  hash, export, `fix()`, compile probe), recorded on this issue, so the slow
+  step is measured rather than guessed. — evidence:
   `bench/GenerationStepsLargeCreature.ts`, issue comment 7732883784 — reviewer:
-  partial — reason: the reviewer saw only the diff; the timings were posted on
-  the issue after its review (link under Undiscoverable Facts)
-- **met** — The slow step is made cheaper, split, or moved off the main thread.
-  Add a benchmark or bounded test at that creature size. — evidence:
+  partial — reason: mutation is broken into its steps, but breeding is timed
+  only as a whole (`Offspring.breed`, 544 ms); no per-step breeding breakdown is
+  in the bench
+- **partial** — The slow step is made cheaper, split, or moved off the main
+  thread. Add a benchmark or bounded test at that creature size. — evidence:
   `src/NEAT/Neat.ts` (`populatePopulation` skips the repeated `fix()`),
   `bench/GenerationStepsLargeCreature.ts::populatePopulation (4 members, mutationRate 1) at 13,192 neurons`
-  (5.0 s → 3.0 s) — reviewer: partial — reason: the reviewer asked for a
-  with/without measurement of `populatePopulation`, which was added after its
-  review. It also noted that breeding (about 0.5–0.9 s per child) is unchanged.
-  The measured slow step is `fix()`, and its repeat per clone is what this PR
-  removes.
+  (5.0 s → 3.0 s) — reviewer: partial — reason: only the redundant second
+  `fix()` per repaired clone is removed; `fix()` itself (about 755 ms) and
+  `repairAfterMutation` (about 776 ms) are no cheaper, not split, and still on
+  the main thread, and breeding is unchanged
 - **missing** — Closing evidence: a quoted portfolio@Mac-Ultra-M2 sampler log on
   the fixed release where generation 0 on ≥10k-neuron creatures completes with
   no `main loop stalled` line of 10 s or more. — reviewer: missing — reason:
@@ -212,6 +212,9 @@ Not done or not checked:
   `libneat_ai_backpropagation`.
 - The field closing log (external, above).
 - Breeding cost (about 0.5–0.9 s per child at this size) and the cost of `fix()`
-  itself are unchanged.
+  itself are unchanged, so criterion 3 is `partial`. No single main-thread step
+  is shorter; only the repeated `fix()` is gone.
+- Breeding is timed only as a whole, with no per-step breakdown in the bench, so
+  criterion 2 is `partial`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
