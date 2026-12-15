@@ -1,20 +1,25 @@
 # Short protected refinement for major mutations (Issue #4158)
 
+> [!NOTE]
+> The study harness behind this result (its script, library, tests and
+> `deno task`) was removed once the negative result was recorded, so failed
+> experiments are not carried forward. It was last present at commit
+> `c46bfa05a9`; check that commit out to run the reproduce commands below. The
+> verdict and data here are kept as the record.
+
 A mutation that makes a _major_ structural change usually scores badly straight
 away, because its new parts have not been tuned yet, so selection culls it
 before it can show its worth. This page records one measurement of whether
 holding such a child in a small protected pen for a few cheap refinement rounds
 buys a better endpoint for the same number of records charged.
 
-Harness:
-[`scripts/protected_refinement_study.ts`](../../scripts/protected_refinement_study.ts)
-(run with `deno task protected-refinement-study`). Library:
-[`scripts/lib/protectedRefinementStudy.ts`](../../scripts/lib/protectedRefinementStudy.ts).
-Tests:
-[`test/scripts/ProtectedRefinementStudy.ts`](../../test/scripts/ProtectedRefinementStudy.ts).
-Artefact: [`protected-refinement-4158.json`](./protected-refinement-4158.json),
-written at code commit `d9eace28` plus the review change that restricts the
-matched contrast to pairs with equal refinement and evaluation records (see
+Harness: `scripts/protected_refinement_study.ts` (run with
+`deno task protected-refinement-study`). Library:
+`scripts/lib/protectedRefinementStudy.ts`. Tests:
+`test/scripts/ProtectedRefinementStudy.ts`. Artefact:
+[`protected-refinement-4158.json`](./protected-refinement-4158.json), written at
+code commit `d9eace28` plus the review change that restricts the matched
+contrast to pairs with equal refinement and evaluation records (see
 [Matched allocation](#matched-allocation)). The runs themselves reproduced the
 previous artefact exactly, apart from `wallMs`; only the pair classification and
 the contrasts built on it changed. Nothing under `src/` imports the harness, and
@@ -273,7 +278,8 @@ table, with both arms' evaluation records, is `matchedAllocation` in the JSON.
 ## Decision
 
 Nothing under `src/` changed, so there is no production option to remove. The
-harness is kept only as the reproduction record.
+harness was kept only as the reproduction record, and has since been removed
+(see the note at the top).
 
 ## Reproduce
 

@@ -18,7 +18,6 @@ flowchart LR
     Idx --> Train[troubleshooting/TRAINING.md]
     Idx --> CI[troubleshooting/CI.md]
     Idx --> Cfg[troubleshooting/CONFIGURATION.md]
-    Idx --> ONNX[troubleshooting/ONNX.md]
     Idx --> Exit[troubleshooting/PROCESS_DOES_NOT_EXIT.md]
 ```
 
@@ -43,9 +42,7 @@ flowchart TD
     Val -->|yes| Cfg[troubleshooting/CONFIGURATION.md]
     Val -->|no| Ffi{FFI / discovery / GPU?}
     Ffi -->|yes| Disc[troubleshooting/DISCOVERY.md]
-    Ffi -->|no| Onnx{ONNX export?}
-    Onnx -->|yes| ONNXd[troubleshooting/ONNX.md]
-    Onnx -->|no| WASMe[troubleshooting/WASM.md]
+    Ffi -->|no| WASMe[troubleshooting/WASM.md]
 
     Slow --> Perf[troubleshooting/PERFORMANCE.md]
 
@@ -183,18 +180,6 @@ the full surface.
   forward-only mode disallows both; switch to `feedbackLoop: true` if you need
   recurrence. →
   [Forward-only vs recurrent mode constraints](troubleshooting/CONFIGURATION.md#-forward-only-vs-recurrent-mode-constraints).
-
-## 📤 ONNX export issues
-
-See [`troubleshooting/ONNX.md`](troubleshooting/ONNX.md) for full details.
-
-- **`checkOnnxCompatibility` reports unsupported squashes** — IF, MINIMUM and
-  MAXIMUM are not exportable. →
-  [Unsupported squashes](troubleshooting/ONNX.md#checkonnxcompatibility-reports-unsupported-squashes).
-- **Exported ONNX model produces different outputs** — small differences (<
-  1e-10) are expected; larger differences usually indicate recurrent
-  connections. →
-  [Different outputs](troubleshooting/ONNX.md#exported-onnx-model-produces-different-outputs).
 
 ## 🌐 Environment variables reference
 

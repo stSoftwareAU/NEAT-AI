@@ -178,10 +178,12 @@ Deno.test("enumerateOptionKeys - pins the real NeatArguments top-level surface",
   // realised gain), making 119. #4126 then added `exitOnUnreclaimableWorkers`
   // (the opt-in exit for a process pinned by an unstoppable worker), making 120.
   // Removing predictive coding in 9.0.0 then dropped `predictiveCoding`,
-  // leaving 119.
+  // leaving 119. Removing random-immigrant injection and adaptive population
+  // sizing then dropped `randomImmigrants` and `adaptivePopulation`, leaving
+  // 117.
   assertEquals(
     topLevel.length,
-    119,
+    117,
     "NeatArguments top-level key count changed",
   );
   assert(
@@ -217,9 +219,9 @@ Deno.test("enumerateOptionKeys - covers the nested *Config.ts interfaces", async
   );
   assert(
     nested.some((r) =>
-      r.owner === "RandomImmigrantsConfig" && r.key === "enabled"
+      r.owner === "FitnessSharingConfig" && r.key === "enabled"
     ),
-    "RandomImmigrantsConfig.enabled must be enumerated",
+    "FitnessSharingConfig.enabled must be enumerated",
   );
   assert(
     rows.every((r) =>
@@ -856,8 +858,8 @@ const INVENTORY = [
   },
   {
     slice: "nested" as const,
-    ownerFile: "src/config/RandomImmigrantsConfig.ts",
-    owner: "RandomImmigrantsConfig",
+    ownerFile: "src/config/FitnessSharingConfig.ts",
+    owner: "FitnessSharingConfig",
     key: "archiveLimit",
   },
 ];

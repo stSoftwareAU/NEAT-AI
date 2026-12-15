@@ -1,5 +1,12 @@
 # Differential-weight offspring and delayed contraction (Issue #4156)
 
+> [!NOTE]
+> The study harness behind this result (its script, library, tests and
+> `deno task`) was removed once the negative result was recorded, so failed
+> experiments are not carried forward. It was last present at commit
+> `c46bfa05a9`; check that commit out to run the reproduce commands below. The
+> verdict and data here are kept as the record.
+
 **Finding: negative on fresh validation seeds, mixed at equal wall-clock in one
 run but not replicated, with the paper's method now pinned from its full text.**
 At equal records no arm meets the benefit criterion and none is harm. On a
@@ -22,15 +29,11 @@ leans better but fails the diversity floor (see
 re-run at a clean commit on the same seeds: there, no contrast is harm or
 benefit (see [Versions](#versions)).
 
-Harness:
-[`scripts/differential_weight_study.ts`](../../scripts/differential_weight_study.ts).
-Arms and loop:
-[`scripts/lib/differentialWeightStudy.ts`](../../scripts/lib/differentialWeightStudy.ts).
-Tests:
-[`test/scripts/DifferentialWeightStudy.ts`](../../test/scripts/DifferentialWeightStudy.ts).
-Artefact: [`differential-weight-4156.json`](./differential-weight-4156.json).
-The harness changes no production behaviour, and nothing under `src/` imports
-it.
+Harness: `scripts/differential_weight_study.ts`. Arms and loop:
+`scripts/lib/differentialWeightStudy.ts`. Tests:
+`test/scripts/DifferentialWeightStudy.ts`. Artefact:
+[`differential-weight-4156.json`](./differential-weight-4156.json). The harness
+changes no production behaviour, and nothing under `src/` imports it.
 
 ## What was asked
 
@@ -63,11 +66,10 @@ separately so that neither stands in for the other.
   are unchanged, so genome alignment and activation semantics are preserved.
   Parents are cloned through export and never modified.
 - **Delayed contraction (adaptive).** Reuses the runner's existing shrink rule,
-  `computeAdaptivePopulationSize` in
-  [`src/NEAT/AdaptivePopulationSizer.ts`](../../src/NEAT/AdaptivePopulationSizer.ts),
-  with `detectPlateau`. It is gated until 50% of the record budget, can never
-  grow, and stops at a floor of 0.5× the starting population. Two deviations
-  from production, stated plainly:
+  `computeAdaptivePopulationSize` in `src/NEAT/AdaptivePopulationSizer.ts`
+  (since removed), with `detectPlateau`. It is gated until 50% of the record
+  budget, can never grow, and stops at a floor of 0.5× the starting population.
+  Two deviations from production, stated plainly:
   - `highDiversityThreshold` is **0**, against a production default of 0.8.
   - The grow branch is neutralised with `lowDiversityThreshold` **0**.
 
@@ -388,9 +390,9 @@ scored members.
   (`scripts/differential_weight_study.ts`,
   `scripts/lib/differentialWeightStudy.ts`,
   `scripts/lib/differentialWeightContrasts.ts`), its `deno.json` task and its
-  tests (`test/scripts/DifferentialWeightStudy.ts`) are kept because they are
-  the command in "Reproduce" below; without them the committed manifest could
-  not be regenerated or checked.
+  tests (`test/scripts/DifferentialWeightStudy.ts`) were kept at first as the
+  command in "Reproduce" below, then removed with adaptive population sizing;
+  the note at the top says where to find them.
 
 ## Preparation and search cost
 

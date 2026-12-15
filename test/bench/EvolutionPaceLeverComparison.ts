@@ -128,15 +128,15 @@ Deno.test("formatComparisonTable - shows an em dash when target not reached", ()
   assertStringIncludes(table, "| never | — |");
 });
 
-Deno.test("DEFAULT_OPTIONS - exposes the five issue #2931 configurations", () => {
+Deno.test("DEFAULT_OPTIONS - exposes the four issue #2931 configurations", () => {
   // The standalone benchmark uses the production-scale option set; confirm the
   // matrix matches the levers still shipped (the `hyperparameterEvolution`
-  // lever was removed with the feature in Issue #3569).
-  assertEquals(LEVER_MATRIX.length, 5);
+  // lever was removed with the feature in Issue #3569, and the
+  // `adaptivePopulation` lever with adaptive population sizing).
+  assertEquals(LEVER_MATRIX.length, 4);
   const names = LEVER_MATRIX.map((c) => c.name);
   assertStringIncludes(names.join(","), "baseline");
   assertStringIncludes(names.join(","), "plateauDetection");
-  assertStringIncludes(names.join(","), "adaptivePopulation");
   assertStringIncludes(names.join(","), "mcmc");
   assertStringIncludes(names.join(","), "fast (combined)");
   // The production target is harder than the fast-test target.

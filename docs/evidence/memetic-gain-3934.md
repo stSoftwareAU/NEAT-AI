@@ -1,5 +1,12 @@
 # Memetic local-search budget, Stage 1 (Issue #3934)
 
+> [!NOTE]
+> The study harness behind this result (its script, library, tests and
+> `deno task`) was removed once the negative result was recorded, so failed
+> experiments are not carried forward. It was last present at commit
+> `c46bfa05a9`; check that commit out to run the reproduce commands below. The
+> verdict and data here are kept as the record.
+
 [Jin (2011)](../comparison/REFERENCES.md#-surrogate-assisted-search-and-racing)
 §5 puts surrogates inside a _memetic_ algorithm to answer one question: **who
 gets refined?** Local search is a large fixed cost per individual, so spending
@@ -7,15 +14,10 @@ it on individuals that will not benefit is the dominant waste. NEAT-AI's rule is
 `selectTrainingCandidates` — the top `trainPerGen` creatures by current score —
 and this is the first measurement of whether that rule does anything.
 
-Harness: [`scripts/memetic_gain_study.ts`](../../scripts/memetic_gain_study.ts).
-Memetic loop:
-[`scripts/lib/memeticGainStudy.ts`](../../scripts/lib/memeticGainStudy.ts).
-Arithmetic:
-[`scripts/lib/memeticGainAnalysis.ts`](../../scripts/lib/memeticGainAnalysis.ts).
-Tests:
-[`test/scripts/MemeticGainStudy.ts`](../../test/scripts/MemeticGainStudy.ts) and
-[`test/scripts/MemeticGainAnalysis.ts`](../../test/scripts/MemeticGainAnalysis.ts).
-Production instrumentation:
+Harness: `scripts/memetic_gain_study.ts`. Memetic loop:
+`scripts/lib/memeticGainStudy.ts`. Arithmetic:
+`scripts/lib/memeticGainAnalysis.ts`. Tests: `test/scripts/MemeticGainStudy.ts`
+and `test/scripts/MemeticGainAnalysis.ts`. Production instrumentation:
 [`docs/TRAINING_GAIN_LOG.md`](../TRAINING_GAIN_LOG.md). Artefact:
 [`memetic-gain-3934.json`](./memetic-gain-3934.json). Nothing under `src/`
 imports the harness, and no selection behaviour changes.

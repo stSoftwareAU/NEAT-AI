@@ -170,11 +170,6 @@ Deno.test("Fast Convergence preset - plateau detection is enabled", () => {
   assertEquals(config.plateauDetection.enabled, true);
 });
 
-Deno.test("Fast Convergence preset - adaptive population is enabled", () => {
-  const config = createNeatConfig({ ...FAST_CONVERGENCE_PRESET });
-  assertEquals(config.adaptivePopulation.enabled, true);
-});
-
 Deno.test("Fast Convergence preset - species stagnation is enabled", () => {
   const config = createNeatConfig({ ...FAST_CONVERGENCE_PRESET });
   assertEquals(config.speciesStagnation.enabled, true);
