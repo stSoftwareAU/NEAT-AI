@@ -24,9 +24,11 @@ import { join } from "@std/path";
 import {
   armEventLoopWatchdog,
   createHeartbeatBeat,
+  createOperationTracker,
   describeMainLoopStall,
   EVENT_LOOP_WATCHDOG_GENERATION_TOKEN,
   EVENT_LOOP_WATCHDOG_PHASES,
+  type MainLoopOperations,
 } from "../../src/NEAT/EventLoopWatchdog.ts";
 import { ConfigurationError } from "../../src/errors/ConfigurationError.ts";
 
@@ -544,7 +546,7 @@ const w = armEventLoopWatchdog({
   stallReportMS: 300,
 });
 w.setGeneration(3);
-w.setPhase("mutation");
+w.setPhase("mutation", "operation=busy-loop-4281");
 await new Promise((resolve) => setTimeout(resolve, 400));
 const busyUntil = Date.now() + 800;
 while (Date.now() < busyUntil) {}
@@ -566,7 +568,21 @@ w.disarm();
     result.stderr.includes("phase at last heartbeat: mutation"),
     `stall line must name the phase at the last heartbeat: ${result.stderr}`,
   );
+  assert(
+    result.stderr.includes("activeOperation=operation=busy-loop-4281"),
+    `stall line must name the active operation: ${result.stderr}`,
+  );
+  assert(
+    result.stderr.includes("longestOperation=operation=busy-loop-4281"),
+    `stall line must name the longest operation: ${result.stderr}`,
+  );
 });
+
+const NO_OPERATIONS: MainLoopOperations = {
+  active: "",
+  longest: "",
+  longestMS: 0,
+};
 
 Deno.test("describeMainLoopStall: reports a tick late by exactly stallReportMS, naming the gap, interval, generation and both phases", () => {
   // Fixed numbers, no clock. The gap is 350 ms and the interval 50 ms, so the
@@ -579,10 +595,11 @@ Deno.test("describeMainLoopStall: reports a tick late by exactly stallReportMS, 
     generation: 3,
     lastBeatPhase: "mutation",
     phaseNow: "fitness",
+    operations: NO_OPERATIONS,
   });
   assertEquals(
     line,
-    "[Neat] main loop stalled for 350ms (heartbeat every 50ms) at generation 3; phase at last heartbeat: mutation, phase now: fitness",
+    "[Neat] main loop stalled for 350ms (heartbeat every 50ms) at generation 3; phase at last heartbeat: mutation, phase now: fitness; longestOperationMs=0 longestOperation=untracked; activeOperation=untracked",
   );
 });
 
@@ -596,6 +613,7 @@ Deno.test("describeMainLoopStall: returns undefined one ms below stallReportMS",
     generation: 3,
     lastBeatPhase: "mutation",
     phaseNow: "fitness",
+    operations: NO_OPERATIONS,
   });
   assertEquals(line, undefined);
 });
@@ -609,10 +627,11 @@ Deno.test("describeMainLoopStall: prints unknown for generation -1", () => {
     generation: -1,
     lastBeatPhase: "untracked",
     phaseNow: "untracked",
+    operations: NO_OPERATIONS,
   });
   assertEquals(
     line,
-    "[Neat] main loop stalled for 350ms (heartbeat every 50ms) at generation unknown; phase at last heartbeat: untracked, phase now: untracked",
+    "[Neat] main loop stalled for 350ms (heartbeat every 50ms) at generation unknown; phase at last heartbeat: untracked, phase now: untracked; longestOperationMs=0 longestOperation=untracked; activeOperation=untracked",
   );
 });
 
@@ -626,10 +645,11 @@ Deno.test("describeMainLoopStall: puts the phase at the last heartbeat and the p
     generation: 3,
     lastBeatPhase: "sort",
     phaseNow: "breeding",
+    operations: NO_OPERATIONS,
   });
   assertEquals(
     line,
-    "[Neat] main loop stalled for 350ms (heartbeat every 50ms) at generation 3; phase at last heartbeat: sort, phase now: breeding",
+    "[Neat] main loop stalled for 350ms (heartbeat every 50ms) at generation 3; phase at last heartbeat: sort, phase now: breeding; longestOperationMs=0 longestOperation=untracked; activeOperation=untracked",
   );
 });
 
@@ -640,12 +660,14 @@ Deno.test("createHeartbeatBeat: stores the arm-time heartbeat without reporting,
   let phase: (typeof EVENT_LOOP_WATCHDOG_PHASES)[number] = "mutation";
   const stored: number[] = [];
   const warned: string[] = [];
+  const tracker = createOperationTracker(() => clock);
   const beat = createHeartbeatBeat({
     now: () => clock,
     heartbeatIntervalMS: 50,
     stallReportMS: 300,
     readGeneration: () => generation,
     readPhase: () => phase,
+    readOperations: tracker.takeWindow,
     storeHeartbeat: (ms) => stored.push(ms),
     warn: (line) => warned.push(line),
   });
@@ -666,7 +688,7 @@ Deno.test("createHeartbeatBeat: stores the arm-time heartbeat without reporting,
   beat();
   assertEquals(stored, [1_000, 1_050, 1_400]);
   assertEquals(warned, [
-    "[Neat] main loop stalled for 350ms (heartbeat every 50ms) at generation 7; phase at last heartbeat: mutation, phase now: fitness",
+    "[Neat] main loop stalled for 350ms (heartbeat every 50ms) at generation 7; phase at last heartbeat: mutation, phase now: fitness; longestOperationMs=350 longestOperation=untracked; activeOperation=untracked",
   ]);
 
   // The next tick measures from the stall tick, and names its phase.
@@ -682,8 +704,121 @@ Deno.test("createHeartbeatBeat: stores the arm-time heartbeat without reporting,
   beat();
   assertEquals(
     warned[1],
-    "[Neat] main loop stalled for 550ms (heartbeat every 50ms) at generation 7; phase at last heartbeat: sort, phase now: sort",
+    "[Neat] main loop stalled for 550ms (heartbeat every 50ms) at generation 7; phase at last heartbeat: sort, phase now: sort; longestOperationMs=550 longestOperation=untracked; activeOperation=untracked",
   );
+});
+
+Deno.test("createHeartbeatBeat: a stall names the active operation (Issue #4281)", () => {
+  let clock = 1_000;
+  const warned: string[] = [];
+  const tracker = createOperationTracker(() => clock);
+  const beat = createHeartbeatBeat({
+    now: () => clock,
+    heartbeatIntervalMS: 1_000,
+    stallReportMS: 10_000,
+    readGeneration: () => 2,
+    readPhase: () => "mutation",
+    readOperations: tracker.takeWindow,
+    storeHeartbeat: () => {},
+    warn: (line) => warned.push(line),
+  });
+  clock = 1_010;
+  tracker.publish("operation=repair-fix");
+  clock = 21_010;
+  beat();
+  assertEquals(warned.length, 1);
+  assert(
+    warned[0].endsWith(
+      "; longestOperationMs=20000 longestOperation=operation=repair-fix; activeOperation=operation=repair-fix",
+    ),
+    warned[0],
+  );
+});
+
+Deno.test("createHeartbeatBeat: the longest operation since the last heartbeat is named, not the latest", () => {
+  let clock = 1_000;
+  const warned: string[] = [];
+  const tracker = createOperationTracker(() => clock);
+  const beat = createHeartbeatBeat({
+    now: () => clock,
+    heartbeatIntervalMS: 1_000,
+    stallReportMS: 10_000,
+    readGeneration: () => 4,
+    readPhase: () => "mutation",
+    readOperations: tracker.takeWindow,
+    storeHeartbeat: () => {},
+    warn: (line) => warned.push(line),
+  });
+  clock = 1_010;
+  tracker.publish("operation=repair-export");
+  clock = 1_015;
+  tracker.publish("operation=repair-fix");
+  clock = 61_015;
+  tracker.publish("operation=repair-compile");
+  clock = 61_050;
+  beat();
+  assertEquals(warned, [
+    "[Neat] main loop stalled for 60050ms (heartbeat every 1000ms) at generation 4; phase at last heartbeat: mutation, phase now: mutation; longestOperationMs=60000 longestOperation=operation=repair-fix; activeOperation=operation=repair-compile",
+  ]);
+
+  clock = 62_050;
+  beat();
+  assertEquals(warned.length, 1, "a non-stall tick does not warn");
+
+  clock = 80_000;
+  beat();
+  assertEquals(warned.length, 2);
+  assertEquals(
+    warned[1],
+    "[Neat] main loop stalled for 17950ms (heartbeat every 1000ms) at generation 4; phase at last heartbeat: mutation, phase now: mutation; longestOperationMs=17950 longestOperation=operation=repair-compile; activeOperation=operation=repair-compile",
+  );
+});
+
+Deno.test("createOperationTracker: ties keep the earlier operation", () => {
+  let clock = 0;
+  const tracker = createOperationTracker(() => clock);
+  clock = 5;
+  tracker.publish("a");
+  clock = 15;
+  tracker.publish("b");
+  clock = 25;
+  assertEquals(tracker.takeWindow(25), {
+    active: "b",
+    longest: "a",
+    longestMS: 10,
+  });
+});
+
+Deno.test("createOperationTracker: an empty published operation is reported as longest empty, and takeWindow resets", () => {
+  let clock = 0;
+  const tracker = createOperationTracker(() => clock);
+  clock = 100;
+  tracker.publish("a");
+  clock = 110;
+  tracker.publish("");
+  assertEquals(tracker.takeWindow(120), {
+    active: "",
+    longest: "",
+    longestMS: 100,
+  });
+  // The window restarted at 120: only time after it counts.
+  assertEquals(tracker.takeWindow(130), {
+    active: "",
+    longest: "",
+    longestMS: 10,
+  });
+  clock = 130;
+  tracker.publish("c");
+  assertEquals(tracker.takeWindow(135), {
+    active: "c",
+    longest: "c",
+    longestMS: 5,
+  });
+  assertEquals(tracker.takeWindow(140), {
+    active: "c",
+    longest: "c",
+    longestMS: 5,
+  });
 });
 
 Deno.test("EventLoopWatchdogPhase: the breach line names the phase set before the busy loop", async () => {

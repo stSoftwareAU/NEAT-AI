@@ -1700,14 +1700,19 @@ export class Neat {
         this.markPhase("untracked");
         return;
       }
-      work.report("population-repair", clonedCreature);
-      // Issue #2302: Pass forwardOnly so self-connections are removed from
-      // unmutated clones of forward-only creatures (fix() without the flag
-      // preserves self-loops, which later crash prepareCreatureForBreeding).
-      const isForwardOnly = creatures[0].forwardOnly === true ||
-        (this.config.feedbackLoop !== true &&
-          creatures[0].forwardOnly !== false);
-      creatures[0].fix(isForwardOnly ? { forwardOnly: true } : undefined);
+      // Issue #4281: each fix() costs ~650 ms at 13k neurons, and a clone
+      // whose batch ended in a successful repair has already had it, with the
+      // same forward-only rule. Only clones the batch did not repair need it.
+      if (!mutator.wasRepairedByLastBatch(clonedCreature)) {
+        work.report("population-repair", clonedCreature);
+        // Issue #2302: Pass forwardOnly so self-connections are removed from
+        // unmutated clones of forward-only creatures (fix() without the flag
+        // preserves self-loops, which later crash prepareCreatureForBreeding).
+        const isForwardOnly = creatures[0].forwardOnly === true ||
+          (this.config.feedbackLoop !== true &&
+            creatures[0].forwardOnly !== false);
+        creatures[0].fix(isForwardOnly ? { forwardOnly: true } : undefined);
+      }
       this.population.push(creatures[0]);
     }
 

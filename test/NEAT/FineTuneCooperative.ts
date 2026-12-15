@@ -10,6 +10,7 @@ import {
 } from "@neat/EvolutionWork.ts";
 import {
   createHeartbeatBeat,
+  createOperationTracker,
   type EventLoopWatchdogPhase,
 } from "@neat/EventLoopWatchdog.ts";
 import {
@@ -85,6 +86,7 @@ Deno.test("evolve: a heartbeat tick during fine-tune reports a stall in fine-tun
     stallReportMS: 10_000,
     readGeneration: () => 0,
     readPhase: () => current,
+    readOperations: createOperationTracker(() => 0).takeWindow,
     storeHeartbeat: () => {},
     warn: (line) => warned.push(line),
   });
@@ -585,6 +587,7 @@ async function runDrawChargedFineTune(
     stallReportMS: STALL_REPORT_MS,
     readGeneration: () => 0,
     readPhase: () => phase,
+    readOperations: createOperationTracker(() => 0).takeWindow,
     storeHeartbeat: () => {},
     warn: (line) => stalls.push(line),
   });

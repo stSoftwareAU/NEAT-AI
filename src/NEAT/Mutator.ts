@@ -455,6 +455,19 @@ export class Mutator {
     }
   }
 
+  /** Creatures whose latest batch changed them and ended in a good repair. */
+  private readonly repairedByLastBatch = new WeakSet<Creature>();
+
+  /**
+   * True when the creature's latest mutation batch changed it and ended in a
+   * successful {@link repairAfterMutation}, with no revert since (Issue #4281).
+   * Such a creature has already been through `fix()` with the same options a
+   * caller would use, so a second pass would repeat the work for nothing.
+   */
+  wasRepairedByLastBatch(creature: Creature): boolean {
+    return this.repairedByLastBatch.has(creature);
+  }
+
   private *mutationSteps(
     creatures: Creature[],
     work?: EvolutionWork,
@@ -472,6 +485,7 @@ export class Mutator {
         creature: creatures[i],
         progress: `${creatures.length - i}/${creatures.length}`,
       };
+      this.repairedByLastBatch.delete(creatures[i]);
       if (rng.random() <= this.config.mutationRate) {
         const creature = creatures[i];
         let original: Creature | undefined;
@@ -680,6 +694,7 @@ export class Mutator {
           delete creature.memetic;
           delete creature.uuid;
           creature.state.preparedNeurons = false;
+          this.repairedByLastBatch.add(creature);
           if (original) {
             // Issue #2322: Only call memeticUpdate when original has a memetic.
             // shallowClone() (Issue #2308) copies score onto the clone, which
