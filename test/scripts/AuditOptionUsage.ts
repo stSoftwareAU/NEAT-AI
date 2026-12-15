@@ -177,9 +177,11 @@ Deno.test("enumerateOptionKeys - pins the real NeatArguments top-level surface",
   // 118; #3934 then added `trainingGainLog` (the per-training-event record of
   // realised gain), making 119. #4126 then added `exitOnUnreclaimableWorkers`
   // (the opt-in exit for a process pinned by an unstoppable worker), making 120.
+  // `outputWeights` (per-output weighted MSE, scored and trained in Rust)
+  // then made 121.
   assertEquals(
     topLevel.length,
-    120,
+    121,
     "NeatArguments top-level key count changed",
   );
   assert(

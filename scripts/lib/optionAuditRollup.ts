@@ -104,6 +104,7 @@ const SLICE_A: RollupEntry[] = [
     "creatures",
     "CRISPRs",
     "customCost",
+    "outputWeights",
     "feedbackLoop",
     "focusList",
     "focusRate",
