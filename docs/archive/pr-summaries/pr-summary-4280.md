@@ -5,11 +5,10 @@
 When native analysis is unavailable (GPU off), discovery takes the
 `runParallelAnalysis` fallback branch in `runAnalysisLoop`. That branch was
 raced only against `perChunkMaxMs + grace`, which is 121 s by default, and was
-not raced at all when `perChunkMaxMs` is `0`. The analysis deadline never
-capped it, so a slow squash or harmful-neuron analysis could keep the discovery
-from answering long after its deadline. On GRQ-7, retry 3 of `f8fb5a23` began
-with 14.8 s of budget left, and the 121 s timer could never fire before
-teardown.
+not raced at all when `perChunkMaxMs` is `0`. The analysis deadline never capped
+it, so a slow squash or harmful-neuron analysis could keep the discovery from
+answering long after its deadline. On GRQ-7, retry 3 of `f8fb5a23` began with
+14.8 s of budget left, and the 121 s timer could never fire before teardown.
 
 This PR makes three changes:
 
@@ -20,12 +19,13 @@ This PR makes three changes:
   the squash and harmful-neuron analyses. Each neuron checks it before loading
   its records and again before computing, so work abandoned by the race stops at
   the next neuron.
-- **Per-neuron logging.** Each neuron logs `[discovery-analysis] … phase=entered`
-  and `phase=exited outcome=…` lines, matching `[discovery-native]`, so the next
-  GRQ-7 log shows which neuron and which stage a silent discovery was on.
+- **Per-neuron logging.** Each neuron logs
+  `[discovery-analysis] … phase=entered` and `phase=exited outcome=…` lines,
+  matching `[discovery-native]`, so the next GRQ-7 log shows which neuron and
+  which stage a silent discovery was on.
 
-Two Definition-of-done items stay open: the closing GRQ-7 log, and the
-remaining bound on an in-flight neuron (see Acceptance Criteria). Part of #4280.
+Two Definition-of-done items stay open: the closing GRQ-7 log, and the remaining
+bound on an in-flight neuron (see Acceptance Criteria). Part of #4280.
 
 ## Spec
 
@@ -37,10 +37,10 @@ remaining bound on an in-flight neuron (see Acceptance Criteria). Part of #4280.
   cap (121 s) rather than to the time actually left. Capping it at the analysis
   deadline is the smallest change that makes the discovery answer by the
   deadline.
-- Racing alone leaves the abandoned analysis running. `cleanUp()` drains
-  pending data operations before it releases the creature and Parquet files
-  (#4126), so each neuron now checks the deadline and yields to the event loop
-  first. The leftover work then stops at the next neuron instead of running on.
+- Racing alone leaves the abandoned analysis running. `cleanUp()` drains pending
+  data operations before it releases the creature and Parquet files (#4126), so
+  each neuron now checks the deadline and yields to the event loop first. The
+  leftover work then stops at the next neuron instead of running on.
 
 ### Essential Design Decisions
 
@@ -65,7 +65,8 @@ remaining bound on an in-flight neuron (see Acceptance Criteria). Part of #4280.
 
 - Intent revalidation: unverified — reviewed Develop@f782cdfc089d — since
   2026-12-15T03:06:16Z (issue opened). The worker's check was unverified, so I
-  ran `gh api "repos/stSoftwareAU/NEAT-AI/commits?sha=Develop&since=2026-12-15T03:06:16Z&path=…"`
+  ran
+  `gh api "repos/stSoftwareAU/NEAT-AI/commits?sha=Develop&since=2026-12-15T03:06:16Z&path=…"`
   for `DataRecorderAnalysis.ts`, `DiscoverStructureAnalysis.ts` and `INTENT.md`.
   It returned no commits, and the repo has no `INTENT.md`. Classification:
   **actionable**.
@@ -91,7 +92,8 @@ flowchart TD
 
 - Full gate: `./quality.sh --rust-scorer-bin=<built rust_scorer>` with
   `NEAT_AI_BACKPROP_LIB_PATH=<built cdylib>` ran on the head. Exit 0, and the
-  test stage reported `ok | 9826 passed (2 steps) | 0 failed | 45 ignored (11m38s)`.
+  test stage reported
+  `ok | 9826 passed (2 steps) | 0 failed | 45 ignored (11m38s)`.
 - Targeted suites on the head: `DiscoverAnalysisPerChunkTimeout.ts`,
   `NeuronAnalysisDeadline.ts`, `AnalyzeParallelSerialised.ts`,
   `DiscoverAnalysisChunking.ts`, `AnalysisCacheRelease.ts`,
@@ -106,14 +108,16 @@ flowchart TD
   lost".
 - **status** — `partial` — reason: the regression test was observed failing
   (`error: Promise resolution is still pending but the event loop has already
-  resolved.`) with the race budget put back to the base rule
+  resolved.`)
+  with the race budget put back to the base rule
   (`perChunkMaxMs > 0 ? perChunkMaxMs + grace : 0`) in the head code, and the
-  forwarding test was observed failing (`-   2 / +   0` reads) with the forwarded
-  deadline removed. It was not run on the unchanged base files, because the test
-  file imports the new `analysisRaceBudgetMs` export. The GRQ-7 cause itself, a
-  synchronous stretch or a pending promise, was not reproduced; a stalled
-  Parquet read stands in for the slow neuron.
-- **regression test** — `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts::runAnalysisLoop answers by the analysis deadline when native analysis is unavailable and a neuron's squash/harmful analysis outlasts it (Issue #4280)`
+  forwarding test was observed failing (`-   2 / +   0` reads) with the
+  forwarded deadline removed. It was not run on the unchanged base files,
+  because the test file imports the new `analysisRaceBudgetMs` export. The GRQ-7
+  cause itself, a synchronous stretch or a pending promise, was not reproduced;
+  a stalled Parquet read stands in for the slow neuron.
+- **regression test** —
+  `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts::runAnalysisLoop answers by the analysis deadline when native analysis is unavailable and a neuron's squash/harmful analysis outlasts it (Issue #4280)`
 
 ## Acceptance Criteria
 
@@ -137,9 +141,9 @@ flowchart TD
   `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts::runAnalysisLoop answers by the analysis deadline when native analysis is unavailable and a neuron's squash/harmful analysis outlasts it (Issue #4280)`
   — reviewer: partial — reason: the loop now answers by the deadline plus grace,
   but two things can still delay the answer. A single neuron's synchronous
-  compute cannot be interrupted, so the race timer fires only once it returns.
-  A native read in flight cannot be cancelled, so it can hold `cleanUp()`, and
-  the result checkpoint write behind it, for up to 60 s.
+  compute cannot be interrupted, so the race timer fires only once it returns. A
+  native read in flight cannot be cancelled, so it can hold `cleanUp()`, and the
+  result checkpoint write behind it, for up to 60 s.
 - **partial** — Regression test: run the analysis with native analysis
   unavailable and one focus neuron whose squash / harmful analysis outlasts the
   deadline. Assert that the request settles by the deadline plus its grace
@@ -158,12 +162,14 @@ flowchart TD
   and no `could not be stopped` line. — reviewer: missing — reason: external:
   needs a NEAT-AI release with this change, run on nigel@GRQ-7
   (`NEAT_AI_DISCOVERY_GPU=off`), with that log quoted on the issue.
-- **unrequested** — the abort line now reads `aborted mid-flight after X
-  (analysis exceeded per-chunk budget …)` or `(analysis deadline reached, +
-  grace …)` instead of `(Rust FFI exceeded per-chunk budget …)` — reviewer:
-  unrequested — reason: this branch runs only when native analysis is
-  unavailable, so "Rust FFI" was false there, and the new deadline case needed
-  its own reason.
+- **unrequested** — the abort line now reads
+  `aborted mid-flight after X
+  (analysis exceeded per-chunk budget …)` or
+  `(analysis deadline reached, +
+  grace …)` instead of
+  `(Rust FFI exceeded per-chunk budget …)` — reviewer: unrequested — reason:
+  this branch runs only when native analysis is unavailable, so "Rust FFI" was
+  false there, and the new deadline case needed its own reason.
 - **unrequested** — the race timer is cleared in a `finally`, so it is also
   cleared when the analysis rejects — reviewer: unrequested — reason: the timer
   can now be the whole remaining deadline (minutes, not 121 s), so leaving it
@@ -190,8 +196,8 @@ flowchart TD
   - the creature UUID and semantic-version invariants are untouched;
   - no new TypeScript fallback (principle 7);
   - Australian English;
-  - existing test expectations are unchanged (the harness options default to
-    the old behaviour).
+  - existing test expectations are unchanged (the harness options default to the
+    old behaviour).
 
   Two optional points were also fixed: the zero-grace expired-deadline case now
   returns a 1 ms budget, and the deadline test's window was widened to 250 ms.
@@ -207,8 +213,9 @@ flowchart TD
   - `runTracedNeuronAnalysis` skips compute when the deadline passes during the
     load (`stage=after-load`), and rejects and logs `outcome=error` when compute
     throws.
-- Extended `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts`.
-  The harness gains `getTimeoutTS`, `readDiscoveryRecords` and `beforeCleanUp`
+- Extended
+  `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts`. The
+  harness gains `getTimeoutTS`, `readDiscoveryRecords` and `beforeCleanUp`
   options whose defaults reproduce the old behaviour. No existing test's
   assertions or expectations were changed or removed. New tests:
   - the deadline answer test: real fallback driver, `perChunkMaxMs: 0`, one
@@ -222,7 +229,7 @@ flowchart TD
     `(120_000, 1_000, 14_800) → 15_800` GRQ-7 case and the zero-grace floor.
 - Runs on the head:
   - the targeted suites listed under Evidence passed;
-  - the full `./quality.sh` (with the built native libraries) exited 0 with
-    9826 passed and 0 failed.
+  - the full `./quality.sh` (with the built native libraries) exited 0 with 9826
+    passed and 0 failed.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
