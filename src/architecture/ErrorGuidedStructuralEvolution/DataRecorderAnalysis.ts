@@ -159,8 +159,9 @@ export function decideWarmUpOvershoot(args: {
  * cannot keep discovery from answering after its deadline, even when
  * `perChunkMaxMs` is 0.
  *
- * Returns the smaller candidate, or `0` when neither bound applies, which means
- * the analysis runs without a race.
+ * Returns the smaller candidate, floored at `1` so an already-expired deadline
+ * with zero grace still races and fires at once. Returns `0` only when neither
+ * bound applies, which means the analysis runs without a race.
  */
 export function analysisRaceBudgetMs(
   perChunkMaxMs: number,
@@ -173,7 +174,7 @@ export function analysisRaceBudgetMs(
   if (Number.isFinite(remainingDeadlineMs)) {
     candidates.push(Math.max(0, remainingDeadlineMs) + grace);
   }
-  return candidates.length === 0 ? 0 : Math.min(...candidates);
+  return candidates.length === 0 ? 0 : Math.max(1, Math.min(...candidates));
 }
 
 /**
@@ -788,12 +789,7 @@ export async function runAnalysisLoop(
         const squashHarmfulSink: CandidateHarmfulNeuron[] = [];
         // deno-lint-ignore no-await-in-loop
         candidateSquashes = await discoverStructure
-          .analyzeSelectedNeuronsSquashes(
-            chunk,
-            squashHarmfulSink,
-            undefined,
-            analysisDeadlineFor(chunkDeadlineMs, ctx.getTimeoutTS()),
-          );
+          .analyzeSelectedNeuronsSquashes(chunk, squashHarmfulSink);
         if (squashHarmfulSink.length > 0) {
           removeHarmfulNeurons = removeHarmfulNeurons
             ? [...removeHarmfulNeurons, ...squashHarmfulSink]
@@ -815,10 +811,10 @@ export async function runAnalysisLoop(
         // gives up on the in-flight Promise but does not cancel any native Rust
         // work already executing — JS cannot interrupt it, though the event loop
         // stays free (Issue #4126). Abandoned squash and harmful-neuron work
-        // stops at its next neuron through the deadline forwarded below. The
-        // race is a structural defence for async drivers (and for tests) and
-        // ensures we stop submitting further chunks even when the stall guard
-        // below can't observe the chunk (Issue #2420).
+        // stops at its next neuron through the deadline forwarded in
+        // runParallelAnalysis. The race is a structural defence for async
+        // drivers (and for tests) and ensures we stop submitting further chunks
+        // even when the stall guard below can't observe the chunk (Issue #2420).
         const graceMs = ctx.perChunkGraceMs ?? DEFAULT_PER_CHUNK_GRACE_MS;
         const remainingDeadlineMs = ctx.getTimeoutTS() - now();
         const budgetMs = analysisRaceBudgetMs(

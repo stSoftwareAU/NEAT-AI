@@ -318,11 +318,12 @@ Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis
   // Parquet read stands in for one slow squash/harmful analysis of a neuron: it
   // stays unresolved until beforeCleanUp, after the loop has returned.
   const gate = Promise.withResolvers<{ success: true; records: [] }>();
-  // The injected clock sits at a far-future epoch with a 20 ms remaining budget.
+  // The injected clock sits at a far-future epoch with a 200 ms remaining budget.
   // The per-neuron squash/harmful deadline check reads the real Date.now()
   // against the deadline it is handed, so an injected epoch near 0 would already
   // be past and skip every neuron before its read. A far-future epoch keeps that
-  // check open while the race still sees 20 ms remaining.
+  // check open while the race still sees 200 ms remaining. The wider window
+  // (with a 50 ms grace) keeps the read reachable before the race fires.
   const farFutureMs = 4_000_000_000_000;
   // Focus selection also reads Parquet (measureMaxOutputError) before the chunk
   // loop, outside the race, so the gate arms only once the chunk's native
@@ -334,10 +335,10 @@ Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis
   const { perfStats } = await runAnalysisLoopWithStub({
     analysisChunkSize: 1,
     perChunkMaxMs: 0, // stall guard disabled: only the analysis deadline bounds it
-    perChunkGraceMs: 10,
+    perChunkGraceMs: 50,
     discoveryMaxNeurons: 1,
     now: () => farFutureMs,
-    getTimeoutTS: () => farFutureMs + 20,
+    getTimeoutTS: () => farFutureMs + 200,
     analyzeParallel: () => {
       gateArmed = true;
       return null;
@@ -369,6 +370,53 @@ Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis
   );
 });
 
+Deno.test("runAnalysisLoop forwards the analysis deadline to the fallback squash and harmful-neuron analyses so a neuron past it is skipped before its read (Issue #4280)", async () => {
+  // Native analysis is unavailable, so the real fallback driver runs (no stub).
+  // The loop's injected clock reads 1_000 with a 2_000 analysis deadline, so the
+  // race sees 1 s remaining and does not fire. That deadline is an epoch in the
+  // real past, so once it is forwarded to the squash and harmful-neuron analyses
+  // their per-neuron check, which reads the real Date.now(), finds it past and
+  // skips each neuron before its Parquet read. The sibling far-future test is the
+  // positive control where those reads are reached.
+  let armed = false;
+  let armedReads = 0;
+
+  const { perfStats } = await runAnalysisLoopWithStub({
+    analyzeParallel: () => {
+      armed = true;
+      return null;
+    },
+    readDiscoveryRecords: () => {
+      // Focus selection also reads Parquet before the chunk loop, so only count
+      // reads once the chunk's native analysis has been attempted.
+      if (!armed) return { success: true, records: [] };
+      armedReads++;
+      return { success: true, records: [] };
+    },
+    analysisChunkSize: 1,
+    perChunkMaxMs: 0, // stall guard disabled: only the analysis deadline bounds it
+    perChunkGraceMs: 50,
+    discoveryMaxNeurons: 1,
+    now: () => 1_000,
+    getTimeoutTS: () => 2_000,
+  });
+
+  // Guard against a vacuous pass: the fallback driver must have been reached.
+  assert(
+    armed,
+    "expected the native analysis to be attempted before the fallback",
+  );
+  assertEquals(
+    armedReads,
+    0,
+    "every neuron past the forwarded analysis deadline must be skipped before its Parquet read",
+  );
+  assertFalse(
+    perfStats.analysisStalled,
+    "analysisStalled must stay false when the analysis finishes by skipping past its deadline",
+  );
+});
+
 Deno.test("analysisRaceBudgetMs takes the earlier of the per-chunk cap and the analysis deadline (Issue #4280)", () => {
   assertEquals(analysisRaceBudgetMs(120_000, 1_000, 14_800), 15_800);
   assertEquals(analysisRaceBudgetMs(100, 50, 600_000), 150);
@@ -377,4 +425,8 @@ Deno.test("analysisRaceBudgetMs takes the earlier of the per-chunk cap and the a
   assertEquals(analysisRaceBudgetMs(120_000, 1_000, -5), 1_000);
   assertEquals(analysisRaceBudgetMs(120_000, 1_000, NaN), 121_000);
   assertEquals(analysisRaceBudgetMs(120_000, -7, 14_800), 14_800);
+  // An expired deadline with zero grace still races, firing at once, rather
+  // than returning 0 which means "no race".
+  assertEquals(analysisRaceBudgetMs(120_000, 0, -5), 1);
+  assertEquals(analysisRaceBudgetMs(0, 0, -5), 1);
 });
