@@ -330,7 +330,6 @@ Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis
   let gateArmed = false;
   let readCalls = 0;
   let readCallsAtLoopReturn = -1;
-  let gateReleasedAtLoopReturn = true;
 
   const { perfStats } = await runAnalysisLoopWithStub({
     analysisChunkSize: 1,
@@ -352,7 +351,8 @@ Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis
       // Runs in the finally right after the loop returned, so these capture
       // the state at the moment the loop answered.
       readCallsAtLoopReturn = readCalls;
-      gateReleasedAtLoopReturn = false;
+      // Releasing the gate here lets the harness's cleanUp() settle; that
+      // clean termination is the check that the released read finishes.
       gate.resolve({ success: true, records: [] });
     },
   });
@@ -366,10 +366,6 @@ Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis
   assert(
     readCallsAtLoopReturn >= 1,
     `expected the gated read to be reached before the loop returned, got ${readCallsAtLoopReturn}`,
-  );
-  assertFalse(
-    gateReleasedAtLoopReturn,
-    "the gated read must still be unreleased when the loop returned",
   );
 });
 

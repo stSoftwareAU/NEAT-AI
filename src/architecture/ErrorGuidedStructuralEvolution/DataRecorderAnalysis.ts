@@ -857,13 +857,18 @@ export async function runAnalysisLoop(
           // Ensure unhandled rejection from a detached analysis promise is
           // swallowed after a timeout — we intentionally stop awaiting it.
           analysisPromise.catch(() => {});
-          // deno-lint-ignore no-await-in-loop
-          const raceResult = await Promise.race([
-            analysisPromise,
-            timeoutPromise,
-          ]);
-          if (timeoutHandle !== undefined) {
-            clearTimeout(timeoutHandle);
+          let raceResult: RaceResult;
+          try {
+            // deno-lint-ignore no-await-in-loop
+            raceResult = await Promise.race([
+              analysisPromise,
+              timeoutPromise,
+            ]);
+          } finally {
+            // The timer is cleared on rejection too (Issue #4280).
+            if (timeoutHandle !== undefined) {
+              clearTimeout(timeoutHandle);
+            }
           }
           if (raceResult.kind === "timeout") {
             timedOut = true;
