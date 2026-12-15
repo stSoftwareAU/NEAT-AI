@@ -640,7 +640,6 @@
     "test/deadcode/RedundantExports.ts": 0.334,
     "test/discovery/AggregateSquashRecordsOwnValue.ts": 0.023,
     "test/discovery/AnalysisEnsureCombinedAnalysis.ts": 0.049,
-    "test/discovery/BatchDiscoveryValidator.ts": 0.039,
     "test/discovery/BrittlenessScorer.ts": 0.024,
     "test/discovery/CacheInformedRemovalCandidates.ts": 0.14,
     "test/discovery/CacheTemporalTimestamps.ts": 0.019,

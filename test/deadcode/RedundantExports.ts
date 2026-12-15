@@ -46,10 +46,6 @@ const STRIPPED_MODULES: readonly StrippedModule[] = [
     ],
   },
   {
-    specifier: "../../src/discovery/BatchValidatorTypes.ts",
-    removed: ["STRUCTURAL_CHANGE_TYPES", "WEIGHT_ONLY_CHANGE_TYPES"],
-  },
-  {
     specifier: "../../src/discovery/DiscoveryEvaluationSummary.ts",
     removed: ["logSingleSummary"],
   },
@@ -139,8 +135,9 @@ Deno.test("Issue #3511 - file-local symbols are absent from the module namespace
     }
   }
 
-  // All 24 symbols listed in Issue #3511 are covered.
-  assertEquals(checked, 24);
+  // The 24 symbols listed in Issue #3511, less the two whose module has
+  // since been deleted outright.
+  assertEquals(checked, 22);
 });
 
 Deno.test("Issue #3511 - modules keep the exports their consumers rely on", async () => {

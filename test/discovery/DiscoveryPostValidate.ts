@@ -93,12 +93,7 @@ Deno.test(
     assertEquals(
       Object.hasOwn(surface, "validateDiscoveryCandidatesBatch"),
       false,
-      "The unused batch wrapper must not be exported; callers use BatchDiscoveryValidator directly",
-    );
-    assertEquals(
-      Object.hasOwn(surface, "BatchDiscoveryValidator"),
-      false,
-      "The convenience re-export must not be exported; callers import @discovery/BatchDiscoveryValidator.ts directly",
+      "The unused batch wrapper must not be exported",
     );
 
     // The live surface stays intact.

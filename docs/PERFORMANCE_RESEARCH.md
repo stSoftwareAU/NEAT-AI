@@ -806,18 +806,18 @@ evolution pipeline at this time.
 Every benchmark cited above is backed by a script under [`bench/`](../bench/).
 The most relevant scripts are:
 
-| Topic                                | Bench script(s)                                                          |
-| ------------------------------------ | ------------------------------------------------------------------------ |
-| Breeding / crossover                 | `bench/BreedPerformance.ts`, `bench/ParallelBreeding.ts`                 |
-| Breeding sub-phase profile           | `bench/BreedingSubPhaseProfile.ts`                                       |
-| Backprop WASM overhead               | `bench/BackpropWasmOverhead.ts`                                          |
-| Discovery batch validation / timeout | `bench/BatchDiscoveryValidation.ts`, `bench/AdaptiveDiscoveryTimeout.ts` |
-| `evolveDir` per-phase profile        | `bench/EvolveDirPhaseProfile.ts`, `bench/ProfileEvolveDirPhases.ts`      |
-| `evolveDir` WASM migration analysis  | `bench/EvolveDirWasmMigrationAnalysis.ts`                                |
-| Production-scale evolveDir profile   | `bench/ProductionScaleEvolveDirProfile.ts`                               |
-| WASM activation                      | `bench/ActivateWasm.ts`, `bench/Activate.ts`                             |
-| Distance / compatibility cache       | `bench/DistanceCacheHitRate.ts`                                          |
-| Pace-lever head-to-head comparison   | `bench/EvolutionPaceLeverComparison.ts`                                  |
+| Topic                               | Bench script(s)                                                     |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| Breeding / crossover                | `bench/BreedPerformance.ts`, `bench/ParallelBreeding.ts`            |
+| Breeding sub-phase profile          | `bench/BreedingSubPhaseProfile.ts`                                  |
+| Backprop WASM overhead              | `bench/BackpropWasmOverhead.ts`                                     |
+| Discovery timeout                   | `bench/AdaptiveDiscoveryTimeout.ts`                                 |
+| `evolveDir` per-phase profile       | `bench/EvolveDirPhaseProfile.ts`, `bench/ProfileEvolveDirPhases.ts` |
+| `evolveDir` WASM migration analysis | `bench/EvolveDirWasmMigrationAnalysis.ts`                           |
+| Production-scale evolveDir profile  | `bench/ProductionScaleEvolveDirProfile.ts`                          |
+| WASM activation                     | `bench/ActivateWasm.ts`, `bench/Activate.ts`                        |
+| Distance / compatibility cache      | `bench/DistanceCacheHitRate.ts`                                     |
+| Pace-lever head-to-head comparison  | `bench/EvolutionPaceLeverComparison.ts`                             |
 
 Run any benchmark with:
 
