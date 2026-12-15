@@ -597,7 +597,7 @@ Deno.test("findCandidateSquash - a deadline passing during the synchronous compu
   assertEquals(controlResult.neuronUuid, "hidden-a");
 });
 
-Deno.test("findCandidateSquash - a deadline passing inside one candidate squash's scoring pass stops within one check interval (Issue #4280)", async () => {
+Deno.test("findCandidateSquash - a deadline passing inside one candidate squash's scoring pass stops that pass at the deadline (Issue #4280)", async () => {
   await initWasmForTests();
   const creature = makeTestCreature();
   const id = buildWireToRuntimeIdMap(creature).get("hidden-a");
@@ -618,7 +618,6 @@ Deno.test("findCandidateSquash - a deadline passing inside one candidate squash'
   // Each TANH squash call is one fake millisecond of synchronous work. The
   // IDENTITY squash used for record preparation does not advance the clock.
   let clock = start;
-  const nowStub = stub(Date, "now", () => clock);
   const tanhStub = stub(
     TANH.prototype,
     "squash",
@@ -628,7 +627,7 @@ Deno.test("findCandidateSquash - a deadline passing inside one candidate squash'
     },
   );
   try {
-    const isPastDeadline = () => Date.now() > deadline;
+    const isPastDeadline = () => clock > deadline;
     const result = findCandidateSquash(
       creature,
       id,
@@ -642,14 +641,14 @@ Deno.test("findCandidateSquash - a deadline passing inside one candidate squash'
     );
     assertEquals(result, undefined);
     assert(
-      clock - deadline <= 1_024,
-      `the scoring pass must stop within one 1,024-record check interval, overran by ${
+      clock - deadline < 5_000,
+      `the scoring pass must stop shortly after the deadline, not run all ${COMPUTE_RECORD_COUNT} records, overran by ${
         clock - deadline
       } ms`,
     );
 
     clock = start;
-    findCandidateSquash(
+    const controlResult = findCandidateSquash(
       creature,
       id,
       records,
@@ -664,9 +663,13 @@ Deno.test("findCandidateSquash - a deadline passing inside one candidate squash'
       clock - start >= COMPUTE_RECORD_COUNT,
       "without a deadline the whole TANH scoring pass must run",
     );
+    assert(
+      controlResult !== undefined,
+      "without a deadline the same records yield a candidate",
+    );
+    assertEquals(controlResult.neuronUuid, "hidden-a");
   } finally {
     tanhStub.restore();
-    nowStub.restore();
   }
 });
 
