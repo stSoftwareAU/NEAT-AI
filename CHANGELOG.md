@@ -47,6 +47,27 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Surrogate experiment (breaking):** evolution control (Issue #3931),
+  offspring pre-selection (Issue #3932), the surrogate uncertainty guard (Issue
+  #3933) and the cheap-problem benchmark (Issue #3935) are gone. The surrogate
+  feasibility study (Issue #3930) could not pass its kill gate, the A/B studies
+  showed no demonstrated improvement, and every option was off by default.
+  Removed: the `evolutionControl` and `preSelection` options (setting either now
+  throws a `ConfigurationError` with reason `REMOVED_OPTION`); `src/surrogate/`
+  and the `@surrogate/` import alias; the exports `EvolutionControl`,
+  `PreSelection`, `SampledCorpusScreen`, `SurrogateScreen`,
+  `createOffspringScreen`, `SurrogateGuard`, `CoverageRegion`,
+  `SignedBiasDriftMonitor`, `allocateExactEvaluations`, the acquisition
+  functions, their config resolvers, defaults and types, and the
+  `PreSelectionError` and `SurrogateUncertaintyError` classes; the
+  `surrogate-feasibility`, `evolution-control-ab`, `pre-selection-ab`,
+  `surrogate-uncertainty-ab` and `bench:cheap-problem` tasks with their scripts;
+  and the experiment's docs and evidence. `EvolutionControlError` is renamed
+  `ScoreFidelityError` (reasons `APPROXIMATE_SCORE` and `INVALID_FIDELITY`); the
+  score-fidelity tag that racing writes is unchanged. The evaluation-archive
+  capture script is now `scripts/evaluation_archive_capture.ts`, and the study
+  helpers other harnesses shared moved to `scripts/lib/studyHarness.ts`.
+
 - **Issue #4241 (breaking):** the training options `warmRestartPeriod` and
   `biasWeightCoordinationFactor`, and the `COORDINATION_FACTOR` export, are
   gone. Only the TypeScript trainer read them; the Rust trainer restarts every
