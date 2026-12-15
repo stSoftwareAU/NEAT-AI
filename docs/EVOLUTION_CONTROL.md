@@ -176,5 +176,3 @@ _Surrogate-assisted search and racing_.
 
 - [RACING.md](RACING.md) — the one mechanism in the build today that produces an
   approximate score.
-- [EVALUATION_ARCHIVE.md](EVALUATION_ARCHIVE.md) — the archive of exact
-  evaluations a surrogate would be fitted to.
