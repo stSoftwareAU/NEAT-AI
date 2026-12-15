@@ -25,6 +25,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4241:** the back-propagation tests deleted with the TypeScript
+  trainer (#4252) are restored under `test/restored-backprop/`, now run against
+  the Rust trainer through `trainDir`. This is step one of moving them: they
+  prove the Rust trainer does what the TypeScript tests asked before the tests
+  move into Rust. Each file names its original and every change made to it.
+  Tests that called removed TypeScript functions directly move to Rust instead,
+  and each file's header says where.
+
 - **Issue #4241:** `trainDir` stops at `targetError` again. The TypeScript loop
   stopped once the best error met `targetError`; the Rust trainer ignored it and
   ran every epoch. `targetError` (default 0.05) now goes to the trainer when the
