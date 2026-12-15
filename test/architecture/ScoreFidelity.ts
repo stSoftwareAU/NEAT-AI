@@ -22,7 +22,6 @@ import {
   SCORE_FIDELITY_TAG,
   scoreFidelity,
 } from "@architecture/ScoreFidelity.ts";
-import { EXACT_FIDELITY } from "@archive/EvaluationArchive.ts";
 import { ScoreFidelityError } from "@errors/ScoreFidelityError.ts";
 
 /** A scored creature, with a UUID so error messages can name it. */
@@ -33,14 +32,13 @@ function scored(score: number, uuid: string): Creature {
   return creature;
 }
 
-Deno.test("score fidelity — exact is the same number the archive records", () => {
-  assertEquals(EXACT_SCORE_FIDELITY, EXACT_FIDELITY);
+Deno.test("score fidelity — exact is a fidelity of one", () => {
+  assertEquals(EXACT_SCORE_FIDELITY, 1);
 });
 
-Deno.test("score fidelity — the tag name does not collide with the archive's field", () => {
-  // Issue #3929 asserts `fidelity` never appears as a creature tag; this is a
-  // different concept and must not borrow that name. Pinned, because renaming
-  // it back would break that contract silently.
+Deno.test("score fidelity — the tag name is pinned", () => {
+  // Exported creatures carry this tag; renaming it would orphan every tag
+  // already written.
   assertEquals(SCORE_FIDELITY_TAG, "scoreFidelity");
 });
 

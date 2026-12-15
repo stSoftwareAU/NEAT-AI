@@ -74,14 +74,6 @@ import {
   type RacingConfig,
   resolveRacingConfig,
 } from "@config/RacingConfig.ts";
-import {
-  type EvaluationArchiveConfig,
-  resolveEvaluationArchiveConfig,
-} from "@config/EvaluationArchiveConfig.ts";
-import {
-  resolveTrainingGainLogConfig,
-  type TrainingGainLogConfig,
-} from "@config/TrainingGainLogConfig.ts";
 import { resolveRustScorerConfig } from "../score/RustScorerBridge.ts";
 
 // Automatic Discovery worker-memory envelope → workerThreadCap wiring.
@@ -175,6 +167,12 @@ export const DEFAULT_HEAVY_TASK_WORKER_COUNT = 2;
  */
 export type NeatConfig = Readonly<NeatArguments>;
 
+/** Removed recorder options, each with what it used to switch on. */
+const REMOVED_RECORDER_OPTIONS: ReadonlyArray<readonly [string, string]> = [
+  ["evaluationArchive", "evaluation archive"],
+  ["trainingGainLog", "training-gain log"],
+];
+
 /** Removed population options, each with what it used to switch on. */
 const REMOVED_POPULATION_OPTIONS: ReadonlyArray<readonly [string, string]> = [
   ["randomImmigrants", "random-immigrant injection"],
@@ -213,6 +211,18 @@ export function createNeatConfig(
       throw new ConfigurationError(
         `${removed}: the surrogate experiment (evolution control and ` +
           "offspring pre-selection) was removed from NEAT-AI; drop the option",
+        "REMOVED_OPTION",
+      );
+    }
+  }
+
+  // The evaluation archive and the training-gain log were removed. Each was an
+  // opt-in recorder, so a caller still passing one is told rather than left to
+  // wait for a file that is never written.
+  for (const [option, what] of REMOVED_RECORDER_OPTIONS) {
+    if (option in opts) {
+      throw new ConfigurationError(
+        `${option}: the ${what} was removed from NEAT-AI; drop the option`,
         "REMOVED_OPTION",
       );
     }
@@ -810,16 +820,6 @@ export function createNeatConfig(
     // Issue #3928: racing is off unless the caller asks for it; out-of-range
     // knobs are rejected here rather than clamped.
     racing: resolveRacingConfig(opts.racing as RacingConfig | undefined),
-    // Issue #3929: the evaluation archive is off unless the caller asks for it;
-    // an invalid retention bound is rejected rather than clamped.
-    evaluationArchive: resolveEvaluationArchiveConfig(
-      opts.evaluationArchive as EvaluationArchiveConfig | undefined,
-    ),
-    // Issue #3934: nothing is recorded and no disk is touched unless the
-    // caller asks for the log; an invalid bound is rejected, never clamped.
-    trainingGainLog: resolveTrainingGainLogConfig(
-      opts.trainingGainLog as TrainingGainLogConfig | undefined,
-    ),
     // Issue #3565: seed the analysis memory budget from the Discovery runner's
     // exported value when the caller did not set it explicitly, so the Rust-side
     // OOM brake is live in production instead of dormant.

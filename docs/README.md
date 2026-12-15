@@ -102,18 +102,10 @@ Tuning guides and benchmark research.
   #3928): abandon a creature mid-corpus once it cannot catch the leader, with a
   Hoeffding bound, a corpus-fraction floor, and elites exempt. Off by default;
   survivors keep an exact full-corpus score.
-- **[EVALUATION_ARCHIVE.md](EVALUATION_ARCHIVE.md)** — the append-only archive
-  of exact `(descriptor, score)` evaluations (Issue #3929): the versioned
-  descriptor, fidelity and provenance per record, the retention bound, and the
-  identical-descriptor/different-score incidence check. Off by default, and
-  never on the creature export.
-- **[TRAINING_GAIN_LOG.md](TRAINING_GAIN_LOG.md)** — the training-gain log
-  (Issue #3934): one record per real gradient step — the pre-training
-  descriptor, the rank the memetic rule selected at, the scores either side, and
-  the wall-clock — so the local-search budget rule can be measured against its
-  own outcomes (Jin 2011 §5). Off by default; it observes and changes no
-  selection. What it measured is in
-  [evidence/memetic-gain-3934.md](evidence/memetic-gain-3934.md).
+- **[evidence/memetic-gain-3934.md](evidence/memetic-gain-3934.md)** — the
+  memetic-gain study (Issue #3934): whether a creature's current score predicts
+  what a gradient step gains it, which is the rule that picks who gets
+  per-generation backpropagation. A no-go for a gain predictor.
 - **[evidence/island-exchange-4159.md](evidence/island-exchange-4159.md)** — the
   island-exchange study (Issue #4159): a neighbour-only ring against the global
   champion broadcast on equal budgets. A negative finding: the ring keeps

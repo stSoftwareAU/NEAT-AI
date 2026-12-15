@@ -199,28 +199,13 @@ export type {
 } from "@config/RacingConfig.ts";
 
 /**
- * Evaluation Archive
+ * Evaluation descriptor
  *
- * Issue #3929: `NeatOptions.evaluationArchive` keeps every **exact** fitness
- * evaluation as a `(descriptor, score)` pair in an append-only, versioned,
- * size-bounded JSONL (JSON Lines) file. Off by default, and deliberately absent
- * from the creature export: this is run infrastructure, not part of a creature.
+ * The versioned feature vector of a creature's design point (Issue #3929).
+ * Interpret a slot by its position in `DESCRIPTOR_V1_FIELD_NAMES`.
  *
- * Read an archive with `readEvaluationArchive`; interpret a `descriptor` slot
- * by its position in `DESCRIPTOR_V1_FIELD_NAMES`; score a fresh candidate
- * against a fitted model with `computeEvaluationDescriptor`.
- *
- * @see {@link module:src/config/EvaluationArchiveConfig}
- * @see {@link module:src/archive/EvaluationArchive}
+ * @see {@link module:src/archive/EvaluationDescriptor}
  */
-export type {
-  EvaluationArchiveConfig,
-  RequiredEvaluationArchiveConfig,
-} from "@config/EvaluationArchiveConfig.ts";
-export type { EvaluationArchiveRecord } from "@archive/EvaluationArchiveFormat.ts";
-export { readEvaluationArchive } from "@archive/EvaluationArchiveFormat.ts";
-export type { EvaluationArchiveErrorReason } from "@errors/EvaluationArchiveError.ts";
-export { EvaluationArchiveError } from "@errors/EvaluationArchiveError.ts";
 export {
   computeEvaluationDescriptor,
   DESCRIPTOR_V1_FIELD_NAMES,
@@ -230,44 +215,9 @@ export {
 } from "@archive/EvaluationDescriptor.ts";
 
 /**
- * Issue #3934 — the training-gain log: the memetic-budget instrumentation of
- * Jin (2011) §5. Per-generation backpropagation is local search, and the rule
- * that allocates it (`selectTrainingCandidates`) spends the budget on the
- * creatures with the best *current* score. This records, per real training
- * event, the pre-training design point, the rank the rule chose it at, and the
- * gain the step realised — so the rule can be measured against outcomes.
- *
- * Off by default (`enabled: false`): nothing is recorded and no disk is
- * touched. It changes no selection behaviour.
- *
- * @see {@link module:src/config/TrainingGainLogConfig}
- * @see {@link module:src/archive/TrainingGainLog}
+ * The per-generation training rule's candidates, each with the rank it was
+ * chosen at among the finite-score creatures of the score-sorted population.
  */
-export type {
-  RequiredTrainingGainLogConfig,
-  TrainingGainLogConfig,
-} from "@config/TrainingGainLogConfig.ts";
-export {
-  DEFAULT_TRAINING_GAIN_LOG_CONFIG,
-  resolveTrainingGainLogConfig,
-  TRAINING_GAIN_LOG_FILE_NAME,
-} from "@config/TrainingGainLogConfig.ts";
-export type {
-  TrainingDispatch,
-  TrainingOutcome,
-} from "@archive/TrainingGainLog.ts";
-export { TrainingGainLog } from "@archive/TrainingGainLog.ts";
-export type {
-  TrainingEventOutcome,
-  TrainingGainRecord,
-} from "@archive/TrainingGainRecord.ts";
-export {
-  readTrainingGainLog,
-  trainingErrorGain,
-  trainingGain,
-} from "@archive/TrainingGainRecord.ts";
-export type { TrainingGainLogErrorReason } from "@errors/TrainingGainLogError.ts";
-export { TrainingGainLogError } from "@errors/TrainingGainLogError.ts";
 export type { RankedTrainingCandidate } from "@neat/TrainingCandidates.ts";
 export { selectRankedTrainingCandidates } from "@neat/TrainingCandidates.ts";
 export {
@@ -282,16 +232,6 @@ export {
 } from "@architecture/ScoreFidelity.ts";
 export type { ScoreFidelityErrorReason } from "@errors/ScoreFidelityError.ts";
 export { ScoreFidelityError } from "@errors/ScoreFidelityError.ts";
-
-export type {
-  DescriptorCollisionGroup,
-  DescriptorCollisionReport,
-} from "@archive/DescriptorCollisions.ts";
-export {
-  DEFAULT_COLLISION_TOLERANCE,
-  formatDescriptorCollisionReport,
-  reportDescriptorCollisions,
-} from "@archive/DescriptorCollisions.ts";
 
 /**
  * MCMC Acceptance Criterion
