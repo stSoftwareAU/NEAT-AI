@@ -112,24 +112,6 @@ const config = createNeatConfig({
 });
 ```
 
-## 🧬 Self-tuning evolution
-
-Let the population size adapt alongside the creatures:
-
-```ts
-const config = createNeatConfig({
-  populationSize: 100,
-  iterations: 10_000,
-  targetError: 0.01,
-  adaptivePopulation: {
-    enabled: true,
-    lowDiversityThreshold: 0.3,
-    highDiversityThreshold: 0.8,
-    minCreaturesPerWorker: 3, // ensure enough work per worker
-  },
-});
-```
-
 ## 👀 See also
 
 - [PRESETS.md](./PRESETS.md) — pre-built profiles that cover most of these

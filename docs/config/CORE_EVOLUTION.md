@@ -61,8 +61,8 @@ Each generation is assembled from five slices: elites, creatures returned by
 completed training / discovery / replay tasks, fine-tuned variants, bred
 offspring, and CRISPR (DNA) enhanced creatures. Heavy-pool results arrive
 asynchronously — a single training task can return up to four creatures — so the
-assembled population is capped at the effective population size (see
-[`adaptivePopulation`](./POPULATION.md) when adaptive sizing is enabled).
+assembled population is capped at `populationSize` (see
+[Population sizing](./POPULATION.md)).
 
 When the slices overflow, the surplus is trimmed weakest-contribution first:
 bred offspring, then trained, then fine-tuned, then DNA. Elites are never
@@ -232,8 +232,8 @@ iteration). See [Logging](./LOGGING.md).
 - [Mutation adaptation](./MUTATION_ADAPTATION.md) — adaptive mutation
   thresholds, plateau detection, and MCMC acceptance — the mechanisms that
   modulate the base rates above.
-- [Population sizing](./POPULATION.md) — adaptive population sizing and
-  fine-tune population fractions.
+- [Population sizing](./POPULATION.md) — the population cap and fine-tune
+  population fractions.
 - [PERFORMANCE_TUNING.md](../PERFORMANCE_TUNING.md) — practical guidance on
   picking population sizes and training schedules at scale.
 

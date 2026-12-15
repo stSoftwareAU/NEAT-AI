@@ -717,8 +717,6 @@ export async function evolveDir(
         // options, hardware and the score-improvement milestones.
         ...buildEvolveRunStatistics({
           populationSize: config.populationSize,
-          adaptivePopulationEnabled: config.adaptivePopulation.enabled,
-          finalPopulationSize: neat.effectivePopulationSize,
           options,
           trajectory: scoreTrajectory,
         }),
@@ -1494,8 +1492,6 @@ export async function evolveRL<S, A>(
       // options, hardware and the score-improvement milestones.
       const runStatistics = buildEvolveRunStatistics({
         populationSize: config.populationSize,
-        adaptivePopulationEnabled: config.adaptivePopulation.enabled,
-        finalPopulationSize: neat.effectivePopulationSize,
         options,
         trajectory: scoreTrajectory,
       });

@@ -231,8 +231,8 @@ that finishes within the grace period. See
 
 - [Discovery](./DISCOVERY.md) — `maxConcurrentDiscoveries` interacts with
   `heavyTaskWorkerCount`.
-- [Population sizing](./POPULATION.md) —
-  `adaptivePopulation.minCreaturesPerWorker` keeps each worker fed.
+- [Population sizing](./POPULATION.md) — the population cap and fine-tune
+  fractions.
 - [PERFORMANCE_TUNING.md](../PERFORMANCE_TUNING.md) — operational tuning for
   WASM caches, thread pools, memory management, and scaling.
 - [PERFORMANCE_RESEARCH.md](../PERFORMANCE_RESEARCH.md) — WASM migration

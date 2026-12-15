@@ -395,20 +395,6 @@ export {
 } from "@config/MCMCConfig.ts";
 
 /**
- * Adaptive Population Sizing
- *
- * Issue #1863: Automatically adjust population size based on
- * diversity metrics and convergence progress.
- *
- * @see {@link module:src/config/AdaptivePopulationConfig}
- */
-export type {
-  AdaptivePopulationConfig,
-  RequiredAdaptivePopulationConfig,
-} from "@config/AdaptivePopulationConfig.ts";
-export { DEFAULT_ADAPTIVE_POPULATION_CONFIG } from "@config/AdaptivePopulationConfig.ts";
-
-/**
  * Selection-pressure configuration (Issue #2929)
  *
  * Exposes the previously hardcoded selection-pressure knobs — the POWER
@@ -1046,22 +1032,6 @@ export type {
   CheckpointMetadata,
   PopulationSeedingOptions,
 } from "@transfer/mod.ts";
-
-/**
- * ONNX Export Module
- *
- * Issue #1866: Export trained creatures as ONNX models for deployment
- * in standard ML pipelines. Maps NEAT topology to ONNX computational
- * graphs with standard operator representations.
- *
- * @see {@link module:src/onnx/mod}
- */
-export {
-  checkOnnxCompatibility,
-  exportToOnnx,
-  isSquashSupported,
-} from "@onnx/mod.ts";
-export type { OnnxCompatibilityResult, OnnxExportOptions } from "@onnx/mod.ts";
 
 /**
  * Topology DOT / JSON export

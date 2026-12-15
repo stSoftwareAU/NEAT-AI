@@ -45,7 +45,6 @@ import {
 // Extracted sub-config parsers
 import {
   parseAdaptiveMutationThresholds,
-  parseAdaptivePopulation,
   parseBiasRegularisation,
   parseCompatibilityGating,
   parseDiscoveryCache,
@@ -58,7 +57,6 @@ import {
   parseParallelEvaluation,
   parsePlateauDetection,
   parseQuantumStep,
-  parseRandomImmigrants,
   parseSelectionPressure,
   parseSpeciesStagnation,
   parseSquashBudget,
@@ -182,6 +180,12 @@ const REMOVED_RECORDER_OPTIONS: ReadonlyArray<readonly [string, string]> = [
   ["trainingGainLog", "training-gain log"],
 ];
 
+/** Removed population options, each with what it used to switch on. */
+const REMOVED_POPULATION_OPTIONS: ReadonlyArray<readonly [string, string]> = [
+  ["randomImmigrants", "random-immigrant injection"],
+  ["adaptivePopulation", "adaptive population sizing"],
+];
+
 /**
  * Creates a validated NEAT configuration from user options.
  *
@@ -215,6 +219,17 @@ export function createNeatConfig(
     if (option in opts) {
       throw new ConfigurationError(
         `${option}: the ${what} was removed from NEAT-AI; drop the option`,
+        "REMOVED_OPTION",
+      );
+    }
+  }
+
+  // Random-immigrant injection and adaptive population sizing were removed
+  // (adaptive sizing measured slower); refuse their keys for the same reason.
+  for (const [option, what] of REMOVED_POPULATION_OPTIONS) {
+    if (option in opts) {
+      throw new ConfigurationError(
+        `${option}: ${what} was removed from NEAT-AI; drop the option`,
         "REMOVED_OPTION",
       );
     }
@@ -835,10 +850,6 @@ export function createNeatConfig(
     mcmc: parseMcmc(
       opts.mcmc as Record<string, unknown> | undefined,
     ),
-    // Issue #1863: Parse adaptive population config
-    adaptivePopulation: parseAdaptivePopulation(
-      opts.adaptivePopulation as Record<string, unknown> | undefined,
-    ),
     // Issue #1862: Parse parallel evaluation configuration
     parallelEvaluation: parseParallelEvaluation(
       opts.parallelEvaluation as Record<string, unknown> | undefined,
@@ -853,10 +864,6 @@ export function createNeatConfig(
     // Issue #2453: Parse fitness sharing configuration
     fitnessSharing: parseFitnessSharing(
       opts.fitnessSharing as Record<string, unknown> | undefined,
-    ),
-    // Issue #2933: Parse random-immigrants configuration
-    randomImmigrants: parseRandomImmigrants(
-      opts.randomImmigrants as Record<string, unknown> | undefined,
     ),
     // Issue #2454: Parse species stagnation configuration
     speciesStagnation: parseSpeciesStagnation(

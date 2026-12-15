@@ -7,7 +7,6 @@ import type { SelectionPressureConfig } from "@config/SelectionPressureConfig.ts
 import type { DiscoveryMinCandidatesPerCategory } from "@config/DiscoveryMinCandidatesPerCategory.ts";
 import type { FineTunePopulationConfig } from "@config/FineTunePopulationConfig.ts";
 import type { FitnessSharingConfig } from "@config/FitnessSharingConfig.ts";
-import type { RandomImmigrantsConfig } from "@config/RandomImmigrantsConfig.ts";
 import type { SpeciesStagnationConfig } from "@config/SpeciesStagnationConfig.ts";
 import type { NeatArguments } from "@config/NeatArguments.ts";
 import type { PlateauDetectionConfig } from "@neat/PlateauDetector.ts";
@@ -21,7 +20,6 @@ import type { WeightRegularisationConfig } from "@config/WeightRegularisationCon
 import type { OutputRange } from "@config/OutputRangeConfig.ts";
 import type { WorkerThreadCapConfig } from "@config/WorkerThreadCapConfig.ts";
 import type { MCMCConfig } from "@config/MCMCConfig.ts";
-import type { AdaptivePopulationConfig } from "@config/AdaptivePopulationConfig.ts";
 import type { ParallelEvaluationConfig } from "@config/ParallelEvaluationConfig.ts";
 import type { SquashEffectivenessConfig } from "@config/SquashEffectivenessConfig.ts";
 import type { SquashBudgetConfig } from "@config/SquashBudgetConfig.ts";
@@ -121,12 +119,10 @@ export type NeatOptions =
     | "memory"
     | "workerThreadCap"
     | "mcmc"
-    | "adaptivePopulation"
     | "parallelEvaluation"
     | "squashEffectiveness"
     | "squashBudget"
     | "fitnessSharing"
-    | "randomImmigrants"
     | "speciesStagnation"
     | "compatibilityGating"
     | "selectionPressure"
@@ -200,8 +196,6 @@ export type NeatOptions =
     workerThreadCap?: WorkerThreadCapConfig;
     /** Partial overrides for MCMC acceptance configuration (defaults applied if not specified) */
     mcmc?: MCMCConfig;
-    /** Partial overrides for adaptive population sizing configuration (defaults applied if not specified) */
-    adaptivePopulation?: AdaptivePopulationConfig;
     /** Partial overrides for parallel evaluation configuration (defaults applied if not specified) */
     parallelEvaluation?: ParallelEvaluationConfig;
     /** Partial overrides for squash effectiveness tracker configuration (defaults applied if not specified) */
@@ -210,8 +204,6 @@ export type NeatOptions =
     squashBudget?: SquashBudgetConfig;
     /** Partial overrides for fitness sharing configuration (Issue #2453, defaults applied if not specified) */
     fitnessSharing?: FitnessSharingConfig;
-    /** Partial overrides for random-immigrants configuration (Issue #2933, defaults applied if not specified) */
-    randomImmigrants?: RandomImmigrantsConfig;
     /** Partial overrides for species stagnation configuration (Issue #2454, defaults applied if not specified) */
     speciesStagnation?: SpeciesStagnationConfig;
     /** Partial overrides for compatibility gating configuration (Issue #2455, defaults applied if not specified) */
@@ -311,12 +303,10 @@ export type NeatOptionsInput =
     | "memory"
     | "workerThreadCap"
     | "mcmc"
-    | "adaptivePopulation"
     | "parallelEvaluation"
     | "squashEffectiveness"
     | "squashBudget"
     | "fitnessSharing"
-    | "randomImmigrants"
     | "speciesStagnation"
     | "compatibilityGating"
     | "selectionPressure"
@@ -357,7 +347,6 @@ export type NeatOptionsInput =
     workerThreadCap?: CoerceNumeric<WorkerThreadCapConfig>;
     /** MCMC acceptance configuration (Issue #2199). Numeric fields coerced from CLI. */
     mcmc?: CoerceNumeric<MCMCConfig>;
-    adaptivePopulation?: CoerceNumeric<AdaptivePopulationConfig>;
     /** Parallel evaluation configuration (Issue #1862). Numeric fields coerced from CLI. */
     parallelEvaluation?: CoerceNumeric<ParallelEvaluationConfig>;
     /** Squash effectiveness tracker configuration (Issue #2457). Numeric fields coerced from CLI. */
@@ -366,8 +355,6 @@ export type NeatOptionsInput =
     squashBudget?: SquashBudgetConfig;
     /** Fitness sharing configuration (Issue #2453). Numeric fields coerced from CLI. */
     fitnessSharing?: CoerceNumeric<FitnessSharingConfig>;
-    /** Random-immigrants configuration (Issue #2933). Numeric fields coerced from CLI. */
-    randomImmigrants?: CoerceNumeric<RandomImmigrantsConfig>;
     /** Species stagnation configuration (Issue #2454). Numeric fields coerced from CLI. */
     speciesStagnation?: CoerceNumeric<SpeciesStagnationConfig>;
     /** Compatibility gating configuration (Issue #2455). Numeric fields coerced from CLI. */
