@@ -32,6 +32,7 @@ import {
 } from "@neat/HardDeadline.ts";
 import type { EventLoopWatchdogPhase } from "@neat/EventLoopWatchdog.ts";
 import {
+  continueEvolution,
   createCooperativeYield,
   type EvolutionWork,
 } from "@neat/EvolutionWork.ts";
@@ -1564,14 +1565,21 @@ export class Neat {
    * Issue #2828); they are remembered and finalised by
    * {@link finaliseDeferredWarmupSeeds} once the lock lifts.
    *
+   * The batch yields between creatures through the run's EvolutionWork, reports
+   * `seed-finalise` with per-creature progress so a watchdog breach names it,
+   * and stops (returns false) when the run is abandoned (Issue #4283).
+   *
    * @param imported The population imported from `config.creatures` before the
    *   clones were built.
    * @param seed The primary seed creature that was adopted into the population.
+   * @param work The run's work controller for admission, yields and labels.
+   * @returns `false` when the run was abandoned mid-batch.
    */
-  private finaliseSeededCreatures(
+  private async finaliseSeededCreatures(
     imported: readonly Creature[],
     seed: Creature,
-  ): void {
+    work: EvolutionWork,
+  ): Promise<boolean> {
     if (
       isSeedWarmupStructuralLockActive(
         this.warmupGenerations,
@@ -1579,10 +1587,37 @@ export class Neat {
       )
     ) {
       this.warmupDeferredFinalisation = [...imported, seed];
-      return;
+      return true;
     }
-    for (const creature of imported) finaliseExactZero(creature);
-    finaliseExactZero(seed);
+    return await this.finaliseCooperatively([...imported, seed], work);
+  }
+
+  /**
+   * Issue #4283: finalise creatures one at a time, yielding to the event loop
+   * between them through the run's EvolutionWork.
+   *
+   * Each creature is labelled `seed-finalise` with its position in the batch,
+   * so a watchdog breach names the batch and how far it got. Admission is
+   * checked before every creature, so an abandoned run stops mid-batch and
+   * leaves the remaining creatures untouched.
+   *
+   * @returns `false` when the run was abandoned before the batch completed.
+   */
+  private async finaliseCooperatively(
+    creatures: readonly Creature[],
+    work: EvolutionWork,
+  ): Promise<boolean> {
+    for (let i = 0; i < creatures.length; i++) {
+      // deno-lint-ignore no-await-in-loop
+      if (!await continueEvolution(work)) return false;
+      work.report(
+        "seed-finalise",
+        creatures[i],
+        `${i + 1}/${creatures.length}`,
+      );
+      finaliseExactZero(creatures[i]);
+    }
+    return true;
   }
 
   /**
@@ -1595,23 +1630,32 @@ export class Neat {
    * Only creatures still in the population are finalised: a deferred seed the
    * run has already replaced is left to its offspring, which are finalised by
    * their own producer boundaries.
+   *
+   * The batch yields between creatures through the run's EvolutionWork, reports
+   * `seed-finalise` with per-creature progress so a watchdog breach names it,
+   * and stops (returns false) when the run is abandoned (Issue #4283).
+   *
+   * @param work The run's work controller for admission, yields and labels.
+   * @returns `false` when the run was abandoned mid-batch.
    */
-  public finaliseDeferredWarmupSeeds(): void {
-    if (this.warmupDeferredFinalisation.length === 0) return;
+  public async finaliseDeferredWarmupSeeds(
+    work: EvolutionWork,
+  ): Promise<boolean> {
+    if (this.warmupDeferredFinalisation.length === 0) return true;
     if (
       isSeedWarmupStructuralLockActive(
         this.warmupGenerations,
         this.currentGeneration,
       )
     ) {
-      return;
+      return true;
     }
     const deferred = this.warmupDeferredFinalisation;
+    // Cleared before the batch runs, so an abandoned batch drops the remaining seeds; safe because an abandoned run is ending.
     this.warmupDeferredFinalisation = [];
     const live = new Set(this.population);
-    for (const creature of deferred) {
-      if (live.has(creature)) finaliseExactZero(creature);
-    }
+    const liveDeferred = deferred.filter((creature) => live.has(creature));
+    return await this.finaliseCooperatively(liveDeferred, work);
   }
 
   async populatePopulation(creature: Creature) {
@@ -1722,8 +1766,14 @@ export class Neat {
     // before UUID deduplication and scoring. While the seed warm-up structural
     // lock is active the zeroed dead-input edges are deferred to
     // `finaliseDeferredWarmupSeeds` rather than removed out from under the
-    // warm-up window.
-    this.finaliseSeededCreatures(importedCreatures, creature);
+    // warm-up window. Issue #4283: the batch yields between creatures and
+    // stops if the run is abandoned.
+    if (
+      !await this.finaliseSeededCreatures(importedCreatures, creature, work)
+    ) {
+      this.markPhase("untracked");
+      return;
+    }
 
     const genus = new Genus();
 
