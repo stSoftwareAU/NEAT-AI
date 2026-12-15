@@ -2,7 +2,9 @@
  * Issue #4281: per-step cost of generation construction on a creature the size
  * of the one reported (13,192 neurons / 63,857 synapses). Each entry times one
  * step that `Neat.populatePopulation` runs for every seed clone, so the table
- * shows where the main thread blocks.
+ * shows where the main thread blocks. The `populatePopulation` entry times the
+ * whole seed-clone loop, so per-clone repair cost can be compared before and
+ * after Issue #4281.
  *
  * Run with: `deno bench -A bench/GenerationStepsLargeCreature.ts`
  */
@@ -16,6 +18,8 @@ import { SubConnection } from "@mutate/SubConnection.ts";
 import { ModWeight } from "@mutate/ModWeight.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { Mutator } from "@neat/Mutator.ts";
+import { Neat } from "@neat/Neat.ts";
+import type { NeatOptions } from "@config/NeatOptions.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { buildLargeCreatureJSON } from "../test/fixtures/LargeCreatureFixture.ts";
 
@@ -114,5 +118,28 @@ Deno.bench(
     b.start();
     mutator.repairAfterMutation(c);
     b.end();
+  },
+);
+
+Deno.bench(
+  "populatePopulation (4 members, mutationRate 1) at 13,192 neurons",
+  { n: 2, warmup: 0, group: "populatePopulation" },
+  async (b) => {
+    const dir = await Deno.makeTempDir();
+    try {
+      const neat = new Neat(2511, 5, {
+        seed: 4281,
+        populationSize: 4,
+        mutationRate: 1,
+        mutationAmount: 1,
+        experimentStore: dir,
+      } as NeatOptions, []);
+      const s = seed.shallowClone();
+      b.start();
+      await neat.populatePopulation(s);
+      b.end();
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
   },
 );
