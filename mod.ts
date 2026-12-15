@@ -203,9 +203,8 @@ export type {
  *
  * Issue #3929: `NeatOptions.evaluationArchive` keeps every **exact** fitness
  * evaluation as a `(descriptor, score)` pair in an append-only, versioned,
- * size-bounded JSONL (JSON Lines) file — the training set a surrogate model has
- * to be fitted to. Off by default, and deliberately absent from the creature
- * export: this is run infrastructure, not part of a creature.
+ * size-bounded JSONL (JSON Lines) file. Off by default, and deliberately absent
+ * from the creature export: this is run infrastructure, not part of a creature.
  *
  * Read an archive with `readEvaluationArchive`; interpret a `descriptor` slot
  * by its position in `DESCRIPTOR_V1_FIELD_NAMES`; score a fresh candidate
@@ -229,146 +228,6 @@ export {
   EVALUATION_DESCRIPTOR_VERSION,
   NO_REFERENCE_DISTANCE,
 } from "@archive/EvaluationDescriptor.ts";
-/**
- * Issue #3931 — evolution control: the model-management policy of Jin (2011)
- * §4. It owns the per-generation question *is this creature worth an exact
- * evaluation?* and the guards that keep an approximate score out of every slot
- * that must hold ground truth: the elite band, `previousFittest`, the export,
- * and any ordering that would otherwise mix the two fidelities.
- *
- * Off by default (`strategy: "none"`): every creature is evaluated exactly,
- * every generation, and no creature carries a fidelity tag.
- *
- * @see {@link module:src/config/EvolutionControlConfig}
- * @see {@link module:src/NEAT/EvolutionControl}
- */
-export type {
-  EvolutionControlConfig,
-  EvolutionControlStrategy,
-  RequiredEvolutionControlConfig,
-} from "@config/EvolutionControlConfig.ts";
-export {
-  DEFAULT_EVOLUTION_CONTROL_CONFIG,
-  EVOLUTION_CONTROL_STRATEGIES,
-  resolveEvolutionControlConfig,
-} from "@config/EvolutionControlConfig.ts";
-export type {
-  CanaryReading,
-  EvolutionControlReason,
-  GenerationFidelity,
-  GenerationPlan,
-  GenerationSummary,
-} from "@neat/EvolutionControl.ts";
-export {
-  EvolutionControl,
-  orderingDivergence,
-} from "@neat/EvolutionControl.ts";
-export type { EvolutionControlErrorReason } from "@errors/EvolutionControlError.ts";
-export { EvolutionControlError } from "@errors/EvolutionControlError.ts";
-/**
- * Issue #3932 — offspring pre-selection: the surplus-and-screen lever of Jin
- * (2011) §4. Breeding produced exactly the offspring the population budget
- * called for and every one of them cost a full evaluation; this stage breeds a
- * surplus, ranks it with a cheap screen, and discards the rest before anyone
- * pays for them.
- *
- * Off by default (`ratio: 1`, `screen: "none"`): the breeder is asked for
- * exactly what the budget calls for and nothing is screened or discarded.
- *
- * @see {@link module:src/config/PreSelectionConfig}
- * @see {@link module:src/NEAT/PreSelection}
- */
-export type {
-  PreSelectionConfig,
-  PreSelectionScreenName,
-  RequiredPreSelectionConfig,
-} from "@config/PreSelectionConfig.ts";
-export {
-  DEFAULT_PRE_SELECTION_CONFIG,
-  MAX_PRE_SELECTION_RATIO,
-  PRE_SELECTION_SCREENS,
-  resolvePreSelectionConfig,
-} from "@config/PreSelectionConfig.ts";
-export type {
-  PreSelectionOutcome,
-  PreSelectionSummary,
-  ScreenRank,
-  SurvivorReason,
-} from "@neat/PreSelection.ts";
-export { PreSelection } from "@neat/PreSelection.ts";
-export type {
-  OffspringScreen,
-  SampledEvaluator,
-} from "@neat/OffspringScreen.ts";
-export {
-  createOffspringScreen,
-  MIN_TRAINING_POINTS,
-  SampledCorpusScreen,
-  SurrogateScreen,
-} from "@neat/OffspringScreen.ts";
-export type { PreSelectionErrorReason } from "@errors/PreSelectionError.ts";
-export { PreSelectionError } from "@errors/PreSelectionError.ts";
-/**
- * Issue #3933 — the surrogate uncertainty guard. A surrogate makes
- * *consistent* mistakes and an evolutionary algorithm finds them, so a
- * prediction here is either a value with a **mandatory** uncertainty beside it
- * or a refusal: there is no shape that carries a number without its
- * confidence. Exact evaluations are allocated by an acquisition rule with an
- * enforced exploration floor rather than by predicted rank, candidates outside
- * the region the archive covers are refused a prediction, and a one-directional
- * signed bias disables the surrogate path for the rest of the run.
- *
- * On by default wherever a surrogate screen runs
- * (`preSelection.uncertainty.enabled`), and
- * [`docs/SURROGATE_UNCERTAINTY.md`](./docs/SURROGATE_UNCERTAINTY.md) states
- * that the surrogate path must not run in production without it.
- *
- * @see {@link module:src/config/SurrogateUncertaintyConfig}
- * @see {@link module:src/surrogate/SurrogateGuard}
- */
-export type {
-  AcquisitionRule,
-  RequiredSurrogateUncertaintyConfig,
-  SurrogateUncertaintyConfig,
-} from "@config/SurrogateUncertaintyConfig.ts";
-export {
-  ACQUISITION_RULES,
-  DEFAULT_SURROGATE_UNCERTAINTY_CONFIG,
-  resolveSurrogateUncertaintyConfig,
-} from "@config/SurrogateUncertaintyConfig.ts";
-export type {
-  OutOfDistributionVerdict,
-  SurrogateVerdict,
-  UncertainPrediction,
-  UncertainSurrogate,
-} from "@surrogate/UncertainSurrogate.ts";
-export { assertVerdict, isPrediction } from "@surrogate/UncertainSurrogate.ts";
-export {
-  acquisitionValue,
-  confidenceBound,
-  expectedImprovement,
-} from "@surrogate/Acquisition.ts";
-export type {
-  AllocatedSlot,
-  Allocation,
-  AllocationDiagnostics,
-  AllocationReason,
-} from "@surrogate/ExactEvaluationAllocator.ts";
-export {
-  allocateExactEvaluations,
-  assertUncertaintyFloor,
-} from "@surrogate/ExactEvaluationAllocator.ts";
-export type {
-  CoverageOptions,
-  CoverageReading,
-} from "@surrogate/CoverageRegion.ts";
-export { CoverageRegion } from "@surrogate/CoverageRegion.ts";
-export type { DriftReading } from "@surrogate/DriftMonitor.ts";
-export { SignedBiasDriftMonitor } from "@surrogate/DriftMonitor.ts";
-export type { SurrogateRunDiagnostics } from "@surrogate/SurrogateGuard.ts";
-export { SurrogateGuard } from "@surrogate/SurrogateGuard.ts";
-export type { SurrogateUncertaintyErrorReason } from "@errors/SurrogateUncertaintyError.ts";
-export { SurrogateUncertaintyError } from "@errors/SurrogateUncertaintyError.ts";
 
 /**
  * Issue #3934 — the training-gain log: the memetic-budget instrumentation of
@@ -421,6 +280,8 @@ export {
   SCORE_FIDELITY_TAG,
   scoreFidelity,
 } from "@architecture/ScoreFidelity.ts";
+export type { ScoreFidelityErrorReason } from "@errors/ScoreFidelityError.ts";
+export { ScoreFidelityError } from "@errors/ScoreFidelityError.ts";
 
 export type {
   DescriptorCollisionGroup,

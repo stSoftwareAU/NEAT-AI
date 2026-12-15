@@ -178,10 +178,11 @@ Deno.test("enumerateOptionKeys - pins the real NeatArguments top-level surface",
   // realised gain), making 119. #4126 then added `exitOnUnreclaimableWorkers`
   // (the opt-in exit for a process pinned by an unstoppable worker), making 120.
   // Removing predictive coding in 9.0.0 then dropped `predictiveCoding`,
-  // leaving 119.
+  // leaving 119. Removing the surrogate experiment then dropped
+  // `evolutionControl` and `preSelection`, leaving 117.
   assertEquals(
     topLevel.length,
-    119,
+    117,
     "NeatArguments top-level key count changed",
   );
   assert(

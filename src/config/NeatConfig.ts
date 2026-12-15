@@ -80,14 +80,6 @@ import {
   resolveEvaluationArchiveConfig,
 } from "@config/EvaluationArchiveConfig.ts";
 import {
-  type EvolutionControlConfig,
-  resolveEvolutionControlConfig,
-} from "@config/EvolutionControlConfig.ts";
-import {
-  type PreSelectionConfig,
-  resolvePreSelectionConfig,
-} from "@config/PreSelectionConfig.ts";
-import {
   resolveTrainingGainLogConfig,
   type TrainingGainLogConfig,
 } from "@config/TrainingGainLogConfig.ts";
@@ -208,6 +200,17 @@ export function createNeatConfig(
         "drop the option",
       "REMOVED_OPTION",
     );
+  }
+  // The surrogate experiment (evolution control and offspring pre-selection)
+  // was removed after its kill gate failed; refuse its keys for the same reason.
+  for (const removed of ["evolutionControl", "preSelection"]) {
+    if (removed in opts) {
+      throw new ConfigurationError(
+        `${removed}: the surrogate experiment (evolution control and ` +
+          "offspring pre-selection) was removed from NEAT-AI; drop the option",
+        "REMOVED_OPTION",
+      );
+    }
   }
 
   // Issue #1400: Set up the global RNG before anything else uses randomness.
@@ -790,16 +793,6 @@ export function createNeatConfig(
     // an invalid retention bound is rejected rather than clamped.
     evaluationArchive: resolveEvaluationArchiveConfig(
       opts.evaluationArchive as EvaluationArchiveConfig | undefined,
-    ),
-    // Issue #3931: the evolution-control policy is off unless the caller asks
-    // for a strategy; an out-of-range knob is rejected rather than clamped.
-    evolutionControl: resolveEvolutionControlConfig(
-      opts.evolutionControl as EvolutionControlConfig | undefined,
-    ),
-    // Issue #3932: no surplus is bred unless the caller asks for one, and a
-    // ratio the stage cannot honour is rejected rather than clamped.
-    preSelection: resolvePreSelectionConfig(
-      opts.preSelection as PreSelectionConfig | undefined,
     ),
     // Issue #3934: nothing is recorded and no disk is touched unless the
     // caller asks for the log; an invalid bound is rejected, never clamped.

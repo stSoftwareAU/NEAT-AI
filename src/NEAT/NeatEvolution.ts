@@ -335,11 +335,6 @@ export async function evolve(
     );
   }
 
-  // Issue #3931: decide this generation's fidelity before anything is
-  // evaluated. With the default `strategy: "none"` this is always an exact
-  // sweep, which is what every generation before this issue already ran.
-  neat.evolutionControl.beginGeneration(neat.currentGeneration);
-
   // Issue #3929: stamp this generation's records and measure the descriptor's
   // genetic-distance slot against the fittest creature the run has so far.
   neat.evaluationArchive?.beginGeneration(
@@ -399,40 +394,6 @@ export async function evolve(
       fitnessMs,
       Date.now() - evolveStartMs,
     );
-  }
-
-  // Issue #3931: every generation states its fidelity and how many exact
-  // evaluations it paid for, so a run's trace can be read after the fact. An
-  // active policy says so at info; an unmanaged run keeps it to debug rather
-  // than repeating "exact" on every line of a default run.
-  const fidelitySummary = neat.evolutionControl.summarise(neat.population);
-  const fidelityLine = neat.evolutionControl.describe(fidelitySummary);
-  if (neat.evolutionControl.active) getLogger().info(fidelityLine);
-  else getLogger().debug(fidelityLine);
-  // A plan the sweep did not honour is stated once, loudly, rather than left
-  // to be inferred from a trace that says "approximate" beside an
-  // all-exact count.
-  const unhonoured = neat.evolutionControl.unhonouredPlanWarning(
-    fidelitySummary,
-  );
-  if (unhonoured) getLogger().warn(unhonoured);
-
-  // Issue #3932: a screen that learns from exact scores is taught here, on the
-  // only scores in the run that are ground truth. A screened-out creature
-  // never reaches this point, so nothing the screen rejected can teach it.
-  neat.preSelection.observe(neat.population, neat.currentGeneration);
-
-  // Issue #3933: the residuals of this generation, differenced against what
-  // the surrogate predicted before it was paid for. A one-directional bias is
-  // the false-optimum signature, and the monitor disables the surrogate path
-  // for the rest of the run when it sees one.
-  const driftLine = neat.preSelection.describeDrift();
-  if (driftLine) {
-    if (neat.preSelection.surrogateGuard?.disabled === true) {
-      getLogger().warn(driftLine);
-    } else {
-      getLogger().info(driftLine);
-    }
   }
 
   // Issue #2457: Commit any squash-mutation outcomes captured last generation
@@ -559,32 +520,6 @@ export async function evolve(
   );
   const elitists = results.elitists;
 
-  // Issue #3931: the elite band and `previousFittest` are always exact. The
-  // assertion below compares the two scores, and satisfying it with an
-  // approximate number would let the lineage proceed from a false premise —
-  // Jin (2011) §4's false optimum, arrived at silently.
-  //
-  // Only an *active* policy enforces it, because only an active policy is
-  // entitled to change what a run does. With `strategy: "none"` the guarantee
-  // is racing's (`RacingRanking.ts` ranks every abandoned creature below every
-  // scored one), and behaviour is identical to every build before this issue.
-  if (neat.evolutionControl.active) {
-    neat.evolutionControl.assertExactAll(elitists, "elitism");
-    if (previousFittest) {
-      neat.evolutionControl.assertExact(previousFittest, "previousFittest");
-    }
-  }
-
-  // Issue #3932: the number that decides whether the screen is worth having —
-  // where the screen ranked the creatures that went on to become elites. A
-  // screen whose elites come from the bottom of its own ordering is
-  // anti-correlated with what matters, and this is where that shows up.
-  if (neat.preSelection.active) {
-    const eliteRanks = neat.preSelection.recordElites(elitists);
-    const eliteRankLine = neat.preSelection.describeEliteRanks(eliteRanks);
-    if (eliteRankLine) getLogger().info(eliteRankLine);
-  }
-
   let tmpFittest = elitists[0];
 
   assert(tmpFittest.uuid, "Fittest creature has no UUID");
@@ -622,16 +557,6 @@ export async function evolve(
 
   fittest.score = tmpFittest.score;
   assert(fittest.score, "No fittest score found");
-
-  // Issue #3931: no approximate score leaves the run. The clone carries the
-  // source creature's tags, so the fidelity travels with the export. Gated on
-  // an active policy for the same reason as the elite guard above.
-  if (neat.evolutionControl.active) {
-    neat.evolutionControl.assertExact(
-      fittest,
-      "export of the fittest creature",
-    );
-  }
 
   // Issue #1039: Record fitness for plateau detection
   neat.plateauDetector.recordFitness(fittest.score);
@@ -986,14 +911,10 @@ export async function evolve(
   // breeding quotas in proportion to summed adjusted fitness. The
   // species_adjusted statistics computed earlier this generation are
   // the inputs.
-  // Issue #3932: pre-selection asks the breeder for a surplus so the screen
-  // has something to reject. With the stage off — or a screen that cannot rank
-  // yet — this is `newPopSize`, exactly what the budget calls for.
-  const breedingTarget = neat.preSelection.offspringTarget(newPopSize);
-  let speciesQuotas = neat.config.fitnessSharing.enabled && breedingTarget > 0
+  let speciesQuotas = neat.config.fitnessSharing.enabled && newPopSize > 0
     ? allocateBreedingQuotas(
       genus,
-      breedingTarget,
+      newPopSize,
       neat.config.fitnessSharing.minSpeciesSlots,
     )
     : undefined;
@@ -1011,7 +932,7 @@ export async function evolve(
   }
   let breedingPhase: EventLoopWatchdogPhase = "parent-selection";
   const rawBreedingPromise = parallelBreeding.breedBatch(
-    breedingTarget,
+    newPopSize,
     speciesQuotas,
     // Each worker's first pull runs synchronously inside this call, while the
     // phase is still `parent-selection`; later pulls report once the main
@@ -1176,10 +1097,6 @@ export async function evolve(
   if (abandoned()) {
     return abandonedConstructionResult();
   }
-  // Issue #3932: where the bred slice starts, so pre-selection screens the
-  // offspring and nothing else. The creative-thinking clone ahead of it is
-  // derived from an elite and is never a screening candidate.
-  const bredSliceStart = newPopulation.length;
   // Issue #2897: Stack-safe in-place append. Spreading an unbounded
   // offspringBatch into push() arguments throws RangeError once the batch
   // exceeds V8's argument/stack limit; appendAll uses an indexed loop instead.
@@ -1219,36 +1136,9 @@ export async function evolve(
   neat.markPhase("untracked");
   const mutationMs = Date.now() - mutationStartMs;
 
-  // Issue #3932: screen the surplus down to the population budget, after
-  // mutation so the screen judges the creature fitness will actually be asked
-  // to evaluate. A screened-out creature is dropped here and never scored, so
-  // it reaches neither the archive, nor species statistics, nor an export.
-  if (mutationCompleted && neat.preSelection.active) {
-    const bred = newPopulation.slice(bredSliceStart);
-    const outcome = await neat.preSelection.select(
-      bred,
-      newPopSize,
-      neat.currentGeneration,
-    );
-    newPopulation.length = bredSliceStart;
-    appendAll(newPopulation, outcome.survivors);
-    getLogger().info(neat.preSelection.describe(outcome.summary));
-    // Issue #3933: where this generation's exact evaluations went — refusals,
-    // the uncertainty floor, and the acquisition rule — followed by the
-    // run-to-date totals. The run line is cumulative and is emitted every
-    // generation rather than at the end: a run that is killed by its deadline,
-    // or that never reaches a clean finish, still leaves its signed bias,
-    // uncertainty allocation and out-of-distribution rate in the trace.
-    const allocationLine = neat.preSelection.describeAllocation();
-    if (allocationLine) {
-      getLogger().info(allocationLine);
-      const runLine = neat.preSelection.describeSurrogateRun();
-      if (runLine) getLogger().info(runLine);
-    }
-  }
   // Issue #4202: the batch breeding returned, excluding the creative-thinking
-  // clone and measured before pre-selection, so the budget line compares like
-  // with like against `breedingTarget`.
+  // clone, so the budget line compares like with like against the population
+  // budget (`newPopSize`).
   const offspringCount = offspringBatch.length;
   // Issue #2312: Snapshot after mutation — main thread only
   const mutationUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
@@ -1324,7 +1214,7 @@ export async function evolve(
           `(elitists=${elitists.length}, trained=${trainedPopulation.length}, ` +
           `fineTuned=${fineTunedPopulation.length}, bred=${newPopulation.length} ` +
           `(offspring=${offspringCount} of ` +
-          `breedingTarget=${breedingTarget}), dna=${dnaPopulation.length})`,
+          `breedingTarget=${newPopSize}), dna=${dnaPopulation.length})`,
       );
     }
 
