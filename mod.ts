@@ -1108,22 +1108,6 @@ export type {
 } from "@transfer/mod.ts";
 
 /**
- * ONNX Export Module
- *
- * Issue #1866: Export trained creatures as ONNX models for deployment
- * in standard ML pipelines. Maps NEAT topology to ONNX computational
- * graphs with standard operator representations.
- *
- * @see {@link module:src/onnx/mod}
- */
-export {
-  checkOnnxCompatibility,
-  exportToOnnx,
-  isSquashSupported,
-} from "@onnx/mod.ts";
-export type { OnnxCompatibilityResult, OnnxExportOptions } from "@onnx/mod.ts";
-
-/**
  * Topology DOT / JSON export
  *
  * Issue #2417: Thin wrappers over the NEAT-AI-core `CompiledNetwork.to_dot`

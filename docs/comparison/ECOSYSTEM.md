@@ -53,8 +53,8 @@ everything else is a NEAT-AI extension):
 | Non-differentiable rewards | ❌ Needs differentiable loss    | ✅ Direct fitness on any scalar score     |
 | Adding input features      | Retrain from scratch            | ✅ UUID-keyed, no restart                 |
 | Distributed training       | Data/model parallel             | ✅ Island model + centralised combination |
-| Pre-trained model zoo      | ✅ Extensive                    | ❌ None (transfer via checkpoints/ONNX)   |
-| Interchange format         | SavedModel, ONNX                | ✅ ONNX export + custom JSON              |
+| Pre-trained model zoo      | ✅ Extensive                    | ❌ None (transfer via checkpoints)        |
+| Interchange format         | SavedModel, ONNX                | 🟡 Custom JSON only                       |
 | Ecosystem maturity         | ✅ Industry standard            | 🟡 Focused, single-purpose                |
 
 ## 🔀 Key differences
@@ -65,7 +65,7 @@ everything else is a NEAT-AI extension):
 - **Standard libraries**: fixed architectures, transfer learning from
   pre-trained models.
 - **NEAT-AI**: dynamic architectures with transfer learning via checkpoint
-  export/import, and ONNX export for interoperability.
+  export/import.
 
 ## 🧭 When to use each
 

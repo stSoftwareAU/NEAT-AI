@@ -338,18 +338,12 @@ evolutionary-path visualisation, decision-boundary visualisation, saliency maps.
 
 ### 13. 📦 Standard Format Export
 
-**Current state**: ✅ ONNX export implemented (Issue #1866). Custom JSON format
-remains for internal serialisation.
+**Current state**: creatures serialise only to NEAT-AI's own JSON format, plus
+the topology DOT / JSON export for tooling. The ONNX export added in Issue #1866
+had no production caller and was removed.
 
-**What we have**:
-
-- ✅ **ONNX export**: converts creature topology to ONNX computational graphs
-  (each neuron mapped to weighted sum → bias → activation), with compatibility
-  checking via `checkOnnxCompatibility()` for unsupported features (IF/MINIMUM/
-  MAXIMUM aggregates and recurrent connections).
-
-**What's still missing**: TensorFlow Lite export for mobile, CoreML export for
-Apple devices, and PyTorch model conversion.
+**What's still missing**: ONNX export, TensorFlow Lite export for mobile, CoreML
+export for Apple devices, and PyTorch model conversion.
 
 **Impact**: integration with existing ML pipelines; deployment flexibility.
 

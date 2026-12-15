@@ -6,9 +6,8 @@ page lists every field plus the optional sub-configuration objects.
 
 > **Acronyms:** API (Application Programming Interface), MCMC (Markov Chain
 > Monte Carlo), MSE (Mean Squared Error), L2 (squared-magnitude regularisation),
-> ONNX (Open Neural Network Exchange), JSON (JavaScript Object Notation), RNG
-> (Random Number Generator), CRISPR (Clustered Regularly Interspaced Short
-> Palindromic Repeats).
+> JSON (JavaScript Object Notation), RNG (Random Number Generator), CRISPR
+> (Clustered Regularly Interspaced Short Palindromic Repeats).
 
 For prose-level guidance on choosing values, see the long-form
 [Configuration Guide](../CONFIGURATION_GUIDE.md). This page is the

@@ -57,7 +57,6 @@
     "@mutate/": "./src/mutate/",
     "@neat/": "./src/NEAT/",
     "@neuron/": "./src/neuron/",
-    "@onnx/": "./src/onnx/",
     "@optimize/": "./src/optimize/",
     "@predictiveCoding/": "./src/predictiveCoding/",
     "@presets/": "./src/presets/",

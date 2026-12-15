@@ -1,13 +1,12 @@
 # 📤 Interop and Specialised Tooling
 
-Transfer learning, ONNX export, topology export, and the Intelligent Design
-squash optimiser — entry points that connect NEAT-AI to external
-machine-learning pipelines and tooling.
+Transfer learning, topology export, and the Intelligent Design squash optimiser
+— entry points that connect NEAT-AI to external machine-learning pipelines and
+tooling.
 
-> **Acronyms:** API (Application Programming Interface), ONNX (Open Neural
-> Network Exchange), JSON (JavaScript Object Notation), DOT (Graphviz
-> description language), UUID (Universally Unique Identifier), ML (Machine
-> Learning).
+> **Acronyms:** API (Application Programming Interface), JSON (JavaScript Object
+> Notation), DOT (Graphviz description language), UUID (Universally Unique
+> Identifier), ML (Machine Learning).
 
 ## 📦 Exports documented here
 
@@ -15,8 +14,6 @@ machine-learning pipelines and tooling.
   `createSeededPopulation`, `CheckpointInterface`, `CheckpointMetadata`,
   `CheckpointExportOptions`, `CheckpointImportOptions`,
   `PopulationSeedingOptions`
-- ONNX: `exportToOnnx`, `checkOnnxCompatibility`, `isSquashSupported`,
-  `OnnxCompatibilityResult`, `OnnxExportOptions`
 - Topology export: `exportTopologyDot`, `exportTopologyJson`,
   `TopologyExportJson`, `TopologyExportNode`, `TopologyExportSynapse`
 - Intelligent Design: `alternativeSquashes`, `cleanKnowledge`,
@@ -152,69 +149,6 @@ const population = createSeededPopulation({
 
 ---
 
-## 📤 ONNX Export
-
-Issue #1866: Export trained NEAT (NeuroEvolution of Augmenting Topologies)
-creatures to the [ONNX](https://onnx.ai/) (Open Neural Network Exchange) format
-for deployment in standard ML (Machine Learning) pipelines. The exported model
-produces identical outputs to the original creature (within floating-point
-precision).
-
-```typescript
-import {
-  checkOnnxCompatibility,
-  exportToOnnx,
-  isSquashSupported,
-} from "@stsoftware/neat-ai";
-
-import type {
-  OnnxCompatibilityResult,
-  OnnxExportOptions,
-} from "@stsoftware/neat-ai";
-```
-
-### `checkOnnxCompatibility(creature)`
-
-Checks whether a creature can be exported to ONNX format. Aggregate functions
-(IF, MINIMUM, MAXIMUM) are not supported.
-
-```typescript
-const compat: OnnxCompatibilityResult = checkOnnxCompatibility(creature);
-if (!compat.compatible) {
-  console.log("Unsupported squashes:", compat.unsupportedSquashes);
-}
-```
-
-| Field                 | Type       | Description                                |
-| --------------------- | ---------- | ------------------------------------------ |
-| `compatible`          | `boolean`  | Whether the creature can be exported       |
-| `unsupportedSquashes` | `string[]` | List of unsupported squash functions found |
-
-`isSquashSupported(name)` is the per-squash predicate used internally to build
-that list.
-
-### `exportToOnnx(creature, options?)`
-
-Converts a creature to an ONNX binary model.
-
-```typescript
-const onnxBytes = exportToOnnx(creature, { graphName: "my-model" });
-Deno.writeFileSync("model.onnx", onnxBytes);
-```
-
-| Parameter           | Type       | Description                                          |
-| ------------------- | ---------- | ---------------------------------------------------- |
-| `creature`          | `Creature` | The creature to export                               |
-| `options.graphName` | `string`   | Name for the ONNX graph (default: `"neat_creature"`) |
-
-**Returns:** `Uint8Array` — binary ONNX model.
-
-> [!WARNING]
-> Recurrent connections (feedback loops) are not supported in ONNX export.
-> Creatures must use feed-forward topology only.
-
----
-
 ## 🗺️ Topology export (DOT / JSON)
 
 Issue #2417: Thin wrappers over the NEAT-AI-core `CompiledNetwork.to_dot` and
@@ -273,9 +207,7 @@ For the complete narrative guide, see
 ## 🔗 Related topics
 
 - [Creature](CREATURE.md) — `Creature.exportJSON()` produces the
-  `CreatureExport` consumed by transfer learning and ONNX paths.
-- [Costs and activations](COSTS_AND_ACTIVATIONS.md) — squash names that
-  determine ONNX compatibility.
+  `CreatureExport` consumed by transfer learning.
 - [Evolution API](EVOLUTION.md) — `createSeededPopulation()` integrates with
   `Creature.evolveDir()`.
 - [`docs/INTELLIGENT_DESIGN.md`](../INTELLIGENT_DESIGN.md) — squash optimisation

@@ -268,13 +268,6 @@ to a dedicated guide, the contrast with standard NEAT is documented there.
   - **Prior art (📚 borrowed):** ordinary transfer learning — freeze, remap,
     fine-tune. The UUID-keyed remapping across differing input/output sets is
     the NEAT-AI-specific part.
-- ✅ **ONNX Format Export** _(NEAT-AI extension)_: Exports trained creatures to
-  the [ONNX](https://onnx.ai/) binary format for interoperability with standard
-  ML tooling. Converts creature topology to ONNX computational graphs with
-  compatibility checking for unsupported features (aggregate functions,
-  recurrent connections).
-  - **Prior art (🔧 engineering):** format interoperability against the ONNX
-    specification; no literature ancestor.
 - ✅ **Adaptive Population Sizing** _(NEAT-AI extension)_: Automatically adjusts
   population size based on species diversity metrics — growing the population
   when diversity is low (premature convergence) and shrinking it during

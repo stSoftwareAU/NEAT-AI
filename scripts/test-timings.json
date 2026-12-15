@@ -961,8 +961,6 @@
     "test/neuron/NeuronSerialization.ts": 0.005,
     "test/neuron/NeuronTopology.ts": 0.006,
     "test/neuron/NeuronUUID.ts": 0.008,
-    "test/onnx/OnnxExport.ts": 0.028,
-    "test/onnx/ProtobufEncoder.ts": 0.001,
     "test/optimization/LearningRateRandomization.ts": 0.005,
     "test/optimization/MiniBatch.ts": 0.063,
     "test/optimization/SparseSelection.ts": 0.048,
