@@ -110,7 +110,7 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   between runs.
 - Removed dead code with no caller: `BatchDiscoveryValidator` and its types,
   `SquashUtils` (`isAggregationSquash`, `isParallelMergeableSquash`), and ten
-  one-off test-ID codemod scripts under `scripts/`. None was exported from
+  one-off scripts that rewrote test IDs under `scripts/`. None was exported from
   `mod.ts`.
 - Removed the finished study harnesses whose write-ups record a negative or
   no-go result: admission persistence (#4163), budget conditioned (#4161),
