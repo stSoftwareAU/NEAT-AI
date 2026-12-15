@@ -19,8 +19,13 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { buildWireToRuntimeIdMap } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 import {
+  analyzeSelectedNeuronsForHarmfulRemoval,
+  findCandidateSquash,
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts";
+import {
   runTracedNeuronAnalysis,
 } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts";
+import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
@@ -98,7 +103,11 @@ interface PreparedStructure {
 }
 
 async function prepareStructure(
-  options: { readThrows?: boolean; onRead?: () => void } = {},
+  options: {
+    readThrows?: boolean;
+    onRead?: () => void;
+    records?: typeof SAMPLE_RECORDS;
+  } = {},
 ): Promise<PreparedStructure> {
   await initWasmForTests();
 
@@ -120,7 +129,7 @@ async function prepareStructure(
     readDiscoveryRecords: () => {
       options.onRead?.();
       if (options.readThrows) throw new Error("stub read failure");
-      return { success: true, records: SAMPLE_RECORDS };
+      return { success: true, records: options.records ?? SAMPLE_RECORDS };
     },
   };
 
@@ -494,4 +503,251 @@ Deno.test("runTracedNeuronAnalysis - a throwing compute rejects and logs an erro
     ),
     "an error outcome must be logged at warn level",
   );
+});
+
+// ── deadline passing during the synchronous compute (Issue #4280) ────────
+
+const COMPUTE_RECORD_COUNT = 20_000;
+
+/**
+ * Build records whose `value` getter calls `onFirstRead` once, so a test can
+ * flip the deadline from inside the synchronous compute.
+ */
+function makeGetterRecords(
+  valueOf: (i: number) => number,
+  activationOf: (i: number) => number,
+  errorOf: (i: number) => number,
+  onFirstRead: () => void,
+): DiscoverRecord[] {
+  let started = false;
+  const records: DiscoverRecord[] = [];
+  for (let i = 0; i < COMPUTE_RECORD_COUNT; i++) {
+    const value = valueOf(i);
+    const record = {
+      "neuron_uuid": "hidden-a",
+      "obs_index": i,
+      activation: activationOf(i),
+      errors: [errorOf(i)],
+    };
+    Object.defineProperty(record, "value", {
+      enumerable: true,
+      get: () => {
+        if (!started) {
+          started = true;
+          onFirstRead();
+        }
+        return value;
+      },
+    });
+    records.push(record as unknown as DiscoverRecord);
+  }
+  return records;
+}
+
+Deno.test("findCandidateSquash - a deadline passing during the synchronous compute yields no candidate (Issue #4280)", async () => {
+  await initWasmForTests();
+  const creature = makeTestCreature();
+  const id = buildWireToRuntimeIdMap(creature).get("hidden-a");
+  assert(id !== undefined, "hidden-a must resolve");
+
+  let past = false;
+  const stopped = makeGetterRecords(
+    (i) => (i % 100) / 100,
+    (i) => (i % 100) / 100,
+    () => 0.05,
+    () => {
+      past = true;
+    },
+  );
+  const result = findCandidateSquash(
+    creature,
+    id,
+    stopped,
+    () => 0,
+    false,
+    () => {},
+    undefined,
+    undefined,
+    () => past,
+  );
+  assertEquals(result, undefined);
+
+  const control = makeGetterRecords(
+    (i) => (i % 100) / 100,
+    (i) => (i % 100) / 100,
+    () => 0.05,
+    () => {},
+  );
+  const controlResult = findCandidateSquash(
+    creature,
+    id,
+    control,
+    () => 0,
+    false,
+    () => {},
+    undefined,
+    undefined,
+    () => false,
+  );
+  assert(
+    controlResult !== undefined,
+    "without a deadline the same records yield a candidate",
+  );
+  assertEquals(controlResult.neuronUuid, "hidden-a");
+});
+
+Deno.test("harmful-neuron analysis - a deadline passing during the synchronous compute yields no candidate and logs a compute-stage skip (Issue #4280)", async () => {
+  await initWasmForTests();
+  const creature = makeTestCreature();
+  const id = buildWireToRuntimeIdMap(creature).get("hidden-a");
+  assert(id !== undefined, "hidden-a must resolve");
+
+  // Ideal activation 0 against a current activation of 1e6: harmful.
+  const harmful = (onFirstRead: () => void) =>
+    makeGetterRecords(() => 0, () => 1e6, () => 0, onFirstRead);
+
+  let past = false;
+  const stopped = harmful(() => {
+    past = true;
+  });
+  const logs: CapturedLog[] = [];
+  const result = await analyzeSelectedNeuronsForHarmfulRemoval(
+    creature,
+    [id],
+    () => Promise.resolve(stopped),
+    "/tmp-not-used",
+    true,
+    (level, message) => logs.push({ level, message }),
+    undefined,
+    () => past,
+  );
+  assertEquals(result, undefined);
+  assert(
+    hasLine(logs, [
+      "analysis=harmful-neuron",
+      "phase=exited",
+      "outcome=skipped-deadline stage=compute",
+    ]),
+    "the compute-stage skip must be logged",
+  );
+
+  const control = harmful(() => {});
+  const controlResult = await analyzeSelectedNeuronsForHarmfulRemoval(
+    creature,
+    [id],
+    () => Promise.resolve(control),
+    "/tmp-not-used",
+    true,
+    () => {},
+    undefined,
+    () => false,
+  );
+  assertEquals(controlResult?.length, 1);
+  assertEquals(controlResult?.[0].neuronUuid, "hidden-a");
+});
+
+Deno.test("squash analysis - a synchronous compute that outlasts the chunk deadline settles at the deadline, not after the whole compute (Issue #4280)", async () => {
+  const records = Array.from({ length: COMPUTE_RECORD_COUNT }, (_, i) => ({
+    "neuron_uuid": "hidden-a",
+    "obs_index": i,
+    activation: (i % 100) / 100,
+    value: (i % 100) / 100,
+    errors: [0.05],
+  }));
+  const start = 1_000_000;
+  const deadline = start + 5_000;
+
+  // Each IDENTITY squash call is one fake millisecond of synchronous work.
+  let clock = start;
+  const nowStub = stub(Date, "now", () => clock);
+  const squashStub = stub(
+    IDENTITY.prototype,
+    "squash",
+    function (x: number) {
+      clock += 1;
+      return x;
+    },
+  );
+  const { logs, restore } = captureLogs();
+  const stopped = await prepareStructure({ records });
+  const control = await prepareStructure({ records });
+  try {
+    clock = start;
+    stopped.structure.configureLogging({
+      verbose: true,
+      discoveryID: "sync-compute",
+    });
+    const result = await stopped.structure.analyzeSelectedNeuronsSquashes(
+      [stopped.ids.a],
+      undefined,
+      undefined,
+      deadline,
+    );
+    assertEquals(result, []);
+    assert(
+      hasLine(logs, [
+        "analysis=squash",
+        "neuron=hidden-a",
+        "outcome=skipped-deadline stage=compute",
+      ]),
+      "the compute-stage skip must be logged",
+    );
+    assert(
+      clock - deadline < 5_000,
+      `analysis must settle shortly after the deadline, overran by ${
+        clock - deadline
+      } ms`,
+    );
+
+    clock = start;
+    const controlResult = await control.structure
+      .analyzeSelectedNeuronsSquashes([control.ids.a], undefined, undefined);
+    assertEquals(controlResult?.length, 1);
+    assertEquals(controlResult?.[0].neuronUuid, "hidden-a");
+    assert(
+      clock - start >= COMPUTE_RECORD_COUNT,
+      "without a chunk deadline the whole compute must run",
+    );
+  } finally {
+    squashStub.restore();
+    nowStub.restore();
+    restore();
+    await stopped.structure.cleanUp();
+    await Deno.remove(stopped.tempParquetPath);
+    await control.structure.cleanUp();
+    await Deno.remove(control.tempParquetPath);
+  }
+});
+
+Deno.test("runTracedNeuronAnalysis - a compute stopped by the deadline logs a compute-stage skip", async () => {
+  let flag = false;
+  const logs: CapturedLog[] = [];
+  const result = await runTracedNeuronAnalysis<number[], number>({
+    kind: "squash",
+    neuronUuid: "hidden-a",
+    isPastDeadline: () => flag,
+    log: (level, message) => logs.push({ level, message }),
+    load: () => Promise.resolve([1]),
+    compute: (_records, isPastDeadline) => {
+      flag = true;
+      return isPastDeadline() ? undefined : 1;
+    },
+  });
+  assertEquals(result, undefined);
+  assert(
+    hasLine(logs, ["phase=exited", "outcome=skipped-deadline stage=compute"]),
+  );
+
+  const controlLogs: CapturedLog[] = [];
+  const control = await runTracedNeuronAnalysis<number[], number>({
+    kind: "squash",
+    neuronUuid: "hidden-a",
+    isPastDeadline: () => false,
+    log: (level, message) => controlLogs.push({ level, message }),
+    load: () => Promise.resolve([1]),
+    compute: () => undefined,
+  });
+  assertEquals(control, undefined);
+  assert(hasLine(controlLogs, ["phase=exited", "outcome=none"]));
+  assert(!hasLine(controlLogs, ["skipped-deadline"]));
 });

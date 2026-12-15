@@ -1,0 +1,207 @@
+/**
+ * Worker fixture for `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
+ * (Issue #4280).
+ *
+ * Runs inside a real Deno Worker behind the production message loop
+ * (`setupWorkerMessageLoop`). A `discover` request runs the real
+ * `runAnalysisLoop` with native analysis unavailable, so the JavaScript squash
+ * and harmful-neuron fallback analyses run. Their synchronous compute is the
+ * slow part: the worker's clock is a fake one that each `IDENTITY` squash call
+ * moves forward one millisecond, so one focus neuron's compute outlasts the
+ * analysis deadline. The worker answers with a JSON report in `echo.message`.
+ *
+ * An `echo` request never answers. The test uses it as a control: a worker
+ * terminated with that request in flight could not be stopped cleanly.
+ */
+import { stub } from "@std/testing/mock";
+import { setupWorkerMessageLoop } from "@workers/workerEntryPoint.ts";
+import { buildWorkerErrorResponse } from "@multithreading/workers/WorkerErrorResponse.ts";
+import type {
+  RequestData,
+  ResponseData,
+} from "@multithreading/workers/WorkerHandler.ts";
+import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import { runAnalysisLoop } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts";
+import { DiscoveryPerformanceStats } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryPerformance.ts";
+import { PhaseDiagnostics } from "@architecture/ErrorGuidedStructuralEvolution/PhaseDiagnostics.ts";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import type { DataRecordInterface } from "@architecture/DataSet.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
+import { Creature } from "@creature";
+import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
+import { type Logger, setLogger } from "@utils/Logger.ts";
+import { initWasmForTests } from "../../_initWasm.ts";
+
+/** Records the focus neuron's analyses read: 20,000 fake ms of squash work each. */
+export const FIXTURE_RECORD_COUNT = 20_000;
+/** Analysis budget on the fake clock. */
+export const FIXTURE_BUDGET_MS = 5_000;
+/** Grace past the analysis deadline: above one 1,024-record check interval. */
+export const FIXTURE_GRACE_MS = 2_000;
+
+/** What the worker reports back for a `discover` request. */
+export interface FallbackDeadlineReport {
+  /** Fake-clock analysis deadline. */
+  deadlineMs: number;
+  /** Fake clock when the analysis loop returned. */
+  settledAtMs: number;
+  /** Parquet reads made once native analysis had been attempted. */
+  armedReads: number;
+  /** Whether native analysis was attempted (and refused). */
+  nativeAttempted: boolean;
+  /** The worker's `[discovery-analysis]` trace lines. */
+  traceLines: string[];
+}
+
+function makeCreature(): Creature {
+  const json: CreatureExport = {
+    input: 2,
+    output: 1,
+    neurons: [
+      { uuid: "hidden-a", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
+      { uuid: "output-0", type: "output", squash: IDENTITY.NAME, bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "hidden-a", weight: 0.5 },
+      { fromUUID: "input-1", toUUID: "hidden-a", weight: -0.5 },
+      { fromUUID: "hidden-a", toUUID: "output-0", weight: 0.5 },
+    ],
+  };
+  const creature = Creature.fromJSON(json);
+  creature.validate();
+  CreatureUtil.makeUUID(creature);
+  return creature;
+}
+
+function makeTrainingData(): DataRecordInterface[] {
+  const samples: DataRecordInterface[] = [];
+  for (let i = 0; i < 20; i++) {
+    samples.push({
+      input: Float32Array.from([i / 20, (i + 1) / 20]),
+      output: Float32Array.from([i / 10]),
+    });
+  }
+  return samples;
+}
+
+async function runFallbackAnalysis(): Promise<FallbackDeadlineReport> {
+  await initWasmForTests();
+  const traceLines: string[] = [];
+  const keep = (...args: unknown[]) => {
+    const line = args.map(String).join(" ");
+    if (line.includes("[discovery-analysis]")) traceLines.push(line);
+  };
+  const logger: Logger = { debug: keep, info: keep, warn: keep, error: keep };
+
+  const records = Array.from({ length: FIXTURE_RECORD_COUNT }, (_, i) => ({
+    "neuron_uuid": "hidden-a",
+    "obs_index": i,
+    activation: (i % 100) / 100,
+    value: (i % 100) / 100,
+    errors: [0.05],
+  }));
+
+  const tempParquetPath = await Deno.makeTempFile({
+    prefix: "fallback-analysis-worker-",
+    suffix: ".parquet",
+  });
+  let nativeAttempted = false;
+  let armedReads = 0;
+  const structure = new DiscoverStructure(makeCreature(), 600, 100, {
+    isRustDiscoveryEnabled: () => true,
+    isRustLibraryAvailable: () => true,
+    recordDiscovery: () => ({ success: true, file: tempParquetPath }),
+    mergeDiscoveryParquet: () => ({
+      success: true,
+      outputFile: tempParquetPath,
+    }),
+    // Native analysis is unavailable: every native analysis returns no result.
+    analyzeParallel: () => {
+      nativeAttempted = true;
+      return null;
+    },
+    readDiscoveryRecords: () => {
+      // Focus selection reads before the chunk loop; keep those empty.
+      if (!nativeAttempted) return { success: true, records: [] };
+      armedReads++;
+      return { success: true, records };
+    },
+  });
+  structure.configureLogging({ verbose: true, discoveryID: "worker-4280" });
+  const neuronPromises = new Map<number, Promise<void>>();
+  structure.initialize(neuronPromises);
+  structure.record(makeTrainingData(), neuronPromises);
+  await structure.flushRustRecording();
+
+  const config = createNeatConfig({
+    discoveryAnalysisTimeoutMinutes: 10,
+    discoveryMaxNeurons: 1,
+    discoveryAnalysisChunkSize: 1,
+    discoveryAnalysisPerChunkMaxMs: 0,
+  });
+
+  // From here on the worker's clock is fake: each IDENTITY squash call is one
+  // millisecond of synchronous compute.
+  const startMs = 4_000_000_000_000;
+  const deadlineMs = startMs + FIXTURE_BUDGET_MS;
+  let clock = startMs;
+  const nowStub = stub(Date, "now", () => clock);
+  const squashStub = stub(
+    IDENTITY.prototype,
+    "squash",
+    function (x: number) {
+      clock += 1;
+      return x;
+    },
+  );
+  // The structure's own analysis timeout is read on the same fake clock.
+  structure.extendTimeoutForAnalysis(600);
+  let settledAtMs: number;
+  // Installed last: building the config also installs a logger.
+  setLogger(logger);
+  try {
+    await runAnalysisLoop(
+      {
+        ID: "worker-4280",
+        config,
+        discoveryMaxNeurons: 1,
+        costOfGrowth: 0,
+        analysisChunkSize: 1,
+        perChunkMaxMs: 0,
+        perChunkGraceMs: FIXTURE_GRACE_MS,
+        now: () => clock,
+        getTimeoutTS: () => deadlineMs,
+        refreshAnalysisTimeout: () => {},
+        heapCriticalProbe: () => false,
+      },
+      structure,
+      new DiscoveryPerformanceStats(),
+      new PhaseDiagnostics("analysis"),
+    );
+    settledAtMs = clock;
+  } finally {
+    squashStub.restore();
+    nowStub.restore();
+    await structure.cleanUp();
+    await Deno.remove(tempParquetPath).catch(() => {});
+  }
+  return { deadlineMs, settledAtMs, armedReads, nativeAttempted, traceLines };
+}
+
+if (import.meta.main) {
+  setupWorkerMessageLoop<RequestData, ResponseData>({
+    async process(data: RequestData): Promise<ResponseData> {
+      if (data.discover) {
+        const report = await runFallbackAnalysis();
+        return {
+          taskID: data.taskID,
+          duration: 0,
+          echo: { message: JSON.stringify(report) },
+        };
+      }
+      // Control: a request that never answers.
+      return await new Promise<ResponseData>(() => {});
+    },
+  }, buildWorkerErrorResponse);
+}

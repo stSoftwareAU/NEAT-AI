@@ -7,7 +7,8 @@
  * left no record of which neuron it was on. Each neuron now logs when it
  * enters, yields to the event loop so a caller's deadline timer can fire
  * between neurons' synchronous work, checks the deadline before and after
- * loading its records, and logs how it exited.
+ * loading its records, hands the deadline check to the compute so a long
+ * synchronous pass can stop itself, and logs how it exited.
  */
 
 export type NeuronAnalysisKind = "squash" | "harmful-neuron";
@@ -22,14 +23,24 @@ export interface TracedNeuronAnalysis<R, T> {
     message: string,
   ) => void;
   readonly load: () => Promise<R>;
-  readonly compute: (records: R) => T | undefined;
+  /**
+   * Synchronous analysis of the loaded records. It receives the deadline check
+   * and should poll it, returning `undefined` once past, because the caller's
+   * race timer cannot fire while this runs.
+   */
+  readonly compute: (
+    records: R,
+    isPastDeadline: () => boolean,
+  ) => T | undefined;
 }
 
 /**
  * Run one neuron's analysis with entry, deadline and exit logging.
  *
  * Returns `undefined` without calling `compute` when the deadline has passed
- * before or after the load. Errors from `load` or `compute` are logged at warn
+ * before or after the load. `compute` is given the deadline check; a compute
+ * that returns `undefined` with the deadline past is logged as a `stage=compute`
+ * skip rather than as "no candidate" (Issue #4280). Errors from `load` or `compute` are logged at warn
  * level and rethrown.
  */
 export async function runTracedNeuronAnalysis<R, T>(
@@ -61,7 +72,16 @@ export async function runTracedNeuronAnalysis<R, T>(
       return undefined;
     }
 
-    const result = compute(records);
+    const result = compute(records, isPastDeadline);
+    if (result === undefined && isPastDeadline()) {
+      log(
+        "info",
+        `${prefix} phase=exited outcome=skipped-deadline stage=compute elapsedMs=${
+          Date.now() - startedAt
+        }`,
+      );
+      return undefined;
+    }
     const outcome = result !== undefined ? "candidate" : "none";
     log(
       "info",
