@@ -95,9 +95,7 @@ still bounds the total work.
 > `trainPerGen` buys neither guaranteed progress nor, necessarily, more steps.
 >
 > Both percentages are harness-scale properties of a 20-creature population, not
-> production readings. The per-training-event record lives in
-> [`trainingGainLog`](../TRAINING_GAIN_LOG.md) (off by default) so the same
-> question can be asked on a real lineage, and the study with its caveats is in
+> production readings. The study with its caveats is in
 > [`docs/evidence/memetic-gain-3934.md`](../evidence/memetic-gain-3934.md).
 
 **Choosing a value for supervised tasks**
@@ -343,9 +341,6 @@ never corrected where it is wrong.
   guard on the surrogate screen: mandatory uncertainty, the acquisition rule and
   its exploration floor, the out-of-distribution refusal, and the signed-bias
   drift monitor.
-- [TRAINING_GAIN_LOG.md](../TRAINING_GAIN_LOG.md) — the per-training-event
-  record of realised gain: what each gradient step bought, at the rank the rule
-  selected it at. Off by default, and it changes no selection.
 - [PERFORMANCE_TUNING.md](../PERFORMANCE_TUNING.md) — picking batch sizes for
   large datasets and CPU/GPU (Graphics Processing Unit) targets.
 

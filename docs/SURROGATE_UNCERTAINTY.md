@@ -87,10 +87,8 @@ scores are higher-is-better, so each is computed on its maximisation mirror.
 [`src/surrogate/CoverageRegion.ts`](../src/surrogate/CoverageRegion.ts) draws
 the region the model's evidence actually covers and refuses anything outside it.
 That evidence is the window of exact `(descriptor, score)` pairs the run has
-already paid for — the same records the evaluation archive of Issue #3929
-stores, read from the screen's own window rather than from the archive file, so
-the refusal holds whether or not archiving is switched on. Two tests, and a
-candidate need only fail one:
+already paid for, read from the screen's own window. Two tests, and a candidate
+need only fail one:
 
 - **the box** — every descriptor slot must sit inside the range the archive
   spans, widened by `coverageMargin` standard deviations;
@@ -233,9 +231,6 @@ way, is in
   #3932).
 - [EVOLUTION_CONTROL.md](EVOLUTION_CONTROL.md) — the model-management policy it
   composes with (Issue #3931).
-- [EVALUATION_ARCHIVE.md](EVALUATION_ARCHIVE.md) — the durable record of the
-  same exact `(descriptor, score)` pairs the coverage region is drawn from
-  (Issue #3929).
 - [CHEAP_PROBLEM_BENCHMARK.md](CHEAP_PROBLEM_BENCHMARK.md) — the cheap-problem
   harness that fires this monitor deliberately, on a lattice whose optimum is
   known, and the control regime where it must stay quiet (Issue #3935). Its

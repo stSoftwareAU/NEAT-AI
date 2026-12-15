@@ -1,21 +1,22 @@
 # Surrogate feasibility, Stage 1 (Issue #3930)
 
 Jin (2011) §2 is a survey of models that predict a fitness instead of evaluating
-one. [Issue #3929](../EVALUATION_ARCHIVE.md) built the training data those
-models need; this is the study that asks the prior question — **is a useful
-surrogate possible here at all?** — and it is deliberately scoped so that "no"
-is a cheap answer rather than an expensive one.
+one. Issue #3929's evaluation archive built the training data those models need;
+this is the study that asks the prior question — **is a useful surrogate
+possible here at all?** — and it is deliberately scoped so that "no" is a cheap
+answer rather than an expensive one.
 
-Harness:
-[`scripts/surrogate_feasibility.ts`](../../scripts/surrogate_feasibility.ts).
+> [!NOTE]
+> **Historical record.** The evaluation archive, its creature lineage index, and
+> this study's harness (`scripts/surrogate_feasibility.ts`,
+> `scripts/lib/surrogateStudy.ts`, `scripts/surrogate_archive_capture.ts`) were
+> removed after the study came back undecidable. The commands below no longer
+> run on the current tree; check out a commit before the removal to reproduce.
+
 Model families:
-[`scripts/lib/surrogateModels.ts`](../../scripts/lib/surrogateModels.ts). Study
-arithmetic:
-[`scripts/lib/surrogateStudy.ts`](../../scripts/lib/surrogateStudy.ts). Archive
-capture:
-[`scripts/surrogate_archive_capture.ts`](../../scripts/surrogate_archive_capture.ts).
-Nothing under `src/` imports any of them and no scoring or selection behaviour
-changes.
+[`scripts/lib/surrogateModels.ts`](../../scripts/lib/surrogateModels.ts), which
+the cheap-problem benchmark still uses. Nothing under `src/` imported the
+harness and no scoring or selection behaviour changed.
 
 ## Verdict
 
@@ -155,14 +156,14 @@ that Stage 2 must not be built until it can.**
 
 ## What has to happen before the gate can be decided
 
-The parent link is recorded off-creature by `recordLineage`
-(`src/archive/CreatureLineage.ts`) and only on the crossover breeding paths in
-`src/breed/`. A creature produced by mutating a clone — most of the population,
-in the configurations measured here — reaches the archive with no parents at
-all, indistinguishable from a seed or a random immigrant. Until an archived
-creature reliably names where it came from, the parent's-score baseline cannot
-be built, and without that baseline this issue's gate has nothing to compare a
-model against.
+The parent link was recorded off-creature by `recordLineage`
+(`src/archive/CreatureLineage.ts`, since removed) and only on the crossover
+breeding paths in `src/breed/`. A creature produced by mutating a clone — most
+of the population, in the configurations measured here — reaches the archive
+with no parents at all, indistinguishable from a seed or a random immigrant.
+Until an archived creature reliably names where it came from, the parent's-score
+baseline cannot be built, and without that baseline this issue's gate has
+nothing to compare a model against.
 
 That gap is a defect in the archive rather than in this study, and it is tracked
 as [#4004](https://github.com/stSoftwareAU/NEAT-AI/issues/4004), which carries
@@ -174,7 +175,8 @@ the coverage measurements above.
 - Jones, Schonlau & Welch (1998) — kriging plus expected improvement; the reason
   the Gaussian process here reports a posterior variance and the other families
   report `null` rather than a comforting zero.
-- [`docs/EVALUATION_ARCHIVE.md`](../EVALUATION_ARCHIVE.md) — the archive this
-  study consumes, and the descriptor contract it depends on.
+- [`src/archive/EvaluationDescriptor.ts`](../../src/archive/EvaluationDescriptor.ts)
+  — the descriptor contract the study depended on, still used by offspring
+  pre-selection.
 - [`rank-fidelity-3927.md`](./rank-fidelity-3927.md) — the sibling measurement:
   ordering, not accuracy, is what an evolutionary search consumes.

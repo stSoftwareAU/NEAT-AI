@@ -101,7 +101,7 @@ function schedule(
   const worker = new DelayedWorker(clock.advance);
   const neat = createStubNeat(worker, hardDeadlineTS, endTimeTS);
   const creature = new Creature(2, 1, { layers: [{ count: layers }] });
-  scheduleTraining(neat, creature, minutes, undefined, undefined, clock.now);
+  scheduleTraining(neat, creature, minutes, undefined, clock.now);
   assert(worker.lastOptions, "training should have been dispatched");
   return {
     options: worker.lastOptions,

@@ -25,10 +25,8 @@ import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import type { RequiredWasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { RequiredRacingConfig } from "@config/RacingConfig.ts";
-import type { RequiredEvaluationArchiveConfig } from "@config/EvaluationArchiveConfig.ts";
 import type { RequiredEvolutionControlConfig } from "@config/EvolutionControlConfig.ts";
 import type { RequiredPreSelectionConfig } from "@config/PreSelectionConfig.ts";
-import type { RequiredTrainingGainLogConfig } from "@config/TrainingGainLogConfig.ts";
 import type { RequiredWeightRegularisationConfig } from "@config/WeightRegularisationConfig.ts";
 import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredDiscoveryCacheConfig } from "@config/DiscoveryCacheConfig.ts";
@@ -841,17 +839,6 @@ export interface NeatArguments {
   racing: RequiredRacingConfig;
 
   /**
-   * Resolved evaluation-archive configuration.
-   *
-   * Issue #3929: when enabled, every exact fitness evaluation is appended to an
-   * on-disk archive as a `(descriptor, score)` pair — the training set every
-   * surrogate in Jin (2011) needs to exist before it can be fitted. Off by
-   * default; the archive is run infrastructure and never rides the creature
-   * export.
-   */
-  evaluationArchive: RequiredEvaluationArchiveConfig;
-
-  /**
    * Resolved evolution-control (model-management) configuration.
    *
    * Issue #3931: the per-generation policy that decides which creatures earn
@@ -869,15 +856,6 @@ export interface NeatArguments {
    * what the budget calls for and is identical to every build before it.
    */
   preSelection: RequiredPreSelectionConfig;
-
-  /**
-   * Resolved training-gain-log configuration.
-   *
-   * Issue #3934: the per-training-event record of what local search actually
-   * bought — Jin (2011) §5. `enabled: false` by default, which writes nothing
-   * and is identical to every build before it.
-   */
-  trainingGainLog: RequiredTrainingGainLogConfig;
 
   /**
    * Discovery cache eviction configuration.

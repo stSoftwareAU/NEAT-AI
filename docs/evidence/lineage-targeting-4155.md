@@ -191,9 +191,9 @@ neuron UUIDs. Species count and genetic distance are still in the artefact.
 ## Design decisions
 
 - The harness keeps its own `LineageEdge` rather than the evaluation archive's
-  `parents` link (`src/archive/CreatureLineage.ts`), because the archive record
-  has no per-stratum error fields and the issue says not to make shared
-  infrastructure a prerequisite for a local pilot.
+  `parents` link (since removed), because the archive record had no per-stratum
+  error fields and the issue says not to make shared infrastructure a
+  prerequisite for a local pilot.
 - No production code was added, so there is nothing optional to remove. The
   harness is kept because it is the reproducible command for this negative
   result.

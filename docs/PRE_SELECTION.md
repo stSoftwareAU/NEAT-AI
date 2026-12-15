@@ -101,10 +101,9 @@ const result = await creature.evolveDataSet(data, {
 ## The invariants, none of which are optional
 
 - **A screened-out creature is discarded, never recorded.** Its screen value is
-  not a fitness: it never reaches `Creature.score`, the evaluation archive
-  (Issue #3929), species statistics or an export. `PreSelection.select` verifies
-  that the screen did not write a score and throws `SCREEN_WROTE_SCORE` if it
-  did.
+  not a fitness: it never reaches `Creature.score`, species statistics or an
+  export. `PreSelection.select` verifies that the screen did not write a score
+  and throws `SCREEN_WROTE_SCORE` if it did.
 - **A fixed fraction of survivors is drawn uniformly, not by rank.** Screening
   exclusively on predicted quality is a diversity sink: it systematically
   discards the structurally unusual candidates the screen is least able to

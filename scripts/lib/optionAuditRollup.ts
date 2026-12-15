@@ -356,6 +356,9 @@ const SLICE_F: RollupEntry[] = [
  * slice method (`git grep`, exit code checked, controls run): the downstream
  * production consumer sets it in four `NeatOptions` literals from its
  * `--mutation=ALL|FFW` operator flag.
+ *
+ * `evaluationArchive` (#3929) and `trainingGainLog` (#3934) were filled in here
+ * and later removed with the evaluation archive and the training-gain log.
  */
 const ROLLUP_GAP_FILLS: RollupEntry[] = [
   inUse("mutation", "roll-up", {
@@ -395,15 +398,6 @@ const ROLLUP_GAP_FILLS: RollupEntry[] = [
     note: "Added after the slices by #3974 — run length at which " +
       "`deepChainSquashBias` starts applying.",
   }),
-  keep("evaluationArchive", "roll-up", {
-    interfaces: [
-      "src/config/EvaluationArchiveConfig.ts::EvaluationArchiveConfig",
-      "src/config/EvaluationArchiveConfig.ts::RequiredEvaluationArchiveConfig",
-    ],
-    note: "Added after the slices by #3929 — the off-by-default append-only " +
-      "archive of `(design point, true fitness)` pairs `Fitness.calculate` " +
-      "appends to; `enabled: false` writes nothing.",
-  }),
   keep("evolutionControl", "roll-up", {
     interfaces: [
       "src/config/EvolutionControlConfig.ts::EvolutionControlConfig",
@@ -432,16 +426,6 @@ const ROLLUP_GAP_FILLS: RollupEntry[] = [
       "(Jin 2011 §4-§5): an acquisition rule with an enforced exploration " +
       "floor, the out-of-distribution refusal, and the signed-bias drift " +
       "monitor. On by default, and only reachable once a surrogate screen is.",
-  }),
-  keep("trainingGainLog", "roll-up", {
-    interfaces: [
-      "src/config/TrainingGainLogConfig.ts::TrainingGainLogConfig",
-      "src/config/TrainingGainLogConfig.ts::RequiredTrainingGainLogConfig",
-    ],
-    note: "Added after the slices by #3934 — the training-gain log (Jin 2011 " +
-      "§5): one record per real training event, so the local-search budget " +
-      "rule can be measured against outcomes. `enabled: false` records " +
-      "nothing, as before.",
   }),
 ];
 

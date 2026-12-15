@@ -19,7 +19,6 @@ import {
   type EvolutionWork,
   runStepsCooperatively,
 } from "@neat/EvolutionWork.ts";
-import { recordLineage } from "@archive/CreatureLineage.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
 import type { SynapseExport } from "@architecture/SynapseInterfaces.ts";
@@ -617,7 +616,6 @@ export function* fineTuneSteps(
   const acceptCandidate = (
     candidate: Creature | null | undefined,
     probes: CoreCompactProbeSynapse[],
-    ...parents: readonly Creature[]
   ): void => {
     if (!candidate) return;
     const memetic = candidate.memetic
@@ -647,11 +645,6 @@ export function* fineTuneSteps(
     const candidateUUID = CreatureUtil.makeUUID(candidate);
     if (!UUIDs.has(candidateUUID)) {
       UUIDs.add(candidateUUID);
-      // Issue #4004: memetic candidates are the largest slice of most
-      // generations and used to reach the archive naming nobody. Neither
-      // `fittest` nor `previousFittest` is mutated by the tuning above, so the
-      // UUIDs materialised here are the ones those parents are archived under.
-      recordLineage(candidate, ...parents);
       fineTuned.push(candidate);
     }
   };
@@ -661,11 +654,10 @@ export function* fineTuneSteps(
   // placeholder collapses into the safe candidate rather than being scored.
   const compactCandidates = fittest.compactVariants(feedbackLoop);
   const forwardOnly = feedbackLoop !== true;
-  // A compaction of the fittest has exactly one parent: the fittest; it
-  // fabricates no alignment probes, so none are marked.
-  acceptCandidate(compactCandidates.safe, [], fittest);
+  // A compaction fabricates no alignment probes, so none are marked.
+  acceptCandidate(compactCandidates.safe, []);
   yield;
-  acceptCandidate(compactCandidates.aggressive, [], fittest);
+  acceptCandidate(compactCandidates.aggressive, []);
   yield;
   const resultSame = tuneRandomize(
     fittest,
@@ -674,12 +666,7 @@ export function* fineTuneSteps(
     effectiveBacktrack,
     quantumStepConfig,
   );
-  acceptCandidate(
-    resultSame.tuned,
-    resultSame.probes,
-    fittest,
-    previousFittest,
-  );
+  acceptCandidate(resultSame.tuned, resultSame.probes);
   yield;
 
   for (
@@ -694,12 +681,7 @@ export function* fineTuneSteps(
       effectiveBacktrack,
       quantumStepConfig,
     );
-    acceptCandidate(
-      resultRandomize.tuned,
-      resultRandomize.probes,
-      fittest,
-      previousFittest,
-    );
+    acceptCandidate(resultRandomize.tuned, resultRandomize.probes);
     yield;
   }
 }

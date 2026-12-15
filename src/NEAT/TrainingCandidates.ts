@@ -38,10 +38,9 @@ export function selectTrainingCandidates(
 /**
  * A training candidate together with the rank the rule selected it at.
  *
- * Issue #3934: the rank is the one thing the selection rule knows and the
- * training event did not record. The rule takes the top `trainPerGen` ranks, so
- * without this column nothing downstream can ask whether present fitness
- * predicts what a gradient step realises.
+ * Issue #3934: the rule takes the top `trainPerGen` ranks; the rank is what
+ * the memetic-gain study (`scripts/memetic_gain_study.ts`) reads to ask
+ * whether present fitness predicts what a gradient step realises.
  */
 export interface RankedTrainingCandidate {
   /** The creature to train. */
@@ -61,8 +60,7 @@ export interface RankedTrainingCandidate {
  * Pick up to `limit` training candidates, each with its selection rank.
  *
  * Identical selection to {@link selectTrainingCandidates} — this is the same
- * rule reporting what it did, not a different rule. Issue #3934 adds the
- * reporting; the policy is unchanged.
+ * rule reporting what it did, not a different rule (Issue #3934).
  *
  * @param sortedPopulation - Population sorted by descending score.
  * @param limit - Maximum number of candidates to return (`trainPerGen`).

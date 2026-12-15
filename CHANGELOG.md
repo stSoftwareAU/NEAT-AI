@@ -71,6 +71,29 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   too. Not breaking for package consumers: none of these was exported from the
   package entry point (`mod.ts`). Checkpoint export/import and
   `createSeededPopulation` stay.
+- **Breaking:** the evaluation archive, its creature lineage index and the
+  training-gain log are gone. They were opt-in recorders for the surrogate and
+  memetic-budget studies, and both studies came back without a go (the surrogate
+  gate could not be decided; the gain predictor was a Stage 2 no-go). Removed
+  the `evaluationArchive` and `trainingGainLog` options, which now throw a
+  `ConfigurationError` with reason `REMOVED_OPTION` when set, and the exports
+  `EvaluationArchiveConfig`, `RequiredEvaluationArchiveConfig`,
+  `EvaluationArchiveRecord`, `readEvaluationArchive`, `EvaluationArchiveError`,
+  `EvaluationArchiveErrorReason`, `TrainingGainLogConfig`,
+  `RequiredTrainingGainLogConfig`, `DEFAULT_TRAINING_GAIN_LOG_CONFIG`,
+  `resolveTrainingGainLogConfig`, `TRAINING_GAIN_LOG_FILE_NAME`,
+  `TrainingGainLog`, `TrainingDispatch`, `TrainingOutcome`,
+  `TrainingGainRecord`, `TrainingEventOutcome`, `readTrainingGainLog`,
+  `trainingGain`, `trainingErrorGain`, `TrainingGainLogError`,
+  `TrainingGainLogErrorReason`, `reportDescriptorCollisions`,
+  `formatDescriptorCollisionReport`, `DEFAULT_COLLISION_TOLERANCE`,
+  `DescriptorCollisionGroup` and `DescriptorCollisionReport`. The surrogate
+  feasibility harness (`scripts/surrogate_feasibility.ts`,
+  `scripts/surrogate_archive_capture.ts`, `scripts/lib/surrogateStudy.ts` and
+  `deno task surrogate-feasibility`), which only read archive files, went with
+  them, as did `docs/EVALUATION_ARCHIVE.md` and `docs/TRAINING_GAIN_LOG.md`. The
+  evaluation descriptor (`computeEvaluationDescriptor` and its constants) stays:
+  offspring pre-selection scores candidates with it.
 
 - **Issue #4241 (breaking):** the training options `warmRestartPeriod` and
   `biasWeightCoordinationFactor`, and the `COORDINATION_FACTOR` export, are

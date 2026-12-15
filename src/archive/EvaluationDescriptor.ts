@@ -1,6 +1,7 @@
 /**
- * EvaluationDescriptor.ts — the versioned feature vector an evaluation archive
- * record is keyed on (Issue #3929).
+ * EvaluationDescriptor.ts — the versioned feature vector a creature's design
+ * point is described by (Issue #3929). Offspring pre-selection's surrogate
+ * screen (Issue #3932) fits and scores against it.
  *
  * Every surrogate in [Jin (2011)](../../docs/comparison/REFERENCES.md) is a
  * supervised model fitted to `(design point, true fitness)` pairs. The *design
@@ -8,16 +9,16 @@
  * creature that can be computed without touching the corpus.
  *
  * **Descriptor stability is the whole contract.** If the meaning of a slot
- * drifts, an archive silently becomes a mixture of two feature spaces and every
+ * drifts, a training set silently becomes a mixture of two feature spaces and every
  * model fitted to it is wrong in a way no error metric reveals. So:
  *
  * - The layout is **versioned** ({@link EVALUATION_DESCRIPTOR_VERSION}) and the
- *   version is written on every record. A reader refuses to mix versions.
+ *   version travels with every descriptor so two layouts are never mixed.
  * - The squash histogram runs over a **frozen** list of names
  *   ({@link DESCRIPTOR_V1_SQUASH_NAMES}), not over the live activation
  *   registry. Registering a new activation therefore lands in the `squash:other`
  *   slot and does **not** change the layout — the registry is free to grow
- *   without invalidating an archive.
+ *   without invalidating a fitted model.
  * - Adding, removing, or re-meaning a slot means **bumping the version**.
  *
  * Only IEEE-deterministic arithmetic (`+`, `*`, `/`, `Math.sqrt`) is used, so
@@ -169,7 +170,7 @@ const warnedUnknownSquashes = new Set<string>();
  * fallback is exactly how a feature space changes meaning unnoticed — so it is
  * warned about (once per name, because a production creature has thousands of
  * neurons) and then counted under `squash:other`, where it stays visible.
- * Throwing here would make one bad neuron cost the whole generation's archive.
+ * Throwing here would make one bad neuron cost the whole generation's screen.
  *
  * @param squash - The raw squash name read off a neuron.
  * @returns The canonical name, or the raw name when the registry cannot resolve
