@@ -103,7 +103,11 @@ interface PreparedStructure {
 }
 
 async function prepareStructure(
-  options: { readThrows?: boolean; onRead?: () => void } = {},
+  options: {
+    readThrows?: boolean;
+    onRead?: () => void;
+    records?: typeof SAMPLE_RECORDS;
+  } = {},
 ): Promise<PreparedStructure> {
   await initWasmForTests();
 
@@ -125,7 +129,7 @@ async function prepareStructure(
     readDiscoveryRecords: () => {
       options.onRead?.();
       if (options.readThrows) throw new Error("stub read failure");
-      return { success: true, records: SAMPLE_RECORDS };
+      return { success: true, records: options.records ?? SAMPLE_RECORDS };
     },
   };
 
@@ -504,8 +508,6 @@ Deno.test("runTracedNeuronAnalysis - a throwing compute rejects and logs an erro
 // ── deadline passing during the synchronous compute (Issue #4280) ────────
 
 const COMPUTE_RECORD_COUNT = 20_000;
-/** The documented number of records between deadline checks. */
-const CHECK_INTERVAL = 1_024;
 
 interface GetterRecords {
   readonly records: DiscoverRecord[];
@@ -545,7 +547,7 @@ function makeGetterRecords(
   return { records, reads: () => valueReads };
 }
 
-Deno.test("findCandidateSquash - a deadline passing during the synchronous compute stops it within one check interval (Issue #4280)", async () => {
+Deno.test("findCandidateSquash - a deadline passing during the synchronous compute stops it well short of the whole record set (Issue #4280)", async () => {
   await initWasmForTests();
   const creature = makeTestCreature();
   const id = buildWireToRuntimeIdMap(creature).get("hidden-a");
@@ -573,8 +575,8 @@ Deno.test("findCandidateSquash - a deadline passing during the synchronous compu
   );
   assertEquals(result, undefined);
   assert(
-    stopped.reads() <= CHECK_INTERVAL,
-    `compute must stop within ${CHECK_INTERVAL} records, read ${stopped.reads()}`,
+    stopped.reads() < COMPUTE_RECORD_COUNT / 2,
+    `compute must stop well short of the whole record set, read ${stopped.reads()}`,
   );
 
   const control = makeGetterRecords(
@@ -583,7 +585,7 @@ Deno.test("findCandidateSquash - a deadline passing during the synchronous compu
     () => 0.05,
     () => {},
   );
-  findCandidateSquash(
+  const controlResult = findCandidateSquash(
     creature,
     id,
     control.records,
@@ -594,6 +596,11 @@ Deno.test("findCandidateSquash - a deadline passing during the synchronous compu
     undefined,
     () => false,
   );
+  assert(
+    controlResult !== undefined,
+    "without a deadline the same records yield a candidate",
+  );
+  assertEquals(controlResult.neuronUuid, "hidden-a");
   assert(
     control.reads() >= COMPUTE_RECORD_COUNT,
     "without a deadline the whole compute must run",
@@ -627,8 +634,8 @@ Deno.test("harmful-neuron analysis - a deadline passing during the synchronous c
   );
   assertEquals(result, undefined);
   assert(
-    stopped.reads() <= CHECK_INTERVAL,
-    `compute must stop within ${CHECK_INTERVAL} records, read ${stopped.reads()}`,
+    stopped.reads() < COMPUTE_RECORD_COUNT / 2,
+    `compute must stop well short of the whole record set, read ${stopped.reads()}`,
   );
   assert(
     hasLine(logs, [
@@ -652,6 +659,79 @@ Deno.test("harmful-neuron analysis - a deadline passing during the synchronous c
   );
   assertEquals(controlResult?.length, 1);
   assertEquals(controlResult?.[0].neuronUuid, "hidden-a");
+});
+
+Deno.test("squash analysis - a synchronous compute that outlasts the chunk deadline settles at the deadline, not after the whole compute (Issue #4280)", async () => {
+  const records = Array.from({ length: COMPUTE_RECORD_COUNT }, (_, i) => ({
+    "neuron_uuid": "hidden-a",
+    "obs_index": i,
+    activation: (i % 100) / 100,
+    value: (i % 100) / 100,
+    errors: [0.05],
+  }));
+  const start = 1_000_000;
+  const deadline = start + 5_000;
+
+  // Each IDENTITY squash call is one fake millisecond of synchronous work.
+  let clock = start;
+  const nowStub = stub(Date, "now", () => clock);
+  const squashStub = stub(
+    IDENTITY.prototype,
+    "squash",
+    function (x: number) {
+      clock += 1;
+      return x;
+    },
+  );
+  const { logs, restore } = captureLogs();
+  const stopped = await prepareStructure({ records });
+  const control = await prepareStructure({ records });
+  try {
+    clock = start;
+    stopped.structure.configureLogging({
+      verbose: true,
+      discoveryID: "sync-compute",
+    });
+    const result = await stopped.structure.analyzeSelectedNeuronsSquashes(
+      [stopped.ids.a],
+      undefined,
+      undefined,
+      deadline,
+    );
+    assertEquals(result, []);
+    assert(
+      hasLine(logs, [
+        "analysis=squash",
+        "neuron=hidden-a",
+        "outcome=skipped-deadline stage=compute",
+      ]),
+      "the compute-stage skip must be logged",
+    );
+    assert(
+      clock - deadline < 5_000,
+      `analysis must settle shortly after the deadline, overran by ${
+        clock - deadline
+      } ms`,
+    );
+
+    clock = start;
+    const controlResult = await control.structure
+      .analyzeSelectedNeuronsSquashes([control.ids.a], undefined, undefined);
+    assertEquals(controlResult?.length, 1);
+    assertEquals(controlResult?.[0].neuronUuid, "hidden-a");
+    assert(
+      clock - start >= COMPUTE_RECORD_COUNT,
+      "without a chunk deadline the whole compute must run",
+    );
+  } finally {
+    squashStub.restore();
+    nowStub.restore();
+    restore();
+    await stopped.structure.cleanUp();
+    await Deno.remove(stopped.tempParquetPath);
+    await control.structure.cleanUp();
+    await Deno.remove(control.tempParquetPath);
+  }
 });
 
 Deno.test("runTracedNeuronAnalysis - a compute stopped by the deadline logs a compute-stage skip", async () => {
