@@ -86,7 +86,6 @@ const IMPLEMENTED_HOUSE_NAMES: ReadonlyArray<string> = [
   "Neuron Pruning",
   "Discovery Caching",
   "Adaptive Quantum Steps",
-  "DNA-Sharing Primitives",
 ];
 
 const GLOSSARY_HOUSE_NAMES: ReadonlyArray<string> = [
