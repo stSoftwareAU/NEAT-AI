@@ -60,6 +60,17 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- The DNA-sharing transfer strategies are gone: the `DnaSharingStrategy`
+  interface, `NoOpStrategy`, the `runBakeOff` harness and its helpers
+  (`countSharedHiddenUuids`, `formatBakeOffMarkdown`, `scoreOnProbe`),
+  `CompactModuleGraftStrategy` / `compactModuleGraft` and its dense-module
+  helpers, `PruningTemplateStrategy` / `pruningTemplate` and its fingerprint
+  helpers, and `recommendedDnaSharingStrategy`. Nothing outside their own tests
+  and the `bench/DnaSharingBakeOff.ts` and `bench/CompactModuleGraftBakeOff.ts`
+  benches called them; those benches and the bake-off results doc are removed
+  too. Not breaking for package consumers: none of these was exported from the
+  package entry point (`mod.ts`). Checkpoint export/import and
+  `createSeededPopulation` stay.
 - **Breaking:** the evaluation archive, its creature lineage index and the
   training-gain log are gone. They were opt-in recorders for the surrogate and
   memetic-budget studies, and both studies came back without a go (the surrogate

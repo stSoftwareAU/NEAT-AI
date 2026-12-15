@@ -2,8 +2,7 @@
  * Issue #2828: Seed warm-up structural lock gating.
  *
  * The lock blocks every structural-reduction path (mutations, inline
- * Discovery, Discovery replay, pruning-template DNA sharing) until the
- * warm-up window has elapsed.
+ * Discovery, Discovery replay) until the warm-up window has elapsed.
  */
 import { assertEquals } from "@std/assert";
 import { isSeedWarmupStructuralLockActive } from "@architecture/CreatureFactory.ts";
