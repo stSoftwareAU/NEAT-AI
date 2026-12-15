@@ -75,10 +75,15 @@ export type BackPropagationArguments = {
   /**
    * Learning rate strategy: 'fixed', 'decay', 'adaptive', 'warm_restart'.
    *
-   * On the Rust trainer (Issue #4241), `adaptive` raises or lowers the rate
-   * from each epoch's outcome; it has no error-magnitude scaling (that was the
-   * TypeScript trainer's, removed in #4240). `warm_restart` restarts every 10
-   * iterations; the period is fixed, so there is no `warmRestartPeriod`.
+   * On the Rust trainer (Issue #4241), `decay` multiplies the rate by
+   * `learningRateDecay` each iteration. `adaptive` decays by
+   * `sqrt(learningRateDecay)` each iteration and raises the rate (×1.1 when the
+   * error fell below 95% of the previous, ×1.3 when it fell less) or lowers it
+   * (×1/ratio, at least ×0.5) from each epoch's outcome; it has no
+   * error-magnitude scaling (that was the TypeScript trainer's, removed in
+   * #4240). `warm_restart` follows a cosine curve from `initialLearningRate`
+   * down to `initialLearningRate × learningRateDecay^10` over 10 iterations,
+   * then restarts; the period is fixed, so there is no `warmRestartPeriod`.
    */
   learningRateStrategy: "fixed" | "decay" | "adaptive" | "warm_restart";
 
