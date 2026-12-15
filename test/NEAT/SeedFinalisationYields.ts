@@ -268,3 +268,62 @@ Deno.test(
     );
   },
 );
+
+Deno.test(
+  "evolve: a run abandoned during deferred seed finalisation never starts fitness (Issue #4283)",
+  async () => {
+    await initWasmForTests();
+    const seed = creatureForDataset(deadInputRecords(), {
+      warmupGenerations: WARMUP_GENERATIONS,
+    });
+    const deferredZeros = zeroWeights(seed);
+    assert(deferredZeros > 0, "fixture must defer a zeroed dead-input edge");
+    const neat = new Neat(2, 1, {
+      populationSize: 3,
+      creatures: [
+        new Creature(2, 1, { layers: [{ count: 2 }] }).exportJSON(),
+        new Creature(2, 1, { layers: [{ count: 2 }] }).exportJSON(),
+      ],
+    }, []);
+    await neat.populatePopulation(seed);
+    const before = [...neat.population];
+
+    // The next generation lifts the lock, so evolve() runs the deferred batch.
+    neat.currentGeneration = WARMUP_GENERATIONS;
+    const phases: string[] = [];
+    neat.setPhaseObserver((phase, operation) => {
+      phases.push(phase);
+      if (operation?.startsWith("operation=seed-finalise")) {
+        // Abandoning the run is what shedInFlightWork does.
+        neat.abandonEpoch++;
+      }
+    });
+
+    const result = await neat.evolve();
+
+    assert(phases.includes("untracked"), "the batch must have been reached");
+    assert(
+      !phases.includes("fitness"),
+      "an abandoned run must not start fitness",
+    );
+    assertEquals(
+      result.constructionAbandoned,
+      true,
+      "the generation must settle as abandoned, not banked",
+    );
+    assert(
+      neat.population.length === before.length &&
+        neat.population.every((c, i) => c === before[i]),
+      "the population must be left untouched",
+    );
+    assert(
+      neat.population.every((c) => c.score === undefined),
+      "no creature may have been evaluated",
+    );
+    assertEquals(
+      zeroWeights(neat.population[0]),
+      deferredZeros,
+      "the abandoned batch must not finalise the seed",
+    );
+  },
+);

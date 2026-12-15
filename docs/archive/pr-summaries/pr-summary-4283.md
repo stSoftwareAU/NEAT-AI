@@ -32,12 +32,20 @@ The closing GRQ log can only come from a release. Part of #4283.
 - When `populatePopulation` is abandoned during the batch, it marks the phase
   `untracked` and returns before deduplication. This mirrors its existing
   abandon return after `mutateAsync`.
-- `evolve` ignores the deferred batch's result, because the generation's
-  existing abandon guards handle an abandoned run. It then marks the phase
-  `untracked`, so the `seed-finalise` label does not stay up over the
-  pre-fitness work. The deferred list is cleared before the batch runs, so an
-  abandoned batch drops the remaining seeds. That is safe because an abandoned
-  run is ending.
+- `evolve` marks the phase `untracked` after the deferred batch, so the
+  `seed-finalise` label does not stay up over the pre-fitness work. If the batch
+  returned `false` (or the abandon epoch moved), `evolve` leaves the generation
+  there, before `enterInFlightPhase` creates a fresh abort signal that would not
+  inherit the cancellation and before fitness can start on an unscored
+  population during teardown. It returns the abandoned-generation result marked
+  `constructionAbandoned`, so `evolveDir` and `evolveRL` do not bank it. A
+  pre-fitness abandon can meet a population with no scored creature (a resumed
+  warm-up run), so `abandonedGenerationResult` is given a snapshot from
+  `preFitnessAbandonSnapshot`, which never asserts a score: the best scored
+  member (a tie keeps the previous champion), else the previous champion, else
+  the first member unscored. The live population is only read. The deferred list
+  is cleared before the batch runs, so an abandoned batch drops the remaining
+  seeds. That is safe because an abandoned run is ending.
 - The optional TypeScript pre-check ("Consider a cheap TypeScript pre-check")
   was considered and not added. `exactZero` also repairs non-finite values, so a
   TS scan would restate NEAT-AI-core's zero-edge rule, which #4266 keeps in core
@@ -73,6 +81,9 @@ flowchart LR
     F --> B
     B -->|done| D[deduplication]
 ```
+
+In `evolve`, the deferred batch has the same exit: an abandoned batch returns a
+`constructionAbandoned` result before fitness starts.
 
 ## Reproduction
 
@@ -164,25 +175,36 @@ flowchart LR
   - **Deferred batch:** an abandon at `1/3` returns `false` and leaves the
     seed's zeroed edges. The control with no abandon returns `true`, reports
     `1/3`…`3/3` and finalises the seed.
+  - **Through `evolve`:** a run abandoned at the first `seed-finalise` label of
+    the lock-lifting generation settles with `constructionAbandoned`, never
+    enters the `fitness` phase, leaves the population members and order
+    untouched, leaves every creature unscored, and keeps the seed's zeroed
+    edges.
 - Edited `test/NEAT/SeedWarmupFinalisation.ts`: only the two calls changed, to
   `await neat.finaliseDeferredWarmupSeeds(neat.evolutionWork("untracked", neat.abandonEpoch))`
   for the new signature. No assertion changed, and the kept/finalised checks
   still depend on the #4267 deferral.
 - Red on base: with the unfixed source, `deno test -A --no-check` on the new
-  file gave `FAILED | 0 passed | 3 failed`, as quoted under Reproduction.
+  file gave `FAILED | 0 passed | 3 failed`, as quoted under Reproduction. The
+  `evolve` test, added after review, fails without the `evolve` guard
+  (`No fittest creature score found`: fitness is reached on an unscored
+  population) and passes with it.
 - Head:
   - `SeedFinalisationYields.ts`, `SeedWarmupFinalisation.ts`,
     `PopulationSeedFinalisesExactZero.ts`, `PopulatePopulationSingleRepair.ts`,
     `NeatPopulatePopulation.ts`, `NeatPopulateShallowClone.ts` and
     `SeedWarmupAccumulation.ts` (all under `test/NEAT/`) gave
-    `ok | 30 passed | 0 failed`. After the review fixes, the four seed and
-    warm-up files gave `ok | 8 passed | 0 failed`.
+    `ok | 31 passed | 0 failed`. A separate run of `SeedFinalisationYields.ts`,
+    `SeedWarmupFinalisation.ts`, `PopulationSeedFinalisesExactZero.ts` and
+    `EvolveAbandonedAfterFitness.ts` (the existing fitness-abandon path) gave
+    `ok | 11 passed | 0 failed`.
   - `test/NEAT/WarmupObservability.ts::WarmupObservability: lock-lift transition logs exactly once per run`
     passes. It drives `evolve` through the changed `NeatEvolution` call. The
     file's two other tests fail with `RustTrainDirError` because the native
     trainer is absent.
-  - `deno test -A test/NEAT/` gave `FAILED | 67 passed | 3 failed`. The three
-    failures were `test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts`,
+  - `deno test -A --no-check test/NEAT/` gave `FAILED | 67 passed | 3 failed`.
+    The three failures were
+    `test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts`,
     `test/NEAT/EvolveAbandonedTrainingResultDiscard_test.ts` and
     `test/NEAT/OverrunEnforcement.test.ts`, all with `RustTrainDirError`. They
     fail identically on `origin/Develop`.
@@ -197,7 +219,8 @@ Not done or not checked:
   that needs the native trainer.
 - The GRQ closing log, and whether the 304 s field stall was this batch
   (external, see above).
-- No test asserts the `markPhase("untracked")` after the deferred batch in
-  `evolve`. The lock-lift test only shows that path runs.
+- No test asserts the `markPhase("untracked")` label clearing after a
+  non-abandoned deferred batch in `evolve`. The lock-lift test only shows that
+  path runs.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

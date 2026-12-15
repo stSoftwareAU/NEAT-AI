@@ -126,6 +126,42 @@ export interface EvolveResult {
 }
 
 /**
+ * Issue #4283: the snapshot for a generation abandoned before fitness started.
+ *
+ * Nothing has been scored this generation, and a resumed warm-up run may have
+ * no scored creature at all, so this never asserts a score: the champion is the
+ * best scored member (a tie keeps `previousFittest`), else `previousFittest`,
+ * else the first member, unscored. The live population is only read.
+ */
+function preFitnessAbandonSnapshot(
+  neat: Neat,
+  previousFittest: Creature | undefined,
+): Pick<EvolveResult, "fittest" | "averageScore" | "topologyAverages"> {
+  const scored = neat.population.filter((c) => c.score !== undefined);
+  let champion: Creature | undefined;
+  for (const candidate of scored) {
+    if (champion === undefined || candidate.score! > champion.score!) {
+      champion = candidate;
+    }
+  }
+  if (
+    previousFittest?.score !== undefined &&
+    (champion === undefined || previousFittest.score >= champion.score!)
+  ) {
+    champion = previousFittest;
+  }
+  champion ??= neat.population[0];
+  assert(champion, "Population must have creatures");
+  const fittest = champion.shallowClone();
+  fittest.score = champion.score;
+  return {
+    fittest,
+    averageScore: scored.length === 0 ? 0 : computeAverageScore(scored),
+    topologyAverages: computeTopologyAverages(neat.population),
+  };
+}
+
+/**
  * Issue #4052: the result for a generation abandoned by the hard deadline.
  * Callers that await `evolve()` directly (`evolveRL`, and
  * `evolveDir` when the in-fitness watchdog beats its race poll) feed a
@@ -163,7 +199,10 @@ function abandonedGenerationResult(
     fittest = champion.shallowClone();
     fittest.score = champion.score;
   }
-  addTag(fittest, "score", fittest.score!.toString());
+  // A pre-fitness abandon (Issue #4283) can hand back an unscored champion.
+  if (fittest.score !== undefined) {
+    addTag(fittest, "score", fittest.score.toString());
+  }
   applySeedWarmupTagsAtSave(
     fittest,
     neat.warmupGenerations,
@@ -258,11 +297,32 @@ export async function evolve(
     // dead-input edges `creatureForDataset` deferred (Issue #2828) before this
     // generation is scored. A seed the run has already replaced is skipped —
     // its offspring were finalised by the breeding boundary.
-    // The result is not needed here: an abandoned run is caught by the
-    // generation's existing abandon guards.
-    await neat.finaliseDeferredWarmupSeeds(workFor("untracked"));
-    // The `seed-finalise` label must not stay up over the pre-fitness work that follows.
+    const finalised = await neat.finaliseDeferredWarmupSeeds(
+      workFor("untracked"),
+    );
+    // The `seed-finalise` label must not stay up over the work that follows.
     neat.markPhase("untracked");
+    if (!finalised || abandoned()) {
+      // The run was abandoned while the batch yielded. Leave before any
+      // pre-fitness work: `enterInFlightPhase` mints a fresh abort signal that
+      // would not inherit the cancellation, so fitness would start on an
+      // unscored population during teardown. Marked `constructionAbandoned`
+      // so callers do not bank the generation.
+      getLogger().warn(
+        `[Neat] Generation ${neat.currentGeneration} abandoned during ` +
+          `seed finalisation — fitness not started (Issue #4283)`,
+      );
+      return {
+        ...abandonedGenerationResult(
+          neat,
+          previousFittest,
+          0,
+          Date.now() - evolveStartMs,
+          preFitnessAbandonSnapshot(neat, previousFittest),
+        ),
+        constructionAbandoned: true,
+      };
+    }
     getLogger().info(
       `warm-up: structural lock lifted at currentGeneration=` +
         `${neat.currentGeneration} (warmupGenerations=${neat.warmupGenerations})`,
