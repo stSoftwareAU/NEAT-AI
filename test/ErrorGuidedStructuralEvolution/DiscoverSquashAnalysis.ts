@@ -159,6 +159,46 @@ Deno.test("calculateSquashErrorFromRaw - picks the same best candidate as the le
   assertEquals(fusedBest, legacyBest);
 });
 
+Deno.test("calculateSquashErrorFromRaw - a deadline passing during the pass returns undefined (Issue #4280)", () => {
+  const identity = Activations.find("IDENTITY") as ActivationInterface;
+  const rawValues = Array.from({ length: 5_000 }, () => 1);
+  const idealActivations = Array.from({ length: 5_000 }, () => 0);
+
+  // The squash flips the deadline on its first call, so the pass must stop at
+  // a later record-interval check instead of finishing all 5,000 records.
+  let squashCalls = 0;
+  const flagged = Object.create(identity, {
+    squash: {
+      value: (x: number) => {
+        squashCalls++;
+        return identity.squash(x);
+      },
+    },
+  }) as ActivationInterface;
+  const stopped = calculateSquashErrorFromRaw(
+    flagged,
+    rawValues,
+    idealActivations,
+    () => squashCalls > 0,
+  );
+  assertEquals(stopped, undefined);
+
+  // Control: with no deadline the MSE of (1 - 0)^2 over every record is 1.
+  assertEquals(
+    calculateSquashErrorFromRaw(identity, rawValues, idealActivations),
+    1,
+  );
+  assertEquals(
+    calculateSquashErrorFromRaw(
+      identity,
+      rawValues,
+      idealActivations,
+      () => false,
+    ),
+    1,
+  );
+});
+
 Deno.test(
   "analyzeSelectedNeuronsForHarmfulRemoval loads records via wire uuid path",
   async () => {
