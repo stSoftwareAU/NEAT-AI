@@ -311,7 +311,7 @@ Deno.test("a child that takes the father's frozen synapse into a non-frozen neur
  * directly, with other biases and weights so a mixed child is not a parent
  * clone.
  */
-function strandableMotherJSON(): CreatureExport {
+function strandingMotherJSON(): CreatureExport {
   return {
     input: 1,
     output: 1,
@@ -328,7 +328,7 @@ function strandableMotherJSON(): CreatureExport {
   };
 }
 
-function strandableFatherJSON(): CreatureExport {
+function strandingFatherJSON(): CreatureExport {
   return {
     input: 1,
     output: 1,
@@ -345,8 +345,8 @@ function strandableFatherJSON(): CreatureExport {
 
 Deno.test("a child that would strand the mother's frozen neuron is dropped, not thrown", () => {
   setRandomNumberGenerator(createSeededRng(4276));
-  const mother = Creature.fromJSON(strandableMotherJSON());
-  const father = Creature.fromJSON(strandableFatherJSON());
+  const mother = Creature.fromJSON(strandingMotherJSON());
+  const father = Creature.fromJSON(strandingFatherJSON());
   const motherBefore = JSON.stringify(mother.exportJSON());
   const fatherBefore = JSON.stringify(father.exportJSON());
   const expected = fingerprint(mother);
