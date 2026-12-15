@@ -1,11 +1,9 @@
 /**
  * `--name=value` argument reading, shared by the measurement harnesses.
  *
- * Small, but duplicated once already: the surrogate feasibility study
- * (Issue #3930) and the archive capture beside it both need the same three
- * readers, and a second private copy of a parser that silently accepts a
- * mistyped flag is exactly how two harnesses come to disagree about what
- * `--seed=` means.
+ * Small, but shared on purpose: a second private copy of a parser that
+ * silently accepts a mistyped flag is exactly how two harnesses come to
+ * disagree about what `--seed=` means.
  *
  * Every reader refuses a value it cannot parse rather than substituting a
  * default: a run that quietly fell back to a default it was not asked for

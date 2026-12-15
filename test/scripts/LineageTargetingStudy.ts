@@ -38,7 +38,7 @@ import {
   validateSettings,
   verdict,
 } from "../../scripts/lib/lineageTargetingStudy.ts";
-import { seedPopulation } from "../../scripts/lib/preSelectionAB.ts";
+import { seedPopulation } from "../../scripts/lib/studyHarness.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,

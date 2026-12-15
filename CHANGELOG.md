@@ -49,6 +49,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4241:** CI now builds `libneat_ai_backpropagation` from
+  NEAT-AI-Backpropagation `3a778df`, whose learning-rate schedules match the
+  deleted TypeScript trainer again: `adaptive` decays by `sqrt(decay)` per
+  iteration and boosts (1.1 or 1.3) or shrinks the rate from the error ratio,
+  and `warm_restart` follows a cosine curve from the initial rate down to
+  `initial × decay^10` over a 10-iteration period before restarting. The
+  `learningRateStrategy` doc comment now says so.
 - **Issue #4261:** seeded runs now draw neuron UUIDs from the seed, so
   `evolveDir` with a fixed seed, `threads: 1` and `trainPerGen: 0` gives the
   same champion. The docs now name what the seed does not control: background
@@ -79,6 +86,30 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   sends it to `libneat_ai_backpropagation`, even though the library still
   advertises it. It was only reachable through `customCost`. The Rust trainer
   measures with `MSE`, `MAE` or `RMSE`.
+- **Surrogate experiment (breaking):** evolution control (Issue #3931),
+  offspring pre-selection (Issue #3932), the surrogate uncertainty guard (Issue
+  #3933) and the cheap-problem benchmark (Issue #3935) are gone. The surrogate
+  feasibility study (Issue #3930) could not pass its kill gate, the A/B studies
+  showed no demonstrated improvement, and every option was off by default.
+  Removed: the `evolutionControl` and `preSelection` options (setting either now
+  throws a `ConfigurationError` with reason `REMOVED_OPTION`); `src/surrogate/`
+  and the `@surrogate/` import alias; the exports `EvolutionControl`,
+  `PreSelection`, `SampledCorpusScreen`, `SurrogateScreen`,
+  `createOffspringScreen`, `SurrogateGuard`, `CoverageRegion`,
+  `SignedBiasDriftMonitor`, `allocateExactEvaluations`, the acquisition
+  functions, their config resolvers, defaults and types, and the
+  `PreSelectionError` and `SurrogateUncertaintyError` classes; the
+  `evolution-control-ab`, `pre-selection-ab`, `surrogate-uncertainty-ab` and
+  `bench:cheap-problem` tasks with their scripts; and the experiment's docs and
+  evidence. `EvolutionControlError` is renamed `ScoreFidelityError` (reasons
+  `APPROXIMATE_SCORE` and `INVALID_FIDELITY`); the score-fidelity tag that
+  racing writes is unchanged. The study helpers other harnesses shared moved to
+  `scripts/lib/studyHarness.ts`. With pre-selection gone the evaluation
+  descriptor had no caller left, so `computeEvaluationDescriptor`,
+  `DESCRIPTOR_V1_FIELD_NAMES`, `EVALUATION_DESCRIPTOR_LENGTH`,
+  `EVALUATION_DESCRIPTOR_VERSION`, `NO_REFERENCE_DISTANCE`, `src/archive/` and
+  the `@archive/` import alias are removed too.
+
 - The DNA-sharing transfer strategies are gone: the `DnaSharingStrategy`
   interface, `NoOpStrategy`, the `runBakeOff` harness and its helpers
   (`countSharedHiddenUuids`, `formatBakeOffMarkdown`, `scoreOnProbe`),
@@ -110,9 +141,7 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   feasibility harness (`scripts/surrogate_feasibility.ts`,
   `scripts/surrogate_archive_capture.ts`, `scripts/lib/surrogateStudy.ts` and
   `deno task surrogate-feasibility`), which only read archive files, went with
-  them, as did `docs/EVALUATION_ARCHIVE.md` and `docs/TRAINING_GAIN_LOG.md`. The
-  evaluation descriptor (`computeEvaluationDescriptor` and its constants) stays:
-  offspring pre-selection scores candidates with it.
+  them, as did `docs/EVALUATION_ARCHIVE.md` and `docs/TRAINING_GAIN_LOG.md`.
 
 - **Issue #4241 (breaking):** the training options `warmRestartPeriod` and
   `biasWeightCoordinationFactor`, and the `COORDINATION_FACTOR` export, are

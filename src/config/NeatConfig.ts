@@ -74,14 +74,6 @@ import {
   type RacingConfig,
   resolveRacingConfig,
 } from "@config/RacingConfig.ts";
-import {
-  type EvolutionControlConfig,
-  resolveEvolutionControlConfig,
-} from "@config/EvolutionControlConfig.ts";
-import {
-  type PreSelectionConfig,
-  resolvePreSelectionConfig,
-} from "@config/PreSelectionConfig.ts";
 import { resolveRustScorerConfig } from "../score/RustScorerBridge.ts";
 
 // Automatic Discovery worker-memory envelope → workerThreadCap wiring.
@@ -211,6 +203,17 @@ export function createNeatConfig(
         "drop the option",
       "REMOVED_OPTION",
     );
+  }
+  // The surrogate experiment (evolution control and offspring pre-selection)
+  // was removed after its kill gate failed; refuse its keys for the same reason.
+  for (const removed of ["evolutionControl", "preSelection"]) {
+    if (removed in opts) {
+      throw new ConfigurationError(
+        `${removed}: the surrogate experiment (evolution control and ` +
+          "offspring pre-selection) was removed from NEAT-AI; drop the option",
+        "REMOVED_OPTION",
+      );
+    }
   }
 
   // The evaluation archive and the training-gain log were removed. Each was an
@@ -820,16 +823,6 @@ export function createNeatConfig(
     // Issue #3928: racing is off unless the caller asks for it; out-of-range
     // knobs are rejected here rather than clamped.
     racing: resolveRacingConfig(opts.racing as RacingConfig | undefined),
-    // Issue #3931: the evolution-control policy is off unless the caller asks
-    // for a strategy; an out-of-range knob is rejected rather than clamped.
-    evolutionControl: resolveEvolutionControlConfig(
-      opts.evolutionControl as EvolutionControlConfig | undefined,
-    ),
-    // Issue #3932: no surplus is bred unless the caller asks for one, and a
-    // ratio the stage cannot honour is rejected rather than clamped.
-    preSelection: resolvePreSelectionConfig(
-      opts.preSelection as PreSelectionConfig | undefined,
-    ),
     // Issue #3565: seed the analysis memory budget from the Discovery runner's
     // exported value when the caller did not set it explicitly, so the Rust-side
     // OOM brake is live in production instead of dormant.

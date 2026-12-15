@@ -1,7 +1,7 @@
 {
   "name": "@stsoftware/neat-ai",
   "exports": "./mod.ts",
-  "version": "10.0.0",
+  "version": "9.1.14",
   "license": "Apache-2.0",
   "neatCore": {
     "repo": "stSoftwareAU/NEAT-AI-core",
@@ -40,7 +40,6 @@
     "pngjs": "npm:pngjs@7.0.0",
     "@stsoftware/tags": "jsr:@stsoftware/tags@1.0.41",
     "@architecture/": "./src/architecture/",
-    "@archive/": "./src/archive/",
     "@blackbox/": "./src/blackbox/",
     "@breed/": "./src/breed/",
     "@cache/": "./src/cache/",
@@ -63,7 +62,6 @@
     "@propagate/": "./src/propagate/",
     "@reconstruct/": "./src/reconstruct/",
     "@repair/": "./src/repair/",
-    "@surrogate/": "./src/surrogate/",
     "@transfer/": "./src/transfer/",
     "@upgrade/": "./src/upgrade/",
     "@utils/": "./src/utils/",
@@ -83,10 +81,6 @@
     "bench:structural-scale": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/structural_weight_scale_sweep.ts",
     "bench:skip-null": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/skip_connection_null_comparison.ts",
     "bench:squash-bias": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/deep_chain_squash_bias.ts",
-    "bench:cheap-problem": "deno run --allow-read --allow-write --allow-env bench/surrogate_cheap_problem.ts",
-    "evolution-control-ab": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/evolution_control_ab.ts",
-    "pre-selection-ab": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/pre_selection_ab.ts",
-    "surrogate-uncertainty-ab": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/surrogate_uncertainty_ab.ts",
     "lineage-targeting-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/lineage_targeting_study.ts"
   },
   "test": {
@@ -122,10 +116,7 @@
       "bench/ScorePooledBuffers.ts",
       "bench/SelectiveCacheInvalidation.ts",
       "bench/WasmScoreScan.ts",
-      "bench/fitness_corpus_fidelity.ts",
-      "bench/lib/cheapProblem.ts",
-      "bench/lib/cheapProblemStudy.ts",
-      "bench/surrogate_cheap_problem.ts"
+      "bench/fitness_corpus_fidelity.ts"
     ]
   },
   "fmt": {

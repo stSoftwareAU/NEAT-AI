@@ -38,9 +38,6 @@ import {
 import { Mutator } from "@neat/Mutator.ts";
 import { MCMCState } from "@neat/MCMCState.ts";
 import { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
-import { EvolutionControl } from "@neat/EvolutionControl.ts";
-import { PreSelection } from "@neat/PreSelection.ts";
-import { createOffspringScreen } from "@neat/OffspringScreen.ts";
 import { PlateauDetector } from "@neat/PlateauDetector.ts";
 import { SpeciesPlateauDetector } from "@neat/SpeciesPlateauDetector.ts";
 import { TrainingRegressionTracker } from "@neat/TrainingRegressionTracker.ts";
@@ -200,21 +197,6 @@ export class Neat {
   readonly mutationOperatorTelemetry: MutationOperatorTelemetry;
 
   /**
-   * Issue #3931: the run's model-management policy — which creatures earn an
-   * exact evaluation, and when the cheap path has drifted far enough to be
-   * abandoned. Owned by Neat so its canary history and escalation span the
-   * whole run rather than a single generation.
-   */
-  readonly evolutionControl: EvolutionControl;
-
-  /**
-   * Issue #3932: the run's offspring pre-selection stage — how large a surplus
-   * the breeder is asked for, and which cheap screen cuts it back before
-   * anyone pays for a true evaluation. Owned by Neat so a screen that learns
-   * from exact scores keeps what it learnt across generations.
-   */
-  readonly preSelection: PreSelection;
-
   /** Adaptive fine-tune population tracker (Issue #1323) */
   readonly fineTuneTracker: AdaptiveFineTuneTracker;
 
@@ -502,21 +484,6 @@ export class Neat {
     // offspring's evaluation cost is attributed to the operators that made it.
     this.mutationOperatorTelemetry = new MutationOperatorTelemetry();
     this.fitness.setMutationTelemetry(this.mutationOperatorTelemetry);
-
-    // Issue #3931: constructed always — with `strategy: "none"` it decides
-    // "exact" every generation, which is what the loop already did.
-    this.evolutionControl = new EvolutionControl(this.config.evolutionControl);
-
-    // Issue #3932: constructed always — with `ratio: 1` it asks the breeder
-    // for exactly the offspring the population budget calls for and screens
-    // none of them, which is what the loop already did. `screen: "sampled"`
-    // throws here: the evolution loop has no cheap corpus evaluator to call
-    // (Issue #3926 publishes the sampled corpus through the data pipeline), and
-    // discarding offspring on a fabricated number is worse than refusing.
-    this.preSelection = new PreSelection(
-      this.config.preSelection,
-      createOffspringScreen(this.config.preSelection),
-    );
 
     this.fineTuneTracker = new AdaptiveFineTuneTracker(
       this.config.fineTunePopulation,
