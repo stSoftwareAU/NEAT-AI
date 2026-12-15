@@ -3,14 +3,9 @@
  *
  * Extracted from NeatConfigParsers.ts (Issue #2396) to keep each parser
  * group focused on a single concern. This file holds parsers for
- * fine-tune population sizing, adaptive population sizing, and species
- * selection pressure.
+ * fine-tune population sizing and species selection pressure.
  */
 
-import {
-  DEFAULT_ADAPTIVE_POPULATION_CONFIG,
-  type RequiredAdaptivePopulationConfig,
-} from "@config/AdaptivePopulationConfig.ts";
 import {
   DEFAULT_COMPATIBILITY_GATING_CONFIG,
   type RequiredCompatibilityGatingConfig,
@@ -23,10 +18,6 @@ import {
   DEFAULT_FITNESS_SHARING_CONFIG,
   type RequiredFitnessSharingConfig,
 } from "@config/FitnessSharingConfig.ts";
-import {
-  DEFAULT_RANDOM_IMMIGRANTS_CONFIG,
-  type RequiredRandomImmigrantsConfig,
-} from "@config/RandomImmigrantsConfig.ts";
 import {
   DEFAULT_SPECIES_STAGNATION_CONFIG,
   type RequiredSpeciesStagnationConfig,
@@ -66,54 +57,6 @@ export function parseFineTunePopulation(
   } as RequiredFineTunePopulationConfig;
 }
 
-/** Parse adaptive population sizing configuration (Issue #1863). */
-export function parseAdaptivePopulation(
-  overrides: Record<string, unknown> | undefined,
-): RequiredAdaptivePopulationConfig {
-  const d = DEFAULT_ADAPTIVE_POPULATION_CONFIG;
-  return {
-    enabled: typeof overrides?.enabled === "boolean"
-      ? overrides.enabled
-      : d.enabled,
-    minPopulationFraction: parseNumber(
-      "Adaptive population minPopulationFraction",
-      overrides?.minPopulationFraction,
-      d.minPopulationFraction,
-      { minExclusive: 0, max: 1 },
-    ),
-    maxPopulationFraction: parseNumber(
-      "Adaptive population maxPopulationFraction",
-      overrides?.maxPopulationFraction,
-      d.maxPopulationFraction,
-      { min: 1 },
-    ),
-    lowDiversityThreshold: parseNumber(
-      "Adaptive population lowDiversityThreshold",
-      overrides?.lowDiversityThreshold,
-      d.lowDiversityThreshold,
-      { min: 0, max: 1 },
-    ),
-    highDiversityThreshold: parseNumber(
-      "Adaptive population highDiversityThreshold",
-      overrides?.highDiversityThreshold,
-      d.highDiversityThreshold,
-      { min: 0, max: 1 },
-    ),
-    adjustmentRate: parseNumber(
-      "Adaptive population adjustmentRate",
-      overrides?.adjustmentRate,
-      d.adjustmentRate,
-      { minExclusive: 0, max: 1 },
-    ),
-    minCreaturesPerWorker: parseNumber(
-      "Adaptive population minCreaturesPerWorker",
-      overrides?.minCreaturesPerWorker,
-      d.minCreaturesPerWorker,
-      { integer: true, min: 0 },
-    ),
-  } as RequiredAdaptivePopulationConfig;
-}
-
 /** Parse fitness sharing configuration (Issue #2453). */
 export function parseFitnessSharing(
   overrides: Record<string, unknown> | undefined,
@@ -130,36 +73,6 @@ export function parseFitnessSharing(
       { integer: true, min: 0 },
     ),
   } as RequiredFitnessSharingConfig;
-}
-
-/** Parse random-immigrants configuration (Issue #2933). */
-export function parseRandomImmigrants(
-  overrides: Record<string, unknown> | undefined,
-): RequiredRandomImmigrantsConfig {
-  const d = DEFAULT_RANDOM_IMMIGRANTS_CONFIG;
-  return {
-    enabled: typeof overrides?.enabled === "boolean"
-      ? overrides.enabled
-      : d.enabled,
-    injectionFraction: parseNumber(
-      "Random immigrants injectionFraction",
-      overrides?.injectionFraction,
-      d.injectionFraction,
-      { min: 0, max: 1 },
-    ),
-    triggerWindow: parseNumber(
-      "Random immigrants triggerWindow",
-      overrides?.triggerWindow,
-      d.triggerWindow,
-      { integer: true, min: 1 },
-    ),
-    cooldown: parseNumber(
-      "Random immigrants cooldown",
-      overrides?.cooldown,
-      d.cooldown,
-      { integer: true, min: 0 },
-    ),
-  } as RequiredRandomImmigrantsConfig;
 }
 
 /** Parse compatibility gating configuration (Issue #2455). */

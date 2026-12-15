@@ -13,7 +13,6 @@ import type { RequiredSelectionPressureConfig } from "@config/SelectionPressureC
 import type { DiscoveryMinCandidatesPerCategory } from "@config/DiscoveryMinCandidatesPerCategory.ts";
 import type { RequiredFineTunePopulationConfig } from "@config/FineTunePopulationConfig.ts";
 import type { RequiredFitnessSharingConfig } from "@config/FitnessSharingConfig.ts";
-import type { RequiredRandomImmigrantsConfig } from "@config/RandomImmigrantsConfig.ts";
 import type { RequiredSpeciesStagnationConfig } from "@config/SpeciesStagnationConfig.ts";
 import type { RequiredQuantumStepConfig } from "@config/QuantumStepConfig.ts";
 import type { RequiredSquashEffectivenessConfig } from "@config/SquashEffectivenessConfig.ts";
@@ -35,7 +34,6 @@ import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredDiscoveryCacheConfig } from "@config/DiscoveryCacheConfig.ts";
 import type { RequiredDiskSpaceConfig } from "@config/DiskSpaceConfig.ts";
 import type { RequiredWorkerThreadCapConfig } from "@config/WorkerThreadCapConfig.ts";
-import type { RequiredAdaptivePopulationConfig } from "@config/AdaptivePopulationConfig.ts";
 import type { RequiredMCMCConfig } from "@config/MCMCConfig.ts";
 import type { RequiredParallelEvaluationConfig } from "@config/ParallelEvaluationConfig.ts";
 
@@ -954,14 +952,6 @@ export interface NeatArguments {
   onTrainingEvent?: TrainingEventCallback;
 
   /**
-   * Adaptive population sizing configuration.
-   *
-   * Issue #1863: When enabled, automatically adjusts population size
-   * based on diversity metrics and convergence progress.
-   */
-  adaptivePopulation: RequiredAdaptivePopulationConfig;
-
-  /**
    * Maximum number of concurrent discovery operations (Issue #2238).
    *
    * Replaces the binary guard that prevented scheduling any new discovery
@@ -1058,20 +1048,6 @@ export interface NeatArguments {
    * - minSpeciesSlots: Floor for per-species breeding slots (default: 1)
    */
   fitnessSharing: RequiredFitnessSharingConfig;
-
-  /**
-   * Random-immigrant injection configuration (Issue #2933).
-   * OFF by default. When `enabled`, on a detected plateau the weakest
-   * non-elite creatures are replaced with freshly seeded genomes, adding
-   * new genetic material to escape a stagnation trap. Elites are always
-   * preserved.
-   * Configuration options:
-   * - enabled: Whether immigrant injection is active (default: false)
-   * - injectionFraction: Fraction of non-elites replaced per injection (default: 0.1)
-   * - triggerWindow: Generations on plateau before injecting (default: 5)
-   * - cooldown: Generations to wait between injections (default: 10)
-   */
-  randomImmigrants: RequiredRandomImmigrantsConfig;
 
   /**
    * Species stagnation detection and breeding-budget reclamation

@@ -186,15 +186,11 @@ const SLICE_B: RollupEntry[] = [
  *
  * `ensembleDiversity` was the tenth entry; #3558 removed the option outright.
  * `novelty` was the ninth; #3559 resolved the keep-or-remove decision as
- * remove. Neither has a source key left to classify.
+ * remove. `randomImmigrants` and `adaptivePopulation` were later removed as
+ * dead code (adaptive sizing measured slower). None has a source key left to
+ * classify.
  */
 const SLICE_C: RollupEntry[] = [
-  qualifies("randomImmigrants", "C", 3560, {
-    interfaces: [
-      "src/config/RandomImmigrantsConfig.ts::RandomImmigrantsConfig",
-    ],
-    note: "Decision, audit recommends KEEP — implemented and documented.",
-  }),
   keep("selectionPressure", "C", {
     interfaces: [
       "src/config/SelectionPressureConfig.ts::SelectionPressureConfig",
@@ -218,13 +214,6 @@ const SLICE_C: RollupEntry[] = [
     interfaces: [
       "src/config/FineTunePopulationConfig.ts::FineTunePopulationConfig",
     ],
-  }),
-  keep("adaptivePopulation", "C", {
-    interfaces: [
-      "src/config/AdaptivePopulationConfig.ts::AdaptivePopulationConfig",
-    ],
-    note:
-      "Borderline: flag defaults false, but FAST_CONVERGENCE_PRESET turns it on.",
   }),
 ];
 

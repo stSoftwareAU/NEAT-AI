@@ -1,5 +1,12 @@
 # Rank fidelity of a sub-sampled fitness score (Issue #3927)
 
+> [!NOTE]
+> The study harness behind this result (its script, library, tests and
+> `deno task`) was removed once the negative result was recorded, so failed
+> experiments are not carried forward. It was last present at commit
+> `c46bfa05a9`; check that commit out to run the reproduce commands below. The
+> verdict and data here are kept as the record.
+
 Jin (2011) §2 and §4 make the point this measurement exists to test: an
 evolutionary algorithm never consumes a fitness **value**, it consumes
 **comparisons**. An approximate fitness with terrible absolute error but a
@@ -13,13 +20,11 @@ until now nothing in the repository measured it.
 many words that it says nothing about score quality. This is the other half:
 does the cheap ordering match the expensive one?
 
-Harness:
-[`scripts/rank_fidelity_sweep.ts`](../../scripts/rank_fidelity_sweep.ts).
-Arithmetic: [`scripts/lib/rankFidelity.ts`](../../scripts/lib/rankFidelity.ts).
-Tests: [`test/scripts/RankFidelity.ts`](../../test/scripts/RankFidelity.ts) and
-[`test/scripts/RankFidelitySweep.ts`](../../test/scripts/RankFidelitySweep.ts).
-It is a measurement harness — nothing under `src/` imports it, and it changes no
-scoring behaviour.
+Harness: `scripts/rank_fidelity_sweep.ts`. Arithmetic:
+[`scripts/lib/rankFidelity.ts`](../../scripts/lib/rankFidelity.ts). Tests:
+[`test/scripts/RankFidelity.ts`](../../test/scripts/RankFidelity.ts) and
+`test/scripts/RankFidelitySweep.ts`. It is a measurement harness — nothing under
+`src/` imports it, and it changes no scoring behaviour.
 
 ## The run
 

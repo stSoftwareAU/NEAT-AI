@@ -667,8 +667,6 @@ big or small machine.
 const { statistics } = await creature.evolveDataSet(data, opts);
 // {
 //   populationSize: 150,          // configured — the primary tuning variable
-//   adaptivePopulation: false,    // AdaptivePopulationConfig.enabled
-//   // finalPopulationSize: 137,  // present ONLY when adaptivePopulation is on
 //   hardware: { cpuCores: 32, totalMemoryBytes: 67_000_000_000, host: "GRQ-7" },
 //   requestedOptions: { populationSize: 150, threads: 32 }, // callbacks dropped; `creatures` echoed as a count
 //   improvement: {
@@ -682,10 +680,6 @@ const { statistics } = await creature.evolveDataSet(data, opts);
   came from a default (it is the primary tuning variable). The downstream
   production consumer feeds this into the `population` column of
   `performance.csv`.
-- **`adaptivePopulation`** / **`finalPopulationSize`** — whether adaptive
-  population sizing was enabled, and the final actual population size. The final
-  size is present **only** when adaptive sizing was on; otherwise the population
-  never diverges from `populationSize`.
 - **`hardware`** — best-effort host descriptors (CPU cores, total memory bytes,
   host identifier) so "variants checked per hour" can be normalised against the
   machine that produced it. Any field is `null` when the runtime API is
@@ -705,7 +699,7 @@ Per-hour rates are **derived downstream** from `generation`, `time`, and
 
 ```mermaid
 flowchart LR
-    Run[evolve* run] --> Cfg[config.populationSize<br/>+ adaptivePopulation]
+    Run[evolve* run] --> Cfg[config.populationSize]
     Run --> HW[captureHardwareDescriptors]
     Run --> Echo[echoRequestedOptions]
     Run --> Traj[best-score improvement<br/>trajectory]

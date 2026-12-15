@@ -44,7 +44,6 @@ import { EvolutionControl } from "@neat/EvolutionControl.ts";
 import { PreSelection } from "@neat/PreSelection.ts";
 import { createOffspringScreen } from "@neat/OffspringScreen.ts";
 import { PlateauDetector } from "@neat/PlateauDetector.ts";
-import { RandomImmigrants } from "@neat/RandomImmigrants.ts";
 import { SpeciesPlateauDetector } from "@neat/SpeciesPlateauDetector.ts";
 import { TrainingRegressionTracker } from "@neat/TrainingRegressionTracker.ts";
 import type { TrainingTaskHandle } from "@neat/TrainingTaskHandle.ts";
@@ -175,13 +174,6 @@ export class Neat {
   readonly plateauDetector: PlateauDetector;
 
   /**
-   * Random-immigrants controller (Issue #2933). Decides when to inject
-   * fresh genomes on a detected plateau. OFF by default; only injects when
-   * `config.randomImmigrants.enabled`.
-   */
-  readonly randomImmigrants: RandomImmigrants;
-
-  /**
    * Per-species plateau detector for stagnant-species retirement
    * (Issue #2454). Tracks each species' best raw fitness across
    * generations so stalled species can be halved or dropped from
@@ -267,15 +259,6 @@ export class Neat {
    * Alias of {@link Neat.fastWorkerPool} for backwards compatibility (Issue #2244).
    */
   readonly workerPool: WorkerPool;
-
-  /**
-   * Current effective population size, adjusted by adaptive population sizing.
-   *
-   * Issue #2316: Tracks the population size across generations when adaptive
-   * sizing is enabled. Initialised to `config.populationSize` and updated
-   * each generation by `computeAdaptivePopulationSize()`.
-   */
-  effectivePopulationSize: number;
 
   /**
    * Seed warm-up generation count from the initial creature tag.
@@ -520,10 +503,6 @@ export class Neat {
 
     this.plateauDetector = new PlateauDetector(this.config.plateauDetection);
 
-    // Issue #2933: Random-immigrants controller. A no-op when
-    // `randomImmigrants.enabled` is false.
-    this.randomImmigrants = new RandomImmigrants(this.config.randomImmigrants);
-
     // Issue #2454: Per-species stagnation detector. The detector is a
     // no-op when `speciesStagnation.enabled` is false.
     this.speciesPlateauDetector = new SpeciesPlateauDetector(
@@ -576,10 +555,6 @@ export class Neat {
     );
 
     this.discoveryReplayQueue = new DiscoveryReplayQueue();
-
-    // Issue #2316: Initialise effective population size from config.
-    // Updated each generation when adaptive population sizing is enabled.
-    this.effectivePopulationSize = this.config.populationSize;
 
     const partitioned = fastWorkers !== undefined &&
       fastWorkers.length < this.workers.length;
