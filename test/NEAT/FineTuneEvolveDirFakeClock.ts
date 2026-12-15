@@ -3,6 +3,7 @@ import { Creature } from "@creature";
 import { evolveDir } from "../../src/creature/CreatureTraining.ts";
 import {
   createHeartbeatBeat,
+  createOperationTracker,
   type EventLoopWatchdog,
   type EventLoopWatchdogOptions,
   type EventLoopWatchdogPhase,
@@ -105,6 +106,7 @@ async function runEvolveDir(
     stallReportMS: STALL_REPORT_MS,
     readGeneration: () => 0,
     readPhase: () => phase,
+    readOperations: createOperationTracker(() => t).takeWindow,
     storeHeartbeat: () => {},
     warn: (line) => stalls.push(line),
   });

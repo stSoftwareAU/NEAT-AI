@@ -882,9 +882,13 @@ measurement that tells the two apart.
   is late by `stallReportMS` or more (default `DEFAULT_STALL_REPORT_MS`, 10 s;
   an option on `armEventLoopWatchdog`), it logs one `warn` line and does not
   kill the process:
-  `[Neat] main loop stalled for <ms>ms (heartbeat every <n>ms) at generation <n|unknown>; phase at last heartbeat: <phase>, phase now: <phase>`.
-  It shows a block that stayed under the deadline. The check uses the wall
-  clock, so a clock step can produce a false line.
+  `[Neat] main loop stalled for <ms>ms (heartbeat every <n>ms) at generation <n|unknown>; phase at last heartbeat: <phase>, phase now: <phase>; longestOperationMs=<ms> longestOperation=<detail|untracked>; activeOperation=<detail|untracked>`.
+  `activeOperation` is the latest operation published with `setPhase`, the same
+  field the breach line carries. `longestOperation` is the operation that ran
+  longest since the previous heartbeat, because several operations can be
+  published in one synchronous run and the latest is not necessarily the one
+  that blocked (Issue #4281). It shows a block that stayed under the deadline.
+  The check uses the wall clock, so a clock step can produce a false line.
 - **`inFlightPhase`** is the phase the main thread most recently entered: one of
   `untracked` (outside any tracked phase, for example checkpoint or bookkeeping
   between generations), `fitness`, `sort`, `write-scores`, `fine-tune`,
