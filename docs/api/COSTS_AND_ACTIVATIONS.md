@@ -143,6 +143,28 @@ the mean squared error, as on the scorer.
   in its `cost` capability; an older library is refused with a
   `RustTrainDirError` (reason `COST`) naming the update, before training.
 - Any other cost, custom costs included, is refused the same way.
+- `outputWeights` with `MSE` or `RMSE` is sent as the request's `outputWeights`,
+  only to a library that lists the cost in its `outputWeights` capability, and
+  weights each output's squared error; any other library is refused with a
+  `RustTrainDirError` (reason `OUTPUT_WEIGHTS`), before training.
+
+### ⚖️ Per-output weights (`outputWeights`)
+
+`outputWeights` (on `NeatOptions` and on `TrainOptions`) turns `MSE` and `RMSE`
+into a weighted cost: each output's squared error is multiplied by its weight
+and the weighted errors are averaged over the outputs. A weighted run is scored
+by `rust_scorer` with `--output-weights 3,1,0.5` (per-creature, batch and worker
+paths alike) and trained by `libneat_ai_backpropagation` with the request's
+`outputWeights` field, sent only to a library that advertises the
+`outputWeights` capability.
+
+The weighted cost has **no TypeScript or WASM implementation**, so the routes in
+the flowchart above that end at the TypeScript/WASM path throw a
+`ScorerStrictError` (reason `OUTPUT_WEIGHTS`) for a weighted request instead: a
+disabled, absent or too-old scorer, or a request the eligibility predicate
+refuses. The weights themselves never make a request ineligible. Validation and
+the other refusals are listed under
+[`outputWeights`](../config/CORE_EVOLUTION.md#outputweights).
 
 ### 📐 CostInterface
 

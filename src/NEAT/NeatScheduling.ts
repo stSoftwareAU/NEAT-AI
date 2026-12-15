@@ -652,6 +652,9 @@ export function scheduleTraining(
     maximumWeightAdjustmentScale: neat.config.maximumWeightAdjustmentScale,
     feedbackLoop: neat.config.feedbackLoop,
     sparseRatio: neat.config.sparseRatio,
+    // The worker trains with the run's weighted MSE / RMSE, the same cost the
+    // scorer ranks the population by.
+    outputWeights: neat.config.outputWeights,
   };
 
   // Issue #3435: capture the abandon token at schedule time so a late-resolving

@@ -33,6 +33,12 @@ export type RustTrainDirErrorReason =
    */
   | "FROZEN"
   /**
+   * `outputWeights` was set but the loaded library does not advertise the
+   * output-weights capability for the request's cost, so it would train
+   * unweighted.
+   */
+  | "OUTPUT_WEIGHTS"
+  /**
    * `libneat_ai_backpropagation` could not be resolved or opened. Also thrown
    * by `evolveDir`'s start-up check when `trainPerGen > 0` (Issue #4262).
    */

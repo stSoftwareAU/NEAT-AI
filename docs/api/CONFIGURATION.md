@@ -48,6 +48,7 @@ import type { NeatOptions, NeatOptionsInput } from "@stsoftware/neat-ai";
 | Field            | Type                  | Default                             | Description                                                                               |
 | ---------------- | --------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
 | `costName`       | `CostName`            | `"MSE"`                             | Cost function name                                                                        |
+| `outputWeights`  | `number[]`            | unset                               | Per-output weights for a weighted MSE / RMSE, computed only in Rust                       |
 | `populationSize` | `number`              | `50`                                | Target population size (min: 2)                                                           |
 | `iterations`     | `number`              | `MAX_SAFE_INTEGER`                  | Maximum evolution generations                                                             |
 | `targetError`    | `number`              | `0.05`                              | Stop when error falls below this (0–1)                                                    |
