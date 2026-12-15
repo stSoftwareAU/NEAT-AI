@@ -101,35 +101,6 @@ function runOrphanCleanup(creature: Creature, forwardOnly: boolean): void {
 }
 
 /**
- * The runtime indices the per-neuron loop in fix() would remove: in-range,
- * non-output neurons whose outward synapses all lead into the set (a neuron
- * with a self-loop never qualifies), reached to a fixed point with a worklist.
- */
-function danglingCascade(creature: Creature): Set<number> {
-  const lastNonOutputPos = creature.neurons.length - creature.output;
-  const outLeft = new Map<number, number>();
-  const worklist: number[] = [];
-  for (let pos = creature.input; pos < lastNonOutputPos; pos++) {
-    if (creature.neurons[pos].type === "output") continue;
-    const count = creature.outwardConnections(pos).length;
-    outLeft.set(pos, count);
-    if (count === 0) worklist.push(pos);
-  }
-  const removed = new Set<number>();
-  for (let pos = worklist.pop(); pos !== undefined; pos = worklist.pop()) {
-    removed.add(pos);
-    for (const s of creature.inwardConnections(pos)) {
-      if (s.from === pos) continue;
-      const left = outLeft.get(s.from);
-      if (left === undefined) continue;
-      outLeft.set(s.from, left - 1);
-      if (left - 1 === 0) worklist.push(s.from);
-    }
-  }
-  return removed;
-}
-
-/**
  * Repair the creature into a structurally valid shape.
  *
  * Can remove recurrent synapses (when requested),
@@ -220,18 +191,25 @@ export function fix(
 
   creature.clearCache();
 
-  // Issue #4281: one core cascade replaces a full core round trip per dangling
-  // neuron in the loop below. Synapses out of the cascade set only go into it,
-  // so removing it costs no surviving neuron an inward synapse; requiring every
-  // hidden neuron outside the set to keep one means cleanupOrphans'
-  // convert-to-constant half has nothing to do, so the result equals the
-  // per-neuron loop. Otherwise the loop below runs unchanged.
-  const dangling = danglingCascade(creature);
-  const everySurvivingHiddenHasInward = creature.neurons.every((neuron, i) =>
-    neuron.type !== "hidden" || dangling.has(i) ||
-    creature.inwardConnections(i).length > 0
+  // Issue #4281: one core orphan cleanup replaces a full core round trip per
+  // dangling neuron. Removing neurons with no outward synapse only drops
+  // synapses into removed neurons, so with every hidden neuron holding an
+  // inward synapse core's convert-to-constant half has nothing to do and the
+  // result matches the per-neuron loop, which still runs afterwards for
+  // anything core leaves.
+  const lastNonOutputPos = creature.neurons.length - creature.output;
+  let hasDangling = false;
+  for (let pos = creature.input; pos < lastNonOutputPos; pos++) {
+    if (creature.neurons[pos].type === "output") continue;
+    if (creature.outwardConnections(pos).length === 0) {
+      hasDangling = true;
+      break;
+    }
+  }
+  const everyHiddenHasInward = creature.neurons.every((neuron, i) =>
+    neuron.type !== "hidden" || creature.inwardConnections(i).length > 0
   );
-  if (dangling.size > 0 && everySurvivingHiddenHasInward) {
+  if (hasDangling && everyHiddenHasInward) {
     runOrphanCleanup(creature, forwardOnly);
   }
 

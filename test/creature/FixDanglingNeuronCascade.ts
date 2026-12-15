@@ -74,7 +74,7 @@ function withSeededRng(seed: number, fn: () => void): Promise<void> {
 }
 
 Deno.test(
-  "fix: dangling chain h-a -> h-b is removed in one cascade and the healthy path survives",
+  "fix: dangling chain h-a -> h-b is removed and the healthy path survives",
   () =>
     withSeededRng(4281, () => {
       const creature = build(cascadeNeurons(), cascadeSynapses());
@@ -99,7 +99,7 @@ Deno.test(
 );
 
 Deno.test(
-  "fix: a hidden neuron with no inward synapse is not converted to a constant by the cascade",
+  "fix: a surviving hidden neuron with no inward synapse stays hidden with an inward synapse because the single-call path is skipped",
   () =>
     withSeededRng(4282, () => {
       const neurons = [
