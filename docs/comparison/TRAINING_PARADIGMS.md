@@ -82,7 +82,6 @@ a NEAT-AI extension):
   you construct and refresh your training data.
 - Can trace evolutionary history.
 - Transfer learning via checkpoint export/import with UUID-based neuron mapping.
-- ONNX export for interoperability with standard ML tooling.
 
 **Weaknesses**:
 

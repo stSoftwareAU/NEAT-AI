@@ -31,7 +31,8 @@ Deno.test("evolveDataSet records populationSize and requested options", async ()
 
   // Configured population size is always recorded explicitly.
   assertEquals(result.populationSize, 12);
-  // Adaptive sizing was not enabled, so no final population size is recorded.
+  // The final population size went with adaptive population sizing; the
+  // configured size is the size the run evolved with.
   assertEquals(Object.hasOwn(result, "finalPopulationSize"), false);
 
   // Only the caller-requested options are echoed (changes from defaults),
@@ -114,24 +115,4 @@ Deno.test("evolveDataSet records score-improvement milestones", async () => {
       prevScore = milestone.score;
     }
   }
-});
-
-Deno.test("evolveDataSet records finalPopulationSize when adaptive sizing enabled", async () => {
-  await initWasmForTests();
-
-  const creature = new Creature(2, 1);
-  const result = await creature.evolveDataSet(XOR, {
-    iterations: 4,
-    populationSize: 15,
-    threads: 1,
-    adaptivePopulation: { enabled: true },
-  });
-
-  assertEquals(result.populationSize, 15);
-  // With adaptive sizing on, the final effective population size is recorded.
-  assertEquals(typeof result.finalPopulationSize, "number");
-  assert(
-    (result.finalPopulationSize ?? 0) > 0,
-    "finalPopulationSize must be positive",
-  );
 });

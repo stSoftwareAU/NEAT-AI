@@ -34,11 +34,12 @@ Deno.test("evolveDataSet returns run-level tuning statistics", async () => {
   });
 
   // The tuning-statistics group is flattened onto the run result (Issue #3422).
-  // Configured population size is always recorded, adaptive off by default.
+  // Configured population size is always recorded; the final population size
+  // went with adaptive population sizing.
   assertEquals(result.populationSize, 12);
   assert(
     !Object.hasOwn(result, "finalPopulationSize"),
-    "finalPopulationSize omitted when adaptive sizing is off",
+    "finalPopulationSize is not recorded",
   );
 
   // Hardware descriptor present with the three known keys.

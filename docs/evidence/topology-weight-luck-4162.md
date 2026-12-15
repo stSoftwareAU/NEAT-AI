@@ -1,9 +1,15 @@
 # Topology gains versus new-edge weight-placement luck (Issue #4162)
 
+> [!NOTE]
+> The study harness behind this result (its script, library, tests and
+> `deno task`) was removed once the negative result was recorded, so failed
+> experiments are not carried forward. It was last present at commit
+> `c46bfa05a9`; check that commit out to run the reproduce commands below. The
+> verdict and data here are kept as the record.
+
 Whether a single new forward edge helps because of its topology or because its
 initial weight happened to land well. Produced by
-[`scripts/topology_weight_luck_study.ts`](../../scripts/topology_weight_luck_study.ts);
-the machine-readable artefact is
+`scripts/topology_weight_luck_study.ts`; the machine-readable artefact is
 [`topology-weight-luck-4162.json`](topology-weight-luck-4162.json).
 
 ## Verdict

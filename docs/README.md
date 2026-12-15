@@ -126,8 +126,8 @@ Tuning guides and benchmark research.
 - **[evidence/protected-refinement-4158.md](evidence/protected-refinement-4158.md)**
   — a negative result (Issue #4158): holding major topology mutations in a
   protected pen for short refinement rounds lowered their retention and did not
-  improve held-out error. Opt-in study harness only; nothing under `src/`
-  changed.
+  improve held-out error. Nothing under `src/` changed, and the study harness
+  has since been removed.
 - **[evidence/differential-weight-4156.md](evidence/differential-weight-4156.md)**
   — the opt-in study of differential-weight offspring and delayed population
   contraction (Issue #4156): 2 DE settings × 3 contraction policies (none, the
@@ -137,8 +137,8 @@ Tuning guides and benchmark research.
   excerpts (the full text could not be fetched), so the issue stays open.
 - **[evidence/census-restart-4157.md](evidence/census-restart-4157.md)** — the
   offspring-census restart study (Issue #4157): census-triggered against
-  plateau-triggered restarts on a synthetic objective. Negative result; run it
-  with `deno task census-restart-study`.
+  plateau-triggered restarts on a synthetic objective. Negative result; the
+  study harness has since been removed.
 - **[evidence/topology-weight-luck-4162.md](evidence/topology-weight-luck-4162.md)**
   — topology gains versus new-edge weight-placement luck (Issue #4162): the
   preregistered primary test (median-paired against best-draw) is no-benefit.
@@ -235,8 +235,8 @@ Drop-in API and configuration material.
 - **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** — FAQ-style index of common
   problems. The detail docs under [`troubleshooting/`](troubleshooting/) cover
   WASM, discovery / FFI, memory, performance, training divergence, CI /
-  quality.sh, configuration, ONNX export, and a process that does not exit after
-  `evolveDir` returns (see
+  quality.sh, configuration, and a process that does not exit after `evolveDir`
+  returns (see
   [`troubleshooting/PROCESS_DOES_NOT_EXIT.md`](troubleshooting/PROCESS_DOES_NOT_EXIT.md)).
 
 ## 🧪 Specialised topics

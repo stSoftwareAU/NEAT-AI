@@ -1,9 +1,15 @@
 # Initial connectivity and input fan-out as priors (Issue #4160)
 
+> [!NOTE]
+> The study harness behind this result (its script, library, tests and
+> `deno task`) was removed once the negative result was recorded, so failed
+> experiments are not carried forward. It was last present at commit
+> `c46bfa05a9`; check that commit out to run the reproduce commands below. The
+> verdict and data here are kept as the record.
+
 Whether starting evolution from a sparse, input-reachable topology beats the
 current fully connected initialisation. Produced by
-[`scripts/connectivity_prior_study.ts`](../../scripts/connectivity_prior_study.ts);
-the machine-readable artefact is
+`scripts/connectivity_prior_study.ts`; the machine-readable artefact is
 [`connectivity-prior-4160.json`](connectivity-prior-4160.json).
 
 ## Verdict
