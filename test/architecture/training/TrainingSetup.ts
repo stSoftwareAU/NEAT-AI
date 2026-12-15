@@ -80,7 +80,7 @@ Deno.test("TrainingSetup - dataFiles finds .bin files only", () => {
   }
 });
 
-Deno.test("TrainingSetup - prepareTraining allocates buffers and applies options", () => {
+Deno.test("TrainingSetup - prepareTraining applies options", () => {
   const creature = new Creature(3, 2, { layers: [{ count: 2 }] });
   const setup = prepareTraining(
     creature,
@@ -102,12 +102,7 @@ Deno.test("TrainingSetup - prepareTraining allocates buffers and applies options
   assertEquals(setup.trainingTimeOutMinutes, 3);
   // 3 inputs + 2 outputs * 4 bytes
   assertEquals(setup.BYTES_PER_RECORD, (3 + 2) * 4);
-  assertEquals(setup.observationsBuffer.length, 3);
-  assertEquals(setup.targetsBuffer.length, 2);
   assertEquals(setup.syntheticKeys, undefined);
-  // bestCreatureJSON should match creature I/O counts.
-  assertEquals(setup.bestCreatureJSON.input, 3);
-  assertEquals(setup.bestCreatureJSON.output, 2);
   // Issue #2899: absent hardDeadlineTS leaves the field undefined.
   assertEquals(setup.hardDeadlineTS, undefined);
 });

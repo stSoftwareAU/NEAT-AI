@@ -1,6 +1,12 @@
 import type { Creature } from "@creature";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import type { RadioactiveInterface } from "@mutate/RadioactiveInterface.ts";
+import {
+  captureFrozenStructure,
+  findFrozenStructureViolation,
+} from "@architecture/FrozenStructure.ts";
+import { restoreCreatureFromSnapshot } from "@architecture/RestoreCreatureSnapshot.ts";
+import { getLogger } from "@utils/Logger.ts";
 
 /**
  * Abstract base class for mutation operators.
@@ -11,6 +17,11 @@ import type { RadioactiveInterface } from "@mutate/RadioactiveInterface.ts";
  *
  * Issue #1396: Extracts shared patterns from 12 mutation operator files to
  * reduce duplication and ensure consistent behaviour.
+ *
+ * Issue #4260: `mutate()` also guards frozen structure. `frozen` stops bias and
+ * weight mutation; this guard makes every operator leave a frozen neuron, and
+ * every frozen synapse, in place, so a structural edit cannot rewrite what the
+ * caller froze.
  */
 export abstract class AbstractMutationOperator implements RadioactiveInterface {
   protected readonly creature: Creature;
@@ -48,10 +59,42 @@ export abstract class AbstractMutationOperator implements RadioactiveInterface {
   /**
    * Implements RadioactiveInterface.mutate().
    * Delegates to the subclass-specific `performMutation()`.
+   *
+   * Issue #4260: when the creature has frozen neurons or synapses, the creature
+   * is snapshotted first and, if the mutation left any of them out of place
+   * (see `findFrozenStructureViolation`), restored from the snapshot and
+   * reported as unchanged (`false`). A creature with nothing frozen takes the
+   * original path with no snapshot.
    */
   public mutate(focusList?: number[]): boolean {
     this.siteIndex = -1;
-    return this.performMutation(focusList);
+    return this.guardFrozenStructure(() => this.performMutation(focusList));
+  }
+
+  /**
+   * Issue #4260: run `mutation`, and undo it when it leaves a frozen neuron or
+   * frozen synapse out of place. An operator that overrides `mutate()` (for an
+   * extra options parameter) routes its own body through here so the guard
+   * still applies.
+   *
+   * @param mutation - The mutation body; returns true when it changed the creature.
+   * @returns The body's result, or `false` when it was reverted.
+   */
+  protected guardFrozenStructure(mutation: () => boolean): boolean {
+    const frozen = captureFrozenStructure(this.creature);
+    if (!frozen) return mutation();
+
+    const snapshot = this.creature.shallowClone();
+    const changed = mutation();
+    const violation = findFrozenStructureViolation(this.creature, frozen);
+    if (violation === undefined) return changed;
+
+    getLogger().debug(
+      `[${this.constructor.name}] mutation reverted: ${violation}`,
+    );
+    restoreCreatureFromSnapshot(this.creature, snapshot);
+    this.siteIndex = -1;
+    return false;
   }
 
   /**

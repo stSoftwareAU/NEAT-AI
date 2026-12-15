@@ -11,9 +11,9 @@ tooling.
 ## 📦 Exports documented here
 
 - Transfer learning: `exportCheckpoint`, `importCheckpoint`,
-  `createSeededPopulation`, `CheckpointInterface`, `CheckpointMetadata`,
-  `CheckpointExportOptions`, `CheckpointImportOptions`,
-  `PopulationSeedingOptions`
+  `createSeededPopulation`, `refitFrozenCandidates`, `CheckpointInterface`,
+  `CheckpointMetadata`, `CheckpointExportOptions`, `CheckpointImportOptions`,
+  `PopulationSeedingOptions`, `FrozenRefitTarget`, `FrozenRefitCandidate`
 - Topology export: `exportTopologyDot`, `exportTopologyJson`,
   `TopologyExportJson`, `TopologyExportNode`, `TopologyExportSynapse`
 - Intelligent Design: `alternativeSquashes`, `cleanKnowledge`,
@@ -146,6 +146,54 @@ const population = createSeededPopulation({
 | `layers`         | `object[]`         | Optional layer config for random creatures |
 
 **Returns:** `CreatureExport[]` — array of creature exports ready for evolution.
+
+### What freezing guarantees (Issue #4260)
+
+Freezing a neuron or synapse (`setNeuronFrozen`, `setSynapseFrozen`,
+`freezeHiddenLayers`) protects it from more than value mutation:
+
+- Bias and weight mutation skip frozen parts.
+- Add-synapse, remove-synapse, remove-neuron, a squash change and crossover
+  leave a frozen neuron (its type, bias, squash and set of inward synapses) and
+  every frozen synapse in place. An operator whose edit would break that is
+  rolled back and reports no change.
+- A new synapse may still land on an output neuron that is not frozen.
+- Training still refuses a creature with frozen parts; call `unfreezeAll()`
+  first.
+
+### `refitFrozenCandidates(creature, target, values)`
+
+Replaces one frozen bias or one frozen weight with caller-supplied values. Each
+finite value yields its own candidate creature with only that one value replaced
+and the frozen flag kept; several values are never put into one creature. A
+value whose magnitude exceeds `MAX_SAFE_WEIGHT_BIAS` (`Number.MAX_SAFE_INTEGER`,
+the shared weight/bias limit that loading enforces) is rejected rather than
+returned as a candidate holding a different, clamped value. Nothing is scored
+here — the caller scores each candidate, and rejecting one value never drops
+another. The input creature is not modified.
+
+```typescript
+const candidates = refitFrozenCandidates(
+  creature,
+  { kind: "weight", from: "input-0", to: "hidden-uuid" },
+  [0.25, 0.5, Number.NaN],
+);
+// candidates[0..1]: { accepted: true, creature }; candidates[2]: { accepted: false, reason }
+```
+
+| Parameter | Type                | Description                                                                             |
+| --------- | ------------------- | --------------------------------------------------------------------------------------- |
+| `target`  | `FrozenRefitTarget` | `{ kind: "bias", neuron }` or `{ kind: "weight", from, to, type? }`, using export UUIDs |
+| `values`  | `readonly number[]` | Values to try, in order                                                                 |
+
+**Returns:** `FrozenRefitCandidate[]` — one entry per value, in order. A value
+that is not a finite number, or whose magnitude exceeds the limit, is
+`{ accepted: false, reason }`; the other entries are unaffected. Every accepted
+candidate holds exactly its reported `value`.
+
+**Throws:** `ValidationError` (reason `OTHER`) when `values` is not an array, or
+the target is missing, not frozen, or (for a weight with no `type`) ambiguous
+because the pair carries several roles.
 
 ---
 
