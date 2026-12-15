@@ -81,7 +81,9 @@ Deno.test(
 
     // Still within the warm-up window: the lock predicate stays active.
     neat.currentGeneration = WARMUP_GENERATIONS;
-    neat.finaliseDeferredWarmupSeeds();
+    await neat.finaliseDeferredWarmupSeeds(
+      neat.evolutionWork("untracked", neat.abandonEpoch),
+    );
     assertEquals(
       zeroWeights(neat.population[0]),
       deferredZeros,
@@ -90,7 +92,9 @@ Deno.test(
 
     // The lock lifts: the deferred zeroed edges are finalised.
     neat.currentGeneration = WARMUP_GENERATIONS + 1;
-    neat.finaliseDeferredWarmupSeeds();
+    await neat.finaliseDeferredWarmupSeeds(
+      neat.evolutionWork("untracked", neat.abandonEpoch),
+    );
     assertEquals(
       zeroWeights(neat.population[0]),
       0,

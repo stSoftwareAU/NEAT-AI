@@ -258,7 +258,9 @@ export async function evolve(
     // dead-input edges `creatureForDataset` deferred (Issue #2828) before this
     // generation is scored. A seed the run has already replaced is skipped —
     // its offspring were finalised by the breeding boundary.
-    neat.finaliseDeferredWarmupSeeds();
+    // The result is not needed here: an abandoned run is caught by the
+    // generation's existing abandon guards.
+    await neat.finaliseDeferredWarmupSeeds(workFor("untracked"));
     getLogger().info(
       `warm-up: structural lock lifted at currentGeneration=` +
         `${neat.currentGeneration} (warmupGenerations=${neat.warmupGenerations})`,
