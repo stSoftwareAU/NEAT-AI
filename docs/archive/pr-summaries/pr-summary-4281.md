@@ -20,9 +20,9 @@ a release, so this PR is Part of #4281.
   The stall line therefore also prints
   `longestOperationMs=<ms> longestOperation=<detail>`, worked out on the main
   thread by `createOperationTracker` in `src/NEAT/EventLoopWatchdog.ts`.
-- The skip only applies to a clone whose batch ended in a successful, unreverted
-  repair. `repairAfterMutation` already ran `fix()` on it with the same
-  forward-only rule that `populatePopulation` would use.
+- The skip only applies to a clone whose batch ended in a successful repair that
+  was not reverted. `repairAfterMutation` already ran `fix()` on it with the
+  same forward-only rule that `populatePopulation` would use.
 
 ### Essential Design Decisions
 
