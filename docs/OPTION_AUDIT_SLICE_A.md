@@ -94,13 +94,12 @@ read-side of an exported strategy API and the audit harness's own negative
 control.
 
 `dnaSharingMode` is the one that needs a human's eye at review. It is inert
-today, and the #2496 bake-off
-([`dna-sharing-bake-off-results.md`](dna-sharing-bake-off-results.md)) measured
-`KnobTuningStrategy("aggressive")` at **zero lift** and deliberately does not
-flip the knob. But it is also the read-side of an **exported** strategy API, so
-its removal issue has to take `KnobTuningStrategy`,
-`AGGRESSIVE_DNA_SHARING_PRESET`, and the preset lookup with it. That is a
-feature deletion, not a dead-knob deletion.
+today, and the #2496 bake-off (whose results doc was later removed with the
+DNA-sharing strategies themselves) measured `KnobTuningStrategy("aggressive")`
+at **zero lift** and deliberately does not flip the knob. But it is also the
+read-side of an **exported** strategy API, so its removal issue has to take
+`KnobTuningStrategy`, `AGGRESSIVE_DNA_SHARING_PRESET`, and the preset lookup
+with it. That is a feature deletion, not a dead-knob deletion.
 
 ## `KEEP (load-bearing default)` — 18 keys
 

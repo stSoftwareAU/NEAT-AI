@@ -354,17 +354,6 @@ to a dedicated guide, the contrast with standard NEAT is documented there.
     the operators that have been paying, then sample in proportion. The memetic
     form of the same idea is
     [Ong & Keane (2004)](./REFERENCES.md#-lamarckian-and-baldwinian-evolution).
-- ✅ **DNA-Sharing Primitives** _(NEAT-AI extension)_: A bake-off harness
-  compares strategies for transferring useful structure between unrelated
-  creatures. The current recommended primitive is `PruningTemplateStrategy`,
-  which uses an oracle creature ("Europa") to identify and remove redundant
-  production neurons via activation-fingerprint correlation. Additional
-  primitives include `KnowledgeDistillation` and `CompactModuleGraft`. See
-  [dna-sharing-bake-off-results.md](../dna-sharing-bake-off-results.md).
-  - **Prior art (🎲 open bet):** knowledge distillation and module grafting are
-    established individually; using one creature as an oracle to prune another
-    by activation-fingerprint correlation is measured only by this repository's
-    own bake-off. Read the results, not the premise.
 - ✅ **Optional Rust CLI Scorer with WASM Fallback** _(NEAT-AI extension)_:
   Generation scoring can be delegated to an external `rust_scorer` binary for
   higher throughput (directory/batch mode runs once per generation), with
