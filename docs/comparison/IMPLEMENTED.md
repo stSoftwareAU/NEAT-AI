@@ -268,15 +268,6 @@ to a dedicated guide, the contrast with standard NEAT is documented there.
   - **Prior art (📚 borrowed):** ordinary transfer learning — freeze, remap,
     fine-tune. The UUID-keyed remapping across differing input/output sets is
     the NEAT-AI-specific part.
-- ✅ **Adaptive Population Sizing** _(NEAT-AI extension)_: Automatically adjusts
-  population size based on species diversity metrics — growing the population
-  when diversity is low (premature convergence) and shrinking it during
-  high-diversity stagnation.
-  - **Prior art (🎲 open bet):** the established answer to a population
-    collapsing onto one peak is fitness sharing,
-    [Goldberg & Richardson (1987)](./REFERENCES.md#-linkage-and-epistasis).
-    Resizing the population itself on a diversity signal is the bet, and the
-    growth and shrink thresholds are tuned here rather than taken from a result.
 - ✅ **Parallel Batch Creature Evaluation** _(NEAT-AI extension)_:
   Topology-aware grouping clusters same-structure creatures in the evaluation
   queue to maximise WASM compilation cache hits across workers, with

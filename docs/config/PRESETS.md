@@ -115,23 +115,23 @@ const config = createNeatConfig({
 
 **Settings:** `populationSize: 50`, `elitism: 2`, `timeoutMinutes: 30`, plateau
 detection enabled with a 2× stall mutation boost (`windowSize: 10`,
-`responseMutationMultiplier: 2.0`), adaptive population sizing enabled, and
-species stagnation tightened (`haltWindow: 12`, `extinctionWindow: 20`).
-`trainPerGen` is deliberately left unset so the supervised auto-scaling applies
-(`round(populationSize × 0.2)` — 10 for this population); pinning a small
-literal would starve gradient descent and slow convergence.
-`discoverySampleRate` is also left unset, so discovery stays at the default 20%
-(`DEFAULT_DISCOVERY_SAMPLE_RATE`); structural discovery is **enabled** for this
-preset and can help reach the target in fewer generations — it is not disabled
-for raw speed the way `QUICK_START_PRESET` and `MEMORY_CONSTRAINED_PRESET` are.
+`responseMutationMultiplier: 2.0`), and species stagnation tightened
+(`haltWindow: 12`, `extinctionWindow: 20`). `trainPerGen` is deliberately left
+unset so the supervised auto-scaling applies (`round(populationSize × 0.2)` — 10
+for this population); pinning a small literal would starve gradient descent and
+slow convergence. `discoverySampleRate` is also left unset, so discovery stays
+at the default 20% (`DEFAULT_DISCOVERY_SAMPLE_RATE`); structural discovery is
+**enabled** for this preset and can help reach the target in fewer generations —
+it is not disabled for raw speed the way `QUICK_START_PRESET` and
+`MEMORY_CONSTRAINED_PRESET` are.
 
 > [!NOTE]
-> **Trade-offs.** Higher per-generation cost (adaptive sizing can grow the
-> population; the auto-scaled `trainPerGen` runs more backprop passes; discovery
-> stays at the default 20%, so the Rust FFI structural-analysis phase runs) and
-> a little more premature-convergence risk from the higher elitism and
-> aggressive plateau response. Plateau detection's 2× boost and per-species
-> stagnation reclamation are the diversity counter-weights.
+> **Trade-offs.** Higher per-generation cost (the auto-scaled `trainPerGen` runs
+> more backprop passes; discovery stays at the default 20%, so the Rust FFI
+> structural-analysis phase runs) and a little more premature-convergence risk
+> from the higher elitism and aggressive plateau response. Plateau detection's
+> 2× boost and per-species stagnation reclamation are the diversity
+> counter-weights.
 >
 > **When NOT to use it.** On trivially easy tasks (e.g. 2-input XOR) the
 > defaults already converge in a handful of generations and the extra

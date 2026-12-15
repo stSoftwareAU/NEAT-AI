@@ -455,20 +455,6 @@ export {
 } from "@config/MCMCConfig.ts";
 
 /**
- * Adaptive Population Sizing
- *
- * Issue #1863: Automatically adjust population size based on
- * diversity metrics and convergence progress.
- *
- * @see {@link module:src/config/AdaptivePopulationConfig}
- */
-export type {
-  AdaptivePopulationConfig,
-  RequiredAdaptivePopulationConfig,
-} from "@config/AdaptivePopulationConfig.ts";
-export { DEFAULT_ADAPTIVE_POPULATION_CONFIG } from "@config/AdaptivePopulationConfig.ts";
-
-/**
  * Selection-pressure configuration (Issue #2929)
  *
  * Exposes the previously hardcoded selection-pressure knobs — the POWER

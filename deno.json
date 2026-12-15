@@ -119,7 +119,6 @@
       "bench/IncrementalScoreUpdate.ts",
       "bench/MainThreadScoreWork.ts",
       "bench/MaxWeightBiasRecalculation.ts",
-      "bench/RandomImmigrantsStagnationEscape.ts",
       "bench/ScoreCalculationCache.ts",
       "bench/ScorePooledBuffers.ts",
       "bench/SelectiveCacheInvalidation.ts",

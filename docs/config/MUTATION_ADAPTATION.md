@@ -578,8 +578,8 @@ already runs per squash mutation — and it is skipped entirely when the bias is
   these adaptations modulate.
 - [Regularisation](./REGULARISATION.md) — weight/bias regularisation and output
   range constraints.
-- [Population sizing](./POPULATION.md) — adaptive population sizing pairs
-  naturally with plateau detection.
+- [Population sizing](./POPULATION.md) — the population cap and fine-tune
+  population fractions.
 - [`docs/evidence/skip-connection-null-grq.md`](../evidence/skip-connection-null-grq.md)
   — the committed output of the null comparison on #3972's creature.
 - [`docs/evidence/deep-chain-squash-bias-3974-chain.md`](../evidence/deep-chain-squash-bias-3974-chain.md)

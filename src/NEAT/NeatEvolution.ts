@@ -7,10 +7,8 @@
 
 import { assert } from "@std/assert";
 import { addTag, getTag } from "@stsoftware/tags/mod";
-import { Creature } from "@creature";
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import type { Creature } from "@creature";
 import { trimPopulationToSize } from "@neat/PopulationCap.ts";
-import { injectRandomImmigrants } from "@neat/RandomImmigrants.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
 import {
   computeAverageScore,
@@ -67,7 +65,6 @@ import type { Neat } from "@neat/Neat.ts";
 import { computeThroughputMetrics } from "@neat/ThroughputMetrics.ts";
 import { emitTrainingEvent } from "@neat/TrainingEventEmitter.ts";
 import { preWarmWasmCache } from "@wasm/WasmCachePreWarmer.ts";
-import { computeAdaptivePopulationSize } from "@neat/AdaptivePopulationSizer.ts";
 import {
   captureUtilisationSnapshot,
   computeOverallCpuUtilisation,
@@ -873,66 +870,7 @@ export async function evolve(
     );
   }
 
-  // Issue #2316: Compute effective population size via adaptive sizing.
-  // When adaptive sizing is disabled, this returns the base config value.
-  const adaptiveConfig = neat.config.adaptivePopulation;
-  const previousEffectiveSize = neat.effectivePopulationSize;
-  let effectivePopSize = computeAdaptivePopulationSize(
-    neat.config.populationSize,
-    previousEffectiveSize,
-    genus.speciesMap.size,
-    neat.plateauDetector.isOnPlateau(),
-    adaptiveConfig,
-  );
-
-  // Issue #2316: Apply worker-aware floor to ensure enough creatures per
-  // worker for good CPU utilisation. On machines with many cores (e.g. 32),
-  // a population of 50 means each worker gets ~1.5 creatures — too few for
-  // even work distribution when evaluation times vary.
-  if (adaptiveConfig.enabled && adaptiveConfig.minCreaturesPerWorker > 0) {
-    const workerCount = neat.fastWorkerHandlers.length;
-    const workerFloor = workerCount * adaptiveConfig.minCreaturesPerWorker;
-    effectivePopSize = Math.max(effectivePopSize, workerFloor);
-  }
-
-  neat.effectivePopulationSize = effectivePopSize;
-
-  // Issue #2316: Emit population_resized event and log when size changes.
-  if (effectivePopSize !== previousEffectiveSize) {
-    const diversityBased = effectivePopSize !==
-      neat.config.populationSize;
-    const workerFloorApplied = adaptiveConfig.enabled &&
-      adaptiveConfig.minCreaturesPerWorker > 0 &&
-      effectivePopSize >=
-        neat.fastWorkerHandlers.length *
-          adaptiveConfig.minCreaturesPerWorker;
-
-    const reason = diversityBased && workerFloorApplied
-      ? "combined" as const
-      : workerFloorApplied
-      ? "worker_floor" as const
-      : effectivePopSize > previousEffectiveSize
-      ? "low_diversity" as const
-      : "high_diversity_plateau" as const;
-
-    emitTrainingEvent(neat.config.onTrainingEvent, {
-      kind: "population_resized",
-      timestamp: Temporal.Now.instant().toString(),
-      previousSize: previousEffectiveSize,
-      newSize: effectivePopSize,
-      baseSize: neat.config.populationSize,
-      reason,
-    });
-
-    if (neat.config.verbose) {
-      getLogger().info(
-        `[Adaptive] Population size ${previousEffectiveSize} → ${effectivePopSize} ` +
-          `(base: ${neat.config.populationSize}, reason: ${reason}, ` +
-          `species: ${genus.speciesMap.size}, ` +
-          `workers: ${neat.fastWorkerHandlers.length})`,
-      );
-    }
-  }
+  const effectivePopSize = neat.config.populationSize;
 
   const newPopSize = effectivePopSize -
     elitists.length -
@@ -1346,49 +1284,6 @@ export async function evolve(
           `population size of ${effectivePopSize} ` +
           `(preserving ${elitists.length} elite(s))`,
       );
-    }
-
-    // Issue #2933: On a sustained plateau, inject fresh genomes (random
-    // immigrants) in place of the weakest non-elite creatures. Elites (the
-    // leading `elitists.length` entries) are always preserved. This adds new
-    // genetic material — complementing the mutation-rate boost above — to help
-    // the population escape a stagnation trap. OFF by default: a no-op unless
-    // `randomImmigrants.enabled`.
-    if (
-      neat.randomImmigrants.shouldInject(
-        neat.plateauDetector.getGenerationsOnPlateau(),
-        neat.currentGeneration,
-      )
-    ) {
-      const immigrantCount = neat.randomImmigrants.immigrantCount(
-        nextPopulation.length,
-        elitists.length,
-      );
-      const feedbackEnabled = fittest.forwardOnly === false;
-      const makeImmigrant = (): Creature => {
-        const immigrant = new Creature(fittest.input, fittest.output, {
-          feedbackEnabled,
-        });
-        CreatureUtil.makeUUID(immigrant);
-        return immigrant;
-      };
-      const injection = injectRandomImmigrants(
-        nextPopulation,
-        elitists.length,
-        immigrantCount,
-        makeImmigrant,
-      );
-      if (injection.injected > 0) {
-        neat.randomImmigrants.recordInjection(neat.currentGeneration);
-        if (neat.config.verbose) {
-          getLogger().info(
-            `[RandomImmigrants] Injected ${injection.injected} fresh genome(s) ` +
-              `on plateau ` +
-              `(${neat.plateauDetector.getGenerationsOnPlateau()} generations), ` +
-              `preserving ${elitists.length} elite(s)`,
-          );
-        }
-      }
     }
 
     // Issue #1099: Single-pass de-duplication on the combined population

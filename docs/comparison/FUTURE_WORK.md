@@ -261,16 +261,14 @@ weight & bias decay, sparse training, pruning, and a cost-of-growth penalty.
 
 ### 10. 🔧 Hyperparameter Evolution
 
-**Current state**: Adaptive population sizing is implemented (Issue #1863).
-Per-creature hyperparameter self-adaptation was implemented alongside it but
-withdrawn in Issue #3569 — the feature was complete and tested, yet its
-`enabled` flag was never turned on by any consumer, so it carried a genome field
-and a 13-field config surface for no measured benefit.
+**Current state**: Adaptive population sizing (Issue #1863) was removed after it
+measured about 11% slower than a fixed population. Per-creature hyperparameter
+self-adaptation was withdrawn in Issue #3569 — the feature was complete and
+tested, yet its `enabled` flag was never turned on by any consumer, so it
+carried a genome field and a 13-field config surface for no measured benefit.
 
 **What we have**:
 
-- ✅ **Adaptive population sizing** (`AdaptivePopulationConfig`): adjusts size
-  based on species diversity metrics.
 - **Adaptive mutation thresholds** (`AdaptiveMutationThresholds`): large
   creatures (≥300 neurons) receive 90% weight/bias mutations, with linear
   interpolation for medium creatures (100–299 neurons).
