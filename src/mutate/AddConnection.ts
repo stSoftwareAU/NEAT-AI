@@ -112,10 +112,11 @@ export class AddConnection extends AbstractMutationOperator {
     const rng = getRandomNumberGenerator();
 
     // Build list of valid "to" neuron indices (exclude constant neurons
-    // and input neurons, which cannot be targets).
+    // and input neurons, which cannot be targets). Issue #4260: a frozen
+    // neuron keeps its set of inward synapses, so it is never a target.
     const validToIndices: number[] = [];
     for (let i = inputCount; i < neuronCount; i++) {
-      if (neurons[i].type !== "constant") {
+      if (neurons[i].type !== "constant" && !neurons[i].frozen) {
         validToIndices.push(i);
       }
     }
@@ -175,6 +176,9 @@ export class AddConnection extends AbstractMutationOperator {
     for (const [fromIndx, toIndx] of availablePairs) {
       const neuronFrom = neurons[fromIndx];
       const neuronTo = neurons[toIndx];
+      // Issue #4260: a frozen neuron keeps its set of inward synapses, so it
+      // is never a target; `guardFrozenStructure` stays as the backstop.
+      if (neuronTo.frozen) continue;
       available.push([fromIndx, toIndx, neuronFrom, neuronTo]);
     }
 

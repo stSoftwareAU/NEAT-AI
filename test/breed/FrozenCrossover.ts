@@ -201,3 +201,106 @@ Deno.test("children still mix the parents' non-frozen structure", () => {
   }
   assert(seenHidden.has("h5"), "the father's extra neuron is still inherited");
 });
+
+/**
+ * Frozen synapses into neurons that are not frozen: `input-0 -> h4` and
+ * `h4 -> output-1`. No neuron is frozen, so the "frozen version wins" neuron
+ * selection does not carry them; only the final crossover check does.
+ */
+function frozenSynapsesOnlyJSON(): CreatureExport {
+  const json = baseJSON();
+  for (const s of json.synapses) {
+    if (["input-0>h4", "h4>output-1"].includes(`${s.fromUUID}>${s.toUUID}`)) {
+      s.frozen = true;
+    }
+  }
+  return json;
+}
+
+/**
+ * The same genome with another weight on `input-0 -> h4`, extra synapses and
+ * other hidden biases, so its children are not clones. `h4 -> output-1` is
+ * left out, or kept with another weight when `keepH4Output` is set.
+ */
+function otherSynapsesJSON(keepH4Output = false): CreatureExport {
+  const json = baseJSON();
+  if (!keepH4Output) {
+    json.synapses = json.synapses.filter(
+      (s) => `${s.fromUUID}>${s.toUUID}` !== "h4>output-1",
+    );
+  }
+  for (const s of json.synapses) {
+    if (`${s.fromUUID}>${s.toUUID}` === "input-0>h4") s.weight = -0.65;
+    if (`${s.fromUUID}>${s.toUUID}` === "h4>output-1") s.weight = -0.55;
+  }
+  json.synapses.push(
+    { fromUUID: "input-1", toUUID: "h4", weight: 0.15 },
+    { fromUUID: "h2", toUUID: "output-1", weight: -0.35 },
+  );
+  for (const n of json.neurons) {
+    if (n.type === "hidden") n.bias = -(n.bias as number);
+  }
+  return json;
+}
+
+function synapseKeyOf(
+  s: { fromUUID?: string; toUUID?: string; type?: string },
+) {
+  return `${s.fromUUID}|${s.toUUID}|${s.type ?? "none"}`;
+}
+
+Deno.test("every child carries the mother's frozen synapses into non-frozen neurons", () => {
+  setRandomNumberGenerator(createSeededRng(4274));
+  const mother = Creature.fromJSON(frozenSynapsesOnlyJSON());
+  const father = Creature.fromJSON(otherSynapsesJSON());
+  const expected = fingerprint(mother);
+  assertEquals(expected.neurons.size, 0, "fixture: no neuron is frozen");
+  assertEquals(expected.synapses.size, 2, "fixture: two frozen synapses");
+
+  let children = 0;
+  for (let run = 0; run < 300; run++) {
+    const child = Offspring.breed(mother, father);
+    if (!child) continue;
+    children++;
+    const synapses = child.exportJSON().synapses;
+    for (const [key, weight] of expected.synapses) {
+      const s = synapses.find((x) => synapseKeyOf(x) === key);
+      assert(s, `run ${run}: frozen synapse ${key} lost`);
+      assertEquals(s.weight, weight, `run ${run}: weight of ${key}`);
+      assert(s.frozen, `run ${run}: ${key} no longer frozen`);
+    }
+  }
+  assert(children > 0, "positive control: some children were returned");
+});
+
+Deno.test("a child that takes the father's frozen synapse into a non-frozen neuron keeps it in place", () => {
+  setRandomNumberGenerator(createSeededRng(4275));
+  const mother = Creature.fromJSON(otherSynapsesJSON(true));
+  const father = Creature.fromJSON(frozenSynapsesOnlyJSON());
+  const expected = fingerprint(father);
+  assertEquals(expected.synapses.size, 2, "fixture: two frozen synapses");
+
+  let children = 0;
+  let carried = 0;
+  for (let run = 0; run < 300; run++) {
+    const child = Offspring.breed(mother, father);
+    if (!child) continue;
+    children++;
+    // A father's frozen part must be intact wherever the child took it. The
+    // mother carries both synapses unfrozen with other weights, so a child
+    // that mixed her h4 or output-1 in would show them here.
+    for (const s of child.exportJSON().synapses) {
+      const weight = expected.synapses.get(synapseKeyOf(s));
+      if (weight === undefined) continue;
+      carried++;
+      assertEquals(
+        s.weight,
+        weight,
+        `run ${run}: weight of ${synapseKeyOf(s)}`,
+      );
+      assert(s.frozen, `run ${run}: ${synapseKeyOf(s)} no longer frozen`);
+    }
+  }
+  assert(children > 0, "positive control: some children were returned");
+  assert(carried > 0, "positive control: some child took a frozen synapse");
+});
