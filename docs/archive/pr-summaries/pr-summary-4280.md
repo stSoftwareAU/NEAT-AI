@@ -1,8 +1,8 @@
 ## Summary
 
 This change closes the last gap in deadline coverage for squash analysis when
-native analysis is unavailable. PR #4289 added deadline checks while records
-are prepared and before each candidate squash function. One candidate's scoring
+native analysis is unavailable. PR #4289 added deadline checks while records are
+prepared and before each candidate squash function. One candidate's scoring
 pass, in `calculateSquashErrorFromRaw`, still ran over every record with no
 check, so it could run past the chunk deadline and hold the thread.
 
@@ -16,8 +16,8 @@ The GRQ-7 closing log needs a release. Part of #4280.
 
 ### Intent and Rationale
 
-- A JavaScript timer cannot interrupt synchronous code on its own thread, so
-  the race timer in `DataRecorderAnalysis.ts` cannot fire while a long pass is
+- A JavaScript timer cannot interrupt synchronous code on its own thread, so the
+  race timer in `DataRecorderAnalysis.ts` cannot fire while a long pass is
   running. Only the pass itself can stop at the deadline.
 - The pass checks the deadline every 1,024 records, using the same
   `DEADLINE_CHECK_INTERVAL_RECORDS` constant as the other checks in the module.
@@ -34,8 +34,8 @@ The GRQ-7 closing log needs a release. Part of #4280.
   which does the same job. The only input where this differs is an empty record
   set, where no candidate swap can happen anyway.
 - The baseline `calculateSquashError` pass, one per neuron, has no check of its
-  own. It does only arithmetic and calls no squash function, and the
-  #4286/#4289 race timer still covers it.
+  own. It does only arithmetic and calls no squash function, and the #4286/#4289
+  race timer still covers it.
 
 ### Undiscoverable Facts
 
@@ -94,16 +94,16 @@ flowchart LR
 - **partial** — Find what the worker is doing when it goes silent. At minimum,
   log entry and exit for each neuron's squash and harmful-neuron analysis, as
   `[discovery-native]` already does for FFI calls. — evidence:
-  `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts`
-  (from #4286/#4289) — reviewer: met — reason: external: the "at minimum"
-  logging is in place, and the reviewer judged it met. Finding what the worker
-  actually does still needs a GRQ-7 run on a release with these changes
-  (`NEAT_AI_DISCOVERY_GPU=off`, discovery logging on). That log is then read
-  for the last `[discovery-analysis] … phase=entered` line with no matching
+  `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts` (from
+  #4286/#4289) — reviewer: met — reason: external: the "at minimum" logging is
+  in place, and the reviewer judged it met. Finding what the worker actually
+  does still needs a GRQ-7 run on a release with these changes
+  (`NEAT_AI_DISCOVERY_GPU=off`, discovery logging on). That log is then read for
+  the last `[discovery-analysis] … phase=entered` line with no matching
   `exited`.
 - **met** — A discovery past its analysis deadline always answers its request,
-  with partial results or an explicit timeout, in the native-analysis-unavailable
-  path too. — evidence:
+  with partial results or an explicit timeout, in the
+  native-analysis-unavailable path too. — evidence:
   `src/architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts`
   (the in-pass check added here), the race and preparation checks from
   #4286/#4289, and
@@ -141,10 +141,10 @@ flowchart LR
   - the constant now declared before its first use
   - the updated TSDoc
 
-  It also checked these review-enforced rules: what-not-how tests, no
-  `Deno.env` mutation, Australian English, no TS fallback for a core-owned
-  operation, logging through `getLogger()`, no forbidden date/log dependencies,
-  the UUID and `semanticVersion` invariants, and stubs restored in `finally`.
+  It also checked these review-enforced rules: what-not-how tests, no `Deno.env`
+  mutation, Australian English, no TS fallback for a core-owned operation,
+  logging through `getLogger()`, no forbidden date/log dependencies, the UUID
+  and `semanticVersion` invariants, and stubs restored in `finally`.
 
   The Spec reviewer separately noted that a `<= 1_024` bound pinned the check
   interval. That is also fixed in this diff: the test now asserts an overrun
@@ -154,8 +154,8 @@ flowchart LR
 
 - `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts`, new test
   `findCandidateSquash - a deadline passing inside one candidate squash's scoring pass stops that pass at the deadline (Issue #4280)`:
-  - Record preparation (`IDENTITY`) does not advance the fake clock. Each
-    `TANH` squash call advances it by 1 ms.
+  - Record preparation (`IDENTITY`) does not advance the fake clock. Each `TANH`
+    squash call advances it by 1 ms.
   - With a deadline 5,000 ms out, it asserts the result is `undefined` and the
     overrun is below 5,000 ms. The full pass would overrun by 15,000 ms.
   - Control: with no deadline, the whole `TANH` pass runs and the result is a
@@ -185,7 +185,8 @@ Not done or not checked:
 
 - The test stage of the full `./quality.sh`.
 - The GRQ-7 closing log and the root cause in the field (external, see above).
-- The baseline `calculateSquashError` pass, one per neuron, still has no deadline
-  check of its own. It is arithmetic only, and the race timer covers it.
+- The baseline `calculateSquashError` pass, one per neuron, still has no
+  deadline check of its own. It is arithmetic only, and the race timer covers
+  it.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
