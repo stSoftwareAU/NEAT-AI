@@ -22,7 +22,7 @@ import {
   SCORE_FIDELITY_TAG,
   scoreFidelity,
 } from "@architecture/ScoreFidelity.ts";
-import { EvolutionControlError } from "@errors/EvolutionControlError.ts";
+import { ScoreFidelityError } from "@errors/ScoreFidelityError.ts";
 
 /** A scored creature, with a UUID so error messages can name it. */
 function scored(score: number, uuid: string): Creature {
@@ -61,7 +61,7 @@ Deno.test("score fidelity — an approximate score is refused where ground truth
   markScoreFidelity(creature, 0.25);
   const error = assertThrows(
     () => assertExactScore(creature, "export"),
-    EvolutionControlError,
+    ScoreFidelityError,
   );
   assertEquals(error.reason, "APPROXIMATE_SCORE");
   assert(error.message.includes("export"), error.message);
@@ -72,7 +72,7 @@ Deno.test("score fidelity — an out-of-range fidelity is rejected, never clampe
   for (const bad of [0, -0.5, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
     const error = assertThrows(
       () => markScoreFidelity(creature, bad),
-      EvolutionControlError,
+      ScoreFidelityError,
     );
     assertEquals(error.reason, "INVALID_FIDELITY");
   }
@@ -83,7 +83,7 @@ Deno.test("score fidelity — a corrupt tag is refused, not read as exact", () =
   creature.tags = [{ name: SCORE_FIDELITY_TAG, value: "not-a-number" }];
   const error = assertThrows(
     () => scoreFidelity(creature),
-    EvolutionControlError,
+    ScoreFidelityError,
   );
   assertEquals(error.reason, "INVALID_FIDELITY");
 });
@@ -118,7 +118,7 @@ Deno.test("score fidelity — a partial-corpus count that cannot describe an eva
   ) {
     const error = assertThrows(
       () => partialCorpusFidelity(scoredRecords, corpus),
-      EvolutionControlError,
+      ScoreFidelityError,
     );
     assertEquals(error.reason, "INVALID_FIDELITY");
   }
