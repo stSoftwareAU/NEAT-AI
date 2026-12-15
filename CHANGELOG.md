@@ -73,12 +73,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `SignedBiasDriftMonitor`, `allocateExactEvaluations`, the acquisition
   functions, their config resolvers, defaults and types, and the
   `PreSelectionError` and `SurrogateUncertaintyError` classes; the
-  `surrogate-feasibility`, `evolution-control-ab`, `pre-selection-ab`,
-  `surrogate-uncertainty-ab` and `bench:cheap-problem` tasks with their scripts;
-  and the experiment's docs and evidence. `EvolutionControlError` is renamed
-  `ScoreFidelityError` (reasons `APPROXIMATE_SCORE` and `INVALID_FIDELITY`); the
-  score-fidelity tag that racing writes is unchanged. The study helpers other
-  harnesses shared moved to `scripts/lib/studyHarness.ts`.
+  `evolution-control-ab`, `pre-selection-ab`, `surrogate-uncertainty-ab` and
+  `bench:cheap-problem` tasks with their scripts; and the experiment's docs and
+  evidence. `EvolutionControlError` is renamed `ScoreFidelityError` (reasons
+  `APPROXIMATE_SCORE` and `INVALID_FIDELITY`); the score-fidelity tag that
+  racing writes is unchanged. The study helpers other harnesses shared moved to
+  `scripts/lib/studyHarness.ts`. With pre-selection gone the evaluation
+  descriptor had no caller left, so `computeEvaluationDescriptor`,
+  `DESCRIPTOR_V1_FIELD_NAMES`, `EVALUATION_DESCRIPTOR_LENGTH`,
+  `EVALUATION_DESCRIPTOR_VERSION`, `NO_REFERENCE_DISTANCE`, `src/archive/` and
+  the `@archive/` import alias are removed too.
 
 - The DNA-sharing transfer strategies are gone: the `DnaSharingStrategy`
   interface, `NoOpStrategy`, the `runBakeOff` harness and its helpers
@@ -111,9 +115,7 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   feasibility harness (`scripts/surrogate_feasibility.ts`,
   `scripts/surrogate_archive_capture.ts`, `scripts/lib/surrogateStudy.ts` and
   `deno task surrogate-feasibility`), which only read archive files, went with
-  them, as did `docs/EVALUATION_ARCHIVE.md` and `docs/TRAINING_GAIN_LOG.md`. The
-  evaluation descriptor (`computeEvaluationDescriptor` and its constants) stays:
-  offspring pre-selection scores candidates with it.
+  them, as did `docs/EVALUATION_ARCHIVE.md` and `docs/TRAINING_GAIN_LOG.md`.
 
 - **Issue #4241 (breaking):** the training options `warmRestartPeriod` and
   `biasWeightCoordinationFactor`, and the `COORDINATION_FACTOR` export, are

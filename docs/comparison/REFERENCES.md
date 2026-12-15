@@ -275,11 +275,11 @@ and of every sampled screen in the fleet.
 
 > [!NOTE]
 > **NEAT-AI has no cheap fitness model.** Issue #3930 fitted four of Jin's
-> families to an evaluation archive; its kill gate could not be passed, and
-> top-1 agreement was 0.000 for every family in every fold. The surrogate
-> experiment built on it (evolution control, offspring pre-selection and the
-> uncertainty guard, Issues #3931–#3933) was then removed. Racing (Issue #3928)
-> is the member of this family NEAT-AI keeps.
+> families to an evaluation archive (since removed); its kill gate could not be
+> decided, and top-1 agreement was 0.000 for every family in every fold. The
+> surrogate experiment built on it (evolution control, offspring pre-selection
+> and the uncertainty guard, Issues #3931–#3933) was then removed. Racing (Issue
+> #3928) is the member of this family NEAT-AI keeps.
 
 - [Surrogate-Assisted Evolutionary Computation: Recent Advances and Future Challenges](https://doi.org/10.1016/j.swevo.2011.03.001)
   — Jin (2011) — **the primary source** and the name for the pattern: a cheap

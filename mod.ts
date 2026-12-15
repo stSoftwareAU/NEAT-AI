@@ -199,22 +199,6 @@ export type {
 } from "@config/RacingConfig.ts";
 
 /**
- * Evaluation descriptor
- *
- * The versioned feature vector of a creature's design point (Issue #3929).
- * Interpret a slot by its position in `DESCRIPTOR_V1_FIELD_NAMES`.
- *
- * @see {@link module:src/archive/EvaluationDescriptor}
- */
-export {
-  computeEvaluationDescriptor,
-  DESCRIPTOR_V1_FIELD_NAMES,
-  EVALUATION_DESCRIPTOR_LENGTH,
-  EVALUATION_DESCRIPTOR_VERSION,
-  NO_REFERENCE_DISTANCE,
-} from "@archive/EvaluationDescriptor.ts";
-
-/**
  * The per-generation training rule's candidates, each with the rank it was
  * chosen at among the finite-score creatures of the score-sorted population.
  */
