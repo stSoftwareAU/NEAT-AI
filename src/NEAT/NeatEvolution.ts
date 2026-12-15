@@ -261,6 +261,8 @@ export async function evolve(
     // The result is not needed here: an abandoned run is caught by the
     // generation's existing abandon guards.
     await neat.finaliseDeferredWarmupSeeds(workFor("untracked"));
+    // The `seed-finalise` label must not stay up over the pre-fitness work that follows.
+    neat.markPhase("untracked");
     getLogger().info(
       `warm-up: structural lock lifted at currentGeneration=` +
         `${neat.currentGeneration} (warmupGenerations=${neat.warmupGenerations})`,

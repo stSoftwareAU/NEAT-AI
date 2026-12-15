@@ -115,8 +115,8 @@ Deno.test(
       "a task turn must run while the batch is in progress",
     );
     assert(
-      seen.whenTimerRan < 4,
-      `the timer must run between creatures, not after the batch; ran at ${seen.whenTimerRan}`,
+      seen.whenTimerRan < 3,
+      `the timer must run between two imported creatures, not after the last import or the seed; ran at ${seen.whenTimerRan}`,
     );
 
     // The batch still finalises every imported creature.

@@ -1651,6 +1651,7 @@ export class Neat {
       return true;
     }
     const deferred = this.warmupDeferredFinalisation;
+    // Cleared before the batch runs, so an abandoned batch drops the remaining seeds; safe because an abandoned run is ending.
     this.warmupDeferredFinalisation = [];
     const live = new Set(this.population);
     const liveDeferred = deferred.filter((creature) => live.has(creature));
