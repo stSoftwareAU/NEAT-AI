@@ -75,6 +75,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4241 (step two):** `test/restored-backprop/` is gone. Its tests now
+  run in Rust, in NEAT-AI-Backpropagation's `tests/restored_backprop/`
+  (NEAT-AI-Backpropagation #243), which names each NEAT-AI test it moves and
+  every test not moved with its reason. The six `createBackPropagationConfig`
+  tests stay here, because that function is still TypeScript, and move back to
+  `test/propagate/LearningRateScheduling.ts`.
 - **`customCost` (breaking):** the `customCost` option, a caller-supplied
   TypeScript cost module loaded into every worker by file path, is gone, and
   with it every path that carried it: `NeatArguments.customCost`, the worker
