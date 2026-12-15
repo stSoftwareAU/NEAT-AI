@@ -48,6 +48,16 @@ export class AddConnection extends AbstractMutationOperator {
       weightScale: this.structural.structuralWeightScale,
     },
   ): boolean {
+    // Issue #4260: guard frozen structure, as the base `mutate()` does.
+    return this.guardFrozenStructure(() =>
+      this.addConnection(focusList, options)
+    );
+  }
+
+  private addConnection(
+    focusList: number[] | undefined,
+    options: ConnectionOptions,
+  ): boolean {
     // Issue #3971: this operator overrides `mutate()`, so it clears the site
     // itself rather than relying on the base class.
     this.noteMutationSite(-1);

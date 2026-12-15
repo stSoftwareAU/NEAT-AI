@@ -23,3 +23,10 @@ export type {
 export { createSeededPopulation } from "@transfer/PopulationSeeding.ts";
 
 export type { PopulationSeedingOptions } from "@transfer/PopulationSeeding.ts";
+
+export { refitFrozenCandidates } from "@transfer/FrozenRefit.ts";
+
+export type {
+  FrozenRefitCandidate,
+  FrozenRefitTarget,
+} from "@transfer/FrozenRefit.ts";

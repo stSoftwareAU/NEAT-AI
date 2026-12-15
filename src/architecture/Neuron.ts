@@ -86,7 +86,9 @@ export class Neuron implements TagsInterface, NeuronInternal {
 
   /**
    * Issue #1861: When true, this neuron's bias is frozen and will not be
-   * modified by backpropagation or mutation.
+   * modified by bias mutation. Issue #4260: a frozen neuron also stays in place
+   * through structural mutation and crossover, keeping its type, squash and
+   * set of inward synapses.
    */
   public frozen?: boolean;
 

@@ -39,6 +39,10 @@ import type {
   SynapseInternal,
 } from "@architecture/SynapseInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
+import {
+  captureFrozenStructure,
+  findFrozenStructureViolation,
+} from "@architecture/FrozenStructure.ts";
 import { assertForwardOnlyTopologyAfterBulkRemap } from "@architecture/ForwardOnlySynapseGuard.ts";
 import {
   runProducerCompileProbe,
@@ -207,6 +211,25 @@ export class Offspring {
       "Parents aren't the same species",
     );
 
+    // Issue #4260: what each parent froze, captured before alignment can
+    // relabel the father. The mother's frozen parts must all reach the child;
+    // the father's only need to be intact where the child took them.
+    const motherFrozen = captureFrozenStructure(mother);
+    const fatherFrozen = captureFrozenStructure(father);
+    const frozenViolation = (child: Creature): string | undefined => {
+      if (motherFrozen) {
+        const reason = findFrozenStructureViolation(child, motherFrozen);
+        if (reason) return `mother: ${reason}`;
+      }
+      if (fatherFrozen) {
+        const reason = findFrozenStructureViolation(child, fatherFrozen, {
+          requirePresent: false,
+        });
+        if (reason) return `father: ${reason}`;
+      }
+      return undefined;
+    };
+
     // Issue #2284: Time genetic compatibility sub-phase
     const compatStartMs = acc ? Date.now() : 0;
     options.onStage?.("crossover-compatibility");
@@ -233,6 +256,15 @@ export class Offspring {
         // Try input-weight crossover first, fall back to subgraph transplantation
         child = inputWeightCrossover(mother, father);
         if (!child) child = subgraphTransplant(mother, father);
+      }
+      if (child) {
+        const reason = frozenViolation(child);
+        if (reason) {
+          getLogger().debug(
+            `[Offspring] inter-species child dropped, frozen structure: ${reason}`,
+          );
+          child = undefined;
+        }
       }
       if (child) {
         // Memetic update (same as standard crossover path)
@@ -312,7 +344,15 @@ export class Offspring {
 
     for (const node of father.neurons) {
       if (node.type !== "input") {
-        if (rng.random() >= 0.5) {
+        // Issue #4260: a frozen version wins, and draws no random number, so a
+        // run with nothing frozen draws the same sequence as before.
+        const motherVersion = neuronMap.get(node.id);
+        const takeFather = motherVersion?.frozen
+          ? false
+          : node.frozen
+          ? true
+          : rng.random() >= 0.5;
+        if (takeFather) {
           const connections = father.inwardConnections(node.index);
           // Issue #2497: A father hidden neuron with no inward connections would
           // be converted to `constant` by fixType. Taking it overrides the
@@ -351,7 +391,15 @@ export class Offspring {
               const motherNeuron = motherNeuronMap.get(fromId);
               fromNeuron = motherNeuron;
               let parent = mother;
-              if (!fromNeuron || rng.random() >= 0.5) {
+              // Issue #4260: a frozen version wins and draws no random number.
+              const considerFather = !fromNeuron
+                ? true
+                : fromNeuron.frozen
+                ? false
+                : fatherNeuronMap.get(fromId)?.frozen
+                ? true
+                : rng.random() >= 0.5;
+              if (considerFather) {
                 const fatherNeuron = fatherNeuronMap.get(fromId);
                 if (fatherNeuron) {
                   fromNeuron = fatherNeuron;
@@ -436,6 +484,12 @@ export class Offspring {
       }
     }
 
+    // Issue #4260: a frozen neuron the outputs do not reach must still be
+    // carried, or the child would lose it.
+    for (const node of neuronMap.values()) {
+      if (node.frozen && node.type !== "input") cloneNode(node);
+    }
+
     // Issue #2284: End alignment/crossover, start sortNeurons sub-phase
     if (acc) acc.alignmentCrossoverMs += Date.now() - alignStartMs;
     options.onStage?.("crossover-sort");
@@ -473,6 +527,7 @@ export class Offspring {
       );
 
       addTags(newNode, neuron);
+      if (neuron.frozen) newNode.frozen = true;
 
       newNode.index = indx;
       offspring.neurons[indx] = newNode;
@@ -491,6 +546,7 @@ export class Offspring {
       weight: number;
       type?: "positive" | "negative" | "condition";
       tags?: SynapseInternal["tags"];
+      frozen?: boolean;
     }> = [];
 
     // Issue #1644: Use numeric keys to avoid string allocation for deduplication.
@@ -543,6 +599,7 @@ export class Offspring {
                   weight: synapse.weight,
                   type: synapse.type,
                   tags: synapse.tags,
+                  frozen: synapse.frozen,
                 });
               }
             } else {
@@ -562,12 +619,13 @@ export class Offspring {
     // Issue #2191: Verify forward-only topology after breeding index remap
     assertForwardOnlyTopologyAfterBulkRemap(offspring, "Offspring.breed");
 
-    // Apply tags to the created synapses
+    // Apply tags, and the Issue #4260 frozen flag, to the created synapses
     for (const conn of batchConnections) {
-      if (conn.tags) {
+      if (conn.tags || conn.frozen) {
         const synapse = offspring.getSynapse(conn.from, conn.to, conn.type);
         if (synapse) {
-          addTags(synapse, { tags: conn.tags });
+          if (conn.tags) addTags(synapse, { tags: conn.tags });
+          if (conn.frozen) synapse.frozen = true;
         }
       }
     }
@@ -837,6 +895,17 @@ export class Offspring {
     // throws `TopologyError`. This is the last edit in the breed batch, so the
     // creature handed to scoring is the finalised one.
     finaliseExactZero(offspring);
+
+    // Issue #4260: crossover must carry every frozen neuron and synapse in
+    // place. A child that does not is no child.
+    const frozenReason = frozenViolation(offspring);
+    if (frozenReason) {
+      getLogger().debug(
+        `[Offspring] child dropped, frozen structure: ${frozenReason}`,
+      );
+      if (acc) acc.postBreedingRepairMs += Date.now() - repairStartMs;
+      return undefined;
+    }
 
     // Issue #2284: End post-breeding repair sub-phase, record successful offspring
     if (acc) {
