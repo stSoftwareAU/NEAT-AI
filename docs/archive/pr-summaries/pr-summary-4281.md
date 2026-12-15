@@ -10,6 +10,7 @@ core `cleanupOrphans` call first. The per-neuron loop still runs afterwards for
 anything left. `bench/GenerationStepsLargeCreature.ts` now times each
 `Offspring.breed` stage and a `fix()` with dangling neurons. The timings are
 posted on the issue. The field closing log still needs a release, so this PR is
+
 Part of #4281.
 
 ## Spec
