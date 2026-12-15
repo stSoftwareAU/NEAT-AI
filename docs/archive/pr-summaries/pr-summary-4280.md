@@ -94,7 +94,7 @@ flowchart TD
 ```
 
 - Full gate: `./quality.sh --rust-scorer-bin=<built rust_scorer>` with
-  `NEAT_AI_BACKPROP_LIB_PATH=<built cdylib>` ran before the review change to
+  `NEAT_AI_BACKPROP_LIB_PATH=<built cdylib>` ran before the review changes to
   `NeuronAnalysisDeadline.ts` (test-only). Exit 0, and the test stage reported
   `ok | 9826 passed (2 steps) | 0 failed | 45 ignored (11m38s)`.
 - Targeted suites on the head: `DiscoverAnalysisPerChunkTimeout.ts`,
@@ -104,13 +104,15 @@ flowchart TD
   `DiscoverSquashAnalysis.ts` and `WasmCompileFailureRecovery.ts` all passed.
 - After the logging-gate fix, `NeuronAnalysisDeadline.ts`,
   `DiscoverAnalysisPerChunkTimeout.ts` and `DiscoverSquashAnalysis.ts` passed
-  (33 tests). After the review change to `NeuronAnalysisDeadline.ts`, it passed
-  again (8 tests). An ad-hoc `deno test --parallel` over every file in
-  `test/ErrorGuidedStructuralEvolution/` failed one or two different tests per
-  run. Each failure came from tests sharing a `.discovery/<creature-uuid>`
-  directory, for example `NotFound … selected_indices.json`. The same command on
-  `origin/Develop` failed in 2 of 3 runs, so the flake is not from this branch.
-  Each failing file passes when run on its own.
+  (33 tests). After the review changes to `NeuronAnalysisDeadline.ts`, it passed
+  again (9 tests), and with `DiscoverAnalysisPerChunkTimeout.ts` and
+  `DiscoverSquashAnalysis.ts` 25 tests passed. An ad-hoc `deno test --parallel`
+  over every file in `test/ErrorGuidedStructuralEvolution/` failed one or two
+  different tests per run. Each failure came from tests sharing a
+  `.discovery/<creature-uuid>` directory, for example
+  `NotFound … selected_indices.json`. The same command on `origin/Develop`
+  failed in 2 of 3 runs, so the flake is not from this branch. Each failing file
+  passes when run on its own.
 
 ## Reproduction
 
@@ -231,9 +233,14 @@ flowchart TD
     logged outcome: the squash analysis returns a `BENT_IDENTITY` candidate for
     each of `hidden-a` and `hidden-b` and logs `outcome=candidate`, and the
     harmful-neuron analysis returns nothing and logs `outcome=none` for both;
-  - `runTracedNeuronAnalysis` yields no candidate when the deadline passes
-    during the load (`stage=after-load`), and rejects and logs `outcome=error`
-    when compute throws;
+  - through `analyzeSelectedNeuronsSquashes` and
+    `analyzeSelectedNeuronsForHarmfulRemoval`, a deadline that is in the future
+    when the analysis starts and passes while the injected external record
+    reader is loading (the test controls `Date.now`) yields no candidate and
+    logs `outcome=skipped-deadline stage=after-load`. Both tests failed with the
+    after-load check removed from `runTracedNeuronAnalysis`;
+  - `runTracedNeuronAnalysis` rejects and logs `outcome=error` when compute
+    throws;
   - with discovery logging off, a squash or harmful-neuron analysis whose record
     load throws logs no `[discovery-analysis]` line. The squash case failed (it
     logged the `outcome=error` warn) with the squash trace's `loggingEnabled`
@@ -257,9 +264,9 @@ flowchart TD
     `(120_000, 1_000, 14_800) → 15_800` GRQ-7 case and the zero-grace floor.
 - Runs:
   - the full `./quality.sh` (with the built native libraries) exited 0 with 9826
-    passed and 0 failed, before the review change to
+    passed and 0 failed, before the review changes to
     `NeuronAnalysisDeadline.ts`;
-  - after that change, `NeuronAnalysisDeadline.ts` passed (8 tests) with
+  - after those changes, `NeuronAnalysisDeadline.ts` passed (9 tests) with
     `deno fmt`, `deno lint` and `deno check` clean.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

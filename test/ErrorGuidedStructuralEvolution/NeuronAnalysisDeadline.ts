@@ -9,6 +9,7 @@
  * and exit so a slow run can be traced.
  */
 import { assert, assertEquals, assertRejects } from "@std/assert";
+import { stub } from "@std/testing/mock";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import {
   DiscoverStructure,
@@ -97,7 +98,7 @@ interface PreparedStructure {
 }
 
 async function prepareStructure(
-  options: { readThrows?: boolean } = {},
+  options: { readThrows?: boolean; onRead?: () => void } = {},
 ): Promise<PreparedStructure> {
   await initWasmForTests();
 
@@ -117,6 +118,7 @@ async function prepareStructure(
     }),
     analyzeParallel: () => null,
     readDiscoveryRecords: () => {
+      options.onRead?.();
       if (options.readThrows) throw new Error("stub read failure");
       return { success: true, records: SAMPLE_RECORDS };
     },
@@ -370,30 +372,98 @@ Deno.test("harmful-neuron analysis - with discovery logging off a failing load l
   }
 });
 
-Deno.test("runTracedNeuronAnalysis - a deadline passing during load yields no candidate", async () => {
-  const logs: CapturedLog[] = [];
-  let past = false;
-
-  const result = await runTracedNeuronAnalysis<number[], number>({
-    kind: "squash",
-    neuronUuid: "hidden-a",
-    isPastDeadline: () => past,
-    log: (level, message) => logs.push({ level, message }),
-    load: () => {
-      past = true;
-      return Promise.resolve([1, 2, 3]);
+/**
+ * Run `analyse` with a controllable clock. The analysis starts inside its
+ * budget, and the external record read moves the clock past the deadline, so
+ * the deadline expires while the load is in flight.
+ */
+async function withDeadlineExpiringDuringLoad<T>(
+  analyse: (
+    prepared: PreparedStructure,
+    chunkDeadlineMs: number,
+  ) => Promise<T>,
+): Promise<T> {
+  const start = 1_000_000;
+  let clock = start;
+  const prepared = await prepareStructure({
+    onRead: () => {
+      clock = start + 10_000;
     },
-    compute: () => 42,
   });
+  const nowStub = stub(Date, "now", () => clock);
+  try {
+    return await analyse(prepared, start + 5_000);
+  } finally {
+    nowStub.restore();
+    await prepared.structure.cleanUp();
+    await Deno.remove(prepared.tempParquetPath);
+  }
+}
 
-  assertEquals(result, undefined, "an expired analysis yields no candidate");
-  assert(
-    hasLine(logs, [
-      "analysis=squash",
-      "neuron=hidden-a",
-      "outcome=skipped-deadline stage=after-load",
-    ]),
-  );
+Deno.test("squash analysis - a deadline passing during the record load yields no candidate", async () => {
+  const { logs, restore } = captureLogs();
+  try {
+    const result = await withDeadlineExpiringDuringLoad(
+      async (prepared, chunkDeadlineMs) => {
+        prepared.structure.configureLogging({
+          verbose: true,
+          discoveryID: "expiry-squash",
+        });
+        return await prepared.structure.analyzeSelectedNeuronsSquashes(
+          [prepared.ids.a],
+          undefined,
+          undefined,
+          chunkDeadlineMs,
+        );
+      },
+    );
+
+    assertEquals(result, [], "an expired analysis yields no candidate");
+    assert(
+      hasLine(logs, [
+        "analysis=squash",
+        "neuron=hidden-a",
+        "phase=exited",
+        "outcome=skipped-deadline stage=after-load",
+      ]),
+      "the expiry during the load must be logged as an after-load skip",
+    );
+  } finally {
+    restore();
+  }
+});
+
+Deno.test("harmful-neuron analysis - a deadline passing during the record load yields no candidate", async () => {
+  const { logs, restore } = captureLogs();
+  try {
+    const result = await withDeadlineExpiringDuringLoad(
+      async (prepared, chunkDeadlineMs) => {
+        prepared.structure.configureLogging({
+          verbose: true,
+          discoveryID: "expiry-harmful",
+        });
+        return await prepared.structure
+          .analyzeSelectedNeuronsForHarmfulRemoval(
+            [prepared.ids.a],
+            undefined,
+            chunkDeadlineMs,
+          );
+      },
+    );
+
+    assertEquals(result, undefined, "an expired analysis yields no candidate");
+    assert(
+      hasLine(logs, [
+        "analysis=harmful-neuron",
+        "neuron=hidden-a",
+        "phase=exited",
+        "outcome=skipped-deadline stage=after-load",
+      ]),
+      "the expiry during the load must be logged as an after-load skip",
+    );
+  } finally {
+    restore();
+  }
 });
 
 Deno.test("runTracedNeuronAnalysis - a throwing compute rejects and logs an error outcome", async () => {
