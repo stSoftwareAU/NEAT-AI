@@ -133,7 +133,7 @@ flowchart LR
   no `main loop stalled` line of 10 s or more. — reviewer: missing — reason:
   external: needs this change released and a sampler run on
   portfolio@Mac-Ultra-M2. The log must be quoted on the issue by whoever triages
-  that host's GRQ-logs.
+  that host's production logs.
 - **unrequested** — `longestOperationMs=` / `longestOperation=` in the stall
   line, with `createOperationTracker` and `MainLoopOperations` — reviewer:
   unrequested — reason: operation labels are published in synchronous bursts, so
