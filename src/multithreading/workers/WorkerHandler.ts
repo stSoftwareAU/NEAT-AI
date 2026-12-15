@@ -141,6 +141,12 @@ export interface RequestData {
      * two scoring call sites cannot drift apart.
      */
     rustScorer?: RequiredRustScorerConfig;
+    /**
+     * Per-output weights for the weighted MSE / RMSE. When provided, the
+     * worker scores with `rust_scorer --output-weights`; there is no WASM
+     * fallback for a weighted request.
+     */
+    outputWeights?: readonly number[];
   };
   /** Creature evaluation request */
   evaluate?: {
@@ -397,6 +403,7 @@ export class WorkerHandler
    * @param wasmCache - Issue #1567: Optional WASM cache configuration to propagate to the worker
    * @param outputRanges - Issue #1620: Optional per-output range constraints for fitness penalty
    * @param rustScorer - Issue #3865: Optional resolved Rust scorer config to propagate to the worker
+   * @param outputWeights - Optional per-output weights for the weighted MSE / RMSE, applied by `rust_scorer`
    */
   constructor(
     dataSetDir: string,
@@ -406,6 +413,7 @@ export class WorkerHandler
     wasmCache?: WasmCacheConfig,
     outputRanges?: ReadonlyArray<RequiredOutputRange>,
     rustScorer?: RequiredRustScorerConfig,
+    outputWeights?: readonly number[],
   ) {
     let rejectInitError: ((err: Error) => void) | null = null;
     const initErrorPromise: Promise<never> = new Promise((_, reject) => {
@@ -508,6 +516,7 @@ export class WorkerHandler
             ? outputRanges
             : undefined,
           rustScorer,
+          outputWeights,
         },
       };
 

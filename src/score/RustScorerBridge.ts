@@ -13,6 +13,11 @@
  * (Issue #2745); a genuinely corrupt dataset still throws rather than being
  * downgraded to a silent fallback.
  *
+ * Output weights: `outputWeights` is passed as `--output-weights 3,1,0.5`.
+ * There is no TypeScript or WASM implementation of the weighted cost, so a
+ * weighted request is never skipped: a disabled, absent or too-old scorer
+ * throws a {@link ScorerStrictError} (reason `OUTPUT_WEIGHTS`) instead.
+ *
  * Issue #3815: an exec or parse failure throws a {@link ScorerStrictError}
  * carrying the scorer's stderr verbatim instead of logging a warning and
  * falling back. Issue #3864 made that the default, and Issue #3871 made it the
@@ -52,6 +57,8 @@ import {
   __setTmpDirInternal,
   buildChildEnv,
   type CommandRunner,
+  outputWeightsArgs,
+  refuseUnscoredOutputWeights,
   resolveProbeState,
   resolveScorerTmpDir,
 } from "./RustScorerBridgeInternal.ts";
@@ -310,12 +317,28 @@ export async function tryScoreWithRustScorer(
   dataDir: string,
   override?: RequiredRustScorerConfig,
   costName?: BuiltInCostName,
+  outputWeights?: readonly number[],
 ): Promise<RustScorerResult | undefined> {
   const config = override ?? getEnvRustScorerConfig();
-  if (!config.enabled) return undefined;
+  if (!config.enabled) {
+    if (outputWeights !== undefined) {
+      refuseUnscoredOutputWeights("rust_scorer is disabled");
+    }
+    return undefined;
+  }
 
   const probe = await resolveProbeState(config);
-  if (!probe.available) return undefined;
+  if (!probe.available) {
+    if (outputWeights !== undefined) {
+      refuseUnscoredOutputWeights(
+        `rust_scorer at ${config.binaryPath} is not available`,
+      );
+    }
+    return undefined;
+  }
+  // Checked before the cost fallback below: a weighted request has no WASM
+  // path to fall back to.
+  const weightArgs = outputWeightsArgs(probe, outputWeights);
 
   // Issue #2745: When a non-MSE cost is configured but the probed binary is
   // too old to advertise `--cost`, fall back to WASM rather than silently
@@ -345,9 +368,10 @@ export async function tryScoreWithRustScorer(
     // a built-in and the binary supports the flag. This stops the Rust
     // path from silently computing MSE while the TS layer trains against
     // a different cost.
-    const args = costName !== undefined && probe.costSupported
-      ? ["--cost", costName, creaturePath, absoluteDataDir]
-      : [creaturePath, absoluteDataDir];
+    const costArgs = costName !== undefined && probe.costSupported
+      ? ["--cost", costName]
+      : [];
+    const args = [...costArgs, ...weightArgs, creaturePath, absoluteDataDir];
     const result = await __getBatchRunner()(
       config.binaryPath,
       args,
