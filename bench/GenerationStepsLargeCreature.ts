@@ -6,6 +6,10 @@
  * whole seed-clone loop, so per-clone repair cost can be compared before and
  * after Issue #4281.
  *
+ * Also times each synchronous stage `Offspring.breed` reports through `onStage`
+ * (`Offspring.breed stage <label>`), and `fix` on a creature whose 20 hidden
+ * neurons have had their outgoing synapses dropped (dangling neurons).
+ *
  * Run with: `deno bench -A bench/GenerationStepsLargeCreature.ts`
  */
 import { Creature } from "@creature";
@@ -71,6 +75,31 @@ Deno.bench(
 );
 
 Deno.bench(
+  "fix({ forwardOnly: true }) with 20 dangling hidden neurons",
+  { ...options, group: "fix" },
+  (b) => {
+    const c = seed.shallowClone();
+    const dangling = new Set<number>();
+    for (
+      let i = c.input + 100;
+      dangling.size < 20 && i < c.neurons.length;
+      i += 97
+    ) {
+      if (c.neurons[i].type === "hidden") dangling.add(i);
+    }
+    if (dangling.size < 20) {
+      throw new Error(`expected 20 hidden neurons, found ${dangling.size}`);
+    }
+    c.synapses = c.synapses.filter((s) => !dangling.has(s.from));
+    delete c.uuid;
+    c.clearCache();
+    b.start();
+    c.fix({ forwardOnly: true });
+    b.end();
+  },
+);
+
+Deno.bench(
   "runProducerCompileProbe",
   { ...options, group: "runProducerCompileProbe" },
   (b) => {
@@ -96,17 +125,86 @@ for (const [name, Op] of Object.entries(operators)) {
   });
 }
 
+// Issue #4281: a father that differs from the mother, so `breed` does not take
+// its "No point returning clones" early exit. One mutation each was not enough:
+// about half the breeds still returned undefined, so the father carries many.
+// Built once, outside the timer.
+const dad = seed.shallowClone();
+for (let k = 0; k < 20; k++) new AddConnection(dad).mutate();
+for (let k = 0; k < 500; k++) new ModWeight(dad).mutate();
+dad.fix({ forwardOnly: true });
+
 Deno.bench(
   "Offspring.breed",
   { ...options, group: "Offspring.breed" },
   (b) => {
     const c = seed.shallowClone();
-    const other = seed.shallowClone();
     b.start();
-    Offspring.breed(c, other, { forwardOnly: true });
+    const child = Offspring.breed(c, dad, { forwardOnly: true });
     b.end();
+    if (child === undefined) {
+      throw new Error(
+        "Offspring.breed returned undefined (early exit, not a breed)",
+      );
+    }
   },
 );
+
+/** Issue #4281: every stage `Offspring.breed` reports, in call order. */
+const BREED_STAGES = [
+  "crossover-start",
+  "crossover-prepare",
+  "crossover-compatibility",
+  "crossover-alignment",
+  "crossover-sort",
+  "crossover-connections",
+  "crossover-repair",
+] as const;
+
+for (const [index, stage] of BREED_STAGES.entries()) {
+  const next: string | undefined = BREED_STAGES[index + 1];
+  Deno.bench(
+    `Offspring.breed stage ${stage}`,
+    { ...options, group: "Offspring.breed stages" },
+    (b) => {
+      const c = seed.shallowClone();
+      let started = false;
+      let ended = false;
+      const child = Offspring.breed(c, dad, {
+        forwardOnly: true,
+        onStage: (label) => {
+          if (label === stage) {
+            if (started) {
+              throw new Error(`Offspring.breed reported stage ${stage} twice`);
+            }
+            started = true;
+            b.start();
+          } else if (label === next && started && !ended) {
+            ended = true;
+            b.end();
+          }
+        },
+      });
+      if (!started) {
+        throw new Error(`Offspring.breed never reached stage ${stage}`);
+      }
+      if (child === undefined) {
+        throw new Error(
+          `Offspring.breed returned undefined during stage ${stage} (early exit, not a breed)`,
+        );
+      }
+      if (!ended) {
+        if (next !== undefined) {
+          throw new Error(
+            `Offspring.breed never reached stage ${next} after ${stage}`,
+          );
+        }
+        ended = true;
+        b.end();
+      }
+    },
+  );
+}
 
 const mutator = new Mutator(createNeatConfig({}));
 Deno.bench(

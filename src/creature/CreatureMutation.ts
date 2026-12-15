@@ -15,6 +15,7 @@ import {
   synapseRoleRank,
 } from "@architecture/SynapseKey.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { assertNeuronRuntimeIndex } from "@architecture/CreatureValidate.ts";
 import {
   pruneOrphanMemeticReferences,
   removeHiddenNeuron,
@@ -81,6 +82,55 @@ export function makeRandomConnection(
     }
   }
   return null;
+}
+
+/**
+ * Run core's orphan cleanup on a live creature.
+ *
+ * When fix() was not called with forwardOnly:true the caller did not ask us
+ * to strip self-connections.  cleanupOrphanedNeuronsInCreature calls
+ * loadFrom with throwOnRecurrent:"never", which silently strips recurrent
+ * synapses (including self-loops) from any creature whose forwardOnly flag
+ * is true.  Temporarily mask the flag so only the orphan removal runs, then
+ * restore it — the forwardOnly block in fix() re-applies it when needed.
+ */
+function runOrphanCleanup(creature: Creature, forwardOnly: boolean): void {
+  const savedForwardOnly = creature.forwardOnly;
+  if (!forwardOnly) creature.forwardOnly = undefined;
+  cleanupOrphanedNeuronsInCreature(creature);
+  if (!forwardOnly) creature.forwardOnly = savedForwardOnly;
+}
+
+/**
+ * Whether core's orphan cleanup has a starting point (Issue #4281): a
+ * non-output neuron with no outward synapse, or a hidden neuron with no inward
+ * synapse. With neither, `cleanupOrphanedNeuronsInCreature` changes nothing,
+ * so fix() can skip the core round trip. Which neurons core then removes or
+ * converts stays core's decision.
+ */
+function orphanCandidates(
+  creature: Creature,
+): { noOutward: boolean; hiddenNoInward: boolean } {
+  let noOutward = false;
+  let hiddenNoInward = false;
+  for (
+    let pos = creature.input;
+    pos < creature.neurons.length && !(noOutward && hiddenNoInward);
+    pos++
+  ) {
+    const type = creature.neurons[pos].type;
+    if (type === "output") continue;
+    if (!noOutward && creature.outwardConnections(pos).length === 0) {
+      noOutward = true;
+    }
+    if (
+      !hiddenNoInward && type === "hidden" &&
+      creature.inwardConnections(pos).length === 0
+    ) {
+      hiddenNoInward = true;
+    }
+  }
+  return { noOutward, hiddenNoInward };
 }
 
 /**
@@ -174,6 +224,17 @@ export function fix(
 
   creature.clearCache();
 
+  // Issue #4281: one core orphan cleanup replaces a full core round trip per
+  // dangling neuron. Removing neurons with no outward synapse only drops
+  // synapses into removed neurons, so with every hidden neuron holding an
+  // inward synapse core's convert-to-constant half has nothing to do and the
+  // result matches the per-neuron loop, which still runs afterwards for
+  // anything core leaves.
+  const before = orphanCandidates(creature);
+  if (before.noOutward && !before.hiddenNoInward) {
+    runOrphanCleanup(creature, forwardOnly);
+  }
+
   let neuronRemoved = true;
   while (neuronRemoved) {
     neuronRemoved = false;
@@ -218,16 +279,18 @@ export function fix(
   // connections but no valid inbound source. Reuse the canonical orphan cleanup
   // pass here so fix() repairs those before validation retries.
   //
-  // When fix() was not called with forwardOnly:true the caller did not ask us
-  // to strip self-connections.  cleanupOrphanedNeuronsInCreature calls
-  // loadFrom with throwOnRecurrent:"never", which silently strips recurrent
-  // synapses (including self-loops) from any creature whose forwardOnly flag
-  // is true.  Temporarily mask the flag so only the orphan removal runs, then
-  // restore it — the forwardOnly block below re-applies it when needed.
-  const savedForwardOnly = creature.forwardOnly;
-  if (!forwardOnly) creature.forwardOnly = undefined;
-  cleanupOrphanedNeuronsInCreature(creature);
-  if (!forwardOnly) creature.forwardOnly = savedForwardOnly;
+  // Issue #4281: skip the round trip (about 175 ms at 13k neurons) when core
+  // has nothing to remove or convert. Its wrapper applies nothing when core
+  // reports no removal and no conversion, and core refuses only shapes that
+  // finaliseExactZero below sends to core again.
+  const after = orphanCandidates(creature);
+  if (after.noOutward || after.hiddenNoInward) {
+    runOrphanCleanup(creature, forwardOnly);
+  } else {
+    // The skipped round trip would have checked runtime indices on export;
+    // keep that check so a stale index still fails as a ValidationError.
+    creature.neurons.forEach(assertNeuronRuntimeIndex);
+  }
 
   // Forward-only strip / connection removal can leave IF neurons without the
   // three required inward roles; downgrade before validate (worker breeding).
