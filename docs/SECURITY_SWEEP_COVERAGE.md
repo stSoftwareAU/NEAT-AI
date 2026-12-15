@@ -89,12 +89,6 @@ accepts a local one.
 
 Recorded so a later sweep recognises these as judged rather than missed.
 
-- **`src/transfer/PruningTemplate.ts:123`** — low. Fingerprint allocation is
-  `hiddenNeuronCount × probe.length × 4` bytes, and the same product drives the
-  scan at `:199-206`. Neither operand is capped and neither individually
-  reflects the product, so a large model plus a large probe multiplies out. Both
-  operands are already-materialised in-memory structures, making this
-  amplification rather than a raw unchecked scalar.
 - **Log injection from creature strings** — low. Unvalidated `uuid` / `squash`
   values are interpolated into log lines with no newline escaping
   (`ImproveSquash.ts:205-207`, `:421-424`, `:463-466`, `:523-531`;

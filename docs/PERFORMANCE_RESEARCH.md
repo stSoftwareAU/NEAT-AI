@@ -1054,8 +1054,7 @@ directional dynamics:
 > [!WARNING]
 > These are a **methodology sanity check on a synthetic fixture**, not
 > production evidence. Exactly the transfer caveat the parent issue raises
-> applies — do **not** treat these lifts (or the tiny-XOR DNA-sharing lifts in
-> `docs/dna-sharing-bake-off-results.md`) as a reason to flip a GRQ default.
+> applies — do **not** treat these lifts as a reason to flip a GRQ default.
 
 ### Adoption gate
 

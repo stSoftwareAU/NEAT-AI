@@ -911,9 +911,9 @@ measurement that tells the two apart.
   not only offspring handling. `NeatEvolution` sets it per generation through
   `neat.markPhase`, and `RunWatchdog.setPhase` forwards it. A marker is cleared
   back to `untracked` when its work returns, so spans between tracked phases
-  (speciation, pre-selection, population assembly) read `untracked`. Dedup and
-  write-scores can overlap other work in time, so the field names the most
-  recently entered phase, not necessarily the one that is stuck. The list is
+  (speciation, population assembly) read `untracked`. Dedup and write-scores can
+  overlap other work in time, so the field names the most recently entered
+  phase, not necessarily the one that is stuck. The list is
   `EVENT_LOOP_WATCHDOG_PHASES` in
   [`src/NEAT/EventLoopWatchdog.ts`](../src/NEAT/EventLoopWatchdog.ts).
 - **`heartbeatIntervalMS`** is the interval in force, so the age can be read
@@ -1052,12 +1052,11 @@ the last heartbeat is `fitness` or `write-scores` and the phase now is
 `speciation=`), and, inside `breeding=`, `resultProcessing=` and
 `mainThreadOverlap=`. It does not itemise four parts: the tail of fitness after
 the last heartbeat (only bounded by `fitness=`); the post-fitness bookkeeping
-between fitness returning and sort (`evolutionControl.summarise`,
-`preSelection.observe`, `describeDrift` and the squash-effectiveness commit),
-which `fitness=` does not bound; the unmarked main-thread span between
-write-scores and parent selection (species statistics, elitists, `simplify`,
-discovery, replay and training scheduling, CRISPR, the creative-thinking clone
-and fine-tune population); and, inside `breeding=`, parent selection and the
+between fitness returning and sort (the squash-effectiveness commit), which
+`fitness=` does not bound; the unmarked main-thread span between write-scores
+and parent selection (species statistics, elitists, `simplify`, discovery,
+replay and training scheduling, CRISPR, the creative-thinking clone and
+fine-tune population); and, inside `breeding=`, parent selection and the
 synchronous start of `breedBatch`. From the change that adds the `fine-tune`
 phase, `[Timing]` itemises the fine-tune population as `fineTune=` and the
 watchdog names it `fine-tune`; the four-part list above describes the logs
@@ -1332,9 +1331,9 @@ block is no longer one synchronous stretch. Each candidate remains synchronous
 
 The 7.1.41 log cannot say how much of each generation's unitemised time is the
 fine-tune population and how much is the other untracked work (discovery and
-training scheduling, CRISPR, creative thinking, pre-selection, population
-assembly). That is inferred, not measured. From this change, `fineTune=` in
-`[Timing]` and the `fine-tune` watchdog phase measure it in the next field run.
+training scheduling, CRISPR, creative thinking, population assembly). That is
+inferred, not measured. From this change, `fineTune=` in `[Timing]` and the
+`fine-tune` watchdog phase measure it in the next field run.
 
 **What it does not answer.** The generation-11 block in Issue #4096 (7.0.62, 8
 GB swap-backed host) ended inside the fitness window (see

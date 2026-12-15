@@ -323,8 +323,8 @@ Deno.test("bounded teardown: a result that settles while persisting is still dis
         return queued.length;
       },
     },
-    // The result arrives during the persist's await, as `writeCreatures` /
-    // `flushTrainingGainLog` leave the event loop free to settle a task.
+    // The result arrives during the persist's await, as `writeCreatures`
+    // leaves the event loop free to settle a task.
     persist: async () => {
       await Promise.resolve();
       queued.push("late-task");

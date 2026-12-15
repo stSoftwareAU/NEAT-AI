@@ -6,7 +6,7 @@
  * that did reach a full measure is scored as any other result.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -14,9 +14,6 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { Neat } from "@neat/Neat.ts";
 import { isUnmeasuredTimeout, scheduleTraining } from "@neat/NeatScheduling.ts";
 import { TrainingRegressionTracker } from "@neat/TrainingRegressionTracker.ts";
-import { TrainingGainLog } from "@archive/TrainingGainLog.ts";
-import { readTrainingGainLog } from "@archive/TrainingGainRecord.ts";
-import { resolveTrainingGainLogConfig } from "@config/TrainingGainLogConfig.ts";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import type { ResponseData } from "@multithreading/workers/WorkerHandler.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -68,82 +65,83 @@ function stoppedReply(measure: Measure) {
   };
 }
 
-async function run(measure: Measure) {
-  await initWasmForTests();
-  const directory = await Deno.makeTempDir({ prefix: "unmeasured-timeout-" });
-  try {
-    const log = new TrainingGainLog(
-      resolveTrainingGainLogConfig({
-        enabled: true,
-        directory,
-        runId: "unmeasured-run",
-      }),
-    );
-    const queued: ResponseData[] = [];
-    const reply = stoppedReply(measure);
-    const worker = {
-      train: (c: Creature) => Promise.resolve(reply(c)),
-      trainTracked: (c: Creature) => ({
-        taskID: 1,
-        response: Promise.resolve(reply(c)),
-      }),
-    };
-    const pool = { selectWorker: () => worker, getIdleWorkers: () => [] };
-    const neat = {
-      config: createNeatConfig({}),
-      currentGeneration: 9,
-      hardDeadlineTS: 0,
-      abandonEpoch: 0,
-      trainingInProgress: new Map(),
-      trainingDeadlines: new Map(),
-      trainingTasks: new Map(),
-      alreadyScheduledMap: new Map<string, number>(),
-      trainingRegressionTracker: new TrainingRegressionTracker(),
-      trainingGainLog: log,
-      heavyWorkerPool: pool,
-      fastWorkerPool: pool,
-      isRunAbandonedSince: () => false,
-      recordTrainingComplete: (_u: string, _e: number, r: ResponseData) => {
-        queued.push(r);
-        return true;
-      },
-    } as unknown as Neat;
+type Outcome = "improvement" | "regression" | "no-change";
 
-    scheduleTraining(neat, incumbent(), 5, { rank: 1, rankedPopulation: 4 });
-    await Promise.all(neat.trainingInProgress.values());
-    await log.flush();
-    return { queued, records: await readTrainingGainLog(log.path) };
-  } finally {
-    await Deno.remove(directory, { recursive: true });
+/** A tracker that also remembers which outcome each scored result was given. */
+class RecordingTracker extends TrainingRegressionTracker {
+  readonly outcomes: Outcome[] = [];
+  override recordImprovement(uuid: string): void {
+    this.outcomes.push("improvement");
+    super.recordImprovement(uuid);
+  }
+  override recordRegression(uuid: string): void {
+    this.outcomes.push("regression");
+    super.recordRegression(uuid);
+  }
+  override recordNoChange(uuid: string): void {
+    this.outcomes.push("no-change");
+    super.recordNoChange(uuid);
   }
 }
 
+async function run(measure: Measure) {
+  await initWasmForTests();
+  const queued: ResponseData[] = [];
+  const tracker = new RecordingTracker();
+  const reply = stoppedReply(measure);
+  const worker = {
+    train: (c: Creature) => Promise.resolve(reply(c)),
+    trainTracked: (c: Creature) => ({
+      taskID: 1,
+      response: Promise.resolve(reply(c)),
+    }),
+  };
+  const pool = { selectWorker: () => worker, getIdleWorkers: () => [] };
+  const neat = {
+    config: createNeatConfig({}),
+    currentGeneration: 9,
+    hardDeadlineTS: 0,
+    abandonEpoch: 0,
+    trainingInProgress: new Map(),
+    trainingDeadlines: new Map(),
+    trainingTasks: new Map(),
+    alreadyScheduledMap: new Map<string, number>(),
+    trainingRegressionTracker: tracker,
+    heavyWorkerPool: pool,
+    fastWorkerPool: pool,
+    isRunAbandonedSince: () => false,
+    recordTrainingComplete: (_u: string, _e: number, r: ResponseData) => {
+      queued.push(r);
+      return true;
+    },
+  } as unknown as Neat;
+
+  scheduleTraining(neat, incumbent(), 5);
+  await Promise.all(neat.trainingInProgress.values());
+  return { queued, outcomes: tracker.outcomes };
+}
+
 Deno.test("deadline stop: a partial measure queues the weights without a score", async () => {
-  const { queued, records } = await run("partial");
+  const { queued, outcomes } = await run("partial");
   assertEquals(queued.length, 1, "the changed weights are still queued");
   assertEquals(queued[0].train?.backtracked, undefined);
   assertEquals(queued[0].train?.forward, undefined);
-  assertEquals(records.length, 1);
-  assertEquals(records[0].outcome, "trained");
-  assertEquals(records[0].scoreAfter, undefined);
-  assertEquals(records[0].errorAfter, undefined);
+  assertEquals(outcomes, [], "an unscored result is never judged");
 });
 
 Deno.test("deadline stop: an unmeasured stop queues the weights without a score", async () => {
-  const { queued, records } = await run("unmeasured");
+  const { queued, outcomes } = await run("unmeasured");
   assertEquals(queued.length, 1);
-  assertEquals(records[0].scoreAfter, undefined);
-  assertEquals(records[0].errorAfter, undefined);
+  assertEquals(queued[0].train?.backtracked, undefined);
+  assertEquals(queued[0].train?.forward, undefined);
+  assertEquals(outcomes, []);
 });
 
 Deno.test("deadline stop: a full measure is scored like any other result", async () => {
-  const { queued, records } = await run("full");
+  const { queued, outcomes } = await run("full");
   assertEquals(queued.length, 1);
-  assertEquals(records[0].errorAfter, 0.25);
-  assert(
-    records[0].scoreAfter !== undefined &&
-      records[0].scoreAfter > records[0].scoreBefore,
-  );
+  // Error 0.5 -> 0.25 is a material improvement once scored.
+  assertEquals(outcomes, ["improvement"]);
 });
 
 Deno.test("isUnmeasuredTimeout: only a stopped run without a full measure", () => {

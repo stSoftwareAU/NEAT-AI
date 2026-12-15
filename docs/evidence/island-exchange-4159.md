@@ -44,9 +44,12 @@ motivation only.
   one; `src/` and the harness logic are unchanged. `sourceSha256` is the SHA-256
   of `scripts/island_exchange_study.ts`, `scripts/lib/islandExchangeStudy.ts`
   and `scripts/lib/preSelectionAB.ts` (each as `path`, newline, content,
-  newline, in that order).
-- A synthetic two-input regression from `preSelectionAB.buildCorpus`, seeded per
-  study seed. No private data.
+  newline, in that order). The pre-selection experiment has since been removed;
+  the helpers this study uses moved unchanged to `scripts/lib/studyHarness.ts`,
+  which the harness now hashes in that file's place, so a rerun records a
+  different `sourceSha256`.
+- A synthetic two-input regression from `buildCorpus` (then in `preSelectionAB`,
+  now in `studyHarness`), seeded per study seed. No private data.
 
 ## What was run (pre-declared)
 
@@ -198,10 +201,11 @@ code gave identical results apart from the wall-clock fields (checked again on
 this head, including `rescoredEvaluations` and `rescoredFills`), and the test
 `island study — one arm and seed reproduce exactly` pins the same property.
 
-Observed while building it: `runArm` in `scripts/lib/preSelectionAB.ts` calls
-`createNeatConfig` without `rng` after seeding the global generator, so its
-same-seed runs are not reproducible run to run. This is stated as a finding;
-this change does not alter that harness's behaviour.
+Observed while building it: `runArm` in `scripts/lib/preSelectionAB.ts` (since
+removed with the pre-selection experiment) called `createNeatConfig` without
+`rng` after seeding the global generator, so its same-seed runs were not
+reproducible run to run. This was stated as a finding; this change did not alter
+that harness's behaviour.
 
 ## Coordination
 

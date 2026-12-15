@@ -95,9 +95,7 @@ still bounds the total work.
 > `trainPerGen` buys neither guaranteed progress nor, necessarily, more steps.
 >
 > Both percentages are harness-scale properties of a 20-creature population, not
-> production readings. The per-training-event record lives in
-> [`trainingGainLog`](../TRAINING_GAIN_LOG.md) (off by default) so the same
-> question can be asked on a real lineage, and the study with its caveats is in
+> production readings. The study with its caveats is in
 > [`docs/evidence/memetic-gain-3934.md`](../evidence/memetic-gain-3934.md).
 
 **Choosing a value for supervised tasks**
@@ -304,25 +302,11 @@ opts in. Measured cost per fidelity on the sampler creature is in
 > production data — and the harness that reproduces them are in
 > [`docs/evidence/rank-fidelity-3927.md`](../evidence/rank-fidelity-3927.md).
 
-Choosing a fidelity is a per-call decision; deciding _when_ a creature earns an
-exact one is a policy across generations, and that lives in
-[`evolutionControl`](../EVOLUTION_CONTROL.md) (Issue #3931). It is off by
-default, and while no sampling rate passes the gate above it should stay off.
-
-Deciding _how many_ creatures are made in the first place is a third decision,
-and it lives in [`preSelection`](../PRE_SELECTION.md) (Issue #3932): breed a
-surplus, screen it cheaply, and spend the true evaluation only on the survivors.
-Also off by default (`ratio: 1`), and the measured result —
-[`docs/evidence/pre-selection-3932.md`](../evidence/pre-selection-3932.md) — is
-why: at equal record budget no arm showed a demonstrated improvement, and the
-`"sampled"` screen cut mean genetic distance while a keep-at-random control did
-not.
-
-If the `"surrogate"` screen is turned on, the uncertainty guard of Issue #3933
-comes with it — see [`SURROGATE_UNCERTAINTY.md`](../SURROGATE_UNCERTAINTY.md).
-It is on by default and must stay on in production: without it, exact
-evaluations land only where the model is already confident, so the model is
-never corrected where it is wrong.
+Choosing a fidelity is a per-call decision. NEAT-AI no longer has a policy that
+hands creatures a cheap score across generations: the surrogate experiment
+(evolution control, offspring pre-selection and the surrogate uncertainty guard,
+Issues #3930–#3933) was removed after its kill gate failed, and every creature
+in the evolution loop is scored on the full corpus.
 
 ## 👀 See also
 
@@ -332,20 +316,6 @@ never corrected where it is wrong.
   range constraints applied during training.
 - [Mutation adaptation](./MUTATION_ADAPTATION.md) — adaptive thresholds, plateau
   detection, and MCMC acceptance.
-- [EVOLUTION_CONTROL.md](../EVOLUTION_CONTROL.md) — the per-generation policy
-  deciding which creatures earn an exact evaluation, and the guards keeping an
-  approximate score out of the elite band, `previousFittest` and the export.
-- [PRE_SELECTION.md](../PRE_SELECTION.md) — offspring over-generation and
-  screening: how many candidates a generation considers, and the invariants
-  keeping a screened-out creature out of the archive, species statistics and the
-  export.
-- [SURROGATE_UNCERTAINTY.md](../SURROGATE_UNCERTAINTY.md) — the uncertainty
-  guard on the surrogate screen: mandatory uncertainty, the acquisition rule and
-  its exploration floor, the out-of-distribution refusal, and the signed-bias
-  drift monitor.
-- [TRAINING_GAIN_LOG.md](../TRAINING_GAIN_LOG.md) — the per-training-event
-  record of realised gain: what each gradient step bought, at the rank the rule
-  selected it at. Off by default, and it changes no selection.
 - [PERFORMANCE_TUNING.md](../PERFORMANCE_TUNING.md) — picking batch sizes for
   large datasets and CPU/GPU (Graphics Processing Unit) targets.
 

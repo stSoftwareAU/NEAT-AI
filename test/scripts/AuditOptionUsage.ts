@@ -179,12 +179,15 @@ Deno.test("enumerateOptionKeys - pins the real NeatArguments top-level surface",
   // (the opt-in exit for a process pinned by an unstoppable worker), making 120.
   // Removing predictive coding in 9.0.0 then dropped `predictiveCoding`,
   // leaving 119. Removing random-immigrant injection and adaptive population
-  // sizing then dropped `randomImmigrants` and `adaptivePopulation`, leaving
-  // 117. `outputWeights` (per-output weighted MSE, scored and trained in Rust)
-  // then made 118.
+  // sizing dropped `randomImmigrants` and `adaptivePopulation`, leaving 117.
+  // `outputWeights` (per-output weighted MSE, scored and trained in Rust) then
+  // made 118. Removing the evaluation archive and the training-gain log dropped
+  // `evaluationArchive` and `trainingGainLog`, leaving 116, and removing the
+  // surrogate experiment dropped `evolutionControl` and `preSelection`, leaving
+  // 114.
   assertEquals(
     topLevel.length,
-    118,
+    114,
     "NeatArguments top-level key count changed",
   );
   assert(

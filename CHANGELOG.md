@@ -67,6 +67,63 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Surrogate experiment (breaking):** evolution control (Issue #3931),
+  offspring pre-selection (Issue #3932), the surrogate uncertainty guard (Issue
+  #3933) and the cheap-problem benchmark (Issue #3935) are gone. The surrogate
+  feasibility study (Issue #3930) could not pass its kill gate, the A/B studies
+  showed no demonstrated improvement, and every option was off by default.
+  Removed: the `evolutionControl` and `preSelection` options (setting either now
+  throws a `ConfigurationError` with reason `REMOVED_OPTION`); `src/surrogate/`
+  and the `@surrogate/` import alias; the exports `EvolutionControl`,
+  `PreSelection`, `SampledCorpusScreen`, `SurrogateScreen`,
+  `createOffspringScreen`, `SurrogateGuard`, `CoverageRegion`,
+  `SignedBiasDriftMonitor`, `allocateExactEvaluations`, the acquisition
+  functions, their config resolvers, defaults and types, and the
+  `PreSelectionError` and `SurrogateUncertaintyError` classes; the
+  `evolution-control-ab`, `pre-selection-ab`, `surrogate-uncertainty-ab` and
+  `bench:cheap-problem` tasks with their scripts; and the experiment's docs and
+  evidence. `EvolutionControlError` is renamed `ScoreFidelityError` (reasons
+  `APPROXIMATE_SCORE` and `INVALID_FIDELITY`); the score-fidelity tag that
+  racing writes is unchanged. The study helpers other harnesses shared moved to
+  `scripts/lib/studyHarness.ts`. With pre-selection gone the evaluation
+  descriptor had no caller left, so `computeEvaluationDescriptor`,
+  `DESCRIPTOR_V1_FIELD_NAMES`, `EVALUATION_DESCRIPTOR_LENGTH`,
+  `EVALUATION_DESCRIPTOR_VERSION`, `NO_REFERENCE_DISTANCE`, `src/archive/` and
+  the `@archive/` import alias are removed too.
+
+- The DNA-sharing transfer strategies are gone: the `DnaSharingStrategy`
+  interface, `NoOpStrategy`, the `runBakeOff` harness and its helpers
+  (`countSharedHiddenUuids`, `formatBakeOffMarkdown`, `scoreOnProbe`),
+  `CompactModuleGraftStrategy` / `compactModuleGraft` and its dense-module
+  helpers, `PruningTemplateStrategy` / `pruningTemplate` and its fingerprint
+  helpers, and `recommendedDnaSharingStrategy`. Nothing outside their own tests
+  and the `bench/DnaSharingBakeOff.ts` and `bench/CompactModuleGraftBakeOff.ts`
+  benches called them; those benches and the bake-off results doc are removed
+  too. Not breaking for package consumers: none of these was exported from the
+  package entry point (`mod.ts`). Checkpoint export/import and
+  `createSeededPopulation` stay.
+- **Breaking:** the evaluation archive, its creature lineage index and the
+  training-gain log are gone. They were opt-in recorders for the surrogate and
+  memetic-budget studies, and both studies came back without a go (the surrogate
+  gate could not be decided; the gain predictor was a Stage 2 no-go). Removed
+  the `evaluationArchive` and `trainingGainLog` options, which now throw a
+  `ConfigurationError` with reason `REMOVED_OPTION` when set, and the exports
+  `EvaluationArchiveConfig`, `RequiredEvaluationArchiveConfig`,
+  `EvaluationArchiveRecord`, `readEvaluationArchive`, `EvaluationArchiveError`,
+  `EvaluationArchiveErrorReason`, `TrainingGainLogConfig`,
+  `RequiredTrainingGainLogConfig`, `DEFAULT_TRAINING_GAIN_LOG_CONFIG`,
+  `resolveTrainingGainLogConfig`, `TRAINING_GAIN_LOG_FILE_NAME`,
+  `TrainingGainLog`, `TrainingDispatch`, `TrainingOutcome`,
+  `TrainingGainRecord`, `TrainingEventOutcome`, `readTrainingGainLog`,
+  `trainingGain`, `trainingErrorGain`, `TrainingGainLogError`,
+  `TrainingGainLogErrorReason`, `reportDescriptorCollisions`,
+  `formatDescriptorCollisionReport`, `DEFAULT_COLLISION_TOLERANCE`,
+  `DescriptorCollisionGroup` and `DescriptorCollisionReport`. The surrogate
+  feasibility harness (`scripts/surrogate_feasibility.ts`,
+  `scripts/surrogate_archive_capture.ts`, `scripts/lib/surrogateStudy.ts` and
+  `deno task surrogate-feasibility`), which only read archive files, went with
+  them, as did `docs/EVALUATION_ARCHIVE.md` and `docs/TRAINING_GAIN_LOG.md`.
+
 - **Issue #4241 (breaking):** the training options `warmRestartPeriod` and
   `biasWeightCoordinationFactor`, and the `COORDINATION_FACTOR` export, are
   gone. Only the TypeScript trainer read them; the Rust trainer restarts every

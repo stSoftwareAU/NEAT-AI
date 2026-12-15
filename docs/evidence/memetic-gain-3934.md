@@ -17,8 +17,7 @@ and this is the first measurement of whether that rule does anything.
 Harness: `scripts/memetic_gain_study.ts`. Memetic loop:
 `scripts/lib/memeticGainStudy.ts`. Arithmetic:
 `scripts/lib/memeticGainAnalysis.ts`. Tests: `test/scripts/MemeticGainStudy.ts`
-and `test/scripts/MemeticGainAnalysis.ts`. Production instrumentation:
-[`docs/TRAINING_GAIN_LOG.md`](../TRAINING_GAIN_LOG.md). Artefact:
+and `test/scripts/MemeticGainAnalysis.ts`. Artefact:
 [`memetic-gain-3934.json`](./memetic-gain-3934.json). Nothing under `src/`
 imports the harness, and no selection behaviour changes.
 
@@ -244,9 +243,8 @@ improvement — required Stage 1 to show gain is _usefully_ predictable, and the
 measurement says it is not: a real but weak ordering with no measurable endpoint
 gap behind it. The go/no-go is recorded on #3919.
 
-The instrumentation ships anyway and off by default
-([`docs/TRAINING_GAIN_LOG.md`](../TRAINING_GAIN_LOG.md)), because both numbers
-that did come out of this — 88.1 % of scheduled gradient steps produce a worse
-creature, and roughly half the local-search budget never becomes a gradient step
-at all — are production questions it can answer on a real run, on real
-creatures, without any predictor.
+The production instrumentation this study was paired with, the training-gain
+log, was later removed: with the gain predictor a no-go, nothing reads it. The
+two numbers that did come out of this — 88.1 % of scheduled gradient steps
+produce a worse creature, and roughly half the local-search budget never becomes
+a gradient step at all — stand on this study's own harness.

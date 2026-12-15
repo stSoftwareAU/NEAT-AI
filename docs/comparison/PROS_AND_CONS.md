@@ -27,8 +27,7 @@ networks.
    (exploitation).
 8. **Unique activations**: supports non-standard functions (IF, MAX, MIN).
 9. **Transfer learning**: checkpoint export/import with UUID-based neuron
-   mapping and weight freezing, plus DNA-sharing primitives (pruning template,
-   knowledge distillation, compact module graft).
+   mapping and weight freezing.
 10. **Comprehensive regularisation**: dropout, L1/L2 weight & bias decay, sparse
     training, neuron pruning, and cost-of-growth penalty.
 11. **MCMC exploration/exploitation**: Metropolis-Hastings acceptance with

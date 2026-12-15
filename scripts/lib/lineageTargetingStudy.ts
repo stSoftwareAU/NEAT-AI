@@ -41,7 +41,7 @@ import {
   type RandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
-import { meanGeneticDistance, seedPopulation } from "./preSelectionAB.ts";
+import { meanGeneticDistance, seedPopulation } from "./studyHarness.ts";
 import { median as strictMedian } from "./rankFidelity.ts";
 
 /** Median of a set; `NaN` for an empty one (the strict helper throws). */
