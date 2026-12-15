@@ -68,7 +68,7 @@ creature JSON. `deno check` type-checks everything; `mod.ts` is the public API.
 
 ## Anything to leave alone
 
-- Developer-supplied in-process values (options, custom cost function paths,
+- Developer-supplied in-process values (options, episode adapter paths,
   `NEAT_AI_*` environment variables, library search paths) are trusted.
 - Discovery being GPU-only, and WASM-only operations failing fast without a TS
   fallback, are by design.
