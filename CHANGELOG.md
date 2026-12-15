@@ -65,6 +65,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   "trainDir stops when it reaches the target error" is restored against the Rust
   trainer.
 
+### Changed
+
+- **Issue #4281:** the `main loop stalled` line now names the active operation
+  (`activeOperation=`, as the breach line does) and the operation that ran
+  longest since the previous heartbeat (`longestOperationMs=`,
+  `longestOperation=`). Generation construction also no longer runs a second
+  `fix()` on a seed clone its mutation batch already repaired, which halves the
+  repair cost of each mutated clone on large creatures.
+
 ### Fixed
 
 - **Issue #4241:** CI now builds `libneat_ai_backpropagation` from

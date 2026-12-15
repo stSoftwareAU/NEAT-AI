@@ -27,6 +27,9 @@
  *
  * The latest optional operation detail is published in shared memory too, so
  * the breach line can identify a synchronous operation without message delivery.
+ * The main-thread stall line also names that active operation, and the
+ * operation that ran longest since the last heartbeat, because several
+ * operations can be published in one synchronous run (Issue #4281).
  *
  * Liveness. The main thread also bumps a heartbeat in shared memory once at arm
  * and then every `heartbeatIntervalMS` on a timer. The breach line carries
@@ -172,8 +175,62 @@ function logUnavailable(cause: string): void {
   );
 }
 
+/** Operations the main thread published since its last heartbeat (Issue #4281). */
+export interface MainLoopOperations {
+  /** The latest published operation detail; "" when none or cleared. */
+  active: string;
+  /** The operation that ran longest within the window; "" when untracked. */
+  longest: string;
+  /** How long `longest` ran within the window, in ms. */
+  longestMS: number;
+}
+
+/**
+ * Track the operations published with `setPhase` so a stall can name the one
+ * that ran longest, not just the latest. Several labels are often published
+ * back to back with no yield, so the latest label alone can blame the wrong
+ * step. `takeWindow` reports the window since the previous call and starts a
+ * new one; the active operation keeps running, but only its time after the
+ * call counts in the next window. Ties keep the earlier operation.
+ */
+export function createOperationTracker(now: () => number): {
+  publish(operation: string): void;
+  takeWindow(nowMS: number): MainLoopOperations;
+} {
+  let active = "";
+  let startMS = now();
+  let longest = "";
+  let longestMS = -1;
+  return {
+    publish(operation: string): void {
+      const t = now();
+      const ranMS = t - startMS;
+      if (ranMS > longestMS) {
+        longest = active;
+        longestMS = ranMS;
+      }
+      active = operation;
+      startMS = t;
+    },
+    takeWindow(nowMS: number): MainLoopOperations {
+      const ranMS = nowMS - startMS;
+      if (ranMS > longestMS) {
+        longest = active;
+        longestMS = ranMS;
+      }
+      const window = { active, longest, longestMS: Math.max(0, longestMS) };
+      longest = "";
+      longestMS = -1;
+      startMS = nowMS;
+      return window;
+    },
+  };
+}
+
 /**
  * Decide whether a heartbeat tick is a stall, and if so return the stall line.
+ * The line also names the active operation and the operation that ran longest
+ * since the last heartbeat (Issue #4281).
  * A tick is a stall when it is late by `stallReportMS` or more, where lateness
  * is the gap since the last heartbeat less `heartbeatIntervalMS`. Returns
  * `undefined` otherwise. The main-thread heartbeat timer calls this on every
@@ -187,6 +244,7 @@ export function describeMainLoopStall(input: {
   generation: number;
   lastBeatPhase: EventLoopWatchdogPhase;
   phaseNow: EventLoopWatchdogPhase;
+  operations: MainLoopOperations;
 }): string | undefined {
   const gapMS = input.nowMS - input.lastBeatMS;
   const lateMS = gapMS - input.heartbeatIntervalMS;
@@ -194,15 +252,19 @@ export function describeMainLoopStall(input: {
   const genText = input.generation === GENERATION_UNKNOWN
     ? "unknown"
     : String(input.generation);
-  return `[Neat] main loop stalled for ${gapMS}ms (heartbeat every ${input.heartbeatIntervalMS}ms) at generation ${genText}; phase at last heartbeat: ${input.lastBeatPhase}, phase now: ${input.phaseNow}`;
+  return `[Neat] main loop stalled for ${gapMS}ms (heartbeat every ${input.heartbeatIntervalMS}ms) at generation ${genText}; phase at last heartbeat: ${input.lastBeatPhase}, phase now: ${input.phaseNow}; longestOperationMs=${input.operations.longestMS} longestOperation=${
+    input.operations.longest || "untracked"
+  }; activeOperation=${input.operations.active || "untracked"}`;
 }
 
 /**
  * Build the main-thread heartbeat tick. The returned function stores the
  * heartbeat and, when the tick is a stall per {@link describeMainLoopStall},
- * warns first. The arm-time heartbeat is taken here, without the check, so
- * arming never reports. Everything it reads or writes is injected so the
- * wiring can be exercised with a fixed clock.
+ * warns first. Every tick reads the operation window once, stall or not, so
+ * each window spans exactly one heartbeat interval. The arm-time heartbeat is
+ * taken here, without the check or the read, so arming never reports.
+ * Everything it reads or writes is injected so the wiring can be exercised
+ * with a fixed clock.
  */
 export function createHeartbeatBeat(deps: {
   now: () => number;
@@ -210,6 +272,7 @@ export function createHeartbeatBeat(deps: {
   stallReportMS: number;
   readGeneration: () => number;
   readPhase: () => EventLoopWatchdogPhase;
+  readOperations: (nowMS: number) => MainLoopOperations;
   storeHeartbeat: (epochMS: number) => void;
   warn: (line: string) => void;
 }): () => void {
@@ -219,6 +282,7 @@ export function createHeartbeatBeat(deps: {
   return (): void => {
     const nowMS = deps.now();
     const phaseNow = deps.readPhase();
+    const operations = deps.readOperations(nowMS);
     const stall = describeMainLoopStall({
       nowMS,
       lastBeatMS,
@@ -227,6 +291,7 @@ export function createHeartbeatBeat(deps: {
       generation: deps.readGeneration(),
       lastBeatPhase,
       phaseNow,
+      operations,
     });
     if (stall !== undefined) deps.warn(stall);
     deps.storeHeartbeat(nowMS);
@@ -339,12 +404,14 @@ export function armEventLoopWatchdog(
   // or more logs one line naming the phase at the last heartbeat and now. The
   // arm-time beat is stored without the check, so it never reports. Date.now is
   // the wall clock, so a clock step can produce a false report.
+  const operations = createOperationTracker(Date.now);
   const beat = createHeartbeatBeat({
     now: Date.now,
     heartbeatIntervalMS,
     stallReportMS,
     readGeneration: () => Atomics.load(generation, 0),
     readPhase: () => EVENT_LOOP_WATCHDOG_PHASES[Atomics.load(generation, 1)],
+    readOperations: (nowMS) => operations.takeWindow(nowMS),
     storeHeartbeat: (ms) => {
       Atomics.store(heartbeat, 0, BigInt(ms));
       Atomics.store(
@@ -418,19 +485,20 @@ export function armEventLoopWatchdog(
           "INVALID_TYPE",
         );
       }
+      const text = Array.from(
+        operation.slice(0, 255),
+        (char) => char < " " ? " " : char,
+      ).join("");
       const nextSlot = 1 - Atomics.load(operationSlot, 0);
       const bytes = operationBytes.subarray(
         nextSlot * 1024,
         (nextSlot + 1) * 1024,
       );
       bytes.fill(0);
-      operationEncoder.encodeInto(
-        Array.from(operation.slice(0, 255), (char) => char < " " ? " " : char)
-          .join(""),
-        bytes,
-      );
+      operationEncoder.encodeInto(text, bytes);
       Atomics.store(operationSlot, 0, nextSlot);
       Atomics.store(generation, 1, index);
+      operations.publish(text);
     },
   };
 }
