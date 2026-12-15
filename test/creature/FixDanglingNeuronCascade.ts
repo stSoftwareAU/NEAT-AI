@@ -104,28 +104,34 @@ Deno.test(
     withSeededRng(4282, () => {
       const neurons = [
         ...cascadeNeurons().slice(0, 3),
-        hidden("h-noin"),
+        hidden("h-no-inward"),
         output(),
       ];
       const synapses: CreatureExport["synapses"] = [
         ...cascadeSynapses(),
-        { fromUUID: "h-noin", toUUID: "output-0", weight: 1.0 },
+        { fromUUID: "h-no-inward", toUUID: "output-0", weight: 1.0 },
       ];
       const creature = build(neurons, synapses);
 
       creature.fix({ forwardOnly: true });
 
       // Positive control: the dangling chain is removed.
-      assertEquals(nonInputUuids(creature), ["h-keep", "h-noin", "output-0"]);
+      assertEquals(nonInputUuids(creature), [
+        "h-keep",
+        "h-no-inward",
+        "output-0",
+      ]);
 
-      // Guard: h-noin stays hidden and gains an inward source, rather than
+      // Guard: h-no-inward stays hidden and gains an inward source, rather than
       // being converted to a constant by the cascade.
-      const noInIdx = creature.neurons.findIndex((n) => n.uuid === "h-noin");
-      assert(noInIdx >= 0, "h-noin must survive fix()");
+      const noInIdx = creature.neurons.findIndex((n) =>
+        n.uuid === "h-no-inward"
+      );
+      assert(noInIdx >= 0, "h-no-inward must survive fix()");
       assertEquals(creature.neurons[noInIdx].type, "hidden");
       assert(
         creature.inwardConnections(noInIdx).length > 0,
-        "h-noin must keep at least one inward synapse",
+        "h-no-inward must keep at least one inward synapse",
       );
 
       creatureValidate(creature);
