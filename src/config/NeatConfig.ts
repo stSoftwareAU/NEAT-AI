@@ -188,19 +188,6 @@ const REMOVED_POPULATION_OPTIONS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 /**
- * Removed cost options, each with why it went. A caller-supplied cost module
- * was the only TypeScript cost left; costs are now named built-ins scored and
- * trained in Rust (`costName`, optionally with `outputWeights`).
- */
-const REMOVED_COST_OPTIONS: ReadonlyArray<readonly [string, string]> = [
-  [
-    "customCost",
-    "the caller-supplied cost module was removed from NEAT-AI; " +
-    "use a built-in costName (optionally with outputWeights) and drop the option",
-  ],
-];
-
-/**
  * Creates a validated NEAT configuration from user options.
  *
  * @param options - Partial configuration options from the user
@@ -249,12 +236,15 @@ export function createNeatConfig(
     }
   }
 
-  // The custom cost module was removed. A caller still passing one is told
-  // rather than silently scored with the default MSE.
-  for (const [option, why] of REMOVED_COST_OPTIONS) {
-    if (option in opts) {
-      throw new ConfigurationError(`${option}: ${why}`, "REMOVED_OPTION");
-    }
+  // The caller-supplied cost module was removed; costs are built-ins scored and
+  // trained in Rust. A caller still passing one is told rather than silently
+  // scored with the default MSE.
+  if ("customCost" in opts) {
+    throw new ConfigurationError(
+      "customCost: the caller-supplied cost module was removed from NEAT-AI; " +
+        "use a built-in costName (optionally with outputWeights) and drop the option",
+      "REMOVED_OPTION",
+    );
   }
 
   // Issue #1400: Set up the global RNG before anything else uses randomness.
