@@ -19,6 +19,10 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import { EVOLUTION_ONLY_TRAIN_PER_GEN } from "@config/TrainPerGen.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Costs } from "@costs";
+import {
+  assertOutputWeightsMatchOutputs,
+  refuseOutputWeights,
+} from "@costs/OutputWeights.ts";
 import { assertBackpropLibraryForRun } from "@architecture/training/BackpropPreflight.ts";
 import type { NativeBackpropSearchOptions } from "@architecture/training/NativeBackpropLibrary.ts";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
@@ -346,6 +350,7 @@ export async function evolveDir(
     // timestamp, so the hard-cap branch can be driven without real sleeps.
     const start = deps?.startTimeMS ?? Date.now();
     const config = createNeatConfig(options);
+    assertOutputWeightsMatchOutputs(config.outputWeights, creature.output);
     exitOnUnreclaimableWorkers = config.exitOnUnreclaimableWorkers;
     // Issue #4262: refuse to start a training run whose library cannot load.
     assertBackpropLibraryForRun(
@@ -400,6 +405,7 @@ export async function evolveDir(
           // Issue #3865: the per-creature worker path scores with the run's
           // resolved config, not one re-derived from the worker's own environment.
           config.rustScorer,
+          config.outputWeights,
         ),
     });
 
@@ -970,6 +976,7 @@ export async function evolveRL<S, A>(
         ? { ...options, trainPerGen: EVOLUTION_ONLY_TRAIN_PER_GEN }
         : options,
     );
+    refuseOutputWeights(config.outputWeights, "evolveRL");
 
     setMaxCachedWasmCreatureActivations(config.wasmCache.maxCachedActivations);
     setWasmCompilationCacheSize(config.wasmCache.compilationCacheSize);
@@ -1622,6 +1629,7 @@ export async function scoreDir(
     // Issue #3865: honour an explicit `rustScorer` option on the direct
     // score path too, layered over `NEAT_AI_RUST_SCORER_*`.
     config.rustScorer,
+    config.outputWeights,
   );
 
   creature.score = calculateScore(

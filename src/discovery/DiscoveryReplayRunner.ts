@@ -140,6 +140,7 @@ export class DiscoveryReplayRunner implements DiscoveryReplayRunnerLike {
           costName: config.costName as CostName,
           customCost: config.customCost,
           wasmCache: config.wasmCache,
+          outputWeights: config.outputWeights,
         });
         workers.push(...pool);
       }

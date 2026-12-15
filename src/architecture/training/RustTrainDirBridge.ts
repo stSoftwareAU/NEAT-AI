@@ -12,6 +12,11 @@
  * `trainingSampleRate` maps to `maxRecords` (seeded random sample unless
  * `disableRandomSamples`). `traceStore` is forwarded to the ABI.
  *
+ * Output weights: `outputWeights` goes to the trainer as the request's
+ * `outputWeights` only when the library advertises the output-weights
+ * capability for the cost; otherwise the request is refused with reason
+ * `OUTPUT_WEIGHTS` rather than trained unweighted. Unset, the field is omitted.
+ *
  * Deadline (Issue #4119): the run's one absolute timeout, `setup.timeoutTS`,
  * goes to the trainer as `deadlineEpochMs` only when the library advertises
  * the deadline capability. A capable trainer's response is the whole summary.
@@ -30,6 +35,10 @@ import { join, resolve } from "@std/path";
 import { blue } from "@std/fmt/colors";
 import type { CostInterface } from "@costs/CostInterface.ts";
 import { MSE } from "@costs/MSE.ts";
+import {
+  assertOutputWeightsMatchOutputs,
+  validateOutputWeights,
+} from "@costs/OutputWeights.ts";
 import type { Creature } from "@creature";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import type {
@@ -58,6 +67,7 @@ import {
   nativeBackpropCostCapability,
   nativeBackpropDeadlineCapability,
   type NativeBackpropMeasure,
+  nativeBackpropOutputWeightsCapability,
   nativeBackpropTargetErrorCapability,
   nativeBackpropTrain,
   nativeBackpropTrainAsync,
@@ -277,8 +287,38 @@ export function assertRustTrainDirReady(
       unsupported.reason,
     );
   }
+  const outputWeights = validateOutputWeights(
+    options.outputWeights,
+    cost.getName(),
+  );
+  assertOutputWeightsMatchOutputs(outputWeights, creature.output);
   assertNativeLibraryAvailable();
   assertLibraryTakesCost(cost);
+  assertLibraryTakesOutputWeights(outputWeights, cost);
+}
+
+/**
+ * Output weights need a library that advertises them for the cost; any other
+ * library would train unweighted, so the request is refused instead.
+ */
+function assertLibraryTakesOutputWeights(
+  outputWeights: readonly number[] | undefined,
+  cost: CostInterface,
+): void {
+  if (outputWeights === undefined) return;
+  const name = cost.getName();
+  const capability = nativeBackpropOutputWeightsCapability();
+  if (capability?.costs.includes(name)) return;
+  const advertised = capability === undefined
+    ? "it advertises no outputWeights capability"
+    : `it weights only ${capability.costs.join(", ") || "no cost"}`;
+  throw new RustTrainDirError(
+    `trainDir runs only on the Rust trainer (libneat_ai_backpropagation), ` +
+      `and the loaded library cannot apply outputWeights with cost ${name} ` +
+      `(${advertised}). Update NEAT-AI-Backpropagation to a release with the ` +
+      "outputWeights capability.",
+    "OUTPUT_WEIGHTS",
+  );
 }
 
 /**
@@ -587,6 +627,15 @@ function costRequestField(cost: CostInterface): { cost?: NativeTrainCost } {
   return name !== MSE.NAME && isNativeTrainCost(name) ? { cost: name } : {};
 }
 
+/** `outputWeights` when set; absent otherwise, so the request stays unweighted. */
+function outputWeightsRequestField(
+  outputWeights: readonly number[] | undefined,
+): { outputWeights?: number[] } {
+  return outputWeights === undefined
+    ? {}
+    : { outputWeights: [...outputWeights] };
+}
+
 /** Backends already warned about the missing targetError capability (Issue #4241). */
 const targetErrorWarnedBackends = new Set<string>();
 
@@ -671,6 +720,7 @@ function prepareFfiTrain(
     traceStore: fields.traceStore ?? null,
     ...deadlineRequestField(deadlineCapable, setup.timeoutTS),
     ...costRequestField(cost),
+    ...outputWeightsRequestField(options.outputWeights),
     ...targetErrorRequestField(targetErrorCapable, setup.targetError),
   };
 

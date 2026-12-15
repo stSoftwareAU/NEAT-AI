@@ -184,6 +184,12 @@ export class Fitness {
   private readonly rustScorer: RequiredRustScorerConfig | undefined;
 
   /**
+   * Per-output weights for the weighted MSE, forwarded to the batch scorer as
+   * `--output-weights`; `undefined` scores unweighted.
+   */
+  private readonly outputWeights: readonly number[] | undefined;
+
+  /**
    * Issue #3928: racing (early-exit) configuration. Off by default; when on,
    * the batch scorer is driven through `--race-stdio` and a {@link
    * RacingPolicy} abandons creatures that can no longer catch the leader.
@@ -227,6 +233,7 @@ export class Fitness {
     rustScorer?: RequiredRustScorerConfig,
     racing?: RequiredRacingConfig,
     elitism?: number,
+    outputWeights?: readonly number[],
   ) {
     this.workers = workers;
     this.feedbackLoop = feedbackLoop;
@@ -244,6 +251,7 @@ export class Fitness {
     // `NeatEvolution` never picks fewer than 2 elites, so 2 is the floor here
     // regardless of what a caller configured.
     this.elitism = Math.max(2, Math.floor(elitism ?? 2));
+    this.outputWeights = outputWeights;
   }
 
   /**
@@ -458,6 +466,7 @@ export class Fitness {
             rustScorerConfig,
             this.costName,
             racingPolicy,
+            this.outputWeights,
           );
           this.lastBatchScorerInvocations = batchRun.invocations;
           if (batchRun.results) {

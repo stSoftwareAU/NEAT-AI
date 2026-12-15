@@ -16,6 +16,7 @@ import { DatasetError } from "@errors/DatasetError.ts";
 import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { CostInterface } from "@costs/CostInterface.ts";
+import { assertOutputWeightsMatchOutputs } from "@costs/OutputWeights.ts";
 import {
   accumulationCostFor,
   finaliseCostMean,
@@ -40,6 +41,7 @@ import {
   noteWasmCreatureActivationUse,
 } from "@wasm/WasmCreatureActivationLRU.ts";
 import { tryScoreWithRustScorer } from "../score/RustScorerBridge.ts";
+import { refuseUnscoredOutputWeights } from "../score/RustScorerBridgeInternal.ts";
 import { nativeDatasetScoringEligibility } from "../score/NativeDatasetScoringEligibility.ts";
 
 /**
@@ -436,6 +438,11 @@ function applyWasmTraceData(
  * Issue #1229: WASM is required by default with no fallback.
  * Issue #2260: Accepts optional pre-cached file list to avoid repeated
  * directory scans in long-lived workers.
+ *
+ * `outputWeights` scores with the weighted MSE / RMSE, which only
+ * `rust_scorer --output-weights` computes: a weighted request the native
+ * scorer cannot serve throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`)
+ * rather than reaching the TypeScript / WASM accumulator below.
  */
 export async function evaluateDir(
   creature: Creature,
@@ -445,7 +452,9 @@ export async function evaluateDir(
   outputRanges?: ReadonlyArray<RequiredOutputRange>,
   cachedFiles?: string[],
   rustScorer?: RequiredRustScorerConfig,
+  outputWeights?: readonly number[],
 ): Promise<{ error: number }> {
+  assertOutputWeightsMatchOutputs(outputWeights, creature.output);
   const files = cachedFiles ?? dataFiles(dataDir).files;
   // Issue #3412: an empty file list means the dataset directory holds no
   // `.bin` files (e.g. deleted mid-run). Fail loud with a DatasetError naming
@@ -505,6 +514,7 @@ export async function evaluateDir(
       dataDir,
       rustScorer,
       eligibility.costName,
+      outputWeights,
     );
     if (rustResult) return { error: rustResult.error };
     // `undefined` is a *skip*, never a failure: scoring disabled, no binary,
@@ -512,6 +522,16 @@ export async function evaluateDir(
     // failure fallback — a scorer that was there and failed throws — so the
     // accumulator below only ever serves a request the native engine did not
     // take.
+  }
+
+  // The accumulator below has no weighted cost. The bridge already refuses a
+  // weighted request it skips, so only an ineligible request reaches here.
+  if (outputWeights !== undefined) {
+    refuseUnscoredOutputWeights(
+      eligibility.eligible
+        ? "rust_scorer did not serve the request"
+        : `the native scorer cannot take this request (${eligibility.refusedBecause})`,
+    );
   }
 
   // Issue #3871 (stage 3 of #3861) **demoted** this accumulator; it did not
