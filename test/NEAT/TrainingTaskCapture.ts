@@ -146,7 +146,7 @@ Deno.test("a dispatched task is captured until it settles", async () => {
     const uuid = CreatureUtil.makeUUID(creature);
     const path = trainingTaskCapturePath(dir, uuid);
 
-    scheduleTraining(neat, creature, 5, undefined, armedAt(dir));
+    scheduleTraining(neat, creature, 5, armedAt(dir));
     assert(await waitForFile(path, true), "capture written at dispatch");
     const captured = JSON.parse(await Deno.readTextFile(path));
     assertEquals(captured.input, 2);
@@ -170,7 +170,7 @@ Deno.test("a cancelled task keeps its capture — that is the hung set (GRQ #479
     const uuid = CreatureUtil.makeUUID(creature);
     const path = trainingTaskCapturePath(dir, uuid);
 
-    scheduleTraining(neat, creature, 5, undefined, armedAt(dir));
+    scheduleTraining(neat, creature, 5, armedAt(dir));
     assert(await waitForFile(path, true), "capture written at dispatch");
 
     // GRQ #4489 cancels exactly the tasks the stuck-task watchdog abandoned,
@@ -196,7 +196,7 @@ Deno.test("nothing is written while the capture is not armed", async () => {
     const worker = new DeferredWorker();
     const neat = createStubNeat(worker);
     const creature = new Creature(2, 1);
-    scheduleTraining(neat, creature, 5, undefined, () => undefined);
+    scheduleTraining(neat, creature, 5, () => undefined);
     worker.fail();
     await Promise.allSettled(neat.trainingInProgress.values());
     let count = 0;
