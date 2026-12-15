@@ -182,10 +182,11 @@ Deno.test("enumerateOptionKeys - pins the real NeatArguments top-level surface",
   // sizing dropped `randomImmigrants` and `adaptivePopulation`, leaving 117.
   // `outputWeights` (per-output weighted MSE, scored and trained in Rust) then
   // made 118, and removing the evaluation archive and the training-gain log
-  // dropped `evaluationArchive` and `trainingGainLog`, leaving 116.
+  // dropped `evaluationArchive` and `trainingGainLog`, leaving 116. Removing
+  // the caller-supplied cost module dropped `customCost`, leaving 115.
   assertEquals(
     topLevel.length,
-    116,
+    115,
     "NeatArguments top-level key count changed",
   );
   assert(

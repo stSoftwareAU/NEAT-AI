@@ -92,15 +92,6 @@ Deno.test("outputWeights: a cost other than MSE or RMSE is refused", () => {
   }
 });
 
-Deno.test("outputWeights: combined with customCost is refused", () => {
-  const error = assertThrows(
-    () => validateOutputWeights([1, 2], "MSE", true),
-    ConfigurationError,
-  );
-  assertEquals(error.reason, "CROSS_FIELD_VALIDATION");
-  assertStringIncludes(error.message, "customCost");
-});
-
 Deno.test("createNeatConfig: validates outputWeights once, at configuration time", () => {
   const config = createNeatConfig({ outputWeights: [3, 1, 0.5] });
   assertEquals(config.outputWeights, [3, 1, 0.5]);
@@ -112,15 +103,6 @@ Deno.test("createNeatConfig: validates outputWeights once, at configuration time
     () => createNeatConfig({ costName: "MAE", outputWeights: [1, 2] }),
     ConfigurationError,
     "MSE or RMSE",
-  );
-  assertThrows(
-    () =>
-      createNeatConfig({
-        outputWeights: [1, 2],
-        customCost: { filePath: "./CustomCost.ts" },
-      }),
-    ConfigurationError,
-    "customCost",
   );
   assertThrows(
     () => createNeatConfig({ outputWeights: [1, 0] }),

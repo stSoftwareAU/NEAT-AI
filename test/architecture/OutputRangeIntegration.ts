@@ -46,7 +46,6 @@ Deno.test("OutputRange integration: penalty increases error for out-of-range out
     "MSE",
     true,
     undefined,
-    undefined,
     outputRanges,
   );
 
@@ -108,7 +107,6 @@ Deno.test("OutputRange integration: no penalty when outputs are in range", async
     "MSE",
     true,
     undefined,
-    undefined,
     wideRanges,
   );
 
@@ -165,7 +163,6 @@ Deno.test("OutputRange integration: empty outputRanges has no effect", async () 
     dataDir,
     "MSE",
     true,
-    undefined,
     undefined,
     emptyRanges,
   );

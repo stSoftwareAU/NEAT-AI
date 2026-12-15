@@ -14,9 +14,14 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 const _validMSE: NeatOptions = { costName: "MSE" };
 
 // Custom names are intentionally rejected at the type level.
-// Custom costs should be supplied via the file-path based `customCost` option.
 // @ts-expect-error - only built-in cost names are allowed
 const _validCustomName: NeatOptions = { costName: "MY_CUSTOM_COST" };
+
+// The file-path `customCost` option was removed; it is no longer a NeatOptions key.
+const _removedCustomCost: NeatOptions = {
+  // @ts-expect-error - customCost is not an option any more
+  customCost: { filePath: "./MyCost.ts" },
+};
 
 // Default built-in config should allow omitting costName (defaults to "MSE").
 createNeatConfig({});

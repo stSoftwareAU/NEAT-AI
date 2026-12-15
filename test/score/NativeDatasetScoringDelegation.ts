@@ -70,20 +70,6 @@ Deno.test("scoring delegation - a user-registered cost name is refused", () => {
   assertEquals(decision.refusedBecause, "CUSTOM_COST");
 });
 
-Deno.test("scoring delegation - a configured customCost module is refused even though costName stays MSE", () => {
-  // Issue #3776 keeps `NeatConfig.costName` at "MSE" when `customCost` is set,
-  // so the name alone cannot reveal the custom cost.
-  const decision = nativeDatasetScoringEligibility({
-    costName: "MSE",
-    customCostConfigured: true,
-    forwardOnlyGuaranteed: true,
-    feedbackLoop: false,
-    outputRangeCount: 0,
-  });
-  assert(!decision.eligible);
-  assertEquals(decision.refusedBecause, "CUSTOM_COST");
-});
-
 Deno.test("scoring delegation - configured outputRanges are refused", () => {
   const decision = nativeDatasetScoringEligibility({
     costName: "MSE",
@@ -344,29 +330,6 @@ Deno.test("Fitness batch - configured outputRanges keep the generation on the wo
     batchInvocations,
     0,
     "the batch scorer bypasses the workers that apply the range penalty",
-  );
-  assertEquals(workerCalls, 3);
-});
-
-Deno.test("Fitness batch - a configured customCost keeps the generation on the worker path", async () => {
-  const { batchInvocations, workerCalls } = await runBatchFitness(
-    (dataDir, worker) =>
-      new Fitness(
-        [worker],
-        0.0001,
-        false,
-        undefined,
-        dataDir,
-        // Issue #3776: costName stays "MSE" while customCost owns evaluation.
-        "MSE",
-        undefined,
-        true,
-      ),
-  );
-  assertEquals(
-    batchInvocations,
-    0,
-    "custom costs are never off-loaded (docs/api/COSTS_AND_ACTIVATIONS.md)",
   );
   assertEquals(workerCalls, 3);
 });

@@ -39,7 +39,7 @@ import {
   type RustTrainDirErrorReason,
 } from "@errors/RustTrainDirError.ts";
 
-/** A cost known only by its name, like GRQ's CostFX seen from NEAT-AI. */
+/** A cost known only by its name, such as GRQ's CostFX seen from NEAT-AI. */
 class NamedCost implements CostInterface {
   constructor(private readonly name: string) {}
   getName(): string {
@@ -226,7 +226,6 @@ Deno.test("Issue #4241: the costs the Rust trainer measures with are not refused
     MSE,
     Costs.find("MAE"),
     Costs.find("RMSE"),
-    new NamedCost("CostFX"),
   ];
   for (const cost of costs) {
     assertEquals(
@@ -235,13 +234,20 @@ Deno.test("Issue #4241: the costs the Rust trainer measures with are not refused
       cost.getName(),
     );
   }
-  const refused = rustTrainDirUnsupportedReason(
-    creature,
-    options,
-    Costs.find("HINGE"),
-  );
-  assertEquals(refused?.reason, "COST");
-  assertStringIncludes(refused?.message ?? "", "MSE, MAE, RMSE, CostFX");
+  // GRQ's CostFX was only reachable through the removed `customCost` option;
+  // NEAT-AI no longer sends it, even though the library still offers it.
+  for (const cost of [Costs.find("HINGE"), new NamedCost("CostFX")]) {
+    const refused = rustTrainDirUnsupportedReason(creature, options, cost);
+    assertEquals(refused?.reason, "COST", cost.getName());
+    assertStringIncludes(
+      refused?.message ?? "",
+      `cost ${cost.getName()} is not supported`,
+    );
+    assertStringIncludes(
+      refused?.message ?? "",
+      "(the Rust trainer takes MSE, MAE, RMSE)",
+    );
+  }
 });
 
 Deno.test("Issue #4241: a host without libneat_ai_backpropagation fails loud with the fix", async () => {

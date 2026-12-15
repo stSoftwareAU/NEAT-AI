@@ -372,7 +372,6 @@ Deno.test("Fitness forwards its output weights to the batch scorer", async () =>
       dataDir,
       "MSE",
       undefined,
-      false,
       undefined,
       undefined,
       undefined,

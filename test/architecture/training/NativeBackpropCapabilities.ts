@@ -205,9 +205,16 @@ Deno.test("parseNativeBackpropCapabilities reads the costs the real cost-capable
   const parsed = parseNativeBackpropCapabilities(COST_CAPABILITIES);
   assertEquals(parsed.costs, ["MSE", "MAE", "RMSE", "CostFX"]);
   assertEquals(parsed.deadline?.version, 1);
-  // Everything the library offers is something NEAT-AI knows how to send.
-  assertEquals(parsed.costs.every(isNativeTrainCost), true);
-  assertEquals(parsed.costs, [...NATIVE_TRAIN_COSTS]);
+  // Every cost NEAT-AI sends is one the library offers.
+  for (const cost of NATIVE_TRAIN_COSTS) {
+    assert(parsed.costs.includes(cost), cost);
+  }
+  // The library also offers GRQ's CostFX; NEAT-AI no longer sends it (it was
+  // only reachable through the removed `customCost` option).
+  assertEquals(
+    parsed.costs.filter((cost) => !isNativeTrainCost(cost)),
+    ["CostFX"],
+  );
 });
 
 Deno.test("parseNativeBackpropCapabilities reports no costs for a library without the cost capability or at another version", () => {
@@ -241,10 +248,13 @@ Deno.test("parseNativeBackpropCapabilities refuses a version-1 cost entry whose 
 });
 
 Deno.test("isNativeTrainCost knows the Rust trainer's costs by their exact names", () => {
-  for (const name of ["MSE", "MAE", "RMSE", "CostFX"]) {
+  for (const name of ["MSE", "MAE", "RMSE"]) {
     assertEquals(isNativeTrainCost(name), true, name);
   }
-  for (const name of ["HINGE", "mae", "CostFx", "CROSS_ENTROPY", ""]) {
+  assertEquals([...NATIVE_TRAIN_COSTS], ["MSE", "MAE", "RMSE"]);
+  for (
+    const name of ["CostFX", "HINGE", "mae", "CostFx", "CROSS_ENTROPY", ""]
+  ) {
     assertEquals(isNativeTrainCost(name), false, name);
   }
 });
@@ -278,9 +288,9 @@ Deno.test("nativeBackpropTrain forwards the cost to a cost-capable library and a
   });
   try {
     assert(__installNativeBackpropLibraryForTests(handle));
-    const response = nativeBackpropTrain(trainRequest({ cost: "CostFX" }));
-    assertEquals(received[0].cost, "CostFX");
-    assertEquals(response.cost, "CostFX");
+    const response = nativeBackpropTrain(trainRequest({ cost: "MAE" }));
+    assertEquals(received[0].cost, "MAE");
+    assertEquals(response.cost, "MAE");
   } finally {
     closeNativeBackpropLibrary();
   }
@@ -607,11 +617,15 @@ Deno.test({
       probe.close();
 
       const capability = nativeBackpropDeadlineCapability();
-      // Every cost the real library offers is one NEAT-AI knows how to send.
-      assertEquals(
-        nativeBackpropCostCapability().every(isNativeTrainCost),
-        true,
-      );
+      // Every cost NEAT-AI sends is one the real library offers, when the
+      // library advertises the cost capability at all. (It may offer more,
+      // such as GRQ's CostFX, which NEAT-AI never sends.)
+      const offered = nativeBackpropCostCapability();
+      if (offered.length > 0) {
+        for (const cost of NATIVE_TRAIN_COSTS) {
+          assert(offered.includes(cost), cost);
+        }
+      }
       if (advertises) {
         assertEquals(capability?.version, 1);
       } else {
