@@ -159,15 +159,6 @@ export class Fitness {
   private readonly configuredCostName: string;
 
   /**
-   * Issue #3854: a `customCost` module is configured. `NeatConfig.costName`
-   * stays `"MSE"` in that case (Issue #3776), so without this flag the batch
-   * scorer was handed `--cost MSE` while the workers evaluated the user's cost
-   * — off-loading a custom cost the public contract promises never to
-   * off-load.
-   */
-  private readonly customCostConfigured: boolean;
-
-  /**
    * Issue #3854: number of configured `outputRanges` constraints. The batch
    * scorer bypasses the workers — and therefore the TypeScript out-of-range
    * penalty (Issue #1620) — so a non-zero count keeps the whole generation on
@@ -229,7 +220,6 @@ export class Fitness {
     dataDir?: string,
     costName?: string,
     outputRanges?: ReadonlyArray<RequiredOutputRange>,
-    customCostConfigured?: boolean,
     rustScorer?: RequiredRustScorerConfig,
     racing?: RequiredRacingConfig,
     elitism?: number,
@@ -241,10 +231,7 @@ export class Fitness {
     this.evalConfig = evalConfig ?? DEFAULT_PARALLEL_EVALUATION_CONFIG;
     this.dataDir = dataDir;
     this.configuredCostName = costName ?? "MSE";
-    this.customCostConfigured = customCostConfigured === true;
-    this.costName = this.customCostConfigured
-      ? undefined
-      : toBuiltInCostName(this.configuredCostName);
+    this.costName = toBuiltInCostName(this.configuredCostName);
     this.outputRangeCount = outputRanges?.length ?? 0;
     this.rustScorer = rustScorer;
     this.racing = racing ?? DEFAULT_RACING_CONFIG;
@@ -396,7 +383,6 @@ export class Fitness {
       for (const creature of uniqueQueue) {
         const eligibility = nativeDatasetScoringEligibility({
           costName: this.configuredCostName,
-          customCostConfigured: this.customCostConfigured,
           forwardOnlyGuaranteed: creature.forwardOnlyGuaranteed,
           feedbackLoop: this.feedbackLoop,
           outputRangeCount: this.outputRangeCount,

@@ -43,9 +43,9 @@
  * **Refused with a `RustTrainDirError` naming the reason** (Issue #4241; each
  * used to divert silently to the TypeScript / WASM loop): `dropoutRate > 0`,
  * `gradientOrthogonalisation: "muon"`, `feedbackLoop`, a recurrent creature
- * (`forwardOnly !== true`), a cost other than MSE, MAE, RMSE or CostFX, a
- * creature with a frozen neuron or synapse (`FROZEN`, Issue #4240; call
- * `unfreezeAll()` first), and a `hardDeadlineTS` that has already passed.
+ * (`forwardOnly !== true`), a cost other than MSE, MAE or RMSE, a creature
+ * with a frozen neuron or synapse (`FROZEN`, Issue #4240; call `unfreezeAll()`
+ * first), and a `hardDeadlineTS` that has already passed.
  *
  * **TypeScript-only orchestration (Rust path ignores today)**
  * - `log`

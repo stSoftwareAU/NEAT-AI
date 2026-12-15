@@ -56,7 +56,6 @@ import type {
 } from "@multithreading/workers/WorkerHandler.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { clearForGc } from "@utils/ReleasableRef.ts";
-import { assertLocalModuleSpecifier } from "@utils/ModuleSpecifierGuard.ts";
 import { DatasetFileListCache } from "@architecture/DatasetFileListCache.ts";
 
 type DiscoverResponsePayload = NonNullable<ResponseData["discover"]>;
@@ -284,54 +283,6 @@ export class WorkerProcessor {
    */
   private trainingTail: Promise<void> = Promise.resolve();
 
-  /**
-   * Loads a custom cost function from a file path using dynamic import.
-   * This allows external programs to provide custom cost functions without
-   * needing to register constructors in advance.
-   *
-   * @param filePath - Path to the file containing the custom cost function
-   * @returns Promise resolving to the cost function instance
-   */
-  private async loadCustomCostFromFile(
-    filePath: string,
-  ): Promise<CostInterface> {
-    // Issue #3685: only local specifiers may be imported, so a config value
-    // that ever came from a remote manifest cannot execute remote code here.
-    // Deliberately outside the try/catch below so the typed ValidationError
-    // reaches the caller instead of being flattened into a load failure.
-    assertLocalModuleSpecifier(filePath, "custom cost function");
-
-    try {
-      // Dynamic import of user-provided custom cost function file.
-      // JSR Warning: This dynamic import is intentional and loads external user files at runtime.
-      // The import path cannot be analysed at publish time as it's provided by the user.
-      const module = await import(filePath);
-
-      // Try to get the default export first, then look for named exports
-      const CostClass = module.default || module.CustomCost ||
-        Object.values(module)[0];
-
-      if (!CostClass) {
-        throw new Error(`No cost function class found in ${filePath}`);
-      }
-
-      // Validate that CostClass is a constructor function
-      if (typeof CostClass !== "function") {
-        throw new Error(
-          `Exported value in ${filePath} is not a constructor function. Expected a class or function, got ${typeof CostClass}`,
-        );
-      }
-
-      // Create an instance of the cost function
-      return new CostClass();
-    } catch (error) {
-      const errorMessage = toErrorMessage(error);
-      throw new Error(
-        `Failed to load custom cost function from ${filePath}: ${errorMessage}`,
-      );
-    }
-  }
-
   /** Runs one training request; callers serialise it via {@link trainingTail}. */
   private async train(
     taskID: RequestData["taskID"],
@@ -397,13 +348,7 @@ export class WorkerProcessor {
           // Best-effort: worker may not have --allow-env.
         }
       }
-      // Handle custom cost function if provided
-      if (data.initialize.customCostData) {
-        const customCostInfo = JSON.parse(data.initialize.customCostData);
-        this.cost = await this.loadCustomCostFromFile(customCostInfo.filePath);
-      } else {
-        this.cost = Costs.find(data.initialize.costName);
-      }
+      this.cost = Costs.find(data.initialize.costName);
 
       // Issue #1600: Use shared WASM init utility.
       if (!this.wasmInitAttempted) {

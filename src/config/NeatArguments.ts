@@ -78,9 +78,6 @@ export interface NeatArguments {
    */
   maxCRISPRsPerGeneration: number;
 
-  /** Custom cost function to use instead of predefined cost functions */
-  customCost?: { filePath: string };
-
   /**
    * Per-output weights for a weighted MSE, one positive finite weight per
    * creature output, in output order. Each output's squared error is
@@ -95,8 +92,7 @@ export interface NeatArguments {
    * scorer enabled and a scorer and trainer that advertise the capability; a
    * request neither can serve fails loud rather than running unweighted.
    *
-   * Requires `costName` `"MSE"` (the default) or `"RMSE"`, and cannot be
-   * combined with `customCost`. Validated by `createNeatConfig()`; the count is
+   * Requires `costName` `"MSE"` (the default) or `"RMSE"`. Validated by `createNeatConfig()`; the count is
    * checked against the creature's outputs before scoring or training.
    *
    * Default: unset (plain, unweighted cost).

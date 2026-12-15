@@ -143,7 +143,7 @@ export class WorkerHandler
    * @param creature - The creature to score
    * @param uuid - UUID of the neuron being tested
    * @param dataDir - Directory containing scoring data
-   * @param options - NEAT options (can include customCost)
+   * @param options - NEAT options
    * @returns Promise resolving to the scoring result
    */
   score(

@@ -15,8 +15,8 @@
 
 export type RustTrainDirErrorReason =
   /**
-   * A cost the Rust trainer does not measure with (it takes MSE, MAE, RMSE
-   * and CostFX), or one the loaded library does not advertise.
+   * A cost the Rust trainer does not measure with (it takes MSE, MAE and
+   * RMSE), or one the loaded library does not advertise.
    */
   | "COST"
   /** `dropoutRate > 0`. */

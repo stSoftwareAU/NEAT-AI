@@ -39,17 +39,14 @@ export const OUTPUT_WEIGHT_COSTS: readonly string[] = [MSE.NAME, RMSE.NAME];
  *
  * @param weights - The configured weights, or `undefined` when unset.
  * @param costName - The configured cost name; it must be MSE or RMSE.
- * @param customCostConfigured - True when a `customCost` module is configured;
- *   a custom cost cannot be weighted by the Rust engines.
  * @returns A frozen copy of the weights, or `undefined` when unset.
  * @throws {ConfigurationError} when the weights are empty, hold a value that
- *   is not a finite number greater than zero, are combined with a cost other
- *   than MSE or RMSE, or are combined with `customCost`.
+ *   is not a finite number greater than zero, or are combined with a cost
+ *   other than MSE or RMSE.
  */
 export function validateOutputWeights(
   weights: readonly number[] | undefined,
   costName: string,
-  customCostConfigured = false,
 ): readonly number[] | undefined {
   if (weights === undefined) return undefined;
   if (!Array.isArray(weights)) {
@@ -80,13 +77,6 @@ export function validateOutputWeights(
       );
     }
   });
-  if (customCostConfigured) {
-    throw new ConfigurationError(
-      "outputWeights cannot be combined with customCost: the weighted cost is " +
-        "computed by the Rust scorer and trainer, which cannot run a custom cost",
-      "CROSS_FIELD_VALIDATION",
-    );
-  }
   if (!OUTPUT_WEIGHT_COSTS.includes(costName)) {
     const allowed = OUTPUT_WEIGHT_COSTS.join(" or ");
     throw new ConfigurationError(

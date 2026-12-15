@@ -1,10 +1,10 @@
 /**
  * Dynamic-import specifier guard (Issue #3685).
  *
- * Two worker entry points hand a caller-supplied specifier straight to
- * `await import()`: the custom cost function
- * (`WorkerProcessor.loadCustomCostFromFile`) and the episode adapter
- * (`EpisodeWorkerProcessor.handleInit`). Both are developer configuration
+ * The episode adapter worker entry point
+ * (`EpisodeWorkerProcessor.handleInit`) hands a caller-supplied specifier
+ * straight to `await import()`. (The custom cost loader that once did the same
+ * was removed with the `customCost` option.) It is developer configuration
  * today, but nothing in the type system stops a value sourced from a remote
  * manifest — a downloaded experiment description, a shared job spec — from
  * reaching them, at which point an `https:` or `data:` specifier would execute

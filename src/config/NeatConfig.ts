@@ -188,6 +188,19 @@ const REMOVED_POPULATION_OPTIONS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 /**
+ * Removed cost options, each with why it went. A caller-supplied cost module
+ * was the only TypeScript cost left; costs are now named built-ins scored and
+ * trained in Rust (`costName`, optionally with `outputWeights`).
+ */
+const REMOVED_COST_OPTIONS: ReadonlyArray<readonly [string, string]> = [
+  [
+    "customCost",
+    "the caller-supplied cost module was removed from NEAT-AI; " +
+    "use a built-in costName (optionally with outputWeights) and drop the option",
+  ],
+];
+
+/**
  * Creates a validated NEAT configuration from user options.
  *
  * @param options - Partial configuration options from the user
@@ -233,6 +246,14 @@ export function createNeatConfig(
         `${option}: ${what} was removed from NEAT-AI; drop the option`,
         "REMOVED_OPTION",
       );
+    }
+  }
+
+  // The custom cost module was removed. A caller still passing one is told
+  // rather than silently scored with the default MSE.
+  for (const [option, why] of REMOVED_COST_OPTIONS) {
+    if (option in opts) {
+      throw new ConfigurationError(`${option}: ${why}`, "REMOVED_OPTION");
     }
   }
 
@@ -343,15 +364,12 @@ export function createNeatConfig(
 
   // Issue #2791: the default `trainPerGen` scales with the population for
   // supervised costs so gradient descent is not starved (one creature per
-  // generation). Custom / evolution-only costs keep the conservative default
-  // of 1. Explicit `opts.trainPerGen` always wins via `parseNumber` below.
-  // Issue #3776: `costName` keeps its "MSE" default even when a `customCost`
-  // replaces the built-in cost, so pass the custom-cost flag explicitly.
+  // generation). Evolution-only costs keep the conservative default of 1.
+  // Explicit `opts.trainPerGen` always wins via `parseNumber` below.
   const costName = options.costName ?? "MSE";
   const defaultTrainPerGen = resolveDefaultTrainPerGen(
     populationSize,
     costName,
-    options.customCost !== undefined,
   );
 
   const config: NeatArguments = {
@@ -698,12 +716,7 @@ export function createNeatConfig(
       : [],
     discoveryDisableEvaluationSummaryLogging:
       options.discoveryDisableEvaluationSummaryLogging ?? false,
-    customCost: options.customCost,
-    outputWeights: validateOutputWeights(
-      options.outputWeights,
-      costName,
-      options.customCost !== undefined,
-    ),
+    outputWeights: validateOutputWeights(options.outputWeights, costName),
     checkpointEveryGeneration: options.checkpointEveryGeneration ?? false,
     discoveryDisableCleanup: options.discoveryDisableCleanup ?? false,
     discoveryBaseDirectory: options.discoveryBaseDirectory,

@@ -88,8 +88,6 @@ export interface RequestData {
     dataSetDir: string;
     /** Name of the cost function to use */
     costName: CostName;
-    /** Serialized custom cost function data (if using custom cost) */
-    customCostData?: string;
     /**
      * When true, enables verbose NEAT-AI-Discovery logging inside the worker
      * by exporting `NEAT_AI_DISCOVERY_VERBOSE=1` before any discovery calls.
@@ -399,7 +397,6 @@ export class WorkerHandler
    * @param dataSetDir - Directory containing the dataset
    * @param costName - Name of the cost function to use
    * @param direct - Whether to use direct (mock) worker or Web Worker
-   * @param customCost - Optional custom cost function file path
    * @param wasmCache - Issue #1567: Optional WASM cache configuration to propagate to the worker
    * @param outputRanges - Issue #1620: Optional per-output range constraints for fitness penalty
    * @param rustScorer - Issue #3865: Optional resolved Rust scorer config to propagate to the worker
@@ -409,7 +406,6 @@ export class WorkerHandler
     dataSetDir: string,
     costName: CostName,
     direct: boolean,
-    customCost?: { filePath: string },
     wasmCache?: WasmCacheConfig,
     outputRanges?: ReadonlyArray<RequiredOutputRange>,
     rustScorer?: RequiredRustScorerConfig,
@@ -419,13 +415,6 @@ export class WorkerHandler
     const initErrorPromise: Promise<never> = new Promise((_, reject) => {
       rejectInitError = reject;
     });
-
-    let customCostData: string | undefined;
-    if (customCost) {
-      customCostData = JSON.stringify({
-        filePath: customCost.filePath,
-      });
-    }
 
     const discoveryVerbose = (() => {
       try {
@@ -502,7 +491,6 @@ export class WorkerHandler
         initialize: {
           dataSetDir: dataSetDir,
           costName: costName,
-          customCostData,
           discoveryVerbose,
           discoveryTeardownLatch: direct
             ? undefined

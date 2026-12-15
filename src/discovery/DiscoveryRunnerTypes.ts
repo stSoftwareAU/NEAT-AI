@@ -34,7 +34,6 @@ export interface DiscoveryRunnerWorkerFactoryArgs {
   dataDir: string;
   costName: CostName;
   direct: boolean;
-  customCost?: { filePath: string };
   /** Issue #1567: WASM cache configuration to propagate to the worker. */
   wasmCache?: WasmCacheConfig;
   /** Per-output weights for the weighted MSE / RMSE the worker scores with. */
