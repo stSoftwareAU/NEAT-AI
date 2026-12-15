@@ -148,6 +148,48 @@ export function decideWarmUpOvershoot(args: {
 }
 
 /**
+ * Race budget in milliseconds for the non-native (fallback) parallel analysis
+ * of one chunk (Issue #4280).
+ *
+ * Two bounds can end the race, and the earlier one wins: the per-chunk cap
+ * `perChunkMaxMs + grace`, and the analysis deadline `remainingDeadlineMs +
+ * grace`. A bound takes part only when it is set: the per-chunk cap needs
+ * `perChunkMaxMs > 0`, and the deadline needs a finite `remainingDeadlineMs`.
+ * The deadline always applies, so a slow squash or harmful-neuron analysis
+ * cannot keep discovery from answering after its deadline, even when
+ * `perChunkMaxMs` is 0.
+ *
+ * Returns the smaller candidate, or `0` when neither bound applies, which means
+ * the analysis runs without a race.
+ */
+export function analysisRaceBudgetMs(
+  perChunkMaxMs: number,
+  graceMs: number,
+  remainingDeadlineMs: number,
+): number {
+  const grace = Math.max(0, graceMs);
+  const candidates: number[] = [];
+  if (perChunkMaxMs > 0) candidates.push(perChunkMaxMs + grace);
+  if (Number.isFinite(remainingDeadlineMs)) {
+    candidates.push(Math.max(0, remainingDeadlineMs) + grace);
+  }
+  return candidates.length === 0 ? 0 : Math.min(...candidates);
+}
+
+/**
+ * Deadline forwarded to a squash or harmful-neuron analysis (Issue #4280): the
+ * earlier of the chunk deadline and the analysis deadline, or `undefined` when
+ * that is not finite.
+ */
+function analysisDeadlineFor(
+  chunkDeadlineMs: number | undefined,
+  timeoutTS: number,
+): number | undefined {
+  const deadline = Math.min(chunkDeadlineMs ?? Infinity, timeoutTS);
+  return Number.isFinite(deadline) ? deadline : undefined;
+}
+
+/**
  * Returns a one-line diagnostic of the current Deno heap / RSS state.
  *
  * Used to annotate the throughput-stall abort log so future occurrences
@@ -746,7 +788,12 @@ export async function runAnalysisLoop(
         const squashHarmfulSink: CandidateHarmfulNeuron[] = [];
         // deno-lint-ignore no-await-in-loop
         candidateSquashes = await discoverStructure
-          .analyzeSelectedNeuronsSquashes(chunk, squashHarmfulSink);
+          .analyzeSelectedNeuronsSquashes(
+            chunk,
+            squashHarmfulSink,
+            undefined,
+            analysisDeadlineFor(chunkDeadlineMs, ctx.getTimeoutTS()),
+          );
         if (squashHarmfulSink.length > 0) {
           removeHarmfulNeurons = removeHarmfulNeurons
             ? [...removeHarmfulNeurons, ...squashHarmfulSink]
@@ -761,18 +808,24 @@ export async function runAnalysisLoop(
       } else {
         const analysisFn: ParallelAnalysisFn = ctx.runParallelAnalysis ??
           runParallelAnalysis;
-        // Race the parallel analysis against the per-chunk budget so a
-        // hung driver cannot burn the whole analysis cycle. This gives up
-        // on the in-flight Promise but does not cancel any native Rust work
-        // already executing — JS cannot interrupt it, though the event loop
-        // stays free (Issue #4126). The race is a structural defence for async
-        // drivers (and for tests) and ensures we stop submitting further
-        // chunks even when the stall guard below can't observe the chunk
-        // (Issue #2420).
+        // Race the parallel analysis against the race budget so a hung or
+        // slow driver cannot burn the whole analysis cycle or keep discovery
+        // from answering past its deadline (Issue #4280). The budget is the
+        // per-chunk cap when set, and the analysis deadline in every case. This
+        // gives up on the in-flight Promise but does not cancel any native Rust
+        // work already executing — JS cannot interrupt it, though the event loop
+        // stays free (Issue #4126). Abandoned squash and harmful-neuron work
+        // stops at its next neuron through the deadline forwarded below. The
+        // race is a structural defence for async drivers (and for tests) and
+        // ensures we stop submitting further chunks even when the stall guard
+        // below can't observe the chunk (Issue #2420).
         const graceMs = ctx.perChunkGraceMs ?? DEFAULT_PER_CHUNK_GRACE_MS;
-        const budgetMs = ctx.perChunkMaxMs > 0
-          ? ctx.perChunkMaxMs + Math.max(0, graceMs)
-          : 0;
+        const remainingDeadlineMs = ctx.getTimeoutTS() - now();
+        const budgetMs = analysisRaceBudgetMs(
+          ctx.perChunkMaxMs,
+          graceMs,
+          remainingDeadlineMs,
+        );
         type AnalysisTuple = [
           CandidateNeuron[] | undefined,
           CandidateSynapse[] | undefined,
@@ -815,16 +868,25 @@ export async function runAnalysisLoop(
           if (raceResult.kind === "timeout") {
             timedOut = true;
             if (shouldLogDiscovery(config)) {
+              // The per-chunk cap is the binding bound when it is set and does
+              // not exceed the remaining deadline (ties go to the cap).
+              const perChunkBinding = ctx.perChunkMaxMs > 0 &&
+                (!Number.isFinite(remainingDeadlineMs) ||
+                  ctx.perChunkMaxMs <= Math.max(0, remainingDeadlineMs));
+              const graceText = yellow(
+                format(Math.max(0, graceMs), { ignoreZero: true }),
+              );
+              const reason = perChunkBinding
+                ? `analysis exceeded per-chunk budget ${
+                  yellow(format(ctx.perChunkMaxMs, { ignoreZero: true }))
+                } + grace ${graceText}`
+                : `analysis deadline reached, + grace ${graceText}`;
               getLogger().info(
                 `Discovery ${
                   blue(ID)
                 } chunk ${chunkIdx}/${chunks.length} aborted mid-flight after ${
                   yellow(format(budgetMs, { ignoreZero: true }))
-                } (Rust FFI exceeded per-chunk budget ${
-                  yellow(format(ctx.perChunkMaxMs, { ignoreZero: true }))
-                } + grace ${
-                  yellow(format(Math.max(0, graceMs), { ignoreZero: true }))
-                })`,
+                } (${reason})`,
               );
             }
           } else {
@@ -1180,6 +1242,12 @@ async function runParallelAnalysis(
   CandidateHarmfulNeuron[] | undefined,
 ]> {
   const { config, ID } = ctx;
+  // Issue #4280: bound the squash and harmful-neuron analyses by the same
+  // deadline as the race, so abandoned work stops at its next neuron.
+  const analysisDeadlineMs = analysisDeadlineFor(
+    chunkDeadlineMs,
+    ctx.getTimeoutTS(),
+  );
 
   const runAnalysisPhase = <T>(
     label: string,
@@ -1261,7 +1329,12 @@ async function runParallelAnalysis(
     async () => {
       const squashStartTime = Date.now();
       const squashes = await discoverStructure
-        .analyzeSelectedNeuronsSquashes(newFocusList);
+        .analyzeSelectedNeuronsSquashes(
+          newFocusList,
+          undefined,
+          undefined,
+          analysisDeadlineMs,
+        );
       ctx.refreshAnalysisTimeout(discoverStructure);
       const squashTime = Date.now() - squashStartTime;
       perfStats.squashAnalysisTime += squashTime;
@@ -1277,7 +1350,11 @@ async function runParallelAnalysis(
     async () => {
       const harmfulNeuronStartTime = Date.now();
       const harmfulNeurons = await discoverStructure
-        .analyzeSelectedNeuronsForHarmfulRemoval(newFocusList);
+        .analyzeSelectedNeuronsForHarmfulRemoval(
+          newFocusList,
+          undefined,
+          analysisDeadlineMs,
+        );
       ctx.refreshAnalysisTimeout(discoverStructure);
       const harmfulNeuronTime = Date.now() - harmfulNeuronStartTime;
       perfStats.harmfulNeuronAnalysisTime += harmfulNeuronTime;

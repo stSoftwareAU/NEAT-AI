@@ -506,7 +506,8 @@ export interface NeatArguments {
    * analysis budget when per-neuron throughput has effectively stalled
    * (Issue #2380).
    *
-   * Defaults to 120000 (2 minutes). Set to 0 to disable the stall guard.
+   * Defaults to 120000 (2 minutes). Set to 0 to disable the stall guard; the
+   * analysis deadline still bounds each chunk's fallback analysis (Issue #4280).
    */
   discoveryAnalysisPerChunkMaxMs: number;
 

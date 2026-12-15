@@ -23,6 +23,7 @@ import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { DiscoveryPerformanceStats } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryPerformance.ts";
 import { PhaseDiagnostics } from "@architecture/ErrorGuidedStructuralEvolution/PhaseDiagnostics.ts";
 import {
+  analysisRaceBudgetMs,
   type ParallelAnalysisFn,
   runAnalysisLoop,
 } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts";
@@ -77,6 +78,12 @@ interface RunOptions {
   readonly perChunkGraceMs?: number;
   readonly discoveryMaxNeurons?: number;
   readonly now?: () => number;
+  /** Analysis deadline the loop reads. Defaults to `now + 10 minutes`. */
+  readonly getTimeoutTS?: () => number;
+  /** Stub Parquet reader. Defaults to an immediate empty successful read. */
+  readonly readDiscoveryRecords?: DiscoverStructureDeps["readDiscoveryRecords"];
+  /** Runs in the `finally`, after the loop returns and before `cleanUp()`. */
+  readonly beforeCleanUp?: () => void;
 }
 
 async function runAnalysisLoopWithStub(
@@ -104,7 +111,8 @@ async function runAnalysisLoopWithStub(
       outputFile: tempParquetPath,
     }),
     analyzeParallel: options.analyzeParallel ?? (() => null),
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
+    readDiscoveryRecords: options.readDiscoveryRecords ??
+      (() => ({ success: true, records: [] })),
   };
 
   const structure = new DiscoverStructure(creature, 600, 100, deps);
@@ -151,7 +159,7 @@ async function runAnalysisLoopWithStub(
         perChunkMaxMs: options.perChunkMaxMs,
         perChunkGraceMs: options.perChunkGraceMs,
         now: options.now,
-        getTimeoutTS: () => deadlineMs,
+        getTimeoutTS: options.getTimeoutTS ?? (() => deadlineMs),
         refreshAnalysisTimeout: () => {},
         runParallelAnalysis: stubDriver ? wrapped : undefined,
         // Issue #2735: exercises the per-chunk timeout, not the heap guard; opt
@@ -163,6 +171,7 @@ async function runAnalysisLoopWithStub(
       phaseDiagnostics,
     );
   } finally {
+    options.beforeCleanUp?.();
     await structure.cleanUp();
     try {
       await Deno.remove(tempParquetPath);
@@ -302,4 +311,74 @@ Deno.test("runAnalysisLoop never re-runs a failed chunk's native analysis withou
     4 * chunks,
     `expected 4 analyzeParallel calls per chunk (combined + analyzeMissingNeurons + analyzeSelectedNeurons + analyzeSelectedNeuronsForRemoval), got ${calls.length} across ${chunks} chunk(s)`,
   );
+});
+
+Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis is unavailable and a neuron's squash/harmful analysis outlasts it (Issue #4280)", async () => {
+  // Native analysis is unavailable, so the real fallback driver runs. The
+  // Parquet read stands in for one slow squash/harmful analysis of a neuron: it
+  // stays unresolved until beforeCleanUp, after the loop has returned.
+  const gate = Promise.withResolvers<{ success: true; records: [] }>();
+  // The injected clock sits at a far-future epoch with a 20 ms remaining budget.
+  // The per-neuron squash/harmful deadline check reads the real Date.now()
+  // against the deadline it is handed, so an injected epoch near 0 would already
+  // be past and skip every neuron before its read. A far-future epoch keeps that
+  // check open while the race still sees 20 ms remaining.
+  const farFutureMs = 4_000_000_000_000;
+  // Focus selection also reads Parquet (measureMaxOutputError) before the chunk
+  // loop, outside the race, so the gate arms only once the chunk's native
+  // analysis has been attempted. Reads before that return immediately.
+  let gateArmed = false;
+  let readCalls = 0;
+  let readCallsAtLoopReturn = -1;
+  let gateReleasedAtLoopReturn = true;
+
+  const { perfStats } = await runAnalysisLoopWithStub({
+    analysisChunkSize: 1,
+    perChunkMaxMs: 0, // stall guard disabled: only the analysis deadline bounds it
+    perChunkGraceMs: 10,
+    discoveryMaxNeurons: 1,
+    now: () => farFutureMs,
+    getTimeoutTS: () => farFutureMs + 20,
+    analyzeParallel: () => {
+      gateArmed = true;
+      return null;
+    },
+    readDiscoveryRecords: () => {
+      if (!gateArmed) return { success: true, records: [] };
+      readCalls++;
+      return gate.promise;
+    },
+    beforeCleanUp: () => {
+      // Runs in the finally right after the loop returned, so these capture
+      // the state at the moment the loop answered.
+      readCallsAtLoopReturn = readCalls;
+      gateReleasedAtLoopReturn = false;
+      gate.resolve({ success: true, records: [] });
+    },
+  });
+
+  assert(
+    perfStats.analysisStalled,
+    "analysisStalled must be set when the analysis outlasts the analysis deadline",
+  );
+  // Positive control: the analysis really reached the slow neuron's read before
+  // the loop answered, so the deadline (not a skipped analysis) ended the wait.
+  assert(
+    readCallsAtLoopReturn >= 1,
+    `expected the gated read to be reached before the loop returned, got ${readCallsAtLoopReturn}`,
+  );
+  assertFalse(
+    gateReleasedAtLoopReturn,
+    "the gated read must still be unreleased when the loop returned",
+  );
+});
+
+Deno.test("analysisRaceBudgetMs takes the earlier of the per-chunk cap and the analysis deadline (Issue #4280)", () => {
+  assertEquals(analysisRaceBudgetMs(120_000, 1_000, 14_800), 15_800);
+  assertEquals(analysisRaceBudgetMs(100, 50, 600_000), 150);
+  assertEquals(analysisRaceBudgetMs(0, 1_000, 500), 1_500);
+  assertEquals(analysisRaceBudgetMs(0, 1_000, Infinity), 0);
+  assertEquals(analysisRaceBudgetMs(120_000, 1_000, -5), 1_000);
+  assertEquals(analysisRaceBudgetMs(120_000, 1_000, NaN), 121_000);
+  assertEquals(analysisRaceBudgetMs(120_000, -7, 14_800), 14_800);
 });

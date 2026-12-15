@@ -39,6 +39,7 @@ import {
   findCandidateSquash as findCandidateSquashImpl,
   type RemoveNeuronGainEstimator,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts";
+import { runTracedNeuronAnalysis } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts";
 import { assert } from "@std/assert";
 import type { NeuronErrorInfo } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import {
@@ -655,20 +656,41 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
      * synthetic placeholder.
      */
     estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
+    /**
+     * Issue #4280: optional per-chunk deadline (epoch ms). Checked before each
+     * neuron's record load and again before its compute, so a squash chunk
+     * that overruns its budget stops between neurons rather than running on.
+     */
+    chunkDeadlineMs?: number,
   ): Promise<CandidateSquash[] | undefined> {
     return this.withDataResources(() =>
       this.analyzeSelectedNeuronsSquashesWithResources(
         focusList,
         harmfulSink,
         estimateRemoveNeuronGain,
+        chunkDeadlineMs,
       )
     );
+  }
+
+  /**
+   * Issue #4280: build the deadline predicate for one analysis call. Past
+   * deadline when the analysis timeout guard has expired, or when the optional
+   * per-chunk deadline has passed.
+   */
+  private isPastAnalysisDeadline(chunkDeadlineMs?: number): () => boolean {
+    return () => {
+      const now = Date.now();
+      return (this.analysisTimeoutGuardEnabled && now > this.timeoutTS) ||
+        (chunkDeadlineMs !== undefined && now > chunkDeadlineMs);
+    };
   }
 
   private async analyzeSelectedNeuronsSquashesWithResources(
     focusList: number[],
     harmfulSink?: CandidateHarmfulNeuron[],
     estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
+    chunkDeadlineMs?: number,
   ): Promise<CandidateSquash[] | undefined> {
     if (focusList.length === 0) return undefined;
 
@@ -707,6 +729,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     }
 
     const idToWire = buildRuntimeIdToWireMap(this.creature);
+    const isPastDeadline = this.isPastAnalysisDeadline(chunkDeadlineMs);
     const candidatePromises = focusList.map(async (neuronId) => {
       const wireUuid = resolveRuntimeIdToWireUuid(idToWire, neuronId);
       if (!wireUuid) {
@@ -718,19 +741,25 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
         }
         return undefined;
       }
-      const records = await this.loadNeuronRecords(
-        `${this.tempDir}/${wireUuid}`,
-      );
-      return findCandidateSquashImpl(
-        this.creature,
-        neuronId,
-        records,
-        (id, derivativeMap) => this.calculateNeuronImpact(id, derivativeMap),
-        this.loggingEnabled,
-        (level, message, details) => this.log(level, message, details),
-        harmfulSink,
-        estimateRemoveNeuronGain,
-      );
+      return await runTracedNeuronAnalysis<DiscoverRecord[], CandidateSquash>({
+        kind: "squash",
+        neuronUuid: wireUuid,
+        isPastDeadline,
+        log: (level, message) => this.log(level, message),
+        load: () => this.loadNeuronRecords(`${this.tempDir}/${wireUuid}`),
+        compute: (records) =>
+          findCandidateSquashImpl(
+            this.creature,
+            neuronId,
+            records,
+            (id, derivativeMap) =>
+              this.calculateNeuronImpact(id, derivativeMap),
+            this.loggingEnabled,
+            (level, message, details) => this.log(level, message, details),
+            harmfulSink,
+            estimateRemoveNeuronGain,
+          ),
+      });
     });
 
     return await Promise.all(candidatePromises).then((candidates) => {
@@ -748,11 +777,17 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
      * Discovery estimate rather than fabricated locally.
      */
     estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
+    /**
+     * Issue #4280: optional per-chunk deadline (epoch ms). Checked before each
+     * neuron's record load and again before its compute.
+     */
+    chunkDeadlineMs?: number,
   ): Promise<CandidateHarmfulNeuron[] | undefined> {
     return this.withDataResources(() =>
       this.analyzeSelectedNeuronsForHarmfulRemovalWithResources(
         focusList,
         estimateRemoveNeuronGain,
+        chunkDeadlineMs,
       )
     );
   }
@@ -760,6 +795,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
   private async analyzeSelectedNeuronsForHarmfulRemovalWithResources(
     focusList: number[],
     estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
+    chunkDeadlineMs?: number,
   ): Promise<CandidateHarmfulNeuron[] | undefined> {
     if (focusList.length === 0) return undefined;
 
@@ -793,6 +829,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
       this.loggingEnabled,
       (level, message, details) => this.log(level, message, details),
       estimateRemoveNeuronGain,
+      this.isPastAnalysisDeadline(chunkDeadlineMs),
     );
   }
 
