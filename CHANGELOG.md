@@ -81,6 +81,18 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   capture script is now `scripts/evaluation_archive_capture.ts`, and the study
   helpers other harnesses shared moved to `scripts/lib/studyHarness.ts`.
 
+- The DNA-sharing transfer strategies are gone: the `DnaSharingStrategy`
+  interface, `NoOpStrategy`, the `runBakeOff` harness and its helpers
+  (`countSharedHiddenUuids`, `formatBakeOffMarkdown`, `scoreOnProbe`),
+  `CompactModuleGraftStrategy` / `compactModuleGraft` and its dense-module
+  helpers, `PruningTemplateStrategy` / `pruningTemplate` and its fingerprint
+  helpers, and `recommendedDnaSharingStrategy`. Nothing outside their own tests
+  and the `bench/DnaSharingBakeOff.ts` and `bench/CompactModuleGraftBakeOff.ts`
+  benches called them; those benches and the bake-off results doc are removed
+  too. Not breaking for package consumers: none of these was exported from the
+  package entry point (`mod.ts`). Checkpoint export/import and
+  `createSeededPopulation` stay.
+
 - **Issue #4241 (breaking):** the training options `warmRestartPeriod` and
   `biasWeightCoordinationFactor`, and the `COORDINATION_FACTOR` export, are
   gone. Only the TypeScript trainer read them; the Rust trainer restarts every

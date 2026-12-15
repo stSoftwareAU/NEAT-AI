@@ -275,8 +275,6 @@ Subsystems that only some users need.
   and sign-flip rate per depth bucket, attribution of a zero to the construct
   that caused it, the serial-chain cut, and the inertness guarantee that keeps
   it from perturbing a trained result.
-- **[dna-sharing-bake-off-results.md](dna-sharing-bake-off-results.md)** —
-  bake-off comparison of inter-island DNA-sharing primitives (Issue #2496).
 
 ## 🏛️ Governance and core dependency
 
