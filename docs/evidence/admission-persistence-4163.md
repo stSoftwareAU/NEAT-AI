@@ -1,12 +1,17 @@
 # Offspring admission versus durable lineage contribution, measured (Issue #4163)
 
+> [!NOTE]
+> The study harness behind this result (its script, library, tests and
+> `deno task`) was removed once the negative result was recorded, so failed
+> experiments are not carried forward. It was last present at commit
+> `c46bfa05a9`; check that commit out to run the reproduce commands below. The
+> verdict and data here are kept as the record.
+
 Whether an offspring being admitted to the population says anything about its
 lasting contribution, and whether biasing parent choice by what recent admission
 suggests helps at the same cost. Produced by
-[`scripts/admission_persistence_study.ts`](../../scripts/admission_persistence_study.ts)
-(library
-[`scripts/lib/admissionPersistenceStudy.ts`](../../scripts/lib/admissionPersistenceStudy.ts));
-the machine-readable artefact is
+`scripts/admission_persistence_study.ts` (library
+`scripts/lib/admissionPersistenceStudy.ts`); the machine-readable artefact is
 [`admission-persistence-4163.json`](admission-persistence-4163.json), and the
 full per-species table is
 [`admission-persistence-4163-species.csv`](admission-persistence-4163-species.csv).
@@ -434,9 +439,10 @@ tiny and are not counted as study cost.
 ## Maintenance decision
 
 Nothing under `src/` changed. The bias exists only inside the opt-in harness, so
-there is no optional production code to remove. The harness is kept as the
-reproducible command for this result. The commit hash and dirty flag are read by
-the shared helper `scripts/lib/gitProvenance.ts`.
+there is no optional production code to remove. The harness was kept as the
+reproducible command for this result until it was removed (see the note at the
+top). The commit hash and dirty flag are read by the shared helper
+`scripts/lib/gitProvenance.ts`.
 
 ## What this does not say
 
