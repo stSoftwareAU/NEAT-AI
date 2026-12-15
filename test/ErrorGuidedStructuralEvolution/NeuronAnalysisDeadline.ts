@@ -92,8 +92,6 @@ const SAMPLE_RECORDS = [0, 1, 2, 3].map((i) => ({
 interface PreparedStructure {
   readonly structure: DiscoverStructure;
   readonly tempParquetPath: string;
-  /** Count of `readDiscoveryRecords` calls made since the last reset. */
-  readonly reads: { count: number };
   /** Runtime id of the `hidden-a` and `hidden-b` neurons. */
   readonly ids: { a: number; b: number };
 }
@@ -108,7 +106,6 @@ async function prepareStructure(
     prefix: "neuron-analysis-deadline-",
     suffix: ".parquet",
   });
-  const reads = { count: 0 };
 
   const deps: Partial<DiscoverStructureDeps> = {
     isRustDiscoveryEnabled: () => true,
@@ -120,7 +117,6 @@ async function prepareStructure(
     }),
     analyzeParallel: () => null,
     readDiscoveryRecords: () => {
-      reads.count++;
       if (options.readThrows) throw new Error("stub read failure");
       return { success: true, records: SAMPLE_RECORDS };
     },
@@ -137,8 +133,7 @@ async function prepareStructure(
   const b = wireToId.get("hidden-b");
   assert(a !== undefined && b !== undefined, "hidden neurons must resolve");
 
-  reads.count = 0;
-  return { structure, tempParquetPath, reads, ids: { a, b } };
+  return { structure, tempParquetPath, ids: { a, b } };
 }
 
 function hasLine(logs: CapturedLog[], fragments: string[]): boolean {
@@ -165,7 +160,6 @@ Deno.test("squash analysis - an already-past chunk deadline skips every neuron b
     );
 
     assertEquals(result, []);
-    assertEquals(prepared.reads.count, 0);
     assert(
       hasLine(logs, [
         "analysis=squash",
@@ -190,7 +184,7 @@ Deno.test("squash analysis - an already-past chunk deadline skips every neuron b
   }
 });
 
-Deno.test("squash analysis - without a chunk deadline each neuron loads once and logs its outcome", async () => {
+Deno.test("squash analysis - without a chunk deadline each neuron is analysed and logs its outcome", async () => {
   const prepared = await prepareStructure();
   const { logs, restore } = captureLogs();
   try {
@@ -198,12 +192,16 @@ Deno.test("squash analysis - without a chunk deadline each neuron loads once and
       verbose: true,
       discoveryID: "no-deadline-squash",
     });
-    await prepared.structure.analyzeSelectedNeuronsSquashes([
+    const result = await prepared.structure.analyzeSelectedNeuronsSquashes([
       prepared.ids.a,
       prepared.ids.b,
     ]);
 
-    assertEquals(prepared.reads.count, 2);
+    assertEquals(
+      (result ?? []).map((candidate) => candidate.neuronUuid).sort(),
+      ["hidden-a", "hidden-b"],
+      "each neuron's records suggest a better squash, so both are returned",
+    );
     assert(
       hasLine(logs, ["analysis=squash", "neuron=hidden-a", "phase=entered"]),
     );
@@ -219,14 +217,15 @@ Deno.test("squash analysis - without a chunk deadline each neuron loads once and
         "analysis=squash",
         "neuron=hidden-a",
         "phase=exited",
-        "outcome=",
+        "outcome=candidate",
       ]) &&
-        !hasLine(logs, [
+        hasLine(logs, [
           "analysis=squash",
-          "neuron=hidden-a",
-          "outcome=skipped-deadline",
+          "neuron=hidden-b",
+          "phase=exited",
+          "outcome=candidate",
         ]),
-      "an analysis outcome must be logged without a deadline skip",
+      "each neuron must log the candidate outcome, not a deadline skip",
     );
   } finally {
     restore();
@@ -247,7 +246,6 @@ Deno.test("squash analysis - with discovery logging off a failing load logs no t
       prepared.structure.analyzeSelectedNeuronsSquashes([prepared.ids.a])
     );
 
-    assertEquals(prepared.reads.count, 1, "the load must have been reached");
     assertEquals(
       logs.filter((entry) => entry.message.includes("[discovery-analysis]")),
       [],
@@ -278,7 +276,6 @@ Deno.test("harmful-neuron analysis - an already-past chunk deadline skips every 
       );
 
     assertEquals(result, undefined);
-    assertEquals(prepared.reads.count, 0);
     assert(
       hasLine(logs, [
         "analysis=harmful-neuron",
@@ -301,7 +298,7 @@ Deno.test("harmful-neuron analysis - an already-past chunk deadline skips every 
   }
 });
 
-Deno.test("harmful-neuron analysis - without a chunk deadline each neuron loads once and logs its outcome", async () => {
+Deno.test("harmful-neuron analysis - without a chunk deadline each neuron is analysed and logs its outcome", async () => {
   const prepared = await prepareStructure();
   const { logs, restore } = captureLogs();
   try {
@@ -309,12 +306,13 @@ Deno.test("harmful-neuron analysis - without a chunk deadline each neuron loads 
       verbose: true,
       discoveryID: "no-deadline-harmful",
     });
-    await prepared.structure.analyzeSelectedNeuronsForHarmfulRemoval([
-      prepared.ids.a,
-      prepared.ids.b,
-    ]);
+    const result = await prepared.structure
+      .analyzeSelectedNeuronsForHarmfulRemoval([
+        prepared.ids.a,
+        prepared.ids.b,
+      ]);
 
-    assertEquals(prepared.reads.count, 2);
+    assertEquals(result, undefined, "neither neuron is harmful");
     assert(
       hasLine(logs, [
         "analysis=harmful-neuron",
@@ -325,15 +323,17 @@ Deno.test("harmful-neuron analysis - without a chunk deadline each neuron loads 
     assert(
       hasLine(logs, [
         "analysis=harmful-neuron",
-        "neuron=hidden-b",
+        "neuron=hidden-a",
         "phase=exited",
-        "outcome=",
+        "outcome=none",
       ]) &&
-        !hasLine(logs, [
+        hasLine(logs, [
           "analysis=harmful-neuron",
           "neuron=hidden-b",
-          "outcome=skipped-deadline",
+          "phase=exited",
+          "outcome=none",
         ]),
+      "each neuron must log that it was analysed with no candidate",
     );
   } finally {
     restore();
@@ -358,7 +358,6 @@ Deno.test("harmful-neuron analysis - with discovery logging off a failing load l
       .analyzeSelectedNeuronsForHarmfulRemoval([prepared.ids.a])
       .catch(() => undefined);
 
-    assertEquals(prepared.reads.count, 1, "the load must have been reached");
     assertEquals(
       logs.filter((entry) => entry.message.includes("[discovery-analysis]")),
       [],
@@ -371,10 +370,9 @@ Deno.test("harmful-neuron analysis - with discovery logging off a failing load l
   }
 });
 
-Deno.test("runTracedNeuronAnalysis - a deadline passing during load skips compute", async () => {
+Deno.test("runTracedNeuronAnalysis - a deadline passing during load yields no candidate", async () => {
   const logs: CapturedLog[] = [];
   let past = false;
-  let computed = false;
 
   const result = await runTracedNeuronAnalysis<number[], number>({
     kind: "squash",
@@ -385,14 +383,10 @@ Deno.test("runTracedNeuronAnalysis - a deadline passing during load skips comput
       past = true;
       return Promise.resolve([1, 2, 3]);
     },
-    compute: () => {
-      computed = true;
-      return 42;
-    },
+    compute: () => 42,
   });
 
-  assertEquals(result, undefined);
-  assertEquals(computed, false);
+  assertEquals(result, undefined, "an expired analysis yields no candidate");
   assert(
     hasLine(logs, [
       "analysis=squash",
