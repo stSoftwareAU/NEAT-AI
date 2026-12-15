@@ -15,6 +15,7 @@ import {
   synapseRoleRank,
 } from "@architecture/SynapseKey.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { assertNeuronRuntimeIndex } from "@architecture/CreatureValidate.ts";
 import {
   pruneOrphanMemeticReferences,
   removeHiddenNeuron,
@@ -98,6 +99,38 @@ function runOrphanCleanup(creature: Creature, forwardOnly: boolean): void {
   if (!forwardOnly) creature.forwardOnly = undefined;
   cleanupOrphanedNeuronsInCreature(creature);
   if (!forwardOnly) creature.forwardOnly = savedForwardOnly;
+}
+
+/**
+ * Whether core's orphan cleanup has a starting point (Issue #4281): a
+ * non-output neuron with no outward synapse, or a hidden neuron with no inward
+ * synapse. With neither, `cleanupOrphanedNeuronsInCreature` changes nothing,
+ * so fix() can skip the core round trip. Which neurons core then removes or
+ * converts stays core's decision.
+ */
+function orphanCandidates(
+  creature: Creature,
+): { noOutward: boolean; hiddenNoInward: boolean } {
+  let noOutward = false;
+  let hiddenNoInward = false;
+  for (
+    let pos = creature.input;
+    pos < creature.neurons.length && !(noOutward && hiddenNoInward);
+    pos++
+  ) {
+    const type = creature.neurons[pos].type;
+    if (type === "output") continue;
+    if (!noOutward && creature.outwardConnections(pos).length === 0) {
+      noOutward = true;
+    }
+    if (
+      !hiddenNoInward && type === "hidden" &&
+      creature.inwardConnections(pos).length === 0
+    ) {
+      hiddenNoInward = true;
+    }
+  }
+  return { noOutward, hiddenNoInward };
 }
 
 /**
@@ -197,19 +230,8 @@ export function fix(
   // inward synapse core's convert-to-constant half has nothing to do and the
   // result matches the per-neuron loop, which still runs afterwards for
   // anything core leaves.
-  const lastNonOutputPos = creature.neurons.length - creature.output;
-  let hasDangling = false;
-  for (let pos = creature.input; pos < lastNonOutputPos; pos++) {
-    if (creature.neurons[pos].type === "output") continue;
-    if (creature.outwardConnections(pos).length === 0) {
-      hasDangling = true;
-      break;
-    }
-  }
-  const everyHiddenHasInward = creature.neurons.every((neuron, i) =>
-    neuron.type !== "hidden" || creature.inwardConnections(i).length > 0
-  );
-  if (hasDangling && everyHiddenHasInward) {
+  const before = orphanCandidates(creature);
+  if (before.noOutward && !before.hiddenNoInward) {
     runOrphanCleanup(creature, forwardOnly);
   }
 
@@ -256,7 +278,19 @@ export function fix(
   // Some mutation/breed paths can still strand a hidden neuron with outward
   // connections but no valid inbound source. Reuse the canonical orphan cleanup
   // pass here so fix() repairs those before validation retries.
-  runOrphanCleanup(creature, forwardOnly);
+  //
+  // Issue #4281: skip the round trip (about 175 ms at 13k neurons) when core
+  // has nothing to remove or convert. Its wrapper applies nothing when core
+  // reports no removal and no conversion, and core refuses only shapes that
+  // finaliseExactZero below sends to core again.
+  const after = orphanCandidates(creature);
+  if (after.noOutward || after.hiddenNoInward) {
+    runOrphanCleanup(creature, forwardOnly);
+  } else {
+    // The skipped round trip would have checked runtime indices on export;
+    // keep that check so a stale index still fails as a ValidationError.
+    creature.neurons.forEach(assertNeuronRuntimeIndex);
+  }
 
   // Forward-only strip / connection removal can leave IF neurons without the
   // three required inward roles; downgrade before validate (worker breeding).

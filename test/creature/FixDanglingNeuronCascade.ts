@@ -1,13 +1,14 @@
 /**
- * Issue #4281: fix() removes dangling hidden neurons in one core orphan cascade
- * when every hidden neuron keeps an inward synapse, and falls back to the
- * per-neuron loop otherwise. These tests pin the outcomes of both paths.
+ * Issue #4281: what fix() leaves behind for dangling hidden neurons, hidden
+ * neurons with no inward synapse, and clean creatures. These tests pin the
+ * outcomes fix() must keep while it makes fewer core round trips.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
+import { cleanupOrphanedNeuronsInCreature } from "@compact/OrphanedNeuronCleanup.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
@@ -99,7 +100,7 @@ Deno.test(
 );
 
 Deno.test(
-  "fix: a surviving hidden neuron with no inward synapse stays hidden with an inward synapse because the single-call path is skipped",
+  "fix: a surviving hidden neuron with no inward synapse stays hidden and gains an inward synapse",
   () =>
     withSeededRng(4282, () => {
       const neurons = [
@@ -193,4 +194,102 @@ Deno.test(
 
       creatureValidate(creature);
     }),
+);
+
+Deno.test(
+  "fix: a clean creature with a constant and a self-loop comes back unchanged",
+  () =>
+    withSeededRng(4285, () => {
+      // Nothing for the orphan cleanup to remove or convert: every non-output
+      // neuron has an outward synapse and every hidden neuron an inward one.
+      // The self-loop is kept because recurrent synapses are not stripped.
+      const creature = build(
+        [
+          { type: "constant", bias: 1, uuid: "c1" },
+          hidden("h1"),
+          hidden("h2"),
+          output(),
+        ],
+        [
+          { fromUUID: "input-0", toUUID: "h1", weight: 0.5 },
+          { fromUUID: "input-1", toUUID: "h2", weight: -0.25 },
+          { fromUUID: "c1", toUUID: "h2", weight: 0.75 },
+          { fromUUID: "h1", toUUID: "h2", weight: 1.5 },
+          { fromUUID: "h2", toUUID: "h2", weight: 0.125 },
+          { fromUUID: "h1", toUUID: "output-0", weight: 1.0 },
+          { fromUUID: "h2", toUUID: "output-0", weight: -1.0 },
+        ],
+      );
+      const before = creature.exportJSON();
+
+      creature.fix();
+
+      assertEquals(creature.exportJSON(), before);
+      assert(
+        creature.getSynapse(
+          creature.neurons.findIndex((n) => n.uuid === "h2"),
+          creature.neurons.findIndex((n) => n.uuid === "h2"),
+        ) !== null,
+        "the h2 self-loop must survive fix() without forwardOnly",
+      );
+    }),
+);
+
+Deno.test(
+  "fix: a hidden neuron left with no inward synapse is still repaired when nothing dangles",
+  () =>
+    withSeededRng(4286, () => {
+      // No neuron lacks an outward synapse, so only the inward check can send
+      // the creature to the orphan cleanup. h-head must end up with an inward
+      // synapse (neuron.fix) and the creature must validate.
+      const creature = build(
+        [hidden("h-head"), hidden("h1"), output()],
+        [
+          { fromUUID: "input-0", toUUID: "h1", weight: 1.0 },
+          { fromUUID: "h-head", toUUID: "h1", weight: 1.0 },
+          { fromUUID: "h1", toUUID: "output-0", weight: 1.0 },
+        ],
+      );
+
+      creature.fix({ forwardOnly: true });
+
+      assertEquals(nonInputUuids(creature), ["h-head", "h1", "output-0"]);
+      const headIdx = creature.neurons.findIndex((n) => n.uuid === "h-head");
+      assert(
+        creature.neurons[headIdx].type === "constant" ||
+          creature.inwardConnections(headIdx).length > 0,
+        "h-head must be a constant or have an inward synapse after fix()",
+      );
+      creatureValidate(creature);
+    }),
+);
+
+Deno.test(
+  "orphan cleanup: a creature where every non-output neuron feeds something and every hidden neuron is fed is left alone",
+  () => {
+    // fix() skips core's orphan cleanup for exactly this shape, so core must
+    // agree there is nothing to remove or convert.
+    const creature = build(
+      [
+        { type: "constant", bias: 1, uuid: "c1" },
+        hidden("h1"),
+        hidden("h2"),
+        output(),
+      ],
+      [
+        { fromUUID: "input-0", toUUID: "h1", weight: 0.5 },
+        { fromUUID: "c1", toUUID: "h2", weight: 0.75 },
+        { fromUUID: "h1", toUUID: "h2", weight: 1.5 },
+        { fromUUID: "h2", toUUID: "h2", weight: 0.125 },
+        { fromUUID: "h2", toUUID: "output-0", weight: -1.0 },
+      ],
+    );
+    const before = creature.exportJSON();
+
+    assertEquals(cleanupOrphanedNeuronsInCreature(creature), {
+      removed: 0,
+      converted: 0,
+    });
+    assertEquals(creature.exportJSON(), before);
+  },
 );

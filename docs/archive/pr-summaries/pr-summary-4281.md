@@ -7,9 +7,13 @@ costs about 180 ms, and the scan restarted after every removal (measured on the
 base: 5 dangling neurons put `fix()` at 1.3 s, and 20 at 4.0 s). When every
 hidden neuron still has an inward synapse, `fix()` now removes them with one
 core `cleanupOrphans` call first. The per-neuron loop still runs afterwards for
-anything left. `bench/GenerationStepsLargeCreature.ts` now times each
-`Offspring.breed` stage and a `fix()` with dangling neurons. The timings are
-posted on the issue. The field closing log still needs a release, so this PR is
+anything left. `fix()` also skips its second core orphan cleanup (about 175 ms
+at this size) when no non-output neuron lacks an outward synapse and no hidden
+neuron lacks an inward one, because core then has nothing to remove or convert.
+A clean `fix()` drops from about 475–575 ms to about 280–390 ms.
+`bench/GenerationStepsLargeCreature.ts` now times each `Offspring.breed` stage
+and a `fix()` with dangling neurons. The timings are posted on the issue. The
+field closing log still needs a release, so this PR is
 
 Part of #4281.
 
@@ -38,6 +42,15 @@ Part of #4281.
   rule (principle 7), and it was removed.
 - The forward-only mask around the core cleanup moved into `runOrphanCleanup`,
   which both call sites now use.
+- The second core cleanup runs only when `orphanCandidates` finds a non-output
+  neuron with no outward synapse or a hidden neuron with no inward synapse.
+  Core's `cleanup_orphaned_neurons` (rev `83b97ed`) acts only on those two
+  shapes, and `cleanupOrphanedNeuronsInCreature` applies nothing when core
+  reports no removal and no conversion. The check only decides whether to call
+  core; which neurons are removed or converted stays core's decision. When the
+  call is skipped, `fix()` still runs `assertNeuronRuntimeIndex` over every
+  neuron, the check `exportCoreGraph` made, so a stale `neuron.index` still
+  fails as a `ValidationError` (`test/repair/VerifiedRepair.ts` pins this).
 
 ### Undiscoverable Facts
 
@@ -50,6 +63,10 @@ Part of #4281.
   20 dangling neurons, forward-only on or off, and one with surviving hidden
   neurons that have no inward synapse). Base and head outputs are byte-identical
   (`cmp`).
+- Parity for the skipped second cleanup: a scratch script ran `fix()` on six
+  seeded 13k-neuron fixtures (clean, 5 dangling, 5 hidden neurons with no inward
+  synapse, both damages together; forward-only on and off). The export hashes
+  match the previous branch head (`a098c85b`) on all six.
 - The 20-dangling fixture leaves one surviving hidden neuron with no inward
   synapse, so it takes the old loop. So does the bench entry, so that entry
   times the old per-neuron cost (3.7 s).
@@ -60,8 +77,11 @@ Part of #4281.
 
 Backend-only. Timings were taken on a shared, parallel host and are indicative
 only. `fix({ forwardOnly: true })` with 5 dangling neurons: 1.3 s on the base,
-0.61–0.66 s on the head. Breeding stages: alignment 45 ms, sort 149 ms,
-connections 45 ms, repair 235 ms, for 514 ms in total.
+0.61–0.66 s after the single cleanup and 0.49 s after the second cleanup is
+skipped. Clean `fix({ forwardOnly: true })` on the same creature: 575 ms before
+the skip, 389 ms after; clean `fix()` without forward-only: 474 ms before, 278
+ms after. Breeding stages: alignment 45 ms, sort 149 ms, connections 45 ms,
+repair 235 ms, for 514 ms in total.
 
 ```mermaid
 flowchart LR
@@ -69,7 +89,12 @@ flowchart LR
     G -->|yes| C[one core cleanupOrphans]
     G -->|no| L
     C --> L[per-neuron loop: residual]
-    L --> N[neuron.fix, cleanupOrphans, exactZero, UUID]
+    L --> N[neuron.fix]
+    N --> O{"any no-outward neuron<br/>or hidden with no inward?"}
+    O -->|yes| P[core cleanupOrphans]
+    O -->|no| I[index check only]
+    P --> Z[exactZero, UUID]
+    I --> Z
 ```
 
 ## Reproduction
@@ -103,12 +128,13 @@ flowchart LR
   were posted; both comments are on the issue (links above)
 - **partial** — The slow step is made cheaper, split, or moved off the main
   thread. Add a benchmark or bounded test at that creature size. — evidence:
-  `src/creature/CreatureMutation.ts` (`fix()` single core cleanup),
-  `bench/GenerationStepsLargeCreature.ts` — reviewer: partial — reason: the
-  per-dangling-neuron round trips are gone when every hidden neuron has an
-  inward synapse, but the clean `fix()` (about 440 ms, two core round trips) and
-  breeding (about 0.5 s per child) are no cheaper and still run on the main
-  thread
+  `src/creature/CreatureMutation.ts` (`fix()` single core cleanup, skipped
+  second cleanup), `bench/GenerationStepsLargeCreature.ts` (`fix` entries at
+  13,192 neurons) — reviewer: partial — reason: `fix()` is cheaper (clean about
+  575 → 389 ms) and benched at 13,192 neurons, but dangling neurons beside a
+  hidden neuron with no inward synapse still take the per-neuron loop (about 4 s
+  for 20), breeding (about 0.5 s per child) is unchanged, and no bounded test
+  runs at that size in CI
 - **missing** — Closing evidence: a quoted portfolio@Mac-Ultra-M2 sampler log on
   the fixed release where generation 0 on ≥10k-neuron creatures completes with
   no `main loop stalled` line of 10 s or more. — reviewer: missing — reason:
@@ -133,6 +159,18 @@ flowchart LR
   `src/creature/CreatureMutation.ts:108` — reason: fixed in this diff (helper
   deleted; the guard uses only the existing loop's own test and an
   inward-synapse check)
+- **violation** — `docs/ENGINEERING_PRINCIPLES.md` §3 (tests describe
+  behaviour): a test name ended "because the single-call path is skipped" and
+  the file header named the fallback path — evidence:
+  `test/creature/FixDanglingNeuronCascade.ts:102` — reason: fixed in this diff
+  (name and header now describe outcomes)
+- **violation** — `docs/ENGINEERING_PRINCIPLES.md` §7 (advisory, not blocking):
+  `orphanCandidates` keeps a TypeScript copy of _when_ core's orphan rule fires,
+  so a new orphan category in core would be skipped silently — evidence:
+  `src/creature/CreatureMutation.ts` (`orphanCandidates`) — reason: fixed in
+  this diff as far as this repository can: the reviewer called it an acceptable
+  guard, and a new test pins that core reports no removal and no conversion for
+  that shape. A cheap `has_orphans` answer from core would remove the copy
 - **clean** — reviewed against `AGENTS.md` and `docs/ENGINEERING_PRINCIPLES.md`
   (no `CODING-STANDARDS.md` in this repository). Checked: no timing APIs in unit
   tests (review-enforced); What-not-How tests (review-enforced); Australian
@@ -145,12 +183,22 @@ flowchart LR
 - `test/creature/FixDanglingNeuronCascade.ts` (new). These pin outcomes the
   single call must keep and are expected green on the base:
   - "fix: dangling chain h-a -> h-b is removed and the healthy path survives"
-  - "fix: a surviving hidden neuron with no inward synapse stays hidden with an
-    inward synapse because the single-call path is skipped"
+  - "fix: a surviving hidden neuron with no inward synapse stays hidden and
+    gains an inward synapse"
   - "fix: a head with no inward synapse that only feeds a dangling neuron is
     removed with it"
   - "fix: a creature with no dangling neuron keeps its neuron set unchanged"
-- No existing test was edited.
+  - "fix: a clean creature with a constant and a self-loop comes back unchanged"
+  - "fix: a hidden neuron left with no inward synapse is still repaired when
+    nothing dangles"
+  - "orphan cleanup: a creature where every non-output neuron feeds something
+    and every hidden neuron is fed is left alone"
+- No existing test was edited. One test name in the new file was reworded.
+- Every test file that calls `fix(` (94 files, `deno test --parallel`):
+  `514 passed | 1 failed`. The failure is `test/NEAT/Learn.ts`, which needs the
+  native `libneat_ai_backpropagation` (not installed in this sandbox). Before
+  the index check was kept, `test/repair/VerifiedRepair.ts` "a creature no
+  repair can rescue fails loud" failed with a `WasmError`; it passes now.
 - On the head: `FixDanglingNeuronCascade.ts`, `test/creature/Fix.ts`,
   `test/compact/FixIF.ts`, `test/fix/FixKeepsLastZeroWeightOutputSynapse.ts`,
   `test/compact/OrphanedNeuronCornerCases.ts`,
@@ -169,9 +217,12 @@ flowchart LR
 Not done or not checked:
 
 - The full test stage of `./quality.sh`.
-- The clean `fix()` cost (two core round trips) and breeding cost are unchanged.
-  Cutting them needs NEAT-AI-core work (for example, not echoing a whole
-  creature on `noOp`), which is not in this PR.
+- The clean `fix()` still makes one core round trip (`finaliseExactZero`, about
+  185 ms), and breeding cost is unchanged. Cutting those needs NEAT-AI-core work
+  (for example, not echoing a whole creature on `noOp`), which is not in this
+  PR.
+- Dangling neurons beside a hidden neuron with no inward synapse still take the
+  per-neuron loop (about 4 s for 20).
 - Whether field creatures actually carry dangling neurons into `fix()` is not
   known. The 12–141 s field freezes were not reproduced.
 - The field closing log (external, above).
