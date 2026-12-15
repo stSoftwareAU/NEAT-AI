@@ -21,6 +21,7 @@ import type {
   DiscoverRecord,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import { buildRuntimeIdToWireMap } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
+import { runTracedNeuronAnalysis } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts";
 
 /**
  * Injected propagation-aware remove-neuron gain estimator (Issue #1520).
@@ -491,6 +492,11 @@ export async function analyzeSelectedNeuronsForHarmfulRemoval(
    * non-fabricated neutral `0` rather than the old synthetic placeholder.
    */
   estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
+  /**
+   * Issue #4280: deadline check consulted before each neuron's record load and
+   * again before its compute. Defaults to never past deadline.
+   */
+  isPastDeadline: () => boolean = () => false,
 ): Promise<CandidateHarmfulNeuron[] | undefined> {
   if (focusList.length === 0) return undefined;
   const idToWire = buildRuntimeIdToWireMap(creature);
@@ -501,87 +507,103 @@ export async function analyzeSelectedNeuronsForHarmfulRemoval(
     try {
       const neuronUuid = idToWire.get(neuronId);
       assert(neuronUuid, `Missing wire uuid for neuron ${neuronId}`);
-      const records = await loadNeuronRecordsFn(
-        `${tempDir}/${neuronUuid}`,
-      );
-      if (!records || records.length === 0) return undefined;
+      return await runTracedNeuronAnalysis<
+        DiscoverRecord[],
+        CandidateHarmfulNeuron
+      >({
+        kind: "harmful-neuron",
+        neuronUuid,
+        isPastDeadline,
+        log: (level, message) => {
+          if (loggingEnabled) logFn(level, message);
+        },
+        load: () => loadNeuronRecordsFn(`${tempDir}/${neuronUuid}`),
+        compute: (records) => {
+          if (!records || records.length === 0) return undefined;
 
-      const rawValues: number[] = [];
-      const currentActivations: number[] = [];
-      const idealActivations: number[] = [];
+          const rawValues: number[] = [];
+          const currentActivations: number[] = [];
+          const idealActivations: number[] = [];
 
-      const neuron = creature.neurons.find((neuron) => neuron.id === neuronId);
-      if (!neuron) return undefined;
+          const neuron = creature.neurons.find((neuron) =>
+            neuron.id === neuronId
+          );
+          if (!neuron) return undefined;
 
-      const currentSquash = neuron.squash;
-      if (!currentSquash) return undefined;
+          const currentSquash = neuron.squash;
+          if (!currentSquash) return undefined;
 
-      // Issue #3419: aggregate-squash neurons expose no scalar squash(x). The
-      // same unchecked cast crashed this path per-neuron; resolve a stand-in
-      // (IDENTITY for MAXIMUM/MINIMUM) or skip IF instead of calling `.squash`
-      // on an aggregate.
-      const currentSquashMethod = resolveScoringSquash(currentSquash);
-      if (currentSquashMethod === EXCLUDED_FROM_SWAP) return undefined;
+          // Issue #3419: aggregate-squash neurons expose no scalar squash(x).
+          // The same unchecked cast crashed this path per-neuron; resolve a
+          // stand-in (IDENTITY for MAXIMUM/MINIMUM) or skip IF instead of
+          // calling `.squash` on an aggregate.
+          const currentSquashMethod = resolveScoringSquash(currentSquash);
+          if (currentSquashMethod === EXCLUDED_FROM_SWAP) return undefined;
 
-      let activationSum = 0;
-      let activationCount = 0;
+          let activationSum = 0;
+          let activationCount = 0;
 
-      records.forEach((record) => {
-        const value = record.value;
-        if (value === undefined) return;
-        rawValues.push(value);
-        const activation = record.activation;
-        if (activation === undefined) return;
-        currentActivations.push(activation);
+          records.forEach((record) => {
+            const value = record.value;
+            if (value === undefined) return;
+            rawValues.push(value);
+            const activation = record.activation;
+            if (activation === undefined) return;
+            currentActivations.push(activation);
 
-        if (Number.isFinite(activation)) {
-          activationSum += activation;
-          activationCount++;
-        }
+            if (Number.isFinite(activation)) {
+              activationSum += activation;
+              activationCount++;
+            }
 
-        const errors = record.errors;
-        const finiteErrors = errors.filter(Number.isFinite);
-        const avgError = finiteErrors.length
-          ? finiteErrors.reduce((a, b) => a + b, 0) / finiteErrors.length
-          : 0;
+            const errors = record.errors;
+            const finiteErrors = errors.filter(Number.isFinite);
+            const avgError = finiteErrors.length
+              ? finiteErrors.reduce((a, b) => a + b, 0) / finiteErrors.length
+              : 0;
 
-        const idealValue = value + avgError;
-        const idealActivation = currentSquashMethod.squash(idealValue);
-        idealActivations.push(idealActivation);
+            const idealValue = value + avgError;
+            const idealActivation = currentSquashMethod.squash(idealValue);
+            idealActivations.push(idealActivation);
+          });
+
+          if (idealActivations.length === 0) return undefined;
+
+          const averageActivation = activationCount > 0
+            ? activationSum / activationCount
+            : 0;
+
+          const baselineActivationError = calculateSquashError(
+            idealActivations,
+            currentActivations,
+          );
+
+          if (baselineActivationError > MAX_REASONABLE_SQUASH_ERROR) {
+            const neuronUuidForCandidate = idToWire.get(neuronId);
+            assert(
+              neuronUuidForCandidate,
+              `Missing wire uuid for neuron ${neuronId}`,
+            );
+            // Issue #1520: consume the injected Discovery estimate rather than
+            // fabricating the gain from the error magnitude. The over-threshold
+            // neuron is still returned for removal (#2483 WASM hygiene).
+            const expectedCreatureScoreGain = resolveRemoveNeuronGain(
+              neuronUuidForCandidate,
+              estimateRemoveNeuronGain,
+            );
+
+            return {
+              neuronUuid: neuronUuidForCandidate,
+              errorMagnitude: baselineActivationError,
+              expectedCreatureScoreGain: expectedCreatureScoreGain,
+              sampleCount: records.length,
+              averageActivation,
+            };
+          }
+
+          return undefined;
+        },
       });
-
-      if (idealActivations.length === 0) return undefined;
-
-      const averageActivation = activationCount > 0
-        ? activationSum / activationCount
-        : 0;
-
-      const baselineActivationError = calculateSquashError(
-        idealActivations,
-        currentActivations,
-      );
-
-      if (baselineActivationError > MAX_REASONABLE_SQUASH_ERROR) {
-        const neuronUuid = idToWire.get(neuronId);
-        assert(neuronUuid, `Missing wire uuid for neuron ${neuronId}`);
-        // Issue #1520: consume the injected Discovery estimate rather than
-        // fabricating the gain from the error magnitude. The over-threshold
-        // neuron is still returned for removal (#2483 WASM hygiene).
-        const expectedCreatureScoreGain = resolveRemoveNeuronGain(
-          neuronUuid,
-          estimateRemoveNeuronGain,
-        );
-
-        return {
-          neuronUuid,
-          errorMagnitude: baselineActivationError,
-          expectedCreatureScoreGain: expectedCreatureScoreGain,
-          sampleCount: records.length,
-          averageActivation,
-        };
-      }
-
-      return undefined;
     } catch (error) {
       if (loggingEnabled) {
         logFn(
