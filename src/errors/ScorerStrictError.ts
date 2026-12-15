@@ -23,7 +23,13 @@ export type ScorerStrictReason =
   /** The process succeeded but its stdout could not be parsed/reconciled. */
   | "INVALID_OUTPUT"
   /** A batch generation fell back to the per-creature/WASM path. */
-  | "BATCH_FALLBACK";
+  | "BATCH_FALLBACK"
+  /**
+   * `outputWeights` is set but cannot reach a `rust_scorer` that applies it
+   * (`--output-weights`); scoring unweighted, or in TypeScript / WASM, would
+   * use the wrong cost.
+   */
+  | "OUTPUT_WEIGHTS";
 
 /** Options carrying the scorer diagnostics onto the error. */
 export interface ScorerStrictErrorOptions {

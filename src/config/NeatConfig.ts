@@ -23,6 +23,7 @@ import type { DiscoveryMinCandidatesPerCategory } from "@config/DiscoveryMinCand
 import type { NeatArguments } from "@config/NeatArguments.ts";
 import { parseDiscoverySampleRate, parseNumber } from "@config/ParseOptions.ts";
 import { resolveDefaultTrainPerGen } from "@config/TrainPerGen.ts";
+import { validateOutputWeights } from "@costs/OutputWeights.ts";
 import {
   createConsoleLogger,
   getLogger,
@@ -688,6 +689,11 @@ export function createNeatConfig(
     discoveryDisableEvaluationSummaryLogging:
       options.discoveryDisableEvaluationSummaryLogging ?? false,
     customCost: options.customCost,
+    outputWeights: validateOutputWeights(
+      options.outputWeights,
+      costName,
+      options.customCost !== undefined,
+    ),
     checkpointEveryGeneration: options.checkpointEveryGeneration ?? false,
     discoveryDisableCleanup: options.discoveryDisableCleanup ?? false,
     discoveryBaseDirectory: options.discoveryBaseDirectory,
