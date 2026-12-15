@@ -658,8 +658,8 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
     /**
      * Issue #4280: optional per-chunk deadline (epoch ms). Checked before each
-     * neuron's record load and again before its compute, so a squash chunk
-     * that overruns its budget stops between neurons rather than running on.
+     * neuron's record load, again before its compute, and during its compute,
+     * so a squash chunk that overruns its budget stops rather than running on.
      */
     chunkDeadlineMs?: number,
   ): Promise<CandidateSquash[] | undefined> {
@@ -751,7 +751,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
           if (this.loggingEnabled) this.log(level, message);
         },
         load: () => this.loadNeuronRecords(`${this.tempDir}/${wireUuid}`),
-        compute: (records) =>
+        compute: (records, computeIsPastDeadline) =>
           findCandidateSquashImpl(
             this.creature,
             neuronId,
@@ -762,6 +762,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
             (level, message, details) => this.log(level, message, details),
             harmfulSink,
             estimateRemoveNeuronGain,
+            computeIsPastDeadline,
           ),
       });
     });
@@ -783,7 +784,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
     /**
      * Issue #4280: optional per-chunk deadline (epoch ms). Checked before each
-     * neuron's record load and again before its compute.
+     * neuron's record load, again before its compute, and during its compute.
      */
     chunkDeadlineMs?: number,
   ): Promise<CandidateHarmfulNeuron[] | undefined> {

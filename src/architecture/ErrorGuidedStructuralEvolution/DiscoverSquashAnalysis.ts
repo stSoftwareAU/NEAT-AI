@@ -117,6 +117,9 @@ export function calculateSquashErrorFromRaw(
   return totalError / rawValues.length;
 }
 
+/** Records processed between deadline checks inside a synchronous compute (Issue #4280). */
+const DEADLINE_CHECK_INTERVAL_RECORDS = 1_024;
+
 /**
  * Sentinel distinguishing "aggregate neuron excluded from swap scoring" from
  * "genuine scalar squash resolved" — {@link resolveScoringSquash} returns it
@@ -160,7 +163,11 @@ function resolveScoringSquash(
  * @param calculateNeuronImpactFn - Function to calculate neuron impact
  * @param loggingEnabled - Whether verbose logging is enabled
  * @param logFn - Logging function
- * @returns Best candidate squash, or undefined if current squash is already optimal
+ * @param isPastDeadline - Issue #4280: checked every 1,024 records and before
+ *   each candidate squash function. Once past, the analysis returns
+ *   `undefined` and discards its partial result.
+ * @returns Best candidate squash, or undefined if current squash is already
+ *   optimal or the deadline passed
  */
 export function findCandidateSquash(
   creature: Creature,
@@ -191,6 +198,7 @@ export function findCandidateSquash(
    * old synthetic placeholder formula.
    */
   estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
+  isPastDeadline: () => boolean = () => false,
 ): CandidateSquash | undefined {
   const idToWire = buildRuntimeIdToWireMap(creature);
   const rawValues: number[] = [];
@@ -211,7 +219,19 @@ export function findCandidateSquash(
     return undefined;
   }
 
-  records.forEach((record) => {
+  const clearArrays = () => {
+    rawValues.length = 0;
+    currentActivations.length = 0;
+    idealActivations.length = 0;
+    neuronErrors.length = 0;
+  };
+
+  for (let r = 0; r < records.length; r++) {
+    if (r % DEADLINE_CHECK_INTERVAL_RECORDS === 0 && isPastDeadline()) {
+      clearArrays();
+      return undefined;
+    }
+    const record = records[r];
     const value = record.value;
     if (value === undefined) {
       throw new TopologyError("Value is undefined", "INVALID_STATE");
@@ -232,7 +252,7 @@ export function findCandidateSquash(
     const idealValue = value + avgError;
     const idealActivation = currentSquashMethod.squash(idealValue);
     idealActivations.push(idealActivation);
-  });
+  }
 
   // Calculate baseline activation error (for comparison)
   const baselineActivationError = calculateSquashError(
@@ -319,6 +339,10 @@ export function findCandidateSquash(
   }
 
   for (const squashFunction of squashFunctions) {
+    if (isPastDeadline()) {
+      clearArrays();
+      return undefined;
+    }
     // Issue #3092: fused, allocation-free evaluation — no per-candidate
     // `tempActivations` array and no per-sample `mse.calculate` churn.
     const newError = calculateSquashErrorFromRaw(
@@ -363,6 +387,10 @@ export function findCandidateSquash(
         let absoluteErrorSum = 0;
 
         for (let i = 0; i < records.length; i++) {
+          if (i % DEADLINE_CHECK_INTERVAL_RECORDS === 0 && isPastDeadline()) {
+            clearArrays();
+            return undefined;
+          }
           const value = rawValues[i];
           const currentActivation = currentActivations[i];
           const newActivation = bestSquashMethod.squash(value);
@@ -494,7 +522,8 @@ export async function analyzeSelectedNeuronsForHarmfulRemoval(
   estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
   /**
    * Issue #4280: deadline check consulted before each neuron's record load and
-   * again before its compute. Defaults to never past deadline.
+   * again before its compute, and polled during the compute every 1,024
+   * records. Defaults to never past deadline.
    */
   isPastDeadline: () => boolean = () => false,
 ): Promise<CandidateHarmfulNeuron[] | undefined> {
@@ -518,7 +547,7 @@ export async function analyzeSelectedNeuronsForHarmfulRemoval(
           if (loggingEnabled) logFn(level, message);
         },
         load: () => loadNeuronRecordsFn(`${tempDir}/${neuronUuid}`),
-        compute: (records) => {
+        compute: (records, computeIsPastDeadline) => {
           if (!records || records.length === 0) return undefined;
 
           const rawValues: number[] = [];
@@ -543,12 +572,19 @@ export async function analyzeSelectedNeuronsForHarmfulRemoval(
           let activationSum = 0;
           let activationCount = 0;
 
-          records.forEach((record) => {
+          for (let r = 0; r < records.length; r++) {
+            if (
+              r % DEADLINE_CHECK_INTERVAL_RECORDS === 0 &&
+              computeIsPastDeadline()
+            ) {
+              return undefined;
+            }
+            const record = records[r];
             const value = record.value;
-            if (value === undefined) return;
+            if (value === undefined) continue;
             rawValues.push(value);
             const activation = record.activation;
-            if (activation === undefined) return;
+            if (activation === undefined) continue;
             currentActivations.push(activation);
 
             if (Number.isFinite(activation)) {
@@ -565,7 +601,7 @@ export async function analyzeSelectedNeuronsForHarmfulRemoval(
             const idealValue = value + avgError;
             const idealActivation = currentSquashMethod.squash(idealValue);
             idealActivations.push(idealActivation);
-          });
+          }
 
           if (idealActivations.length === 0) return undefined;
 
