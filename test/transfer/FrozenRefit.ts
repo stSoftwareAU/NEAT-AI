@@ -15,6 +15,7 @@ import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { refitFrozenCandidates } from "@transfer/FrozenRefit.ts";
+import { MAX_SAFE_WEIGHT_BIAS } from "@utils/WeightBiasClamp.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 function makeFrozen(): Creature {
@@ -121,6 +122,64 @@ Deno.test("refitFrozenCandidates - a non-finite value is rejected without droppi
     last.creature.exportJSON().neurons.find((n) => n.uuid === "hidden-a")!.bias,
     0.9,
   );
+});
+
+Deno.test("refitFrozenCandidates - bias beyond the magnitude limit is rejected, the boundary is accepted", async () => {
+  await initWasmForTests();
+  const max = MAX_SAFE_WEIGHT_BIAS;
+  const values = [0.5, 1e20, 0.7, -1e20, max, -max, 0.9];
+  const out = refitFrozenCandidates(
+    makeFrozen(),
+    { kind: "bias", neuron: "hidden-a" },
+    values,
+  );
+  assertEquals(
+    out.map((c) => c.accepted),
+    [true, false, true, false, true, true, true],
+  );
+  const bad = out[1];
+  assert(!bad.accepted);
+  assertEquals(bad.value, 1e20);
+  assert(bad.reason.includes("magnitude"));
+  out.forEach((c, i) => {
+    if (!c.accepted) return;
+    assertEquals(c.value, values[i]);
+    assertEquals(
+      c.creature.exportJSON().neurons.find((n) => n.uuid === "hidden-a")!.bias,
+      values[i],
+    );
+  });
+});
+
+Deno.test("refitFrozenCandidates - weight beyond the magnitude limit is rejected, the boundary is accepted", async () => {
+  await initWasmForTests();
+  const creature = makeFrozen();
+  const from = frozenWeightFrom(creature);
+  const max = MAX_SAFE_WEIGHT_BIAS;
+  const values = [0.25, 1e20, 0.75, -1e20, max, -max];
+  const out = refitFrozenCandidates(
+    creature,
+    { kind: "weight", from, to: "hidden-a" },
+    values,
+  );
+  assertEquals(
+    out.map((c) => c.accepted),
+    [true, false, true, false, true, true],
+  );
+  const bad = out[3];
+  assert(!bad.accepted);
+  assertEquals(bad.value, -1e20);
+  assert(bad.reason.includes("magnitude"));
+  out.forEach((c, i) => {
+    if (!c.accepted) return;
+    assertEquals(c.value, values[i]);
+    assertEquals(
+      c.creature.exportJSON().synapses.find((x) =>
+        x.fromUUID === from && x.toUUID === "hidden-a"
+      )!.weight,
+      values[i],
+    );
+  });
 });
 
 Deno.test("refitFrozenCandidates - bad targets refuse the whole call", async () => {

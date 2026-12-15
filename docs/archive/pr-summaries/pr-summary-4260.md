@@ -57,7 +57,10 @@ candidate per caller-supplied value. Closes #4260.
   - It returns one entry per value, in order. Each accepted entry is a new
     creature with only that one bias or weight replaced and the frozen flag
     kept.
-  - A non-finite value becomes `accepted: false` and does not affect the others.
+  - A non-finite value, or one whose magnitude exceeds `MAX_SAFE_WEIGHT_BIAS`
+    (which loading would otherwise clamp to a different value), becomes
+    `accepted: false` with a reason and does not affect the others. Every
+    accepted entry holds exactly its reported value.
   - A missing, non-frozen or ambiguous target throws `ValidationError`, which
     refuses the whole call.
   - It never scores and never modifies the input creature.
@@ -140,11 +143,14 @@ Before the fix, I watched the new tests fail on the unchanged code. Examples:
     frozen parts unchanged;
   - `AddConnection.mutate()` returns `true` on every run while a non-frozen
     target is open.
-- `test/transfer/FrozenRefit.ts` (new, 5 tests):
+- `test/transfer/FrozenRefit.ts` (new, 7 tests):
   - bias and weight targets give one candidate per value, with only that value
     changed;
   - a NaN or Infinity in the middle of the list is rejected while its neighbours
     still produce candidates;
+  - for both bias and weight, a value of 1e20 or -1e20 between valid values is
+    rejected with a reason, the neighbours are accepted, and
+    `±MAX_SAFE_WEIGHT_BIAS` itself is accepted holding exactly that value;
   - missing, non-frozen and ambiguous targets each throw, and the same target
     made legal is accepted as a control.
 - Passing a directory to `deno test` only collects `*_test.ts`-style names, so
@@ -155,7 +161,7 @@ Before the fix, I watched the new tests fail on the unchanged code. Examples:
   `test/creature/NeuronUuidStability.ts`,
   `test/creature/SemanticVersionStability.ts`, `test/creature/ShallowClone.ts`,
   `test/docs/ModExportBanners.ts`, `test/docs/ApiReferenceSourceFacts.ts` and
-  `test/architecture/PublicAPI.ts` (136 files): 866 passed, 2 failed.
+  `test/architecture/PublicAPI.ts` (136 files): 868 passed, 2 failed.
   - Both failures are `RustTrainDirError` because `libneat_ai_backpropagation`
     is missing here: `test/transfer/Checkpoint.ts` (transfer learning fine-tune)
     and `test/breed/BreedingSubPhaseTiming.ts` (via `evolveDataSet`). They fail

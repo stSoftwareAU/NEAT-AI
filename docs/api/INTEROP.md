@@ -165,9 +165,12 @@ Freezing a neuron or synapse (`setNeuronFrozen`, `setSynapseFrozen`,
 
 Replaces one frozen bias or one frozen weight with caller-supplied values. Each
 finite value yields its own candidate creature with only that one value replaced
-and the frozen flag kept; several values are never put into one creature.
-Nothing is scored here — the caller scores each candidate, and rejecting one
-value never drops another. The input creature is not modified.
+and the frozen flag kept; several values are never put into one creature. A
+value whose magnitude exceeds `MAX_SAFE_WEIGHT_BIAS` (`Number.MAX_SAFE_INTEGER`,
+the shared weight/bias limit that loading enforces) is rejected rather than
+returned as a candidate holding a different, clamped value. Nothing is scored
+here — the caller scores each candidate, and rejecting one value never drops
+another. The input creature is not modified.
 
 ```typescript
 const candidates = refitFrozenCandidates(
@@ -184,7 +187,9 @@ const candidates = refitFrozenCandidates(
 | `values`  | `readonly number[]` | Values to try, in order                                                                 |
 
 **Returns:** `FrozenRefitCandidate[]` — one entry per value, in order. A value
-that is not a finite number is `{ accepted: false, reason }`.
+that is not a finite number, or whose magnitude exceeds the limit, is
+`{ accepted: false, reason }`; the other entries are unaffected. Every accepted
+candidate holds exactly its reported `value`.
 
 **Throws:** `ValidationError` (reason `OTHER`) when `values` is not an array, or
 the target is missing, not frozen, or (for a weight with no `type`) ambiguous

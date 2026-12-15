@@ -31,7 +31,8 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   place; a new synapse may still land on a non-frozen output neuron. New
   `refitFrozenCandidates` replaces one frozen bias or weight with each
   caller-supplied finite value as its own candidate creature; the caller scores
-  them, and rejecting one value never drops another.
+  them, and rejecting one value never drops another. A value beyond the shared
+  weight/bias magnitude limit is rejected per value, never clamped silently.
 
 - **Issue #4241:** the back-propagation tests deleted with the TypeScript
   trainer (#4252) are restored under `test/restored-backprop/`, now run against
