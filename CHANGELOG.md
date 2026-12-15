@@ -84,6 +84,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4240 (final clean-up):** the last pieces of the TypeScript training
+  loop are gone. `src/architecture/training/TrainingSamples.ts` (sample-index
+  selection that nothing calls) and its test are deleted, along with
+  `bench/binaryFormat/TrainingEpochReader.ts`, a benchmark of the deleted epoch
+  loop. `prepareTraining` no longer builds the record buffers, buffer pool,
+  sparse configuration, outgoing-synapse map or best-creature snapshots that
+  only that loop read; the Rust trainer never used them.
 - **Issue #4241 (step two):** `test/restored-backprop/` is gone. Its tests now
   run in Rust, in NEAT-AI-Backpropagation's `tests/restored_backprop/`
   (NEAT-AI-Backpropagation #243), which names each NEAT-AI test it moves and

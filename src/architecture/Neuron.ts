@@ -4,7 +4,6 @@
  * Issue #1599: Refactored from 1,339 lines into a ~250-line facade.
  * Responsibilities are delegated to focused modules in src/neuron/:
  * - NeuronActivation.ts    - Activation function management and computation
- * - NeuronPropagation.ts   - Backpropagation and error distribution
  * - NeuronRecord.ts        - Error recording for structural discovery
  * - NeuronTopology.ts      - Topology fixing, mutation, and connectivity
  * - NeuronSerialization.ts - JSON import/export
