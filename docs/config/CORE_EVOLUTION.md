@@ -213,8 +213,7 @@ fails loud rather than silently scoring or training unweighted:
 
 - `createNeatConfig()` throws a `ConfigurationError` when the list is empty or
   holds a value that is not a finite number greater than zero, when `costName`
-  is not `"MSE"` or `"RMSE"`, or when it is combined with `customCost` or
-  `outputRanges`.
+  is not `"MSE"` or `"RMSE"`, or when it is combined with `outputRanges`.
 - Scoring or training a creature whose output count differs from the number of
   weights throws a `ConfigurationError`.
 - Scoring throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`) when

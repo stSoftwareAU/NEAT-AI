@@ -161,17 +161,15 @@ export async function setupWorkerPool(params: {
   workerCount: number;
   dataDir: string;
   costName: CostName;
-  customCost?: { filePath: string };
   wasmCache?: WasmCacheConfig;
   outputWeights?: readonly number[];
 }): Promise<WorkerHandler[]> {
-  const { workerCount, dataDir, costName, customCost, wasmCache } = params;
+  const { workerCount, dataDir, costName, wasmCache } = params;
   const createWorker = (direct: boolean) =>
     new WorkerHandler(
       dataDir,
       costName,
       direct,
-      customCost,
       wasmCache,
       undefined,
       undefined,

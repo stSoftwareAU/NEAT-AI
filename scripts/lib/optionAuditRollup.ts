@@ -74,7 +74,8 @@ const qualifies = (
  * `dnaSharingMode` by #3554. Those keys no longer exist in `NeatArguments`, so
  * the harness no longer enumerates them and their entries are gone from this
  * table. A retained entry would be an orphan (`reconcile()` reports keys the
- * source no longer has).
+ * source no longer has). `customCost` (IN USE when the slice ran) went the same
+ * way once GRQ, its only consumer, moved to `costName` plus `outputWeights`.
  */
 const SLICE_A: RollupEntry[] = [
   ...[
@@ -103,7 +104,6 @@ const SLICE_A: RollupEntry[] = [
     "creativeThinkingConnectionCount",
     "creatures",
     "CRISPRs",
-    "customCost",
     "outputWeights",
     "feedbackLoop",
     "focusList",

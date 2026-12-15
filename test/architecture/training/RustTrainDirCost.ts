@@ -1,9 +1,10 @@
 /**
  * `trainDir` measures its error with the caller's cost on the Rust trainer
- * (Issue #4241): MSE, MAE, RMSE, or GRQ's CostFX. The cost goes to the library
- * in the request, only when it is not MSE, and only to a library that
- * advertises it; an older library is refused with the fix rather than left to
- * measure MSE under another name.
+ * (Issue #4241): MSE, MAE or RMSE. The cost goes to the library in the
+ * request, only when it is not MSE, and only to a library that advertises it;
+ * an older library is refused with the fix rather than left to measure MSE
+ * under another name. GRQ's CostFX, which the library still advertises, is
+ * never sent: it was only reachable through the removed `customCost` option.
  *
  * The native trainer is a double installed through
  * `__installNativeBackpropLibraryForTests`, answering with committed captures
@@ -97,7 +98,6 @@ function install(capabilities: string, payload: string) {
 const NON_MSE_COSTS: CostInterface[] = [
   Costs.find("MAE"),
   Costs.find("RMSE"),
-  new CostFxNamed(),
 ];
 
 for (const cost of NON_MSE_COSTS) {
@@ -128,6 +128,21 @@ Deno.test("Issue #4241: trainDirAsync sends the cost too", async () => {
     closeNativeBackpropLibrary();
     await Deno.remove(dataDir, { recursive: true });
   }
+});
+
+Deno.test("trainDir refuses CostFX even on a library that advertises it, before any training", () => {
+  withCreatureAndData((creature, dataDir) => {
+    const received = install(COST_CAPABILITIES, responseFor("CostFX"));
+    const before = JSON.stringify(creature.exportJSON());
+    const error = assertThrows(
+      () => trainDir(creature, dataDir, OPTIONS, new CostFxNamed()),
+      RustTrainDirError,
+    );
+    assertEquals(error.reason, "COST");
+    assertStringIncludes(error.message, "cost CostFX is not supported");
+    assertEquals(received.length, 0);
+    assertEquals(JSON.stringify(creature.exportJSON()), before);
+  });
 });
 
 Deno.test("Issue #4241: MSE sends no cost field, so a library without the cost capability still trains", () => {
@@ -167,7 +182,7 @@ Deno.test("Issue #4241: trainDirAsync refuses a non-MSE cost on a library withou
   try {
     install(NO_COST_CAPABILITIES, COMPLETED_RESPONSE);
     const error = await assertRejects(
-      () => trainDirAsync(creature, dataDir, OPTIONS, new CostFxNamed()),
+      () => trainDirAsync(creature, dataDir, OPTIONS, Costs.find("MAE")),
       RustTrainDirError,
     );
     assertEquals(error.reason, "COST");

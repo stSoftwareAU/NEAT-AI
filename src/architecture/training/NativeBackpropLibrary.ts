@@ -178,10 +178,11 @@ export interface NativeBackpropOutputWeightsCapability {
 }
 
 /**
- * Costs the Rust trainer can measure its error with (Issue #4241). The names
- * match NEAT-AI's and GRQ's cost names; `CostFX` is GRQ's FX cost.
+ * Costs NEAT-AI asks the Rust trainer to measure its error with (Issue #4241),
+ * named as NEAT-AI's built-in costs. A library may advertise more (it still
+ * offers GRQ's `CostFX`); NEAT-AI never sends those.
  */
-export const NATIVE_TRAIN_COSTS = ["MSE", "MAE", "RMSE", "CostFX"] as const;
+export const NATIVE_TRAIN_COSTS = ["MSE", "MAE", "RMSE"] as const;
 
 /** One of {@link NATIVE_TRAIN_COSTS}. */
 export type NativeTrainCost = typeof NATIVE_TRAIN_COSTS[number];

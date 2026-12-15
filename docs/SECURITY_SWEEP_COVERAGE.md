@@ -38,7 +38,7 @@ sweep does not relitigate it.
 | `src/wasm/`, `.github/workflows/`, and friends | #3673 (`vibe-msi7zknu-e4a289`) | Findings filed as #3667–#3672; residue tracked on #3673.                                                                                                     |
 | `src/transfer/`                                | #3685                          | **Finding** → #3714 (unbounded allocation at the checkpoint deserialisation boundary).                                                                       |
 | `src/intelligentDesign/` (incl. `workers/`)    | #3685                          | **Finding** → #3715 (path traversal from an unvalidated neuron `uuid`).                                                                                      |
-| `src/multithreading/` worker `import()`        | #3685                          | **Resolved in-tree** — scheme allowlist added; see below.                                                                                                    |
+| `src/multithreading/` worker `import()`        | #3685                          | **Resolved in-tree** — scheme allowlist added; see below. The call site was later removed with the `customCost` option.                                      |
 | `bench/`, `test/`                              | —                              | Deliberately out of scope. Neither ships to consumers, and neither processes untrusted input in production. Include only if a future finding gives a reason. |
 
 ## 🔐 Resolved: worker `import()` scheme (#3685)
@@ -71,19 +71,21 @@ flowchart LR
 
 The two call sites differ in how the rejection surfaces, deliberately:
 
-- **Custom cost** (`WorkerProcessor.loadCustomCostFromFile`) — the guard sits
-  _outside_ the existing try/catch so the typed `ValidationError` reaches the
-  caller instead of being flattened into a generic load failure.
+- **Custom cost** (`WorkerProcessor.loadCustomCostFromFile`) — the guard sat
+  _outside_ the existing try/catch so the typed `ValidationError` reached the
+  caller instead of being flattened into a generic load failure. This call site
+  has since been removed with the `customCost` option, so the episode adapter is
+  the one dynamic `import()` left.
 - **Episode adapter** (`EpisodeWorkerProcessor.handleInit`) — the guard runs
   first inside `handleInit`, ahead of WASM init, and the rejection travels back
   over the worker protocol as `initialize: { status: "ERROR" }`, which is that
   protocol's fail-loud channel.
 
 Regression cover: `test/utils/ModuleSpecifierGuard.ts` for the predicate, plus
-`test/multithreading/WorkerProcessor.ts` and
-`test/creature/EpisodeWorkerProcessorSpecifierGuard_test.ts`, which assert each
-call site rejects a remote specifier _before_ `import()` is invoked and still
-accepts a local one.
+`test/creature/EpisodeWorkerProcessorSpecifierGuard_test.ts`, which asserts the
+remaining call site rejects a remote specifier _before_ `import()` is invoked
+and still accepts a local one. (The matching custom-cost cases in
+`test/multithreading/WorkerProcessor.ts` went with the custom cost loader.)
 
 ## 📝 Observed, not filed
 

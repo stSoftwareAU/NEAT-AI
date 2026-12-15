@@ -94,7 +94,6 @@ const DEFAULT_WORKER_FACTORY: DiscoveryRunnerWorkerFactory = (args) =>
     args.dataDir,
     args.costName,
     args.direct,
-    args.customCost,
     args.wasmCache,
     undefined,
     undefined,
@@ -190,7 +189,6 @@ export class DiscoveryRunner {
           dataDir,
           costName: config.costName,
           direct: preferDirect,
-          customCost: config.customCost,
           wasmCache: config.wasmCache,
           outputWeights: config.outputWeights,
         });
@@ -215,7 +213,6 @@ export class DiscoveryRunner {
                 dataDir,
                 costName: config.costName,
                 direct: true,
-                customCost: config.customCost,
                 wasmCache: config.wasmCache,
                 outputWeights: config.outputWeights,
               });

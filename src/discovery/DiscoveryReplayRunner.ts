@@ -138,7 +138,6 @@ export class DiscoveryReplayRunner implements DiscoveryReplayRunnerLike {
           workerCount: replayConcurrency,
           dataDir,
           costName: config.costName as CostName,
-          customCost: config.customCost,
           wasmCache: config.wasmCache,
           outputWeights: config.outputWeights,
         });

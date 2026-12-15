@@ -20,12 +20,12 @@ it:
 
 ## Headline
 
-**276 classifications, zero unclassified keys, 15 issues, zero duplicates.** Of
-the 276 rows, **69 are `IN USE`**, **121 are `KEEP (load-bearing default)`** and
+**275 classifications, zero unclassified keys, 15 issues, zero duplicates.** Of
+the 275 rows, **68 are `IN USE`**, **121 are `KEEP (load-bearing default)`** and
 **86 `QUALIFY`** — but that last number is dominated by the nested fields of
 four experimental configs and badly overstates the removable surface.
 
-Counted by _option_ rather than by row, **20 of 121 qualify**, and only 10 of
+Counted by _option_ rather than by row, **20 of 120 qualify**, and only 10 of
 those are proposed for outright removal:
 
 | Outcome                                  | Options | Issues                                                        |
@@ -42,7 +42,7 @@ grounds for removal.
 
 ```mermaid
 flowchart LR
-    H["#3518 harness<br/>enumerateOptionKeys()"] --> INV["266 rows<br/>112 top-level + 154 nested"]
+    H["#3518 harness<br/>enumerateOptionKeys()"] --> INV["265 rows<br/>111 top-level + 154 nested"]
     A["Slices A–F<br/>#3519–#3524"] --> TAB["Merged table<br/>optionAuditRollup.ts"]
     INV --> REC{"reconcile()"}
     TAB --> REC
@@ -62,7 +62,7 @@ run on every CI build by
 
 ```bash
 deno run --allow-read scripts/option-audit-rollup.ts
-# 🔎 266 enumerated rows (112 top-level, 154 nested) · 266 classified
+# 🔎 265 enumerated rows (111 top-level, 154 nested) · 265 classified
 # ✅ zero coverage gaps — every option key is classified
 ```
 
@@ -77,7 +77,7 @@ in #3518 and #3525. The original figure came from a grep that skipped
 `readonly mutation: readonly MutationInterface[]`; the parser-backed harness saw
 the real 119, and its CI test pins that number. Every slice brief was written
 from the 118-key list, so **no slice classified `mutation`**. (The pinned count
-is **112** today, as executed removals have taken keys back out. See
+is **111** today, as executed removals have taken keys back out. See
 [Executed removals](#executed-removals).)
 
 This roll-up classified it with the slice method — `git grep`, exit code
@@ -107,6 +107,7 @@ shrink as the campaign proceeds.
 | #3553 | `enableRepetitiveTraining`         | A     | Repeat-training gate gone; the schedule guard is now unconditional.   |
 | #3559 | `novelty`                          | C     | Keep-or-remove decision resolved as remove; engine and 6 fields gone. |
 | #3554 | `dnaSharingMode`                   | A     | Knob preset and `KnobTuningStrategy` gone; knob defaults inlined.     |
+| —     | `customCost`                       | A     | `IN USE` at audit time; removed once GRQ scored with `costName`.      |
 
 ### `fitnessSampleRate` and `seed`
 
@@ -128,19 +129,19 @@ per-slice totals shift:
 
 | Slice     | Slice comment | Roll-up | Why                                                                                                                                               |
 | --------- | ------------: | ------: | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A         |            46 |      42 | —                                                                                                                                                 |
+| A         |            46 |      41 | —                                                                                                                                                 |
 | B         |            36 |      42 | B classified its 3 nested configs at parent level; the harness enumerates `DiscoveryCacheConfig` (4) + `DiskSpaceConfig` (3) fields individually. |
 | C         |            59 |      38 | `adaptiveMutationThresholds` is declared inline in `NeatArguments`, so its 3 fields are not separate nested rows.                                 |
 | D         |            69 |      63 | Same for `plateauDetection`'s 6 inline fields.                                                                                                    |
 | E         |            33 |      37 | `rustScorer` gained a `NeatOptions` key in #3865; it has two interfaces, so `RequiredRustScorerConfig`'s 6 fields are enumerated alongside it.    |
 | F         |            43 |      43 | —                                                                                                                                                 |
 | roll-up   |             — |       1 | `mutation`.                                                                                                                                       |
-| **Total** |       **286** | **266** |                                                                                                                                                   |
+| **Total** |       **286** | **265** |                                                                                                                                                   |
 
 No slice lost a key in the merge; the deltas are enumeration conventions plus
-the [executed removals](#executed-removals) — A is down 4 (#3552, #3553 and
-#3554), B down 1 (#3556) and C down 18 (#3558 and its 10 nested fields, plus
-#3559 and its 6 nested fields).
+the [executed removals](#executed-removals) — A is down 5 (#3552, #3553, #3554
+and the later `customCost` removal), B down 1 (#3556) and C down 18 (#3558 and
+its 10 nested fields, plus #3559 and its 6 nested fields).
 
 ## Merged classification table
 
@@ -154,8 +155,8 @@ set independently. Generated by
 | ----------- | --------------: |
 | `QUALIFIES` |              86 |
 | `KEEP`      |             121 |
-| `IN USE`    |              69 |
-| **Total**   |         **276** |
+| `IN USE`    |              68 |
+| **Total**   |         **275** |
 
 | Key                                           | Slice   | Verdict     | Issue | Note                                                                                                          |
 | --------------------------------------------- | ------- | ----------- | ----- | ------------------------------------------------------------------------------------------------------------- |
@@ -168,7 +169,6 @@ set independently. Generated by
 | `creatures`                                   | A       | `IN USE`    | —     |                                                                                                               |
 | `CRISPRs`                                     | A       | `IN USE`    | —     |                                                                                                               |
 | `maxCRISPRsPerGeneration`                     | A       | `KEEP`      | —     |                                                                                                               |
-| `customCost`                                  | A       | `IN USE`    | —     |                                                                                                               |
 | `outputWeights`                               | A       | `IN USE`    | —     |                                                                                                               |
 | `feedbackLoop`                                | A       | `IN USE`    | —     |                                                                                                               |
 | `focusList`                                   | A       | `IN USE`    | —     |                                                                                                               |

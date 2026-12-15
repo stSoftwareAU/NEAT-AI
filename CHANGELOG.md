@@ -33,11 +33,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   paths, and `libneat_ai_backpropagation` trains with it (the request's
   `outputWeights`, sent only to a library that advertises the capability), per
   generation too. There is no TypeScript or WASM fallback: invalid weights, a
-  cost other than `MSE` / `RMSE`, `customCost`, `outputRanges` or a weight count
-  that differs from the creature's outputs throw a `ConfigurationError`; a
-  scorer that cannot apply the weights throws a `ScorerStrictError` (reason
-  `OUTPUT_WEIGHTS`), and a trainer that cannot throws a `RustTrainDirError`
-  (reason `OUTPUT_WEIGHTS`). `customCost` and `CostFX` are unchanged.
+  cost other than `MSE` / `RMSE`, `outputRanges` or a weight count that differs
+  from the creature's outputs throw a `ConfigurationError`; a scorer that cannot
+  apply the weights throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`), and
+  a trainer that cannot throws a `RustTrainDirError` (reason `OUTPUT_WEIGHTS`).
 - **Issue #4241:** `trainDir` stops at `targetError` again. The TypeScript loop
   stopped once the best error met `targetError`; the Rust trainer ignored it and
   ran every epoch. `targetError` (default 0.05) now goes to the trainer when the
@@ -67,6 +66,26 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **`customCost` (breaking):** the `customCost` option, a caller-supplied
+  TypeScript cost module loaded into every worker by file path, is gone, and
+  with it every path that carried it: `NeatArguments.customCost`, the worker
+  loader (`WorkerProcessor.loadCustomCostFromFile` and the `customCostData` init
+  field), the `customCost` argument of the `WorkerHandler` and `Fitness`
+  constructors and of the discovery worker factories, the `hasCustomCost`
+  argument of `resolveDefaultTrainPerGen`, the `customCostConfigured` argument
+  of `validateOutputWeights` and the `customCostConfigured` field of
+  `NativeScoringRequest`. Passing `customCost` to `createNeatConfig` now throws
+  a `ConfigurationError` with reason `REMOVED_OPTION`. Use a built-in
+  `costName`, with `outputWeights` for a weighted `MSE` / `RMSE`; both are
+  scored and trained in Rust. This reverses the decision in #3863 to keep
+  `customCost` as public API: GRQ, its only production consumer, now trains and
+  scores its FX creatures with `costName: "MSE"` plus `outputWeights` and no
+  longer uses it. `Costs.registerCustomCost` and `Costs.find` are unchanged.
+- **`CostFX` (breaking):** `NATIVE_TRAIN_COSTS` no longer lists GRQ's `CostFX`,
+  so `trainDir` refuses it with a `RustTrainDirError` (reason `COST`) and never
+  sends it to `libneat_ai_backpropagation`, even though the library still
+  advertises it. It was only reachable through `customCost`. The Rust trainer
+  measures with `MSE`, `MAE` or `RMSE`.
 - **Surrogate experiment (breaking):** evolution control (Issue #3931),
   offspring pre-selection (Issue #3932), the surrogate uncertainty guard (Issue
   #3933) and the cheap-problem benchmark (Issue #3935) are gone. The surrogate

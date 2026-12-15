@@ -37,8 +37,8 @@ export type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
  * @param creature - The creature to train
  * @param dataDir - Directory containing binary training data files
  * @param options - Training configuration options
- * @param cost - Cost the trainer measures its error with: MSE, MAE, RMSE or
- *        CostFX (GRQ's FX cost); the gradient is the same for all of them.
+ * @param cost - Cost the trainer measures its error with: MSE, MAE or RMSE;
+ *        the gradient is the same for all of them.
  *        With `options.outputWeights` (MSE or RMSE only) the trainer weights
  *        each output's squared error instead.
  * @returns Training result with error metrics and trace data

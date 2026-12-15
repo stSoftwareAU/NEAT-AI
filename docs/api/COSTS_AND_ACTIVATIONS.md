@@ -71,11 +71,9 @@ is deployed.
   to WASM scoring (MSE is the binary's historical default and stays compatible
   without the flag).
 - Custom (user-registered) costs are never off-loaded — they stay on the TS/WASM
-  path because the binary cannot resolve them. This now holds on the batch
-  (once-per-generation) path too: `costName` keeps its `"MSE"` default when a
-  `customCost` module is configured (Issue #3776), so `Fitness` is told about
-  the custom cost explicitly rather than inferring it from the name (Issue
-  #3854).
+  path because the binary cannot resolve them. The file-path `customCost` option
+  has been removed, so a configured run always names a built-in cost and the
+  batch (once-per-generation) path decides from `costName` alone.
 
 #### When the TypeScript path keeps a dataset score (Issue #3854)
 
@@ -86,11 +84,11 @@ batch partition) ask it rather than re-deriving the rule. It refuses to off-load
 whenever the native engine cannot reproduce the semantics the call was asked
 for:
 
-| Refusal         | Trigger                                        | Why the native engine cannot serve it                        |
-| --------------- | ---------------------------------------------- | ------------------------------------------------------------ |
-| `CUSTOM_COST`   | user-registered cost, or a `customCost` module | `rust_scorer` cannot resolve a JavaScript `CostInterface`    |
-| `OUTPUT_RANGES` | `outputRanges` configured                      | the out-of-range penalty (Issue #1620) has no native concept |
-| `FEEDBACK_LOOP` | recurrent creature scored with `feedbackLoop`  | the native recurrent path resets state per record            |
+| Refusal         | Trigger                                       | Why the native engine cannot serve it                        |
+| --------------- | --------------------------------------------- | ------------------------------------------------------------ |
+| `CUSTOM_COST`   | user-registered cost                          | `rust_scorer` cannot resolve a JavaScript `CostInterface`    |
+| `OUTPUT_RANGES` | `outputRanges` configured                     | the out-of-range penalty (Issue #1620) has no native concept |
+| `FEEDBACK_LOOP` | recurrent creature scored with `feedbackLoop` | the native recurrent path resets state per record            |
 
 Before this gate the last two delegated anyway and returned a number computed
 under different rules — the range penalty was dropped entirely, and a recurrent
@@ -133,16 +131,18 @@ assertions, so a formula move on either side fails the lane.
 ### 🦀 Training costs (`trainDir`, Issue #4241)
 
 `trainDir` and `trainDirAsync` run only on `libneat_ai_backpropagation`, which
-measures its error with `MSE`, `MAE`, `RMSE` or GRQ's `CostFX`. The cost only
-decides what counts as better (the baseline, which epochs are kept, the best
-epoch); the gradient is the same for all of them. `RMSE` is the square root of
-the mean squared error, as on the scorer.
+measures its error with `MSE`, `MAE` or `RMSE`. The cost only decides what
+counts as better (the baseline, which epochs are kept, the best epoch); the
+gradient is the same for all of them. `RMSE` is the square root of the mean
+squared error, as on the scorer.
 
 - `MSE` sends no `cost` field, so any library takes it.
-- Any other of the four is sent as `cost`, and only to a library that lists it
-  in its `cost` capability; an older library is refused with a
-  `RustTrainDirError` (reason `COST`) naming the update, before training.
-- Any other cost, custom costs included, is refused the same way.
+- `MAE` or `RMSE` is sent as `cost`, and only to a library that lists it in its
+  `cost` capability; an older library is refused with a `RustTrainDirError`
+  (reason `COST`) naming the update, before training.
+- Any other cost, custom costs included, is refused the same way. A library may
+  advertise more costs than these three (it still lists GRQ's `CostFX`); NEAT-AI
+  never sends them.
 - `outputWeights` with `MSE` or `RMSE` is sent as the request's `outputWeights`,
   only to a library that lists the cost in its `outputWeights` capability, and
   weights each output's squared error; any other library is refused with a

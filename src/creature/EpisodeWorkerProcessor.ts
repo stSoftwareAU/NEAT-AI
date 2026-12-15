@@ -37,9 +37,8 @@ import { assertLocalModuleSpecifier } from "@utils/ModuleSpecifierGuard.ts";
 /**
  * Resolve a class-shaped export from a dynamically-imported module.
  *
- * Mirrors the `default → Adapter → first export` convention used by
- * {@link WorkerProcessor.loadCustomCostFromFile} so adapter authors can pick
- * whichever export shape is most convenient. Throws when no constructable
+ * Follows a `default → Adapter → first export` convention so adapter authors
+ * can pick whichever export shape is most convenient. Throws when no constructable
  * value can be found, so misconfigured URLs fail loudly at worker init time.
  */
 // deno-lint-ignore no-explicit-any
@@ -127,8 +126,7 @@ export class EpisodeWorkerProcessor {
         this.wasmInitAttempted = true;
         await initialiseWasmActivationFromPayload(wasmPayload, true);
       }
-      // Dynamic import of user-provided adapter file. Same pattern as
-      // `WorkerProcessor.loadCustomCostFromFile`. JSR Warning: this dynamic
+      // Dynamic import of user-provided adapter file. JSR Warning: this dynamic
       // import is intentional and loads external user files at runtime; the
       // import path cannot be analysed at publish time.
       const module = await import(description.url);

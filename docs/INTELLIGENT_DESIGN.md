@@ -138,7 +138,7 @@ const result = await scanForSquashImprovements({
   dataDir: "./training-data",
   bestScore: currentScore,
   options: {
-    customCost: { filePath: "file://./my-cost.ts" },
+    costName: "MAE",
   },
 });
 
@@ -223,7 +223,7 @@ workers.forEach((w) => w.terminate());
 | `outputDir`       | string      | Required      | Directory to write improved creatures     |
 | `dataDir`         | string      | Required      | Directory containing scoring data         |
 | `bestScore`       | number      | Required      | Current best score of the creature        |
-| `options`         | NeatOptions | `{}`          | NEAT-AI options (can include customCost)  |
+| `options`         | NeatOptions | `{}`          | NEAT-AI options (e.g. `costName`)         |
 | `maxImprovements` | number      | 12            | Stop after finding this many improvements |
 | `maxPending`      | number      | Auto          | Maximum pending tasks per worker          |
 | `timeoutMs`       | number      | 3600000 (1hr) | Timeout in milliseconds                   |

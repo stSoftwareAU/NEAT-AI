@@ -399,7 +399,6 @@ export async function evolveDir(
           dataSetDir,
           config.costName,
           direct,
-          config.customCost,
           config.wasmCache,
           outputRanges,
           // Issue #3865: the per-creature worker path scores with the run's
