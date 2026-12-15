@@ -25,6 +25,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4260:** freezing now holds under structural edits. Add-synapse,
+  remove-synapse, remove-neuron, a squash change and crossover leave a frozen
+  neuron (type, bias, squash, inward synapses) and every frozen synapse in
+  place; a new synapse may still land on a non-frozen output neuron. New
+  `refitFrozenCandidates` replaces one frozen bias or weight with each
+  caller-supplied finite value as its own candidate creature; the caller scores
+  them, and rejecting one value never drops another. A value beyond the shared
+  weight/bias magnitude limit is rejected per value, never clamped silently.
+
 - **Issue #4241:** the back-propagation tests deleted with the TypeScript
   trainer (#4252) are restored under `test/restored-backprop/`, now run against
   the Rust trainer through `trainDir`. This is step one of moving them: they

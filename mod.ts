@@ -862,6 +862,8 @@ export {
  * - UUID mapping for different input/output configurations
  * - Weight freezing for fine-tuning imported creatures
  * - Population seeding with pre-trained creatures
+ * - Issue #4260: explicit refit of one frozen bias or weight, one candidate
+ *   per caller-supplied value
  *
  * @see {@link module:src/transfer/mod}
  */
@@ -869,12 +871,15 @@ export {
   createSeededPopulation,
   exportCheckpoint,
   importCheckpoint,
+  refitFrozenCandidates,
 } from "@transfer/mod.ts";
 export type {
   CheckpointExportOptions,
   CheckpointImportOptions,
   CheckpointInterface,
   CheckpointMetadata,
+  FrozenRefitCandidate,
+  FrozenRefitTarget,
   PopulationSeedingOptions,
 } from "@transfer/mod.ts";
 

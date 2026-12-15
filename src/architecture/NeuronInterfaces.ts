@@ -23,7 +23,8 @@ interface NeuronAbstract extends TagsInterface {
 
   /**
    * Issue #1861: When true, this neuron's bias is frozen and will not be
-   * modified by backpropagation or mutation. Used for transfer learning to
+   * modified by bias mutation. Issue #4260: structural mutation and crossover
+   * also leave a frozen neuron (type, squash, inward synapses) in place. Used for transfer learning to
    * preserve learned biases from a pre-trained creature.
    */
   frozen?: boolean;
