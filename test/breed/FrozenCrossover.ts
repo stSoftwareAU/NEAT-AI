@@ -304,3 +304,69 @@ Deno.test("a child that takes the father's frozen synapse into a non-frozen neur
   assert(children > 0, "positive control: some children were returned");
   assert(carried > 0, "positive control: some child took a frozen synapse");
 });
+
+/**
+ * A frozen hidden neuron that feeds only a non-frozen consumer: input-0 -> h2
+ * (frozen) -> h3 -> output-0. The father has no h2 and feeds h3 from input-0
+ * directly, with other biases and weights so a mixed child is not a parent
+ * clone.
+ */
+function strandableMotherJSON(): CreatureExport {
+  return {
+    input: 1,
+    output: 1,
+    neurons: [
+      { type: "hidden", uuid: "h2", squash: "TANH", bias: 0.2, frozen: true },
+      { type: "hidden", uuid: "h3", squash: "LOGISTIC", bias: 0.3 },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "h2", weight: 0.4 },
+      { fromUUID: "h2", toUUID: "h3", weight: 0.7 },
+      { fromUUID: "h3", toUUID: "output-0", weight: 0.8 },
+    ],
+  };
+}
+
+function strandableFatherJSON(): CreatureExport {
+  return {
+    input: 1,
+    output: 1,
+    neurons: [
+      { type: "hidden", uuid: "h3", squash: "LOGISTIC", bias: -0.6 },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0.1 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "h3", weight: 0.9 },
+      { fromUUID: "h3", toUUID: "output-0", weight: -0.5 },
+    ],
+  };
+}
+
+Deno.test("a child that would strand the mother's frozen neuron is dropped, not thrown", () => {
+  setRandomNumberGenerator(createSeededRng(4276));
+  const mother = Creature.fromJSON(strandableMotherJSON());
+  const father = Creature.fromJSON(strandableFatherJSON());
+  const motherBefore = JSON.stringify(mother.exportJSON());
+  const fatherBefore = JSON.stringify(father.exportJSON());
+  const expected = fingerprint(mother);
+  assertEquals(expected.neurons.size, 1, "fixture: h2 is frozen");
+
+  let children = 0;
+  let dropped = 0;
+  for (let run = 0; run < 300; run++) {
+    // A child that cannot keep h2 fed and consumed must come back as
+    // undefined; breed must not throw a TopologyError for it.
+    const child = Offspring.breed(mother, father);
+    if (!child) {
+      dropped++;
+      continue;
+    }
+    children++;
+    assertCarries(expected, child, `run ${run}`);
+  }
+  assert(children > 0, "positive control: a compatible child is returned");
+  assert(dropped > 0, "some incompatible child is dropped");
+  assertEquals(JSON.stringify(mother.exportJSON()), motherBefore);
+  assertEquals(JSON.stringify(father.exportJSON()), fatherBefore);
+});

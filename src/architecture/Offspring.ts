@@ -484,12 +484,6 @@ export class Offspring {
       }
     }
 
-    // Issue #4260: a frozen neuron the outputs do not reach must still be
-    // carried, or the child would lose it.
-    for (const node of neuronMap.values()) {
-      if (node.frozen && node.type !== "input") cloneNode(node);
-    }
-
     // Issue #2284: End alignment/crossover, start sortNeurons sub-phase
     if (acc) acc.alignmentCrossoverMs += Date.now() - alignStartMs;
     options.onStage?.("crossover-sort");

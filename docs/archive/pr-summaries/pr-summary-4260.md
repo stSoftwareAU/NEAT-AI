@@ -29,10 +29,13 @@ candidate per caller-supplied value. Closes #4260.
 - Crossover fixes the cause rather than relying on the check alone:
   - the child copies `frozen` onto its neurons and synapses;
   - a parent's frozen version of a neuron wins;
-  - frozen neurons are carried even when no output reaches them. The check then
-    drops any child that still breaks a frozen part. A frozen synapse into a
-    neuron that is not frozen is carried only by that final check; the
-    neuron-level preference does not reach it.
+  - crossover does not force a frozen neuron into the child. The final check
+    drops (returns `undefined`, no throw, no diagnostics) any child that lost
+    one of the mother's frozen parts or broke one it took from the father.
+    Forcing the neuron in would strand it with no outward synapse when the
+    chosen consumer no longer reads it, and `creatureValidate` would then throw.
+    A frozen synapse into a neuron that is not frozen is carried only by that
+    final check; the neuron-level preference does not reach it.
 
 ### Essential Design Decisions
 
@@ -110,6 +113,10 @@ Before the fix, I watched the new tests fail on the unchanged code. Examples:
   `AddConnection` target filter, and in 0 of 200 after it.
 - The two `FrozenConnectMissing` tests fail with the `AddConnection` filter
   reverted.
+- The stranded-frozen-neuron crossover test fails with a `TopologyError`
+  ("hidden neuron h2 has no outward connections") when a loop that carries every
+  frozen neuron into the child is added to `Offspring.breed`; that loop was
+  removed.
 - The two new frozen-synapse crossover tests fail with the final crossover check
   in `Offspring.breed` disabled: `frozen synapse input-0|h4|none lost` for the
   mother case, and a weight mismatch on `input-0|h4|none` for the father case.
@@ -125,7 +132,7 @@ Before the fix, I watched the new tests fail on the unchanged code. Examples:
     parts that are not frozen.
   - It also covers a new synapse landing on a non-frozen output and never on a
     frozen output.
-- `test/breed/FrozenCrossover.ts` (new, 6 tests):
+- `test/breed/FrozenCrossover.ts` (new, 7 tests):
   - every child keeps the mother's frozen parts, with the flag set;
   - no child takes the father's value at a neuron the mother froze;
   - a father's frozen neuron wins over the mother's unfrozen version;
@@ -137,6 +144,11 @@ Before the fix, I watched the new tests fail on the unchanged code. Examples:
     non-frozen neurons, they keep his weight and flag, when the mother carries
     them unfrozen with other weights. Both have positive controls that children
     are returned and, for the father case, that the synapses are carried.
+  - a mother whose frozen `h2` feeds only the non-frozen `h3`, with a father
+    that lacks `h2` and feeds `h3` from the input: every attempt returns a child
+    that keeps `h2` in place or returns `undefined`, never throws, and leaves
+    both parents unchanged. Positive controls: some children are returned and
+    some are dropped.
 - `test/reconstruct/FrozenConnectMissing.ts` (new, 2 tests):
   - `randomConnectMissing` on a creature with frozen hidden neurons and two
     unconnected inputs connects each of them to a non-frozen neuron, with the
@@ -161,7 +173,7 @@ Before the fix, I watched the new tests fail on the unchanged code. Examples:
   `test/creature/NeuronUuidStability.ts`,
   `test/creature/SemanticVersionStability.ts`, `test/creature/ShallowClone.ts`,
   `test/docs/ModExportBanners.ts`, `test/docs/ApiReferenceSourceFacts.ts` and
-  `test/architecture/PublicAPI.ts` (136 files): 868 passed, 2 failed.
+  `test/architecture/PublicAPI.ts` (136 files): 869 passed, 2 failed.
   - Both failures are `RustTrainDirError` because `libneat_ai_backpropagation`
     is missing here: `test/transfer/Checkpoint.ts` (transfer learning fine-tune)
     and `test/breed/BreedingSubPhaseTiming.ts` (via `evolveDataSet`). They fail
