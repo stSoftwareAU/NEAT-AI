@@ -1025,8 +1025,12 @@ export class Creature implements CreatureInternal {
   // ── Transfer Learning (Issue #1861) ─────────────────────────────────────
 
   /**
-   * Freezes or unfreezes a neuron's bias.
-   * When frozen, the bias will not be modified by mutation. The Rust trainer
+   * Freezes or unfreezes a neuron.
+   * A frozen neuron keeps its bias, type, squash and set of inward synapses
+   * through mutation and crossover: bias mutation skips it, and add-synapse,
+   * remove-synapse, remove-neuron and squash change leave it in place
+   * (Issue #4260). Use `refitFrozenCandidates` to replace the bias on purpose.
+   * The Rust trainer
    * does not model freezing, so training refuses a creature with a frozen
    * neuron (Issue #4240).
    */
@@ -1036,8 +1040,11 @@ export class Creature implements CreatureInternal {
   }
 
   /**
-   * Freezes or unfreezes a synapse's weight.
-   * When frozen, the weight will not be modified by mutation. The Rust trainer
+   * Freezes or unfreezes a synapse.
+   * A frozen synapse keeps existing, with its weight, through mutation and
+   * crossover: weight mutation skips it and remove-synapse, remove-neuron and
+   * crossover leave it in place (Issue #4260). Use `refitFrozenCandidates` to
+   * replace the weight on purpose. The Rust trainer
    * does not model freezing, so training refuses a creature with a frozen
    * synapse (Issue #4240).
    *
@@ -1061,7 +1068,9 @@ export class Creature implements CreatureInternal {
   }
 
   /**
-   * Freezes all hidden neurons and their interconnecting synapses.
+   * Freezes all hidden neurons and their interconnecting synapses, so
+   * structural mutation and crossover leave them in place as well as stopping
+   * bias and weight mutation (Issue #4260).
    * Training refuses a creature with frozen parts, so call
    * {@link unfreezeAll} before training it (Issue #4240).
    */

@@ -25,6 +25,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4260:** freezing now holds under structural edits. Add-synapse,
+  remove-synapse, remove-neuron, a squash change and crossover leave a frozen
+  neuron (type, bias, squash, inward synapses) and every frozen synapse in
+  place; a new synapse may still land on a non-frozen output neuron. New
+  `refitFrozenCandidates` replaces one frozen bias or weight with each
+  caller-supplied finite value as its own candidate creature; the caller scores
+  them, and rejecting one value never drops another. A value beyond the shared
+  weight/bias magnitude limit is rejected per value, never clamped silently.
+
 - **Issue #4241:** the back-propagation tests deleted with the TypeScript
   trainer (#4252) are restored under `test/restored-backprop/`, now run against
   the Rust trainer through `trainDir`. This is step one of moving them: they
@@ -75,6 +84,19 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4240 (final clean-up):** the last pieces of the TypeScript training
+  loop are gone. `src/architecture/training/TrainingSamples.ts` (sample-index
+  selection that nothing calls) and its test are deleted, along with
+  `bench/binaryFormat/TrainingEpochReader.ts`, a benchmark of the deleted epoch
+  loop. `prepareTraining` no longer builds the record buffers, buffer pool,
+  sparse configuration, outgoing-synapse map or best-creature snapshots that
+  only that loop read; the Rust trainer never used them.
+- **Issue #4241 (step two):** `test/restored-backprop/` is gone. Its tests now
+  run in Rust, in NEAT-AI-Backpropagation's `tests/restored_backprop/`
+  (NEAT-AI-Backpropagation #243), which names each NEAT-AI test it moves and
+  every test not moved with its reason. The six `createBackPropagationConfig`
+  tests stay here, because that function is still TypeScript, and move back to
+  `test/propagate/LearningRateScheduling.ts`.
 - **`customCost` (breaking):** the `customCost` option, a caller-supplied
   TypeScript cost module loaded into every worker by file path, is gone, and
   with it every path that carried it: `NeatArguments.customCost`, the worker

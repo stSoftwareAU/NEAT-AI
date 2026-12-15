@@ -16,7 +16,8 @@ interface SynapseCommon {
 
   /**
    * Issue #1861: When true, this synapse's weight is frozen and will not be
-   * modified by backpropagation or mutation. Used for transfer learning to
+   * modified by weight mutation. Issue #4260: structural mutation and
+   * crossover also leave a frozen synapse in place. Used for transfer learning to
    * preserve learned weights from a pre-trained creature.
    */
   frozen?: boolean;
