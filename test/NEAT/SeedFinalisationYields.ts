@@ -255,7 +255,11 @@ Deno.test(
     const controlFinished = await control.neat.finaliseDeferredWarmupSeeds(
       control.neat.evolutionWork("untracked", control.neat.abandonEpoch),
     );
-    assertEquals(controlFinished, true, "an unabandoned run must finish");
+    assertEquals(
+      controlFinished,
+      true,
+      "a run that is not abandoned must finish",
+    );
     assertEquals(progressOf(controlLabels), ["1/3", "2/3", "3/3"]);
     assertEquals(
       zeroWeights(control.neat.population[0]),
