@@ -92,6 +92,34 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   a `ConfigurationError` with reason `REMOVED_OPTION` instead of being ignored.
   Creatures saved with an old predictive-coding approach tag still load.
 
+- **Random immigrants and adaptive population sizing (breaking):** removed the
+  `randomImmigrants` option (random-immigrant injection on a plateau) and the
+  `adaptivePopulation` option (adaptive population sizing, measured about 11%
+  slower in the pace-lever bench), with `RandomImmigrantsConfig`,
+  `AdaptivePopulationConfig`, `RequiredAdaptivePopulationConfig`,
+  `DEFAULT_ADAPTIVE_POPULATION_CONFIG`, the `population_resized` training event
+  (`PopulationResizedEvent`), `finalPopulationSize` on `EvolveRunStatistics` and
+  `EvolveResult`, and their tests, benches and docs. Passing either option to
+  `createNeatConfig` now throws a `ConfigurationError` with reason
+  `REMOVED_OPTION`. `FAST_CONVERGENCE_PRESET` stays but no longer turns adaptive
+  sizing on, so its population is the fixed `populationSize: 50`.
+- **ONNX export (breaking):** removed `exportToOnnx`, `checkOnnxCompatibility`,
+  `isSquashSupported`, `OnnxCompatibilityResult` and `OnnxExportOptions` from
+  `mod.ts`, with `src/onnx/`, the `@onnx/` import alias, its tests and its docs.
+  Nothing called the export; checkpoints remain the way to move a creature
+  between runs.
+- Removed dead code with no caller: `BatchDiscoveryValidator` and its types,
+  `SquashUtils` (`isAggregationSquash`, `isParallelMergeableSquash`), and ten
+  one-off scripts that rewrote test IDs under `scripts/`. None was exported from
+  `mod.ts`.
+- Removed the finished study harnesses whose write-ups record a negative or
+  no-go result: admission persistence (#4163), budget conditioned (#4161),
+  census restart (#4157), connectivity prior (#4160), differential weight
+  (#4156), exchange patch (#3910), island exchange (#4159), memetic gain
+  (#3934), protected refinement (#4158), rank fidelity sweep (#3927) and
+  topology weight luck (#4162), with their `deno task` entries and tests. The
+  write-ups under `docs/evidence/` stay as the record.
+
 ### Changed
 
 - **Issue #4262:** `evolveDir` refuses to start when `trainPerGen > 0` and

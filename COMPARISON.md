@@ -87,7 +87,7 @@ alternative is modern gradient-free search, scored honestly in
 | Extensible inputs (UUID-keyed)     | ❌ Integer innovations | ✅ Extension                      | ❌ Retrain from scratch |
 | Distributed / island evolution     | ❌ Single-machine      | ✅ Extension                      | 🟡 Data/model parallel  |
 | Cross-incompatible-parent breeding | ❌ Refuses             | ✅ Extension (grafting, subgraph) | n/a                     |
-| Transfer learning                  | ❌                     | ✅ Checkpoints + ONNX             | ✅ Pre-trained models   |
+| Transfer learning                  | ❌                     | ✅ Checkpoints                    | ✅ Pre-trained models   |
 | Non-differentiable objectives      | ✅                     | ✅                                | ❌ Needs gradients      |
 | Scales to billions of parameters   | ❌                     | 🟡 ~1,700 hidden neurons in prod  | ✅                      |
 
@@ -108,10 +108,9 @@ each row.
   industry-standard tooling.
 
 NEAT-AI bridges these worlds: the hybrid of evolution + backpropagation,
-combined with memetic learning, error-guided Discovery, transfer learning, ONNX
-interoperability, MCMC acceptance, synthetic-synapse training, and advanced
-inter-species breeding, makes the NEAT idea more practical while preserving its
-unique advantages.
+combined with memetic learning, error-guided Discovery, transfer learning, MCMC
+acceptance, synthetic-synapse training, and advanced inter-species breeding,
+makes the NEAT idea more practical while preserving its unique advantages.
 
 ## 🔗 Related reading
 

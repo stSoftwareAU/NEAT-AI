@@ -46,12 +46,6 @@ export interface EvolveRunStatistics {
    * from a default, as it is the primary tuning variable.
    */
   readonly populationSize: number;
-  /**
-   * Final actual population size, recorded only when adaptive population sizing
-   * (`AdaptivePopulationConfig`, opt-in) is enabled and may differ from the
-   * configured `populationSize`. Omitted otherwise.
-   */
-  readonly finalPopulationSize?: number;
   /** Echo of the caller-requested options (changes from defaults). */
   readonly requestedOptions: OptionsEcho;
   /** Machine descriptors for cross-machine comparison. */
@@ -94,10 +88,6 @@ export interface EvolveResult extends EvolveRunStatistics {
 export interface EvolveRunStatisticsInputs {
   /** Configured population size (`config.populationSize`). */
   readonly populationSize: number;
-  /** True when adaptive population sizing is enabled for this run. */
-  readonly adaptivePopulationEnabled: boolean;
-  /** Effective population size at run end (`neat.effectivePopulationSize`). */
-  readonly finalPopulationSize: number;
   /** The raw options object the caller passed to the `evolve*` function. */
   readonly options: object | undefined;
   /** The compact best-score trajectory accumulated during the run. */
@@ -107,20 +97,15 @@ export interface EvolveRunStatisticsInputs {
 /**
  * Assemble the {@link EvolveRunStatistics} group from the run's inputs. Captures
  * the hardware descriptors, echoes the caller options, and finalises the
- * score-improvement milestones. `finalPopulationSize` is included only when
- * adaptive population sizing was enabled.
+ * score-improvement milestones.
  */
 export function buildEvolveRunStatistics(
   inputs: EvolveRunStatisticsInputs,
 ): EvolveRunStatistics {
-  const base: EvolveRunStatistics = {
+  return {
     populationSize: inputs.populationSize,
     requestedOptions: serialiseOptionsEcho(inputs.options),
     hardware: captureHardwareDescriptors(),
     scoreImprovement: finaliseScoreImprovementMilestones(inputs.trajectory),
   };
-  if (inputs.adaptivePopulationEnabled) {
-    return { ...base, finalPopulationSize: inputs.finalPopulationSize };
-  }
-  return base;
 }

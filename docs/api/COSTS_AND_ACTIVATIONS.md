@@ -333,8 +333,6 @@ selection guide.
   `NeatOptions`.
 - [Training](TRAINING.md) — backpropagation uses cost functions to score each
   batch.
-- [Interop](INTEROP.md) — `checkOnnxCompatibility()` rejects creatures that use
-  aggregate activations (IF, MIN, MAX).
 - [`docs/ACTIVATION_FUNCTIONS.md`](../ACTIVATION_FUNCTIONS.md) — narrative
   selection guide for the 30+ built-in squash functions.
 

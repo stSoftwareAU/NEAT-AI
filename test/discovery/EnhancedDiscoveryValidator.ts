@@ -4,7 +4,6 @@
  * This test suite verifies the EnhancedDiscoveryValidator which combines:
  * - Holdout validation (catch overfitting)
  * - Brittleness scoring (catch sensitivity to input perturbations)
- * - Integration with existing BatchDiscoveryValidator pipeline
  *
  * Tests follow TDD - written first before implementation.
  */

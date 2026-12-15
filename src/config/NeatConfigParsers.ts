@@ -26,11 +26,9 @@ export {
   parseSquashEffectiveness,
 } from "@config/parsers/MutationParsers.ts";
 export {
-  parseAdaptivePopulation,
   parseCompatibilityGating,
   parseFineTunePopulation,
   parseFitnessSharing,
-  parseRandomImmigrants,
   parseSpeciesStagnation,
 } from "@config/parsers/PopulationParsers.ts";
 export { parseQuantumStep } from "@config/parsers/TrainingParsers.ts";

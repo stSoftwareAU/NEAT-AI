@@ -3,8 +3,7 @@
  *
  * Demonstrates that the curated {@link FAST_CONVERGENCE_PRESET} — which
  * bundles already-implemented but OFF-by-default pace levers (plateau
- * detection with a 2× stall mutation boost, adaptive population sizing,
- * tighter species-stagnation windows, an extra `trainPerGen` pass and a
+ * detection with a 2× stall mutation boost, tighter species-stagnation windows, an extra `trainPerGen` pass and a
  * little more elitism) — reaches a sample task's `targetError` in **fewer
  * generations** than the library defaults.
  *
@@ -28,7 +27,7 @@ import { FAST_CONVERGENCE_PRESET } from "@presets/Presets.ts";
 // 3-bit parity — a classic harder, plateau-prone task (the output is the
 // XOR of all three inputs). Unlike 2-input XOR, the library defaults
 // routinely stall on it, which is exactly where the preset's pace levers
-// (plateau escape, adaptive population, stagnation reclamation) earn their
+// (plateau escape, stagnation reclamation) earn their
 // keep.
 function parity3(): DataRecordInterface[] {
   const rows: DataRecordInterface[] = [];

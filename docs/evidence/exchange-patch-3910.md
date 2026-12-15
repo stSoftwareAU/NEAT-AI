@@ -1,14 +1,19 @@
 # Island exchange: patch, git delta or whole creature, measured (Issue #3910)
 
+> [!NOTE]
+> The study harness behind this result (its script, library, tests and
+> `deno task`) was removed once the negative result was recorded, so failed
+> experiments are not carried forward. It was last present at commit
+> `c46bfa05a9`; check that commit out to run the reproduce commands below. The
+> verdict and data here are kept as the record.
+
 <!-- cspell:ignore PACKFILE uploadpack promisor -->
 
 Should an island exchange ship a UUID-keyed patch, or a seed, instead of the
 whole creature? This page measures the bytes on real promotions of the fleet's
 shared cluster champion and records the decision. Produced by
-[`scripts/exchange_patch_study.ts`](../../scripts/exchange_patch_study.ts)
-(library:
-[`scripts/lib/exchangePatchStudy.ts`](../../scripts/lib/exchangePatchStudy.ts));
-the machine-readable artefact is
+`scripts/exchange_patch_study.ts` (library:
+`scripts/lib/exchangePatchStudy.ts`); the machine-readable artefact is
 [`exchange-patch-3910.json`](exchange-patch-3910.json).
 
 ```bash
@@ -28,8 +33,7 @@ read.
 
 The harness reads the exports and never writes them. It rebuilds every target
 from its patch and checks the result against the target. Nothing under `src/`
-imports it. Its tests are in
-[`test/scripts/ExchangePatchStudy.ts`](../../test/scripts/ExchangePatchStudy.ts).
+imports it. Its tests are in `test/scripts/ExchangePatchStudy.ts`.
 
 ## What was measured
 

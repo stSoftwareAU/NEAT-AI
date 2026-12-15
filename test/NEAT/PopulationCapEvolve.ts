@@ -107,7 +107,7 @@ Deno.test({
       observed.push({
         generation: event.generation,
         size: event.populationSize,
-        cap: neat.effectivePopulationSize,
+        cap: neat.config.populationSize,
       });
       // Stub a burst of heavy-pool completions for the next generation:
       // 6 results × 4 creatures = 24 members on a budget of 12. Bounded to

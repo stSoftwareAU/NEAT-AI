@@ -99,9 +99,9 @@ Deno.test("evolve: a heavy-pool burst never grows the population beyond the effe
         "Injected training results should have been drained into the population",
       );
       assert(
-        neat.population.length <= neat.effectivePopulationSize,
+        neat.population.length <= neat.config.populationSize,
         `Generation ${generation}: population of ${neat.population.length} ` +
-          `exceeds the effective size of ${neat.effectivePopulationSize}`,
+          `exceeds the effective size of ${neat.config.populationSize}`,
       );
     }
   } finally {

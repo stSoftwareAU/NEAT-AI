@@ -3,9 +3,8 @@
  * crash when a parent genome carries fewer (or reordered) neuron entries than
  * its declared `input` count.
  *
- * The end-to-end random-immigrants evolution path
- * (test/NEAT/RandomImmigrantsStagnationEscape.ts) bred a degenerate genome
- * whose `neurons` array held fewer entries than `mother.input`. The old code
+ * An end-to-end evolution test (since removed along with the feature it
+ * covered) bred a degenerate genome whose `neurons` array held fewer entries than `mother.input`. The old code
  * indexed `motherNeurons[i]` positionally for `i < mother.input`, so the
  * missing entry was `undefined` and `.id` threw
  * `TypeError: Cannot read properties of undefined (reading 'id')`

@@ -58,8 +58,8 @@ when you change it".
 - **[Regularisation, output ranges, and step sizing](./config/REGULARISATION.md)**
   — weight/bias regularisation, output range constraints, and quantum step
   sizing.
-- **[Population sizing](./config/POPULATION.md)** — adaptive population sizing
-  and fine-tune population fractions.
+- **[Population sizing](./config/POPULATION.md)** — the population cap and
+  fine-tune population fractions.
 - **[Workers and parallel evaluation](./config/WORKERS.md)** — thread count,
   worker thread cap, fast/heavy worker partitioning, topology grouping, and
   parallel evaluation concurrency.

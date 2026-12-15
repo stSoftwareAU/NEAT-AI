@@ -1,19 +1,23 @@
 # Offspring-census restarts against stagnation restarts (Issue #4157)
 
+> [!NOTE]
+> The study harness behind this result (its script, library, tests and
+> `deno task`) was removed once the negative result was recorded, so failed
+> experiments are not carried forward. It was last present at commit
+> `c46bfa05a9`; check that commit out to run the reproduce commands below. The
+> verdict and data here are kept as the record.
+
 **Finding: negative.** No arm meets the benefit criterion and none is harm. All
 three confidence intervals span zero. The census trigger fires earlier than the
 stagnation trigger, but the earlier restart does not buy better held-out error.
 Do not read this as evidence for the census idea. Do not read it as evidence
 against it at production scale either (see [Limitations](#limitations)).
 
-Harness:
-[`scripts/census_restart_study.ts`](../../scripts/census_restart_study.ts). Arms
-and loop:
-[`scripts/lib/censusRestartStudy.ts`](../../scripts/lib/censusRestartStudy.ts).
-Tests:
-[`test/scripts/CensusRestartStudy.ts`](../../test/scripts/CensusRestartStudy.ts).
-Artefact: [`census-restart-4157.json`](./census-restart-4157.json). The harness
-changes no production behaviour, and nothing under `src/` imports it.
+Harness: `scripts/census_restart_study.ts`. Arms and loop:
+`scripts/lib/censusRestartStudy.ts`. Tests:
+`test/scripts/CensusRestartStudy.ts`. Artefact:
+[`census-restart-4157.json`](./census-restart-4157.json). The harness changes no
+production behaviour, and nothing under `src/` imports it.
 
 ## What was asked
 
