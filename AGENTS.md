@@ -118,9 +118,9 @@ link here for them — and for the
 - **NEAT-AI** — **this project**. Started from pure NEAT but extends it well
   beyond the 2002 algorithm with memetic evolution, error-guided **Discovery**,
   MCMC (Markov Chain Monte Carlo) mutation acceptance, synthetic synapses,
-  predictive coding, Muon-style orthogonalised gradients, and other modern
-  algorithms. Use this term for **all** references to features, behaviour, or
-  APIs in this repository.
+  Muon-style orthogonalised gradients, and other modern algorithms. Use this
+  term for **all** references to features, behaviour, or APIs in this
+  repository.
 
 A few terms are specific to this codebase and are **not** in the glossary:
 
@@ -422,7 +422,7 @@ throughout the pipeline were dead code for 4.x creatures and have been removed.
 flowchart LR
     Disk[(JSON on disk<br/>any version)] -->|fromJSON / loadFrom| Up{semanticVersion<br/>== 4.x?}
     Up -- "yes" --> Carry[Carry version unchanged]
-    Up -- "no (legacy)" --> Repair[upgrade() / upgradeTwo()<br/>one-time repair]
+    Up -- "no (legacy)" --> Repair[upgrade()<br/>one-time repair]
     Repair --> Carry
     Carry --> Mut[mutate]
     Carry --> Brd[breed]

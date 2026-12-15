@@ -68,6 +68,7 @@ import {
   nativeBackpropDeadlineCapability,
   type NativeBackpropMeasure,
   nativeBackpropOutputWeightsCapability,
+  nativeBackpropTargetErrorCapability,
   nativeBackpropTrain,
   nativeBackpropTrainAsync,
   type NativeBackpropTrainRequest,
@@ -218,13 +219,6 @@ export function rustTrainDirUnsupportedReason(
   // An expired `hardDeadlineTS` is not a reason: it reaches the trainer as
   // `deadlineEpochMs`, and a run already out of time returns on the normal
   // result path rather than as a worker error (Issue #4241).
-  if (options.predictiveCoding?.enabled) {
-    return {
-      reason: "PREDICTIVE_CODING",
-      message:
-        "predictive coding is not backpropagation and has no Rust trainer",
-    };
-  }
   if (!isNativeTrainCost(cost.getName())) {
     return {
       reason: "COST",
@@ -621,6 +615,7 @@ function warnLegacyDeadlineOnce(backendKey: string, backend: string): void {
 /** Test seam: forget which backends have already been warned about. */
 export function __resetNativeDeadlineDiagnosticsForTests(): void {
   legacyDeadlineWarnedBackends.clear();
+  targetErrorWarnedBackends.clear();
 }
 
 /**
@@ -639,6 +634,35 @@ function outputWeightsRequestField(
   return outputWeights === undefined
     ? {}
     : { outputWeights: [...outputWeights] };
+}
+
+/** Backends already warned about the missing targetError capability (Issue #4241). */
+const targetErrorWarnedBackends = new Set<string>();
+
+/**
+ * Warn once per backend that the trainer cannot stop at `targetError`
+ * (Issue #4241). The run trains every epoch; nothing else changes.
+ */
+function warnTargetErrorNotHonouredOnce(
+  backendKey: string,
+  backend: string,
+): void {
+  if (targetErrorWarnedBackends.has(backendKey)) return;
+  targetErrorWarnedBackends.add(backendKey);
+  reportTrainDirMessage(
+    "warn",
+    `[NEAT-AI] trainDir backend ${backend} does not advertise the targetError capability, ` +
+      `so targetError is NOT honoured and every epoch runs; ` +
+      `upgrade NEAT-AI-Backpropagation to a release with the targetError capability.`,
+  );
+}
+
+/** `targetError` for a trainer that honours it; absent otherwise. */
+function targetErrorRequestField(
+  capable: boolean,
+  targetError: number,
+): { targetError?: number } {
+  return capable ? { targetError } : {};
 }
 
 /** `deadlineEpochMs` for a deadline-capable trainer; absent otherwise. */
@@ -676,6 +700,7 @@ function prepareFfiTrain(
   );
   const deadlineCapability = nativeBackpropDeadlineCapability();
   const deadlineCapable = deadlineCapability !== undefined;
+  const targetErrorCapable = nativeBackpropTargetErrorCapability();
   const libraryPath = findNativeBackpropLibrary() ?? "loaded";
   const request: NativeBackpropTrainRequest = {
     creatureJson: fields.creatureJson,
@@ -696,6 +721,7 @@ function prepareFfiTrain(
     ...deadlineRequestField(deadlineCapable, setup.timeoutTS),
     ...costRequestField(cost),
     ...outputWeightsRequestField(options.outputWeights),
+    ...targetErrorRequestField(targetErrorCapable, setup.targetError),
   };
 
   const backendKey = `ffi:${libraryPath}`;
@@ -708,6 +734,13 @@ function prepareFfiTrain(
   }
   if (!deadlineCapable && setup.timeoutTS > 0) {
     warnLegacyDeadlineOnce(
+      backendKey,
+      `libneat_ai_backpropagation at ${libraryPath}`,
+    );
+  }
+
+  if (!targetErrorCapable) {
+    warnTargetErrorNotHonouredOnce(
       backendKey,
       `libneat_ai_backpropagation at ${libraryPath}`,
     );

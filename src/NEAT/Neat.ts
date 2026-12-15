@@ -65,6 +65,7 @@ import {
   readCurrentGenerationFromCreature,
   readWarmupGenerationsFromCreature,
 } from "@architecture/CreatureFactory.ts";
+import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 
 // Extracted modules
 import * as evolution from "@neat/NeatEvolution.ts";
@@ -123,7 +124,7 @@ export class Neat {
    * The run's clock (ms since epoch). Anchors {@link endTimeTS} and
    * {@link hardDeadlineTS}, closes fine-tune's admission at the end time, and
    * paces the cooperative yield slices. Production leaves it at `Date.now`;
-   * `evolveDir`, `evolveEnv` and `evolveRL` pass `EvolveDirDeps.now`, so a test
+   * `evolveDir` and `evolveRL` pass `EvolveDirDeps.now`, so a test
    * drives all of them from one injected clock (Issue #4231).
    */
   readonly runNow: () => number;
@@ -320,6 +321,19 @@ export class Neat {
    * mid-run lift produces the log line.
    */
   warmupLockLiftLogged = false;
+
+  /**
+   * Issue #4267: seeded creatures whose exact-zero finalisation the seed
+   * warm-up structural lock deferred.
+   *
+   * `creatureForDataset` zeroes the synapses from dead inputs but, while the
+   * lock is active (Issue #2828), leaves the zeroed edges in place so the seed
+   * keeps its trainable topology. This run's seed boundary must not remove them
+   * before the lock lifts, so the creatures are remembered here and finalised
+   * by {@link finaliseDeferredWarmupSeeds} at the first generation whose lock
+   * has been released.
+   */
+  private warmupDeferredFinalisation: Creature[] = [];
 
   /** Data directory for discovery replay (Issue #997) */
   dataDir?: string;
@@ -1633,10 +1647,79 @@ export class Neat {
     await Promise.all(writes);
   }
 
+  /**
+   * Issue #4267: finalise the seeded creatures once, at the population-seed
+   * boundary, before UUID deduplication and the first scoring pass.
+   *
+   * The imported population (`config.creatures`) and the primary seed are
+   * finalised through NEAT-AI-core's narrow `exactZero` mode — the single owner
+   * of exact-zero finalisation — because a legacy genome can carry exact-zero
+   * edges that no earlier producer removed. The mutated clones built by
+   * `populatePopulation` already end in `fix()`, which finalises, so they are
+   * not repeated here.
+   *
+   * While the seed warm-up structural lock is active the primary seed's zeroed
+   * dead-input edges are deliberately kept (`creatureForDataset` deferred them,
+   * Issue #2828); they are remembered and finalised by
+   * {@link finaliseDeferredWarmupSeeds} once the lock lifts.
+   *
+   * @param imported The population imported from `config.creatures` before the
+   *   clones were built.
+   * @param seed The primary seed creature that was adopted into the population.
+   */
+  private finaliseSeededCreatures(
+    imported: readonly Creature[],
+    seed: Creature,
+  ): void {
+    if (
+      isSeedWarmupStructuralLockActive(
+        this.warmupGenerations,
+        this.currentGeneration,
+      )
+    ) {
+      this.warmupDeferredFinalisation = [...imported, seed];
+      return;
+    }
+    for (const creature of imported) finaliseExactZero(creature);
+    finaliseExactZero(seed);
+  }
+
+  /**
+   * Issue #4267: finalise the seed edges the warm-up structural lock deferred,
+   * once it has lifted.
+   *
+   * Called at the first generation whose lock is released, before that
+   * generation is scored. The lock predicate is read the same way every other
+   * warm-up guard reads it, so a still-active lock leaves the seed untouched.
+   * Only creatures still in the population are finalised: a deferred seed the
+   * run has already replaced is left to its offspring, which are finalised by
+   * their own producer boundaries.
+   */
+  public finaliseDeferredWarmupSeeds(): void {
+    if (this.warmupDeferredFinalisation.length === 0) return;
+    if (
+      isSeedWarmupStructuralLockActive(
+        this.warmupGenerations,
+        this.currentGeneration,
+      )
+    ) {
+      return;
+    }
+    const deferred = this.warmupDeferredFinalisation;
+    this.warmupDeferredFinalisation = [];
+    const live = new Set(this.population);
+    for (const creature of deferred) {
+      if (live.has(creature)) finaliseExactZero(creature);
+    }
+  }
+
   async populatePopulation(creature: Creature) {
     const epoch = this.abandonEpoch;
     const work = this.evolutionWork("mutation", epoch);
     this.warmupGenerations = readWarmupGenerationsFromCreature(creature);
+    // Issue #4267: the population imported from `config.creatures` is already
+    // in `this.population`; snapshot it before the mutated clones are built.
+    const importedCreatures = [...this.population];
 
     // Issue #3138: gate every currentGeneration computation on the LOADED
     // creature's warm-up tag. When the loaded champion has graduated (no
@@ -1728,6 +1811,13 @@ export class Neat {
     }
 
     this.population.unshift(creature);
+
+    // Issue #4267: finalise the imported creatures and the primary seed once,
+    // before UUID deduplication and scoring. While the seed warm-up structural
+    // lock is active the zeroed dead-input edges are deferred to
+    // `finaliseDeferredWarmupSeeds` rather than removed out from under the
+    // warm-up window.
+    this.finaliseSeededCreatures(importedCreatures, creature);
 
     const genus = new Genus();
 

@@ -144,11 +144,6 @@ parenthetical (Creature, Squash) has no literature equivalent to name.
 - **Horizontal gene transfer** — subgraph transplantation that copies connected
   subgraphs between genetically incompatible Creatures, inspired by biological
   [horizontal gene transfer](https://en.wikipedia.org/wiki/Horizontal_gene_transfer).
-- **Predictive coding** — an alternative to plain backpropagation in which each
-  layer iteratively minimises local prediction errors passed between layers,
-  inspired by the neuroscience theory of
-  [predictive coding](https://en.wikipedia.org/wiki/Predictive_coding). See
-  [PREDICTIVE_CODING.md](PREDICTIVE_CODING.md).
 - **Muon-style orthogonalised gradients** — an optional gradient step that runs
   a Newton–Schulz polynomial iteration to
   [orthogonalise](https://en.wikipedia.org/wiki/Orthogonalization) each

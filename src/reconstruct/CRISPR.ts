@@ -7,11 +7,13 @@ import type { Creature } from "@creature";
 import { CrisprError } from "@errors/CrisprError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { randomUUID } from "@utils/RandomNumberGenerator.ts";
 import { validateDNA } from "@reconstruct/validateDNA.ts";
 import {
   passesProducerCompileGate,
   withProducerStep,
 } from "@wasm/ProducerCompileGuard.ts";
+import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 
 /**
  * Recommended `index` for the first output neuron in append-mode CRISPR DNA
@@ -378,7 +380,10 @@ export class CRISPR {
             neuron.uuid === undefined ||
             /^output-\d+$/.test(neuron.uuid)
           ) {
-            neuron.uuid = crypto.randomUUID();
+            neuron.uuid = randomUUID((candidate) =>
+              tmpCreature.neurons.some((n) => n.uuid === candidate) ||
+              dna.neurons?.some((n) => n.uuid === candidate) === true
+            );
           }
           if (neuron.id !== undefined && neuron.id < 0) {
             const uuid = nextNeuronId();
@@ -394,8 +399,9 @@ export class CRISPR {
         }
       });
 
-      adjustIndx = firstNetworkOutputIndex - firstDnaOutputIndex +
-        dna.neurons.length;
+      adjustIndx = firstDnaOutputIndex === -1
+        ? tmpCreature.neurons.length
+        : firstNetworkOutputIndex - firstDnaOutputIndex + dna.neurons.length;
 
       let outputIndx = 0;
       dna.neurons.forEach((dnaNeuron) => {
@@ -410,7 +416,7 @@ export class CRISPR {
         }
         const indx = dnaNeuron.index !== undefined
           ? dnaNeuron.index + adjustIndx
-          : UUIDs.size - 1;
+          : tmpCreature.neurons.length;
 
         const neuron = new Neuron(
           uuid,
@@ -457,13 +463,19 @@ export class CRISPR {
           "MISSING_UUID",
         );
       }
-      if (from === undefined || !Number.isFinite(from) || from < 0) {
+      if (
+        from === undefined || !Number.isInteger(from) || from < 0 ||
+        from >= tmpCreature.neurons.length
+      ) {
         throw new CrisprError(
           `Invalid connection (from): ${from}`,
           "INVALID_CONNECTION",
         );
       }
-      if (to === undefined || !Number.isFinite(to) || to < 0) {
+      if (
+        to === undefined || !Number.isInteger(to) || to < 0 ||
+        to >= tmpCreature.neurons.length
+      ) {
         throw new CrisprError(
           `Invalid connection (to): ${to}`,
           "INVALID_CONNECTION",
@@ -708,6 +720,23 @@ export class CRISPR {
 
     delete modifiedCreature.uuid;
     delete modifiedCreature.memetic;
+
+    // Issue #4267: finalise exact-zero edges at the producer boundary, after
+    // the DNA has been applied and before validation and the compile gate, so
+    // both gates see the finalised topology. NEAT-AI-core's narrow `exactZero`
+    // mode owns the rewrite (no weight, prune, role or orphan logic here). A
+    // refusal means this DNA produces a creature core cannot finalise; DNA
+    // that yields an invalid creature is already skipped rather than killing
+    // the run, so the refusal is reported and the original is returned.
+    try {
+      finaliseExactZero(modifiedCreature);
+    } catch (e) {
+      if (e instanceof TopologyError) {
+        warnSkippedCrisprDNA(dna, e.reason, e.message);
+        return this.creature;
+      }
+      throw e;
+    }
 
     try {
       if (enforceForwardOnly) {

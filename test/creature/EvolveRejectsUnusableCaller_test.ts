@@ -11,16 +11,11 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "../../src/architecture/DataSet.ts";
-import {
-  evolveDir,
-  evolveEnv,
-  evolveRL,
-} from "../../src/creature/CreatureTraining.ts";
+import { evolveDir, evolveRL } from "../../src/creature/CreatureTraining.ts";
 import {
   assertEvolveCallerUsable,
   restoreEvolveChampion,
 } from "../../src/creature/EvolveTeardown.ts";
-import type { LegacyEpisodeAdapter } from "../../src/creature/EpisodicFitnessTypes.ts";
 import {
   EpisodeAdapter,
   type StepResult,
@@ -99,27 +94,6 @@ function tinyDataSet(): DataRecordInterface[] {
     { input: new Float32Array([1, 0]), output: new Float32Array([1]) },
     { input: new Float32Array([1, 1]), output: new Float32Array([0]) },
   ];
-}
-
-/** Single-tick 2-input, 1-output episodic adapter that is never run. */
-function buildEnvAdapter(): LegacyEpisodeAdapter<null, number> {
-  return {
-    inputCount: INPUT,
-    outputCount: OUTPUT,
-    maxSteps: 1,
-    reset(_seed?: number): null {
-      return null;
-    },
-    observe(_state: null): Float32Array {
-      return new Float32Array([1.0, 1.0]);
-    },
-    decode(output: Float32Array): number {
-      return output[0];
-    },
-    step(_state: null, action: number) {
-      return { state: null, reward: -Math.abs(action - 99), done: true };
-    },
-  };
 }
 
 /** Single-tick 2-observation RL adapter that is never run. */
@@ -213,12 +187,6 @@ const invokeDir = (
   creatureStore: string,
 ) => evolveDir(creature, dataSetDir, { ...OPTIONS, creatureStore });
 
-const invokeEnv = (
-  creature: Creature,
-  _dataSetDir: string,
-  creatureStore: string,
-) => evolveEnv(creature, buildEnvAdapter(), { ...OPTIONS, creatureStore });
-
 const invokeRL = (
   creature: Creature,
   _dataSetDir: string,
@@ -255,30 +223,6 @@ Deno.test({
 
 Deno.test({
   name:
-    "evolveEnv: a caller with too few neurons is refused untouched (Issue #4078)",
-  fn: () =>
-    assertRefusedUntouched(
-      "evolveEnv",
-      tooFewNeuronsCreature,
-      "neurons.length",
-      invokeEnv,
-    ),
-});
-
-Deno.test({
-  name:
-    "evolveEnv: a caller failing validate() is refused untouched (Issue #4078)",
-  fn: () =>
-    assertRefusedUntouched(
-      "evolveEnv",
-      failsValidateCreature,
-      "validate() failed",
-      invokeEnv,
-    ),
-});
-
-Deno.test({
-  name:
     "evolveRL: a caller with too few neurons is refused untouched (Issue #4078)",
   fn: () =>
     assertRefusedUntouched(
@@ -307,9 +251,9 @@ Deno.test("assertEvolveCallerUsable accepts a valid caller (Issue #4078)", () =>
 
 Deno.test("assertEvolveCallerUsable throws ValidationError naming too few neurons (Issue #4078)", () => {
   const error = assertThrows(
-    () => assertEvolveCallerUsable(tooFewNeuronsCreature(), "evolveEnv"),
+    () => assertEvolveCallerUsable(tooFewNeuronsCreature(), "evolveDir"),
     ValidationError,
-    "evolveEnv: caller creature is unusable (neurons.length",
+    "evolveDir: caller creature is unusable (neurons.length",
   );
   assertEquals(error.reason, "OTHER");
 });

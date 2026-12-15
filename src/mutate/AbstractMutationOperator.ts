@@ -1,5 +1,4 @@
 import type { Creature } from "@creature";
-import type { MutationBias } from "@predictiveCoding/PredictionErrorGuidedMutation.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import type { RadioactiveInterface } from "@mutate/RadioactiveInterface.ts";
 
@@ -49,27 +48,19 @@ export abstract class AbstractMutationOperator implements RadioactiveInterface {
   /**
    * Implements RadioactiveInterface.mutate().
    * Delegates to the subclass-specific `performMutation()`.
-   *
-   * Issue #1557: Accepts optional MutationBias from Predictive Coding
-   * prediction errors. When provided, mutation operators can use weighted
-   * selection to concentrate structural changes on high-error regions.
    */
-  public mutate(focusList?: number[], mutationBias?: MutationBias): boolean {
+  public mutate(focusList?: number[]): boolean {
     this.siteIndex = -1;
-    return this.performMutation(focusList, mutationBias);
+    return this.performMutation(focusList);
   }
 
   /**
    * Subclasses implement this with their mutation-specific logic.
    *
    * @param focusList - Optional list of neuron indices to focus on.
-   * @param mutationBias - Optional prediction-error-guided mutation bias (Issue #1557).
    * @returns true if the mutation changed the creature, false otherwise.
    */
-  protected abstract performMutation(
-    focusList?: number[],
-    mutationBias?: MutationBias,
-  ): boolean;
+  protected abstract performMutation(focusList?: number[]): boolean;
 
   /**
    * Selects a random hidden neuron index, respecting focus list constraints.

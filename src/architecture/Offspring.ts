@@ -16,7 +16,10 @@ import { Creature } from "@creature";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { neuronWireLabelForDiagnostics } from "@neuron/NeuronSerialization.ts";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import {
+  getRandomNumberGenerator,
+  randomUUID,
+} from "@utils/RandomNumberGenerator.ts";
 import { prepareCreatureForBreeding } from "@upgrade/Upgrade.ts";
 import { writeDiagnostics } from "@utils/Diagnostics.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -43,6 +46,7 @@ import {
 } from "@wasm/ProducerCompileGuard.ts";
 import { exportJSONUnchecked } from "@creature/CreatureSerialization.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 
 /**
  * Issue #3473: The pre-fix offspring snapshot is only consumed by the rare
@@ -824,6 +828,16 @@ export class Offspring {
       return undefined;
     }
 
+    // Issue #4267: finalise the child at the producer boundary. Crossover
+    // copies parent synapse weights verbatim, so an exact-zero edge either
+    // parent carries survives into the offspring unless it is finalised here.
+    // NEAT-AI-core's narrow `exactZero` mode owns that finalisation (no weight,
+    // prune, role or orphan logic here); a `changed` answer reloads the
+    // offspring and leaves its content uuid to be recomputed, and a refusal
+    // throws `TopologyError`. This is the last edit in the breed batch, so the
+    // creature handed to scoring is the finalised one.
+    finaliseExactZero(offspring);
+
     // Issue #2284: End post-breeding repair sub-phase, record successful offspring
     if (acc) {
       acc.postBreedingRepairMs += Date.now() - repairStartMs;
@@ -1012,6 +1026,12 @@ export class Offspring {
 
   private static ensureUniqueNeuronUuids(creature: Creature): void {
     const seen = new Set<string>();
+    // Issue #4261: a replacement must also avoid UUIDs held by neurons not
+    // yet visited, so collect every identity first.
+    const inUse = new Set<string>();
+    for (const neuron of creature.neurons) {
+      if (neuron.uuid) inUse.add(neuron.uuid);
+    }
     for (const neuron of creature.neurons) {
       if (neuron.type !== "hidden" && neuron.type !== "constant") continue;
       const uuid = neuron.uuid;
@@ -1020,7 +1040,9 @@ export class Offspring {
         seen.add(uuid);
         continue;
       }
-      neuron.uuid = crypto.randomUUID();
+      const fresh = randomUUID((candidate) => inUse.has(candidate));
+      inUse.add(fresh);
+      neuron.uuid = fresh;
     }
   }
 

@@ -92,7 +92,9 @@ Workers handle evaluation, training, discovery, and breeding in parallel.
 runs on the native `libneat_ai_backpropagation` (Issue #4241). A worker that
 fails to initialise is retired rather than replaced by in-process execution:
 in-process native work could not be released if its worker were quarantined
-(Issue #4126). See
+(Issue #4126). With `trainPerGen > 0`, `evolveDir` loads the library once before
+starting workers and throws `RustTrainDirError` (`LIBRARY_MISSING`) naming the
+searched paths when it cannot (Issue #4262). See
 [Exiting when a worker cannot be stopped](../config/WORKERS.md#-exiting-when-a-worker-cannot-be-stopped).
 
 ## 🗃️ WASM cache control

@@ -60,14 +60,9 @@ export type {
 /**
  * Episode-rollout API.
  *
- * - {@link EpisodeAdapter} (abstract class, Issue #2626) is the class-shaped
- *   contract for `Creature.evolveRL()` and the milestone reinforcement-learning
- *   rewrite. New code should subclass this.
- * - {@link LegacyEpisodeAdapter} (interface, Issue #2611) is the original
- *   `evolveEnv()` adapter shape. Retained until the runner sub-issue
- *   replaces `evolveEnv()`. {@link EpisodicOptions} extends `NeatOptions`
- *   with the trial-averaging and reward-mapping knobs specific to that
- *   legacy episode-based fitness path.
+ * {@link EpisodeAdapter} (abstract class, Issue #2626) is the contract for
+ * `Creature.evolveRL()`: subclass it to evolve a creature against a
+ * simulator.
  */
 export { EpisodeAdapter } from "@creature/EpisodeAdapter.ts";
 export type { StepResult } from "@creature/EpisodeAdapter.ts";
@@ -95,12 +90,8 @@ export type {
 // Issue #3779: run-level training-outcome totals (improvements, regressions,
 // no-change, skipped) recorded on every evolve* result.
 export type { TrainingOutcomeTotals } from "@creature/TrainingOutcomeTotals.ts";
-export type {
-  EpisodeTrialsEvent,
-  EpisodicOptions,
-  LegacyEpisodeAdapter,
-} from "@creature/EpisodicFitnessTypes.ts";
-export { defaultRewardToError } from "@creature/EpisodicFitnessTypes.ts";
+export type { EpisodeTrialsEvent } from "@creature/EpisodeTrials.ts";
+export { defaultRewardToError } from "@creature/EpisodeTrials.ts";
 
 /**
  * Creature Interfaces
@@ -750,20 +741,6 @@ export type {
 export type { PruneReport } from "@wasm/WasmPruneShared.ts";
 export { WasmError } from "@errors/WasmError.ts";
 export type { WasmErrorReason } from "@errors/WasmError.ts";
-
-/**
- * Upgrade to version 2.0.0
- *
- * Migrates a creature export whose `semanticVersion` starts with `1.` to
- * `2.0.0` by expanding the activation functions deprecated in that release —
- * `HYPOT` and `HYPOTv2` — into equivalent `SQUARE`/`SQRT`/`IDENTITY`
- * sub-networks, so the upgraded creature adds neurons and synapses. Throws
- * when the creature is already at `2.x` or higher, so it is not safe to call
- * unconditionally — check `semanticVersion` first.
- *
- * @see {@link module:src/upgrade/UpgradeTwo}
- */
-export { upgradeTwo } from "@upgrade/UpgradeTwo.ts";
 
 /**
  * Discovery formatting utilities

@@ -38,8 +38,35 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   scorer that cannot apply the weights throws a `ScorerStrictError` (reason
   `OUTPUT_WEIGHTS`), and a trainer that cannot throws a `RustTrainDirError`
   (reason `OUTPUT_WEIGHTS`). `customCost` and `CostFX` are unchanged.
+- **Issue #4241:** `trainDir` stops at `targetError` again. The TypeScript loop
+  stopped once the best error met `targetError`; the Rust trainer ignored it and
+  ran every epoch. `targetError` (default 0.05) now goes to the trainer when the
+  library advertises the `targetError` capability (NEAT-AI-Backpropagation
+  0.1.59), and the trainer stops after the epoch whose best error, measured with
+  the run's cost, meets it. An older library is not sent the field; the run
+  trains every epoch and logs one warning per library. The deleted test
+  "trainDir stops when it reaches the target error" is restored against the Rust
+  trainer.
+
+### Fixed
+
+- **Issue #4261:** seeded runs now draw neuron UUIDs from the seed, so
+  `evolveDir` with a fixed seed, `threads: 1` and `trainPerGen: 0` gives the
+  same champion. The docs now name what the seed does not control: background
+  training (`trainPerGen` > 0) and wall-clock budgets (`timeoutMinutes`). A
+  seeded UUID is never one the target creature already carries, so restarting a
+  seed against a creature kept from an earlier run cannot hand a new neuron an
+  existing neuron's identity.
 
 ### Removed
+
+- **Issue #4241 (breaking):** the training options `warmRestartPeriod` and
+  `biasWeightCoordinationFactor`, and the `COORDINATION_FACTOR` export, are
+  gone. Only the TypeScript trainer read them; the Rust trainer restarts every
+  10 iterations and has no bias-weight coordination step. Setting either option
+  now throws a `ConfigurationError` with reason `REMOVED_OPTION` instead of
+  being ignored. The Rust `adaptive` strategy has no error-magnitude scaling;
+  the `learningRateStrategy` docs now say so.
 
 - **Issue #4240 (breaking):** the TypeScript back-propagation code is gone;
   training runs only in the Rust trainer through `trainDir`. Removed
@@ -50,13 +77,52 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   TypeScript training loop, and the `--native-core-backprop` flag of
   `quality.sh`, together with their tests and benches. Discovery recording
   (elastic error distribution) is unchanged.
+- **Breaking:** the `HYPOT`, `HYPOTv2` and `MEAN` activations are gone, with
+  `src/deprecated/`, `upgradeOne`, `upgradeTwo` and the `upgradeTwo` export from
+  `mod.ts`. A creature that still uses one of them no longer loads:
+  `Activations.find()` throws an `ActivationError` saying the activation was
+  removed. Every current GRQ creature (4.x) was checked and uses none of them.
+  `upgrade()` now promotes 0.x and 1.x creatures straight to 2.0.0 before the
+  usual 4.x check. `SquashType` numbers 35 to 37 stay unused, and the WASM
+  binary validator now accepts squash bytes up to 34. The test fixtures that
+  used these activations were rewritten (`MEAN` as `IDENTITY` with scaled
+  weights, `HYPOT`/`HYPOTv2` as `MAXIMUM`).
+- **Breaking:** `Creature.evolveEnv()` and its object-shaped episode API are
+  gone: `evolveEnv` (method and function), `EpisodicFitness`,
+  `LegacyEpisodeAdapter` and `EpisodicOptions` (`trialsPerScore`,
+  `initialPerturbation`, `rewardToError`). Subclass `EpisodeAdapter` and call
+  `Creature.evolveRL()`; `episodesPerCreature` replaces `trialsPerScore`.
+  `EpisodeTrialsEvent` and `defaultRewardToError` are still exported, now from
+  `src/creature/EpisodeTrials.ts`.
+
+- **Predictive coding (breaking):** removed the experimental predictive-coding
+  training mode and everything that served it: the `predictiveCoding` option on
+  `NeatOptions` and `TrainOptions`, `PredictiveCodingConfig`,
+  `src/predictiveCoding/` (inference, learning, adaptive scaling and the
+  prediction-error-guided mutation bias), the prediction fields on
+  `CreatureState`, the `predictive-coding` approach tags, and their tests,
+  benches and docs. Passing `predictiveCoding` to `createNeatConfig` now throws
+  a `ConfigurationError` with reason `REMOVED_OPTION` instead of being ignored.
+  Creatures saved with an old predictive-coding approach tag still load.
 
 ### Changed
+
+- **Issue #4262:** `evolveDir` refuses to start when `trainPerGen > 0` and
+  `libneat_ai_backpropagation` cannot be loaded, throwing `RustTrainDirError`
+  (`LIBRARY_MISSING`) that names the paths searched, instead of evolving with
+  every training task failing. Set `trainPerGen: 0` to evolve without backprop.
+  `evolveRL` is unaffected (it never dispatches training).
 
 - **Issue #4240:** `trainDir` refuses a creature with a frozen synapse or neuron
   with `RustTrainDirError` reason `FROZEN`. The Rust trainer does not model
   freezing, so it would have moved the frozen values silently. Call
   `unfreezeAll()` before training.
+
+- The `discovery_complete` training event now reports
+  `outcome: "analysis_incomplete"` instead of `"no_change"` when discovery's
+  analysis was skipped or cut short (the discover result's `analysisOutcome` is
+  not `completed`) and no improvement was found. Consumers switching
+  exhaustively on `outcome` must handle the new member (Issue #4245).
 
 ### Fixed
 

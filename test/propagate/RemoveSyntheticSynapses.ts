@@ -6,7 +6,12 @@
  * orphaned neurons are properly handled by the standard compact function.
  */
 
-import { assertEquals, assertNotEquals } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertNotEquals,
+} from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { generateSyntheticSynapses } from "@propagate/SyntheticSynapses.ts";
@@ -43,9 +48,20 @@ Deno.test("removeSyntheticSynapses - removes all near-zero synthetic synapses", 
   // All synthetic synapses remain at zero weight (simulate no training effect)
   const result = removeSyntheticSynapses(creature, syntheticKeys);
 
-  // All synthetic synapses should be zeroed and removed by compact
+  // All synthetic synapses should be zeroed and removed by compact.
   assertEquals(result.removed, syntheticKeys.size);
-  assertEquals(creature.synapses.length, originalSynapseCount);
+  assert(
+    creature.synapses.length <= originalSynapseCount,
+    "compaction must not add synapses while removing the synthetic ones",
+  );
+  for (const synapse of creature.exportJSON().synapses) {
+    assert(
+      synapse.weight !== 0,
+      `compaction left a zero-weight synapse: ` +
+        `${synapse.fromUUID} -> ${synapse.toUUID}`,
+    );
+  }
+  creature.validate();
 });
 
 Deno.test("removeSyntheticSynapses - retains trained synthetic synapses", () => {
@@ -91,10 +107,10 @@ Deno.test("removeSyntheticSynapses - retains trained synthetic synapses", () => 
   assertEquals(retained!.weight, 0.5);
 });
 
-Deno.test("removeSyntheticSynapses - compact handles orphaned hidden neuron (converts to constant)", () => {
+Deno.test("removeSyntheticSynapses - compact preserves an orphaned hidden neuron's constant contribution", () => {
   // h2 has only one inward connection which is synthetic.
   // After removal, h2 has no inward connections but has outward → compact
-  // converts it to constant.
+  // folds its constant contribution into the target rather than dropping it.
   const json: CreatureExport = {
     input: 1,
     output: 1,
@@ -116,21 +132,27 @@ Deno.test("removeSyntheticSynapses - compact handles orphaned hidden neuron (con
   creature.connect(0, h2Idx, 0); // zero-weight synthetic
   const syntheticKeys = new Set<string>([`0-${h2Idx}`]);
 
+  const probes = [0, 0.5, -0.3];
+  const expected = probes.map((input) =>
+    creature.activate(new Float32Array([input]), false)
+  );
+
   const result = removeSyntheticSynapses(creature, syntheticKeys);
 
   assertEquals(result.removed, 1);
 
-  // The orphaned hidden should be replaced by a constant neuron that preserves
-  // the original outward path to output-0.
-  const constantNeuron = creature.neurons.find((n) => n.type === "constant");
-  assertNotEquals(constantNeuron, undefined);
-  assertEquals(
-    creature.synapses.some((s) =>
-      creature.neurons[s.from].type === "constant" &&
-      creature.neurons[s.to].uuid === "output-0"
-    ),
-    true,
-  );
+  // The orphaned hidden's constant 0.5 must survive in the output, however
+  // core chooses to represent it.
+  probes.forEach((input, i) => {
+    const actual = creature.activate(new Float32Array([input]), false);
+    assertAlmostEquals(
+      actual[0],
+      expected[i][0],
+      1e-12,
+      `output for input ${input} must be preserved`,
+    );
+  });
+  creature.validate();
 });
 
 Deno.test("removeSyntheticSynapses - compact handles orphaned neuron removal (no outward connections)", () => {
@@ -207,9 +229,37 @@ Deno.test("removeSyntheticSynapses - cascade removal via compact", () => {
   creature.validate();
 });
 
-Deno.test("removeSyntheticSynapses - output neurons always retain at least one connection", () => {
-  // Output has only one inward connection which is synthetic.
-  // Compact protects the last inward connection to output neurons.
+Deno.test("removeSyntheticSynapses - a zeroed probe is removed while a real inbound keeps the output connected", () => {
+  // input-0 is the output's real inbound; input-1 is a temporary synthetic
+  // probe that training left at zero. The zeroed probe goes and the output
+  // keeps its real connection.
+  const json: CreatureExport = {
+    input: 2,
+    output: 1,
+    neurons: [
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "output-0", weight: 0.5 },
+      { fromUUID: "input-1", toUUID: "output-0", weight: 0 },
+    ],
+  };
+  const creature = Creature.fromJSON(json);
+
+  const outputIdx = creature.neurons.findIndex((n) => n.type === "output");
+  const syntheticKeys = new Set<string>([`1-${outputIdx}`]);
+
+  const result = removeSyntheticSynapses(creature, syntheticKeys);
+
+  assertEquals(result.removed, 1);
+  assertEquals(creature.synapses.length, 1);
+  assertEquals(creature.synapses[0].weight, 0.5);
+});
+
+Deno.test("removeSyntheticSynapses - core noOp finalisation removes a zeroed probe that is an output's only inbound (Issue #4268)", () => {
+  // The probe is the output's last inbound, so core's safe compaction answers
+  // noOp and its guard would keep the zero edge. The probe mark lets the
+  // exact-zero finalisation remove it: the caller declared the edge temporary.
   const json: CreatureExport = {
     input: 1,
     output: 1,
@@ -217,22 +267,22 @@ Deno.test("removeSyntheticSynapses - output neurons always retain at least one c
       { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
     ],
     synapses: [
-      { fromUUID: "input-0", toUUID: "output-0", weight: 0.5 },
+      { fromUUID: "input-0", toUUID: "output-0", weight: 0 },
     ],
   };
   const creature = Creature.fromJSON(json);
 
-  // The existing synapse is the only one to output. Mark it as synthetic
-  // and near-zero.
   const outputIdx = creature.neurons.findIndex((n) => n.type === "output");
-  creature.synapses[0].weight = 0;
   const syntheticKeys = new Set<string>([`0-${outputIdx}`]);
 
-  removeSyntheticSynapses(creature, syntheticKeys);
+  const result = removeSyntheticSynapses(creature, syntheticKeys);
 
-  // The weight was already 0, so it's "zeroed" but compact should preserve
-  // the last connection to the output neuron.
-  assertEquals(creature.synapses.length, 1);
+  assertEquals(result.removed, 1);
+  assertEquals(
+    creature.synapses.length,
+    0,
+    "the zeroed probe does not persist",
+  );
 });
 
 Deno.test("removeSyntheticSynapses - typed synapses are never removed", () => {

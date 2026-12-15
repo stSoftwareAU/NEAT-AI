@@ -39,9 +39,9 @@ Deno.test("clampAndTrack: positive overflow is clamped and counted", () => {
 
 Deno.test("clampAndTrack: negative overflow is clamped with sign preserved", () => {
   resetOverflowGuardStats();
-  const out = clampAndTrack(-2.6680832284972457e+28, "predictiveCoding.bias");
+  const out = clampAndTrack(-2.6680832284972457e+28, "training.bias");
   assertEquals(out, -MAX_SAFE_WEIGHT_BIAS);
-  assertEquals(getOverflowGuardStats().counts["predictiveCoding.bias"], 1);
+  assertEquals(getOverflowGuardStats().counts["training.bias"], 1);
 });
 
 Deno.test("clampAndTrack: counters are isolated per source", () => {

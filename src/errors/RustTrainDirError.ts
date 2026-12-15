@@ -7,14 +7,13 @@
  * trainer behind `trainDir`, and each of those diversions is this error
  * instead. {@link reason} names which one, so a caller can tell a request it
  * must change (`COST`, `DROPOUT`, …) from a host that lacks the library
- * (`LIBRARY_MISSING`).
+ * (`LIBRARY_MISSING`). `evolveDir` throws `LIBRARY_MISSING` too, at start-up,
+ * when it will train and the library cannot be loaded (Issue #4262).
  *
  * @module RustTrainDirError
  */
 
 export type RustTrainDirErrorReason =
-  /** Predictive coding is not backpropagation and has no Rust trainer. */
-  | "PREDICTIVE_CODING"
   /**
    * A cost the Rust trainer does not measure with (it takes MSE, MAE, RMSE
    * and CostFX), or one the loaded library does not advertise.
@@ -39,7 +38,10 @@ export type RustTrainDirErrorReason =
    * unweighted.
    */
   | "OUTPUT_WEIGHTS"
-  /** `libneat_ai_backpropagation` could not be resolved or opened. */
+  /**
+   * `libneat_ai_backpropagation` could not be resolved or opened. Also thrown
+   * by `evolveDir`'s start-up check when `trainPerGen > 0` (Issue #4262).
+   */
   | "LIBRARY_MISSING";
 
 export class RustTrainDirError extends Error {

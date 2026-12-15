@@ -652,7 +652,6 @@ export function scheduleTraining(
     maximumWeightAdjustmentScale: neat.config.maximumWeightAdjustmentScale,
     feedbackLoop: neat.config.feedbackLoop,
     sparseRatio: neat.config.sparseRatio,
-    predictiveCoding: neat.config.predictiveCoding,
     // The worker trains with the run's weighted MSE / RMSE, the same cost the
     // scorer ranks the population by.
     outputWeights: neat.config.outputWeights,

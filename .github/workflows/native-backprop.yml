@@ -6,7 +6,7 @@ name: Native backprop deadline
 # and a legacy engine. Both engines are built from pinned commits of
 # NEAT-AI-Backpropagation:
 #
-#   NEW    - advertises the `deadline` capability (v0.1.50)
+#   NEW    - advertises the `deadline`, `cost` and `targetError` capabilities (v0.1.59)
 #   LEGACY - predates it (v0.1.49), proving older engines keep working
 #
 # The build step exports NEAT_AI_BACKPROP_DEADLINE_NEW and
@@ -38,7 +38,7 @@ jobs:
     permissions:
       contents: read
     env:
-      NEW_ENGINE_REV: 6f75139fad19191beb8fe19e0c316d2f121ace7d
+      NEW_ENGINE_REV: b728aa3d781895f21ad50b91d7312e184ea99828
       LEGACY_ENGINE_REV: f444bc4c1d73c088e8ec1188252df6da4501efca
     steps:
       - name: Checkout Code

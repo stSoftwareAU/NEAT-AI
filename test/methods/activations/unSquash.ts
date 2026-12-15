@@ -2,7 +2,6 @@ import { assert, assertAlmostEquals, fail } from "@std/assert";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
-import { HYPOT } from "@deprecated/HYPOT.ts";
 import { IF } from "@methods/activations/aggregate/IF.ts";
 import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
 import { MINIMUM } from "@methods/activations/aggregate/MINIMUM.ts";
@@ -19,8 +18,6 @@ import { SOFTSIGN } from "@methods/activations/types/SOFTSIGN.ts";
 import { STEP } from "@methods/activations/types/STEP.ts";
 import { Swish } from "@methods/activations/types/Swish.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
-import { HYPOTv2 } from "@deprecated/HYPOTv2.ts";
-import { MEAN } from "@deprecated/MEAN.ts";
 
 function makeValues() {
   const values: number[] = [];
@@ -323,9 +320,6 @@ Deno.test("unSquash", () => {
     if (
       name === MINIMUM.NAME ||
       name === MAXIMUM.NAME ||
-      name === HYPOT.NAME ||
-      name === HYPOTv2.NAME ||
-      name === MEAN.NAME ||
       name === IF.NAME
     ) {
       return;

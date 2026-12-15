@@ -36,7 +36,6 @@ sweep does not relitigate it.
 | Area                                           | Pass                           | Disposition                                                                                                                                                  |
 | ---------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/wasm/`, `.github/workflows/`, and friends | #3673 (`vibe-msi7zknu-e4a289`) | Findings filed as #3667–#3672; residue tracked on #3673.                                                                                                     |
-| `src/predictiveCoding/`                        | #3685                          | **Clean** — see below.                                                                                                                                       |
 | `src/transfer/`                                | #3685                          | **Finding** → #3714 (unbounded allocation at the checkpoint deserialisation boundary).                                                                       |
 | `src/intelligentDesign/` (incl. `workers/`)    | #3685                          | **Finding** → #3715 (path traversal from an unvalidated neuron `uuid`).                                                                                      |
 | `src/onnx/`                                    | #3685                          | **Clean** — see below. Completes the partial coverage from #3673, which confirmed the absence of an importer but did not read the encoders.                  |
@@ -44,34 +43,6 @@ sweep does not relitigate it.
 | `bench/`, `test/`                              | —                              | Deliberately out of scope. Neither ships to consumers, and neither processes untrusted input in production. Include only if a future finding gives a reason. |
 
 ## ✅ Cleared areas
-
-### `src/predictiveCoding/` — clean (#3685)
-
-All six files read in full. The directory contains no `Deno.env`, `Deno.Command`
-/ `Deno.run`, `eval`, `new Function`, or dynamic `import()`.
-
-The only dangerous-sink surface is `PredictiveCodingTrainer.ts:139`
-(`Deno.openSync`), whose path is a caller-supplied `string[]` parameter never
-concatenated from parsed data — there is no traversal primitive because no
-segment is joined in from file content.
-
-Allocations were traced to their bounds. `PredictiveCodingTrainer.ts:114-121`
-sizes buffers from `creature.input + creature.output`, which _is_ model-derived,
-but `Creature.fromJSON` hoists `assertValidCreatureShape` (cap
-`MAX_NEURON_COUNT = 1_000_000`, Issue #3672) ahead of any load work, so the
-worst case is a bounded buffer. `PredictiveCodingInference.ts:79/115/164`
-allocate from the already-materialised neuron array, not a raw JSON scalar.
-`config.inferenceSteps` and `options.iterations` are developer-supplied
-in-process. There is no recursion in the directory.
-
-Considered and dismissed: `neuron.squash` is a raw string from creature JSON and
-reaches `Activations.find()` at `PredictionErrorComputation.ts:59`,
-`PredictiveCodingInference.ts:119`, and `PredictiveCodingLearning.ts:112`.
-Activation names _do_ eventually reach `new Function()` bodies in the activation
-compilers, but `Activations.find`
-(`src/methods/activations/Activations.ts:108-113`) resolves against a fixed
-registry and throws `ActivationError` on an unknown name, so no
-attacker-controlled string reaches a compiler on this path.
 
 ### `src/onnx/` — clean (#3685)
 

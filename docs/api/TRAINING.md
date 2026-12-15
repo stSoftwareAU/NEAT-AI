@@ -56,13 +56,12 @@ interface BackPropagationOptions {
 
 `TrainOptions` extends `BackPropagationOptions` with these optional fields:
 
-| Field                | Type                     | Default  | Description                                                                               |
-| -------------------- | ------------------------ | -------- | ----------------------------------------------------------------------------------------- |
-| `syntheticSynapses`  | `boolean`                | `false`  | Generate dense inter-layer synapses before backprop, then prune near-zero ones after.     |
-| `predictiveCoding`   | `PredictiveCodingConfig` | disabled | Use local Hebbian learning rules instead of standard backpropagation.                     |
-| `feedbackLoop`       | `boolean`                | `false`  | Feed previous output back as input for time-series tasks.                                 |
-| `trainingSampleRate` | `number`                 | `1`      | Fraction of the dataset each **backprop** iteration reads (0.0001–1). Not a fitness knob. |
-| `outputWeights`      | `number[]`               | unset    | Per-output weights for a weighted MSE / RMSE, applied only by the Rust trainer.           |
+| Field                | Type       | Default | Description                                                                               |
+| -------------------- | ---------- | ------- | ----------------------------------------------------------------------------------------- |
+| `syntheticSynapses`  | `boolean`  | `false` | Generate dense inter-layer synapses before backprop, then prune near-zero ones after.     |
+| `feedbackLoop`       | `boolean`  | `false` | Feed previous output back as input for time-series tasks.                                 |
+| `trainingSampleRate` | `number`   | `1`     | Fraction of the dataset each **backprop** iteration reads (0.0001–1). Not a fitness knob. |
+| `outputWeights`      | `number[]` | unset   | Per-output weights for a weighted MSE / RMSE, applied only by the Rust trainer.           |
 
 > [!IMPORTANT]
 > **`trainingSampleRate` samples records for backpropagation only.** It resolves
@@ -157,9 +156,8 @@ exported from `mod.ts`. They are documented here for architectural reference.
 `trainDir(creature, dataDir, options, cost)` remains synchronous.
 `WorkerProcessor` awaits `trainDirAsync` with the same arguments and result
 contract. Its native FFI call or CLI subprocess is asynchronous, allowing a
-quarantined worker to terminate without waiting for training (Issue #4126). The
-TypeScript/WASM loop and predictive coding still run synchronously. Neither
-entry point is exported from `mod.ts`.
+quarantined worker to terminate without waiting for training (Issue #4126).
+Neither entry point is exported from `mod.ts`.
 
 Native-enabled `evolveDir` uses a real worker even with `threads: 1` and refuses
 an in-process initialisation fallback, so quarantine can drop the isolate's
@@ -280,8 +278,7 @@ The safe variant is exactly these exact, lossless transforms:
    the fixed scalar `bias`. For every **non-aggregate** consumer `B`, the
    contribution `weight · constant.bias` is folded into `B.bias` and the synapse
    dropped; once a constant has no outbound synapses it is deleted. A constant
-   feeding an **aggregate** consumer
-   (`MAXIMUM`/`MINIMUM`/`IF`/`HYPOT`/`HYPOTv2`) is retained.
+   feeding an **aggregate** consumer (`MAXIMUM`/`MINIMUM`/`IF`) is retained.
    (`src/compact/ConstantFold.ts`)
 2. **Transitive constant fold to a fixpoint + zero-varying-input collapse.**
    Each fold can turn another neuron's inputs entirely constant, so the pass
@@ -318,8 +315,8 @@ The safe variant is exactly these exact, lossless transforms:
    member **latest in the export's neuron order**, so every redirected synapse
    stays forward rather than becoming a stripped recurrent edge; the target must
    **sum** the contributions, so every aggregate target
-   (`MAXIMUM`/`MINIMUM`/`HYPOT`/`HYPOTv2`/`IF`) is declined — `IF` included,
-   because re-associating one of its per-role float32 sums is exact only in real
+   (`MAXIMUM`/`MINIMUM`/`IF`) is declined — `IF` included, because
+   re-associating one of its per-role float32 sums is exact only in real
    arithmetic, and a rounding-sized shift either flips its branch selector or
    moves the selected branch's value. (`src/compact/ParallelBridgeMerge.ts`)
 
@@ -352,8 +349,6 @@ flowchart LR
   generation.
 - [`docs/BACKPROP_ELASTICITY.md`](../BACKPROP_ELASTICITY.md) — narrative on
   minimum-change weight updates.
-- [`docs/PREDICTIVE_CODING.md`](../PREDICTIVE_CODING.md) — predictive coding
-  training mode.
 
 ---
 

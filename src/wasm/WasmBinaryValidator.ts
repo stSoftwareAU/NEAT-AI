@@ -61,13 +61,13 @@ const NEURON_HEADER_SIZE = 12;
 const SYNAPSE_RECORD_SIZE = 12;
 
 /**
- * Largest valid `squash_type` byte. Matches `SquashType.Mean = 37` in
- * `src/wasm/SquashType.ts` and the corresponding enum in
- * `neat-core/src/squash.rs`. Rust's `From<u8>` falls back to `Identity` for
- * out-of-range bytes, so this check catches producer bugs that would
- * otherwise be silently coerced.
+ * Largest valid `squash_type` byte. Matches `SquashType.If = 34`, the last
+ * entry in `src/wasm/SquashType.ts`; 35 to 37 were the removed HYPOT, HYPOTv2
+ * and MEAN, which this producer never emits. Rust's `From<u8>` falls back to
+ * `Identity` for out-of-range bytes, so this check catches producer bugs that
+ * would otherwise be silently coerced.
  */
-const MAX_SQUASH_TYPE = 37;
+const MAX_SQUASH_TYPE = 34;
 
 /**
  * Largest valid `synapse_type` byte. Matches `SynapseType::Positive = 3` in

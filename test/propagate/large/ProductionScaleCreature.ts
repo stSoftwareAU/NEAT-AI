@@ -27,7 +27,6 @@ export function createSeededRng(seed: number): () => number {
 
 /**
  * Squash functions grouped by category to ensure diverse representation.
- * Excludes deprecated functions (HYPOT, HYPOTv2, MEAN).
  */
 export const SQUASH_CATEGORIES = {
   sigmoid: ["LOGISTIC", "BIPOLAR_SIGMOID", "LogSigmoid"],

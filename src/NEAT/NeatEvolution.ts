@@ -135,7 +135,7 @@ export interface EvolveResult {
 
 /**
  * Issue #4052: the result for a generation abandoned by the hard deadline.
- * Callers that await `evolve()` directly (`evolveEnv`, `evolveRL`, and
+ * Callers that await `evolve()` directly (`evolveRL`, and
  * `evolveDir` when the in-fitness watchdog beats its race poll) feed a
  * fitness-abandoned result straight into `finishGeneration`, so it must stay
  * real: the champion and the averages are read from a sorted *copy* of
@@ -262,6 +262,11 @@ export async function evolve(
     neat.currentGeneration > neat.warmupGenerations
   ) {
     neat.warmupLockLiftLogged = true;
+    // Issue #4267: the lock has lifted for this seed, so finalise the zeroed
+    // dead-input edges `creatureForDataset` deferred (Issue #2828) before this
+    // generation is scored. A seed the run has already replaced is skipped —
+    // its offspring were finalised by the breeding boundary.
+    neat.finaliseDeferredWarmupSeeds();
     getLogger().info(
       `warm-up: structural lock lifted at currentGeneration=` +
         `${neat.currentGeneration} (warmupGenerations=${neat.warmupGenerations})`,
@@ -381,7 +386,7 @@ export async function evolve(
   // bail out before anything below sorts, scores-to-disk or commits it. The
   // generation is not banked (generationsCompleted), but its scored result is
   // still handed back from a sorted copy: callers awaiting evolve() directly
-  // (evolveEnv, evolveRL) go on to adopt its champion.
+  // (evolveRL) go on to adopt its champion.
   if (neat.isRunAbandonedSince(scheduledEpoch)) {
     getLogger().warn(
       `[Neat] Generation ${neat.currentGeneration} abandoned past the ` +

@@ -13,8 +13,8 @@ import type {
 /**
  * Result returned from every training entry point.
  *
- * The fields are intentionally minimal so that the standard, predictive
- * coding, and cross-validation pipelines produce the same shape.
+ * The fields are intentionally minimal so that the standard and
+ * cross-validation pipelines produce the same shape.
  */
 export interface TrainingResult {
   /** Short creature identifier (last 8 chars of UUID). */
@@ -29,10 +29,8 @@ export interface TrainingResult {
   compact: CreatureExport | undefined;
   /**
    * `true` when a deadline-capable native trainer stopped the run at its
-   * absolute deadline (Issue #4119), or when the predictive-coding trainer was
-   * stopped by the task deadline (Issue #4146). Absent for the standard
-   * TypeScript loop and for a legacy native trainer, which cannot report a
-   * timeout.
+   * absolute deadline (Issue #4119). Absent for a legacy native trainer,
+   * which cannot report a timeout.
    */
   timedOut?: boolean;
   /**
@@ -41,9 +39,7 @@ export interface TrainingResult {
    * the selection. `"partial"` and `"unmeasured"` mean no MSE was measured, so
    * `error` is the creature's pre-training error (the `error` tag, or the
    * `untrained-error` tag the worker dispatch sends instead), or `NaN` when
-   * neither holds a finite number. Set by the predictive-coding trainer when
-   * the task deadline stopped it (Issue #4146). Absent for the standard
-   * TypeScript loop and for a legacy native trainer.
+   * neither holds a finite number. Absent for a legacy native trainer.
    */
   bestMeasure?: "full" | "partial" | "unmeasured";
 }

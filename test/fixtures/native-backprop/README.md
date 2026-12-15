@@ -12,6 +12,7 @@ the producers below if the contract moves.
 | NEW engine    | stSoftwareAU/NEAT-AI-Backpropagation git `947cbb5` | `0.1.50` | yes (`deadline` v1)                                                       |
 | LEGACY engine | stSoftwareAU/NEAT-AI-Backpropagation git `f444bc4` | `0.1.49` | no (no `neat_backprop_capabilities` symbol, no `capabilities` subcommand) |
 | COST engine   | stSoftwareAU/NEAT-AI-Backpropagation git `af89dfb` | `0.1.58` | yes (`deadline` v1 and `cost` v1)                                         |
+| TARGET engine | stSoftwareAU/NEAT-AI-Backpropagation git `a848267` | `0.1.59` | yes (`deadline` v1, `cost` v1 and `targetError` v1)                       |
 
 ## Files
 
@@ -19,6 +20,11 @@ the producers below if the contract moves.
   subcommand, pretty-printed the same way (Issue #4241). It adds the `cost` v1
   entry: `requestField` `cost`, `cliFlag` `--cost`, and the costs the trainer
   measures with, `MSE`, `MAE`, `RMSE` and `CostFX`.
+
+- `capabilities-target-error.json` — the stdout of the TARGET engine's CLI
+  `capabilities` subcommand, pretty-printed the same way (Issue #4241). It adds
+  the `targetError` v1 entry: `requestField` `targetError` and `cliFlag`
+  `--target-error`.
 
 - `capabilities-new.json` — the stdout of the NEW CLI `capabilities` subcommand,
   pretty-printed (whitespace only; content unchanged):

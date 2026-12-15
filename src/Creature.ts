@@ -1125,22 +1125,6 @@ export class Creature implements CreatureInternal {
   }
 
   /**
-   * Evolve the creature against a streaming-observation simulator
-   * (Issue #2611). See {@link training.evolveEnv}.
-   */
-  evolveEnv<S, A>(
-    adapter: import("./creature/EpisodicFitnessTypes.ts").LegacyEpisodeAdapter<
-      S,
-      A
-    >,
-    options:
-      & NeatOptions
-      & import("./creature/EpisodicFitnessTypes.ts").EpisodicOptions,
-  ): Promise<training.EvolveResult> {
-    return training.evolveEnv(this, adapter, options);
-  }
-
-  /**
    * Evolve the creature against a streaming-observation simulator using the
    * class-shaped {@link import("./creature/EpisodeAdapter.ts").EpisodeAdapter}
    * contract (Issue #2628). Per-creature fitness is the mean return across

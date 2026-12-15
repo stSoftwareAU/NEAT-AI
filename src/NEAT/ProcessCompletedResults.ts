@@ -8,7 +8,7 @@
 
 import { assert } from "@std/assert";
 import { blue } from "@std/fmt/colors";
-import { addTag, getTag, removeTag } from "@stsoftware/tags/mod";
+import { addTag, removeTag } from "@stsoftware/tags/mod";
 
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -67,24 +67,7 @@ export function processCompletedResults(
     // `Neat.commitMergedTraining()`, whatever `verbose` says.
     mergedTrainIDs.set(r.train.ID, r.duration);
 
-    // Issue #1913: Preserve PC approach tag from trace if present.
-    const traceJSON = r.train.trace ? r.train.trace : null;
-    const pcApproach = traceJSON ? getTag(traceJSON, "approach") : null;
-    const isPC = pcApproach === "predictive-coding";
-
-    addTag(
-      json,
-      "approach",
-      (isPC ? "predictive-coding" : "trained") as Approach,
-    );
-    if (isPC && traceJSON) {
-      const pcEnergy = getTag(traceJSON, "pc-energy");
-      const pcSteps = getTag(traceJSON, "pc-inference-steps");
-      const pcChanged = getTag(traceJSON, "pc-changed");
-      if (pcEnergy) addTag(json, "pc-energy", pcEnergy);
-      if (pcSteps) addTag(json, "pc-inference-steps", pcSteps);
-      if (pcChanged) addTag(json, "pc-changed", pcChanged);
-    }
+    addTag(json, "approach", "trained" satisfies Approach);
     delete json.memetic;
     removeTag(json, "approach-logged");
     addTag(json, "trainID", r.train.ID);
@@ -110,20 +93,7 @@ export function processCompletedResults(
         );
       }
 
-      // Issue #1913: Preserve PC approach on compact variant too.
-      addTag(
-        compactJSON,
-        "approach",
-        (isPC ? "predictive-coding-compact" : "compact") as Approach,
-      );
-      if (isPC && traceJSON) {
-        const pcEnergy = getTag(traceJSON, "pc-energy");
-        const pcSteps = getTag(traceJSON, "pc-inference-steps");
-        const pcChanged = getTag(traceJSON, "pc-changed");
-        if (pcEnergy) addTag(compactJSON, "pc-energy", pcEnergy);
-        if (pcSteps) addTag(compactJSON, "pc-inference-steps", pcSteps);
-        if (pcChanged) addTag(compactJSON, "pc-changed", pcChanged);
-      }
+      addTag(compactJSON, "approach", "compact" satisfies Approach);
       delete compactJSON.memetic;
       removeTag(compactJSON, "approach-logged");
       addTag(compactJSON, "trainID", r.train.ID);
@@ -154,6 +124,9 @@ export function processCompletedResults(
     // (`"heap_critical_skip"`) is picked over the silent
     // `"no_change"` fallback when `DataRecorder.recordFiles()` aborted at
     // the analysis-extension boundary.
+    // Issue #4245: a skipped or cut-short analysis (`analysisOutcome` not
+    // `"completed"`) with no improvement is reported as
+    // `"analysis_incomplete"`.
     const outcome = chooseDiscoveryCompleteOutcome(r.discover);
     emitTrainingEvent(neat.config.onTrainingEvent, {
       kind: "discovery_complete",

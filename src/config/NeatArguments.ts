@@ -22,7 +22,6 @@ import type { RequiredBiasRegularisationConfig } from "@config/BiasRegularisatio
 import type { Logger } from "@utils/Logger.ts";
 import type { RandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import type { TrainingEventCallback } from "@config/TrainingEvent.ts";
-import type { RequiredPredictiveCodingConfig } from "@config/PredictiveCodingConfig.ts";
 import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import type { RequiredWasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
@@ -165,9 +164,8 @@ export interface NeatArguments {
    * `Worker.terminate()`).
    *
    * Takes effect in `evolveDir`, the entry point that schedules native-trainer
-   * tasks. It is accepted but has no effect in `evolveEnv` or `evolveRL` today:
-   * `evolveEnv` has no worker pool, and `evolveRL`'s EpisodeWorkerPool does not
-   * report unstoppable workers.
+   * tasks. It is accepted but has no effect in `evolveRL` today: its
+   * EpisodeWorkerPool does not report unstoppable workers.
    *
    * Default false: a library does not exit its host unasked. Only enable it in a
    * script that has nothing left to do after the evolve call returns (or finishes
@@ -813,15 +811,6 @@ export interface NeatArguments {
    * - successRateWindow: Number of recent generations to consider (default: 10)
    */
   fineTunePopulation: RequiredFineTunePopulationConfig;
-
-  /**
-   * Predictive Coding configuration.
-   *
-   * Issue #1553: Neuroscience-inspired learning framework where each layer
-   * generates top-down predictions and learning is driven by minimising
-   * prediction errors.
-   */
-  predictiveCoding: RequiredPredictiveCodingConfig;
 
   /**
    * WASM cache sizing configuration.

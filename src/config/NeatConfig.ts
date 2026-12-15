@@ -7,6 +7,7 @@
  */
 
 import type { NeatOptionsInput } from "@config/NeatOptions.ts";
+import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { getGlobalDebug } from "@globalAccessors";
 import {
   DEFAULT_RUST_FLUSH_BYTES,
@@ -57,7 +58,6 @@ import {
   parseMemoryConfig,
   parseParallelEvaluation,
   parsePlateauDetection,
-  parsePredictiveCoding,
   parseQuantumStep,
   parseRandomImmigrants,
   parseSelectionPressure,
@@ -200,6 +200,16 @@ export function createNeatConfig(
   env: EnvReader = Deno.env,
 ): NeatConfig {
   const opts = options as Record<string, unknown>;
+
+  // Predictive coding was removed. Unknown keys are otherwise ignored, so a
+  // caller still passing it is told rather than silently trained without it.
+  if ("predictiveCoding" in opts) {
+    throw new ConfigurationError(
+      "predictiveCoding: predictive coding was removed from NEAT-AI; " +
+        "drop the option",
+      "REMOVED_OPTION",
+    );
+  }
 
   // Issue #1400: Set up the global RNG before anything else uses randomness.
   const rng: RandomNumberGenerator = (() => {
@@ -763,9 +773,6 @@ export function createNeatConfig(
     ),
     biasRegularisation: parseBiasRegularisation(
       opts.biasRegularisation as Record<string, unknown> | undefined,
-    ),
-    predictiveCoding: parsePredictiveCoding(
-      opts.predictiveCoding as Record<string, unknown> | undefined,
     ),
     discoveryCache: parseDiscoveryCache(
       opts.discoveryCache as Record<string, unknown> | undefined,

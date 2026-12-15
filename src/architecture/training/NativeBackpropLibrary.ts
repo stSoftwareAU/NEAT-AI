@@ -12,6 +12,11 @@
  * 2. `./target/release/` (cwd)
  * 3. sibling `../NEAT-AI-Backpropagation/target/release/`
  *
+ * {@link checkNativeBackpropLoadable} is the start-up pre-flight (Issue #4262):
+ * `evolveDir` runs it before the first generation when it will train, so a
+ * missing library stops the run instead of failing every training task. It
+ * opens and closes its own handle and leaves the state below untouched.
+ *
  * The library is not opened at module load. Callers load it on first use, so
  * a worker that never trains never `dlopen`s it.
  *
@@ -203,6 +208,12 @@ export interface NativeBackpropCapabilities {
    * an unsupported version: it must then never be sent `outputWeights`.
    */
   outputWeights: NativeBackpropOutputWeightsCapability | undefined;
+  /**
+   * True when the library honours the request's `targetError` (Issue #4241):
+   * it stops after the epoch whose best error meets it. A library without
+   * this must not be sent `targetError`.
+   */
+  targetError: boolean;
 }
 
 /** JSON request for `neat_backprop_train` (camelCase wire, deny unknown). */
@@ -247,6 +258,13 @@ export interface NativeBackpropTrainRequest {
    * otherwise.
    */
   outputWeights?: number[];
+  /**
+   * Stop after the epoch whose best error, measured with `cost`, is at or
+   * below this (Issue #4241). A finite number at or above 0. It MUST be
+   * omitted unless the loaded library advertises the `targetError`
+   * capability; {@link nativeBackpropTrain} refuses it otherwise.
+   */
+  targetError?: number;
 }
 
 /** A measure of MSE over the selection (`baselineMeasure` / `bestMeasure`). */
@@ -304,14 +322,14 @@ const deferredClose = new Set<NativeBackpropHandle>();
 let loadAttempted = false;
 let loggedAvailability = false;
 
-/** The capabilities this module acts on, probed once per loaded handle. */
-type ProbedCapabilities = Pick<
-  NativeBackpropCapabilities,
-  "deadline" | "costs" | "outputWeights"
->;
-
 /** Capabilities of the currently loaded handle; `null` until first probed. */
 let capabilitiesCache: ProbedCapabilities | null = null;
+
+/** What {@link probeCapabilities} keeps per loaded handle. */
+type ProbedCapabilities = Omit<
+  NativeBackpropCapabilities,
+  "abiVersion" | "version"
+>;
 
 const MISSING_LIBRARY_MESSAGE =
   "libneat_ai_backpropagation was not found or failed to load";
@@ -345,6 +363,12 @@ const COST_CONTRACT_V1 = {
 const OUTPUT_WEIGHTS_CONTRACT_V1 = {
   requestField: "outputWeights",
   cliFlag: "--output-weights",
+} as const;
+
+/** The version-1 targetError contract (Issue #4241); any other value is refused. */
+const TARGET_ERROR_CONTRACT_V1 = {
+  requestField: "targetError",
+  cliFlag: "--target-error",
 } as const;
 
 const CAPABILITIES_SCOPE = "libneat_ai_backpropagation capabilities";
@@ -417,7 +441,43 @@ export function parseNativeBackpropCapabilities(
     deadline: parseDeadlineCapability(capabilities.deadline),
     costs: parseCostCapability(capabilities.cost),
     outputWeights: parseOutputWeightsCapability(capabilities.outputWeights),
+    targetError: parseTargetErrorCapability(capabilities.targetError),
   };
+}
+
+/**
+ * `capabilities.targetError` (Issue #4241): true for the version-1 contract,
+ * false when the entry is absent or at another version.
+ */
+function parseTargetErrorCapability(raw: unknown): boolean {
+  if (raw === undefined) return false;
+  if (!isRecord(raw)) {
+    throw fieldError(
+      CAPABILITIES_SCOPE,
+      "capabilities.targetError",
+      "must be an object when present",
+    );
+  }
+  if (typeof raw.version !== "number") {
+    throw fieldError(
+      CAPABILITIES_SCOPE,
+      "capabilities.targetError.version",
+      "must be a number",
+    );
+  }
+  if (raw.version !== 1) return false;
+  for (const [field, expected] of Object.entries(TARGET_ERROR_CONTRACT_V1)) {
+    if (raw[field] !== expected) {
+      throw fieldError(
+        CAPABILITIES_SCOPE,
+        `capabilities.targetError.${field}`,
+        `must be ${JSON.stringify(expected)} for targetError version 1 (got ${
+          JSON.stringify(raw[field])
+        })`,
+      );
+    }
+  }
+  return true;
 }
 
 /** `capabilities.deadline`: the version-1 contract, or `undefined`. */
@@ -762,47 +822,51 @@ function siblingReleaseDir(): string | null {
 }
 
 /**
+ * The locations {@link findNativeBackpropLibraryFromOptions} searches, in
+ * order (Issue #4262). The one owner of the search order, so an error naming
+ * "where we looked" cannot drift from where the search looked.
+ */
+export function nativeBackpropSearchPaths(
+  options: NativeBackpropSearchOptions,
+): string[] {
+  const paths: string[] = [];
+  const overridePath = options.overridePath?.trim();
+  if (overridePath) paths.push(overridePath);
+  if (options.homeDir) paths.push(join(options.homeDir, ".cargo", "lib"));
+  const cwd = options.cwd ?? Deno.cwd();
+  paths.push(join(cwd, "target", "release"));
+  const sibling = options.siblingDir ?? siblingReleaseDir();
+  if (sibling) paths.push(sibling);
+  paths.push(join(cwd, "..", "NEAT-AI-Backpropagation", "target", "release"));
+  return paths;
+}
+
+/**
  * Resolve `libneat_ai_backpropagation` from explicit search inputs.
  */
 export function findNativeBackpropLibraryFromOptions(
   options: NativeBackpropSearchOptions,
 ): string | null {
   const libName = nativeBackpropLibFileName();
-
-  const overridePath = options.overridePath?.trim();
-  if (overridePath) {
-    const resolved = resolveLibraryCandidate(overridePath, libName);
+  for (const candidate of nativeBackpropSearchPaths(options)) {
+    const resolved = resolveLibraryCandidate(candidate, libName);
     if (resolved) return resolved;
   }
-
-  if (options.homeDir) {
-    const cargoLib = resolveLibraryCandidate(
-      join(options.homeDir, ".cargo", "lib"),
-      libName,
-    );
-    if (cargoLib) return cargoLib;
-  }
-
-  const cwd = options.cwd ?? Deno.cwd();
-  const localTarget = resolveLibraryCandidate(
-    join(cwd, "target", "release"),
-    libName,
-  );
-  if (localTarget) return localTarget;
-
-  const sibling = options.siblingDir ?? siblingReleaseDir();
-  if (sibling) {
-    const siblingTarget = resolveLibraryCandidate(sibling, libName);
-    if (siblingTarget) return siblingTarget;
-  }
-
-  const cwdSibling = resolveLibraryCandidate(
-    join(cwd, "..", "NEAT-AI-Backpropagation", "target", "release"),
-    libName,
-  );
-  if (cwdSibling) return cwdSibling;
-
   return null;
+}
+
+/** The search inputs production uses: environment plus well-known locations. */
+export function defaultNativeBackpropSearchOptions(): NativeBackpropSearchOptions {
+  let homeDir: string | undefined;
+  try {
+    homeDir = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? undefined;
+  } catch {
+    homeDir = undefined;
+  }
+  return {
+    overridePath: readEnvString("NEAT_AI_BACKPROP_LIB_PATH"),
+    homeDir,
+  };
 }
 
 /**
@@ -810,16 +874,56 @@ export function findNativeBackpropLibraryFromOptions(
  * locations.
  */
 export function findNativeBackpropLibrary(): string | null {
-  let homeDir: string | undefined;
+  return findNativeBackpropLibraryFromOptions(
+    defaultNativeBackpropSearchOptions(),
+  );
+}
+
+/** Outcome of {@link checkNativeBackpropLoadable}. */
+export type NativeBackpropLoadCheck =
+  | { loadable: true; path: string }
+  | {
+    loadable: false;
+    searched: readonly string[];
+    /** Set when a file was found but could not be used. */
+    path?: string;
+    cause: string;
+  };
+
+/**
+ * Pre-flight check (Issue #4262): can the library be found, opened and does it
+ * report the ABI this module speaks? Uses a local handle that is always
+ * closed, and never touches the module's loaded-library state.
+ */
+export function checkNativeBackpropLoadable(
+  options: NativeBackpropSearchOptions = defaultNativeBackpropSearchOptions(),
+): NativeBackpropLoadCheck {
+  const searched = nativeBackpropSearchPaths(options);
+  const path = findNativeBackpropLibraryFromOptions(options);
+  if (path === null) return { loadable: false, searched, cause: "not found" };
+
+  let lib: Deno.DynamicLibrary<NativeBackpropSymbols>;
   try {
-    homeDir = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE") ?? undefined;
-  } catch {
-    homeDir = undefined;
+    lib = Deno.dlopen(path, NATIVE_BACKPROP_SYMBOLS);
+  } catch (error) {
+    return { loadable: false, path, searched, cause: errorText(error) };
   }
-  return findNativeBackpropLibraryFromOptions({
-    overridePath: readEnvString("NEAT_AI_BACKPROP_LIB_PATH"),
-    homeDir,
-  });
+  try {
+    const abi = lib.symbols["neat_backprop_abi_version"]();
+    if (abi !== NEAT_BACKPROP_ABI_VERSION) {
+      return {
+        loadable: false,
+        path,
+        searched,
+        cause: `reports ABI ${abi}; expected ${NEAT_BACKPROP_ABI_VERSION}`,
+      };
+    }
+    return { loadable: true, path };
+  } catch (error) {
+    return { loadable: false, path, searched, cause: errorText(error) };
+  } finally {
+    lib.close();
+  }
 }
 
 function loadNativeBackpropLibrary(): boolean {
@@ -942,6 +1046,15 @@ export function nativeBackpropOutputWeightsCapability():
   return probeCapabilities().outputWeights;
 }
 
+/**
+ * True when the loaded library honours `targetError` (Issue #4241).
+ *
+ * @throws as {@link nativeBackpropDeadlineCapability}.
+ */
+export function nativeBackpropTargetErrorCapability(): boolean {
+  return probeCapabilities().targetError;
+}
+
 /** Probe `neat_backprop_capabilities` once per loaded handle. */
 function probeCapabilities(): ProbedCapabilities {
   if (!loadNativeBackpropLibrary() || nativeLib === null) {
@@ -953,6 +1066,7 @@ function probeCapabilities(): ProbedCapabilities {
     deadline: undefined,
     costs: [],
     outputWeights: undefined,
+    targetError: false,
   };
   if (probe !== null) {
     const ptr = probe();
@@ -962,12 +1076,9 @@ function probeCapabilities(): ProbedCapabilities {
       );
     }
     const raw = new Deno.UnsafePointerView(ptr).getCString();
-    const capabilities = parseNativeBackpropCapabilities(raw);
-    parsed = {
-      deadline: capabilities.deadline,
-      costs: capabilities.costs,
-      outputWeights: capabilities.outputWeights,
-    };
+    const { deadline, costs, outputWeights, targetError } =
+      parseNativeBackpropCapabilities(raw);
+    parsed = { deadline, costs, outputWeights, targetError };
   }
   capabilitiesCache = parsed;
   return parsed;
@@ -1060,7 +1171,29 @@ function prepareTrain(
       );
     }
   }
+  assertTargetErrorAcceptable(request.targetError);
   return { lib, deadlineCapable, libraryPath: nativeLibPath };
+}
+
+/**
+ * `targetError` goes only to a library that advertises it, and only as a
+ * finite number at or above 0 (Issue #4241).
+ */
+function assertTargetErrorAcceptable(targetError: number | undefined): void {
+  if (targetError === undefined) return;
+  if (!Number.isFinite(targetError) || targetError < 0) {
+    throw new Error(
+      `targetError must be a finite number at or above 0; got ${
+        String(targetError)
+      }`,
+    );
+  }
+  if (!nativeBackpropTargetErrorCapability()) {
+    throw new Error(
+      "request sets targetError but the loaded libneat_ai_backpropagation has no targetError capability; " +
+        "it rejects unknown request fields, so targetError must not be sent to it (NEAT-AI #4241)",
+    );
+  }
 }
 
 /**
