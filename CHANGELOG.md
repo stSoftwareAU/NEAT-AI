@@ -31,7 +31,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   prove the Rust trainer does what the TypeScript tests asked before the tests
   move into Rust. Each file names its original and every change made to it.
   Tests that called removed TypeScript functions directly move to Rust instead,
-  and each file's header says where.
+  and each file's header says where. One test is dropped: "hidden bias updates
+  through near-zero outbound weight" expected a bias to move when its true
+  gradient is about 1e-10; `NearZeroWeightClamping.ts` gives the reason.
 
 - **Issue #4241:** `trainDir` stops at `targetError` again. The TypeScript loop
   stopped once the best error met `targetError`; the Rust trainer ignored it and

@@ -11,8 +11,19 @@
  *
  * The large-creature test trains the fixture without its self-connections,
  * because the Rust trainer refuses recurrent creatures.
+ *
+ * DROPPED (Nigel's call, Dec 15): "hidden bias updates through near-zero
+ * outbound weight". It asked h1's bias to move when the only path to the
+ * output is a 1e-10 weight. The true gradient on that bias is about 1e-10:
+ * the clamped target pushed back through the near-zero weight lands at
+ * exactly +/-1 for TANH, so the Rust trainer's unsquash returns the hint and
+ * the bias delta is 0. The TypeScript trainer only moved it through
+ * mini-batch drift, which the full-batch Rust trainer does not have. Making
+ * it pass would mean nudging biases on saturated targets, which would change
+ * GRQ's training. "gradient reaches hidden neuron through near-zero outbound
+ * weight" above still checks that h1 is reached through that weight.
  */
-import { assert, assertNotEquals } from "@std/assert";
+import { assert } from "@std/assert";
 import type { CreatureExport } from "../../mod.ts";
 import {
   allFinite,
@@ -72,18 +83,6 @@ Deno.test("restored NearZeroWeightClamping - gradient reaches hidden neuron thro
     h1Moved(OUTBOUND_NEAR_ZERO),
     "H1 should receive gradient signal through near-zero outbound weight",
   );
-});
-
-Deno.test("restored NearZeroWeightClamping - hidden bias updates through near-zero outbound weight", () => {
-  const creature = creatureFrom(OUTBOUND_NEAR_ZERO);
-  // The original propagated the same sample ten times, then applied once.
-  trainOn(creature, Array(10).fill(SAMPLE), { ...OPTIONS, learningRate: 0.01 });
-  assertNotEquals(
-    biasOf(creature, "h1"),
-    0,
-    "H1 bias should change when gradient is clamped through near-zero weight",
-  );
-  assert(allFinite(creature), "every weight and bias must be finite");
 });
 
 Deno.test("restored NearZeroWeightClamping - gradient flows through deep near-zero chain", () => {
