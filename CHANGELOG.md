@@ -50,6 +50,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4241:** CI now builds `libneat_ai_backpropagation` from
+  NEAT-AI-Backpropagation `3a778df`, whose learning-rate schedules match the
+  deleted TypeScript trainer again: `adaptive` decays by `sqrt(decay)` per
+  iteration and boosts (1.1 or 1.3) or shrinks the rate from the error ratio,
+  and `warm_restart` follows a cosine curve from the initial rate down to
+  `initial × decay^10` over a 10-iteration period before restarting. The
+  `learningRateStrategy` doc comment now says so.
 - **Issue #4261:** seeded runs now draw neuron UUIDs from the seed, so
   `evolveDir` with a fixed seed, `threads: 1` and `trainPerGen: 0` gives the
   same champion. The docs now name what the seed does not control: background
