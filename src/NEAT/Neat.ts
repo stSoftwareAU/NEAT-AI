@@ -38,13 +38,7 @@ import {
 import { Mutator } from "@neat/Mutator.ts";
 import { MCMCState } from "@neat/MCMCState.ts";
 import { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
-import { EvaluationArchive } from "@archive/EvaluationArchive.ts";
-import { TrainingGainLog } from "@archive/TrainingGainLog.ts";
-import { EvolutionControl } from "@neat/EvolutionControl.ts";
-import { PreSelection } from "@neat/PreSelection.ts";
-import { createOffspringScreen } from "@neat/OffspringScreen.ts";
 import { PlateauDetector } from "@neat/PlateauDetector.ts";
-import { RandomImmigrants } from "@neat/RandomImmigrants.ts";
 import { SpeciesPlateauDetector } from "@neat/SpeciesPlateauDetector.ts";
 import { TrainingRegressionTracker } from "@neat/TrainingRegressionTracker.ts";
 import type { TrainingTaskHandle } from "@neat/TrainingTaskHandle.ts";
@@ -175,13 +169,6 @@ export class Neat {
   readonly plateauDetector: PlateauDetector;
 
   /**
-   * Random-immigrants controller (Issue #2933). Decides when to inject
-   * fresh genomes on a detected plateau. OFF by default; only injects when
-   * `config.randomImmigrants.enabled`.
-   */
-  readonly randomImmigrants: RandomImmigrants;
-
-  /**
    * Per-species plateau detector for stagnant-species retirement
    * (Issue #2454). Tracks each species' best raw fitness across
    * generations so stalled species can be halved or dropped from
@@ -210,37 +197,6 @@ export class Neat {
   readonly mutationOperatorTelemetry: MutationOperatorTelemetry;
 
   /**
-   * Issue #3929: the run's evaluation archive, or `undefined` when
-   * `evaluationArchive.enabled` is false (the default). Owned by Neat so a
-   * single append-only file spans the whole run and its per-generation
-   * reference creature can be set from the evolution loop.
-   */
-  readonly evaluationArchive: EvaluationArchive | undefined;
-
-  /**
-   * Issue #3934: the run's training-gain log, or `undefined` when
-   * `trainingGainLog.enabled` is false (the default). Owned by Neat because a
-   * training event spans the scheduler (dispatch) and the worker completion
-   * (outcome), which are two different call sites in the same run.
-   */
-  readonly trainingGainLog: TrainingGainLog | undefined;
-
-  /**
-   * Issue #3931: the run's model-management policy — which creatures earn an
-   * exact evaluation, and when the cheap path has drifted far enough to be
-   * abandoned. Owned by Neat so its canary history and escalation span the
-   * whole run rather than a single generation.
-   */
-  readonly evolutionControl: EvolutionControl;
-
-  /**
-   * Issue #3932: the run's offspring pre-selection stage — how large a surplus
-   * the breeder is asked for, and which cheap screen cuts it back before
-   * anyone pays for a true evaluation. Owned by Neat so a screen that learns
-   * from exact scores keeps what it learnt across generations.
-   */
-  readonly preSelection: PreSelection;
-
   /** Adaptive fine-tune population tracker (Issue #1323) */
   readonly fineTuneTracker: AdaptiveFineTuneTracker;
 
@@ -267,15 +223,6 @@ export class Neat {
    * Alias of {@link Neat.fastWorkerPool} for backwards compatibility (Issue #2244).
    */
   readonly workerPool: WorkerPool;
-
-  /**
-   * Current effective population size, adjusted by adaptive population sizing.
-   *
-   * Issue #2316: Tracks the population size across generations when adaptive
-   * sizing is enabled. Initialised to `config.populationSize` and updated
-   * each generation by `computeAdaptivePopulationSize()`.
-   */
-  effectivePopulationSize: number;
 
   /**
    * Seed warm-up generation count from the initial creature tag.
@@ -478,11 +425,10 @@ export class Neat {
       // scorer so the native scorer computes the same cost as the TS
       // training loop instead of silently defaulting to MSE.
       this.config.costName,
-      // Issue #3854: the batch scorer bypasses the workers, so it can neither
-      // apply the `outputRanges` penalty nor resolve a `customCost` module.
-      // Both keep the generation on the per-creature worker path.
+      // Issue #3854: the batch scorer bypasses the workers, so it cannot apply
+      // the `outputRanges` penalty; that keeps the generation on the
+      // per-creature worker path.
       this.config.outputRanges,
-      this.config.customCost !== undefined,
       // Issue #3865: hand fitness the run's resolved scorer config so the batch
       // call site reads the same value the per-creature path is given, instead
       // of each re-deriving it from the environment.
@@ -493,6 +439,9 @@ export class Neat {
       // Issue #3928: racing must leave enough creatures scoring to completion
       // to fill every elite slot with an exact score.
       this.config.elitism,
+      // The batch scorer applies the weighted MSE; the workers get the same
+      // weights through WorkerHandler.
+      this.config.outputWeights,
     );
 
     this.population = [];
@@ -517,10 +466,6 @@ export class Neat {
 
     this.plateauDetector = new PlateauDetector(this.config.plateauDetection);
 
-    // Issue #2933: Random-immigrants controller. A no-op when
-    // `randomImmigrants.enabled` is false.
-    this.randomImmigrants = new RandomImmigrants(this.config.randomImmigrants);
-
     // Issue #2454: Per-species stagnation detector. The detector is a
     // no-op when `speciesStagnation.enabled` is false.
     this.speciesPlateauDetector = new SpeciesPlateauDetector(
@@ -540,43 +485,11 @@ export class Neat {
     this.mutationOperatorTelemetry = new MutationOperatorTelemetry();
     this.fitness.setMutationTelemetry(this.mutationOperatorTelemetry);
 
-    // Issue #3929: the archive exists only when it is asked for — the default
-    // run constructs nothing and touches no disk.
-    this.evaluationArchive = this.config.evaluationArchive.enabled
-      ? new EvaluationArchive(this.config.evaluationArchive)
-      : undefined;
-    this.fitness.setEvaluationArchive(this.evaluationArchive);
-
-    // Issue #3934: same opt-in discipline as the archive above — the default
-    // run constructs nothing and touches no disk.
-    this.trainingGainLog = this.config.trainingGainLog.enabled
-      ? new TrainingGainLog(this.config.trainingGainLog)
-      : undefined;
-
-    // Issue #3931: constructed always — with `strategy: "none"` it decides
-    // "exact" every generation, which is what the loop already did.
-    this.evolutionControl = new EvolutionControl(this.config.evolutionControl);
-
-    // Issue #3932: constructed always — with `ratio: 1` it asks the breeder
-    // for exactly the offspring the population budget calls for and screens
-    // none of them, which is what the loop already did. `screen: "sampled"`
-    // throws here: the evolution loop has no cheap corpus evaluator to call
-    // (Issue #3926 publishes the sampled corpus through the data pipeline), and
-    // discarding offspring on a fabricated number is worse than refusing.
-    this.preSelection = new PreSelection(
-      this.config.preSelection,
-      createOffspringScreen(this.config.preSelection),
-    );
-
     this.fineTuneTracker = new AdaptiveFineTuneTracker(
       this.config.fineTunePopulation,
     );
 
     this.discoveryReplayQueue = new DiscoveryReplayQueue();
-
-    // Issue #2316: Initialise effective population size from config.
-    // Updated each generation when adaptive population sizing is enabled.
-    this.effectivePopulationSize = this.config.populationSize;
 
     const partitioned = fastWorkers !== undefined &&
       fastWorkers.length < this.workers.length;
@@ -1580,17 +1493,8 @@ export class Neat {
     scheduling.scheduleDiscovery(this, creature, timeOutMinutes);
   }
 
-  scheduleTraining(
-    creature: Creature,
-    trainingTimeOutMinutes: number,
-    selection?: scheduling.TrainingSelection,
-  ) {
-    scheduling.scheduleTraining(
-      this,
-      creature,
-      trainingTimeOutMinutes,
-      selection,
-    );
+  scheduleTraining(creature: Creature, trainingTimeOutMinutes: number) {
+    scheduling.scheduleTraining(this, creature, trainingTimeOutMinutes);
   }
 
   logReplaySummary(result: DiscoveryReplayDirResult) {

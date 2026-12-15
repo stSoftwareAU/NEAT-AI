@@ -36,13 +36,16 @@
  *   #4241); an older library trains every epoch and the run warns once
  * - `syntheticSynapses` — TypeScript generates synapses before the call;
  *   Rust trains the resulting topology
+ * - `outputWeights` → `outputWeights` (a weighted MSE / RMSE), only to a
+ *   library that advertises the `outputWeights` capability; any other library
+ *   is refused with a `RustTrainDirError` (`OUTPUT_WEIGHTS`)
  *
  * **Refused with a `RustTrainDirError` naming the reason** (Issue #4241; each
  * used to divert silently to the TypeScript / WASM loop): `dropoutRate > 0`,
  * `gradientOrthogonalisation: "muon"`, `feedbackLoop`, a recurrent creature
- * (`forwardOnly !== true`), a cost other than MSE, MAE, RMSE or CostFX, a
- * creature with a frozen neuron or synapse (`FROZEN`, Issue #4240; call
- * `unfreezeAll()` first), and a `hardDeadlineTS` that has already passed.
+ * (`forwardOnly !== true`), a cost other than MSE, MAE or RMSE, a creature
+ * with a frozen neuron or synapse (`FROZEN`, Issue #4240; call `unfreezeAll()`
+ * first), and a `hardDeadlineTS` that has already passed.
  *
  * **TypeScript-only orchestration (Rust path ignores today)**
  * - `log`
@@ -165,6 +168,27 @@ export interface TrainArguments extends BackPropagationArguments {
    * trainer then trains the expanded topology.
    */
   syntheticSynapses: boolean;
+
+  /**
+   * Per-output weights for a weighted MSE (or RMSE): one positive finite
+   * weight per creature output, in output order. The trainer multiplies each
+   * output's squared error by its weight and averages over the outputs, both
+   * for the gradient and for the error it reports.
+   *
+   * Validated by the same rules as the evolve option
+   * (`src/costs/OutputWeights.ts`): non-empty, every weight finite and
+   * greater than zero, cost MSE or RMSE, and one weight per creature output.
+   * Sent to `libneat_ai_backpropagation` as `outputWeights` only when the
+   * library advertises the `outputWeights` capability; any other library is
+   * refused with a `RustTrainDirError` (`OUTPUT_WEIGHTS`) before training.
+   * There is no TypeScript fallback.
+   *
+   * During `evolveDir`, the per-generation training tasks carry the run's
+   * `NeatOptions.outputWeights`.
+   *
+   * Default: unset (plain, unweighted cost).
+   */
+  outputWeights?: readonly number[];
 }
 
 export type TrainOptions = Partial<TrainArguments>;

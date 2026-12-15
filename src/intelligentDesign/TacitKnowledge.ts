@@ -59,7 +59,7 @@ export interface ApplyTacitKnowledgeOptions {
   localKnowledge: TacitKnowledgeMap;
   /** Hive knowledge (shared across machines) */
   hiveKnowledge: TacitKnowledgeMap;
-  /** NEAT options for scoring (can include customCost) */
+  /** NEAT options for scoring */
   options?: object;
   /** Epsilon for score comparison (default: 1e-8) */
   epsilon?: number;

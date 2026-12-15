@@ -16,10 +16,15 @@ scan harness and the search traps this slice had to work around.
 
 | Verdict                       | Count |
 | ----------------------------- | ----: |
-| `IN USE`                      |    24 |
+| `IN USE`                      |    23 |
 | `KEEP (load-bearing default)` |    18 |
 | `QUALIFIES`                   |     4 |
-| **Total**                     |    46 |
+| **Total**                     |    45 |
+
+The slice classified 46 options. One of them, `customCost`, was `IN USE` (set by
+GRQ's FX app) but was removed from NEAT-AI after GRQ moved to `costName` plus
+`outputWeights`, both scored and trained in Rust. Its row is gone, so the counts
+here are one lower than the slice's original 46 and 24.
 
 Four options qualify for removal, filed as three removal issues: #3552
 (`maxConns` + `maximumNumberOfNodes`, which share one code path), #3553
@@ -94,13 +99,12 @@ read-side of an exported strategy API and the audit harness's own negative
 control.
 
 `dnaSharingMode` is the one that needs a human's eye at review. It is inert
-today, and the #2496 bake-off
-([`dna-sharing-bake-off-results.md`](dna-sharing-bake-off-results.md)) measured
-`KnobTuningStrategy("aggressive")` at **zero lift** and deliberately does not
-flip the knob. But it is also the read-side of an **exported** strategy API, so
-its removal issue has to take `KnobTuningStrategy`,
-`AGGRESSIVE_DNA_SHARING_PRESET`, and the preset lookup with it. That is a
-feature deletion, not a dead-knob deletion.
+today, and the #2496 bake-off (whose results doc was later removed with the
+DNA-sharing strategies themselves) measured `KnobTuningStrategy("aggressive")`
+at **zero lift** and deliberately does not flip the knob. But it is also the
+read-side of an **exported** strategy API, so its removal issue has to take
+`KnobTuningStrategy`, `AGGRESSIVE_DNA_SHARING_PRESET`, and the preset lookup
+with it. That is a feature deletion, not a dead-knob deletion.
 
 ## `KEEP (load-bearing default)` — 18 keys
 
@@ -127,7 +131,7 @@ Nobody sets these, but the default drives live behaviour, so the knob stays.
 | `allowPoolBorrowing`                      | `!== false` → `true`    | Heavy-pool borrowing is **on** by default (#2329).                         |
 | `tolerateCorruptParents`                  | `!== false` → `true`    | Corrupt-parent tolerance is **on** by default.                             |
 
-## `IN USE` — 24 keys
+## `IN USE` — 23 keys
 
 | Key                               | Evidence                                                                                    |
 | --------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -136,7 +140,6 @@ Nobody sets these, but the default drives live behaviour, so the knob stays.
 | `creativeThinkingConnectionCount` | `GRQ/src/Learn.ts:430`                                                                      |
 | `creatures`                       | `GRQ/src/Learn.ts:428`                                                                      |
 | `CRISPRs`                         | `GRQ/src/Learn.ts:429`                                                                      |
-| `customCost`                      | `GRQ/src/fx/EvolveApp.ts:374`                                                               |
 | `feedbackLoop`                    | `NEAT-AI-Examples/crispr_injection/crispr_injection.ts` (+21 more files)                    |
 | `focusList`                       | `GRQ/src/Learn.ts:440`                                                                      |
 | `focusRate`                       | `GRQ/src/Learn.ts:441`                                                                      |
@@ -157,9 +160,9 @@ Nobody sets these, but the default drives live behaviour, so the knob stays.
 | `sparseRatio`                     | `GRQ/src/Learn.ts:445`                                                                      |
 
 Of the injection points the slice was told to hold to a higher bar, all but
-`debug` came back `IN USE` on their own evidence: `costName`, `customCost`,
-`selection`, `feedbackLoop`, `focusList`, `creatures`, and `CRISPRs`. `debug` is
-`KEEP`, not a removal candidate.
+`debug` came back `IN USE` on their own evidence: `costName`, `selection`,
+`feedbackLoop`, `focusList`, `creatures`, and `CRISPRs`. `debug` is `KEEP`, not
+a removal candidate.
 
 ## Dedup
 

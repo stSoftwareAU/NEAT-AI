@@ -99,11 +99,6 @@ related tasks with different input/output configurations.
 - ✅ **Weight freezing** (`freezeHidden`) so only new connections are trained.
 - ✅ **Population seeding** (`createSeededPopulation()`) from pre-trained
   creatures.
-- ✅ **DNA-sharing primitives** (Issues #2491–#2496): `PruningTemplateStrategy`
-  (recommended winner), `KnowledgeDistillation`, and `CompactModuleGraft`. The
-  fourth candidate, `KnobTuningStrategy`, was retired in #3554 after measuring
-  zero lift. See
-  [dna-sharing-bake-off-results.md](../dna-sharing-bake-off-results.md).
 
 **What's still missing**: multi-task learning capabilities.
 
@@ -167,16 +162,13 @@ position encoding for sequences, and attention-based memory mechanisms.
 ### 6. ⚡ Batch Processing Optimisation
 
 **Current state**: Parallel batch creature evaluation with topology-aware
-grouping is implemented (Issue #1862), along with batch discovery validation and
-mini-batch gradient descent.
+grouping is implemented (Issue #1862), along with mini-batch gradient descent.
 
 **What we have**:
 
 - ✅ **Parallel batch creature evaluation** (`ParallelEvaluationConfig`):
   topology-aware grouping maximises WASM compilation cache hits, spread across
   every worker in the fast pool.
-- **Batch discovery validation** (`BatchDiscoveryValidator`): validates multiple
-  candidates per call with type-based grouping, result caching, and early-exit.
 - **Mini-batch gradient descent**: configurable batch sizes for backpropagation.
 
 **What's still missing**: vectorised operations across creatures,
@@ -264,16 +256,14 @@ weight & bias decay, sparse training, pruning, and a cost-of-growth penalty.
 
 ### 10. 🔧 Hyperparameter Evolution
 
-**Current state**: Adaptive population sizing is implemented (Issue #1863).
-Per-creature hyperparameter self-adaptation was implemented alongside it but
-withdrawn in Issue #3569 — the feature was complete and tested, yet its
-`enabled` flag was never turned on by any consumer, so it carried a genome field
-and a 13-field config surface for no measured benefit.
+**Current state**: Adaptive population sizing (Issue #1863) was removed after it
+measured about 11% slower than a fixed population. Per-creature hyperparameter
+self-adaptation was withdrawn in Issue #3569 — the feature was complete and
+tested, yet its `enabled` flag was never turned on by any consumer, so it
+carried a genome field and a 13-field config surface for no measured benefit.
 
 **What we have**:
 
-- ✅ **Adaptive population sizing** (`AdaptivePopulationConfig`): adjusts size
-  based on species diversity metrics.
 - **Adaptive mutation thresholds** (`AdaptiveMutationThresholds`): large
   creatures (≥300 neurons) receive 90% weight/bias mutations, with linear
   interpolation for medium creatures (100–299 neurons).
@@ -341,18 +331,12 @@ evolutionary-path visualisation, decision-boundary visualisation, saliency maps.
 
 ### 13. 📦 Standard Format Export
 
-**Current state**: ✅ ONNX export implemented (Issue #1866). Custom JSON format
-remains for internal serialisation.
+**Current state**: creatures serialise only to NEAT-AI's own JSON format, plus
+the topology DOT / JSON export for tooling. The ONNX export added in Issue #1866
+had no production caller and was removed.
 
-**What we have**:
-
-- ✅ **ONNX export**: converts creature topology to ONNX computational graphs
-  (each neuron mapped to weighted sum → bias → activation), with compatibility
-  checking via `checkOnnxCompatibility()` for unsupported features (IF/MINIMUM/
-  MAXIMUM aggregates and recurrent connections).
-
-**What's still missing**: TensorFlow Lite export for mobile, CoreML export for
-Apple devices, and PyTorch model conversion.
+**What's still missing**: ONNX export, TensorFlow Lite export for mobile, CoreML
+export for Apple devices, and PyTorch model conversion.
 
 **Impact**: integration with existing ML pipelines; deployment flexibility.
 

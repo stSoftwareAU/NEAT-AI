@@ -13,7 +13,6 @@ import type { RequiredSelectionPressureConfig } from "@config/SelectionPressureC
 import type { DiscoveryMinCandidatesPerCategory } from "@config/DiscoveryMinCandidatesPerCategory.ts";
 import type { RequiredFineTunePopulationConfig } from "@config/FineTunePopulationConfig.ts";
 import type { RequiredFitnessSharingConfig } from "@config/FitnessSharingConfig.ts";
-import type { RequiredRandomImmigrantsConfig } from "@config/RandomImmigrantsConfig.ts";
 import type { RequiredSpeciesStagnationConfig } from "@config/SpeciesStagnationConfig.ts";
 import type { RequiredQuantumStepConfig } from "@config/QuantumStepConfig.ts";
 import type { RequiredSquashEffectivenessConfig } from "@config/SquashEffectivenessConfig.ts";
@@ -26,16 +25,11 @@ import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import type { RequiredWasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { RequiredRacingConfig } from "@config/RacingConfig.ts";
-import type { RequiredEvaluationArchiveConfig } from "@config/EvaluationArchiveConfig.ts";
-import type { RequiredEvolutionControlConfig } from "@config/EvolutionControlConfig.ts";
-import type { RequiredPreSelectionConfig } from "@config/PreSelectionConfig.ts";
-import type { RequiredTrainingGainLogConfig } from "@config/TrainingGainLogConfig.ts";
 import type { RequiredWeightRegularisationConfig } from "@config/WeightRegularisationConfig.ts";
 import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredDiscoveryCacheConfig } from "@config/DiscoveryCacheConfig.ts";
 import type { RequiredDiskSpaceConfig } from "@config/DiskSpaceConfig.ts";
 import type { RequiredWorkerThreadCapConfig } from "@config/WorkerThreadCapConfig.ts";
-import type { RequiredAdaptivePopulationConfig } from "@config/AdaptivePopulationConfig.ts";
 import type { RequiredMCMCConfig } from "@config/MCMCConfig.ts";
 import type { RequiredParallelEvaluationConfig } from "@config/ParallelEvaluationConfig.ts";
 
@@ -82,8 +76,26 @@ export interface NeatArguments {
    */
   maxCRISPRsPerGeneration: number;
 
-  /** Custom cost function to use instead of predefined cost functions */
-  customCost?: { filePath: string };
+  /**
+   * Per-output weights for a weighted MSE, one positive finite weight per
+   * creature output, in output order. Each output's squared error is
+   * multiplied by its weight and the weighted errors are averaged over the
+   * outputs (RMSE is the root of that). Used for both scoring and training, so
+   * a multi-output creature whose outputs sit on very different scales is not
+   * dominated by its largest output.
+   *
+   * Only the Rust engines apply it: `rust_scorer --output-weights` scores and
+   * `libneat_ai_backpropagation` trains. There is no TypeScript or WASM
+   * implementation and no fallback, so a run with weights needs the Rust
+   * scorer enabled and a scorer and trainer that advertise the capability; a
+   * request neither can serve fails loud rather than running unweighted.
+   *
+   * Requires `costName` `"MSE"` (the default) or `"RMSE"`. Validated by `createNeatConfig()`; the count is
+   * checked against the creature's outputs before scoring or training.
+   *
+   * Default: unset (plain, unweighted cost).
+   */
+  outputWeights?: readonly number[];
 
   /**
    * Enable feedback loop where the previous result feeds back into the next interaction.
@@ -821,45 +833,6 @@ export interface NeatArguments {
   racing: RequiredRacingConfig;
 
   /**
-   * Resolved evaluation-archive configuration.
-   *
-   * Issue #3929: when enabled, every exact fitness evaluation is appended to an
-   * on-disk archive as a `(descriptor, score)` pair — the training set every
-   * surrogate in Jin (2011) needs to exist before it can be fitted. Off by
-   * default; the archive is run infrastructure and never rides the creature
-   * export.
-   */
-  evaluationArchive: RequiredEvaluationArchiveConfig;
-
-  /**
-   * Resolved evolution-control (model-management) configuration.
-   *
-   * Issue #3931: the per-generation policy that decides which creatures earn
-   * an exact evaluation — Jin (2011) §4. `strategy: "none"` by default, which
-   * is exact evaluation everywhere and identical to every build before it.
-   */
-  evolutionControl: RequiredEvolutionControlConfig;
-
-  /**
-   * Resolved offspring pre-selection configuration.
-   *
-   * Issue #3932: how many offspring are bred per population slot, and which
-   * cheap screen cuts the surplus back before anyone pays for a true
-   * evaluation — Jin (2011) §4. `ratio: 1` by default, which breeds exactly
-   * what the budget calls for and is identical to every build before it.
-   */
-  preSelection: RequiredPreSelectionConfig;
-
-  /**
-   * Resolved training-gain-log configuration.
-   *
-   * Issue #3934: the per-training-event record of what local search actually
-   * bought — Jin (2011) §5. `enabled: false` by default, which writes nothing
-   * and is identical to every build before it.
-   */
-  trainingGainLog: RequiredTrainingGainLogConfig;
-
-  /**
    * Discovery cache eviction configuration.
    *
    * Issue #1701: Controls max entry counts and TTL-based eviction
@@ -930,14 +903,6 @@ export interface NeatArguments {
    * overhead is incurred.
    */
   onTrainingEvent?: TrainingEventCallback;
-
-  /**
-   * Adaptive population sizing configuration.
-   *
-   * Issue #1863: When enabled, automatically adjusts population size
-   * based on diversity metrics and convergence progress.
-   */
-  adaptivePopulation: RequiredAdaptivePopulationConfig;
 
   /**
    * Maximum number of concurrent discovery operations (Issue #2238).
@@ -1036,20 +1001,6 @@ export interface NeatArguments {
    * - minSpeciesSlots: Floor for per-species breeding slots (default: 1)
    */
   fitnessSharing: RequiredFitnessSharingConfig;
-
-  /**
-   * Random-immigrant injection configuration (Issue #2933).
-   * OFF by default. When `enabled`, on a detected plateau the weakest
-   * non-elite creatures are replaced with freshly seeded genomes, adding
-   * new genetic material to escape a stagnation trap. Elites are always
-   * preserved.
-   * Configuration options:
-   * - enabled: Whether immigrant injection is active (default: false)
-   * - injectionFraction: Fraction of non-elites replaced per injection (default: 0.1)
-   * - triggerWindow: Generations on plateau before injecting (default: 5)
-   * - cooldown: Generations to wait between injections (default: 10)
-   */
-  randomImmigrants: RequiredRandomImmigrantsConfig;
 
   /**
    * Species stagnation detection and breeding-budget reclamation

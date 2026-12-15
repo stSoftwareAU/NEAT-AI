@@ -7,7 +7,6 @@ import type { SelectionPressureConfig } from "@config/SelectionPressureConfig.ts
 import type { DiscoveryMinCandidatesPerCategory } from "@config/DiscoveryMinCandidatesPerCategory.ts";
 import type { FineTunePopulationConfig } from "@config/FineTunePopulationConfig.ts";
 import type { FitnessSharingConfig } from "@config/FitnessSharingConfig.ts";
-import type { RandomImmigrantsConfig } from "@config/RandomImmigrantsConfig.ts";
 import type { SpeciesStagnationConfig } from "@config/SpeciesStagnationConfig.ts";
 import type { NeatArguments } from "@config/NeatArguments.ts";
 import type { PlateauDetectionConfig } from "@neat/PlateauDetector.ts";
@@ -21,16 +20,11 @@ import type { WeightRegularisationConfig } from "@config/WeightRegularisationCon
 import type { OutputRange } from "@config/OutputRangeConfig.ts";
 import type { WorkerThreadCapConfig } from "@config/WorkerThreadCapConfig.ts";
 import type { MCMCConfig } from "@config/MCMCConfig.ts";
-import type { AdaptivePopulationConfig } from "@config/AdaptivePopulationConfig.ts";
 import type { ParallelEvaluationConfig } from "@config/ParallelEvaluationConfig.ts";
 import type { SquashEffectivenessConfig } from "@config/SquashEffectivenessConfig.ts";
 import type { SquashBudgetConfig } from "@config/SquashBudgetConfig.ts";
 import type { RustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { RacingConfig } from "@config/RacingConfig.ts";
-import type { EvaluationArchiveConfig } from "@config/EvaluationArchiveConfig.ts";
-import type { EvolutionControlConfig } from "@config/EvolutionControlConfig.ts";
-import type { PreSelectionConfig } from "@config/PreSelectionConfig.ts";
-import type { TrainingGainLogConfig } from "@config/TrainingGainLogConfig.ts";
 
 /** Converts number to number | string; recursively for plain numeric config objects. */
 export type CoerceNumeric<T> = T extends number ? number | string
@@ -118,19 +112,13 @@ export type NeatOptions =
     | "wasmCache"
     | "rustScorer"
     | "racing"
-    | "evaluationArchive"
-    | "evolutionControl"
-    | "preSelection"
-    | "trainingGainLog"
     | "memory"
     | "workerThreadCap"
     | "mcmc"
-    | "adaptivePopulation"
     | "parallelEvaluation"
     | "squashEffectiveness"
     | "squashBudget"
     | "fitnessSharing"
-    | "randomImmigrants"
     | "speciesStagnation"
     | "compatibilityGating"
     | "selectionPressure"
@@ -183,44 +171,12 @@ export type NeatOptions =
      */
     racing?: RacingConfig;
     /**
-     * Partial overrides for the evaluation archive (Issue #3929).
-     *
-     * Off unless `enabled: true`. When on, every exact fitness evaluation is
-     * appended to a versioned, size-bounded JSONL archive of
-     * `(descriptor, score)` pairs. See `docs/EVALUATION_ARCHIVE.md`.
-     */
-    evaluationArchive?: EvaluationArchiveConfig;
-    /**
-     * Partial overrides for evolution control — model management (Issue #3931).
-     *
-     * `strategy: "none"` (the default) evaluates every creature exactly every
-     * generation, as every build before this one did. See
-     * `docs/EVOLUTION_CONTROL.md`.
-     */
-    evolutionControl?: EvolutionControlConfig;
-    /**
-     * Partial overrides for offspring pre-selection (Issue #3932).
-     *
-     * `ratio: 1` / `screen: "none"` (the defaults) breed exactly the offspring
-     * the population budget calls for and screen none of them, as every build
-     * before this one did. See `docs/PRE_SELECTION.md`.
-     */
-    preSelection?: PreSelectionConfig;
-    /**
-     * Partial overrides for the training-gain log (Issue #3934).
-     *
-     * `enabled: false` (the default) writes nothing and touches no disk, as
-     * every build before this one did. See `docs/TRAINING_GAIN_LOG.md`.
-     */
-    trainingGainLog?: TrainingGainLogConfig;
     /** Partial overrides for memory monitoring configuration (defaults applied if not specified) */
     memory?: MemoryConfig;
     /** Partial overrides for worker thread cap configuration (defaults applied if not specified) */
     workerThreadCap?: WorkerThreadCapConfig;
     /** Partial overrides for MCMC acceptance configuration (defaults applied if not specified) */
     mcmc?: MCMCConfig;
-    /** Partial overrides for adaptive population sizing configuration (defaults applied if not specified) */
-    adaptivePopulation?: AdaptivePopulationConfig;
     /** Partial overrides for parallel evaluation configuration (defaults applied if not specified) */
     parallelEvaluation?: ParallelEvaluationConfig;
     /** Partial overrides for squash effectiveness tracker configuration (defaults applied if not specified) */
@@ -229,8 +185,6 @@ export type NeatOptions =
     squashBudget?: SquashBudgetConfig;
     /** Partial overrides for fitness sharing configuration (Issue #2453, defaults applied if not specified) */
     fitnessSharing?: FitnessSharingConfig;
-    /** Partial overrides for random-immigrants configuration (Issue #2933, defaults applied if not specified) */
-    randomImmigrants?: RandomImmigrantsConfig;
     /** Partial overrides for species stagnation configuration (Issue #2454, defaults applied if not specified) */
     speciesStagnation?: SpeciesStagnationConfig;
     /** Partial overrides for compatibility gating configuration (Issue #2455, defaults applied if not specified) */
@@ -325,19 +279,13 @@ export type NeatOptionsInput =
     | "wasmCache"
     | "rustScorer"
     | "racing"
-    | "evaluationArchive"
-    | "evolutionControl"
-    | "preSelection"
-    | "trainingGainLog"
     | "memory"
     | "workerThreadCap"
     | "mcmc"
-    | "adaptivePopulation"
     | "parallelEvaluation"
     | "squashEffectiveness"
     | "squashBudget"
     | "fitnessSharing"
-    | "randomImmigrants"
     | "speciesStagnation"
     | "compatibilityGating"
     | "selectionPressure"
@@ -370,19 +318,10 @@ export type NeatOptionsInput =
     rustScorer?: CoerceNumeric<RustScorerConfig>;
     /** Racing / early-exit configuration (Issue #3928). Numeric fields coerced from CLI. */
     racing?: CoerceNumeric<RacingConfig>;
-    /** Evaluation archive configuration (Issue #3929). Numeric fields coerced from CLI. */
-    evaluationArchive?: CoerceNumeric<EvaluationArchiveConfig>;
-    /** Evolution-control configuration (Issue #3931). Numeric fields coerced from CLI. */
-    evolutionControl?: CoerceNumeric<EvolutionControlConfig>;
-    /** Offspring pre-selection configuration (Issue #3932). Numeric fields coerced from CLI. */
-    preSelection?: CoerceNumeric<PreSelectionConfig>;
-    /** Training-gain-log configuration (Issue #3934). Numeric fields coerced from CLI. */
-    trainingGainLog?: CoerceNumeric<TrainingGainLogConfig>;
     memory?: CoerceNumeric<MemoryConfig>;
     workerThreadCap?: CoerceNumeric<WorkerThreadCapConfig>;
     /** MCMC acceptance configuration (Issue #2199). Numeric fields coerced from CLI. */
     mcmc?: CoerceNumeric<MCMCConfig>;
-    adaptivePopulation?: CoerceNumeric<AdaptivePopulationConfig>;
     /** Parallel evaluation configuration (Issue #1862). Numeric fields coerced from CLI. */
     parallelEvaluation?: CoerceNumeric<ParallelEvaluationConfig>;
     /** Squash effectiveness tracker configuration (Issue #2457). Numeric fields coerced from CLI. */
@@ -391,8 +330,6 @@ export type NeatOptionsInput =
     squashBudget?: SquashBudgetConfig;
     /** Fitness sharing configuration (Issue #2453). Numeric fields coerced from CLI. */
     fitnessSharing?: CoerceNumeric<FitnessSharingConfig>;
-    /** Random-immigrants configuration (Issue #2933). Numeric fields coerced from CLI. */
-    randomImmigrants?: CoerceNumeric<RandomImmigrantsConfig>;
     /** Species stagnation configuration (Issue #2454). Numeric fields coerced from CLI. */
     speciesStagnation?: CoerceNumeric<SpeciesStagnationConfig>;
     /** Compatibility gating configuration (Issue #2455). Numeric fields coerced from CLI. */

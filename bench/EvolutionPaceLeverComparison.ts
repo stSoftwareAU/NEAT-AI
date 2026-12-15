@@ -1,8 +1,8 @@
 /**
  * Issue #2931 — Benchmark OFF-by-default pace levers head-to-head.
  *
- * NEAT-AI ships several OFF-by-default "pace levers" (plateau detection,
- * adaptive population sizing, MCMC mutation acceptance). Per-lever benches
+ * NEAT-AI ships OFF-by-default "pace levers" (plateau detection and MCMC
+ * mutation acceptance). Per-lever benches
  * already exist, but each tests one mechanism in isolation, so "which
  * should we turn on?" has only ever been answered by intuition.
  *
@@ -26,8 +26,7 @@
  * it directly so the comparison measures library behaviour rather than a
  * fabricated stand-in:
  *
- *   - `mcmc`                → `metropolisHastingsAccept` (@neat/MetropolisHastings.ts)
- *   - `adaptivePopulation`  → `computeAdaptivePopulationSize` (@neat/AdaptivePopulationSizer.ts)
+ *   - `mcmc` → `metropolisHastingsAccept` (@neat/MetropolisHastings.ts)
  *
  * `plateauDetection` is modelled directly (window-based stall detection +
  * random-immigrant injection) because it has no single pure entrypoint.
@@ -49,8 +48,6 @@ import {
   trainOneGeneration,
 } from "./lamarckian_harness.ts";
 import { metropolisHastingsAccept } from "@neat/MetropolisHastings.ts";
-import { computeAdaptivePopulationSize } from "@neat/AdaptivePopulationSizer.ts";
-import { DEFAULT_ADAPTIVE_POPULATION_CONFIG } from "@config/AdaptivePopulationConfig.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
@@ -68,8 +65,6 @@ export interface LeverConfig {
   readonly name: string;
   /** Inject random immigrants when best error stalls. */
   readonly plateauDetection: boolean;
-  /** Grow/shrink the population from diversity + plateau signals. */
-  readonly adaptivePopulation: boolean;
   /** Accept worsening offspring via Metropolis-Hastings. */
   readonly mcmc: boolean;
 }
@@ -113,36 +108,26 @@ export const DEFAULT_OPTIONS: ComparisonOptions = {
   seed: 2931,
 };
 
-/** The five head-to-head configurations from issue #2931. */
+/** The head-to-head configurations from issue #2931. */
 export const LEVER_MATRIX: readonly LeverConfig[] = [
   {
     name: "baseline",
     plateauDetection: false,
-    adaptivePopulation: false,
     mcmc: false,
   },
   {
     name: "plateauDetection",
     plateauDetection: true,
-    adaptivePopulation: false,
-    mcmc: false,
-  },
-  {
-    name: "adaptivePopulation",
-    plateauDetection: false,
-    adaptivePopulation: true,
     mcmc: false,
   },
   {
     name: "mcmc",
     plateauDetection: false,
-    adaptivePopulation: false,
     mcmc: true,
   },
   {
     name: "fast (combined)",
     plateauDetection: true,
-    adaptivePopulation: false,
     mcmc: true,
   },
 ];
@@ -233,25 +218,6 @@ interface Member {
   error: number;
 }
 
-/**
- * Estimate a species count from the population's error spread, used as the
- * diversity proxy fed to `computeAdaptivePopulationSize`. A wider spread of
- * errors implies more distinct behaviours (more "species").
- */
-function estimateSpeciesCount(members: readonly Member[]): number {
-  if (members.length === 0) return 1;
-  let min = Number.POSITIVE_INFINITY;
-  let max = Number.NEGATIVE_INFINITY;
-  for (const m of members) {
-    if (m.error < min) min = m.error;
-    if (m.error > max) max = m.error;
-  }
-  const spread = max - min;
-  // Map a 0..~0.3 error spread onto a 1..population species estimate.
-  const fraction = Math.min(1, spread / 0.3);
-  return Math.max(1, Math.round(1 + fraction * (members.length - 1)));
-}
-
 // ---------------------------------------------------------------------------
 // Core evolution loop, parameterised by the active levers
 // ---------------------------------------------------------------------------
@@ -285,7 +251,6 @@ export function runConfig(
       };
     });
 
-    let effectivePopulation = members.length;
     let temperature = MCMC_INITIAL_TEMPERATURE;
     let best = Number.POSITIVE_INFINITY;
     let generationsToTarget: number | null = null;
@@ -312,18 +277,6 @@ export function runConfig(
         onPlateau = (recent[0] - recent[recent.length - 1]) < PLATEAU_EPSILON;
       }
 
-      // Adaptive population sizing: grow/shrink from diversity + plateau.
-      if (config.adaptivePopulation) {
-        const speciesCount = estimateSpeciesCount(members);
-        effectivePopulation = computeAdaptivePopulationSize(
-          opts.population,
-          effectivePopulation,
-          speciesCount,
-          onPlateau,
-          { ...DEFAULT_ADAPTIVE_POPULATION_CONFIG, enabled: true },
-        );
-      }
-
       // Train the fittest `trainPerGen` members with real backprop.
       const trainCount = Math.min(opts.trainPerGen, members.length);
       for (let i = 0; i < trainCount; i++) {
@@ -339,9 +292,7 @@ export function runConfig(
       members.sort((a, b) => a.error - b.error);
 
       // Breed the next generation.
-      const targetSize = config.adaptivePopulation
-        ? effectivePopulation
-        : members.length;
+      const targetSize = members.length;
       const keep = Math.max(1, Math.ceil(targetSize / 2));
       const topQuarter = Math.max(1, Math.floor(members.length / 4));
       const next: Member[] = members.slice(0, keep).map((m) => ({ ...m }));

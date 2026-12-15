@@ -174,10 +174,8 @@ export const DISCOVERY_FOCUSED_PRESET: NeatOptions = {
  *
  * **Trade-offs:**
  * - **Higher per-generation cost.** `trainPerGen: 2` doubles the
- *   supervised training passes each generation, and adaptive population
- *   sizing can grow the population (up to 2× by default) when diversity
- *   drops — both buy faster convergence at the price of more work per
- *   generation.
+ *   supervised training passes each generation, buying faster convergence
+ *   at the price of more work per generation.
  * - **Premature-convergence risk.** Higher elitism and an aggressive
  *   plateau response push hard toward exploitation. Plateau detection's
  *   2× mutation boost and per-species stagnation reclamation are the
@@ -186,7 +184,7 @@ export const DISCOVERY_FOCUSED_PRESET: NeatOptions = {
  *   lowering `elitism`.
  *
  * **Settings rationale:**
- * - `populationSize: 50` — Mid-sized base; adaptive sizing scales it.
+ * - `populationSize: 50` — Mid-sized population.
  * - `iterations: 1_000` — Plenty of generations; convergence should
  *   arrive well before this cap.
  * - `targetError: 0.05` — Standard target so the gain is comparable to
@@ -211,9 +209,6 @@ export const DISCOVERY_FOCUSED_PRESET: NeatOptions = {
  *   rate to break out of local optima quickly (the "2× boost"). This is
  *   the lever that pays off on harder, plateau-prone tasks.
  * - `plateauDetection.windowSize: 10` — Detect stalls promptly.
- * - `adaptivePopulation.enabled: true` — Grow the population when
- *   diversity collapses and shrink it when the search is healthy, so
- *   compute is spent where it speeds convergence.
  * - `speciesStagnation` — Enabled (the default) with documented windows:
  *   `haltWindow: 12` halves a flat species' breeding share, and
  *   `extinctionWindow: 20` drops it entirely, reclaiming budget for
@@ -235,9 +230,6 @@ export const FAST_CONVERGENCE_PRESET: NeatOptions = {
     enabled: true,
     windowSize: 10,
     responseMutationMultiplier: 2.0,
-  },
-  adaptivePopulation: {
-    enabled: true,
   },
   speciesStagnation: {
     enabled: true,

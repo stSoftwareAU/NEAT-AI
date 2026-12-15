@@ -34,10 +34,6 @@ import {
   rankAbandonedBelowScored,
 } from "../score/RacingRanking.ts";
 import type { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
-import {
-  type EvaluationArchive,
-  EXACT_FIDELITY,
-} from "@archive/EvaluationArchive.ts";
 import { refreshExactScoreFidelity } from "@architecture/ScoreFidelity.ts";
 
 /**
@@ -163,15 +159,6 @@ export class Fitness {
   private readonly configuredCostName: string;
 
   /**
-   * Issue #3854: a `customCost` module is configured. `NeatConfig.costName`
-   * stays `"MSE"` in that case (Issue #3776), so without this flag the batch
-   * scorer was handed `--cost MSE` while the workers evaluated the user's cost
-   * — off-loading a custom cost the public contract promises never to
-   * off-load.
-   */
-  private readonly customCostConfigured: boolean;
-
-  /**
    * Issue #3854: number of configured `outputRanges` constraints. The batch
    * scorer bypasses the workers — and therefore the TypeScript out-of-range
    * penalty (Issue #1620) — so a non-zero count keeps the whole generation on
@@ -186,6 +173,12 @@ export class Fitness {
    * layer is read lazily so behaviour is unchanged.
    */
   private readonly rustScorer: RequiredRustScorerConfig | undefined;
+
+  /**
+   * Per-output weights for the weighted MSE, forwarded to the batch scorer as
+   * `--output-weights`; `undefined` scores unweighted.
+   */
+  private readonly outputWeights: readonly number[] | undefined;
 
   /**
    * Issue #3928: racing (early-exit) configuration. Off by default; when on,
@@ -219,13 +212,6 @@ export class Fitness {
    */
   lastRacingSummary: RacingSummary | undefined;
 
-  /**
-   * Issue #3929: the run's evaluation archive, or `undefined` when the archive
-   * is off (the default). Only **exact** scores are recorded — a racing-
-   * abandoned partial score never reaches it.
-   */
-  private evaluationArchive: EvaluationArchive | undefined;
-
   constructor(
     workers: WorkerHandler[],
     growth: number,
@@ -234,10 +220,10 @@ export class Fitness {
     dataDir?: string,
     costName?: string,
     outputRanges?: ReadonlyArray<RequiredOutputRange>,
-    customCostConfigured?: boolean,
     rustScorer?: RequiredRustScorerConfig,
     racing?: RequiredRacingConfig,
     elitism?: number,
+    outputWeights?: readonly number[],
   ) {
     this.workers = workers;
     this.feedbackLoop = feedbackLoop;
@@ -245,16 +231,14 @@ export class Fitness {
     this.evalConfig = evalConfig ?? DEFAULT_PARALLEL_EVALUATION_CONFIG;
     this.dataDir = dataDir;
     this.configuredCostName = costName ?? "MSE";
-    this.customCostConfigured = customCostConfigured === true;
-    this.costName = this.customCostConfigured
-      ? undefined
-      : toBuiltInCostName(this.configuredCostName);
+    this.costName = toBuiltInCostName(this.configuredCostName);
     this.outputRangeCount = outputRanges?.length ?? 0;
     this.rustScorer = rustScorer;
     this.racing = racing ?? DEFAULT_RACING_CONFIG;
     // `NeatEvolution` never picks fewer than 2 elites, so 2 is the floor here
     // regardless of what a caller configured.
     this.elitism = Math.max(2, Math.floor(elitism ?? 2));
+    this.outputWeights = outputWeights;
   }
 
   /**
@@ -278,17 +262,6 @@ export class Fitness {
     telemetry: MutationOperatorTelemetry | undefined,
   ): void {
     this.mutationTelemetry = telemetry;
-  }
-
-  /**
-   * Issue #3929: attach the run's evaluation archive so every exact score is
-   * kept alongside the design point that earned it, instead of evaporating
-   * when the creature is culled.
-   *
-   * @param archive - The run's archive, or `undefined` to detach.
-   */
-  setEvaluationArchive(archive: EvaluationArchive | undefined): void {
-    this.evaluationArchive = archive;
   }
 
   /**
@@ -410,7 +383,6 @@ export class Fitness {
       for (const creature of uniqueQueue) {
         const eligibility = nativeDatasetScoringEligibility({
           costName: this.configuredCostName,
-          customCostConfigured: this.customCostConfigured,
           forwardOnlyGuaranteed: creature.forwardOnlyGuaranteed,
           feedbackLoop: this.feedbackLoop,
           outputRangeCount: this.outputRangeCount,
@@ -480,6 +452,7 @@ export class Fitness {
             rustScorerConfig,
             this.costName,
             racingPolicy,
+            this.outputWeights,
           );
           this.lastBatchScorerInvocations = batchRun.invocations;
           if (batchRun.results) {
@@ -534,7 +507,6 @@ export class Fitness {
               // mid-corpus is now stale. A creature that was never
               // approximated stays untagged.
               refreshExactScoreFidelity(creature);
-              this.archiveExactEvaluation(creature, error);
 
               // Mirror the duplicate-fan-out from the per-creature path so
               // population score invariants hold identically in batch mode.
@@ -707,7 +679,6 @@ export class Fitness {
       // Issue #3931: as in the batch path — a full-corpus score clears any
       // stale approximate fidelity the creature was carrying.
       refreshExactScoreFidelity(creature);
-      this.archiveExactEvaluation(creature, error);
 
       // Issue #1016: Copy score and tags to duplicate creatures
       fanOutToDuplicates(creature, duplicates);
@@ -765,32 +736,6 @@ export class Fitness {
     this.lastCreaturesBatchScored = batchScoredCount;
     this.lastCreaturesPerCreatureScored = workerScoredCount;
     this.lastScoredCreatureCount = batchScoredCount + workerScoredCount;
-
-    // Issue #3929: one append per generation, after every exact score is in.
-    // A failure here is not swallowed — an archive that silently stopped
-    // writing is worse than a run that stops.
-    await this.evaluationArchive?.flush();
-  }
-
-  /**
-   * Issue #3929: buffer one exact evaluation for the archive.
-   *
-   * Called only where a creature has just taken a **full-corpus** score. A
-   * racing-abandoned creature (Issue #3928) returns before this point, so its
-   * partial number is never recorded as ground truth.
-   *
-   * @param creature - The creature that was scored.
-   * @param error - The raw error the score came from.
-   */
-  private archiveExactEvaluation(creature: Creature, error: number): void {
-    const archive = this.evaluationArchive;
-    if (archive === undefined) return;
-    archive.record(creature, {
-      score: creature.score!,
-      fidelity: EXACT_FIDELITY,
-      error,
-      operators: this.mutationTelemetry?.operatorsFor(creature),
-    });
   }
 }
 

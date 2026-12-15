@@ -1,9 +1,9 @@
 /**
- * SpeciesDiversity.ts - Species diversity metric for adaptive population sizing.
+ * SpeciesDiversity.ts - Species diversity metric.
  *
- * Extracted from the removed `HyperparameterEvolution.ts` (Issue #3569) — the
- * per-creature hyperparameter feature was withdrawn, but this metric is still
- * consumed by `AdaptivePopulationSizer.ts`.
+ * Extracted from the removed `HyperparameterEvolution.ts` (Issue #3569). The
+ * adaptive population sizing that first consumed it has been removed too; the
+ * measurement harnesses still report it.
  */
 
 /**

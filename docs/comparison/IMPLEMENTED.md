@@ -268,22 +268,6 @@ to a dedicated guide, the contrast with standard NEAT is documented there.
   - **Prior art (📚 borrowed):** ordinary transfer learning — freeze, remap,
     fine-tune. The UUID-keyed remapping across differing input/output sets is
     the NEAT-AI-specific part.
-- ✅ **ONNX Format Export** _(NEAT-AI extension)_: Exports trained creatures to
-  the [ONNX](https://onnx.ai/) binary format for interoperability with standard
-  ML tooling. Converts creature topology to ONNX computational graphs with
-  compatibility checking for unsupported features (aggregate functions,
-  recurrent connections).
-  - **Prior art (🔧 engineering):** format interoperability against the ONNX
-    specification; no literature ancestor.
-- ✅ **Adaptive Population Sizing** _(NEAT-AI extension)_: Automatically adjusts
-  population size based on species diversity metrics — growing the population
-  when diversity is low (premature convergence) and shrinking it during
-  high-diversity stagnation.
-  - **Prior art (🎲 open bet):** the established answer to a population
-    collapsing onto one peak is fitness sharing,
-    [Goldberg & Richardson (1987)](./REFERENCES.md#-linkage-and-epistasis).
-    Resizing the population itself on a diversity signal is the bet, and the
-    growth and shrink thresholds are tuned here rather than taken from a result.
 - ✅ **Parallel Batch Creature Evaluation** _(NEAT-AI extension)_:
   Topology-aware grouping clusters same-structure creatures in the evaluation
   queue to maximise WASM compilation cache hits across workers, with
@@ -354,17 +338,6 @@ to a dedicated guide, the contrast with standard NEAT is documented there.
     the operators that have been paying, then sample in proportion. The memetic
     form of the same idea is
     [Ong & Keane (2004)](./REFERENCES.md#-lamarckian-and-baldwinian-evolution).
-- ✅ **DNA-Sharing Primitives** _(NEAT-AI extension)_: A bake-off harness
-  compares strategies for transferring useful structure between unrelated
-  creatures. The current recommended primitive is `PruningTemplateStrategy`,
-  which uses an oracle creature ("Europa") to identify and remove redundant
-  production neurons via activation-fingerprint correlation. Additional
-  primitives include `KnowledgeDistillation` and `CompactModuleGraft`. See
-  [dna-sharing-bake-off-results.md](../dna-sharing-bake-off-results.md).
-  - **Prior art (🎲 open bet):** knowledge distillation and module grafting are
-    established individually; using one creature as an oracle to prune another
-    by activation-fingerprint correlation is measured only by this repository's
-    own bake-off. Read the results, not the premise.
 - ✅ **Optional Rust CLI Scorer with WASM Fallback** _(NEAT-AI extension)_:
   Generation scoring can be delegated to an external `rust_scorer` binary for
   higher throughput (directory/batch mode runs once per generation), with

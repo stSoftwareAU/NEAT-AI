@@ -47,7 +47,7 @@ export interface PopulationTrimResult {
  * Dropped creatures are **not** disposed: the same objects are frequently
  * still referenced by the breeding genus, and `Creature.dispose()` empties
  * `neurons`/`synapses`, which would leave a corrupt genome behind that later
- * crashes mid-breed (the same ownership rule as `injectRandomImmigrants`).
+ * crashes mid-breed.
  * Ownership is shared, so this helper only drops references; the WASM
  * (WebAssembly) activation cache bounds their memory and GC reclaims the rest.
  *

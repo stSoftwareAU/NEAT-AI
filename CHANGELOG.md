@@ -34,7 +34,18 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   and each file's header says where. One test is dropped: "hidden bias updates
   through near-zero outbound weight" expected a bias to move when its true
   gradient is about 1e-10; `NearZeroWeightClamping.ts` gives the reason.
-
+- `outputWeights` on `NeatOptions` and `TrainOptions`: per-output weights that
+  turn `MSE` / `RMSE` into a weighted cost (each output's squared error times
+  its weight, averaged over the outputs), for multi-output creatures such as
+  GRQ's five-horizon FX models. The weighted cost is computed only in Rust:
+  `rust_scorer --output-weights` scores it on the per-creature, batch and worker
+  paths, and `libneat_ai_backpropagation` trains with it (the request's
+  `outputWeights`, sent only to a library that advertises the capability), per
+  generation too. There is no TypeScript or WASM fallback: invalid weights, a
+  cost other than `MSE` / `RMSE`, `outputRanges` or a weight count that differs
+  from the creature's outputs throw a `ConfigurationError`; a scorer that cannot
+  apply the weights throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`), and
+  a trainer that cannot throws a `RustTrainDirError` (reason `OUTPUT_WEIGHTS`).
 - **Issue #4241:** `trainDir` stops at `targetError` again. The TypeScript loop
   stopped once the best error met `targetError`; the Rust trainer ignored it and
   ran every epoch. `targetError` (default 0.05) now goes to the trainer when the
@@ -47,6 +58,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4241:** CI now builds `libneat_ai_backpropagation` from
+  NEAT-AI-Backpropagation `3a778df`, whose learning-rate schedules match the
+  deleted TypeScript trainer again: `adaptive` decays by `sqrt(decay)` per
+  iteration and boosts (1.1 or 1.3) or shrinks the rate from the error ratio,
+  and `warm_restart` follows a cosine curve from the initial rate down to
+  `initial × decay^10` over a 10-iteration period before restarting. The
+  `learningRateStrategy` doc comment now says so.
 - **Issue #4261:** seeded runs now draw neuron UUIDs from the seed, so
   `evolveDir` with a fixed seed, `threads: 1` and `trainPerGen: 0` gives the
   same champion. The docs now name what the seed does not control: background
@@ -56,6 +74,83 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **`customCost` (breaking):** the `customCost` option, a caller-supplied
+  TypeScript cost module loaded into every worker by file path, is gone, and
+  with it every path that carried it: `NeatArguments.customCost`, the worker
+  loader (`WorkerProcessor.loadCustomCostFromFile` and the `customCostData` init
+  field), the `customCost` argument of the `WorkerHandler` and `Fitness`
+  constructors and of the discovery worker factories, the `hasCustomCost`
+  argument of `resolveDefaultTrainPerGen`, the `customCostConfigured` argument
+  of `validateOutputWeights` and the `customCostConfigured` field of
+  `NativeScoringRequest`. Passing `customCost` to `createNeatConfig` now throws
+  a `ConfigurationError` with reason `REMOVED_OPTION`. Use a built-in
+  `costName`, with `outputWeights` for a weighted `MSE` / `RMSE`; both are
+  scored and trained in Rust. This reverses the decision in #3863 to keep
+  `customCost` as public API: GRQ, its only production consumer, now trains and
+  scores its FX creatures with `costName: "MSE"` plus `outputWeights` and no
+  longer uses it. `Costs.registerCustomCost` and `Costs.find` are unchanged.
+- **`CostFX` (breaking):** `NATIVE_TRAIN_COSTS` no longer lists GRQ's `CostFX`,
+  so `trainDir` refuses it with a `RustTrainDirError` (reason `COST`) and never
+  sends it to `libneat_ai_backpropagation`, even though the library still
+  advertises it. It was only reachable through `customCost`. The Rust trainer
+  measures with `MSE`, `MAE` or `RMSE`.
+- **Surrogate experiment (breaking):** evolution control (Issue #3931),
+  offspring pre-selection (Issue #3932), the surrogate uncertainty guard (Issue
+  #3933) and the cheap-problem benchmark (Issue #3935) are gone. The surrogate
+  feasibility study (Issue #3930) could not pass its kill gate, the A/B studies
+  showed no demonstrated improvement, and every option was off by default.
+  Removed: the `evolutionControl` and `preSelection` options (setting either now
+  throws a `ConfigurationError` with reason `REMOVED_OPTION`); `src/surrogate/`
+  and the `@surrogate/` import alias; the exports `EvolutionControl`,
+  `PreSelection`, `SampledCorpusScreen`, `SurrogateScreen`,
+  `createOffspringScreen`, `SurrogateGuard`, `CoverageRegion`,
+  `SignedBiasDriftMonitor`, `allocateExactEvaluations`, the acquisition
+  functions, their config resolvers, defaults and types, and the
+  `PreSelectionError` and `SurrogateUncertaintyError` classes; the
+  `evolution-control-ab`, `pre-selection-ab`, `surrogate-uncertainty-ab` and
+  `bench:cheap-problem` tasks with their scripts; and the experiment's docs and
+  evidence. `EvolutionControlError` is renamed `ScoreFidelityError` (reasons
+  `APPROXIMATE_SCORE` and `INVALID_FIDELITY`); the score-fidelity tag that
+  racing writes is unchanged. The study helpers other harnesses shared moved to
+  `scripts/lib/studyHarness.ts`. With pre-selection gone the evaluation
+  descriptor had no caller left, so `computeEvaluationDescriptor`,
+  `DESCRIPTOR_V1_FIELD_NAMES`, `EVALUATION_DESCRIPTOR_LENGTH`,
+  `EVALUATION_DESCRIPTOR_VERSION`, `NO_REFERENCE_DISTANCE`, `src/archive/` and
+  the `@archive/` import alias are removed too.
+
+- The DNA-sharing transfer strategies are gone: the `DnaSharingStrategy`
+  interface, `NoOpStrategy`, the `runBakeOff` harness and its helpers
+  (`countSharedHiddenUuids`, `formatBakeOffMarkdown`, `scoreOnProbe`),
+  `CompactModuleGraftStrategy` / `compactModuleGraft` and its dense-module
+  helpers, `PruningTemplateStrategy` / `pruningTemplate` and its fingerprint
+  helpers, and `recommendedDnaSharingStrategy`. Nothing outside their own tests
+  and the `bench/DnaSharingBakeOff.ts` and `bench/CompactModuleGraftBakeOff.ts`
+  benches called them; those benches and the bake-off results doc are removed
+  too. Not breaking for package consumers: none of these was exported from the
+  package entry point (`mod.ts`). Checkpoint export/import and
+  `createSeededPopulation` stay.
+- **Breaking:** the evaluation archive, its creature lineage index and the
+  training-gain log are gone. They were opt-in recorders for the surrogate and
+  memetic-budget studies, and both studies came back without a go (the surrogate
+  gate could not be decided; the gain predictor was a Stage 2 no-go). Removed
+  the `evaluationArchive` and `trainingGainLog` options, which now throw a
+  `ConfigurationError` with reason `REMOVED_OPTION` when set, and the exports
+  `EvaluationArchiveConfig`, `RequiredEvaluationArchiveConfig`,
+  `EvaluationArchiveRecord`, `readEvaluationArchive`, `EvaluationArchiveError`,
+  `EvaluationArchiveErrorReason`, `TrainingGainLogConfig`,
+  `RequiredTrainingGainLogConfig`, `DEFAULT_TRAINING_GAIN_LOG_CONFIG`,
+  `resolveTrainingGainLogConfig`, `TRAINING_GAIN_LOG_FILE_NAME`,
+  `TrainingGainLog`, `TrainingDispatch`, `TrainingOutcome`,
+  `TrainingGainRecord`, `TrainingEventOutcome`, `readTrainingGainLog`,
+  `trainingGain`, `trainingErrorGain`, `TrainingGainLogError`,
+  `TrainingGainLogErrorReason`, `reportDescriptorCollisions`,
+  `formatDescriptorCollisionReport`, `DEFAULT_COLLISION_TOLERANCE`,
+  `DescriptorCollisionGroup` and `DescriptorCollisionReport`. The surrogate
+  feasibility harness (`scripts/surrogate_feasibility.ts`,
+  `scripts/surrogate_archive_capture.ts`, `scripts/lib/surrogateStudy.ts` and
+  `deno task surrogate-feasibility`), which only read archive files, went with
+  them, as did `docs/EVALUATION_ARCHIVE.md` and `docs/TRAINING_GAIN_LOG.md`.
 
 - **Issue #4241 (breaking):** the training options `warmRestartPeriod` and
   `biasWeightCoordinationFactor`, and the `COORDINATION_FACTOR` export, are
@@ -101,6 +196,34 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   benches and docs. Passing `predictiveCoding` to `createNeatConfig` now throws
   a `ConfigurationError` with reason `REMOVED_OPTION` instead of being ignored.
   Creatures saved with an old predictive-coding approach tag still load.
+
+- **Random immigrants and adaptive population sizing (breaking):** removed the
+  `randomImmigrants` option (random-immigrant injection on a plateau) and the
+  `adaptivePopulation` option (adaptive population sizing, measured about 11%
+  slower in the pace-lever bench), with `RandomImmigrantsConfig`,
+  `AdaptivePopulationConfig`, `RequiredAdaptivePopulationConfig`,
+  `DEFAULT_ADAPTIVE_POPULATION_CONFIG`, the `population_resized` training event
+  (`PopulationResizedEvent`), `finalPopulationSize` on `EvolveRunStatistics` and
+  `EvolveResult`, and their tests, benches and docs. Passing either option to
+  `createNeatConfig` now throws a `ConfigurationError` with reason
+  `REMOVED_OPTION`. `FAST_CONVERGENCE_PRESET` stays but no longer turns adaptive
+  sizing on, so its population is the fixed `populationSize: 50`.
+- **ONNX export (breaking):** removed `exportToOnnx`, `checkOnnxCompatibility`,
+  `isSquashSupported`, `OnnxCompatibilityResult` and `OnnxExportOptions` from
+  `mod.ts`, with `src/onnx/`, the `@onnx/` import alias, its tests and its docs.
+  Nothing called the export; checkpoints remain the way to move a creature
+  between runs.
+- Removed dead code with no caller: `BatchDiscoveryValidator` and its types,
+  `SquashUtils` (`isAggregationSquash`, `isParallelMergeableSquash`), and ten
+  one-off scripts that rewrote test IDs under `scripts/`. None was exported from
+  `mod.ts`.
+- Removed the finished study harnesses whose write-ups record a negative or
+  no-go result: admission persistence (#4163), budget conditioned (#4161),
+  census restart (#4157), connectivity prior (#4160), differential weight
+  (#4156), exchange patch (#3910), island exchange (#4159), memetic gain
+  (#3934), protected refinement (#4158), rank fidelity sweep (#3927) and
+  topology weight luck (#4162), with their `deno task` entries and tests. The
+  write-ups under `docs/evidence/` stay as the record.
 
 ### Changed
 

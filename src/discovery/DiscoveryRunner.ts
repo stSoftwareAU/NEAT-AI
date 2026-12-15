@@ -94,8 +94,10 @@ const DEFAULT_WORKER_FACTORY: DiscoveryRunnerWorkerFactory = (args) =>
     args.dataDir,
     args.costName,
     args.direct,
-    args.customCost,
     args.wasmCache,
+    undefined,
+    undefined,
+    args.outputWeights,
   );
 
 const DEFAULT_RUST_CHECK = () => isRustDiscoveryEnabled();
@@ -187,8 +189,8 @@ export class DiscoveryRunner {
           dataDir,
           costName: config.costName,
           direct: preferDirect,
-          customCost: config.customCost,
           wasmCache: config.wasmCache,
+          outputWeights: config.outputWeights,
         });
         // Avoid a cold-cache download storm by warming workers sequentially when supported.
         // (Custom workerFactory implementations may not expose this method.)
@@ -211,8 +213,8 @@ export class DiscoveryRunner {
                 dataDir,
                 costName: config.costName,
                 direct: true,
-                customCost: config.customCost,
                 wasmCache: config.wasmCache,
+                outputWeights: config.outputWeights,
               });
               if (typeof worker.waitUntilReady === "function") {
                 // deno-lint-ignore no-await-in-loop

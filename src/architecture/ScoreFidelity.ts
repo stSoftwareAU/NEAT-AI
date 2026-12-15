@@ -8,9 +8,8 @@
  * anything in the fitness trace showing it.
  *
  * This module is the mechanism that makes the difference visible — the tag a
- * creature carries saying how its score was measured — and nothing more. The
- * *policy* that decides which creature earns which fidelity is
- * [`EvolutionControl`](../NEAT/EvolutionControl.ts).
+ * creature carries saying how its score was measured — and nothing more. Today
+ * only racing (Issue #3928) writes a fidelity below exact.
  *
  * ## Absent means exact, and that is not a silent default
  *
@@ -28,26 +27,13 @@
 
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
-import { EvolutionControlError } from "@errors/EvolutionControlError.ts";
-import { EXACT_FIDELITY } from "@archive/EvaluationArchive.ts";
+import { ScoreFidelityError } from "@errors/ScoreFidelityError.ts";
 
-/**
- * Tag key a creature's score fidelity is recorded under.
- *
- * Deliberately **not** `"fidelity"`: Issue #3929 uses that name for the
- * archive record's own fidelity field and asserts it never appears as a
- * creature tag or in a creature export. Two different concepts must not share
- * one name on the wire.
- */
+/** Tag key a creature's score fidelity is recorded under. */
 export const SCORE_FIDELITY_TAG = "scoreFidelity";
 
-/**
- * The fidelity of a full-corpus, ground-truth evaluation.
- *
- * The same `1` the evaluation archive records (Issue #3929); aliased rather
- * than restated so there is one definition of "exact" in the codebase.
- */
-export const EXACT_SCORE_FIDELITY = EXACT_FIDELITY;
+/** The fidelity of a full-corpus, ground-truth evaluation. */
+export const EXACT_SCORE_FIDELITY = 1;
 
 /**
  * Lowest fidelity that may be recorded.
@@ -72,7 +58,7 @@ export const MAX_APPROXIMATE_FIDELITY = 1 - 1e-9;
  *
  * @param creature - The creature holding the score.
  * @param fidelity - Fraction of the exact evaluation performed, in `(0, 1]`.
- * @throws {EvolutionControlError} `INVALID_FIDELITY` when out of range.
+ * @throws {ScoreFidelityError} `INVALID_FIDELITY` when out of range.
  */
 export function markScoreFidelity(creature: Creature, fidelity: number): void {
   assertFidelityInRange(fidelity);
@@ -86,7 +72,7 @@ export function markScoreFidelity(creature: Creature, fidelity: number): void {
  * @returns The recorded fidelity, or `null` when the creature was never
  *   approximated (see the module note — `null` is not `1`, it is "no
  *   approximation ever touched this score").
- * @throws {EvolutionControlError} `INVALID_FIDELITY` when the tag is present
+ * @throws {ScoreFidelityError} `INVALID_FIDELITY` when the tag is present
  *   but not a number in `(0, 1]`. A corrupt fidelity is never read as exact.
  */
 export function scoreFidelity(creature: Creature): number | null {
@@ -94,7 +80,7 @@ export function scoreFidelity(creature: Creature): number | null {
   if (tag === null || tag === undefined) return null;
   const value = Number(tag);
   if (!Number.isFinite(value)) {
-    throw new EvolutionControlError(
+    throw new ScoreFidelityError(
       `creature ${describe(creature)} carries an unreadable ` +
         `${SCORE_FIDELITY_TAG} tag ${JSON.stringify(tag)}`,
       "INVALID_FIDELITY",
@@ -121,12 +107,12 @@ export function isExactScore(creature: Creature): boolean {
  *
  * @param creature - The creature about to enter an exact-only slot.
  * @param context - What the creature was about to be used for, for the message.
- * @throws {EvolutionControlError} `APPROXIMATE_SCORE` when the score is cheap.
+ * @throws {ScoreFidelityError} `APPROXIMATE_SCORE` when the score is cheap.
  */
 export function assertExactScore(creature: Creature, context: string): void {
   const fidelity = scoreFidelity(creature);
   if (fidelity === null || fidelity >= EXACT_SCORE_FIDELITY) return;
-  throw new EvolutionControlError(
+  throw new ScoreFidelityError(
     `${context}: creature ${describe(creature)} holds a score measured at ` +
       `fidelity ${fidelity}, and only an exact evaluation may be used here`,
     "APPROXIMATE_SCORE",
@@ -158,7 +144,7 @@ export function refreshExactScoreFidelity(creature: Creature): void {
  * @param corpusRecords - Records in the full corpus.
  * @returns The fidelity to record, in `[MIN_APPROXIMATE_FIDELITY,
  *   MAX_APPROXIMATE_FIDELITY]`.
- * @throws {EvolutionControlError} `INVALID_FIDELITY` when the counts cannot
+ * @throws {ScoreFidelityError} `INVALID_FIDELITY` when the counts cannot
  *   describe a real evaluation. A nonsense input is refused rather than
  *   floored into a plausible-looking fidelity.
  */
@@ -170,7 +156,7 @@ export function partialCorpusFidelity(
     !Number.isFinite(recordsScored) || recordsScored < 0 ||
     !Number.isFinite(corpusRecords) || corpusRecords <= 0
   ) {
-    throw new EvolutionControlError(
+    throw new ScoreFidelityError(
       `a partial-corpus fidelity needs a non-negative record count and a ` +
         `positive corpus size, got ${recordsScored}/${corpusRecords}`,
       "INVALID_FIDELITY",
@@ -185,7 +171,7 @@ export function partialCorpusFidelity(
 /** Reject a fidelity that is not a finite number inside `(0, 1]`. */
 function assertFidelityInRange(fidelity: number): void {
   if (!Number.isFinite(fidelity) || fidelity <= 0 || fidelity > 1) {
-    throw new EvolutionControlError(
+    throw new ScoreFidelityError(
       `score fidelity must be in (0, 1], got ${fidelity}`,
       "INVALID_FIDELITY",
     );

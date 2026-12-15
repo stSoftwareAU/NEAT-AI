@@ -73,7 +73,7 @@ export interface ImproveSquashOptions {
   dataDir: string;
   /** The current best score of the creature */
   bestScore: number;
-  /** NEAT options for scoring (can include customCost) */
+  /** NEAT options for scoring */
   options?: NeatOptions;
   /** Maximum number of improvements to find before stopping (default: 12) */
   maxImprovements?: number;

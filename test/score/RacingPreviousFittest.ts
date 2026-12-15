@@ -134,7 +134,6 @@ Deno.test("previousFittest: a scored creature never reaches the scorer", async (
       dataDir,
       "MSE",
       undefined,
-      false,
       undefined,
       // Racing on: the exemption must hold on the racing path too.
       resolveRacingConfig({ enabled: true }),

@@ -25,6 +25,13 @@
  * results: batch mode off, the binary absent, or a binary too old to honour
  * the configured cost. Those never reached the native engine at all.
  *
+ * `outputWeights` is passed as `--output-weights 3,1,0.5`. A binary that does
+ * not advertise the flag throws a {@link ScorerStrictError} (reason
+ * `OUTPUT_WEIGHTS`) rather than skipping, because the weighted cost has no
+ * TypeScript or WASM implementation. A skipped weighted batch (batch mode off
+ * or binary absent) reaches the per-creature bridge, which refuses it the same
+ * way.
+ *
  * @module BatchRustScorerBridge
  */
 
@@ -32,6 +39,7 @@ import { join, resolve } from "@std/path";
 import type { Creature } from "@creature";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { BuiltInCostName } from "@costs";
+import { assertOutputWeightsMatchOutputs } from "@costs/OutputWeights.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { getLogger } from "@utils/Logger.ts";
 import {
@@ -42,6 +50,7 @@ import {
 import {
   __getBatchRunner,
   buildChildEnv,
+  outputWeightsArgs,
   resolveProbeState,
   resolveScorerTmpDir,
 } from "./RustScorerBridgeInternal.ts";
@@ -96,6 +105,7 @@ export async function tryBatchScoreWithRustScorer(
   config: RequiredRustScorerConfig,
   costName?: BuiltInCostName,
   racingPolicy?: RacingPolicy,
+  outputWeights?: readonly number[],
 ): Promise<BatchScorerRunResult> {
   if (!config.enabled || !config.batch) {
     return { results: undefined, invocations: 0, raced: false };
@@ -107,6 +117,12 @@ export async function tryBatchScoreWithRustScorer(
   const probe = await resolveProbeState(config);
   if (!probe.available) {
     return { results: undefined, invocations: 0, raced: false };
+  }
+  // A weighted request has no WASM path to fall back to, so a binary without
+  // `--output-weights` fails loud here rather than below the cost fallback.
+  const weightArgs = outputWeightsArgs(probe, outputWeights);
+  for (const creature of creatures) {
+    assertOutputWeightsMatchOutputs(outputWeights, creature.output);
   }
 
   // Issue #3928: racing needs the scorer's stdio early-exit surface. A binary
@@ -185,12 +201,13 @@ export async function tryBatchScoreWithRustScorer(
     const costArgs = costName !== undefined && probe.costSupported
       ? ["--cost", costName]
       : [];
+    const flagArgs = [...costArgs, ...weightArgs];
     // Issue #3928: `--race-stdio` turns the invocation into a conversation —
     // the scorer publishes running partial scores and this side answers with
     // the policy's verdict after every chunk.
     const args = racing
-      ? [...costArgs, "--race-stdio", absoluteCreaturesDir, absoluteDataDir]
-      : [...costArgs, absoluteCreaturesDir, absoluteDataDir];
+      ? [...flagArgs, "--race-stdio", absoluteCreaturesDir, absoluteDataDir]
+      : [...flagArgs, absoluteCreaturesDir, absoluteDataDir];
 
     const result = racing
       ? await getRacingSessionRunner()({

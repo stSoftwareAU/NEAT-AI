@@ -35,6 +35,12 @@
  * symbol with `nonblocking: true`, giving an awaitable call that
  * {@link nativeBackpropTrainAsync} uses. The synchronous declaration stays for
  * the synchronous `trainDir` entry point.
+ *
+ * Output-weights capability (ABI version stays 1): a library that advertises
+ * `capabilities.outputWeights` at version 1 accepts the request's
+ * `outputWeights` for the costs it lists and echoes it in the response. Any
+ * other library is never sent `outputWeights`; the request is refused before
+ * the native call instead.
  */
 
 import { join } from "@std/path/join";
@@ -160,10 +166,23 @@ export interface NativeBackpropDeadlineCapability {
 }
 
 /**
- * Costs the Rust trainer can measure its error with (Issue #4241). The names
- * match NEAT-AI's and GRQ's cost names; `CostFX` is GRQ's FX cost.
+ * Output-weights contract advertised by a library that takes a weighted MSE
+ * (`outputWeights` in the request; NEAT-AI-Backpropagation PR #236).
  */
-export const NATIVE_TRAIN_COSTS = ["MSE", "MAE", "RMSE", "CostFX"] as const;
+export interface NativeBackpropOutputWeightsCapability {
+  version: 1;
+  requestField: "outputWeights";
+  cliFlag: "--output-weights";
+  /** Costs the library weights per output (MSE and RMSE). */
+  costs: readonly string[];
+}
+
+/**
+ * Costs NEAT-AI asks the Rust trainer to measure its error with (Issue #4241),
+ * named as NEAT-AI's built-in costs. A library may advertise more (it still
+ * offers GRQ's `CostFX`); NEAT-AI never sends those.
+ */
+export const NATIVE_TRAIN_COSTS = ["MSE", "MAE", "RMSE"] as const;
 
 /** One of {@link NATIVE_TRAIN_COSTS}. */
 export type NativeTrainCost = typeof NATIVE_TRAIN_COSTS[number];
@@ -185,6 +204,11 @@ export interface NativeBackpropCapabilities {
    * it then measures MSE only and must not be sent `cost`.
    */
   costs: readonly string[];
+  /**
+   * `undefined` when the library advertises no output-weights capability, or
+   * an unsupported version: it must then never be sent `outputWeights`.
+   */
+  outputWeights: NativeBackpropOutputWeightsCapability | undefined;
   /**
    * True when the library honours the request's `targetError` (Issue #4241):
    * it stops after the epoch whose best error meets it. A library without
@@ -228,6 +252,13 @@ export interface NativeBackpropTrainRequest {
    * its cost capability; {@link nativeBackpropTrain} refuses it otherwise.
    */
   cost?: NativeTrainCost;
+  /**
+   * Per-output weights for a weighted MSE / RMSE, one per creature output. It
+   * MUST be omitted unless the loaded library advertises the output-weights
+   * capability for the request's cost; {@link nativeBackpropTrain} refuses it
+   * otherwise.
+   */
+  outputWeights?: number[];
   /**
    * Stop after the epoch whose best error, measured with `cost`, is at or
    * below this (Issue #4241). A finite number at or above 0. It MUST be
@@ -278,6 +309,11 @@ export interface NativeBackpropTrainResponse {
   bestMeasure?: NativeBackpropMeasure;
   /** The cost the trainer measured with; echoed by a cost-capable library. */
   cost?: string;
+  /**
+   * The output weights the trainer applied; echoed by an output-weights
+   * capable library when the request set them.
+   */
+  outputWeights?: number[];
 }
 
 let nativeLib: NativeBackpropHandle | null = null;
@@ -286,6 +322,7 @@ const pendingCalls = new Map<NativeBackpropHandle, number>();
 const deferredClose = new Set<NativeBackpropHandle>();
 let loadAttempted = false;
 let loggedAvailability = false;
+
 /** Capabilities of the currently loaded handle; `null` until first probed. */
 let capabilitiesCache: ProbedCapabilities | null = null;
 
@@ -321,6 +358,12 @@ const DEADLINE_CONTRACT_V1 = {
 const COST_CONTRACT_V1 = {
   requestField: "cost",
   cliFlag: "--cost",
+} as const;
+
+/** The version-1 output-weights contract; any other value is refused. */
+const OUTPUT_WEIGHTS_CONTRACT_V1 = {
+  requestField: "outputWeights",
+  cliFlag: "--output-weights",
 } as const;
 
 /** The version-1 targetError contract (Issue #4241); any other value is refused. */
@@ -398,6 +441,7 @@ export function parseNativeBackpropCapabilities(
     version,
     deadline: parseDeadlineCapability(capabilities.deadline),
     costs: parseCostCapability(capabilities.cost),
+    outputWeights: parseOutputWeightsCapability(capabilities.outputWeights),
     targetError: parseTargetErrorCapability(capabilities.targetError),
   };
 }
@@ -474,48 +518,95 @@ function parseDeadlineCapability(
 }
 
 /**
- * `capabilities.cost` (Issue #4241): the cost names a version-1 contract
- * lists, or none when the entry is absent or at another version.
+ * Reads a versioned capability entry `capabilities.<name>`: the entry when it
+ * is at version 1 and carries `contract` exactly, `undefined` when it is
+ * absent or at another version.
+ *
+ * @throws when the entry is malformed or its version-1 contract differs.
  */
-function parseCostCapability(costRaw: unknown): readonly string[] {
-  if (costRaw === undefined) return [];
-  if (!isRecord(costRaw)) {
+function readVersionOneEntry(
+  raw: unknown,
+  name: string,
+  contract: Readonly<Record<string, string>>,
+): Record<string, unknown> | undefined {
+  const scope = `capabilities.${name}`;
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw)) {
     throw fieldError(
       CAPABILITIES_SCOPE,
-      "capabilities.cost",
+      scope,
       "must be an object when present",
     );
   }
-  if (typeof costRaw.version !== "number") {
+  if (typeof raw.version !== "number") {
     throw fieldError(
       CAPABILITIES_SCOPE,
-      "capabilities.cost.version",
+      `${scope}.version`,
       "must be a number",
     );
   }
-  if (costRaw.version !== 1) return [];
-  for (const [field, expected] of Object.entries(COST_CONTRACT_V1)) {
-    if (costRaw[field] !== expected) {
+  if (raw.version !== 1) return undefined;
+  for (const [field, expected] of Object.entries(contract)) {
+    if (raw[field] !== expected) {
       throw fieldError(
         CAPABILITIES_SCOPE,
-        `capabilities.cost.${field}`,
-        `must be ${JSON.stringify(expected)} for cost version 1 (got ${
-          JSON.stringify(costRaw[field])
+        `${scope}.${field}`,
+        `must be ${JSON.stringify(expected)} for ${name} version 1 (got ${
+          JSON.stringify(raw[field])
         })`,
       );
     }
   }
-  const values = costRaw.values;
+  return raw;
+}
+
+/** `entry[field]` as an array of cost names; throws naming the field. */
+function readCostNames(
+  entry: Record<string, unknown>,
+  name: string,
+  field: string,
+): readonly string[] {
+  const values = entry[field];
   if (
     !Array.isArray(values) || !values.every((v) => typeof v === "string")
   ) {
     throw fieldError(
       CAPABILITIES_SCOPE,
-      "capabilities.cost.values",
+      `capabilities.${name}.${field}`,
       "must be an array of cost names",
     );
   }
   return values;
+}
+
+/**
+ * `capabilities.cost` (Issue #4241): the cost names a version-1 contract
+ * lists, or none when the entry is absent or at another version.
+ */
+function parseCostCapability(costRaw: unknown): readonly string[] {
+  const entry = readVersionOneEntry(costRaw, "cost", COST_CONTRACT_V1);
+  return entry === undefined ? [] : readCostNames(entry, "cost", "values");
+}
+
+/**
+ * `capabilities.outputWeights`: the version-1 contract with the costs it may
+ * be combined with, or `undefined` when the entry is absent or at another
+ * version.
+ */
+function parseOutputWeightsCapability(
+  raw: unknown,
+): NativeBackpropOutputWeightsCapability | undefined {
+  const entry = readVersionOneEntry(
+    raw,
+    "outputWeights",
+    OUTPUT_WEIGHTS_CONTRACT_V1,
+  );
+  if (entry === undefined) return undefined;
+  return {
+    version: 1,
+    ...OUTPUT_WEIGHTS_CONTRACT_V1,
+    costs: readCostNames(entry, "outputWeights", "costs"),
+  };
 }
 
 function parseMeasure(
@@ -945,6 +1036,18 @@ export function nativeBackpropCostCapability(): readonly string[] {
 }
 
 /**
+ * The output-weights contract the loaded library advertises, or `undefined`
+ * when it has none (it must then never be sent `outputWeights`).
+ *
+ * @throws as {@link nativeBackpropDeadlineCapability}.
+ */
+export function nativeBackpropOutputWeightsCapability():
+  | NativeBackpropOutputWeightsCapability
+  | undefined {
+  return probeCapabilities().outputWeights;
+}
+
+/**
  * True when the loaded library honours `targetError` (Issue #4241).
  *
  * @throws as {@link nativeBackpropDeadlineCapability}.
@@ -963,6 +1066,7 @@ function probeCapabilities(): ProbedCapabilities {
   let parsed: ProbedCapabilities = {
     deadline: undefined,
     costs: [],
+    outputWeights: undefined,
     targetError: false,
   };
   if (probe !== null) {
@@ -973,10 +1077,9 @@ function probeCapabilities(): ProbedCapabilities {
       );
     }
     const raw = new Deno.UnsafePointerView(ptr).getCString();
-    const { deadline, costs, targetError } = parseNativeBackpropCapabilities(
-      raw,
-    );
-    parsed = { deadline, costs, targetError };
+    const { deadline, costs, outputWeights, targetError } =
+      parseNativeBackpropCapabilities(raw);
+    parsed = { deadline, costs, outputWeights, targetError };
   }
   capabilitiesCache = parsed;
   return parsed;
@@ -1057,6 +1160,18 @@ function prepareTrain(
         }); update NEAT-AI-Backpropagation to a release with the cost capability (NEAT-AI #4241)`,
     );
   }
+  if (request.outputWeights !== undefined) {
+    const capability = nativeBackpropOutputWeightsCapability();
+    const cost = request.cost ?? "MSE";
+    if (capability === undefined || !capability.costs.includes(cost)) {
+      const advertised = JSON.stringify(capability?.costs ?? []);
+      throw new Error(
+        `request sets outputWeights with cost ${cost} but the loaded libneat_ai_backpropagation does not advertise ` +
+          `output weights for that cost (advertised: ${advertised}); ` +
+          "update NEAT-AI-Backpropagation to a release with the outputWeights capability",
+      );
+    }
+  }
   assertTargetErrorAcceptable(request.targetError);
   return { lib, deadlineCapable, libraryPath: nativeLibPath };
 }
@@ -1083,10 +1198,11 @@ function assertTargetErrorAcceptable(targetError: number | undefined): void {
 }
 
 /**
- * A library sent a `cost` must echo it in the response; anything else means
- * it measured with another cost, which the result would then misreport.
+ * A library sent a `cost` or `outputWeights` must echo each in the response;
+ * anything else means it measured another way, which the result would then
+ * misreport.
  */
-function assertCostEchoed(
+function assertRequestEchoed(
   request: NativeBackpropTrainRequest,
   response: NativeBackpropTrainResponse,
 ): NativeBackpropTrainResponse {
@@ -1097,7 +1213,21 @@ function assertCostEchoed(
       })`,
     );
   }
+  const weights = request.outputWeights;
+  if (weights !== undefined && !sameNumbers(weights, response.outputWeights)) {
+    const requested = JSON.stringify(weights);
+    const echoed = JSON.stringify(response.outputWeights);
+    throw new Error(
+      `${RESPONSE_SCOPE}: "outputWeights" must echo the requested ${requested} (got ${echoed})`,
+    );
+  }
   return response;
+}
+
+/** Whether `actual` is an array holding exactly `expected`, in order. */
+function sameNumbers(expected: readonly number[], actual: unknown): boolean {
+  return Array.isArray(actual) && actual.length === expected.length &&
+    expected.every((value, index) => actual[index] === value);
 }
 
 /** Shared response handling: read the owned payload, check status, parse. */
@@ -1151,7 +1281,7 @@ export function nativeBackpropTrain(
       BigInt(requestBytes.byteLength),
       outStruct,
     );
-    return assertCostEchoed(
+    return assertRequestEchoed(
       request,
       readTrainResponse(status, outStruct, deadlineCapable),
     );
@@ -1198,7 +1328,7 @@ export async function nativeBackpropTrainAsync(
     const local = new Uint8Array(BACKPROP_BUFFER_BYTES);
     new Deno.UnsafePointerView(outPtr).copyInto(local);
     try {
-      return assertCostEchoed(
+      return assertRequestEchoed(
         request,
         readTrainResponse(status, local, deadlineCapable),
       );

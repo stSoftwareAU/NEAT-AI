@@ -31,14 +31,14 @@ Deno.test("serialiseOptionsEcho - drops function options entirely", () => {
   const echo = serialiseOptionsEcho({
     populationSize: 10,
     onTrainingEvent: () => {},
-    customCost: function cost() {
+    onProgress: function progress() {
       return 0;
     },
   });
 
   assertEquals(echo, { populationSize: 10 });
   assertEquals(Object.hasOwn(echo, "onTrainingEvent"), false);
-  assertEquals(Object.hasOwn(echo, "customCost"), false);
+  assertEquals(Object.hasOwn(echo, "onProgress"), false);
 });
 
 Deno.test("serialiseOptionsEcho - drops non-serialisable (circular) values", () => {

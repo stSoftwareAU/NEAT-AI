@@ -38,39 +38,8 @@ sweep does not relitigate it.
 | `src/wasm/`, `.github/workflows/`, and friends | #3673 (`vibe-msi7zknu-e4a289`) | Findings filed as #3667–#3672; residue tracked on #3673.                                                                                                     |
 | `src/transfer/`                                | #3685                          | **Finding** → #3714 (unbounded allocation at the checkpoint deserialisation boundary).                                                                       |
 | `src/intelligentDesign/` (incl. `workers/`)    | #3685                          | **Finding** → #3715 (path traversal from an unvalidated neuron `uuid`).                                                                                      |
-| `src/onnx/`                                    | #3685                          | **Clean** — see below. Completes the partial coverage from #3673, which confirmed the absence of an importer but did not read the encoders.                  |
-| `src/multithreading/` worker `import()`        | #3685                          | **Resolved in-tree** — scheme allowlist added; see below.                                                                                                    |
+| `src/multithreading/` worker `import()`        | #3685                          | **Resolved in-tree** — scheme allowlist added; see below. The call site was later removed with the `customCost` option.                                      |
 | `bench/`, `test/`                              | —                              | Deliberately out of scope. Neither ships to consumers, and neither processes untrusted input in production. Include only if a future finding gives a reason. |
-
-## ✅ Cleared areas
-
-### `src/onnx/` — clean (#3685)
-
-All five files read in full, with the encoders (`ProtobufEncoder.ts`,
-`OnnxExport.ts`, `OnnxModel.ts`, `ActivationMapping.ts`) as the focus, since
-#3673 had confirmed only the absence of an importer.
-
-**No path construction, because there is no I/O.** The export path performs zero
-filesystem and zero network operations — `exportToOnnx` returns a `Uint8Array`
-and leaves persistence to the caller. There is no write sink to traverse into.
-
-**Creature-supplied names never reach any identifier.** Every ONNX name is
-derived from integer array indices, not from neuron names, uuids, or tags:
-`OnnxExport.ts:120-123`, `:151`, `:169-170`, `:184`, `:199`, `:211-212`.
-Constant names are matched against a fixed allow-list (`OnnxExport.ts:274-289`),
-so an unrecognised name is dropped rather than propagated. The only
-creature-derived values reaching the encoder are `neuron.bias` and
-`synapse.weight`, both written as floats. The single free-form string,
-`options.graphName`, lands only in a protobuf string field (`OnnxModel.ts:232`).
-
-**Allocation is bounded.** Every size derives from an array already materialised
-in memory, never from a count parsed out of a file: `ProtobufEncoder.ts:118` and
-`:136` are driven by accumulated chunk lengths, and the export loops are bounded
-by `creature.input`, `creature.neurons.length`, `inwardConnections(i).length`,
-and `creature.output`. `writeVarint` (`ProtobufEncoder.ts:29-43`) is the only
-value-driven loop; it terminates in at most ten iterations and is only ever fed
-enum constants and hard-coded dimensions. There is no recursion — message
-nesting depth is fixed by the schema shape in code.
 
 ## 🔐 Resolved: worker `import()` scheme (#3685)
 
@@ -102,30 +71,26 @@ flowchart LR
 
 The two call sites differ in how the rejection surfaces, deliberately:
 
-- **Custom cost** (`WorkerProcessor.loadCustomCostFromFile`) — the guard sits
-  _outside_ the existing try/catch so the typed `ValidationError` reaches the
-  caller instead of being flattened into a generic load failure.
+- **Custom cost** (`WorkerProcessor.loadCustomCostFromFile`) — the guard sat
+  _outside_ the existing try/catch so the typed `ValidationError` reached the
+  caller instead of being flattened into a generic load failure. This call site
+  has since been removed with the `customCost` option, so the episode adapter is
+  the one dynamic `import()` left.
 - **Episode adapter** (`EpisodeWorkerProcessor.handleInit`) — the guard runs
   first inside `handleInit`, ahead of WASM init, and the rejection travels back
   over the worker protocol as `initialize: { status: "ERROR" }`, which is that
   protocol's fail-loud channel.
 
 Regression cover: `test/utils/ModuleSpecifierGuard.ts` for the predicate, plus
-`test/multithreading/WorkerProcessor.ts` and
-`test/creature/EpisodeWorkerProcessorSpecifierGuard_test.ts`, which assert each
-call site rejects a remote specifier _before_ `import()` is invoked and still
-accepts a local one.
+`test/creature/EpisodeWorkerProcessorSpecifierGuard_test.ts`, which asserts the
+remaining call site rejects a remote specifier _before_ `import()` is invoked
+and still accepts a local one. (The matching custom-cost cases in
+`test/multithreading/WorkerProcessor.ts` went with the custom cost loader.)
 
 ## 📝 Observed, not filed
 
 Recorded so a later sweep recognises these as judged rather than missed.
 
-- **`src/transfer/PruningTemplate.ts:123`** — low. Fingerprint allocation is
-  `hiddenNeuronCount × probe.length × 4` bytes, and the same product drives the
-  scan at `:199-206`. Neither operand is capped and neither individually
-  reflects the product, so a large model plus a large probe multiplies out. Both
-  operands are already-materialised in-memory structures, making this
-  amplification rather than a raw unchecked scalar.
 - **Log injection from creature strings** — low. Unvalidated `uuid` / `squash`
   values are interpolated into log lines with no newline escaping
   (`ImproveSquash.ts:205-207`, `:421-424`, `:463-466`, `:523-531`;

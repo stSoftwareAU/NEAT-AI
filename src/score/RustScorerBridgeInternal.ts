@@ -15,6 +15,8 @@
  */
 
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
+import { formatOutputWeights } from "@costs/OutputWeights.ts";
+import { ScorerStrictError } from "@errors/ScorerStrictError.ts";
 
 /** Signature of a subprocess runner used by the rust scorer bridges. */
 export type CommandRunner = (
@@ -51,6 +53,12 @@ export interface RustScorerProbeState {
    * warned and scored normally rather than silently believing it raced.
    */
   racingSupported: boolean;
+  /**
+   * Whether the probed binary advertises `--output-weights`, the weighted-MSE
+   * flag. A binary without it scores unweighted, so a run that set
+   * `outputWeights` fails loud rather than scoring with the wrong cost.
+   */
+  outputWeightsSupported: boolean;
   /**
    * Issue #3870: memoised answer to "can this binary batch `forwardOnly=false`
    * creatures in directory mode?" (NEAT-AI-scorer#579). Resolved lazily by
@@ -159,6 +167,7 @@ async function runProbe(
   let available = false;
   let costSupported = false;
   let racingSupported = false;
+  let outputWeightsSupported = false;
   try {
     const probe = await runCommand(config.binaryPath, ["--help"], {
       env: buildChildEnv(config.env),
@@ -173,6 +182,7 @@ async function runProbe(
     // Issue #3928: same detection shape as `--cost` — the racing surface is a
     // capability of the installed binary, not of the configuration.
     racingSupported = /(^|\s|,)--race-stdio\b/.test(helpText);
+    outputWeightsSupported = /(^|\s|,)--output-weights\b/.test(helpText);
   } catch {
     available = false;
   }
@@ -183,7 +193,49 @@ async function runProbe(
     warned: false,
     costSupported,
     racingSupported,
+    outputWeightsSupported,
   };
+}
+
+/**
+ * The `--output-weights` arguments for a scorer call: none when `outputWeights`
+ * is unset, else `["--output-weights", "3,1,0.5"]`.
+ *
+ * @throws {ScorerStrictError} (reason `OUTPUT_WEIGHTS`) when weights are set
+ *   but the probed binary does not advertise `--output-weights`; it would
+ *   score unweighted, and there is no TypeScript or WASM fallback.
+ */
+export function outputWeightsArgs(
+  probe: RustScorerProbeState,
+  outputWeights: readonly number[] | undefined,
+): string[] {
+  if (outputWeights === undefined) return [];
+  if (!probe.outputWeightsSupported) {
+    throw new ScorerStrictError(
+      `rust_scorer at ${probe.binaryPath} does not advertise --output-weights, ` +
+        "so it cannot apply outputWeights. Update NEAT-AI-scorer to a release " +
+        "with --output-weights; there is no TypeScript or WASM fallback for " +
+        "weighted scoring.",
+      "OUTPUT_WEIGHTS",
+    );
+  }
+  return ["--output-weights", formatOutputWeights(outputWeights)];
+}
+
+/**
+ * Refuse a weighted scoring request that cannot reach a `rust_scorer` that
+ * applies the weights (scorer disabled or unavailable, or a creature the
+ * native scorer cannot take).
+ *
+ * @param why - Why the request cannot reach the scorer, quoted in the error.
+ * @throws {ScorerStrictError} (reason `OUTPUT_WEIGHTS`).
+ */
+export function refuseUnscoredOutputWeights(why: string): never {
+  throw new ScorerStrictError(
+    `outputWeights is applied only by rust_scorer --output-weights, and ${why}; ` +
+      "there is no TypeScript or WASM fallback for weighted scoring.",
+    "OUTPUT_WEIGHTS",
+  );
 }
 
 /** Access the current runner for both bridges. */

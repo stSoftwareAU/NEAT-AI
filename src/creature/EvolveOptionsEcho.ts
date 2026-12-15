@@ -10,10 +10,10 @@
  * a run turned.
  *
  * Options are serialised as passed. Entries whose value cannot round-trip
- * through JSON — function/callback options (e.g. `onTrainingEvent`,
- * `customCost`, `logger`) and anything else non-serialisable (e.g. an
- * `AbortSignal`) — are dropped entirely rather than recorded with a marker
- * (Issue #3427): such markers carry no tuning value and are pure noise.
+ * through JSON — function/callback options (e.g. `onTrainingEvent`, `logger`)
+ * and anything else non-serialisable (e.g. an `AbortSignal`) — are dropped
+ * entirely rather than recorded with a marker (Issue #3427): such markers
+ * carry no tuning value and are pure noise.
  *
  * The one exception is `creatures`, the seed-creature array. It never
  * round-trips cleanly, but its size can matter when comparing runs, so instead

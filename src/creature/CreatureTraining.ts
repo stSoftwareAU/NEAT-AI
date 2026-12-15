@@ -19,6 +19,10 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import { EVOLUTION_ONLY_TRAIN_PER_GEN } from "@config/TrainPerGen.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Costs } from "@costs";
+import {
+  assertOutputWeightsMatchOutputs,
+  refuseOutputWeights,
+} from "@costs/OutputWeights.ts";
 import { assertBackpropLibraryForRun } from "@architecture/training/BackpropPreflight.ts";
 import type { NativeBackpropSearchOptions } from "@architecture/training/NativeBackpropLibrary.ts";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
@@ -76,7 +80,6 @@ import {
   handleUnreclaimableWorkers,
   runBoundedEvolveTeardown,
 } from "@creature/BoundedEvolveTeardown.ts";
-import { flushTrainingGainLog } from "@neat/NeatScheduling.ts";
 import { finishGeneration } from "@creature/EvolveGenerationTail.ts";
 import {
   createPhaseTimingAccumulator,
@@ -347,6 +350,7 @@ export async function evolveDir(
     // timestamp, so the hard-cap branch can be driven without real sleeps.
     const start = deps?.startTimeMS ?? Date.now();
     const config = createNeatConfig(options);
+    assertOutputWeightsMatchOutputs(config.outputWeights, creature.output);
     exitOnUnreclaimableWorkers = config.exitOnUnreclaimableWorkers;
     // Issue #4262: refuse to start a training run whose library cannot load.
     assertBackpropLibraryForRun(
@@ -395,12 +399,12 @@ export async function evolveDir(
           dataSetDir,
           config.costName,
           direct,
-          config.customCost,
           config.wasmCache,
           outputRanges,
           // Issue #3865: the per-creature worker path scores with the run's
           // resolved config, not one re-derived from the worker's own environment.
           config.rustScorer,
+          config.outputWeights,
         ),
     });
 
@@ -678,11 +682,6 @@ export async function evolveDir(
             debug: config.debug,
             label: "training:restoreBest",
           });
-          // Issue #3934: the run's last chance to append the training events that
-          // settled after the final generation's flush. Without it the last
-          // generation's measurements stay in the buffer and are lost — a log that
-          // silently ends a generation early is worse than no log.
-          await flushTrainingGainLog(neat);
         },
         workers,
         replayQueue: neat.discoveryReplayQueue,
@@ -723,8 +722,6 @@ export async function evolveDir(
         // options, hardware and the score-improvement milestones.
         ...buildEvolveRunStatistics({
           populationSize: config.populationSize,
-          adaptivePopulationEnabled: config.adaptivePopulation.enabled,
-          finalPopulationSize: neat.effectivePopulationSize,
           options,
           trajectory: scoreTrajectory,
         }),
@@ -978,6 +975,7 @@ export async function evolveRL<S, A>(
         ? { ...options, trainPerGen: EVOLUTION_ONLY_TRAIN_PER_GEN }
         : options,
     );
+    refuseOutputWeights(config.outputWeights, "evolveRL");
 
     setMaxCachedWasmCreatureActivations(config.wasmCache.maxCachedActivations);
     setWasmCompilationCacheSize(config.wasmCache.compilationCacheSize);
@@ -1463,11 +1461,6 @@ export async function evolveRL<S, A>(
             debug: config.debug,
             label: "evolveRL:restoreBest",
           });
-          // Issue #3934: the run's last chance to append the training events that
-          // settled after the final generation's flush. Without it the last
-          // generation's measurements stay in the buffer and are lost — a log that
-          // silently ends a generation early is worse than no log.
-          await flushTrainingGainLog(neat);
         },
         workers: workerPool ? [workerPool] : undefined,
         replayQueue: neat.discoveryReplayQueue,
@@ -1505,8 +1498,6 @@ export async function evolveRL<S, A>(
       // options, hardware and the score-improvement milestones.
       const runStatistics = buildEvolveRunStatistics({
         populationSize: config.populationSize,
-        adaptivePopulationEnabled: config.adaptivePopulation.enabled,
-        finalPopulationSize: neat.effectivePopulationSize,
         options,
         trajectory: scoreTrajectory,
       });
@@ -1637,6 +1628,7 @@ export async function scoreDir(
     // Issue #3865: honour an explicit `rustScorer` option on the direct
     // score path too, layered over `NEAT_AI_RUST_SCORER_*`.
     config.rustScorer,
+    config.outputWeights,
   );
 
   creature.score = calculateScore(

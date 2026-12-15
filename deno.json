@@ -1,7 +1,7 @@
 {
   "name": "@stsoftware/neat-ai",
   "exports": "./mod.ts",
-  "version": "9.1.7",
+  "version": "9.1.14",
   "license": "Apache-2.0",
   "neatCore": {
     "repo": "stSoftwareAU/NEAT-AI-core",
@@ -40,7 +40,6 @@
     "pngjs": "npm:pngjs@7.0.0",
     "@stsoftware/tags": "jsr:@stsoftware/tags@1.0.41",
     "@architecture/": "./src/architecture/",
-    "@archive/": "./src/archive/",
     "@blackbox/": "./src/blackbox/",
     "@breed/": "./src/breed/",
     "@cache/": "./src/cache/",
@@ -57,14 +56,12 @@
     "@mutate/": "./src/mutate/",
     "@neat/": "./src/NEAT/",
     "@neuron/": "./src/neuron/",
-    "@onnx/": "./src/onnx/",
     "@optimize/": "./src/optimize/",
     "@predictiveCoding/": "./src/predictiveCoding/",
     "@presets/": "./src/presets/",
     "@propagate/": "./src/propagate/",
     "@reconstruct/": "./src/reconstruct/",
     "@repair/": "./src/repair/",
-    "@surrogate/": "./src/surrogate/",
     "@transfer/": "./src/transfer/",
     "@upgrade/": "./src/upgrade/",
     "@utils/": "./src/utils/",
@@ -84,23 +81,7 @@
     "bench:structural-scale": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/structural_weight_scale_sweep.ts",
     "bench:skip-null": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/skip_connection_null_comparison.ts",
     "bench:squash-bias": "deno run --allow-read --allow-write --allow-env --allow-ffi bench/deep_chain_squash_bias.ts",
-    "bench:cheap-problem": "deno run --allow-read --allow-write --allow-env bench/surrogate_cheap_problem.ts",
-    "rank-fidelity": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/rank_fidelity_sweep.ts",
-    "surrogate-feasibility": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/surrogate_feasibility.ts",
-    "evolution-control-ab": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/evolution_control_ab.ts",
-    "pre-selection-ab": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/pre_selection_ab.ts",
-    "protected-refinement-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/protected_refinement_study.ts",
-    "differential-weight-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/differential_weight_study.ts",
-    "census-restart-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/census_restart_study.ts",
-    "memetic-gain-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/memetic_gain_study.ts",
-    "island-exchange-study": "deno run --allow-read --allow-write --allow-env --allow-ffi --allow-run=git scripts/island_exchange_study.ts",
-    "exchange-patch-study": "deno run --allow-read --allow-write --allow-env --allow-run=git scripts/exchange_patch_study.ts",
-    "connectivity-prior-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/connectivity_prior_study.ts",
-    "surrogate-uncertainty-ab": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/surrogate_uncertainty_ab.ts",
-    "admission-persistence-study": "deno run --allow-read --allow-write --allow-env --allow-ffi --allow-run=git,deno scripts/admission_persistence_study.ts",
-    "lineage-targeting-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/lineage_targeting_study.ts",
-    "topology-weight-luck-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/topology_weight_luck_study.ts",
-    "budget-conditioned-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/budget_conditioned_study.ts"
+    "lineage-targeting-study": "deno run --allow-read --allow-write --allow-env --allow-ffi scripts/lineage_targeting_study.ts"
   },
   "test": {
     "include": [
@@ -131,15 +112,11 @@
       "bench/IncrementalScoreUpdate.ts",
       "bench/MainThreadScoreWork.ts",
       "bench/MaxWeightBiasRecalculation.ts",
-      "bench/RandomImmigrantsStagnationEscape.ts",
       "bench/ScoreCalculationCache.ts",
       "bench/ScorePooledBuffers.ts",
       "bench/SelectiveCacheInvalidation.ts",
       "bench/WasmScoreScan.ts",
-      "bench/fitness_corpus_fidelity.ts",
-      "bench/lib/cheapProblem.ts",
-      "bench/lib/cheapProblemStudy.ts",
-      "bench/surrogate_cheap_problem.ts"
+      "bench/fitness_corpus_fidelity.ts"
     ]
   },
   "fmt": {

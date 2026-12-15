@@ -6,9 +6,8 @@ page lists every field plus the optional sub-configuration objects.
 
 > **Acronyms:** API (Application Programming Interface), MCMC (Markov Chain
 > Monte Carlo), MSE (Mean Squared Error), L2 (squared-magnitude regularisation),
-> ONNX (Open Neural Network Exchange), JSON (JavaScript Object Notation), RNG
-> (Random Number Generator), CRISPR (Clustered Regularly Interspaced Short
-> Palindromic Repeats).
+> JSON (JavaScript Object Notation), RNG (Random Number Generator), CRISPR
+> (Clustered Regularly Interspaced Short Palindromic Repeats).
 
 For prose-level guidance on choosing values, see the long-form
 [Configuration Guide](../CONFIGURATION_GUIDE.md). This page is the
@@ -22,8 +21,6 @@ field-by-field reference.
 - MCMC: `MCMCConfig`, `RequiredMCMCConfig`, `DiversityAwareMCMCConfig`,
   `RequiredDiversityAwareMCMCConfig`, `DEFAULT_MCMC_CONFIG`,
   `DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG`
-- Adaptive population: `AdaptivePopulationConfig`,
-  `RequiredAdaptivePopulationConfig`, `DEFAULT_ADAPTIVE_POPULATION_CONFIG`
 - Selection pressure: `SelectionPressureConfig`,
   `RequiredSelectionPressureConfig`, `DEFAULT_SELECTION_PRESSURE_CONFIG`
 - Parallel evaluation: `ParallelEvaluationConfig`,
@@ -51,6 +48,7 @@ import type { NeatOptions, NeatOptionsInput } from "@stsoftware/neat-ai";
 | Field            | Type                  | Default                             | Description                                                                               |
 | ---------------- | --------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
 | `costName`       | `CostName`            | `"MSE"`                             | Cost function name                                                                        |
+| `outputWeights`  | `number[]`            | unset                               | Per-output weights for a weighted MSE / RMSE, computed only in Rust                       |
 | `populationSize` | `number`              | `50`                                | Target population size (min: 2)                                                           |
 | `iterations`     | `number`              | `MAX_SAFE_INTEGER`                  | Maximum evolution generations                                                             |
 | `targetError`    | `number`              | `0.05`                              | Stop when error falls below this (0–1)                                                    |
@@ -291,11 +289,6 @@ these ranges receive a fitness penalty proportional to the excess. Use
 `outputs` is one record's output values (`Float32Array | number[]`), not a
 creature. `DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT` is the internal weighting
 applied during evolution.
-
-### `adaptivePopulation` — AdaptivePopulationConfig
-
-Issue #1863: automatically adjust population size based on diversity metrics and
-convergence progress. Defaults via `DEFAULT_ADAPTIVE_POPULATION_CONFIG`.
 
 ### `parallelEvaluation` — ParallelEvaluationConfig
 

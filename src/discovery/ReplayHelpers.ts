@@ -161,21 +161,25 @@ export async function setupWorkerPool(params: {
   workerCount: number;
   dataDir: string;
   costName: CostName;
-  customCost?: { filePath: string };
   wasmCache?: WasmCacheConfig;
+  outputWeights?: readonly number[];
 }): Promise<WorkerHandler[]> {
-  const { workerCount, dataDir, costName, customCost, wasmCache } = params;
+  const { workerCount, dataDir, costName, wasmCache } = params;
+  const createWorker = (direct: boolean) =>
+    new WorkerHandler(
+      dataDir,
+      costName,
+      direct,
+      wasmCache,
+      undefined,
+      undefined,
+      params.outputWeights,
+    );
   const workers: WorkerHandler[] = [];
   for (let i = 0; i < workerCount; i++) {
     const preferDirect = workerCount === 1;
     // Issue #1567: Propagate WASM cache limits to worker threads.
-    let w = new WorkerHandler(
-      dataDir,
-      costName,
-      preferDirect,
-      customCost,
-      wasmCache,
-    );
+    let w = createWorker(preferDirect);
     try {
       // Warm worker sequentially to avoid cold-cache download storms and
       // to ensure only usable workers are added to the pool.
@@ -192,7 +196,7 @@ export async function setupWorkerPool(params: {
           "[DiscoveryReplayRunner] Worker init failed; falling back to direct execution for this worker slot.",
           err,
         );
-        w = new WorkerHandler(dataDir, costName, true, customCost, wasmCache);
+        w = createWorker(true);
         // deno-lint-ignore no-await-in-loop
         await w.waitUntilReady();
       } else {

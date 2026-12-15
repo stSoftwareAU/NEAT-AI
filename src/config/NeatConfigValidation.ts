@@ -25,6 +25,17 @@ export function validateNeatConfig(config: NeatArguments): void {
     );
   }
 
+  // `outputRanges` is applied only by the TypeScript scorer, and the weighted
+  // cost only by `rust_scorer`, so no engine can honour both.
+  if (config.outputWeights !== undefined && config.outputRanges.length > 0) {
+    throw new ConfigurationError(
+      "outputWeights cannot be combined with outputRanges: the out-of-range " +
+        "penalty has no native equivalent and the weighted cost has no " +
+        "TypeScript one, so no scorer can apply both",
+      "CROSS_FIELD_VALIDATION",
+    );
+  }
+
   // Issue #3970: a zero structural weight scale would make
   // `Synapse.randomWeight()` assert (its plank floor needs a non-zero sign),
   // so reject it at config time rather than mid-run. `parseNumber` has no
@@ -225,20 +236,6 @@ export function validateNeatConfig(config: NeatArguments): void {
       `speciesStagnation.extinctionWindow must be greater than haltWindow. ` +
         `extinctionWindow: ${config.speciesStagnation.extinctionWindow}, ` +
         `haltWindow: ${config.speciesStagnation.haltWindow}`,
-      "CROSS_FIELD_VALIDATION",
-    );
-  }
-
-  // Issue #2933: When random-immigrant injection is enabled, the injection
-  // fraction must be strictly positive — a zero fraction would never inject.
-  if (
-    config.randomImmigrants.enabled &&
-    config.randomImmigrants.injectionFraction <= 0
-  ) {
-    throw new ConfigurationError(
-      `randomImmigrants.injectionFraction must be greater than 0 when ` +
-        `enabled. injectionFraction: ` +
-        `${config.randomImmigrants.injectionFraction}`,
       "CROSS_FIELD_VALIDATION",
     );
   }

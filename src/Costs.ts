@@ -41,8 +41,8 @@ export type BuiltInCostName = typeof BUILT_IN_COST_NAMES[number];
  * This is intentionally restricted to built-in costs so configuration surfaces
  * (eg. `NeatOptions.costName`) only offer known values like "MSE" and "MAE".
  *
- * For custom cost functions, use the file-path based `customCost` option or
- * call `Costs.find()` directly with your registered custom name.
+ * A cost registered with `Costs.registerCustomCost()` is found by name through
+ * `Costs.find()`; it cannot be named in the configuration.
  */
 export type CostName = BuiltInCostName;
 

@@ -806,18 +806,18 @@ evolution pipeline at this time.
 Every benchmark cited above is backed by a script under [`bench/`](../bench/).
 The most relevant scripts are:
 
-| Topic                                | Bench script(s)                                                          |
-| ------------------------------------ | ------------------------------------------------------------------------ |
-| Breeding / crossover                 | `bench/BreedPerformance.ts`, `bench/ParallelBreeding.ts`                 |
-| Breeding sub-phase profile           | `bench/BreedingSubPhaseProfile.ts`                                       |
-| Backprop WASM overhead               | `bench/BackpropWasmOverhead.ts`                                          |
-| Discovery batch validation / timeout | `bench/BatchDiscoveryValidation.ts`, `bench/AdaptiveDiscoveryTimeout.ts` |
-| `evolveDir` per-phase profile        | `bench/EvolveDirPhaseProfile.ts`, `bench/ProfileEvolveDirPhases.ts`      |
-| `evolveDir` WASM migration analysis  | `bench/EvolveDirWasmMigrationAnalysis.ts`                                |
-| Production-scale evolveDir profile   | `bench/ProductionScaleEvolveDirProfile.ts`                               |
-| WASM activation                      | `bench/ActivateWasm.ts`, `bench/Activate.ts`                             |
-| Distance / compatibility cache       | `bench/DistanceCacheHitRate.ts`                                          |
-| Pace-lever head-to-head comparison   | `bench/EvolutionPaceLeverComparison.ts`                                  |
+| Topic                               | Bench script(s)                                                     |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| Breeding / crossover                | `bench/BreedPerformance.ts`, `bench/ParallelBreeding.ts`            |
+| Breeding sub-phase profile          | `bench/BreedingSubPhaseProfile.ts`                                  |
+| Backprop WASM overhead              | `bench/BackpropWasmOverhead.ts`                                     |
+| Discovery timeout                   | `bench/AdaptiveDiscoveryTimeout.ts`                                 |
+| `evolveDir` per-phase profile       | `bench/EvolveDirPhaseProfile.ts`, `bench/ProfileEvolveDirPhases.ts` |
+| `evolveDir` WASM migration analysis | `bench/EvolveDirWasmMigrationAnalysis.ts`                           |
+| Production-scale evolveDir profile  | `bench/ProductionScaleEvolveDirProfile.ts`                          |
+| WASM activation                     | `bench/ActivateWasm.ts`, `bench/Activate.ts`                        |
+| Distance / compatibility cache      | `bench/DistanceCacheHitRate.ts`                                     |
+| Pace-lever head-to-head comparison  | `bench/EvolutionPaceLeverComparison.ts`                             |
 
 Run any benchmark with:
 
@@ -888,7 +888,6 @@ leave the makespan untouched.
 NEAT-AI ships several OFF-by-default "pace levers", each with its own per-lever
 bench that measures it **in isolation**:
 
-- `bench/AdaptivePopulationSizing.ts` — adaptive population sizing,
 - `bench/TrainPerGenConvergence.ts` — per-generation training depth,
 - `bench/MCMCAdvantageConvergence.ts` — MCMC mutation acceptance,
 - `bench/ParallelFitnessEvaluation.ts` — parallel fitness evaluation.
@@ -907,9 +906,7 @@ wall-clock, and best error for each. Where a lever has a real production
 entrypoint, the harness calls it directly so the comparison measures library
 behaviour rather than a stand-in:
 
-- `mcmc` → `metropolisHastingsAccept` (`@neat/MetropolisHastings.ts`),
-- `adaptivePopulation` → `computeAdaptivePopulationSize`
-  (`@neat/AdaptivePopulationSizer.ts`).
+- `mcmc` → `metropolisHastingsAccept` (`@neat/MetropolisHastings.ts`).
 
 `plateauDetection` is modelled directly (window-based stall detection plus
 random-immigrant injection). The run is pure measurement — **no
@@ -921,10 +918,9 @@ flowchart LR
     P[Fixed seeded problem<br/>shared initial population] --> M{Lever matrix}
     M --> B[baseline]
     M --> PD[plateauDetection]
-    M --> AP[adaptivePopulation]
     M --> MC[mcmc]
     M --> F[fast = PD + mcmc]
-    B & PD & AP & MC & F --> R[generations-to-target<br/>wall-clock · best error]
+    B & PD & MC & F --> R[generations-to-target<br/>wall-clock · best error]
 ```
 
 ### Results (reproducible)
@@ -941,6 +937,9 @@ bench/EvolutionPaceLeverComparison.ts`
 | adaptivePopulation | 20                    | 601.6         | 0.047773   |
 | mcmc               | 14                    | 385.7         | 0.044555   |
 | fast (combined)    | 15                    | 419.3         | 0.048206   |
+
+The `adaptivePopulation` row was measured before that lever was removed from the
+harness and the library (see the recommendation below).
 
 ```mermaid
 xychart-beta
@@ -980,9 +979,10 @@ stays at the baseline 24.
   widening to 33% at the tighter `targetError = 0.04`).
 - **Keep `plateauDetection` available** as a cheap stall-escape; it helps and
   costs nothing when no plateau is detected.
-- **Leave `adaptivePopulation` OFF by default for convergence-bound runs.** It
-  slows raw convergence here; enable it only when population diversity or
-  stagnation escape is the goal, not generations-to-target.
+- **`adaptivePopulation` has since been removed.** It slowed raw convergence
+  here (11% more generations) and earned no measured benefit elsewhere, so the
+  option, its sizer, its bench and its lever in this harness were deleted. The
+  `adaptivePopulation` rows above are kept as the record of that result.
 - The combined **fast** profile is a reasonable opinionated default (17% faster
   than baseline), but on convergence-bound problems `mcmc` alone is faster —
   prefer it when convergence speed is the sole objective.
@@ -1054,8 +1054,7 @@ directional dynamics:
 > [!WARNING]
 > These are a **methodology sanity check on a synthetic fixture**, not
 > production evidence. Exactly the transfer caveat the parent issue raises
-> applies — do **not** treat these lifts (or the tiny-XOR DNA-sharing lifts in
-> `docs/dna-sharing-bake-off-results.md`) as a reason to flip a GRQ default.
+> applies — do **not** treat these lifts as a reason to flip a GRQ default.
 
 ### Adoption gate
 

@@ -43,8 +43,7 @@ export interface AdapterDescription {
   /**
    * Optional explicit export name on the imported module. When omitted the
    * processor tries `default`, then `Adapter`, then the first class-shaped
-   * value on the module (in that order) — matching the existing custom-cost
-   * loading convention in `WorkerProcessor.loadCustomCostFromFile`.
+   * value on the module (in that order).
    */
   readonly exportName?: string;
   /**

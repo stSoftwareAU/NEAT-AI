@@ -185,7 +185,7 @@ export function readCurrentGenerationFromCreature(
  *
  * While the lock is active, no path may apply structural reduction or
  * squash changes to a warm-up seed — neither mutations, inline Discovery,
- * Discovery replay, nor pruning-template DNA sharing. This lets a factory
+ * nor Discovery replay. This lets a factory
  * topology (e.g. 50 hidden → 1 output) align weights/biases before any
  * structural pruning is permitted.
  *

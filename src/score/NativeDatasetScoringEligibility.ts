@@ -12,13 +12,10 @@
  * divergences existed before this module:
  *
  * 1. **Custom costs** (Issue #2745). `rust_scorer` cannot resolve a
- *    user-registered {@link CostInterface}, so a custom cost stays on the
- *    TypeScript path — `docs/api/COSTS_AND_ACTIVATIONS.md` documents that as a
- *    public promise. The per-creature call site honoured it, but the batch
- *    call site did not: `NeatConfig.costName` keeps its `"MSE"` default even
- *    when `customCost` replaces the built-in cost (Issue #3776), so the batch
- *    scorer was handed `--cost MSE` while the workers evaluated the custom
- *    cost. Hence {@link NativeScoringRequest.customCostConfigured}.
+ *    user-registered {@link CostInterface}, so a cost name outside the
+ *    built-ins stays on the TypeScript path. (The file-path `customCost`
+ *    option, which once reached this module through a separate flag, has been
+ *    removed: every configured run now names a built-in cost.)
  * 2. **`outputRanges`** (Issue #1620). The additive out-of-range penalty is a
  *    TypeScript-only concept; `rust_scorer` has no output-range notion, so
  *    delegating dropped the penalty entirely and every creature scored as if
@@ -36,15 +33,22 @@
  * Issue #3871 recorded which of these are permanent, per the decisions in
  * #3863:
  *
- * - `CUSTOM_COST` is **permanent** (decision 2). Custom cost functions remain
- *   public API and are supplied as a JavaScript module, which `rust_scorer`
- *   cannot execute. The TypeScript dataset-scoring path may be demoted for
- *   this case; it must never be deleted.
+ * - `CUSTOM_COST` was recorded as permanent (decision 2) while the
+ *   `customCost` option was public API. That option has since been removed
+ *   (GRQ, its only consumer, scores with `costName` plus `outputWeights` in
+ *   Rust), so the refusal now covers only a cost name that is not one of the
+ *   built-ins.
  * - `OUTPUT_RANGES` stays until the downstream FX consumer folds the penalty
  *   into its own custom cost (decision 3, sequenced). Removing it before that
  *   silently drops the penalty for the only live consumer.
  * - `FEEDBACK_LOOP` stays until the native recurrent path can carry state
  *   across records.
+ *
+ * `outputWeights` is deliberately not an input here: the weighted cost is a
+ * native-only capability, so weights never make a request ineligible. A
+ * weighted request that is refused for one of the reasons above fails loud at
+ * the call site instead of reaching the TypeScript/WASM engine, which has no
+ * weighted cost.
  *
  * A refusal routes the request to the TypeScript/WASM engine. That is *not*
  * the fallback Issue #3871 deleted: a `rust_scorer` that was asked to serve a
@@ -74,13 +78,6 @@ export type NativeScoringRefusal =
 export interface NativeScoringRequest {
   /** Configured cost name — built-in or user-registered. */
   readonly costName: string;
-  /**
-   * A `customCost` module is configured (Issue #3776 keeps `costName` at its
-   * "MSE" default in that case, so the name alone cannot reveal it). Callers
-   * that resolve the real {@link CostInterface} first — and therefore see the
-   * registered custom name in `costName` — can leave this unset.
-   */
-  readonly customCostConfigured?: boolean;
   /**
    * `creature.forwardOnlyGuaranteed`. When true the creature carries no state
    * between records, so `feedbackLoop` cannot change the result.
@@ -119,7 +116,7 @@ export function isBuiltInCostName(
 export function nativeDatasetScoringEligibility(
   request: NativeScoringRequest,
 ): NativeScoringEligibility {
-  if (request.customCostConfigured || !isBuiltInCostName(request.costName)) {
+  if (!isBuiltInCostName(request.costName)) {
     return { eligible: false, refusedBecause: "CUSTOM_COST" };
   }
   if (request.outputRangeCount > 0) {

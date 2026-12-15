@@ -27,30 +27,27 @@ networks.
    (exploitation).
 8. **Unique activations**: supports non-standard functions (IF, MAX, MIN).
 9. **Transfer learning**: checkpoint export/import with UUID-based neuron
-   mapping and weight freezing, plus DNA-sharing primitives (pruning template,
-   knowledge distillation, compact module graft).
-10. **ONNX export**: standard format export for interoperability with existing
-    ML pipelines.
-11. **Comprehensive regularisation**: dropout, L1/L2 weight & bias decay, sparse
+   mapping and weight freezing.
+10. **Comprehensive regularisation**: dropout, L1/L2 weight & bias decay, sparse
     training, neuron pruning, and cost-of-growth penalty.
-12. **MCMC exploration/exploitation**: Metropolis-Hastings acceptance with
+11. **MCMC exploration/exploitation**: Metropolis-Hastings acceptance with
     adaptive temperature tuning.
-13. **Resilient long-running training**: graceful WASM panic recovery and
+12. **Resilient long-running training**: graceful WASM panic recovery and
     forward-only topology enforcement enable robust multi-day runs.
-14. **Advanced inter-species breeding**: input-weight crossover, subgraph
+13. **Advanced inter-species breeding**: input-weight crossover, subgraph
     transplantation, and diversity-driven breeding preserve diversity.
-15. **Synthetic synapse training**: temporary layer densification gives gradient
+14. **Synthetic synapse training**: temporary layer densification gives gradient
     descent a richer search space without permanent inflation.
-16. **Diversity preservation**: fitness sharing with per-species breeding
+15. **Diversity preservation**: fitness sharing with per-species breeding
     quotas, stagnant-species retirement, soft compatibility gating, and
     diversity-aware MCMC reheating.
-17. **Fitness-driven squash selection**: biases mutation toward activations that
+16. **Fitness-driven squash selection**: biases mutation toward activations that
     historically improved fitness in similar neuron roles.
-18. **Optional Muon orthogonalisation**: Newton-Schulz orthogonalisation of
+17. **Optional Muon orthogonalisation**: Newton-Schulz orthogonalisation of
     per-neuron gradient matrices for smoother updates.
-19. **External Rust scorer**: optional `rust_scorer` CLI for higher
+18. **External Rust scorer**: optional `rust_scorer` CLI for higher
     generation-scoring throughput, with automatic WASM fallback.
-20. **Immutable incumbent, one authoritative judge**: candidate generation is
+19. **Immutable incumbent, one authoritative judge**: candidate generation is
     adventurous — evolution, discovery, and the sibling Rust optimisers all
     propose freely — but acceptance is deliberately boring. The incumbent is
     never edited in place; a candidate is a separate creature, and it is scored
@@ -59,7 +56,7 @@ networks.
     WASM path it falls back to) before it may replace anything. Sampling
     (`trainingSampleRate`) applies to gradient training only, never to the score
     that decides acceptance.
-21. **Every experiment is journalled**: each sibling optimiser appends one
+20. **Every experiment is journalled**: each sibling optimiser appends one
     record per experiment to an `experiments.jsonl` journal and ships a `report`
     command over it, so the economics of a strategy — including the strategies
     that turned out not to be worth their runtime — are measurable after the

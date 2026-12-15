@@ -15,8 +15,8 @@
 
 export type RustTrainDirErrorReason =
   /**
-   * A cost the Rust trainer does not measure with (it takes MSE, MAE, RMSE
-   * and CostFX), or one the loaded library does not advertise.
+   * A cost the Rust trainer does not measure with (it takes MSE, MAE and
+   * RMSE), or one the loaded library does not advertise.
    */
   | "COST"
   /** `dropoutRate > 0`. */
@@ -32,6 +32,12 @@ export type RustTrainDirErrorReason =
    * it would change values that must stay fixed (Issue #4240).
    */
   | "FROZEN"
+  /**
+   * `outputWeights` was set but the loaded library does not advertise the
+   * output-weights capability for the request's cost, so it would train
+   * unweighted.
+   */
+  | "OUTPUT_WEIGHTS"
   /**
    * `libneat_ai_backpropagation` could not be resolved or opened. Also thrown
    * by `evolveDir`'s start-up check when `trainPerGen > 0` (Issue #4262).

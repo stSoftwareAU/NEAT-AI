@@ -56,18 +56,18 @@ opening a PR (see the secure-coding principles section of
   on all three. Security fixes are unaffected — Renovate exempts
   `vulnerabilityAlerts` from `minimumReleaseAge`, so an actively-exploited CVE
   still moves immediately.
-- **Local-only worker `import()` specifiers** (Issue #3685) — the two worker
-  entry points that dynamically import caller-supplied code — the custom cost
-  function (`src/multithreading/workers/WorkerProcessor.ts`) and the RL episode
-  adapter (`src/creature/EpisodeWorkerProcessor.ts`) — run every specifier
-  through `assertLocalModuleSpecifier()` (`src/utils/ModuleSpecifierGuard.ts`)
-  first. Only relative paths, absolute filesystem paths, and `file:` URLs load;
+- **Local-only worker `import()` specifiers** (Issue #3685) — the worker entry
+  point that dynamically imports caller-supplied code, the RL episode adapter
+  (`src/creature/EpisodeWorkerProcessor.ts`), runs every specifier through
+  `assertLocalModuleSpecifier()` (`src/utils/ModuleSpecifierGuard.ts`) first.
+  (The custom cost loader that did the same went with the `customCost` option.)
+  Only relative paths, absolute filesystem paths, and `file:` URLs load;
   `https:`, `http:`, `data:`, `blob:`, `jsr:` and `npm:` are rejected before
-  `import()` runs. Both values are developer configuration today, but neither
-  type nor call graph prevented one arriving from a remote manifest — an
-  experiment description or shared job spec — which would have made remote code
-  executable inside a worker. The guard removes that path rather than relying on
-  the trust argument holding.
+  `import()` runs. The value is developer configuration today, but neither type
+  nor call graph prevented one arriving from a remote manifest — an experiment
+  description or shared job spec — which would have made remote code executable
+  inside a worker. The guard removes that path rather than relying on the trust
+  argument holding.
 - **Periodic trust-boundary sweep** — coverage per source directory, and the
   disposition of each swept area, is recorded in
   [`docs/SECURITY_SWEEP_COVERAGE.md`](./docs/SECURITY_SWEEP_COVERAGE.md) so a

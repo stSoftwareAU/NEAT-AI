@@ -43,7 +43,6 @@ async evolveDir(
   trainingOutcomes: TrainingOutcomeTotals;
   // Issue #3422 — run-level tuning statistics:
   populationSize: number;
-  finalPopulationSize?: number; // only when adaptive sizing is enabled
   requestedOptions: OptionsEcho;
   hardware: HardwareDescriptors;
   scoreImprovement: ScoreImprovementMilestones;
@@ -70,8 +69,6 @@ async evolveDir(
   [Run telemetry](#run-telemetry)
 - `populationSize` — Configured population size, always recorded explicitly
   (Issue #3422); see [Tuning statistics](#tuning-statistics-issue-3422)
-- `finalPopulationSize` — Final effective population size, present **only** when
-  adaptive population sizing is enabled
 - `requestedOptions` — Echo of the caller-requested options (changes from
   defaults; functions and other non-serialisable values are dropped entirely, no
   marker — Issue #3427)
@@ -231,8 +228,6 @@ below mirror `src/creature/EvolveRunStatistics.ts`.
 ```typescript
 // populationSize — configured population size, always recorded explicitly
 // even when it came from a default (the primary tuning variable).
-// finalPopulationSize — final effective size, present ONLY when adaptive
-// population sizing (AdaptivePopulationConfig) is enabled.
 
 // requestedOptions — echo of just the options the caller requested (changes
 // from defaults). Non-serialisable options (functions/callbacks and other

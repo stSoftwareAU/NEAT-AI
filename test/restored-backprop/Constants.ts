@@ -7,7 +7,8 @@
  *
  * The originals retried up to 100+ times because the TypeScript trainer drew
  * random samples; the Rust trainer is deterministic here, so each test trains
- * once.
+ * once. The many-generations test also drew a random learning-rate strategy,
+ * so it pins `fixed` (see the comment in that test).
  */
 import { assertAlmostEquals } from "@std/assert";
 import type { CreatureExport } from "../../mod.ts";
@@ -100,7 +101,14 @@ Deno.test("restored Constants - backprop converges over many generations with ra
     observations.push([random() * 1.5, random() * 1.5, random() * 1.5]);
   }
   // The original ran 100 updates, each after ten passes over the samples.
-  trainOn(creature, observations.map(sample), { iterations: 100 });
+  // The original drew a random learning-rate strategy on each attempt and
+  // retried until one converged. One run here, so the strategy is pinned:
+  // under `decay` the rate shrinks too fast and the output ends about 1.42
+  // away, outside the original 1.1 tolerance (`fixed` ends about 0.54 away).
+  trainOn(creature, observations.map(sample), {
+    iterations: 100,
+    learningRateStrategy: "fixed",
+  });
   const input = observations[22];
   assertAlmostEquals(output(creature, input), makeOutput(input)[0], 1.1);
 });
