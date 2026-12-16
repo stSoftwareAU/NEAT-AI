@@ -8,9 +8,10 @@ and throw when the bundle is unavailable. The TypeScript copy of core's
 
 The penalty and score formulas (`valuePenalty`, `magnitudePenalty`,
 `meanMagnitudePenalty`, `calculate`) are still TypeScript. The pinned bundle
-(core `83b97ed`) and core `Develop` (`da75228`) export no value, magnitude or
-score function. The core change that adds those exports is written and tested,
-but the worker's pre-push hook refuses to push it (see Undiscoverable Facts).
+(core `83b97ed`) and core `Develop` (`447f43a`, re-checked 2026-12-16) export no
+value, magnitude or score function. The core change that adds those exports was
+written and tested, but the worker's pre-push hook refused to push it, and it
+now conflicts with core `Develop` (see Undiscoverable Facts).
 
 Part of #4294.
 
@@ -42,8 +43,12 @@ Part of #4294.
   listed commits with `gh api …/commits?sha=Develop&since=…&path=` myself:
   `src/architecture/Score.ts` has none since the issue opened, and there is no
   `INTENT.md`. Classification: **actionable**.
-- Core change, ready to re-apply (local commit `abf0c8c` on
-  `issue-neat-ai-4294-score-wasm-exports`, not pushed):
+- Core change, needs a rebase before it can be re-applied (local commit
+  `abf0c8c` on `issue-neat-ai-4294-score-wasm-exports`, not pushed). It was
+  written on core `da75228`. Core `Develop` has since moved to `447f43a` ("One
+  owner for the score formula… (Issue #994) (#1005)"), and
+  `git merge-tree origin/Develop abf0c8c` reports a conflict in
+  `neat-core/src/score.rs`. The commit adds:
   - `neat-core/src/score.rs` gains `sum_magnitude_penalties(weights, biases)`.
     Its tests expect 0.4995 for `[10, -100, 0.5]`+`[1000]`, 0 for empty input,
     and an error for NaN.
@@ -78,35 +83,41 @@ flowchart LR
   `undefined`). At the head: 4 passed.
 - The targeted score tests passed (86 tests across 10 files, listed in the Test
   Plan).
-- `./quality.sh --skip-discovery --rust-scorer-bin=<built rust_scorer>`, with
+- The full gate, discovery stage included, was run three times at the head:
+  `./quality.sh --rust-scorer-bin=<built rust_scorer>` with
   `NEAT_AI_BACKPROP_LIB_PATH` set to a freshly built
-  `libneat_ai_backpropagation.so`, exited 0:
-  `ok | 9814 passed (2 steps) |
-  0 failed | 45 ignored`.
+  `libneat_ai_backpropagation.so` and `NEAT_AI_DISCOVERY_LIB_PATH` set to the
+  installed `libneat_ai_discovery.so`. The discovery stage printed
+  `✅ Discovery library loaded successfully` each time. The results are under
+  "`./quality.sh` runs" in the Test Plan.
 
 ## Acceptance Criteria
 
 <!-- vibe-spec-review inputs="diff+issue-body" -->
 
 - **missing** — `Score.ts` contains no `Math.log10` / decade-cap arithmetic. —
-  reviewer: missing — reason: external: the formulas can only move once
-  NEAT-AI-core exports them. The core commit is ready, but the Vibe Coder
-  pre-push hook refuses every push to NEAT-AI-core from a NEAT-AI run. An
-  operator must either fix the hook in stSoftwareAU/VibeCoder
-  `worker/deno/lib/pre_push_gate.ts` (judge the repo being pushed) or push the
-  branch described above. A core release then needs `./build.sh` to bump the
-  `neatCore.rev` pin.
+  reviewer: missing — reason: external: `src/architecture/Score.ts:103` still
+  has `Math.log10` and the cap arithmetic, because the pinned bundle and core
+  `Develop` (`447f43a`) export no `value_penalty` / `magnitude_penalty` /
+  `calculate_score` to call instead. Removing the maths needs a core change, a
+  core release and a `./build.sh` pin bump first. The core commit written for
+  this was refused by the Vibe Coder pre-push hook and now conflicts with core
+  `Develop` in `neat-core/src/score.rs`, so it must be rebased. An operator must
+  then push it, or fix the hook in stSoftwareAU/VibeCoder
+  `worker/deno/lib/pre_push_gate.ts` so it judges the repo being pushed.
 - **met** — Existing score tests, including the magnitude-penalty corpus test,
   pass with unchanged expected values. — evidence:
   `test/score/MagnitudeSelectionPressure.ts`, `test/architecture/Score.ts`,
-  `test/score/Penalty.ts` unchanged and passing; full gate 9814 passed —
-  reviewer: missing — reason: the reviewer could not run tests; they were run
-  here on the head with no score test expectation edited.
-- **partial** — `./quality.sh` passes. — evidence:
-  `./quality.sh --skip-discovery` exit 0, 9814 passed / 0 failed — reviewer:
-  missing — reason: external: the discovery stage needs the NEAT-AI-Discovery
-  library installed on the host, and this container has none ("Discovery library
-  file not found"); every other stage passed.
+  `test/score/Penalty.ts` unchanged and passing — reviewer: met (no existing
+  test expectation edited; the reviewer ran these files: 46 passed, 0 failed)
+- **partial** — `./quality.sh` passes. — evidence: three full runs with the
+  discovery stage (Test Plan), each 9850 passed / 1 failed — reviewer: not
+  judged (it could not run the gate; it confirmed only that five score/WASM test
+  files pass) — reason: the reviewer could not run the gate. Every stage,
+  discovery included, now runs and passes except the test stage. There, each run
+  had one failure in code this diff does not touch. The run 3 failure (Issue
+  #4280 worker-deadline test) also fails 5 of 5 on `Develop` `456a319d`, so the
+  gate cannot exit 0 on this host until that test is fixed on `Develop`.
 - **unrequested** — `requireWasm` gains an optional `owner` argument
   (`src/wasm/WasmTopologyOps.ts`) — reviewer: unrequested — reason: lets the
   scan wrappers fail loud (issue item 4) with a message naming the right module.
@@ -152,12 +163,34 @@ flowchart LR
   - `test/architecture/ScoreScanCorrectness.ts`, `test/architecture/Score.ts`,
     `test/architecture/ScorePooledBuffers.ts`
   - `test/wasm/WasmTopologyOpsRequireWasm.ts`
-- Full gate: `./quality.sh --skip-discovery` with locally built `rust_scorer`
-  and `libneat_ai_backpropagation` exited 0.
-
-<!-- vibe-quality-gate-skipped reason="discovery stage only: no NEAT-AI-Discovery library installed in this container; all other stages ran and passed" -->
+- `./quality.sh` runs, all with the discovery stage (flags in Evidence):
+  - Run 1: 9850 passed, 1 failed. The failure was
+    `test/scripts/FormatConsistency.ts`: I was editing this summary while the
+    tests ran. The code tests all passed.
+  - Run 2: 9850 passed, 1 failed. The failure was
+    `Issue #1540: Training error
+    decreases or stays finite over multiple iterations`
+    (`test/NEAT/TrainingLoopAllocations.ts:190`, final XOR training error not
+    below 10). It passed in run 1, and it passed 15 of 15 times run alone at the
+    head. It trains a randomly initialised creature through the Rust trainer and
+    does not use the score scans this diff changes. I judge it flaky under
+    parallel load, not caused by this change.
+  - Run 3: 9850 passed, 1 failed. The failure was
+    `discovery Worker with native
+    analysis unavailable answers by the analysis deadline … (Issue #4280)`
+    (`test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts:106`,
+    "squash must log its entry"; the trace names `neuron=output-0`, not
+    `hidden-a`). It fails the same way on the base: 5 of 5 runs on `Develop`
+    `456a319d` with the same environment, and 3 of 5 at the head. This diff does
+    not touch discovery. It is a pre-existing failure, not caused by this
+    change.
+  - No run exited 0. Each run had exactly one failure, a different test each
+    time, and none of them in code this diff changes.
+- Before this pass, `./quality.sh --skip-discovery` exited 0 (9814 passed). The
+  discovery stage had failed only because the discovery resolver looks in
+  `~/.cargo/lib`, and this container installs to `$CARGO_HOME/lib`. Setting
+  `NEAT_AI_DISCOVERY_LIB_PATH` fixes that.
 
 Not done or not checked: the formula migration (blocked as above); the wasm32
-compile of the core shims; the discovery stage of the gate;
-`docs/TS_RUST_MIGRATION.md` was not updated, because the formula cutover has not
-happened yet.
+compile of the core shims; `docs/TS_RUST_MIGRATION.md` was not updated, because
+the formula cutover has not happened yet.
