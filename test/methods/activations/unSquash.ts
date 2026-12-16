@@ -350,23 +350,26 @@ Deno.test("unSquash", () => {
   });
 });
 
-Deno.test("squash does not clamp, range.limit does", () => {
-  // The removed TypeScript squash clamped into the declared range. The WASM
-  // squash does not: 1.5 * MAX_SAFE_INTEGER is a finite result above
-  // BENT_IDENTITY's declared high, and an input beyond the f32 range is held at
-  // the f32 maximum. Both are pinned here, together with the limit that callers apply.
+Deno.test("squash limits finite results to the declared range", () => {
+  // The removed TypeScript squash limited every result to the declared range,
+  // and the WASM bridge keeps that contract. 1.5 * MAX_SAFE_INTEGER is a finite
+  // BENT_IDENTITY result above its declared high, an input beyond the f32 range
+  // is held at the f32 maximum before ABSOLUTE squashes it, and Softplus(200)
+  // is 200 in core, above its declared high of 100.
   const range = Activations.find("BENT_IDENTITY").range;
   const big = squash("BENT_IDENTITY", Number.MAX_SAFE_INTEGER);
-  assert(big > range.high, `expected ${big} above range high ${range.high}`);
-  assert(Number.isFinite(big));
-  const limited = range.limit(big, Number.MAX_SAFE_INTEGER);
-  range.validate(limited);
+  range.validate(big);
+  assertEquals(big, range.limit(big, Number.MAX_SAFE_INTEGER));
 
   const absoluteRange = Activations.find("ABSOLUTE").range;
   const huge = squash("ABSOLUTE", Number.MAX_VALUE);
-  assertEquals(huge, 3.4028234663852886e38); // held at the f32 maximum
-  assert(huge > absoluteRange.high);
-  absoluteRange.validate(absoluteRange.limit(huge, Number.MAX_VALUE));
+  absoluteRange.validate(huge);
+
+  const softplusRange = Activations.find("Softplus").range;
+  assertEquals(squash("Softplus", 200), 100);
+  softplusRange.validate(squash("Softplus", 200));
+  softplusRange.validate(squash("Softplus", 500));
+
   assert(!Number.isNaN(squash("BENT_IDENTITY", -Number.MAX_VALUE)));
   assert(!Number.isNaN(squash("Cosine", 3.7853263272041134e+306)));
 });
@@ -441,9 +444,9 @@ function checkKnownActivations(squashName: string) {
     const tempValue = activation;
     if (hasScalarSquash(squasher) && Number.isFinite(tempValue)) {
       const tmpActivation = squash(squashName, tempValue);
-      // The bridge result is asserted as returned, before any limiting. WASM
-      // never yields NaN for a finite input; it does not clamp to the declared
-      // range (see "squash does not clamp" below), so callers limit it.
+      // The bridge result is asserted as returned. WASM never yields NaN for
+      // a finite input, and the bridge limits it to the declared range (see
+      // "squash limits finite results to the declared range" above).
       assert(
         !Number.isNaN(tmpActivation),
         `${squashName} squash(${tempValue}) is NaN`,
@@ -461,8 +464,6 @@ function checkKnownActivations(squashName: string) {
         );
         console.log(`limitedActivation ${limitedActivation}`);
         squasher.range.validate(limitedActivation);
-        unSquash(squashName, limitedActivation);
-        return;
       }
       squasher.range.validate(tmpActivation);
       unSquash(squashName, tmpActivation);

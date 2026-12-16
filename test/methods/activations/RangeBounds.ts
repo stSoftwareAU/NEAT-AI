@@ -68,20 +68,22 @@ const TEST_INPUTS: number[] = [
   5,
   10,
   100,
+  200,
+  500,
   1000,
   1e6,
 ];
 
 // The removed TypeScript Softplus clamped to its declared 1e-15 floor; the raw
 // WASM kernel underflows to exactly 0 for a large negative input (Issue #4298),
-// so the bridge holds the result at the floor with core's own limitRange.
+// so the bridge holds the result at exactly the declared floor.
 Deno.test("Softplus: squash holds its declared 1e-15 floor for a large negative input", () => {
   const low = Activations.find("Softplus").range.low;
   assertEquals(low, 1e-15);
   for (const x of [-100, -1000, -1e6]) {
     const result = squash("Softplus", x);
     assert(result >= low, `Softplus: squash(${x}) = ${result} < ${low}`);
-    assertEquals(result, Math.fround(low), `Softplus: squash(${x})`);
+    assertEquals(result, low, `Softplus: squash(${x})`);
   }
   // Above the floor the kernel's own value is untouched.
   assert(squash("Softplus", -10) > 4.5e-5);

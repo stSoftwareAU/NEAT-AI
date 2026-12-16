@@ -208,16 +208,16 @@ export function squash(
   // WASM computes in f32, so a finite input near the f32 maximum can overflow
   // to +/-Infinity inside the kernel (BENT_IDENTITY squares it). The removed
   // TypeScript maths returned a finite number, so a finite input never yields
-  // an infinite result here: core's own range limit holds it at the bound.
-  if (Number.isFinite(value) && Math.abs(result) === Infinity) {
-    return wasmLimitRange(squashType, result);
-  }
-  // The same holds for a finite result below the declared range: Softplus
-  // underflows to exactly 0 in f32 for a large negative input, under its
-  // declared 1e-15 floor, which the removed TypeScript squash enforced
-  // (Issue #4298). Core's limitRange keeps the floor.
-  if (result < Activations.find(squashName).range.low) {
-    return wasmLimitRange(squashType, result);
+  // an infinite result here: the declared range holds it at the bound.
+  // Any result outside the declared range is limited too, as the removed
+  // TypeScript squash always did. Softplus underflows to exactly 0 in f32 for a
+  // large negative input, under its declared 1e-15 floor (Issue #4298), and
+  // returns 200 for input 200, above its declared high of 100. The declared
+  // range clamps in f64; core's f32 limitRange cannot hold a bound such as
+  // MAX_SAFE_INTEGER exactly.
+  const range = Activations.find(squashName).range;
+  if (result < range.low || result > range.high) {
+    return range.limit(result, value);
   }
   return result;
 }
