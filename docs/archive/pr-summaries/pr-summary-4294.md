@@ -94,24 +94,50 @@ flowchart LR
 ### Parity gate (principle 6, `docs/PARITY_GATE.md`)
 
 The PR deletes superseded TypeScript implementations, so the pre-removal parity
-gate was run at the head (`scripts/parity-gate.sh`, pinned `neatCore.rev`
-`83b97ed77311c8b90d9f03fbc678f157a66cd9c4`, `wasm64`):
+gate was run at the head `878a028d762588e67f7432ef2ab2caf740748046` with all
+three steps enabled and no skip flags, against the pinned `neatCore.rev`
+`83b97ed77311c8b90d9f03fbc678f157a66cd9c4` (`wasm64`). `./build.sh` resolves the
+ref's newest revision by default, so the run held it to the pin with
+`NEAT_CORE_REV`, and `wasm_activation/pkg` was deleted first so step 2 had to
+download and verify the release bundle rather than reuse the vendored copy:
 
-- `./scripts/parity-gate.sh --skip-sync` exited 0 and printed
-  `✅ Parity gate passed (2 step(s)).`
-  - Step 1, core dependency policy (`test/scripts/CoreDependencyPolicy.ts`): 5
-    passed, 0 failed.
-  - Step 3, Deno parity tests (`test/score/WasmJsScoreParity.ts`,
-    `test/costs/MSE.ts`): 8 passed, 0 failed.
-- **Step 2 (`./build.sh` WASM sync) did not run to completion in this container,
-  so the gate is not a clean three-step pass.** The full (no `--skip-sync`)
-  `./scripts/parity-gate.sh` passed step 1, then step 2 stopped with
-  `BUILD_STATUS=upstream-unresolved` (exit 3): the release asset download from
-  the signed asset host returned HTTP 403. Nothing was written: `deno.json`, the
-  pin and `wasm_activation/pkg` were untouched (`git status` clean). The
-  vendored bundle is the pinned one, which the earlier `./quality.sh` runs
-  exercised with the scan tests above. CI runs the sync with network access;
-  re-run the gate without `--skip-sync` there for the full three-step record.
+```sh
+rm -rf wasm_activation/pkg
+NEAT_CORE_REV=83b97ed77311c8b90d9f03fbc678f157a66cd9c4 ./scripts/parity-gate.sh
+```
+
+It exited 0. Final output (JSR download lines omitted):
+
+```text
+[1/3] Core dependency policy check...
+running 5 tests from ./test/scripts/CoreDependencyPolicy.ts
+ok | 5 passed | 0 failed (18ms)
+
+[2/3] WASM package sync from NEAT-AI-core pin...
+Target NEAT-AI-core revision: 83b97ed77311c8b90d9f03fbc678f157a66cd9c4
+Memory model: wasm64 (asset wasm_activation-wasm64-pkg.tar.gz)
+Downloading wasm_activation-wasm64-pkg.tar.gz from stSoftwareAU/NEAT-AI-core release wasm-bundle-83b97ed77311c8b90d9f03fbc678f157a66cd9c4...
+Tarball SHA-256 verified via sidecar wasm_activation-wasm64-pkg.tar.gz.sha256 and deno.json neatCore.assetSha256.
+Downloaded tarball SHA-256: a500725878b2f7ad44601befb57b3ae1a9246b0210a8d449e9a01bd56c9248c0
+wasm_activation/pkg/wasm_activation_bg.wasm: memory model wasm64 — verified.
+✅ wasm_activation/pkg refreshed to stSoftwareAU/NEAT-AI-core@83b97ed77311c8b90d9f03fbc678f157a66cd9c4
+
+[3/3] Deno parity tests (WASM score parity + MSE cost)...
+running 2 tests from ./test/score/WasmJsScoreParity.ts
+running 6 tests from ./test/costs/MSE.ts
+ok | 8 passed | 0 failed (176ms)
+
+✅ Parity gate passed (3 step(s)).
+```
+
+- Counts: step 1, 5 passed, 0 failed; step 3, 8 passed, 0 failed.
+- The freshly downloaded bundle is byte-identical to the committed one:
+  afterwards `git status` showed no change under `wasm_activation/pkg`,
+  `deno.json` or `src/wasm/WasmBundleSha256.ts`.
+- Step 2 printed one HTTP 403 from its first download strategy (the `gh` release
+  path, which uses GraphQL and is blocked in the runner) before the fallback
+  download succeeded and verified the tarball hash above. That 403 is what
+  stopped the earlier run.
 
 ## Test Plan
 
