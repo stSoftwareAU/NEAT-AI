@@ -23,8 +23,8 @@
  *   sees both signs, and the issue lists `ReLU` among the well-behaved pool.
  * - `IF`, `MINIMUM` and `MAXIMUM` route the gradient to a subset of their
  *   inbound branches rather than scaling every one, so they are blocking by
- *   construction. They are not scalar squashes (`hasScalarSquash` is false), which is what
- *   {@link GRADIENT_GATING_SQUASHES} records — and
+ *   construction. They are not scalar squashes (`hasScalarSquash` is false),
+ *   which is what {@link GRADIENT_GATING_SQUASHES} records — and
  *   `test/methods/activations/GradientBlocking.ts` fails if a new selectable
  *   activation ever joins them unclassified.
  *

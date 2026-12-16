@@ -14,7 +14,7 @@
  *    so SOFTMAX is never randomly chosen for hidden neurons).
  */
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import { squash } from "@wasm/ActivationMethods.ts";
+import { calculateError, squash } from "@wasm/ActivationMethods.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { SOFTMAX } from "@methods/activations/types/SOFTMAX.ts";
 import { softmaxNormalise } from "@methods/activations/types/SOFTMAX.ts";
@@ -96,4 +96,11 @@ Deno.test("softmaxNormalise - one-hot logits round-trip to argmax", () => {
     if (probs[i] > probs[maxIdx]) maxIdx = i;
   }
   assertEquals(maxIdx, 2);
+});
+
+Deno.test("SOFTMAX - calculateError is the logistic-slope-scaled error", () => {
+  // neat-core treats SOFTMAX as its LOGISTIC alias, so the error is
+  // (1 - 0.2) / (0.2 * 0.8) = 5.0, as documented in
+  // src/methods/activations/README.md and docs/ACTIVATION_FUNCTIONS.md.
+  assertAlmostEquals(calculateError("SOFTMAX", 0.2, 1, 0), 5.0, 1e-4);
 });

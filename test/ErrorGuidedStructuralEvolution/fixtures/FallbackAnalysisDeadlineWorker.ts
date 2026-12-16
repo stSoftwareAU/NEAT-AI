@@ -37,10 +37,14 @@ import { initWasmForTests } from "../../_initWasm.ts";
 export const FIXTURE_RECORD_COUNT = 20_000;
 /** Analysis budget on the fake clock. */
 export const FIXTURE_BUDGET_MS = 5_000;
-/** Grace past the analysis deadline: above one 1,024-record check interval. */
-/** Fake milliseconds one clock read costs. */
-const CHECK_STEP_MS = 100;
-
+/**
+ * Fake milliseconds one clock read costs. Each analysis makes 20 deadline
+ * checks over the 20,000 records, each costing several reads, so even one
+ * analysis alone outlasts the 5,000 ms budget (as the base fixture's
+ * per-squash-call clock did), while a single check's cost stays below the grace.
+ */
+const CHECK_STEP_MS = 250;
+/** Grace past the analysis deadline: above one check's clock cost. */
 export const FIXTURE_GRACE_MS = 2_000;
 
 /** What the worker reports back for a `discover` request. */

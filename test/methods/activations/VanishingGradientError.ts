@@ -1,6 +1,8 @@
-// The vanishing-gradient cases for Mish/Swish/GELU were removed with the TypeScript calculateError in Issue #4295.
 /**
  * Tests for stable error calculation in activations with vanishing gradients.
+ *
+ * The vanishing-gradient cases for Mish/Swish/GELU were removed with the
+ * TypeScript calculateError in Issue #4295.
  *
  * When the derivative is near zero (e.g., large negative inputs for Mish/Swish),
  * dividing rawError by a tiny slope produces extreme or zero results:
