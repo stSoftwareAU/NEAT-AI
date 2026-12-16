@@ -12,7 +12,12 @@
  * injected load error, so they do not depend on the ambient WASM state.
  */
 
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import { requireWasm } from "@wasm/WasmTopologyOps.ts";
 
 Deno.test("requireWasm returns the function when the bundle is loaded", () => {
@@ -63,4 +68,26 @@ Deno.test("requireWasm explains a never-initialised bundle when no cause recorde
   assertStringIncludes(message, "never initialised");
   // No cause is attached when there is no recorded load error.
   assertEquals((thrown as Error).cause, undefined);
+});
+
+Deno.test("requireWasm names the owning module when one is given", () => {
+  const thrown = assertThrows(
+    () =>
+      requireWasm(
+        null,
+        "wasmComputeScoreComponents",
+        null,
+        "WasmStandaloneFunctions",
+      ),
+    Error,
+  );
+  const message = thrown.message;
+  assertStringIncludes(
+    message,
+    "WasmStandaloneFunctions.wasmComputeScoreComponents",
+  );
+  assert(
+    !message.includes("WasmTopologyOps."),
+    "message should not name WasmTopologyOps when another owner is given",
+  );
 });

@@ -127,12 +127,14 @@ export interface TopologyValidationResult {
  * ({@link getWasmLoadError}) so the failure is loud with its true cause
  * (Issue #3234), and we give guidance for both JSR consumers and local
  * developers. `loadError` defaults to the loader's recorded error but is
- * injectable for testing.
+ * injectable for testing. `owner` names the module reported in the error
+ * (defaults to `WasmTopologyOps`).
  */
 export function requireWasm<T>(
   fn: T | null | undefined,
   name: string,
   loadError: Error | null = getWasmLoadError(),
+  owner = "WasmTopologyOps",
 ): T {
   if (!fn) {
     const cause = loadError
@@ -141,7 +143,7 @@ export function requireWasm<T>(
         `never initialised (auto-init may have been skipped or the process ` +
         `exited before it completed).`;
     const error = new Error(
-      `WasmTopologyOps.${name} requires the NEAT-AI-core WASM bundle, ` +
+      `${owner}.${name} requires the NEAT-AI-core WASM bundle, ` +
         `but it could not be loaded. ${cause} ` +
         `If you are consuming @stsoftware/neat-ai from JSR, ensure the ` +
         `runtime can load the vendored bundle at wasm_activation/pkg ` +
