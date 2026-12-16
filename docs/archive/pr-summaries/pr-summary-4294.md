@@ -104,14 +104,14 @@ gate was run at the head (`scripts/parity-gate.sh`, pinned `neatCore.rev`
   - Step 3, Deno parity tests (`test/score/WasmJsScoreParity.ts`,
     `test/costs/MSE.ts`): 8 passed, 0 failed.
 - **Step 2 (`./build.sh` WASM sync) did not run to completion in this container,
-  so the gate is not a clean three-step pass.** The unskipped
+  so the gate is not a clean three-step pass.** The full (no `--skip-sync`)
   `./scripts/parity-gate.sh` passed step 1, then step 2 stopped with
   `BUILD_STATUS=upstream-unresolved` (exit 3): the release asset download from
   the signed asset host returned HTTP 403. Nothing was written: `deno.json`, the
   pin and `wasm_activation/pkg` were untouched (`git status` clean). The
   vendored bundle is the pinned one, which the earlier `./quality.sh` runs
   exercised with the scan tests above. CI runs the sync with network access;
-  re-run the unskipped gate there for the full three-step record.
+  re-run the gate without `--skip-sync` there for the full three-step record.
 
 ## Test Plan
 
