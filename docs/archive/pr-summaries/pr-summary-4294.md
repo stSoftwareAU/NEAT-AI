@@ -91,58 +91,6 @@ flowchart LR
   `✅ Discovery library loaded successfully` each time. The results are under
   "`./quality.sh` runs" in the Test Plan.
 
-## Acceptance Criteria
-
-<!-- vibe-spec-review inputs="diff+issue-body" -->
-
-- **missing** — `Score.ts` contains no `Math.log10` / decade-cap arithmetic. —
-  reviewer: missing — reason: external: `src/architecture/Score.ts:103` still
-  has `Math.log10` and the cap arithmetic, because the pinned bundle and core
-  `Develop` (`447f43a`) export no `value_penalty` / `magnitude_penalty` /
-  `calculate_score` to call instead. Removing the maths needs a core change, a
-  core release and a `./build.sh` pin bump first. The core commit written for
-  this was refused by the Vibe Coder pre-push hook and now conflicts with core
-  `Develop` in `neat-core/src/score.rs`, so it must be rebased. An operator must
-  then push it, or fix the hook in stSoftwareAU/VibeCoder
-  `worker/deno/lib/pre_push_gate.ts` so it judges the repo being pushed.
-- **met** — Existing score tests, including the magnitude-penalty corpus test,
-  pass with unchanged expected values. — evidence:
-  `test/score/MagnitudeSelectionPressure.ts`, `test/architecture/Score.ts`,
-  `test/score/Penalty.ts` unchanged and passing — reviewer: met (no existing
-  test expectation edited; the reviewer ran these files: 46 passed, 0 failed)
-- **partial** — `./quality.sh` passes. — evidence: three full runs with the
-  discovery stage (Test Plan), each 9850 passed / 1 failed — reviewer: not
-  judged (it could not run the gate; it confirmed only that five score/WASM test
-  files pass) — reason: the reviewer could not run the gate. Every stage,
-  discovery included, now runs and passes except the test stage. There, each run
-  had one failure in code this diff does not touch. The run 3 failure (Issue
-  #4280 worker-deadline test) also fails 5 of 5 on `Develop` `456a319d`, so the
-  gate cannot exit 0 on this host until that test is fixed on `Develop`.
-- **unrequested** — `requireWasm` gains an optional `owner` argument
-  (`src/wasm/WasmTopologyOps.ts`) — reviewer: unrequested — reason: lets the
-  scan wrappers fail loud (issue item 4) with a message naming the right module.
-- **unrequested** — the score scans throw instead of falling back to TypeScript,
-  and the TypeScript max scan is deleted (`src/architecture/Score.ts`,
-  `src/wasm/WasmStandaloneFunctions.ts`, `AGENTS.md`) — reviewer: unrequested —
-  reason: issue item 4 ("never falls back to a TypeScript formula") and its DRY
-  goal applied to the scan copy `Score.ts` held.
-
-## Standards Review
-
-<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
-
-- **violation** — Principle 7 (no fallback, no shadow implementation): a
-  TypeScript max scan stayed for the old-value-not-found case — evidence:
-  `src/architecture/Score.ts` — reason: fixed in this diff (commit 8d6c7f16
-  passes an out-of-range index to core's scan and deletes the loop)
-- **violation** — Principle 1 (TDD): no test showed the scans throwing without
-  WASM — evidence: `src/wasm/WasmStandaloneFunctions.ts` — reason: fixed in this
-  diff (`test/score/ScoreScanRequiresWasm.ts`, observed red against base)
-- **clean** — Australian English, logging policy, no timing APIs or `Deno.env`
-  mutation in tests, behaviour (not "how") assertions, UUID and semantic-version
-  invariants untouched, no new dependency, no workflow change. The repository
-  marks no rule as enforced by review only.
-
 ## Test Plan
 
 - Added `test/score/ScoreScanRequiresWasm.ts`. A child process imports only the
@@ -194,3 +142,21 @@ flowchart LR
 Not done or not checked: the formula migration (blocked as above); the wasm32
 compile of the core shims; `docs/TS_RUST_MIGRATION.md` was not updated, because
 the formula cutover has not happened yet.
+
+## Acceptance Criteria
+
+<!-- vibe-spec-review inputs="diff+issue-body" -->
+
+- **missing** — Score.ts contains no Math.log10 / decade-cap arithmetic. — reviewer: missing — reason: src/architecture/Score.ts:103-107 still computes Math.log10 and the MAGNITUDE_DECADE_CAP penalty, because neither the pinned NEAT-AI-core bundle nor core Develop exports value_penalty / magnitude_penalty / calculate_score; the core change was never pushed and must be rebased onto core Develop.
+- **met** — Existing score tests, including the magnitude-penalty corpus test, pass with unchanged expected values. — evidence: `test/score/MagnitudeSelectionPressure.ts, test/score/Penalty.ts, test/architecture/Score.ts, test/architecture/ScoreScanCorrectness.ts, test/score/IncrementalScoreUpdate.ts, test/score/MaxWeightBiasRecalculation.ts, test/score/WasmScoreScan.ts are untouched by the diff (only test/score/ScoreScanRequ` — reviewer: met
+- **partial** — ./quality.sh passes. — evidence: `docs/archive/pr-summaries/pr-summary-4294.md Test Plan: three full gate runs with the discovery stage, each 9850 passed / 1 failed, each failure in a different test outside the diff` — reviewer: partial — reason: no recorded run exited 0. I did not rerun the full gate; run alone, the run-3 failure (FallbackAnalysisWorkerDeadline.ts, Issue #4280) passes 2/2 on the branch head, which points to a flaky test under parallel load, not this change.
+- **unrequested** — requireWasm gains an optional owner argument (src/wasm/WasmTopologyOps.ts) with a test in test/wasm/WasmTopologyOpsRequireWasm.ts — reviewer: unrequested — reason: not one of the three criteria; it lets the score-scan wrappers fail loudly under the correct module name instead of WasmTopologyOps.
+- **unrequested** — Score scans throw without WASM and the TypeScript max/second-max scan fallback is deleted (src/architecture/Score.ts, src/wasm/WasmStandaloneFunctions.ts, test/score/ScoreScanRequiresWasm.ts, AGENTS.md) — reviewer: unrequested — reason: not one of the three criteria; it applies the issue's no-TypeScript-fallback goal (principle 7) to the scan copy Score.ts held.
+
+## Standards Review
+
+<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
+
+- **violation** — Principle 7 (no fallback / shadow implementation): a TypeScript max scan remained for the old-value-not-found case — evidence: `src/architecture/Score.ts:604` — reason: fixed in this diff
+- **violation** — Principle 1 (TDD): no test showed the score scans throwing when WASM is unavailable — evidence: `src/wasm/WasmStandaloneFunctions.ts:198` — reason: fixed in this diff
+- **clean** — Australian English spelling; logging policy (no new console. in src); no timing APIs and no Deno.env mutation in tests (the child-process test only reads env vars); behavioural rather than implementation assertions with a positive control; fail-fast WASM-only contract via requireWasm; neuron UUID an
