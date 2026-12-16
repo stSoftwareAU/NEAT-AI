@@ -24,7 +24,9 @@ import {
   getUnsquashFn,
   getValidateRangeFn,
   getVersionFn,
+  getWasmLoadError,
 } from "@wasm/WasmModuleLoader.ts";
+import { requireWasm } from "@wasm/WasmTopologyOps.ts";
 
 /**
  * Range information for an activation function.
@@ -188,14 +190,18 @@ export interface WasmScoreComponents {
  * bias arrays via WASM.
  *
  * Uses f64 precision to match JavaScript `number` semantics.
- * Returns the score components, or undefined if WASM is unavailable.
+ * Returns the score components. Throws when the WASM bundle is unavailable.
  */
 export function wasmComputeScoreComponents(
   weights: Float64Array,
   biases: Float64Array,
-): WasmScoreComponents | undefined {
-  const fn = getComputeScoreComponentsFn();
-  if (!fn) return undefined;
+): WasmScoreComponents {
+  const fn = requireWasm(
+    getComputeScoreComponentsFn(),
+    "wasmComputeScoreComponents",
+    getWasmLoadError(),
+    "WasmStandaloneFunctions",
+  );
 
   const result = fn(weights, biases);
   return {
@@ -216,16 +222,20 @@ export interface WasmMaxScanResult {
  * Issue #1521 - Scan all weights and biases to find new max and second-max
  * after a weight change, via WASM.
  *
- * Returns the result, or undefined if WASM is unavailable.
+ * Returns the result. Throws when the WASM bundle is unavailable.
  */
 export function wasmScanMaxWeight(
   weights: Float64Array,
   biases: Float64Array,
   excludeIdx: number,
   newWeight: number,
-): WasmMaxScanResult | undefined {
-  const fn = getScanMaxWeightFn();
-  if (!fn) return undefined;
+): WasmMaxScanResult {
+  const fn = requireWasm(
+    getScanMaxWeightFn(),
+    "wasmScanMaxWeight",
+    getWasmLoadError(),
+    "WasmStandaloneFunctions",
+  );
 
   const result = fn(weights, biases, excludeIdx, newWeight);
   return { max: result[0], secondMax: result[1] };
@@ -235,16 +245,20 @@ export function wasmScanMaxWeight(
  * Issue #1521 - Scan all weights and biases to find new max and second-max
  * after a bias change, via WASM.
  *
- * Returns the result, or undefined if WASM is unavailable.
+ * Returns the result. Throws when the WASM bundle is unavailable.
  */
 export function wasmScanMaxBias(
   weights: Float64Array,
   biases: Float64Array,
   excludeIdx: number,
   newBias: number,
-): WasmMaxScanResult | undefined {
-  const fn = getScanMaxBiasFn();
-  if (!fn) return undefined;
+): WasmMaxScanResult {
+  const fn = requireWasm(
+    getScanMaxBiasFn(),
+    "wasmScanMaxBias",
+    getWasmLoadError(),
+    "WasmStandaloneFunctions",
+  );
 
   const result = fn(weights, biases, excludeIdx, newBias);
   return { max: result[0], secondMax: result[1] };
