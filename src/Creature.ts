@@ -1030,9 +1030,7 @@ export class Creature implements CreatureInternal {
    * through mutation and crossover: bias mutation skips it, and add-synapse,
    * remove-synapse, remove-neuron and squash change leave it in place
    * (Issue #4260). Use `refitFrozenCandidates` to replace the bias on purpose.
-   * The Rust trainer
-   * does not model freezing, so training refuses a creature with a frozen
-   * neuron (Issue #4240).
+   * Training leaves a frozen bias bit-identical (Issue #4240).
    */
   setNeuronFrozen(index: number, frozen: boolean): void {
     const neuron = this.neurons[index];
@@ -1044,9 +1042,8 @@ export class Creature implements CreatureInternal {
    * A frozen synapse keeps existing, with its weight, through mutation and
    * crossover: weight mutation skips it and remove-synapse, remove-neuron and
    * crossover leave it in place (Issue #4260). Use `refitFrozenCandidates` to
-   * replace the weight on purpose. The Rust trainer
-   * does not model freezing, so training refuses a creature with a frozen
-   * synapse (Issue #4240).
+   * replace the weight on purpose. Training leaves a frozen weight
+   * bit-identical (Issue #4240).
    *
    * Issue #3873: with `type` omitted every role the ordered pair carries is
    * frozen, so freezing an `IF` source freezes both of its branches.
@@ -1070,9 +1067,8 @@ export class Creature implements CreatureInternal {
   /**
    * Freezes all hidden neurons and their interconnecting synapses, so
    * structural mutation and crossover leave them in place as well as stopping
-   * bias and weight mutation (Issue #4260).
-   * Training refuses a creature with frozen parts, so call
-   * {@link unfreezeAll} before training it (Issue #4240).
+   * bias and weight mutation (Issue #4260). Training leaves them in place too
+   * (Issue #4240); call {@link unfreezeAll} to let it move them.
    */
   freezeHiddenLayers(): void {
     for (const neuron of this.neurons) {

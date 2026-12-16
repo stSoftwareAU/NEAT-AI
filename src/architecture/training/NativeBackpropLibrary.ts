@@ -215,6 +215,12 @@ export interface NativeBackpropCapabilities {
    * this must not be sent `targetError`.
    */
   targetError: boolean;
+  /**
+   * True when the library leaves a frozen neuron's bias and a frozen
+   * synapse's weight bit-identical and keeps their marks (Issue #4240,
+   * NEAT-AI-Backpropagation #241). See {@link FROZEN_MIN_VERSION}.
+   */
+  frozen: boolean;
 }
 
 /** JSON request for `neat_backprop_train` (camelCase wire, deny unknown). */
@@ -443,7 +449,31 @@ export function parseNativeBackpropCapabilities(
     costs: parseCostCapability(capabilities.cost),
     outputWeights: parseOutputWeightsCapability(capabilities.outputWeights),
     targetError: parseTargetErrorCapability(capabilities.targetError),
+    frozen: keepsFrozenValues(version),
   };
+}
+
+/**
+ * First NEAT-AI-Backpropagation crate version that is known to leave frozen
+ * values in place (#241). The library advertises no `frozen` capability, so
+ * its version decides. Builds just before #241 also report 0.1.62, so 0.1.62
+ * is not enough: the first release after it is.
+ */
+export const FROZEN_MIN_VERSION = "0.1.63";
+
+/**
+ * True when `version` (`major.minor.patch`) is at least
+ * {@link FROZEN_MIN_VERSION}; false for anything that does not parse.
+ */
+function keepsFrozenValues(version: string): boolean {
+  const parts = (v: string) => v.split(".").map((n) => Number(n));
+  const have = parts(version);
+  const need = parts(FROZEN_MIN_VERSION);
+  if (have.length !== 3 || !have.every(Number.isSafeInteger)) return false;
+  for (let i = 0; i < 3; i++) {
+    if (have[i] !== need[i]) return have[i] > need[i];
+  }
+  return true;
 }
 
 /**
@@ -1056,6 +1086,16 @@ export function nativeBackpropTargetErrorCapability(): boolean {
   return probeCapabilities().targetError;
 }
 
+/**
+ * True when the loaded library keeps frozen biases and weights in place
+ * (Issue #4240). A library without it must not train a frozen creature.
+ *
+ * @throws as {@link nativeBackpropDeadlineCapability}.
+ */
+export function nativeBackpropFrozenCapability(): boolean {
+  return probeCapabilities().frozen;
+}
+
 /** Probe `neat_backprop_capabilities` once per loaded handle. */
 function probeCapabilities(): ProbedCapabilities {
   if (!loadNativeBackpropLibrary() || nativeLib === null) {
@@ -1068,6 +1108,7 @@ function probeCapabilities(): ProbedCapabilities {
     costs: [],
     outputWeights: undefined,
     targetError: false,
+    frozen: false,
   };
   if (probe !== null) {
     const ptr = probe();
@@ -1077,9 +1118,9 @@ function probeCapabilities(): ProbedCapabilities {
       );
     }
     const raw = new Deno.UnsafePointerView(ptr).getCString();
-    const { deadline, costs, outputWeights, targetError } =
+    const { deadline, costs, outputWeights, targetError, frozen } =
       parseNativeBackpropCapabilities(raw);
-    parsed = { deadline, costs, outputWeights, targetError };
+    parsed = { deadline, costs, outputWeights, targetError, frozen };
   }
   capabilitiesCache = parsed;
   return parsed;
