@@ -1,7 +1,7 @@
 import { assert, assertAlmostEquals, assertEquals, fail } from "@std/assert";
 import { Activations } from "@methods/activations/Activations.ts";
 import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
-import { limitRange, squash, unSquash } from "@wasm/ActivationMethods.ts";
+import { squash, unSquash } from "@wasm/ActivationMethods.ts";
 import { IF } from "@methods/activations/aggregate/IF.ts";
 import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
 import { MINIMUM } from "@methods/activations/aggregate/MINIMUM.ts";
@@ -480,20 +480,9 @@ function checkKnownValues(squashName: string) {
   ];
   values.forEach((value) => {
     const tmpValue = squash(squashName, value);
-    if (Math.abs(value) < 1e38) {
-      assert(
-        Number.isFinite(tmpValue),
-        `${squashName} ${value} not finite was: ${tmpValue}`,
-      );
-    } else {
-      // Beyond the f32 maximum the bridge holds the input at the f32 range,
-      // so the result is never NaN; it may still overflow to +/-Infinity,
-      // which the range limit makes finite.
-      assert(!Number.isNaN(tmpValue), `${squashName} ${value} is NaN`);
-      assert(
-        Number.isFinite(limitRange(squashName, tmpValue)),
-        `${squashName} ${value} not finite once limited: ${tmpValue}`,
-      );
-    }
+    assert(
+      Number.isFinite(tmpValue),
+      `${squashName} ${value} not finite was: ${tmpValue}`,
+    );
   });
 }

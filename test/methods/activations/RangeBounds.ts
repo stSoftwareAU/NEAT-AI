@@ -75,7 +75,9 @@ const TEST_INPUTS: number[] = [
 /**
  * Declared lower bounds that are only a clamp floor in the removed TypeScript
  * squash. The WASM kernel has no floor and underflows to exactly 0 for a large
- * negative input, so 0 is the lowest value it can return.
+ * negative input, so 0 is the lowest value it can return. This is core's
+ * behaviour (its `limitRange` still enforces the 1e-15 floor) and is tracked
+ * as a follow-up issue; no other activation is exempt.
  */
 const WASM_UNDERFLOW_FLOOR: Record<string, number> = { Softplus: 0 };
 

@@ -73,9 +73,9 @@ const INVERTIBLE_ACTIVATIONS: {
   },
   {
     name: "LOGISTIC",
-    inputs: [-5, -1, 0, 1, 5],
-    // Measured f32 loss: unSquash(squash(5)) is off by 3.8e-6.
-    tolerance: 1e-5,
+    // 5 is covered by its own f32-quantised test below.
+    inputs: [-5, -1, 0, 1],
+    tolerance: 1e-6,
   },
   {
     name: "LogSigmoid",
@@ -154,6 +154,18 @@ for (const { name, inputs, tolerance, f32Input } of INVERTIBLE_ACTIVATIONS) {
     }
   });
 }
+
+Deno.test("LOGISTIC: roundtrip of 5 recovers the logit of the f32 activation", () => {
+  // squash(5) = 0.9933071... is stored as an f32, and near 1 one f32 ulp
+  // (6e-8) moves the logit by 9e-6, so the roundtrip cannot return exactly 5.
+  // It must return the logit of that f32 value, derived here in f64.
+  const x = 5;
+  const activation = Math.fround(1 / (1 + Math.exp(-x)));
+  const expected = Math.log(activation / (1 - activation));
+  const roundTripped = unSquash("LOGISTIC", squash("LOGISTIC", x), x);
+  assertAlmostEquals(roundTripped, expected, 1e-6);
+  assertAlmostEquals(roundTripped, x, 1e-5);
+});
 
 // --- Periodic functions: SINE and Cosine ---
 // These have many-to-one mappings, so roundtrip uses hint

@@ -204,7 +204,15 @@ export function squash(
   }
 
   const squashType = resolveSquashType(squashName);
-  return wasmSquash(squashType, clampToF32Range(value));
+  const result = wasmSquash(squashType, clampToF32Range(value));
+  // WASM computes in f32, so a finite input near the f32 maximum can overflow
+  // to +/-Infinity inside the kernel (BENT_IDENTITY squares it). The removed
+  // TypeScript maths returned a finite number, so a finite input never yields
+  // an infinite result here: core's own range limit holds it at the bound.
+  if (Number.isFinite(value) && Math.abs(result) === Infinity) {
+    return wasmLimitRange(squashType, result);
+  }
+  return result;
 }
 
 /**

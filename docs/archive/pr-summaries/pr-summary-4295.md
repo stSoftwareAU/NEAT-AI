@@ -12,9 +12,12 @@ lines). Every caller now goes through the neat-core WASM bridge
 clamping its target with the class `range.limit`, as before. Tests that called
 the class maths now call the bridge with their old expected values; tests that
 only pinned the deleted TypeScript behaviour, or compared it with WASM, are
-removed or replaced by explicit coverage of the changed numerical contract. Part
-of #4295: the class maths is gone and every caller goes through the bridge, but
-the acceptance criterion "unchanged expected values" is only partly met (see
+removed or replaced by explicit coverage of the changed numerical contract.
+
+Part of #4295
+
+The class maths is gone and every caller goes through the bridge, but the
+acceptance criterion "unchanged expected values" is only partly met (see
 Acceptance Criteria).
 
 ## Spec
@@ -64,8 +67,11 @@ Acceptance Criteria).
   TypeScript maths returned a finite number (`squash("Cosine", 3.8e306)`,
   `squash("BENT_IDENTITY", -1e304)`). `clampToF32Range` in
   `src/wasm/ActivationMethods.ts` holds the input at ±f32 max before the WASM
-  call; NaN and ±Infinity pass through. It is not a fallback: nothing is retried
-  or caught.
+  call; NaN and ±Infinity pass through. A finite input can still overflow inside
+  the f32 kernel (`BENT_IDENTITY` at +1.37e304 squares to Infinity), so a finite
+  input that comes back infinite is held at the bound by core's `limitRange`:
+  `squash` never returns a non-finite value for a finite input, as the removed
+  TypeScript maths did. It is not a fallback: nothing is retried or caught.
 - **The aggregate flag is structural.** `hasScalarSquash` is true when an
   activation has no `activate(neuron)` method, so `IF`, `MINIMUM` and `MAXIMUM`
   (out of scope) keep their bias untouched in mutate/repair and stay excluded
@@ -133,12 +139,13 @@ flowchart LR
   cross-entropy test expected 0.8 (WASM scales by the logistic slope);
   `ReLU(+Infinity) = 0`, the non-finite `derivative`/`unSquash` throws, the
   non-finite `squash` sanitising family in `EdgeCases.ts` and the
-  Mish/Swish/GELU deep-tail `calculateError` cases are removed (#4296);
-  LOGISTIC's roundtrip tolerance is 1e-5 (measured f32 loss 3.8e-6) where the
-  base had 1e-6; the `squash` range check and the BIPOLAR_SIGMOID hinted
-  `unSquash` check follow the WASM contract (see the Test Plan). Every other f32
-  difference is asserted as the nearest f32 to the exact value at the base's
-  tolerance.
+  Mish/Swish/GELU deep-tail `calculateError` cases are removed (#4296); the
+  Softplus `squash` is exempt from its declared 1e-15 floor because WASM
+  underflows to 0 (pre-existing in the production forward pass; filed as a
+  follow-up, see `RangeBounds.ts` in the Test Plan); the `squash` range check
+  and the BIPOLAR_SIGMOID hinted `unSquash` check follow the WASM contract (see
+  the Test Plan). Every other f32 difference is asserted as the nearest f32 to
+  the exact value at the base's tolerance.
 - **unrequested** — `resolveSquashType` helper in
   `src/wasm/ActivationMethods.ts` shared by every bridge function — reviewer:
   unrequested — reason: the two new entry points would otherwise have repeated
@@ -203,25 +210,32 @@ flowchart LR
   `Math.fround(-99.9)`, `Math.fround(x)` for HARD_TANH and ReLU roundtrips,
   `Math.fround(0.99)`, `F32(1.1)`, `F32(0.3)`; `SquashDerivative.ts` uses
   `assertF32`, which accepts one f32 ulp around `Math.fround(exact)` (SELU,
-  COMPLEMENT 0.7, Softplus ln 2, ArcTan atan 1, Exponential e). The one
-  tolerance that still differs from the base is LOGISTIC's roundtrip, 1e-5
-  against 1e-6, because the measured f32 loss is 3.8e-6.
+  COMPLEMENT 0.7, Softplus ln 2, ArcTan atan 1, Exponential e). No tolerance
+  differs from the base: LOGISTIC's roundtrip keeps 1e-6 for -5, -1, 0 and 1,
+  and 5 (where f32 loses 3.8e-6, one ulp of 0.9933 moving the logit by 9e-6) has
+  its own test that expects the f64 logit of `Math.fround(sigmoid(5))` at 1e-6.
 - `RangeBounds.ts`: a declared bound is compared exactly, or at its nearest f32
   where f32 cannot hold it (`Number.MAX_SAFE_INTEGER`). Softplus declares a
   1e-15 floor that the removed TypeScript clamped to; WASM underflows to 0, so
   that exception is named in `WASM_UNDERFLOW_FLOOR` and pinned by its own test.
+  Core owns the underflow (its `limitRange` still enforces the 1e-15 floor), and
+  the production forward pass was always WASM, so this is a pre-existing defect
+  that is split out rather than worked around here.
 - `unSquash.ts`: no probe is skipped. The huge probes (`3.8e306`,
   `Number.MAX_VALUE`) run again, and the bridge result is asserted before any
-  limiting (not NaN); an out-of-range result goes through `range.limit` as the
-  base did, and the new "squash does not clamp, range.limit does" test pins the
-  contract (BENT_IDENTITY at `MAX_SAFE_INTEGER` is finite and above its range
-  high, `ABSOLUTE(MAX_VALUE)` is held at f32 max, Cosine and BENT_IDENTITY are
-  not NaN beyond the f32 range). Cosine/GAUSSIAN probes below 3.5e-4, which f32
-  cannot tell from the peak, assert that the inverse is finite and squashes back
-  to the same activation, instead of being skipped. The BIPOLAR_SIGMOID hinted
-  `unSquash` check is back: WASM treats the hint as a raw value to stay near, so
-  the hinted result need not equal the unhinted one; it must be finite and, away
-  from saturation (|target| ≤ 0.9), squash back to the target within 1%.
+  limiting (not NaN); `checkKnownValues` asserts the raw `squash` result is
+  finite for every value, including ±1.37e304, exactly as the base did (the
+  bridge now holds the one overflow, `BENT_IDENTITY`, finite); an out-of-range
+  result goes through `range.limit` as the base did, and the new "squash does
+  not clamp, range.limit does" test pins the contract (BENT_IDENTITY at
+  `MAX_SAFE_INTEGER` is finite and above its range high, `ABSOLUTE(MAX_VALUE)`
+  is held at f32 max, Cosine and BENT_IDENTITY are not NaN beyond the f32
+  range). Cosine/GAUSSIAN probes below 3.5e-4, which f32 cannot tell from the
+  peak, assert that the inverse is finite and squashes back to the same
+  activation, instead of being skipped. The BIPOLAR_SIGMOID hinted `unSquash`
+  check is back: WASM treats the hint as a raw value to stay near, so the hinted
+  result need not equal the unhinted one; it must be finite and, away from
+  saturation (|target| ≤ 0.9), squash back to the target within 1%.
 - Removed because they pinned only deleted TypeScript behaviour: non-finite
   `derivative`/`unSquash` throws (`ActivationErrorIntegration.ts`), non-finite
   squash sanitising (`EdgeCases.ts`), `ReLU(+Infinity) = 0` (`ReLU.ts`), SOFTMAX
@@ -289,9 +303,9 @@ longer exists.
   removed because `hasUnSquash` is deleted, and every listed squash is called
   through `unSquash(name, …)`. The roundtrip assertions stay at their original
   tolerances, with an `f32Input` flag that compares HARD_TANH and ReLU with
-  `Math.fround(x)`; LOGISTIC is 1e-5 (see above). The BIPOLAR
-  `unSquash(1, 3) === 3` and `unSquash(-1, -3) === -3` checks stay in the same
-  test, as `assertEquals(unSquash("BIPOLAR", 1, 3), 3)` and
+  `Math.fround(x)`; LOGISTIC keeps 1e-6, with 5 in its own f32 test (see above).
+  The BIPOLAR `unSquash(1, 3) === 3` and `unSquash(-1, -3) === -3` checks stay
+  in the same test, as `assertEquals(unSquash("BIPOLAR", 1, 3), 3)` and
   `assertEquals(unSquash("BIPOLAR", -1, -3), -3)`.
 - `test/methods/activations/unSquash.ts`: see the Test Plan. The tolerance
   assertion is unchanged, its message names `squashName` because there is no
