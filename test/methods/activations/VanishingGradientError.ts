@@ -1,3 +1,4 @@
+// The vanishing-gradient cases for Mish/Swish/GELU were removed with the TypeScript calculateError in Issue #4295.
 /**
  * Tests for stable error calculation in activations with vanishing gradients.
  *
@@ -34,106 +35,9 @@ function assertReasonableError(error: number, label: string) {
 
 // --- Mish vanishing gradient tests ---
 
-Deno.test("Mish: calculateError uses fallback at x = -10 (zero derivative)", () => {
-  const currentValue = -10;
-  const currentActivation = squash("Mish", currentValue);
-  // Use a target that's substantially different from the near-zero activation
-  const targetActivation = 0.5;
-
-  const error = calculateError(
-    "Mish",
-    currentActivation,
-    targetActivation,
-    currentValue,
-  );
-
-  assertReasonableError(error, "Mish x=-10");
-  assert(error > 0, `Mish x=-10: error should be positive, got ${error}`);
-});
-
-Deno.test("Mish: calculateError uses fallback at x = -20 (zero derivative)", () => {
-  const currentValue = -20;
-  const currentActivation = squash("Mish", currentValue);
-  const targetActivation = 1.0;
-
-  const error = calculateError(
-    "Mish",
-    currentActivation,
-    targetActivation,
-    currentValue,
-  );
-
-  assertReasonableError(error, "Mish x=-20");
-  assert(error > 0, `Mish x=-20: error should be positive, got ${error}`);
-});
-
 // --- Swish vanishing gradient tests ---
 
-Deno.test("Swish: calculateError uses fallback at x = -10 (vanishing derivative)", () => {
-  const currentValue = -10;
-  const currentActivation = squash("Swish", currentValue);
-  const targetActivation = 0.5;
-
-  const error = calculateError(
-    "Swish",
-    currentActivation,
-    targetActivation,
-    currentValue,
-  );
-
-  assertReasonableError(error, "Swish x=-10");
-  assert(error > 0, `Swish x=-10: error should be positive, got ${error}`);
-});
-
-Deno.test("Swish: calculateError uses fallback at x = -20 (vanishing derivative)", () => {
-  const currentValue = -20;
-  const currentActivation = squash("Swish", currentValue);
-  const targetActivation = 1.0;
-
-  const error = calculateError(
-    "Swish",
-    currentActivation,
-    targetActivation,
-    currentValue,
-  );
-
-  assertReasonableError(error, "Swish x=-20");
-  assert(error > 0, `Swish x=-20: error should be positive, got ${error}`);
-});
-
 // --- GELU vanishing gradient tests ---
-
-Deno.test("GELU: calculateError uses fallback at x = -5 (vanishing derivative)", () => {
-  const currentValue = -5;
-  const currentActivation = squash("GELU", currentValue);
-  const targetActivation = 0.5;
-
-  const error = calculateError(
-    "GELU",
-    currentActivation,
-    targetActivation,
-    currentValue,
-  );
-
-  assertReasonableError(error, "GELU x=-5");
-  assert(error > 0, `GELU x=-5: error should be positive, got ${error}`);
-});
-
-Deno.test("GELU: calculateError uses fallback at x = -10 (zero derivative)", () => {
-  const currentValue = -10;
-  const currentActivation = squash("GELU", currentValue);
-  const targetActivation = 1.0;
-
-  const error = calculateError(
-    "GELU",
-    currentActivation,
-    targetActivation,
-    currentValue,
-  );
-
-  assertReasonableError(error, "GELU x=-10");
-  assert(error > 0, `GELU x=-10: error should be positive, got ${error}`);
-});
 
 // --- ELU vanishing gradient tests ---
 

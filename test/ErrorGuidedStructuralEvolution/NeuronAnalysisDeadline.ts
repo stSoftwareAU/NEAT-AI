@@ -28,7 +28,6 @@ import {
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import { TANH } from "@methods/activations/types/TANH.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -615,62 +614,65 @@ Deno.test("findCandidateSquash - a deadline passing inside one candidate squash'
   const start = 1_000_000;
   const deadline = start + 5_000;
 
-  // Each TANH squash call is one fake millisecond of synchronous work. The
-  // IDENTITY squash used for record preparation does not advance the clock.
+  // Squash maths runs inside WASM and cannot be stubbed, so the fake
+  // synchronous work is attached to the deadline check itself: every read of
+  // the clock advances it by CHECK_STEP_MS. The scoring pass reads it once per
+  // DEADLINE_CHECK_INTERVAL_RECORDS records, so a pass that checks the
+  // deadline stops as soon as the clock passes it.
+  const CHECK_STEP_MS = 1_000;
   let clock = start;
-  const tanhStub = stub(
-    TANH.prototype,
-    "squash",
-    function (x: number) {
-      clock += 1;
-      return Math.tanh(x);
+  let reads = 0;
+  const isPastDeadline = () => {
+    reads++;
+    clock += CHECK_STEP_MS;
+    return clock > deadline;
+  };
+  const result = findCandidateSquash(
+    creature,
+    id,
+    records,
+    () => 0,
+    false,
+    () => {},
+    undefined,
+    undefined,
+    isPastDeadline,
+  );
+  assertEquals(result, undefined);
+  const stoppedReads = reads;
+  assert(
+    clock > deadline && clock - deadline <= CHECK_STEP_MS,
+    `the scoring pass must stop at the first check past the deadline, overran by ${
+      clock - deadline
+    } ms`,
+  );
+
+  // Control: the same clock never passes the deadline, so every check runs.
+  clock = start;
+  reads = 0;
+  const controlResult = findCandidateSquash(
+    creature,
+    id,
+    records,
+    () => 0,
+    false,
+    () => {},
+    undefined,
+    undefined,
+    () => {
+      reads++;
+      return false;
     },
   );
-  try {
-    const isPastDeadline = () => clock > deadline;
-    const result = findCandidateSquash(
-      creature,
-      id,
-      records,
-      () => 0,
-      false,
-      () => {},
-      undefined,
-      undefined,
-      isPastDeadline,
-    );
-    assertEquals(result, undefined);
-    assert(
-      clock - deadline < 5_000,
-      `the scoring pass must stop shortly after the deadline, not run all ${COMPUTE_RECORD_COUNT} records, overran by ${
-        clock - deadline
-      } ms`,
-    );
-
-    clock = start;
-    const controlResult = findCandidateSquash(
-      creature,
-      id,
-      records,
-      () => 0,
-      false,
-      () => {},
-      undefined,
-      undefined,
-      () => false,
-    );
-    assert(
-      clock - start >= COMPUTE_RECORD_COUNT,
-      "without a deadline the whole TANH scoring pass must run",
-    );
-    assert(
-      controlResult !== undefined,
-      "without a deadline the same records yield a candidate",
-    );
-    assertEquals(controlResult.neuronUuid, "hidden-a");
-  } finally {
-    tanhStub.restore();
-  }
+  assert(
+    reads > stoppedReads,
+    `without a deadline the whole scoring pass must run (${reads} checks vs ${stoppedReads} when stopped)`,
+  );
+  assert(
+    controlResult !== undefined,
+    "without a deadline the same records yield a candidate",
+  );
+  assertEquals(controlResult.neuronUuid, "hidden-a");
 });
 
 Deno.test("harmful-neuron analysis - a deadline passing during the synchronous compute yields no candidate and logs a compute-stage skip (Issue #4280)", async () => {
@@ -732,19 +734,20 @@ Deno.test("squash analysis - a synchronous compute that outlasts the chunk deadl
     errors: [0.05],
   }));
   const start = 1_000_000;
-  const deadline = start + 5_000;
+  const deadline = start + 50;
 
-  // Each IDENTITY squash call is one fake millisecond of synchronous work.
+  // Squash maths runs inside WASM and cannot be stubbed, so the fake
+  // synchronous work is attached to the clock read: every Date.now() call
+  // advances the clock by CHECK_STEP_MS. The compute reads it once per
+  // DEADLINE_CHECK_INTERVAL_RECORDS records through the deadline predicate.
+  const CHECK_STEP_MS = 10;
   let clock = start;
-  const nowStub = stub(Date, "now", () => clock);
-  const squashStub = stub(
-    IDENTITY.prototype,
-    "squash",
-    function (x: number) {
-      clock += 1;
-      return x;
-    },
-  );
+  let reads = 0;
+  const nowStub = stub(Date, "now", () => {
+    reads++;
+    clock += CHECK_STEP_MS;
+    return clock;
+  });
   const { logs, restore } = captureLogs();
   const stopped = await prepareStructure({ records });
   const control = await prepareStructure({ records });
@@ -769,24 +772,31 @@ Deno.test("squash analysis - a synchronous compute that outlasts the chunk deadl
       ]),
       "the compute-stage skip must be logged",
     );
+    const stoppedReads = reads;
     assert(
-      clock - deadline < 5_000,
+      clock - deadline <= 3 * CHECK_STEP_MS,
       `analysis must settle shortly after the deadline, overran by ${
         clock - deadline
       } ms`,
     );
 
+    // Control: a chunk deadline that is never reached, so every check runs.
     clock = start;
+    reads = 0;
     const controlResult = await control.structure
-      .analyzeSelectedNeuronsSquashes([control.ids.a], undefined, undefined);
+      .analyzeSelectedNeuronsSquashes(
+        [control.ids.a],
+        undefined,
+        undefined,
+        Number.MAX_SAFE_INTEGER,
+      );
     assertEquals(controlResult?.length, 1);
     assertEquals(controlResult?.[0].neuronUuid, "hidden-a");
     assert(
-      clock - start >= COMPUTE_RECORD_COUNT,
-      "without a chunk deadline the whole compute must run",
+      reads >= stoppedReads + Math.floor(COMPUTE_RECORD_COUNT / 1_024) / 2,
+      `without a reachable chunk deadline the whole compute must run (${reads} clock reads vs ${stoppedReads} when stopped)`,
     );
   } finally {
-    squashStub.restore();
     nowStub.restore();
     restore();
     await stopped.structure.cleanUp();

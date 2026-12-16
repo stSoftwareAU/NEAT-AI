@@ -8,10 +8,7 @@
  */
 
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
-import {
-  calculateError,
-  squash,
-} from "@wasm/ActivationMethods.ts";
+import { calculateError, squash } from "@wasm/ActivationMethods.ts";
 
 /** Standard activations whose error calculation is covered. */
 const ACTIVATIONS_WITH_CALCULATE_ERROR: string[] = [

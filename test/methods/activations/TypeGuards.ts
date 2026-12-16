@@ -1,7 +1,7 @@
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import {
-  hasSimplifyBias,
   hasScalarSquash,
+  hasSimplifyBias,
 } from "@methods/activations/TypeGuards.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 

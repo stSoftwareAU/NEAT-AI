@@ -1,41 +1,35 @@
 import { Activations } from "@methods/activations/Activations.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { calculateError, unSquash } from "@wasm/ActivationMethods.ts";
 
 const TEST_INPUTS = [0, 0.5, -0.5, 5, -5, 1e-8, -1e-8];
 
 Activations.list().forEach((activation) => {
+  if (!hasScalarSquash(activation)) return;
+
   const name = activation.getName();
-
-  const unSquashActivation = activation as UnSquashInterface;
-
-  if (unSquashActivation.calculateError) {
-    const limitedArgs: { current: number; target: number; value: number }[] =
-      TEST_INPUTS.map((input) => {
-        const current = Math.max(
-          Math.min(input, unSquashActivation.range.high),
-          unSquashActivation.range.low,
-        );
-        let target = current + 0.1;
-        if (target >= unSquashActivation.range.high) {
-          target = current + -0.1;
-        }
-        const value = unSquashActivation.unSquash!(current, target);
-        return {
-          current,
-          target: target,
-          value: value,
-        };
-      });
-    Deno.bench(name, () => {
-      for (const args of limitedArgs) {
-        unSquashActivation.calculateError!(
-          args.current,
-          args.target,
-          args.value,
-        );
+  const limitedArgs: { current: number; target: number; value: number }[] =
+    TEST_INPUTS.map((input) => {
+      const current = Math.max(
+        Math.min(input, activation.range.high),
+        activation.range.low,
+      );
+      let target = current + 0.1;
+      if (target >= activation.range.high) {
+        target = current + -0.1;
       }
+      const value = unSquash(name, current, target);
+      return {
+        current,
+        target: target,
+        value: value,
+      };
     });
-  }
+  Deno.bench(name, () => {
+    for (const args of limitedArgs) {
+      calculateError(name, args.current, args.target, args.value);
+    }
+  });
 });
 
 /**

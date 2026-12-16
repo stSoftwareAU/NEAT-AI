@@ -110,9 +110,7 @@ Deno.test("calculateSquashErrorFromRaw - matches the mapped calculateSquashError
     idealActivations,
   );
   // The legacy path materialised a temp array of squashed values first.
-  const tempActivations = rawValues.map((v) =>
-    bridgeSquash("LOGISTIC", v)
-  );
+  const tempActivations = rawValues.map((v) => bridgeSquash("LOGISTIC", v));
   const reference = calculateSquashError(idealActivations, tempActivations);
 
   // Math.fround parity means the two agree to the bit.
@@ -122,9 +120,7 @@ Deno.test("calculateSquashErrorFromRaw - matches the mapped calculateSquashError
 Deno.test("calculateSquashErrorFromRaw - zero when squash hits the ideals exactly", () => {
   const squash = Activations.find("IDENTITY") as ActivationInterface;
   const rawValues = [0.1, -0.2, 3.0];
-  const idealActivations = rawValues.map((v) =>
-    bridgeSquash("IDENTITY", v)
-  );
+  const idealActivations = rawValues.map((v) => bridgeSquash("IDENTITY", v));
   const error = calculateSquashErrorFromRaw(
     squash,
     rawValues,
@@ -134,7 +130,7 @@ Deno.test("calculateSquashErrorFromRaw - zero when squash hits the ideals exactl
 });
 
 Deno.test("calculateSquashErrorFromRaw - picks the same best candidate as the legacy loop", () => {
-    const rawValues = Array.from({ length: 200 }, (_, i) => Math.sin(i) * 3);
+  const rawValues = Array.from({ length: 200 }, (_, i) => Math.sin(i) * 3);
   const idealActivations = rawValues.map((v) => bridgeSquash("TANH", v));
 
   const candidates = Activations.list().filter(
@@ -160,7 +156,10 @@ Deno.test("calculateSquashErrorFromRaw - picks the same best candidate as the le
     calculateSquashErrorFromRaw(fn, rawValues, idealActivations)
   );
   const legacyBest = pick((fn) =>
-    calculateSquashError(idealActivations, rawValues.map((v) => bridgeSquash(fn.getName(), v)))
+    calculateSquashError(
+      idealActivations,
+      rawValues.map((v) => bridgeSquash(fn.getName(), v)),
+    )
   );
 
   assertEquals(fusedBest, legacyBest);

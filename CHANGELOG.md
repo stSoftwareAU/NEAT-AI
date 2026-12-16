@@ -67,6 +67,21 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4295:** the 33 scalar activation classes in
+  `src/methods/activations/types/` no longer implement `squash`, `derivative`,
+  `unSquash` or `calculateError`. That maths is neat-core's (WASM); TypeScript
+  calls it by name through `src/wasm/ActivationMethods.ts` (`squash(name, x)`,
+  `derivative(name, x)`, `unSquash(name, activation, hint?)`,
+  `calculateError(name, cur, target, value)`, `limitRange(name, value)`). A
+  class keeps only its name, `mutationProbability`, `range`,
+  `safeZoneAdjustment` and the optional `complexityPenalty` / `wasmAliasName` /
+  `simplifyBias`. `ActivationInterface` is now an alias of
+  `AbstractActivationInterface`, and `hasScalarSquash` means "not an aggregate".
+  The one exception is `StdInverse`, whose squash and unSquash stay TypeScript
+  f64 inside `src/wasm/ActivationMethods.ts`, because WASM is f32 and values
+  near +/-1e12 lose kilounits to f32 rounding. `IF`, `MINIMUM` and `MAXIMUM` are
+  unchanged.
+
 - **Issue #4281:** the `main loop stalled` line now names the active operation
   (`activeOperation=`, as the breach line does) and the operation that ran
   longest since the previous heartbeat (`longestOperationMs=`,
@@ -92,6 +107,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **Issue #4295:** `UnSquashInterface` and `hasUnSquash` are deleted, along with
+  the TypeScript `squash`, `derivative`, `unSquash` and `calculateError` methods
+  on the scalar activation classes. Call `@wasm/ActivationMethods.ts` instead.
 
 - **Issue #4240 (final clean-up):** the last pieces of the TypeScript training
   loop are gone. `src/architecture/training/TrainingSamples.ts` (sample-index
