@@ -155,7 +155,7 @@ the formula cutover has not happened yet.
   core Develop.
 - **met** — Existing score tests, including the magnitude-penalty corpus test,
   pass with unchanged expected values. — evidence:
-  `test/score/MagnitudeSelectionPressure.ts, test/score/Penalty.ts, test/architecture/Score.ts, test/architecture/ScoreScanCorrectness.ts, test/score/IncrementalScoreUpdate.ts, test/score/MaxWeightBiasRecalculation.ts, test/score/WasmScoreScan.ts are untouched by the diff (only test/score/ScoreScanRequ`
+  `test/score/MagnitudeSelectionPressure.ts, test/score/Penalty.ts, test/architecture/Score.ts, test/architecture/ScoreScanCorrectness.ts, test/score/IncrementalScoreUpdate.ts, test/score/MaxWeightBiasRecalculation.ts, test/score/WasmScoreScan.ts are untouched by the diff (only test/score/ScoreScanRequiresWasm.ts is new, and test/wasm/WasmTopologyOpsRequireWasm.ts gains one test)`
   — reviewer: met
 - **partial** — ./quality.sh passes. — evidence:
   `docs/archive/pr-summaries/pr-summary-4294.md Test Plan: three full gate runs with the discovery stage, each 9850 passed / 1 failed, each failure in a different test outside the diff`
