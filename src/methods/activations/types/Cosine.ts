@@ -14,6 +14,7 @@
 import type { SimplifyBiasInterface } from "@optimize/SimplifyBiasInterface.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { derivative } from "@wasm/ActivationMethods.ts";
 
 export class Cosine implements ActivationInterface, SimplifyBiasInterface {
   public mutationProbability = 15;
@@ -54,7 +55,7 @@ export class Cosine implements ActivationInterface, SimplifyBiasInterface {
   safeZoneAdjustment(rawInput: number, error: number, weight: number): number {
     if (!Number.isFinite(rawInput)) return 0;
 
-    const slope = Math.abs(Math.sin(rawInput));
+    const slope = Math.abs(derivative(Cosine.NAME, rawInput));
     const absWeight = Math.abs(weight);
     const minWeight = 1e-3;
     const maxWeight = 1e3;

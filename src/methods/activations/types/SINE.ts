@@ -1,6 +1,7 @@
 import type { SimplifyBiasInterface } from "@optimize/SimplifyBiasInterface.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { derivative } from "@wasm/ActivationMethods.ts";
 
 /**
  * SINE Activation Function: f(x) = sin(x), range [-1, 1].
@@ -59,7 +60,7 @@ export class SINE implements ActivationInterface, SimplifyBiasInterface {
     const minWeight = 1e-3;
     const maxWeight = 1e3;
 
-    const slope = Math.cos(rawInput); // derivative of sin(x)
+    const slope = derivative(SINE.NAME, rawInput);
     const inFlatZone = Math.abs(slope) < 0.1;
     const rawGettingWorse = slope * error < 0;
 
