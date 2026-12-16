@@ -1,4 +1,5 @@
 import {
+  assert,
   assertAlmostEquals,
   assertEquals,
   assertNotEquals,
@@ -488,5 +489,94 @@ Deno.test(
     );
 
     assertEquals(result, undefined);
+  },
+);
+
+/**
+ * Single hidden neuron with the given squash, for the saturation-slope tests.
+ */
+function singleHiddenCreature(squash: string): Creature {
+  return Creature.fromJSON({
+    input: 1,
+    output: 1,
+    neurons: [
+      { type: "hidden", uuid: "hidden-target", squash, bias: 0 },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "hidden-target", weight: 0.5 },
+      { fromUUID: "hidden-target", toUUID: "output-0", weight: 0.5 },
+    ],
+  });
+}
+
+/**
+ * Runs findCandidateSquash with an impact function that reports the slope the
+ * analysis measured, so the test sees both the slope and the resulting gain.
+ */
+function slopeAndGain(
+  squash: string,
+  records: { value: number; activation: number; errors: number[] }[],
+): { slope: number | undefined; gain: number | undefined } {
+  const creature = singleHiddenCreature(squash);
+  const id = buildWireToRuntimeIdMap(creature).get("hidden-target")!;
+  let slope: number | undefined;
+  const candidate = findCandidateSquash(
+    creature,
+    id,
+    records,
+    (neuronId, derivativeMap) => {
+      slope = derivativeMap?.get(neuronId);
+      return slope ?? 0;
+    },
+    false,
+    () => {},
+  );
+  return { slope, gain: candidate?.expectedCreatureScoreGain };
+}
+
+// A fixed finite-difference step of 1e-4 on f32 squash results reads a slope
+// of 0 for a linear neuron at a large magnitude: 3000 and 3000 + 1e-4 round to
+// the same f32. The saturation estimate must use core's analytic derivative,
+// so a large-magnitude IDENTITY neuron keeps its slope of 1 and a positive
+// expected gain.
+Deno.test(
+  "DiscoverSquashAnalysis - a large-magnitude IDENTITY neuron keeps a nonzero slope and gain",
+  () => {
+    // Precondition: the old finite difference really does collapse to 0 here.
+    assertEquals(
+      bridgeSquash("IDENTITY", 3000 + 1e-4) - bridgeSquash("IDENTITY", 3000),
+      0,
+    );
+
+    // The neuron outputs ~3000 where ~0 is wanted, so a bounded squash such as
+    // GAUSSIAN is a clear improvement.
+    const records = [2990, 3000, 3010, 5000].map((value) => ({
+      value,
+      activation: value,
+      errors: [-value],
+    }));
+    const { slope, gain } = slopeAndGain("IDENTITY", records);
+
+    assertEquals(slope, 1);
+    assert(gain !== undefined, "an improving candidate must be returned");
+    assert(gain > 0, `expected a positive gain, got ${gain}`);
+  },
+);
+
+Deno.test(
+  "DiscoverSquashAnalysis - a saturated LOGISTIC neuron still reports a near-zero slope",
+  () => {
+    // LOGISTIC(40) is 1 in f32 and its slope is effectively 0; ideal output 0.
+    const records = [40, 45, 50].map((value) => ({
+      value,
+      activation: 1,
+      errors: [-2 * value],
+    }));
+    const { slope, gain } = slopeAndGain("LOGISTIC", records);
+
+    assert(slope !== undefined, "the analysis must reach the slope estimate");
+    assert(slope >= 0 && slope < 1e-6, `expected ~0 slope, got ${slope}`);
+    assert(gain !== undefined && gain < 1e-6, `expected ~0 gain, got ${gain}`);
   },
 );

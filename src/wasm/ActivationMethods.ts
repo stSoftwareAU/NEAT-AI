@@ -212,6 +212,13 @@ export function squash(
   if (Number.isFinite(value) && Math.abs(result) === Infinity) {
     return wasmLimitRange(squashType, result);
   }
+  // The same holds for a finite result below the declared range: Softplus
+  // underflows to exactly 0 in f32 for a large negative input, under its
+  // declared 1e-15 floor, which the removed TypeScript squash enforced
+  // (Issue #4298). Core's limitRange keeps the floor.
+  if (result < Activations.find(squashName).range.low) {
+    return wasmLimitRange(squashType, result);
+  }
   return result;
 }
 

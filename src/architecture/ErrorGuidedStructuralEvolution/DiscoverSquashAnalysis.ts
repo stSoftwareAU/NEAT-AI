@@ -12,7 +12,10 @@ import { TopologyError } from "@errors/TopologyError.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
-import { squash as wasmSquashByName } from "@wasm/ActivationMethods.ts";
+import {
+  derivative as wasmDerivativeByName,
+  squash as wasmSquashByName,
+} from "@wasm/ActivationMethods.ts";
 import { IF } from "@methods/activations/aggregate/IF.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
@@ -457,7 +460,11 @@ export function findCandidateSquash(
       scaledImprovement = rawActivationImprovement * conservativeScale;
     }
 
-    // Compute average derivative from records to account for saturation
+    // Compute average derivative from records to account for saturation.
+    // Core's analytic derivative, not a finite difference: squash results are
+    // f32, so a fixed step such as 1e-4 vanishes at a large magnitude (3000
+    // and 3000 + 1e-4 are the same f32) and would report a linear neuron as
+    // saturated.
     let derivativeSum = 0;
     let derivativeCount = 0;
     const sampleSize = Math.min(records.length, 50);
@@ -466,16 +473,10 @@ export function findCandidateSquash(
     for (let i = 0; i < records.length; i += step) {
       const val = records[i].value;
       if (Number.isFinite(val)) {
-        const eps = 1e-4;
-        const y1 = wasmSquashByName(
+        const derivative = wasmDerivativeByName(
           currentSquashMethod.getName(),
           val as number,
         );
-        const y2 = wasmSquashByName(
-          currentSquashMethod.getName(),
-          (val as number) + eps,
-        );
-        const derivative = (y2 - y1) / eps;
         if (Number.isFinite(derivative)) {
           derivativeSum += Math.abs(derivative);
           derivativeCount++;

@@ -72,17 +72,19 @@ const TEST_INPUTS: number[] = [
   1e6,
 ];
 
-/**
- * Declared lower bounds that are only a clamp floor in the removed TypeScript
- * squash. The WASM kernel has no floor and underflows to exactly 0 for a large
- * negative input, so 0 is the lowest value it can return. This is core's
- * behaviour (its `limitRange` still enforces the 1e-15 floor) and is tracked
- * as a follow-up issue; no other activation is exempt.
- */
-const WASM_UNDERFLOW_FLOOR: Record<string, number> = { Softplus: 0 };
-
-Deno.test("Softplus: squash underflows to 0, below its declared 1e-15 floor", () => {
-  assertEquals(squash("Softplus", -1e6), 0);
+// The removed TypeScript Softplus clamped to its declared 1e-15 floor; the raw
+// WASM kernel underflows to exactly 0 for a large negative input (Issue #4298),
+// so the bridge holds the result at the floor with core's own limitRange.
+Deno.test("Softplus: squash holds its declared 1e-15 floor for a large negative input", () => {
+  const low = Activations.find("Softplus").range.low;
+  assertEquals(low, 1e-15);
+  for (const x of [-100, -1000, -1e6]) {
+    const result = squash("Softplus", x);
+    assert(result >= low, `Softplus: squash(${x}) = ${result} < ${low}`);
+    assertEquals(result, Math.fround(low), `Softplus: squash(${x})`);
+  }
+  // Above the floor the kernel's own value is untouched.
+  assert(squash("Softplus", -10) > 4.5e-5);
 });
 
 for (const name of ALL_ACTIVATION_NAMES) {
@@ -93,9 +95,7 @@ for (const name of ALL_ACTIVATION_NAMES) {
 
     // WASM computes in f32, so a declared bound that f32 cannot represent
     // (e.g. Number.MAX_SAFE_INTEGER) is held at its nearest f32.
-    const low32 = Math.fround(
-      name in WASM_UNDERFLOW_FLOOR ? WASM_UNDERFLOW_FLOOR[name] : low,
-    );
+    const low32 = Math.fround(low);
     const high32 = Math.fround(high);
 
     for (const x of TEST_INPUTS) {

@@ -140,12 +140,11 @@ flowchart LR
   `ReLU(+Infinity) = 0`, the non-finite `derivative`/`unSquash` throws, the
   non-finite `squash` sanitising family in `EdgeCases.ts` and the
   Mish/Swish/GELU deep-tail `calculateError` cases are removed (#4296); the
-  Softplus `squash` is exempt from its declared 1e-15 floor because WASM
-  underflows to 0 (pre-existing in the production forward pass; filed as a
-  follow-up, see `RangeBounds.ts` in the Test Plan); the `squash` range check
-  and the BIPOLAR_SIGMOID hinted `unSquash` check follow the WASM contract (see
-  the Test Plan). Every other f32 difference is asserted as the nearest f32 to
-  the exact value at the base's tolerance.
+  Softplus `squash` keeps its declared 1e-15 floor: the bridge holds a result
+  below the declared range with core's `limitRange` (see `RangeBounds.ts` in the
+  Test Plan); the `squash` range check and the BIPOLAR_SIGMOID hinted `unSquash`
+  check follow the WASM contract (see the Test Plan). Every other f32 difference
+  is asserted as the nearest f32 to the exact value at the base's tolerance.
 - **unrequested** — `resolveSquashType` helper in
   `src/wasm/ActivationMethods.ts` shared by every bridge function — reviewer:
   unrequested — reason: the two new entry points would otherwise have repeated
@@ -215,12 +214,20 @@ flowchart LR
   and 5 (where f32 loses 3.8e-6, one ulp of 0.9933 moving the logit by 9e-6) has
   its own test that expects the f64 logit of `Math.fround(sigmoid(5))` at 1e-6.
 - `RangeBounds.ts`: a declared bound is compared exactly, or at its nearest f32
-  where f32 cannot hold it (`Number.MAX_SAFE_INTEGER`). Softplus declares a
-  1e-15 floor that the removed TypeScript clamped to; WASM underflows to 0, so
-  that exception is named in `WASM_UNDERFLOW_FLOOR` and pinned by its own test.
-  Core owns the underflow (its `limitRange` still enforces the 1e-15 floor), and
-  the production forward pass was always WASM, so this is a pre-existing defect
-  that is split out rather than worked around here.
+  where f32 cannot hold it (`Number.MAX_SAFE_INTEGER`). No activation is exempt.
+  Softplus declares a 1e-15 floor that the removed TypeScript clamped to; the
+  raw WASM kernel underflows to 0 for a large negative input (#4298), so the
+  bridge `squash` passes any result below the declared range through core's
+  `limitRange`, which returns the floor. A dedicated test asserts
+  `squash("Softplus", x)` is `Math.fround(1e-15)` for -100, -1000 and -1e6. The
+  production forward pass is WASM's own and is unchanged; #4298 still owns
+  whether core's kernel should honour the floor itself.
+- Discovery's saturation slope (`DiscoverSquashAnalysis.ts`) uses core's
+  analytic `derivative` rather than a 1e-4 finite difference of f32 squash
+  results, which read 0 for a linear neuron at a large magnitude (3000 and
+  3000 + 1e-4 are the same f32). New tests: a large-magnitude IDENTITY neuron
+  keeps slope 1 and a positive expected gain; a saturated LOGISTIC neuron still
+  reports a near-zero slope and gain.
 - `unSquash.ts`: no probe is skipped. The huge probes (`3.8e306`,
   `Number.MAX_VALUE`) run again, and the bridge result is asserted before any
   limiting (not NaN); `checkKnownValues` asserts the raw `squash` result is
@@ -292,6 +299,26 @@ longer exists.
   checked that a class implements `calculateError`, and after this change no
   class does. Every test in the file still asserts its error result through
   `calculateError(name, …)` with unchanged expectations.
+- `test/methods/activations/SOFTMAX.ts`: the per-neuron squash test is unchanged
+  apart from calling `squash(SOFTMAX.NAME, …)`. "calculateError uses the
+  cross-entropy-style raw gradient" (expected `target - current` = 0.8 for
+  `(0.2, 1, 0)`) is removed: it pinned the deleted TypeScript
+  `SOFTMAX.calculateError`. neat-core treats SOFTMAX as its LOGISTIC alias, so
+  "calculateError is the logistic-slope-scaled error" now asserts 5.0 for the
+  same inputs. The range, `wasmAliasName` and `softmaxNormalise` tests are
+  unchanged and still cover the rest of the contract.
+- `test/methods/activations/SquashDerivative.ts`: every case calls the bridge
+  `squash(name, …)` / `derivative(name, …)` instead of the class, with the same
+  inputs. Exactly representable expectations keep `assertEquals` or the original
+  1e-10; an expectation f32 cannot hold (0.7, ln 2, atan 1, e, the SELU
+  constants) is asserted as `Math.fround(exact)` within one f32 ulp
+  (`assertF32`), not by widening the tolerance. No case is removed.
+- `test/propagate/calculateError/CalculateErrorDerivativeFormula.ts`: the
+  `if (!activation.calculateError || !squash.derivative) return;` guards are
+  removed, since the bridge defines both for every scalar squash, so the loops
+  now run every listed activation instead of silently skipping some. All checks
+  keep 1e-10; the two STEP errors f32 cannot hold (1.1 and -0.1) expect
+  `Math.fround` of the same value. No case is removed.
 - `test/methods/activations/ReLU.ts`: the `relu.squash(…)`, `relu.derivative(…)`
   and `relu.unSquash(…)` assertions are kept as `squash(ReLU.NAME, …)`,
   `derivative(…)` and `unSquash(…)`, with the same inputs, expected values and
