@@ -267,7 +267,8 @@ export function resetPoolBuffers(): void {
  * Issue #1043: Uses Neuron.getComplexityPenalty() to leverage per-neuron caching.
  * Issue #1011: Also caches max/avg weight/bias statistics to avoid redundant
  * iterations over synapses and neurons.
- * Issue #1521: Uses WASM/SIMD for batch weight/bias statistics when available.
+ * Issue #1521: Always uses WASM/SIMD for batch weight/bias statistics, and
+ * throws when the WASM bundle is unavailable.
  *
  * @param creature - The creature to compute components for
  * @returns Cached score components
@@ -293,59 +294,14 @@ function computeAndCacheScoreComponents(
     squashComplexityPenalty += neurons[indx].getComplexityPenalty();
   }
 
-  // Issue #1521: Try WASM/SIMD for batch weight/bias statistics
-  let maxWeightBias: number;
-  let secondMaxWeightBias: number;
-  let totalWeightBias: number;
-  let countWeightBias: number;
-
+  // Issue #1521: Batch weight/bias statistics via WASM/SIMD
   const weights = extractWeights(creature);
   const biases = extractBiases(creature);
-  const wasmResult = wasmComputeScoreComponents(weights, biases);
-
-  if (wasmResult) {
-    totalWeightBias = wasmResult.totalWeightBias;
-    countWeightBias = wasmResult.countWeightBias;
-    maxWeightBias = wasmResult.maxWeightBias;
-    secondMaxWeightBias = wasmResult.secondMaxWeightBias;
-  } else {
-    // Fallback: compute in TypeScript
-    maxWeightBias = 0;
-    secondMaxWeightBias = 0;
-    totalWeightBias = 0;
-    countWeightBias = 0;
-
-    // Iterate over synapses to gather weight statistics
-    const synapses = creature.synapses;
-    for (let i = 0, len = synapses.length; i < len; i++) {
-      const synapse = synapses[i];
-      assertFiniteNumber(synapse.weight, "Weight");
-      const w = Math.abs(synapse.weight);
-      if (w > maxWeightBias) {
-        secondMaxWeightBias = maxWeightBias;
-        maxWeightBias = w;
-      } else if (w > secondMaxWeightBias) {
-        secondMaxWeightBias = w;
-      }
-      totalWeightBias += w;
-      countWeightBias++;
-    }
-
-    // Iterate over non-input neurons to gather bias statistics
-    for (let indx = creature.input; indx < endIndex; indx++) {
-      const neuron = neurons[indx];
-      assertFiniteNumber(neuron.bias, "Bias");
-      const b = Math.abs(neuron.bias);
-      if (b > maxWeightBias) {
-        secondMaxWeightBias = maxWeightBias;
-        maxWeightBias = b;
-      } else if (b > secondMaxWeightBias) {
-        secondMaxWeightBias = b;
-      }
-      totalWeightBias += b;
-      countWeightBias++;
-    }
-  }
+  const stats = wasmComputeScoreComponents(weights, biases);
+  let maxWeightBias = stats.maxWeightBias;
+  const secondMaxWeightBias = stats.secondMaxWeightBias;
+  let totalWeightBias = stats.totalWeightBias;
+  const countWeightBias = stats.countWeightBias;
 
   assert(countWeightBias > 0, "Count is 0");
 
@@ -628,7 +584,9 @@ interface MaxScanResult {
  * weight change when the old value was the previous maximum.
  * Issue #1045: Helper for incremental updates.
  * Issue #1442: Also returns secondMax to avoid future full scans.
- * Issue #1521: Uses WASM/SIMD when available.
+ * Issue #1521: The scan always runs in WASM (Issue #4294: no TypeScript copy).
+ * An old value no longer present in the creature is passed as an out-of-range
+ * index (`weights.length`), so nothing is excluded.
  *
  * @param creature - The creature
  * @param oldWeight - The previous weight (being replaced)
@@ -640,61 +598,17 @@ function scanMaxForWeightChange(
   oldWeight: number,
   newWeight: number,
 ): MaxScanResult {
-  // Issue #1521: Try WASM scan
-  const synapses = creature.synapses;
+  const weights = extractWeights(creature);
+  const biases = extractBiases(creature);
   // Issue #2122: Direct for loop instead of .findIndex() to avoid closure overhead
-  let excludeIdx = -1;
-  for (let i = 0, len = synapses.length; i < len; i++) {
-    if (synapses[i].weight === oldWeight) {
+  let excludeIdx = weights.length;
+  for (let i = 0, len = weights.length; i < len; i++) {
+    if (weights[i] === oldWeight) {
       excludeIdx = i;
       break;
     }
   }
-  if (excludeIdx >= 0) {
-    const weights = extractWeights(creature);
-    const biases = extractBiases(creature);
-    const wasmResult = wasmScanMaxWeight(
-      weights,
-      biases,
-      excludeIdx,
-      newWeight,
-    );
-    if (wasmResult) {
-      return { max: wasmResult.max, secondMax: wasmResult.secondMax };
-    }
-  }
-
-  // Fallback: TypeScript scan
-  let max = Math.abs(newWeight);
-  let secondMax = 0;
-
-  // Check all synapses
-  for (let i = 0, len = synapses.length; i < len; i++) {
-    const w = synapses[i].weight;
-    // Skip the synapse with the old weight (it's being replaced)
-    if (w === oldWeight) continue;
-    const absW = Math.abs(w);
-    if (absW > max) {
-      secondMax = max;
-      max = absW;
-    } else if (absW > secondMax) {
-      secondMax = absW;
-    }
-  }
-
-  // Check all non-input neuron biases
-  const neurons = creature.neurons;
-  for (let i = creature.input, len = neurons.length; i < len; i++) {
-    const absB = Math.abs(neurons[i].bias);
-    if (absB > max) {
-      secondMax = max;
-      max = absB;
-    } else if (absB > secondMax) {
-      secondMax = absB;
-    }
-  }
-
-  return { max, secondMax };
+  return wasmScanMaxWeight(weights, biases, excludeIdx, newWeight);
 }
 
 /**
@@ -702,7 +616,9 @@ function scanMaxForWeightChange(
  * bias change when the old value was the previous maximum.
  * Issue #1045: Helper for incremental updates.
  * Issue #1442: Also returns secondMax to avoid future full scans.
- * Issue #1521: Uses WASM/SIMD when available.
+ * Issue #1521: The scan always runs in WASM (Issue #4294: no TypeScript copy).
+ * An old bias no longer present in the creature is passed as an out-of-range
+ * index (`biases.length`), so nothing is excluded.
  *
  * @param creature - The creature
  * @param oldBias - The previous bias (being replaced)
@@ -714,55 +630,16 @@ function scanMaxForBiasChange(
   oldBias: number,
   newBias: number,
 ): MaxScanResult {
-  // Issue #1521: Try WASM scan
-  const neurons = creature.neurons;
+  const weights = extractWeights(creature);
+  const biases = extractBiases(creature);
   // Issue #2122: Direct for loop instead of .slice().findIndex() to avoid
   // O(n) array allocation and closure overhead
-  let biasOffset = -1;
-  for (let i = creature.input, len = neurons.length; i < len; i++) {
-    if (neurons[i].bias === oldBias) {
-      biasOffset = i - creature.input;
+  let biasOffset = biases.length;
+  for (let i = 0, len = biases.length; i < len; i++) {
+    if (biases[i] === oldBias) {
+      biasOffset = i;
       break;
     }
   }
-  if (biasOffset >= 0) {
-    const weights = extractWeights(creature);
-    const biases = extractBiases(creature);
-    const wasmResult = wasmScanMaxBias(weights, biases, biasOffset, newBias);
-    if (wasmResult) {
-      return { max: wasmResult.max, secondMax: wasmResult.secondMax };
-    }
-  }
-
-  // Fallback: TypeScript scan
-  let max = Math.abs(newBias);
-  let secondMax = 0;
-
-  // Check all synapses
-  const synapses = creature.synapses;
-  for (let i = 0, len = synapses.length; i < len; i++) {
-    const absW = Math.abs(synapses[i].weight);
-    if (absW > max) {
-      secondMax = max;
-      max = absW;
-    } else if (absW > secondMax) {
-      secondMax = absW;
-    }
-  }
-
-  // Check all non-input neuron biases
-  for (let i = creature.input, len = neurons.length; i < len; i++) {
-    const b = neurons[i].bias;
-    // Skip the neuron with the old bias (it's being replaced)
-    if (b === oldBias) continue;
-    const absB = Math.abs(b);
-    if (absB > max) {
-      secondMax = max;
-      max = absB;
-    } else if (absB > secondMax) {
-      secondMax = absB;
-    }
-  }
-
-  return { max, secondMax };
+  return wasmScanMaxBias(weights, biases, biasOffset, newBias);
 }
