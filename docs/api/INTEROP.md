@@ -158,8 +158,8 @@ Freezing a neuron or synapse (`setNeuronFrozen`, `setSynapseFrozen`,
   every frozen synapse in place. An operator whose edit would break that is
   rolled back and reports no change.
 - A new synapse may still land on an output neuron that is not frozen.
-- Training still refuses a creature with frozen parts; call `unfreezeAll()`
-  first.
+- Training leaves each frozen bias and weight bit-identical and keeps the marks;
+  call `unfreezeAll()` to let training move them.
 
 ### `refitFrozenCandidates(creature, target, values)`
 

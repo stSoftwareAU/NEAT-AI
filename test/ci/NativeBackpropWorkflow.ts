@@ -7,7 +7,8 @@ import { parse } from "@std/yaml";
  * silently weakened: the test files must run, the engine pins must stay
  * distinct, the job must be bounded, and the build step must export the engine
  * paths the tests read (an engine whose path is set is required, so exporting
- * both makes a missing engine fail the job).
+ * both makes a missing engine fail the job). The frozen-training test must run
+ * too, and coverage.yaml must build the same NEW engine (Issue #4240).
  */
 
 interface Step {
@@ -89,7 +90,7 @@ Deno.test(
 );
 
 Deno.test(
-  "native-backprop.yml test step runs the three native deadline test files",
+  "native-backprop.yml test step runs the native engine test files",
   async () => {
     const step = findStep(findJob(await loadWorkflow()), TEST_STEP);
     const run = step.run ?? "";
@@ -98,6 +99,7 @@ Deno.test(
         "test/architecture/training/NativeDeadlineIntegration.ts",
         "test/architecture/training/NativeBackpropCapabilities.ts",
         "test/architecture/training/RustTrainDirDeadline.ts",
+        "test/architecture/training/RustTrainDirFrozen.ts",
       ]
     ) {
       assert(run.includes(file), `test step must run ${file}`);
@@ -124,6 +126,58 @@ Deno.test(
       newRev !== legacyRev,
       "NEW and LEGACY engines must be distinct commits so the legacy path is really exercised",
     );
+  },
+);
+
+const COVERAGE_WORKFLOW = ".github/workflows/coverage.yaml";
+const COVERAGE_LIB_JOB = "backprop-lib";
+
+function coverageBuildsNewEngine(
+  nativeYaml: string,
+  coverageYaml: string,
+): boolean {
+  const native = parse(nativeYaml) as Workflow | null;
+  const coverage = parse(coverageYaml) as Workflow | null;
+  const newRev = native?.jobs?.[JOB]?.env?.NEW_ENGINE_REV;
+  const coverageRev = coverage?.jobs?.[COVERAGE_LIB_JOB]?.env?.ENGINE_REV;
+  if (typeof newRev !== "string" || typeof coverageRev !== "string") {
+    return false;
+  }
+  return /^[0-9a-f]{40}$/.test(coverageRev) && coverageRev === newRev;
+}
+
+// The native job runs RustTrainDirFrozen.ts against its NEW engine, so the
+// coverage shards must build that same engine, which keeps frozen values
+// (FROZEN_MIN_VERSION, Issue #4240).
+Deno.test(
+  "Issue #4240: coverage.yaml builds the native workflow's NEW engine",
+  async () => {
+    const nativeYaml = await Deno.readTextFile(WORKFLOW);
+    const coverageYaml = await Deno.readTextFile(COVERAGE_WORKFLOW);
+    assert(
+      coverageBuildsNewEngine(nativeYaml, coverageYaml),
+      "coverage.yaml backprop-lib ENGINE_REV must equal NEW_ENGINE_REV",
+    );
+  },
+);
+
+Deno.test(
+  "Issue #4240: a coverage.yaml pinned to the LEGACY engine is rejected",
+  async () => {
+    const nativeYaml = await Deno.readTextFile(WORKFLOW);
+    const coverageYaml = await Deno.readTextFile(COVERAGE_WORKFLOW);
+    const env = findJob(parse(nativeYaml) as Workflow).env ?? {};
+    const newRev = env.NEW_ENGINE_REV ?? "";
+    const legacyRev = env.LEGACY_ENGINE_REV ?? "";
+    const legacyCoverage = coverageYaml.replace(
+      `ENGINE_REV: ${newRev}`,
+      `ENGINE_REV: ${legacyRev}`,
+    );
+    assert(
+      legacyCoverage !== coverageYaml,
+      "the replacement must change coverage.yaml's ENGINE_REV",
+    );
+    assertEquals(coverageBuildsNewEngine(nativeYaml, legacyCoverage), false);
   },
 );
 
