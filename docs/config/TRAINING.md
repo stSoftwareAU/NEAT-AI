@@ -12,7 +12,6 @@ const config = createNeatConfig({
   // Omit trainPerGen to auto-scale with the population for supervised costs
   // (default 10 for a population of 50); set explicitly to tune throughput.
   trainPerGen: 10,
-  trainingBatchSize: 100,
   trainingSampleRate: 1,
 });
 ```
@@ -23,7 +22,6 @@ const config = createNeatConfig({
 | ------------------------------ | --------- | -------------------------- | --------------------------------------------------------- |
 | `trainPerGen`                  | `integer` | _auto_ (20% of population) | Creatures trained per generation (min: 0)                 |
 | `trainingTaskTimeoutMinutes`   | `number`  | `5`                        | Per-task wall-clock cap; `0` disables (min: 0)            |
-| `trainingBatchSize`            | `integer` | `100`                      | Observations per training batch (min: 1)                  |
 | `trainingSampleRate`           | `number`  | `1`                        | Fraction of data used for training (0.0001–1)             |
 | `dataSetPartitionBreak`        | `integer` | `2000`                     | Records per dataset file (min: 1)                         |
 | `maximumBiasAdjustmentScale`   | `number`  | `1`                        | Maximum bias adjustment per training iteration (min: 0)   |
@@ -171,12 +169,6 @@ flowchart LR
     T --> N["Neat watchdog<br/>abandonStuckTrainingTasks()"]
     N -->|"promise never settles<br/>now &gt; deadline + grace"| A
 ```
-
-### `trainingBatchSize`
-
-**Default: 100** | Type: integer | Min: 1
-
-Number of observations per training batch during backpropagation.
 
 ### `trainingSampleRate`
 

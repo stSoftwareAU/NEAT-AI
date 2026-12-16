@@ -75,7 +75,9 @@ const qualifies = (
  * the harness no longer enumerates them and their entries are gone from this
  * table. A retained entry would be an orphan (`reconcile()` reports keys the
  * source no longer has). `customCost` (IN USE when the slice ran) went the same
- * way once GRQ, its only consumer, moved to `costName` plus `outputWeights`.
+ * way once GRQ, its only consumer, moved to `costName` plus `outputWeights`,
+ * and `trainingBatchSize` (KEEP) and `sparseRatio` (IN USE) once #4240 found
+ * the Rust trainer never read either.
  */
 const SLICE_A: RollupEntry[] = [
   ...[
@@ -86,7 +88,6 @@ const SLICE_A: RollupEntry[] = [
     "trainingTaskTimeoutMinutes",
     "skipTrainingAfterConsecutiveRegressions",
     "subnetworkIndexSize",
-    "trainingBatchSize",
     "disableRandomSamples",
     "maximumBiasAdjustmentScale",
     "maximumWeightAdjustmentScale",
@@ -123,7 +124,6 @@ const SLICE_A: RollupEntry[] = [
     "log",
     "trainingSampleRate",
     "targetError",
-    "sparseRatio",
   ].map((k) => inUse(k, "A")),
 ];
 

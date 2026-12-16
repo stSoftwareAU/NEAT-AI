@@ -61,7 +61,7 @@ function usage(): void {
     scripts/profileEvolveDir.ts \\
     [--creature=<creature-export.json>] [--data=<binary-training-data-dir>] \\
     [--out=.hidden/evolve-profile.ndjson] [--population-size=20] [--timeout=45] \\
-    [--iterations=N] [--threads=N] [--training-sample-rate=0.1] [--sparse-ratio=0.05] \\
+    [--iterations=N] [--threads=N] [--training-sample-rate=0.1] \\
     [--no-checkpoint]
 
 Paths (required — use flags and/or env; flags win if both set):
@@ -110,9 +110,6 @@ async function main(): Promise<void> {
   const trainingSampleRate = typeof argv["training-sample-rate"] === "string"
     ? Number(argv["training-sample-rate"])
     : 0.1;
-  const sparseRatio = typeof argv["sparse-ratio"] === "string"
-    ? Number(argv["sparse-ratio"])
-    : 0.05;
 
   const iterationsArg = argv.iterations;
   const iterations = typeof iterationsArg === "string"
@@ -145,7 +142,6 @@ async function main(): Promise<void> {
     log: 1,
     verbose: true,
     trainingSampleRate,
-    sparseRatio,
     ...(iterations !== undefined ? { iterations } : {}),
     ...(threads !== undefined && threads > 0 ? { threads } : {}),
     checkpointEveryGeneration: !noCheckpoint,

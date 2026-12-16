@@ -84,11 +84,9 @@ and
 | Field                          | Type     | Default                                | Description                                |
 | ------------------------------ | -------- | -------------------------------------- | ------------------------------------------ |
 | `trainPerGen`                  | `number` | _auto_ (20% of population, supervised) | Creatures trained per generation           |
-| `trainingBatchSize`            | `number` | `100`                                  | Samples per training batch                 |
 | `trainingSampleRate`           | `number` | `1.0`                                  | Fraction of data used per training pass    |
 | `maximumBiasAdjustmentScale`   | `number` | `1`                                    | Max bias change per backpropagation step   |
 | `maximumWeightAdjustmentScale` | `number` | `1`                                    | Max weight change per backpropagation step |
-| `sparseRatio`                  | `number` | `random * random`                      | Neuron selection ratio for sparse updates  |
 
 > [!IMPORTANT]
 > `trainingSampleRate` is a **backpropagation** knob: it thins the records each

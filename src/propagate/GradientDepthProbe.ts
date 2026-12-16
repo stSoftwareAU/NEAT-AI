@@ -233,8 +233,6 @@ export function probeGradientDepth(
   // `chooseNeurons` deterministic — without both, a probe run would advance the
   // caller's RNG stream and change what a later seeded training run produced.
   const config = createBackPropagationConfig({
-    generations: 1,
-    trainingMutationRate: 1,
     learningRate: 0.01,
     learningRateStrategy: "fixed",
     dropoutRate: 0,

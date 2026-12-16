@@ -40,6 +40,7 @@ import {
   validateOutputWeights,
 } from "@costs/OutputWeights.ts";
 import type { Creature } from "@creature";
+import { refuseRemovedOptions } from "@propagate/BackPropagation.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import type {
   CreatureExport,
@@ -252,6 +253,14 @@ export function rustTrainDirUnsupportedReason(
       message: "feedbackLoop is not supported",
     };
   }
+  // The Rust trainer updates every neuron; a smaller ratio would be ignored.
+  if (options.sparseRatio !== undefined && options.sparseRatio < 1) {
+    return {
+      reason: "SPARSE",
+      message: `sparse training (sparseRatio ${options.sparseRatio}) is not ` +
+        "supported; the Rust trainer updates every neuron",
+    };
+  }
   // The Rust trainer does not model freezing; it would move frozen values.
   if (creature.synapses.some((synapse) => synapse.frozen)) {
     return {
@@ -269,8 +278,9 @@ export function rustTrainDirUnsupportedReason(
 }
 
 /**
- * Throws a {@link RustTrainDirError} when the Rust trainer cannot run this
- * request: first an unsupported option, named; then a missing library, with
+ * Throws a `REMOVED_OPTION` `ConfigurationError` for an option NEAT-AI no
+ * longer has, then a {@link RustTrainDirError} when the Rust trainer cannot run
+ * this request: first an unsupported option, named; then a missing library, with
  * the fix. Call it before setting the run up, so a refused request leaves the
  * creature untouched.
  */
@@ -279,6 +289,7 @@ export function assertRustTrainDirReady(
   options: TrainOptions,
   cost: CostInterface,
 ): void {
+  refuseRemovedOptions(options);
   const unsupported = rustTrainDirUnsupportedReason(creature, options, cost);
   if (unsupported !== undefined) {
     throw new RustTrainDirError(

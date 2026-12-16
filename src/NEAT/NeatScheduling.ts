@@ -591,7 +591,6 @@ export function scheduleTraining(
   );
 
   const trainOptions: TrainOptions = {
-    log: neat.config.log,
     traceStore: neat.config.traceStore,
     iterations: SCHEDULED_TRAINING_ITERATIONS,
     targetError: neat.config.targetError,
@@ -604,11 +603,9 @@ export function scheduleTraining(
     // to the worker unchanged so neither queueing nor worker setup can renew the
     // budget. 0 / absent means no deadline configured.
     hardDeadlineTS: timeoutTS > 0 ? timeoutTS : undefined,
-    batchSize: neat.config.trainingBatchSize,
     maximumBiasAdjustmentScale: neat.config.maximumBiasAdjustmentScale,
     maximumWeightAdjustmentScale: neat.config.maximumWeightAdjustmentScale,
     feedbackLoop: neat.config.feedbackLoop,
-    sparseRatio: neat.config.sparseRatio,
     // The worker trains with the run's weighted MSE / RMSE, the same cost the
     // scorer ranks the population by.
     outputWeights: neat.config.outputWeights,

@@ -52,7 +52,6 @@ Deno.test("Focus selection accounts for squashing function bounds on downstream 
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
   creature.activateAndTrace(
@@ -149,7 +148,6 @@ Deno.test("Focus selection correctly weights neurons by squash-bounded impact", 
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
   creature.activateAndTrace(new Float32Array([5.0, 5.0]), false, sparseConfig);

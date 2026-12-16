@@ -3,9 +3,10 @@ import { Creature } from "@creature";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { train } from "../TrainTestOnlyUtil.ts";
 
-Deno.test("optimization/SparseSelection - sparse training reduces error across different topologies", () => {
+Deno.test("optimization/SparseSelection - training reduces error across different topologies", () => {
   // Two topologies: multi-path (two hidden neurons) and single-path (one hidden neuron).
-  // Both should converge under sparse training with sparseRatio=0.5.
+  // Both should converge. The Rust trainer updates every neuron, so this no
+  // longer sets sparseRatio (Issue #4240: trainDir refuses a value below 1).
   const topologies = [
     {
       name: "multi-path",
@@ -61,7 +62,6 @@ Deno.test("optimization/SparseSelection - sparse training reduces error across d
 
     const options: TrainOptions = {
       iterations: 5,
-      sparseRatio: 0.5,
       targetError: 0.1,
     };
 
@@ -74,7 +74,7 @@ Deno.test("optimization/SparseSelection - sparse training reduces error across d
     );
     assert(
       result.error < initialError,
-      `${topo.name}: sparse training should reduce error: got ${result.error}, initial was ${initialError}`,
+      `${topo.name}: training should reduce error: got ${result.error}, initial was ${initialError}`,
     );
   }
 });

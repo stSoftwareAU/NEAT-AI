@@ -3,8 +3,8 @@
  *
  * The #3396 milestone's success metric is **score improvement per wall-clock
  * hour** inside the production learn/sampler time-boxes. `worker/learn.sh`
- * (GRQ) chooses the evolution-mode flags, `populationSize`, `trainingSampleRate`
- * and `sparseRatio` those runs use; this sweep measures those choices
+ * (GRQ) chooses the evolution-mode flags, `populationSize` and
+ * `trainingSampleRate` those runs use; this sweep measures those choices
  * head-to-head on the production-scale synthetic topology so a recommendation
  * rests on before/after evidence rather than intuition.
  *
@@ -73,8 +73,6 @@ export interface SweepEntry {
   readonly populationSize: number;
   /** `trainingSampleRate` if the point set one via extraOptions, else `null`. */
   readonly trainingSampleRate: number | null;
-  /** `sparseRatio` if the point set one via extraOptions, else `null`. */
-  readonly sparseRatio: number | null;
   readonly generations: number;
   readonly initialBestFitness: number;
   readonly finalBestFitness: number;
@@ -182,12 +180,10 @@ export function summariseEntry(
 ): SweepEntry {
   const extra = config.extraOptions ?? {};
   const rate = extra.trainingSampleRate;
-  const sparse = extra.sparseRatio;
   return {
     label,
     populationSize: config.populationSize,
     trainingSampleRate: typeof rate === "number" ? rate : null,
-    sparseRatio: typeof sparse === "number" ? sparse : null,
     generations: result.scoreTrajectory.length,
     initialBestFitness: result.initialBestFitness,
     finalBestFitness: result.finalBestFitness,
@@ -264,8 +260,8 @@ export function formatSweepMarkdown(
 ): string {
   const ranked = rankSweep(entries);
   const header =
-    "| Rank | Config | Population | trainingSampleRate | sparseRatio | Gens | Final best score | Score/hour | vs baseline |";
-  const sep = "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |";
+    "| Rank | Config | Population | trainingSampleRate | Gens | Final best score | Score/hour | vs baseline |";
+  const sep = "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |";
   const baseline = entries.find((e) => e.label === baselineLabel);
   const baseScorePerHour = baseline?.scorePerHour ?? 0;
   const rows = ranked.map((e, i) => {
@@ -277,9 +273,9 @@ export function formatSweepMarkdown(
       : `${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%`;
     return `| ${i + 1} | ${e.label} | ${e.populationSize} | ${
       e.trainingSampleRate ?? "—"
-    } | ${e.sparseRatio ?? "—"} | ${e.generations} | ${
-      fmt(e.finalBestFitness)
-    } | ${fmt(e.scorePerHour)} | ${tag} |`;
+    } | ${e.generations} | ${fmt(e.finalBestFitness)} | ${
+      fmt(e.scorePerHour)
+    } | ${tag} |`;
   });
   return [header, sep, ...rows].join("\n");
 }
@@ -329,7 +325,6 @@ function numList(raw: string | undefined): number[] | undefined {
 export function buildAxesFromLists(lists: {
   populations?: number[];
   trainingSampleRates?: number[];
-  sparseRatios?: number[];
 }): SweepAxis[] {
   const axes: SweepAxis[] = [];
   if (lists.populations && lists.populations.length > 0) {
@@ -347,15 +342,6 @@ export function buildAxesFromLists(lists: {
       values: lists.trainingSampleRates.map((r) => ({
         tag: `rate${r}`,
         overrides: { extraOptions: { trainingSampleRate: r } },
-      })),
-    });
-  }
-  if (lists.sparseRatios && lists.sparseRatios.length > 0) {
-    axes.push({
-      name: "sparseRatio",
-      values: lists.sparseRatios.map((s) => ({
-        tag: `sparse${s}`,
-        overrides: { extraOptions: { sparseRatio: s } },
       })),
     });
   }
@@ -411,7 +397,6 @@ async function main(args: string[]): Promise<number> {
   const axes = buildAxesFromLists({
     populations: numList(map.get("populations")) ?? [base.populationSize],
     trainingSampleRates: numList(map.get("training-sample-rates")),
-    sparseRatios: numList(map.get("sparse-ratios")),
   });
 
   const points = expandAxes(axes);

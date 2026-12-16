@@ -45,12 +45,22 @@
  * `gradientOrthogonalisation: "muon"`, `feedbackLoop`, a recurrent creature
  * (`forwardOnly !== true`), a cost other than MSE, MAE or RMSE, a creature
  * with a frozen neuron or synapse (`FROZEN`, Issue #4240; call `unfreezeAll()`
- * first), and a `hardDeadlineTS` that has already passed.
+ * first), and `sparseRatio` below 1 (`SPARSE`, Issue #4240: the Rust trainer
+ * updates every neuron). A `hardDeadlineTS` that has already passed is not
+ * refused: it reaches the trainer, which returns with the weights unchanged.
  *
- * **TypeScript-only orchestration (Rust path ignores today)**
- * - `log`
- * - Most other `BackPropagationArguments` (e.g. `sparseRatio`,
- *   `generations`, L1/L2, `batchSize`) are not ABI fields yet
+ * **Removed** (Issues #4240, #4241): the Rust trainer has no such setting, so
+ * `trainDir` used to ignore each without a word. Setting one throws a
+ * `ConfigurationError` (`REMOVED_OPTION`) before anything trains: `log`,
+ * `generations`, `trainingMutationRate`, `limitBiasScale`,
+ * `limitWeightScale`, `disableBiasAdjustment`, `disableWeightAdjustment`,
+ * `batchSize`, `initialLearningRate`, `l1WeightDecay`, `l2WeightDecay`,
+ * `l1BiasDecay`, `l2BiasDecay`, `warmRestartPeriod` and
+ * `biasWeightCoordinationFactor`.
+ *
+ * **TypeScript-only orchestration**
+ * - `plankConstant` — synthetic synapses smaller than this are pruned, and
+ *   the trained creature is compacted with it, after the Rust trainer returns
  *
  * **Task deadline (Issue #4119)**: `trainingTimeOutMinutes` and
  * `hardDeadlineTS` feed one effective deadline, the earlier of `hardDeadlineTS`
@@ -64,9 +74,6 @@
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 
 export interface TrainArguments extends BackPropagationArguments {
-  /** If set to n, will output the training status every n iterations (log : 1 will log every iteration) */
-  log: number;
-
   /** The target error to reach, once the network falls below this error, the process is stopped. Default: 0.05, Range 0..1 */
   targetError: number;
 

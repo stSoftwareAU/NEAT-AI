@@ -108,7 +108,6 @@ export const LARGE_NETWORK_PRESET: NeatOptions = {
  * - `targetError: 0.05` — Standard target error
  * - `threads: 2` — Limit parallel workers to conserve memory
  * - `discoverySampleRate: -1` — Disable discovery to save memory
- * - `trainingBatchSize: 50` — Smaller batches for lower peak memory
  * - `elitism: 1` — Minimal elitism
  * - `timeoutMinutes: 30` — Moderate timeout
  */
@@ -118,7 +117,6 @@ export const MEMORY_CONSTRAINED_PRESET: NeatOptions = {
   targetError: 0.05,
   threads: 2,
   discoverySampleRate: -1,
-  trainingBatchSize: 50,
   elitism: 1,
   timeoutMinutes: 30,
 };

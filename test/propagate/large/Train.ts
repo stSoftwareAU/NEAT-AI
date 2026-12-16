@@ -64,7 +64,6 @@ Deno.test("large network: training error does not regress significantly across i
         iterations: 1,
         learningRate: 1,
         disableRandomSamples: true,
-        generations: i,
         maximumBiasAdjustmentScale: 1,
         maximumWeightAdjustmentScale: 1,
         sparseRatio: 1,
