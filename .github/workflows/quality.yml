@@ -214,8 +214,8 @@ jobs:
           set -euo pipefail
           bash scripts/gitleaks-scan.sh .
 
-      # Set up Deno 2.x and verify the vendored WASM bundle matches
-      # deno.json's neatCore.rev. Shared with coverage.yaml, bench.yaml and
+      # Set up the Deno pinned in .deno-version and verify the vendored WASM
+      # bundle matches deno.json's neatCore.rev. Shared with coverage.yaml, bench.yaml and
       # publish.yml via the local composite action (Issue #3608), so the
       # setup-deno pin and the `./build.sh --verify-only` policy live in one
       # file. Local `uses: ./…` actions load from the workspace, so this must
