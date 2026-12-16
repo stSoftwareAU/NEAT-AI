@@ -688,6 +688,11 @@ actionable error pointing at `./build.sh`.
   `validateStructuralIntegrity`, `detectCycles`. Backed by
   `neat-core/src/topology_ops.rs`. The previous `*TS` fallbacks were removed in
   Issue #2415 once core stabilised.
+- **Score weight/bias scans** (`src/wasm/WasmStandaloneFunctions.ts`):
+  `wasmComputeScoreComponents`, `wasmScanMaxWeight`, `wasmScanMaxBias`, backed
+  by `neat-core/src/score_scan.rs`. When the bundle is unavailable they throw;
+  `Score.ts` no longer falls back to a TypeScript copy of the scan (Issue
+  #4294).
 - **Backpropagation and elastic distribution**: training runs only in the Rust
   trainer (`libneat_ai_backpropagation`, via
   `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request
