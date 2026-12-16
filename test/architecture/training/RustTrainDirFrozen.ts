@@ -126,7 +126,7 @@ Deno.test("Issue #4240: a library at FROZEN_MIN_VERSION or later keeps frozen va
   );
 });
 
-Deno.test("Issue #4240: an older or unparsable library version does not keep frozen values", () => {
+Deno.test("Issue #4240: an older or unparseable library version does not keep frozen values", () => {
   for (const version of ["0.1.62", "0.1.9", "0.0.99", "dev", "0.1"]) {
     assertEquals(
       parseNativeBackpropCapabilities(capabilitiesAt(version)).frozen,
