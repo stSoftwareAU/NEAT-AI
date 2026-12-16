@@ -9,8 +9,7 @@
  * - Round-trip serialisation of frozen flags
  */
 
-import { assert, assertEquals, assertExists, assertThrows } from "@std/assert";
-import { RustTrainDirError } from "@errors/RustTrainDirError.ts";
+import { assert, assertEquals, assertExists } from "@std/assert";
 import { Creature } from "@creature";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -325,34 +324,53 @@ const ONE_SAMPLE: Sample[] = [
 ];
 
 /**
- * The Rust trainer does not model freezing, so training a creature with a
- * frozen part is refused rather than silently moving frozen values
- * (Issue #4240).
+ * The Rust trainer keeps frozen parts bit-identical and keeps their marks
+ * (Issue #4240, NEAT-AI-Backpropagation #241), while the rest still trains.
  */
-function assertTrainingRefusedAsFrozen(creature: Creature): void {
-  const before = JSON.stringify(creature.exportJSON());
-  const error = assertThrows(
-    () => trainOn(creature, ONE_SAMPLE),
-    RustTrainDirError,
-  );
-  assertEquals(error.reason, "FROZEN");
-  assertEquals(JSON.stringify(creature.exportJSON()), before);
+function assertTrainingKeepsFrozen(creature: Creature): void {
+  const before = creature.exportJSON();
+  trainOn(creature, ONE_SAMPLE);
+  const after = creature.exportJSON();
+
+  let frozenParts = 0;
+  let trainedParts = 0;
+  before.neurons.forEach((n, i) => {
+    if (n.frozen) {
+      frozenParts++;
+      assertEquals(after.neurons[i].bias, n.bias, `${n.uuid} bias moved`);
+      assertEquals(after.neurons[i].frozen, true, `${n.uuid} lost its mark`);
+    } else if (after.neurons[i].bias !== n.bias) {
+      trainedParts++;
+    }
+  });
+  before.synapses.forEach((s, i) => {
+    if (s.frozen) {
+      frozenParts++;
+      assertEquals(after.synapses[i].weight, s.weight, "frozen weight moved");
+      assertEquals(after.synapses[i].frozen, true, "synapse lost its mark");
+    } else if (after.synapses[i].weight !== s.weight) {
+      trainedParts++;
+    }
+  });
+  assert(frozenParts > 0, "the creature has frozen parts");
+  assert(trainedParts > 0, "the unfrozen parts trained");
 }
 
-Deno.test("training refuses frozen synapses and leaves the weights unchanged", async () => {
+Deno.test("training keeps frozen synapses' weights and marks", async () => {
   await initWasmForTests();
   const creature = new Creature(2, 1, {
     layers: [{ count: 2, squash: "TANH" }],
   });
   creature.forwardOnly = true;
   for (const s of creature.synapses) {
+    if (s.to === creature.neurons.length - 1) continue; // output side trains
     s.frozen = true;
   }
 
-  assertTrainingRefusedAsFrozen(creature);
+  assertTrainingKeepsFrozen(creature);
 });
 
-Deno.test("training refuses frozen neurons and leaves the biases unchanged", async () => {
+Deno.test("training keeps frozen neurons' biases and marks", async () => {
   await initWasmForTests();
   const creature = new Creature(2, 1, {
     layers: [{ count: 2, squash: "TANH" }],
@@ -364,7 +382,7 @@ Deno.test("training refuses frozen neurons and leaves the biases unchanged", asy
     }
   }
 
-  assertTrainingRefusedAsFrozen(creature);
+  assertTrainingKeepsFrozen(creature);
 });
 
 Deno.test("transfer learning - train on task A, fine-tune on task B", async () => {
@@ -402,8 +420,8 @@ Deno.test("transfer learning - train on task A, fine-tune on task B", async () =
   }
   assert(frozenHiddenCount > 0, "Should have frozen hidden neurons");
 
-  // Task B: OR gate. The Rust trainer refuses frozen parts, so unfreeze first.
-  creatureB.unfreezeAll();
+  // Task B: OR gate, fine-tuned with the task A hidden layer kept frozen.
+  const frozenBefore = creatureB.exportJSON().neurons.filter((n) => n.frozen);
   trainOn(creatureB, [
     { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
     { input: new Float32Array([0, 1]), output: new Float32Array([1]) },
@@ -413,6 +431,12 @@ Deno.test("transfer learning - train on task A, fine-tune on task B", async () =
 
   // Verify the creature is still valid after fine-tuning
   creatureB.validate();
+  const after = creatureB.exportJSON().neurons;
+  for (const n of frozenBefore) {
+    const kept = after.find((m) => m.uuid === n.uuid);
+    assertEquals(kept?.bias, n.bias, `${n.uuid} bias moved`);
+    assertEquals(kept?.frozen, true, `${n.uuid} lost its mark`);
+  }
 });
 
 Deno.test("importCheckpoint - explicit UUID mapping works", async () => {

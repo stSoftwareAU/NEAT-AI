@@ -89,6 +89,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   clamped target sets the recorded error. `IF`, `MINIMUM` and `MAXIMUM` are
   unchanged.
 
+- **Issue #4240:** `trainDir` trains a creature with frozen neurons or synapses
+  in Rust instead of refusing it with `FROZEN`. NEAT-AI-Backpropagation 0.1.63
+  (#241) leaves each frozen bias and weight bit-identical and keeps the marks,
+  while the rest of the creature trains, so callers no longer need
+  `unfreezeAll()` before fine-tuning. Only a loaded library older than 0.1.63,
+  which would move frozen values, still gets `FROZEN`, with a message naming the
+  version to update to. CI now builds the trainer at 0.1.63.
+
 - **Issue #4281:** the `main loop stalled` line now names the active operation
   (`activeOperation=`, as the breach line does) and the operation that ran
   longest since the previous heartbeat (`longestOperationMs=`,

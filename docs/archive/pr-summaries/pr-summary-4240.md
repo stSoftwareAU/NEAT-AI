@@ -1,87 +1,86 @@
 ## Summary
 
-Deletes the TypeScript back-propagation (step 4 of #4240), stacked on #4249
-(step 3), which must merge first. Removed: `Creature.propagate`,
-`propagateUpdate`, `applyLearnings` and `traceDir`, the `propagate()` methods on
-`IF` / `MINIMUM` / `MAXIMUM` / `Neuron`, `NeuronPropagation`,
-`NoChangePropagate`, `TopologicalBackprop*`, `WasmTopologicalBackprop` (with
-`handleSpecialNeuronFallback`), the `src/propagate/` accumulate and apply
-modules (`Bias`, `Weight`, `Dropout`, Muon, `BackpropBuffers`),
-`DenseNumberMap`, the TypeScript training loop and the
-`quality.sh --native-core-backprop` flag. About 27,800 lines go, with their
-tests and benches. Discovery recording (`distributeElasticError`,
-`RecordElasticity`, `toValue`, `limitValue`) stays. Every `trainDir` call trains
-in Rust or throws a `RustTrainDirError`. The Rust trainer does not model frozen
-genes, so a creature with a frozen synapse or neuron is now refused with reason
-`FROZEN` instead of having its frozen values silently moved.
+`trainDir` now trains a creature with frozen neurons or synapses in Rust. It no
+longer refuses it with `FROZEN`. NEAT-AI-Backpropagation 0.1.63 (#241, merged)
+leaves each frozen bias and weight bit-identical and keeps the marks, while the
+rest of the creature trains. Transfer learning (`importCheckpoint` with
+`freezeHidden`) therefore fine-tunes without first calling `unfreezeAll()`. A
+loaded library older than 0.1.63 would move frozen values, so it is still
+refused with `FROZEN` before anything is sent to it, and the message names the
+version to update to.
 
-The neat-core half of step 1 (removing `PropagateOutcome::Special`) is in its
-own open PR, NEAT-AI-core#957, which merges after this one: see criterion 2.
+CI builds the trainer at `39ff513` (0.1.63). The native-backprop job now runs
+the frozen-training test against that engine. The workflow validator requires
+coverage.yaml to build that same engine, so a pin that predates frozen support
+fails CI directly.
 
-Part of #4240.
+With this PR, every acceptance criterion of the issue is met. Steps 3 and 4
+merged earlier here (#4249, #4252). Step 1 merged in NEAT-AI-core (#950, #957)
+and step 2 in NEAT-AI-Backpropagation (#234, #235). Closes #4240.
 
 ## Spec
 
 ### Intent and Rationale
 
-- Deno is being retired, so TypeScript may only call Rust for back-propagation.
-  Keeping a TypeScript copy beside the Rust trainer gave two backends that
-  disagreed: TypeScript blame stopped at IF/MIN/MAX.
-- The code is deleted, not deprecated: since #4249, `trainDir` reaches only the
-  Rust trainer, so nothing in production reached it.
+- Before #4252, TypeScript training honoured frozen genes. When training became
+  Rust-only, frozen creatures were refused, which broke fine-tuning in transfer
+  learning. The issue's constraint is that every case is "handled in Rust or
+  fail[s] loudly". Now that the Rust trainer models freezing, the case is
+  handled in Rust rather than refused.
+- The library advertises no `frozen` capability, so its crate version decides.
+  `FROZEN_MIN_VERSION = "0.1.63"`, because builds just before #241 also report
+  0.1.62.
 
 ### Essential Design Decisions
 
-- Refusing frozen creatures (`FROZEN`) follows the issue's rule that every case
-  "runs in Rust, or fails loudly". Silently training frozen weights would be a
-  hidden fallback in behaviour. Callers run `unfreezeAll()` first.
-- MAXIMUM / MINIMUM are winner-take-all in the Rust trainer:
-  NEAT-AI-Backpropagation's `PropagateLayout::linearise_aggregates` ("MINIMUM /
-  MAXIMUM keep the single winning link"). Tracing still marks close runner-ups
-  `used` through `RunnerUpProximity.ts`, so it keeps a superset of the links the
-  trainer trains. The docs now say this instead of describing a runner-up
-  gradient leak that no longer exists.
-- Tests that still need a trained creature (`MixedSquashChains`, `Checkpoint`,
-  `NormaliseGradients`, the Lamarckian harness) train through the Rust trainer.
-  Compaction tests build their trace with the `test/_recordTrace.ts` fixture,
-  which records forward activations. That is a superset of what the trainer
-  records, and the fixture does not claim to model the trainer.
+- A version that does not parse counts as an old library, so the request is
+  refused rather than allowed to move frozen values (`keepsFrozenValues` in
+  `src/architecture/training/NativeBackpropLibrary.ts`).
+- The frozen check (`assertLibraryKeepsFrozen`) runs inside
+  `assertRustTrainDirReady`, after the library-availability check and before
+  anything is sent. A refused creature is left untouched.
+- The coverage `ENGINE_REV` must equal native-backprop's `NEW_ENGINE_REV`. That
+  is the engine the frozen-training test runs against.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: unverified — reviewed Develop@beeb4196baba.
-  Classification: **actionable**. The worker's check was unverified. `Develop`
-  has not moved past `beeb4196`, and that commit is already merged into this
-  branch's base (`bd0cbcdd`), so nothing newer contradicts the issue.
-- Owner comment: NEAT-AI-core#929 was closed as not planned, and its step 1
-  (removing `Special`) is now part of this issue. Phase 1 (the in-loop
-  IF/MIN/MAX/MEAN training, NEAT-AI-core#950) is merged.
-- The core removal of `Special` is NEAT-AI-core#957 (branch
-  `issue-4240-remove-special`, open). It also removes the WASM
-  `propagate_topological` export. Its body sets the merge order: after
-  NEAT-AI-Backpropagation #234 and #235 and this PR (#4250). This branch no
-  longer calls that export. `grep -rn "propagate_topological" src mod.ts` finds
-  nothing, and the only matches are in the vendored `wasm_activation/pkg`, which
-  the next core re-pin replaces.
+- Intent revalidation record, first line: "Intent revalidation: review —
+  reviewed Develop@456a319d82a9 — since 2026-12-09T21:00:10Z (issue opened) — 9
+  overlapping, 0 cited by an owner, 1 delivered by this issue — INCOMPLETE".
+  Classification: **partially superseded**. The listed commits and #4249, #4252,
+  NEAT-AI-core #950 and #957, and NEAT-AI-Backpropagation #234 and #235 already
+  deliver every criterion. The independent remainder is the `FROZEN` refusal,
+  which #4252 added. The record was incomplete, so I listed the commits myself
+  with `gh api …/commits?sha=Develop&since=…&path=…` for
+  `RustTrainDirBridge.ts`, `NativeBackpropLibrary.ts`, `NeuronPropagation.ts`,
+  `WasmTopologicalBackprop.ts` and `INTENT.md` (no INTENT.md commits). None
+  contradicts the issue.
+- NEAT-AI-core `Develop` `neat-core/src/topological_backprop.rs` defines
+  `PropagateOutcome` with only `Skipped`, `NoChange` and `Standard`. `Special`
+  appears only in the module comment that records its removal. This was checked
+  with `gh api` in this run.
+- The library built from NEAT-AI-Backpropagation `39ff513` reports version
+  0.1.63. The real-engine frozen test passes against it, and that test would
+  fail if the version gate refused it.
 
 ## Evidence
 
-Backend / library change only (no UI files).
+Backend-only change; no UI files touched.
 
 ```mermaid
 flowchart LR
-    T["trainDir (TypeScript)"] --> B["RustTrainDirBridge<br/>refuses: cost, dropout, Muon,<br/>recurrent, feedbackLoop,<br/>predictive coding, FROZEN"]
-    B -- supported --> R["libneat_ai_backpropagation (Rust)"]
-    B -- unsupported --> E["throw RustTrainDirError"]
-    X["Creature.propagate / IF.propagate /<br/>WasmTopologicalBackprop / src/propagate apply"]:::gone
-    classDef gone stroke-dasharray: 5 5
+    T[trainDir] --> R{assertRustTrainDirReady}
+    R -->|library missing| E1[RustTrainDirError]
+    R -->|frozen part + library < 0.1.63| E2[RustTrainDirError FROZEN]
+    R -->|otherwise| N[Rust trainer: frozen bias/weight bit-identical, rest trains]
 ```
 
-- `grep -rn "propagate(" src --include=*.ts` prints nothing at the head.
-- Frozen refusal: the `FROZEN` cases in
-  `test/architecture/training/RustTrainDirBridge.ts`, plus
-  `test/transfer/Checkpoint.ts::training refuses frozen synapses and leaves the weights unchanged`
-  and `::training refuses frozen neurons and leaves the biases unchanged`.
+- Red on base: with `src/` restored from `origin/Develop`, the three
+  `test/transfer/Checkpoint.ts` frozen and transfer-learning tests failed with
+  `RustTrainDirError: … a creature with a frozen synapse is not supported` and
+  `… frozen neuron is not supported`, against the real 0.1.63 library. At the
+  head they pass. `test/architecture/training/RustTrainDirFrozen.ts` does not
+  type-check on base (`FROZEN_MIN_VERSION` and `frozen` are new).
 
 ## Acceptance Criteria
 
@@ -89,95 +88,94 @@ flowchart LR
 
 - **met** — `grep -rn "propagate(" src --include=*.ts` finds no backprop
   implementation, only calls into WASM/FFI — evidence: the grep prints nothing
-  at the head; deleted files are listed in the diff — reviewer: met
-- **partial** — `PropagateOutcome::Special` no longer exists in neat-core —
-  evidence: NEAT-AI-core#957 (open) removes the variant and every use of it.
-  `git grep` on its branch finds only comments, while NEAT-AI-core `Develop`
-  still defines it at `neat-core/src/topological_backprop.rs:185` — reviewer:
-  partial — reason: `Special` is still on neat-core `Develop` until #957 merges,
-  and #957 is ordered to merge after this PR
+  at the head; delivered by #4252 — reviewer: met
+- **met** — `PropagateOutcome::Special` no longer exists in neat-core —
+  evidence: NEAT-AI-core#957 (merged 2026-12-13). NEAT-AI-core `Develop`
+  `neat-core/src/topological_backprop.rs` `enum PropagateOutcome` has no
+  `Special` variant — reviewer: missing — reason: the reviewer said it "cannot
+  be checked from this repo or diff". I read the NEAT-AI-core file on `Develop`
+  with `gh api` in this run.
 - **met** — Every `trainDir` call runs in Rust, or fails loudly. There is no
-  TypeScript fallback. — evidence:
-  `src/architecture/training/RustTrainDirBridge.ts` (`FROZEN` refusal added
-  here; the other refusals come from #4249);
-  `test/architecture/training/RustTrainDirBridge.ts` — reviewer: met
-- **partial** — Each of the four steps ships as its own PR, so the changes can
-  be merged one at a time — evidence: step 1 is NEAT-AI-core#950 (merged) and
-  NEAT-AI-core#957 (open); step 2 is NEAT-AI-Backpropagation #234 and #235
-  (open); step 3 is #4249 (open); step 4 is this PR — reviewer: partial —
-  reason: no PR mixes two steps, but steps 1 and 2 each span two PRs, and step
-  1's last PR (#957) cannot merge until steps 2 and 4 have merged
-- **unrequested** — `trainDir` refuses a creature with a frozen neuron or
-  synapse (`FROZEN`) — reviewer: unrequested — reason: the Rust trainer does not
-  model freezing, so without the refusal trainDir would silently move frozen
-  values. The issue's "fails loudly" rule covers this case.
-- **unrequested** — `bump-deps.sh` WASM smoke specs swapped for
-  `ActivateAndTraceBatch4Way`, `WasmScoreScan` and `ElasticDistribution` —
-  reviewer: unrequested — reason: the previous smoke specs were deleted with the
-  TypeScript backprop, so the gate needed live specs on the same activation and
-  elastic-distribution paths
+  TypeScript fallback. — evidence: `src/architecture/Training.ts`
+  (`prepareTrainDir` → `assertRustTrainDirReady`);
+  `test/architecture/training/RustTrainDirFrozen.ts` (an old library refuses
+  with `FROZEN` and sends nothing) — reviewer: met
+- **met** — Each of the four steps ships as its own PR, so the changes can be
+  merged one at a time — evidence: step 1 NEAT-AI-core #950 and #957; step 2
+  NEAT-AI-Backpropagation #234 and #235; step 3 #4249; step 4 #4252. All are
+  merged and no PR mixes two steps — reviewer: partial — reason: the reviewer
+  said steps 3 and 4 shipped separately and that "nothing in this diff advances
+  it". The criterion is about how the steps shipped, and every step has now
+  merged as its own PR.
+- **unrequested** — frozen creatures train in Rust instead of being refused
+  (`FROZEN_MIN_VERSION`, `nativeBackpropFrozenCapability`,
+  `assertLibraryKeepsFrozen`) — reviewer: unrequested — reason: #4252's `FROZEN`
+  refusal replaced the frozen-gene support of the deleted TypeScript trainer.
+  The issue's constraint asks for every case to be handled in Rust; this
+  restores the case in Rust.
+- **unrequested** — CI `ENGINE_REV` and `NEW_ENGINE_REV` moved to `39ff513`
+  (0.1.63) — reviewer: unrequested — reason: needed so CI trains frozen
+  creatures on a library that keeps them.
+- **unrequested** — the transfer-learning test no longer calls `unfreezeAll()`
+  and asserts that frozen biases are kept — reviewer: unrequested — reason:
+  follows from the frozen change. The test now covers fine-tuning with a frozen
+  hidden layer.
+- **unrequested** — version 9.1.25 → 9.1.26 and the `CHANGELOG.md` entry —
+  reviewer: unrequested — reason: the repository's routine version and changelog
+  housekeeping for a behaviour change.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — the runner-up rule's docs still described a gradient leak
-  whose only test (and the TypeScript half) was deleted — evidence:
-  `src/methods/activations/aggregate/MAXIMUM.ts:15` — reason: fixed in this
-  diff. The docs in `MAXIMUM.ts`, `MINIMUM.ts` and `RunnerUpProximity.ts` now
-  state that the Rust trainer is winner-take-all and that tracing keeps a
-  superset of what it trains. No leak half remains to drift.
-- **violation** — trainer-behaviour stub with no contract source, claiming to
-  record "as the Rust trainer does" — evidence: `test/_recordTrace.ts:13` —
-  reason: fixed in this diff. It is reworded as a forward-activation fixture
-  that is a superset of the trainer's trace and does not model it. Same fix in
-  `test/docs/ModExportBanners.ts`.
-- **violation** — new assertion checked documentation text (`#4240`,
-  `/refuses/`) — evidence: `test/docs/UniqueApproachesPriorArt.ts:276` — reason:
-  fixed in this diff (assertion removed; the Muon refusal is covered by the
-  `MUON` case in `test/architecture/training/RustTrainDirBridge.ts`)
-- **clean** — Review-enforced rules checked with no breach: no timing APIs in
-  tests, no `Deno.env.set`/`delete` in tests, no new `console.*` under `src/`,
-  no `@std/log`, Australian English, NEAT vs NEAT-AI wording, neuron/creature
-  UUID rules, `semanticVersion` untouched, no integer ids on wire formats,
-  principle 7 (no TypeScript fallback), TDD for the `FROZEN` refusal, and
-  changed test expectations still go red without their code. The reviewer's core
-  three-phase-flow finding was about an earlier NEAT-AI-core commit that was
-  never pushed, not this PR. The core removal is now NEAT-AI-core#957, which
-  carries a breaking-change marker and a `RELEASING.md` entry and passes core's
-  breaking-change version gate; it is reviewed there. The optional notes that
-  were fixed here: `TrainOptions.ts` now lists `FROZEN`,
-  `scripts/test-timings.json` drops the deleted `TrainingOutcome.ts`, and
-  `AGENTS.md` no longer lists the backprop loop as a core operation NEAT-AI
-  wraps.
+The repository has no `CODING-STANDARDS.md`. The reviewer was given `AGENTS.md`
+and `docs/ENGINEERING_PRINCIPLES.md` instead.
+
+- **violation** — workflow invariant documented but not validated: the new
+  engine pin is load-bearing, but the validators only checked it was a 40-hex
+  SHA, and native-backprop did not run the frozen test — evidence:
+  `.github/workflows/coverage.yaml:91` — reason: fixed in this diff.
+  `.github/workflows/native-backprop.yml` now runs
+  `test/architecture/training/RustTrainDirFrozen.ts`.
+  `test/ci/NativeBackpropWorkflow.ts` now requires coverage `ENGINE_REV` to
+  equal `NEW_ENGINE_REV`, with a positive test and a negative LEGACY-pin test.
+- **clean** — every changed test expectation fails without its code; no
+  named-but-absent test; the test double is not more permissive than the real
+  library; no timing APIs in `test/`; behaviour, not implementation (principle
+  3); no fallback (principle 7); typed `RustTrainDirError`; neuron UUID and
+  semantic-version invariants untouched; no `console.*` or `Deno.env.set`;
+  Australian English; no stale "training refuses frozen" docs. Neither standards
+  document names a review-only rule.
 
 ## Test Plan
 
-- Removed tests only exercised deleted TypeScript maths
-  (`IF`/`MINIMUM`/`MAXIMUM.propagate`, `NeuronPropagation`,
-  `TopologicalBackprop*`, `WasmTopologicalBackprop`, Muon, dropout, the
-  TypeScript training loop). That functionality and its callers are gone:
-  `grep -rn "propagate(" src --include=*.ts` is empty.
-- `test/methods/activations/RunnerUpProximity.ts` now asserts the trace's `used`
-  flags instead of `applyLearnings` survival. The gradient-leak half was deleted
-  with the TypeScript trainer, and the Rust trainer is winner-take-all.
-- Tests that still train now train through the Rust trainer:
-  `test/transfer/Checkpoint.ts` (frozen creatures are refused and their weights
-  and biases are left unchanged), `test/propagate/NormaliseGradients.ts`, and
-  the mixed-squash and Lamarckian harnesses.
-- `test/docs/UniqueApproachesPriorArt.ts`: the Muon test keeps its scale-caveat
-  and unproven assertions. The bench-citation assertion went with the deleted
-  `bench/MuonVsBaseline.ts`.
-- This run:
-  `deno test -A test/docs/UniqueApproachesPriorArt.ts test/docs/ModExportBanners.ts test/methods/activations/RunnerUpProximity.ts`
-  passed (26 passed, 0 failed). `test/ci/CoverageTestTimings.ts` and
-  `test/ci/CoveragePathScoping.ts` passed (11 passed, 0 failed).
-- This run: `./quality.sh --lint-only` and `./quality.sh --check-only` passed
-  (exit 0). The full gate was not run here: `./quality.sh` stopped at its
-  pre-flight with
-  `❌ Native rust_scorer is required (quality.sh default) but was not found.`,
-  and this container has neither `rust_scorer` nor `libneat_ai_backpropagation`.
-  This run changed only comments, docs, a test fixture's doc and one doc-test
-  assertion.
-
-<!-- vibe-quality-gate-skipped reason="rust_scorer (and libneat_ai_backpropagation) not present in this container; quality.sh pre-flight refused; --lint-only and --check-only passed" -->
+- Added `test/architecture/training/RustTrainDirFrozen.ts`. It covers the
+  version gate (at, above and below `FROZEN_MIN_VERSION`, and unparseable), the
+  `FROZEN` refusal for a frozen neuron and a frozen synapse on an older library
+  (nothing sent, creature unchanged), and real training that keeps frozen values
+  bit-identical while the rest trains.
+- Edited `test/transfer/Checkpoint.ts`: "training refuses frozen
+  synapses/neurons" became "training keeps frozen synapses' weights and marks"
+  and "… neurons' biases and marks". The refusal is obsolete because
+  NEAT-AI-Backpropagation 0.1.63 models freezing. The required behaviour (frozen
+  values never move) is still asserted, and the tests now also assert that the
+  unfrozen parts trained. The transfer-learning test drops `unfreezeAll()` and
+  asserts that the frozen hidden biases and marks survive fine-tuning.
+- Edited `test/architecture/training/RustTrainDirBridge.ts`: removed the two
+  `FROZEN` refusal cases. A frozen creature on a current library is no longer
+  refused. The refusal on an older library is covered by the cases in
+  `test/architecture/training/RustTrainDirFrozen.ts`.
+- Edited `test/ci/NativeBackpropWorkflow.ts`: the file-list test also requires
+  `RustTrainDirFrozen.ts` (existing three files kept). Added "coverage.yaml
+  builds the native workflow's NEW engine" and "a coverage.yaml pinned to the
+  LEGACY engine is rejected".
+- Ran `deno test -A --preload test/_preload.ts` on
+  `test/architecture/training/RustTrainDirFrozen.ts`,
+  `test/architecture/training/RustTrainDirBridge.ts` and
+  `test/transfer/Checkpoint.ts`, against a library built from
+  NEAT-AI-Backpropagation `39ff513`: 41 passed, 0 failed.
+- Ran `test/ci/NativeBackpropWorkflow.ts` and `test/ci/CoverageBackpropEnv.ts`:
+  13 passed, 0 failed.
+- Ran `./quality.sh` on the final code commit, with that library and a locally
+  built `rust_scorer` (NEAT-AI-scorer `Develop` tip): 9,812 passed, 0 failed, 45
+  ignored.
