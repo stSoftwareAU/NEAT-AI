@@ -12,6 +12,7 @@ import { TopologyError } from "@errors/TopologyError.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { squash as wasmSquashByName } from "@wasm/ActivationMethods.ts";
 import { IF } from "@methods/activations/aggregate/IF.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
@@ -130,7 +131,8 @@ export function calculateSquashErrorFromRaw(
     if (i % DEADLINE_CHECK_INTERVAL_RECORDS === 0 && isPastDeadline()) {
       return undefined;
     }
-    const d = Math.fround(squashFunction.squash(rawValues[i])) -
+    const d =
+      Math.fround(wasmSquashByName(squashFunction.getName(), rawValues[i])) -
       Math.fround(idealActivations[i]);
     totalError += d * d;
   }
@@ -269,7 +271,10 @@ export function findCandidateSquash(
     neuronErrors.push(avgError);
 
     const idealValue = value + avgError;
-    const idealActivation = currentSquashMethod.squash(idealValue);
+    const idealActivation = wasmSquashByName(
+      currentSquashMethod.getName(),
+      idealValue,
+    );
     idealActivations.push(idealActivation);
   }
 
@@ -342,9 +347,7 @@ export function findCandidateSquash(
   let bestSquashFunction: ActivationInterface | undefined = undefined;
 
   const squashFunctions: ActivationInterface[] = Activations.list().filter(
-    (activation) => {
-      return (activation as ActivationInterface).squash !== undefined;
-    },
+    (activation) => hasScalarSquash(activation),
   ) as ActivationInterface[];
 
   // Randomise the order of the squash functions using Fisher-Yates shuffle
@@ -413,7 +416,10 @@ export function findCandidateSquash(
           }
           const value = rawValues[i];
           const currentActivation = currentActivations[i];
-          const newActivation = bestSquashMethod.squash(value);
+          const newActivation = wasmSquashByName(
+            bestSquashMethod.getName(),
+            value,
+          );
           const idealActivation = idealActivations[i];
           const error = neuronErrors[i];
 
@@ -461,8 +467,14 @@ export function findCandidateSquash(
       const val = records[i].value;
       if (Number.isFinite(val)) {
         const eps = 1e-4;
-        const y1 = currentSquashMethod.squash(val as number);
-        const y2 = currentSquashMethod.squash((val as number) + eps);
+        const y1 = wasmSquashByName(
+          currentSquashMethod.getName(),
+          val as number,
+        );
+        const y2 = wasmSquashByName(
+          currentSquashMethod.getName(),
+          (val as number) + eps,
+        );
         const derivative = (y2 - y1) / eps;
         if (Number.isFinite(derivative)) {
           derivativeSum += Math.abs(derivative);
@@ -619,7 +631,10 @@ export async function analyzeSelectedNeuronsForHarmfulRemoval(
               : 0;
 
             const idealValue = value + avgError;
-            const idealActivation = currentSquashMethod.squash(idealValue);
+            const idealActivation = wasmSquashByName(
+              currentSquashMethod.getName(),
+              idealValue,
+            );
             idealActivations.push(idealActivation);
           }
 

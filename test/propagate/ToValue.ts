@@ -1,7 +1,8 @@
 import { assertAlmostEquals } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { toValue } from "@propagate/BackPropagation.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { squash as bridgeSquash } from "@wasm/ActivationMethods.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 
 function makeCreature() {
@@ -70,7 +71,7 @@ Deno.test("toValue - round-trip through squash preserves value for all squash fu
     neuron.setSquash(name);
 
     const squash = neuron.findSquash();
-    if ((squash as ActivationInterface).squash) {
+    if (hasScalarSquash(squash)) {
       for (let i = 0; i < activations.length; i++) {
         let expected = activations[i];
         const range = squash.range;
@@ -79,7 +80,7 @@ Deno.test("toValue - round-trip through squash preserves value for all squash fu
 
         const value = toValue(neuron, expected);
 
-        const actualActivation = (squash as ActivationInterface).squash(value);
+        const actualActivation = bridgeSquash(name, value);
 
         const value2 = toValue(neuron, actualActivation, value);
 

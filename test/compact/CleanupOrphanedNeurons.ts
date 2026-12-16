@@ -385,8 +385,8 @@ Deno.test("cleanupOrphanedNeurons - should apply squash function when converting
   // the raw bias value directly instead of applying the activation function.
 
   const rawBias = 0.5;
-  const logistic = new LOGISTIC();
-  const expectedSquashedBias = logistic.squash(rawBias); // Should be ~0.6224593312
+  // 1 / (1 + e^-0.5)
+  const expectedSquashedBias = 0.6224593312;
 
   const creatureExport: CreatureExport = {
     neurons: [
@@ -454,8 +454,8 @@ Deno.test("cleanupOrphanedNeurons - should apply TANH squash function when conve
   // works generically for all squash functions.
 
   const rawBias = 1.5;
-  const tanh = new TANH();
-  const expectedSquashedBias = tanh.squash(rawBias); // Should be ~0.9051482536
+  // tanh(1.5)
+  const expectedSquashedBias = 0.9051482536;
 
   const creatureExport: CreatureExport = {
     neurons: [

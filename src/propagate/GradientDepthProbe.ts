@@ -32,6 +32,8 @@ import {
   runnerUpProximity,
 } from "@methods/activations/aggregate/RunnerUpProximity.ts";
 import { ActivationError } from "@errors/ActivationError.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { derivative as wasmDerivative } from "@wasm/ActivationMethods.ts";
 import {
   BucketAccumulator,
   DEFAULT_QUANTILE_SAMPLE_LIMIT,
@@ -92,16 +94,6 @@ export interface GradientDepthProbeOptions {
   quantileSampleLimit?: number;
 }
 
-/** A scalar activation exposing the derivative the reverse sweep needs. */
-type Differentiable = { derivative(x: number): number };
-
-function asDifferentiable(squash: unknown): Differentiable | undefined {
-  const candidate = squash as Partial<Differentiable> | undefined;
-  return typeof candidate?.derivative === "function"
-    ? candidate as Differentiable
-    : undefined;
-}
-
 /**
  * How one neuron turns its inward synapses into a gradient for each source.
  *
@@ -124,7 +116,7 @@ const LocalKind = {
  */
 interface LocalDerivatives {
   kind: Int8Array;
-  /** `squash.derivative(value)` for {@link LocalKind.Scalar} neurons. */
+  /** `derivative(squash, value)` (neat-core, via the WASM bridge) for {@link LocalKind.Scalar} neurons. */
   slope: Float64Array;
   /** Winning inward synapse for {@link LocalKind.Select} neurons. */
   selected: (Synapse | undefined)[];
@@ -417,20 +409,20 @@ function fillLocalDerivatives(
         for (const synapse of sources) {
           value += activations[synapse.from] * synapse.weight;
         }
-        const squash = asDifferentiable(neuron.findSquash());
-        if (squash === undefined) {
+        const squash = neuron.findSquash();
+        if (!hasScalarSquash(squash)) {
           // Recording this as a zero slope would file it under
           // `zero-derivative` and blame the squash for a saturation that
           // was never measured. Fail loud instead.
           throw new ActivationError(
-            `${neuron.squash} exposes no derivative(); the gradient-depth ` +
+            `${neuron.squash} is not a scalar squash; the gradient-depth ` +
               `probe cannot measure neuron ${index}`,
             "UNKNOWN_ACTIVATION",
             neuron.squash ?? "unknown",
             value,
           );
         }
-        local.slope[index] = squash.derivative(value);
+        local.slope[index] = wasmDerivative(squash.getName(), value);
         break;
       }
     }

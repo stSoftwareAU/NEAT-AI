@@ -1,5 +1,5 @@
 /**
- * Unit tests for activation function calculateError() method.
+ * Unit tests for the calculateError bridge in src/wasm/ActivationMethods.ts.
  *
  * Verifies that each activation's error calculation produces finite,
  * directionally correct results for typical training scenarios.
@@ -8,29 +8,12 @@
  */
 
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
-import { Activations } from "@methods/activations/Activations.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import {
+  calculateError,
+  squash,
+} from "@wasm/ActivationMethods.ts";
 
-/** Helper to get an activation with squash available. */
-function findActivation(name: string): ActivationInterface {
-  return Activations.find(name) as unknown as ActivationInterface;
-}
-
-/** Type guard for activations that implement calculateError. */
-function hasCalculateError(
-  act: ActivationInterface,
-): act is ActivationInterface & {
-  calculateError(
-    currentActivation: number,
-    targetActivation: number,
-    currentValue: number,
-  ): number;
-} {
-  return typeof (act as unknown as Record<string, unknown>).calculateError ===
-    "function";
-}
-
-/** Standard activations that implement calculateError. */
+/** Standard activations whose error calculation is covered. */
 const ACTIVATIONS_WITH_CALCULATE_ERROR: string[] = [
   "IDENTITY",
   "ReLU",
@@ -68,23 +51,17 @@ const ACTIVATIONS_WITH_CALCULATE_ERROR: string[] = [
 
 for (const name of ACTIVATIONS_WITH_CALCULATE_ERROR) {
   Deno.test(`${name}: calculateError returns 0 when target equals current`, () => {
-    const act = findActivation(name);
-    assert(hasCalculateError(act), `${name} should implement calculateError`);
-
-    const activation = act.squash(1);
-    const error = act.calculateError(activation, activation, 1);
+    const activation = squash(name, 1);
+    const error = calculateError(name, activation, activation, 1);
     assertEquals(error, 0);
   });
 }
 
 for (const name of ACTIVATIONS_WITH_CALCULATE_ERROR) {
   Deno.test(`${name}: calculateError returns finite number`, () => {
-    const act = findActivation(name);
-    assert(hasCalculateError(act), `${name} should implement calculateError`);
-
-    const current = act.squash(0.5);
-    const target = act.squash(1);
-    const error = act.calculateError(current, target, 0.5);
+    const current = squash(name, 0.5);
+    const target = squash(name, 1);
+    const error = calculateError(name, current, target, 0.5);
     assert(
       Number.isFinite(error),
       `${name} calculateError returned non-finite: ${error}`,
@@ -94,11 +71,8 @@ for (const name of ACTIVATIONS_WITH_CALCULATE_ERROR) {
 
 for (const name of ACTIVATIONS_WITH_CALCULATE_ERROR) {
   Deno.test(`${name}: calculateError direction is correct for positive delta`, () => {
-    const act = findActivation(name);
-    assert(hasCalculateError(act), `${name} should implement calculateError`);
-
-    const current = act.squash(0);
-    const target = act.squash(1);
+    const current = squash(name, 0);
+    const target = squash(name, 1);
 
     // Activations like STEP/BIPOLAR may produce identical outputs for
     // squash(0) and squash(1), making directional testing inapplicable
@@ -108,56 +82,41 @@ for (const name of ACTIVATIONS_WITH_CALCULATE_ERROR) {
       `${name}: squash(0) and squash(1) should produce distinct values`,
     );
 
-    const error = act.calculateError(current, target, 0);
+    const error = calculateError(name, current, target, 0);
     // Error should be non-zero (directional)
     assert(error !== 0, `${name} calculateError should be non-zero`);
   });
 }
 
 Deno.test("LOGISTIC calculateError uses derivative for centre region", () => {
-  const act = findActivation("LOGISTIC");
-  assert(hasCalculateError(act), "LOGISTIC should implement calculateError");
-
   // At x=0, sigmoid is 0.5 with strong slope
-  const error = act.calculateError(0.5, 0.7, 0);
+  const error = calculateError("LOGISTIC", 0.5, 0.7, 0);
   assert(Number.isFinite(error));
   assert(error > 0); // Should push value up
 });
 
 Deno.test("TANH calculateError uses derivative for centre region", () => {
-  const act = findActivation("TANH");
-  assert(hasCalculateError(act), "TANH should implement calculateError");
-
   // At x=0, tanh is 0 with strong slope
-  const error = act.calculateError(0, 0.5, 0);
+  const error = calculateError("TANH", 0, 0.5, 0);
   assert(Number.isFinite(error));
   assert(error > 0);
 });
 
 Deno.test("IDENTITY calculateError reflects raw error", () => {
-  const act = findActivation("IDENTITY");
-  assert(hasCalculateError(act), "IDENTITY should implement calculateError");
-
-  const error = act.calculateError(1, 3, 1);
+  const error = calculateError("IDENTITY", 1, 3, 1);
   assert(Number.isFinite(error));
   assert(error > 0);
 });
 
 Deno.test("ReLU calculateError handles active region", () => {
-  const act = findActivation("ReLU");
-  assert(hasCalculateError(act), "ReLU should implement calculateError");
-
   // In active region (x > 0), derivative is 1
-  const error = act.calculateError(2, 5, 2);
+  const error = calculateError("ReLU", 2, 5, 2);
   assert(Number.isFinite(error));
   assert(error > 0);
 });
 
 Deno.test("ReLU calculateError handles dead region", () => {
-  const act = findActivation("ReLU");
-  assert(hasCalculateError(act), "ReLU should implement calculateError");
-
   // In dead region (x <= 0), uses fallback
-  const error = act.calculateError(0, 0.5, -1);
+  const error = calculateError("ReLU", 0, 0.5, -1);
   assert(Number.isFinite(error));
 });

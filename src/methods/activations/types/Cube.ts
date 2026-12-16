@@ -1,20 +1,16 @@
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { ErrorHelper } from "@propagate/ErrorHelper.ts";
-import { ERROR_EPSILON } from "@methods/activations/AbstractActivationInterface.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 
 /**
- * Cube Nonlinearity Activation Function
- *
- * The Cube function raises the input to the power of three (x^3).
- * It is a simple polynomial activation function that can help capture more complex relationships in data.
- * The derivative is calculated as 3 * x^2.
+ * Cube activation function: f(x) = x^3, clamped to the output range.
  *
  * Reference:
  * https://en.wikipedia.org/wiki/Power_function
+ *
+ * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
+ * is called through `@wasm/ActivationMethods.ts`.
  */
-export class Cube implements ActivationInterface, UnSquashInterface {
+export class Cube implements ActivationInterface {
   public mutationProbability = 13;
   public static NAME = "Cube";
 
@@ -22,7 +18,6 @@ export class Cube implements ActivationInterface, UnSquashInterface {
   private static readonly OUTPUT_CLAMP = 1e6;
 
   // Safe maximum input value to prevent overflow when cubing
-  private static readonly MAX_INPUT = Math.cbrt(Cube.OUTPUT_CLAMP);
 
   public readonly range: ActivationRange = new ActivationRange(
     Cube.NAME,
@@ -30,63 +25,8 @@ export class Cube implements ActivationInterface, UnSquashInterface {
     Cube.OUTPUT_CLAMP,
   );
 
-  // Function to estimate the input from the activation value (inverse of the cube function).
-  unSquash(activation: number, _hint?: number): number {
-    // The inverse of the cube function is the cube root
-    return Math.cbrt(activation);
-  }
-
   getName() {
     return Cube.NAME;
-  }
-
-  // Cube function definition
-  squash(x: number) {
-    // Clip the input to the safe maximum range to avoid overflow
-    const clippedX = Math.max(-Cube.MAX_INPUT, Math.min(x, Cube.MAX_INPUT));
-    return this.range.limit(clippedX ** 3, x);
-  }
-
-  derivative(x: number): number {
-    return 3 * x * x;
-  }
-
-  /**
-   * Calculates error for CUBE activation using derivative with fallback.
-   *
-   * Summary:
-   *   f(x)   = x³
-   *   f′(x)  = 3x²
-   *   f⁻¹(y) = ∛y
-   *
-   * Strategy:
-   *   ✅ Use derivative when slope is significant (x ≠ 0)
-   *   🥽 Fall back to unSquash when x ≈ 0 (slope ≈ 0)
-   *   🔒 Clamp result to avoid weight spikes
-   *
-   * Notes:
-   *   - Fully differentiable and invertible
-   *   - Slope vanishes at x = 0, which would cause unstable bac propagation
-   */
-  calculateError(
-    currentActivation: number,
-    targetActivation: number,
-    currentValue: number,
-  ): number {
-    const rawError = targetActivation - currentActivation;
-    if (Math.abs(rawError) < ERROR_EPSILON) return 0;
-
-    const slope = this.derivative(currentValue);
-
-    let error: number;
-    if (Math.abs(slope) > 1e-8) {
-      error = rawError / slope;
-    } else {
-      const targetValue = this.unSquash(targetActivation, currentValue);
-      error = targetValue - currentValue;
-    }
-
-    return ErrorHelper.calculateClampedError(error);
   }
 
   /**

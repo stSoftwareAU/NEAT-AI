@@ -9,6 +9,7 @@ import type { Neuron } from "@architecture/Neuron.ts";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
+import { limitRange } from "@wasm/ActivationMethods.ts";
 import { getLogger } from "@utils/Logger.ts";
 import {
   buildRecordElasticLinks,
@@ -95,7 +96,10 @@ export function record(
       discoverMap,
     );
   } else {
-    const targetActivation = squashMethod.range.limit(requestedActivation);
+    const targetActivation = limitRange(
+      neuron.squash!,
+      requestedActivation,
+    );
 
     let currentValue: number | undefined = discoverRecord.value;
     if (currentValue === undefined || Number.isFinite(currentValue) === false) {

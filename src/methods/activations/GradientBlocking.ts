@@ -13,7 +13,8 @@
  *
  * The classification is **measured, not listed**, so an activation added to the
  * registry tomorrow is classified by what its own `derivative()` does rather
- * than by whether someone remembered to name it:
+ * than by whether someone remembered to name it (the derivative is read from
+ * neat-core through `@wasm/ActivationMethods.ts`):
  *
  * - A scalar activation is blocking when `derivative(x)` returns **exactly
  *   zero** over more than half of {@link DEAD_SAMPLE_GRID}. `HARD_TANH` is dead
@@ -22,7 +23,7 @@
  *   sees both signs, and the issue lists `ReLU` among the well-behaved pool.
  * - `IF`, `MINIMUM` and `MAXIMUM` route the gradient to a subset of their
  *   inbound branches rather than scaling every one, so they are blocking by
- *   construction. They expose no scalar `derivative()` at all, which is what
+ *   construction. They are not scalar squashes (`hasScalarSquash` is false), which is what
  *   {@link GRADIENT_GATING_SQUASHES} records — and
  *   `test/methods/activations/GradientBlocking.ts` fails if a new selectable
  *   activation ever joins them unclassified.
@@ -32,6 +33,8 @@
  */
 
 import { Activations } from "@methods/activations/Activations.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { derivative as wasmDerivative } from "@wasm/ActivationMethods.ts";
 
 /**
  * Pre-activation values the dead-derivative fraction is measured over: 160
@@ -72,8 +75,8 @@ const blockingCache = new Map<string, boolean>();
  * exactly zero.
  *
  * @param name - Canonical name or alias of a registered activation.
- * @returns A fraction in `[0, 1]`, or `undefined` when the activation exposes
- *   no scalar `derivative()` (the aggregates, which are classified
+ * @returns A fraction in `[0, 1]`, or `undefined` when the activation is not a
+ *   scalar squash (the aggregates, which are classified
  *   structurally).
  * @throws {ActivationError} When `name` is not a registered activation.
  */
@@ -83,12 +86,11 @@ export function gradientDeadFraction(name: string): number | undefined {
   const cached = deadFractionCache.get(canonical);
   if (cached !== undefined) return cached;
 
-  const derivative = activation.derivative;
-  if (typeof derivative !== "function") return undefined;
+  if (!hasScalarSquash(activation)) return undefined;
 
   let dead = 0;
   for (const x of DEAD_SAMPLE_GRID) {
-    if (derivative.call(activation, x) === 0) dead++;
+    if (wasmDerivative(canonical, x) === 0) dead++;
   }
   const fraction = dead / DEAD_SAMPLE_GRID.length;
   deadFractionCache.set(canonical, fraction);

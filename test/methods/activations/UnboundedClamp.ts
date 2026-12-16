@@ -7,6 +7,7 @@
  */
 
 import { assert } from "@std/assert";
+import { squash } from "@wasm/ActivationMethods.ts";
 import { TAN } from "@methods/activations/types/TAN.ts";
 import { SQUARE } from "@methods/activations/types/SQUARE.ts";
 import { Cube } from "@methods/activations/types/Cube.ts";
@@ -16,7 +17,7 @@ import { Cube } from "@methods/activations/types/Cube.ts";
 Deno.test("TAN: output clamped for input near π/2 asymptote", () => {
   const tan = new TAN();
   const x = Math.PI / 2 - 1e-15;
-  const result = tan.squash(x);
+  const result = squash("TAN", x);
   assert(
     Number.isFinite(result),
     `TAN squash(${x}) = ${result}, expected finite`,
@@ -30,7 +31,7 @@ Deno.test("TAN: output clamped for input near π/2 asymptote", () => {
 Deno.test("TAN: output clamped for input near -π/2 asymptote", () => {
   const tan = new TAN();
   const x = -Math.PI / 2 + 1e-15;
-  const result = tan.squash(x);
+  const result = squash("TAN", x);
   assert(
     Number.isFinite(result),
     `TAN squash(${x}) = ${result}, expected finite`,
@@ -43,7 +44,7 @@ Deno.test("TAN: output clamped for input near -π/2 asymptote", () => {
 
 Deno.test("TAN: output clamped for large positive input", () => {
   const tan = new TAN();
-  const result = tan.squash(1e10);
+  const result = squash("TAN", 1e10);
   assert(
     Number.isFinite(result),
     `TAN squash(1e10) = ${result}, expected finite`,
@@ -70,7 +71,7 @@ Deno.test("TAN: range reflects clamped bounds", () => {
 
 Deno.test("SQUARE: output clamped for very large input", () => {
   const square = new SQUARE();
-  const result = square.squash(1e30);
+  const result = squash("SQUARE", 1e30);
   assert(
     Number.isFinite(result),
     `SQUARE squash(1e30) = ${result}, expected finite`,
@@ -83,7 +84,7 @@ Deno.test("SQUARE: output clamped for very large input", () => {
 
 Deno.test("SQUARE: output clamped for large negative input", () => {
   const square = new SQUARE();
-  const result = square.squash(-1e30);
+  const result = squash("SQUARE", -1e30);
   assert(
     Number.isFinite(result),
     `SQUARE squash(-1e30) = ${result}, expected finite`,
@@ -106,7 +107,7 @@ Deno.test("SQUARE: range reflects clamped bounds", () => {
 
 Deno.test("CUBE: output clamped for very large positive input", () => {
   const cube = new Cube();
-  const result = cube.squash(1e30);
+  const result = squash("Cube", 1e30);
   assert(
     Number.isFinite(result),
     `CUBE squash(1e30) = ${result}, expected finite`,
@@ -119,7 +120,7 @@ Deno.test("CUBE: output clamped for very large positive input", () => {
 
 Deno.test("CUBE: output clamped for very large negative input", () => {
   const cube = new Cube();
-  const result = cube.squash(-1e30);
+  const result = squash("Cube", -1e30);
   assert(
     Number.isFinite(result),
     `CUBE squash(-1e30) = ${result}, expected finite`,
@@ -155,7 +156,7 @@ Deno.test("No activation produces magnitudes like 1e63", () => {
 
   for (const { name, fn } of activations) {
     for (const x of extremeInputs) {
-      const result = fn.squash(x);
+      const result = squash(name === "CUBE" ? "Cube" : name, x);
       assert(
         Number.isFinite(result),
         `${name} squash(${x}) = ${result}, expected finite`,

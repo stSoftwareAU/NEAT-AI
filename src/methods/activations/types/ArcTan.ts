@@ -1,9 +1,5 @@
-import { ActivationError } from "@errors/ActivationError.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { ErrorHelper } from "@propagate/ErrorHelper.ts";
-import { ERROR_EPSILON } from "@methods/activations/AbstractActivationInterface.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 
 /**
  * ArcTan (Inverse Tangent) Activation Function
@@ -14,12 +10,14 @@ import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.t
  *
  * Reference:
  * https://en.wikipedia.org/wiki/Inverse_trigonometric_functions#Arctangent
+ *
+ * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
+ * is called through `@wasm/ActivationMethods.ts`.
  */
-export class ArcTan implements ActivationInterface, UnSquashInterface {
+export class ArcTan implements ActivationInterface {
   public mutationProbability = 23;
   public static NAME = "ArcTan";
 
-  private static readonly EPSILON = 1e-5;
   private static readonly rangeStatic = new ActivationRange(
     ArcTan.NAME,
     -Math.PI / 2,
@@ -28,90 +26,8 @@ export class ArcTan implements ActivationInterface, UnSquashInterface {
 
   public readonly range: ActivationRange = ArcTan.rangeStatic;
 
-  squash(x: number): number {
-    return Math.atan(x);
-  }
-
-  unSquash(activation: number, hint?: number): number {
-    ArcTan.rangeStatic.validate(activation, hint);
-
-    const upper = Math.PI / 2 - ArcTan.EPSILON;
-    const lower = -Math.PI / 2 + ArcTan.EPSILON;
-
-    if (activation >= upper) {
-      // ArcTan never truly reaches +π/2 for finite inputs.
-      // If we are asked to invert a saturated activation (often due to clamping),
-      // prefer the smallest-change solution by returning the current raw value.
-      // This prevents record/discovery paths from generating astronomical errors
-      // (eg. 1e12+) that dominate MSE and slow evolution dramatically.
-      if (typeof hint === "number" && Number.isFinite(hint)) {
-        return hint;
-      }
-      // Fallback to a large but *finite* value if no hint is available.
-      return 1e6;
-    }
-
-    if (activation <= lower) {
-      if (typeof hint === "number" && Number.isFinite(hint)) {
-        return hint;
-      }
-      return -1e6;
-    }
-
-    const value = Math.tan(activation);
-    if (!Number.isFinite(value)) {
-      throw new ActivationError(
-        `ArcTan unSquash(${activation}) → non-finite result: ${value}`,
-        "NON_FINITE_RESULT",
-        "ArcTan",
-        activation,
-      );
-    }
-
-    return value;
-  }
-
   getName(): string {
     return ArcTan.NAME;
-  }
-
-  /**
-   * Derivative of arctangent function:
-   * f(x) = arctan(x)
-   * f′(x) = 1 / (1 + x²)
-   */
-  derivative(x: number): number {
-    return 1 / (1 + x * x);
-  }
-
-  /**
-   * Calculates error for ArcTan activation using derivative-based strategy.
-   *
-   * Summary:
-   *   f(x) = arctangent(x)
-   *   f′(x) = 1 / (1 + x²)
-   *
-   * Strategy:
-   *   ✅ Always use derivative (slope is finite and non-zero).
-   *   ❌ No fallback required — ArcTan is smooth and invertible with no dead zones.
-   *
-   * Notes:
-   *   - Error is scaled by inverse of slope to estimate pre-activation delta.
-   *   - Derivative shrinks for large |x|, but never reaches zero.
-   *   - ArcTan is well-suited for derivative-based error propagation.
-   */
-  calculateError(
-    currentActivation: number,
-    targetActivation: number,
-    currentValue: number,
-  ): number {
-    const rawError = targetActivation - currentActivation;
-    if (Math.abs(rawError) < ERROR_EPSILON) return 0;
-
-    const slope = this.derivative(currentValue);
-
-    // Always safe: derivative never zero or undefined for ArcTan
-    return ErrorHelper.calculateClampedError(rawError / slope);
   }
 
   /**

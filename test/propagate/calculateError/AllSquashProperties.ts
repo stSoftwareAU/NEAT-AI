@@ -12,8 +12,7 @@
  * Closes #1389
  */
 import { assert, assertAlmostEquals } from "@std/assert";
-import { Activations } from "@methods/activations/Activations.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { calculateError, squash } from "@wasm/ActivationMethods.ts";
 
 /**
  * All standard (non-aggregate, non-deprecated) squash function names.
@@ -78,15 +77,11 @@ const TEST_VALUES = [
 // ============================================================================
 for (const name of STANDARD_SQUASH_NAMES) {
   Deno.test(`${name}.calculateError: zero error on perfect match`, () => {
-    const activation = Activations.find(name);
-    const squash = activation as unknown as ActivationInterface;
-    if (!activation.calculateError) return;
-
     for (const value of TEST_VALUES) {
-      const act = squash.squash(value);
+      const act = squash(name, value);
       if (!Number.isFinite(act)) continue;
 
-      const error = activation.calculateError(act, act, value);
+      const error = calculateError(name, act, act, value);
       assertAlmostEquals(
         error,
         0,
@@ -102,10 +97,6 @@ for (const name of STANDARD_SQUASH_NAMES) {
 // ============================================================================
 for (const name of STANDARD_SQUASH_NAMES) {
   Deno.test(`${name}.calculateError: always produces finite error`, () => {
-    const activation = Activations.find(name);
-    const squash = activation as unknown as ActivationInterface;
-    if (!activation.calculateError) return;
-
     // Test with various current/target value pairs
     const valuePairs = [
       [0, 1],
@@ -120,17 +111,13 @@ for (const name of STANDARD_SQUASH_NAMES) {
     ];
 
     for (const [currentVal, targetVal] of valuePairs) {
-      const currentAct = squash.squash(currentVal);
-      const targetAct = squash.squash(targetVal);
+      const currentAct = squash(name, currentVal);
+      const targetAct = squash(name, targetVal);
       if (!Number.isFinite(currentAct) || !Number.isFinite(targetAct)) {
         continue;
       }
 
-      const error = activation.calculateError(
-        currentAct,
-        targetAct,
-        currentVal,
-      );
+      const error = calculateError(name, currentAct, targetAct, currentVal);
       assert(
         Number.isFinite(error),
         `${name}: error must be finite for values (${currentVal}, ${targetVal}), got ${error}`,
@@ -144,10 +131,6 @@ for (const name of STANDARD_SQUASH_NAMES) {
 // ============================================================================
 for (const name of STANDARD_SQUASH_NAMES) {
   Deno.test(`${name}.calculateError: small step improves activation`, () => {
-    const activation = Activations.find(name);
-    const squash = activation as unknown as ActivationInterface;
-    if (!activation.calculateError) return;
-
     // For each test case, verify that applying a small fraction of the
     // error moves the activation closer to the target. A full step can
     // overshoot for steep functions, so we test with a small learning
@@ -163,8 +146,8 @@ for (const name of STANDARD_SQUASH_NAMES) {
     ];
 
     for (const { currentVal, targetVal } of testCases) {
-      const currentAct = squash.squash(currentVal);
-      const targetAct = squash.squash(targetVal);
+      const currentAct = squash(name, currentVal);
+      const targetAct = squash(name, targetVal);
       if (!Number.isFinite(currentAct) || !Number.isFinite(targetAct)) {
         continue;
       }
@@ -172,11 +155,7 @@ for (const name of STANDARD_SQUASH_NAMES) {
       // Skip if activations are already equal (within epsilon)
       if (Math.abs(targetAct - currentAct) < 1e-6) continue;
 
-      const error = activation.calculateError(
-        currentAct,
-        targetAct,
-        currentVal,
-      );
+      const error = calculateError(name, currentAct, targetAct, currentVal);
 
       // Skip if error is too small to be meaningful
       if (Math.abs(error) < 1e-6) continue;
@@ -184,7 +163,7 @@ for (const name of STANDARD_SQUASH_NAMES) {
       // Apply a small fraction of the error (learning rate)
       const smallStep = error * 0.01;
       const improvedValue = currentVal + smallStep;
-      const improvedAct = squash.squash(improvedValue);
+      const improvedAct = squash(name, improvedValue);
 
       const currentDistance = Math.abs(targetAct - currentAct);
       const improvedDistance = Math.abs(targetAct - improvedAct);
@@ -206,10 +185,6 @@ for (const name of STANDARD_SQUASH_NAMES) {
 // ============================================================================
 for (const name of STANDARD_SQUASH_NAMES) {
   Deno.test(`${name}.calculateError: error is clamped within bounds`, () => {
-    const activation = Activations.find(name);
-    const squash = activation as unknown as ActivationInterface;
-    if (!activation.calculateError) return;
-
     // Use extreme value differences to try to produce large errors
     const extremePairs = [
       [0, 100],
@@ -220,17 +195,13 @@ for (const name of STANDARD_SQUASH_NAMES) {
     ];
 
     for (const [currentVal, targetVal] of extremePairs) {
-      const currentAct = squash.squash(currentVal);
-      const targetAct = squash.squash(targetVal);
+      const currentAct = squash(name, currentVal);
+      const targetAct = squash(name, targetVal);
       if (!Number.isFinite(currentAct) || !Number.isFinite(targetAct)) {
         continue;
       }
 
-      const error = activation.calculateError(
-        currentAct,
-        targetAct,
-        currentVal,
-      );
+      const error = calculateError(name, currentAct, targetAct, currentVal);
 
       assert(
         error >= -100 && error <= 100,

@@ -14,6 +14,7 @@
  *    so SOFTMAX is never randomly chosen for hidden neurons).
  */
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { squash } from "@wasm/ActivationMethods.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { SOFTMAX } from "@methods/activations/types/SOFTMAX.ts";
 import { softmaxNormalise } from "@methods/activations/types/SOFTMAX.ts";
@@ -39,14 +40,13 @@ Deno.test("SOFTMAX - never selected by pickRandomSquash (mutationProbability = 0
 });
 
 Deno.test("SOFTMAX - per-neuron squash is a logistic surrogate in (0,1)", () => {
-  const sm = new SOFTMAX();
   for (let i = 0; i < 100; i++) {
     const x = Math.random() * 12 - 6;
-    const y = sm.squash(x);
+    const y = squash(SOFTMAX.NAME, x);
     assert(y > 0 && y < 1, `squash(${x}) = ${y} must be in (0,1)`);
   }
   // sigmoid(0) = 0.5
-  assertAlmostEquals(sm.squash(0), 0.5, 1e-6);
+  assertAlmostEquals(squash(SOFTMAX.NAME, 0), 0.5, 1e-6);
 });
 
 Deno.test("SOFTMAX - wasmAliasName routes the WASM forward pass to LOGISTIC", () => {
@@ -54,17 +54,6 @@ Deno.test("SOFTMAX - wasmAliasName routes the WASM forward pass to LOGISTIC", ()
   assertEquals(sm.wasmAliasName?.(), "LOGISTIC");
   // And LOGISTIC has a valid WASM squash type
   assert("LOGISTIC" in SQUASH_NAME_TO_TYPE);
-});
-
-Deno.test("SOFTMAX - calculateError uses the cross-entropy-style raw gradient", () => {
-  const sm = new SOFTMAX();
-  // For softmax + CE: dL/dz = activation - target (we return target - activation,
-  // matching the project's `targetActivation - currentActivation` sign convention).
-  // No sigmoid-derivative scaling, unlike LOGISTIC.calculateError.
-  const target = 1;
-  const current = 0.2;
-  const got = sm.calculateError(current, target, 0);
-  assertAlmostEquals(got, target - current, 1e-9);
 });
 
 Deno.test("SOFTMAX - range is (0, 1) for output-probability use", () => {

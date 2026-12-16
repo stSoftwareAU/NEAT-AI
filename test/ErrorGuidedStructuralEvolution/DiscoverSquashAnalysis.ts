@@ -15,6 +15,8 @@ import {
 import type { CandidateHarmfulNeuron } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { squash as bridgeSquash } from "@wasm/ActivationMethods.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 
 /**
@@ -98,7 +100,9 @@ Deno.test("calculateSquashError - handles large arrays", () => {
 Deno.test("calculateSquashErrorFromRaw - matches the mapped calculateSquashError", () => {
   const squash = Activations.find("LOGISTIC") as ActivationInterface;
   const rawValues = [-2.0, -0.5, 0.0, 0.5, 2.0, 5.0, -3.3];
-  const idealActivations = rawValues.map((v) => squash.squash(v) + 0.01 * v);
+  const idealActivations = rawValues.map((v) =>
+    bridgeSquash("LOGISTIC", v) + 0.01 * v
+  );
 
   const fused = calculateSquashErrorFromRaw(
     squash,
@@ -106,7 +110,9 @@ Deno.test("calculateSquashErrorFromRaw - matches the mapped calculateSquashError
     idealActivations,
   );
   // The legacy path materialised a temp array of squashed values first.
-  const tempActivations = rawValues.map((v) => squash.squash(v));
+  const tempActivations = rawValues.map((v) =>
+    bridgeSquash("LOGISTIC", v)
+  );
   const reference = calculateSquashError(idealActivations, tempActivations);
 
   // Math.fround parity means the two agree to the bit.
@@ -116,7 +122,9 @@ Deno.test("calculateSquashErrorFromRaw - matches the mapped calculateSquashError
 Deno.test("calculateSquashErrorFromRaw - zero when squash hits the ideals exactly", () => {
   const squash = Activations.find("IDENTITY") as ActivationInterface;
   const rawValues = [0.1, -0.2, 3.0];
-  const idealActivations = rawValues.map((v) => squash.squash(v));
+  const idealActivations = rawValues.map((v) =>
+    bridgeSquash("IDENTITY", v)
+  );
   const error = calculateSquashErrorFromRaw(
     squash,
     rawValues,
@@ -126,12 +134,11 @@ Deno.test("calculateSquashErrorFromRaw - zero when squash hits the ideals exactl
 });
 
 Deno.test("calculateSquashErrorFromRaw - picks the same best candidate as the legacy loop", () => {
-  const truth = Activations.find("TANH") as ActivationInterface;
-  const rawValues = Array.from({ length: 200 }, (_, i) => Math.sin(i) * 3);
-  const idealActivations = rawValues.map((v) => truth.squash(v));
+    const rawValues = Array.from({ length: 200 }, (_, i) => Math.sin(i) * 3);
+  const idealActivations = rawValues.map((v) => bridgeSquash("TANH", v));
 
   const candidates = Activations.list().filter(
-    (a) => (a as ActivationInterface).squash !== undefined,
+    (a) => hasScalarSquash(a),
   ) as ActivationInterface[];
 
   const pick = (
@@ -153,7 +160,7 @@ Deno.test("calculateSquashErrorFromRaw - picks the same best candidate as the le
     calculateSquashErrorFromRaw(fn, rawValues, idealActivations)
   );
   const legacyBest = pick((fn) =>
-    calculateSquashError(idealActivations, rawValues.map((v) => fn.squash(v)))
+    calculateSquashError(idealActivations, rawValues.map((v) => bridgeSquash(fn.getName(), v)))
   );
 
   assertEquals(fusedBest, legacyBest);
@@ -164,24 +171,18 @@ Deno.test("calculateSquashErrorFromRaw - a deadline passing during the pass retu
   const rawValues = Array.from({ length: 5_000 }, () => 1);
   const idealActivations = Array.from({ length: 5_000 }, () => 0);
 
-  // The squash flips the deadline on its first call, so the pass must stop at
-  // a later record-interval check instead of finishing all 5,000 records.
-  let squashCalls = 0;
-  const flagged = Object.create(identity, {
-    squash: {
-      value: (x: number) => {
-        squashCalls++;
-        return identity.squash(x);
-      },
-    },
-  }) as ActivationInterface;
+  // The first deadline check (record 0) passes and the next one fails, so the
+  // pass must stop at a later record-interval check instead of finishing all
+  // 5,000 records.
+  let deadlineChecks = 0;
   const stopped = calculateSquashErrorFromRaw(
-    flagged,
+    identity,
     rawValues,
     idealActivations,
-    () => squashCalls > 0,
+    () => ++deadlineChecks > 1,
   );
   assertEquals(stopped, undefined);
+  assertEquals(deadlineChecks, 2);
 
   // Control: with no deadline the MSE of (1 - 0)^2 over every record is 1.
   assertEquals(

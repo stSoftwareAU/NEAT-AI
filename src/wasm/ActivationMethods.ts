@@ -5,16 +5,24 @@
  * Issue #1236 - Remove useJs parameter and JS activation fallback paths
  * Issue #1241 - Final cleanup: remove all WASM feature flags and env variables
  * Issue #1256 - Backend is an implementation detail. No env vars required for normal use.
+ * Issue #4295 - The scalar squash / derivative / unSquash / calculateError maths
+ * lives only in neat-core; every caller goes through this module by name.
  *
- * All activation methods delegate to WASM unconditionally. JS is only used for
- * StdInverse (which requires f64 precision to avoid kilounit rounding errors).
- * WASM must always be available and all squash functions must be defined in WASM.
+ * All activation methods delegate to WASM unconditionally. WASM must always be
+ * available and all squash functions must be defined in WASM.
+ *
+ * The one exception is `StdInverse` forward squash and unSquash, which are
+ * computed here in TypeScript (f64) by {@link stdInverseSquash} and
+ * {@link stdInverseUnSquash}. This is explicit, not a fallback: WASM computes in
+ * f32 (observed: wasmSquash(LOGISTIC, 0.3) = 0.5744425058364868 against the f64
+ * 0.574442516811659), and StdInverse yields values near +/-1e12 where f32
+ * rounding is kilounits, which breaks the round trips in
+ * test/propagate/ToValue.ts. neat-core has no f64 export for it. Nothing in
+ * this module catches a WASM failure and retries in TypeScript.
  */
 
 import { WasmError } from "@errors/WasmError.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
-import { hasUnSquash } from "@methods/activations/TypeGuards.ts";
 import { getSquashType, resolveWasmSquashName } from "@wasm/SquashType.ts";
 // Side-effect import: ensures WASM is loaded when this module is first evaluated.
 // Without this, direct imports of ActivationMethods.ts (bypassing mod.ts) would
@@ -22,11 +30,49 @@ import { getSquashType, resolveWasmSquashName } from "@wasm/SquashType.ts";
 import "./WasmAutoInit.ts";
 import {
   wasmCalculateError,
+  wasmDerivative,
+  wasmLimitRange,
   wasmSafeZoneAdjustment,
   wasmSafeZoneAdjustmentBatch,
   wasmSquash,
   wasmUnSquash,
 } from "@wasm/WasmStandaloneFunctions.ts";
+
+/** Resolve a squash name to its WASM type, or throw if WASM does not define it. */
+function resolveSquashType(squashName: string): number {
+  const resolvedName = resolveWasmSquashName(squashName);
+  if (resolvedName === undefined) {
+    throw new WasmError(
+      `Squash function '${squashName}' is not defined in WASM. All squash functions must be implemented in Rust/WASM.`,
+      "ACTIVATION_FAILED",
+    );
+  }
+  return getSquashType(resolvedName);
+}
+
+/**
+ * StdInverse forward squash in f64 (see module doc for why it is not WASM).
+ */
+function stdInverseSquash(x: number): number {
+  // Avoid division by very small numbers that can lead to Infinity or NaN
+  const safeX = Math.abs(x) < 1e-15 ? (x > 0 ? 1e-15 : -1e-15) : x;
+  const value = safeX !== 0 ? 1 / safeX : 0;
+  return Activations.find("StdInverse").range.limit(value, x);
+}
+
+/**
+ * StdInverse unSquash in f64 (see module doc for why it is not WASM).
+ */
+function stdInverseUnSquash(activation: number, hint?: number): number {
+  Activations.find("StdInverse").range.validate(activation, hint);
+
+  if (!Number.isFinite(activation) || Math.abs(activation) < 1e-15) {
+    if (typeof hint === "number" && Number.isFinite(hint)) return hint;
+    return activation > 0 ? Number.MAX_VALUE : -Number.MAX_VALUE;
+  }
+
+  return 1 / activation;
+}
 
 /**
  * Check if a squash function is supported by WASM.
@@ -54,14 +100,7 @@ export function calculateError(
   targetActivation: number,
   currentValue: number,
 ): number {
-  const resolvedName = resolveWasmSquashName(squashName);
-  if (resolvedName === undefined) {
-    throw new WasmError(
-      `Squash function '${squashName}' is not defined in WASM. All squash functions must be implemented in Rust/WASM.`,
-      "ACTIVATION_FAILED",
-    );
-  }
-  const squashType = getSquashType(resolvedName);
+  const squashType = resolveSquashType(squashName);
   return wasmCalculateError(
     squashType,
     currentActivation,
@@ -86,14 +125,7 @@ export function safeZoneAdjustment(
   error: number,
   weight?: number,
 ): number {
-  const resolvedName = resolveWasmSquashName(squashName);
-  if (resolvedName === undefined) {
-    throw new WasmError(
-      `Squash function '${squashName}' is not defined in WASM. All squash functions must be implemented in Rust/WASM.`,
-      "ACTIVATION_FAILED",
-    );
-  }
-  const squashType = getSquashType(resolvedName);
+  const squashType = resolveSquashType(squashName);
   return wasmSafeZoneAdjustment(squashType, rawInput, error, weight);
 }
 
@@ -120,7 +152,7 @@ export function safeZoneAdjustmentBatch(
 
 /**
  * Convert activation value back to pre-squash value.
- * Delegates to WASM unconditionally (except StdInverse which requires f64 precision).
+ * Delegates to WASM unconditionally (except StdInverse, see the module doc).
  *
  * @param squashName - The name of the squash function
  * @param activation - The squashed activation value to invert
@@ -132,32 +164,18 @@ export function unSquash(
   activation: number,
   hint?: number,
 ): number {
-  // StdInverse can easily produce values around ±1e12 for tiny activations.
-  // Returning those via f32 (WASM) introduces ~kilounit rounding error at that scale,
-  // which breaks backprop roundtrip invariants (see test/propagate/ToValue.ts).
-  // Use the JS implementation (f64) for correctness.
+  // StdInverse stays in f64 TypeScript: see the module doc.
   if (squashName === "StdInverse") {
-    const sq = Activations.find(squashName);
-    if (hasUnSquash(sq)) {
-      return sq.unSquash(activation, hint);
-    }
-    return activation;
+    return stdInverseUnSquash(activation, hint);
   }
 
-  const resolvedName = resolveWasmSquashName(squashName);
-  if (resolvedName === undefined) {
-    throw new WasmError(
-      `Squash function '${squashName}' is not defined in WASM. All squash functions must be implemented in Rust/WASM.`,
-      "ACTIVATION_FAILED",
-    );
-  }
-  const squashType = getSquashType(resolvedName);
+  const squashType = resolveSquashType(squashName);
   return wasmUnSquash(squashType, activation, hint);
 }
 
 /**
  * Apply squash function to a value.
- * Delegates to WASM unconditionally (except StdInverse which requires f64 precision).
+ * Delegates to WASM unconditionally (except StdInverse, see the module doc).
  *
  * @param squashName - The name of the squash function
  * @param value - The value to squash
@@ -167,19 +185,35 @@ export function squash(
   squashName: string,
   value: number,
 ): number {
-  // See note in unSquash(): keep StdInverse in JS for f64 precision.
+  // StdInverse stays in f64 TypeScript: see the module doc.
   if (squashName === "StdInverse") {
-    const squashFn = Activations.find(squashName) as ActivationInterface;
-    return squashFn.squash(value);
+    return stdInverseSquash(value);
   }
 
-  const resolvedName = resolveWasmSquashName(squashName);
-  if (resolvedName === undefined) {
-    throw new WasmError(
-      `Squash function '${squashName}' is not defined in WASM. All squash functions must be implemented in Rust/WASM.`,
-      "ACTIVATION_FAILED",
-    );
-  }
-  const squashType = getSquashType(resolvedName);
+  const squashType = resolveSquashType(squashName);
   return wasmSquash(squashType, value);
+}
+
+/**
+ * Derivative of a squash function at a pre-squash value.
+ * Delegates to WASM unconditionally.
+ *
+ * @param squashName - The name of the squash function
+ * @param value - The pre-squash value
+ * @returns The derivative at `value`
+ */
+export function derivative(squashName: string, value: number): number {
+  return wasmDerivative(resolveSquashType(squashName), value);
+}
+
+/**
+ * Clamp a value into the activation range of a squash function.
+ * Delegates to WASM unconditionally.
+ *
+ * @param squashName - The name of the squash function
+ * @param value - The value to limit
+ * @returns The value limited to the squash function's range
+ */
+export function limitRange(squashName: string, value: number): number {
+  return wasmLimitRange(resolveSquashType(squashName), value);
 }

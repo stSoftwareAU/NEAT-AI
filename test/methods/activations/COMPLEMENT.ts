@@ -2,6 +2,7 @@ import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { COMPLEMENT } from "@methods/activations/types/COMPLEMENT.ts";
+import { derivative, squash, unSquash } from "@wasm/ActivationMethods.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
@@ -23,7 +24,6 @@ Deno.test("COMPLEMENT - creature activation matches JS squash", () => {
     creature.exportJSON(),
     createBackPropagationConfig({}),
   );
-  const activation = new COMPLEMENT();
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
     const data = new Float32Array([a]);
@@ -34,7 +34,7 @@ Deno.test("COMPLEMENT - creature activation matches JS squash", () => {
       Math.abs(actual - actual2) < 0.00000001,
       "repeated calls should return the same result",
     );
-    const expected = activation.squash(a);
+    const expected = squash(COMPLEMENT.NAME, a);
     assert(
       Math.abs(expected - actual) < 0.001,
       `${p}) Expected: ${expected}, actual: ${actual}, input: ${a}`,
@@ -43,19 +43,17 @@ Deno.test("COMPLEMENT - creature activation matches JS squash", () => {
 });
 
 Deno.test("COMPLEMENT - known values (1 - x)", () => {
-  const complement = new COMPLEMENT();
-  assertAlmostEquals(complement.squash(0), 1, 1e-10);
-  assertAlmostEquals(complement.squash(1), 0, 1e-10);
-  assertAlmostEquals(complement.squash(0.5), 0.5, 1e-10);
-  assertAlmostEquals(complement.squash(-1), 2, 1e-10);
-  assertAlmostEquals(complement.squash(2), -1, 1e-10);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 0), 1, 1e-5);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 1), 0, 1e-5);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 0.5), 0.5, 1e-5);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, -1), 2, 1e-5);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 2), -1, 1e-5);
 });
 
 Deno.test("COMPLEMENT - involution property: complement(complement(x)) = x", () => {
-  const complement = new COMPLEMENT();
   const inputs = [-5, -1, 0, 0.5, 1, 5];
   for (const x of inputs) {
-    const y = complement.squash(complement.squash(x));
+    const y = squash(COMPLEMENT.NAME, squash(COMPLEMENT.NAME, x));
     assertAlmostEquals(
       y,
       x,
@@ -66,24 +64,21 @@ Deno.test("COMPLEMENT - involution property: complement(complement(x)) = x", () 
 });
 
 Deno.test("COMPLEMENT - edge cases", () => {
-  const complement = new COMPLEMENT();
-  assertAlmostEquals(complement.squash(0), 1, 1e-10);
-  assertAlmostEquals(complement.squash(1), 0, 1e-10);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 0), 1, 1e-5);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 1), 0, 1e-5);
 });
 
 Deno.test("COMPLEMENT - derivative is always -1", () => {
-  const complement = new COMPLEMENT();
-  assertAlmostEquals(complement.derivative(0), -1, 1e-10);
-  assertAlmostEquals(complement.derivative(5), -1, 1e-10);
-  assertAlmostEquals(complement.derivative(-5), -1, 1e-10);
+  assertAlmostEquals(derivative(COMPLEMENT.NAME, 0), -1, 1e-5);
+  assertAlmostEquals(derivative(COMPLEMENT.NAME, 5), -1, 1e-5);
+  assertAlmostEquals(derivative(COMPLEMENT.NAME, -5), -1, 1e-5);
 });
 
 Deno.test("COMPLEMENT - unSquash round-trip", () => {
-  const complement = new COMPLEMENT();
   const inputs = [-5, -1, 0, 0.5, 1, 5];
   for (const x of inputs) {
-    const squashed = complement.squash(x);
-    const recovered = complement.unSquash(squashed);
+    const squashed = squash(COMPLEMENT.NAME, x);
+    const recovered = unSquash(COMPLEMENT.NAME, squashed);
     assertAlmostEquals(recovered, x, 1e-6, `unSquash(squash(${x})) should ≈ x`);
   }
 });

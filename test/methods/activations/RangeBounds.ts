@@ -9,7 +9,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { Activations } from "@methods/activations/Activations.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { squash } from "@wasm/ActivationMethods.ts";
 
 /** All activation names to test (the 31 from the issue + ABSOLUTE). */
 const ALL_ACTIVATION_NAMES: string[] = [
@@ -75,23 +75,27 @@ const TEST_INPUTS: number[] = [
 for (const name of ALL_ACTIVATION_NAMES) {
   Deno.test(`${name}: squash output within declared range`, () => {
     const activation = Activations.find(name);
-    const squashFn = activation as unknown as ActivationInterface;
     const low = activation.range.low;
     const high = activation.range.high;
 
+    // WASM computes in f32: a bound such as MAX_SAFE_INTEGER rounds to the
+    // nearest f32 (one ulp away, relative 2^-23), and a clamp floor such as
+    // 1e-15 can underflow to 0. Allow that rounding and nothing more.
+    const slack = (bound: number) => Math.abs(bound) * 1.2e-7 + 1e-15;
+
     for (const x of TEST_INPUTS) {
-      const result = squashFn.squash(x);
+      const result = squash(name, x);
 
       assert(
         Number.isFinite(result),
         `${name}: squash(${x}) = ${result}, expected finite`,
       );
       assert(
-        result >= low,
+        result >= low - slack(low),
         `${name}: squash(${x}) = ${result} < range low ${low}`,
       );
       assert(
-        result <= high,
+        result <= high + slack(high),
         `${name}: squash(${x}) = ${result} > range high ${high}`,
       );
     }
