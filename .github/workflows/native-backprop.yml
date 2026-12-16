@@ -90,4 +90,5 @@ jobs:
             test/architecture/training/NativeDeadlineIntegration.ts \
             test/architecture/training/NativeBackpropCapabilities.ts \
             test/architecture/training/RustTrainDirDeadline.ts \
+            test/architecture/training/RustTrainDirFrozen.ts \
             < /dev/null
