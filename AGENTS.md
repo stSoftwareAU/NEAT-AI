@@ -706,8 +706,9 @@ actionable error pointing at `./build.sh`.
   `mutationProbability`, `range` and `safeZoneAdjustment`. `UnSquashInterface`
   and `hasUnSquash` are deleted. **One documented exception:** `StdInverse`
   squash/unSquash stay TypeScript f64 in that file, because WASM is f32 and
-  values near +/-1e12 lose kilounits to f32 rounding, breaking the round-trip
-  invariant in `test/propagate/ToValue.ts`; neat-core exports no f64 path.
+  values near +/-1e12 lose thousands of units to f32 rounding, breaking the
+  round-trip invariant in `test/propagate/ToValue.ts`; neat-core exports no f64
+  path.
 - **Hidden-neuron pruning** (`src/wasm/WasmPruneNeuron.ts`): `corePruneNeuron`
   bridges discovery's `removeHarmfulNeuron` / `removeLowImpactNeuron` onto
   core's `prune_neuron`, which owns the mean bias fold, the removal, the memetic

@@ -30,10 +30,11 @@ TypeScript behaviour, or compared it with WASM, are removed. The full
 - **StdInverse stays f64 in the bridge, explicitly.** WASM computes in f32
   (observed: `wasmSquash(LOGISTIC, 0.3)` = 0.5744425058364868 against f64
   0.574442516811659), and StdInverse yields values near ±1e12 where f32 loses
-  kilounits, breaking `test/propagate/ToValue.ts`. neat-core exports no f64
-  path, so `stdInverseSquash` / `stdInverseUnSquash` in `ActivationMethods.ts`
-  hold that maths, documented in the module doc, AGENTS.md and CHANGELOG. It is
-  a name branch, not a fallback: no WASM failure is caught anywhere.
+  thousands of units, breaking `test/propagate/ToValue.ts`. neat-core exports no
+  f64 path, so `stdInverseSquash` / `stdInverseUnSquash` in
+  `ActivationMethods.ts` hold that maths, documented in the module doc,
+  AGENTS.md and CHANGELOG. It is a name branch, not a fallback: no WASM failure
+  is caught anywhere.
 - **`safeZoneAdjustment` stays on the classes.** The issue's step 3 deletes four
   named bodies, and moving the safe zone would change behaviour: a probe over
   every registered squash found WASM `safeZoneAdjustment` matches the TypeScript

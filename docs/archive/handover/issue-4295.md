@@ -1,5 +1,7 @@
 # Handover — issue #4295
 
+<!-- cspell:ignore unsqua -->
+
 `vibe-handover version=1`
 
 An earlier run working this issue was interrupted before it finished. The worker
