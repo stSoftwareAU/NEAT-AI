@@ -9,7 +9,6 @@ import type { Neuron } from "@architecture/Neuron.ts";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
-import { limitRange } from "@wasm/ActivationMethods.ts";
 import { getLogger } from "@utils/Logger.ts";
 import {
   buildRecordElasticLinks,
@@ -96,10 +95,10 @@ export function record(
       discoverMap,
     );
   } else {
-    const targetActivation = limitRange(
-      neuron.squash!,
-      requestedActivation,
-    );
+    // The class range clamp, not the WASM `limitRange`: they differ (STEP and
+    // BIPOLAR snap to their levels here; Cube/TAN/SQUARE bounds differ), and the
+    // clamped target feeds the recorded discovery error below.
+    const targetActivation = squashMethod.range.limit(requestedActivation);
 
     let currentValue: number | undefined = discoverRecord.value;
     if (currentValue === undefined || Number.isFinite(currentValue) === false) {

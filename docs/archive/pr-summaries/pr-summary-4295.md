@@ -8,10 +8,11 @@ lines). Every caller now goes through the neat-core WASM bridge
 `src/wasm/ActivationMethods.ts` by squash name, which gains
 `derivative(name, x)` and `limitRange(name, x)`. `UnSquashInterface` and
 `hasUnSquash` are deleted; `ActivationInterface` is now an alias of
-`AbstractActivationInterface`. Tests that called the class maths now call the
-bridge with their old expected values; tests that only pinned the deleted
-TypeScript behaviour, or compared it with WASM, are removed. The full
-`./quality.sh` passes. Closes #4295.
+`AbstractActivationInterface`. Discovery's `NeuronRecord.record()` keeps
+clamping its target with the class `range.limit`, as before. Tests that called
+the class maths now call the bridge with their old expected values; tests that
+only pinned the deleted TypeScript behaviour, or compared it with WASM, are
+removed. The full `./quality.sh` passes. Closes #4295.
 
 ## Spec
 
@@ -42,8 +43,18 @@ TypeScript behaviour, or compared it with WASM, are removed. The full
   (e.g. 0 for BIPOLAR) for the 13 classes without one, where `RecordElasticity`
   and `MAXIMUM`/`MINIMUM` use 1 today. SINE and Cosine now take their safe-zone
   slope from the WASM `derivative`. `range` stays as bounds data that
-  `RecordElasticity` reads. This departs from step 3's "reduce each squash class
-  to … name, mutation probability, aggregate flag".
+  `RecordElasticity` reads, and as the target clamp `NeuronRecord.record()` uses
+  (next point).
+- **`NeuronRecord.record()` keeps the class clamp, not WASM `limitRange`.** The
+  two differ. `StepRange`/`BipolarRange` snap 0.3 to 1 where `limitRange`
+  returns 0.3, and Cube's class clamp holds 5e7 to 1e6 where `limitRange` passes
+  it through. The clamped target feeds `calculateError`, so for a STEP neuron at
+  value -0.5 the recorded error would drop from 1.5 to 0.8. A pre-PR verifier
+  caught an earlier commit on this branch that switched to `limitRange`, and the
+  switch is reverted. `limitRange(name, x)` stays in the bridge, but only
+  `test/methods/activations/unSquash.ts` calls it; production does not. This
+  departs from step 3's "reduce each squash class to … name, mutation
+  probability, aggregate flag".
 - **The aggregate flag is structural.** `hasScalarSquash` is true when an
   activation has no `activate(neuron)` method, so `IF`, `MINIMUM` and `MAXIMUM`
   (out of scope) keep their bias untouched in mutate/repair and stay excluded
@@ -180,11 +191,67 @@ flowchart LR
   `test/wasm/WasmDerivative.ts`, `WasmUnSquash.ts`, `WasmCalculateErrorBasic.ts`
   and `WasmCalculateErrorAdvanced.ts`, replaced where possible by analytic
   literals and sign/zero property checks.
+- `NeuronRecord.record()` clamp: new
+  `test/ErrorGuidedStructuralEvolution/DiscoverRecordTargetClamp.ts` drives
+  `record()` on a STEP output neuron. Request 0.3 at value -0.5 records 1.5, and
+  request 0.3 at activation 1 records 0. Both cases passed with the class clamp
+  and both failed with `limitRange` put back. BIPOLAR and Cube are not pinned
+  through `record()`, because neat-core's `calculateError` gives the same error
+  for the clamped and the unclamped target (1.5 for BIPOLAR, the ±100 clamp for
+  Cube), so there is no difference to observe. The discovery/recorder suites
+  (`test/ErrorGuidedStructuralEvolution`, `test/discovery`,
+  `test/propagate/Recorder`, `test/neuron`; 1,019 tests) pass in parallel.
+  Earlier runs had 1 to 3 failures in deadline-timing tests
+  (`DiscoverAnalysis*`, `AnalysisCacheRelease`), a different set each run, and
+  those tests pass when run alone with or without this change.
 - `test/discovery/DiscoverStructureSquash.ts` now runs against the real registry
   (its fake `LookupActivation` cannot reach WASM); both assertions kept.
 - #4280 deadline tests: the scoring-pass test went red with the
   `DiscoverSquashAnalysis.ts` scoring-pass check commented out and green with it
   restored; `FallbackAnalysisWorkerDeadline.ts` passes with the re-seated
   fixture clock.
+
+### Test-change notes
+
+These assertions are gone or rewritten in the test files below. Most of them are
+the same check, now made through the bridge. The rest pin behaviour that no
+longer exists.
+
+- `test/methods/activations/CalculateError.ts`: the
+  `assert(hasCalculateError(act), …)` lines (8, one per test) are removed. They
+  checked that a class implements `calculateError`, and after this change no
+  class does. Every test in the file still asserts its error result through
+  `calculateError(name, …)` with unchanged expectations.
+- `test/methods/activations/ReLU.ts`: the `relu.squash(…)`, `relu.derivative(…)`
+  and `relu.unSquash(…)` assertions are kept as `squash(ReLU.NAME, …)`,
+  `derivative(…)` and `unSquash(…)`, with the same inputs, expected values and
+  tolerances. Only `relu.squash(Infinity) ≈ 0` is gone. That was the TypeScript
+  non-finite sanitiser. WASM returns `Infinity`, and production's forward pass
+  was already WASM. `squash(NaN)` and `squash(-Infinity)` → 0 are still
+  asserted.
+- `test/methods/activations/SquashRoundtrip.ts`: `assert(hasUnSquash(…))` is
+  removed because `hasUnSquash` is deleted, and every listed squash is called
+  through `unSquash(name, …)`. The roundtrip assertions stay. The BIPOLAR
+  `unSquash(1, 3) === 3` and `unSquash(-1, -3) === -3` checks stay in the same
+  test, as `assertEquals(unSquash("BIPOLAR", 1, 3), 3)` and
+  `assertEquals(unSquash("BIPOLAR", -1, -3), -3)`.
+- `test/methods/activations/unSquash.ts`: the tolerance assertion is unchanged.
+  Only its message is reformatted, naming `squashName` because there is no class
+  object to call `getName()` on. Probes beyond the f32 maximum, and Cosine and
+  GAUSSIAN probes below 3.5e-4, are skipped (see above). The BIPOLAR_SIGMOID
+  hint-consistency check is removed (see above).
+- `test/propagate/Recorder/TestRecord.ts`:
+  `assert(squash.calculateError, "Must have a calculate error function")` is
+  removed because no class has that method now. The neuron is chosen with
+  `hasScalarSquash`, and production's `record()` reaches `calculateError`
+  through the WASM bridge. The record/replay/playback error assertions in the
+  same test still cover that path, and so does the new
+  `DiscoverRecordTargetClamp.ts`.
+- `test/wasm/WasmUnSquash.ts`: `testMatchesJS` is removed, including its "JS
+  non-finite ⇒ WASM non-finite" check and its WASM-vs-JS `assertClose`. It
+  compared WASM with the deleted TypeScript `unSquash`, so there is nothing left
+  to compare. Each squash's `testRoundtrip` (WASM unSquash inverts WASM squash)
+  stays. The ReLU `unSquash(0, -5)` and BIPOLAR positive-hint checks now assert
+  analytic values (`hint` and 0.5) instead of the JS result.
 
 Not checked: benches (compiled by the gate's type-check, not run).
