@@ -120,7 +120,7 @@ flowchart LR
   and asserts that frozen biases are kept — reviewer: unrequested — reason:
   follows from the frozen change. The test now covers fine-tuning with a frozen
   hidden layer.
-- **unrequested** — version 9.1.24 → 9.1.25 and the `CHANGELOG.md` entry —
+- **unrequested** — version 9.1.25 → 9.1.26 and the `CHANGELOG.md` entry —
   reviewer: unrequested — reason: the repository's routine version and changelog
   housekeeping for a behaviour change.
 
