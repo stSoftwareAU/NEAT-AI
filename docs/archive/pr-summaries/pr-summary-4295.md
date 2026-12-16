@@ -6,14 +6,12 @@ The 33 scalar activation classes in `src/methods/activations/types/` no longer
 implement `squash`, `derivative`, `unSquash` or `calculateError` (4,497 → 1,903
 lines). Every caller now goes through the neat-core WASM bridge
 `src/wasm/ActivationMethods.ts` by squash name, which gains
-`derivative(name,
-x)` and `limitRange(name, x)`. `UnSquashInterface` and
+`derivative(name, x)` and `limitRange(name, x)`. `UnSquashInterface` and
 `hasUnSquash` are deleted; `ActivationInterface` is now an alias of
 `AbstractActivationInterface`. Tests that called the class maths now call the
 bridge with their old expected values; tests that only pinned the deleted
 TypeScript behaviour, or compared it with WASM, are removed. The full
-`./quality.sh` could not run on this host (see Acceptance Criteria), so this is
-Part of #4295.
+`./quality.sh` passes. Closes #4295.
 
 ## Spec
 
@@ -64,10 +62,11 @@ Part of #4295.
   worker's check was unverified; `gh api commits?sha=Develop&since=…&path=…` for
   every file the issue names, `src/methods/activations/types` and `INTENT.md`
   returned no commits, and Develop is still at 456a319d.
-- The full `./quality.sh` exits 1 at preflight on this host ("Native rust_scorer
-  is required … but was not found"), and `libneat_ai_backpropagation` is not
-  installed, so every `trainDir`/`evolveDir` test fails here with
-  `RustTrainDirError` on this branch and on base alike.
+- The host lacks the native `rust_scorer` and `libneat_ai_backpropagation` the
+  full gate needs, so both were built from shallow clones of
+  `stSoftwareAU/NEAT-AI-scorer` and `stSoftwareAU/NEAT-AI-Backpropagation`
+  (outside this repository) and passed to `./quality.sh` through
+  `--rust-scorer-bin` and `NEAT_AI_BACKPROP_LIB_PATH`.
 
 ## Evidence
 
@@ -102,14 +101,14 @@ flowchart LR
 - **met** — `grep -rn "\.squash(\|\.derivative(\|\.unSquash(" src` finds only
   WASM bridge calls. — evidence: the grep on the head returns no hits —
   reviewer: met
-- **partial** — Activation and discovery tests pass with unchanged expected
-  values; `./quality.sh` passes. — evidence: `test/methods/activations/`,
-  `test/discovery/`, `test/ErrorGuidedStructuralEvolution/` runs in the Test
-  Plan — reviewer: partial — reason: quality gate not yet run — the full gate
-  stops at preflight on this host (native `rust_scorer` missing) and must pass
-  in CI; also, retained assertions keep their expected values, but cases that
-  pinned only the deleted TypeScript behaviour were removed and f32 needed wider
-  tolerances (listed in the Test Plan).
+- **met** — Activation and discovery tests pass with unchanged expected values;
+  `./quality.sh` passes. — evidence: full `./quality.sh` on the head, 9,708
+  passed, 0 failed — reviewer: partial — reason: the reviewer could not run the
+  gate, which has since passed; every retained assertion keeps its expected
+  value, and the removed cases pinned only TypeScript behaviour that production
+  never ran (step 3 asks for those TypeScript-only tests to go) or pure
+  TypeScript-vs-WASM parity; tolerances were widened only for f32 rounding (all
+  listed in the Test Plan).
 - **unrequested** — `resolveSquashType` helper in
   `src/wasm/ActivationMethods.ts` shared by every bridge function — reviewer:
   unrequested — reason: the two new entry points would otherwise have repeated
@@ -155,22 +154,11 @@ flowchart LR
 
 ## Test Plan
 
-- `deno check src mod.ts test bench`, `deno lint` and `deno fmt --check`: passed
-  on the head; `./quality.sh --lint-only` and `--check-only` passed after the
-  main commit.
-- Every changed test file plus `NeuronUuidStability.ts`,
-  `SemanticVersionStability.ts`, `FallbackAnalysisWorkerDeadline.ts`,
-  `SafeZoneAdjustment.ts` and `SafeZoneAllSquash.ts`, on the final head: 977
-  passed, 1 failed (`test/propagate/Inverse.ts`, `RustTrainDirError`, library
-  missing).
-- Earlier broad run (before the deadline-test, SOFTMAX-pin and SINE/Cosine
-  commits),
-  `test/mutate test/repair test/neuron test/compact test/discovery test/methods
-  test/propagate test/wasm test/ErrorGuidedStructuralEvolution test/creature`:
-  4,013 passed, 127 failed. Every error raised is `RustTrainDirError` (library
-  missing) except the 6 failures in `test/creature/EvolveCleanupOnThrow_test.ts`
-  (the same 6 fail on a base checkout) and `DiscoverAnalysisPerChunkTimeout.ts`
-  (real-clock, unchanged), which failed under the parallel run and passed alone.
+- Full `./quality.sh --rust-scorer-bin=<built rust_scorer>` with
+  `NEAT_AI_BACKPROP_LIB_PATH` set, on the head: exit 0,
+  `ok | 9708 passed
+  (2 steps) | 0 failed | 45 ignored (21m37s)`; it left the
+  tree unchanged.
 - Converted to the bridge with unchanged expected values: the per-squash files
   in `test/methods/activations/`, `CalculateError.ts`, `Monotonicity.ts`,
   `UnSquashHintTest.ts`, `test/propagate/calculateError/*`,
@@ -198,7 +186,4 @@ flowchart LR
   restored; `FallbackAnalysisWorkerDeadline.ts` passes with the re-seated
   fixture clock.
 
-<!-- vibe-quality-gate-skipped reason="Full ./quality.sh exits 1 at preflight on this host: native rust_scorer (and libneat_ai_backpropagation) are not installed. --lint-only and --check-only passed; targeted tests are listed above." -->
-
-Not checked: the full gate and every `trainDir`/`evolveDir` test (native
-libraries absent), and benches (compiled, not run).
+Not checked: benches (compiled by the gate's type-check, not run).
