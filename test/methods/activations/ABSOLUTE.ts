@@ -37,10 +37,11 @@ Deno.test("ABSOLUTE - creature activation matches JS squash", () => {
 });
 
 Deno.test("ABSOLUTE - known values", () => {
-  assertAlmostEquals(squash(ABSOLUTE.NAME, 0), 0, 1e-5);
-  assertAlmostEquals(squash(ABSOLUTE.NAME, 5), 5, 1e-5);
-  assertAlmostEquals(squash(ABSOLUTE.NAME, -5), 5, 1e-5);
-  assertAlmostEquals(squash(ABSOLUTE.NAME, -0.1), 0.1, 1e-5);
+  // WASM computes in f32, so 0.1 comes back as its nearest f32, Math.fround(0.1).
+  assertAlmostEquals(squash(ABSOLUTE.NAME, 0), 0, 1e-10);
+  assertAlmostEquals(squash(ABSOLUTE.NAME, 5), 5, 1e-10);
+  assertAlmostEquals(squash(ABSOLUTE.NAME, -5), 5, 1e-10);
+  assertAlmostEquals(squash(ABSOLUTE.NAME, -0.1), Math.fround(0.1), 1e-10);
 });
 
 Deno.test("ABSOLUTE - output always >= 0", () => {
@@ -51,7 +52,7 @@ Deno.test("ABSOLUTE - output always >= 0", () => {
 });
 
 Deno.test("ABSOLUTE - edge cases", () => {
-  assertAlmostEquals(squash(ABSOLUTE.NAME, 0), 0, 1e-5);
+  assertAlmostEquals(squash(ABSOLUTE.NAME, 0), 0, 1e-10);
   // Very large values should still be finite
   assert(
     Number.isFinite(squash(ABSOLUTE.NAME, 1000)),
@@ -60,6 +61,6 @@ Deno.test("ABSOLUTE - edge cases", () => {
 });
 
 Deno.test("ABSOLUTE - derivative", () => {
-  assertAlmostEquals(derivative(ABSOLUTE.NAME, 5), 1, 1e-5);
-  assertAlmostEquals(derivative(ABSOLUTE.NAME, -5), -1, 1e-5);
+  assertAlmostEquals(derivative(ABSOLUTE.NAME, 5), 1, 1e-10);
+  assertAlmostEquals(derivative(ABSOLUTE.NAME, -5), -1, 1e-10);
 });

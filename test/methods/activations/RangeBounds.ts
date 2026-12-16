@@ -72,16 +72,29 @@ const TEST_INPUTS: number[] = [
   1e6,
 ];
 
+/**
+ * Declared lower bounds that are only a clamp floor in the removed TypeScript
+ * squash. The WASM kernel has no floor and underflows to exactly 0 for a large
+ * negative input, so 0 is the lowest value it can return.
+ */
+const WASM_UNDERFLOW_FLOOR: Record<string, number> = { Softplus: 0 };
+
+Deno.test("Softplus: squash underflows to 0, below its declared 1e-15 floor", () => {
+  assertEquals(squash("Softplus", -1e6), 0);
+});
+
 for (const name of ALL_ACTIVATION_NAMES) {
   Deno.test(`${name}: squash output within declared range`, () => {
     const activation = Activations.find(name);
     const low = activation.range.low;
     const high = activation.range.high;
 
-    // WASM computes in f32: a bound such as MAX_SAFE_INTEGER rounds to the
-    // nearest f32 (one ulp away, relative 2^-23), and a clamp floor such as
-    // 1e-15 can underflow to 0. Allow that rounding and nothing more.
-    const slack = (bound: number) => Math.abs(bound) * 1.2e-7 + 1e-15;
+    // WASM computes in f32, so a declared bound that f32 cannot represent
+    // (e.g. Number.MAX_SAFE_INTEGER) is held at its nearest f32.
+    const low32 = Math.fround(
+      name in WASM_UNDERFLOW_FLOOR ? WASM_UNDERFLOW_FLOOR[name] : low,
+    );
+    const high32 = Math.fround(high);
 
     for (const x of TEST_INPUTS) {
       const result = squash(name, x);
@@ -91,11 +104,11 @@ for (const name of ALL_ACTIVATION_NAMES) {
         `${name}: squash(${x}) = ${result}, expected finite`,
       );
       assert(
-        result >= low - slack(low),
+        result >= Math.min(low, low32),
         `${name}: squash(${x}) = ${result} < range low ${low}`,
       );
       assert(
-        result <= high + slack(high),
+        result <= Math.max(high, high32),
         `${name}: squash(${x}) = ${result} > range high ${high}`,
       );
     }

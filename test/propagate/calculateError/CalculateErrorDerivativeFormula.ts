@@ -180,34 +180,44 @@ Deno.test("BIPOLAR.calculateError: magnitude when crossing threshold", () => {
   assertAlmostEquals(error3, -2.0, 1e-10, "Error should be -2.0 from 1");
 });
 
+/**
+ * WASM computes in f32, so an error that is not exactly representable is the
+ * nearest f32 to the exact value. Expect that value at the original 1e-10
+ * tolerance instead of loosening the tolerance.
+ */
+const F32 = Math.fround;
+
 Deno.test("STEP.calculateError: magnitude when crossing threshold", () => {
-  // WASM computes in f32, so results carry ~1e-7 relative error (1.1 -> 1.100000023841858).
   // From below threshold to target=1
-  assertAlmostEquals(calculateError("STEP", 0, 1, -1), 2.0, 1e-6);
-  assertAlmostEquals(calculateError("STEP", 0, 1, -5), 6.0, 1e-6);
-  assertAlmostEquals(calculateError("STEP", 0, 1, -0.1), 1.1, 1e-6);
+  assertAlmostEquals(calculateError("STEP", 0, 1, -1), 2.0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 0, 1, -5), 6.0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 0, 1, -0.1), F32(1.1), 1e-10);
 
   // From above threshold to target=0
-  assertAlmostEquals(calculateError("STEP", 1, 0, 1), -1.0, 1e-6);
-  assertAlmostEquals(calculateError("STEP", 1, 0, 5), -5.0, 1e-6);
-  assertAlmostEquals(calculateError("STEP", 1, 0, 0.1), -0.1, 1e-6);
+  assertAlmostEquals(calculateError("STEP", 1, 0, 1), -1.0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 1, 0, 5), -5.0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 1, 0, 0.1), F32(-0.1), 1e-10);
 });
 
 Deno.test("STEP.calculateError: at threshold boundary", () => {
   // At x=0, squash(0) = 0
-  assertAlmostEquals(squash("STEP", 0), 0, 1e-6);
-  assertAlmostEquals(calculateError("STEP", 0, 1, 0), 1.0, 1e-6);
-  assertAlmostEquals(calculateError("STEP", 0, 0, 0), 0.0, 1e-6);
+  assertAlmostEquals(squash("STEP", 0), 0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 0, 1, 0), 1.0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 0, 0, 0), 0.0, 1e-10);
 
   // Just above threshold
   const epsilon = 0.0001;
-  assertAlmostEquals(calculateError("STEP", 1, 0, epsilon), -epsilon, 1e-6);
+  assertAlmostEquals(
+    calculateError("STEP", 1, 0, epsilon),
+    F32(-epsilon),
+    1e-10,
+  );
 
   // Just below threshold
   assertAlmostEquals(
     calculateError("STEP", 0, 1, -epsilon),
-    1 + epsilon,
-    1e-6,
+    F32(1 + epsilon),
+    1e-10,
   );
 });
 
@@ -226,10 +236,13 @@ Deno.test("ReLU6.calculateError: magnitude in active zone", () => {
 });
 
 Deno.test("IDENTITY.calculateError: exact error values", () => {
-  // WASM computes in f32 (0.3 -> 0.30000001192092896), so 1e-10 is unreachable.
-  assertAlmostEquals(calculateError("IDENTITY", 0.5, 0.5, 0.5), 0, 1e-6);
-  assertAlmostEquals(calculateError("IDENTITY", 0.2, 0.5, 0.2), 0.3, 1e-6);
-  assertAlmostEquals(calculateError("IDENTITY", 1.0, 0.5, 1.0), -0.5, 1e-6);
+  assertAlmostEquals(calculateError("IDENTITY", 0.5, 0.5, 0.5), 0, 1e-10);
+  assertAlmostEquals(
+    calculateError("IDENTITY", 0.2, 0.5, 0.2),
+    F32(0.3),
+    1e-10,
+  );
+  assertAlmostEquals(calculateError("IDENTITY", 1.0, 0.5, 1.0), -0.5, 1e-10);
 });
 
 Deno.test("IDENTITY.calculateError: extreme values are clamped", () => {

@@ -190,8 +190,8 @@ Deno.test("HARD_TANH: boundary at ±1", () => {
   assertEquals(squash(a, 1), 1);
   assertEquals(squash(a, -1), -1);
   // Just inside linear range
-  assertAlmostEquals(squash(a, 0.99), 0.99, 1e-6);
-  assertAlmostEquals(squash(a, -0.99), -0.99, 1e-6);
+  assertAlmostEquals(squash(a, 0.99), Math.fround(0.99), 1e-10);
+  assertAlmostEquals(squash(a, -0.99), Math.fround(-0.99), 1e-10);
 });
 
 Deno.test("ReLU6: boundary at 0 and 6", () => {

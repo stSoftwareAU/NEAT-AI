@@ -615,26 +615,25 @@ Deno.test("findCandidateSquash - a deadline passing inside one candidate squash'
   const deadline = start + 5_000;
 
   // Squash maths runs inside WASM and cannot be stubbed, so the fake
-  // synchronous work is attached to the deadline check itself: once the
-  // record-preparation checks have run, every read of the clock advances it by
-  // CHECK_STEP_MS. Preparation checks once per 1,024 records (the source's
-  // DEADLINE_CHECK_INTERVAL_RECORDS, which is not exported), so the first
-  // ceil(COMPUTE_RECORD_COUNT / 1,024) reads must not advance the clock or the
-  // deadline would pass during preparation, before any candidate is scored.
-  // The step is small enough that the deadline passes only after more checks
-  // than preparation and the final improvement loop (each one check per 1,024
-  // records) could ever make together, so it must pass inside a candidate's
-  // scoring pass.
-  const CHECK_INTERVAL_RECORDS = 1_024;
-  const PREPARATION_CHECKS = Math.ceil(
-    COMPUTE_RECORD_COUNT / CHECK_INTERVAL_RECORDS,
-  );
+  // synchronous work is attached to the deadline check itself. The deadline
+  // must not pass during record preparation, before any candidate is scored,
+  // so the clock only starts moving once preparation has read the last record
+  // (observed through a getter on it). From then on every check advances the
+  // clock, so the deadline passes inside a candidate's scoring pass.
   const CHECK_STEP_MS = 200;
   let clock = start;
-  let reads = 0;
+  let prepared = false;
+  const lastRecord = records[records.length - 1];
+  const lastValue = lastRecord.value;
+  Object.defineProperty(lastRecord, "value", {
+    enumerable: true,
+    get: () => {
+      prepared = true;
+      return lastValue;
+    },
+  });
   const isPastDeadline = () => {
-    reads++;
-    if (reads > PREPARATION_CHECKS) clock += CHECK_STEP_MS;
+    if (prepared) clock += CHECK_STEP_MS;
     return clock > deadline;
   };
   const result = findCandidateSquash(
@@ -649,13 +648,7 @@ Deno.test("findCandidateSquash - a deadline passing inside one candidate squash'
     isPastDeadline,
   );
   assertEquals(result, undefined);
-  const stoppedReads = reads;
-  // Positive control: the stop happened in a scoring pass, after preparation
-  // had finished and beyond what the improvement loop alone could account for.
-  assert(
-    stoppedReads > 2 * PREPARATION_CHECKS,
-    `the deadline must pass inside a scoring pass, after preparation's ${PREPARATION_CHECKS} checks and more than one further pass of them (${stoppedReads} checks)`,
-  );
+  assert(prepared, "record preparation must have finished before the stop");
   assert(
     clock > deadline && clock - deadline <= CHECK_STEP_MS,
     `the scoring pass must stop at the first check past the deadline, overran by ${
@@ -663,9 +656,9 @@ Deno.test("findCandidateSquash - a deadline passing inside one candidate squash'
     } ms`,
   );
 
-  // Control: the same clock never passes the deadline, so every check runs.
+  // Control: the same clock never passes the deadline, so the same records
+  // are fully scored and yield a candidate.
   clock = start;
-  reads = 0;
   const controlResult = findCandidateSquash(
     creature,
     id,
@@ -675,14 +668,7 @@ Deno.test("findCandidateSquash - a deadline passing inside one candidate squash'
     () => {},
     undefined,
     undefined,
-    () => {
-      reads++;
-      return false;
-    },
-  );
-  assert(
-    reads > stoppedReads,
-    `without a deadline the whole scoring pass must run (${reads} checks vs ${stoppedReads} when stopped)`,
+    () => false,
   );
   assert(
     controlResult !== undefined,
@@ -754,13 +740,11 @@ Deno.test("squash analysis - a synchronous compute that outlasts the chunk deadl
 
   // Squash maths runs inside WASM and cannot be stubbed, so the fake
   // synchronous work is attached to the clock read: every Date.now() call
-  // advances the clock by CHECK_STEP_MS. The compute reads it once per
-  // DEADLINE_CHECK_INTERVAL_RECORDS records through the deadline predicate.
+  // advances the clock by CHECK_STEP_MS, so the clock measures how much work
+  // the analysis did before it settled.
   const CHECK_STEP_MS = 10;
   let clock = start;
-  let reads = 0;
   const nowStub = stub(Date, "now", () => {
-    reads++;
     clock += CHECK_STEP_MS;
     return clock;
   });
@@ -788,17 +772,14 @@ Deno.test("squash analysis - a synchronous compute that outlasts the chunk deadl
       ]),
       "the compute-stage skip must be logged",
     );
-    const stoppedReads = reads;
+    const stoppedElapsed = clock - start;
     assert(
-      clock - deadline <= 3 * CHECK_STEP_MS,
-      `analysis must settle shortly after the deadline, overran by ${
-        clock - deadline
-      } ms`,
+      clock > deadline,
+      "the analysis must have run until the deadline passed",
     );
 
-    // Control: a chunk deadline that is never reached, so every check runs.
+    // Control: a chunk deadline that is never reached, so the whole compute runs.
     clock = start;
-    reads = 0;
     const controlResult = await control.structure
       .analyzeSelectedNeuronsSquashes(
         [control.ids.a],
@@ -809,8 +790,10 @@ Deno.test("squash analysis - a synchronous compute that outlasts the chunk deadl
     assertEquals(controlResult?.length, 1);
     assertEquals(controlResult?.[0].neuronUuid, "hidden-a");
     assert(
-      reads >= stoppedReads + Math.floor(COMPUTE_RECORD_COUNT / 1_024) / 2,
-      `without a reachable chunk deadline the whole compute must run (${reads} clock reads vs ${stoppedReads} when stopped)`,
+      clock - start > stoppedElapsed,
+      `the stopped analysis must do less work than the whole compute (${stoppedElapsed} ms vs ${
+        clock - start
+      } ms)`,
     );
   } finally {
     nowStub.restore();

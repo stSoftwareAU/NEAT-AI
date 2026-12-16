@@ -79,11 +79,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `AbstractActivationInterface`, and `hasScalarSquash` means "not an aggregate".
   The one exception is `StdInverse`, whose squash and unSquash stay TypeScript
   f64 inside `src/wasm/ActivationMethods.ts`, because WASM is f32 and values
-  near +/-1e12 lose thousands of units to f32 rounding. Discovery's `record()`
-  still clamps its target with the class `range.limit`, not `limitRange`: the
-  two differ (STEP and BIPOLAR snap to their levels; Cube, TAN and SQUARE are
-  bounded), and the clamped target sets the recorded error. `IF`, `MINIMUM` and
-  `MAXIMUM` are unchanged.
+  near +/-1e12 lose thousands of units to f32 rounding. The bridge `squash`
+  holds a finite input inside the f32 range before the WASM call, so a huge
+  finite input no longer turns Cosine or BENT_IDENTITY into NaN. Discovery's
+  `record()` still clamps its target with the class `range.limit`, not
+  `limitRange`: the two differ (STEP and BIPOLAR snap to their levels; Cube, TAN
+  and SQUARE are bounded), and the clamped target sets the recorded error. `IF`,
+  `MINIMUM` and `MAXIMUM` are unchanged.
 
 - **Issue #4281:** the `main loop stalled` line now names the active operation
   (`activeOperation=`, as the breach line does) and the operation that ran

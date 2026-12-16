@@ -37,7 +37,7 @@ Deno.test("Cube - creature activation matches JS squash", () => {
 });
 
 Deno.test("Cube - known values", () => {
-  assertAlmostEquals(squash(Cube.NAME, 0), 0, 1e-5);
+  assertAlmostEquals(squash(Cube.NAME, 0), 0, 1e-10);
   assertAlmostEquals(squash(Cube.NAME, 2), 8, 1e-6);
   assertAlmostEquals(squash(Cube.NAME, -2), -8, 1e-6);
   assertAlmostEquals(squash(Cube.NAME, 1), 1, 1e-6);

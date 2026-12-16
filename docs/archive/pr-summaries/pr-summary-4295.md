@@ -12,7 +12,10 @@ lines). Every caller now goes through the neat-core WASM bridge
 clamping its target with the class `range.limit`, as before. Tests that called
 the class maths now call the bridge with their old expected values; tests that
 only pinned the deleted TypeScript behaviour, or compared it with WASM, are
-removed. The full `./quality.sh` passes. Closes #4295.
+removed or replaced by explicit coverage of the changed numerical contract. Part
+of #4295: the class maths is gone and every caller goes through the bridge, but
+the acceptance criterion "unchanged expected values" is only partly met (see
+Acceptance Criteria).
 
 ## Spec
 
@@ -55,6 +58,14 @@ removed. The full `./quality.sh` passes. Closes #4295.
   `test/methods/activations/unSquash.ts` calls it; production does not. This
   departs from step 3's "reduce each squash class to … name, mutation
   probability, aggregate flag".
+- **The bridge holds a finite `squash` input inside the f32 range.** WASM
+  converts every argument to f32, so a finite f64 beyond 3.4028234663852886e38
+  became Infinity and Cosine or BENT_IDENTITY returned NaN where the removed
+  TypeScript maths returned a finite number (`squash("Cosine", 3.8e306)`,
+  `squash("BENT_IDENTITY", -1e304)`). `clampToF32Range` in
+  `src/wasm/ActivationMethods.ts` holds the input at ±f32 max before the WASM
+  call; NaN and ±Infinity pass through. It is not a fallback: nothing is retried
+  or caught.
 - **The aggregate flag is structural.** `hasScalarSquash` is true when an
   activation has no `activate(neuron)` method, so `IF`, `MINIMUM` and `MAXIMUM`
   (out of scope) keep their bias untouched in mutate/repair and stay excluded
@@ -113,19 +124,27 @@ flowchart LR
 - **met** — `grep -rn "\.squash(\|\.derivative(\|\.unSquash(" src` finds only
   WASM bridge calls. — evidence: the grep on the head returns no hits —
   reviewer: met
-- **met** — Activation and discovery tests pass with unchanged expected values;
-  `./quality.sh` passes. — evidence: full `./quality.sh` on the head, 9,708
-  passed, 0 failed — reviewer: partial — reason: the reviewer could not run the
-  gate, which has since passed; every retained assertion keeps its expected
-  value, and the removed cases pinned only TypeScript behaviour that production
-  never ran (step 3 asks for those TypeScript-only tests to go) or pure
-  TypeScript-vs-WASM parity; tolerances were widened only for f32 rounding (all
-  listed in the Test Plan).
+- **partial** — Activation and discovery tests pass with unchanged expected
+  values; `./quality.sh` passes. — evidence: full `./quality.sh` on the earlier
+  head, 9,708 passed, 0 failed; the changed test files re-run on this head —
+  reviewer: partial — reason: most retained assertions keep their expected value
+  and original tolerance, but these differ from the base: SOFTMAX
+  `calculateError("SOFTMAX", 0.2, 1, 0)` expects 5.0 where the removed raw
+  cross-entropy test expected 0.8 (WASM scales by the logistic slope);
+  `ReLU(+Infinity) = 0`, the non-finite `derivative`/`unSquash` throws, the
+  non-finite `squash` sanitising family in `EdgeCases.ts` and the
+  Mish/Swish/GELU deep-tail `calculateError` cases are removed (#4296);
+  LOGISTIC's roundtrip tolerance is 1e-5 (measured f32 loss 3.8e-6) where the
+  base had 1e-6; the `squash` range check and the BIPOLAR_SIGMOID hinted
+  `unSquash` check follow the WASM contract (see the Test Plan). Every other f32
+  difference is asserted as the nearest f32 to the exact value at the base's
+  tolerance.
 - **unrequested** — `resolveSquashType` helper in
   `src/wasm/ActivationMethods.ts` shared by every bridge function — reviewer:
   unrequested — reason: the two new entry points would otherwise have repeated
   the resolve-or-throw block a fifth and sixth time.
-- **unrequested** — #4280 deadline tests re-seated on deadline-check reads
+- **unrequested** — #4280 deadline tests re-seated on injected deadline
+  predicates and a fake clock, asserting only outcomes
   (`test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts`,
   `fixtures/FallbackAnalysisDeadlineWorker.ts`, `DiscoverSquashAnalysis.ts`) —
   reviewer: unrequested — reason: they stubbed `TANH/IDENTITY.prototype.squash`,
@@ -176,21 +195,43 @@ flowchart LR
   `UnSquashHintTest.ts`, `test/propagate/calculateError/*`,
   `test/propagate/ToValue.ts`, `test/compact/CleanupOrphanedNeurons.ts`
   (expected biases now the literals 0.6224593312 and 0.9051482536).
-- f32 tolerances widened (1e-10 → 1e-5/1e-6) in ABSOLUTE, COMPLEMENT, HARD_TANH,
-  IDENTITY, EdgeCases, SquashRoundtrip, SquashDerivative,
-  CalculateErrorDerivativeFormula (STEP, IDENTITY); RangeBounds allows f32
-  rounding slack; `unSquash.ts` drops probes beyond the f32 maximum and, for
-  Cosine/GAUSSIAN, below the 3.5e-4 f32-resolvable peak.
+- Original tolerances are kept (1e-10 where the base had 1e-10) in ABSOLUTE,
+  COMPLEMENT, HARD_TANH, IDENTITY, Cube, EdgeCases, SquashDerivative,
+  SquashRoundtrip, RangeBounds and CalculateErrorDerivativeFormula. Where WASM's
+  f32 result is not exactly representable, the test asserts the nearest f32 to
+  the exact value instead of loosening the tolerance: `Math.fround(0.1)`,
+  `Math.fround(-99.9)`, `Math.fround(x)` for HARD_TANH and ReLU roundtrips,
+  `Math.fround(0.99)`, `F32(1.1)`, `F32(0.3)`; `SquashDerivative.ts` uses
+  `assertF32`, which accepts one f32 ulp around `Math.fround(exact)` (SELU,
+  COMPLEMENT 0.7, Softplus ln 2, ArcTan atan 1, Exponential e). The one
+  tolerance that still differs from the base is LOGISTIC's roundtrip, 1e-5
+  against 1e-6, because the measured f32 loss is 3.8e-6.
+- `RangeBounds.ts`: a declared bound is compared exactly, or at its nearest f32
+  where f32 cannot hold it (`Number.MAX_SAFE_INTEGER`). Softplus declares a
+  1e-15 floor that the removed TypeScript clamped to; WASM underflows to 0, so
+  that exception is named in `WASM_UNDERFLOW_FLOOR` and pinned by its own test.
+- `unSquash.ts`: no probe is skipped. The huge probes (`3.8e306`,
+  `Number.MAX_VALUE`) run again, and the bridge result is asserted before any
+  limiting (not NaN); an out-of-range result goes through `range.limit` as the
+  base did, and the new "squash does not clamp, range.limit does" test pins the
+  contract (BENT_IDENTITY at `MAX_SAFE_INTEGER` is finite and above its range
+  high, `ABSOLUTE(MAX_VALUE)` is held at f32 max, Cosine and BENT_IDENTITY are
+  not NaN beyond the f32 range). Cosine/GAUSSIAN probes below 3.5e-4, which f32
+  cannot tell from the peak, assert that the inverse is finite and squashes back
+  to the same activation, instead of being skipped. The BIPOLAR_SIGMOID hinted
+  `unSquash` check is back: WASM treats the hint as a raw value to stay near, so
+  the hinted result need not equal the unhinted one; it must be finite and, away
+  from saturation (|target| ≤ 0.9), squash back to the target within 1%.
 - Removed because they pinned only deleted TypeScript behaviour: non-finite
   `derivative`/`unSquash` throws (`ActivationErrorIntegration.ts`), non-finite
   squash sanitising (`EdgeCases.ts`), `ReLU(+Infinity) = 0` (`ReLU.ts`), SOFTMAX
   raw cross-entropy error (`SOFTMAX.ts`), Mish/Swish/GELU tail errors
-  (`VanishingGradientError.ts`, #4296), BIPOLAR_SIGMOID hint consistency
-  (`unSquash.ts`), `hasUnSquash` (`TypeGuards.ts`). Removed as pure
-  TypeScript-vs-WASM parity with no independent expectation: parts of
-  `test/wasm/WasmDerivative.ts`, `WasmUnSquash.ts`, `WasmCalculateErrorBasic.ts`
-  and `WasmCalculateErrorAdvanced.ts`, replaced where possible by analytic
-  literals and sign/zero property checks.
+  (`VanishingGradientError.ts`, #4296), `hasUnSquash` (`TypeGuards.ts`). The
+  BIPOLAR_SIGMOID hint consistency check (`unSquash.ts`) is replaced as above.
+  Removed as pure TypeScript-vs-WASM parity with no independent expectation:
+  parts of `test/wasm/WasmDerivative.ts`, `WasmUnSquash.ts`,
+  `WasmCalculateErrorBasic.ts` and `WasmCalculateErrorAdvanced.ts`, replaced
+  where possible by analytic literals and sign/zero property checks.
 - `NeuronRecord.record()` clamp: new
   `test/ErrorGuidedStructuralEvolution/DiscoverRecordTargetClamp.ts` drives
   `record()` on a STEP output neuron. Request 0.3 at value -0.5 records 1.5, and
@@ -206,10 +247,25 @@ flowchart LR
   those tests pass when run alone with or without this change.
 - `test/discovery/DiscoverStructureSquash.ts` now runs against the real registry
   (its fake `LookupActivation` cannot reach WASM); both assertions kept.
-- #4280 deadline tests: the scoring-pass test went red with the
-  `DiscoverSquashAnalysis.ts` scoring-pass check commented out and green with it
-  restored; `FallbackAnalysisWorkerDeadline.ts` passes with the re-seated
-  fixture clock.
+- #4280 deadline tests assert outcomes only, with no count of internal calls and
+  no use of the private 1,024-record polling interval. The scoring-pass test
+  keeps the deadline from passing until record preparation has read the last
+  record (a getter on it), then advances the fake clock on every check: the
+  analysis must return no candidate and stop at the first check past the
+  deadline, and the same records without a deadline yield `hidden-a`. It went
+  red with the `DiscoverSquashAnalysis.ts` scoring-pass check removed and green
+  with it restored. `DiscoverSquashAnalysis.ts` asserts the stopped result and
+  the control MSE of 1, without counting deadline calls. The synchronous-compute
+  test asserts the logged compute-stage skip, an empty result, and that the
+  stopped analysis did less fake-clock work than the unstopped control, which
+  returns `hidden-a`. `FallbackAnalysisWorkerDeadline.ts` passes with the
+  re-seated fixture clock.
+- Re-run on this head: `deno fmt --check`, `deno lint` and `deno check` pass,
+  and the activation, wasm, propagate, neuron, discovery, compact and
+  ErrorGuidedStructuralEvolution suites pass except the tests that need the
+  native `libneat_ai_backpropagation` and discovery libraries, which this
+  container lacks (they failed with `RustTrainDirError` or "native analysis must
+  be attempted"); the full gate needs those libraries and is left to CI.
 
 ### Test-change notes
 
@@ -231,15 +287,16 @@ longer exists.
   asserted.
 - `test/methods/activations/SquashRoundtrip.ts`: `assert(hasUnSquash(…))` is
   removed because `hasUnSquash` is deleted, and every listed squash is called
-  through `unSquash(name, …)`. The roundtrip assertions stay. The BIPOLAR
+  through `unSquash(name, …)`. The roundtrip assertions stay at their original
+  tolerances, with an `f32Input` flag that compares HARD_TANH and ReLU with
+  `Math.fround(x)`; LOGISTIC is 1e-5 (see above). The BIPOLAR
   `unSquash(1, 3) === 3` and `unSquash(-1, -3) === -3` checks stay in the same
   test, as `assertEquals(unSquash("BIPOLAR", 1, 3), 3)` and
   `assertEquals(unSquash("BIPOLAR", -1, -3), -3)`.
-- `test/methods/activations/unSquash.ts`: the tolerance assertion is unchanged.
-  Only its message is reformatted, naming `squashName` because there is no class
-  object to call `getName()` on. Probes beyond the f32 maximum, and Cosine and
-  GAUSSIAN probes below 3.5e-4, are skipped (see above). The BIPOLAR_SIGMOID
-  hint-consistency check is removed (see above).
+- `test/methods/activations/unSquash.ts`: see the Test Plan. The tolerance
+  assertion is unchanged, its message names `squashName` because there is no
+  class object to call `getName()` on, and the BIPOLAR hint check is
+  `Math.fround(0.3)` at 1e-10.
 - `test/propagate/Recorder/TestRecord.ts`:
   `assert(squash.calculateError, "Must have a calculate error function")` is
   removed because no class has that method now. The neuron is chosen with

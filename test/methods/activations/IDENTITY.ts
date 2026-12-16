@@ -43,21 +43,22 @@ Deno.test("IDENTITY - creature activation matches JS squash", () => {
 });
 
 Deno.test("IDENTITY - known values (pass-through)", () => {
-  assertAlmostEquals(squash(IDENTITY.NAME, 0), 0, 1e-5);
-  assertAlmostEquals(squash(IDENTITY.NAME, 1), 1, 1e-5);
-  assertAlmostEquals(squash(IDENTITY.NAME, -1), -1, 1e-5);
-  assertAlmostEquals(squash(IDENTITY.NAME, 42.5), 42.5, 1e-5);
-  assertAlmostEquals(squash(IDENTITY.NAME, -99.9), -99.9, 1e-5);
+  // WASM computes in f32, so -99.9 comes back as its nearest f32.
+  assertAlmostEquals(squash(IDENTITY.NAME, 0), 0, 1e-10);
+  assertAlmostEquals(squash(IDENTITY.NAME, 1), 1, 1e-10);
+  assertAlmostEquals(squash(IDENTITY.NAME, -1), -1, 1e-10);
+  assertAlmostEquals(squash(IDENTITY.NAME, 42.5), 42.5, 1e-10);
+  assertAlmostEquals(squash(IDENTITY.NAME, -99.9), Math.fround(-99.9), 1e-10);
 });
 
 Deno.test("IDENTITY - edge cases", () => {
-  assertAlmostEquals(squash(IDENTITY.NAME, 0), 0, 1e-5);
+  assertAlmostEquals(squash(IDENTITY.NAME, 0), 0, 1e-10);
 });
 
 Deno.test("IDENTITY - derivative is always 1", () => {
-  assertAlmostEquals(derivative(IDENTITY.NAME, 0), 1, 1e-5);
-  assertAlmostEquals(derivative(IDENTITY.NAME, 100), 1, 1e-5);
-  assertAlmostEquals(derivative(IDENTITY.NAME, -100), 1, 1e-5);
+  assertAlmostEquals(derivative(IDENTITY.NAME, 0), 1, 1e-10);
+  assertAlmostEquals(derivative(IDENTITY.NAME, 100), 1, 1e-10);
+  assertAlmostEquals(derivative(IDENTITY.NAME, -100), 1, 1e-10);
 });
 
 Deno.test("IDENTITY - unSquash round-trip", () => {
@@ -68,7 +69,7 @@ Deno.test("IDENTITY - unSquash round-trip", () => {
     assertAlmostEquals(
       recovered,
       x,
-      1e-5,
+      1e-10,
       `unSquash(squash(${x})) should = x`,
     );
   }

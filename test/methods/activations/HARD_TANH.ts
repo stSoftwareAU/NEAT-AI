@@ -37,11 +37,11 @@ Deno.test("HARD_TANH - creature activation matches JS squash", () => {
 });
 
 Deno.test("HARD_TANH - known values", () => {
-  assertAlmostEquals(squash(HARD_TANH.NAME, 0), 0, 1e-5);
-  assertAlmostEquals(squash(HARD_TANH.NAME, 0.5), 0.5, 1e-5);
-  assertAlmostEquals(squash(HARD_TANH.NAME, -0.5), -0.5, 1e-5);
-  assertAlmostEquals(squash(HARD_TANH.NAME, 2), 1, 1e-5);
-  assertAlmostEquals(squash(HARD_TANH.NAME, -2), -1, 1e-5);
+  assertAlmostEquals(squash(HARD_TANH.NAME, 0), 0, 1e-10);
+  assertAlmostEquals(squash(HARD_TANH.NAME, 0.5), 0.5, 1e-10);
+  assertAlmostEquals(squash(HARD_TANH.NAME, -0.5), -0.5, 1e-10);
+  assertAlmostEquals(squash(HARD_TANH.NAME, 2), 1, 1e-10);
+  assertAlmostEquals(squash(HARD_TANH.NAME, -2), -1, 1e-10);
 });
 
 Deno.test("HARD_TANH - output range [-1, 1]", () => {
@@ -58,8 +58,8 @@ Deno.test("HARD_TANH - linear in [-1, 1]", () => {
   for (const x of inputs) {
     assertAlmostEquals(
       squash(HARD_TANH.NAME, x),
-      x,
-      1e-5,
+      Math.fround(x), // WASM computes in f32: the nearest f32 to x
+      1e-10,
       `HARD_TANH(${x}) should = ${x}`,
     );
   }

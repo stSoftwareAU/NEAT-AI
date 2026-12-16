@@ -1,4 +1,4 @@
-import { assert, assertAlmostEquals, fail } from "@std/assert";
+import { assert, assertAlmostEquals, assertEquals, fail } from "@std/assert";
 import { Activations } from "@methods/activations/Activations.ts";
 import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
 import { limitRange, squash, unSquash } from "@wasm/ActivationMethods.ts";
@@ -37,13 +37,27 @@ function check(squashName: string, values: number[]) {
 
   if (hasScalarSquash(activationClass)) {
     values.forEach((v) => {
-      // WASM computes in f32 (resolution ~6e-8). Near the flat peak of Cosine
-      // and GAUSSIAN, the activation cannot distinguish |v| below ~3.5e-4 from
-      // the peak, so the inverse legitimately returns 0.
       if (
         (squashName === "Cosine" || squashName === "GAUSSIAN") &&
         v !== 0 && Math.abs(v) < 3.5e-4
       ) {
+        // Changed numerical contract: WASM computes in f32 (resolution ~6e-8),
+        // so near the flat peak of Cosine and GAUSSIAN an input this small is
+        // indistinguishable from the peak and the inverse cannot recover |v|.
+        // Assert what the inverse must still deliver: a finite value that
+        // squashes back to the same activation.
+        const peak = squash(squashName, v);
+        const recovered = unSquash(squashName, peak, v);
+        assert(
+          Number.isFinite(recovered),
+          `${squashName}: unSquash(squash(${v})) = ${recovered} is not finite`,
+        );
+        assertAlmostEquals(
+          squash(squashName, recovered),
+          peak,
+          1e-6,
+          `${squashName}: squash(unSquash(squash(${v}))) should reproduce ${peak}`,
+        );
         return;
       }
       let tolerancePercent = 0.01;
@@ -207,6 +221,26 @@ Deno.test("BIPOLAR_SIGMOID", () => {
         )
       }% is greater than tolerance of 1%`,
     );
+
+    // Changed contract: WASM unSquash treats the hint as a raw value to stay
+    // near, not as an echo of the activation, so the hinted result need not
+    // equal the unhinted one. It must still be finite and squash back to the
+    // target within the same 1% tolerance.
+    const rawValue2 = unSquash(squashFunction, targetActivation, activation);
+    assert(
+      Number.isFinite(rawValue2),
+      `BIPOLAR_SIGMOID ${targetActivation} with hint ${activation} not finite ${rawValue2}`,
+    );
+    if (Math.abs(targetActivation) <= 0.9) {
+      // Away from saturation (where f32 cannot resolve the raw value) the
+      // hinted inverse still squashes back to the target.
+      assertAlmostEquals(
+        squash(squashFunction, rawValue2),
+        targetActivation,
+        0.01 * Math.max(Math.abs(targetActivation), 1e-2),
+        `BIPOLAR_SIGMOID hinted unSquash of ${targetActivation} does not squash back`,
+      );
+    }
   });
 
   const r = unSquash(squashFunction, 1, 0);
@@ -226,8 +260,13 @@ Deno.test("BIPOLAR", () => {
 
   const v = unSquash(activation, 1, 0.3);
 
-  // WASM computes in f32: 0.3 round-trips as 0.30000001192092896.
-  assertAlmostEquals(v, 0.3, 1e-6, `${activation} hint not working ${v}`);
+  // WASM computes in f32: the hint 0.3 comes back as the nearest f32.
+  assertAlmostEquals(
+    v,
+    Math.fround(0.3),
+    1e-10,
+    `${activation} hint not working ${v}`,
+  );
 });
 
 Deno.test("ELU", () => {
@@ -311,6 +350,27 @@ Deno.test("unSquash", () => {
   });
 });
 
+Deno.test("squash does not clamp, range.limit does", () => {
+  // The removed TypeScript squash clamped into the declared range. The WASM
+  // squash does not: 1.5 * MAX_SAFE_INTEGER is a finite result above
+  // BENT_IDENTITY's declared high, and an input beyond the f32 range is held at
+  // the f32 maximum. Both are pinned here, together with the limit that callers apply.
+  const range = Activations.find("BENT_IDENTITY").range;
+  const big = squash("BENT_IDENTITY", Number.MAX_SAFE_INTEGER);
+  assert(big > range.high, `expected ${big} above range high ${range.high}`);
+  assert(Number.isFinite(big));
+  const limited = range.limit(big, Number.MAX_SAFE_INTEGER);
+  range.validate(limited);
+
+  const absoluteRange = Activations.find("ABSOLUTE").range;
+  const huge = squash("ABSOLUTE", Number.MAX_VALUE);
+  assertEquals(huge, 3.4028234663852886e38); // held at the f32 maximum
+  assert(huge > absoluteRange.high);
+  absoluteRange.validate(absoluteRange.limit(huge, Number.MAX_VALUE));
+  assert(!Number.isNaN(squash("BENT_IDENTITY", -Number.MAX_VALUE)));
+  assert(!Number.isNaN(squash("Cosine", 3.7853263272041134e+306)));
+});
+
 function checkKnownActivations(squashName: string) {
   const squashClass = Activations.find(squashName);
   const range = squashClass.range;
@@ -336,8 +396,8 @@ function checkKnownActivations(squashName: string) {
     -1e-15,
     1e-16,
     -1e-16,
-    // Probes beyond the f32 maximum (3.4028234663852886e38) are omitted: the
-    // WASM maths is f32 and they overflow to Infinity.
+    3.7853263272041134e+306,
+    Number.MAX_VALUE,
     Number.MIN_VALUE,
     Number.MIN_SAFE_INTEGER,
     Number.MAX_SAFE_INTEGER,
@@ -380,7 +440,14 @@ function checkKnownActivations(squashName: string) {
     const squasher = squashClass;
     const tempValue = activation;
     if (hasScalarSquash(squasher) && Number.isFinite(tempValue)) {
-      let tmpActivation = squash(squashName, tempValue);
+      const tmpActivation = squash(squashName, tempValue);
+      // The bridge result is asserted as returned, before any limiting. WASM
+      // never yields NaN for a finite input; it does not clamp to the declared
+      // range (see "squash does not clamp" below), so callers limit it.
+      assert(
+        !Number.isNaN(tmpActivation),
+        `${squashName} squash(${tempValue}) is NaN`,
+      );
       if (
         squasher.range.low > tmpActivation ||
         tmpActivation > squasher.range.high
@@ -394,9 +461,8 @@ function checkKnownActivations(squashName: string) {
         );
         console.log(`limitedActivation ${limitedActivation}`);
         squasher.range.validate(limitedActivation);
-        // WASM squash does not clamp (f32 overflow gives Infinity); callers
-        // limit the result, so continue with the limited activation.
-        tmpActivation = limitedActivation;
+        unSquash(squashName, limitedActivation);
+        return;
       }
       squasher.range.validate(tmpActivation);
       unSquash(squashName, tmpActivation);
@@ -413,12 +479,21 @@ function checkKnownValues(squashName: string) {
     -1.3662467824954013e+304,
   ];
   values.forEach((value) => {
-    // WASM squash does not clamp (f32 overflow gives Infinity); production
-    // callers limit the result into the activation range.
-    const tmpValue = limitRange(squashName, squash(squashName, value));
-    assert(
-      Number.isFinite(tmpValue),
-      `${squashName} ${value} not finite was: ${tmpValue}`,
-    );
+    const tmpValue = squash(squashName, value);
+    if (Math.abs(value) < 1e38) {
+      assert(
+        Number.isFinite(tmpValue),
+        `${squashName} ${value} not finite was: ${tmpValue}`,
+      );
+    } else {
+      // Beyond the f32 maximum the bridge holds the input at the f32 range,
+      // so the result is never NaN; it may still overflow to +/-Infinity,
+      // which the range limit makes finite.
+      assert(!Number.isNaN(tmpValue), `${squashName} ${value} is NaN`);
+      assert(
+        Number.isFinite(limitRange(squashName, tmpValue)),
+        `${squashName} ${value} not finite once limited: ${tmpValue}`,
+      );
+    }
   });
 }

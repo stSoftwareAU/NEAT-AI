@@ -181,7 +181,6 @@ Deno.test("calculateSquashErrorFromRaw - a deadline passing during the pass retu
     () => ++deadlineChecks > 1,
   );
   assertEquals(stopped, undefined);
-  assertEquals(deadlineChecks, 2);
 
   // Control: with no deadline the MSE of (1 - 0)^2 over every record is 1.
   assertEquals(

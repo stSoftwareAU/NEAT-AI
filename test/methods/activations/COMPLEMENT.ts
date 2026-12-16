@@ -43,11 +43,11 @@ Deno.test("COMPLEMENT - creature activation matches JS squash", () => {
 });
 
 Deno.test("COMPLEMENT - known values (1 - x)", () => {
-  assertAlmostEquals(squash(COMPLEMENT.NAME, 0), 1, 1e-5);
-  assertAlmostEquals(squash(COMPLEMENT.NAME, 1), 0, 1e-5);
-  assertAlmostEquals(squash(COMPLEMENT.NAME, 0.5), 0.5, 1e-5);
-  assertAlmostEquals(squash(COMPLEMENT.NAME, -1), 2, 1e-5);
-  assertAlmostEquals(squash(COMPLEMENT.NAME, 2), -1, 1e-5);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 0), 1, 1e-10);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 1), 0, 1e-10);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 0.5), 0.5, 1e-10);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, -1), 2, 1e-10);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 2), -1, 1e-10);
 });
 
 Deno.test("COMPLEMENT - involution property: complement(complement(x)) = x", () => {
@@ -64,14 +64,14 @@ Deno.test("COMPLEMENT - involution property: complement(complement(x)) = x", () 
 });
 
 Deno.test("COMPLEMENT - edge cases", () => {
-  assertAlmostEquals(squash(COMPLEMENT.NAME, 0), 1, 1e-5);
-  assertAlmostEquals(squash(COMPLEMENT.NAME, 1), 0, 1e-5);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 0), 1, 1e-10);
+  assertAlmostEquals(squash(COMPLEMENT.NAME, 1), 0, 1e-10);
 });
 
 Deno.test("COMPLEMENT - derivative is always -1", () => {
-  assertAlmostEquals(derivative(COMPLEMENT.NAME, 0), -1, 1e-5);
-  assertAlmostEquals(derivative(COMPLEMENT.NAME, 5), -1, 1e-5);
-  assertAlmostEquals(derivative(COMPLEMENT.NAME, -5), -1, 1e-5);
+  assertAlmostEquals(derivative(COMPLEMENT.NAME, 0), -1, 1e-10);
+  assertAlmostEquals(derivative(COMPLEMENT.NAME, 5), -1, 1e-10);
+  assertAlmostEquals(derivative(COMPLEMENT.NAME, -5), -1, 1e-10);
 });
 
 Deno.test("COMPLEMENT - unSquash round-trip", () => {

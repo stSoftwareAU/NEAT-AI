@@ -22,6 +22,8 @@ const INVERTIBLE_ACTIVATIONS: {
   name: string;
   inputs: number[];
   tolerance: number;
+  /** Compare with the nearest f32 to the input: WASM computes in f32. */
+  f32Input?: boolean;
 }[] = [
   {
     name: "ArcTan",
@@ -51,7 +53,8 @@ const INVERTIBLE_ACTIVATIONS: {
   {
     name: "HARD_TANH",
     inputs: [-0.9, -0.5, 0, 0.5, 0.9],
-    tolerance: 1e-6,
+    tolerance: 1e-10,
+    f32Input: true,
   },
   {
     name: "IDENTITY",
@@ -71,6 +74,7 @@ const INVERTIBLE_ACTIVATIONS: {
   {
     name: "LOGISTIC",
     inputs: [-5, -1, 0, 1, 5],
+    // Measured f32 loss: unSquash(squash(5)) is off by 3.8e-6.
     tolerance: 1e-5,
   },
   {
@@ -86,7 +90,8 @@ const INVERTIBLE_ACTIVATIONS: {
   {
     name: "ReLU",
     inputs: [0.1, 1, 5, 10],
-    tolerance: 1e-6,
+    tolerance: 1e-10,
+    f32Input: true,
   },
   {
     name: "ReLU6",
@@ -135,14 +140,14 @@ const INVERTIBLE_ACTIVATIONS: {
   },
 ];
 
-for (const { name, inputs, tolerance } of INVERTIBLE_ACTIVATIONS) {
+for (const { name, inputs, tolerance, f32Input } of INVERTIBLE_ACTIVATIONS) {
   Deno.test(`${name}: squash/unSquash roundtrip`, () => {
     for (const x of inputs) {
       const squashed = squash(name, x);
       const roundTripped = unSquash(name, squashed, x);
       assertAlmostEquals(
         roundTripped,
-        x,
+        f32Input ? Math.fround(x) : x,
         tolerance,
         `${name}: unSquash(squash(${x})) = ${roundTripped}, expected ≈ ${x}`,
       );

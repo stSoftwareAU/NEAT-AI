@@ -173,6 +173,19 @@ export function unSquash(
   return wasmUnSquash(squashType, activation, hint);
 }
 
+/** Largest finite f32; WASM converts every argument to f32. */
+const F32_MAX = 3.4028234663852886e38;
+
+/**
+ * Hold a finite value inside the f32 range before it crosses into WASM.
+ * Otherwise the f64 -> f32 conversion makes it Infinity, and squashes such as
+ * Cosine or BENT_IDENTITY return NaN for a finite input (the removed
+ * TypeScript maths returned a finite number). NaN and +/-Infinity pass through.
+ */
+function clampToF32Range(value: number): number {
+  return value > F32_MAX ? F32_MAX : value < -F32_MAX ? -F32_MAX : value;
+}
+
 /**
  * Apply squash function to a value.
  * Delegates to WASM unconditionally (except StdInverse, see the module doc).
@@ -191,7 +204,7 @@ export function squash(
   }
 
   const squashType = resolveSquashType(squashName);
-  return wasmSquash(squashType, value);
+  return wasmSquash(squashType, clampToF32Range(value));
 }
 
 /**
