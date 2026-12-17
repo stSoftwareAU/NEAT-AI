@@ -1,106 +1,118 @@
-# PR summary — Issue #4281
-
 ## Summary
 
-On 9.1.27, which carries both earlier fixes for this issue (#4287 and #4290), a
-244 s main-thread stall in the `breeding` phase still read
-`longestOperation=untracked; activeOperation=untracked`. The reason:
-`neat.markPhase("breeding")` publishes an empty operation, and nothing else was
-published while the main thread awaited the breeding batch or a worker's reply.
-A block during that wait was therefore unnamed.
+Discovery replay no longer falls back to running its scoring on the evolve main
+thread when a replay worker fails to start. Each field log of a long untracked
+breeding freeze on this issue's creatures follows the line
+`[DiscoveryReplayRunner] Worker init failed; falling back to direct execution`.
+That fallback ran replay scoring in an in-process `MockWorker`, so it froze the
+main thread while breeding waited. `setupWorkerPool`
+(`src/discovery/ReplayHelpers.ts`) now handles a failed slot in a pool of two or
+more workers this way:
 
-This PR publishes explicit wait labels:
+- it retries the slot once on a fresh worker thread;
+- if the retry also fails, it drops the slot;
+- if no slot starts at all, it throws `WorkerInitFailedError`.
 
-- `src/NEAT/NeatEvolution.ts` reports `await-breeding` just before
-  `await breedingPromise`.
-- `src/breed/ParallelBreeding.ts` (`breedWithWorkers`) reports
-  `await-breeding-reply` after each breed request is dispatched, and again when
-  a worker queue runs out of pairs. Without the second report, a finished queue
-  left a stale `parent-selection` label published while other replies were still
-  pending.
+`bench/ReplayWorkerPoolLargeCreature.ts` measures the change at the issue's
+creature size (13,192 neurons, 63,857 synapses). For each run it records the
+longest main-thread block while one replay scoring runs over a 2,000-record
+dataset:
 
-A breeding stall now reads `activeOperation=operation=await-breeding …` or
-`await-breeding-reply`, which says the main thread was waiting rather than in a
-breeding step. The closing field log is still outstanding. Part of #4281
+| Path                                      | Longest main-thread block |
+| ----------------------------------------- | ------------------------- |
+| direct, as the old fallback built it      | 339–438 ms                |
+| retried worker thread after a failed slot | 35–53 ms                  |
+
+Part of #4281.
 
 ## Spec
 
 ### Intent and Rationale
 
-- Item 1 of the Definition of done asks the stall line to name the active
-  operation. The 9.1.27 log showed that breeding's waits were the remaining
-  unnamed span.
-- A wait label is the truthful name for that span. The main thread runs no
-  breeding step while it awaits, so the block was other event-loop work: a
-  worker message being received, another task's handler, or garbage collection.
+- The replay handshake times out because the parent's own event loop was blocked
+  (`parentStallMs=348483` in the field line), not because the worker is broken.
+  By the time the 60 s timeout fires, that stall is over, so one fresh worker
+  usually starts.
+- Running the replay on the main thread turned one stall into the next: the
+  9.1.27 log shows the fallback warning, then a 202 s `untracked` stall that
+  began in `fine-tune` and ended in `breeding`, with `breeding=203702ms` but
+  `mainThreadOverlap=759ms`.
 
 ### Essential Design Decisions
 
-- The labels go through the existing `EvolutionWork.report` path, so they use
-  the same `operation=… generation=… progress=…` shape as every other label and
-  need no watchdog change.
-- `markPhase("breeding")` still clears the label when the phase starts. The wait
-  label is published right before the await, so the cheap mutator setup between
-  them reads as `untracked`, as it does today.
-- After the last queue finishes, `await-breeding-reply` stays published through
-  the short bookkeeping before `markPhase("mutation")` (batch filter, append,
-  utilisation snapshot). `docs/TIMEOUTS.md` and the code comment say so rather
-  than claiming the label always means a wait.
+- A slot whose retry also fails is dropped rather than run direct. A smaller
+  pool still works, because `evaluateAll` spreads tasks over `workers.length`.
+  This matches how `initEvolveWorkers` (`src/creature/EvolveWorkerPool.ts`)
+  retires slots.
+- A worker that cannot be constructed (`new Worker` throwing synchronously) is
+  handled like one that fails its handshake: the slot is retried once, then
+  dropped. Construction sits inside the same error boundary as the handshake, so
+  workers already started stay in the returned pool and are not leaked.
+- If no slot starts, `setupWorkerPool` throws the existing typed
+  `WorkerInitFailedError`. `DiscoveryReplayQueue` catches it and logs
+  `Replay failed`, so evolution carries on without that replay.
+- A single-worker pool (`workerCount === 1`) still runs direct, as before.
+  `threads: 1` asks for one thread, and changing that is outside this fix.
+- The same fallback in `DiscoveryRunner`, `ImproveSquash` and
+  `EpisodeWorkerPool` is left alone. The field logs name only the replay runner.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed Develop@842a553c7913 — since
-  2026-12-15T03:06:17Z (issue opened). Classification: **partially superseded**.
-  #4287 (`4d968411`) and #4290 delivered the stall-line fields, the per-step
-  timings bench and two cheaper `fix()` paths. #4293 (Issue #4283) made seed
-  finalisation yield. The other listed commits (#4276, #4274 and the customCost
-  removal) remove unrelated options from `Neat.ts` and do not conflict. The
-  record's NOT checked item is a log file name, not repository content.
-- The 244 s figure and `untracked` labels come from the 2026-12-17 issue comment
-  quoting `GRQ-11-nigel.log` (the private logs repo, revision `8dfbf73e`), which
-  has since been overwritten. I could not see what actually blocked the main
-  thread.
-- The branch was the merged #4290 head. I fast-forwarded it to `Develop`
-  (`842a553c`) before starting.
+- Intent revalidation: review — reviewed Develop@e33e1a63ac9d — since
+  2026-12-15T03:06:17Z (issue opened) — 5 overlapping, 0 cited by an owner, 1
+  delivered by this issue — INCOMPLETE: `Mac-Ultra-M2-portfolio.log` is named
+  without a directory and is not a file at the root of Develop, so it was not
+  checked. Classification: **partially superseded**. #4287, #4290, #4293 and
+  #4318 (merged; release v9.1.34) already deliver the stall-line naming and the
+  cheaper `fix()`/seed finalise. This PR covers the independent remainder.
+- The `Mac-Ultra-M2-portfolio.log` check the worker could not make was done here
+  with `gh api`. The newest commit touching it in the field-log repository is
+  `00f002ed` (2026-12-15T09:07Z), and no field-log commit is newer than the
+  v9.1.34 release (2026-12-17T20:23Z). No closing log exists yet.
+- The fallback-then-stall pattern appears in three field logs: the 9.1.3 log
+  quoted in the issue (`handshakeMs=60000 parentStallMs=39105`), the 2026-11-06
+  log already in `docs/TIMEOUTS.md`, and a `-nigel` field log at the field-log
+  repository, commit `4181545c` (9.1.27, overwritten since).
 
 ## Evidence
 
-Backend-only change (diagnostic labels), so there is no UI evidence.
+Backend-only change; no UI files touched.
 
 ```mermaid
 sequenceDiagram
-    participant M as Main thread (evolve)
-    participant Q as Worker queue (breedWithWorkers)
-    participant W as Breeding worker
-    M->>M: markPhase("breeding") — label cleared
-    M->>M: report("await-breeding")
-    M-->>Q: await breedingPromise
-    Q->>W: breed(mother, father)
-    Q->>Q: report("await-breeding-reply", progress=n)
-    W-->>Q: reply
-    Q->>Q: report("offspring-load") … next pair
-    Q->>Q: no pairs left → report("await-breeding-reply")
-    Q-->>M: batch resolved
-    M->>M: markPhase("mutation")
+    participant M as Evolve main thread
+    participant P as setupWorkerPool
+    participant W as Replay worker
+    M->>P: replay scheduled (pool of 2+)
+    P->>W: waitUntilReady()
+    W-->>P: handshake timeout (parent was stalled)
+    Note over P: before: createWorker(true) → replay scoring on M
+    P->>W: terminate, then a fresh worker thread
+    alt retry starts
+        W-->>P: ready → slot kept
+    else retry fails
+        P-->>P: slot dropped (warning names the error)
+    end
+    P-->>M: pool, or WorkerInitFailedError when empty
 ```
 
 ## Reproduction
 
-- **symptom** —
-  `[Neat] main loop stalled for 243880ms … phase at last heartbeat: breeding, phase now: breeding; longestOperationMs=243880 longestOperation=untracked; activeOperation=untracked`
-  (9.1.27, nigel@GRQ-11)
-- **status** — `partial` — reason: the missing label was reproduced and fixed,
-  but the 244 s block itself was not, because its cause is outside this host.
-  - Both new tests failed against the unfixed base code.
-  - In the `ParallelBreeding` test, the last label while a reply was pending was
-    `breeding-serialisation`, not `await-breeding-reply`.
-  - In the `evolve` test, `await-breeding was never published`: the breeding
-    phase published only `offspring-load` and `parent-selection`.
-  - Both tests pass after the change.
+- **symptom** — the main thread froze for minutes in the breeding phase on
+  ≥10k-neuron creatures, right after
+  `[DiscoveryReplayRunner] Worker init failed; falling back to direct execution`
+  (a 202 s `untracked` stall on 9.1.27).
+- **status** — `partial` — reason: the regression tests drive `setupWorkerPool`
+  with a scripted worker factory and score replay work through the returned
+  pool. With only the `createWorker` seam added and the old fallback kept, the
+  earlier version of these tests failed three cases; the rewritten file (10
+  tests) passes on the fixed code. At creature size,
+  `bench/ReplayWorkerPoolLargeCreature.ts` shows the direct path blocking the
+  main thread for 339–438 ms per scoring run, against 35–53 ms on the retried
+  worker thread. The minutes-long main-thread freeze itself was not reproduced,
+  because that needs a stalled parent and a real replay over a field dataset.
 - **regression test** —
-  `test/NEAT/EvolutionWorkCancellation.ts::breeding publishes await-breeding-reply while a worker's reply is pending (Issue #4281)`
-  and
-  `test/NEAT/EvolveBreedingPhaseMarks_test.ts::evolve: the wait for breeding results is published as await-breeding under breeding (Issue #4281)`
+  `test/discovery/ReplayWorkerPoolSetup.ts::setupWorkerPool: a worker that fails its handshake is replaced and the full pool evaluates`
 
 ## Acceptance Criteria
 
@@ -109,91 +121,114 @@ sequenceDiagram
 - **met** — The main-thread stall line names the active operation (e.g.
   `activeOperation=repair-compile …`), as the breach line already does.
   Regression test: a stall reported through `createHeartbeatBeat` with an
-  operation set includes that operation — evidence:
-  - `test/NEAT/EventLoopWatchdog_test.ts::createHeartbeatBeat: a stall names the active operation (Issue #4281)`
-    (#4287)
-  - the breeding wait labels in `src/NEAT/NeatEvolution.ts` and
-    `src/breed/ParallelBreeding.ts`, with the two regression tests above (this
-    diff)
-
-  — reviewer: met
+  operation set includes that operation. — evidence:
+  `src/NEAT/EventLoopWatchdog.ts` and `test/NEAT/EventLoopWatchdog_test.ts`
+  (#4287), breeding wait labels in `test/NEAT/EvolveBreedingPhaseMarks_test.ts`
+  (#4318) — reviewer: met
 - **met** — Per-step timings for one mutation and one breeding on a synthetic
   creature of ~10.6k neurons and ~64k synapses (clone, operator, UUID hash,
-  export, `fix()`, compile probe), recorded on this issue — evidence:
-  `bench/GenerationStepsLargeCreature.ts`, and the two timing comments on #4281
-  (per-step table, and per-stage `Offspring.breed` table) — reviewer: met —
-  reason: the reviewer confirmed the bench exists but could not see the issue
-  comments; they are on the issue.
+  export, `fix()`, compile probe), recorded on this issue, so the slow step is
+  measured rather than guessed. — evidence:
+  `bench/GenerationStepsLargeCreature.ts`, with the timing tables in the issue
+  comments — reviewer: met
 - **partial** — The slow step is made cheaper, split, or moved off the main
-  thread. Add a benchmark or bounded test at that creature size — evidence:
-  #4287 (second `fix()` pass skipped), #4290 (dangling neurons removed in one
-  core call), `bench/GenerationStepsLargeCreature.ts` — reviewer: partial —
-  reason: the measured slow step, `fix()`, was made cheaper. The 244 s breeding
-  block on 9.1.27 has an unknown cause, and this diff only makes it nameable:
-  the next field stall line on a release with this PR is needed to identify it.
+  thread. Add a benchmark or bounded test at that creature size. — evidence:
+  `src/discovery/ReplayHelpers.ts` (replay scoring kept off the main thread),
+  `test/discovery/ReplayWorkerPoolSetup.ts`, and
+  `bench/ReplayWorkerPoolLargeCreature.ts` at 13,192 neurons / 63,857 synapses
+  (longest main-thread block 339–438 ms direct, 35–53 ms on the retried worker);
+  earlier `fix()` work in #4287/#4290 — reviewer: partial — reason: the field
+  `crossover-repair` cost (15–26 s) is not cut, and the 200–244 s `untracked`
+  breeding stalls are inferred to be the direct fallback rather than measured
+  (the field warning shows `parentStallMs=39105`, so a stall came before the
+  init failure); the bench shows about 0.35 s of blocking per scoring run, set
+  against a 200 s field stall
 - **missing** — Closing evidence: a quoted portfolio@Mac-Ultra-M2 sampler log on
   the fixed release where generation 0 on ≥10k-neuron creatures completes with
-  no `main loop stalled` line of 10 s or more — reviewer: missing — reason:
-  external: once a release carries this PR, the portfolio@Mac-Ultra-M2 sampler
-  must run generation 0 on a ≥10k-neuron seed. Its `Mac-Ultra-M2-portfolio.log`
-  in the private logs repo must then be quoted with no `main loop stalled` line
-  of 10 s or more. The 9.1.27 log on nigel@GRQ-11 still shows a 244 s stall.
+  no `main loop stalled` line of 10 s or more. — reviewer: missing — reason:
+  external: the portfolio@Mac-Ultra-M2 sampler must run a release that includes
+  this PR and push its log to the field-log repository (re-checked: the newest
+  commit touching `Mac-Ultra-M2-portfolio.log` is still `00f002ed`,
+  2026-12-15T09:07Z); then fetching the raw `Mac-Ultra-M2-portfolio.log` from
+  the field-log repository's `Develop` branch with `gh api` and filtering it
+  with `grep "main loop stalled"` must show no line of 10 s or more in
+  generation 0
+- **unrequested** — a slot whose retry also fails is dropped, and an empty pool
+  throws `WorkerInitFailedError` — reviewer: unrequested — reason: this is how
+  the fix avoids running on the main thread, and it follows the slot-retiring
+  precedent in `initEvolveWorkers`
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-The repo has no `CODING-STANDARDS.md`, so the reviewer used `AGENTS.md` and
-`docs/ENGINEERING_PRINCIPLES.md`. No violations.
-
-- **clean** — Checked and compliant:
-  - the review-enforced rules: Australian English, NEAT vs NEAT-AI terminology,
-    "what" tests rather than "how" tests, and no timing APIs in tests
-  - no `Deno.env` mutation in tests
-  - test conventions, and the TDD red-before-green
-  - logging policy
-  - lint-suppression placement
-  - error handling: `worker.breed` is still inside the same `try`/`catch`
-  - the neuron UUID, creature UUID, semantic-version and synapse-identity
-    invariants are untouched
-  - CHANGELOG entry present
-
-  No existing test expectation changed. The reviewer noted as optional that the
-  docs overstated what a stall under `await-breeding-reply` means once the last
-  queue finished. That is fixed in this diff (`docs/TIMEOUTS.md`,
-  `src/NEAT/NeatEvolution.ts` comment).
+- **violation** — AGENTS.md "Use typed errors from `src/errors/`": the empty
+  pool threw a plain `Error` — evidence: `src/discovery/ReplayHelpers.ts:240` —
+  reason: fixed in this diff (now throws `WorkerInitFailedError`)
+- **violation** — documentation accuracy (Boy Scout Rule): the
+  `WorkerInitFailedError` class doc named only `initEvolveWorkers` as its source
+  — evidence: `src/errors/WorkerInitFailedError.ts:2` — reason: fixed in this
+  diff (the doc now also names the discovery replay `setupWorkerPool`)
+- **violation** — principle 7 by analogy (no long-lived dual path), advisory:
+  `DiscoveryRunner`, `ImproveSquash` and `EpisodeWorkerPool` still fall back to
+  direct execution when a worker fails to start — evidence:
+  `src/discovery/DiscoveryRunner.ts:209`,
+  `src/intelligentDesign/ImproveSquash.ts:362`,
+  `src/creature/EpisodeWorkerPool.ts:133` — reason: pre-existing, in unchanged
+  context this diff does not touch; split out as a follow-up issue that the
+  babysitter files and links on this PR (the field logs name only the replay
+  runner, see Essential Design Decisions)
+- **clean** — logging through `getLogger()` with no new `console.*`, the direct
+  fallback removed rather than shadowed (principle 7), tests use no timing APIs,
+  no `Deno.env` mutation and no source grep, no workflows touched,
+  `setupWorkerPool` is not public API, Australian English, CHANGELOG entry under
+  Fixed. No rule in AGENTS.md or `docs/ENGINEERING_PRINCIPLES.md` is marked
+  review-only (the repository has no `CODING-STANDARDS.md`). No existing test
+  changed.
 
 ## Test Plan
 
-- **Added:**
-  - `test/NEAT/EvolutionWorkCancellation.ts::breeding publishes await-breeding-reply while a worker's reply is pending (Issue #4281)`.
-    A stub worker keeps the reply pending. While it does, the last label must be
-    `{ operation: "await-breeding-reply", progress: "1" }`, recorded after
-    `breeding-serialisation`. Once the reply resolves, the batch returns one
-    child and the last label is still `await-breeding-reply`, not
-    `parent-selection`.
-  - `test/NEAT/EvolveBreedingPhaseMarks_test.ts::evolve: the wait for breeding results is published as await-breeding under breeding (Issue #4281)`.
-    One real `evolve()` generation must publish `operation=await-breeding …`
-    with `generation=` under `breeding`, after the breeding mark and before
-    `mutation`.
-- **Edited existing tests:** none.
-- **Results**, all on the final head:
-  - Both new tests failed on the base code and pass on the head.
-  - Targeted run: `deno test --allow-all` over
-    `test/NEAT/EvolutionWorkCancellation.ts`,
-    `test/NEAT/EvolveBreedingPhaseMarks_test.ts`,
-    `test/NEAT/NeatPhaseObserver_test.ts` and
-    `test/NEAT/GenerationCancellation.ts` passed, 19 of 19.
-  - Full gate:
-    `./quality.sh --skip-discovery --rust-scorer-bin=<built rust_scorer>`, with
-    `NEAT_AI_BACKPROP_LIB_PATH` pointing at `libneat_ai_backpropagation.so`
-    built from NEAT-AI-Backpropagation `39ff513c` (the `NEW_ENGINE_REV` in
-    `.github/workflows/native-backprop.yml`). It passed:
-    `ok | 9829 passed (2 steps) | 0 failed | 45 ignored (20m38s)`.
-- **Not run:**
-  - Discovery checks (`--skip-discovery`). The NEAT-AI-Discovery library is not
-    built on this host, and this change does not touch discovery.
-  - No reproduction of a real multi-second breeding block. The labels are
-    verified, but what will fill them in the field is not known.
+- Rewrote `test/discovery/ReplayWorkerPoolSetup.ts` (10 tests) to assert
+  outcomes only. A scripted worker source stands in for a worker that times out
+  its handshake or throws while being constructed; healthy stand-ins answer an
+  evaluation with a fixed error. Each success case then submits four replay
+  tasks to the returned pool through `evaluateAll` and asserts all four come
+  back scored, so a pool that cannot evaluate fails the test. The cases:
+  - a failed handshake is replaced and the full pool of two evaluates;
+  - a slot whose retry also fails is dropped and the reduced pool evaluates;
+  - a retry that throws while being constructed, after an earlier healthy slot,
+    drops that slot and keeps the healthy pool (review finding: the retry
+    construction used to sit outside the error boundary);
+  - a slot that throws on its first construction is retried and the full pool
+    evaluates;
+  - every handshake failing, and no worker being constructible, each reject with
+    `WorkerInitFailedError`, the original cause text and slot counts;
+  - a single-worker pool evaluates, and a failing single worker rethrows its own
+    error;
+  - a healthy pool of three evaluates;
+  - real worker threads recover from a failed slot (`WorkerHandler` over a
+    generated dataset) and score a replay through `evaluateAll`. The
+    off-main-thread claim stays in `bench/ReplayWorkerPoolLargeCreature.ts`,
+    because timing is not allowed in unit tests. The earlier version asserted
+    the `direct` argument and fake termination flags; those assertions are gone.
+    Their covering behaviour is the evaluation outcome above plus the bench.
+- Regression check: `test/discovery/DiscoveryReplayRunner.ts` passed (4 of 4).
+- Added `bench/ReplayWorkerPoolLargeCreature.ts`. Run with
+  `deno bench -A bench/ReplayWorkerPoolLargeCreature.ts`; one run gave, per
+  scoring run, a longest main-thread block of 339–438 ms direct and 35–53 ms on
+  the retried worker thread. A second run, by the spec reviewer, gave 343–414 ms
+  and 34–42 ms.
+- After the review fix:
+  `deno test -A test/discovery/ReplayWorkerPoolSetup.ts test/discovery/DiscoveryReplayRunner.ts`
+  gave `ok | 14 passed | 0 failed`. `deno fmt`, `deno lint` and `deno check` are
+  clean on the new bench.
+- `deno fmt`, `deno lint` and `deno check` are clean on the changed source, test
+  and bench. The full `./quality.sh --skip-discovery` gate was last run before
+  the review fix (`ok | 9834 passed (2 steps) | 0 failed | 45 ignored`); after
+  it, only `src/discovery/ReplayHelpers.ts` and its test changed, and CI runs
+  the full gate on the pushed head.
+- Not run: discovery checks (`--skip-discovery`; the NEAT-AI-Discovery library
+  is not built on this host, and this change does not touch it). The field
+  freeze has not been re-measured on a stalled host.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
