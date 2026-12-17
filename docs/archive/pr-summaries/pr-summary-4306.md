@@ -49,9 +49,9 @@ change deployed. Part of #4306
   the warning rewrite. This PR implements the remainder: the repair reaching the
   real outlier. The worker's check was unverified, because the issue names files
   without directories.
-- The figures come from `v1/ARGENTINA.json` in `stSoftwareAU/GRQ-location`
-  (branch `Develop`). I read it with a throwaway Python script outside the
-  checkout, and the script is not committed.
+- The figures come from `v1/ARGENTINA.json` in the downstream production
+  location repo (branch `Develop`). I read it with a throwaway Python script
+  outside the checkout, and the script is not committed.
   - It has 21,150 non-frozen synapses, 2,513 of them above 100.
   - By whole decades above 100, they split as 0: 1,726, 1: 591, 2: 163, 3: 17,
     4: 9, 5: 5 and 13: 2.
@@ -139,10 +139,11 @@ flowchart TD
 - **missing** — Close on a quoted ARGENTINA run from the fleet that has no
   `magnitude overflow` line — reviewer: missing — reason: external: this needs
   PR #4307 and this PR deployed to the GRQ fleet, then an ARGENTINA evolve log
-  quoted from GRQ-logs that has no `magnitude overflow` line. The warning stops
-  once both ~9e15 weights have taken one repair step, because the total then
-  drops below `Number.MAX_SAFE_INTEGER`. Re-checked on 2026-12-17 at about
-  06:15Z. `stSoftwareAU/GRQ-logs` holds no ARGENTINA run after v9.1.30 was
+  quoted from the downstream production logs repo that has no
+  `magnitude overflow` line. The warning stops once both ~9e15 weights have
+  taken one repair step, because the total then drops below
+  `Number.MAX_SAFE_INTEGER`. Re-checked on 2026-12-17 at about 06:15Z. The
+  downstream production logs repo holds no ARGENTINA run after v9.1.30 was
   released at 04:52Z, the first release with #4307. Its head (`1de4744c90`) has
   three files, `GRQ-3-scorer.log`, `GRQ-10-sloth-degraded.log` and
   `GRQ-11-nigel-degraded.log`. None of them mentions ARGENTINA or contains
