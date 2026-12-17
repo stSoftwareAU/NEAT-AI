@@ -3,8 +3,9 @@
  *
  * Issue #1139 - WASM Migration Phase 7: Implement unSquash() in Rust/WASM
  *
- * These tests verify that the WASM unsquash() produces the same results
- * as the JS-based unSquash() implementations for all 32 standard activation functions.
+ * These tests verify that the WASM unsquash() inverts the WASM squash() for the
+ * standard activation functions and honours hints (the TypeScript maths was
+ * removed in Issue #4295).
  */
 
 import { assert, assertAlmostEquals } from "@std/assert";
@@ -16,7 +17,7 @@ import {
   wasmUnSquash,
 } from "@wasm/mod.ts";
 
-// Import JS activation implementations for comparison
+// Activation classes supply the (retained) output range
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { ReLU } from "@methods/activations/types/ReLU.ts";
 import { ReLU6 } from "@methods/activations/types/ReLU6.ts";
@@ -38,18 +39,13 @@ import { ArcTan } from "@methods/activations/types/ArcTan.ts";
 import { GAUSSIAN } from "@methods/activations/types/GAUSSIAN.ts";
 import { BENT_IDENTITY } from "@methods/activations/types/BENT_IDENTITY.ts";
 import { BIPOLAR_SIGMOID } from "@methods/activations/types/BIPOLAR_SIGMOID.ts";
-import { BIPOLAR } from "@methods/activations/types/BIPOLAR.ts";
-import { STEP } from "@methods/activations/types/STEP.ts";
 import { COMPLEMENT } from "@methods/activations/types/COMPLEMENT.ts";
-import { ABSOLUTE } from "@methods/activations/types/ABSOLUTE.ts";
-import { SQUARE } from "@methods/activations/types/SQUARE.ts";
 import { Cube } from "@methods/activations/types/Cube.ts";
 import { SQRT } from "@methods/activations/types/SQRT.ts";
 import { StdInverse } from "@methods/activations/types/StdInverse.ts";
 import { Exponential } from "@methods/activations/types/Exponential.ts";
 import { LogSigmoid } from "@methods/activations/types/LogSigmoid.ts";
 import { ISRU } from "@methods/activations/types/ISRU.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 
 // Tolerance for floating point comparisons
@@ -109,7 +105,7 @@ const testValues = [
 function testRoundtrip(
   name: string,
   squashType: SquashType,
-  jsImpl: ActivationInterface & UnSquashInterface,
+  jsImpl: ActivationInterface,
   values: number[],
   tolerancePercent: number = 1.0,
 ) {
@@ -140,60 +136,11 @@ function testRoundtrip(
   }
 }
 
-/**
- * Compare WASM unSquash directly with JS unSquash
- */
-function testMatchesJS(
-  name: string,
-  squashType: SquashType,
-  jsImpl: UnSquashInterface,
-  activations: number[],
-  hints: (number | undefined)[],
-  tolerance: number = TOLERANCE,
-) {
-  for (const activation of activations) {
-    // Check that activation is in range for the JS implementation
-    const range = jsImpl.range;
-    if (
-      !Number.isFinite(activation) || activation < range.low ||
-      activation > range.high
-    ) continue;
-
-    for (const hint of hints) {
-      const wasmResult = wasmUnSquash(squashType, activation, hint);
-      const jsResult = jsImpl.unSquash(activation, hint);
-
-      // Both should be finite
-      if (!Number.isFinite(jsResult)) {
-        assert(
-          !Number.isFinite(wasmResult),
-          `${name}: JS returned non-finite but WASM returned ${wasmResult}`,
-        );
-        continue;
-      }
-
-      assertClose(
-        wasmResult,
-        jsResult,
-        `${name} unSquash(${activation}, ${hint})`,
-        tolerance,
-      );
-    }
-  }
-}
-
 Deno.test({
   name: "WASM UnSquash: Identity",
   fn() {
     const jsImpl = new IDENTITY();
     testRoundtrip("Identity", SquashType.Identity, jsImpl, testValues);
-    testMatchesJS(
-      "Identity",
-      SquashType.Identity,
-      jsImpl,
-      testValues,
-      [undefined, 0, 1, -1],
-    );
   },
 });
 
@@ -209,8 +156,7 @@ Deno.test({
     const zeroActivation = 0;
     const hint = -5;
     const wasmResult = wasmUnSquash(SquashType.Relu, zeroActivation, hint);
-    const jsResult = jsImpl.unSquash(zeroActivation, hint);
-    assertClose(wasmResult, jsResult, "ReLU unSquash(0, -5)");
+    assertClose(wasmResult, hint, "ReLU unSquash(0, -5)");
   },
 });
 
@@ -223,13 +169,6 @@ Deno.test({
     testRoundtrip("ReLU6", SquashType.Relu6, jsImpl, values);
 
     // Test boundary cases with hints
-    testMatchesJS(
-      "ReLU6",
-      SquashType.Relu6,
-      jsImpl,
-      [0, 3, 6],
-      [undefined, -1, 7],
-    );
   },
 });
 
@@ -238,13 +177,6 @@ Deno.test({
   fn() {
     const jsImpl = new LeakyReLU();
     testRoundtrip("LeakyReLU", SquashType.LeakyRelu, jsImpl, testValues);
-    testMatchesJS(
-      "LeakyReLU",
-      SquashType.LeakyRelu,
-      jsImpl,
-      [-1, -0.01, 0, 0.01, 1],
-      [undefined],
-    );
   },
 });
 
@@ -255,15 +187,6 @@ Deno.test({
     // SELU is complex, test roundtrip with tolerance
     const values = [-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0];
     testRoundtrip("SELU", SquashType.Selu, jsImpl, values, 5.0);
-
-    // Test that WASM matches JS
-    const activations = jsImpl.range.high > 100
-      ? [-1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0]
-      : [-1.5, -1.0, -0.5, 0.0, 0.5, 1.0];
-    testMatchesJS("SELU", SquashType.Selu, jsImpl, activations, [
-      undefined,
-      -5,
-    ]);
   },
 });
 
@@ -273,13 +196,6 @@ Deno.test({
     const jsImpl = new ELU();
     const values = [-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0];
     testRoundtrip("ELU", SquashType.Elu, jsImpl, values, 5.0);
-    testMatchesJS(
-      "ELU",
-      SquashType.Elu,
-      jsImpl,
-      [-0.9, -0.5, 0, 0.5, 1],
-      [undefined, -10],
-    );
   },
 });
 
@@ -290,12 +206,6 @@ Deno.test({
     // Logistic output is in (0, 1), so test with inputs that stay in range
     const values = [-5.0, -2.0, -1.0, 0.0, 1.0, 2.0, 5.0];
     testRoundtrip("LOGISTIC", SquashType.Logistic, jsImpl, values);
-
-    // Test WASM matches JS for various activations
-    const activations = [0.1, 0.3, 0.5, 0.7, 0.9];
-    testMatchesJS("LOGISTIC", SquashType.Logistic, jsImpl, activations, [
-      undefined,
-    ]);
   },
 });
 
@@ -305,13 +215,6 @@ Deno.test({
     const jsImpl = new TANH();
     const values = [-5.0, -2.0, -1.0, 0.0, 1.0, 2.0, 5.0];
     testRoundtrip("TANH", SquashType.Tanh, jsImpl, values);
-
-    // Test saturation handling
-    const activations = [-0.9, -0.5, 0, 0.5, 0.9];
-    testMatchesJS("TANH", SquashType.Tanh, jsImpl, activations, [
-      undefined,
-      10,
-    ]);
   },
 });
 
@@ -324,13 +227,6 @@ Deno.test({
     testRoundtrip("HardTanh", SquashType.HardTanh, jsImpl, values);
 
     // Test saturation with hints
-    testMatchesJS(
-      "HardTanh",
-      SquashType.HardTanh,
-      jsImpl,
-      [-1, -0.5, 0, 0.5, 1],
-      [undefined, -2, 2],
-    );
   },
 });
 
@@ -340,13 +236,6 @@ Deno.test({
     const jsImpl = new SOFTSIGN();
     const values = [-5.0, -2.0, -1.0, 0.0, 1.0, 2.0, 5.0];
     testRoundtrip("Softsign", SquashType.Softsign, jsImpl, values);
-    testMatchesJS(
-      "Softsign",
-      SquashType.Softsign,
-      jsImpl,
-      [-0.9, -0.5, 0, 0.5, 0.9],
-      [undefined],
-    );
   },
 });
 
@@ -356,12 +245,6 @@ Deno.test({
     const jsImpl = new Softplus();
     const values = [-2.0, -1.0, 0.0, 1.0, 2.0, 5.0];
     testRoundtrip("Softplus", SquashType.Softplus, jsImpl, values, 2.0);
-
-    // Softplus outputs are always positive
-    const activations = [0.1, 0.5, 1.0, 2.0, 5.0];
-    testMatchesJS("Softplus", SquashType.Softplus, jsImpl, activations, [
-      undefined,
-    ]);
   },
 });
 
@@ -372,17 +255,6 @@ Deno.test({
     // Swish uses Newton-Raphson, needs higher tolerance
     const values = [-2.0, -1.0, 0.0, 1.0, 2.0, 5.0];
     testRoundtrip("Swish", SquashType.Swish, jsImpl, values, 5.0);
-
-    // Test with hints
-    const activations = [-0.3, 0, 0.5, 1.0, 2.0];
-    testMatchesJS(
-      "Swish",
-      SquashType.Swish,
-      jsImpl,
-      activations,
-      [undefined, 0, 1],
-      0.01,
-    );
   },
 });
 
@@ -479,7 +351,6 @@ Deno.test({
     // Tan is periodic with period pi
     const values = [-1.0, -0.5, 0.0, 0.5, 1.0];
     testRoundtrip("Tan", SquashType.Tan, jsImpl, values);
-    testMatchesJS("Tan", SquashType.Tan, jsImpl, [-1, 0, 1], [undefined, 0]);
   },
 });
 
@@ -489,13 +360,6 @@ Deno.test({
     const jsImpl = new ArcTan();
     const values = [-5.0, -1.0, 0.0, 1.0, 5.0];
     testRoundtrip("ArcTan", SquashType.ArcTan, jsImpl, values);
-
-    // ArcTan output is in (-pi/2, pi/2)
-    const activations = [-1.0, -0.5, 0, 0.5, 1.0];
-    testMatchesJS("ArcTan", SquashType.ArcTan, jsImpl, activations, [
-      undefined,
-      0,
-    ]);
   },
 });
 
@@ -522,14 +386,6 @@ Deno.test({
     const jsImpl = new BENT_IDENTITY();
     const values = [-5.0, -2.0, -1.0, 0.0, 1.0, 2.0, 5.0];
     testRoundtrip("BentIdentity", SquashType.BentIdentity, jsImpl, values, 5.0);
-    testMatchesJS(
-      "BentIdentity",
-      SquashType.BentIdentity,
-      jsImpl,
-      [-2, -1, 0, 1, 2],
-      [undefined, 0],
-      0.01,
-    );
   },
 });
 
@@ -539,53 +395,17 @@ Deno.test({
     const jsImpl = new BIPOLAR_SIGMOID();
     const values = [-5.0, -2.0, -1.0, 0.0, 1.0, 2.0, 5.0];
     testRoundtrip("BipolarSigmoid", SquashType.BipolarSigmoid, jsImpl, values);
-
-    // Test activations in (-1, 1)
-    const activations = [-0.9, -0.5, 0, 0.5, 0.9];
-    testMatchesJS(
-      "BipolarSigmoid",
-      SquashType.BipolarSigmoid,
-      jsImpl,
-      activations,
-      [
-        undefined,
-      ],
-    );
   },
 });
 
 Deno.test({
   name: "WASM UnSquash: Bipolar",
   fn() {
-    const jsImpl = new BIPOLAR();
     // Bipolar is not invertible, uses hints
-    testMatchesJS(
-      "Bipolar",
-      SquashType.Bipolar,
-      jsImpl,
-      [-1, 1],
-      [undefined, -0.5, 0.5],
-    );
 
     // Test hint preservation when signs match
     const result = wasmUnSquash(SquashType.Bipolar, 1, 0.5);
-    const jsResult = jsImpl.unSquash(1, 0.5);
-    assertClose(result, jsResult, "Bipolar with positive hint");
-  },
-});
-
-Deno.test({
-  name: "WASM UnSquash: Step",
-  fn() {
-    const jsImpl = new STEP();
-    // Step is not invertible, uses hints
-    testMatchesJS(
-      "Step",
-      SquashType.Step,
-      jsImpl,
-      [0, 1],
-      [undefined, -0.5, 0.5],
-    );
+    assertClose(result, 0.5, "Bipolar with positive hint");
   },
 });
 
@@ -594,28 +414,13 @@ Deno.test({
   fn() {
     const jsImpl = new COMPLEMENT();
     testRoundtrip("Complement", SquashType.Complement, jsImpl, testValues);
-    testMatchesJS(
-      "Complement",
-      SquashType.Complement,
-      jsImpl,
-      [-1, 0, 1, 2],
-      [undefined],
-    );
   },
 });
 
 Deno.test({
   name: "WASM UnSquash: Absolute",
   fn() {
-    const jsImpl = new ABSOLUTE();
     // Absolute has sign ambiguity, use hints
-    testMatchesJS(
-      "Absolute",
-      SquashType.Absolute,
-      jsImpl,
-      [0, 0.5, 1, 2],
-      [undefined, -1, 1],
-    );
 
     // Test that hint determines sign
     const positiveResult = wasmUnSquash(SquashType.Absolute, 2, 1);
@@ -628,15 +433,7 @@ Deno.test({
 Deno.test({
   name: "WASM UnSquash: Square",
   fn() {
-    const jsImpl = new SQUARE();
     // Square has sign ambiguity, use hints
-    testMatchesJS(
-      "Square",
-      SquashType.Square,
-      jsImpl,
-      [0, 0.25, 1, 4],
-      [undefined, -2, 2],
-    );
 
     // Test that hint determines sign
     const positiveResult = wasmUnSquash(SquashType.Square, 4, 2);
@@ -651,9 +448,6 @@ Deno.test({
   fn() {
     const jsImpl = new Cube();
     testRoundtrip("Cube", SquashType.Cube, jsImpl, testValues);
-    testMatchesJS("Cube", SquashType.Cube, jsImpl, [-8, -1, 0, 1, 8], [
-      undefined,
-    ]);
   },
 });
 
@@ -662,13 +456,6 @@ Deno.test({
   fn() {
     const jsImpl = new SQRT();
     // Sqrt: unSquash squares the value
-    testMatchesJS(
-      "Sqrt",
-      SquashType.Sqrt,
-      jsImpl,
-      [0, 0.5, 1, 2],
-      [undefined, -1, 1],
-    );
 
     // Test with positive input
     const positiveValues = [0.1, 0.5, 1.0, 2.0, 5.0];
@@ -683,13 +470,6 @@ Deno.test({
     // StdInverse: unSquash is 1/x
     const values = [-5.0, -2.0, -1.0, -0.5, 0.5, 1.0, 2.0, 5.0];
     testRoundtrip("StdInverse", SquashType.StdInverse, jsImpl, values, 1.0);
-    testMatchesJS(
-      "StdInverse",
-      SquashType.StdInverse,
-      jsImpl,
-      [-2, -1, -0.5, 0.5, 1, 2],
-      [undefined],
-    );
   },
 });
 
@@ -700,12 +480,6 @@ Deno.test({
     // Exponential: unSquash is log
     const values = [-5.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0];
     testRoundtrip("Exponential", SquashType.Exponential, jsImpl, values);
-
-    // Test with positive activations
-    const activations = [0.1, 0.5, 1, 2, 5];
-    testMatchesJS("Exponential", SquashType.Exponential, jsImpl, activations, [
-      undefined,
-    ]);
   },
 });
 
@@ -715,12 +489,6 @@ Deno.test({
     const jsImpl = new LogSigmoid();
     const values = [-5.0, -2.0, -1.0, 0.0, 1.0, 2.0, 5.0];
     testRoundtrip("LogSigmoid", SquashType.LogSigmoid, jsImpl, values, 5.0);
-
-    // LogSigmoid outputs are always negative
-    const activations = [-5, -2, -1, -0.5, -0.1];
-    testMatchesJS("LogSigmoid", SquashType.LogSigmoid, jsImpl, activations, [
-      undefined,
-    ]);
   },
 });
 
@@ -730,10 +498,6 @@ Deno.test({
     const jsImpl = new ISRU();
     const values = [-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0];
     testRoundtrip("ISRU", SquashType.Isru, jsImpl, values, 5.0);
-
-    // ISRU output is bounded
-    const activations = [-0.9, -0.5, 0, 0.5, 0.9];
-    testMatchesJS("ISRU", SquashType.Isru, jsImpl, activations, [undefined]);
   },
 });
 

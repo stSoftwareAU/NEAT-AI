@@ -7,7 +7,8 @@
  */
 import { moveConstantNeuronIntoPrefix } from "@architecture/NormaliseComputationalNeuronOrder.ts";
 import { removeHiddenNeuron } from "@compact/CompactUtils.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { squash as wasmSquashByName } from "@wasm/ActivationMethods.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -62,9 +63,8 @@ export class SubSelfCon extends AbstractMutationOperator {
           `Convert neuron ${neuron.id} from ${neuron.type} to constant`,
         );
         const squash = neuron.findSquash();
-        const activation = squash as ActivationInterface;
-        if (activation.squash) {
-          const constantBias = activation.squash(neuron.bias);
+        if (hasScalarSquash(squash)) {
+          const constantBias = wasmSquashByName(squash.getName(), neuron.bias);
           getLogger().info(
             `Adjust neuron ${neuron.id} bias ${neuron.bias} to ${constantBias}`,
           );

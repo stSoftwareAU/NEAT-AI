@@ -14,8 +14,7 @@
  */
 
 import { assert, assertAlmostEquals } from "@std/assert";
-import { Activations } from "@methods/activations/Activations.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { calculateError, derivative, squash } from "@wasm/ActivationMethods.ts";
 
 /**
  * Activations that use the derivative formula: error = rawError / slope.
@@ -82,16 +81,12 @@ for (const name of DERIVATIVE_FORMULA_SQUASH_NAMES) {
   Deno.test(
     `${name}.calculateError: matches derivative formula in active region`,
     () => {
-      const activation = Activations.find(name);
-      const squash = activation as unknown as ActivationInterface;
-      if (!activation.calculateError || !squash.derivative) return;
-
       for (const [currentValue, targetValue] of VALUE_PAIRS) {
-        const act = squash.squash(currentValue);
-        const target = squash.squash(targetValue);
+        const act = squash(name, currentValue);
+        const target = squash(name, targetValue);
         if (!Number.isFinite(act) || !Number.isFinite(target)) continue;
 
-        const slope = squash.derivative(currentValue);
+        const slope = derivative(name, currentValue);
 
         // Only test the derivative formula when slope is significant
         const threshold = DERIVATIVE_THRESHOLDS[name] ??
@@ -99,7 +94,7 @@ for (const name of DERIVATIVE_FORMULA_SQUASH_NAMES) {
         if (Math.abs(slope) <= threshold) continue;
 
         const expectedError = (target - act) / slope;
-        const error = activation.calculateError(act, target, currentValue);
+        const error = calculateError(name, act, target, currentValue);
 
         assert(
           Number.isFinite(error),
@@ -153,17 +148,13 @@ for (const { name, currentValue } of VANISHING_GRADIENT_CASES) {
   Deno.test(
     `${name}.calculateError: finite error in vanishing gradient region (x=${currentValue})`,
     () => {
-      const activation = Activations.find(name);
-      const squash = activation as unknown as ActivationInterface;
-      if (!activation.calculateError) return;
-
-      const act = squash.squash(currentValue);
+      const act = squash(name, currentValue);
       // Use a nearby target that differs from current
       const targetValue = currentValue + 0.5;
-      const target = squash.squash(targetValue);
+      const target = squash(name, targetValue);
       if (!Number.isFinite(act) || !Number.isFinite(target)) return;
 
-      const error = activation.calculateError(act, target, currentValue);
+      const error = calculateError(name, act, target, currentValue);
       assert(
         Number.isFinite(error),
         `${name}: error must be finite at x=${currentValue}, got ${error}`,
@@ -177,88 +168,86 @@ for (const { name, currentValue } of VANISHING_GRADIENT_CASES) {
 // ============================================================================
 
 Deno.test("BIPOLAR.calculateError: magnitude when crossing threshold", () => {
-  const bipolar = Activations.find("BIPOLAR");
-  if (!bipolar.calculateError) return;
-
   // From negative side to positive target
-  const error1 = bipolar.calculateError(-1, 1, -0.5);
+  const error1 = calculateError("BIPOLAR", -1, 1, -0.5);
   assertAlmostEquals(error1, 1.5, 1e-10, "Error should be 1.5 from -0.5");
 
-  const error2 = bipolar.calculateError(-1, 1, -5);
+  const error2 = calculateError("BIPOLAR", -1, 1, -5);
   assertAlmostEquals(error2, 6.0, 1e-10, "Error should be 6.0 from -5");
 
   // From positive side to negative target
-  const error3 = bipolar.calculateError(1, -1, 1);
+  const error3 = calculateError("BIPOLAR", 1, -1, 1);
   assertAlmostEquals(error3, -2.0, 1e-10, "Error should be -2.0 from 1");
 });
 
-Deno.test("STEP.calculateError: magnitude when crossing threshold", () => {
-  const step = Activations.find("STEP");
-  if (!step.calculateError) return;
+/**
+ * WASM computes in f32, so an error that is not exactly representable is the
+ * nearest f32 to the exact value. Expect that value at the original 1e-10
+ * tolerance instead of loosening the tolerance.
+ */
+const F32 = Math.fround;
 
+Deno.test("STEP.calculateError: magnitude when crossing threshold", () => {
   // From below threshold to target=1
-  assertAlmostEquals(step.calculateError(0, 1, -1), 2.0, 1e-10);
-  assertAlmostEquals(step.calculateError(0, 1, -5), 6.0, 1e-10);
-  assertAlmostEquals(step.calculateError(0, 1, -0.1), 1.1, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 0, 1, -1), 2.0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 0, 1, -5), 6.0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 0, 1, -0.1), F32(1.1), 1e-10);
 
   // From above threshold to target=0
-  assertAlmostEquals(step.calculateError(1, 0, 1), -1.0, 1e-10);
-  assertAlmostEquals(step.calculateError(1, 0, 5), -5.0, 1e-10);
-  assertAlmostEquals(step.calculateError(1, 0, 0.1), -0.1, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 1, 0, 1), -1.0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 1, 0, 5), -5.0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 1, 0, 0.1), F32(-0.1), 1e-10);
 });
 
 Deno.test("STEP.calculateError: at threshold boundary", () => {
-  const step = Activations.find("STEP");
-  const squash = step as unknown as ActivationInterface;
-  if (!step.calculateError) return;
-
   // At x=0, squash(0) = 0
-  assertAlmostEquals(squash.squash(0), 0, 1e-10);
-  assertAlmostEquals(step.calculateError(0, 1, 0), 1.0, 1e-10);
-  assertAlmostEquals(step.calculateError(0, 0, 0), 0.0, 1e-10);
+  assertAlmostEquals(squash("STEP", 0), 0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 0, 1, 0), 1.0, 1e-10);
+  assertAlmostEquals(calculateError("STEP", 0, 0, 0), 0.0, 1e-10);
 
   // Just above threshold
   const epsilon = 0.0001;
-  assertAlmostEquals(step.calculateError(1, 0, epsilon), -epsilon, 1e-10);
+  assertAlmostEquals(
+    calculateError("STEP", 1, 0, epsilon),
+    F32(-epsilon),
+    1e-10,
+  );
 
   // Just below threshold
-  assertAlmostEquals(step.calculateError(0, 1, -epsilon), 1 + epsilon, 1e-10);
+  assertAlmostEquals(
+    calculateError("STEP", 0, 1, -epsilon),
+    F32(1 + epsilon),
+    1e-10,
+  );
 });
 
 Deno.test("ReLU.calculateError: flat region with specific hint", () => {
-  const relu = Activations.find("ReLU");
-  if (!relu.calculateError) return;
-
   // currentActivation=0, targetActivation=1, raw=-10
   // Uses unSquash fallback: error = unSquash(1, -10) - (-10) = 1 - (-10) = 11
-  const error = relu.calculateError(0, 1, -10);
+  const error = calculateError("ReLU", 0, 1, -10);
   assertAlmostEquals(error, 11.0, 1e-10);
 });
 
 Deno.test("ReLU6.calculateError: magnitude in active zone", () => {
-  const relu6 = Activations.find("ReLU6");
-  if (!relu6.calculateError) return;
-
   // In active zone (0 < x < 6), error = target - currentValue
-  assertAlmostEquals(relu6.calculateError(3, 4, 3), 1.0, 1e-10);
-  assertAlmostEquals(relu6.calculateError(2, 5, 2), 3.0, 1e-10);
-  assertAlmostEquals(relu6.calculateError(4, 1, 4), -3.0, 1e-10);
+  assertAlmostEquals(calculateError("ReLU6", 3, 4, 3), 1.0, 1e-10);
+  assertAlmostEquals(calculateError("ReLU6", 2, 5, 2), 3.0, 1e-10);
+  assertAlmostEquals(calculateError("ReLU6", 4, 1, 4), -3.0, 1e-10);
 });
 
 Deno.test("IDENTITY.calculateError: exact error values", () => {
-  const id = Activations.find("IDENTITY");
-  if (!id.calculateError) return;
-
-  assertAlmostEquals(id.calculateError(0.5, 0.5, 0.5), 0, 1e-10);
-  assertAlmostEquals(id.calculateError(0.2, 0.5, 0.2), 0.3, 1e-10);
-  assertAlmostEquals(id.calculateError(1.0, 0.5, 1.0), -0.5, 1e-10);
+  assertAlmostEquals(calculateError("IDENTITY", 0.5, 0.5, 0.5), 0, 1e-10);
+  assertAlmostEquals(
+    calculateError("IDENTITY", 0.2, 0.5, 0.2),
+    F32(0.3),
+    1e-10,
+  );
+  assertAlmostEquals(calculateError("IDENTITY", 1.0, 0.5, 1.0), -0.5, 1e-10);
 });
 
 Deno.test("IDENTITY.calculateError: extreme values are clamped", () => {
-  const id = Activations.find("IDENTITY");
-  if (!id.calculateError) return;
-
-  const err = id.calculateError(
+  const err = calculateError(
+    "IDENTITY",
     Number.MAX_SAFE_INTEGER,
     Number.MIN_SAFE_INTEGER,
     Number.MAX_SAFE_INTEGER,

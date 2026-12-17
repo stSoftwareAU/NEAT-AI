@@ -1,8 +1,5 @@
-import { ActivationError } from "@errors/ActivationError.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { ErrorHelper } from "@propagate/ErrorHelper.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 
 /**
  * ReLU6 Activation Function
@@ -13,8 +10,11 @@ import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.t
  *
  * Reference:
  * https://www.tensorflow.org/api_docs/python/tf/nn/relu6
+ *
+ * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
+ * is called through `@wasm/ActivationMethods.ts`.
  */
-export class ReLU6 implements ActivationInterface, UnSquashInterface {
+export class ReLU6 implements ActivationInterface {
   public mutationProbability = 3;
   public static readonly NAME = "ReLU6";
 
@@ -30,67 +30,6 @@ export class ReLU6 implements ActivationInterface, UnSquashInterface {
     return ReLU6.NAME;
   }
 
-  squash(x: number): number {
-    if (!Number.isFinite(x)) return 0;
-    const value = Math.min(Math.max(0, x), 6);
-    return ReLU6.rangeStatic.limit(value, x);
-  }
-
-  unSquash(activation: number, hint?: number): number {
-    this.range.validate(activation, hint);
-
-    if (activation > 0 && activation < 6) {
-      return activation;
-    }
-
-    if (activation === 6 && typeof hint === "number" && Number.isFinite(hint)) {
-      return hint > 6 ? hint : 6;
-    }
-
-    if (activation === 0 && typeof hint === "number" && Number.isFinite(hint)) {
-      return hint < 0 ? hint : 0;
-    }
-
-    return 0; // Default fallback when no hint is given
-  }
-
-  /**
-   * The derivative of the ReLU6 function.
-   */
-  derivative(x: number): number {
-    if (!Number.isFinite(x)) {
-      throw new ActivationError(
-        `${this.getName()}.derivative received non-finite input: ${x}`,
-        "NON_FINITE_INPUT",
-        this.getName(),
-        x,
-      );
-    }
-
-    return x > 0 && x < 6 ? 1 : 0;
-  }
-
-  /**
-   * Calculates error for ReLU6 using unSquash only.
-   *
-   * Summary:
-   *   f(x) = clamp(x, 0, 6)
-   *   f⁻¹(y) = y (clamped), always defined
-   *
-   * Strategy:
-   *   🎯 Always use unSquash — it's cheap and safe
-   *   🔒 Clamp result to avoid extreme updates
-   */
-  calculateError(
-    _currentActivation: number,
-    targetActivation: number,
-    currentValue: number,
-  ): number {
-    const targetValue = this.unSquash(targetActivation, currentValue);
-    const error = targetValue - currentValue;
-
-    return ErrorHelper.calculateClampedError(error);
-  }
   /**
    * Indicates how suitable it is to propagate error through a ReLU6 neuron.
    *

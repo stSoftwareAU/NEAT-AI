@@ -1,28 +1,17 @@
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import {
+  hasScalarSquash,
   hasSimplifyBias,
-  hasUnSquash,
 } from "@methods/activations/TypeGuards.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 
-Deno.test("hasUnSquash returns true for StdInverse", () => {
-  const stdInverse = Activations.find("StdInverse");
-  assertEquals(hasUnSquash(stdInverse), true);
+Deno.test("hasScalarSquash returns true for LOGISTIC", () => {
+  assertEquals(hasScalarSquash(Activations.find("LOGISTIC")), true);
 });
 
-Deno.test("hasUnSquash returns true for ReLU", () => {
-  const relu = Activations.find("ReLU");
-  assertEquals(hasUnSquash(relu), true);
-});
-
-Deno.test("hasUnSquash type guard narrows type correctly", () => {
-  const activation = Activations.find("StdInverse");
-  assertEquals(hasUnSquash(activation), true, "StdInverse must have unSquash");
-  if (hasUnSquash(activation)) {
-    // After narrowing, unSquash should be callable and return a finite number.
-    // StdInverse.squash(x) = 1/x, so unSquash(0.5) should give 2 (i.e. 1/0.5)
-    const result = activation.unSquash(0.5);
-    assertAlmostEquals(result, 2, 1e-6);
+Deno.test("hasScalarSquash returns false for aggregates", () => {
+  for (const name of ["IF", "MAXIMUM", "MINIMUM"]) {
+    assertEquals(hasScalarSquash(Activations.find(name)), false, name);
   }
 });
 

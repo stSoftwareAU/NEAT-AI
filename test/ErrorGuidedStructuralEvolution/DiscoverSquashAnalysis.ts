@@ -1,4 +1,5 @@
 import {
+  assert,
   assertAlmostEquals,
   assertEquals,
   assertNotEquals,
@@ -15,6 +16,8 @@ import {
 import type { CandidateHarmfulNeuron } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { squash as bridgeSquash } from "@wasm/ActivationMethods.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 
 /**
@@ -98,7 +101,9 @@ Deno.test("calculateSquashError - handles large arrays", () => {
 Deno.test("calculateSquashErrorFromRaw - matches the mapped calculateSquashError", () => {
   const squash = Activations.find("LOGISTIC") as ActivationInterface;
   const rawValues = [-2.0, -0.5, 0.0, 0.5, 2.0, 5.0, -3.3];
-  const idealActivations = rawValues.map((v) => squash.squash(v) + 0.01 * v);
+  const idealActivations = rawValues.map((v) =>
+    bridgeSquash("LOGISTIC", v) + 0.01 * v
+  );
 
   const fused = calculateSquashErrorFromRaw(
     squash,
@@ -106,7 +111,7 @@ Deno.test("calculateSquashErrorFromRaw - matches the mapped calculateSquashError
     idealActivations,
   );
   // The legacy path materialised a temp array of squashed values first.
-  const tempActivations = rawValues.map((v) => squash.squash(v));
+  const tempActivations = rawValues.map((v) => bridgeSquash("LOGISTIC", v));
   const reference = calculateSquashError(idealActivations, tempActivations);
 
   // Math.fround parity means the two agree to the bit.
@@ -116,7 +121,7 @@ Deno.test("calculateSquashErrorFromRaw - matches the mapped calculateSquashError
 Deno.test("calculateSquashErrorFromRaw - zero when squash hits the ideals exactly", () => {
   const squash = Activations.find("IDENTITY") as ActivationInterface;
   const rawValues = [0.1, -0.2, 3.0];
-  const idealActivations = rawValues.map((v) => squash.squash(v));
+  const idealActivations = rawValues.map((v) => bridgeSquash("IDENTITY", v));
   const error = calculateSquashErrorFromRaw(
     squash,
     rawValues,
@@ -126,12 +131,11 @@ Deno.test("calculateSquashErrorFromRaw - zero when squash hits the ideals exactl
 });
 
 Deno.test("calculateSquashErrorFromRaw - picks the same best candidate as the legacy loop", () => {
-  const truth = Activations.find("TANH") as ActivationInterface;
   const rawValues = Array.from({ length: 200 }, (_, i) => Math.sin(i) * 3);
-  const idealActivations = rawValues.map((v) => truth.squash(v));
+  const idealActivations = rawValues.map((v) => bridgeSquash("TANH", v));
 
   const candidates = Activations.list().filter(
-    (a) => (a as ActivationInterface).squash !== undefined,
+    (a) => hasScalarSquash(a),
   ) as ActivationInterface[];
 
   const pick = (
@@ -153,7 +157,10 @@ Deno.test("calculateSquashErrorFromRaw - picks the same best candidate as the le
     calculateSquashErrorFromRaw(fn, rawValues, idealActivations)
   );
   const legacyBest = pick((fn) =>
-    calculateSquashError(idealActivations, rawValues.map((v) => fn.squash(v)))
+    calculateSquashError(
+      idealActivations,
+      rawValues.map((v) => bridgeSquash(fn.getName(), v)),
+    )
   );
 
   assertEquals(fusedBest, legacyBest);
@@ -164,22 +171,15 @@ Deno.test("calculateSquashErrorFromRaw - a deadline passing during the pass retu
   const rawValues = Array.from({ length: 5_000 }, () => 1);
   const idealActivations = Array.from({ length: 5_000 }, () => 0);
 
-  // The squash flips the deadline on its first call, so the pass must stop at
-  // a later record-interval check instead of finishing all 5,000 records.
-  let squashCalls = 0;
-  const flagged = Object.create(identity, {
-    squash: {
-      value: (x: number) => {
-        squashCalls++;
-        return identity.squash(x);
-      },
-    },
-  }) as ActivationInterface;
+  // The first deadline check (record 0) passes and the next one fails, so the
+  // pass must stop at a later record-interval check instead of finishing all
+  // 5,000 records.
+  let deadlineChecks = 0;
   const stopped = calculateSquashErrorFromRaw(
-    flagged,
+    identity,
     rawValues,
     idealActivations,
-    () => squashCalls > 0,
+    () => ++deadlineChecks > 1,
   );
   assertEquals(stopped, undefined);
 
@@ -489,5 +489,94 @@ Deno.test(
     );
 
     assertEquals(result, undefined);
+  },
+);
+
+/**
+ * Single hidden neuron with the given squash, for the saturation-slope tests.
+ */
+function singleHiddenCreature(squash: string): Creature {
+  return Creature.fromJSON({
+    input: 1,
+    output: 1,
+    neurons: [
+      { type: "hidden", uuid: "hidden-target", squash, bias: 0 },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "hidden-target", weight: 0.5 },
+      { fromUUID: "hidden-target", toUUID: "output-0", weight: 0.5 },
+    ],
+  });
+}
+
+/**
+ * Runs findCandidateSquash with an impact function that reports the slope the
+ * analysis measured, so the test sees both the slope and the resulting gain.
+ */
+function slopeAndGain(
+  squash: string,
+  records: { value: number; activation: number; errors: number[] }[],
+): { slope: number | undefined; gain: number | undefined } {
+  const creature = singleHiddenCreature(squash);
+  const id = buildWireToRuntimeIdMap(creature).get("hidden-target")!;
+  let slope: number | undefined;
+  const candidate = findCandidateSquash(
+    creature,
+    id,
+    records,
+    (neuronId, derivativeMap) => {
+      slope = derivativeMap?.get(neuronId);
+      return slope ?? 0;
+    },
+    false,
+    () => {},
+  );
+  return { slope, gain: candidate?.expectedCreatureScoreGain };
+}
+
+// A fixed finite-difference step of 1e-4 on f32 squash results reads a slope
+// of 0 for a linear neuron at a large magnitude: 3000 and 3000 + 1e-4 round to
+// the same f32. The saturation estimate must use core's analytic derivative,
+// so a large-magnitude IDENTITY neuron keeps its slope of 1 and a positive
+// expected gain.
+Deno.test(
+  "DiscoverSquashAnalysis - a large-magnitude IDENTITY neuron keeps a nonzero slope and gain",
+  () => {
+    // Precondition: the old finite difference really does collapse to 0 here.
+    assertEquals(
+      bridgeSquash("IDENTITY", 3000 + 1e-4) - bridgeSquash("IDENTITY", 3000),
+      0,
+    );
+
+    // The neuron outputs ~3000 where ~0 is wanted, so a bounded squash such as
+    // GAUSSIAN is a clear improvement.
+    const records = [2990, 3000, 3010, 5000].map((value) => ({
+      value,
+      activation: value,
+      errors: [-value],
+    }));
+    const { slope, gain } = slopeAndGain("IDENTITY", records);
+
+    assertEquals(slope, 1);
+    assert(gain !== undefined, "an improving candidate must be returned");
+    assert(gain > 0, `expected a positive gain, got ${gain}`);
+  },
+);
+
+Deno.test(
+  "DiscoverSquashAnalysis - a saturated LOGISTIC neuron still reports a near-zero slope",
+  () => {
+    // LOGISTIC(40) is 1 in f32 and its slope is effectively 0; ideal output 0.
+    const records = [40, 45, 50].map((value) => ({
+      value,
+      activation: 1,
+      errors: [-2 * value],
+    }));
+    const { slope, gain } = slopeAndGain("LOGISTIC", records);
+
+    assert(slope !== undefined, "the analysis must reach the slope estimate");
+    assert(slope >= 0 && slope < 1e-6, `expected ~0 slope, got ${slope}`);
+    assert(gain !== undefined && gain < 1e-6, `expected ~0 gain, got ${gain}`);
   },
 );

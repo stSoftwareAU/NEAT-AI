@@ -1,19 +1,13 @@
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { ErrorHelper } from "@propagate/ErrorHelper.ts";
-import { ERROR_EPSILON } from "@methods/activations/AbstractActivationInterface.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 
 /**
- * Absolute (ABSOLUTE) activation function.
+ * Absolute (ABSOLUTE) activation function: f(x) = |x|, range [0, MAX_SAFE_INTEGER].
  *
- * This activation function takes the absolute value of the input. The derivative is -1 for
- * negative input and 1 for positive input.
- *
- * Note: This function doesn't have a unique inverse, so the unSquash function will return
- * one possible original value (positive version of the input).
+ * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
+ * is called through `@wasm/ActivationMethods.ts`.
  */
-export class ABSOLUTE implements ActivationInterface, UnSquashInterface {
+export class ABSOLUTE implements ActivationInterface {
   public mutationProbability = 14;
   public static NAME = "ABSOLUTE";
   private static rangeStatic: ActivationRange = new ActivationRange(
@@ -24,71 +18,8 @@ export class ABSOLUTE implements ActivationInterface, UnSquashInterface {
 
   public readonly range: ActivationRange = ABSOLUTE.rangeStatic;
 
-  unSquash(activation: number, hint?: number): number {
-    ABSOLUTE.rangeStatic.validate(activation, hint);
-
-    if (typeof hint === "number" && Number.isFinite(hint) && hint < 0) {
-      return -activation;
-    }
-
-    return activation;
-  }
-
   getName() {
     return ABSOLUTE.NAME;
-  }
-
-  squash(x: number) {
-    return ABSOLUTE.rangeStatic.limit(Math.abs(x), x);
-  }
-
-  derivative(x: number): number {
-    if (x > 0) return 1;
-    if (x < 0) return -1;
-
-    // At x=0 the derivative is undefined, we return 0 as a neutral approximation.
-    return 0;
-  }
-
-  /**
-   * Calculates the error for ABSOLUTE activation using foggy-glasses logic.
-   *
-   * Summary:
-   *   f(x) = |x|
-   *   f′(x) = -1 if x < 0; 1 if x > 0; undefined at x = 0
-   *
-   * Strategy:
-   *   The ABSOLUTE function loses the sign of the input, so multiple input values
-   *   can yield the same activation. To compute the error, we determine the two
-   *   possible input values that would produce the target activation (`-target` and `+target`),
-   *   and select the one closest to the current input (`currentValue`). The error is then
-   *   the distance from `currentValue` to that nearest valid input.
-   *
-   *   This avoids relying on the undefined or discontinuous derivative at x = 0,
-   *   and ensures meaningful training signals even near sharp corners.
-   *
-   * Example:
-   *   currentValue = -2, targetActivation = 1 → nearest valid pre-image is -1 → error = +1
-   */
-  calculateError(
-    currentActivation: number,
-    targetActivation: number,
-    currentValue: number,
-  ): number {
-    const error = targetActivation - currentActivation;
-    if (Math.abs(error) < ERROR_EPSILON) return 0;
-
-    // Both -target and +target are valid inputs to ABSOLUTE
-    const negTarget = -targetActivation;
-    const posTarget = targetActivation;
-
-    // Choose the target value (before squash) closest to currentValue
-    const closestTarget =
-      Math.abs(currentValue - negTarget) < Math.abs(currentValue - posTarget)
-        ? negTarget
-        : posTarget;
-
-    return ErrorHelper.calculateClampedError(closestTarget - currentValue);
   }
 
   /**

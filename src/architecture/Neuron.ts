@@ -15,7 +15,6 @@ import { TopologyError } from "@errors/TopologyError.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 import type { FunctionCache } from "@optimize/FunctionCache.ts";
 import { getSquashType } from "@wasm/SquashType.ts";
 import { randomUUID } from "@utils/RandomNumberGenerator.ts";
@@ -255,8 +254,7 @@ export class Neuron implements TagsInterface, NeuronInternal {
 
   findSquash():
     | NeuronActivationInterface
-    | ActivationInterface
-    | UnSquashInterface {
+    | ActivationInterface {
     if (!this.squashMethodCache) {
       this.squashMethodCache = Activations.find(
         this.squash!,
@@ -271,8 +269,7 @@ export class Neuron implements TagsInterface, NeuronInternal {
   public prepare():
     | undefined
     | NeuronActivationInterface
-    | ActivationInterface
-    | UnSquashInterface {
+    | ActivationInterface {
     return activation.prepare(this, this.functionCache);
   }
 

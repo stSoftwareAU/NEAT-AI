@@ -3,8 +3,8 @@
  *
  * Issue #1141 - WASM Migration Phase 9: Implement calculateError() in Rust/WASM
  *
- * These tests verify that the WASM calculateError() produces the same results
- * as the JS-based calculateError() implementations for all 32 standard activation functions.
+ * These tests verify WASM calculateError() against analytic values and
+ * properties (the TypeScript maths was removed in Issue #4295).
  */
 
 import { assert } from "@std/assert";
@@ -13,30 +13,8 @@ import {
   isWasmActivationAvailable,
   SquashType,
   wasmCalculateError,
+  wasmSquash,
 } from "@wasm/mod.ts";
-
-// Import JS activation implementations for comparison
-import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import { ReLU } from "@methods/activations/types/ReLU.ts";
-import { ReLU6 } from "@methods/activations/types/ReLU6.ts";
-import { LeakyReLU } from "@methods/activations/types/LeakyReLU.ts";
-import { SELU } from "@methods/activations/types/SELU.ts";
-import { ELU } from "@methods/activations/types/ELU.ts";
-import { LOGISTIC } from "@methods/activations/types/LOGISTIC.ts";
-import { TANH } from "@methods/activations/types/TANH.ts";
-import { HARD_TANH } from "@methods/activations/types/HARD_TANH.ts";
-import { SOFTSIGN } from "@methods/activations/types/SOFTSIGN.ts";
-import { Softplus } from "@methods/activations/types/Softplus.ts";
-import { Swish } from "@methods/activations/types/Swish.ts";
-import { Mish } from "@methods/activations/types/Mish.ts";
-import { GELU } from "@methods/activations/types/GELU.ts";
-import { SINE } from "@methods/activations/types/SINE.ts";
-import { Cosine } from "@methods/activations/types/Cosine.ts";
-import { TAN } from "@methods/activations/types/TAN.ts";
-import { ArcTan } from "@methods/activations/types/ArcTan.ts";
-import { GAUSSIAN } from "@methods/activations/types/GAUSSIAN.ts";
-import { BENT_IDENTITY } from "@methods/activations/types/BENT_IDENTITY.ts";
-import { BIPOLAR_SIGMOID } from "@methods/activations/types/BIPOLAR_SIGMOID.ts";
 
 // Tolerance for floating point comparisons
 // WASM uses f32, JS uses f64, so we need some tolerance
@@ -71,648 +49,77 @@ Deno.test({
   },
 });
 
-// Test values covering different regions for currentValue
-const currentValues = [-5.0, -2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0, 5.0];
+Deno.test({
+  name: "WASM CalculateError: Identity is target minus activation",
+  fn() {
+    assertClose(
+      wasmCalculateError(SquashType.Identity, 2, 3, 2),
+      1,
+      "Identity error",
+    );
+    assertClose(
+      wasmCalculateError(SquashType.Identity, 2, -1, 2),
+      -3,
+      "Identity error",
+    );
+  },
+});
 
-// Test cases: [currentActivation, targetActivation] pairs
-const errorTestCases: Array<[number, number]> = [
-  [0.0, 0.0], // No error
-  [0.5, 0.5], // No error
-  [0.0, 0.5], // Positive error
-  [0.5, 0.0], // Negative error
-  [0.2, 0.8], // Large positive error
-  [0.8, 0.2], // Large negative error
-  [-0.5, 0.5], // Crossing zero
-  [0.1, 0.9], // Near extremes
-  [0.9, 0.1], // Near extremes reversed
+Deno.test({
+  name:
+    "WASM CalculateError: ReLU on the active side is target minus activation",
+  fn() {
+    assertClose(wasmCalculateError(SquashType.Relu, 2, 3, 2), 1, "ReLU error");
+  },
+});
+
+Deno.test({
+  name: "WASM CalculateError: LOGISTIC literal",
+  fn() {
+    // act = 0.5, derivative = 0.25, so (0.6 - 0.5) / 0.25 = 0.4
+    assertClose(
+      wasmCalculateError(SquashType.Logistic, 0.5, 0.6, 0),
+      0.4,
+      "LOGISTIC error",
+    );
+  },
+});
+
+// Monotonically increasing squashes: error is zero at the target and takes the
+// sign of (target - activation).
+const increasingTypes: Array<[string, SquashType, number[]]> = [
+  ["Identity", SquashType.Identity, [-5, -1, 0, 1, 5]],
+  ["LeakyReLU", SquashType.LeakyRelu, [-5, -1, 0, 1, 5]],
+  ["LOGISTIC", SquashType.Logistic, [-2, -1, 0, 1, 2]],
+  ["TANH", SquashType.Tanh, [-1, -0.5, 0, 0.5, 1]],
+  ["Softsign", SquashType.Softsign, [-2, -1, 0, 1, 2]],
+  ["BentIdentity", SquashType.BentIdentity, [-2, -1, 0, 1, 2]],
+  ["BipolarSigmoid", SquashType.BipolarSigmoid, [-2, -1, 0, 1, 2]],
+  ["ArcTan", SquashType.ArcTan, [-2, -1, 0, 1, 2]],
 ];
 
-Deno.test({
-  name: "WASM CalculateError: Identity",
-  fn() {
-    const jsImpl = new IDENTITY();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const wasmResult = wasmCalculateError(
-          SquashType.Identity,
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          targetActivation,
-          currentValue,
-        );
+for (const [name, type, currentValues] of increasingTypes) {
+  Deno.test({
+    name: `WASM CalculateError: ${name} zero at target and sign follows target`,
+    fn() {
+      for (const x of currentValues) {
+        const activation = wasmSquash(type, x);
         assertClose(
-          wasmResult,
-          jsResult,
-          `Identity calculateError at currentValue=${currentValue}, target=${targetActivation}`,
+          wasmCalculateError(type, activation, activation, x),
+          0,
+          `${name} error at target, x=${x}`,
+        );
+        const up = wasmCalculateError(type, activation, activation + 0.01, x);
+        const down = wasmCalculateError(type, activation, activation - 0.01, x);
+        assert(
+          up > 0,
+          `${name} error should be positive when target above, x=${x}`,
+        );
+        assert(
+          down < 0,
+          `${name} error should be negative when target below, x=${x}`,
         );
       }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: ReLU",
-  fn() {
-    const jsImpl = new ReLU();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const safeTarget = Math.max(0, targetActivation); // ReLU outputs >= 0
-        const wasmResult = wasmCalculateError(
-          SquashType.Relu,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `ReLU calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: ReLU6",
-  fn() {
-    const jsImpl = new ReLU6();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const safeTarget = Math.max(0, Math.min(6, targetActivation * 6));
-        const wasmResult = wasmCalculateError(
-          SquashType.Relu6,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `ReLU6 calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: LeakyReLU",
-  fn() {
-    const jsImpl = new LeakyReLU();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const wasmResult = wasmCalculateError(
-          SquashType.LeakyRelu,
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `LeakyReLU calculateError at currentValue=${currentValue}, target=${targetActivation}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: SELU",
-  fn() {
-    const jsImpl = new SELU();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const wasmResult = wasmCalculateError(
-          SquashType.Selu,
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `SELU calculateError at currentValue=${currentValue}, target=${targetActivation}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: ELU",
-  fn() {
-    const jsImpl = new ELU();
-    // Avoid x ≤ -5 where JS uses unSquash fallback for vanishing gradients
-    // (#1588) but WASM still uses derivative division. WASM will be updated
-    // separately.
-    const eluValues = [-4.0, -2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0, 5.0];
-    for (const currentValue of eluValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const wasmResult = wasmCalculateError(
-          SquashType.Elu,
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `ELU calculateError at currentValue=${currentValue}, target=${targetActivation}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: LOGISTIC (Sigmoid)",
-  fn() {
-    const jsImpl = new LOGISTIC();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        // Clamp target to valid sigmoid range
-        const safeTarget = Math.max(0.01, Math.min(0.99, targetActivation));
-        const wasmResult = wasmCalculateError(
-          SquashType.Logistic,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `LOGISTIC calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: TANH",
-  fn() {
-    const jsImpl = new TANH();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        // Scale target to tanh range [-1, 1]
-        const safeTarget = Math.max(
-          -0.99,
-          Math.min(0.99, targetActivation * 2 - 1),
-        );
-        const wasmResult = wasmCalculateError(
-          SquashType.Tanh,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `TANH calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: HardTanh",
-  fn() {
-    const jsImpl = new HARD_TANH();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const safeTarget = Math.max(-1, Math.min(1, targetActivation * 2 - 1));
-        const wasmResult = wasmCalculateError(
-          SquashType.HardTanh,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `HardTanh calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: Softsign",
-  fn() {
-    const jsImpl = new SOFTSIGN();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const safeTarget = Math.max(
-          -0.99,
-          Math.min(0.99, targetActivation * 2 - 1),
-        );
-        const wasmResult = wasmCalculateError(
-          SquashType.Softsign,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `Softsign calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: Softplus",
-  fn() {
-    const jsImpl = new Softplus();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const safeTarget = Math.max(0.01, targetActivation + 1);
-        const wasmResult = wasmCalculateError(
-          SquashType.Softplus,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `Softplus calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: Swish",
-  fn() {
-    const jsImpl = new Swish();
-    const smallerValues = [-2.0, -1.0, 0.0, 1.0, 2.0];
-    for (const currentValue of smallerValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const wasmResult = wasmCalculateError(
-          SquashType.Swish,
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `Swish calculateError at currentValue=${currentValue}, target=${targetActivation}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: Mish",
-  fn() {
-    const jsImpl = new Mish();
-    // Avoid x ≤ -2 where JS uses unSquash fallback for vanishing gradients
-    // (#1588) but WASM still uses derivative division. WASM will be updated
-    // separately.
-    const smallerValues = [-1.0, 0.0, 1.0, 2.0];
-    for (const currentValue of smallerValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const wasmResult = wasmCalculateError(
-          SquashType.Mish,
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `Mish calculateError at currentValue=${currentValue}, target=${targetActivation}`,
-          1e-2, // Mish has complex calculations, use larger tolerance
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: GELU",
-  fn() {
-    const jsImpl = new GELU();
-    const smallerValues = [-2.0, -1.0, 0.0, 1.0, 2.0];
-    for (const currentValue of smallerValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const wasmResult = wasmCalculateError(
-          SquashType.Gelu,
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `GELU calculateError at currentValue=${currentValue}, target=${targetActivation}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: SINE",
-  fn() {
-    const jsImpl = new SINE();
-    const sineValues = [-1.0, -0.5, 0.0, 0.5, 1.0];
-    for (const currentValue of sineValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const safeTarget = Math.max(-1, Math.min(1, targetActivation * 2 - 1));
-        const wasmResult = wasmCalculateError(
-          SquashType.Sine,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `SINE calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: Cosine",
-  fn() {
-    const jsImpl = new Cosine();
-    const cosValues = [-1.0, -0.5, 0.0, 0.5, 1.0];
-    for (const currentValue of cosValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const safeTarget = Math.max(-1, Math.min(1, targetActivation * 2 - 1));
-        const wasmResult = wasmCalculateError(
-          SquashType.Cosine,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `Cosine calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: TAN",
-  fn() {
-    const jsImpl = new TAN();
-    // Avoid values near pi/2 where tan is undefined
-    const tanValues = [-0.5, -0.25, 0.0, 0.25, 0.5];
-    for (const currentValue of tanValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const wasmResult = wasmCalculateError(
-          SquashType.Tan,
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `TAN calculateError at currentValue=${currentValue}, target=${targetActivation}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: ArcTan",
-  fn() {
-    const jsImpl = new ArcTan();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        // ArcTan range is approximately (-pi/2, pi/2) ≈ (-1.57, 1.57)
-        const safeTarget = Math.max(-1.5, Math.min(1.5, targetActivation * 2));
-        const wasmResult = wasmCalculateError(
-          SquashType.ArcTan,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `ArcTan calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: GAUSSIAN",
-  fn() {
-    const jsImpl = new GAUSSIAN();
-    const gaussValues = [-2.0, -1.0, 0.0, 1.0, 2.0];
-    for (const currentValue of gaussValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        // Gaussian range is (0, 1]
-        const safeTarget = Math.max(0.01, Math.min(1, targetActivation));
-        const wasmResult = wasmCalculateError(
-          SquashType.Gaussian,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `GAUSSIAN calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: BentIdentity",
-  fn() {
-    const jsImpl = new BENT_IDENTITY();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        const wasmResult = wasmCalculateError(
-          SquashType.BentIdentity,
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          targetActivation,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `BentIdentity calculateError at currentValue=${currentValue}, target=${targetActivation}`,
-        );
-      }
-    }
-  },
-});
-
-Deno.test({
-  name: "WASM CalculateError: BipolarSigmoid",
-  fn() {
-    const jsImpl = new BIPOLAR_SIGMOID();
-    for (const currentValue of currentValues) {
-      const activation = jsImpl.squash(currentValue);
-      for (const [_, targetActivation] of errorTestCases) {
-        // BipolarSigmoid range is (-1, 1)
-        const safeTarget = Math.max(
-          -0.99,
-          Math.min(0.99, targetActivation * 2 - 1),
-        );
-        const wasmResult = wasmCalculateError(
-          SquashType.BipolarSigmoid,
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        const jsResult = jsImpl.calculateError(
-          activation,
-          safeTarget,
-          currentValue,
-        );
-        assertClose(
-          wasmResult,
-          jsResult,
-          `BipolarSigmoid calculateError at currentValue=${currentValue}, target=${safeTarget}`,
-        );
-      }
-    }
-  },
-});
+    },
+  });
+}

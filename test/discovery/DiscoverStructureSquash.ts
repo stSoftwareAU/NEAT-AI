@@ -7,10 +7,7 @@ import type {
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { findCandidateSquash } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts";
 import { calculateNeuronImpact } from "@architecture/ErrorGuidedStructuralEvolution/NeuronImpact.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import { Activations } from "@methods/activations/Activations.ts";
 import { STEP } from "@methods/activations/types/STEP.ts";
-import { ActivationRange } from "@propagate/ActivationRange.ts";
 
 // Integer IDs computed from deterministic UUID hash.
 const ID_HIDDEN_STEP = 891010353; // "hidden-step"
@@ -22,29 +19,6 @@ const ID_HIDDEN_CHAIN = 1836654946; // "hidden-chain"
 // logic is exposed as a documented public function in DiscoverSquashAnalysis.ts,
 // so we drive it directly. The observable WHAT — which squash candidate gets
 // suggested and its error/impact scaling — is unchanged.
-
-class LookupActivation implements ActivationInterface {
-  public readonly range: ActivationRange;
-  public mutationProbability = 1;
-  #lookup: Map<number, number>;
-
-  constructor(values: ReadonlyArray<{ input: number; output: number }>) {
-    this.#lookup = new Map(values.map((entry) => [entry.input, entry.output]));
-    this.range = new ActivationRange("LOOKUP", -1, 1);
-  }
-
-  getName(): string {
-    return "LOOKUP";
-  }
-
-  squash(x: number): number {
-    const value = this.#lookup.get(x);
-    if (value !== undefined) {
-      return value;
-    }
-    return this.range.limit(x);
-  }
-}
 
 /**
  * Builds an impact function with the same estimator/index-map caching the
@@ -96,39 +70,25 @@ function makeStepLockedCreature(): Creature {
 Deno.test("squash estimates are computed in activation domain", () => {
   const creature = makeStepLockedCreature();
 
-  const activations = Activations as unknown as {
-    list: () => ActivationInterface[];
-  };
-  const originalList = activations.list;
-  activations.list = () => [
-    new LookupActivation([
-      { input: -10, output: 1 },
-      { input: -8, output: 1 },
-      { input: -6, output: 1 },
-    ]),
-    new STEP(),
-  ];
-
   const records: DiscoverRecord[] = [
     { activation: 0, value: -10, errors: [20] },
     { activation: 0, value: -8, errors: [16] },
     { activation: 0, value: -6, errors: [12] },
   ];
 
-  try {
-    const candidate: CandidateSquash | undefined = findCandidateSquash(
-      creature,
-      ID_HIDDEN_STEP,
-      records,
-      makeImpactFn(creature),
-      false,
-      noopLog,
-    );
-    assert(candidate, "Expected a squash candidate to be suggested.");
-    assertAlmostEquals(candidate.currentError, 1, 1e-6);
-  } finally {
-    activations.list = originalList;
-  }
+  // Every ideal activation is STEP(value + error) = 1 while the neuron emitted
+  // 0, so the baseline is 1 in activation domain (not the raw value domain).
+  // Real squashes such as LOGISTIC come closer to 1 at these raw inputs.
+  const candidate: CandidateSquash | undefined = findCandidateSquash(
+    creature,
+    ID_HIDDEN_STEP,
+    records,
+    makeImpactFn(creature),
+    false,
+    noopLog,
+  );
+  assert(candidate, "Expected a squash candidate to be suggested.");
+  assertAlmostEquals(candidate.currentError, 1, 1e-6);
 });
 
 function makeDilutedImpactCreature(): Creature {
@@ -153,46 +113,30 @@ function makeDilutedImpactCreature(): Creature {
 Deno.test("squash estimates scale by neuron impact to avoid inflated expectations", () => {
   const creature = makeDilutedImpactCreature();
 
-  const activations = Activations as unknown as {
-    list: () => ActivationInterface[];
-  };
-  const originalList = activations.list;
   // Use large but not astronomically high errors to test scaling
   // Errors of 1000 will produce baseline errors around 1e6 (below 1e10 threshold)
   // but still large enough to test that improvement estimates are scaled down
   const largeError = 1000;
-
-  activations.list = () => [
-    new LookupActivation([
-      { input: 0, output: largeError },
-      { input: 0.1, output: largeError + 0.1 },
-    ]),
-    new STEP(),
-  ];
 
   const records: DiscoverRecord[] = [
     { activation: 0, value: 0, errors: [largeError] },
     { activation: 0.1, value: 0.1, errors: [largeError] },
   ];
 
-  try {
-    const candidate: CandidateSquash | undefined = findCandidateSquash(
-      creature,
-      ID_HIDDEN_CHAIN,
-      records,
-      makeImpactFn(creature),
-      false,
-      noopLog,
-    );
-    assert(
-      candidate,
-      "Expected diluted chain neuron to return a squash candidate.",
-    );
-    assert(
-      candidate.expectedCreatureScoreGain < 1e-4,
-      "Expected improvement should be scaled down by the neuron's tiny impact.",
-    );
-  } finally {
-    activations.list = originalList;
-  }
+  const candidate: CandidateSquash | undefined = findCandidateSquash(
+    creature,
+    ID_HIDDEN_CHAIN,
+    records,
+    makeImpactFn(creature),
+    false,
+    noopLog,
+  );
+  assert(
+    candidate,
+    "Expected diluted chain neuron to return a squash candidate.",
+  );
+  assert(
+    candidate.expectedCreatureScoreGain < 1e-4,
+    "Expected improvement should be scaled down by the neuron's tiny impact.",
+  );
 });

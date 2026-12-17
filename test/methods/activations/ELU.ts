@@ -2,6 +2,7 @@ import { assert } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { ELU } from "@methods/activations/types/ELU.ts";
+import { squash } from "@wasm/ActivationMethods.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
@@ -23,7 +24,6 @@ Deno.test("ELU", () => {
     creature.exportJSON(),
     createBackPropagationConfig({}),
   );
-  const activation = new ELU();
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
 
@@ -37,7 +37,7 @@ Deno.test("ELU", () => {
       Math.abs(actual - actual2) < 0.00000001,
       "repeated calls should return the same result",
     );
-    const expected = activation.squash(a);
+    const expected = squash(ELU.NAME, a);
 
     assert(
       Math.abs(expected - actual) < 0.00001,
