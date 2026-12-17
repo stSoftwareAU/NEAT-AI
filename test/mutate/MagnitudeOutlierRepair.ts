@@ -9,7 +9,7 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { ModWeight } from "@mutate/ModWeight.ts";
 import { ModBias } from "@mutate/ModBias.ts";
-import { shrinkOutlier } from "@mutate/MagnitudeOutlierRepair.ts";
+import { pickOutlier, shrinkOutlier } from "@mutate/MagnitudeOutlierRepair.ts";
 import {
   DEFAULT_BIAS_REGULARISATION_CONFIG,
   type RequiredBiasRegularisationConfig,
@@ -327,4 +327,137 @@ Deno.test("MagnitudeOutlierRepair #4306: ModBias does no targeted repair when re
       `with regularisation disabled the outlier must not be repaired, got ${bias}`,
     );
   });
+});
+
+/**
+ * `mildCount` inputs wired at 150 (just above the limit), INPUTS at 0.5, and
+ * one input wired at OUTLIER, all into one IDENTITY output.
+ */
+function createMixedWeightCreature(mildCount: number): Creature {
+  const synapses: CreatureExport["synapses"] = [];
+  for (let i = 0; i < INPUTS; i++) {
+    synapses.push({ fromUUID: `input-${i}`, toUUID: "output-0", weight: 0.5 });
+  }
+  for (let i = INPUTS; i < INPUTS + mildCount; i++) {
+    synapses.push({ fromUUID: `input-${i}`, toUUID: "output-0", weight: 150 });
+  }
+  const big = INPUTS + mildCount;
+  synapses.push({
+    fromUUID: `input-${big}`,
+    toUUID: "output-0",
+    weight: OUTLIER,
+  });
+  return Creature.fromJSON({
+    input: big + 1,
+    output: 1,
+    neurons: [
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses,
+  });
+}
+
+/** Mild outliers per integration test, enough that a uniform pick all but never reaches the lone 9e15. */
+const MILD_COUNT = 1000;
+
+function mixedWeightOutcome(seed: number, calls: number): number {
+  return withSeed(seed, () => {
+    const creature = createMixedWeightCreature(MILD_COUNT);
+    const modWeight = new ModWeight(creature);
+    for (let i = 0; i < calls; i++) modWeight.mutate();
+    const big = creature.synapses.find((s) => s.from === INPUTS + MILD_COUNT);
+    assert(big, "the outlier synapse must exist");
+    return big.weight;
+  });
+}
+
+Deno.test("MagnitudeOutlierRepair #4306: ModWeight reaches a lone 9e15 weight among many mild outliers", () => {
+  const weight = mixedWeightOutcome(1, 200);
+  // Repair steps shrink by a decade and never snap; the ordinary path snaps an
+  // out-of-range value straight to the limit. Strictly between the two means
+  // the weighted pick chose the big weight and walked it several decades.
+  assert(
+    weight > LIMIT,
+    `the 9e15 weight must not be snapped to the limit by the ordinary path, got ${weight}`,
+  );
+  assert(
+    weight < OUTLIER / 1000,
+    `the 9e15 weight must be walked down at least 3 decades by repair steps, got ${weight}`,
+  );
+});
+
+function mixedBiasOutcome(seed: number, calls: number): number {
+  return withSeed(seed, () => {
+    const neurons: CreatureExport["neurons"] = [];
+    const synapses: CreatureExport["synapses"] = [];
+    for (let i = 0; i < MILD_COUNT; i++) {
+      neurons.push({
+        type: "output",
+        uuid: `output-${i}`,
+        squash: "IDENTITY",
+        bias: 150,
+      });
+      synapses.push({
+        fromUUID: "input-0",
+        toUUID: `output-${i}`,
+        weight: 1,
+      });
+    }
+    neurons.push({
+      type: "output",
+      uuid: `output-${MILD_COUNT}`,
+      squash: "IDENTITY",
+      bias: -OUTLIER,
+    });
+    synapses.push({
+      fromUUID: "input-0",
+      toUUID: `output-${MILD_COUNT}`,
+      weight: 1,
+    });
+    const creature = Creature.fromJSON({
+      input: 1,
+      output: MILD_COUNT + 1,
+      neurons,
+      synapses,
+    });
+    const modBias = new ModBias(creature);
+    for (let i = 0; i < calls; i++) modBias.mutate();
+    const big = creature.neurons.find((n) => n.uuid === `output-${MILD_COUNT}`);
+    assert(big, "the outlier neuron must exist");
+    return big.bias;
+  });
+}
+
+Deno.test("MagnitudeOutlierRepair #4306: ModBias reaches a lone -9e15 bias among many mild outliers", () => {
+  const bias = mixedBiasOutcome(1, 200);
+  assert(
+    bias < -LIMIT,
+    `the -9e15 bias must not be snapped to -${LIMIT} by the ordinary path, got ${bias}`,
+  );
+  assert(
+    bias > -OUTLIER / 1000,
+    `the -9e15 bias must be walked down at least 3 decades by repair steps, got ${bias}`,
+  );
+});
+
+// Weights: log10(150/100) = 0.17609, log10(OUTLIER/100) = 13.95359, so the
+// total is 14.12968 and the mild value owns draws below 0.17609 / 14.12968 =
+// 0.012462.
+Deno.test("MagnitudeOutlierRepair #4306: pickOutlier favours the value with more decades left", () => {
+  const values = [150, OUTLIER];
+  assertEquals(pickOutlier(values, LIMIT, 0.05), 1);
+  assertEquals(pickOutlier(values, LIMIT, 0.01), 0);
+  assertEquals(pickOutlier(values, LIMIT, 0), 0);
+});
+
+Deno.test("MagnitudeOutlierRepair #4306: pickOutlier weights equal decades equally, ignoring sign", () => {
+  // One decade each: thirds at 1/3 and 2/3, so 0.5 falls in the middle one.
+  assertEquals(pickOutlier([1000, -1000, 1000], LIMIT, 0.5), 1);
+  assertEquals(pickOutlier([1000, -1000, 1000], LIMIT, 0.2), 0);
+  assertEquals(pickOutlier([1000, -1000, 1000], LIMIT, 0.8), 2);
+});
+
+Deno.test("MagnitudeOutlierRepair #4306: pickOutlier returns a valid index at the top of the range", () => {
+  assertEquals(pickOutlier([150, OUTLIER], LIMIT, 0.999999999), 1);
+  assertEquals(pickOutlier([1000, 1000], LIMIT, 0.999999999), 1);
 });
