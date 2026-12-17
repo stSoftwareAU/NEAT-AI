@@ -87,7 +87,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   with the class `range.limit`, not `limitRange`: the two differ (STEP and
   BIPOLAR snap to their levels; Cube, TAN and SQUARE are bounded), and the
   clamped target sets the recorded error. `IF`, `MINIMUM` and `MAXIMUM` are
-  unchanged.
+  unchanged. The bridge `derivative` throws `ActivationError`
+  (`NON_FINITE_INPUT`) for a non-finite input, and the bridge `squash` treats a
+  non-finite input as 0, so both keep the contract the removed TypeScript
+  methods had instead of returning WASM's NaN or arbitrary value.
 - **Issue #4306:** the `Weight/bias magnitude overflow` warning in `Score.ts` is
   logged once per run, and it now says what it does. It caps only the cached
   max/total statistics; the weights and biases are unchanged and the magnitude

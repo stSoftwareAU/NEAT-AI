@@ -59,8 +59,9 @@ Deno.test("ReLU - output range always >= 0", () => {
 
 Deno.test("ReLU - edge cases", () => {
   assertAlmostEquals(squash(ReLU.NAME, 0), 0, 1e-10);
-  // NaN and -Infinity return 0 (+Infinity passes through in WASM)
+  // Non-finite inputs return 0
   assertAlmostEquals(squash(ReLU.NAME, NaN), 0, 1e-10);
+  assertAlmostEquals(squash(ReLU.NAME, Infinity), 0, 1e-10);
   assertAlmostEquals(squash(ReLU.NAME, -Infinity), 0, 1e-10);
 });
 

@@ -4,6 +4,7 @@
  * Tests behaviour at:
  * - x = 0 (often a special point)
  * - Large positive and large negative values
+ * - Non-finite inputs (NaN, ±Infinity)
  * - Boundary values specific to each activation
  *
  * The x = 0, large-positive and large-negative families are table-driven
@@ -157,6 +158,32 @@ Deno.test("StdInverse: squash(0) produces large magnitude (1/x near zero)", () =
     `StdInverse: squash(0) should be very large magnitude, got ${result}`,
   );
 });
+
+// --- Non-finite input handling ---
+
+/** Activations that should produce a finite result for non-finite inputs. */
+const ACTIVATIONS_HANDLING_NON_FINITE: string[] = [
+  "LOGISTIC",
+  "ReLU",
+  "ReLU6",
+  "TANH",
+  "STEP",
+  "GAUSSIAN",
+  "Exponential",
+  "SQUARE",
+];
+
+for (const name of ACTIVATIONS_HANDLING_NON_FINITE) {
+  Deno.test(`${name}: squash handles non-finite inputs gracefully`, () => {
+    for (const x of [NaN, Infinity, -Infinity]) {
+      const result = squash(name, x);
+      assert(
+        Number.isFinite(result),
+        `${name}: squash(${x}) = ${result}, expected finite`,
+      );
+    }
+  });
+}
 
 // --- Large positive inputs ---
 
