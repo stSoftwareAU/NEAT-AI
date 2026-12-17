@@ -328,7 +328,12 @@ export class ParallelBreeding {
         const selectStartMs = Date.now();
         const step = parentPairs.next();
         acc.parentSelectionMs += Date.now() - selectStartMs;
-        if (step.done) break;
+        if (step.done) {
+          // Issue #4281: name the wait so a stall while other queues' replies
+          // are pending is not reported as the stale `parent-selection`.
+          work?.report("await-breeding-reply");
+          break;
+        }
         const pair = step.value;
 
         const currentIndex = resultIndex++;
@@ -342,13 +347,21 @@ export class ParallelBreeding {
           );
           // Each worker must await sequentially to implement work-stealing:
           // a worker finishes one task before grabbing the next from the queue.
-          // deno-lint-ignore no-await-in-loop
-          const response = await worker.breed(
+          const reply = worker.breed(
             pair.mother,
             pair.father,
             config.geneticCompatibilityThreshold,
             config.feedbackLoop !== true, // forwardOnly
           );
+          // Issue #4281: name the wait so a main-thread stall during it is not
+          // reported as untracked.
+          work?.report(
+            "await-breeding-reply",
+            pair.mother,
+            String(currentIndex + 1),
+          );
+          // deno-lint-ignore no-await-in-loop
+          const response = await reply;
 
           if (work?.abandoned()) break;
           work?.report("offspring-load", pair.mother, String(currentIndex + 1));
