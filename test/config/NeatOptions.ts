@@ -15,7 +15,6 @@ Deno.test("NeatOptions - numeric string coercion for top-level fields", () => {
     iterations: "500" as unknown as number,
     elitism: "2" as unknown as number,
     trainPerGen: "3" as unknown as number,
-    trainingBatchSize: "64" as unknown as number,
     threads: "4" as unknown as number,
     timeoutMinutes: "30" as unknown as number,
   });
@@ -25,7 +24,6 @@ Deno.test("NeatOptions - numeric string coercion for top-level fields", () => {
   assertEquals(config.iterations, 500);
   assertEquals(config.elitism, 2);
   assertEquals(config.trainPerGen, 3);
-  assertEquals(config.trainingBatchSize, 64);
   assertEquals(config.threads, 4);
   assertEquals(config.timeoutMinutes, 30);
 });

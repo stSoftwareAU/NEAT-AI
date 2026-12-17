@@ -99,7 +99,6 @@ export function traceAllConfig(creature: Creature): SparseConfig {
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   return new SparseConfig(creature.exportJSON(), config);
 }

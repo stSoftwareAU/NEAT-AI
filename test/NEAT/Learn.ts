@@ -1,6 +1,6 @@
 import { assert } from "@std/assert";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
-import type { NeatOptions } from "@config/NeatOptions.ts";
+import type { TrainOptions } from "@config/TrainOptions.ts";
 import { Creature } from "@creature";
 import { train } from "../TrainTestOnlyUtil.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -55,10 +55,10 @@ Deno.test("Learn: training completes and returns finite error", async () => {
   nn.fix();
   nn.validate();
 
-  const options: NeatOptions = {
+  // Issue #4240: trainDir refuses `log` (the Rust trainer never read it), and
+  // `elitism` is an evolve option training never used.
+  const options: TrainOptions = {
     iterations: 10000,
-    log: 50,
-    elitism: 3,
   };
 
   const dataSet: DataRecordInterface[] = [];

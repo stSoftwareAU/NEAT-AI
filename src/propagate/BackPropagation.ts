@@ -6,28 +6,11 @@ import { ConfigurationError } from "@errors/ConfigurationError.ts";
 
 // Issue #2219: Named constants for backpropagation configuration defaults.
 
-/** Maximum range for random generation selection (1 to this value). */
-export const MAX_RANDOM_GENERATIONS = 10;
-
-/** Default limit scale for bias values. */
-export const DEFAULT_BIAS_LIMIT_SCALE = 10_000;
-
-/** Default limit scale for weight values. */
-export const DEFAULT_WEIGHT_LIMIT_SCALE = 100_000;
-
 /** Default decay factor for learning rate decay/warm_restart strategies. */
 export const LEARNING_RATE_DECAY_FACTOR = 0.95;
 
 export type BackPropagationArguments = {
   disableRandomSamples: boolean;
-
-  /**
-   * The amount of previous generations if not set it'll be a random number between 1-10.
-   * The higher number of generations the more dampening applied to weight/bias updates.
-   * Issue #1436: Reduced from 1-100 and capped in weight/bias calculation to
-   * prevent excessive inertia that slows training convergence.
-   */
-  generations: number;
 
   /**
    * The learning rate. Between 0..1, Default 0.01.
@@ -44,32 +27,14 @@ export type BackPropagationArguments = {
    */
   maximumWeightAdjustmentScale: number;
 
-  /**
-   * The limit +/- of the bias, training will not adjust beyond this scale. Default 10_000, Minimum 1
-   */
-  limitBiasScale: number;
-
-  /**
-   * The limit +/- of the weight, training will not adjust beyond this scale. Default 100_000, Minimum 1
-   */
-  limitWeightScale: number;
-
   /** the minimum unit of weights/biases */
   plankConstant: number;
 
-  /** Probability of changing a gene */
-  trainingMutationRate: number;
-
-  /** Disable Bias adjustment */
-  disableBiasAdjustment: boolean;
-
-  /** Disable weight adjustment */
-  disableWeightAdjustment: boolean;
-
-  /** The number of samples per batch */
-  batchSize: number;
-
-  /** Determine how many neurons to select based on the sparseRatio. */
+  /**
+   * Fraction of neurons the TypeScript sparse helpers (`src/propagate/sparse/`)
+   * select. The Rust trainer updates every neuron, so `trainDir` refuses a
+   * value below 1 (`RustTrainDirError`, `SPARSE`, Issue #4240).
+   */
   sparseRatio: number;
 
   /**
@@ -81,45 +46,14 @@ export type BackPropagationArguments = {
    * error fell below 95% of the previous, ×1.3 when it fell less) or lowers it
    * (×1/ratio, at least ×0.5) from each epoch's outcome; it has no
    * error-magnitude scaling (that was the TypeScript trainer's, removed in
-   * #4240). `warm_restart` follows a cosine curve from `initialLearningRate`
-   * down to `initialLearningRate × learningRateDecay^10` over 10 iterations,
-   * then restarts; the period is fixed, so there is no `warmRestartPeriod`.
+   * #4240). `warm_restart` follows a cosine curve from `learningRate` down to
+   * `learningRate × learningRateDecay^10` over 10 iterations, then restarts;
+   * the period is fixed, so there is no `warmRestartPeriod`.
    */
   learningRateStrategy: "fixed" | "decay" | "adaptive" | "warm_restart";
 
-  /** Initial learning rate for decay/adaptive/warm_restart strategies */
-  initialLearningRate: number;
-
   /** Learning rate decay factor for decay/warm_restart strategies */
   learningRateDecay: number;
-
-  /**
-   * Issue #1859: L1 weight regularisation strength (weight sparsity).
-   * Adds a penalty proportional to |w| that drives small weights to zero.
-   * 0 = disabled (default), higher values = stronger sparsity pressure.
-   */
-  l1WeightDecay: number;
-
-  /**
-   * Issue #1859: L2 weight regularisation strength (weight decay).
-   * Adds a penalty proportional to w² that shrinks all weights toward zero.
-   * 0 = disabled (default), higher values = stronger decay.
-   */
-  l2WeightDecay: number;
-
-  /**
-   * Issue #1859: L1 bias regularisation strength (bias sparsity).
-   * Adds a penalty proportional to |b| that drives small biases to zero.
-   * 0 = disabled (default), higher values = stronger sparsity pressure.
-   */
-  l1BiasDecay: number;
-
-  /**
-   * Issue #1859: L2 bias regularisation strength (bias decay).
-   * Adds a penalty proportional to b² that shrinks all biases toward zero.
-   * 0 = disabled (default), higher values = stronger decay.
-   */
-  l2BiasDecay: number;
 
   /**
    * Issue #1860: Dropout regularisation rate (0.0 to 1.0).
@@ -161,26 +95,42 @@ export type BackPropagationOptions = Partial<BackPropagationArguments>;
 export type BackPropagationConfig = Readonly<BackPropagationArguments>;
 
 /**
- * Options NEAT-AI no longer has (Issue #4241), with why. Only the TypeScript
- * trainer read them (removed in #4240), and the Rust trainer has no such
- * setting. NEAT-AI does not reject unknown option keys, so each is refused
- * rather than ignored without a word.
+ * Training options NEAT-AI no longer has (Issues #4240, #4241), with why. Only
+ * the TypeScript trainer read them (removed in #4240), and the Rust trainer has
+ * no such setting, so `trainDir` used to ignore them without a word. NEAT-AI
+ * does not reject unknown option keys, so each is refused instead.
  */
 const REMOVED_OPTIONS: Readonly<Record<string, string>> = {
   warmRestartPeriod:
     "the Rust trainer's warm-restart cycle is fixed at 10 iterations",
   biasWeightCoordinationFactor:
     "the Rust trainer has no bias-weight coordination step",
+  generations: "the Rust trainer has no generational dampening",
+  trainingMutationRate: "the Rust trainer has no training mutation step",
+  limitBiasScale: "the Rust trainer has no bias magnitude limit option",
+  limitWeightScale: "the Rust trainer has no weight magnitude limit option",
+  disableBiasAdjustment: "the Rust trainer always adjusts biases",
+  disableWeightAdjustment: "the Rust trainer always adjusts weights",
+  batchSize: "the Rust trainer has no mini-batch size option",
+  initialLearningRate:
+    "the Rust trainer starts every learning-rate strategy from learningRate",
+  l1WeightDecay: "the Rust trainer has no L1 or L2 regularisation option",
+  l2WeightDecay: "the Rust trainer has no L1 or L2 regularisation option",
+  l1BiasDecay: "the Rust trainer has no L1 or L2 regularisation option",
+  l2BiasDecay: "the Rust trainer has no L1 or L2 regularisation option",
+  log: "the Rust trainer does not log per iteration",
 };
 
 /** Throws a `REMOVED_OPTION` {@link ConfigurationError} for a removed option that is set. */
-function refuseRemovedOptions(options: BackPropagationOptions | undefined) {
+export function refuseRemovedOptions(
+  options: BackPropagationOptions | undefined,
+): void {
   if (options === undefined) return;
   const given = options as Record<string, unknown>;
   for (const [option, why] of Object.entries(REMOVED_OPTIONS)) {
     if (given[option] === undefined) continue;
     throw new ConfigurationError(
-      `${option}: ${why}, so this option was removed from NEAT-AI (Issue #4241); ` +
+      `${option}: ${why}, so this option was removed from NEAT-AI (Issues #4240, #4241); ` +
         "remove it from the training options",
       "REMOVED_OPTION",
     );
@@ -195,14 +145,6 @@ export function createBackPropagationConfig(
   const config: BackPropagationArguments = {
     disableRandomSamples: options?.disableRandomSamples ?? false,
 
-    // Issue #1436: Reduce default range from 1-100 to 1-10 to avoid
-    // excessive generational dampening that slows training convergence.
-    generations: Math.max(
-      options?.generations ??
-        Math.floor(rng.random() * MAX_RANDOM_GENERATIONS) + 1,
-      0,
-    ),
-
     maximumBiasAdjustmentScale: Math.max(
       options?.maximumBiasAdjustmentScale ?? 1,
       0,
@@ -211,16 +153,6 @@ export function createBackPropagationConfig(
     maximumWeightAdjustmentScale: Math.max(
       options?.maximumWeightAdjustmentScale ?? 1,
       0,
-    ),
-
-    limitBiasScale: Math.max(
-      options?.limitBiasScale ?? DEFAULT_BIAS_LIMIT_SCALE,
-      1,
-    ),
-
-    limitWeightScale: Math.max(
-      options?.limitWeightScale ?? DEFAULT_WEIGHT_LIMIT_SCALE,
-      1,
     ),
 
     // Issue #1437: Use a sensible fixed default (0.01) instead of random()^3
@@ -233,19 +165,8 @@ export function createBackPropagationConfig(
       1,
     ),
 
-    trainingMutationRate: Math.min(
-      Math.max(
-        options?.trainingMutationRate ?? rng.random(),
-        0.01,
-      ),
-      1,
-    ),
-
     plankConstant: options?.plankConstant ?? 0.000_000_1,
 
-    disableBiasAdjustment: options?.disableBiasAdjustment ?? false,
-    disableWeightAdjustment: options?.disableWeightAdjustment ?? false,
-    batchSize: options?.batchSize ?? 64, // Enable mini-batching by default
     sparseRatio: options?.sparseRatio ?? 1,
     learningRateStrategy: options?.learningRateStrategy ??
       (options?.learningRate !== undefined
@@ -258,34 +179,11 @@ export function createBackPropagationConfig(
           if (rand < 0.75) return "warm_restart";
           return "fixed";
         })()),
-    initialLearningRate: Math.min(
-      Math.max(
-        options?.initialLearningRate ?? 0.01,
-        0.001,
-      ),
-      1,
-    ),
     learningRateDecay: Math.min(
       Math.max(
         options?.learningRateDecay ?? LEARNING_RATE_DECAY_FACTOR,
         0.1,
       ),
-      1,
-    ),
-    l1WeightDecay: Math.min(
-      Math.max(options?.l1WeightDecay ?? 0, 0),
-      1,
-    ),
-    l2WeightDecay: Math.min(
-      Math.max(options?.l2WeightDecay ?? 0, 0),
-      1,
-    ),
-    l1BiasDecay: Math.min(
-      Math.max(options?.l1BiasDecay ?? 0, 0),
-      1,
-    ),
-    l2BiasDecay: Math.min(
-      Math.max(options?.l2BiasDecay ?? 0, 0),
       1,
     ),
     dropoutRate: Math.min(

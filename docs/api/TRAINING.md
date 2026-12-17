@@ -33,24 +33,25 @@ the synthetic-synapse step fits into the pipeline.
 
 ```typescript
 interface BackPropagationOptions {
-  generations?: number; // Dampening generations (default: random 1–10, MAX_RANDOM_GENERATIONS)
-  learningRate?: number; // 0–1 (default: 0.01)
-  batchSize?: number; // Samples per batch (default: 64)
-  sparseRatio?: number; // Neuron selection ratio (default: 1.0)
-  trainingMutationRate?: number; // Gene change probability (default: random)
+  learningRate?: number; // 0–1 (default: 0.01); every strategy starts here
+  sparseRatio?: number; // TypeScript sparse helpers only (default: 1.0); trainDir refuses < 1
   plankConstant?: number; // Minimum unit of change (default: 0.000_000_1)
   maximumBiasAdjustmentScale?: number; // Max bias delta (default: 1)
   maximumWeightAdjustmentScale?: number; // Max weight delta (default: 1)
-  limitBiasScale?: number; // Absolute bias cap (default: 10_000)
-  limitWeightScale?: number; // Absolute weight cap (default: 100_000)
-  disableBiasAdjustment?: boolean; // Skip bias updates (default: false)
-  disableWeightAdjustment?: boolean; // Skip weight updates (default: false)
   disableRandomSamples?: boolean; // Use sequential sampling (default: false)
   learningRateStrategy?: "fixed" | "decay" | "adaptive" | "warm_restart"; // Default: random
-  initialLearningRate?: number; // For decay/adaptive (default: 0.01)
   learningRateDecay?: number; // Decay factor (default: 0.95)
 }
 ```
+
+> [!NOTE]
+> Issue #4240 removed the options the Rust trainer ignored without a word:
+> `generations`, `trainingMutationRate`, `limitBiasScale`, `limitWeightScale`,
+> `disableBiasAdjustment`, `disableWeightAdjustment`, `batchSize`,
+> `initialLearningRate`, `l1WeightDecay`, `l2WeightDecay`, `l1BiasDecay`,
+> `l2BiasDecay` and the `TrainOptions` field `log`. Setting one throws a
+> `ConfigurationError` (`REMOVED_OPTION`) before anything trains, and a
+> `sparseRatio` below 1 throws a `RustTrainDirError` (`SPARSE`).
 
 ### 🧬 TrainOptions — additional training fields
 
@@ -342,7 +343,7 @@ flowchart LR
 ## 🔗 Related topics
 
 - [Configuration reference](CONFIGURATION.md) — training fields on `NeatOptions`
-  (`trainPerGen`, `trainingBatchSize`, etc.).
+  (`trainPerGen`, `trainingSampleRate`, etc.).
 - [Costs and activations](COSTS_AND_ACTIVATIONS.md) — cost functions used inside
   the training loop.
 - [Evolution API](EVOLUTION.md) — `Creature.evolveDir()` invokes training each
