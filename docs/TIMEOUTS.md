@@ -923,14 +923,14 @@ measurement that tells the two apart.
   or garbage collection (Issue #4281). An `await-breeding` stall that follows a
   `[DiscoveryReplayRunner] Worker init failed` line was, on releases before the
   replay-worker retry (Issue #4281), discovery replay scoring running directly
-  on the main thread; replay workers are now retried on a fresh worker thread
-  rather than run there. `NeatEvolution` sets the phase per generation through
-  `neat.markPhase`, and `RunWatchdog.setPhase` forwards it. A marker is cleared
-  back to `untracked` when its work returns, so spans between tracked phases
-  (speciation, population assembly) read `untracked`. Dedup and write-scores can
-  overlap other work in time, so the field names the most recently entered
-  phase, not necessarily the one that is stuck. The list is
-  `EVENT_LOOP_WATCHDOG_PHASES` in
+  on the main thread; in a pool of two or more, replay workers are now retried
+  on a fresh worker thread rather than run there. `NeatEvolution` sets the phase
+  per generation through `neat.markPhase`, and `RunWatchdog.setPhase` forwards
+  it. A marker is cleared back to `untracked` when its work returns, so spans
+  between tracked phases (speciation, population assembly) read `untracked`.
+  Dedup and write-scores can overlap other work in time, so the field names the
+  most recently entered phase, not necessarily the one that is stuck. The list
+  is `EVENT_LOOP_WATCHDOG_PHASES` in
   [`src/NEAT/EventLoopWatchdog.ts`](../src/NEAT/EventLoopWatchdog.ts).
 - **`heartbeatIntervalMS`** is the interval in force, so the age can be read
   against it.

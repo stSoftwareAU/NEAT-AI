@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
+import { WorkerInitFailedError } from "@errors/WorkerInitFailedError.ts";
 import type { CostName } from "@costs";
 import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { setupWorkerPool } from "../../src/discovery/ReplayHelpers.ts";
@@ -73,10 +74,12 @@ Deno.test("setupWorkerPool: throws when no worker can be initialised", async () 
         workerCount: 2,
         createWorker: f.createWorker,
       }),
-    Error,
+    WorkerInitFailedError,
     "no replay worker could be initialised",
   );
   assert(err.message.includes("no response after 60s"));
+  assertEquals(err.failedSlots, 2);
+  assertEquals(err.threads, 2);
   assert(!f.directArgs.includes(true));
 });
 

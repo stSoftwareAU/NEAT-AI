@@ -9,6 +9,7 @@
  */
 
 import { assertExists } from "@std/assert";
+import { WorkerInitFailedError } from "@errors/WorkerInitFailedError.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { CostName } from "@costs";
@@ -159,7 +160,7 @@ export function scoreMeaningfullyDifferent(
  * parent's event loop was blocked) is terminated and retried once on a fresh
  * worker thread; if the retry fails the slot is dropped. It never falls back to
  * direct execution, which would run replay scoring on the evolve main thread
- * and freeze it (Issue #4281). Throws if no worker starts. A single-worker
+ * and freeze it (Issue #4281). Throws `WorkerInitFailedError` if no worker starts. A single-worker
  * pool still runs direct and rethrows on failure.
  */
 export async function setupWorkerPool(params: {
@@ -236,8 +237,10 @@ export async function setupWorkerPool(params: {
     const reason = lastError instanceof Error
       ? lastError.message
       : String(lastError);
-    throw new Error(
-      `[DiscoveryReplayRunner] no replay worker could be initialised: ${reason}`,
+    throw new WorkerInitFailedError(
+      `[DiscoveryReplayRunner] no replay worker could be initialised (${workerCount} slot(s), each tried twice); this replay is skipped. Last init error: ${reason}`,
+      workerCount,
+      workerCount,
     );
   }
   return workers;
