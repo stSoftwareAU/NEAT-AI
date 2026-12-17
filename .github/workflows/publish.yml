@@ -80,7 +80,7 @@ jobs:
       #
       # Issue #3333: publish with the job's installed Deno (`deno publish`),
       # NOT `npx jsr publish`. The npm shim downloads its own pinned Deno binary
-      # and delegates to `deno publish`, bypassing setup-deno v2.x above — that
+      # and delegates to `deno publish`, bypassing the setup-deno pin above — that
       # indirection silently dropped Sigstore provenance for v5.8.0/v5.8.1
       # (rekorLogId: null). `deno publish` enables provenance by default on
       # GitHub Actions when `id-token: write` is granted, so the transparency-log
