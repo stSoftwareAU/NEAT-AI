@@ -11,6 +11,10 @@ import { ModWeight } from "@mutate/ModWeight.ts";
 import { ModBias } from "@mutate/ModBias.ts";
 import { shrinkOutlier } from "@mutate/MagnitudeOutlierRepair.ts";
 import {
+  DEFAULT_BIAS_REGULARISATION_CONFIG,
+  type RequiredBiasRegularisationConfig,
+} from "@config/BiasRegularisationConfig.ts";
+import {
   DEFAULT_WEIGHT_REGULARISATION_CONFIG,
   type RequiredWeightRegularisationConfig,
 } from "@config/WeightRegularisationConfig.ts";
@@ -300,6 +304,27 @@ Deno.test("MagnitudeOutlierRepair #4306: ModBias never repairs a frozen outlier"
     assert(
       hiddenAfter.some((b, i) => b !== hiddenBefore[i]),
       "control: unfrozen neurons must still mutate, proving mutation ran",
+    );
+  });
+});
+
+Deno.test("MagnitudeOutlierRepair #4306: ModBias does no targeted repair when regularisation is disabled", () => {
+  withSeed(4313, () => {
+    const creature = createBiasCreature(-OUTLIER);
+    const config: RequiredBiasRegularisationConfig = {
+      ...DEFAULT_BIAS_REGULARISATION_CONFIG,
+      enabled: false,
+    };
+    const modBias = new ModBias(creature, config);
+
+    for (let i = 0; i < 20; i++) modBias.mutate();
+
+    // The unregularised path moves a value by at most one quantum (1e15) per
+    // draw, so a targeted decade repair (to ~-9e14) cannot have happened.
+    const bias = outlierNeuronBias(creature);
+    assert(
+      Math.abs(bias) > 1e15,
+      `with regularisation disabled the outlier must not be repaired, got ${bias}`,
     );
   });
 });
