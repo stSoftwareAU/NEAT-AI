@@ -94,8 +94,8 @@ export class ModBias extends AbstractMutationOperator {
    * calls repair one of them instead, and the rest mutate normally. The pick
    * is weighted by the decades each bias still sits above the limit
    * ({@link pickOutlier}), so a lone 9e15 is not drowned out by thousands of
-   * values just beyond it. Constant
-   * and frozen neurons are never candidates.
+   * values just beyond it. Constant and
+   * frozen neurons are never candidates.
    *
    * Draws no random number when no candidate is out of range, so creatures in
    * range keep their seeded behaviour.
