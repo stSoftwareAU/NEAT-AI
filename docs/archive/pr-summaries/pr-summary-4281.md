@@ -62,13 +62,13 @@ Part of #4281.
   #4318 (merged; release v9.1.34) already deliver the stall-line naming and the
   cheaper `fix()`/seed finalise. This PR covers the independent remainder.
 - The `Mac-Ultra-M2-portfolio.log` check the worker could not make was done here
-  with `gh api`. The newest commit touching it in stSoftwareAU/GRQ-logs is
-  `00f002ed` (2026-12-15T09:07Z), and no GRQ-logs commit is newer than the
+  with `gh api`. The newest commit touching it in the field-log repository is
+  `00f002ed` (2026-12-15T09:07Z), and no field-log commit is newer than the
   v9.1.34 release (2026-12-17T20:23Z). No closing log exists yet.
 - The fallback-then-stall pattern appears in three field logs: the 9.1.3 log
   quoted in the issue (`handshakeMs=60000 parentStallMs=39105`), the 2026-11-06
-  log already in `docs/TIMEOUTS.md`, and `GRQ-11-nigel.log` at GRQ-logs
-  `4181545c` (9.1.27, overwritten since).
+  log already in `docs/TIMEOUTS.md`, and a `-nigel` field log at the field-log
+  repository, commit `4181545c` (9.1.27, overwritten since).
 
 ## Evidence
 
@@ -142,11 +142,12 @@ sequenceDiagram
   the fixed release where generation 0 on ≥10k-neuron creatures completes with
   no `main loop stalled` line of 10 s or more. — reviewer: missing — reason:
   external: the portfolio@Mac-Ultra-M2 sampler must run a release that includes
-  this PR and push its log to stSoftwareAU/GRQ-logs (re-checked: the newest
+  this PR and push its log to the field-log repository (re-checked: the newest
   commit touching `Mac-Ultra-M2-portfolio.log` is still `00f002ed`,
-  2026-12-15T09:07Z); then
-  `gh api "repos/stSoftwareAU/GRQ-logs/contents/Mac-Ultra-M2-portfolio.log?ref=Develop" -H "Accept: application/vnd.github.raw" | grep "main loop stalled"`
-  must show no line of 10 s or more in generation 0
+  2026-12-15T09:07Z); then fetching the raw `Mac-Ultra-M2-portfolio.log` from
+  the field-log repository's `Develop` branch with `gh api` and filtering it
+  with `grep "main loop stalled"` must show no line of 10 s or more in
+  generation 0
 - **unrequested** — a slot whose retry also fails is dropped, and an empty pool
   throws `WorkerInitFailedError` — reviewer: unrequested — reason: this is how
   the fix avoids running on the main thread, and it follows the slot-retiring
