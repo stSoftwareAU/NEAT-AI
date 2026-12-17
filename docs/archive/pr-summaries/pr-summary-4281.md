@@ -50,13 +50,12 @@ breeding step. The closing field log is still outstanding. Part of #4281
 ### Undiscoverable Facts
 
 - Intent revalidation: review — reviewed Develop@842a553c7913 — since
-  2026-12-15T03:06:17Z (issue opened). Classification: **partially
-  superseded**. #4287 (`4d968411`) and #4290 delivered the stall-line fields,
-  the per-step timings bench and two cheaper `fix()` paths. #4293 (Issue #4283)
-  made seed finalisation yield. The other listed commits (#4276, #4274 and the
-  customCost removal) remove unrelated options from `Neat.ts` and do not
-  conflict. The record's NOT checked item is a log file name, not repository
-  content.
+  2026-12-15T03:06:17Z (issue opened). Classification: **partially superseded**.
+  #4287 (`4d968411`) and #4290 delivered the stall-line fields, the per-step
+  timings bench and two cheaper `fix()` paths. #4293 (Issue #4283) made seed
+  finalisation yield. The other listed commits (#4276, #4274 and the customCost
+  removal) remove unrelated options from `Neat.ts` and do not conflict. The
+  record's NOT checked item is a log file name, not repository content.
 - The 244 s figure and `untracked` labels come from the 2026-12-17 issue comment
   quoting `GRQ-11-nigel.log` (GRQ-logs `8dfbf73e`), which has since been
   overwritten. I could not see what actually blocked the main thread.
@@ -86,13 +85,14 @@ sequenceDiagram
 
 ## Reproduction
 
-- **symptom** — `[Neat] main loop stalled for 243880ms … phase at last heartbeat: breeding, phase now: breeding; longestOperationMs=243880 longestOperation=untracked; activeOperation=untracked`
+- **symptom** —
+  `[Neat] main loop stalled for 243880ms … phase at last heartbeat: breeding, phase now: breeding; longestOperationMs=243880 longestOperation=untracked; activeOperation=untracked`
   (9.1.27, nigel@GRQ-11)
 - **status** — `partial` — reason: the missing label was reproduced and fixed,
   but the 244 s block itself was not, because its cause is outside this host.
   - Both new tests failed against the unfixed base code.
-  - In the `ParallelBreeding` test, the last label while a reply was pending
-    was `breeding-serialisation`, not `await-breeding-reply`.
+  - In the `ParallelBreeding` test, the last label while a reply was pending was
+    `breeding-serialisation`, not `await-breeding-reply`.
   - In the `evolve` test, `await-breeding was never published`: the breeding
     phase published only `offspring-load` and `parent-selection`.
   - Both tests pass after the change.
