@@ -155,7 +155,12 @@ export function scoreMeaningfullyDifferent(
  * Set up a pool of WorkerHandler instances for replay evaluation.
  *
  * Workers are warmed sequentially to avoid cold-cache download storms.
- * Falls back to direct execution if a worker fails to initialise.
+ * A worker that fails to initialise (for example a handshake timeout while the
+ * parent's event loop was blocked) is terminated and retried once on a fresh
+ * worker thread; if the retry fails the slot is dropped. It never falls back to
+ * direct execution, which would run replay scoring on the evolve main thread
+ * and freeze it (Issue #4281). Throws if no worker starts. A single-worker
+ * pool still runs direct and rethrows on failure.
  */
 export async function setupWorkerPool(params: {
   workerCount: number;
@@ -163,47 +168,77 @@ export async function setupWorkerPool(params: {
   costName: CostName;
   wasmCache?: WasmCacheConfig;
   outputWeights?: readonly number[];
+  /** Test seam: builds a worker. Defaults to a real `WorkerHandler`. */
+  createWorker?: (direct: boolean) => WorkerHandler;
 }): Promise<WorkerHandler[]> {
   const { workerCount, dataDir, costName, wasmCache } = params;
-  const createWorker = (direct: boolean) =>
-    new WorkerHandler(
-      dataDir,
-      costName,
-      direct,
-      wasmCache,
-      undefined,
-      undefined,
-      params.outputWeights,
-    );
+  const createWorker = params.createWorker ??
+    ((direct: boolean) =>
+      new WorkerHandler(
+        dataDir,
+        costName,
+        direct,
+        wasmCache,
+        undefined,
+        undefined,
+        params.outputWeights,
+      ));
   const workers: WorkerHandler[] = [];
+  let lastError: unknown;
+  const terminateQuietly = (worker: WorkerHandler) => {
+    try {
+      worker.terminate();
+    } catch {
+      // The worker already failed to start; a termination error adds nothing.
+    }
+  };
   for (let i = 0; i < workerCount; i++) {
     const preferDirect = workerCount === 1;
     // Issue #1567: Propagate WASM cache limits to worker threads.
-    let w = createWorker(preferDirect);
+    const w = createWorker(preferDirect);
     try {
       // Warm worker sequentially to avoid cold-cache download storms and
       // to ensure only usable workers are added to the pool.
       // deno-lint-ignore no-await-in-loop
       await w.waitUntilReady();
+      workers.push(w);
+      continue;
     } catch (err) {
-      try {
-        w.terminate();
-      } catch {
-        // Ignore termination errors.
-      }
-      if (!preferDirect) {
-        getLogger().warn(
-          "[DiscoveryReplayRunner] Worker init failed; falling back to direct execution for this worker slot.",
-          err,
-        );
-        w = createWorker(true);
-        // deno-lint-ignore no-await-in-loop
-        await w.waitUntilReady();
-      } else {
-        throw err;
-      }
+      terminateQuietly(w);
+      if (preferDirect) throw err;
+      lastError = err;
+      getLogger().warn(
+        "[DiscoveryReplayRunner] Worker init failed; retrying on a fresh worker thread, not on the main thread.",
+        err,
+      );
     }
-    workers.push(w);
+    // Issue #4281: never fall back to direct execution here. It would run
+    // replay scoring on the evolve main thread. The handshake timeout is
+    // usually caused by a parent stall that has ended, so one retry suffices.
+    const retry = createWorker(false);
+    try {
+      // deno-lint-ignore no-await-in-loop
+      await retry.waitUntilReady();
+      workers.push(retry);
+    } catch (retryErr) {
+      terminateQuietly(retry);
+      lastError = retryErr;
+      getLogger().warn(
+        `[DiscoveryReplayRunner] Worker init failed again; dropping worker slot ${
+          i + 1
+        } of ${workerCount}: ${
+          retryErr instanceof Error ? retryErr.message : String(retryErr)
+        }`,
+      );
+    }
+  }
+  if (workers.length === 0) {
+    const reason = lastError instanceof Error
+      ? lastError.message
+      : String(lastError);
+    throw new Error(
+      `[DiscoveryReplayRunner] no replay worker could be initialised: ${reason}`,
+    );
   }
   return workers;
 }
