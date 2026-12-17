@@ -924,7 +924,7 @@ measurement that tells the two apart.
   `[DiscoveryReplayRunner] Worker init failed` line was, on releases before the
   replay-worker retry (Issue #4281), discovery replay scoring running directly
   on the main thread; replay workers are now retried on a fresh worker thread
-  rather than run there. `NeatEvolution` sets it per generation through
+  rather than run there. `NeatEvolution` sets the phase per generation through
   `neat.markPhase`, and `RunWatchdog.setPhase` forwards it. A marker is cleared
   back to `untracked` when its work returns, so spans between tracked phases
   (speciation, population assembly) read `untracked`. Dedup and write-scores can
