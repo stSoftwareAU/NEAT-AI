@@ -88,10 +88,29 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   BIPOLAR snap to their levels; Cube, TAN and SQUARE are bounded), and the
   clamped target sets the recorded error. `IF`, `MINIMUM` and `MAXIMUM` are
   unchanged. The bridge `derivative` throws `ActivationError`
-  (`NON_FINITE_INPUT`) for a non-finite input, as the removed methods did. The
-  bridge `squash` treats a non-finite input as 0, which matches most removed
-  classes; GAUSSIAN, SELU, LogSigmoid, Exponential and Softplus used to return a
-  range bound.
+  (`NON_FINITE_INPUT`) for a non-finite input, for every squash; of the removed
+  methods only 15 threw (COMPLEMENT, HARD_TANH, LOGISTIC, LeakyReLU, LogSigmoid,
+  Mish, ReLU, ReLU6, SINE, SOFTMAX, SOFTSIGN, STEP, Softplus, TAN and TANH), and
+  the rest returned NaN, 0 or a finite slope. The bridge `squash` now returns
+  `squash(name, 0)` for a non-finite input (NaN, +/-Infinity), for every squash
+  but StdInverse, which returns 0 (its 1/x limit at +/-Infinity; its `squash(0)`
+  is the 1/0 pole near -1e15). Before this, the bridge passed the input to WASM:
+  a NaN mostly came back NaN, +/-Infinity came back saturated, and Cosine, SINE
+  and TAN gave their value at the f32 maximum. The removed classes had no common
+  rule. Only ISRU, LOGISTIC, LeakyReLU, Mish, ReLU, ReLU6, SOFTMAX, SOFTSIGN,
+  SQRT, SQUARE, STEP, Swish, TAN and TANH returned `squash(0)` for all three
+  inputs. The rest differ: Cosine and SINE returned NaN for all three; ArcTan,
+  BIPOLAR_SIGMOID and HARD_TANH returned NaN for NaN and saturated at
+  +/-Infinity; ABSOLUTE, BENT_IDENTITY, COMPLEMENT, Cube, GELU and IDENTITY
+  threw `ActivationError` for NaN and saturated at +/-Infinity; StdInverse threw
+  for NaN and returned 0 at +/-Infinity; BIPOLAR and ELU saturated at
+  +/-Infinity; Exponential, GAUSSIAN, LogSigmoid, SELU and Softplus returned a
+  range bound. Three other values differ from the removed classes:
+  `calculateError("SOFTMAX", 0.2, 1, 0)` is about 5.0 (it was 0.8; the
+  production path always used the WASM value), `unSquash("TAN", x)` returns 0
+  for a non-finite `x` instead of throwing, and the Mish, Swish and GELU
+  deep-negative-tail `calculateError` returns 0 or the +/-100 clamp until
+  neat-core fixes #4296.
 - **Issue #4306:** the `Weight/bias magnitude overflow` warning in `Score.ts` is
   logged once per run, and it now says what it does. It caps only the cached
   max/total statistics; the weights and biases are unchanged and the magnitude

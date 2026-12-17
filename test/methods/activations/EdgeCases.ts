@@ -16,6 +16,8 @@
 
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { squash } from "@wasm/ActivationMethods.ts";
+import { Activations } from "@methods/activations/Activations.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
 
 /** Inclusive/exclusive range expectation for cases without an exact value. */
 type SquashBounds = {
@@ -204,6 +206,30 @@ for (const [name, expected] of NON_FINITE_SQUASH_VALUES) {
     }
   });
 }
+
+Deno.test("every scalar squash but StdInverse squashes a non-finite input as 0", () => {
+  const names = Activations.list()
+    .filter(hasScalarSquash)
+    .map((a) => a.getName())
+    .filter((n) => n !== "StdInverse");
+  assert(
+    names.length > 30,
+    `expected every scalar squash, got ${names.length}`,
+  );
+  for (const name of names) {
+    const atZero = squash(name, 0);
+    for (const x of [NaN, Infinity, -Infinity]) {
+      assertEquals(squash(name, x), atZero, `${name}: squash(${x})`);
+    }
+  }
+});
+
+Deno.test("StdInverse: a non-finite input squashes as 0, not as the 1/0 pole", () => {
+  // squash(0) is the 1/0 pole (about -1e15); 1/x tends to 0 at +/-Infinity.
+  for (const x of [NaN, Infinity, -Infinity]) {
+    assertEquals(squash("StdInverse", x), 0, `StdInverse: squash(${x})`);
+  }
+});
 
 // --- Large positive inputs ---
 

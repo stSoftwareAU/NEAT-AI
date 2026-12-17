@@ -191,12 +191,18 @@ function clampToF32Range(value: number): number {
 /**
  * Apply squash function to a value.
  * Delegates to WASM unconditionally (except StdInverse, see the module doc).
- * A non-finite input (NaN, +/-Infinity) is squashed as 0, the value most of the
- * removed TypeScript classes returned for one (ReLU, TANH, STEP and others;
- * LOGISTIC's 0.5 is squash(0)). GAUSSIAN, SELU, LogSigmoid, Exponential and
- * Softplus returned a range bound instead, so for those the result differs but
- * is still finite. The production forward pass is WASM's own and does not go
- * through this function.
+ * A non-finite input (NaN, +/-Infinity) is squashed as 0: the result is
+ * squash(name, 0), so it is always finite and never throws. Passed to WASM, a
+ * NaN mostly came back NaN and +/-Infinity came back saturated (or, for Cosine,
+ * SINE and TAN, as the value at the f32 maximum). StdInverse is the exception and
+ * returns 0 for a non-finite input, its 1/x limit at +/-Infinity, because
+ * squash(0) is its 1/0 pole. The removed TypeScript classes had no common rule:
+ * only ISRU, LOGISTIC, LeakyReLU, Mish, ReLU, ReLU6, SOFTMAX, SOFTSIGN, SQRT,
+ * SQUARE, STEP, Swish, TAN and TANH returned squash(0) for all three
+ * non-finite inputs; the rest returned NaN, threw ActivationError, or returned
+ * a saturated or range-bound value (CHANGELOG.md, Issue #4295, lists them).
+ * The production forward pass is WASM's own and does not go through this
+ * function.
  *
  * @param squashName - The name of the squash function
  * @param value - The value to squash
@@ -206,13 +212,14 @@ export function squash(
   squashName: string,
   value: number,
 ): number {
-  // A non-finite input is squashed as 0 (see the doc comment), for every squash.
-  const input = Number.isFinite(value) ? value : 0;
-
-  // StdInverse stays in f64 TypeScript: see the module doc.
+  // StdInverse stays in f64 TypeScript: see the module doc. A non-finite input
+  // gives 0, the 1/x limit at +/-Infinity, not squash(0), which is the 1/0 pole.
   if (squashName === "StdInverse") {
-    return stdInverseSquash(input);
+    return Number.isFinite(value) ? stdInverseSquash(value) : 0;
   }
+
+  // Every other squash squashes a non-finite input as 0 (see the doc comment).
+  const input = Number.isFinite(value) ? value : 0;
 
   const squashType = resolveSquashType(squashName);
   const result = wasmSquash(squashType, clampToF32Range(input));
@@ -236,8 +243,9 @@ export function squash(
 /**
  * Derivative of a squash function at a pre-squash value.
  * Delegates to WASM unconditionally. A non-finite input throws ActivationError
- * (NON_FINITE_INPUT), as the removed TypeScript methods did, instead of WASM's
- * silent 0/NaN.
+ * (NON_FINITE_INPUT), for every squash, instead of WASM's silent 0/NaN. Of the
+ * removed TypeScript methods, 15 threw for a non-finite input; the rest
+ * returned NaN, 0 or a finite slope.
  *
  * @param squashName - The name of the squash function
  * @param value - The pre-squash value

@@ -5,8 +5,9 @@ import { derivative } from "@wasm/ActivationMethods.ts";
 
 // Tests verifying that the activation registry throws ActivationError
 // (rather than a generic Error) for unknown names. The bridge derivative()
-// throws ActivationError (NON_FINITE_INPUT) for a non-finite input, as the
-// removed TypeScript methods did (Issue #4295), instead of WASM's silent 0/NaN.
+// throws ActivationError (NON_FINITE_INPUT) for a non-finite input, for every
+// squash (Issue #4295), instead of WASM's silent 0/NaN. The cases below are the
+// ones the base tests pinned against the removed TypeScript methods.
 
 Deno.test("Activations.find() with unknown name throws ActivationError", () => {
   assertThrows(
