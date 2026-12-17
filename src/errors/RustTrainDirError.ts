@@ -28,8 +28,9 @@ export type RustTrainDirErrorReason =
   /** `feedbackLoop: true`. */
   | "FEEDBACK_LOOP"
   /**
-   * A frozen neuron or synapse: the Rust trainer does not model freezing, so
-   * it would change values that must stay fixed (Issue #4240).
+   * A frozen neuron or synapse, with a loaded library older than
+   * NEAT-AI-Backpropagation 0.1.63, which would move frozen values
+   * (Issue #4240). A current library keeps them in place.
    */
   | "FROZEN"
   /**

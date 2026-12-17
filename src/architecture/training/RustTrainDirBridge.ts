@@ -17,6 +17,11 @@
  * capability for the cost; otherwise the request is refused with reason
  * `OUTPUT_WEIGHTS` rather than trained unweighted. Unset, the field is omitted.
  *
+ * Frozen (Issue #4240): a creature with a frozen neuron or synapse trains as
+ * any other; the trainer leaves the frozen bias and weight bit-identical and
+ * keeps the marks. A library older than {@link FROZEN_MIN_VERSION} would move
+ * them, so with one loaded such a creature is refused with reason `FROZEN`.
+ *
  * Deadline (Issue #4119): the run's one absolute timeout, `setup.timeoutTS`,
  * goes to the trainer as `deadlineEpochMs` only when the library advertises
  * the deadline capability. A capable trainer's response is the whole summary.
@@ -61,11 +66,13 @@ import {
 import {
   closeNativeBackpropLibrary,
   findNativeBackpropLibrary,
+  FROZEN_MIN_VERSION,
   isNativeBackpropAvailable,
   isNativeTrainCost,
   NATIVE_TRAIN_COSTS,
   nativeBackpropCostCapability,
   nativeBackpropDeadlineCapability,
+  nativeBackpropFrozenCapability,
   type NativeBackpropMeasure,
   nativeBackpropOutputWeightsCapability,
   nativeBackpropTargetErrorCapability,
@@ -252,19 +259,6 @@ export function rustTrainDirUnsupportedReason(
       message: "feedbackLoop is not supported",
     };
   }
-  // The Rust trainer does not model freezing; it would move frozen values.
-  if (creature.synapses.some((synapse) => synapse.frozen)) {
-    return {
-      reason: "FROZEN",
-      message: "a creature with a frozen synapse is not supported",
-    };
-  }
-  if (creature.neurons.some((neuron) => neuron.frozen)) {
-    return {
-      reason: "FROZEN",
-      message: "a creature with a frozen neuron is not supported",
-    };
-  }
   return undefined;
 }
 
@@ -293,6 +287,7 @@ export function assertRustTrainDirReady(
   );
   assertOutputWeightsMatchOutputs(outputWeights, creature.output);
   assertNativeLibraryAvailable();
+  assertLibraryKeepsFrozen(creature);
   assertLibraryTakesCost(cost);
   assertLibraryTakesOutputWeights(outputWeights, cost);
 }
@@ -318,6 +313,25 @@ function assertLibraryTakesOutputWeights(
       `(${advertised}). Update NEAT-AI-Backpropagation to a release with the ` +
       "outputWeights capability.",
     "OUTPUT_WEIGHTS",
+  );
+}
+
+/**
+ * A creature with a frozen neuron or synapse needs a library that leaves the
+ * frozen values in place (Issue #4240); an older library would move them.
+ */
+function assertLibraryKeepsFrozen(creature: Creature): void {
+  const part = creature.neurons.some((neuron) => neuron.frozen)
+    ? "neuron"
+    : creature.synapses.some((synapse) => synapse.frozen)
+    ? "synapse"
+    : undefined;
+  if (part === undefined || nativeBackpropFrozenCapability()) return;
+  throw new RustTrainDirError(
+    `trainDir runs only on the Rust trainer (libneat_ai_backpropagation), ` +
+      `and the loaded library would move the values of a frozen ${part}. ` +
+      `Update NEAT-AI-Backpropagation to ${FROZEN_MIN_VERSION} or later.`,
+    "FROZEN",
   );
 }
 
