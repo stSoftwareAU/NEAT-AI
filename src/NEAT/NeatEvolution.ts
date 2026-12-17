@@ -969,7 +969,11 @@ export async function evolve(
   // (Creature.fromJSON, memetic discover, the next pair's export). Ranking,
   // quota allocation and, with a worker pool, each worker's first pair ran
   // under `parent-selection`, so a block here is in a later pair's selection,
-  // father materialisation or offspring handling.
+  // father materialisation or offspring handling. While it awaits the breeding
+  // results the main thread publishes `await-breeding` (and each worker queue
+  // `await-breeding-reply`), so a stall reported under those labels was not in
+  // a breeding step on the main thread but in other event-loop work, such as
+  // receiving a worker message or garbage collection.
   breedingPhase = "breeding";
   neat.markPhase("breeding");
 
@@ -1057,6 +1061,9 @@ export async function evolve(
 
   // Issue #2314: Await breeding results now that all overlapped main-thread
   // work is complete.
+  // Issue #4281: name the wait so a stall while the main thread awaits
+  // breeding is not reported as untracked.
+  workFor("breeding").report("await-breeding");
   const offspringBatch = await breedingPromise;
   if (abandoned()) {
     return abandonedConstructionResult();

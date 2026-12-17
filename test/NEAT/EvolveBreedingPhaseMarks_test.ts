@@ -187,3 +187,47 @@ Deno.test(
     }
   },
 );
+
+Deno.test(
+  "evolve: the wait for breeding results is published as await-breeding under breeding (Issue #4281)",
+  async () => {
+    const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
+    try {
+      const seedCreature = new Creature(2, 1, { layers: [{ count: 3 }] });
+      const neat = new Neat(2, 1, {
+        creatures: [seedCreature.exportJSON()],
+        populationSize: 10,
+        elitism: 2,
+      } as NeatOptions, workers);
+      await neat.populatePopulation(seedCreature);
+
+      const received: { phase: string; operation?: string }[] = [];
+      neat.setPhaseObserver((phase, operation) =>
+        received.push({ phase, operation })
+      );
+
+      await evolve(neat);
+
+      const waitIndex = received.findIndex((r) =>
+        r.phase === "breeding" &&
+        (r.operation ?? "").startsWith("operation=await-breeding ") &&
+        (r.operation ?? "").includes("generation=")
+      );
+      assert(
+        waitIndex >= 0,
+        `await-breeding was never published: ${JSON.stringify(received)}`,
+      );
+      const breedingMark = received.findIndex((r) => r.phase === "breeding");
+      const mutation = received.findIndex((r) => r.phase === "mutation");
+      assert(mutation >= 0, "mutation was never announced");
+      assert(
+        waitIndex > breedingMark,
+        "the wait must follow the breeding mark",
+      );
+      assert(waitIndex < mutation, "the wait must precede mutation");
+    } finally {
+      await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
+      for (const w of workers) w.terminate();
+    }
+  },
+);
