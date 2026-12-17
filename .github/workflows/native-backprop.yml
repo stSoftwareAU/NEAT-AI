@@ -38,7 +38,7 @@ jobs:
     permissions:
       contents: read
     env:
-      NEW_ENGINE_REV: 3a778df62880f5e57983927ac05687c3ff7a1802
+      NEW_ENGINE_REV: 39ff513cf37cfa3699f8d68fb1a8a6c0e4a63fb9
       LEGACY_ENGINE_REV: f444bc4c1d73c088e8ec1188252df6da4501efca
     steps:
       - name: Checkout Code
@@ -90,4 +90,5 @@ jobs:
             test/architecture/training/NativeDeadlineIntegration.ts \
             test/architecture/training/NativeBackpropCapabilities.ts \
             test/architecture/training/RustTrainDirDeadline.ts \
+            test/architecture/training/RustTrainDirFrozen.ts \
             < /dev/null

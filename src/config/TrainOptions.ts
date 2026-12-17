@@ -43,11 +43,15 @@
  * **Refused with a `RustTrainDirError` naming the reason** (Issue #4241; each
  * used to divert silently to the TypeScript / WASM loop): `dropoutRate > 0`,
  * `gradientOrthogonalisation: "muon"`, `feedbackLoop`, a recurrent creature
- * (`forwardOnly !== true`), a cost other than MSE, MAE or RMSE, a creature
- * with a frozen neuron or synapse (`FROZEN`, Issue #4240; call `unfreezeAll()`
- * first), and `sparseRatio` below 1 (`SPARSE`, Issue #4240: the Rust trainer
- * updates every neuron). A `hardDeadlineTS` that has already passed is not
+ * (`forwardOnly !== true`), a cost other than MSE, MAE or RMSE, and
+ * `sparseRatio` below 1 (`SPARSE`, Issue #4240: the Rust trainer updates
+ * every neuron). A `hardDeadlineTS` that has already passed is not
  * refused: it reaches the trainer, which returns with the weights unchanged.
+ *
+ * **Frozen parts** (Issue #4240): a creature with a frozen neuron or synapse
+ * trains; the trainer leaves each frozen bias and weight bit-identical and
+ * keeps the marks. Only a library older than NEAT-AI-Backpropagation 0.1.63,
+ * which would move them, refuses it (`FROZEN`).
  *
  * **Removed** (Issues #4240, #4241): the Rust trainer has no such setting, so
  * `trainDir` used to ignore each without a word. Setting one throws a
