@@ -145,7 +145,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   main thread and froze it for minutes (a 200 s stall during breeding on
   9.1.27). When no replay worker starts in a pool of two or more, replay fails
   with `WorkerInitFailedError`; a single-worker pool still runs direct, as
-  before.
+  before. `bench/ReplayWorkerPoolLargeCreature.ts` measures the longest
+  main-thread block while scoring a 13,192-neuron creature over 2,000 records:
+  339–438 ms direct, 35–53 ms on the retried worker thread.
 - **Issue #4306:** ModWeight and ModBias now walk a weight or bias beyond
   `maxAbsoluteWeight`/`maxAbsoluteBias` back one decade per repair step (half of
   their calls while such a value exists), so a lone ~9e15 outlier that the mean

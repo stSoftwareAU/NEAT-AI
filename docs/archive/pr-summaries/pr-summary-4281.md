@@ -13,6 +13,16 @@ more workers this way:
 - if the retry also fails, it drops the slot;
 - if no slot starts at all, it throws `WorkerInitFailedError`.
 
+`bench/ReplayWorkerPoolLargeCreature.ts` measures the change at the issue's
+creature size (13,192 neurons, 63,857 synapses). For each run it records the
+longest main-thread block while one replay scoring runs over a 2,000-record
+dataset:
+
+| Path                                      | Longest main-thread block |
+| ----------------------------------------- | ------------------------- |
+| direct, as the old fallback built it      | 339–438 ms                |
+| retried worker thread after a failed slot | 35–53 ms                  |
+
 Part of #4281.
 
 ## Spec
@@ -91,8 +101,11 @@ sequenceDiagram
 - **status** — `partial` — reason: the regression test drives `setupWorkerPool`
   with a scripted worker factory. With only the `createWorker` seam added and
   the old fallback kept, cases a, b and c failed (`3 failed`); after the fix all
-  5 passed. The minutes-long main-thread freeze itself was not reproduced,
-  because that needs a stalled parent and a real replay over a field dataset.
+  5 passed. At creature size, `bench/ReplayWorkerPoolLargeCreature.ts` shows the
+  direct path blocking the main thread for 339–438 ms per scoring run, against
+  35–53 ms on the retried worker thread. The minutes-long main-thread freeze
+  itself was not reproduced, because that needs a stalled parent and a real
+  replay over a field dataset.
 - **regression test** —
   `test/discovery/ReplayWorkerPoolSetup.ts::setupWorkerPool: failed worker is retried on a fresh non-direct worker`
 
@@ -116,15 +129,22 @@ sequenceDiagram
 - **partial** — The slow step is made cheaper, split, or moved off the main
   thread. Add a benchmark or bounded test at that creature size. — evidence:
   `src/discovery/ReplayHelpers.ts` (replay scoring kept off the main thread),
-  `test/discovery/ReplayWorkerPoolSetup.ts`; earlier `fix()` work in #4287/#4290
-  — reviewer: partial — reason: the replay fallback is fixed but only
-  unit-tested with a scripted factory, not at creature size, and the field
-  `crossover-repair` cost (15–26 s) is not yet cheaper
+  `test/discovery/ReplayWorkerPoolSetup.ts`, and
+  `bench/ReplayWorkerPoolLargeCreature.ts` at 13,192 neurons / 63,857 synapses
+  (longest main-thread block 339–438 ms direct, 35–53 ms on the retried worker);
+  earlier `fix()` work in #4287/#4290 — reviewer: partial — reason: the field
+  `crossover-repair` cost (15–26 s) is not cut, and the 200–244 s `untracked`
+  breeding stalls are inferred to be the direct fallback rather than measured
+  (the field warning shows `parentStallMs=39105`, so a stall came before the
+  init failure); the bench shows about 0.35 s of blocking per scoring run, set
+  against a 200 s field stall
 - **missing** — Closing evidence: a quoted portfolio@Mac-Ultra-M2 sampler log on
   the fixed release where generation 0 on ≥10k-neuron creatures completes with
   no `main loop stalled` line of 10 s or more. — reviewer: missing — reason:
   external: the portfolio@Mac-Ultra-M2 sampler must run a release that includes
-  this PR and push its log to stSoftwareAU/GRQ-logs; then
+  this PR and push its log to stSoftwareAU/GRQ-logs (re-checked: the newest
+  commit touching `Mac-Ultra-M2-portfolio.log` is still `00f002ed`,
+  2026-12-15T09:07Z); then
   `gh api "repos/stSoftwareAU/GRQ-logs/contents/Mac-Ultra-M2-portfolio.log?ref=Develop" -H "Accept: application/vnd.github.raw" | grep "main loop stalled"`
   must show no line of 10 s or more in generation 0
 - **unrequested** — a slot whose retry also fails is dropped, and an empty pool
@@ -139,6 +159,18 @@ sequenceDiagram
 - **violation** — AGENTS.md "Use typed errors from `src/errors/`": the empty
   pool threw a plain `Error` — evidence: `src/discovery/ReplayHelpers.ts:240` —
   reason: fixed in this diff (now throws `WorkerInitFailedError`)
+- **violation** — documentation accuracy (Boy Scout Rule): the
+  `WorkerInitFailedError` class doc named only `initEvolveWorkers` as its source
+  — evidence: `src/errors/WorkerInitFailedError.ts:2` — reason: fixed in this
+  diff (the doc now also names the discovery replay `setupWorkerPool`)
+- **violation** — principle 7 by analogy (no long-lived dual path), advisory:
+  `DiscoveryRunner`, `ImproveSquash` and `EpisodeWorkerPool` still fall back to
+  direct execution when a worker fails to start — evidence:
+  `src/discovery/DiscoveryRunner.ts:209`,
+  `src/intelligentDesign/ImproveSquash.ts:362`,
+  `src/creature/EpisodeWorkerPool.ts:133` — reason: not fixed; left out of scope
+  because the field logs name only the replay runner (see Essential Design
+  Decisions)
 - **clean** — logging through `getLogger()` with no new `console.*`, the direct
   fallback removed rather than shadowed (principle 7), tests use no timing APIs,
   no `Deno.env` mutation and no source grep, no workflows touched,
@@ -160,6 +192,15 @@ sequenceDiagram
   With only the seam added and the old fallback kept, cases a, b and c failed.
   After the fix all 5 pass.
 - Regression check: `test/discovery/DiscoveryReplayRunner.ts` passed (4 of 4).
+- Added `bench/ReplayWorkerPoolLargeCreature.ts`. Run with
+  `deno bench -A bench/ReplayWorkerPoolLargeCreature.ts`; one run gave, per
+  scoring run, a longest main-thread block of 339–438 ms direct and 35–53 ms on
+  the retried worker thread. A second run, by the spec reviewer, gave 343–414 ms
+  and 34–42 ms.
+- After the bench and the `WorkerInitFailedError` doc edit:
+  `deno test -A test/discovery/ReplayWorkerPoolSetup.ts test/discovery/DiscoveryReplayRunner.ts`
+  gave `ok | 9 passed | 0 failed`. `deno fmt`, `deno lint` and `deno check` are
+  clean on the new bench.
 - Full gate:
   `NEAT_AI_RUST_SCORER_BINARY_PATH=… NEAT_AI_BACKPROP_LIB_PATH=… ./quality.sh --skip-discovery`
   on the final code head ended with
