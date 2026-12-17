@@ -43,10 +43,13 @@ Pass as `biasRegularisation` in options.
 Issue #4306: a weight or bias already beyond its limit (for example one loaded
 from an older creature) is walked back by `ModWeight` and `ModBias`. When a
 candidate is out of range, about half of the calls (`OUTLIER_REPAIR_SHARE`, 0.5)
-reduce one such value by a decade towards the limit, never below it. The other
-half mutate normally. Frozen synapses and neurons are skipped, and repair runs
-only when the matching regularisation is enabled. Selection keeps a repair step
-only when the score holds.
+reduce one such value by a decade towards the limit, never below it. The value
+repaired is chosen with probability proportional to how many decades it sits
+above the limit, so a lone 9e15 value among thousands just above the limit is
+picked far more often than under a uniform pick. The other half mutate normally.
+Frozen synapses and neurons are skipped, and repair runs only when the matching
+regularisation is enabled. Selection keeps a repair step only when the score
+holds.
 
 ## 📐 Output range constraints
 
