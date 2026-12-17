@@ -714,8 +714,9 @@ actionable error pointing at `./build.sh`.
   values near +/-1e12 lose thousands of units to f32 rounding, breaking the
   round-trip invariant in `test/propagate/ToValue.ts`; neat-core exports no f64
   path. The bridge also guards its input, which is not maths: `squash` squashes
-  a non-finite input as 0 (StdInverse returns 0, its 1/x limit, because its
-  `squash(0)` is the 1/0 pole), and `derivative` throws `ActivationError`
+  a non-finite input as 0 (StdInverse returns 0 for ±Infinity, its 1/x limit,
+  because its `squash(0)` is the 1/0 pole, and still throws `ActivationError`
+  `NON_FINITE_RESULT` for NaN), and `derivative` throws `ActivationError`
   (`NON_FINITE_INPUT`) for one, where the WASM kernels return NaN or an
   arbitrary value. The removed classes had no single non-finite rule, so the
   `squash` result differs from theirs for most squashes (CHANGELOG.md lists

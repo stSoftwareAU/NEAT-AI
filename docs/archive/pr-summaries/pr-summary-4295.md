@@ -12,14 +12,14 @@ contracts the bridge had lost, and the tests #4297 removed with them:
   Before this PR the WASM kernel returned NaN, 0, 1 or 1000 (TAN) without
   complaint.
 - `squash(name, x)` returns `squash(name, 0)` for a non-finite `x`, for every
-  squash but StdInverse. StdInverse returns 0, its 1/x limit at ±Infinity,
-  because its `squash(0)` is the 1/0 pole (-999999999999999.9). Before this PR
-  the bridge passed the input to WASM: `squash("LOGISTIC", NaN)` returned NaN,
-  `squash("ReLU", Infinity)` returned 9007199254740991, and
-  `squash("StdInverse", NaN)` threw. The removed classes had no common rule.
-  Only 14 of 33 returned `squash(0)` for all three non-finite inputs. The others
-  returned NaN, threw `ActivationError` for NaN, or saturated at ±Infinity.
-  CHANGELOG.md lists them.
+  squash but StdInverse. StdInverse returns 0 for ±Infinity, its 1/x limit,
+  because its `squash(0)` is the 1/0 pole (-999999999999999.9); its NaN still
+  throws `ActivationError` (`NON_FINITE_RESULT`), as in the base. Before this PR
+  the bridge passed the input to WASM: `squash("LOGISTIC", NaN)` returned NaN
+  and `squash("ReLU", Infinity)` returned 9007199254740991. The removed classes
+  had no common rule. Only 14 of 33 returned `squash(0)` for all three
+  non-finite inputs. The others returned NaN, threw `ActivationError` for NaN,
+  or saturated at ±Infinity. CHANGELOG.md lists them.
 
 Some expected values still differ from the base (SOFTMAX `calculateError`, the
 Mish/Swish/GELU tails owned by #4296, and the TAN `unSquash` throw), so this PR
@@ -49,10 +49,13 @@ is Part of #4295.
   Copying each class's guard into the bridge would have put per-class TypeScript
   behaviour back. The rule is documented in AGENTS.md, in CHANGELOG.md and in
   the `squash` doc comment.
-- **StdInverse returns 0 for a non-finite input, not `squash(0)`.** Its
-  `squash(0)` is the 1/0 pole, about -1e15. 0 is the 1/x limit at ±Infinity, the
-  value both the base bridge and the removed class gave there. NaN, which used
-  to throw, also gives 0, so `squash` never throws for a non-finite input.
+- **StdInverse returns 0 for ±Infinity, not `squash(0)`, and still throws for
+  NaN.** Its `squash(0)` is the 1/0 pole, about -1e15. 0 is the 1/x limit at
+  ±Infinity, the value both the base bridge and the removed class gave there.
+  NaN is not guarded: it reaches `stdInverseSquash`, and `ActivationRange.limit`
+  throws `ActivationError` (`NON_FINITE_RESULT`), as in the base. So `squash`
+  throws for a non-finite input only for StdInverse NaN, which is invalid rather
+  than a limit.
 - **The `derivative` throw covers every squash.** Measured at `9b70bc9c^`, 15 of
   the 33 removed classes threw (the base tests pinned 14 of them; SOFTMAX was
   not pinned). The other 18 returned NaN, 0 or a finite slope (ArcTan NaN,
@@ -94,7 +97,7 @@ Backend change; no UI files.
 flowchart LR
     C[TypeScript callers] -->|name, x| B["@wasm/ActivationMethods.ts"]
     B -->|"derivative, x non-finite"| E[throw ActivationError NON_FINITE_INPUT]
-    B -->|"squash, x non-finite"| Z["squash as 0 (StdInverse: 0)"]
+    B -->|"squash, x non-finite"| Z["squash as 0 (StdInverse: ±Infinity 0, NaN throws)"]
     B -->|finite x| W[neat-core WASM]
 ```
 
@@ -104,14 +107,16 @@ flowchart LR
   edge cases". With the squash guard alone removed, all 8 new exact-value tests
   in `EdgeCases.ts` failed. With the guards in, everything passes.
 - StdInverse: with the old routing restored (`stdInverseSquash(0)` for a
-  non-finite input), "StdInverse: a non-finite input squashes as 0, not as the
-  1/0 pole" fails (`65 passed | 1 failed`). With the fix it passes.
+  non-finite input), "StdInverse: +/-Infinity squashes as 0, not as the 1/0
+  pole" fails. With a blanket `0` for every non-finite input, "StdInverse: NaN
+  throws ActivationError (NON_FINITE_RESULT)" fails. With the fix both pass.
 - The CHANGELOG #4295 entry now also names the three other values that differ
   from the removed classes: SOFTMAX `calculateError`, the TAN `unSquash`
   non-finite result, and the Mish/Swish/GELU tails (#4296).
 - Measured with the bridge itself: at `b0a37065` (no guard) and at the head,
   every scalar squash on NaN, ±Infinity and 0. At the head every non-finite
-  result equals `squash(0)`, except StdInverse, which gives 0.
+  result equals `squash(0)`, except StdInverse, which gives 0 for ±Infinity and
+  throws for NaN.
 - Issues cited: #4295: Delete the TypeScript squash, derivative and unSquash
   maths; call neat-core through WASM. #4296: neat-core calculateError returns 0
   or the ±100 clamp in Mish/Swish/GELU deep-negative tails (open).
@@ -131,8 +136,8 @@ flowchart LR
 - **partial** — Activation and discovery tests pass with unchanged expected
   values; `./quality.sh` passes. — evidence: every file in
   `test/methods/activations`, `test/wasm`, `test/discovery` and
-  `test/propagate/ToValue.ts` passes on the working tree (2111 passed, 0
-  failed); `./quality.sh` passed on `048f0c85`;
+  `test/propagate/ToValue.ts` passes on the working tree (exit 0);
+  `./quality.sh` passed on `048f0c85`;
   `test/methods/activations/ActivationErrorIntegration.ts`,
   `test/methods/activations/EdgeCases.ts`, `test/methods/activations/ReLU.ts`
   restored with base expected values — reviewer: partial — reason: blocked:
@@ -141,11 +146,10 @@ flowchart LR
   `calculateError(0.2, 1, 0)` stays 5.0 (base 0.8), and `TAN.unSquash`
   non-finite returns 0 instead of the base throw, for the reasons in Essential
   Design Decisions. `./quality.sh` has not been re-run on this commit.
-- **unrequested** — `squash("StdInverse", NaN)` returns 0 where the base threw —
-  reviewer: unrequested — reason: the verifier asked that StdInverse not return
-  the 1/0 pole for a non-finite input; returning 0 for NaN as well keeps the one
-  rule that `squash` never throws for a non-finite input. No base test pinned
-  the throw.
+- **met** — `squash("StdInverse", NaN)` keeps the base's `ActivationError`
+  (`NON_FINITE_RESULT`) — evidence: `src/wasm/ActivationMethods.ts` sends only
+  ±Infinity to 0 by way of `stdInverseSquash`; NaN reaches
+  `ActivationRange.limit` unchanged — reviewer: met
 
 ## Standards Review
 
@@ -183,18 +187,20 @@ flowchart LR
   non-finite input squashes as 0" with exact values: LOGISTIC 0.5; ReLU, ReLU6,
   TANH, STEP and SQUARE 0; GAUSSIAN and Exponential 1. Added "every scalar
   squash but StdInverse squashes a non-finite input as 0", which checks
-  `squash(name, x) === squash(name, 0)` for every scalar squash, and
-  "StdInverse: a non-finite input squashes as 0, not as the 1/0 pole".
+  `squash(name, x) === squash(name, 0)` for every scalar squash, and split for
+  StdInverse into "+/-Infinity squashes as 0, not as the 1/0 pole" and "NaN
+  throws ActivationError (NON_FINITE_RESULT)", which asserts the reason.
 - `test/methods/activations/ReLU.ts`: restored `squash(ReLU, Infinity) ≈ 0`.
   This PR removes no assertion.
 - `./quality.sh --skip-discovery --rust-scorer-bin=<built rust_scorer>` with
   `NEAT_AI_BACKPROP_LIB_PATH` set, on `048f0c85`: exit 0,
   `ok | 9819 passed (2 steps) | 0 failed | 45 ignored (11m56s)`.
 
-- After the StdInverse fix: `deno test --parallel` over every file in
+- After the StdInverse NaN fix: `deno test --parallel` over every file in
   `test/methods/activations`, `test/wasm`, `test/discovery` and
-  `test/propagate/ToValue.ts`: `ok | 2111 passed | 0 failed | 8 ignored`. The
-  full `./quality.sh` was not re-run on this commit; the worker re-runs it.
+  `test/propagate/ToValue.ts` exits 0; `EdgeCases.ts` alone is
+  `ok | 67 passed | 0 failed`. The full `./quality.sh` was not re-run on this
+  commit; the worker re-runs it.
 
 Not checked: the discovery GPU library lane (`--skip-discovery`), and the
 issue's suggested before/after `DiscoverSquashAnalysis.ts` comparison on a

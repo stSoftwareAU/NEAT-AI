@@ -194,9 +194,9 @@ function clampToF32Range(value: number): number {
  * A non-finite input (NaN, +/-Infinity) is squashed as 0: the result is
  * squash(name, 0), so it is always finite and never throws. Passed to WASM, a
  * NaN mostly came back NaN and +/-Infinity came back saturated (or, for Cosine,
- * SINE and TAN, as the value at the f32 maximum). StdInverse is the exception and
- * returns 0 for a non-finite input, its 1/x limit at +/-Infinity, because
- * squash(0) is its 1/0 pole. The removed TypeScript classes had no common rule:
+ * SINE and TAN, as the value at the f32 maximum). StdInverse is the exception:
+ * it returns 0 for +/-Infinity, its 1/x limit, because squash(0) is its 1/0
+ * pole, and it still throws ActivationError (NON_FINITE_RESULT) for NaN. The removed TypeScript classes had no common rule:
  * only ISRU, LOGISTIC, LeakyReLU, Mish, ReLU, ReLU6, SOFTMAX, SOFTSIGN, SQRT,
  * SQUARE, STEP, Swish, TAN and TANH returned squash(0) for all three
  * non-finite inputs; the rest returned NaN, threw ActivationError, or returned
@@ -212,10 +212,11 @@ export function squash(
   squashName: string,
   value: number,
 ): number {
-  // StdInverse stays in f64 TypeScript: see the module doc. A non-finite input
-  // gives 0, the 1/x limit at +/-Infinity, not squash(0), which is the 1/0 pole.
+  // StdInverse stays in f64 TypeScript: see the module doc. +/-Infinity gives
+  // 0, the 1/x limit, not squash(0), which is the 1/0 pole. NaN is not guarded:
+  // it reaches range.limit, which throws ActivationError (NON_FINITE_RESULT).
   if (squashName === "StdInverse") {
-    return Number.isFinite(value) ? stdInverseSquash(value) : 0;
+    return stdInverseSquash(value);
   }
 
   // Every other squash squashes a non-finite input as 0 (see the doc comment).

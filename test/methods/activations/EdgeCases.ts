@@ -14,7 +14,13 @@
  * @module
  */
 
-import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertThrows,
+} from "@std/assert";
+import { ActivationError } from "@errors/ActivationError.ts";
 import { squash } from "@wasm/ActivationMethods.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
@@ -224,11 +230,19 @@ Deno.test("every scalar squash but StdInverse squashes a non-finite input as 0",
   }
 });
 
-Deno.test("StdInverse: a non-finite input squashes as 0, not as the 1/0 pole", () => {
+Deno.test("StdInverse: +/-Infinity squashes as 0, not as the 1/0 pole", () => {
   // squash(0) is the 1/0 pole (about -1e15); 1/x tends to 0 at +/-Infinity.
-  for (const x of [NaN, Infinity, -Infinity]) {
+  for (const x of [Infinity, -Infinity]) {
     assertEquals(squash("StdInverse", x), 0, `StdInverse: squash(${x})`);
   }
+});
+
+Deno.test("StdInverse: NaN throws ActivationError (NON_FINITE_RESULT)", () => {
+  const error = assertThrows(
+    () => squash("StdInverse", NaN),
+    ActivationError,
+  );
+  assertEquals(error.reason, "NON_FINITE_RESULT");
 });
 
 // --- Large positive inputs ---
