@@ -196,6 +196,10 @@ function sumOfValuePenalties(
 let _weightPool = new Float64Array(0);
 let _biasPool = new Float64Array(0);
 
+// Issue #4306: the magnitude-overflow warning is logged once per run. Later
+// overflows still cap the cached statistics; they are just not reported.
+let overflowWarningLogged = false;
+
 /**
  * Extracts flat Float64Array of synapse weights from a creature.
  * Issue #1521: Helper for WASM score scan functions.
@@ -310,16 +314,25 @@ function computeAndCacheScoreComponents(
   // so the offending lineage can be traced in production logs. Previously
   // thousands of "Max is too large" info lines were emitted with no way to
   // identify which creature produced them.
+  // Issue #4306: only the log is gated, to once per run. The cap below still
+  // applies on every call. It changes only the cached max/total statistics,
+  // not the weights or biases, which the magnitude penalty charges directly.
   if (
     maxWeightBias > Number.MAX_SAFE_INTEGER ||
     totalWeightBias > Number.MAX_SAFE_INTEGER
   ) {
-    getLogger().warn(
-      `🗜️ [Score] Weight/bias magnitude overflow on creature ` +
-        `${creature.uuid ?? "unknown"}: ` +
-        `max=${maxWeightBias}, total=${totalWeightBias}. ` +
-        `Clamping to ±${Number.MAX_SAFE_INTEGER}.`,
-    );
+    if (!overflowWarningLogged) {
+      overflowWarningLogged = true;
+      getLogger().warn(
+        `🗜️ [Score] Weight/bias magnitude overflow on creature ` +
+          `${creature.uuid ?? "unknown"}: ` +
+          `max=${maxWeightBias}, total=${totalWeightBias}. ` +
+          `Capped the cached max/total statistics at ${Number.MAX_SAFE_INTEGER}; ` +
+          `the weights and biases themselves are unchanged and the magnitude ` +
+          `penalty still charges each one. ` +
+          `Logged once per run; later overflows are not reported.`,
+      );
+    }
     if (maxWeightBias > Number.MAX_SAFE_INTEGER) {
       maxWeightBias = Number.MAX_SAFE_INTEGER;
     }

@@ -6,9 +6,16 @@ import {
   type RequiredWeightRegularisationConfig,
 } from "@config/WeightRegularisationConfig.ts";
 import { connectionKey } from "@creature/CreatureTopology.ts";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import {
+  getRandomNumberGenerator,
+  type RandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
 import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
 import { clampAndTrack } from "@utils/OverflowGuardStats.ts";
+import {
+  OUTLIER_REPAIR_SHARE,
+  shrinkOutlier,
+} from "@mutate/MagnitudeOutlierRepair.ts";
 
 /**
  * Upper bound on the number of (synapse, modification) draws attempted by a
@@ -39,6 +46,11 @@ const MOD_WEIGHT_MAX_RETRIES = 8;
  * operator retries with a fresh synapse/modification up to a small budget
  * before giving up. Any non-empty synapse set should almost always yield an
  * observable change.
+ *
+ * Issue #4306: When a candidate synapse carries a weight beyond
+ * `maxAbsoluteWeight`, about half of the calls walk one such weight down a
+ * decade towards the limit instead of mutating normally. See
+ * {@link ModWeight.repairOutlier}.
  */
 export class ModWeight extends AbstractMutationOperator {
   private config: RequiredWeightRegularisationConfig;
@@ -110,6 +122,11 @@ export class ModWeight extends AbstractMutationOperator {
       return false;
     }
 
+    const rng = getRandomNumberGenerator();
+    if (this.repairOutlier(relevantConnections, rng)) {
+      return true;
+    }
+
     // Issue #2383: Retry on silent no-op. A single draw can fail to produce
     // an observable weight change when the synapse is clamped at the weight
     // boundary or when floating-point precision rounds the modification away.
@@ -117,7 +134,6 @@ export class ModWeight extends AbstractMutationOperator {
     // small budget before giving up. Even with a single synapse a retry can
     // succeed because the fresh random draw may produce a modification in
     // the opposite direction.
-    const rng = getRandomNumberGenerator();
     for (let attempt = 0; attempt < MOD_WEIGHT_MAX_RETRIES; attempt++) {
       const indx = Math.floor(rng.random() * relevantConnections.length);
       const connection = relevantConnections[indx];
@@ -139,6 +155,45 @@ export class ModWeight extends AbstractMutationOperator {
     }
 
     return false;
+  }
+
+  /**
+   * Issue #4306: walks one out-of-range weight back towards
+   * `maxAbsoluteWeight`, one decade per call.
+   *
+   * The regularised path snaps an out-of-range weight straight to the limit,
+   * which is likely to change the output and be rejected by selection, and a
+   * uniform pick over a large creature almost never reaches the outlier. So
+   * when a candidate is beyond the limit, {@link OUTLIER_REPAIR_SHARE} of the
+   * calls repair one of them instead, and the rest mutate normally. Frozen
+   * synapses are never candidates, because `relevantConnections` excludes them.
+   *
+   * Draws no random number when no candidate is out of range, so creatures in
+   * range keep their seeded behaviour.
+   *
+   * @param relevantConnections - The candidate synapses for this mutation.
+   * @param rng - The random number generator for this mutation.
+   * @returns true when an outlier was repaired, false otherwise.
+   */
+  private repairOutlier(
+    relevantConnections: Synapse[],
+    rng: RandomNumberGenerator,
+  ): boolean {
+    if (!this.config.enabled) return false;
+    const limit = this.config.maxAbsoluteWeight;
+    if (!Number.isFinite(limit)) return false;
+
+    const outliers = relevantConnections.filter((s) =>
+      Math.abs(s.weight) > limit
+    );
+    if (outliers.length === 0) return false;
+
+    if (rng.random() >= OUTLIER_REPAIR_SHARE) return false;
+
+    const outlier = outliers[Math.floor(rng.random() * outliers.length)];
+    outlier.weight = shrinkOutlier(outlier.weight, limit);
+    delete this.creature.uuid;
+    return true;
   }
 
   /**
