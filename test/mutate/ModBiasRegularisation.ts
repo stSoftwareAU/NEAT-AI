@@ -365,8 +365,9 @@ Deno.test("ModBias - clamps extreme initial biases to maxAbsoluteBias", () => {
     maxBiasChange: 5,
   };
 
-  // Start with a bias far exceeding the limit
-  const creature = createTestCreature(500);
+  // Start one decade above the limit: Issue #4306 repair walks an outlier down
+  // one decade per step, so a single call lands on the limit only from here.
+  const creature = createTestCreature(50);
   const modBias = new ModBias(creature, config);
 
   // After first mutation, bias should be brought within limits

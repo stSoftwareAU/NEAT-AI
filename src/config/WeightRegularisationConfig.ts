@@ -21,6 +21,9 @@ export interface WeightRegularisationConfig {
   /**
    * Maximum absolute weight value allowed.
    * Weights exceeding this magnitude are clamped.
+   * Weights already beyond it (e.g. loaded from an old creature) are walked
+   * back one decade per ModWeight repair step, never below this limit (Issue
+   * #4306).
    * Set to Infinity to disable hard limiting.
    * Default: 100
    */

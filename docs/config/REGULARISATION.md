@@ -38,6 +38,16 @@ Pass as `biasRegularisation` in options.
 | `preferSmallChanges` | `boolean` | `true`  | Bias mutation distribution towards smaller changes |
 | `smallChangeScale`   | `number`  | `0.5`   | Scale factor for small change preference (0–1)     |
 
+### Outlier repair
+
+Issue #4306: a weight or bias already beyond its limit (for example one loaded
+from an older creature) is walked back by `ModWeight` and `ModBias`. When a
+candidate is out of range, about half of the calls (`OUTLIER_REPAIR_SHARE`, 0.5)
+reduce one such value by a decade towards the limit, never below it. The other
+half mutate normally. Frozen synapses and neurons are skipped, and repair runs
+only when the matching regularisation is enabled. Selection keeps a repair step
+only when the score holds.
+
 ## 📐 Output range constraints
 
 Issue #1620: Constrain evolution outputs to domain-specific ranges. When

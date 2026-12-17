@@ -287,8 +287,9 @@ Deno.test("ModWeight - clamps extreme initial weights to maxAbsoluteWeight", () 
     maxWeightChange: 5,
   };
 
-  // Start with a weight far exceeding the limit
-  const creature = createTestCreature(500);
+  // Start one decade above the limit: Issue #4306 repair walks an outlier down
+  // one decade per step, so a single call lands on the limit only from here.
+  const creature = createTestCreature(50);
   const modWeight = new ModWeight(creature, config);
 
   // After first mutation, weight should be brought within limits
