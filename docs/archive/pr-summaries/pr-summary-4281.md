@@ -44,6 +44,10 @@ Part of #4281.
   pool still works, because `evaluateAll` spreads tasks over `workers.length`.
   This matches how `initEvolveWorkers` (`src/creature/EvolveWorkerPool.ts`)
   retires slots.
+- A worker that cannot be constructed (`new Worker` throwing synchronously) is
+  handled like one that fails its handshake: the slot is retried once, then
+  dropped. Construction sits inside the same error boundary as the handshake, so
+  workers already started stay in the returned pool and are not leaked.
 - If no slot starts, `setupWorkerPool` throws the existing typed
   `WorkerInitFailedError`. `DiscoveryReplayQueue` catches it and logs
   `Replay failed`, so evolution carries on without that replay.
@@ -98,16 +102,17 @@ sequenceDiagram
   ≥10k-neuron creatures, right after
   `[DiscoveryReplayRunner] Worker init failed; falling back to direct execution`
   (a 202 s `untracked` stall on 9.1.27).
-- **status** — `partial` — reason: the regression test drives `setupWorkerPool`
-  with a scripted worker factory. With only the `createWorker` seam added and
-  the old fallback kept, cases a, b and c failed (`3 failed`); after the fix all
-  5 passed. At creature size, `bench/ReplayWorkerPoolLargeCreature.ts` shows the
-  direct path blocking the main thread for 339–438 ms per scoring run, against
-  35–53 ms on the retried worker thread. The minutes-long main-thread freeze
-  itself was not reproduced, because that needs a stalled parent and a real
-  replay over a field dataset.
+- **status** — `partial` — reason: the regression tests drive `setupWorkerPool`
+  with a scripted worker factory and score replay work through the returned
+  pool. With only the `createWorker` seam added and the old fallback kept, the
+  earlier version of these tests failed three cases; the rewritten file (10
+  tests) passes on the fixed code. At creature size,
+  `bench/ReplayWorkerPoolLargeCreature.ts` shows the direct path blocking the
+  main thread for 339–438 ms per scoring run, against 35–53 ms on the retried
+  worker thread. The minutes-long main-thread freeze itself was not reproduced,
+  because that needs a stalled parent and a real replay over a field dataset.
 - **regression test** —
-  `test/discovery/ReplayWorkerPoolSetup.ts::setupWorkerPool: failed worker is retried on a fresh non-direct worker`
+  `test/discovery/ReplayWorkerPoolSetup.ts::setupWorkerPool: a worker that fails its handshake is replaced and the full pool evaluates`
 
 ## Acceptance Criteria
 
@@ -169,9 +174,10 @@ sequenceDiagram
   direct execution when a worker fails to start — evidence:
   `src/discovery/DiscoveryRunner.ts:209`,
   `src/intelligentDesign/ImproveSquash.ts:362`,
-  `src/creature/EpisodeWorkerPool.ts:133` — reason: not fixed; left out of scope
-  because the field logs name only the replay runner (see Essential Design
-  Decisions)
+  `src/creature/EpisodeWorkerPool.ts:133` — reason: pre-existing, in unchanged
+  context this diff does not touch; split out as a follow-up issue that the
+  babysitter files and links on this PR (the field logs name only the replay
+  runner, see Essential Design Decisions)
 - **clean** — logging through `getLogger()` with no new `console.*`, the direct
   fallback removed rather than shadowed (principle 7), tests use no timing APIs,
   no `Deno.env` mutation and no source grep, no workflows touched,
@@ -182,30 +188,45 @@ sequenceDiagram
 
 ## Test Plan
 
-- Added `test/discovery/ReplayWorkerPoolSetup.ts` (5 tests):
-  - a. a failed worker is retried on a fresh non-direct worker;
-  - b. a slot is dropped when the retry also fails;
-  - c. an empty pool throws `WorkerInitFailedError` with the original cause text
-    and slot counts;
-  - d. control: a single worker still runs direct;
-  - e. control: a fully healthy pool is non-direct.
-
-  With only the seam added and the old fallback kept, cases a, b and c failed.
-  After the fix all 5 pass.
+- Rewrote `test/discovery/ReplayWorkerPoolSetup.ts` (10 tests) to assert
+  outcomes only. A scripted worker source stands in for a worker that times out
+  its handshake or throws while being constructed; healthy stand-ins answer an
+  evaluation with a fixed error. Each success case then submits four replay
+  tasks to the returned pool through `evaluateAll` and asserts all four come
+  back scored, so a pool that cannot evaluate fails the test. The cases:
+  - a failed handshake is replaced and the full pool of two evaluates;
+  - a slot whose retry also fails is dropped and the reduced pool evaluates;
+  - a retry that throws while being constructed, after an earlier healthy slot,
+    drops that slot and keeps the healthy pool (review finding: the retry
+    construction used to sit outside the error boundary);
+  - a slot that throws on its first construction is retried and the full pool
+    evaluates;
+  - every handshake failing, and no worker being constructible, each reject with
+    `WorkerInitFailedError`, the original cause text and slot counts;
+  - a single-worker pool evaluates, and a failing single worker rethrows its own
+    error;
+  - a healthy pool of three evaluates;
+  - real worker threads recover from a failed slot (`WorkerHandler` over a
+    generated dataset) and score a replay through `evaluateAll`. The
+    off-main-thread claim stays in `bench/ReplayWorkerPoolLargeCreature.ts`,
+    because timing is not allowed in unit tests. The earlier version asserted
+    the `direct` argument and fake termination flags; those assertions are gone.
+    Their covering behaviour is the evaluation outcome above plus the bench.
 - Regression check: `test/discovery/DiscoveryReplayRunner.ts` passed (4 of 4).
 - Added `bench/ReplayWorkerPoolLargeCreature.ts`. Run with
   `deno bench -A bench/ReplayWorkerPoolLargeCreature.ts`; one run gave, per
   scoring run, a longest main-thread block of 339–438 ms direct and 35–53 ms on
   the retried worker thread. A second run, by the spec reviewer, gave 343–414 ms
   and 34–42 ms.
-- After the bench and the `WorkerInitFailedError` doc edit:
+- After the review fix:
   `deno test -A test/discovery/ReplayWorkerPoolSetup.ts test/discovery/DiscoveryReplayRunner.ts`
-  gave `ok | 9 passed | 0 failed`. `deno fmt`, `deno lint` and `deno check` are
+  gave `ok | 14 passed | 0 failed`. `deno fmt`, `deno lint` and `deno check` are
   clean on the new bench.
-- Full gate:
-  `NEAT_AI_RUST_SCORER_BINARY_PATH=… NEAT_AI_BACKPROP_LIB_PATH=… ./quality.sh --skip-discovery`
-  on the final code head ended with
-  `ok | 9834 passed (2 steps) | 0 failed | 45 ignored (24m13s)`.
+- `deno fmt`, `deno lint` and `deno check` are clean on the changed source, test
+  and bench. The full `./quality.sh --skip-discovery` gate was last run before
+  the review fix (`ok | 9834 passed (2 steps) | 0 failed | 45 ignored`); after
+  it, only `src/discovery/ReplayHelpers.ts` and its test changed, and CI runs
+  the full gate on the pushed head.
 - Not run: discovery checks (`--skip-discovery`; the NEAT-AI-Discovery library
   is not built on this host, and this change does not touch it). The field
   freeze has not been re-measured on a stalled host.
