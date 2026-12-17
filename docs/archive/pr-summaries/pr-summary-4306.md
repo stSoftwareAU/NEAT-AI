@@ -96,8 +96,8 @@ needs this change deployed. Part of #4306
   file has 2,513 weights and 13 biases above 100, so the repair applies to it. I
   read it with a throwaway Python script outside the checkout. The script is not
   committed.
-- Coordination with #4304: I posted a note on #4304 (issuecomment-7794551496).
-  It says this PR changes only the overflow warning block, and that the
+- Coordination with #4304: I posted a note on #4304 (comment ID 7794551496). It
+  says this PR changes only the overflow warning block, and that the
   once-per-run gate and the new wording must survive whichever change merges
   second.
 
@@ -164,11 +164,11 @@ flowchart TD
 - **partial** — Make the warning say what it does, and log it once per creature
   lineage or run rather than once per scored creature. Coordinate with #4304 —
   evidence: `src/architecture/Score.ts`,
-  `test/score/MagnitudeOverflowWarning.ts`, note on #4304
-  (issuecomment-7794551496) — reviewer: partial — reason: the wording and the
-  once-per-run gate are done, and the coordination note is posted. #4304 has no
-  PR and has not replied, so nobody there has confirmed it will keep the gate
-  and the wording.
+  `test/score/MagnitudeOverflowWarning.ts`, note on #4304 (comment
+  ID 7794551496) — reviewer: partial — reason: the wording and the once-per-run
+  gate are done, and the coordination note is posted. #4304 has no PR and has
+  not replied, so nobody there has confirmed it will keep the gate and the
+  wording.
 - **missing** — Close on a quoted ARGENTINA run from the fleet that has no
   `magnitude overflow` line — reviewer: missing — reason: external: it needs
   this change deployed to the GRQ fleet, then a quoted ARGENTINA evolve log from
