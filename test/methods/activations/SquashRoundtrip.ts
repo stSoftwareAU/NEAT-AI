@@ -11,11 +11,8 @@
  * @module
  */
 
-import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import { Activations } from "@methods/activations/Activations.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
-import { hasUnSquash } from "@methods/activations/TypeGuards.ts";
+import { assertAlmostEquals, assertEquals } from "@std/assert";
+import { squash, unSquash } from "@wasm/ActivationMethods.ts";
 
 /**
  * Activations with straightforward invertibility where
@@ -25,6 +22,8 @@ const INVERTIBLE_ACTIVATIONS: {
   name: string;
   inputs: number[];
   tolerance: number;
+  /** Compare with the nearest f32 to the input: WASM computes in f32. */
+  f32Input?: boolean;
 }[] = [
   {
     name: "ArcTan",
@@ -55,6 +54,7 @@ const INVERTIBLE_ACTIVATIONS: {
     name: "HARD_TANH",
     inputs: [-0.9, -0.5, 0, 0.5, 0.9],
     tolerance: 1e-10,
+    f32Input: true,
   },
   {
     name: "IDENTITY",
@@ -73,7 +73,8 @@ const INVERTIBLE_ACTIVATIONS: {
   },
   {
     name: "LOGISTIC",
-    inputs: [-5, -1, 0, 1, 5],
+    // 5 is covered by its own f32-quantised test below.
+    inputs: [-5, -1, 0, 1],
     tolerance: 1e-6,
   },
   {
@@ -90,6 +91,7 @@ const INVERTIBLE_ACTIVATIONS: {
     name: "ReLU",
     inputs: [0.1, 1, 5, 10],
     tolerance: 1e-10,
+    f32Input: true,
   },
   {
     name: "ReLU6",
@@ -138,20 +140,14 @@ const INVERTIBLE_ACTIVATIONS: {
   },
 ];
 
-for (const { name, inputs, tolerance } of INVERTIBLE_ACTIVATIONS) {
+for (const { name, inputs, tolerance, f32Input } of INVERTIBLE_ACTIVATIONS) {
   Deno.test(`${name}: squash/unSquash roundtrip`, () => {
-    const activation = Activations.find(name);
-    assert(hasUnSquash(activation), `${name} should implement unSquash`);
-
-    const squashFn = activation as unknown as ActivationInterface;
-
     for (const x of inputs) {
-      const squashed = squashFn.squash(x);
-      const roundTripped = (activation as unknown as UnSquashInterface)
-        .unSquash(squashed, x);
+      const squashed = squash(name, x);
+      const roundTripped = unSquash(name, squashed, x);
       assertAlmostEquals(
         roundTripped,
-        x,
+        f32Input ? Math.fround(x) : x,
         tolerance,
         `${name}: unSquash(squash(${x})) = ${roundTripped}, expected ≈ ${x}`,
       );
@@ -159,18 +155,27 @@ for (const { name, inputs, tolerance } of INVERTIBLE_ACTIVATIONS) {
   });
 }
 
+Deno.test("LOGISTIC: roundtrip of 5 recovers the logit of the f32 activation", () => {
+  // squash(5) = 0.9933071... is stored as an f32, and near 1 one f32 ulp
+  // (6e-8) moves the logit by 9e-6, so the roundtrip cannot return exactly 5.
+  // It must return the logit of that f32 value, derived here in f64.
+  const x = 5;
+  const activation = Math.fround(1 / (1 + Math.exp(-x)));
+  const expected = Math.log(activation / (1 - activation));
+  const roundTripped = unSquash("LOGISTIC", squash("LOGISTIC", x), x);
+  assertAlmostEquals(roundTripped, expected, 1e-6);
+  assertAlmostEquals(roundTripped, x, 1e-5);
+});
+
 // --- Periodic functions: SINE and Cosine ---
 // These have many-to-one mappings, so roundtrip uses hint
 
 Deno.test("SINE: squash/unSquash roundtrip with hint", () => {
-  const activation = Activations.find("SINE") as unknown as
-    & ActivationInterface
-    & UnSquashInterface;
-
+  const name = "SINE";
   const inputs = [-3, -1, 0, 0.5, 1, 2];
   for (const x of inputs) {
-    const squashed = activation.squash(x);
-    const roundTripped = activation.unSquash(squashed, x);
+    const squashed = squash(name, x);
+    const roundTripped = unSquash(name, squashed, x);
     assertAlmostEquals(
       roundTripped,
       x,
@@ -181,14 +186,11 @@ Deno.test("SINE: squash/unSquash roundtrip with hint", () => {
 });
 
 Deno.test("Cosine: squash/unSquash roundtrip with hint", () => {
-  const activation = Activations.find("Cosine") as unknown as
-    & ActivationInterface
-    & UnSquashInterface;
-
+  const name = "Cosine";
   const inputs = [-2, -1, 0, 0.5, 1, 2];
   for (const x of inputs) {
-    const squashed = activation.squash(x);
-    const roundTripped = activation.unSquash(squashed, x);
+    const squashed = squash(name, x);
+    const roundTripped = unSquash(name, squashed, x);
     assertAlmostEquals(
       roundTripped,
       x,
@@ -199,15 +201,12 @@ Deno.test("Cosine: squash/unSquash roundtrip with hint", () => {
 });
 
 Deno.test("TAN: squash/unSquash roundtrip within period", () => {
-  const activation = Activations.find("TAN") as unknown as
-    & ActivationInterface
-    & UnSquashInterface;
-
+  const name = "TAN";
   // TAN is periodic; test within (-π/2, π/2)
   const inputs = [-1, -0.5, 0, 0.5, 1];
   for (const x of inputs) {
-    const squashed = activation.squash(x);
-    const roundTripped = activation.unSquash(squashed, x);
+    const squashed = squash(name, x);
+    const roundTripped = unSquash(name, squashed, x);
     assertAlmostEquals(
       roundTripped,
       x,
@@ -220,33 +219,27 @@ Deno.test("TAN: squash/unSquash roundtrip within period", () => {
 // --- Sign-ambiguous functions ---
 
 Deno.test("ABSOLUTE: roundtrip preserves magnitude with hint", () => {
-  const activation = Activations.find("ABSOLUTE") as unknown as
-    & ActivationInterface
-    & UnSquashInterface;
-
+  const name = "ABSOLUTE";
   // Positive inputs round-trip exactly
   for (const x of [0, 1, 5]) {
-    const squashed = activation.squash(x);
-    const roundTripped = activation.unSquash(squashed, x);
+    const squashed = squash(name, x);
+    const roundTripped = unSquash(name, squashed, x);
     assertAlmostEquals(roundTripped, x, 1e-10);
   }
 
   // Negative inputs: unSquash with hint preserves sign
   for (const x of [-1, -5]) {
-    const squashed = activation.squash(x);
-    const roundTripped = activation.unSquash(squashed, x);
+    const squashed = squash(name, x);
+    const roundTripped = unSquash(name, squashed, x);
     assertAlmostEquals(roundTripped, x, 1e-10);
   }
 });
 
 Deno.test("GAUSSIAN: roundtrip for positive inputs with hint", () => {
-  const activation = Activations.find("GAUSSIAN") as unknown as
-    & ActivationInterface
-    & UnSquashInterface;
-
+  const name = "GAUSSIAN";
   for (const x of [0.5, 1, 2]) {
-    const squashed = activation.squash(x);
-    const roundTripped = activation.unSquash(squashed, x);
+    const squashed = squash(name, x);
+    const roundTripped = unSquash(name, squashed, x);
     assertAlmostEquals(
       roundTripped,
       x,
@@ -257,13 +250,10 @@ Deno.test("GAUSSIAN: roundtrip for positive inputs with hint", () => {
 });
 
 Deno.test("SQUARE: roundtrip for positive inputs", () => {
-  const activation = Activations.find("SQUARE") as unknown as
-    & ActivationInterface
-    & { unSquash(a: number, h?: number): number };
-
+  const name = "SQUARE";
   for (const x of [0, 1, 3, 5]) {
-    const squashed = activation.squash(x);
-    const roundTripped = activation.unSquash(squashed, x);
+    const squashed = squash(name, x);
+    const roundTripped = unSquash(name, squashed, x);
     assertAlmostEquals(
       roundTripped,
       x,
@@ -274,8 +264,8 @@ Deno.test("SQUARE: roundtrip for positive inputs", () => {
 
   // Negative inputs need hint to preserve sign
   for (const x of [-1, -3]) {
-    const squashed = activation.squash(x);
-    const roundTripped = activation.unSquash(squashed, x);
+    const squashed = squash(name, x);
+    const roundTripped = unSquash(name, squashed, x);
     assertAlmostEquals(
       roundTripped,
       x,
@@ -286,13 +276,10 @@ Deno.test("SQUARE: roundtrip for positive inputs", () => {
 });
 
 Deno.test("SQRT: roundtrip for non-negative inputs", () => {
-  const activation = Activations.find("SQRT") as unknown as
-    & ActivationInterface
-    & UnSquashInterface;
-
+  const name = "SQRT";
   for (const x of [0, 0.25, 1, 4, 9]) {
-    const squashed = activation.squash(x);
-    const roundTripped = activation.unSquash(squashed, x);
+    const squashed = squash(name, x);
+    const roundTripped = unSquash(name, squashed, x);
     assertAlmostEquals(
       roundTripped,
       x,
@@ -305,10 +292,7 @@ Deno.test("SQRT: roundtrip for non-negative inputs", () => {
 // --- Step functions: not truly invertible ---
 
 Deno.test("BIPOLAR: unSquash returns hint when sign matches", () => {
-  const activation = Activations.find("BIPOLAR") as unknown as
-    & ActivationInterface
-    & UnSquashInterface;
-
-  assertEquals(activation.unSquash(1, 3), 3);
-  assertEquals(activation.unSquash(-1, -3), -3);
+  const name = "BIPOLAR";
+  assertEquals(unSquash(name, 1, 3), 3);
+  assertEquals(unSquash(name, -1, -3), -3);
 });

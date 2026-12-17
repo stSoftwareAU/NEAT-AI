@@ -2,6 +2,7 @@ import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { Exponential } from "@methods/activations/types/Exponential.ts";
+import { derivative, squash, unSquash } from "@wasm/ActivationMethods.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
@@ -23,12 +24,11 @@ Deno.test("Exponential - creature activation matches JS squash", () => {
     creature.exportJSON(),
     createBackPropagationConfig({}),
   );
-  const activation = new Exponential();
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
     const data = new Float32Array([a]);
     const actual = creature.activateAndTrace(data, false, sparseConfig)[0];
-    const expected = activation.squash(a);
+    const expected = squash(Exponential.NAME, a);
     assert(
       Math.abs(expected - actual) < 0.01,
       `${p}) Expected: ${expected}, actual: ${actual}, input: ${a}`,
@@ -37,44 +37,42 @@ Deno.test("Exponential - creature activation matches JS squash", () => {
 });
 
 Deno.test("Exponential - known values", () => {
-  const exp = new Exponential();
-  assertAlmostEquals(exp.squash(0), 1, 1e-6);
-  assertAlmostEquals(exp.squash(1), Math.E, 0.01);
+  assertAlmostEquals(squash(Exponential.NAME, 0), 1, 1e-6);
+  assertAlmostEquals(squash(Exponential.NAME, 1), Math.E, 0.01);
   // Negative x gives values between 0 and 1
   assert(
-    exp.squash(-1) > 0 && exp.squash(-1) < 1,
+    squash(Exponential.NAME, -1) > 0 && squash(Exponential.NAME, -1) < 1,
     "exp(-1) should be in (0, 1)",
   );
 });
 
 Deno.test("Exponential - output always > 0", () => {
-  const exp = new Exponential();
   const inputs = [-100, -10, -1, 0, 1, 10];
   for (const x of inputs) {
-    assert(exp.squash(x) > 0, `Exponential(${x}) should be > 0`);
+    assert(squash(Exponential.NAME, x) > 0, `Exponential(${x}) should be > 0`);
   }
 });
 
 Deno.test("Exponential - large positive input is clamped", () => {
-  const exp = new Exponential();
   // Implementation clamps at x=36 to prevent overflow
-  const y = exp.squash(1000);
+  const y = squash(Exponential.NAME, 1000);
   assert(Number.isFinite(y), "Exponential(1000) should be finite (clamped)");
 });
 
 Deno.test("Exponential - derivative", () => {
-  const exp = new Exponential();
   // exp'(x) = exp(x)
-  assertAlmostEquals(exp.derivative(0), 1, 1e-6);
-  assert(exp.derivative(1) > 2, "exp derivative at 1 should be > 2");
+  assertAlmostEquals(derivative(Exponential.NAME, 0), 1, 1e-6);
+  assert(
+    derivative(Exponential.NAME, 1) > 2,
+    "exp derivative at 1 should be > 2",
+  );
 });
 
 Deno.test("Exponential - unSquash round-trip", () => {
-  const exp = new Exponential();
   const inputs = [-2, -1, 0, 1, 2];
   for (const x of inputs) {
-    const squashed = exp.squash(x);
-    const recovered = exp.unSquash(squashed);
+    const squashed = squash(Exponential.NAME, x);
+    const recovered = unSquash(Exponential.NAME, squashed);
     assertAlmostEquals(recovered, x, 0.01, `unSquash(squash(${x})) should ≈ x`);
   }
 });

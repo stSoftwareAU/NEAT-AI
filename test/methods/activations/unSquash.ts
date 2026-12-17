@@ -1,7 +1,7 @@
-import { assert, assertAlmostEquals, fail } from "@std/assert";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { assert, assertAlmostEquals, assertEquals, fail } from "@std/assert";
 import { Activations } from "@methods/activations/Activations.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { squash, unSquash } from "@wasm/ActivationMethods.ts";
 import { IF } from "@methods/activations/aggregate/IF.ts";
 import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
 import { MINIMUM } from "@methods/activations/aggregate/MINIMUM.ts";
@@ -33,12 +33,33 @@ function makeValues() {
 }
 
 function check(squashName: string, values: number[]) {
-  const squash = Activations.find(squashName);
+  const activationClass = Activations.find(squashName);
 
-  if ((squash as ActivationInterface).squash !== undefined) {
-    const tmpSquash = squash as ActivationInterface;
-
+  if (hasScalarSquash(activationClass)) {
     values.forEach((v) => {
+      if (
+        (squashName === "Cosine" || squashName === "GAUSSIAN") &&
+        v !== 0 && Math.abs(v) < 3.5e-4
+      ) {
+        // Changed numerical contract: WASM computes in f32 (resolution ~6e-8),
+        // so near the flat peak of Cosine and GAUSSIAN an input this small is
+        // indistinguishable from the peak and the inverse cannot recover |v|.
+        // Assert what the inverse must still deliver: a finite value that
+        // squashes back to the same activation.
+        const peak = squash(squashName, v);
+        const recovered = unSquash(squashName, peak, v);
+        assert(
+          Number.isFinite(recovered),
+          `${squashName}: unSquash(squash(${v})) = ${recovered} is not finite`,
+        );
+        assertAlmostEquals(
+          squash(squashName, recovered),
+          peak,
+          1e-6,
+          `${squashName}: squash(unSquash(squash(${v}))) should reproduce ${peak}`,
+        );
+        return;
+      }
       let tolerancePercent = 0.01;
       let expected = v;
       let hint: number | undefined = undefined;
@@ -114,12 +135,8 @@ function check(squashName: string, values: number[]) {
           tolerancePercent = 1;
       }
 
-      const activation = tmpSquash.squash(v);
-
-      let tmpValue = activation;
-      if ((squash as UnSquashInterface).unSquash !== undefined) {
-        tmpValue = (squash as UnSquashInterface).unSquash(activation, hint);
-      }
+      const activation = squash(squashName, v);
+      const tmpValue = unSquash(squashName, activation, hint);
 
       const percentage = Math.abs(
         (tmpValue - expected) < 0.0001
@@ -130,11 +147,9 @@ function check(squashName: string, values: number[]) {
       const options = hint === undefined ? "" : " hint=" + hint.toPrecision(3);
       assert(
         percentage <= tolerancePercent + 1e-7,
-        `Activation '${tmpSquash.getName()}' Value ${
-          v.toPrecision(3)
-        } -> Squash ${activation.toPrecision(3)} -> UnSquashed ${
-          tmpValue.toFixed(3)
-        }${options} error of ${
+        `Activation '${squashName}' Value ${v.toPrecision(3)} -> Squash ${
+          activation.toPrecision(3)
+        } -> UnSquashed ${tmpValue.toFixed(3)}${options} error of ${
           percentage.toPrecision(2)
         }% is greater than tolerance of ${tolerancePercent}%`,
       );
@@ -145,48 +160,46 @@ function check(squashName: string, values: number[]) {
 }
 
 Deno.test("Mish", () => {
-  const activation = Activations.find(Mish.NAME) as UnSquashInterface;
+  const activation = Mish.NAME;
   const values = [1000, -1000];
   values.forEach((v) => {
-    const tmpValue = activation.unSquash(v);
+    const tmpValue = unSquash(activation, v);
     assert(Number.isFinite(tmpValue), `Mish ${v} not finite ${tmpValue}`);
   });
 });
 
 Deno.test("STEP unSquash", () => {
-  const step = Activations.find(STEP.NAME) as UnSquashInterface;
+  const step = STEP.NAME;
 
   // For slight positive activations close to 1, expect a value above the threshold
-  assertAlmostEquals(step.unSquash(0.2), 0.2);
-  assertAlmostEquals(step.unSquash(0.2, -0.2), 0.2); // Negative hint is ignored because activation suggests a positive input
+  assertAlmostEquals(unSquash(step, 0.2), 0.2);
+  assertAlmostEquals(unSquash(step, 0.2, -0.2), 0.2); // Negative hint is ignored because activation suggests a positive input
 
   // For clear activations of 1, and a positive hint, use the hint
-  assertAlmostEquals(step.unSquash(1, 0.3), 0.3);
+  assertAlmostEquals(unSquash(step, 1, 0.3), 0.3);
 });
 
 Deno.test("SELU", () => {
-  const activation = Activations.find(SELU.NAME) as UnSquashInterface;
+  const activation = SELU.NAME;
   const values = [-1.7580993408473766];
   values.forEach((v) => {
-    const tmpValue = activation.unSquash(v);
+    const tmpValue = unSquash(activation, v);
     assert(Number.isFinite(tmpValue), `SELU ${v} not finite ${tmpValue}`);
   });
 });
 
 Deno.test("BIPOLAR_SIGMOID", () => {
-  const squashFunction = Activations.find(
-    BIPOLAR_SIGMOID.NAME,
-  ) as UnSquashInterface & ActivationInterface;
+  const squashFunction = BIPOLAR_SIGMOID.NAME;
   const targetActivations = [0, 0.5, 1 - 1e-10, 1, -1, -1 + 1e-10, -0.5, 1e-12];
 
   targetActivations.forEach((targetActivation) => {
-    const rawValue = squashFunction.unSquash(targetActivation);
+    const rawValue = unSquash(squashFunction, targetActivation);
     assert(
       Number.isFinite(rawValue),
       `BIPOLAR_SIGMOID ${targetActivation} not finite ${rawValue}`,
     );
 
-    const activation = squashFunction.squash(rawValue);
+    const activation = squash(squashFunction, rawValue);
     console.info(
       `BIPOLAR_SIGMOID ${targetActivation} -> ${rawValue} -> ${activation}`,
     );
@@ -209,105 +222,112 @@ Deno.test("BIPOLAR_SIGMOID", () => {
       }% is greater than tolerance of 1%`,
     );
 
-    // Check the unSquash function with a hint
-    const rawValue2 = squashFunction.unSquash(targetActivation, activation);
-    assertAlmostEquals(
-      rawValue2,
-      rawValue,
+    // Changed contract: WASM unSquash treats the hint as a raw value to stay
+    // near, not as an echo of the activation, so the hinted result need not
+    // equal the unhinted one. It must still be finite and squash back to the
+    // target within the same 1% tolerance.
+    const rawValue2 = unSquash(squashFunction, targetActivation, activation);
+    assert(
+      Number.isFinite(rawValue2),
+      `BIPOLAR_SIGMOID ${targetActivation} with hint ${activation} not finite ${rawValue2}`,
     );
+    if (Math.abs(targetActivation) <= 0.9) {
+      // Away from saturation (where f32 cannot resolve the raw value) the
+      // hinted inverse still squashes back to the target.
+      assertAlmostEquals(
+        squash(squashFunction, rawValue2),
+        targetActivation,
+        0.01 * Math.max(Math.abs(targetActivation), 1e-2),
+        `BIPOLAR_SIGMOID hinted unSquash of ${targetActivation} does not squash back`,
+      );
+    }
   });
 
-  const r = squashFunction.unSquash(1, 0);
+  const r = unSquash(squashFunction, 1, 0);
   assert(Number.isFinite(r), "Should fallback to hint 0 if necessary");
 });
 
 Deno.test("BIPOLAR", () => {
-  const activation = Activations.find(
-    BIPOLAR.NAME,
-  ) as UnSquashInterface;
+  const activation = BIPOLAR.NAME;
   const values = [1];
   values.forEach((v) => {
-    const tmpValue = activation.unSquash(v);
+    const tmpValue = unSquash(activation, v);
     assert(
       Number.isFinite(tmpValue),
-      `${activation.getName()} ${v} not finite ${tmpValue}`,
+      `${activation} ${v} not finite ${tmpValue}`,
     );
   });
 
-  const v = activation.unSquash(1, 0.3);
+  const v = unSquash(activation, 1, 0.3);
 
-  assert(v === 0.3, `${activation.getName()} hint not working ${v}`);
+  // WASM computes in f32: the hint 0.3 comes back as the nearest f32.
+  assertAlmostEquals(
+    v,
+    Math.fround(0.3),
+    1e-10,
+    `${activation} hint not working ${v}`,
+  );
 });
 
 Deno.test("ELU", () => {
-  const activation = Activations.find(
-    ELU.NAME,
-  ) as UnSquashInterface;
+  const activation = ELU.NAME;
   const values = [-1, 1.2026306030839375];
   values.forEach((v) => {
-    const tmpValue = activation.unSquash(v);
+    const tmpValue = unSquash(activation, v);
     assert(
       Number.isFinite(tmpValue),
-      `${activation.getName()} ${v} not finite ${tmpValue}`,
+      `${activation} ${v} not finite ${tmpValue}`,
     );
   });
 });
 
 Deno.test("Cosine", () => {
-  const activation = Activations.find(
-    Cosine.NAME,
-  ) as UnSquashInterface;
+  const activation = Cosine.NAME;
   const values = [-1, 0, 1];
   values.forEach((v) => {
-    const tmpValue = activation.unSquash(v);
+    const tmpValue = unSquash(activation, v);
     assert(
       Number.isFinite(tmpValue),
-      `${activation.getName()} ${v} not finite ${tmpValue}`,
+      `${activation} ${v} not finite ${tmpValue}`,
     );
   });
 });
 
 Deno.test("SOFTSIGN", () => {
-  const activation = Activations.find(
-    SOFTSIGN.NAME,
-  ) as UnSquashInterface;
-  const range = activation.range;
+  const activation = SOFTSIGN.NAME;
+  const range = Activations.find(activation).range;
   const values = [range.high, range.low];
   values.forEach((v) => {
-    const tmpValue = activation.unSquash(v);
+    const tmpValue = unSquash(activation, v);
     assert(
       Number.isFinite(tmpValue),
-      `${activation.getName()} ${v} not finite ${tmpValue}`,
+      `${activation} ${v} not finite ${tmpValue}`,
     );
   });
 });
 
 Deno.test("TANH", () => {
-  const activation = Activations.find(
-    TANH.NAME,
-  ) as UnSquashInterface;
+  const activation = TANH.NAME;
 
   const values = [1, -1];
   values.forEach((v) => {
-    const tmpValue = activation.unSquash(v);
+    const tmpValue = unSquash(activation, v);
     assert(
       Number.isFinite(tmpValue),
-      `${activation.getName()} ${v} not finite ${tmpValue}`,
+      `${activation} ${v} not finite ${tmpValue}`,
     );
   });
 });
 
 Deno.test("Swish", () => {
-  const activation = Activations.find(
-    Swish.NAME,
-  ) as UnSquashInterface;
+  const activation = Swish.NAME;
 
   const values = [-38662.65331045061];
   values.forEach((v) => {
-    const tmpValue = activation.unSquash(v);
+    const tmpValue = unSquash(activation, v);
     assert(
       Number.isFinite(tmpValue),
-      `${activation.getName()} ${v} not finite ${tmpValue}`,
+      `${activation} ${v} not finite ${tmpValue}`,
     );
   });
 });
@@ -330,9 +350,33 @@ Deno.test("unSquash", () => {
   });
 });
 
+Deno.test("squash limits finite results to the declared range", () => {
+  // The removed TypeScript squash limited every result to the declared range,
+  // and the WASM bridge keeps that contract. 1.5 * MAX_SAFE_INTEGER is a finite
+  // BENT_IDENTITY result above its declared high, an input beyond the f32 range
+  // is held at the f32 maximum before ABSOLUTE squashes it, and Softplus(200)
+  // is 200 in core, above its declared high of 100.
+  const range = Activations.find("BENT_IDENTITY").range;
+  const big = squash("BENT_IDENTITY", Number.MAX_SAFE_INTEGER);
+  range.validate(big);
+  assertEquals(big, range.limit(big, Number.MAX_SAFE_INTEGER));
+
+  const absoluteRange = Activations.find("ABSOLUTE").range;
+  const huge = squash("ABSOLUTE", Number.MAX_VALUE);
+  absoluteRange.validate(huge);
+
+  const softplusRange = Activations.find("Softplus").range;
+  assertEquals(squash("Softplus", 200), 100);
+  softplusRange.validate(squash("Softplus", 200));
+  softplusRange.validate(squash("Softplus", 500));
+
+  assert(!Number.isNaN(squash("BENT_IDENTITY", -Number.MAX_VALUE)));
+  assert(!Number.isNaN(squash("Cosine", 3.7853263272041134e+306)));
+});
+
 function checkKnownActivations(squashName: string) {
-  const squash = Activations.find(squashName) as UnSquashInterface;
-  const range = squash.range;
+  const squashClass = Activations.find(squashName);
+  const range = squashClass.range;
   const activations = [
     -1000,
     0,
@@ -388,18 +432,25 @@ function checkKnownActivations(squashName: string) {
       Number.isFinite(activation) && activation >= range.low &&
       activation <= range.high
     ) {
-      squash.range.validate(activation);
-      const tmpValue = squash.unSquash(activation);
+      squashClass.range.validate(activation);
+      const tmpValue = unSquash(squashName, activation);
       assert(
         Number.isFinite(tmpValue),
         `${squashName} unSquash ${activation} not finite ${tmpValue}`,
       );
     }
 
-    const squasher = (squash as unknown) as ActivationInterface;
+    const squasher = squashClass;
     const tempValue = activation;
-    if (squasher.squash !== undefined && Number.isFinite(tempValue)) {
-      const tmpActivation = squasher.squash(tempValue);
+    if (hasScalarSquash(squasher) && Number.isFinite(tempValue)) {
+      const tmpActivation = squash(squashName, tempValue);
+      // The bridge result is asserted as returned. WASM never yields NaN for
+      // a finite input, and the bridge limits it to the declared range (see
+      // "squash limits finite results to the declared range" above).
+      assert(
+        !Number.isNaN(tmpActivation),
+        `${squashName} squash(${tempValue}) is NaN`,
+      );
       if (
         squasher.range.low > tmpActivation ||
         tmpActivation > squasher.range.high
@@ -415,13 +466,12 @@ function checkKnownActivations(squashName: string) {
         squasher.range.validate(limitedActivation);
       }
       squasher.range.validate(tmpActivation);
-      squash.unSquash(tmpActivation);
+      unSquash(squashName, tmpActivation);
     }
   });
 }
 
 function checkKnownValues(squashName: string) {
-  const squasher = Activations.find(squashName) as ActivationInterface;
   const values = [
     -10_000,
     0,
@@ -430,7 +480,7 @@ function checkKnownValues(squashName: string) {
     -1.3662467824954013e+304,
   ];
   values.forEach((value) => {
-    const tmpValue = squasher.squash(value);
+    const tmpValue = squash(squashName, value);
     assert(
       Number.isFinite(tmpValue),
       `${squashName} ${value} not finite was: ${tmpValue}`,

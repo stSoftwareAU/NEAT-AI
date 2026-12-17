@@ -1,6 +1,7 @@
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import type { ActivationRange } from "@propagate/ActivationRange.ts";
+import { squash } from "@wasm/ActivationMethods.ts";
 
 /**
  * Replay the exact activation values during backpropagation.
@@ -57,7 +58,7 @@ export class ReplaySquash implements ActivationInterface {
       }
     }
 
-    return this.source.squash(x);
+    return squash(this.source.getName(), x);
   }
 
   calculateError(

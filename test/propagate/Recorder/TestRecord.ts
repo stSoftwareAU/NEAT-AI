@@ -6,6 +6,7 @@ import { Creature } from "@creature";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { upgrade } from "@upgrade/Upgrade.ts";
@@ -89,11 +90,10 @@ Deno.test("record - playback error remains consistent after recording and replay
     0.0001,
     "Error should be almost the same as before",
   );
-  // Record the first hidden neuron whose squash can calculate its error.
+  // Record the first hidden neuron with a scalar squash.
   const recordNeuron: NeuronTrace | undefined = trace.neurons.find((neuron) =>
     neuron.type === "hidden" && neuron.squash !== undefined &&
-    (Activations.find(neuron.squash) as ActivationInterface)?.calculateError !==
-      undefined
+    hasScalarSquash(Activations.find(neuron.squash))
   );
 
   assert(recordNeuron, "A hidden neuron to record should be found");
@@ -101,7 +101,6 @@ Deno.test("record - playback error remains consistent after recording and replay
     recordNeuron.squash!,
   ) as ActivationInterface;
   assert(squash, "Worse neuron should have a squash function");
-  assert(squash.calculateError, "Must have a calculate error function");
   const record = new ReplaySquash(String(recordNeuron.id), squash);
 
   //"801f2ede-a53a-4b0e-901c-b31c228953cc"
