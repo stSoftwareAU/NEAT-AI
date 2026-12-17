@@ -16,6 +16,7 @@ import {
 } from "@std/assert";
 import { Creature } from "@creature";
 import { ModBias } from "@mutate/ModBias.ts";
+import { OUTLIER_REPAIR_SHARE } from "@mutate/MagnitudeOutlierRepair.ts";
 import {
   DEFAULT_BIAS_REGULARISATION_CONFIG,
   type RequiredBiasRegularisationConfig,
@@ -23,6 +24,7 @@ import {
 import {
   createSeededRng,
   getRandomNumberGenerator,
+  resetGlobalRandomNumberGeneratorForTesting,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
 import { withRngTestLock } from "../_rngTestLock.ts";
@@ -365,18 +367,31 @@ Deno.test("ModBias - clamps extreme initial biases to maxAbsoluteBias", () => {
     maxBiasChange: 5,
   };
 
-  // Start with a bias far exceeding the limit
-  const creature = createTestCreature(500);
-  const modBias = new ModBias(creature, config);
+  // Pin the RNG so the regularised clamp runs, not the Issue #4306 repair.
+  assert(0.75 >= OUTLIER_REPAIR_SHARE, "positive control: 0.75 skips repair");
+  setRandomNumberGenerator({
+    random: () => 0.75,
+    randomInt: (min: number) => min,
+    choice: <T>(array: readonly T[]) => array[0],
+    seeded: false,
+    seed: null,
+  });
+  try {
+    // Start with a bias far exceeding the limit
+    const creature = createTestCreature(500);
+    const modBias = new ModBias(creature, config);
 
-  // After first mutation, bias should be brought within limits
-  modBias.mutate();
-  const bias = creature.neurons[creature.input].bias;
+    // After first mutation, bias should be brought within limits
+    modBias.mutate();
+    const bias = creature.neurons[creature.input].bias;
 
-  assert(
-    Math.abs(bias) <= config.maxAbsoluteBias,
-    `Bias ${bias} should be clamped to maxAbsoluteBias ${config.maxAbsoluteBias}`,
-  );
+    assert(
+      Math.abs(bias) <= config.maxAbsoluteBias,
+      `Bias ${bias} should be clamped to maxAbsoluteBias ${config.maxAbsoluteBias}`,
+    );
+  } finally {
+    resetGlobalRandomNumberGeneratorForTesting();
+  }
 });
 
 Deno.test("ModBias - handles negative biases correctly with regularisation", () => {
