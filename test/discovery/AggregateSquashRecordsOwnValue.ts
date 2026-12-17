@@ -42,7 +42,6 @@ function recordOutput(squash: string) {
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
   creature.activateAndTrace(new Float32Array([0.7, 0.4]), false, sparseConfig);
@@ -99,7 +98,6 @@ Deno.test("record(aggregate): matching target records a zero own error", () => {
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
   creature.activateAndTrace(new Float32Array([0.7, 0.4]), false, sparseConfig);
@@ -138,7 +136,6 @@ Deno.test("record(aggregate): own error recorded once per neuron (single visit)"
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
   creature.activateAndTrace(new Float32Array([0.5, 0.3]), false, sparseConfig);

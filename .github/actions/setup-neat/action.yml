@@ -1,8 +1,8 @@
 name: Set up NEAT-AI CI job
 description: >-
   Shared preamble for NEAT-AI CI jobs — restores the Deno dependency cache,
-  installs Deno 2.x and verifies the vendored wasm_activation/pkg matches the
-  NEAT-AI-core revision pinned in deno.json.
+  installs the Deno pinned in .deno-version and verifies the vendored
+  wasm_activation/pkg matches the NEAT-AI-core revision pinned in deno.json.
 
 # Issue #3608 — this preamble was copy-pasted across six jobs in four
 # workflows, so every pin bump or policy change needed six coordinated edits.
@@ -46,7 +46,7 @@ runs:
       # denoland/setup-deno@v2.0.4
       uses: denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282
       with:
-        deno-version: v2.x
+        deno-version-file: .deno-version
 
     # `--verify-only` matches the CI policy in docs/CORE_DEPENDENCY_POLICY.md:
     # CI must never resolve NEAT-AI-core HEAD or auto-advance neatCore.rev

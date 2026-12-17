@@ -37,7 +37,6 @@ const config = createNeatConfig({
 | `verbose`                         | `boolean`  | `false`            | Enable verbose logging                                                                                    |
 | `creativeThinkingConnectionCount` | `integer`  | `1`                | New links during creative thinking phase                                                                  |
 | `geneticCompatibilityThreshold`   | `number`   | `0.3`              | Speciation distance threshold (0–1)                                                                       |
-| `sparseRatio`                     | `number`   | `random × random`  | Fraction of neurons selected for sparse activation (0–1)                                                  |
 | `globalBreedingRate`              | `number`   | `random`           | Cross-species vs within-species breeding ratio (0–1)                                                      |
 | `maxCRISPRsPerGeneration`         | `integer`  | `1`                | Max CRISPR (Clustered Regularly Interspaced Short Palindromic Repeats) injections per generation (min: 1) |
 
@@ -105,13 +104,6 @@ fewer, broader species.
 Controls the balance between cross-species breeding and within-species breeding.
 Higher values favour more cross-species mating. Randomised by default to
 maintain population diversity.
-
-### `sparseRatio`
-
-**Default: random × random** | Type: number | Range: 0–1
-
-Fraction of neurons selected for sparse activation. Randomised by default so
-each creature gets a different sparsity level, promoting diversity.
 
 ## 🛑 Stopping conditions
 

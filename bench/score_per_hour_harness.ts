@@ -100,8 +100,8 @@ export interface HarnessConfig {
   readonly trainDataPath?: string;
   /**
    * Extra `NeatOptions` merged into the `evolveDataSet` call (Issue #3400).
-   * Lets a config sweep vary the evolution-mode flags plus `trainingSampleRate`
-   * / `sparseRatio` that `worker/learn.sh` sets, without adding a harness field
+   * Lets a config sweep vary the evolution-mode flags plus the
+   * `trainingSampleRate` that `worker/learn.sh` sets, without adding a harness field
    * per knob. These are spread in **first**, so the harness keeps control of
    * the determinism-critical fields (`seed`, `threads`, `iterations`,
    * `timeoutMinutes`, `trainPerGen`, `discoverySampleRate`, `populationSize`,

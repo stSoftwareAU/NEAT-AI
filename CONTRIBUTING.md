@@ -492,20 +492,25 @@ pattern. See `src/methods/activations/README.md` for the full reference.
 
 ### Step 1: 💡 Create the Implementation
 
-Create a new file in `src/methods/activations/` implementing the
-`ActivationInterface`:
+A scalar activation's maths (`squash`, `derivative`, `unSquash`,
+`calculateError`, range limiting) lives in neat-core (WASM) and is called by
+name through `src/wasm/ActivationMethods.ts` (Issue #4295). So a new scalar
+activation needs:
 
-- **`getName()`** — Returns the unique squash name.
-- **`squash(x)`** — The forward activation function.
-- **`unSquash(x)`** — The inverse (if invertible).
-- **`range()`** — Returns `{ low, high }` output bounds.
+- a neat-core implementation, plus a `SquashType` entry in
+  `src/wasm/SquashType.ts`;
+- a TypeScript class in `src/methods/activations/types/` carrying only
+  `getName()` / `NAME`, `mutationProbability`, `range` (output bounds) and
+  `safeZoneAdjustment`. Do not implement `squash`, `derivative` or `unSquash`
+  there.
 
 ### Step 2: 🧪 Add Tests
 
 Create tests under `test/` that verify:
 
-- `squash()` produces correct output for known inputs.
-- `unSquash(squash(x)) ≈ x` round-trips correctly (if invertible).
+- `squash(name, x)` from `@wasm/ActivationMethods.ts` produces correct output
+  for known inputs.
+- `unSquash(name, squash(name, x)) ≈ x` round-trips correctly (if invertible).
 - Edge cases (zero, negative, large values).
 - The function integrates correctly with the activation system.
 

@@ -2,7 +2,7 @@ import { assert, assertAlmostEquals } from "@std/assert";
 import { ensureDirSync } from "@std/fs";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
-import { COMPLEMENT } from "@methods/activations/types/COMPLEMENT.ts";
+import { squash as bridgeSquash } from "@wasm/ActivationMethods.ts";
 import { train } from "../TrainTestOnlyUtil.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
@@ -75,7 +75,7 @@ function makeCreature() {
 
 Deno.test("INVERSE activation: backprop converges towards original weights and biases after perturbation", () => {
   const creatureA = makeCreature();
-  const squash = new COMPLEMENT();
+  const squash = { squash: (x: number) => bridgeSquash("COMPLEMENT", x) };
   const ts = [];
   for (let i = 10; i--;) {
     const i0 = Math.random() * 2 - 1;

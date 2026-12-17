@@ -1,4 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
+import { derivative, squash, unSquash } from "@wasm/ActivationMethods.ts";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { STEP } from "@methods/activations/types/STEP.ts";
@@ -23,7 +24,6 @@ Deno.test("STEP - creature activation matches JS squash", () => {
     creature.exportJSON(),
     createBackPropagationConfig({}),
   );
-  const activation = new STEP();
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
     const data = new Float32Array([a]);
@@ -34,7 +34,7 @@ Deno.test("STEP - creature activation matches JS squash", () => {
       Math.abs(actual - actual2) < 0.00000001,
       "repeated calls should return the same result",
     );
-    const expected = activation.squash(a);
+    const expected = squash(STEP.NAME, a);
     assert(
       Math.abs(expected - actual) < 0.001,
       `${p}) Expected: ${expected}, actual: ${actual}, input: ${a}`,
@@ -43,41 +43,36 @@ Deno.test("STEP - creature activation matches JS squash", () => {
 });
 
 Deno.test("STEP - known values", () => {
-  const step = new STEP();
-  assertEquals(step.squash(1), 1);
-  assertEquals(step.squash(0.1), 1);
-  assertEquals(step.squash(-1), 0);
-  assertEquals(step.squash(-0.1), 0);
+  assertEquals(squash(STEP.NAME, 1), 1);
+  assertEquals(squash(STEP.NAME, 0.1), 1);
+  assertEquals(squash(STEP.NAME, -1), 0);
+  assertEquals(squash(STEP.NAME, -0.1), 0);
 });
 
 Deno.test("STEP - output is only 0 or 1", () => {
-  const step = new STEP();
   const inputs = [-1000, -1, -0.001, 0.001, 1, 1000];
   for (const x of inputs) {
-    const y = step.squash(x);
+    const y = squash(STEP.NAME, x);
     assert(y === 0 || y === 1, `STEP(${x}) = ${y} should be 0 or 1`);
   }
 });
 
 Deno.test("STEP - edge case at zero", () => {
-  const step = new STEP();
   // x = 0 is not > 0, so should return 0
-  assertEquals(step.squash(0), 0);
+  assertEquals(squash(STEP.NAME, 0), 0);
 });
 
 Deno.test("STEP - derivative returns pseudo-gradient", () => {
-  const step = new STEP();
   // STEP uses a pseudo-gradient for training
-  const d = step.derivative(0.5);
+  const d = derivative(STEP.NAME, 0.5);
   assert(Number.isFinite(d), "STEP derivative should be finite");
 });
 
 Deno.test("STEP - unSquash for known outputs", () => {
-  const step = new STEP();
   // unSquash(1) should give a positive value
-  const recovered1 = step.unSquash(1);
+  const recovered1 = unSquash(STEP.NAME, 1);
   assert(recovered1 > 0, "unSquash(1) should be positive");
   // unSquash(0) should give a non-positive value
-  const recovered0 = step.unSquash(0);
+  const recovered0 = unSquash(STEP.NAME, 0);
   assert(recovered0 <= 0, "unSquash(0) should be <= 0");
 });

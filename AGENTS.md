@@ -704,6 +704,16 @@ actionable error pointing at `./build.sh`.
 - **Topology export** (DOT / JSON): when available from core (Issue #2417), the
   thin TS wrapper delegates formatting to core; there is no TS re-implementation
   of the DOT or JSON formatter.
+- **Scalar activation maths** (`src/wasm/ActivationMethods.ts`, Issue #4295):
+  `squash`, `derivative`, `unSquash`, `calculateError` and `limitRange` are
+  called by squash name; the 33 scalar activation classes in
+  `src/methods/activations/types/` no longer implement them and keep only name,
+  `mutationProbability`, `range` and `safeZoneAdjustment`. `UnSquashInterface`
+  and `hasUnSquash` are deleted. **One documented exception:** `StdInverse`
+  squash/unSquash stay TypeScript f64 in that file, because WASM is f32 and
+  values near +/-1e12 lose thousands of units to f32 rounding, breaking the
+  round-trip invariant in `test/propagate/ToValue.ts`; neat-core exports no f64
+  path.
 - **Hidden-neuron pruning** (`src/wasm/WasmPruneNeuron.ts`): `corePruneNeuron`
   bridges discovery's `removeHarmfulNeuron` / `removeLowImpactNeuron` onto
   core's `prune_neuron`, which owns the mean bias fold, the removal, the memetic
@@ -807,12 +817,14 @@ The two rules contributors most often trip over:
    ([principle 7](./docs/ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path)).
    The operations already moved into NEAT-AI-core are topology
    validation/scanning, reverse topological order, structural integrity, cycle
-   detection, elastic weight distribution, hidden-neuron pruning
-   (`prune_neuron`, Issue #3975) and forward-synapse pruning (`prune_synapse`,
-   Issue #3976). Their wrappers in `src/wasm/` and `src/propagate/` call into
-   WASM and fail fast if the bundle is unavailable — do not reintroduce `*TS`
-   fallbacks. Training (back-propagation) has no NEAT-AI wrapper: it runs only
-   in the Rust trainer (Issue #4240).
+   detection, elastic weight distribution, scalar squash / derivative / unSquash
+   / calculateError / range-limit maths (Issue #4295; `StdInverse` squash and
+   unSquash stay TypeScript f64 as a documented exception), hidden-neuron
+   pruning (`prune_neuron`, Issue #3975) and forward-synapse pruning
+   (`prune_synapse`, Issue #3976). Their wrappers in `src/wasm/` and
+   `src/propagate/` call into WASM and fail fast if the bundle is unavailable —
+   do not reintroduce `*TS` fallbacks. Training (back-propagation) has no
+   NEAT-AI wrapper: it runs only in the Rust trainer (Issue #4240).
 
 ## 🔄 Feed-forward vs Recurrent Connections
 

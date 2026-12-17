@@ -15,7 +15,7 @@ harness ([`SCORE_PER_HOUR_HARNESS.md`](./SCORE_PER_HOUR_HARNESS.md)).
 
 ```mermaid
 flowchart LR
-    A[Sweep axes<br/>population × rate × sparse × flags] --> B[expandAxes<br/>cartesian product]
+    A[Sweep axes<br/>population × rate × flags] --> B[expandAxes<br/>cartesian product]
     B --> C[buildSweepConfigs<br/>merge onto base + unique labels]
     C --> D[runSweep<br/>each config → #3398 harness<br/>same session, same data]
     D --> E[rankSweep<br/>best score/hour first]
@@ -23,9 +23,10 @@ flowchart LR
     F --> G[JSON + Markdown table<br/>detection artefact]
 ```
 
-1. Expand a set of **sweep axes** (`population`, `trainingSampleRate`,
-   `sparseRatio`, and any evolution-mode flag axis) into the cartesian product
-   of labelled configs.
+1. Expand a set of **sweep axes** (`population`, `trainingSampleRate`, and any
+   evolution-mode flag axis) into the cartesian product of labelled configs. The
+   `sparseRatio` axis went with the option (Issue #4240): the Rust trainer
+   updates every neuron.
 2. Run every labelled config through the score-per-hour harness **in the same
    session on the same synthetic `bench/` data** — the apples-to-apples
    comparison the issue's Failure-Detection section requires.
@@ -54,7 +55,6 @@ deno task bench:evolution-sweep \
 | ------------------------- | ---------------------------------------------------------------------- |
 | `--populations`           | Comma list of `populationSize` values — one axis choice each.          |
 | `--training-sample-rates` | Comma list of `trainingSampleRate` values (set via `extraOptions`).    |
-| `--sparse-ratios`         | Comma list of `sparseRatio` values (set via `extraOptions`).           |
 | `--baseline-label`        | Which sweep point is the production baseline for the regression check. |
 | `--out` / `--md`          | Write the JSON / Markdown result table.                                |
 

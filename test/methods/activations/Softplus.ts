@@ -1,4 +1,5 @@
 import { assert } from "@std/assert";
+import { squash } from "@wasm/ActivationMethods.ts";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { Softplus } from "@methods/activations/types/Softplus.ts";
@@ -23,7 +24,6 @@ Deno.test("Softplus", () => {
     creature.exportJSON(),
     createBackPropagationConfig({}),
   );
-  const activation = new Softplus();
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
 
@@ -37,7 +37,7 @@ Deno.test("Softplus", () => {
       Math.abs(actual - actual2) < 0.00000001,
       "repeated calls should return the same result",
     );
-    const expected = activation.squash(a);
+    const expected = squash(Softplus.NAME, a);
 
     assert(
       Math.abs(expected - actual) < 0.00001,

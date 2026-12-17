@@ -2,6 +2,7 @@ import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
+import { derivative, squash, unSquash } from "@wasm/ActivationMethods.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
@@ -23,7 +24,6 @@ Deno.test("IDENTITY - creature activation matches JS squash", () => {
     creature.exportJSON(),
     createBackPropagationConfig({}),
   );
-  const activation = new IDENTITY();
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
     const data = new Float32Array([a]);
@@ -34,7 +34,7 @@ Deno.test("IDENTITY - creature activation matches JS squash", () => {
       Math.abs(actual - actual2) < 0.00000001,
       "repeated calls should return the same result",
     );
-    const expected = activation.squash(a);
+    const expected = squash(IDENTITY.NAME, a);
     assert(
       Math.abs(expected - actual) < 0.001,
       `${p}) Expected: ${expected}, actual: ${actual}, input: ${a}`,
@@ -43,32 +43,29 @@ Deno.test("IDENTITY - creature activation matches JS squash", () => {
 });
 
 Deno.test("IDENTITY - known values (pass-through)", () => {
-  const identity = new IDENTITY();
-  assertAlmostEquals(identity.squash(0), 0, 1e-10);
-  assertAlmostEquals(identity.squash(1), 1, 1e-10);
-  assertAlmostEquals(identity.squash(-1), -1, 1e-10);
-  assertAlmostEquals(identity.squash(42.5), 42.5, 1e-10);
-  assertAlmostEquals(identity.squash(-99.9), -99.9, 1e-10);
+  // WASM computes in f32, so -99.9 comes back as its nearest f32.
+  assertAlmostEquals(squash(IDENTITY.NAME, 0), 0, 1e-10);
+  assertAlmostEquals(squash(IDENTITY.NAME, 1), 1, 1e-10);
+  assertAlmostEquals(squash(IDENTITY.NAME, -1), -1, 1e-10);
+  assertAlmostEquals(squash(IDENTITY.NAME, 42.5), 42.5, 1e-10);
+  assertAlmostEquals(squash(IDENTITY.NAME, -99.9), Math.fround(-99.9), 1e-10);
 });
 
 Deno.test("IDENTITY - edge cases", () => {
-  const identity = new IDENTITY();
-  assertAlmostEquals(identity.squash(0), 0, 1e-10);
+  assertAlmostEquals(squash(IDENTITY.NAME, 0), 0, 1e-10);
 });
 
 Deno.test("IDENTITY - derivative is always 1", () => {
-  const identity = new IDENTITY();
-  assertAlmostEquals(identity.derivative(0), 1, 1e-10);
-  assertAlmostEquals(identity.derivative(100), 1, 1e-10);
-  assertAlmostEquals(identity.derivative(-100), 1, 1e-10);
+  assertAlmostEquals(derivative(IDENTITY.NAME, 0), 1, 1e-10);
+  assertAlmostEquals(derivative(IDENTITY.NAME, 100), 1, 1e-10);
+  assertAlmostEquals(derivative(IDENTITY.NAME, -100), 1, 1e-10);
 });
 
 Deno.test("IDENTITY - unSquash round-trip", () => {
-  const identity = new IDENTITY();
   const inputs = [-10, -1, 0, 1, 10];
   for (const x of inputs) {
-    const squashed = identity.squash(x);
-    const recovered = identity.unSquash(squashed);
+    const squashed = squash(IDENTITY.NAME, x);
+    const recovered = unSquash(IDENTITY.NAME, squashed);
     assertAlmostEquals(
       recovered,
       x,

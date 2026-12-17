@@ -127,40 +127,6 @@ Deno.test(
 );
 
 Deno.test(
-  "Issue #1540: Training with sparse ratio < 1 still rebuilds SparseConfig when needed",
-  () => {
-    const creature = new Creature(2, 1, {
-      layers: [{ count: 4 }],
-    });
-    const dataSet = makeXorDataSet();
-    const dataSetDir = makeDataDir(dataSet, dataSet.length, {
-      input: creature.input,
-      output: creature.output,
-    });
-
-    try {
-      const options: TrainOptions = {
-        iterations: 3,
-        disableRandomSamples: true,
-        sparseRatio: 0.5,
-        learningRate: 0.1,
-      };
-
-      const cost = Costs.find("MSE");
-      const result = trainDir(creature, dataSetDir, options, cost);
-
-      assert(
-        Number.isFinite(result.error),
-        "Error should be finite with sparse training",
-      );
-      assert(result.iteration > 0, "Should complete iterations");
-    } finally {
-      Deno.removeSync(dataSetDir, { recursive: true });
-    }
-  },
-);
-
-Deno.test(
   "Issue #1540: Training error decreases or stays finite over multiple iterations",
   () => {
     const creature = new Creature(2, 1, {

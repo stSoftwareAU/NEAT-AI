@@ -45,32 +45,28 @@ Deno.test("NeatConfig: seed sets the global RNG", () => {
 });
 
 Deno.test("NeatConfig: same seed produces identical config defaults", () => {
-  // sparseRatio and globalBreedingRate use RNG when not explicitly set
+  // globalBreedingRate uses the RNG when not explicitly set
   const config1 = createNeatConfig({ seed: 12345 });
   const config2 = createNeatConfig({ seed: 12345 });
 
-  assertEquals(config1.sparseRatio, config2.sparseRatio);
   assertEquals(config1.globalBreedingRate, config2.globalBreedingRate);
   assertEquals(config1.selection, config2.selection);
 });
 
 Deno.test("NeatConfig: different seeds produce different config defaults", () => {
   // Run multiple pairs to increase confidence (randomised defaults differ)
-  let sparseRatioDiffers = false;
   let breedingRateDiffers = false;
 
   for (let seedA = 1; seedA <= 20; seedA++) {
     const configA = createNeatConfig({ seed: seedA });
     const configB = createNeatConfig({ seed: seedA + 1000 });
 
-    if (configA.sparseRatio !== configB.sparseRatio) sparseRatioDiffers = true;
     if (configA.globalBreedingRate !== configB.globalBreedingRate) {
       breedingRateDiffers = true;
     }
-    if (sparseRatioDiffers && breedingRateDiffers) break;
+    if (breedingRateDiffers) break;
   }
 
-  assert(sparseRatioDiffers, "Expected sparseRatio to differ for some seeds");
   assert(
     breedingRateDiffers,
     "Expected globalBreedingRate to differ for some seeds",

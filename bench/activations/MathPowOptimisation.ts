@@ -5,9 +5,7 @@
  * Measures squash, unSquash, and derivative performance for each
  * affected activation function.
  */
-import { GAUSSIAN } from "@methods/activations/types/GAUSSIAN.ts";
-import { ISRU } from "@methods/activations/types/ISRU.ts";
-import { GELU } from "@methods/activations/types/GELU.ts";
+import { derivative, squash, unSquash } from "@wasm/ActivationMethods.ts";
 
 // Pre-generate test data to avoid measuring random number generation
 const testValues: number[] = [];
@@ -15,49 +13,45 @@ for (let i = 0; i < 1000; i++) {
   testValues.push((Math.random() * 20) - 10);
 }
 
-const gaussian = new GAUSSIAN();
-const isru = new ISRU();
-const gelu = new GELU();
-
 Deno.bench("GAUSSIAN squash (1000 values)", () => {
   for (const x of testValues) {
-    gaussian.squash(x);
+    squash("GAUSSIAN", x);
   }
 });
 
 Deno.bench("GAUSSIAN derivative (1000 values)", () => {
   for (const x of testValues) {
-    gaussian.derivative(x);
+    derivative("GAUSSIAN", x);
   }
 });
 
 Deno.bench("ISRU squash (1000 values)", () => {
   for (const x of testValues) {
-    isru.squash(x);
+    squash("ISRU", x);
   }
 });
 
 Deno.bench("ISRU unSquash (1000 values)", () => {
   for (const x of testValues) {
-    const activation = isru.squash(x);
-    isru.unSquash(activation, x);
+    const activation = squash("ISRU", x);
+    unSquash("ISRU", activation, x);
   }
 });
 
 Deno.bench("ISRU derivative (1000 values)", () => {
   for (const x of testValues) {
-    isru.derivative(x);
+    derivative("ISRU", x);
   }
 });
 
 Deno.bench("GELU squash (1000 values)", () => {
   for (const x of testValues) {
-    gelu.squash(x);
+    squash("GELU", x);
   }
 });
 
 Deno.bench("GELU derivative (1000 values)", () => {
   for (const x of testValues) {
-    gelu.derivative(x);
+    derivative("GELU", x);
   }
 });

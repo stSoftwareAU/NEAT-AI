@@ -74,8 +74,8 @@ const config = createNeatConfig({
 });
 ```
 
-**Settings:** `populationSize: 20`, `threads: 2`, `trainingBatchSize: 50`,
-`discoverySampleRate: -1`, `timeoutMinutes: 30`.
+**Settings:** `populationSize: 20`, `threads: 2`, `discoverySampleRate: -1`,
+`timeoutMinutes: 30`.
 
 ### 🔭 Discovery Focused
 

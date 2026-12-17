@@ -34,7 +34,6 @@ Deno.test("LearningRateScheduling - explicit learningRate still respected", () =
 Deno.test("LearningRateScheduling - warm_restart is a valid strategy", () => {
   const config = createBackPropagationConfig({
     learningRateStrategy: "warm_restart",
-    initialLearningRate: 0.1,
     learningRateDecay: 0.9,
   });
   assertEquals(config.learningRateStrategy, "warm_restart");

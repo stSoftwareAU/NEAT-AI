@@ -6,9 +6,9 @@
  * (`setupWorkerMessageLoop`). A `discover` request runs the real
  * `runAnalysisLoop` with native analysis unavailable, so the JavaScript squash
  * and harmful-neuron fallback analyses run. Their synchronous compute is the
- * slow part: the worker's clock is a fake one that each `IDENTITY` squash call
- * moves forward one millisecond, so one focus neuron's compute outlasts the
- * analysis deadline. The worker answers with a JSON report in `echo.message`.
+ * slow part: the worker's clock is a fake one that each `Date.now()` read
+ * (the deadline checks inside the compute) moves forward, so one focus
+ * neuron's compute outlasts the analysis deadline. The worker answers with a JSON report in `echo.message`.
  *
  * An `echo` request never answers. The test uses it as a control: a worker
  * terminated with that request in flight could not be stopped cleanly.
@@ -33,11 +33,18 @@ import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../../_initWasm.ts";
 
-/** Records the focus neuron's analyses read: 20,000 fake ms of squash work each. */
+/** Records the focus neuron's analyses read: 20,000 records, one deadline check per 1,024. */
 export const FIXTURE_RECORD_COUNT = 20_000;
 /** Analysis budget on the fake clock. */
 export const FIXTURE_BUDGET_MS = 5_000;
-/** Grace past the analysis deadline: above one 1,024-record check interval. */
+/**
+ * Fake milliseconds one clock read costs. Each analysis makes 20 deadline
+ * checks over the 20,000 records, each costing several reads, so even one
+ * analysis alone outlasts the 5,000 ms budget (as the base fixture's
+ * per-squash-call clock did), while a single check's cost stays below the grace.
+ */
+const CHECK_STEP_MS = 250;
+/** Grace past the analysis deadline: above one check's clock cost. */
 export const FIXTURE_GRACE_MS = 2_000;
 
 /** What the worker reports back for a `discover` request. */
@@ -141,20 +148,20 @@ async function runFallbackAnalysis(): Promise<FallbackDeadlineReport> {
     discoveryAnalysisPerChunkMaxMs: 0,
   });
 
-  // From here on the worker's clock is fake: each IDENTITY squash call is one
-  // millisecond of synchronous compute.
+  // From here on the worker's clock is fake. Squash maths runs inside WASM
+  // and cannot be stubbed, so the synchronous compute is modelled by the
+  // deadline checks themselves: each Date.now() read once the
+  // focus neuron's records are loaded (one per
+  // DEADLINE_CHECK_INTERVAL_RECORDS records) advances the clock by
+  // CHECK_STEP_MS. A compute that never checked would not advance it at all.
   const startMs = 4_000_000_000_000;
   const deadlineMs = startMs + FIXTURE_BUDGET_MS;
   let clock = startMs;
-  const nowStub = stub(Date, "now", () => clock);
-  const squashStub = stub(
-    IDENTITY.prototype,
-    "squash",
-    function (x: number) {
-      clock += 1;
-      return x;
-    },
-  );
+  const nowStub = stub(Date, "now", () => {
+    // Only reads after the focus neuron's records were loaded are compute.
+    if (armedReads > 0) clock += CHECK_STEP_MS;
+    return clock;
+  });
   // The structure's own analysis timeout is read on the same fake clock.
   structure.extendTimeoutForAnalysis(600);
   let settledAtMs: number;
@@ -181,7 +188,6 @@ async function runFallbackAnalysis(): Promise<FallbackDeadlineReport> {
     );
     settledAtMs = clock;
   } finally {
-    squashStub.restore();
     nowStub.restore();
     await structure.cleanUp();
     await Deno.remove(tempParquetPath).catch(() => {});

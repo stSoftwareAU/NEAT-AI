@@ -98,7 +98,7 @@ Deno.test("score-per-hour harness: a different seed changes the trajectory", asy
 Deno.test("score-per-hour harness: extraOptions run is byte-reproducible and validates (Issue #3400)", async () => {
   const config = withConfigDefaults({
     ...tinyConfig(),
-    extraOptions: { trainingSampleRate: 0.5, sparseRatio: 0.1 },
+    extraOptions: { trainingSampleRate: 0.5 },
   });
 
   const first = await runScorePerHourHarness(config, { now: virtualClock() });

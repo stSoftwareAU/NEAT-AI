@@ -71,19 +71,6 @@ Deno.test("NeatConfigParseOptions - costOfGrowth missing uses default", () => {
   assertEquals(config.costOfGrowth, DEFAULT_COST_OF_GROWTH);
 });
 
-Deno.test("NeatConfigParseOptions - sparseRatio accepts number and string", () => {
-  assertEquals(createNeatConfig({ sparseRatio: 0.5 }).sparseRatio, 0.5);
-  assertEquals(createNeatConfig({ sparseRatio: "0.5" }).sparseRatio, 0.5);
-});
-
-Deno.test("NeatConfigParseOptions - sparseRatio invalid string throws", () => {
-  const error = assertThrows(
-    () => createNeatConfig({ sparseRatio: "invalid" }),
-    Error,
-  );
-  assertStringIncludes(error.message, "Sparse Ratio must be a number");
-});
-
 Deno.test("NeatConfigParseOptions - timeoutMinutes accepts string", () => {
   const config = createNeatConfig({ timeoutMinutes: "10" });
   assertEquals(config.timeoutMinutes, 10);

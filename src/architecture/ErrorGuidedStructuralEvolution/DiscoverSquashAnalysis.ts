@@ -12,6 +12,10 @@ import { TopologyError } from "@errors/TopologyError.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import {
+  derivative as wasmDerivativeByName,
+  squash as wasmSquashByName,
+} from "@wasm/ActivationMethods.ts";
 import { IF } from "@methods/activations/aggregate/IF.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
@@ -130,7 +134,8 @@ export function calculateSquashErrorFromRaw(
     if (i % DEADLINE_CHECK_INTERVAL_RECORDS === 0 && isPastDeadline()) {
       return undefined;
     }
-    const d = Math.fround(squashFunction.squash(rawValues[i])) -
+    const d =
+      Math.fround(wasmSquashByName(squashFunction.getName(), rawValues[i])) -
       Math.fround(idealActivations[i]);
     totalError += d * d;
   }
@@ -269,7 +274,10 @@ export function findCandidateSquash(
     neuronErrors.push(avgError);
 
     const idealValue = value + avgError;
-    const idealActivation = currentSquashMethod.squash(idealValue);
+    const idealActivation = wasmSquashByName(
+      currentSquashMethod.getName(),
+      idealValue,
+    );
     idealActivations.push(idealActivation);
   }
 
@@ -342,9 +350,7 @@ export function findCandidateSquash(
   let bestSquashFunction: ActivationInterface | undefined = undefined;
 
   const squashFunctions: ActivationInterface[] = Activations.list().filter(
-    (activation) => {
-      return (activation as ActivationInterface).squash !== undefined;
-    },
+    (activation) => hasScalarSquash(activation),
   ) as ActivationInterface[];
 
   // Randomise the order of the squash functions using Fisher-Yates shuffle
@@ -413,7 +419,10 @@ export function findCandidateSquash(
           }
           const value = rawValues[i];
           const currentActivation = currentActivations[i];
-          const newActivation = bestSquashMethod.squash(value);
+          const newActivation = wasmSquashByName(
+            bestSquashMethod.getName(),
+            value,
+          );
           const idealActivation = idealActivations[i];
           const error = neuronErrors[i];
 
@@ -451,7 +460,11 @@ export function findCandidateSquash(
       scaledImprovement = rawActivationImprovement * conservativeScale;
     }
 
-    // Compute average derivative from records to account for saturation
+    // Compute average derivative from records to account for saturation.
+    // Core's analytic derivative, not a finite difference: squash results are
+    // f32, so a fixed step such as 1e-4 vanishes at a large magnitude (3000
+    // and 3000 + 1e-4 are the same f32) and would report a linear neuron as
+    // saturated.
     let derivativeSum = 0;
     let derivativeCount = 0;
     const sampleSize = Math.min(records.length, 50);
@@ -460,10 +473,10 @@ export function findCandidateSquash(
     for (let i = 0; i < records.length; i += step) {
       const val = records[i].value;
       if (Number.isFinite(val)) {
-        const eps = 1e-4;
-        const y1 = currentSquashMethod.squash(val as number);
-        const y2 = currentSquashMethod.squash((val as number) + eps);
-        const derivative = (y2 - y1) / eps;
+        const derivative = wasmDerivativeByName(
+          currentSquashMethod.getName(),
+          val as number,
+        );
         if (Number.isFinite(derivative)) {
           derivativeSum += Math.abs(derivative);
           derivativeCount++;
@@ -619,7 +632,10 @@ export async function analyzeSelectedNeuronsForHarmfulRemoval(
               : 0;
 
             const idealValue = value + avgError;
-            const idealActivation = currentSquashMethod.squash(idealValue);
+            const idealActivation = wasmSquashByName(
+              currentSquashMethod.getName(),
+              idealValue,
+            );
             idealActivations.push(idealActivation);
           }
 

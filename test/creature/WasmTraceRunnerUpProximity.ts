@@ -55,9 +55,7 @@ function traceViaCreature(
 ): { winner: SynapseState; runnerUp: SynapseState; creature: Creature } {
   const creature = twoInputExtremum(squashName);
   const config = createBackPropagationConfig({
-    generations: 1,
     disableRandomSamples: true,
-    batchSize: 1000,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
 

@@ -5,7 +5,7 @@
  *
  * Background: `@stsoftware/neat-ai` v5.8.0/v5.8.1 published with OIDC granted
  * but `rekorLogId: null`. The old step ran `npx jsr publish`, whose npm shim
- * downloads its own pinned Deno and bypasses the job's `setup-deno` v2.x,
+ * downloads its own pinned Deno and bypasses the job's `setup-deno` pin,
  * silently losing provenance. Publishing with `deno publish` directly restores
  * it (provenance is default-on for `deno publish` on GitHub Actions).
  *
@@ -60,7 +60,7 @@ Deno.test("publish.yml publishes with `deno publish`, not the npm shim (Issue #3
   assert(
     publishStep !== undefined,
     "publish job must publish via `deno publish` so the job's installed " +
-      "Deno (setup-deno v2.x) attaches Sigstore provenance on GitHub Actions",
+      "Deno (setup-deno, pinned in .deno-version) attaches Sigstore provenance on GitHub Actions",
   );
 
   // The npm shim (`npx jsr publish`) downloads its own pinned Deno and bypasses

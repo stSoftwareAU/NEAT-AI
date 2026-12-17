@@ -1,10 +1,6 @@
 import { assert } from "@std/assert";
-import { ActivationError } from "@errors/ActivationError.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { ErrorHelper } from "@propagate/ErrorHelper.ts";
-import { ERROR_EPSILON } from "@methods/activations/AbstractActivationInterface.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 class StepRange extends ActivationRange {
   constructor() {
     super(STEP.NAME, 0, 1);
@@ -24,8 +20,11 @@ class StepRange extends ActivationRange {
  *
  * Reference:
  * https://en.wikipedia.org/wiki/Step_function
+ *
+ * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
+ * is called through `@wasm/ActivationMethods.ts`.
  */
-export class STEP implements ActivationInterface, UnSquashInterface {
+export class STEP implements ActivationInterface {
   public mutationProbability = 2;
   public static readonly NAME = "STEP";
 
@@ -33,81 +32,6 @@ export class STEP implements ActivationInterface, UnSquashInterface {
 
   getName(): string {
     return STEP.NAME;
-  }
-
-  squash(x: number): number {
-    if (!Number.isFinite(x)) return 0;
-    return x > 0 ? 1 : 0;
-  }
-
-  unSquash(activation: number, hint?: number): number {
-    this.range.validate(activation, hint);
-
-    if (activation === 1 && typeof hint === "number" && hint > 0) {
-      return hint;
-    }
-
-    if (activation === 0 && typeof hint === "number" && hint <= 0) {
-      return hint;
-    }
-
-    return activation;
-  }
-
-  /**
-   * Computes the derivative of the STEP activation function.
-   *
-   * The derivative is defined as:
-   * f'(x) = 0 for x ≠ 0
-   * f'(x) = undefined for x = 0
-   *
-   * @param x The input value.
-   * @returns The derivative value.
-   */
-  derivative(x: number): number {
-    if (!Number.isFinite(x)) {
-      throw new ActivationError(
-        `${this.getName()}.derivative received non-finite input: ${x}`,
-        "NON_FINITE_INPUT",
-        this.getName(),
-        x,
-      );
-    }
-
-    // Use a small pseudo-gradient around the step threshold at x=0
-    const epsilon = 0.01;
-    return Math.abs(x) < epsilon ? 0.01 : 0;
-  }
-
-  /**
-   * Calculates error for STEP activation using directional guess.
-   *
-   * Summary:
-   *   f(x) = 1 if x > 0
-   *        = 0 if x ≤ 0
-   *   f′(x) = 0 almost everywhere (undefined at x = 0)
-   *
-   * Strategy:
-   *   🧠 Always uses directional fallback — pushes input toward correct side of step.
-   *   ❌ Derivative not usable (flat or undefined).
-   *   ❌ Not truly invertible — fallback uses a hint-based guess, not a real unSquash.
-   *
-   * Notes:
-   *   - Step breaks gradient flow; unsuitable for backpropagation.
-   *   - We estimate the input movement direction from the activation mismatch.
-   *   - `unSquash()` here serves only to bias the guess based on currentValue.
-   */
-  calculateError(
-    currentActivation: number,
-    targetActivation: number,
-    currentValue: number,
-  ): number {
-    const rawError = targetActivation - currentActivation;
-    if (Math.abs(rawError) < ERROR_EPSILON) return 0;
-
-    const targetValue = this.unSquash(targetActivation, currentValue);
-    const error = targetValue - currentValue;
-    return ErrorHelper.calculateClampedError(error);
   }
 
   /**

@@ -30,7 +30,6 @@ Deno.test("Creature.record: ArcTan near-saturation target does not explode value
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
   creature.activateAndTrace(new Float32Array([1]), false, sparseConfig);
