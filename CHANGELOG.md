@@ -118,6 +118,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   magnitude penalty barely charges can be repaired; selection keeps each step
   only when the score holds.
 
+- **Issue #4306:** the outlier repair in ModWeight and ModBias now picks which
+  out-of-range weight or bias to repair with probability proportional to
+  `log10(|value| / limit)`, the decades it still sits above
+  `maxAbsoluteWeight`/`maxAbsoluteBias`, instead of uniformly. Each one-decade
+  step saves the same magnitude penalty, so effort goes where steps remain. The
+  published ARGENTINA champion has 2,513 weights above 100 (1,726 of them less
+  than one decade above) and only two ~9e15 weights; a repair step reached
+  either 9e15 weight 0.08% of the time under the uniform pick and reaches one
+  1.3% of the time now. The number of random draws is unchanged.
+
 - **Issue #4241:** CI now builds `libneat_ai_backpropagation` from
   NEAT-AI-Backpropagation `3a778df`, whose learning-rate schedules match the
   deleted TypeScript trainer again: `adaptive` decays by `sqrt(decay)` per

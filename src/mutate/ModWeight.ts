@@ -14,6 +14,7 @@ import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
 import { clampAndTrack } from "@utils/OverflowGuardStats.ts";
 import {
   OUTLIER_REPAIR_SHARE,
+  pickOutlier,
   shrinkOutlier,
 } from "@mutate/MagnitudeOutlierRepair.ts";
 
@@ -162,11 +163,13 @@ export class ModWeight extends AbstractMutationOperator {
    * `maxAbsoluteWeight`, one decade per call.
    *
    * The regularised path snaps an out-of-range weight straight to the limit,
-   * which is likely to change the output and be rejected by selection, and a
-   * uniform pick over a large creature almost never reaches the outlier. So
+   * which is likely to change the output and be rejected by selection. So
    * when a candidate is beyond the limit, {@link OUTLIER_REPAIR_SHARE} of the
-   * calls repair one of them instead, and the rest mutate normally. Frozen
-   * synapses are never candidates, because `relevantConnections` excludes them.
+   * calls repair one of them instead, and the rest mutate normally. The pick
+   * is weighted by the decades each weight still sits above the limit
+   * ({@link pickOutlier}), so a lone 9e15 is not drowned out by thousands of
+   * values just beyond it. Frozen synapses are never candidates, because
+   * `relevantConnections` excludes them.
    *
    * Draws no random number when no candidate is out of range, so creatures in
    * range keep their seeded behaviour.
@@ -190,7 +193,9 @@ export class ModWeight extends AbstractMutationOperator {
 
     if (rng.random() >= OUTLIER_REPAIR_SHARE) return false;
 
-    const outlier = outliers[Math.floor(rng.random() * outliers.length)];
+    const outlier = outliers[
+      pickOutlier(outliers.map((s) => s.weight), limit, rng.random())
+    ];
     outlier.weight = shrinkOutlier(outlier.weight, limit);
     delete this.creature.uuid;
     return true;
