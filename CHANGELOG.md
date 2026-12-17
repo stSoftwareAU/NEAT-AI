@@ -88,6 +88,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   BIPOLAR snap to their levels; Cube, TAN and SQUARE are bounded), and the
   clamped target sets the recorded error. `IF`, `MINIMUM` and `MAXIMUM` are
   unchanged.
+- **Issue #4306:** the `Weight/bias magnitude overflow` warning in `Score.ts` is
+  logged once per run, and it now says what it does. It caps only the cached
+  max/total statistics; the weights and biases are unchanged and the magnitude
+  penalty still charges each one. The old text said `Clamping to`, which implied
+  the weights were being clamped, and a lineage that overflowed on every scored
+  creature logged it on each score.
 
 - **Issue #4240:** `trainDir` trains a creature with frozen neurons or synapses
   in Rust instead of refusing it with `FROZEN`. NEAT-AI-Backpropagation 0.1.63
@@ -105,6 +111,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   repair cost of each mutated clone on large creatures.
 
 ### Fixed
+
+- **Issue #4306:** ModWeight and ModBias now walk a weight or bias beyond
+  `maxAbsoluteWeight`/`maxAbsoluteBias` back one decade per repair step (half of
+  their calls while such a value exists), so a lone ~9e15 outlier that the mean
+  magnitude penalty barely charges can be repaired; selection keeps each step
+  only when the score holds.
 
 - **Issue #4241:** CI now builds `libneat_ai_backpropagation` from
   NEAT-AI-Backpropagation `3a778df`, whose learning-rate schedules match the

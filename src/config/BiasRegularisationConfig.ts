@@ -22,6 +22,9 @@ export interface BiasRegularisationConfig {
   /**
    * Maximum absolute bias value allowed.
    * Biases exceeding this magnitude are clamped.
+   * Biases already beyond it (e.g. loaded from an old creature) are walked
+   * back one decade per ModBias repair step, never below this limit (Issue
+   * #4306).
    * Set to Infinity to disable hard limiting.
    * Default: 100
    */

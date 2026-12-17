@@ -7,6 +7,10 @@ import {
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
 import { clampAndTrack } from "@utils/OverflowGuardStats.ts";
+import {
+  OUTLIER_REPAIR_SHARE,
+  shrinkOutlier,
+} from "@mutate/MagnitudeOutlierRepair.ts";
 
 /**
  * Mutation operator that modifies neuron biases.
@@ -17,6 +21,11 @@ import { clampAndTrack } from "@utils/OverflowGuardStats.ts";
  * - Hard limits on maximum bias change per mutation
  * - L2-style regularisation biasing towards smaller biases
  * - Small change preference reducing mutation magnitude
+ *
+ * Issue #4306: When a candidate neuron carries a bias beyond
+ * `maxAbsoluteBias`, about half of the calls walk one such bias down a decade
+ * towards the limit instead of mutating normally. See
+ * {@link ModBias.repairOutlier}.
  */
 export class ModBias extends AbstractMutationOperator {
   private config: RequiredBiasRegularisationConfig;
@@ -40,6 +49,8 @@ export class ModBias extends AbstractMutationOperator {
    * Mutates a neuron bias with optional regularisation.
    */
   protected performMutation(focusList?: number[]): boolean {
+    if (this.repairOutlier(focusList)) return true;
+
     const index = this.selectRandomNonInputNeuronIndex(focusList);
     if (index === -1) return false;
 
@@ -70,6 +81,53 @@ export class ModBias extends AbstractMutationOperator {
     }
 
     return false;
+  }
+
+  /**
+   * Issue #4306: walks one out-of-range bias back towards `maxAbsoluteBias`,
+   * one decade per call.
+   *
+   * The regularised path snaps an out-of-range bias straight to the limit,
+   * which is likely to change the output and be rejected by selection, and a
+   * uniform pick over a large creature almost never reaches the outlier. So
+   * when a candidate is beyond the limit, {@link OUTLIER_REPAIR_SHARE} of the
+   * calls repair one of them instead, and the rest mutate normally. Constant
+   * and frozen neurons are never candidates.
+   *
+   * Draws no random number when no candidate is out of range, so creatures in
+   * range keep their seeded behaviour.
+   *
+   * @param focusList - Optional list of neuron indices to focus on.
+   * @returns true when an outlier was repaired, false otherwise.
+   */
+  private repairOutlier(focusList?: number[]): boolean {
+    if (!this.config.enabled) return false;
+    const limit = this.config.maxAbsoluteBias;
+    if (!Number.isFinite(limit)) return false;
+
+    const outliers: number[] = [];
+    for (
+      let index = this.creature.input;
+      index < this.creature.neurons.length;
+      index++
+    ) {
+      const neuron = this.creature.neurons[index];
+      if (neuron.type === "constant" || neuron.frozen) continue;
+      if (Math.abs(neuron.bias) <= limit) continue;
+      if (!this.creature.inFocus(index, focusList)) continue;
+      outliers.push(index);
+    }
+    if (outliers.length === 0) return false;
+
+    const rng = getRandomNumberGenerator();
+    if (rng.random() >= OUTLIER_REPAIR_SHARE) return false;
+
+    const index = outliers[Math.floor(rng.random() * outliers.length)];
+    const neuron = this.creature.neurons[index];
+    neuron.bias = shrinkOutlier(neuron.bias, limit);
+    delete this.creature.uuid;
+    this.creature.state.preparedNeurons = false;
+    return true;
   }
 
   /**

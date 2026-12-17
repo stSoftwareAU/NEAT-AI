@@ -11,10 +11,15 @@
 import { assert, assertEquals, assertLess } from "@std/assert";
 import { Creature } from "@creature";
 import { ModWeight } from "@mutate/ModWeight.ts";
+import { OUTLIER_REPAIR_SHARE } from "@mutate/MagnitudeOutlierRepair.ts";
 import {
   DEFAULT_WEIGHT_REGULARISATION_CONFIG,
   type RequiredWeightRegularisationConfig,
 } from "@config/WeightRegularisationConfig.ts";
+import {
+  resetGlobalRandomNumberGeneratorForTesting,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -287,18 +292,31 @@ Deno.test("ModWeight - clamps extreme initial weights to maxAbsoluteWeight", () 
     maxWeightChange: 5,
   };
 
-  // Start with a weight far exceeding the limit
-  const creature = createTestCreature(500);
-  const modWeight = new ModWeight(creature, config);
+  // Pin the RNG so the regularised clamp runs, not the Issue #4306 repair.
+  assert(0.75 >= OUTLIER_REPAIR_SHARE, "positive control: 0.75 skips repair");
+  setRandomNumberGenerator({
+    random: () => 0.75,
+    randomInt: (min: number) => min,
+    choice: <T>(array: readonly T[]) => array[0],
+    seeded: false,
+    seed: null,
+  });
+  try {
+    // Start with a weight far exceeding the limit
+    const creature = createTestCreature(500);
+    const modWeight = new ModWeight(creature, config);
 
-  // After first mutation, weight should be brought within limits
-  modWeight.mutate();
-  const weight = creature.synapses[0].weight;
+    // After first mutation, weight should be brought within limits
+    modWeight.mutate();
+    const weight = creature.synapses[0].weight;
 
-  assert(
-    Math.abs(weight) <= config.maxAbsoluteWeight,
-    `Weight ${weight} should be clamped to maxAbsoluteWeight ${config.maxAbsoluteWeight}`,
-  );
+    assert(
+      Math.abs(weight) <= config.maxAbsoluteWeight,
+      `Weight ${weight} should be clamped to maxAbsoluteWeight ${config.maxAbsoluteWeight}`,
+    );
+  } finally {
+    resetGlobalRandomNumberGeneratorForTesting();
+  }
 });
 
 Deno.test("ModWeight - handles negative weights correctly with regularisation", () => {
