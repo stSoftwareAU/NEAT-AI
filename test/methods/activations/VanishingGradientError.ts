@@ -1,8 +1,9 @@
 /**
  * Tests for stable error calculation in activations with vanishing gradients.
  *
- * The vanishing-gradient cases for Mish/Swish/GELU were removed with the
- * TypeScript calculateError in Issue #4295.
+ * The Mish/Swish/GELU tail cases are ignored (see `AWAITING_CORE_TAIL_FIX`)
+ * until the neat-core pin includes the Issue #4296 fix; the TypeScript
+ * calculateError they used to exercise was removed in Issue #4295.
  *
  * When the derivative is near zero (e.g., large negative inputs for Mish/Swish),
  * dividing rawError by a tiny slope produces extreme or zero results:
@@ -21,6 +22,13 @@ import { assert } from "@std/assert";
 import { calculateError, squash } from "@wasm/ActivationMethods.ts";
 
 /**
+ * The pinned neat-core (`deno.json` `neatCore.rev` 83b97ed) predates the
+ * NEAT-AI-core fix for the Mish/Swish/GELU tail error (Issue #4296), so these
+ * cases fail against it. Set to false when the pin includes that fix.
+ */
+const AWAITING_CORE_TAIL_FIX = true;
+
+/**
  * Helper: asserts error is finite, non-zero, and not at the clamp limit.
  */
 function assertReasonableError(error: number, label: string) {
@@ -37,9 +45,129 @@ function assertReasonableError(error: number, label: string) {
 
 // --- Mish vanishing gradient tests ---
 
+Deno.test({
+  name: "Mish: calculateError uses fallback at x = -10 (zero derivative)",
+  ignore: AWAITING_CORE_TAIL_FIX,
+  fn: () => {
+    const currentValue = -10;
+    const currentActivation = squash("Mish", currentValue);
+    const targetActivation = 0.5;
+
+    const error = calculateError(
+      "Mish",
+      currentActivation,
+      targetActivation,
+      currentValue,
+    );
+
+    assertReasonableError(error, "Mish x=-10");
+    assert(error > 0, `Mish x=-10: error should be positive, got ${error}`);
+  },
+});
+
+Deno.test({
+  name: "Mish: calculateError uses fallback at x = -20 (zero derivative)",
+  ignore: AWAITING_CORE_TAIL_FIX,
+  fn: () => {
+    const currentValue = -20;
+    const currentActivation = squash("Mish", currentValue);
+    const targetActivation = 1.0;
+
+    const error = calculateError(
+      "Mish",
+      currentActivation,
+      targetActivation,
+      currentValue,
+    );
+
+    assertReasonableError(error, "Mish x=-20");
+    assert(error > 0, `Mish x=-20: error should be positive, got ${error}`);
+  },
+});
+
 // --- Swish vanishing gradient tests ---
 
+Deno.test({
+  name: "Swish: calculateError uses fallback at x = -10 (vanishing derivative)",
+  ignore: AWAITING_CORE_TAIL_FIX,
+  fn: () => {
+    const currentValue = -10;
+    const currentActivation = squash("Swish", currentValue);
+    const targetActivation = 0.5;
+
+    const error = calculateError(
+      "Swish",
+      currentActivation,
+      targetActivation,
+      currentValue,
+    );
+
+    assertReasonableError(error, "Swish x=-10");
+    assert(error > 0, `Swish x=-10: error should be positive, got ${error}`);
+  },
+});
+
+Deno.test({
+  name: "Swish: calculateError uses fallback at x = -20 (vanishing derivative)",
+  ignore: AWAITING_CORE_TAIL_FIX,
+  fn: () => {
+    const currentValue = -20;
+    const currentActivation = squash("Swish", currentValue);
+    const targetActivation = 1.0;
+
+    const error = calculateError(
+      "Swish",
+      currentActivation,
+      targetActivation,
+      currentValue,
+    );
+
+    assertReasonableError(error, "Swish x=-20");
+    assert(error > 0, `Swish x=-20: error should be positive, got ${error}`);
+  },
+});
+
 // --- GELU vanishing gradient tests ---
+
+Deno.test({
+  name: "GELU: calculateError uses fallback at x = -5 (vanishing derivative)",
+  ignore: AWAITING_CORE_TAIL_FIX,
+  fn: () => {
+    const currentValue = -5;
+    const currentActivation = squash("GELU", currentValue);
+    const targetActivation = 0.5;
+
+    const error = calculateError(
+      "GELU",
+      currentActivation,
+      targetActivation,
+      currentValue,
+    );
+
+    assertReasonableError(error, "GELU x=-5");
+    assert(error > 0, `GELU x=-5: error should be positive, got ${error}`);
+  },
+});
+
+Deno.test({
+  name: "GELU: calculateError uses fallback at x = -10 (zero derivative)",
+  ignore: AWAITING_CORE_TAIL_FIX,
+  fn: () => {
+    const currentValue = -10;
+    const currentActivation = squash("GELU", currentValue);
+    const targetActivation = 1.0;
+
+    const error = calculateError(
+      "GELU",
+      currentActivation,
+      targetActivation,
+      currentValue,
+    );
+
+    assertReasonableError(error, "GELU x=-10");
+    assert(error > 0, `GELU x=-10: error should be positive, got ${error}`);
+  },
+});
 
 // --- ELU vanishing gradient tests ---
 
