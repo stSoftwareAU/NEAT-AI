@@ -57,8 +57,9 @@ breeding step. The closing field log is still outstanding. Part of #4281
   removal) remove unrelated options from `Neat.ts` and do not conflict. The
   record's NOT checked item is a log file name, not repository content.
 - The 244 s figure and `untracked` labels come from the 2026-12-17 issue comment
-  quoting `GRQ-11-nigel.log` (GRQ-logs `8dfbf73e`), which has since been
-  overwritten. I could not see what actually blocked the main thread.
+  quoting `GRQ-11-nigel.log` (the private logs repo, revision `8dfbf73e`), which
+  has since been overwritten. I could not see what actually blocked the main
+  thread.
 - The branch was the merged #4290 head. I fast-forwarded it to `Develop`
   (`842a553c`) before starting.
 
@@ -135,7 +136,7 @@ sequenceDiagram
   no `main loop stalled` line of 10 s or more — reviewer: missing — reason:
   external: once a release carries this PR, the portfolio@Mac-Ultra-M2 sampler
   must run generation 0 on a ≥10k-neuron seed. Its `Mac-Ultra-M2-portfolio.log`
-  in stSoftwareAU/GRQ-logs must then be quoted with no `main loop stalled` line
+  in the private logs repo must then be quoted with no `main loop stalled` line
   of 10 s or more. The 9.1.27 log on nigel@GRQ-11 still shows a 244 s stall.
 
 ## Standards Review
