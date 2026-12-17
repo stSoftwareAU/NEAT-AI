@@ -56,13 +56,14 @@ needs this change deployed. Part of #4306
   directories. Develop is still at `cf86dbd1`, the commit the issue cites, so
   nothing has landed since the issue was opened. #4304 (the `Score.ts` rewrite)
   is still open, and this PR changes only the warning block there.
-- The ARGENTINA champion is `v1/ARGENTINA.json` in stSoftwareAU/GRQ-location
-  (branch `Develop`, commit `3ec8b200b1`, 2026-12-17T03:21Z). The older copy in
-  GRQ-portfolio (`best/location/v1/ARGENTINA.json`, April) is a different
-  creature. The GRQ-location file is the logged lineage's current published
-  champion, a slightly later member than the one the log scored. Its largest
-  value is exactly 8986517513291761, the logged `max`. Its absolute weights and
-  biases sum to 17635559800323648, within about 1,300 of the logged `total`
+- The ARGENTINA champion is `v1/ARGENTINA.json` in the downstream
+  location-champion repo (branch `Develop`, commit `3ec8b200b1`,
+  2026-12-17T03:21Z). The older copy in GRQ-portfolio
+  (`best/location/v1/ARGENTINA.json`, April) is a different creature. The
+  GRQ-location file is the logged lineage's current published champion, a
+  slightly later member than the one the log scored. Its largest value is
+  exactly 8986517513291761, the logged `max`. Its absolute weights and biases
+  sum to 17635559800323648, within about 1,300 of the logged `total`
   (17635559800322334). The counts are close but not identical: 1,137 neurons
   plus 2,104 inputs and 21,143 synapses, against the log's 3,237 and 21,128. Its
   score tag is 0.88049, and the log gives 0.88032.
@@ -172,7 +173,7 @@ flowchart TD
 - **missing** — Close on a quoted ARGENTINA run from the fleet that has no
   `magnitude overflow` line — reviewer: missing — reason: external: it needs
   this change deployed to the GRQ fleet, then a quoted ARGENTINA evolve log from
-  GRQ-logs with no `magnitude overflow` line.
+  the fleet logs with no `magnitude overflow` line.
 - **unrequested** — the two existing "clamps extreme initial …" tests now pin
   the RNG — reviewer: unrequested — reason: the repair consumes a draw for
   out-of-range values, so these tests pin `random()` to 0.75. That keeps them on
