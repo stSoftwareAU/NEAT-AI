@@ -971,9 +971,10 @@ export async function evolve(
   // under `parent-selection`, so a block here is in a later pair's selection,
   // father materialisation or offspring handling. While it awaits the breeding
   // results the main thread publishes `await-breeding` (and each worker queue
-  // `await-breeding-reply`), so a stall reported under those labels was not in
-  // a breeding step on the main thread but in other event-loop work, such as
-  // receiving a worker message or garbage collection.
+  // `await-breeding-reply`), so a stall reported under those labels, apart from
+  // the short bookkeeping after the last reply, was not in a breeding step on
+  // the main thread but in other event-loop work, such as receiving a worker
+  // message or garbage collection.
   breedingPhase = "breeding";
   neat.markPhase("breeding");
 

@@ -916,15 +916,17 @@ measurement that tells the two apart.
   thread publishes `activeOperation=operation=await-breeding …`, and each worker
   queue publishes `await-breeding-reply` after it dispatches a pair and when it
   runs out of pairs. A stall under either label means the main thread was
-  waiting, so the block was not a breeding step on the main thread but other
-  event-loop work: receiving a worker message (a breeding reply included, before
-  its `offspring-load`), another task's handler, or garbage collection (Issue
-  #4281). `NeatEvolution` sets it per generation through `neat.markPhase`, and
-  `RunWatchdog.setPhase` forwards it. A marker is cleared back to `untracked`
-  when its work returns, so spans between tracked phases (speciation, population
-  assembly) read `untracked`. Dedup and write-scores can overlap other work in
-  time, so the field names the most recently entered phase, not necessarily the
-  one that is stuck. The list is `EVENT_LOOP_WATCHDOG_PHASES` in
+  waiting for breeding, or, after the last queue ran out of pairs, doing the
+  short bookkeeping before `mutation`, so the block was not a breeding step on
+  the main thread but other event-loop work: receiving a worker message (a
+  breeding reply included, before its `offspring-load`), another task's handler,
+  or garbage collection (Issue #4281). `NeatEvolution` sets it per generation
+  through `neat.markPhase`, and `RunWatchdog.setPhase` forwards it. A marker is
+  cleared back to `untracked` when its work returns, so spans between tracked
+  phases (speciation, population assembly) read `untracked`. Dedup and
+  write-scores can overlap other work in time, so the field names the most
+  recently entered phase, not necessarily the one that is stuck. The list is
+  `EVENT_LOOP_WATCHDOG_PHASES` in
   [`src/NEAT/EventLoopWatchdog.ts`](../src/NEAT/EventLoopWatchdog.ts).
 - **`heartbeatIntervalMS`** is the interval in force, so the age can be read
   against it.
