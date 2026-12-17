@@ -20,12 +20,6 @@ export const ERROR_EPSILON = 1e-6;
 export interface AbstractActivationInterface {
   getName(): string;
   readonly range: ActivationRange;
-  derivative?(value: number): number;
-  calculateError?(
-    currentActivation: number,
-    targetActivation: number,
-    currentValue: number,
-  ): number;
   /**
    * Optional hint for WASM forward activation:
    * treat this activation as an alias of another activation name that *is*

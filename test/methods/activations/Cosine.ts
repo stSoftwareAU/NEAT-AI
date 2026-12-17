@@ -2,6 +2,7 @@ import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { Cosine } from "@methods/activations/types/Cosine.ts";
+import { derivative, squash } from "@wasm/ActivationMethods.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
@@ -23,12 +24,11 @@ Deno.test("Cosine - creature activation matches JS squash", () => {
     creature.exportJSON(),
     createBackPropagationConfig({}),
   );
-  const activation = new Cosine();
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
     const data = new Float32Array([a]);
     const actual = creature.activateAndTrace(data, false, sparseConfig)[0];
-    const expected = activation.squash(a);
+    const expected = squash(Cosine.NAME, a);
     assert(
       Math.abs(expected - actual) < 0.001,
       `${p}) Expected: ${expected}, actual: ${actual}, input: ${a}`,
@@ -37,24 +37,21 @@ Deno.test("Cosine - creature activation matches JS squash", () => {
 });
 
 Deno.test("Cosine - known values", () => {
-  const cos = new Cosine();
-  assertAlmostEquals(cos.squash(0), 1, 1e-6);
-  assertAlmostEquals(cos.squash(Math.PI), -1, 1e-6);
-  assertAlmostEquals(cos.squash(Math.PI / 2), 0, 1e-6);
+  assertAlmostEquals(squash(Cosine.NAME, 0), 1, 1e-6);
+  assertAlmostEquals(squash(Cosine.NAME, Math.PI), -1, 1e-6);
+  assertAlmostEquals(squash(Cosine.NAME, Math.PI / 2), 0, 1e-6);
 });
 
 Deno.test("Cosine - output range [-1, 1]", () => {
-  const cos = new Cosine();
   const inputs = [-10, -Math.PI, -1, 0, 1, Math.PI, 10];
   for (const x of inputs) {
-    const y = cos.squash(x);
+    const y = squash(Cosine.NAME, x);
     assert(y >= -1 && y <= 1, `Cosine(${x}) = ${y} should be in [-1, 1]`);
   }
 });
 
 Deno.test("Cosine - derivative", () => {
-  const cos = new Cosine();
   // cos'(x) = -sin(x)
-  assertAlmostEquals(cos.derivative(0), 0, 1e-6); // -sin(0) = 0
-  assertAlmostEquals(cos.derivative(Math.PI / 2), -1, 1e-6); // -sin(pi/2) = -1
+  assertAlmostEquals(derivative(Cosine.NAME, 0), 0, 1e-6); // -sin(0) = 0
+  assertAlmostEquals(derivative(Cosine.NAME, Math.PI / 2), -1, 1e-6); // -sin(pi/2) = -1
 });

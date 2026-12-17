@@ -9,7 +9,7 @@ import type { Neuron } from "@architecture/Neuron.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
 import type { NeuronFixableInterface } from "@methods/activations/NeuronFixableInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
+import { squash as wasmSquashByName } from "@wasm/ActivationMethods.ts";
 import type { MakeActivationFunctionInterface } from "@optimize/MakeActivationFunctionInterface.ts";
 import {
   findActivationFunction,
@@ -22,8 +22,7 @@ import {
 export function isNodeActivation(
   activation:
     | NeuronActivationInterface
-    | ActivationInterface
-    | UnSquashInterface,
+    | ActivationInterface,
 ): activation is NeuronActivationInterface {
   return (activation as NeuronActivationInterface).activateAndTrace !==
     undefined;
@@ -36,8 +35,7 @@ export function isFixableActivation(
   activation:
     | NeuronActivationInterface
     | ActivationInterface
-    | NeuronFixableInterface
-    | UnSquashInterface,
+    | NeuronFixableInterface,
 ): activation is NeuronFixableInterface {
   return (activation as NeuronFixableInterface).fix !== undefined;
 }
@@ -112,7 +110,6 @@ export function prepare(
 ):
   | NeuronActivationInterface
   | ActivationInterface
-  | UnSquashInterface
   | undefined {
   if (neuron.type === "constant") {
     neuron.activateAndTraceNeuron = () => activateConstant(neuron);
@@ -135,8 +132,10 @@ export function prepare(
           activateNeuronActivation(neuron, squashMethod);
       }
     } else {
-      const squashActivation = squashMethod as ActivationInterface;
-      const squashProxy = squashActivation.squash.bind(squashActivation);
+      // Scalar maths lives in neat-core; call it through the WASM bridge by name.
+      const squashName = squashMethod.getName();
+      const squashProxy = (x: number): number =>
+        wasmSquashByName(squashName, x);
 
       neuron.activateAndTraceNeuron = () => {
         const result = neuron.activateNeuron();

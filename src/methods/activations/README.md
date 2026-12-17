@@ -10,6 +10,18 @@ This README captures:
 
 ---
 
+> [!NOTE]
+> Since Issue #4295 the activation classes in `types/` carry no maths. `squash`,
+> `derivative`, `unSquash`, `calculateError` and range limiting are neat-core's
+> (WASM) and are called by name through `src/wasm/ActivationMethods.ts`. A class
+> keeps its name, `mutationProbability`, `range`, `safeZoneAdjustment` and the
+> optional `complexityPenalty` / `wasmAliasName` / `simplifyBias`. The one
+> exception is `StdInverse`, whose squash and unSquash stay TypeScript f64 there
+> (WASM is f32 and loses thousands of units near +/-1e12). `UnSquashInterface`
+> and `hasUnSquash` no longer exist. A new scalar activation needs a neat-core
+> implementation, a `SquashType` entry in `src/wasm/SquashType.ts` and a class
+> with only the data above.
+
 ## 📘 Terminology
 
 - 📐 **Clear Glasses** (_Derivative-based_):\
@@ -99,16 +111,17 @@ This README captures:
 | SQUARE          | ✅         | ⚠️ Slope zero at x=0                | ✅ Square root to invert       |    1     | 🟰 Either      | Use derivative when abs(x) > 0; fallback near zero. Safe zone fades outside [-5, 5].             | 🟩   |
 | BIPOLAR_SIGMOID | ✅         | ✅ Stable in centre, fades at edges | ✅ Invertible                  |    1     | 🟰 Either      | Use derivative for mid-range; fallback to unSquash + clamp to avoid huge errors near ±1.         | 🟩   |
 | BIPOLAR         | ❌         | ❌ Often flat                       | ⚠️ Roughly invertible          |   ⬇ 0    | 🟰 Either      | ❌ Harsh transition, poor learning, rarely used in practice                                      | 🟩   |
-| SOFTMAX         | ⚠️         | ✅ Cross-entropy shortcut           | ⚠️ Inverts the surrogate only  |   ⬇ 0    | 🚀 Derivative  | Output-layer only, paired with `CROSS_ENTROPY` — see the note below.                             | ❓   |
+| SOFTMAX         | ⚠️         | ⚠️ Logistic surrogate               | ⚠️ Inverts the surrogate only  |   ⬇ 0    | 🚀 Derivative  | Output-layer only, paired with `CROSS_ENTROPY` — see the note below.                             | ❓   |
 
 > [!NOTE]
 > **SOFTMAX is the odd one out.** True softmax is a _vector_ operation, so it is
-> not element-wise invertible: `unSquash()` inverts the per-neuron logistic
-> surrogate (`softmax([x, 0])₀`), not the normalised vector — vector
-> normalisation lives in `softmaxNormalise()`. `calculateError()` returns the
-> canonical softmax + cross-entropy gradient (`target − activation`) with no
-> derivative scaling, because the softmax Jacobian cancels against the
-> cross-entropy loss. Its priority is `⬇ 0` for a different reason to the other
+> not element-wise invertible: `unSquash("SOFTMAX", …)` inverts the per-neuron
+> logistic surrogate (`softmax([x, 0])₀`), not the normalised vector — vector
+> normalisation lives in `softmaxNormalise()`. `calculateError("SOFTMAX", …)` in
+> neat-core treats SOFTMAX as its LOGISTIC alias, so the error is scaled by the
+> logistic slope (`calculateError("SOFTMAX", 0.2, 1, 0)` ≈ 5.0, not 0.8). The
+> raw cross-entropy shortcut (`target − activation`) is not implemented in
+> neat-core. Its priority is `⬇ 0` for a different reason to the other
 > zero-priority rows: SOFTMAX is neither deprecated nor unsuitable, it is simply
 > chosen explicitly on a multi-class output layer rather than by random
 > mutation.
@@ -117,7 +130,7 @@ This README captures:
 
 ## 📋 Planning
 
-- Migrate `calculateError()` into each squash class.
+- Done (Issue #4295): `calculateError` runs in neat-core, not in the classes.
 - Default to Derivative when slope is stable and unSquash is slow.
 - Use fast UnSquash only when precise and inexpensive.
 - Reduce `ReLU` priority; increase `LeakyReLU`, `GELU`, and `Swish`.

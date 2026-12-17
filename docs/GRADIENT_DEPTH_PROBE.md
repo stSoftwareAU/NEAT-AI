@@ -72,11 +72,12 @@ It is a read-only reverse-mode sweep over the forward activations the engine
 produced, using the same derivative implementations the engine's backpropagation
 uses:
 
-- a scalar squash contributes `squash.derivative(value) * weight`, where
+- a scalar squash contributes `derivative(name, value) * weight` (from
+  `@wasm/ActivationMethods.ts`), where
   `value = bias + Σ activation(from) * weight` over **every** inward synapse,
   matching the aggregation `NeuronActivation.makeFunction` compiles. A squash
-  that exposes no `derivative()` raises an `ActivationError` rather than being
-  recorded as a zero slope;
+  that has no derivative raises an `ActivationError` rather than being recorded
+  as a zero slope;
 - `MINIMUM` / `MAXIMUM` route the whole gradient to the winning inward synapse,
   and `RUNNER_UP_LEAK_FRACTION × runnerUpProximity(...)` of it to a loser inside
   the proximity window (Issue #1874) — the constant is exported from

@@ -135,9 +135,9 @@ chosen randomly for hidden neurons; the caller opts in via the `costName` option
 (see [Cost coupling](#-cost-coupling-issue-2793)) or by passing
 `outputLayer.squash` explicitly.
 
-| Name                                                   | Output Range | Pair with     | Summary                                                                                                                                                                                                                                                                                                                           |
-| :----------------------------------------------------- | :----------- | :------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [SOFTMAX](../src/methods/activations/types/SOFTMAX.ts) | (0, 1)       | CROSS_ENTROPY | Multi-class probability head. Per-neuron `squash(x)` is a logistic surrogate that the WASM forward pass treats as LOGISTIC; the project-canonical vector normalisation lives in `softmaxNormalise()` for true probability outputs. `calculateError()` returns the cross-entropy-form gradient with no sigmoid-derivative scaling. |
+| Name                                                   | Output Range | Pair with     | Summary                                                                                                                                                                                                                                                                                                                                                                                                      |
+| :----------------------------------------------------- | :----------- | :------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [SOFTMAX](../src/methods/activations/types/SOFTMAX.ts) | (0, 1)       | CROSS_ENTROPY | Multi-class probability head. Per-neuron `squash("SOFTMAX", x)` is a logistic surrogate that the WASM forward pass treats as LOGISTIC; the project-canonical vector normalisation lives in `softmaxNormalise()` for true probability outputs. `calculateError("SOFTMAX", …)` uses the LOGISTIC alias in neat-core, so it is scaled by the logistic slope; the raw cross-entropy shortcut is not implemented. |
 
 #### 🧷 Cost coupling (Issue #2793)
 
@@ -445,9 +445,9 @@ lists under "Not differentiable / zero derivative", plus the aggregates that
 gate the gradient onto one branch — but only for a neuron inside a long
 single-file run, where a zero derivative has no parallel route around it.
 `src/methods/activations/GradientBlocking.ts` decides which activations those
-are by walking each one's own `derivative()`, so the classification follows the
-implementations rather than a list. It defaults to `0` (off), and its measured
-effect and limits live in
+are by walking each one's own `derivative(name, x)`, so the classification
+follows the implementations rather than a list. It defaults to `0` (off), and
+its measured effect and limits live in
 [MUTATION_ADAPTATION.md](./config/MUTATION_ADAPTATION.md#-depth-aware-squash-bias).
 
 ---

@@ -9,7 +9,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { Activations } from "@methods/activations/Activations.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { squash } from "@wasm/ActivationMethods.ts";
 
 /** All activation names to test (the 31 from the issue + ABSOLUTE). */
 const ALL_ACTIVATION_NAMES: string[] = [
@@ -68,30 +68,51 @@ const TEST_INPUTS: number[] = [
   5,
   10,
   100,
+  200,
+  500,
   1000,
   1e6,
 ];
 
+// The removed TypeScript Softplus clamped to its declared 1e-15 floor; the raw
+// WASM kernel underflows to exactly 0 for a large negative input (Issue #4298),
+// so the bridge holds the result at exactly the declared floor.
+Deno.test("Softplus: squash holds its declared 1e-15 floor for a large negative input", () => {
+  const low = Activations.find("Softplus").range.low;
+  assertEquals(low, 1e-15);
+  for (const x of [-100, -1000, -1e6]) {
+    const result = squash("Softplus", x);
+    assert(result >= low, `Softplus: squash(${x}) = ${result} < ${low}`);
+    assertEquals(result, low, `Softplus: squash(${x})`);
+  }
+  // Above the floor the kernel's own value is untouched.
+  assert(squash("Softplus", -10) > 4.5e-5);
+});
+
 for (const name of ALL_ACTIVATION_NAMES) {
   Deno.test(`${name}: squash output within declared range`, () => {
     const activation = Activations.find(name);
-    const squashFn = activation as unknown as ActivationInterface;
     const low = activation.range.low;
     const high = activation.range.high;
 
+    // WASM computes in f32, so a declared bound that f32 cannot represent
+    // (e.g. Number.MAX_SAFE_INTEGER) is held at its nearest f32.
+    const low32 = Math.fround(low);
+    const high32 = Math.fround(high);
+
     for (const x of TEST_INPUTS) {
-      const result = squashFn.squash(x);
+      const result = squash(name, x);
 
       assert(
         Number.isFinite(result),
         `${name}: squash(${x}) = ${result}, expected finite`,
       );
       assert(
-        result >= low,
+        result >= Math.min(low, low32),
         `${name}: squash(${x}) = ${result} < range low ${low}`,
       );
       assert(
-        result <= high,
+        result <= Math.max(high, high32),
         `${name}: squash(${x}) = ${result} > range high ${high}`,
       );
     }

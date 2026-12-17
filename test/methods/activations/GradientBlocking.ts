@@ -16,6 +16,7 @@ import {
 } from "@std/assert";
 import { Activations } from "@methods/activations/Activations.ts";
 import { ActivationError } from "@errors/ActivationError.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
 import {
   DEAD_FRACTION_THRESHOLD,
   DEAD_SAMPLE_GRID,
@@ -111,7 +112,7 @@ Deno.test("GradientBlocking - every selectable activation is classified", () => 
   for (const activation of Activations.list()) {
     if (activation.mutationProbability <= 0) continue;
     const name = activation.getName();
-    if (typeof activation.derivative === "function") continue;
+    if (hasScalarSquash(activation)) continue;
     assert(
       GRADIENT_GATING_SQUASHES.has(name),
       `${name} has no derivative and is not recorded in GRADIENT_GATING_SQUASHES`,

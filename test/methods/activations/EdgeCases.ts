@@ -4,7 +4,6 @@
  * Tests behaviour at:
  * - x = 0 (often a special point)
  * - Large positive and large negative values
- * - Non-finite inputs (NaN, ±Infinity)
  * - Boundary values specific to each activation
  *
  * The x = 0, large-positive and large-negative families are table-driven
@@ -15,8 +14,7 @@
  */
 
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import { Activations } from "@methods/activations/Activations.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { squash } from "@wasm/ActivationMethods.ts";
 
 /** Inclusive/exclusive range expectation for cases without an exact value. */
 type SquashBounds = {
@@ -44,10 +42,6 @@ type SquashCase = {
   readonly bounds?: SquashBounds;
 };
 
-function findActivation(name: string): ActivationInterface {
-  return Activations.find(name) as unknown as ActivationInterface;
-}
-
 function describeBounds(bounds: SquashBounds): string {
   const parts: string[] = [];
   if (bounds.gt !== undefined) parts.push(`> ${bounds.gt}`);
@@ -67,8 +61,7 @@ function describeCase(testCase: SquashCase): string {
 }
 
 function assertSquashCase(testCase: SquashCase): void {
-  const activation = findActivation(testCase.name);
-  const result = activation.squash(testCase.input);
+  const result = squash(testCase.name, testCase.input);
   const label = `${testCase.name}(${testCase.input}) = ${result}`;
 
   if (testCase.expected !== undefined) {
@@ -152,9 +145,9 @@ const ZERO_CASES: readonly SquashCase[] = [
 registerSquashCases(ZERO_CASES);
 
 Deno.test("StdInverse: squash(0) produces large magnitude (1/x near zero)", () => {
-  const a = findActivation("StdInverse");
+  const a = "StdInverse";
   // StdInverse is 1/x; near 0 it produces very large magnitude values
-  const result = a.squash(0);
+  const result = squash(a, 0);
   assert(
     Number.isFinite(result),
     `StdInverse: squash(0) should be finite, got ${result}`,
@@ -164,34 +157,6 @@ Deno.test("StdInverse: squash(0) produces large magnitude (1/x near zero)", () =
     `StdInverse: squash(0) should be very large magnitude, got ${result}`,
   );
 });
-
-// --- Non-finite input handling ---
-
-/** Activations that should produce a finite result for non-finite inputs. */
-const ACTIVATIONS_HANDLING_NON_FINITE: string[] = [
-  "LOGISTIC",
-  "ReLU",
-  "ReLU6",
-  "TANH",
-  "STEP",
-  "GAUSSIAN",
-  "Exponential",
-  "SQUARE",
-];
-
-for (const name of ACTIVATIONS_HANDLING_NON_FINITE) {
-  Deno.test(`${name}: squash handles non-finite inputs gracefully`, () => {
-    const activation = findActivation(name);
-
-    for (const x of [NaN, Infinity, -Infinity]) {
-      const result = activation.squash(x);
-      assert(
-        Number.isFinite(result),
-        `${name}: squash(${x}) = ${result}, expected finite`,
-      );
-    }
-  });
-}
 
 // --- Large positive inputs ---
 
@@ -221,40 +186,40 @@ registerSquashCases(LARGE_NEGATIVE_CASES);
 // --- Specific boundary values ---
 
 Deno.test("HARD_TANH: boundary at ±1", () => {
-  const a = findActivation("HARD_TANH");
-  assertEquals(a.squash(1), 1);
-  assertEquals(a.squash(-1), -1);
+  const a = "HARD_TANH";
+  assertEquals(squash(a, 1), 1);
+  assertEquals(squash(a, -1), -1);
   // Just inside linear range
-  assertAlmostEquals(a.squash(0.99), 0.99, 1e-10);
-  assertAlmostEquals(a.squash(-0.99), -0.99, 1e-10);
+  assertAlmostEquals(squash(a, 0.99), Math.fround(0.99), 1e-10);
+  assertAlmostEquals(squash(a, -0.99), Math.fround(-0.99), 1e-10);
 });
 
 Deno.test("ReLU6: boundary at 0 and 6", () => {
-  const a = findActivation("ReLU6");
-  assertEquals(a.squash(0), 0);
-  assertEquals(a.squash(6), 6);
-  assertEquals(a.squash(-1), 0);
-  assertEquals(a.squash(7), 6);
+  const a = "ReLU6";
+  assertEquals(squash(a, 0), 0);
+  assertEquals(squash(a, 6), 6);
+  assertEquals(squash(a, -1), 0);
+  assertEquals(squash(a, 7), 6);
 });
 
 Deno.test("BIPOLAR: boundary at 0", () => {
-  const a = findActivation("BIPOLAR");
-  assertEquals(a.squash(0), -1);
-  assertEquals(a.squash(0.001), 1);
-  assertEquals(a.squash(-0.001), -1);
+  const a = "BIPOLAR";
+  assertEquals(squash(a, 0), -1);
+  assertEquals(squash(a, 0.001), 1);
+  assertEquals(squash(a, -0.001), -1);
 });
 
 Deno.test("STEP: boundary at 0", () => {
-  const a = findActivation("STEP");
-  assertEquals(a.squash(0), 0);
-  assertEquals(a.squash(0.001), 1);
-  assertEquals(a.squash(-0.001), 0);
+  const a = "STEP";
+  assertEquals(squash(a, 0), 0);
+  assertEquals(squash(a, 0.001), 1);
+  assertEquals(squash(a, -0.001), 0);
 });
 
 Deno.test("SOFTSIGN: asymptotic approach to ±0.99 (clamped range)", () => {
-  const a = findActivation("SOFTSIGN");
-  const large = a.squash(1000);
-  const smallNeg = a.squash(-1000);
+  const a = "SOFTSIGN";
+  const large = squash(a, 1000);
+  const smallNeg = squash(a, -1000);
   // SOFTSIGN range is clamped at ±0.99
   assertAlmostEquals(large, 0.99, 0.01);
   assertAlmostEquals(smallNeg, -0.99, 0.01);

@@ -4,11 +4,13 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { squash } from "@wasm/ActivationMethods.ts";
 
 const sizes = [100, 1000, 10000];
 
 const squashFunctions = Activations.list().filter(
-  (a) => (a as ActivationInterface).squash !== undefined,
+  (a) => hasScalarSquash(a),
 ) as ActivationInterface[];
 
 for (const size of sizes) {
@@ -35,7 +37,9 @@ for (const size of sizes) {
     baseline: true,
     fn: () => {
       for (const squashFunction of squashFunctions) {
-        const tempActivations = rawValues.map((v) => squashFunction.squash(v));
+        const tempActivations = rawValues.map((v) =>
+          squash(squashFunction.getName(), v)
+        );
         calculateSquashError(ideal, tempActivations);
       }
     },
