@@ -9,6 +9,7 @@ import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
 import { clampAndTrack } from "@utils/OverflowGuardStats.ts";
 import {
   OUTLIER_REPAIR_SHARE,
+  pickOutlier,
   shrinkOutlier,
 } from "@mutate/MagnitudeOutlierRepair.ts";
 
@@ -88,11 +89,13 @@ export class ModBias extends AbstractMutationOperator {
    * one decade per call.
    *
    * The regularised path snaps an out-of-range bias straight to the limit,
-   * which is likely to change the output and be rejected by selection, and a
-   * uniform pick over a large creature almost never reaches the outlier. So
+   * which is likely to change the output and be rejected by selection. So
    * when a candidate is beyond the limit, {@link OUTLIER_REPAIR_SHARE} of the
-   * calls repair one of them instead, and the rest mutate normally. Constant
-   * and frozen neurons are never candidates.
+   * calls repair one of them instead, and the rest mutate normally. The pick
+   * is weighted by the decades each bias still sits above the limit
+   * ({@link pickOutlier}), so a lone 9e15 is not drowned out by thousands of
+   * values just beyond it. Constant and
+   * frozen neurons are never candidates.
    *
    * Draws no random number when no candidate is out of range, so creatures in
    * range keep their seeded behaviour.
@@ -122,7 +125,13 @@ export class ModBias extends AbstractMutationOperator {
     const rng = getRandomNumberGenerator();
     if (rng.random() >= OUTLIER_REPAIR_SHARE) return false;
 
-    const index = outliers[Math.floor(rng.random() * outliers.length)];
+    const index = outliers[
+      pickOutlier(
+        outliers.map((i) => this.creature.neurons[i].bias),
+        limit,
+        rng.random(),
+      )
+    ];
     const neuron = this.creature.neurons[index];
     neuron.bias = shrinkOutlier(neuron.bias, limit);
     delete this.creature.uuid;
