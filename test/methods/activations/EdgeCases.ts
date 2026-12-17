@@ -4,6 +4,7 @@
  * Tests behaviour at:
  * - x = 0 (often a special point)
  * - Large positive and large negative values
+ * - Non-finite inputs (NaN, ±Infinity)
  * - Boundary values specific to each activation
  *
  * The x = 0, large-positive and large-negative families are table-driven
@@ -13,8 +14,16 @@
  * @module
  */
 
-import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertThrows,
+} from "@std/assert";
+import { ActivationError } from "@errors/ActivationError.ts";
 import { squash } from "@wasm/ActivationMethods.ts";
+import { Activations } from "@methods/activations/Activations.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
 
 /** Inclusive/exclusive range expectation for cases without an exact value. */
 type SquashBounds = {
@@ -155,6 +164,88 @@ Deno.test("StdInverse: squash(0) produces large magnitude (1/x near zero)", () =
   assert(
     Math.abs(result) > 1e10,
     `StdInverse: squash(0) should be very large magnitude, got ${result}`,
+  );
+});
+
+// --- Non-finite input handling ---
+
+/** Activations that should produce a finite result for non-finite inputs. */
+const ACTIVATIONS_HANDLING_NON_FINITE: string[] = [
+  "LOGISTIC",
+  "ReLU",
+  "ReLU6",
+  "TANH",
+  "STEP",
+  "GAUSSIAN",
+  "Exponential",
+  "SQUARE",
+];
+
+for (const name of ACTIVATIONS_HANDLING_NON_FINITE) {
+  Deno.test(`${name}: squash handles non-finite inputs gracefully`, () => {
+    for (const x of [NaN, Infinity, -Infinity]) {
+      const result = squash(name, x);
+      assert(
+        Number.isFinite(result),
+        `${name}: squash(${x}) = ${result}, expected finite`,
+      );
+    }
+  });
+}
+
+/** squash(name, x) for a non-finite x equals squash(name, 0) (Issue #4295). */
+const NON_FINITE_SQUASH_VALUES: ReadonlyArray<readonly [string, number]> = [
+  ["LOGISTIC", 0.5],
+  ["ReLU", 0],
+  ["ReLU6", 0],
+  ["TANH", 0],
+  ["STEP", 0],
+  ["GAUSSIAN", 1],
+  ["Exponential", 1],
+  ["SQUARE", 0],
+];
+
+for (const [name, expected] of NON_FINITE_SQUASH_VALUES) {
+  Deno.test(`${name}: a non-finite input squashes as 0`, () => {
+    for (const x of [NaN, Infinity, -Infinity]) {
+      assertEquals(squash(name, x), expected, `${name}: squash(${x})`);
+    }
+  });
+}
+
+Deno.test("every scalar squash but StdInverse squashes a non-finite input as 0", () => {
+  const names = Activations.list()
+    .filter(hasScalarSquash)
+    .map((a) => a.getName())
+    .filter((n) => n !== "StdInverse");
+  assert(
+    names.length > 30,
+    `expected every scalar squash, got ${names.length}`,
+  );
+  for (const name of names) {
+    const atZero = squash(name, 0);
+    for (const x of [NaN, Infinity, -Infinity]) {
+      assertEquals(squash(name, x), atZero, `${name}: squash(${x})`);
+    }
+  }
+});
+
+Deno.test("StdInverse: +/-Infinity squashes as 0, not as the 1/0 pole", () => {
+  // squash(0) is the 1/0 pole (about -1e15); 1/x tends to 0 at +/-Infinity.
+  for (const x of [Infinity, -Infinity]) {
+    assertEquals(squash("StdInverse", x), 0, `StdInverse: squash(${x})`);
+  }
+});
+
+Deno.test("StdInverse: NaN throws ActivationError (NON_FINITE_RESULT)", () => {
+  const error = assertThrows(
+    () => squash("StdInverse", NaN),
+    ActivationError,
+  );
+  assertEquals(error.reason, "NON_FINITE_RESULT");
+  assertEquals(
+    error.message,
+    "StdInverse: Activation NaN is not finite, rawInput: NaN",
   );
 });
 

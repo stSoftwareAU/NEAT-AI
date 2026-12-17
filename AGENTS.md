@@ -713,7 +713,15 @@ actionable error pointing at `./build.sh`.
   squash/unSquash stay TypeScript f64 in that file, because WASM is f32 and
   values near +/-1e12 lose thousands of units to f32 rounding, breaking the
   round-trip invariant in `test/propagate/ToValue.ts`; neat-core exports no f64
-  path.
+  path. The bridge also guards its input, which is not maths: `squash` squashes
+  a non-finite input as 0 (StdInverse returns 0 for ±Infinity, its 1/x limit,
+  because its `squash(0)` is the 1/0 pole, and still throws `ActivationError`
+  `NON_FINITE_RESULT` for NaN), and `derivative` throws `ActivationError`
+  (`NON_FINITE_INPUT`) for one, where the WASM kernels return NaN or an
+  arbitrary value. The removed classes had no single non-finite rule, so the
+  `squash` result differs from theirs for most squashes (CHANGELOG.md lists
+  them); the production forward pass is WASM's own and does not go through the
+  bridge.
 - **Hidden-neuron pruning** (`src/wasm/WasmPruneNeuron.ts`): `corePruneNeuron`
   bridges discovery's `removeHarmfulNeuron` / `removeLowImpactNeuron` onto
   core's `prune_neuron`, which owns the mean bias fold, the removal, the memetic
