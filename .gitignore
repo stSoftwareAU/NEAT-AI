@@ -14,6 +14,8 @@ junit.xml
 publish-output.log
 !.github
 !.gitleaks.toml
+# Exact Deno pin read by CI (setup-deno deno-version-file) and hosts.
+!.deno-version
 # Anthropic OSS Scanner build image and threat-model brief.
 !.oss-scanner
 on/
