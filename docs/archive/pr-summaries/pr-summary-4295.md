@@ -189,7 +189,10 @@ flowchart LR
   squash but StdInverse squashes a non-finite input as 0", which checks
   `squash(name, x) === squash(name, 0)` for every scalar squash, and split for
   StdInverse into "+/-Infinity squashes as 0, not as the 1/0 pole" and "NaN
-  throws ActivationError (NON_FINITE_RESULT)", which asserts the reason.
+  throws ActivationError (NON_FINITE_RESULT)", which asserts the reason and the
+  message `StdInverse: Activation NaN is not finite, rawInput: NaN`. The
+  `StdInverse` class doc comment now says ±Infinity squashes to 0 and NaN
+  throws.
 - `test/methods/activations/ReLU.ts`: restored `squash(ReLU, Infinity) ≈ 0`.
   This PR removes no assertion.
 - `./quality.sh --skip-discovery --rust-scorer-bin=<built rust_scorer>` with

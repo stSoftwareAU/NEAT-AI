@@ -243,6 +243,10 @@ Deno.test("StdInverse: NaN throws ActivationError (NON_FINITE_RESULT)", () => {
     ActivationError,
   );
   assertEquals(error.reason, "NON_FINITE_RESULT");
+  assertEquals(
+    error.message,
+    "StdInverse: Activation NaN is not finite, rawInput: NaN",
+  );
 });
 
 // --- Large positive inputs ---

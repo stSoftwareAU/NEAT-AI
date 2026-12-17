@@ -9,7 +9,8 @@ import { safeZoneAdjustment } from "@methods/activations/SafeZoneAdjustment.ts";
  * f⁻¹(y) = 1 / y
  *
  * Avoids division by near-zero: an input of 0 squashes to the 1/0 pole
- * (about -1e15). A non-finite input squashes to 0.
+ * (about -1e15). An input of ±Infinity squashes to 0, the 1/x limit; NaN
+ * throws `ActivationError` (`NON_FINITE_RESULT`).
  *
  * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
  * is called through `@wasm/ActivationMethods.ts`.
