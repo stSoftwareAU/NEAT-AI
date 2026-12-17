@@ -10,8 +10,10 @@ in one jump. This PR adds a graduated outlier repair to `ModWeight` and
 half of the calls drop one such value by a decade towards the limit. The
 `Score.ts` overflow warning now says what it does and is logged once per run.
 
-The fleet-side criteria (inspect the 9e15 creature, quote a clean ARGENTINA run)
-are still open. Part of #4306
+The ARGENTINA champion is inspected below: the two ~9e15 values are weights from
+`input-48` into two SINE neurons, and none is frozen. The coordination note is
+posted on #4304. A clean ARGENTINA run from the fleet is still open, because it
+needs this change deployed. Part of #4306
 
 ## Spec
 
@@ -24,7 +26,10 @@ are still open. Part of #4306
   a ~1e15 weight is saturated, so a one-decade drop is expected to leave its
   output unchanged. Selection then keeps the step, because the magnitude penalty
   strictly falls. A snap to ±100 is far more likely to change the output and be
-  rejected. This is an inference and was not measured on the real creature.
+  rejected. This holds only for a saturating target. In the real champion both
+  ~9e15 weights feed SINE neurons, which are periodic, so a step there can
+  change the output. It is then kept only if the score holds. This was not
+  measured with the creature's training data.
 
 ### Essential Design Decisions
 
@@ -51,14 +56,50 @@ are still open. Part of #4306
   directories. Develop is still at `cf86dbd1`, the commit the issue cites, so
   nothing has landed since the issue was opened. #4304 (the `Score.ts` rewrite)
   is still open, and this PR changes only the warning block there.
-- I fetched `best/location/v1/ARGENTINA.json` from the default branch of
-  stSoftwareAU/GRQ-portfolio (last commit `1f3bf5d96f`, 2026-04-25). It is
-  **not** the 9e15 creature: it has 325 neurons and 7,388 synapses, and the log
-  describes 3,237 and 21,128. Its only value above 10⁶ is weight
-  `input-848 → legacy-neuron-113199457` (SQRT) = 7,657,255.77, which is not
-  frozen. It has 656 weights and 6 biases above 100, so this repair applies to
-  it too. The fleet hosts must be evolving a champion that is not on that
-  branch.
+- The ARGENTINA champion is `v1/ARGENTINA.json` in stSoftwareAU/GRQ-location
+  (branch `Develop`, commit `3ec8b200b1`, 2026-12-17T03:21Z). The older copy in
+  GRQ-portfolio (`best/location/v1/ARGENTINA.json`, April) is a different
+  creature. The GRQ-location file is the logged lineage's current published
+  champion, a slightly later member than the one the log scored. Its largest
+  value is exactly 8986517513291761, the logged `max`. Its absolute weights and
+  biases sum to 17635559800323648, within about 1,300 of the logged `total`
+  (17635559800322334). The counts are close but not identical: 1,137 neurons
+  plus 2,104 inputs and 21,143 synapses, against the log's 3,237 and 21,128. Its
+  score tag is 0.88049, and the log gives 0.88032.
+- Values above 10⁶ in that champion: 16, all **weights**, none **frozen** (the
+  file has no frozen synapse or neuron). No bias exceeds 10⁶; the largest bias
+  is 111,724. Every one comes straight from an input:
+
+  | Weight           | From         | To (squash)                                   |
+  | ---------------- | ------------ | --------------------------------------------- |
+  | 8986517513291761 | `input-48`   | `neuron-497863042` (SINE)                     |
+  | 8649042113150232 | `input-48`   | `legacy-neuron-134268119` (SINE)              |
+  | −37,028,188      | `input-436`  | `neuron-497863042` (SINE)                     |
+  | −36,862,336      | `input-436`  | `legacy-neuron-134268119` (SINE)              |
+  | 24,328,267       | `input-961`  | `199b72ac-b139-4b58-8363-e9b7aee35139` (SELU) |
+  | 15,299,608       | `input-53`   | `neuron-497863042` (SINE)                     |
+  | −12,232,428      | `input-1392` | `neuron-1337122278` (SOFTSIGN)                |
+  | 8,756,753        | `input-848`  | `legacy-neuron-926617120` (SQRT)              |
+  | 6,988,731        | `input-53`   | `legacy-neuron-134268119` (SINE)              |
+  | 6,669,290        | `input-18`   | `legacy-neuron-926617120` (SQRT)              |
+  | 3,853,088        | `input-931`  | `legacy-neuron-926617120` (SQRT)              |
+  | 2,110,169        | `input-567`  | `neuron-116787052` (ELU)                      |
+  | 1,771,026        | `input-400`  | `neuron-19189652` (ArcTan)                    |
+  | −1,544,373       | `input-809`  | `neuron-497863042` (SINE)                     |
+  | −1,361,800       | `input-809`  | `legacy-neuron-134268119` (SINE)              |
+  | 1,261,851        | `input-594`  | `neuron-1196179005` (TANH)                    |
+
+  The two SINE neurons feed on through ordinary weights: `neuron-497863042` into
+  `legacy-neuron-1678421239` (SELU, 0.714) and `neuron-113359430` (HARD_TANH,
+  0.264), and `legacy-neuron-134268119` into `legacy-neuron-717406128` (SELU,
+  −0.436). The SQRT neuron's outward weights are tiny (−2.1e−5 and −0.0028). The
+  file has 2,513 weights and 13 biases above 100, so the repair applies to it. I
+  read it with a throwaway Python script outside the checkout. The script is not
+  committed.
+- Coordination with #4304: I posted a note on #4304 (issuecomment-7794551496).
+  It says this PR changes only the overflow warning block, and that the
+  once-per-run gate and the new wording must survive whichever change merges
+  second.
 
 ## Evidence
 
@@ -90,8 +131,9 @@ flowchart TD
   8986517513291761`. With
   the base `Score.ts`, `test/score/MagnitudeOverflowWarning.ts` failed with
   `got 3` warnings, still saying `Clamping to`. Both pass after the fix. This
-  used a synthetic creature of 2,001 synapses carrying the logged value; the
-  production creature itself was not available (see Undiscoverable Facts).
+  used a synthetic creature of 2,001 synapses carrying the logged value. The
+  production champion was inspected (see Undiscoverable Facts) but not evolved,
+  because its training data is not on this host.
 - **regression test** —
   `test/mutate/MagnitudeOutlierRepair.ts::MagnitudeOutlierRepair #4306: ModWeight walks a positive 9e15 weight into range`
   and
@@ -101,18 +143,18 @@ flowchart TD
 
 <!-- vibe-spec-review inputs="diff+issue-body" -->
 
-- **partial** — Inspect the ARGENTINA champion and record which values exceed
-  10⁶, whether they are weights or biases, whether they are frozen, and what
-  they feed — evidence: Undiscoverable Facts above — reviewer: missing — reason:
-  I inspected the champion on GRQ-portfolio's default branch and recorded it
-  above (the reviewer saw only the diff). The 9e15 creature (uuid
-  `1908490b-2f53-553f-8445-ae0d3a8f6832`) is not on that branch. external: an
-  operator on grq@GRQ-16 runs `deno run --allow-read` on the host's
-  `../GRQ-portfolio/best/location/v1/ARGENTINA.json` and lists values with
-  `|v| > 1e6`, giving each one's type, frozen flag and target squash.
+- **met** — Inspect the ARGENTINA champion and record which values exceed 10⁶,
+  whether they are weights or biases, whether they are frozen, and what they
+  feed — evidence: Undiscoverable Facts above (GRQ-location `v1/ARGENTINA.json`
+  at `3ec8b200b1`: 16 values, all unfrozen weights from inputs, mostly into two
+  SINE neurons) — reviewer: met
 - **met** — Give outliers a way out — evidence:
   `src/mutate/MagnitudeOutlierRepair.ts`, `src/mutate/ModWeight.ts`
-  (`repairOutlier`), `src/mutate/ModBias.ts` (`repairOutlier`) — reviewer: met
+  (`repairOutlier`), `src/mutate/ModBias.ts` (`repairOutlier`) — reviewer: met —
+  open risk the reviewer raised from the inspection: the repair picks uniformly
+  among out-of-range values. The champion has 2,513 weights above 100, so a
+  given `ModWeight` call reaches the 9e15 weight about once in 5,000. Its SINE
+  target also means a step may be rejected. Neither was measured.
 - **met** — Regression test that would have caught this: a creature with
   thousands of ordinary weights and **one** at 8.99×10¹⁵ must end up with that
   value reduced (repair) … Keep the existing all-weights test — evidence:
@@ -122,11 +164,11 @@ flowchart TD
 - **partial** — Make the warning say what it does, and log it once per creature
   lineage or run rather than once per scored creature. Coordinate with #4304 —
   evidence: `src/architecture/Score.ts`,
-  `test/score/MagnitudeOverflowWarning.ts` — reviewer: partial — reason: the
-  wording and the once-per-run gate are done. For #4304, this PR changes only
-  the warning block and the formula #4304 moves is untouched, but no comment has
-  been posted on #4304. Remaining: whichever of this PR and #4304 merges second
-  keeps the once-per-run gate and the new text.
+  `test/score/MagnitudeOverflowWarning.ts`, note on #4304
+  (issuecomment-7794551496) — reviewer: partial — reason: the wording and the
+  once-per-run gate are done, and the coordination note is posted. #4304 has no
+  PR and has not replied, so nobody there has confirmed it will keep the gate
+  and the wording.
 - **missing** — Close on a quoted ARGENTINA run from the fleet that has no
   `magnitude overflow` line — reviewer: missing — reason: external: it needs
   this change deployed to the GRQ fleet, then a quoted ARGENTINA evolve log from

@@ -19,11 +19,16 @@ export const OUTLIER_REPAIR_SHARE = 0.5;
  * One repair step for a value beyond `limit`: drops it one decade, never below
  * `limit`, and keeps its sign.
  *
- * A decade rather than a snap to the limit is deliberate. A neuron fed by a
- * ~1e15 weight is saturated, so dropping one decade is expected to leave its
- * output unchanged; selection then keeps the step, because the magnitude
- * penalty strictly falls. A snap straight to ±`limit` is far more likely to
- * change the output and be rejected. About 14 steps walk 9e15 down to 100.
+ * A decade rather than a snap to the limit is deliberate. When the target
+ * squash saturates, a neuron fed by a ~1e15 weight is pinned, so dropping one
+ * decade is expected to leave its output unchanged; selection then keeps the
+ * step, because the magnitude penalty strictly falls. A snap straight to
+ * ±`limit` is far more likely to change the output and be rejected. About 14
+ * steps walk 9e15 down to 100.
+ *
+ * Not every target saturates. In the ARGENTINA champion both ~9e15 weights
+ * feed SINE neurons, which are periodic, so a step there can change the
+ * output; it is still kept only if the score holds.
  *
  * @param value - The out-of-range weight or bias.
  * @param limit - The regularisation limit (`maxAbsoluteWeight` or
