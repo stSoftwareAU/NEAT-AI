@@ -73,7 +73,6 @@ Deno.test(
     const config = createBackPropagationConfig({
       sparseRatio: 1,
       disableRandomSamples: true,
-      generations: 0,
     });
     const sparseConfig = new SparseConfig(
       creature.exportJSON(),

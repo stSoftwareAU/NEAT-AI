@@ -34,7 +34,6 @@ Deno.test("AND", async () => {
           targetError: 0.1,
           iterations: 10_000,
           learningRate: 1,
-          generations: 50,
         });
 
         if (results.error > 0.1 && attempts < 100) continue;

@@ -685,12 +685,10 @@ structures.
 
 ### 🔧 Key Backpropagation Parameters
 
-| Parameter                              | Default         | Description                                          |
-| -------------------------------------- | --------------- | ---------------------------------------------------- |
-| `backpropagation.learningRate`         | `0.01`          | Step size for weight updates                         |
-| `backpropagation.batchSize`            | `64`            | Training samples per batch                           |
-| `backpropagation.generations`          | `1–10` (random) | Backprop iterations per evolutionary generation      |
-| `backpropagation.learningRateStrategy` | Random          | One of: `fixed`, `decay`, `adaptive`, `warm_restart` |
+| Parameter                              | Default | Description                                          |
+| -------------------------------------- | ------- | ---------------------------------------------------- |
+| `backpropagation.learningRate`         | `0.01`  | Step size for weight updates                         |
+| `backpropagation.learningRateStrategy` | Random  | One of: `fixed`, `decay`, `adaptive`, `warm_restart` |
 
 **Recommendations**:
 
@@ -868,12 +866,8 @@ Large data sets affect both training time and memory consumption.
 - **Use `discoverySampleRate`** to control how much data is sent to the
   discovery phase. For data sets over 100,000 records, sampling 5–10% is usually
   sufficient.
-- **Backpropagation batch size** (`backpropagation.batchSize`): Larger batches
-  use more memory but provide more stable gradients. Start with 64 and increase
-  to 128–256 for large data sets.
-- **Sparse training** (`backpropagation.sparseRatio`): Set below 1.0 to use only
-  a fraction of training data per backpropagation pass. Values of 0.5–0.8 can
-  halve training time with minimal quality loss.
+- **Backpropagation sample rate** (`trainingSampleRate`): Set below 1.0 to train
+  on a sample of the records in each pass.
 - **Discovery flush thresholds**: For very large data sets, lower
   `discoveryRustFlushRecords` and `discoveryRustFlushBytes` to flush data more
   frequently, preventing memory spikes.

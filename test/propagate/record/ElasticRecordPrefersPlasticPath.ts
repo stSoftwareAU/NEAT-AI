@@ -39,7 +39,6 @@ Deno.test("record: prefers plastic paths over saturated ArcTan parents", () => {
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
   const _output = creature.activateAndTrace(

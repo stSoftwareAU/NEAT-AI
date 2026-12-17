@@ -68,7 +68,6 @@ Deno.test("IF activation: training reduces error after weight perturbation", asy
     const resultC = train(creatureC, ts, {
       iterations: 1000,
       targetError: errorB - 0.01,
-      generations: 10,
     });
 
     await Deno.writeTextFile(
@@ -170,7 +169,6 @@ Deno.test("IF activation: training reduces error and recovers bias after perturb
     const resultC = train(creatureC, ts, {
       iterations: 1000,
       targetError: errorB - 0.01,
-      generations: 10,
     });
 
     await Deno.writeTextFile(

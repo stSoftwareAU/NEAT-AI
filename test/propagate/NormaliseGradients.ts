@@ -22,7 +22,6 @@ Deno.test("NormaliseGradients - default false preserves summing behaviour", () =
   // With normaliseGradients defaulting to false, gradient accumulation
   // should behave identically to the existing sum-based approach.
   const config = createBackPropagationConfig({
-    generations: 1,
     learningRate: 0.1,
   });
   assertEquals(
@@ -35,13 +34,11 @@ Deno.test("NormaliseGradients - default false preserves summing behaviour", () =
 const ONE_STEP_OPTIONS = {
   iterations: 1,
   targetError: 0,
-  generations: 1,
   learningRate: 0.1,
   plankConstant: 1e-12,
   maximumWeightAdjustmentScale: 10,
   maximumBiasAdjustmentScale: 10,
   disableRandomSamples: true,
-  batchSize: 1,
 };
 
 /**

@@ -55,7 +55,6 @@ Deno.test("record(IF): prefers plastic positive-branch paths over saturated ArcT
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
   creature.activateAndTrace(new Float32Array([1, 1]), false, sparseConfig);

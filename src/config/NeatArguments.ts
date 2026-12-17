@@ -273,9 +273,6 @@ export interface NeatArguments {
    */
   subnetworkIndexSize: number;
 
-  /** The number of training samples per batch. */
-  trainingBatchSize: number;
-
   /** If set to n, will output the training status every n iterations (log : 1 will log every iteration) */
   log: number;
 
@@ -353,9 +350,6 @@ export interface NeatArguments {
    * `skipMinRunLength` definition of a run worth acting on.
    */
   deepChainMinLength: number;
-
-  /** Determine how many neurons to select based on the sparseRatio. */
-  sparseRatio: number;
 
   /** The ratio of breeding over all the creatures versus within the species */
   globalBreedingRate: number;

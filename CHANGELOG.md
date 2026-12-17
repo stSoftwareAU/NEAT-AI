@@ -123,6 +123,19 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4240:** training options the Rust trainer ignored without a word are
+  removed, and setting one now throws a `ConfigurationError` (`REMOVED_OPTION`)
+  before anything trains: `generations`, `trainingMutationRate`,
+  `limitBiasScale`, `limitWeightScale`, `disableBiasAdjustment`,
+  `disableWeightAdjustment`, `batchSize`, `initialLearningRate` (every
+  learning-rate strategy starts from `learningRate`), `l1WeightDecay`,
+  `l2WeightDecay`, `l1BiasDecay`, `l2BiasDecay` and the `TrainOptions` field
+  `log`. The `NeatOptions` `trainingBatchSize` and `sparseRatio` are removed the
+  same way; GRQ stops passing `sparseRatio` first (GRQ #6207, to merge before
+  this one). `trainDir` refuses a `sparseRatio` below 1 with a
+  `RustTrainDirError` (`SPARSE`): the Rust trainer updates every neuron. The
+  evolution sweep bench loses its `--sparse-ratios` axis, and
+  `scripts/profileEvolveDir.ts` its `--sparse-ratio` flag.
 - **Issue #4295:** `UnSquashInterface` and `hasUnSquash` are deleted, along with
   the TypeScript `squash`, `derivative`, `unSquash` and `calculateError` methods
   on the scalar activation classes. Call `@wasm/ActivationMethods.ts` instead.

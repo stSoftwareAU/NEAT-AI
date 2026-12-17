@@ -28,7 +28,6 @@ function activateAndRecord(
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
   creature.activateAndTrace(new Float32Array(input), false, sparseConfig);
