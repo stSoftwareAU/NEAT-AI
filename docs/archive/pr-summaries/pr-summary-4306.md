@@ -141,7 +141,14 @@ flowchart TD
   PR #4307 and this PR deployed to the GRQ fleet, then an ARGENTINA evolve log
   quoted from GRQ-logs that has no `magnitude overflow` line. The warning stops
   once both ~9e15 weights have taken one repair step, because the total then
-  drops below `Number.MAX_SAFE_INTEGER`.
+  drops below `Number.MAX_SAFE_INTEGER`. Re-checked on 2026-12-17 at about
+  06:15Z. `stSoftwareAU/GRQ-logs` holds no ARGENTINA run after v9.1.30 was
+  released at 04:52Z, the first release with #4307. Its head (`1de4744c90`) has
+  three files, `GRQ-3-scorer.log`, `GRQ-10-sloth-degraded.log` and
+  `GRQ-11-nigel-degraded.log`. None of them mentions ARGENTINA or contains
+  `magnitude overflow`. The last `grq@GRQ-16` push was `c1e01cc3a5` at
+  2026-12-16T22:35Z, before that release. This PR is not released yet, so no
+  fleet run can carry it.
 
 ## Standards Review
 
