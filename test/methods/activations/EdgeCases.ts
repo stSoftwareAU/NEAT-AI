@@ -185,6 +185,26 @@ for (const name of ACTIVATIONS_HANDLING_NON_FINITE) {
   });
 }
 
+/** squash(name, x) for a non-finite x equals squash(name, 0) (Issue #4295). */
+const NON_FINITE_SQUASH_VALUES: ReadonlyArray<readonly [string, number]> = [
+  ["LOGISTIC", 0.5],
+  ["ReLU", 0],
+  ["ReLU6", 0],
+  ["TANH", 0],
+  ["STEP", 0],
+  ["GAUSSIAN", 1],
+  ["Exponential", 1],
+  ["SQUARE", 0],
+];
+
+for (const [name, expected] of NON_FINITE_SQUASH_VALUES) {
+  Deno.test(`${name}: a non-finite input squashes as 0`, () => {
+    for (const x of [NaN, Infinity, -Infinity]) {
+      assertEquals(squash(name, x), expected, `${name}: squash(${x})`);
+    }
+  });
+}
+
 // --- Large positive inputs ---
 
 const LARGE_POSITIVE_CASES: readonly SquashCase[] = [

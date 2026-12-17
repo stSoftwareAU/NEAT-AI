@@ -191,10 +191,12 @@ function clampToF32Range(value: number): number {
 /**
  * Apply squash function to a value.
  * Delegates to WASM unconditionally (except StdInverse, see the module doc).
- * A non-finite input (NaN, +/-Infinity) is squashed as 0, which reproduces the
- * removed TypeScript classes' guard (ReLU, TANH, STEP and most others returned
- * 0, LOGISTIC 0.5 = squash(0)) for this module's TypeScript callers. The
- * production forward pass is WASM's own and does not go through this function.
+ * A non-finite input (NaN, +/-Infinity) is squashed as 0, the value most of the
+ * removed TypeScript classes returned for one (ReLU, TANH, STEP and others;
+ * LOGISTIC's 0.5 is squash(0)). GAUSSIAN, SELU, LogSigmoid, Exponential and
+ * Softplus returned a range bound instead, so for those the result differs but
+ * is still finite. The production forward pass is WASM's own and does not go
+ * through this function.
  *
  * @param squashName - The name of the squash function
  * @param value - The value to squash

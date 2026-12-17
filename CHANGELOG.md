@@ -88,9 +88,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   BIPOLAR snap to their levels; Cube, TAN and SQUARE are bounded), and the
   clamped target sets the recorded error. `IF`, `MINIMUM` and `MAXIMUM` are
   unchanged. The bridge `derivative` throws `ActivationError`
-  (`NON_FINITE_INPUT`) for a non-finite input, and the bridge `squash` treats a
-  non-finite input as 0, so both keep the contract the removed TypeScript
-  methods had instead of returning WASM's NaN or arbitrary value.
+  (`NON_FINITE_INPUT`) for a non-finite input, as the removed methods did. The
+  bridge `squash` treats a non-finite input as 0, which matches most removed
+  classes; GAUSSIAN, SELU, LogSigmoid, Exponential and Softplus used to return a
+  range bound.
 - **Issue #4306:** the `Weight/bias magnitude overflow` warning in `Score.ts` is
   logged once per run, and it now says what it does. It caps only the cached
   max/total statistics; the weights and biases are unchanged and the magnitude
