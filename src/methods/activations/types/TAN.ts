@@ -1,10 +1,6 @@
-import { ActivationError } from "@errors/ActivationError.ts";
 import type { SimplifyBiasInterface } from "@optimize/SimplifyBiasInterface.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { ErrorHelper } from "@propagate/ErrorHelper.ts";
-import { ERROR_EPSILON } from "@methods/activations/AbstractActivationInterface.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 
 /**
  * TAN Activation Function
@@ -14,9 +10,11 @@ import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.t
  *
  * Reference:
  * https://en.wikipedia.org/wiki/Trigonometric_functions#Tangent
+ *
+ * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
+ * is called through `@wasm/ActivationMethods.ts`.
  */
-export class TAN
-  implements ActivationInterface, UnSquashInterface, SimplifyBiasInterface {
+export class TAN implements ActivationInterface, SimplifyBiasInterface {
   public mutationProbability = 2;
   public static readonly NAME = "TAN";
 
@@ -37,110 +35,6 @@ export class TAN
     return bias % Math.PI;
   }
 
-  squash(x: number): number {
-    const result = Math.tan(x);
-    if (!Number.isFinite(result)) return 0;
-    return this.range.limit(result, x);
-  }
-
-  unSquash(activation: number, hint?: number): number {
-    if (!Number.isFinite(activation)) {
-      throw new ActivationError(
-        "Activation must be finite.",
-        "NON_FINITE_INPUT",
-        this.getName(),
-        activation,
-      );
-    }
-
-    const baseValue = Math.atan(activation);
-
-    if (hint !== undefined && Number.isFinite(hint)) {
-      const difference = hint - baseValue;
-      const adjustment = Math.round(difference / Math.PI) * Math.PI;
-      return baseValue + adjustment;
-    }
-
-    return baseValue;
-  }
-
-  /**
-   * Computes the derivative of the tangent (TAN) activation function.
-   *
-   * The tangent function is defined as:
-   *    f(x) = tan(x)
-   *
-   * The derivative is:
-   *    f'(x) = 1 + tan²(x)
-   *
-   * This function is undefined at odd multiples of π/2 due to vertical asymptotes,
-   * but we cap the result to prevent instability in gradient-based methods.
-   * The output is guaranteed to be finite for all finite x.
-   *
-   * @param x - The input value.
-   * @returns The capped derivative of tan(x).
-   * @throws If x is not a finite number.
-   *
-   * References:
-   * - https://en.wikipedia.org/wiki/Tangent_function
-   */
-  derivative(x: number): number {
-    if (!Number.isFinite(x)) {
-      throw new ActivationError(
-        `${this.getName()}.derivative received non-finite input: ${x}`,
-        "NON_FINITE_INPUT",
-        this.getName(),
-        x,
-      );
-    }
-
-    const tanX = Math.tan(x);
-    const d = 1 + tanX * tanX;
-
-    // Cap derivative to avoid exploding gradients (arbitrarily chosen bounds)
-    if (!Number.isFinite(d) || d > 1000) return 1000;
-    return d;
-  }
-
-  /**
-   * Calculates error for TAN (tangent) activation.
-   *
-   * Summary:
-   *   f(x)   = tan(x)
-   *   f′(x)  = 1 / cos²(x)
-   *   f⁻¹(y) = arctan(y)
-   *
-   * Strategy:
-   *   ✅ Use derivative unless slope is dangerously large (near asymptote)
-   *   🥽 Fallback to unSquash (arctan) if slope > MAX_SAFE
-   *   🔒 Clamp result to prevent exploding gradients
-   *
-   * Notes:
-   *   - tan(x) is periodic and unbounded
-   *   - Derivative explodes near x = ±π/2 ± nπ
-   *   - Fallback to arctan is fast and exact
-   */
-  calculateError(
-    currentActivation: number,
-    targetActivation: number,
-    currentValue: number,
-  ): number {
-    const rawError = targetActivation - currentActivation;
-    if (Math.abs(rawError) < ERROR_EPSILON) return 0;
-
-    const slope = this.derivative(currentValue);
-    const MAX_SAFE_SLOPE = 1e8;
-
-    let error: number;
-    if (Math.abs(slope) < MAX_SAFE_SLOPE) {
-      error = rawError / slope;
-    } else {
-      const targetValue = this.unSquash(targetActivation, currentValue);
-      error = targetValue - currentValue;
-    }
-
-    return ErrorHelper.calculateClampedError(error);
-  }
   /**
    * Safe Zone Adjustment for TAN
    *

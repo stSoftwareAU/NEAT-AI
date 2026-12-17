@@ -31,7 +31,6 @@ Deno.test("Creature.record: ArcTan saturation does not produce astronomical erro
   const config = createBackPropagationConfig({
     sparseRatio: 1,
     disableRandomSamples: true,
-    generations: 0,
   });
   const sparseConfig = new SparseConfig(creature.exportJSON(), config);
 

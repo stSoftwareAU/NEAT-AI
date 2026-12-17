@@ -1,4 +1,5 @@
 import { assert, assertAlmostEquals } from "@std/assert";
+import { derivative, squash, unSquash } from "@wasm/ActivationMethods.ts";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
@@ -23,7 +24,6 @@ Deno.test("TANH - creature activation matches JS squash", () => {
     creature.exportJSON(),
     createBackPropagationConfig({}),
   );
-  const activation = new TANH();
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
     const data = new Float32Array([a]);
@@ -34,7 +34,7 @@ Deno.test("TANH - creature activation matches JS squash", () => {
       Math.abs(actual - actual2) < 0.00000001,
       "repeated calls should return the same result",
     );
-    const expected = activation.squash(a);
+    const expected = squash(TANH.NAME, a);
     assert(
       Math.abs(expected - actual) < 0.001,
       `${p}) Expected: ${expected}, actual: ${actual}, input: ${a}`,
@@ -43,50 +43,45 @@ Deno.test("TANH - creature activation matches JS squash", () => {
 });
 
 Deno.test("TANH - known values", () => {
-  const tanh = new TANH();
-  assertAlmostEquals(tanh.squash(0), 0, 1e-6);
+  assertAlmostEquals(squash(TANH.NAME, 0), 0, 1e-6);
   // tanh is odd: tanh(-x) = -tanh(x)
   assertAlmostEquals(
-    tanh.squash(1) + tanh.squash(-1),
+    squash(TANH.NAME, 1) + squash(TANH.NAME, -1),
     0,
     1e-6,
   );
-  assertAlmostEquals(tanh.squash(1), Math.tanh(1), 1e-6);
+  assertAlmostEquals(squash(TANH.NAME, 1), Math.tanh(1), 1e-6);
 });
 
 Deno.test("TANH - output range [-1, 1]", () => {
-  const tanh = new TANH();
   const inputs = [-1000, -10, -1, 0, 1, 10, 1000];
   for (const x of inputs) {
-    const y = tanh.squash(x);
+    const y = squash(TANH.NAME, x);
     assert(y >= -1 && y <= 1, `TANH(${x}) = ${y} should be in [-1, 1]`);
   }
 });
 
 Deno.test("TANH - edge cases", () => {
-  const tanh = new TANH();
-  assertAlmostEquals(tanh.squash(0), 0, 1e-6);
+  assertAlmostEquals(squash(TANH.NAME, 0), 0, 1e-6);
   // Large positive approaches 1
-  assertAlmostEquals(tanh.squash(100), 1, 0.001);
+  assertAlmostEquals(squash(TANH.NAME, 100), 1, 0.001);
   // Large negative approaches -1
-  assertAlmostEquals(tanh.squash(-100), -1, 0.001);
+  assertAlmostEquals(squash(TANH.NAME, -100), -1, 0.001);
 });
 
 Deno.test("TANH - derivative", () => {
-  const tanh = new TANH();
   // tanh'(0) = 1 - tanh(0)^2 = 1
-  assertAlmostEquals(tanh.derivative(0), 1, 0.01);
+  assertAlmostEquals(derivative(TANH.NAME, 0), 1, 0.01);
   // Derivative is always positive and <= 1
-  const d = tanh.derivative(1);
+  const d = derivative(TANH.NAME, 1);
   assert(d > 0 && d <= 1, `TANH derivative at 1 should be in (0, 1], got ${d}`);
 });
 
 Deno.test("TANH - unSquash round-trip", () => {
-  const tanh = new TANH();
   const inputs = [-1.5, -0.5, 0, 0.5, 1.5];
   for (const x of inputs) {
-    const squashed = tanh.squash(x);
-    const recovered = tanh.unSquash(squashed);
+    const squashed = squash(TANH.NAME, x);
+    const recovered = unSquash(TANH.NAME, squashed);
     assertAlmostEquals(recovered, x, 0.01, `unSquash(squash(${x})) should ≈ x`);
   }
 });

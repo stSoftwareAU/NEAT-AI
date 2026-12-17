@@ -28,6 +28,11 @@ export type RustTrainDirErrorReason =
   /** `feedbackLoop: true`. */
   | "FEEDBACK_LOOP"
   /**
+   * `sparseRatio` below 1: the Rust trainer updates every neuron, so a sparse
+   * ratio would be ignored (Issue #4240).
+   */
+  | "SPARSE"
+  /**
    * A frozen neuron or synapse, with a loaded library older than
    * NEAT-AI-Backpropagation 0.1.63, which would move frozen values
    * (Issue #4240). A current library keeps them in place.

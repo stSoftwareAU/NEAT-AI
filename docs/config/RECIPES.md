@@ -58,8 +58,7 @@ const config = createNeatConfig({
   populationSize: 50,
   iterations: 1_000,
   targetError: 0.05,
-  // Fixed values instead of random defaults
-  sparseRatio: 0.5,
+  // A fixed value instead of the random default
   globalBreedingRate: 0.5,
 });
 ```

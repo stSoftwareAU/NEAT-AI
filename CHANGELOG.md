@@ -67,6 +67,28 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4295:** the 33 scalar activation classes in
+  `src/methods/activations/types/` no longer implement `squash`, `derivative`,
+  `unSquash` or `calculateError`. That maths is neat-core's (WASM); TypeScript
+  calls it by name through `src/wasm/ActivationMethods.ts` (`squash(name, x)`,
+  `derivative(name, x)`, `unSquash(name, activation, hint?)`,
+  `calculateError(name, cur, target, value)`, `limitRange(name, value)`). A
+  class keeps only its name, `mutationProbability`, `range`,
+  `safeZoneAdjustment` and the optional `complexityPenalty` / `wasmAliasName` /
+  `simplifyBias`. `ActivationInterface` is now an alias of
+  `AbstractActivationInterface`, and `hasScalarSquash` means "not an aggregate".
+  The one exception is `StdInverse`, whose squash and unSquash stay TypeScript
+  f64 inside `src/wasm/ActivationMethods.ts`, because WASM is f32 and values
+  near +/-1e12 lose thousands of units to f32 rounding. The bridge `squash`
+  holds a finite input inside the f32 range before the WASM call, so a huge
+  finite input no longer turns Cosine or BENT_IDENTITY into NaN, and a finite
+  input that overflows inside the f32 kernel is held at core's range bound
+  instead of returning Infinity. Discovery's `record()` still clamps its target
+  with the class `range.limit`, not `limitRange`: the two differ (STEP and
+  BIPOLAR snap to their levels; Cube, TAN and SQUARE are bounded), and the
+  clamped target sets the recorded error. `IF`, `MINIMUM` and `MAXIMUM` are
+  unchanged.
+
 - **Issue #4240:** `trainDir` trains a creature with frozen neurons or synapses
   in Rust instead of refusing it with `FROZEN`. NEAT-AI-Backpropagation 0.1.63
   (#241) leaves each frozen bias and weight bit-identical and keeps the marks,
@@ -100,6 +122,23 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **Issue #4240:** training options the Rust trainer ignored without a word are
+  removed, and setting one now throws a `ConfigurationError` (`REMOVED_OPTION`)
+  before anything trains: `generations`, `trainingMutationRate`,
+  `limitBiasScale`, `limitWeightScale`, `disableBiasAdjustment`,
+  `disableWeightAdjustment`, `batchSize`, `initialLearningRate` (every
+  learning-rate strategy starts from `learningRate`), `l1WeightDecay`,
+  `l2WeightDecay`, `l1BiasDecay`, `l2BiasDecay` and the `TrainOptions` field
+  `log`. The `NeatOptions` `trainingBatchSize` and `sparseRatio` are removed the
+  same way; GRQ stops passing `sparseRatio` first (GRQ #6207, to merge before
+  this one). `trainDir` refuses a `sparseRatio` below 1 with a
+  `RustTrainDirError` (`SPARSE`): the Rust trainer updates every neuron. The
+  evolution sweep bench loses its `--sparse-ratios` axis, and
+  `scripts/profileEvolveDir.ts` its `--sparse-ratio` flag.
+- **Issue #4295:** `UnSquashInterface` and `hasUnSquash` are deleted, along with
+  the TypeScript `squash`, `derivative`, `unSquash` and `calculateError` methods
+  on the scalar activation classes. Call `@wasm/ActivationMethods.ts` instead.
 
 - **Issue #4240 (final clean-up):** the last pieces of the TypeScript training
   loop are gone. `src/architecture/training/TrainingSamples.ts` (sample-index

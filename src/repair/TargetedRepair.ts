@@ -31,7 +31,8 @@ import { removeHiddenNeuron } from "@compact/CompactUtils.ts";
 import { pruneOrphanMemeticReferences } from "@compact/MemeticCleanup.ts";
 import { moveConstantNeuronIntoPrefix } from "@architecture/NormaliseComputationalNeuronOrder.ts";
 import { repairInvalidIfNeuron } from "@architecture/RepairInvalidIfNeurons.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { squash as wasmSquashByName } from "@wasm/ActivationMethods.ts";
 import { neuronWireLabelForDiagnostics } from "@neuron/NeuronSerialization.ts";
 
 /** One entry in the repair's audit trail: rule → element → action. */
@@ -123,8 +124,10 @@ export function applyTargetedRepair(
         };
       }
 
-      const activation = neuron.findSquash() as ActivationInterface;
-      if (activation.squash) neuron.bias = activation.squash(neuron.bias);
+      const activation = neuron.findSquash();
+      if (hasScalarSquash(activation)) {
+        neuron.bias = wasmSquashByName(activation.getName(), neuron.bias);
+      }
       neuron.type = "constant";
       neuron.setSquash(undefined);
       moveConstantNeuronIntoPrefix(creature, named.indx);

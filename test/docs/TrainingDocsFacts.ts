@@ -5,7 +5,7 @@
  * caller programs against when training a creature. These tests pin the facts
  * those docs publish:
  *
- * - the `BackPropagationOptions` defaults (`generations`, `learningRate`, …),
+ * - the `BackPropagationOptions` defaults (`learningRate`, `sparseRatio`, …),
  * - the full `learningRateStrategy` union, including `"warm_restart"`,
  * - that `syntheticSynapses` lives on `TrainOptions` only — it is not a
  *   `NeatOptions` field, so `createNeatConfig()` drops it.
@@ -18,7 +18,6 @@ import { assert, assertEquals, assertFalse } from "@std/assert";
 import {
   type BackPropagationOptions,
   createBackPropagationConfig,
-  MAX_RANDOM_GENERATIONS,
 } from "@propagate/BackPropagation.ts";
 import { Creature } from "@creature";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
@@ -67,37 +66,12 @@ Deno.test("docs/api/TRAINING.md: BackPropagationOptions defaults are as publishe
 
   // Issue #1437 replaced the random learning rate with a fixed 0.01.
   assertEquals(config.learningRate, 0.01);
-  assertEquals(config.initialLearningRate, 0.01);
   assertEquals(config.learningRateDecay, 0.95);
-  assertEquals(config.batchSize, 64);
   assertEquals(config.sparseRatio, 1);
   assertEquals(config.plankConstant, 0.000_000_1);
   assertEquals(config.maximumBiasAdjustmentScale, 1);
   assertEquals(config.maximumWeightAdjustmentScale, 1);
-  assertEquals(config.limitBiasScale, 10_000);
-  assertEquals(config.limitWeightScale, 100_000);
-  assertFalse(config.disableBiasAdjustment);
-  assertFalse(config.disableWeightAdjustment);
   assertFalse(config.disableRandomSamples);
-});
-
-Deno.test("docs/api/TRAINING.md: generations defaults to a random 1–MAX_RANDOM_GENERATIONS", () => {
-  // Issue #1436 reduced the published range from 1–100 to 1–10.
-  assertEquals(MAX_RANDOM_GENERATIONS, 10);
-
-  for (const draw of [0, 0.25, 0.5, 0.75, 0.999]) {
-    withGlobalRng(constantRng(draw), () => {
-      const config = createBackPropagationConfig();
-      assert(
-        config.generations >= 1 &&
-          config.generations <= MAX_RANDOM_GENERATIONS,
-        `generations ${config.generations} outside 1–${MAX_RANDOM_GENERATIONS}`,
-      );
-    });
-  }
-
-  // An explicit value is honoured unchanged.
-  assertEquals(createBackPropagationConfig({ generations: 3 }).generations, 3);
 });
 
 Deno.test("docs/api/TRAINING.md: learningRateStrategy accepts every documented value", () => {
@@ -126,7 +100,6 @@ Deno.test("docs/api/TRAINING.md: the random default strategy can select warm_res
 Deno.test("docs/config/TRAINING.md: syntheticSynapses is not a NeatOptions field", () => {
   const requested = {
     trainPerGen: 10,
-    trainingBatchSize: 100,
     trainingSampleRate: 1,
     // A caller following the old doc sample passed this key; it is not part of
     // NeatOptions, so createNeatConfig() never carries it into the config.
@@ -136,7 +109,6 @@ Deno.test("docs/config/TRAINING.md: syntheticSynapses is not a NeatOptions field
   const config = createNeatConfig(requested);
 
   assertEquals(config.trainPerGen, 10);
-  assertEquals(config.trainingBatchSize, 100);
   assertFalse(
     "syntheticSynapses" in config,
     "syntheticSynapses must not appear on a resolved NeatConfig",

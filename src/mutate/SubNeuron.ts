@@ -9,7 +9,8 @@
 import { moveConstantNeuronIntoPrefix } from "@architecture/NormaliseComputationalNeuronOrder.ts";
 import { repairInvalidIfNeuronsInCreature } from "@architecture/RepairInvalidIfNeurons.ts";
 import { removeHiddenNeuron } from "@compact/CompactUtils.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
+import { squash as wasmSquashByName } from "@wasm/ActivationMethods.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
 
@@ -81,9 +82,8 @@ export class SubNeuron extends AbstractMutationOperator {
 
         if (n.type === "hidden" && creature.inwardConnections(i).length === 0) {
           const squash = n.findSquash();
-          const activation = squash as ActivationInterface;
-          if ("squash" in activation) {
-            n.bias = (activation as ActivationInterface).squash(n.bias);
+          if (hasScalarSquash(squash)) {
+            n.bias = wasmSquashByName(squash.getName(), n.bias);
           }
           n.type = "constant";
           n.setSquash(undefined);

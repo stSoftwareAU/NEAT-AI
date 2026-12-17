@@ -131,6 +131,13 @@ const REFUSED: RefusedCase[] = [
     creature: () => new Creature(2, 1),
     options: { iterations: 1, disableRandomSamples: true, feedbackLoop: true },
     cost: MSE,
+  }, // Issue #4240: the Rust trainer updates every neuron.
+  {
+    reason: "SPARSE",
+    needle: "sparseRatio 0.05",
+    creature: () => new Creature(2, 1),
+    options: { iterations: 1, disableRandomSamples: true, sparseRatio: 0.05 },
+    cost: MSE,
   },
 ];
 
@@ -187,6 +194,8 @@ Deno.test("Issue #4241: the options production trains with are all taken by the 
     { iterations: 1, feedbackLoop: false },
     // A deadline, passed or not, is sent to the trainer, not refused.
     { iterations: 1, hardDeadlineTS: 1 },
+    // Issue #4240: a ratio of 1 is every neuron, which is what Rust updates.
+    { iterations: 1, sparseRatio: 1 },
   ];
   for (const options of eligible) {
     assertEquals(

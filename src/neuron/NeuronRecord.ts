@@ -95,6 +95,9 @@ export function record(
       discoverMap,
     );
   } else {
+    // The class range clamp, not the WASM `limitRange`: they differ (STEP and
+    // BIPOLAR snap to their levels here; Cube/TAN/SQUARE bounds differ), and the
+    // clamped target feeds the recorded discovery error below.
     const targetActivation = squashMethod.range.limit(requestedActivation);
 
     let currentValue: number | undefined = discoverRecord.value;

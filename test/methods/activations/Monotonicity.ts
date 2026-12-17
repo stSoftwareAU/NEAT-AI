@@ -11,8 +11,7 @@
  */
 
 import { assert } from "@std/assert";
-import { Activations } from "@methods/activations/Activations.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
+import { squash } from "@wasm/ActivationMethods.ts";
 
 /**
  * Activations that should be monotonically non-decreasing over the
@@ -48,13 +47,11 @@ const MONOTONIC_ACTIVATIONS: {
 
 for (const { name, inputs } of MONOTONIC_ACTIVATIONS) {
   Deno.test(`${name}: monotonically non-decreasing`, () => {
-    const activation = Activations.find(name) as unknown as ActivationInterface;
-
     for (let i = 0; i < inputs.length - 1; i++) {
       const a = inputs[i];
       const b = inputs[i + 1];
-      const fa = activation.squash(a);
-      const fb = activation.squash(b);
+      const fa = squash(name, a);
+      const fb = squash(name, b);
 
       assert(
         fa <= fb,
@@ -67,13 +64,11 @@ for (const { name, inputs } of MONOTONIC_ACTIVATIONS) {
 // --- Non-monotonic activations: verify they have expected non-monotonic behaviour ---
 
 Deno.test("GAUSSIAN: non-monotonic — peaks at x=0", () => {
-  const activation = Activations.find(
-    "GAUSSIAN",
-  ) as unknown as ActivationInterface;
+  const name = "GAUSSIAN";
 
-  const at0 = activation.squash(0);
-  const at2 = activation.squash(2);
-  const atNeg2 = activation.squash(-2);
+  const at0 = squash(name, 0);
+  const at2 = squash(name, 2);
+  const atNeg2 = squash(name, -2);
 
   // Peak at 0
   assert(at0 > at2, "GAUSSIAN(0) should be greater than GAUSSIAN(2)");
@@ -81,21 +76,19 @@ Deno.test("GAUSSIAN: non-monotonic — peaks at x=0", () => {
 });
 
 Deno.test("Cosine: non-monotonic — oscillates", () => {
-  const activation = Activations.find(
-    "Cosine",
-  ) as unknown as ActivationInterface;
+  const name = "Cosine";
 
-  const at0 = activation.squash(0);
-  const atPi = activation.squash(Math.PI);
+  const at0 = squash(name, 0);
+  const atPi = squash(name, Math.PI);
 
   assert(at0 > atPi, "Cosine(0) = 1 should be greater than Cosine(π) = -1");
 });
 
 Deno.test("SINE: non-monotonic — oscillates", () => {
-  const activation = Activations.find("SINE") as unknown as ActivationInterface;
+  const name = "SINE";
 
-  const atPiHalf = activation.squash(Math.PI / 2);
-  const atPi = activation.squash(Math.PI);
+  const atPiHalf = squash(name, Math.PI / 2);
+  const atPi = squash(name, Math.PI);
 
   assert(
     atPiHalf > atPi,
@@ -104,16 +97,14 @@ Deno.test("SINE: non-monotonic — oscillates", () => {
 });
 
 Deno.test("COMPLEMENT: monotonically decreasing", () => {
-  const activation = Activations.find(
-    "COMPLEMENT",
-  ) as unknown as ActivationInterface;
+  const name = "COMPLEMENT";
 
   const inputs = [-10, -1, 0, 1, 10];
   for (let i = 0; i < inputs.length - 1; i++) {
     const a = inputs[i];
     const b = inputs[i + 1];
-    const fa = activation.squash(a);
-    const fb = activation.squash(b);
+    const fa = squash(name, a);
+    const fb = squash(name, b);
 
     assert(
       fa >= fb,
@@ -123,12 +114,10 @@ Deno.test("COMPLEMENT: monotonically decreasing", () => {
 });
 
 Deno.test("BIPOLAR: non-decreasing step function", () => {
-  const activation = Activations.find(
-    "BIPOLAR",
-  ) as unknown as ActivationInterface;
+  const name = "BIPOLAR";
 
-  const atNeg = activation.squash(-5);
-  const atPos = activation.squash(5);
+  const atNeg = squash(name, -5);
+  const atPos = squash(name, 5);
 
   assert(
     atNeg <= atPos,
@@ -137,10 +126,10 @@ Deno.test("BIPOLAR: non-decreasing step function", () => {
 });
 
 Deno.test("STEP: non-decreasing step function", () => {
-  const activation = Activations.find("STEP") as unknown as ActivationInterface;
+  const name = "STEP";
 
-  const atNeg = activation.squash(-5);
-  const atPos = activation.squash(5);
+  const atNeg = squash(name, -5);
+  const atPos = squash(name, 5);
 
   assert(
     atNeg <= atPos,
@@ -149,13 +138,11 @@ Deno.test("STEP: non-decreasing step function", () => {
 });
 
 Deno.test("ABSOLUTE: non-monotonic — V-shaped", () => {
-  const activation = Activations.find(
-    "ABSOLUTE",
-  ) as unknown as ActivationInterface;
+  const name = "ABSOLUTE";
 
-  const atNeg2 = activation.squash(-2);
-  const at0 = activation.squash(0);
-  const at2 = activation.squash(2);
+  const atNeg2 = squash(name, -2);
+  const at0 = squash(name, 0);
+  const at2 = squash(name, 2);
 
   // Minimum at 0, increases on both sides
   assert(at0 < atNeg2, "ABSOLUTE(0) should be less than ABSOLUTE(-2)");
@@ -163,13 +150,11 @@ Deno.test("ABSOLUTE: non-monotonic — V-shaped", () => {
 });
 
 Deno.test("SQUARE: non-monotonic — U-shaped", () => {
-  const activation = Activations.find(
-    "SQUARE",
-  ) as unknown as ActivationInterface;
+  const name = "SQUARE";
 
-  const atNeg2 = activation.squash(-2);
-  const at0 = activation.squash(0);
-  const at2 = activation.squash(2);
+  const atNeg2 = squash(name, -2);
+  const at0 = squash(name, 0);
+  const at2 = squash(name, 2);
 
   // Minimum at 0, increases on both sides
   assert(at0 < atNeg2, "SQUARE(0) should be less than SQUARE(-2)");
@@ -177,17 +162,15 @@ Deno.test("SQUARE: non-monotonic — U-shaped", () => {
 });
 
 Deno.test("StdInverse: monotonically decreasing for positive x", () => {
-  const activation = Activations.find(
-    "StdInverse",
-  ) as unknown as ActivationInterface;
+  const name = "StdInverse";
 
   // 1/x is decreasing for positive x
   const inputs = [0.1, 0.5, 1, 2, 5, 10];
   for (let i = 0; i < inputs.length - 1; i++) {
     const a = inputs[i];
     const b = inputs[i + 1];
-    const fa = activation.squash(a);
-    const fb = activation.squash(b);
+    const fa = squash(name, a);
+    const fb = squash(name, b);
 
     assert(
       fa >= fb,

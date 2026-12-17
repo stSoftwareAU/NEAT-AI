@@ -18,7 +18,6 @@ import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 // ============================================================================
 
 const baseConfig = createBackPropagationConfig({
-  generations: 5,
   learningRate: 0.01,
   learningRateStrategy: "fixed",
 });
@@ -33,11 +32,10 @@ Deno.bench({
   for (let i = 0; i < ITERATIONS; i++) {
     const _iterationConfig = createBackPropagationConfig({
       ...baseConfig,
-      generations: baseConfig.generations + i,
       learningRate: 0.01 * Math.pow(0.95, i),
     });
     // Prevent dead-code elimination
-    if (_iterationConfig.generations < 0) throw new Error("unreachable");
+    if (_iterationConfig.learningRate < 0) throw new Error("unreachable");
   }
 });
 
@@ -47,10 +45,9 @@ Deno.bench({
 }, () => {
   const mutableConfig = { ...baseConfig } as BackPropagationArguments;
   for (let i = 0; i < ITERATIONS; i++) {
-    mutableConfig.generations = baseConfig.generations + i;
     mutableConfig.learningRate = 0.01 * Math.pow(0.95, i);
     // Prevent dead-code elimination
-    if (mutableConfig.generations < 0) throw new Error("unreachable");
+    if (mutableConfig.learningRate < 0) throw new Error("unreachable");
   }
 });
 

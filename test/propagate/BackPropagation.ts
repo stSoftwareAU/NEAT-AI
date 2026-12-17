@@ -28,11 +28,6 @@ Deno.test("BackPropConfig - config is frozen", () => {
   assert(Object.isFrozen(config), "Config must be frozen");
 });
 
-Deno.test("BackPropConfig - default batchSize is 64", () => {
-  const config = createBackPropagationConfig();
-  assertEquals(config.batchSize, 64);
-});
-
 Deno.test("BackPropConfig - default sparseRatio is 1", () => {
   const config = createBackPropagationConfig();
   assertAlmostEquals(config.sparseRatio, 1, 1e-9);
@@ -43,16 +38,6 @@ Deno.test("BackPropConfig - disableRandomSamples defaults to false", () => {
   assertEquals(config.disableRandomSamples, false);
 });
 
-Deno.test("BackPropConfig - disableBiasAdjustment defaults to false", () => {
-  const config = createBackPropagationConfig();
-  assertEquals(config.disableBiasAdjustment, false);
-});
-
-Deno.test("BackPropConfig - disableWeightAdjustment defaults to false", () => {
-  const config = createBackPropagationConfig();
-  assertEquals(config.disableWeightAdjustment, false);
-});
-
 // ---------------------------------------------------------------------------
 // createBackPropagationConfig - explicit overrides
 // ---------------------------------------------------------------------------
@@ -60,41 +45,21 @@ Deno.test("BackPropConfig - disableWeightAdjustment defaults to false", () => {
 Deno.test("BackPropConfig - respects explicit options", () => {
   const config = createBackPropagationConfig({
     disableRandomSamples: true,
-    generations: 5,
     learningRate: 0.1,
     maximumBiasAdjustmentScale: 2,
     maximumWeightAdjustmentScale: 3,
-    limitBiasScale: 500,
-    limitWeightScale: 5000,
     plankConstant: 1e-8,
-    batchSize: 32,
     learningRateStrategy: "fixed",
     sparseRatio: 0.8,
   });
 
   assertEquals(config.disableRandomSamples, true);
-  assertEquals(config.generations, 5);
   assertEquals(config.learningRate, 0.1);
   assertEquals(config.maximumBiasAdjustmentScale, 2);
   assertEquals(config.maximumWeightAdjustmentScale, 3);
-  assertEquals(config.limitBiasScale, 500);
-  assertEquals(config.limitWeightScale, 5000);
   assertAlmostEquals(config.plankConstant, 1e-8, 1e-15);
-  assertEquals(config.batchSize, 32);
   assertEquals(config.learningRateStrategy, "fixed");
   assertAlmostEquals(config.sparseRatio, 0.8, 1e-9);
-});
-
-Deno.test("BackPropConfig - can enable disableBiasAdjustment", () => {
-  const config = createBackPropagationConfig({ disableBiasAdjustment: true });
-  assertEquals(config.disableBiasAdjustment, true);
-});
-
-Deno.test("BackPropConfig - can enable disableWeightAdjustment", () => {
-  const config = createBackPropagationConfig({
-    disableWeightAdjustment: true,
-  });
-  assertEquals(config.disableWeightAdjustment, true);
 });
 
 // ---------------------------------------------------------------------------
@@ -118,35 +83,12 @@ Deno.test("BackPropConfig - learningRate clamped to [0.001, 1]", () => {
   assertGreater(neg.learningRate, 0);
 });
 
-Deno.test("BackPropConfig - generations clamped to non-negative", () => {
-  const config = createBackPropagationConfig({ generations: -5 });
-  assert(config.generations >= 0);
-});
-
-Deno.test("BackPropConfig - limitBiasScale minimum is 1", () => {
-  const config = createBackPropagationConfig({ limitBiasScale: 0.5 });
-  assertEquals(config.limitBiasScale, 1);
-});
-
-Deno.test("BackPropConfig - limitWeightScale minimum is 1", () => {
-  const config = createBackPropagationConfig({ limitWeightScale: 0.1 });
-  assertEquals(config.limitWeightScale, 1);
-});
-
 Deno.test("BackPropConfig - learningRateDecay clamped to [0.1, 1]", () => {
   const low = createBackPropagationConfig({ learningRateDecay: 0.01 });
   assertGreaterOrEqual(low.learningRateDecay, 0.1);
 
   const high = createBackPropagationConfig({ learningRateDecay: 2 });
   assertLessOrEqual(high.learningRateDecay, 1);
-});
-
-Deno.test("BackPropConfig - initialLearningRate clamped to [0.001, 1]", () => {
-  const low = createBackPropagationConfig({ initialLearningRate: 0 });
-  assertGreaterOrEqual(low.initialLearningRate, 0.001);
-
-  const high = createBackPropagationConfig({ initialLearningRate: 5 });
-  assertLessOrEqual(high.initialLearningRate, 1);
 });
 
 Deno.test("BackPropConfig - maximumBiasAdjustmentScale cannot be negative", () => {
@@ -161,14 +103,6 @@ Deno.test("BackPropConfig - maximumWeightAdjustmentScale cannot be negative", ()
     maximumWeightAdjustmentScale: -5,
   });
   assertGreaterOrEqual(config.maximumWeightAdjustmentScale, 0);
-});
-
-Deno.test("BackPropConfig - trainingMutationRate clamped to [0.01, 1]", () => {
-  const low = createBackPropagationConfig({ trainingMutationRate: 0 });
-  assertGreaterOrEqual(low.trainingMutationRate, 0.01);
-
-  const high = createBackPropagationConfig({ trainingMutationRate: 5 });
-  assertLessOrEqual(high.trainingMutationRate, 1);
 });
 
 // ---------------------------------------------------------------------------

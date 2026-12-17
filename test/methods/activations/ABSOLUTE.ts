@@ -2,6 +2,7 @@ import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { ABSOLUTE } from "@methods/activations/types/ABSOLUTE.ts";
+import { derivative, squash } from "@wasm/ActivationMethods.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
@@ -23,12 +24,11 @@ Deno.test("ABSOLUTE - creature activation matches JS squash", () => {
     creature.exportJSON(),
     createBackPropagationConfig({}),
   );
-  const activation = new ABSOLUTE();
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
     const data = new Float32Array([a]);
     const actual = creature.activateAndTrace(data, false, sparseConfig)[0];
-    const expected = activation.squash(a);
+    const expected = squash(ABSOLUTE.NAME, a);
     assert(
       Math.abs(expected - actual) < 0.001,
       `${p}) Expected: ${expected}, actual: ${actual}, input: ${a}`,
@@ -37,30 +37,30 @@ Deno.test("ABSOLUTE - creature activation matches JS squash", () => {
 });
 
 Deno.test("ABSOLUTE - known values", () => {
-  const abs = new ABSOLUTE();
-  assertAlmostEquals(abs.squash(0), 0, 1e-10);
-  assertAlmostEquals(abs.squash(5), 5, 1e-10);
-  assertAlmostEquals(abs.squash(-5), 5, 1e-10);
-  assertAlmostEquals(abs.squash(-0.1), 0.1, 1e-10);
+  // WASM computes in f32, so 0.1 comes back as its nearest f32, Math.fround(0.1).
+  assertAlmostEquals(squash(ABSOLUTE.NAME, 0), 0, 1e-10);
+  assertAlmostEquals(squash(ABSOLUTE.NAME, 5), 5, 1e-10);
+  assertAlmostEquals(squash(ABSOLUTE.NAME, -5), 5, 1e-10);
+  assertAlmostEquals(squash(ABSOLUTE.NAME, -0.1), Math.fround(0.1), 1e-10);
 });
 
 Deno.test("ABSOLUTE - output always >= 0", () => {
-  const abs = new ABSOLUTE();
   const inputs = [-1000, -1, -0.001, 0, 0.001, 1, 1000];
   for (const x of inputs) {
-    assert(abs.squash(x) >= 0, `ABSOLUTE(${x}) should be >= 0`);
+    assert(squash(ABSOLUTE.NAME, x) >= 0, `ABSOLUTE(${x}) should be >= 0`);
   }
 });
 
 Deno.test("ABSOLUTE - edge cases", () => {
-  const abs = new ABSOLUTE();
-  assertAlmostEquals(abs.squash(0), 0, 1e-10);
+  assertAlmostEquals(squash(ABSOLUTE.NAME, 0), 0, 1e-10);
   // Very large values should still be finite
-  assert(Number.isFinite(abs.squash(1000)), "ABSOLUTE(1000) should be finite");
+  assert(
+    Number.isFinite(squash(ABSOLUTE.NAME, 1000)),
+    "ABSOLUTE(1000) should be finite",
+  );
 });
 
 Deno.test("ABSOLUTE - derivative", () => {
-  const abs = new ABSOLUTE();
-  assertAlmostEquals(abs.derivative(5), 1, 1e-10);
-  assertAlmostEquals(abs.derivative(-5), -1, 1e-10);
+  assertAlmostEquals(derivative(ABSOLUTE.NAME, 5), 1, 1e-10);
+  assertAlmostEquals(derivative(ABSOLUTE.NAME, -5), -1, 1e-10);
 });

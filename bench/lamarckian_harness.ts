@@ -120,13 +120,11 @@ export function trainOneGeneration(
     trainDir(creature, dir, {
       iterations: innerIters,
       targetError: 0,
-      generations: 1,
       learningRate,
       plankConstant: 1e-7,
       maximumWeightAdjustmentScale: 1,
       maximumBiasAdjustmentScale: 1,
       disableRandomSamples: true,
-      batchSize: 1,
     }, Costs.find("MSE"));
   } finally {
     Deno.removeSync(dir, { recursive: true });

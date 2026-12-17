@@ -1,9 +1,5 @@
-import { ActivationError } from "@errors/ActivationError.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { ErrorHelper } from "@propagate/ErrorHelper.ts";
-import { ERROR_EPSILON } from "@methods/activations/AbstractActivationInterface.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 
 /**
  * ReLU (Rectified Linear Unit) Activation Function
@@ -13,8 +9,11 @@ import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.t
  *
  * Reference:
  * https://en.wikipedia.org/wiki/Rectifier_(neural_networks)
+ *
+ * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
+ * is called through `@wasm/ActivationMethods.ts`.
  */
-export class ReLU implements ActivationInterface, UnSquashInterface {
+export class ReLU implements ActivationInterface {
   public mutationProbability = 5;
   public static readonly NAME = "ReLU";
 
@@ -26,63 +25,6 @@ export class ReLU implements ActivationInterface, UnSquashInterface {
 
   getName(): string {
     return ReLU.NAME;
-  }
-
-  squash(x: number): number {
-    if (!Number.isFinite(x)) return 0;
-    const value = Math.max(0, x);
-    return this.range.limit(value, x);
-  }
-
-  derivative(x: number): number {
-    if (!Number.isFinite(x)) {
-      throw new ActivationError(
-        `Non-finite input to ${this.getName()}.derivative: ${x}`,
-        "NON_FINITE_INPUT",
-        this.getName(),
-        x,
-      );
-    }
-    return x > 0 ? 1 : 0;
-  }
-
-  unSquash(activation: number, hint?: number): number {
-    this.range.validate(activation, hint);
-
-    if (activation > 0) {
-      return activation;
-    }
-
-    return typeof hint === "number" && Number.isFinite(hint) ? hint : 0;
-  }
-
-  /**
-   * Calculates error for ReLU (Rectified Linear Unit).
-   *
-   * Summary:
-   *   f(x) = max(0, x)
-   *   f′(x) = 1 if x > 0; otherwise 0
-   *
-   * Strategy:
-   *   ✅ Use derivative when x > 0
-   *   🥽 Use unSquash(targetActivation, currentValue) when x ≤ 0
-   *   🔒 Clamp result to prevent large weight updates
-   */
-  calculateError(
-    currentActivation: number,
-    targetActivation: number,
-    currentValue: number,
-  ): number {
-    const rawError = targetActivation - currentActivation;
-    if (Math.abs(rawError) < ERROR_EPSILON) {
-      return 0;
-    }
-
-    const error = currentValue > 0
-      ? rawError
-      : this.unSquash(targetActivation, currentValue) - currentValue;
-
-    return ErrorHelper.calculateClampedError(error);
   }
 
   /**

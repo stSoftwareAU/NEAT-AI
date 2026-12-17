@@ -36,7 +36,6 @@ if (import.meta.main) {
       timeoutMinutes: 1,
       trainPerGen: 0,
       discoverySampleRate: 0,
-      sparseRatio: 1,
       rustScorer: { enabled: false },
       exitOnUnreclaimableWorkers: false,
     }, {

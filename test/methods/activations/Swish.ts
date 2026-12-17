@@ -1,4 +1,5 @@
 import { assert } from "@std/assert";
+import { squash } from "@wasm/ActivationMethods.ts";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { Swish } from "@methods/activations/types/Swish.ts";
@@ -23,7 +24,6 @@ Deno.test("Swish", () => {
     creature.exportJSON(),
     createBackPropagationConfig({}),
   );
-  const activation = new Swish();
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
 
@@ -35,7 +35,7 @@ Deno.test("Swish", () => {
       Math.abs(actual - actual2) < 0.00000001,
       "repeated calls should return the same result",
     );
-    const expected = activation.squash(a);
+    const expected = squash(Swish.NAME, a);
 
     assert(
       // WASM activation runs f32 math; allow small drift vs JS f64 reference.

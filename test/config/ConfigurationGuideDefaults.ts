@@ -44,7 +44,6 @@ Deno.test("Configuration guide - core evolution defaults match code", () => {
   // supervised costs (population 50 * 0.2 = 10) so gradient descent is not
   // starved. See test/config/TrainPerGen.ts for the full matrix.
   assertEquals(config.trainPerGen, 10);
-  assertEquals(config.trainingBatchSize, 100);
   assertEquals(config.dataSetPartitionBreak, 2000);
   assertEquals(config.creativeThinkingConnectionCount, 1);
   assertEquals(config.geneticCompatibilityThreshold, 0.3);

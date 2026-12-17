@@ -105,12 +105,12 @@ Deno.test("sweep: mergeConfig deep-merges extraOptions across overrides", () => 
   });
   const merged = mergeConfig(base, {
     populationSize: 30,
-    extraOptions: { sparseRatio: 0.2 },
+    extraOptions: { mutationRate: 0.2 },
   });
   assertEquals(merged.populationSize, 30);
-  // Both the base rate and the override's sparse ratio survive the merge.
+  // Both the base rate and the override's mutation rate survive the merge.
   assertEquals(merged.extraOptions?.trainingSampleRate, 0.1);
-  assertEquals(merged.extraOptions?.sparseRatio, 0.2);
+  assertEquals(merged.extraOptions?.mutationRate, 0.2);
 });
 
 Deno.test("sweep: buildSweepConfigs rejects duplicate labels (fail loud)", () => {
@@ -132,12 +132,11 @@ Deno.test("sweep: buildSweepConfigs rejects an empty sweep (fail loud)", () => {
 Deno.test("sweep: summariseEntry surfaces population and sample-rate knobs", () => {
   const config = mergeConfig(baseConfig(), {
     populationSize: 25,
-    extraOptions: { trainingSampleRate: 0.3, sparseRatio: 0.07 },
+    extraOptions: { trainingSampleRate: 0.3 },
   });
   const entry = summariseEntry("c", config, fakeResult(config, -40, 3_600_000));
   assertEquals(entry.populationSize, 25);
   assertEquals(entry.trainingSampleRate, 0.3);
-  assertEquals(entry.sparseRatio, 0.07);
   assertEquals(entry.finalBestFitness, -40);
   // Gain = -40 - (-100) = 60 over 1 h → score/hour = 60.
   assertEquals(entry.scorePerHour, 60);
@@ -147,7 +146,6 @@ Deno.test("sweep: summariseEntry reports null for knobs a point did not set", ()
   const config = baseConfig();
   const entry = summariseEntry("c", config, fakeResult(config, -50, 3_600_000));
   assertEquals(entry.trainingSampleRate, null);
-  assertEquals(entry.sparseRatio, null);
 });
 
 Deno.test("sweep: rankSweep orders best score/hour first, deterministically", () => {
@@ -246,7 +244,6 @@ function entry(
     label,
     populationSize: 20,
     trainingSampleRate: null,
-    sparseRatio: null,
     generations: 4,
     initialBestFitness: -100,
     finalBestFitness,

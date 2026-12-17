@@ -1,39 +1,9 @@
 import { assertAlmostEquals } from "@std/assert";
-import { GELU } from "@methods/activations/types/GELU.ts";
-import { Cosine } from "@methods/activations/types/Cosine.ts";
-import { SINE } from "@methods/activations/types/SINE.ts";
-import { TANH } from "@methods/activations/types/TANH.ts";
-import { LOGISTIC } from "@methods/activations/types/LOGISTIC.ts";
-import { ReLU } from "@methods/activations/types/ReLU.ts";
-import { LeakyReLU } from "@methods/activations/types/LeakyReLU.ts";
-import { ELU } from "@methods/activations/types/ELU.ts";
-import { Swish } from "@methods/activations/types/Swish.ts";
-import { Mish } from "@methods/activations/types/Mish.ts";
-import { Softplus } from "@methods/activations/types/Softplus.ts";
-import { ReLU6 } from "@methods/activations/types/ReLU6.ts";
-import { SELU } from "@methods/activations/types/SELU.ts";
-import { STEP } from "@methods/activations/types/STEP.ts";
-import { TAN } from "@methods/activations/types/TAN.ts";
-import { ABSOLUTE } from "@methods/activations/types/ABSOLUTE.ts";
-import { ArcTan } from "@methods/activations/types/ArcTan.ts";
-import { BIPOLAR } from "@methods/activations/types/BIPOLAR.ts";
-import { COMPLEMENT } from "@methods/activations/types/COMPLEMENT.ts";
-import { GAUSSIAN } from "@methods/activations/types/GAUSSIAN.ts";
-import { HARD_TANH } from "@methods/activations/types/HARD_TANH.ts";
-import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import { SOFTSIGN } from "@methods/activations/types/SOFTSIGN.ts";
-import { LogSigmoid } from "@methods/activations/types/LogSigmoid.ts";
-import { ISRU } from "@methods/activations/types/ISRU.ts";
-import { BIPOLAR_SIGMOID } from "@methods/activations/types/BIPOLAR_SIGMOID.ts";
-import { Cube } from "@methods/activations/types/Cube.ts";
-import { Exponential } from "@methods/activations/types/Exponential.ts";
-import { BENT_IDENTITY } from "@methods/activations/types/BENT_IDENTITY.ts";
-import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
+import { squash, unSquash } from "@wasm/ActivationMethods.ts";
 
 // Test helper function
 function testUnSquashWithHint(
-  activation: ActivationInterface & UnSquashInterface,
+  activation: string,
   testCases: Array<{
     activation: number;
     hint: number;
@@ -45,26 +15,26 @@ function testUnSquashWithHint(
     const { activation: act, hint, expected, tolerance = 0.01 } = testCase;
 
     // First verify that the expected value produces the given activation
-    const expectedActivation = activation.squash(expected);
+    const expectedActivation = squash(activation, expected);
     assertAlmostEquals(
       expectedActivation,
       act,
       tolerance,
-      `${activation.getName()} squash(${expected}) should produce ${act}, got ${expectedActivation}`,
+      `${activation} squash(${expected}) should produce ${act}, got ${expectedActivation}`,
     );
 
     // Then verify that unSquash with the hint produces a value that:
     // 1. Produces the same activation when squashed
     // 2. Is as close as possible to the hint while satisfying condition 1
-    const result = activation.unSquash(act, hint);
-    const resultActivation = activation.squash(result);
+    const result = unSquash(activation, act, hint);
+    const resultActivation = squash(activation, result);
 
     // First check that the result produces the same activation
     assertAlmostEquals(
       resultActivation,
       act,
       tolerance,
-      `${activation.getName()} squash(${result}) should produce ${act}, got ${resultActivation}`,
+      `${activation} squash(${result}) should produce ${act}, got ${resultActivation}`,
     );
 
     // Then check that the result is close to the expected value
@@ -72,65 +42,65 @@ function testUnSquashWithHint(
       result,
       expected,
       tolerance,
-      `${activation.getName()} unSquash(${act}, ${hint}) should be close to ${expected}, got ${result}`,
+      `${activation} unSquash(${act}, ${hint}) should be close to ${expected}, got ${result}`,
     );
   });
 }
 
 // GELU tests
 Deno.test("GELU unSquash with hint", () => {
-  const gelu = new GELU();
+  const gelu = "GELU";
   testUnSquashWithHint(gelu, [
     // Test zero activation
     { activation: 0, hint: -10, expected: -10 },
     // Test positive activations
-    { activation: gelu.squash(1), hint: 1, expected: 1 },
-    { activation: gelu.squash(2), hint: 2, expected: 2 },
-    { activation: gelu.squash(3), hint: 3, expected: 3 },
+    { activation: squash(gelu, 1), hint: 1, expected: 1 },
+    { activation: squash(gelu, 2), hint: 2, expected: 2 },
+    { activation: squash(gelu, 3), hint: 3, expected: 3 },
     // Test negative activations
-    { activation: gelu.squash(-1), hint: -1, expected: -1 },
-    { activation: gelu.squash(-2), hint: -2, expected: -2 },
-    { activation: gelu.squash(-3), hint: -3, expected: -3 },
+    { activation: squash(gelu, -1), hint: -1, expected: -1 },
+    { activation: squash(gelu, -2), hint: -2, expected: -2 },
+    { activation: squash(gelu, -3), hint: -3, expected: -3 },
     // Test with hint far from expected
-    { activation: gelu.squash(0.5), hint: 10, expected: 0.5 },
+    { activation: squash(gelu, 0.5), hint: 10, expected: 0.5 },
     // Test very small activations
     { activation: 0.0001, hint: -5, expected: -5 },
     // Test very large activations
-    { activation: gelu.squash(10), hint: 10, expected: 10 },
+    { activation: squash(gelu, 10), hint: 10, expected: 10 },
   ]);
 });
 
 // COS tests (cyclic function)
 Deno.test("COS unSquash with hint", () => {
-  const cos = new Cosine();
+  const cos = "Cosine";
   testUnSquashWithHint(cos, [
-    { activation: cos.squash(0), hint: 0, expected: 0 },
+    { activation: squash(cos, 0), hint: 0, expected: 0 },
     {
-      activation: cos.squash(Math.PI / 2),
+      activation: squash(cos, Math.PI / 2),
       hint: Math.PI / 2,
       expected: Math.PI / 2,
     },
-    { activation: cos.squash(Math.PI), hint: Math.PI, expected: Math.PI },
+    { activation: squash(cos, Math.PI), hint: Math.PI, expected: Math.PI },
     {
-      activation: cos.squash(3 * Math.PI / 2),
+      activation: squash(cos, 3 * Math.PI / 2),
       hint: 3 * Math.PI / 2,
       expected: 3 * Math.PI / 2,
     },
     {
-      activation: cos.squash(2 * Math.PI),
+      activation: squash(cos, 2 * Math.PI),
       hint: 2 * Math.PI,
       expected: 2 * Math.PI,
     },
     // Test with hint far from the expected value
     {
-      activation: cos.squash(42),
+      activation: squash(cos, 42),
       hint: 100,
       expected: 98.54866776461627, // This is the value closest to 100 that produces the same cosine as 42
       tolerance: 0.1,
     },
     // Test with negative hint
     {
-      activation: cos.squash(42),
+      activation: squash(cos, 42),
       hint: -100,
       expected: -98.54866, // This is the value closest to -100 that produces the same cosine as 42
       tolerance: 0.1,
@@ -143,35 +113,35 @@ Deno.test("COS unSquash with hint", () => {
 
 // SIN tests (cyclic function)
 Deno.test("SIN unSquash with hint", () => {
-  const sin = new SINE();
+  const sin = "SINE";
   testUnSquashWithHint(sin, [
-    { activation: sin.squash(0), hint: 0, expected: 0 },
+    { activation: squash(sin, 0), hint: 0, expected: 0 },
     {
-      activation: sin.squash(Math.PI / 2),
+      activation: squash(sin, Math.PI / 2),
       hint: Math.PI / 2,
       expected: Math.PI / 2,
     },
-    { activation: sin.squash(Math.PI), hint: Math.PI, expected: Math.PI },
+    { activation: squash(sin, Math.PI), hint: Math.PI, expected: Math.PI },
     {
-      activation: sin.squash(3 * Math.PI / 2),
+      activation: squash(sin, 3 * Math.PI / 2),
       hint: 3 * Math.PI / 2,
       expected: 3 * Math.PI / 2,
     },
     {
-      activation: sin.squash(2 * Math.PI),
+      activation: squash(sin, 2 * Math.PI),
       hint: 2 * Math.PI,
       expected: 2 * Math.PI,
     },
     // Test with hint far from the expected value
     {
-      activation: sin.squash(42),
+      activation: squash(sin, 42),
       hint: 100,
       expected: 99.3716694115407, // This is the value closest to 100 that produces the same sine as 42
       tolerance: 0.1,
     },
     // Test with negative hint
     {
-      activation: sin.squash(42),
+      activation: squash(sin, 42),
       hint: -100,
       expected: -101.689, // This is the value closest to -100 that produces the same sine as 42
       tolerance: 0.1,
@@ -184,24 +154,24 @@ Deno.test("SIN unSquash with hint", () => {
 
 // TAN tests (cyclic function)
 Deno.test("TAN unSquash with hint", () => {
-  const tan = new TAN();
+  const tan = "TAN";
   testUnSquashWithHint(tan, [
-    { activation: tan.squash(0), hint: 0, expected: 0 },
+    { activation: squash(tan, 0), hint: 0, expected: 0 },
     {
-      activation: tan.squash(Math.PI / 4),
+      activation: squash(tan, Math.PI / 4),
       hint: Math.PI / 4,
       expected: Math.PI / 4,
     },
     // Test with hint far from the expected value
     {
-      activation: tan.squash(42),
+      activation: squash(tan, 42),
       hint: 100,
       expected: 42 + Math.round((100 - 42) / Math.PI) * Math.PI, // Closest value to 100 that produces the same tangent as 42
       tolerance: 0.1,
     },
     // Test with negative hint
     {
-      activation: tan.squash(42),
+      activation: squash(tan, 42),
       hint: -100,
       expected: 42 + Math.round((-100 - 42) / Math.PI) * Math.PI, // Closest value to -100 that produces the same tangent as 42
       tolerance: 0.1,
@@ -211,14 +181,14 @@ Deno.test("TAN unSquash with hint", () => {
 
 // TANH tests
 Deno.test("TANH unSquash with hint", () => {
-  const tanh = new TANH();
+  const tanh = "TANH";
   testUnSquashWithHint(tanh, [
-    { activation: tanh.squash(0), hint: 0, expected: 0 },
-    { activation: tanh.squash(1), hint: 1, expected: 1 },
-    { activation: tanh.squash(-1), hint: -1, expected: -1 },
-    { activation: tanh.squash(0.5), hint: 0.5, expected: 0.5 },
+    { activation: squash(tanh, 0), hint: 0, expected: 0 },
+    { activation: squash(tanh, 1), hint: 1, expected: 1 },
+    { activation: squash(tanh, -1), hint: -1, expected: -1 },
+    { activation: squash(tanh, 0.5), hint: 0.5, expected: 0.5 },
     // Test with hint far from expected
-    { activation: tanh.squash(0.5), hint: 10, expected: 0.5 },
+    { activation: squash(tanh, 0.5), hint: 10, expected: 0.5 },
     // Test with activation at extremes
     { activation: 0.999, hint: 5, expected: 3.8002011672502 }, // Actual value that produces 0.999
     { activation: -0.999, hint: -5, expected: -3.8002011672502 }, // Actual value that produces -0.999
@@ -227,14 +197,14 @@ Deno.test("TANH unSquash with hint", () => {
 
 // SIGMOID tests
 Deno.test("SIGMOID unSquash with hint", () => {
-  const sigmoid = new LOGISTIC();
+  const sigmoid = "LOGISTIC";
   testUnSquashWithHint(sigmoid, [
-    { activation: sigmoid.squash(0), hint: 0, expected: 0 },
-    { activation: sigmoid.squash(1), hint: 1, expected: 1 },
-    { activation: sigmoid.squash(-1), hint: -1, expected: -1 },
-    { activation: sigmoid.squash(0.5), hint: 0.5, expected: 0.5 },
+    { activation: squash(sigmoid, 0), hint: 0, expected: 0 },
+    { activation: squash(sigmoid, 1), hint: 1, expected: 1 },
+    { activation: squash(sigmoid, -1), hint: -1, expected: -1 },
+    { activation: squash(sigmoid, 0.5), hint: 0.5, expected: 0.5 },
     // Test with hint far from expected
-    { activation: sigmoid.squash(0.5), hint: 10, expected: 0.5 },
+    { activation: squash(sigmoid, 0.5), hint: 10, expected: 0.5 },
     // Test with activation at extremes
     { activation: 0.999, hint: 10, expected: 6.906754778648553 }, // Actual value that produces 0.999
     { activation: 0.001, hint: -10, expected: -6.906754778648553 }, // Actual value that produces 0.001
@@ -243,44 +213,44 @@ Deno.test("SIGMOID unSquash with hint", () => {
 
 // RELU tests
 Deno.test("RELU unSquash with hint", () => {
-  const relu = new ReLU();
+  const relu = "ReLU";
   testUnSquashWithHint(relu, [
-    { activation: relu.squash(0), hint: 0, expected: 0 },
-    { activation: relu.squash(1), hint: 1, expected: 1 },
-    { activation: relu.squash(5), hint: 5, expected: 5 },
+    { activation: squash(relu, 0), hint: 0, expected: 0 },
+    { activation: squash(relu, 1), hint: 1, expected: 1 },
+    { activation: squash(relu, 5), hint: 5, expected: 5 },
     // Test negative hint with zero activation
     // For RELU, any negative input produces zero activation
     // So with a negative hint and zero activation, we expect the hint value
-    { activation: relu.squash(0), hint: -1, expected: -1 },
+    { activation: squash(relu, 0), hint: -1, expected: -1 },
     // Test with large values
-    { activation: relu.squash(100), hint: 100, expected: 100 },
+    { activation: squash(relu, 100), hint: 100, expected: 100 },
   ]);
 });
 
 // LEAKY_RELU tests
 Deno.test("LEAKY_RELU unSquash with hint", () => {
-  const leakyRelu = new LeakyReLU();
+  const leakyRelu = "LeakyReLU";
   testUnSquashWithHint(leakyRelu, [
-    { activation: leakyRelu.squash(0), hint: 0, expected: 0 },
-    { activation: leakyRelu.squash(1), hint: 1, expected: 1 },
-    { activation: leakyRelu.squash(5), hint: 5, expected: 5 },
-    { activation: leakyRelu.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(leakyRelu, 0), hint: 0, expected: 0 },
+    { activation: squash(leakyRelu, 1), hint: 1, expected: 1 },
+    { activation: squash(leakyRelu, 5), hint: 5, expected: 5 },
+    { activation: squash(leakyRelu, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: leakyRelu.squash(100), hint: 100, expected: 100 },
-    { activation: leakyRelu.squash(-100), hint: -100, expected: -100 },
+    { activation: squash(leakyRelu, 100), hint: 100, expected: 100 },
+    { activation: squash(leakyRelu, -100), hint: -100, expected: -100 },
   ]);
 });
 
 // ELU tests
 Deno.test("ELU unSquash with hint", () => {
-  const elu = new ELU();
+  const elu = "ELU";
   testUnSquashWithHint(elu, [
-    { activation: elu.squash(0), hint: 0, expected: 0 },
-    { activation: elu.squash(1), hint: 1, expected: 1 },
-    { activation: elu.squash(5), hint: 5, expected: 5 },
-    { activation: elu.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(elu, 0), hint: 0, expected: 0 },
+    { activation: squash(elu, 1), hint: 1, expected: 1 },
+    { activation: squash(elu, 5), hint: 5, expected: 5 },
+    { activation: squash(elu, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: elu.squash(100), hint: 100, expected: 100 },
+    { activation: squash(elu, 100), hint: 100, expected: 100 },
     // Test with very negative values
     { activation: -0.999, hint: -10, expected: -6.907755278982136 }, // Actual value that produces -0.999
   ]);
@@ -288,82 +258,82 @@ Deno.test("ELU unSquash with hint", () => {
 
 // SWISH tests
 Deno.test("SWISH unSquash with hint", () => {
-  const swish = new Swish();
+  const swish = "Swish";
   testUnSquashWithHint(swish, [
-    { activation: swish.squash(0), hint: 0, expected: 0 },
-    { activation: swish.squash(1), hint: 1, expected: 1 },
-    { activation: swish.squash(-1), hint: -1, expected: -1 },
-    { activation: swish.squash(0.5), hint: 0.5, expected: 0.5 },
+    { activation: squash(swish, 0), hint: 0, expected: 0 },
+    { activation: squash(swish, 1), hint: 1, expected: 1 },
+    { activation: squash(swish, -1), hint: -1, expected: -1 },
+    { activation: squash(swish, 0.5), hint: 0.5, expected: 0.5 },
     // Test with large values
-    { activation: swish.squash(10), hint: 10, expected: 10 },
-    { activation: swish.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(swish, 10), hint: 10, expected: 10 },
+    { activation: squash(swish, -10), hint: -10, expected: -10 },
   ]);
 });
 
 // MISH tests
 Deno.test("MISH unSquash with hint", () => {
-  const mish = new Mish();
+  const mish = "Mish";
   testUnSquashWithHint(mish, [
-    { activation: mish.squash(0), hint: 0, expected: 0 },
-    { activation: mish.squash(1), hint: 1, expected: 1 },
-    { activation: mish.squash(-1), hint: -1, expected: -1 },
-    { activation: mish.squash(0.5), hint: 0.5, expected: 0.5 },
+    { activation: squash(mish, 0), hint: 0, expected: 0 },
+    { activation: squash(mish, 1), hint: 1, expected: 1 },
+    { activation: squash(mish, -1), hint: -1, expected: -1 },
+    { activation: squash(mish, 0.5), hint: 0.5, expected: 0.5 },
     // Test with large values
-    { activation: mish.squash(10), hint: 10, expected: 10 },
-    { activation: mish.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(mish, 10), hint: 10, expected: 10 },
+    { activation: squash(mish, -10), hint: -10, expected: -10 },
   ]);
 });
 
 // SOFTPLUS tests
 Deno.test("SOFTPLUS unSquash with hint", () => {
-  const softplus = new Softplus();
+  const softplus = "Softplus";
   testUnSquashWithHint(softplus, [
-    { activation: softplus.squash(0), hint: 0, expected: 0 },
-    { activation: softplus.squash(1), hint: 1, expected: 1 },
-    { activation: softplus.squash(-1), hint: -1, expected: -1 },
-    { activation: softplus.squash(0.5), hint: 0.5, expected: 0.5 },
+    { activation: squash(softplus, 0), hint: 0, expected: 0 },
+    { activation: squash(softplus, 1), hint: 1, expected: 1 },
+    { activation: squash(softplus, -1), hint: -1, expected: -1 },
+    { activation: squash(softplus, 0.5), hint: 0.5, expected: 0.5 },
     // Test with large values
-    { activation: softplus.squash(10), hint: 10, expected: 10 },
-    { activation: softplus.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(softplus, 10), hint: 10, expected: 10 },
+    { activation: squash(softplus, -10), hint: -10, expected: -10 },
   ]);
 });
 
 // ReLU6 tests
 Deno.test("ReLU6 unSquash with hint", () => {
-  const relu6 = new ReLU6();
+  const relu6 = "ReLU6";
   testUnSquashWithHint(relu6, [
-    { activation: relu6.squash(0), hint: 0, expected: 0 },
-    { activation: relu6.squash(1), hint: 1, expected: 1 },
-    { activation: relu6.squash(5), hint: 5, expected: 5 },
-    { activation: relu6.squash(6), hint: 6, expected: 6 },
+    { activation: squash(relu6, 0), hint: 0, expected: 0 },
+    { activation: squash(relu6, 1), hint: 1, expected: 1 },
+    { activation: squash(relu6, 5), hint: 5, expected: 5 },
+    { activation: squash(relu6, 6), hint: 6, expected: 6 },
     // Test with hint above 6
-    { activation: relu6.squash(6), hint: 10, expected: 10 }, // For ReLU6, any input >= 6 produces 6
+    { activation: squash(relu6, 6), hint: 10, expected: 10 }, // For ReLU6, any input >= 6 produces 6
     // Test negative hint with zero activation
-    { activation: relu6.squash(0), hint: -1, expected: -1 },
+    { activation: squash(relu6, 0), hint: -1, expected: -1 },
   ]);
 });
 
 // SELU tests
 Deno.test("SELU unSquash with hint", () => {
-  const selu = new SELU();
+  const selu = "SELU";
   testUnSquashWithHint(selu, [
-    { activation: selu.squash(0), hint: 0, expected: 0 },
-    { activation: selu.squash(1), hint: 1, expected: 1 },
-    { activation: selu.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(selu, 0), hint: 0, expected: 0 },
+    { activation: squash(selu, 1), hint: 1, expected: 1 },
+    { activation: squash(selu, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: selu.squash(10), hint: 10, expected: 10 },
+    { activation: squash(selu, 10), hint: 10, expected: 10 },
     // Test with very negative values
-    { activation: selu.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(selu, -10), hint: -10, expected: -10 },
   ]);
 });
 
 // STEP tests
 Deno.test("STEP unSquash with hint", () => {
-  const step = new STEP();
+  const step = "STEP";
   testUnSquashWithHint(step, [
-    { activation: step.squash(0), hint: 0, expected: 0 },
-    { activation: step.squash(1), hint: 1, expected: 1 },
-    { activation: step.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(step, 0), hint: 0, expected: 0 },
+    { activation: squash(step, 1), hint: 1, expected: 1 },
+    { activation: squash(step, -1), hint: -1, expected: -1 },
     // Test with hint at threshold
     { activation: 0, hint: -1, expected: -1 }, // STEP(-1) = 0
     { activation: 1, hint: 1, expected: 1 }, // STEP(1) = 1
@@ -372,37 +342,37 @@ Deno.test("STEP unSquash with hint", () => {
 
 // ABSOLUTE tests
 Deno.test("ABSOLUTE unSquash with hint", () => {
-  const absolute = new ABSOLUTE();
+  const absolute = "ABSOLUTE";
   testUnSquashWithHint(absolute, [
-    { activation: absolute.squash(0), hint: 0, expected: 0 },
-    { activation: absolute.squash(1), hint: 1, expected: 1 },
-    { activation: absolute.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(absolute, 0), hint: 0, expected: 0 },
+    { activation: squash(absolute, 1), hint: 1, expected: 1 },
+    { activation: squash(absolute, -1), hint: -1, expected: -1 },
     // Test with hint of opposite sign
-    { activation: absolute.squash(1), hint: -1, expected: -1 },
-    { activation: absolute.squash(-1), hint: 1, expected: 1 },
+    { activation: squash(absolute, 1), hint: -1, expected: -1 },
+    { activation: squash(absolute, -1), hint: 1, expected: 1 },
   ]);
 });
 
 // ArcTan tests
 Deno.test("ArcTan unSquash with hint", () => {
-  const arcTan = new ArcTan();
+  const arcTan = "ArcTan";
   testUnSquashWithHint(arcTan, [
-    { activation: arcTan.squash(0), hint: 0, expected: 0 },
-    { activation: arcTan.squash(1), hint: 1, expected: 1 },
-    { activation: arcTan.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(arcTan, 0), hint: 0, expected: 0 },
+    { activation: squash(arcTan, 1), hint: 1, expected: 1 },
+    { activation: squash(arcTan, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: arcTan.squash(10), hint: 10, expected: 10 },
-    { activation: arcTan.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(arcTan, 10), hint: 10, expected: 10 },
+    { activation: squash(arcTan, -10), hint: -10, expected: -10 },
   ]);
 });
 
 // BIPOLAR tests
 Deno.test("BIPOLAR unSquash with hint", () => {
-  const bipolar = new BIPOLAR();
+  const bipolar = "BIPOLAR";
   testUnSquashWithHint(bipolar, [
-    { activation: bipolar.squash(0), hint: 0, expected: 0 },
-    { activation: bipolar.squash(1), hint: 1, expected: 1 },
-    { activation: bipolar.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(bipolar, 0), hint: 0, expected: 0 },
+    { activation: squash(bipolar, 1), hint: 1, expected: 1 },
+    { activation: squash(bipolar, -1), hint: -1, expected: -1 },
     // Test with hint of opposite sign
     { activation: -1, hint: -1, expected: -1 }, // BIPOLAR(-1) = -1
     { activation: 1, hint: 1, expected: 1 }, // BIPOLAR(1) = 1
@@ -411,10 +381,10 @@ Deno.test("BIPOLAR unSquash with hint", () => {
 
 // COMPLEMENT tests
 Deno.test("COMPLEMENT unSquash with hint", () => {
-  const complement = new COMPLEMENT();
+  const complement = "COMPLEMENT";
   testUnSquashWithHint(complement, [
-    { activation: complement.squash(0), hint: 0, expected: 0 },
-    { activation: complement.squash(1), hint: 1, expected: 1 },
+    { activation: squash(complement, 0), hint: 0, expected: 0 },
+    { activation: squash(complement, 1), hint: 1, expected: 1 },
     // Test with hint at complement
     { activation: 0, hint: 1, expected: 1 },
     { activation: 1, hint: 0, expected: 0 },
@@ -423,24 +393,24 @@ Deno.test("COMPLEMENT unSquash with hint", () => {
 
 // GAUSSIAN tests
 Deno.test("GAUSSIAN unSquash with hint", () => {
-  const gaussian = new GAUSSIAN();
+  const gaussian = "GAUSSIAN";
   testUnSquashWithHint(gaussian, [
-    { activation: gaussian.squash(0), hint: 0, expected: 0 },
-    { activation: gaussian.squash(1), hint: 1, expected: 1 },
-    { activation: gaussian.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(gaussian, 0), hint: 0, expected: 0 },
+    { activation: squash(gaussian, 1), hint: 1, expected: 1 },
+    { activation: squash(gaussian, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: gaussian.squash(3), hint: 3, expected: 3 },
-    { activation: gaussian.squash(-3), hint: -3, expected: -3 },
+    { activation: squash(gaussian, 3), hint: 3, expected: 3 },
+    { activation: squash(gaussian, -3), hint: -3, expected: -3 },
   ]);
 });
 
 // HARD_TANH tests
 Deno.test("HARD_TANH unSquash with hint", () => {
-  const hardTanh = new HARD_TANH();
+  const hardTanh = "HARD_TANH";
   testUnSquashWithHint(hardTanh, [
-    { activation: hardTanh.squash(0), hint: 0, expected: 0 },
-    { activation: hardTanh.squash(1), hint: 1, expected: 1 },
-    { activation: hardTanh.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(hardTanh, 0), hint: 0, expected: 0 },
+    { activation: squash(hardTanh, 1), hint: 1, expected: 1 },
+    { activation: squash(hardTanh, -1), hint: -1, expected: -1 },
     // Test with values outside range
     { activation: 1, hint: 2, expected: 2 },
     { activation: -1, hint: -2, expected: -2 },
@@ -449,102 +419,102 @@ Deno.test("HARD_TANH unSquash with hint", () => {
 
 // IDENTITY tests
 Deno.test("IDENTITY unSquash with hint", () => {
-  const identity = new IDENTITY();
+  const identity = "IDENTITY";
   testUnSquashWithHint(identity, [
-    { activation: identity.squash(0), hint: 0, expected: 0 },
-    { activation: identity.squash(1), hint: 1, expected: 1 },
-    { activation: identity.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(identity, 0), hint: 0, expected: 0 },
+    { activation: squash(identity, 1), hint: 1, expected: 1 },
+    { activation: squash(identity, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: identity.squash(100), hint: 100, expected: 100 },
-    { activation: identity.squash(-100), hint: -100, expected: -100 },
+    { activation: squash(identity, 100), hint: 100, expected: 100 },
+    { activation: squash(identity, -100), hint: -100, expected: -100 },
   ]);
 });
 
 // SOFTSIGN tests
 Deno.test("SOFTSIGN unSquash with hint", () => {
-  const softsign = new SOFTSIGN();
+  const softsign = "SOFTSIGN";
   testUnSquashWithHint(softsign, [
-    { activation: softsign.squash(0), hint: 0, expected: 0 },
-    { activation: softsign.squash(1), hint: 1, expected: 1 },
-    { activation: softsign.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(softsign, 0), hint: 0, expected: 0 },
+    { activation: squash(softsign, 1), hint: 1, expected: 1 },
+    { activation: squash(softsign, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: softsign.squash(10), hint: 10, expected: 10 },
-    { activation: softsign.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(softsign, 10), hint: 10, expected: 10 },
+    { activation: squash(softsign, -10), hint: -10, expected: -10 },
   ]);
 });
 
 // LogSigmoid tests
 Deno.test("LogSigmoid unSquash with hint", () => {
-  const logSigmoid = new LogSigmoid();
+  const logSigmoid = "LogSigmoid";
   testUnSquashWithHint(logSigmoid, [
-    { activation: logSigmoid.squash(0), hint: 0, expected: 0 },
-    { activation: logSigmoid.squash(1), hint: 1, expected: 1 },
-    { activation: logSigmoid.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(logSigmoid, 0), hint: 0, expected: 0 },
+    { activation: squash(logSigmoid, 1), hint: 1, expected: 1 },
+    { activation: squash(logSigmoid, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: logSigmoid.squash(10), hint: 10, expected: 10 },
-    { activation: logSigmoid.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(logSigmoid, 10), hint: 10, expected: 10 },
+    { activation: squash(logSigmoid, -10), hint: -10, expected: -10 },
   ]);
 });
 
 // ISRU tests
 Deno.test("ISRU unSquash with hint", () => {
-  const isru = new ISRU();
+  const isru = "ISRU";
   testUnSquashWithHint(isru, [
-    { activation: isru.squash(0), hint: 0, expected: 0 },
-    { activation: isru.squash(1), hint: 1, expected: 1 },
-    { activation: isru.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(isru, 0), hint: 0, expected: 0 },
+    { activation: squash(isru, 1), hint: 1, expected: 1 },
+    { activation: squash(isru, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: isru.squash(10), hint: 10, expected: 10 },
-    { activation: isru.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(isru, 10), hint: 10, expected: 10 },
+    { activation: squash(isru, -10), hint: -10, expected: -10 },
   ]);
 });
 
 // BIPOLAR_SIGMOID tests
 Deno.test("BIPOLAR_SIGMOID unSquash with hint", () => {
-  const bipolarSigmoid = new BIPOLAR_SIGMOID();
+  const bipolarSigmoid = "BIPOLAR_SIGMOID";
   testUnSquashWithHint(bipolarSigmoid, [
-    { activation: bipolarSigmoid.squash(0), hint: 0, expected: 0 },
-    { activation: bipolarSigmoid.squash(1), hint: 1, expected: 1 },
-    { activation: bipolarSigmoid.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(bipolarSigmoid, 0), hint: 0, expected: 0 },
+    { activation: squash(bipolarSigmoid, 1), hint: 1, expected: 1 },
+    { activation: squash(bipolarSigmoid, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: bipolarSigmoid.squash(10), hint: 10, expected: 10 },
-    { activation: bipolarSigmoid.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(bipolarSigmoid, 10), hint: 10, expected: 10 },
+    { activation: squash(bipolarSigmoid, -10), hint: -10, expected: -10 },
   ]);
 });
 
 // Cube tests
 Deno.test("Cube unSquash with hint", () => {
-  const cube = new Cube();
+  const cube = "Cube";
   testUnSquashWithHint(cube, [
-    { activation: cube.squash(0), hint: 0, expected: 0 },
-    { activation: cube.squash(1), hint: 1, expected: 1 },
-    { activation: cube.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(cube, 0), hint: 0, expected: 0 },
+    { activation: squash(cube, 1), hint: 1, expected: 1 },
+    { activation: squash(cube, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: cube.squash(10), hint: 10, expected: 10 },
-    { activation: cube.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(cube, 10), hint: 10, expected: 10 },
+    { activation: squash(cube, -10), hint: -10, expected: -10 },
   ]);
 });
 
 // Exponential tests
 Deno.test("Exponential unSquash with hint", () => {
-  const exponential = new Exponential();
+  const exponential = "Exponential";
   testUnSquashWithHint(exponential, [
-    { activation: exponential.squash(0), hint: 0, expected: 0 },
-    { activation: exponential.squash(1), hint: 1, expected: 1 },
+    { activation: squash(exponential, 0), hint: 0, expected: 0 },
+    { activation: squash(exponential, 1), hint: 1, expected: 1 },
     // Test with large values
-    { activation: exponential.squash(10), hint: 10, expected: 10 },
+    { activation: squash(exponential, 10), hint: 10, expected: 10 },
   ]);
 });
 
 // BENT_IDENTITY tests
 Deno.test("BENT_IDENTITY unSquash with hint", () => {
-  const bentIdentity = new BENT_IDENTITY();
+  const bentIdentity = "BENT_IDENTITY";
   testUnSquashWithHint(bentIdentity, [
-    { activation: bentIdentity.squash(0), hint: 0, expected: 0 },
-    { activation: bentIdentity.squash(1), hint: 1, expected: 1 },
-    { activation: bentIdentity.squash(-1), hint: -1, expected: -1 },
+    { activation: squash(bentIdentity, 0), hint: 0, expected: 0 },
+    { activation: squash(bentIdentity, 1), hint: 1, expected: 1 },
+    { activation: squash(bentIdentity, -1), hint: -1, expected: -1 },
     // Test with large values
-    { activation: bentIdentity.squash(10), hint: 10, expected: 10 },
-    { activation: bentIdentity.squash(-10), hint: -10, expected: -10 },
+    { activation: squash(bentIdentity, 10), hint: 10, expected: 10 },
+    { activation: squash(bentIdentity, -10), hint: -10, expected: -10 },
   ]);
 });

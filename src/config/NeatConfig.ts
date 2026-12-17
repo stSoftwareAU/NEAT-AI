@@ -180,6 +180,15 @@ const REMOVED_POPULATION_OPTIONS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 /**
+ * Training options the evolve run used to pass to `trainDir`, where the Rust
+ * trainer ignored them (Issue #4240), with why.
+ */
+const REMOVED_TRAINING_OPTIONS: ReadonlyArray<readonly [string, string]> = [
+  ["trainingBatchSize", "the Rust trainer has no mini-batch size option"],
+  ["sparseRatio", "the Rust trainer updates every neuron"],
+];
+
+/**
  * Creates a validated NEAT configuration from user options.
  *
  * @param options - Partial configuration options from the user
@@ -234,6 +243,18 @@ export function createNeatConfig(
     if (option in opts) {
       throw new ConfigurationError(
         `${option}: ${what} was removed from NEAT-AI; drop the option`,
+        "REMOVED_OPTION",
+      );
+    }
+  }
+
+  // Issue #4240: the Rust trainer ignored these, so a caller still passing one
+  // is told rather than left to believe it shaped training.
+  for (const [option, why] of REMOVED_TRAINING_OPTIONS) {
+    if (option in opts) {
+      throw new ConfigurationError(
+        `${option}: ${why}, so this option was removed from NEAT-AI ` +
+          "(Issue #4240); drop the option",
         "REMOVED_OPTION",
       );
     }
@@ -505,12 +526,6 @@ export function createNeatConfig(
       { integer: true, min: 0 },
     ),
 
-    trainingBatchSize: parseNumber(
-      "Training Batch Size",
-      opts.trainingBatchSize,
-      100,
-      { integer: true, min: 1 },
-    ),
     threads,
 
     heavyTaskWorkerCount: parseNumber(
@@ -575,12 +590,6 @@ export function createNeatConfig(
       opts.deepChainMinLength,
       DEFAULT_DEEP_CHAIN_SQUASH_OPTIONS.deepChainMinLength,
       { integer: true, min: MINIMUM_DEEP_CHAIN_MIN_LENGTH },
-    ),
-    sparseRatio: parseNumber(
-      "Sparse Ratio",
-      opts.sparseRatio,
-      rng.random() * rng.random(),
-      { min: 0, max: 1 },
     ),
     globalBreedingRate: Math.max(
       Math.min(

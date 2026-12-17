@@ -50,9 +50,7 @@ Deno.test("bias-only backpropagation converges with all-IDENTITY squash function
       targetError: 0.01,
       iterations: 1,
       learningRate: 1,
-      disableWeightAdjustment: true,
       disableRandomSamples: true,
-      batchSize: 100,
     });
 
     console.log(i, results.error);

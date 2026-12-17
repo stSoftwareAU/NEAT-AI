@@ -1,10 +1,6 @@
-import { ActivationError } from "@errors/ActivationError.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { ErrorHelper } from "@propagate/ErrorHelper.ts";
-import { ERROR_EPSILON } from "@methods/activations/AbstractActivationInterface.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { safeZoneAdjustment } from "@methods/activations/SafeZoneAdjustment.ts";
-import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.ts";
 
 /**
  * Softsign Activation Function
@@ -14,8 +10,11 @@ import type { UnSquashInterface } from "@methods/activations/UnSquashInterface.t
  *
  * Reference:
  * https://en.wikipedia.org/wiki/Activation_function#Comparison_of_activation_functions
+ *
+ * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
+ * is called through `@wasm/ActivationMethods.ts`.
  */
-export class SOFTSIGN implements ActivationInterface, UnSquashInterface {
+export class SOFTSIGN implements ActivationInterface {
   public mutationProbability = 22;
   public static readonly NAME = "SOFTSIGN";
   private static readonly LIMIT = 0.99;
@@ -28,84 +27,6 @@ export class SOFTSIGN implements ActivationInterface, UnSquashInterface {
 
   getName(): string {
     return SOFTSIGN.NAME;
-  }
-
-  squash(x: number): number {
-    if (!Number.isFinite(x)) return 0;
-
-    const d = 1 + Math.abs(x);
-    const value = x / d;
-
-    return this.range.limit(value, x);
-  }
-
-  unSquash(activation: number, hint?: number): number {
-    this.range.validate(activation, hint);
-
-    const denom = 1 - Math.abs(activation);
-
-    if (denom <= 1e-8 || !Number.isFinite(denom)) {
-      return typeof hint === "number" && Number.isFinite(hint) ? hint : 0;
-    }
-
-    return activation / denom;
-  }
-
-  /**
-   * The derivative of the softsign function.
-   *
-   * @param x The input value.
-   * @returns The derivative of the softsign function at the given input.
-   */
-  derivative(x: number): number {
-    if (!Number.isFinite(x)) {
-      throw new ActivationError(
-        `Non-finite input to ${this.getName()}.derivative: ${x}`,
-        "NON_FINITE_INPUT",
-        this.getName(),
-        x,
-      );
-    }
-    const denom = 1 + Math.abs(x);
-    return 1 / (denom * denom);
-  }
-
-  /**
-   * Calculates error for SOFTSIGN activation.
-   *
-   * Summary:
-   *   f(x)   = x / (1 + |x|)
-   *   f′(x)  = 1 / (1 + |x|)^2
-   *   f⁻¹(y) = y / (1 − |y|), valid for |y| < 1
-   *
-   * Strategy:
-   *   ✅ Use derivative when slope is stable
-   *   🥽 Fallback to unSquash when slope is very small
-   *   🔒 Clamp result to avoid large weight changes
-   *
-   * Notes:
-   *   - Derivative fades in tails (large |x|)
-   *   - Inversion is safe for |y| < 1
-   */
-  calculateError(
-    currentActivation: number,
-    targetActivation: number,
-    currentValue: number,
-  ): number {
-    const rawError = targetActivation - currentActivation;
-    if (Math.abs(rawError) < ERROR_EPSILON) return 0;
-
-    const slope = this.derivative(currentValue);
-
-    let error: number;
-    if (slope > 1e-8) {
-      error = rawError / slope;
-    } else {
-      const targetValue = this.unSquash(targetActivation, currentValue);
-      error = targetValue - currentValue;
-    }
-
-    return ErrorHelper.calculateClampedError(error);
   }
 
   safeZoneAdjustment(rawInput: number, error: number, weight: number): number {
