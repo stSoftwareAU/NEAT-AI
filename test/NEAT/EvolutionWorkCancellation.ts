@@ -170,6 +170,53 @@ Deno.test("a late breeding reply cannot publish offspring or read disposed paren
   assertEquals(genus.population.map((c) => c.neurons.length), [0, 0, 0]);
 });
 
+Deno.test("breeding publishes await-breeding-reply while a worker's reply is pending (Issue #4281)", async () => {
+  const config = createNeatConfig({ seed: 4281 });
+  const genus = parents();
+  const recorded: { operation: string; progress?: string }[] = [];
+  let resolveReply!: (value: unknown) => void;
+  let dispatched!: () => void;
+  const dispatch = new Promise<void>((resolve) => dispatched = resolve);
+  const worker = {
+    breed: () => {
+      dispatched();
+      return new Promise((resolve) => resolveReply = resolve);
+    },
+  } as unknown as WorkerHandler;
+  const breeding = new ParallelBreeding(genus, config, [worker]).breedBatch(
+    1,
+    undefined,
+    {
+      abandoned: () => false,
+      report: (operation, _creature, progress) => {
+        recorded.push({ operation, progress });
+      },
+      yield: () => Promise.resolve(),
+    },
+  );
+  await dispatch;
+  const serialisation = recorded.findIndex((r) =>
+    r.operation === "breeding-serialisation"
+  );
+  assert(serialisation >= 0, "the request must have been admitted");
+  assertEquals(recorded[recorded.length - 1], {
+    operation: "await-breeding-reply",
+    progress: "1",
+  });
+  assert(serialisation < recorded.length - 1);
+
+  resolveReply({
+    breed: { success: true, offspring: genus.population[2].exportJSON() },
+  });
+  const offspring = await breeding;
+  assertEquals(offspring.length, 1);
+  assertEquals(
+    recorded[recorded.length - 1].operation,
+    "await-breeding-reply",
+    "a finished queue republishes the wait, not parent-selection",
+  );
+});
+
 Deno.test("deduplication discards a replacement when its experiment lookup completes after cancellation", async () => {
   const config = createNeatConfig({
     seed: 4219,

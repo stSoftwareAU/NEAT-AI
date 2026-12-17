@@ -132,7 +132,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   longest since the previous heartbeat (`longestOperationMs=`,
   `longestOperation=`). Generation construction also no longer runs a second
   `fix()` on a seed clone its mutation batch already repaired, which halves the
-  repair cost of each mutated clone on large creatures.
+  repair cost of each mutated clone on large creatures. A stall while the main
+  thread waits for breeding now reads `activeOperation=…await-breeding…` (or
+  `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
 
