@@ -562,6 +562,18 @@ export async function evolve(
     neat.config.verbose,
   );
   const elitists = results.elitists;
+  if (Deno.env.get("DBG4310") && neat.currentGeneration % 50 === 0) {
+    const byH = new Map<number, { n: number; best: number }>();
+    for (const c of neat.population) {
+      const h = c.neurons.length - c.input - c.output;
+      const e = byH.get(h) ?? { n: 0, best: -Infinity };
+      e.n++;
+      if ((c.score ?? -Infinity) > e.best) e.best = c.score ?? -Infinity;
+      byH.set(h, e);
+    }
+    const top = neat.population[0];
+    console.log("DBG gen", neat.currentGeneration, "species", genus.speciesMap.size, "pop", neat.population.length, JSON.stringify([...byH.entries()].sort((a,b)=>a[0]-b[0]).map(([h,e])=>[h,e.n,e.best.toFixed(7)])), "top", top.neurons.map((n)=>n.squash).join(","), top.synapses.map((s)=>s.weight.toFixed(3)).join(","), top.neurons.map((n)=>n.bias.toFixed(3)).join(","));
+  }
 
   let tmpFittest = elitists[0];
 
