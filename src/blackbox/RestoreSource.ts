@@ -2,8 +2,12 @@ import { assert } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature } from "../../mod.ts";
 import type { Approach } from "@neat/LogApproach.ts";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
 import { pruneOrphanMemeticReferences } from "@compact/MemeticCleanup.ts";
+
+/** Joins `(fromUUID, toUUID)` into one index key; cannot appear in a uuid. */
+const PAIR_SEPARATOR = "\u0000";
 
 /**
  * Restores a creature from its memetic source data.
@@ -51,6 +55,27 @@ export function restoreSource(creature: Creature): Creature | undefined {
     idToWire.set(neuron.id, neuron.uuid ?? `legacy-neuron-${neuron.id}`);
   });
 
+  // Indexed once per call (Issue #4316): a scan per memetic row is quadratic.
+  const neuronByUUID = new Map<string, CreatureExport["neurons"][number]>();
+  for (const neuron of restoredCreature.neurons) {
+    if (neuron.uuid !== undefined && !neuronByUUID.has(neuron.uuid)) {
+      neuronByUUID.set(neuron.uuid, neuron);
+    }
+  }
+  const synapsesByPair = new Map<string, CreatureExport["synapses"]>();
+  for (const synapse of restoredCreature.synapses) {
+    if (synapse.fromUUID === undefined || synapse.toUUID === undefined) {
+      continue;
+    }
+    const key = synapse.fromUUID + PAIR_SEPARATOR + synapse.toUUID;
+    const bucket = synapsesByPair.get(key);
+    if (bucket) {
+      bucket.push(synapse);
+    } else {
+      synapsesByPair.set(key, [synapse]);
+    }
+  }
+
   // Restore biases from memetic
   for (const neuronId in memetic.biases) {
     const bias = memetic.biases[neuronId];
@@ -58,7 +83,7 @@ export function restoreSource(creature: Creature): Creature | undefined {
     if (!neuronUuid) {
       return undefined;
     }
-    const neuron = restoredCreature.neurons.find((n) => n.uuid === neuronUuid);
+    const neuron = neuronByUUID.get(neuronUuid);
     if (!neuron) {
       return undefined;
     }
@@ -77,9 +102,8 @@ export function restoreSource(creature: Creature): Creature | undefined {
       if (!toUUID) {
         return undefined;
       }
-      const matches = restoredCreature.synapses.filter((s) =>
-        s.fromUUID === fromUUID && s.toUUID === toUUID
-      );
+      const pairKey = fromUUID + PAIR_SEPARATOR + toUUID;
+      const matches = synapsesByPair.get(pairKey) ?? [];
       if (matches.length > 1) {
         // Issue #3873: one source may feed an `IF` neuron once per role, but
         // the memetic record names only `(fromId, toId)`. Restoring one of the
@@ -95,6 +119,7 @@ export function restoreSource(creature: Creature): Creature | undefined {
           weight: weightObj.weight,
         };
         restoredCreature.synapses.push(synapse);
+        synapsesByPair.set(pairKey, [synapse]);
       } else {
         synapse.weight = weightObj.weight;
       }

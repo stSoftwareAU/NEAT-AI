@@ -7,9 +7,13 @@
  * neighbours), drives each pairing through `fineTuneImprovementCooperatively`,
  * dedupes by UUID, and adds the resulting candidates to the genus for selection.
  *
- * `make` yields between candidates, so a generation's fine-tune step does not
- * freeze the event loop. It stops admitting candidates once its work controller
- * is abandoned, and keeps the candidates it has already accepted (Issue #4231).
+ * `make` yields before each fine-tune sub-step (compaction, each tune, `fix()`,
+ * exact-zero finalisation, memetic prune, UUID hash), so a generation's
+ * fine-tune step does not freeze the event loop for a whole candidate. It
+ * reports each sub-step by name, and the memetic restore as
+ * `fine-tune-restore`, so a stall names the operation (Issue #4316). It stops
+ * admitting work once its work controller is abandoned, and keeps the
+ * candidates it has already accepted (Issue #4231).
  *
  * @module
  */
@@ -114,6 +118,7 @@ export class FindTunePopulation {
       }
     }
 
+    work?.report("fine-tune-restore", fittest);
     const restoredCreature = restoreSource(fittest);
 
     if (restoredCreature) {

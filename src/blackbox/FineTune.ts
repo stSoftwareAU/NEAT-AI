@@ -578,11 +578,26 @@ function tuneRandomize(
 }
 
 /**
- * The fine-tune steps for one pairing, as a generator (Issue #4231). Each
- * accepted candidate is pushed into `fineTuned`, the caller's array, and the
- * generator yields after every candidate step so the caller can service the
- * event loop between candidates. Early exits (no previous fittest, non-finite
- * or equal scores) return without yielding.
+ * A sub-step of one fine-tune pairing, named for the watchdog (Issue #4316).
+ * `fineTuneSteps` yields the name of a sub-step immediately before it runs it.
+ */
+export type FineTuneSubStep =
+  | "fine-tune-compact"
+  | "fine-tune-tune"
+  | "fine-tune-fix"
+  | "fine-tune-exact-zero"
+  | "fine-tune-prune"
+  | "fine-tune-uuid";
+
+/**
+ * The fine-tune steps for one pairing, as a generator (Issue #4231, Issue
+ * #4316). Each accepted candidate is pushed into `fineTuned`, the caller's
+ * array. The generator yields the label of each sub-step immediately before it
+ * runs that sub-step: compaction, each tune, `fix()`, exact-zero finalisation,
+ * memetic prune and the UUID hash. A caller can report the label and re-check
+ * admission before the sub-step starts. Each sub-step on its own is
+ * synchronous. Early exits (no previous fittest, non-finite or equal scores)
+ * return without yielding.
  */
 export function* fineTuneSteps(
   fineTuned: Creature[],
@@ -592,7 +607,7 @@ export function* fineTuneSteps(
   popSize?: number,
   backtrack?: boolean,
   quantumStepConfig?: RequiredQuantumStepConfig,
-): Generator<void, void, void> {
+): Generator<FineTuneSubStep, void, void> {
   const effectivePopSize = popSize ?? 10;
   const effectiveBacktrack = backtrack ?? false;
   if (previousFittest === null) {
@@ -613,14 +628,17 @@ export function* fineTuneSteps(
   const UUIDs = new Set<string>();
   UUIDs.add(fittestUUID);
 
-  const acceptCandidate = (
+  const forwardOnly = feedbackLoop !== true;
+
+  function* acceptCandidate(
     candidate: Creature | null | undefined,
     probes: CoreCompactProbeSynapse[],
-  ): void => {
+  ): Generator<FineTuneSubStep, void, void> {
     if (!candidate) return;
     const memetic = candidate.memetic
       ? JSON.parse(JSON.stringify(candidate.memetic))
       : undefined;
+    yield "fine-tune-fix";
     if (forwardOnly) {
       candidate.fix({ forwardOnly: true });
     } else {
@@ -638,27 +656,29 @@ export function* fineTuneSteps(
     // pruning only rows for edges it removes. Probe semantics are unchanged —
     // the optimiser saw the same edges at the same weights.
     if (probes.length > 0) {
+      yield "fine-tune-exact-zero";
       finaliseExactZero(candidate, probes);
     }
+    yield "fine-tune-prune";
     pruneOrphanMemeticReferences(candidate);
 
+    yield "fine-tune-uuid";
     const candidateUUID = CreatureUtil.makeUUID(candidate);
     if (!UUIDs.has(candidateUUID)) {
       UUIDs.add(candidateUUID);
       fineTuned.push(candidate);
     }
-  };
+  }
 
   // Issue #3037: offer both compaction candidates (safe + aggressive) to
   // selection. acceptCandidate dedupes by UUID, so the no-op aggressive
   // placeholder collapses into the safe candidate rather than being scored.
+  yield "fine-tune-compact";
   const compactCandidates = fittest.compactVariants(feedbackLoop);
-  const forwardOnly = feedbackLoop !== true;
   // A compaction fabricates no alignment probes, so none are marked.
-  acceptCandidate(compactCandidates.safe, []);
-  yield;
-  acceptCandidate(compactCandidates.aggressive, []);
-  yield;
+  yield* acceptCandidate(compactCandidates.safe, []);
+  yield* acceptCandidate(compactCandidates.aggressive, []);
+  yield "fine-tune-tune";
   const resultSame = tuneRandomize(
     fittest,
     previousFittest,
@@ -666,14 +686,14 @@ export function* fineTuneSteps(
     effectiveBacktrack,
     quantumStepConfig,
   );
-  acceptCandidate(resultSame.tuned, resultSame.probes);
-  yield;
+  yield* acceptCandidate(resultSame.tuned, resultSame.probes);
 
   for (
     let attempt = 0;
     attempt < effectivePopSize * 2 && fineTuned.length < effectivePopSize;
     attempt++
   ) {
+    yield "fine-tune-tune";
     const resultRandomize = tuneRandomize(
       fittest,
       previousFittest,
@@ -681,8 +701,7 @@ export function* fineTuneSteps(
       effectiveBacktrack,
       quantumStepConfig,
     );
-    acceptCandidate(resultRandomize.tuned, resultRandomize.probes);
-    yield;
+    yield* acceptCandidate(resultRandomize.tuned, resultRandomize.probes);
   }
 }
 
@@ -715,9 +734,11 @@ export function fineTuneImprovement(
 }
 
 /**
- * Fine-tunes one pairing, yielding to the event loop between candidates and
- * stopping admission when `work` is abandoned. Returns the candidates accepted
- * so far, so a stopped pairing returns a partial result (Issue #4231).
+ * Fine-tunes one pairing, yielding to the event loop and re-checking admission
+ * before each sub-step, and stopping admission when `work` is abandoned. Each
+ * sub-step's label is reported through `work` as the sub-step starts, so the
+ * watchdog names it (Issues #4231, #4316). Returns the candidates accepted so
+ * far, so a stopped pairing returns a partial result.
  */
 export async function fineTuneImprovementCooperatively(
   work: EvolutionWork | undefined,
@@ -740,6 +761,7 @@ export async function fineTuneImprovementCooperatively(
       quantumStepConfig,
     ),
     work,
+    (label) => work?.report(label, fittest),
   );
   return fineTuned;
 }
