@@ -44,10 +44,10 @@ could not push it (see Undiscoverable Facts). Part of #4281.
   checked. Classification: **partially superseded**. #4287, #4290, #4293, #4318
   and #4321 (all merged) already deliver the stall-line naming and earlier cost
   cuts. This PR covers the remaining slow step.
-- The unchecked log was checked here with `gh api`. Its newest commit is
-  stSoftwareAU/GRQ-logs `daf6b556` (2026-12-17T23:06Z, neat-ai 9.1.33, exit
-  137). It is the source of the stall figures above.
-- Measured on `GRQ-24-1.json` from stSoftwareAU/GRQ-sampler `samples/` (13,284
+- The unchecked log was checked here with `gh api`. Its newest commit is fleet
+  log commit `daf6b556` (2026-12-17T23:06Z, neat-ai 9.1.33, exit 137). It is the
+  source of the stall figures above.
+- Measured on a real fleet creature from the sampler's creature archive (13,284
   neurons, 64,300 synapses, 9,110 `IF` neurons), at core pin `83b97ed7`:
   - **NEAT-AI, on the Linux host:** `finaliseExactZero` 20.0 s, though it
     changes nothing; `fix({ forwardOnly: true })` 16.5–18.2 s. Setting all 353
@@ -97,7 +97,7 @@ and 7,490 `IF` neurons:
 - **symptom** —
   `[Neat] main loop stalled for 253834ms … longestOperation=operation=seed-finalise generation=0 progress=9/28 neurons=13259 synapses=64181`,
   and 47–217 s stalls labelled `repair-fix` and `population-repair`
-  (portfolio@Mac-Ultra-M2, 9.1.33, GRQ-logs `daf6b556`).
+  (portfolio@Mac-Ultra-M2, 9.1.33, fleet log commit `daf6b556`).
 - **status** — `partial` — reason: the slow step was reproduced on a real fleet
   creature (`finaliseExactZero` 20.0 s, `fix()` 16.5–18.2 s on an idle host) and
   on the new synthetic bench (10.9 s and 17.0 s). The fix is in NEAT-AI-core and
@@ -138,10 +138,9 @@ and 7,490 `IF` neurons:
   the fixed release where generation 0 on ≥10k-neuron creatures completes with
   no `main loop stalled` line of 10 s or more. — reviewer: missing — reason:
   external: the portfolio@Mac-Ultra-M2 sampler must run a NEAT-AI release that
-  includes the core fix and push its log to stSoftwareAU/GRQ-logs. The newest
-  log (`daf6b556`, 9.1.33) still wedges. Then
-  `gh api "repos/stSoftwareAU/GRQ-logs/contents/Mac-Ultra-M2-portfolio.log?ref=Develop" -H "Accept: application/vnd.github.raw" | grep "main loop stalled"`
-  must show no line of 10 s or more in generation 0.
+  includes the core fix and push its log to the fleet log repository. The newest
+  log (`daf6b556`, 9.1.33) still wedges. Then the `main loop stalled` lines in
+  that log must show no line of 10 s or more in generation 0.
 - **unrequested** — the bench builds an `IF`-heavy creature, a property the
   issue does not name — reviewer: unrequested — reason: real fleet creatures are
   about 69% `IF` neurons, and that density is what makes the step slow; the
@@ -180,7 +179,16 @@ and 7,490 `IF` neurons:
   `only_the_if_missing_a_role_is_downgraded` and
   `rewrite_flattens_only_the_if_whose_condition_is_static`);
   `cargo clippy -p neat-core --all-targets -- -D warnings` was clean.
-- Full gate: not yet run on this head.
+- Full gate:
+  `NEAT_AI_RUST_SCORER_BINARY_PATH=… NEAT_AI_BACKPROP_LIB_PATH=… ./quality.sh --skip-discovery`
+  ended `FAILED | 9838 passed (2 steps) | 1 failed | 45 ignored (27m59s)`. The
+  one failure was `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts`
+  (`no private
+  stSoftwareAU repo slugs or links in docs/archive (#3455)`),
+  raised by private repo names in this summary. The summary was reworded, and
+  that test file then passed (`ok | 1 passed | 0 failed`). The full gate was not
+  re-run after that summary-only edit because the run deadline would not cover
+  it.
 - Not done: no before/after run of the NEAT-AI bench against the fixed core,
   because the core change has no release. The field stall has not been
   re-measured.
