@@ -26,9 +26,9 @@ clone of that pair's mother, and the normal mutation step changes it. Closes
   than it dispatched (never more than `count`); an abandoned batch is still not
   filled.
 - The clone goes through the existing `safelyPrepareParent` (now exported from
-  `src/architecture/Offspring.ts`), so a mother that fails the 4.x validation
-  is skipped exactly as crossover skips it; the clone's `score` is deleted so it
-  is re-scored after mutation.
+  `src/architecture/Offspring.ts`), so a mother that fails the 4.x validation is
+  skipped exactly as crossover skips it; the clone's `score` is deleted so it is
+  re-scored after mutation.
 - `mutationRate` (default 0.3) still decides whether a clone is mutated; an
   unmutated clone is a duplicate and the existing `DeDuplicator` handles it.
 - `BreedingSubPhaseTiming.offspringCount` now counts every offspring the batch
@@ -43,13 +43,13 @@ clone of that pair's mother, and the normal mutation step changes it. Closes
   Develop …". The worker's check was unverified (the named file lives in
   stSoftwareAU/NEAT-AI-Examples). Checked by hand with `gh api commits?…&path=`:
   no `INTENT.md` exists; the only commit since the issue opened touching
-  `src/breed/ParallelBreeding.ts` or `src/architecture/Offspring.ts` is
-  e33e1a63 (#4318, stall reporting for #4281), which does not touch this
-  behaviour. Classification: **actionable**.
+  `src/breed/ParallelBreeding.ts` or `src/architecture/Offspring.ts` is e33e1a63
+  (#4318, stall reporting for #4281), which does not touch this behaviour.
+  Classification: **actionable**.
 - Reproduced here without the Rust trainer (`trainPerGen: 0`): starting
   `evolveDataSet` from the one-synapse network (weight 0, bias 0.5, `IDENTITY`
-  output), seeds 1, 3, 4, 5 and 6 stayed on it for all 1,000 generations; seed
-  2 escaped. Instrumenting the loop showed breeding returned 0 of its 35-slot
+  output), seeds 1, 3, 4, 5 and 6 stayed on it for all 1,000 generations; seed 2
+  escaped. Instrumenting the loop showed breeding returned 0 of its 35-slot
   budget each generation, so training is not the cause.
 - XOR can be solved without a hidden neuron when the output squash is
   non-monotonic (two synapses into a Gaussian-like output); the regression test
@@ -103,17 +103,17 @@ error 0.1993 at generation 11.
   return 10 mother clones. The test now asserts 10 returned offspring,
   `offspringCount` equal to that, and every crossover timing field
   (`geneticCompatibilityMs`, `alignmentCrossoverMs`, `sortNeuronsMs`,
-  `batchConnectionMs`, `postBreedingRepairMs`) exactly 0, which keeps its
-  stated intent that failed responses add no sub-phase timing.
+  `batchConnectionMs`, `postBreedingRepairMs`) exactly 0, which keeps its stated
+  intent that failed responses add no sub-phase timing.
 - Edited comments only (no assertions) in `test/breed/ParallelBreeding.ts`
   "breedBatch produces valid offspring": they no longer say clones make
   `breedBatch` return fewer offspring.
 - Unchanged tests that cover the timing contract and still pass:
   `test/breed/BreedingSubPhaseTiming.ts` (9 passed, with the gate-built
   `libneat_ai_backpropagation`), `test/breed/WorkerBreedingSubPhaseTiming.ts`.
-- Targeted run on the head (after merging `origin/Develop`):
-  `deno test -A` over `test/ci/PackageVersionNoDowngrade.ts`, the two new
-  files, `test/breed/ParallelBreeding.ts`, `BreedingSubPhaseTiming.ts`,
+- Targeted run on the head (after merging `origin/Develop`): `deno test -A` over
+  `test/ci/PackageVersionNoDowngrade.ts`, the two new files,
+  `test/breed/ParallelBreeding.ts`, `BreedingSubPhaseTiming.ts`,
   `WorkerBreedingSubPhaseTiming.ts`, `BreedingQuotaOvershoot_test.ts`,
   `BreedCaching.ts`, `test/NEAT/SeededEvolveDeterminism.ts` and
   `test/NEAT/EvolutionWorkCancellation.ts`: 45 passed, 1 failed (the
@@ -122,13 +122,15 @@ error 0.1993 at generation 11.
   `NEAT_AI_BACKPROP_LIB_PATH` pointed at the library the gate built.
 - A first `./quality.sh --skip-discovery` run (before the `offspringCount` fix
   and the merge) reached the test phase and reported the three sub-phase timing
-  failures fixed above and `deno.json version must not be behind
-  origin/Develop` (fixed by merging `origin/Develop`); it then hit the 25-minute
-  timeout before the test phase finished.
+  failures fixed above and
+  `deno.json version must not be behind
+  origin/Develop` (fixed by merging
+  `origin/Develop`); it then hit the 25-minute timeout before the test phase
+  finished.
 
 <!-- vibe-quality-gate-skipped reason="the full ./quality.sh did not complete within this run's budget: a run with --skip-discovery timed out after 25 minutes in the test phase; the discovery step itself cannot run in this container (Discovery library file not found)" -->
 
 Not checked: the full gate end to end, the discovery step, and whether the
-original 1-in-18 stuck rate with background training (`trainPerGen` default)
-is gone — that run is not seed-repeatable (#4261), so only the deterministic
+original 1-in-18 stuck rate with background training (`trainPerGen` default) is
+gone — that run is not seed-repeatable (#4261), so only the deterministic
 `trainPerGen: 0` reproduction was verified.
