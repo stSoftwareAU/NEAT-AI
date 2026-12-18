@@ -294,7 +294,11 @@ export class ParallelBreeding {
       delete clone.score;
       this.recordParentBaseline(clone, mother, mother);
       offspring.push(clone);
+      acc.offspringCount++;
     }
+
+    // Re-freeze so the timing's offspringCount includes the fill clones.
+    this.lastBreedingSubPhases = acc.toTiming();
 
     return offspring;
   }
