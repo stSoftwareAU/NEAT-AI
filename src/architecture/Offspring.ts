@@ -100,7 +100,7 @@ class OffspringError extends Error {
  * `TopologyError` and we can drop the offspring exactly the way the
  * producer-side compile guards already do.
  */
-function safelyPrepareParent(
+export function safelyPrepareParent(
   parent: Creature,
   role: "mother" | "father",
 ): Creature | undefined {

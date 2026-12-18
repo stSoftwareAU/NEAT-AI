@@ -1,5 +1,5 @@
 import { Creature } from "../../mod.ts";
-import { Offspring } from "@architecture/Offspring.ts";
+import { Offspring, safelyPrepareParent } from "@architecture/Offspring.ts";
 import { discover } from "@blackbox/Discover.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { BreedingSubPhaseTiming } from "@config/TrainingEvent.ts";
@@ -122,14 +122,17 @@ export class ParallelBreeding {
    * 1. Selects parent pairs lazily, one per breeding request, from a single
    *    FitnessRanking (Issue #1538)
    * 2. Creates offspring in parallel using workers (if available) or main thread
-   * 3. Filters out failed breeding attempts
+   * 3. Fills each pair that produced no child with a clone of its mother
+   *    (Issue #4310: a converged population whose crossover yields only
+   *    clones would otherwise breed nothing, so mutation would never run)
    *
    * @param count - Number of offspring to attempt to breed
    * @param speciesQuotas - Optional Issue #2453 quota map. When provided,
    *   mothers are drawn from each species in proportion to its quota
    *   (using a per-species FitnessRanking) instead of from a single global
    *   ranking. The total of `speciesQuotas.values()` should equal `count`.
-   * @returns Array of valid offspring creatures
+   * @returns Offspring, or mother clones for pairs with no crossover child;
+   *   never more than one per dispatched pair
    */
   async breedBatch(
     count: number,
@@ -208,12 +211,20 @@ export class ParallelBreeding {
 
     // Step 1 and 2: Select and create offspring
     let results: (Creature | undefined)[];
+    // Issue #4310: each dispatched pair's mother, by result index.
+    const mothers: Creature[] = [];
 
     if (this.workers && this.workers.length > 0) {
       // Use worker pool for true parallelism
       // Issue #2324: Workers now capture sub-phase timing and return it
       // in the response. The main thread aggregates these into the accumulator.
-      results = await this.breedWithWorkers(parentPairs, config, acc, work);
+      results = await this.breedWithWorkers(
+        parentPairs,
+        config,
+        acc,
+        work,
+        mothers,
+      );
     } else {
       // Fallback to main thread: breed one pair at a time.
       // Yield before selection as well as crossover, holding one father at a time.
@@ -243,6 +254,7 @@ export class ParallelBreeding {
           child?.dispose();
           break;
         }
+        mothers.push(pair.mother);
         results.push(child);
       }
     }
@@ -267,12 +279,21 @@ export class ParallelBreeding {
       return [];
     }
 
-    // Step 3: Filter out failed breeding attempts (undefined results)
+    // Step 3: Issue #4310: a pair with no child gets a clone of its mother, for
+    // the mutation step to change, so a converged population still evolves.
     const offspring: Creature[] = [];
-    for (const child of results) {
+    for (let i = 0; i < results.length; i++) {
+      const child = results[i];
       if (child) {
         offspring.push(child);
+        continue;
       }
+      const mother = mothers[i];
+      const clone = mother && safelyPrepareParent(mother, "mother");
+      if (!clone) continue;
+      delete clone.score;
+      this.recordParentBaseline(clone, mother, mother);
+      offspring.push(clone);
     }
 
     return offspring;
@@ -292,6 +313,7 @@ export class ParallelBreeding {
    * @param parentPairs - Lazy source of parent pairs to breed
    * @param config - NEAT configuration
    * @param acc - Accumulator for aggregating worker sub-phase timing
+   * @param mothers - Filled with each pair's mother, by result index
    * @returns Array of offspring creatures (undefined for failures)
    */
   private async breedWithWorkers(
@@ -299,6 +321,7 @@ export class ParallelBreeding {
     config: NeatConfig,
     acc: BreedingSubPhaseAccumulator,
     work?: EvolutionWork,
+    mothers: Creature[] = [],
   ): Promise<(Creature | undefined)[]> {
     const workers = this.workers!;
     const results: (Creature | undefined)[] = [];
@@ -337,6 +360,7 @@ export class ParallelBreeding {
         const pair = step.value;
 
         const currentIndex = resultIndex++;
+        mothers[currentIndex] = pair.mother;
 
         try {
           if (work?.abandoned()) break;
