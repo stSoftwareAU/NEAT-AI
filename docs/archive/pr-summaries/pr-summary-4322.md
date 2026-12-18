@@ -38,6 +38,10 @@ slot starts. Closes #4322.
   `DiscoveryRunner` (the candidate filter and the start-up log) and in
   `ImproveSquash` (`maxPending` and the round-robin index).
   `EpisodeWorkerPool.size` reports the started slots.
+- The `evolveDir` pool (`initEvolveWorkers`) is not one of the four. It does not
+  call `startWorkerSlots` and does not retry: it retires a failed slot on the
+  first failure and throws `WorkerInitFailedError` when no slot starts.
+  `docs/troubleshooting/WASM.md` names the four pools that retry and says so.
 - `WorkerInitFailedError` reaches the callers (`evolveRL` in
   `src/creature/CreatureTraining.ts`, `discoveryDir`, and direct callers of the
   scan) without being caught, so a pool that cannot start fails loudly instead
@@ -125,8 +129,6 @@ with `❌ Native rust_scorer is required (quality.sh default) but was not found.
 
 - The full test suite was not run under `./quality.sh`, because this host has no
   `rust_scorer` binary. CI and the worker's own gate run it.
-- `docs/troubleshooting/WASM.md` now describes the retry-then-drop rule for a
-  handshake timeout instead of the removed direct-execution fallback.
 - No real worker thread was made to time out under main-thread load. Retry and
   drop are tested with injected failing factories, and with real episode workers
   that cannot load their adapter.
