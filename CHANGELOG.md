@@ -145,6 +145,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4316:** fine-tune yields and re-checks admission before each sub-step
+  (compaction, each tune, `fix()`, exact-zero finalisation, memetic prune and
+  the UUID hash), not only between whole candidates, so the main thread is held
+  for at most one sub-step between yields and the run's end time is honoured
+  within one sub-step. The stall line now names the sub-step
+  (`operation=fine-tune-compact`, `fine-tune-tune`, `fine-tune-fix`,
+  `fine-tune-exact-zero`, `fine-tune-prune`, `fine-tune-uuid`, or
+  `fine-tune-restore` for the memetic restore) instead of only
+  `fineTuneImprovement`. A single sub-step remains synchronous.
 - **Issue #4281:** A discovery replay worker that fails to start (for example a
   handshake timeout while the parent's event loop was blocked) is now retried on
   a fresh worker thread, and the slot is dropped if that fails too, instead of
