@@ -721,6 +721,52 @@ Deno.test("findCandidateSquash - finds a better squash on a deep layered creatur
   );
 });
 
+Deno.test("findCandidateSquash - a deadline passing during the neuron-impact estimate on a deep layered creature yields no candidate (Issue #4280)", async () => {
+  await initWasmForTests();
+  const creature = makeDeepLayeredCreature();
+  const id = buildWireToRuntimeIdMap(creature).get("L10-n0");
+  assert(id !== undefined, "L10-n0 must resolve");
+
+  const records = makeGetterRecords(
+    (i) => (i % 100) / 100,
+    (i) => (i % 100) / 100,
+    () => 0.05,
+    () => {},
+  ).map((record) => ({ ...record, "neuron_uuid": "L10-n0" }));
+
+  let pastDeadline = false;
+  let impactCalls = 0;
+  const result = findCandidateSquash(
+    creature,
+    id,
+    records,
+    (neuronId, derivativeMap) => {
+      impactCalls++;
+      const impact = calculateNeuronImpact(
+        creature,
+        neuronId,
+        undefined,
+        undefined,
+        derivativeMap,
+      ).impact;
+      // The deadline passes while the estimate runs.
+      pastDeadline = true;
+      return impact;
+    },
+    false,
+    () => {},
+    undefined,
+    undefined,
+    () => pastDeadline,
+  );
+  assertEquals(impactCalls, 1, "the candidate branch must have been reached");
+  assertEquals(
+    result,
+    undefined,
+    "a candidate scored after the deadline must not be returned",
+  );
+});
+
 Deno.test("harmful-neuron analysis - a deadline passing during the synchronous compute yields no candidate and logs a compute-stage skip (Issue #4280)", async () => {
   await initWasmForTests();
   const creature = makeTestCreature();

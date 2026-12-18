@@ -8,8 +8,12 @@ walk runs synchronously, so the analysis race timer cannot fire while it runs.
 `#computeShares` now makes one pass over neuron indices from highest to lowest,
 linear in synapses. On acyclic creatures it gives the same shares.
 
-The GRQ closing log still needs a release, and the candidate-branch test does
-not run through the worker or with a deadline. Part of #4280.
+`findCandidateSquash` also checks the deadline just before and just after the
+impact estimate. If the deadline has passed, it returns an explicit
+`skipped-deadline` instead of a candidate scored late. A new worker test runs
+the deep creature through the fallback worker with a deadline. The squash
+analysis returns a candidate there, and the request answers by its deadline. The
+GRQ closing log still needs a release. Part of #4280.
 
 ## Spec
 
@@ -91,14 +95,15 @@ flowchart LR
   `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts` (from
   #4286/#4289); that trace located the squash analysis this diff fixes —
   reviewer: met
-- **partial** — A discovery past its analysis deadline always answers its
-  request, with partial results or an explicit timeout, in the
+- **met** — A discovery past its analysis deadline always answers its request,
+  with partial results or an explicit timeout, in the
   native-analysis-unavailable path too. — evidence:
   `src/discovery/NeuronErrorImpactEstimator.ts`,
-  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts::findCandidateSquash - finds a better squash on a deep layered creature and returns, with the real neuron-impact estimate (Issue #4280)`
-  — reviewer: partial — reason: the known stall is removed, but the
-  `calculateNeuronImpactFn` call has no deadline check of its own, so this rests
-  on it now being linear-time
+  `src/architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts`
+  (deadline checks on both sides of `calculateNeuronImpactFn`),
+  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts::findCandidateSquash - a deadline passing during the neuron-impact estimate on a deep layered creature yields no candidate (Issue #4280)`,
+  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts::discovery Worker with native analysis unavailable finds a better squash on a deep layered creature, answers by the analysis deadline, and terminates cleanly (Issue #4280)`
+  — reviewer: met
 - **met** — Regression test: run the analysis with native analysis unavailable
   and one focus neuron whose squash / harmful analysis outlasts the deadline.
   Assert that the request settles by the deadline plus its grace period, and
@@ -124,14 +129,13 @@ flowchart LR
   `test/discovery/NeuronErrorImpactEstimator.ts::NeuronErrorImpactEstimator finishes on a deep layered creature whose path count grows exponentially (Issue #4280)`,
   `test/discovery/NeuronErrorImpactEstimator.ts::NeuronErrorImpactEstimator matches the sum over every path on an acyclic creature with shared upstream paths`
   (which also passes on the old code) — reviewer: met
-- **partial** — Regression test: a fallback-path discovery on that creature
-  **where a better squash exists**, so the candidate branch runs, answers by its
+- **met** — Regression test: a fallback-path discovery on that creature **where
+  a better squash exists**, so the candidate branch runs, answers by its
   deadline. — evidence:
-  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts::findCandidateSquash - finds a better squash on a deep layered creature and returns, with the real neuron-impact estimate (Issue #4280)`
-  — reviewer: partial — reason: it drives the candidate branch on the deep
-  creature with the real `calculateNeuronImpact`, but calls
-  `findCandidateSquash` directly. It does not go through the fallback worker
-  fixture, and it passes no deadline.
+  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts::discovery Worker with native analysis unavailable finds a better squash on a deep layered creature, answers by the analysis deadline, and terminates cleanly (Issue #4280)`
+  (deep creature through the fallback worker fixture, native analysis refused,
+  asserts `outcome=candidate`, settles by the deadline, terminates cleanly; on
+  the base estimator it is killed by `timeout 60`, exit 124) — reviewer: met
 - **unrequested** — `makeDeepLayeredCreature` in
   `test/fixtures/DeepLayeredCreature.ts` takes `width`, `layers`, `fanIn` and
   `squash` options that no caller passes — reviewer: unrequested — reason: a
@@ -177,6 +181,17 @@ flowchart LR
   `findCandidateSquash - finds a better squash on a deep layered creature and returns, with the real neuron-impact estimate (Issue #4280)`.
   It focuses `L10-n0`, uses records that yield a candidate and wires the real
   `calculateNeuronImpact`. On the old code: killed by `timeout 90` (exit 124).
+- `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts`, new test
+  `findCandidateSquash - a deadline passing during the neuron-impact estimate on a deep layered creature yields no candidate (Issue #4280)`.
+- `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`, new
+  test for the deep creature through the worker. The fixture
+  `fixtures/FallbackAnalysisDeadlineWorker.ts` now runs the creature the request
+  carries when it has neurons, with a fake clock that moves 1 ms per read. The
+  test passes on the head in about 1 s. With the base estimator it was killed by
+  `timeout 60` (exit 124). The fake clock does not count the estimator's own
+  time, so a regression shows up as a hang rather than an assertion failure.
+- On the head after these additions, both files passed:
+  `ok | 16 passed | 0 failed` and `ok | 3 passed | 0 failed`.
 - `test/fixtures/DeepLayeredCreature.ts` (new) is the shared fixture.
 - On the head, these test runs passed:
   - both test files above together: `ok | 22 passed | 0 failed`
@@ -200,8 +215,10 @@ flowchart LR
 Not done or not checked:
 
 - The GRQ closing log (external, see above).
-- A fallback-worker run of the deep creature with a deadline, and a deadline
-  check inside `calculateNeuronImpact`.
+- `./quality.sh` was not re-run after the deadline checks and the worker test
+  were added. The worker re-runs it.
+- A synchronous estimate still cannot be stopped part-way. Its cost past the
+  deadline is bounded by the estimator now being linear-time.
 - The intent revalidation `gh api` listing, which failed because of the rate
   limit.
 - `cspell`: not installed in this sandbox.
