@@ -128,6 +128,8 @@ export class FindTunePopulation {
       }
     }
 
+    // The UUID hash of every population member below is a sub-step of its own.
+    work?.report("fine-tune-uuid", fittest);
     // Add remaining creatures from the population excluding fittest and previousFittest
     for (const creature of this.neat.population) {
       const creatureUUID = CreatureUtil.makeUUID(creature);

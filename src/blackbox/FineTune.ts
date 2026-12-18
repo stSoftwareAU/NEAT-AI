@@ -635,10 +635,10 @@ export function* fineTuneSteps(
     probes: CoreCompactProbeSynapse[],
   ): Generator<FineTuneSubStep, void, void> {
     if (!candidate) return;
+    yield "fine-tune-fix";
     const memetic = candidate.memetic
       ? JSON.parse(JSON.stringify(candidate.memetic))
       : undefined;
-    yield "fine-tune-fix";
     if (forwardOnly) {
       candidate.fix({ forwardOnly: true });
     } else {

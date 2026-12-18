@@ -567,8 +567,10 @@ async function runDrawChargedFineTune(
   stalls: string[];
   /** Every `operation=` detail the watchdog observed during `make`. */
   operations: string[];
-  /** Each charged sub-step's fake start time, when `chargeSubSteps` is set. */
-  subSteps: SubStepStart[];
+  /** Each `fine-tune-*` sub-step label `make` reported, with its fake time. */
+  labels: FineTuneLabel[];
+  /** The fake clock at the moment `make` resolved. */
+  resolvedAt: number;
 }> {
   // The Neat's seed installs the global RNG, so wrap it only after construction.
   const { ftp, fittest, genus, neat } = drawChargedScenario();
@@ -604,7 +606,6 @@ async function runDrawChargedFineTune(
     if (operation !== undefined) operations.push(operation);
   });
   neat.markPhase("fine-tune");
-  const subSteps: SubStepStart[] = [];
   const stalls: string[] = [];
   const beat = createHeartbeatBeat({
     now: () => t,
@@ -638,14 +639,24 @@ async function runDrawChargedFineTune(
       ? () => Promise.resolve()
       : createCooperativeYield(() => t),
   };
+  const labels: FineTuneLabel[] = [];
+  const reportBase = work.report;
+  work.report = (operation, creature, progress) => {
+    if (operation.startsWith("fine-tune-")) {
+      labels.push({ label: operation, at: t });
+    }
+    reportBase(operation, creature, progress);
+  };
 
   const restoreSubSteps = chargeSubSteps
-    ? patchSubSteps({ now: () => t, advance: (ms) => (t += ms) }, subSteps)
+    ? patchSubSteps({ advance: (ms) => (t += ms) })
     : () => {};
 
   let made: Creature[];
+  let resolvedAt = 0;
   try {
     made = await ftp.make(fittest, undefined, genus, work);
+    resolvedAt = t;
     // One more task turn, so the tick queued behind a thread-holding run fires
     // while the phase still reads fine-tune.
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -664,46 +675,56 @@ async function runDrawChargedFineTune(
     clock: t,
     stalls,
     operations,
-    subSteps,
+    labels,
+    resolvedAt,
   };
+}
+
+/** A `fine-tune-*` sub-step label `make` reported, and the fake time it was reported (Issue #4316). */
+interface FineTuneLabel {
+  label: string;
+  at: number;
+}
+
+/** The sub-steps that do charged work on the fake clock (Issue #4316). */
+const WORK_LABELS = ["fine-tune-compact", "fine-tune-tune", "fine-tune-fix"];
+
+/**
+ * The longest fake time one sub-step took in a run: the gap between each label
+ * and the next, or between the last label and `make` resolving.
+ */
+function longestSubStepMS(
+  run: { labels: FineTuneLabel[]; resolvedAt: number },
+): number {
+  let longest = 0;
+  run.labels.forEach((label, i) => {
+    const next = run.labels[i + 1]?.at ?? run.resolvedAt;
+    longest = Math.max(longest, next - label.at);
+  });
+  return longest;
 }
 
 type SubStepName = "fix" | "compactVariants";
 
-/** A charged `fix()` or `compactVariants()` call and the fake time it started. */
-interface SubStepStart {
-  name: SubStepName;
-  startMS: number;
-}
-
 /**
  * Patches `Creature.prototype.fix` and `Creature.prototype.compactVariants` so
- * each top-level call advances the fake clock by SUB_STEP_MS and records the
- * fake time it started (Issue #4316). Returns the function that restores both
- * methods. The patch is file-local: `deno test` runs each file in its own worker.
+ * each call advances the fake clock by SUB_STEP_MS (Issue #4316). This is the
+ * cost model only; the assertions read the labels `make` reports. Returns the
+ * function that restores both methods. The patch is file-local: `deno test`
+ * runs each file in its own worker.
  */
-function patchSubSteps(
-  clock: { now: () => number; advance: (ms: number) => void },
-  starts: SubStepStart[],
-): () => void {
+function patchSubSteps(clock: { advance: (ms: number) => void }): () => void {
   type Method = (...args: unknown[]) => unknown;
   const proto = Creature.prototype as unknown as Record<SubStepName, Method>;
   const originals: Record<SubStepName, Method> = {
     fix: proto.fix,
     compactVariants: proto.compactVariants,
   };
-  let depth = 0;
   for (const name of ["fix", "compactVariants"] as const) {
     const original = originals[name];
     proto[name] = function (this: unknown, ...args: unknown[]): unknown {
-      if (depth === 0) starts.push({ name, startMS: clock.now() });
-      depth++;
-      try {
-        clock.advance(SUB_STEP_MS);
-        return original.apply(this, args);
-      } finally {
-        depth--;
-      }
+      clock.advance(SUB_STEP_MS);
+      return original.apply(this, args);
     };
   }
   return () => {
@@ -738,32 +759,59 @@ Deno.test("FindTunePopulation.make keeps the heartbeat gap within one sub-step w
   );
 });
 
-Deno.test("FindTunePopulation.make starts no fix() or compactVariants() at or after the run's end time (Issue #4316)", async () => {
+Deno.test("FindTunePopulation.make starts no fine-tune sub-step once the run's end time has passed (Issue #4316)", async () => {
   const END = 4_000;
-  // Positive control: uncapped, the run starts sub-steps past the end time.
+  // Positive control: uncapped, make reports a sub-step at or after the end time.
   const uncapped = await runDrawChargedFineTune({ chargeSubSteps: true });
   assert(
-    uncapped.subSteps.some((s) => s.startMS >= END),
-    `positive control: the uncapped run must start a sub-step after ${END}ms, starts were ${
-      JSON.stringify(uncapped.subSteps)
+    uncapped.labels.some((l) => l.at >= END),
+    `positive control: the uncapped run must report a sub-step at or after ${END}ms, reports were ${
+      JSON.stringify(uncapped.labels)
     }`,
   );
+  const subStepMS = longestSubStepMS(uncapped);
 
   const run = await runDrawChargedFineTune({
     chargeSubSteps: true,
     endTimeMS: END,
   });
-  const late = run.subSteps.filter((s) => s.startMS >= END);
-  assertEquals(
-    late,
-    [],
-    `sub-steps started at or after the ${END}ms end time: ${
-      JSON.stringify(late)
+
+  // (a) The run does charged work before the end time.
+  assert(
+    run.labels.some((l) => WORK_LABELS.includes(l.label) && l.at < END),
+    `no work sub-step was reported before the ${END}ms end time: ${
+      JSON.stringify(run.labels)
     }`,
   );
+
+  // (b) Admission is checked right after each label is reported, so the first
+  // label at or past the end time is the last one: nothing is reported after
+  // it, and make resolves at the clock it was reported at.
+  const firstLate = run.labels.findIndex((l) => l.at >= END);
   assert(
-    run.subSteps.some((s) => s.startMS < END),
-    `no sub-step started before the ${END}ms end time, so the cap is untested`,
+    firstLate !== -1,
+    `the capped run must report a sub-step at or after ${END}ms, so the cap is tested`,
+  );
+  assertEquals(
+    run.labels.slice(firstLate + 1),
+    [],
+    `sub-steps were reported after the first one at or past the ${END}ms end time`,
+  );
+  assertEquals(
+    run.resolvedAt,
+    run.labels[firstLate].at,
+    `make resolved at ${run.resolvedAt}ms, not at the ${
+      run.labels[firstLate].at
+    }ms it stopped at`,
+  );
+
+  // (c) The last sub-step admitted before the end time ends at most one
+  // sub-step past it, as the uncapped run charges sub-steps.
+  assert(
+    run.resolvedAt < END + subStepMS,
+    `make resolved at ${run.resolvedAt}ms, ${
+      run.resolvedAt - END
+    }ms past the ${END}ms end time, over one sub-step of ${subStepMS}ms`,
   );
 });
 
