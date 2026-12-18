@@ -38,14 +38,23 @@ export async function continueEvolution(
   return !work?.abandoned();
 }
 
-/** Drive a generator one step per cooperative boundary; false when admission closed first. */
-export async function runStepsCooperatively(
-  steps: Iterator<unknown>,
+/**
+ * Drive a generator one step per cooperative boundary; false when admission
+ * closed first. Admission is checked, and the thread yielded, before every
+ * `next()`, so a step that yields a label runs only after that check (Issue
+ * #4316). `onStep` receives each value the generator yields, before the next
+ * admission check, so it can report the sub-step about to run.
+ */
+export async function runStepsCooperatively<T>(
+  steps: Iterator<T>,
   work?: EvolutionWork,
+  onStep?: (value: T) => void,
 ): Promise<boolean> {
   for (;;) {
     // deno-lint-ignore no-await-in-loop
     if (!(await continueEvolution(work))) return false;
-    if (steps.next().done) return true;
+    const result = steps.next();
+    if (result.done) return true;
+    onStep?.(result.value);
   }
 }
