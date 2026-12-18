@@ -164,6 +164,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   before. `bench/ReplayWorkerPoolLargeCreature.ts` measures the longest
   main-thread block while scoring a 13,192-neuron creature over 2,000 records:
   339–438 ms direct, 35–53 ms on the retried worker thread.
+- **Issue #4322:** Discovery (`discoverDir`), the Intelligent Design squash scan
+  (`scanForSquashImprovements`) and the `evolveRL` episode pool no longer fall
+  back to direct execution when a worker fails to start. The slot is retried
+  once on a fresh worker thread and dropped if that fails too, through the same
+  shared rule as the replay pool, and `WorkerInitFailedError` is thrown when no
+  worker starts. A single-worker discovery pool still runs direct, and an
+  episode pool built with `direct: true` still runs in-process.
 - **Issue #4306:** ModWeight and ModBias now walk a weight or bias beyond
   `maxAbsoluteWeight`/`maxAbsoluteBias` back one decade per repair step (half of
   their calls while such a value exists), so a lone ~9e15 outlier that the mean
