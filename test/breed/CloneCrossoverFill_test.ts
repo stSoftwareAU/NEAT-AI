@@ -106,18 +106,24 @@ Deno.test("breedBatch fills a clone-only crossover with mutable parent clones (w
 Deno.test("an abandoned batch is not filled", async () => {
   const { genus } = makeGenus();
   let abandoned = false;
+  let crossovers = 0;
   const work: EvolutionWork = {
     abandoned: () => abandoned,
+    // Abandon only once two pairs have been crossed over into clones, so the
+    // fill would have something to fill were it not guarded.
     yield: () => {
-      abandoned = true;
+      if (crossovers >= 2) abandoned = true;
       return Promise.resolve();
     },
-    report: () => {},
+    report: (operation) => {
+      if (operation === "crossover") crossovers++;
+    },
   };
   const offspring = await new ParallelBreeding(genus, config).breedBatch(
     6,
     undefined,
     work,
   );
+  assert(crossovers >= 2, "pairs must be bred before the batch is abandoned");
   assertEquals(offspring, []);
 });

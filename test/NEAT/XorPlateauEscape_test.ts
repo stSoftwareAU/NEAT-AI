@@ -40,10 +40,9 @@ Deno.test({
         discoverySampleRate: -1,
         trainPerGen: 0,
       });
-      console.log("XOR plateau generations:", result.generation, "error", result.error);
       assert(
-        result.error < 0.25,
-        `still on the one-synapse plateau: error ${result.error}`,
+        result.error < 0.24,
+        `still on the one-synapse plateau (0.25): error ${result.error}`,
       );
     } finally {
       resetGlobalRandomNumberGeneratorForTesting();

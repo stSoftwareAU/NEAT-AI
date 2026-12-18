@@ -222,8 +222,8 @@ export class ParallelBreeding {
         parentPairs,
         config,
         acc,
-        work,
         mothers,
+        work,
       );
     } else {
       // Fallback to main thread: breed one pair at a time.
@@ -320,8 +320,8 @@ export class ParallelBreeding {
     parentPairs: Generator<ParentPair>,
     config: NeatConfig,
     acc: BreedingSubPhaseAccumulator,
+    mothers: Creature[],
     work?: EvolutionWork,
-    mothers: Creature[] = [],
   ): Promise<(Creature | undefined)[]> {
     const workers = this.workers!;
     const results: (Creature | undefined)[] = [];
