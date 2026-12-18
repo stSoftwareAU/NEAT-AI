@@ -24,9 +24,12 @@
  * outcomes do not depend on which worker serves them — the assignment
  * order only affects wall-clock time, never numerical results.
  *
- * Failure mode: if any worker's init fails, the pool warns and degrades
- * to inline execution for that slot via {@link MockEpisodeWorker}. This
- * mirrors the `evolveDir()` fallback at `CreatureTraining.ts:387`.
+ * Failure mode: a worker whose init handshake fails is terminated and its
+ * slot is retried once on a fresh worker thread (never in-process, Issue
+ * #4281). If the retry fails too the slot is dropped, so the pool may hold
+ * fewer than `threads` slots. When no slot starts, `create()` throws
+ * `WorkerInitFailedError`. A `direct: true` pool runs in-process and rethrows
+ * the raw init error. See `startWorkerSlots` in `@workers/WorkerSlots.ts`.
  */
 
 import type { Creature } from "@creature";
@@ -36,6 +39,7 @@ import type {
   AdapterDescription,
   EpisodeOutcome,
 } from "@creature/EpisodeWorkerProtocol.ts";
+import { startWorkerSlots } from "@workers/WorkerSlots.ts";
 import { loadWasmActivationInitPayloadAsync } from "@workers/WasmActivationPayload.ts";
 import { isWasmActivationAvailable } from "@wasm/mod.ts";
 
@@ -61,8 +65,8 @@ export interface EpisodeWorkerPoolOptions {
   readonly threads: number;
   /**
    * When `true`, every worker uses {@link MockEpisodeWorker} (in-process
-   * execution). Default `false`. Used for tests and as the worker-init
-   * failure fallback.
+   * execution) and an init failure is rethrown unchanged. Default `false`.
+   * Used for tests.
    */
   readonly direct?: boolean;
 }
@@ -80,9 +84,11 @@ export class EpisodeWorkerPool {
   private waitMs = 0;
 
   /**
-   * Build the pool and wait for every worker to finish init. Workers that
-   * fail to initialise are replaced with in-process fallbacks so the pool
-   * always returns at `threads` slots.
+   * Build the pool and wait for every worker to finish init. A worker that
+   * fails to initialise is retried once on a fresh worker thread and then
+   * dropped, so the pool may return fewer than `threads` slots. Throws
+   * `WorkerInitFailedError` when no slot starts (or the raw init error when
+   * `direct` is `true`).
    */
   static async create(
     options: EpisodeWorkerPoolOptions,
@@ -110,49 +116,22 @@ export class EpisodeWorkerPool {
       }
     }
 
-    for (let i = 0; i < threads; i++) {
-      // Build each worker, preferring real workers unless `direct` is set.
-      // On init failure for a real worker, fall back to a Mock so the slot
-      // still scores creatures rather than wedging the run.
-      let handler = new EpisodeWorkerHandler(
-        options.adapter,
-        direct,
-        wasmPayload,
-      );
-      try {
-        // deno-lint-ignore no-await-in-loop
-        await handler.waitUntilReady();
-      } catch (err) {
-        try {
-          handler.terminate();
-        } catch {
-          // Termination of an already-broken worker is best-effort.
-        }
-        if (!direct) {
-          getLogger().warn(
-            "[EpisodeWorkerPool] Worker init failed; falling back to direct execution for this slot.",
-            err,
-          );
-          handler = new EpisodeWorkerHandler(
-            options.adapter,
-            true,
-            wasmPayload,
-          );
-          // deno-lint-ignore no-await-in-loop
-          await handler.waitUntilReady();
-        } else {
-          throw err;
-        }
-      }
-      pool.handlers.push(handler);
-      pool.idle.push(handler);
-    }
+    const handlers = await startWorkerSlots({
+      slots: threads,
+      createWorker: (d) =>
+        new EpisodeWorkerHandler(options.adapter, d, wasmPayload),
+      preferDirect: direct,
+      label: "[EpisodeWorkerPool]",
+      workerNoun: "episode worker",
+    });
+    pool.handlers.push(...handlers);
+    pool.idle.push(...handlers);
     return pool;
   }
 
   /**
-   * Number of workers in the pool (always equal to the configured
-   * `threads`, regardless of how many fell back to direct execution).
+   * Number of slots that started: equal to the configured `threads` unless a
+   * slot failed its init twice and was dropped.
    */
   get size(): number {
     return this.handlers.length;

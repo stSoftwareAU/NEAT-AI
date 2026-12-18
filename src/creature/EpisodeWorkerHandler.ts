@@ -7,7 +7,8 @@
  * - `init(description)` — sent once on construction to ship the adapter
  *   import URL plus its JSON config. The base class' init-timeout logic
  *   surfaces worker crashes during the `import()` call as a regular promise
- *   rejection so {@link EpisodeWorkerPool} can degrade gracefully.
+ *   rejection so {@link EpisodeWorkerPool} can retry the slot on a fresh
+ *   worker or drop it.
  * - `runEpisodes(creature, seedSet)` — called per creature; returns the
  *   per-trial outcome vector with the same length as the input seed set.
  */
