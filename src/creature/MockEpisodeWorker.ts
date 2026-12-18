@@ -4,10 +4,11 @@
  *
  * Mirrors the `MockWorker` ↔ `WorkerProcessor` pattern used by the
  * dataset-fitness path: implements the {@link WorkerInterface} contract but
- * runs the {@link EpisodeWorkerProcessor} on the calling thread. Used for
- * unit tests and for the `evolveRL()` worker-init-failure fallback path so
- * rollouts continue producing identical results when the real worker
- * cannot be spun up.
+ * runs the {@link EpisodeWorkerProcessor} on the calling thread. It backs
+ * `direct: true` pools, which unit tests use so rollouts produce identical
+ * results without spinning up a real worker. There is no worker-init-failure
+ * fallback to it: `EpisodeWorkerPool` retries a failed slot on a fresh worker
+ * thread or drops it (`startWorkerSlots` in `src/workers/WorkerSlots.ts`).
  */
 
 import type { WorkerInterface } from "@workers/WorkerInterface.ts";
