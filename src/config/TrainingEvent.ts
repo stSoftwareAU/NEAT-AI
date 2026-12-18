@@ -31,7 +31,10 @@ export interface BreedingSubPhaseTiming {
   readonly batchConnectionMs: number;
   /** Time spent on post-breeding topology repair (forward-only, UUID uniqueness) in ms. */
   readonly postBreedingRepairMs: number;
-  /** Number of offspring successfully produced. */
+  /**
+   * Number of offspring the batch returned: crossover children plus the mother
+   * clones that fill pairs with no crossover child (Issue #4310).
+   */
   readonly offspringCount: number;
 }
 
