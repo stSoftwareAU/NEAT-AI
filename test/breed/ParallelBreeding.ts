@@ -161,8 +161,8 @@ function createTestPopulation(
 Deno.test("ParallelBreeding - breedBatch produces valid offspring", async () => {
   // Use a larger population with more diversity to ensure breeding success.
   // Smaller populations can occasionally result in all breeding attempts failing
-  // due to clones or sorting failures - this is expected behaviour in genetic
-  // algorithms where not all breeding attempts succeed.
+  // due to sorting failures or corrupt parents - this is expected behaviour in
+  // genetic algorithms where not all breeding attempts succeed.
   const { genus } = createTestPopulation(50, 5, 2);
   const config = createNeatConfig({
     populationSize: 50,
@@ -171,7 +171,7 @@ Deno.test("ParallelBreeding - breedBatch produces valid offspring", async () => 
 
   const parallelBreeding = new ParallelBreeding(genus, config);
 
-  // Breeding can fail due to clone detection or sorting failures.
+  // Breeding can fail due to sorting failures or corrupt parents.
   // Use multiple parallel batches to ensure we get valid offspring.
   // This reflects real-world NEAT behaviour where breeding doesn't always succeed.
   const batchPromises = Array.from(

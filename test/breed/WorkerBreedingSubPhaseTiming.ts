@@ -377,7 +377,7 @@ Deno.test("Worker-path breeding - failed worker responses do not contribute to s
     [failingWorker],
   );
 
-  await parallelBreeding.breedBatch(10);
+  const offspring = await parallelBreeding.breedBatch(10);
 
   const subPhases = parallelBreeding.lastBreedingSubPhases;
   assertExists(
@@ -385,10 +385,32 @@ Deno.test("Worker-path breeding - failed worker responses do not contribute to s
     "Sub-phases should still exist (with parent selection)",
   );
 
-  // No successful offspring, so offspringCount should be 0
+  // Issue #4310: each failed pair is filled with a mother clone, and
+  // offspringCount counts every returned offspring including those clones.
+  // The failed responses carry no crossover timing, so those stay at 0.
+  assertEquals(
+    offspring.length,
+    10,
+    "Each failed pair should be filled with a mother clone (Issue #4310)",
+  );
   assertEquals(
     subPhases.offspringCount,
-    0,
-    "Failed breedings should not count as offspring",
+    offspring.length,
+    "offspringCount should count every returned offspring, clones included",
   );
+  for (
+    const field of [
+      "geneticCompatibilityMs",
+      "alignmentCrossoverMs",
+      "sortNeuronsMs",
+      "batchConnectionMs",
+      "postBreedingRepairMs",
+    ] as const
+  ) {
+    assertEquals(
+      subPhases[field],
+      0,
+      `${field} should be 0: failed responses contribute no crossover timing`,
+    );
+  }
 });
