@@ -290,6 +290,9 @@ across inbound synapses proportional to their absolute weights (falling back to
 equal splits when weights sum to ~0). A neuron that feeds an output via 100
 equally weighted synapses therefore receives at most `1 / 100` of that output's
 error share, and upstream neurons inherit the product of shares along the path.
+Shares from every path are summed, computed in one reverse pass over neuron
+indices whose cost is linear in synapses (Issue #4280). A recurrent synapse
+credits its source once without propagating further.
 
 This normalisation prevents large hidden layers from exaggerating their impact
 and keeps the "expected vs actual" comparison realistic even for huge
