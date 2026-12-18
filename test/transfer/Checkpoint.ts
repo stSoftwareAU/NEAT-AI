@@ -324,6 +324,29 @@ const ONE_SAMPLE: Sample[] = [
 ];
 
 /**
+ * Gives the creature a fixed start the trainer must move: a random output
+ * squash such as ReLU can sit at zero with no gradient, so nothing trains
+ * (Issue #4328). IDENTITY output, hidden activations of tanh(0.5) and an
+ * output near 0.09 against a target of 1.
+ */
+function pinTrainableStart(creature: Creature): void {
+  for (const n of creature.neurons) {
+    if (n.type === "input") continue;
+    n.bias = 0;
+    if (n.type === "output") n.setSquash("IDENTITY");
+  }
+  for (const s of creature.synapses) {
+    s.weight = creature.neurons[s.to].type === "output" ? 0.1 : 0.5;
+  }
+  delete creature.uuid;
+  assertEquals(
+    creature.neurons[creature.neurons.length - 1].squash,
+    "IDENTITY",
+    "the output squash is pinned",
+  );
+}
+
+/**
  * The Rust trainer keeps frozen parts bit-identical and keeps their marks
  * (Issue #4240, NEAT-AI-Backpropagation #241), while the rest still trains.
  */
@@ -361,6 +384,7 @@ Deno.test("training keeps frozen synapses' weights and marks", async () => {
   const creature = new Creature(2, 1, {
     layers: [{ count: 2, squash: "TANH" }],
   });
+  pinTrainableStart(creature);
   creature.forwardOnly = true;
   for (const s of creature.synapses) {
     if (s.to === creature.neurons.length - 1) continue; // output side trains
@@ -375,6 +399,7 @@ Deno.test("training keeps frozen neurons' biases and marks", async () => {
   const creature = new Creature(2, 1, {
     layers: [{ count: 2, squash: "TANH" }],
   });
+  pinTrainableStart(creature);
   creature.forwardOnly = true;
   for (const n of creature.neurons) {
     if (n.type === "hidden") {
