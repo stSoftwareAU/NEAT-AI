@@ -21,6 +21,7 @@
  */
 import { assertExists } from "@std/assert";
 import { getLogger } from "@utils/Logger.ts";
+import { startWorkerSlots } from "@workers/WorkerSlots.ts";
 import { format } from "@std/fmt/duration";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
@@ -182,52 +183,24 @@ export class DiscoveryRunner {
     const workers: DiscoveryRunnerWorker[] = [];
     try {
       const workersStart = performance.now();
-      for (let i = 0; i < workerCount; i++) {
-        const preferDirect = workerCount === 1;
-        // Issue #1567: Propagate WASM cache limits to worker threads.
-        let worker = this.#workerFactory({
-          dataDir,
-          costName: config.costName,
-          direct: preferDirect,
-          wasmCache: config.wasmCache,
-          outputWeights: config.outputWeights,
-        });
-        // Avoid a cold-cache download storm by warming workers sequentially when supported.
-        // (Custom workerFactory implementations may not expose this method.)
-        if (typeof worker.waitUntilReady === "function") {
-          try {
-            // deno-lint-ignore no-await-in-loop
-            await worker.waitUntilReady();
-          } catch (err) {
-            try {
-              worker.terminate();
-            } catch {
-              // Swallow termination errors as worker may already be closed.
-            }
-            if (!preferDirect) {
-              getLogger().warn(
-                "[DiscoveryRunner] Worker init failed; falling back to direct execution for this worker slot.",
-                err,
-              );
-              worker = this.#workerFactory({
-                dataDir,
-                costName: config.costName,
-                direct: true,
-                wasmCache: config.wasmCache,
-                outputWeights: config.outputWeights,
-              });
-              if (typeof worker.waitUntilReady === "function") {
-                // deno-lint-ignore no-await-in-loop
-                await worker.waitUntilReady();
-              }
-            } else {
-              throw err;
-            }
-          }
-        }
-        // Only add to the pool once initialization succeeded (or is not supported).
-        workers.push(worker);
-      }
+      // A failed slot is retried on a worker thread and never run direct (Issue #4322).
+      workers.push(
+        ...await startWorkerSlots({
+          slots: workerCount,
+          // Issue #1567: Propagate WASM cache limits to worker threads.
+          createWorker: (direct) =>
+            this.#workerFactory({
+              dataDir,
+              costName: config.costName,
+              direct,
+              wasmCache: config.wasmCache,
+              outputWeights: config.outputWeights,
+            }),
+          preferDirect: workerCount === 1,
+          label: "[DiscoveryRunner]",
+          workerNoun: "discovery worker",
+        }),
+      );
       markPhase("Worker initialisation", workersStart);
 
       // Use the config directly - it's already frozen and concrete
@@ -238,8 +211,8 @@ export class DiscoveryRunner {
 
       verboseLog(
         `Starting discovery for creature ${creature.uuid ?? "unknown"} using ${
-          workerCount === 1 ? "single" : workerCount
-        } worker${workerCount === 1 ? "" : "s"}.`,
+          workers.length === 1 ? "single" : workers.length
+        } worker${workers.length === 1 ? "" : "s"}.`,
       );
 
       const discoveryStart = performance.now();
@@ -341,7 +314,7 @@ export class DiscoveryRunner {
       const { filtered: filteredSingleCandidates, skipped } = this
         .#filterCandidatesForEvaluation(
           singleCandidates,
-          workerCount,
+          workers.length,
           config,
           failureCacheDir,
           droughtEscalationActive,
@@ -494,7 +467,7 @@ export class DiscoveryRunner {
           const { filtered: thresholdFilteredCombos } = this
             .#filterCandidatesForEvaluation(
               combinedCandidates,
-              workerCount,
+              workers.length,
               config,
               failureCacheDir,
               droughtEscalationActive,
