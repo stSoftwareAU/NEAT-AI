@@ -326,8 +326,11 @@ const ONE_SAMPLE: Sample[] = [
 /**
  * Gives the creature a fixed start the trainer must move: a random output
  * squash such as ReLU can sit at zero with no gradient, so nothing trains
- * (Issue #4328). IDENTITY output, hidden activations of tanh(0.5) and an
- * output near 0.09 against a target of 1.
+ * (Issue #4328). Zero biases, every weight 0.5 and an IDENTITY output give
+ * hidden activations of tanh(0.5) and an output near 0.46 against a target of
+ * 1. The hidden→output weight must be large enough that the trainer moves an
+ * unfrozen hidden bias; at 0.1 it moves none, frozen or not, so the frozen-bias
+ * check could not fail.
  */
 function pinTrainableStart(creature: Creature): void {
   for (const n of creature.neurons) {
@@ -335,9 +338,7 @@ function pinTrainableStart(creature: Creature): void {
     n.bias = 0;
     if (n.type === "output") n.setSquash("IDENTITY");
   }
-  for (const s of creature.synapses) {
-    s.weight = creature.neurons[s.to].type === "output" ? 0.1 : 0.5;
-  }
+  for (const s of creature.synapses) s.weight = 0.5;
   delete creature.uuid;
   assertEquals(
     creature.neurons[creature.neurons.length - 1].squash,

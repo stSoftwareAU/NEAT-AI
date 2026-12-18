@@ -12,15 +12,24 @@ skipped. Test-only change. Closes #4328.
 ### Intent and Rationale
 
 - The cause is the random **output squash**, not only random weights.
-  `new Creature(2, 1, …)` picks the output squash at random. In every failing
-  start captured, the output squash was `ReLU` or `ReLU6`, the pre-activation
-  was negative and the output was `0`. The gradient is zero there, so the Rust
-  trainer changed nothing.
+  `new Creature(2, 1, …)` picks the output squash at random, and some squashes
+  leave a random start with no gradient. In every failing start I captured, the
+  output squash was `ReLU` or `ReLU6`, the pre-activation was negative and the
+  output was `0`, so the Rust trainer changed nothing. The pre-PR verifier found
+  untrained starts with other output squashes too (Cosine, STEP, GAUSSIAN,
+  BIPOLAR, StdInverse, SQRT), so ReLU is one cause, not the only one. Pinning
+  the output to `IDENTITY` removes all of them.
 - The fix gives the start the issue asks for: a new `pinTrainableStart` helper
-  sets zero biases, input→hidden weights of 0.5, hidden→output weights of 0.1
-  and an `IDENTITY` output. On the one sample (input 0.5, 0.5; target 1) the
-  hidden activations are `tanh(0.5)` and the output is about 0.09, which has a
-  non-zero gradient on every unfrozen weight and bias.
+  sets zero biases, every weight to 0.5 and an `IDENTITY` output. On the one
+  sample (input 0.5, 0.5; target 1) the hidden activations are `tanh(0.5)` and
+  the output is about 0.46.
+- The hidden→output weight matters for the bias test. An earlier head used 0.1
+  there, and at that start the trainer moved no hidden bias, frozen or not, so
+  the `bias moved` check in `training keeps frozen neurons' biases and marks`
+  could not fail. I measured it with a scratch probe (100 runs × frozen and
+  unfrozen, 10 iterations): at 0.1, unfrozen hidden biases moved in 0 of 200
+  neurons; at 0.5, they moved in 200 of 200, frozen hidden biases moved in 0 of
+  200, and the weights and output bias trained in every run.
 
 ### Essential Design Decisions
 
@@ -60,8 +69,8 @@ repeat runs below and the full gate.
   `deno test -A --config ./deno.json --filter "frozen" test/transfer/Checkpoint.ts`
   64 times, 8 at a time, with `NEAT_AI_BACKPROP_LIB_PATH` set to the engine
   built at `39ff513c`. On the unfixed base, 4 of 64 runs failed with
-  `the unfrozen parts trained`. After the fix, 0 of 64 failed (every run
-  reported 5 passed, 0 failed).
+  `the unfrozen parts trained`. At the head (all weights 0.5), 0 of 64 failed
+  (every run reported 5 passed, 0 failed).
 - **regression test** —
   `test/transfer/Checkpoint.ts::training keeps frozen synapses' weights and marks`
   and
@@ -75,8 +84,9 @@ repeat runs below and the full gate.
   - No assertion was removed or weakened: the frozen half (bit-identical values,
     marks kept) and the trained half (`trainedParts > 0`) are unchanged.
   - The fixed start makes the trained half deterministic. It still fails if the
-    trainer moves no unfrozen value, because the start has a non-zero gradient
-    on every unfrozen part.
+    trainer moves no unfrozen value. At this start an unfrozen hidden bias does
+    move, so the frozen-bias check in the bias test would catch a trainer that
+    moved a frozen bias.
 - `deno test -A --config ./deno.json test/transfer/Checkpoint.ts`: 18 passed, 0
   failed.
 - 64 repeat runs of `--filter "frozen"`: 0 failed (4 of 64 failed on base).
