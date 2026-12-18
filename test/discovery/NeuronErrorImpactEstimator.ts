@@ -232,3 +232,38 @@ Deno.test("NeuronErrorImpactEstimator credits the source of a backward edge once
   assertAlmostEquals(estimator.getNeuronShare(HIDDEN_A_ID), 1, 1e-9);
   assertAlmostEquals(estimator.getNeuronShare(INPUT_0_ID), 0.5, 1e-9);
 });
+
+Deno.test("NeuronErrorImpactEstimator stops at the source of a backward edge that was off the path (Issue #4280)", () => {
+  const creature = Creature.fromJSON({
+    input: 1,
+    output: 1,
+    neurons: [
+      { type: "hidden", uuid: "hidden-a", squash: "IDENTITY", bias: 0 },
+      { type: "hidden", uuid: "hidden-b", squash: "IDENTITY", bias: 0 },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "hidden-a", weight: 1 },
+      { fromUUID: "hidden-b", toUUID: "hidden-a", weight: 1 },
+      { fromUUID: "input-0", toUUID: "hidden-b", weight: 1 },
+      { fromUUID: "hidden-a", toUUID: "output-0", weight: 1 },
+    ],
+  });
+  // Positive control: the backward synapse survived loading.
+  const a = creature.neurons.findIndex((n) => n.uuid === "hidden-a");
+  const b = creature.neurons.findIndex((n) => n.uuid === "hidden-b");
+  assertEquals(a < b, true);
+  assertEquals(
+    creature.synapses.some((s) => s.from === b && s.to === a),
+    true,
+  );
+
+  const estimator = new CreatureErrorImpactEstimator(creature);
+  assertAlmostEquals(estimator.getNeuronShare(OUTPUT_0_ID), 1, 1e-9);
+  assertAlmostEquals(estimator.getNeuronShare(HIDDEN_A_ID), 1, 1e-9);
+  // hidden-b is credited 1/2 by the backward edge (0 if it were not credited).
+  assertAlmostEquals(estimator.getNeuronShare(HIDDEN_B_ID), 1 / 2, 1e-9);
+  // The credit stops at hidden-b: input-0 gets only its 1/2 through hidden-a.
+  // The old walk carried on past hidden-b and gave 1.
+  assertAlmostEquals(estimator.getNeuronShare(INPUT_0_ID), 1 / 2, 1e-9);
+});

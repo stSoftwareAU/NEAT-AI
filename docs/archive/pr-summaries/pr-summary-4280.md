@@ -35,10 +35,11 @@ GRQ closing log still needs a release. Part of #4280.
   equals the old sum over paths.
 - The rule for recurrent synapses (`from >= to`): the share a recurrent synapse
   carries is credited to its source once and is not propagated further. For a
-  self-loop and a simple backward edge this gives the old numbers. When the
-  source of a backward edge was not on the current path, the old walk carried on
-  past it; that shape now stops at the source. Forward-only creatures, the
-  production default, are unaffected.
+  self-loop and a simple backward edge whose source is already at the cap, this
+  gives the old numbers. When the source of a backward edge was not on the
+  current path, the old walk carried on past it; that shape now stops at the
+  source. A test pins that shape (see the Test Plan). Forward-only creatures,
+  the production default, are unaffected.
 - Shares are still capped at 1, and `getNeuronShare` / `getSynapseShare` are
   unchanged.
 
@@ -120,7 +121,8 @@ flowchart LR
   synapses), with a defined rule for recurrent cycles. — evidence:
   `src/discovery/NeuronErrorImpactEstimator.ts` (`#computeShares`),
   `test/discovery/NeuronErrorImpactEstimator.ts::NeuronErrorImpactEstimator credits a self-loop source once`,
-  `test/discovery/NeuronErrorImpactEstimator.ts::NeuronErrorImpactEstimator credits the source of a backward edge once`
+  `test/discovery/NeuronErrorImpactEstimator.ts::NeuronErrorImpactEstimator credits the source of a backward edge once`,
+  `test/discovery/NeuronErrorImpactEstimator.ts::NeuronErrorImpactEstimator stops at the source of a backward edge that was off the path (Issue #4280)`
   — reviewer: met
 - **met** — Regression test: build `CreatureErrorImpactEstimator` on a deep
   layered creature (for example 20 layers, fan-in 6). Today it would effectively
@@ -167,7 +169,7 @@ flowchart LR
 
 ## Test Plan
 
-- `test/discovery/NeuronErrorImpactEstimator.ts`, four new tests; the existing
+- `test/discovery/NeuronErrorImpactEstimator.ts`, five new tests; the existing
   three are unchanged:
   - **shared upstream paths** — hand-computed literals 1, 3/4, 7/16, 7/24 and
     17/24. Passes on the old and the new code (parity).
@@ -176,7 +178,16 @@ flowchart LR
     synapses. On the old code: killed by `timeout 60` (exit 124).
   - **self-loop** and **backward edge** — literal shares for the recurrent rule.
     Each asserts that its recurrent synapse survived loading. Both pass on the
-    old code too.
+    old code too. Their recurrent source already holds a raw share of 1, so the
+    cap hides the credit; they pin only that the credit is not propagated
+    further.
+  - **backward edge off the path** — input-0→hidden-a, hidden-b→hidden-a
+    (backward), input-0→hidden-b, hidden-a→output-0, all weight 1. The source
+    stays below the cap, so the rule is visible: hidden-b = 1/2 (0 if a
+    recurrent synapse credited nothing) and input-0 = 1/2 (1 on the old walk,
+    which carried on past hidden-b). With the base estimator restored the test
+    fails with `Expected actual: "1" to be close to "5e-1"`; it passes on the
+    head.
 - `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts`, new test
   `findCandidateSquash - finds a better squash on a deep layered creature and returns, with the real neuron-impact estimate (Issue #4280)`.
   It focuses `L10-n0`, uses records that yield a candidate and wires the real
@@ -194,7 +205,7 @@ flowchart LR
   `ok | 16 passed | 0 failed` and `ok | 3 passed | 0 failed`.
 - `test/fixtures/DeepLayeredCreature.ts` (new) is the shared fixture.
 - On the head, these test runs passed:
-  - both test files above together: `ok | 22 passed | 0 failed`
+  - both test files above together: `ok | 24 passed | 0 failed`
   - the 13 `test/ErrorGuidedStructuralEvolution/` files that use the neuron
     impact, plus `test/discovery/DiscoverStructureSquash.ts`:
     `ok | 87 passed | 0 failed | 1 ignored`
