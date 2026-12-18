@@ -1,5 +1,7 @@
 # Handover — issue #4322
 
+<!-- cspell:ignore discoveryrunner improvesquash episodework -->
+
 `vibe-handover version=1`
 
 An earlier run working this issue was interrupted before it finished. The worker
