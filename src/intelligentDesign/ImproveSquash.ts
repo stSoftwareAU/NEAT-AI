@@ -24,6 +24,7 @@ import {
 import { buildSquashOutputPath } from "@intelligentDesign/SquashOutputPath.ts";
 import { WorkerHandler } from "@intelligentDesign/workers/WorkerHandler.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { startWorkerSlots } from "@workers/WorkerSlots.ts";
 import { squashSubstitutionBlockedReason } from "@intelligentDesign/SquashSubstitutionEligibility.ts";
 import { clearStaleSynapseRoles } from "@architecture/StaleSynapseRoles.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
@@ -104,6 +105,9 @@ export interface ImproveSquashOptions {
    * Optional worker factory.
    *
    * This is primarily intended for tests (to avoid spawning actual workers).
+   * A worker that fails its init handshake is retried once via this factory
+   * and dropped if the retry fails; `WorkerInitFailedError` is thrown when no
+   * worker starts (Issue #4322).
    */
   createWorker?: () =>
     & Pick<WorkerHandler, "score" | "terminate">
@@ -329,9 +333,6 @@ export async function scanForSquashImprovements(
   const altSquashes = alternativeSquashesOverride ?? alternativeSquashes;
   const CPU_COUNT = cpuCount ?? (navigator.hardwareConcurrency || 4);
   const makeWorker = createWorker ?? (() => new WorkerHandler(false));
-  const makeDirectWorker = createWorker
-    ? null
-    : (() => new WorkerHandler(true));
   const writeTextFile = writeText ?? safeWriteText;
   const writeTextFileSync = writeTextSync ?? safeWriteTextSync;
   const removeFile = remove ?? (removeSync
@@ -344,39 +345,17 @@ export async function scanForSquashImprovements(
   type WorkerLike =
     & Pick<WorkerHandler, "score" | "terminate">
     & Partial<Pick<WorkerHandler, "waitUntilReady">>;
-  const workers: WorkerLike[] = [];
-  for (let i = 0; i < CPU_COUNT; i++) {
-    let w: WorkerLike = makeWorker();
-    if (typeof w.waitUntilReady === "function") {
-      try {
-        // deno-lint-ignore no-await-in-loop
-        await w.waitUntilReady();
-      } catch (err) {
-        try {
-          w.terminate();
-        } catch {
-          // ignore
-        }
-        if (makeDirectWorker) {
-          getLogger().warn(
-            "[ImproveSquash] Worker init failed; falling back to direct execution for this worker slot.",
-            err,
-          );
-          w = makeDirectWorker();
-          if (typeof w.waitUntilReady === "function") {
-            // deno-lint-ignore no-await-in-loop
-            await w.waitUntilReady();
-          }
-        } else {
-          throw err;
-        }
-      }
-    }
-    workers.push(w);
-  }
+  // A failed slot is retried on a worker thread and never run direct (Issue #4322).
+  const workers = await startWorkerSlots<WorkerLike>({
+    slots: CPU_COUNT,
+    createWorker: () => makeWorker(),
+    preferDirect: false,
+    label: "[ImproveSquash]",
+    workerNoun: "squash-scan worker",
+  });
 
   const maxPending = options.maxPending ??
-    Math.min(maxImprovements, CPU_COUNT) * 2;
+    Math.min(maxImprovements, workers.length) * 2;
 
   let taskCount = 0;
   let attempted = 0;
@@ -477,7 +456,7 @@ export async function scanForSquashImprovements(
             targetSquash,
           );
 
-        const worker = workers[taskCount % CPU_COUNT];
+        const worker = workers[taskCount % workers.length];
         taskCount++;
 
         const res = await worker.score(
@@ -557,7 +536,7 @@ export async function scanForSquashImprovements(
                     altSquash,
                   );
 
-                const altWorker = workers[taskCount % CPU_COUNT];
+                const altWorker = workers[taskCount % workers.length];
                 taskCount++;
 
                 const alternativeTask = altWorker.score(
