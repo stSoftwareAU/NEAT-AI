@@ -12,6 +12,7 @@ neurons up by uuid and synapses by `(from, to)` through maps built once per
 call, instead of scanning per memetic row. Fake-clock regression tests charge
 `fix()`, `compactVariants()` and `finaliseExactZero`. The slow part of the 601 s
 step is not yet identified, and the closing field log cannot come from this PR.
+
 Part of #4316.
 
 ## Spec
