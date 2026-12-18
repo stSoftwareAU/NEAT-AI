@@ -10,6 +10,11 @@
  * (the deadline checks inside the compute) moves forward, so one focus
  * neuron's compute outlasts the analysis deadline. The worker answers with a JSON report in `echo.message`.
  *
+ * A `discover` request carrying a creature with neurons runs that creature
+ * instead, with a clock that moves 1 fake ms per read: the deep layered
+ * creature, where a better squash exists, so the candidate branch builds the
+ * real neuron-impact estimator inside the worker.
+ *
  * An `echo` request never answers. The test uses it as a control: a worker
  * terminated with that request in flight could not be stopped cleanly.
  */
@@ -81,19 +86,33 @@ function makeCreature(): Creature {
   return creature;
 }
 
-function makeTrainingData(): DataRecordInterface[] {
+function makeTrainingData(inputs: number): DataRecordInterface[] {
   const samples: DataRecordInterface[] = [];
   for (let i = 0; i < 20; i++) {
     samples.push({
-      input: Float32Array.from([i / 20, (i + 1) / 20]),
+      input: Float32Array.from(
+        { length: inputs },
+        (_, k) => ((i + k) % 20) / 20,
+      ),
       output: Float32Array.from([i / 10]),
     });
   }
   return samples;
 }
 
-async function runFallbackAnalysis(): Promise<FallbackDeadlineReport> {
+/** Fake milliseconds one clock read costs when the request supplies its creature. */
+const SUPPLIED_CREATURE_STEP_MS = 1;
+
+async function runFallbackAnalysis(
+  supplied?: CreatureExport,
+): Promise<FallbackDeadlineReport> {
   await initWasmForTests();
+  const creature = supplied ? Creature.fromJSON(supplied) : makeCreature();
+  if (supplied) {
+    creature.validate();
+    CreatureUtil.makeUUID(creature);
+  }
+  const stepMs = supplied ? SUPPLIED_CREATURE_STEP_MS : CHECK_STEP_MS;
   const traceLines: string[] = [];
   const keep = (...args: unknown[]) => {
     const line = args.map(String).join(" ");
@@ -115,7 +134,7 @@ async function runFallbackAnalysis(): Promise<FallbackDeadlineReport> {
   });
   let nativeAttempted = false;
   let armedReads = 0;
-  const structure = new DiscoverStructure(makeCreature(), 600, 100, {
+  const structure = new DiscoverStructure(creature, 600, 100, {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
     recordDiscovery: () => ({ success: true, file: tempParquetPath }),
@@ -138,7 +157,7 @@ async function runFallbackAnalysis(): Promise<FallbackDeadlineReport> {
   structure.configureLogging({ verbose: true, discoveryID: "worker-4280" });
   const neuronPromises = new Map<number, Promise<void>>();
   structure.initialize(neuronPromises);
-  structure.record(makeTrainingData(), neuronPromises);
+  structure.record(makeTrainingData(creature.input), neuronPromises);
   await structure.flushRustRecording();
 
   const config = createNeatConfig({
@@ -159,7 +178,7 @@ async function runFallbackAnalysis(): Promise<FallbackDeadlineReport> {
   let clock = startMs;
   const nowStub = stub(Date, "now", () => {
     // Only reads after the focus neuron's records were loaded are compute.
-    if (armedReads > 0) clock += CHECK_STEP_MS;
+    if (armedReads > 0) clock += stepMs;
     return clock;
   });
   // The structure's own analysis timeout is read on the same fake clock.
@@ -199,7 +218,10 @@ if (import.meta.main) {
   setupWorkerMessageLoop<RequestData, ResponseData>({
     async process(data: RequestData): Promise<ResponseData> {
       if (data.discover) {
-        const report = await runFallbackAnalysis();
+        const supplied = data.discover.creature as CreatureExport;
+        const report = await runFallbackAnalysis(
+          supplied.neurons.length > 0 ? supplied : undefined,
+        );
         return {
           taskID: data.taskID,
           duration: 0,
