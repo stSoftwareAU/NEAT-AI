@@ -22,6 +22,7 @@ import {
   FIXTURE_GRACE_MS,
   FIXTURE_RECORD_COUNT,
 } from "./fixtures/FallbackAnalysisDeadlineWorker.ts";
+import { makeDeepLayeredCreature } from "../fixtures/DeepLayeredCreature.ts";
 
 class FixtureHandler extends WorkerHandlerBase<RequestData, ResponseData> {
   constructor(worker: Worker) {
@@ -125,6 +126,59 @@ Deno.test("discovery Worker with native analysis unavailable answers by the anal
     );
 
     // Teardown: the answered worker terminates cleanly.
+    handler.terminate();
+    assertFalse(
+      handler.couldNotBeStopped(),
+      "an answered worker must terminate cleanly",
+    );
+    assertFalse(
+      warnings.some((line) => line.includes("results are lost")),
+      `no in-flight result may be lost: ${JSON.stringify(warnings)}`,
+    );
+  } finally {
+    handler.terminate();
+    restore();
+  }
+});
+
+Deno.test("discovery Worker with native analysis unavailable finds a better squash on a deep layered creature, answers by the analysis deadline, and terminates cleanly (Issue #4280)", async () => {
+  const { warnings, restore } = captureWarnings();
+  const handler = await spawnFixtureWorker();
+  try {
+    const response = await handler.send({
+      discover: {
+        creature: makeDeepLayeredCreature().exportJSON() as NonNullable<
+          RequestData["discover"]
+        >["creature"],
+        config: {} as NonNullable<RequestData["discover"]>["config"],
+      },
+    });
+    assertEquals(response.error, undefined);
+    const report = JSON.parse(response.echo!.message) as FallbackDeadlineReport;
+
+    assert(report.nativeAttempted, "native analysis must have been refused");
+    assert(
+      report.armedReads >= 1,
+      `the focus neuron's records must have been read, got ${report.armedReads}`,
+    );
+    // The candidate branch ran: the squash analysis exited with a candidate,
+    // which it can only do after building the real neuron-impact estimator.
+    assert(
+      report.traceLines.some((line) =>
+        line.includes("analysis=squash") && line.includes("phase=exited") &&
+        line.includes("outcome=candidate")
+      ),
+      `the squash analysis must exit with a candidate: ${
+        JSON.stringify(report.traceLines)
+      }`,
+    );
+    assert(
+      report.settledAtMs <= report.deadlineMs,
+      `the request must settle by its analysis deadline, overran by ${
+        report.settledAtMs - report.deadlineMs
+      } ms`,
+    );
+
     handler.terminate();
     assertFalse(
       handler.couldNotBeStopped(),

@@ -493,11 +493,23 @@ export function findCandidateSquash(
     const derivativeMap = new Map<number, number>();
     derivativeMap.set(neuronId, avgDerivative);
 
+    // Issue #4280: the impact estimate is the last synchronous step before a
+    // candidate is returned. Check the deadline on both sides of it, so a
+    // discovery past its deadline returns an explicit skip rather than a
+    // candidate scored after the deadline, and never starts the estimate late.
+    if (isPastDeadline()) {
+      clearArrays();
+      return undefined;
+    }
     // Scale by neuron's impact on output to avoid inflated expectations
     const neuronImpact = calculateNeuronImpactFn(
       neuronId,
       derivativeMap,
     );
+    if (isPastDeadline()) {
+      clearArrays();
+      return undefined;
+    }
     const impactScale = Number.isFinite(neuronImpact)
       ? Math.min(Math.max(neuronImpact, 0), 1)
       : 1.0;
