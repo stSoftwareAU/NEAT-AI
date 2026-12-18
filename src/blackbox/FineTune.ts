@@ -52,6 +52,31 @@ import {
 export const MIN_STEP = DEFAULT_QUANTUM_STEP_CONFIG.minStep;
 
 /**
+ * The exact-zero finalisation an accepted candidate goes through. Isolated so
+ * a fake-clock test can charge it time, as it charges `fix()` and
+ * `compactVariants()` (Issue #4316); production always uses
+ * {@link finaliseExactZero}.
+ */
+let finaliseCandidate: (
+  creature: Creature,
+  probes: CoreCompactProbeSynapse[],
+) => void = finaliseExactZero;
+
+/**
+ * Test seam: wrap the exact-zero finalisation fine-tune runs on each accepted
+ * candidate that carries alignment probes (Issue #4316). The wrapper receives
+ * the real {@link finaliseExactZero}, so a test can charge a fake clock and
+ * still run the real finalisation. Pass nothing to restore it.
+ */
+export function __setFineTuneFinaliseExactZeroForTests(
+  wrap?: (
+    real: typeof finaliseExactZero,
+  ) => (creature: Creature, probes: CoreCompactProbeSynapse[]) => void,
+): void {
+  finaliseCandidate = wrap ? wrap(finaliseExactZero) : finaliseExactZero;
+}
+
+/**
  * Optional adaptive parameters for quantum adjustment.
  * When provided, the step size adapts based on score improvement.
  */
@@ -657,7 +682,7 @@ export function* fineTuneSteps(
     // the optimiser saw the same edges at the same weights.
     if (probes.length > 0) {
       yield "fine-tune-exact-zero";
-      finaliseExactZero(candidate, probes);
+      finaliseCandidate(candidate, probes);
     }
     yield "fine-tune-prune";
     pruneOrphanMemeticReferences(candidate);

@@ -9,9 +9,10 @@ the stall line reads `operation=fine-tune-fix …` instead of only
 `restoreSource` and `fine-tune-uuid` before it hashes the population, which used
 to show as `untracked` or as the previous label. `restoreSource` now looks
 neurons up by uuid and synapses by `(from, to)` through maps built once per
-call, instead of scanning per memetic row. The slow part of the 601 s step is
-not yet identified, and the closing field log cannot come from this PR. Part of
-#4316.
+call, instead of scanning per memetic row. Fake-clock regression tests charge
+`fix()`, `compactVariants()` and `finaliseExactZero`. The slow part of the 601 s
+step is not yet identified, and the closing field log cannot come from this PR.
+Part of #4316.
 
 ## Spec
 
@@ -91,11 +92,12 @@ freeze issue this one recurs from; #3873: synapse identity `(from, to, type)`;
   generation=1 progress=0/4 neurons=13252 synapses=64147`
 - **status** — `partial` — reason: the regression tests were observed failing
   against the unfixed code and passing after the fix, but on a fake clock that
-  charges `fix()`, `compactVariants()` and random draws. The real 601 s step was
-  not reproduced, because the field creature is not available and the issue's
-  same-size synthetic fixture tops out at 7.9 s per step.
+  charges `fix()`, `compactVariants()`, `finaliseExactZero` and random draws.
+  The real 601 s step was not reproduced, because the field creature is not
+  available and the issue's same-size synthetic fixture tops out at 7.9 s per
+  step.
 - **regression test** —
-  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make keeps the heartbeat gap within one sub-step when fix() and compactVariants() cost time (Issue #4316)`
+  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make keeps the heartbeat gap within one sub-step when fix(), compactVariants() and finaliseExactZero cost time (Issue #4316)`
 
 ## Acceptance Criteria
 
@@ -112,28 +114,29 @@ freeze issue this one recurs from; #3873: synapse identity `(from, to, type)`;
   (`runStepsCooperatively`), `src/blackbox/FineTune.ts` (`fineTuneSteps`),
   `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make starts no fine-tune sub-step once the run's end time has passed (Issue #4316)`
   — reviewer: met
-- **partial** — The slow part is identified from a field log or a reproduction,
-  then made cheaper, split, or moved off the main thread — evidence:
-  `src/blackbox/FineTune.ts` (each candidate split into sub-steps),
-  `src/blackbox/RestoreSource.ts` (made cheaper) — reviewer: missing — reason:
-  the 601 s sub-step is not identified (no field log on a labelled release, and
-  the issue's same-size fixture does not reproduce it); the candidate is split
-  and the restore made cheaper, and the next field log names the slow sub-step.
-  The reviewer said "missing", because splitting is groundwork and not
-  identification. I recorded `partial` because the "split" half is delivered.
+- **missing** — The slow part is identified from a field log or a reproduction,
+  then made cheaper, split, or moved off the main thread — reviewer: missing —
+  reason: the 601 s sub-step is still not identified. There is no field log on a
+  release with the new labels, and the issue's same-size fixture does not
+  reproduce it. Splitting each candidate into labelled sub-steps
+  (`src/blackbox/FineTune.ts`) is groundwork, already credited under the "yields
+  between sub-steps" criterion. Each sub-step is still synchronous. The
+  `restoreSource` speed-up (`src/blackbox/RestoreSource.ts`) is not the 601 s
+  freeze. The next labelled field log should name the sub-step.
 - **met** — `restoreSource` indexes synapses by `(from, to)` and neurons by
   uuid, with identical results. It keeps the #3873 rule that refuses an
   ambiguous `IF` pair — evidence: `src/blackbox/RestoreSource.ts`,
   `test/blackbox/RestoreSourceIndexed.ts` — reviewer: met
-- **partial** — Regression test that would have caught this: a fake clock
-  charged for `compactVariants`, `fix()` and `finaliseExactZero`, not just
-  random draws — evidence:
-  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make keeps the heartbeat gap within one sub-step when fix() and compactVariants() cost time (Issue #4316)`,
+- **met** — Regression test that would have caught this: a fake clock charged
+  for `compactVariants`, `fix()` and `finaliseExactZero`, not just random draws.
+  It asserts that the largest heartbeat gap stays within one sub-step, and that
+  no further sub-step starts once the end time passes — evidence:
+  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make keeps the heartbeat gap within one sub-step when fix(), compactVariants() and finaliseExactZero cost time (Issue #4316)`,
   `…::FindTunePopulation.make starts no fine-tune sub-step once the run's end time has passed (Issue #4316)`
-  — reviewer: partial — reason: `finaliseExactZero` is not charged. It is a
-  module function with no injection seam, and the scenario's candidates carry no
-  alignment probes, so it does not run there. The end-time test now covers every
-  reported sub-step label, not only fix and compaction.
+  — reviewer: met. `finaliseExactZero` is now charged 1,500 ms through the seam
+  `__setFineTuneFinaliseExactZeroForTests`. The scenario's fittest lacks 12
+  synapses, so tuned candidates carry alignment probes and the real finalisation
+  runs. Both the held-thread and the uncapped positive controls stay in place.
 - **missing** — Closing evidence (please don't close on inspection this time): a
   quoted nigel@GRQ-11 or rocket@GRQ-3 sampler log on the fixed release —
   reviewer: missing — reason: external: a fleet host must run a sampler Learn on
@@ -158,50 +161,66 @@ freeze issue this one recurs from; #3873: synapse identity `(from, to, type)`;
   `compactVariants()` were called — evidence: `test/NEAT/FineTuneCooperative.ts`
   — reason: fixed in this diff (it now asserts on the reported sub-step labels
   and the fake clock when `make` resolves; the method patch is only the cost
-  model)
+  model). In the exact-zero follow-up, the Spec reviewer flagged a call count on
+  the charged `finaliseExactZero`. That was also fixed: the test now asserts
+  that `fine-tune-exact-zero` was reported.
 - **clean** — Checked: the review-enforced rules (principle 3 "what" tests, no
   timing APIs in tests, Australian English), no `Deno.env` mutation, test file
   naming, logging policy, typed errors, neuron and creature UUID provenance,
   synapse identity (#3873), semantic version, and no TypeScript fallback. The
-  changed `isFineTuneOperation` helper still fails without the #4231 admission
-  code. This repository has no `CODING-STANDARDS.md`, so the reviewer read
-  `docs/ENGINEERING_PRINCIPLES.md` and `AGENTS.md`. Optional notes taken: the
-  memetic copy is now billed to `fine-tune-fix`, and the population hash is
-  labelled.
+  Spec reviewer accepted the new `__set…ForTests` seam. It is reset in
+  `finally`, is not exported from `mod.ts`, and follows
+  `__setFinalisationNowForTests`. The changed `isFineTuneOperation` helper still
+  fails without the #4231 admission code. This repository has no
+  `CODING-STANDARDS.md`, so the reviewer read `docs/ENGINEERING_PRINCIPLES.md`
+  and `AGENTS.md`. Optional notes taken: the memetic copy is now billed to
+  `fine-tune-fix`, and the population hash is labelled.
 
 ## Test Plan
 
 - `test/NEAT/FineTuneCooperative.ts`, added:
-  - `FindTunePopulation.make keeps the heartbeat gap within one sub-step when fix() and compactVariants() cost time (Issue #4316)`:
-    `fix()` and `compactVariants()` are charged 1,500 ms each on the fake clock,
-    plus the existing per-draw charge. The largest heartbeat gap must stay
-    within 2,000 ms (it is 1,503 ms when fixed, 2,346 ms unfixed). It must
-    produce the same candidates as a thread-holding run.
+  - `FindTunePopulation.make keeps the heartbeat gap within one sub-step when fix(), compactVariants() and finaliseExactZero cost time (Issue #4316)`:
+    `fix()`, `compactVariants()` and `finaliseExactZero` are charged 1,500 ms
+    each on the fake clock, plus the existing per-draw charge. The scenario's
+    fittest lacks 12 synapses its partner carries, so every tuned candidate
+    carries alignment probes and goes through `finaliseExactZero`; the test
+    asserts that `fine-tune-exact-zero` was reported. The largest heartbeat gap
+    must stay within 2,000 ms. Before exact-zero was charged it measured 1,503
+    ms fixed and 2,346 ms against the base code. With exact-zero charged,
+    folding the exact-zero and prune yields back into `fix()`'s sub-step gaps
+    3,000 ms and fails. It must produce the same candidates as a thread-holding
+    run.
   - `FindTunePopulation.make starts no fine-tune sub-step once the run's end time has passed (Issue #4316)`:
     some sub-step is reported before the end time. Nothing is reported after the
     first label at or past the end time. The clock when `make` resolves equals
     that label's time and is within one sub-step of the end time.
   - `FindTunePopulation.make reports each fine-tune sub-step by name, with its creature's size (Issue #4316)`:
-    asserts compact, tune, fix, prune and uuid. `fine-tune-exact-zero` is not
-    reached, because there are no probes.
+    asserts compact, tune, fix, exact-zero, prune and uuid. Without the
+    exact-zero yield it fails with
+    `no operation=fine-tune-exact-zero was
+    reported`.
   - `FindTunePopulation.make reports fine-tune-restore before the first compaction when the fittest carries a memetic record (Issue #4316)`.
 - `test/NEAT/FineTuneCooperative.ts`, edited: `runDrawChargedFineTune` gains a
-  `chargeSubSteps` option and records reports. `isFineTuneOperation` is narrowed
-  to the pairing reports (`fineTuneImprovement`, `retry`). The new sub-step
-  reports are not pairings. The two tests that use it keep their assertions
-  (exactly one pairing after an abandon, none past the end time).
+  `chargeSubSteps` option and records reports. With it, the fake clock is also
+  charged for `finaliseExactZero` through the new test seam
+  `__setFineTuneFinaliseExactZeroForTests` in `src/blackbox/FineTune.ts`, which
+  wraps the real finalisation and is reset in `finally`. `isFineTuneOperation`
+  is narrowed to the pairing reports (`fineTuneImprovement`, `retry`). The new
+  sub-step reports are not pairings. The two tests that use it keep their
+  assertions (exactly one pairing after an abandon, none past the end time).
 - `test/blackbox/RestoreSourceIndexed.ts`, added: biases and weights land on the
   named neurons and synapses. A missing pair is re-added once, and two rows for
   the same missing pair give one synapse with the later weight. An `IF` fed by
   one source in two roles returns `undefined`, against a control on an
   unambiguous pair. Unresolvable rows return `undefined`. These tests pass on
   the unindexed code too: they pin behaviour that this refactor keeps.
-- Targeted: `test/NEAT/FineTuneCooperative.ts` and
-  `test/NEAT/FineTuneEvolveDirFakeClock.ts` gave 19 passed, 0 failed on the
-  head.
+- Targeted, after the exact-zero charge: `test/NEAT/FineTuneCooperative.ts`,
+  `test/NEAT/FineTuneEvolveDirFakeClock.ts` and `test/blackbox/` gave 21 passed,
+  0 failed; `deno lint` and `deno check` on the two changed files are clean.
 - `./quality.sh --rust-scorer-bin=<built rust_scorer>` with
-  `NEAT_AI_BACKPROP_LIB_PATH` set, on the head, passed: 9849 passed, 0 failed,
-  45 ignored. This host has neither native dependency, so both were built from
-  NEAT-AI-scorer and NEAT-AI-Backpropagation in `/tmp`. NEAT-AI-Discovery is not
-  present, so the gate skipped its discovery build as usual.
+  `NEAT_AI_BACKPROP_LIB_PATH` set, on the head before the exact-zero charge was
+  added, passed: 9849 passed, 0 failed, 45 ignored. This host has neither native
+  dependency, so both were built from NEAT-AI-scorer and NEAT-AI-Backpropagation
+  in `/tmp`. NEAT-AI-Discovery is not present, so the gate skipped its discovery
+  build as usual.
 - Not done: no work-count test for `restoreSource`'s index, and no bench.
