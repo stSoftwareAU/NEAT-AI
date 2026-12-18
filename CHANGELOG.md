@@ -145,6 +145,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4310:** when every crossover child in a batch is a copy of a parent
+  (a population converged on one small network), `breedBatch` now fills those
+  slots with copies of the mother for the mutation step to change, instead of
+  breeding nothing. An XOR run stuck on the one-synapse network (error 0.25) can
+  now add a hidden neuron.
 - **Issue #4316:** fine-tune yields and re-checks admission before each sub-step
   (compaction, each tune, `fix()`, exact-zero finalisation, memetic prune and
   the UUID hash), not only between whole candidates, so the main thread is held
