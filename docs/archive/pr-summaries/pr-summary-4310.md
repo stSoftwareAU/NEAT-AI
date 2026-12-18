@@ -120,17 +120,18 @@ error 0.1993 at generation 11.
   `evolveDataSet` timing test, only because the bare run had no trainer
   library); that test passed (9 passed, 0 failed) with
   `NEAT_AI_BACKPROP_LIB_PATH` pointed at the library the gate built.
-- A first `./quality.sh --skip-discovery` run (before the `offspringCount` fix
-  and the merge) reached the test phase and reported the three sub-phase timing
-  failures fixed above and
+- `./quality.sh --skip-discovery < /dev/null` on commit 560ac222 (the head's
+  code; only this summary changed after it): exit 0,
+  `ok | 9864 passed (2 steps)
+  | 0 failed | 45 ignored (19m41s)`. An earlier
+  gate run, before the `offspringCount` fix and the `origin/Develop` merge, had
+  reported the three sub-phase timing failures and
   `deno.json version must not be behind
-  origin/Develop` (fixed by merging
-  `origin/Develop`); it then hit the 25-minute timeout before the test phase
-  finished.
+  origin/Develop`, both fixed above.
 
-<!-- vibe-quality-gate-skipped reason="the full ./quality.sh did not complete within this run's budget: a run with --skip-discovery timed out after 25 minutes in the test phase; the discovery step itself cannot run in this container (Discovery library file not found)" -->
+<!-- vibe-quality-gate-skipped reason="only the Rust discovery build step was skipped (--skip-discovery); every other ./quality.sh step, including the full test phase, ran and passed" -->
 
-Not checked: the full gate end to end, the discovery step, and whether the
-original 1-in-18 stuck rate with background training (`trainPerGen` default) is
-gone — that run is not seed-repeatable (#4261), so only the deterministic
+Not checked: the gate's discovery step (skipped), and whether the original
+1-in-18 stuck rate with background training (`trainPerGen` default) is gone —
+that run is not seed-repeatable (#4261), so only the deterministic
 `trainPerGen: 0` reproduction was verified.
