@@ -145,6 +145,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4280:** discovery's error-share estimator
+  (`CreatureErrorImpactEstimator`) now runs one reverse pass linear in synapses
+  instead of walking every path, which grew as fan-in^depth and could hold a
+  discovery worker's thread past its deadline on a deep creature when a squash
+  candidate was found; recurrent synapses credit their source once and are not
+  propagated further.
 - **Issue #4310:** when every crossover child in a batch is a copy of a parent
   (a population converged on one small network), `breedBatch` now fills those
   slots with copies of the mother for the mutation step to change, instead of

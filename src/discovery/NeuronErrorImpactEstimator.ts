@@ -24,9 +24,12 @@ interface InboundConnectionInfo {
 
 /**
  * Estimates how much of the creature-level error can be influenced by each neuron.
- * The estimator walks backwards from the outputs, distributing error share across
- * inbound synapses proportionally to their absolute weights (falling back to equal
- * fractions when weights sum to ~0). The result is a conservative percentage in
+ * The estimator walks backwards from the outputs in a single reverse pass over
+ * neuron indices (linear in synapses, Issue #4280), distributing error share
+ * across inbound synapses proportionally to their absolute weights (falling back
+ * to equal fractions when weights sum to ~0). Shares from every path are summed.
+ * A recurrent synapse credits its source once and is not propagated further
+ * upstream. The result is a conservative percentage in
  * the range [0, 1] describing the maximum potential error reduction a neuron can
  * contribute if its own error dropped by 100%.
  */
@@ -94,40 +97,24 @@ export class CreatureErrorImpactEstimator {
     const baseShare = 1 / outputIndices.length;
     const rawShares = new Array<number>(neurons.length).fill(0);
 
-    const propagateShare = (
-      index: number,
-      share: number,
-      pathVisited: Set<number>,
-    ): void => {
-      if (!Number.isFinite(share) || share <= 0) {
-        return;
-      }
-      rawShares[index] += share;
+    for (const outputIndex of outputIndices) {
+      rawShares[outputIndex] += baseShare;
+    }
+
+    // A forward synapse runs from a lower index to a higher one, so walking the
+    // indices downwards completes a neuron's share before it is split upstream.
+    // A recurrent synapse (from >= to) credits its source once (one lap) and
+    // that share is not propagated further.
+    for (let index = neurons.length - 1; index >= 0; index--) {
+      const share = rawShares[index];
+      if (!Number.isFinite(share) || share <= 0) continue;
       const inbound = this.#inboundInfo.get(index);
-      if (!inbound || inbound.connections.length === 0) {
-        return;
-      }
-      if (pathVisited.has(index)) {
-        // Cycle detected. Stop propagating along this path to avoid infinite recursion.
-        return;
-      }
-      pathVisited.add(index);
+      if (!inbound || inbound.connections.length === 0) continue;
       for (const connection of inbound.connections) {
         const fraction = this.#connectionFraction(inbound, connection.weight);
-        if (!Number.isFinite(fraction) || fraction <= 0) {
-          continue;
-        }
-        propagateShare(
-          connection.fromIndex,
-          share * fraction,
-          pathVisited,
-        );
+        if (!Number.isFinite(fraction) || fraction <= 0) continue;
+        rawShares[connection.fromIndex] += share * fraction;
       }
-      pathVisited.delete(index);
-    };
-
-    for (const outputIndex of outputIndices) {
-      propagateShare(outputIndex, baseShare, new Set<number>());
     }
 
     const shareMap = new Map<number, number>();
