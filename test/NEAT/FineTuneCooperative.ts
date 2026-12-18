@@ -17,6 +17,11 @@ import {
   FindTunePopulation,
   fineTuneWork,
 } from "@blackbox/FineTunePopulation.ts";
+import {
+  __setFineTuneFinaliseExactZeroForTests,
+  fineTuneImprovement,
+} from "@blackbox/FineTune.ts";
+import { restoreSource } from "@blackbox/RestoreSource.ts";
 import { buildLargeCreatureJSON } from "../fixtures/LargeCreatureFixture.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import {
@@ -38,6 +43,13 @@ import {
  * inside the candidate work instead, so a synchronous stretch between yields
  * advances the fake clock. It shows that a run which holds the thread breaches
  * the heartbeat-gap bound while the cooperative run stays within it.
+ *
+ * Issue #4316 extends this: fine-tune yields and re-checks admission before
+ * each sub-step (compaction, each tune, fix, exact-zero finalisation, memetic
+ * prune, UUID hash), not only between candidates. The tests from Issue #4316 on
+ * also charge `fix()`, `compactVariants()` and `finaliseExactZero` on the fake
+ * clock, check that no sub-step starts once the end time has passed, and check
+ * that each sub-step is reported by name, including the memetic restore.
  */
 
 /** A scored population of four clones of a large forward-only creature. */
@@ -152,13 +164,17 @@ Deno.test("evolve: abandonment during fine-tune stops the generation before bree
   );
 });
 
-/** True for a phase mark that carries fine-tune operation detail (a pairing). */
+/**
+ * True for a phase mark that starts a fine-tune pairing or a retry, the
+ * admissions this file counts. Issue #4316 also reports the memetic restore and
+ * each sub-step, which are not pairings, so they are not counted here.
+ */
 function isFineTuneOperation(
   phase: EventLoopWatchdogPhase,
   operation: string | undefined,
 ): boolean {
   return phase === "fine-tune" && operation !== undefined &&
-    operation.startsWith("operation=");
+    /^operation=(fineTuneImprovement|retry) /.test(operation);
 }
 
 Deno.test("evolve: an abandon once a fine-tune pairing has started admits no further pairing", async () => {
@@ -468,6 +484,9 @@ Deno.test("FindTunePopulation.make stops within one candidate step of the run's 
 /** Fake milliseconds each random draw inside the candidate work is modelled as costing. */
 const DRAW_MS = 1.5;
 
+/** Fake milliseconds each `fix()`, `compactVariants()` and `finaliseExactZero` call is modelled as costing (Issue #4316). */
+const SUB_STEP_MS = 1_500;
+
 /** Modelled heartbeat interval, and the lateness at which it reports a stall. */
 const STALL_HEARTBEAT_INTERVAL_MS = 100;
 const STALL_REPORT_MS = 500;
@@ -482,12 +501,23 @@ const GRACE_MS = 2_000;
 /** The largest gap between two heartbeat ticks that Issue #4231 tolerates. */
 const HEARTBEAT_GAP_BOUND_MS = 2_000;
 
+/** Synapses the fittest lacks in the alignment-probe scenario (Issue #4316). */
+const MISSING_SYNAPSES = 12;
+
 /**
  * A fittest creature and a partner that differs from it in every synapse
  * weight and every hidden/output bias, so tuning has something to adjust
  * everywhere and each candidate step does real work.
+ *
+ * With `alignmentProbes`, the fittest also lacks MISSING_SYNAPSES synapses the
+ * partner carries. Tuning copies them into each tuned candidate as zero-weight
+ * alignment probes, so every accepted tuned candidate goes through
+ * `finaliseExactZero` (Issue #4316). Only synapses whose source keeps another
+ * outward synapse and whose target keeps another inward one are dropped.
  */
-function drawChargedScenario(): {
+function drawChargedScenario({ alignmentProbes = false }: {
+  alignmentProbes?: boolean;
+} = {}): {
   ftp: FindTunePopulation;
   fittest: Creature;
   genus: Genus;
@@ -514,7 +544,31 @@ function drawChargedScenario(): {
   shifted.neurons.forEach((neuron, i) => {
     if (neuron.type !== "input") neuron.bias += 0.05 * ((i % 7) - 3) + 0.01;
   });
-  const fittest = Creature.fromJSON(json);
+  const fittestJSON = structuredClone(json);
+  if (alignmentProbes) {
+    const outward = new Map<string, number>();
+    const inward = new Map<string, number>();
+    for (const synapse of fittestJSON.synapses) {
+      outward.set(synapse.fromUUID!, (outward.get(synapse.fromUUID!) ?? 0) + 1);
+      inward.set(synapse.toUUID!, (inward.get(synapse.toUUID!) ?? 0) + 1);
+    }
+    let dropped = 0;
+    fittestJSON.synapses = fittestJSON.synapses.filter((synapse, i) => {
+      if (dropped >= MISSING_SYNAPSES || i % 9 !== 4) return true;
+      if (outward.get(synapse.fromUUID!)! < 2) return true;
+      if (inward.get(synapse.toUUID!)! < 2) return true;
+      outward.set(synapse.fromUUID!, outward.get(synapse.fromUUID!)! - 1);
+      inward.set(synapse.toUUID!, inward.get(synapse.toUUID!)! - 1);
+      dropped++;
+      return false;
+    });
+    assertEquals(
+      dropped,
+      MISSING_SYNAPSES,
+      "the alignment-probe scenario must drop every synapse it names",
+    );
+  }
+  const fittest = Creature.fromJSON(fittestJSON);
   const population = [score(fittest, 0.75), score(shifted, 0.25)];
   for (const creature of population) {
     addTag(creature, "error", "0.1");
@@ -537,9 +591,15 @@ function drawChargedScenario(): {
  * synchronous fine-tune. Otherwise it is the production cooperative yield.
  */
 async function runDrawChargedFineTune(
-  { holdThread = false, endTimeMS }: {
+  { holdThread = false, endTimeMS, chargeSubSteps = false }: {
     holdThread?: boolean;
     endTimeMS?: number;
+    /**
+     * Also charge each `fix()`, `compactVariants()` and `finaliseExactZero`
+     * call, on a scenario whose tuned candidates carry alignment probes so
+     * exact-zero finalisation runs (Issue #4316).
+     */
+    chargeSubSteps?: boolean;
   } = {},
 ): Promise<{
   maxGapMS: number;
@@ -547,9 +607,17 @@ async function runDrawChargedFineTune(
   candidates: number;
   clock: number;
   stalls: string[];
+  /** Every `operation=` detail the watchdog observed during `make`. */
+  operations: string[];
+  /** Each `fine-tune-*` sub-step label `make` reported, with its fake time. */
+  labels: FineTuneLabel[];
+  /** The fake clock at the moment `make` resolved. */
+  resolvedAt: number;
 }> {
   // The Neat's seed installs the global RNG, so wrap it only after construction.
-  const { ftp, fittest, genus, neat } = drawChargedScenario();
+  const { ftp, fittest, genus, neat } = drawChargedScenario({
+    alignmentProbes: chargeSubSteps,
+  });
   let t = 0;
   const inner = getRandomNumberGenerator();
   const charged: RandomNumberGenerator = {
@@ -576,8 +644,10 @@ async function runDrawChargedFineTune(
   // The production heartbeat on the fake clock, reading the phase the way the
   // watchdog does: from the markers the evolve loop sets.
   let phase: EventLoopWatchdogPhase = "untracked";
-  neat.setPhaseObserver((next) => {
+  const operations: string[] = [];
+  neat.setPhaseObserver((next, operation) => {
     phase = next;
+    if (operation !== undefined) operations.push(operation);
   });
   neat.markPhase("fine-tune");
   const stalls: string[] = [];
@@ -613,14 +683,36 @@ async function runDrawChargedFineTune(
       ? () => Promise.resolve()
       : createCooperativeYield(() => t),
   };
+  const labels: FineTuneLabel[] = [];
+  const reportBase = work.report;
+  work.report = (operation, creature, progress) => {
+    if (operation.startsWith("fine-tune-")) {
+      labels.push({ label: operation, at: t });
+    }
+    reportBase(operation, creature, progress);
+  };
+
+  const restoreSubSteps = chargeSubSteps
+    ? patchSubSteps({ advance: (ms) => (t += ms) })
+    : () => {};
+  if (chargeSubSteps) {
+    __setFineTuneFinaliseExactZeroForTests((real) => (creature, probes) => {
+      t += SUB_STEP_MS;
+      real(creature, probes);
+    });
+  }
 
   let made: Creature[];
+  let resolvedAt = 0;
   try {
     made = await ftp.make(fittest, undefined, genus, work);
+    resolvedAt = t;
     // One more task turn, so the tick queued behind a thread-holding run fires
     // while the phase still reads fine-tune.
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   } finally {
+    restoreSubSteps();
+    __setFineTuneFinaliseExactZeroForTests();
     neat.markPhase("untracked");
     running = false;
     if (handle !== undefined) clearTimeout(handle);
@@ -633,8 +725,242 @@ async function runDrawChargedFineTune(
     candidates: made.length,
     clock: t,
     stalls,
+    operations,
+    labels,
+    resolvedAt,
   };
 }
+
+/** A `fine-tune-*` sub-step label `make` reported, and the fake time it was reported (Issue #4316). */
+interface FineTuneLabel {
+  label: string;
+  at: number;
+}
+
+/** The sub-steps that do charged work on the fake clock (Issue #4316). */
+const WORK_LABELS = [
+  "fine-tune-compact",
+  "fine-tune-tune",
+  "fine-tune-fix",
+  "fine-tune-exact-zero",
+];
+
+/**
+ * The longest fake time one sub-step took in a run: the gap between each label
+ * and the next, or between the last label and `make` resolving.
+ */
+function longestSubStepMS(
+  run: { labels: FineTuneLabel[]; resolvedAt: number },
+): number {
+  let longest = 0;
+  run.labels.forEach((label, i) => {
+    const next = run.labels[i + 1]?.at ?? run.resolvedAt;
+    longest = Math.max(longest, next - label.at);
+  });
+  return longest;
+}
+
+type SubStepName = "fix" | "compactVariants";
+
+/**
+ * Patches `Creature.prototype.fix` and `Creature.prototype.compactVariants` so
+ * each call advances the fake clock by SUB_STEP_MS (Issue #4316). This is the
+ * cost model only; the assertions read the labels `make` reports. Returns the
+ * function that restores both methods. The patch is file-local: `deno test`
+ * runs each file in its own worker.
+ */
+function patchSubSteps(clock: { advance: (ms: number) => void }): () => void {
+  type Method = (...args: unknown[]) => unknown;
+  const proto = Creature.prototype as unknown as Record<SubStepName, Method>;
+  const originals: Record<SubStepName, Method> = {
+    fix: proto.fix,
+    compactVariants: proto.compactVariants,
+  };
+  for (const name of ["fix", "compactVariants"] as const) {
+    const original = originals[name];
+    proto[name] = function (this: unknown, ...args: unknown[]): unknown {
+      clock.advance(SUB_STEP_MS);
+      return original.apply(this, args);
+    };
+  }
+  return () => {
+    proto.fix = originals.fix;
+    proto.compactVariants = originals.compactVariants;
+  };
+}
+
+Deno.test("FindTunePopulation.make keeps the heartbeat gap within one sub-step when fix(), compactVariants() and finaliseExactZero cost time (Issue #4316)", async () => {
+  const held = await runDrawChargedFineTune({
+    holdThread: true,
+    chargeSubSteps: true,
+  });
+  assert(
+    held.maxGapMS > HEARTBEAT_GAP_BOUND_MS,
+    `holding the thread gapped only ${held.maxGapMS}ms, so it must breach the ${HEARTBEAT_GAP_BOUND_MS}ms bound`,
+  );
+
+  const run = await runDrawChargedFineTune({ chargeSubSteps: true });
+  assert(
+    run.labels.some((l) => l.label === "fine-tune-exact-zero"),
+    `the scenario's tuned candidates must carry alignment probes, so exact-zero finalisation runs and is charged: ${
+      JSON.stringify(run.labels)
+    }`,
+  );
+  assert(
+    run.maxGapMS <= HEARTBEAT_GAP_BOUND_MS,
+    `the heartbeat gapped ${run.maxGapMS}ms, over the ${HEARTBEAT_GAP_BOUND_MS}ms bound (one fix(), compactVariants() or finaliseExactZero is modelled as ${SUB_STEP_MS}ms)`,
+  );
+  assert(
+    run.candidates > 2,
+    `expected more than 2 candidates, got ${run.candidates}`,
+  );
+  assertEquals(
+    run.candidates,
+    held.candidates,
+    "yielding before each sub-step must not change which candidates fine-tune makes",
+  );
+});
+
+Deno.test("FindTunePopulation.make starts no fine-tune sub-step once the run's end time has passed (Issue #4316)", async () => {
+  const END = 4_000;
+  // Positive control: uncapped, make reports a sub-step at or after the end time.
+  const uncapped = await runDrawChargedFineTune({ chargeSubSteps: true });
+  assert(
+    uncapped.labels.some((l) => l.at >= END),
+    `positive control: the uncapped run must report a sub-step at or after ${END}ms, reports were ${
+      JSON.stringify(uncapped.labels)
+    }`,
+  );
+  const subStepMS = longestSubStepMS(uncapped);
+
+  const run = await runDrawChargedFineTune({
+    chargeSubSteps: true,
+    endTimeMS: END,
+  });
+
+  // (a) The run does charged work before the end time.
+  assert(
+    run.labels.some((l) => WORK_LABELS.includes(l.label) && l.at < END),
+    `no work sub-step was reported before the ${END}ms end time: ${
+      JSON.stringify(run.labels)
+    }`,
+  );
+
+  // (b) Admission is checked right after each label is reported, so the first
+  // label at or past the end time is the last one: nothing is reported after
+  // it, and make resolves at the clock it was reported at.
+  const firstLate = run.labels.findIndex((l) => l.at >= END);
+  assert(
+    firstLate !== -1,
+    `the capped run must report a sub-step at or after ${END}ms, so the cap is tested`,
+  );
+  assertEquals(
+    run.labels.slice(firstLate + 1),
+    [],
+    `sub-steps were reported after the first one at or past the ${END}ms end time`,
+  );
+  assertEquals(
+    run.resolvedAt,
+    run.labels[firstLate].at,
+    `make resolved at ${run.resolvedAt}ms, not at the ${
+      run.labels[firstLate].at
+    }ms it stopped at`,
+  );
+
+  // (c) The last sub-step admitted before the end time ends at most one
+  // sub-step past it, as the uncapped run charges sub-steps.
+  assert(
+    run.resolvedAt < END + subStepMS,
+    `make resolved at ${run.resolvedAt}ms, ${
+      run.resolvedAt - END
+    }ms past the ${END}ms end time, over one sub-step of ${subStepMS}ms`,
+  );
+});
+
+Deno.test("FindTunePopulation.make reports each fine-tune sub-step by name, with its creature's size (Issue #4316)", async () => {
+  const run = await runDrawChargedFineTune({ chargeSubSteps: true });
+  for (
+    const label of [
+      "fine-tune-compact",
+      "fine-tune-tune",
+      "fine-tune-fix",
+      "fine-tune-exact-zero",
+      "fine-tune-prune",
+      "fine-tune-uuid",
+    ]
+  ) {
+    const lines = run.operations.filter((op) =>
+      op.startsWith(`operation=${label} `)
+    );
+    assert(
+      lines.length > 0,
+      `no operation=${label} was reported; operations were ${
+        JSON.stringify([...new Set(run.operations)])
+      }`,
+    );
+    const unsized = lines.filter((op) => !op.includes(" neurons="));
+    assertEquals(
+      unsized,
+      [],
+      `operation=${label} was reported without neurons=`,
+    );
+  }
+});
+
+Deno.test("FindTunePopulation.make reports fine-tune-restore before the first compaction when the fittest carries a memetic record (Issue #4316)", async () => {
+  const { ftp, fittest, neat } = tuningScenario({ seed: 4231 });
+  const lower = neat.population[1];
+  // A candidate from a tuning pass carries the memetic record restoreSource needs.
+  const [tuned] = fineTuneImprovement(
+    fittest,
+    lower,
+    neat.config.feedbackLoop,
+    4,
+    false,
+    neat.config.quantumStep,
+  );
+  assert(tuned?.memetic, "a tuning pass must yield a memetic candidate");
+  const memeticFittest = score(tuned, 0.75);
+  assert(
+    restoreSource(memeticFittest),
+    "the fixture's fittest must carry a memetic record that restoreSource accepts",
+  );
+
+  const genus = new Genus();
+  genus.addCreature(memeticFittest);
+  genus.addCreature(lower);
+  neat.population = [memeticFittest, lower];
+
+  const operations: string[] = [];
+  neat.setPhaseObserver((_phase, operation) => {
+    if (operation !== undefined) operations.push(operation);
+  });
+  await ftp.make(
+    memeticFittest,
+    undefined,
+    genus,
+    fineTuneWork(neat, neat.abandonEpoch),
+  );
+
+  const restoreAt = operations.findIndex((op) =>
+    op.startsWith("operation=fine-tune-restore ")
+  );
+  const compactAt = operations.findIndex((op) =>
+    op.startsWith("operation=fine-tune-compact ")
+  );
+  assert(
+    restoreAt >= 0,
+    `fine-tune-restore was not reported: ${JSON.stringify(operations)}`,
+  );
+  assert(
+    compactAt >= 0,
+    `fine-tune-compact was not reported: ${JSON.stringify(operations)}`,
+  );
+  assert(
+    restoreAt < compactAt,
+    `fine-tune-restore (operation ${restoreAt}) came after the first fine-tune-compact (operation ${compactAt})`,
+  );
+});
 
 Deno.test("FindTunePopulation.make never holds the thread for more than the heartbeat bound while each candidate step's work is slow", async () => {
   const held = await runDrawChargedFineTune({ holdThread: true });

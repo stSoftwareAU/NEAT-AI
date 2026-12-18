@@ -161,11 +161,19 @@ late breeding completion uses the private scored champion snapshot rather than
 reading population members that teardown may already have disposed.
 
 Fine-tune (`FindTunePopulation.make`) uses the same scheduler. It yields on
-entry and between candidates: the compaction variants are computed together,
-then each accepted candidate and each `tuneRandomize` attempt inside
-`fineTuneImprovement` is its own step. A candidate's tune, `fix()` and UUID hash
-stay synchronous. Fine-tune stops admitting candidates once the generation is
-abandoned past the hard deadline, or once the run's soft end time
+entry, and again before each sub-step of each pairing, re-checking admission
+each time (Issue #4316). The sub-steps are: the compaction (both variants are
+computed in one sub-step); each accepted candidate's `fix()`, exact-zero
+finalisation (only when the candidate carries alignment probes), memetic prune
+and UUID hash; and each `tuneRandomize` attempt inside `fineTuneImprovement`.
+The watchdog's operation names the sub-step about to run:
+`operation=fine-tune-compact`, `fine-tune-tune`, `fine-tune-fix`,
+`fine-tune-exact-zero`, `fine-tune-prune` or `fine-tune-uuid`. Once per
+generation, before the pairings, the memetic restore is reported as
+`operation=fine-tune-restore`. Each sub-step on its own is still synchronous: a
+single `fix()` or compaction holds the thread for its whole run, and a stall
+inside one is named by its label. Fine-tune stops admitting sub-steps once the
+generation is abandoned past the hard deadline, or once the run's soft end time
 (`timeoutMinutes`, `endTimeTS`) has passed. Candidates already accepted are kept
 and the generation finishes. At the end time, fine-tune logs
 `[Neat] fine-tune reached the run's end time` with the number of candidates
@@ -895,32 +903,33 @@ measurement that tells the two apart.
   `parent-selection`, `result-processing`, `breeding`, `mutation`, `pre-warm` or
   `deduplication`. `fine-tune` covers the fine-tune population
   (`FindTunePopulation.make`, which calls `fineTuneImprovement`) that runs
-  synchronously between write-scores and parent selection. `parent-selection`
-  covers ranking, breeding-quota allocation and, with a worker pool, each
-  worker's first pair (selection, father copy and request export). That first
-  pair is dispatched without waiting for a timer turn so the workers breed while
-  result processing runs, as before. Every later pair yields to the event loop
-  first and is selected under `breeding`, with `activeOperation` naming the step
-  (`parent-selection`, then the father copy and request export). The main-thread
-  fallback with no worker pool is the one behaviour change: every pair, the
-  first included, is selected under `breeding`. `result-processing` covers
-  merging the completed training and discovery results
-  (`processCompletedResults`) while the workers breed. `breeding` covers the
-  wait for worker breeding: in it the main thread configures the mutator,
-  selects every later pair and builds its father copy (`selectParent`,
-  `findFather`, `createCompatibleFatherFromCreatures`, `Creature.fromJSON`), and
-  handles each offspring a worker returns (`Creature.fromJSON`, memetic
-  `discover`, and exporting the next pair). A stall under `breeding` can
-  therefore be pair selection or father materialisation for a large creature,
-  not only offspring handling. While it waits for the breeding results the main
-  thread publishes `activeOperation=operation=await-breeding …`, and each worker
-  queue publishes `await-breeding-reply` after it dispatches a pair and when it
-  runs out of pairs. A stall under either label means the main thread was
-  waiting for breeding, or, after the last queue ran out of pairs, doing the
-  short bookkeeping before `mutation`, so the block was not a breeding step on
-  the main thread but other event-loop work: receiving a worker message (a
-  breeding reply included, before its `offspring-load`), another task's handler,
-  or garbage collection (Issue #4281). An `await-breeding` stall that follows a
+  between write-scores and parent selection, yielding before each sub-step
+  (Issue #4316). `parent-selection` covers ranking, breeding-quota allocation
+  and, with a worker pool, each worker's first pair (selection, father copy and
+  request export). That first pair is dispatched without waiting for a timer
+  turn so the workers breed while result processing runs, as before. Every later
+  pair yields to the event loop first and is selected under `breeding`, with
+  `activeOperation` naming the step (`parent-selection`, then the father copy
+  and request export). The main-thread fallback with no worker pool is the one
+  behaviour change: every pair, the first included, is selected under
+  `breeding`. `result-processing` covers merging the completed training and
+  discovery results (`processCompletedResults`) while the workers breed.
+  `breeding` covers the wait for worker breeding: in it the main thread
+  configures the mutator, selects every later pair and builds its father copy
+  (`selectParent`, `findFather`, `createCompatibleFatherFromCreatures`,
+  `Creature.fromJSON`), and handles each offspring a worker returns
+  (`Creature.fromJSON`, memetic `discover`, and exporting the next pair). A
+  stall under `breeding` can therefore be pair selection or father
+  materialisation for a large creature, not only offspring handling. While it
+  waits for the breeding results the main thread publishes
+  `activeOperation=operation=await-breeding …`, and each worker queue publishes
+  `await-breeding-reply` after it dispatches a pair and when it runs out of
+  pairs. A stall under either label means the main thread was waiting for
+  breeding, or, after the last queue ran out of pairs, doing the short
+  bookkeeping before `mutation`, so the block was not a breeding step on the
+  main thread but other event-loop work: receiving a worker message (a breeding
+  reply included, before its `offspring-load`), another task's handler, or
+  garbage collection (Issue #4281). An `await-breeding` stall that follows a
   `[DiscoveryReplayRunner] Worker init failed` line was, on releases before the
   replay-worker retry (Issue #4281), discovery replay scoring running directly
   on the main thread; in a pool of two or more, replay workers are now retried
@@ -1340,9 +1349,9 @@ Deno 2.9.8 (a shared host, not a gate;
   A second run on the same host measured 537 ms / 1.7 s / 1.3 s / 5.5 s for the
   same four cases (indicative, shared host).
 
-From Issue #4231, fine-tune yields to the event loop between candidates, so this
-block is no longer one synchronous stretch. Each candidate remains synchronous
-(see
+From Issue #4231, fine-tune yields to the event loop, and from Issue #4316 it
+does so before each sub-step rather than only between candidates, so this block
+is no longer one synchronous stretch. Each sub-step remains synchronous (see
 [cooperative generation construction](#cooperative-generation-construction)).
 
 The 7.1.41 log cannot say how much of each generation's unitemised time is the
