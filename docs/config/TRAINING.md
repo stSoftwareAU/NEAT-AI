@@ -47,18 +47,26 @@ weight mutation alone.
 > the default `trainPerGen` is `10`, giving 20% gradient coverage per generation
 > rather than the previous ~2% (a single creature).
 
-When `trainPerGen > 0`, `evolveDir` checks that `libneat_ai_backpropagation`
-loads before the first generation and throws `RustTrainDirError`
-(`LIBRARY_MISSING`) naming the paths searched if it does not (Issue #4262). Set
-`trainPerGen: 0` to evolve without backprop; no library is needed then.
+When `trainPerGen > 0`, `evolveDir` first refuses a cost the Rust trainer does
+not take, throwing `RustTrainDirError` (`COST`) that names the cost. The Rust
+trainer takes only `MSE`, `MAE` and `RMSE` (Issue #4309). `CROSS_ENTROPY`,
+`MAPE`, `MSLE` and `HINGE` runs must set `trainPerGen: 0`, because their default
+`trainPerGen` (below) is above 0. It then checks that
+`libneat_ai_backpropagation` loads before the first generation and throws
+`RustTrainDirError` (`LIBRARY_MISSING`) naming the paths searched if it does not
+(Issue #4262). Set `trainPerGen: 0` to evolve without backprop; no library is
+needed then.
 
 **How the default is chosen**
 
 - **Recognised built-in supervised costs** (`MSE`, `MAE`, `MAPE`, `MSLE`,
   `CROSS_ENTROPY`, `HINGE`) scale with the population:
-  `max(1, round(populationSize × 0.2))`.
-- **Custom or unrecognised costs** keep the conservative default of `1`, so
-  evolution-only tasks are unchanged.
+  `max(1, round(populationSize × 0.2))`. The Rust trainer takes only `MSE`,
+  `MAE` and `RMSE`, so for `MAPE`, `MSLE`, `CROSS_ENTROPY` and `HINGE` this
+  default is refused at start unless you set `trainPerGen: 0` (Issue #4309).
+- **Custom or unrecognised costs** keep the conservative default of `1`. That
+  default still trains, and the Rust trainer takes no custom cost, so such a run
+  is refused at start unless you set `trainPerGen: 0` (Issue #4309).
 
 Each scheduled task runs **two epochs** so the training loop can revert an epoch
 that made the creature worse (Issue #3776) — a single epoch has nothing to
