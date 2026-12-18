@@ -2,6 +2,10 @@
  * Issue #4262 - the start-up check that `libneat_ai_backpropagation` loads
  * before a run that trains. A run that trains every generation must not start
  * when the library cannot be opened.
+ *
+ * Issue #4309 - the same start-up check refuses a run that trains with a cost
+ * the Rust trainer does not take (reason `COST`), before the library is looked
+ * for. A run that does not train needs neither the library nor a native cost.
  */
 
 import {
@@ -11,7 +15,7 @@ import {
   assertThrows,
 } from "@std/assert";
 import { join } from "@std/path";
-import { assertBackpropLibraryForRun } from "@architecture/training/BackpropPreflight.ts";
+import { assertBackpropReadyForRun } from "@architecture/training/BackpropPreflight.ts";
 import {
   checkNativeBackpropLoadable,
   nativeBackpropLibFileName,
@@ -39,7 +43,8 @@ function missingOptions(root: string) {
 Deno.test("preflight: a missing library stops a training run, naming every path searched (Issue #4262)", () => {
   withTemp((root) => {
     const error = assertThrows(
-      () => assertBackpropLibraryForRun("evolveDir", 3, missingOptions(root)),
+      () =>
+        assertBackpropReadyForRun("evolveDir", 3, "MSE", missingOptions(root)),
       RustTrainDirError,
     );
     assertEquals(error.reason, "LIBRARY_MISSING");
@@ -71,7 +76,8 @@ Deno.test("preflight: a library that cannot be opened stops a training run (Issu
     const cause = (dlopenError as Error).message;
 
     const error = assertThrows(
-      () => assertBackpropLibraryForRun("evolveDir", 3, missingOptions(root)),
+      () =>
+        assertBackpropReadyForRun("evolveDir", 3, "MSE", missingOptions(root)),
       RustTrainDirError,
     );
     assertEquals(error.reason, "LIBRARY_MISSING");
@@ -81,8 +87,67 @@ Deno.test("preflight: a library that cannot be opened stops a training run (Issu
 });
 
 Deno.test("preflight: the real library loads (Issue #4262)", () => {
-  assertBackpropLibraryForRun("evolveDir", 3);
+  assertBackpropReadyForRun("evolveDir", 3, "MSE");
   const check = checkNativeBackpropLoadable();
   assert(check.loadable, "the quality gate requires the library");
   assert(check.path.endsWith(nativeBackpropLibFileName()));
+});
+
+for (const cost of ["CROSS_ENTROPY", "MAPE", "MSLE", "HINGE"]) {
+  Deno.test(`preflight: a run training with cost ${cost} stops before the first generation (Issue #4309)`, () => {
+    const error = assertThrows(
+      () => assertBackpropReadyForRun("evolveDir", 3, cost),
+      RustTrainDirError,
+    );
+    assertEquals(error.reason, "COST");
+    assertStringIncludes(error.message, "evolveDir: trainPerGen is 3");
+    assertStringIncludes(error.message, `cost ${cost}`);
+    assertStringIncludes(error.message, "MSE, MAE, RMSE");
+    assertStringIncludes(error.message, "trainPerGen: 0");
+  });
+}
+
+for (const cost of ["MSE", "MAE", "RMSE"]) {
+  Deno.test(`preflight: a native cost ${cost} passes the cost check and reaches the library check (Issue #4309)`, () => {
+    withTemp((root) => {
+      const error = assertThrows(
+        () =>
+          assertBackpropReadyForRun(
+            "evolveDir",
+            3,
+            cost,
+            missingOptions(root),
+          ),
+        RustTrainDirError,
+      );
+      assertEquals(error.reason, "LIBRARY_MISSING");
+    });
+  });
+}
+
+Deno.test("preflight: a run that does not train needs no library, even with an unsupported cost (Issue #4309)", () => {
+  withTemp((root) => {
+    assertBackpropReadyForRun(
+      "evolveDir",
+      0,
+      "CROSS_ENTROPY",
+      missingOptions(root),
+    );
+  });
+});
+
+Deno.test("preflight: an unsupported cost is refused before the library is looked for (Issue #4309)", () => {
+  withTemp((root) => {
+    const error = assertThrows(
+      () =>
+        assertBackpropReadyForRun(
+          "evolveDir",
+          3,
+          "CROSS_ENTROPY",
+          missingOptions(root),
+        ),
+      RustTrainDirError,
+    );
+    assertEquals(error.reason, "COST");
+  });
 });

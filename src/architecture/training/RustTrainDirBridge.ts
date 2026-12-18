@@ -70,7 +70,6 @@ import {
   FROZEN_MIN_VERSION,
   isNativeBackpropAvailable,
   isNativeTrainCost,
-  NATIVE_TRAIN_COSTS,
   nativeBackpropCostCapability,
   nativeBackpropDeadlineCapability,
   nativeBackpropFrozenCapability,
@@ -82,6 +81,7 @@ import {
   type NativeBackpropTrainRequest,
   type NativeBackpropTrainResponse,
   type NativeTrainCost,
+  unsupportedTrainCostMessage,
 } from "@architecture/training/NativeBackpropLibrary.ts";
 import {
   reportTrainDirBackend,
@@ -227,14 +227,9 @@ export function rustTrainDirUnsupportedReason(
   // An expired `hardDeadlineTS` is not a reason: it reaches the trainer as
   // `deadlineEpochMs`, and a run already out of time returns on the normal
   // result path rather than as a worker error (Issue #4241).
-  if (!isNativeTrainCost(cost.getName())) {
-    return {
-      reason: "COST",
-      message:
-        `cost ${cost.getName()} is not supported (the Rust trainer takes ${
-          NATIVE_TRAIN_COSTS.join(", ")
-        })`,
-    };
+  const costMessage = unsupportedTrainCostMessage(cost.getName());
+  if (costMessage !== undefined) {
+    return { reason: "COST", message: costMessage };
   }
   if ((options.dropoutRate ?? 0) > 0) {
     return {
