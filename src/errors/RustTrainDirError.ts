@@ -8,7 +8,9 @@
  * instead. {@link reason} names which one, so a caller can tell a request it
  * must change (`COST`, `DROPOUT`, …) from a host that lacks the library
  * (`LIBRARY_MISSING`). `evolveDir` throws `LIBRARY_MISSING` too, at start-up,
- * when it will train and the library cannot be loaded (Issue #4262).
+ * when it will train and the library cannot be loaded (Issue #4262). It also
+ * throws `COST` at start-up when it will train with a cost the Rust trainer
+ * does not take, before any generation runs (Issue #4309).
  *
  * @module RustTrainDirError
  */
@@ -16,7 +18,9 @@
 export type RustTrainDirErrorReason =
   /**
    * A cost the Rust trainer does not measure with (it takes MSE, MAE and
-   * RMSE), or one the loaded library does not advertise.
+   * RMSE), or one the loaded library does not advertise. `evolveDir` also
+   * throws it at start-up when `trainPerGen > 0` and the cost is one the Rust
+   * trainer does not take, before the first generation (Issue #4309).
    */
   | "COST"
   /** `dropoutRate > 0`. */
