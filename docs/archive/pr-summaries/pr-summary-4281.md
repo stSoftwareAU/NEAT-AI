@@ -1,118 +1,110 @@
 ## Summary
 
-Discovery replay no longer falls back to running its scoring on the evolve main
-thread when a replay worker fails to start. Each field log of a long untracked
-breeding freeze on this issue's creatures follows the line
-`[DiscoveryReplayRunner] Worker init failed; falling back to direct execution`.
-That fallback ran replay scoring in an in-process `MockWorker`, so it froze the
-main thread while breeding waited. `setupWorkerPool`
-(`src/discovery/ReplayHelpers.ts`) now handles a failed slot in a pool of two or
-more workers this way:
+Adds `bench/IfHeavyFinaliseLargeCreature.ts`, which reproduces the slow step
+behind this issue's mutation-phase stalls. The step is NEAT-AI-core's cleanup
+inside `finaliseExactZero`, on a creature shaped like the fleet's. Real fleet
+creatures carry about 9,000 `IF` neurons. Core's `Engine::repair_if_neurons`
+scans every synapse once per `IF` neuron, so every `fix()` and every seed
+finalise costs O(IF × synapses):
 
-- it retries the slot once on a fresh worker thread;
-- if the retry also fails, it drops the slot;
-- if no slot starts at all, it throws `WorkerInitFailedError`.
+- 17–20 s on a real fleet creature on an idle host;
+- about 0.2–1.4 s on the all-`TANH` bench creature used until now.
 
-`bench/ReplayWorkerPoolLargeCreature.ts` measures the change at the issue's
-creature size (13,192 neurons, 63,857 synapses). For each run it records the
-longest main-thread block while one replay scoring runs over a 2,000-record
-dataset:
-
-| Path                                      | Longest main-thread block |
-| ----------------------------------------- | ------------------------- |
-| direct, as the old fallback built it      | 339–438 ms                |
-| retried worker thread after a failed slot | 35–53 ms                  |
-
-Part of #4281.
+The fix belongs in NEAT-AI-core and is written and tested there, but this run
+could not push it (see Undiscoverable Facts). Part of #4281.
 
 ## Spec
 
 ### Intent and Rationale
 
-- The replay handshake times out because the parent's own event loop was blocked
-  (`parentStallMs=348483` in the field line), not because the worker is broken.
-  By the time the 60 s timeout fires, that stall is over, so one fresh worker
-  usually starts.
-- Running the replay on the main thread turned one stall into the next: the
-  9.1.27 log shows the fallback warning, then a 202 s `untracked` stall that
-  began in `fine-tune` and ended in `breeding`, with `breeding=203702ms` but
-  `mainThreadOverlap=759ms`.
+- The new portfolio@Mac-Ultra-M2 log names every stall. `repair-fix` took 47–98
+  s, `population-repair` 55–217 s and `seed-finalise` 47–254 s per creature, and
+  generation 0 wedged at 2460 s. All three operations end in core's `exactZero`
+  cleanup.
+- The synthetic creature in `bench/GenerationStepsLargeCreature.ts` has no `IF`
+  neurons, so it could not show the cost. The new bench converts about 70% of
+  the hidden neurons into valid `IF` neurons, so the cost shows at the issue's
+  size and the core fix can be measured against it.
 
 ### Essential Design Decisions
 
-- A slot whose retry also fails is dropped rather than run direct. A smaller
-  pool still works, because `evaluateAll` spreads tasks over `workers.length`.
-  This matches how `initEvolveWorkers` (`src/creature/EvolveWorkerPool.ts`)
-  retires slots.
-- A worker that cannot be constructed (`new Worker` throwing synchronously) is
-  handled like one that fails its handshake: the slot is retried once, then
-  dropped. Construction sits inside the same error boundary as the handshake, so
-  workers already started stay in the returned pool and are not leaked.
-- If no slot starts, `setupWorkerPool` throws the existing typed
-  `WorkerInitFailedError`. `DiscoveryReplayQueue` catches it and logs
-  `Replay failed`, so evolution carries on without that replay.
-- A single-worker pool (`workerCount === 1`) still runs direct, as before.
-  `threads: 1` asks for one thread, and changing that is outside this fix.
-- The same fallback in `DiscoveryRunner`, `ImproveSquash` and
-  `EpisodeWorkerPool` is left alone. The field logs name only the replay runner.
+- No TypeScript workaround in NEAT-AI. Skipping or caching `finaliseExactZero`
+  would change what `fix()` guarantees. A TypeScript copy of the cleanup is
+  ruled out by AGENTS.md ("No TS fallbacks for core-owned operations").
+- The bench builds its creature in the bench file rather than changing
+  `test/fixtures/LargeCreatureFixture.ts`, so that fixture and its test are
+  untouched.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed Develop@e33e1a63ac9d — since
+- Intent revalidation: review — reviewed Develop@a90b5c0160a7 — since
   2026-12-15T03:06:17Z (issue opened) — 5 overlapping, 0 cited by an owner, 1
   delivered by this issue — INCOMPLETE: `Mac-Ultra-M2-portfolio.log` is named
   without a directory and is not a file at the root of Develop, so it was not
-  checked. Classification: **partially superseded**. #4287, #4290, #4293 and
-  #4318 (merged; release v9.1.34) already deliver the stall-line naming and the
-  cheaper `fix()`/seed finalise. This PR covers the independent remainder.
-- The `Mac-Ultra-M2-portfolio.log` check the worker could not make was done here
-  with `gh api`. The newest commit touching it in the field-log repository is
-  `00f002ed` (2026-12-15T09:07Z), and no field-log commit is newer than the
-  v9.1.34 release (2026-12-17T20:23Z). No closing log exists yet.
-- The fallback-then-stall pattern appears in three field logs: the 9.1.3 log
-  quoted in the issue (`handshakeMs=60000 parentStallMs=39105`), the 2026-11-06
-  log already in `docs/TIMEOUTS.md`, and a `-nigel` field log at the field-log
-  repository, commit `4181545c` (9.1.27, overwritten since).
+  checked. Classification: **partially superseded**. #4287, #4290, #4293, #4318
+  and #4321 (all merged) already deliver the stall-line naming and earlier cost
+  cuts. This PR covers the remaining slow step.
+- The unchecked log was checked here with `gh api`. Its newest commit is fleet
+  log commit `daf6b556` (2026-12-17T23:06Z, neat-ai 9.1.33, exit 137). It is the
+  source of the stall figures above.
+- Measured on a real fleet creature from the sampler's creature archive (13,284
+  neurons, 64,300 synapses, 9,110 `IF` neurons), at core pin `83b97ed7`:
+  - **NEAT-AI, on the Linux host:** `finaliseExactZero` 20.0 s, though it
+    changes nothing; `fix({ forwardOnly: true })` 16.5–18.2 s. Setting all 353
+    exact-zero weights non-zero still leaves 17.7 s.
+  - **Core, native:** `cleanup_creature_with_tags` 3.85–4.4 s, of which
+    `repair_if_neurons` is 3.66 s.
+- The core fix builds a `to_uuid` → synapse-index map once per pass. It is on
+  local branch `issue-4281-if-repair-inward-index`, commit `a5406eed`, based on
+  NEAT-AI-core `Develop` @ `d21304aa`:
+  - **Effect:** native cleanup takes 0.32–0.50 s on two real creatures;
+    `cargo test -p neat-core` and `cargo clippy -D warnings` pass.
+  - **Push refused:** the worker's pre-push gate refused NEAT-AI-core with
+    `[PRE_PUSH_BLOCKED] CI's cargo checks cannot be reproduced locally:
+    .github/workflows/discovery-gpu-off.yml: … cannot be reproduced faithfully`.
+    So no branch was pushed and no cross-repo PR was declared.
+  - **Patch:** the source patch and the measurements are in the issue comment
+    https://github.com/stSoftwareAU/NEAT-AI/issues/4281#issuecomment-7824688797.
+  - **Owner:** NEAT-AI-core, `neat-core/src/prune_cleanup.rs`, which owns
+    `Engine::repair_if_neurons`. After a core release, NEAT-AI takes it through
+    the ordinary `neatCore.rev` bump and `./build.sh`.
 
 ## Evidence
 
 Backend-only change; no UI files touched.
 
 ```mermaid
-sequenceDiagram
-    participant M as Evolve main thread
-    participant P as setupWorkerPool
-    participant W as Replay worker
-    M->>P: replay scheduled (pool of 2+)
-    P->>W: waitUntilReady()
-    W-->>P: handshake timeout (parent was stalled)
-    Note over P: before: createWorker(true) → replay scoring on M
-    P->>W: terminate, then a fresh worker thread
-    alt retry starts
-        W-->>P: ready → slot kept
-    else retry fails
-        P-->>P: slot dropped (warning names the error)
-    end
-    P-->>M: pool, or WorkerInitFailedError when empty
+flowchart LR
+    M[mutation / seed import] --> F["fix() or finaliseExactZero"]
+    F --> W["WASM compact_creature (exactZero)"]
+    W --> C[cleanup_creature_with_tags]
+    C --> R["repair_if_neurons: one full synapse scan per IF neuron"]
+    R -->|9,110 IF × 64,300 synapses| S["3.7 s native, 17-20 s WASM, 50-250 s on a loaded host"]
 ```
+
+`deno bench -A bench/IfHeavyFinaliseLargeCreature.ts` on the current pin, on a
+shared host (indicative only). The creature has 13,284 neurons, 79,280 synapses
+and 7,490 `IF` neurons:
+
+| Bench                                    | Avg (min … max)        |
+| ---------------------------------------- | ---------------------- |
+| `finaliseExactZero` (IF-heavy)           | 10.9 s (9.9 … 12.2 s)  |
+| `fix({ forwardOnly: true })` (IF-heavy)  | 17.0 s (15.2 … 17.9 s) |
+| `finaliseExactZero` (all-`TANH` control) | 1.1 s (0.88 … 1.3 s)   |
 
 ## Reproduction
 
-- **symptom** — the main thread froze for minutes in the breeding phase on
-  ≥10k-neuron creatures, right after
-  `[DiscoveryReplayRunner] Worker init failed; falling back to direct execution`
-  (a 202 s `untracked` stall on 9.1.27).
-- **status** — `partial` — reason: the regression tests drive `setupWorkerPool`
-  with a scripted worker factory and score replay work through the returned
-  pool. With only the `createWorker` seam added and the old fallback kept, the
-  earlier version of these tests failed three cases; the rewritten file (10
-  tests) passes on the fixed code. At creature size,
-  `bench/ReplayWorkerPoolLargeCreature.ts` shows the direct path blocking the
-  main thread for 339–438 ms per scoring run, against 35–53 ms on the retried
-  worker thread. The minutes-long main-thread freeze itself was not reproduced,
-  because that needs a stalled parent and a real replay over a field dataset.
-- **regression test** —
-  `test/discovery/ReplayWorkerPoolSetup.ts::setupWorkerPool: a worker that fails its handshake is replaced and the full pool evaluates`
+- **symptom** —
+  `[Neat] main loop stalled for 253834ms … longestOperation=operation=seed-finalise generation=0 progress=9/28 neurons=13259 synapses=64181`,
+  and 47–217 s stalls labelled `repair-fix` and `population-repair`
+  (portfolio@Mac-Ultra-M2, 9.1.33, fleet log commit `daf6b556`).
+- **status** — `partial` — reason: the slow step was reproduced on a real fleet
+  creature (`finaliseExactZero` 20.0 s, `fix()` 16.5–18.2 s on an idle host) and
+  on the new synthetic bench (10.9 s and 17.0 s). The fix is in NEAT-AI-core and
+  could not be pushed, so no before/after run exists on this branch. The bench
+  measures the cost but does not assert on it.
+- **regression test** — `bench/IfHeavyFinaliseLargeCreature.ts` (benchmark,
+  indicative timings; no unit test asserts the timing, per AGENTS.md)
 
 ## Acceptance Criteria
 
@@ -123,112 +115,82 @@ sequenceDiagram
   Regression test: a stall reported through `createHeartbeatBeat` with an
   operation set includes that operation. — evidence:
   `src/NEAT/EventLoopWatchdog.ts` and `test/NEAT/EventLoopWatchdog_test.ts`
-  (#4287), breeding wait labels in `test/NEAT/EvolveBreedingPhaseMarks_test.ts`
-  (#4318) — reviewer: met
+  (#4287, #4318); the new field log names every stall — reviewer: met
 - **met** — Per-step timings for one mutation and one breeding on a synthetic
   creature of ~10.6k neurons and ~64k synapses (clone, operator, UUID hash,
   export, `fix()`, compile probe), recorded on this issue, so the slow step is
   measured rather than guessed. — evidence:
-  `bench/GenerationStepsLargeCreature.ts`, with the timing tables in the issue
-  comments — reviewer: met
+  `bench/GenerationStepsLargeCreature.ts` (#4290), per-step tables in the issue
+  comments, and the real-creature per-stage timings in issue comment 7824688797
+  — reviewer: partial — reason: the reviewer could see only the checkout, not
+  the issue comments. The mutation and breeding step tables were posted on the
+  issue by earlier runs, and this run added the per-stage breakdown that names
+  the slow step.
 - **partial** — The slow step is made cheaper, split, or moved off the main
   thread. Add a benchmark or bounded test at that creature size. — evidence:
-  `src/discovery/ReplayHelpers.ts` (replay scoring kept off the main thread),
-  `test/discovery/ReplayWorkerPoolSetup.ts`, and
-  `bench/ReplayWorkerPoolLargeCreature.ts` at 13,192 neurons / 63,857 synapses
-  (longest main-thread block 339–438 ms direct, 35–53 ms on the retried worker);
-  earlier `fix()` work in #4287/#4290 — reviewer: partial — reason: the field
-  `crossover-repair` cost (15–26 s) is not cut, and the 200–244 s `untracked`
-  breeding stalls are inferred to be the direct fallback rather than measured
-  (the field warning shows `parentStallMs=39105`, so a stall came before the
-  init failure); the bench shows about 0.35 s of blocking per scoring run, set
-  against a 200 s field stall
+  `bench/IfHeavyFinaliseLargeCreature.ts` — reviewer: partial — reason: the
+  benchmark at that size is added and the slow step is identified. The fix
+  (NEAT-AI-core `repair_if_neurons` inward index, 3.85–4.4 s → 0.32–0.50 s
+  native) is written but could not be pushed from this run (`PRE_PUSH_BLOCKED`).
+  It needs to land in NEAT-AI-core, be released, and be taken in through a
+  `neatCore.rev` bump.
 - **missing** — Closing evidence: a quoted portfolio@Mac-Ultra-M2 sampler log on
   the fixed release where generation 0 on ≥10k-neuron creatures completes with
   no `main loop stalled` line of 10 s or more. — reviewer: missing — reason:
-  external: the portfolio@Mac-Ultra-M2 sampler must run a release that includes
-  this PR and push its log to the field-log repository (re-checked: the newest
-  commit touching `Mac-Ultra-M2-portfolio.log` is still `00f002ed`,
-  2026-12-15T09:07Z); then fetching the raw `Mac-Ultra-M2-portfolio.log` from
-  the field-log repository's `Develop` branch with `gh api` and filtering it
-  with `grep "main loop stalled"` must show no line of 10 s or more in
-  generation 0
-- **unrequested** — a slot whose retry also fails is dropped, and an empty pool
-  throws `WorkerInitFailedError` — reviewer: unrequested — reason: this is how
-  the fix avoids running on the main thread, and it follows the slot-retiring
-  precedent in `initEvolveWorkers`
+  external: the portfolio@Mac-Ultra-M2 sampler must run a NEAT-AI release that
+  includes the core fix and push its log to the fleet log repository. The newest
+  log (`daf6b556`, 9.1.33) still wedges. Then the `main loop stalled` lines in
+  that log must show no line of 10 s or more in generation 0.
+- **unrequested** — the bench builds an `IF`-heavy creature, a property the
+  issue does not name — reviewer: unrequested — reason: real fleet creatures are
+  about 69% `IF` neurons, and that density is what makes the step slow; the
+  all-`TANH` control keeps the issue's original shape alongside it
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — AGENTS.md "Use typed errors from `src/errors/`": the empty
-  pool threw a plain `Error` — evidence: `src/discovery/ReplayHelpers.ts:240` —
-  reason: fixed in this diff (now throws `WorkerInitFailedError`)
-- **violation** — documentation accuracy (Boy Scout Rule): the
-  `WorkerInitFailedError` class doc named only `initEvolveWorkers` as its source
-  — evidence: `src/errors/WorkerInitFailedError.ts:2` — reason: fixed in this
-  diff (the doc now also names the discovery replay `setupWorkerPool`)
-- **violation** — principle 7 by analogy (no long-lived dual path), advisory:
-  `DiscoveryRunner`, `ImproveSquash` and `EpisodeWorkerPool` still fall back to
-  direct execution when a worker fails to start — evidence:
-  `src/discovery/DiscoveryRunner.ts:209`,
-  `src/intelligentDesign/ImproveSquash.ts:362`,
-  `src/creature/EpisodeWorkerPool.ts:133` — reason: pre-existing, in unchanged
-  context this diff does not touch; split out as a follow-up issue that the
-  babysitter files and links on this PR (the field logs name only the replay
-  runner, see Essential Design Decisions)
-- **clean** — logging through `getLogger()` with no new `console.*`, the direct
-  fallback removed rather than shadowed (principle 7), tests use no timing APIs,
-  no `Deno.env` mutation and no source grep, no workflows touched,
-  `setupWorkerPool` is not public API, Australian English, CHANGELOG entry under
-  Fixed. No rule in AGENTS.md or `docs/ENGINEERING_PRINCIPLES.md` is marked
-  review-only (the repository has no `CODING-STANDARDS.md`). No existing test
-  changed.
+- **clean** — the reviewer checked the diff against AGENTS.md and
+  `docs/ENGINEERING_PRINCIPLES.md` (the repository has no `CODING-STANDARDS.md`)
+  and found no violations. It checked:
+  - timing APIs are used only in `bench/`, with none in `test/`;
+  - no `Deno.env` mutation;
+  - neuron UUIDs are unchanged and the JSON is UUID-only;
+  - synapse identity `(from, to, type)`: no repeated triples, multiple roles
+    only into `IF` targets, every `IF` has all three roles;
+  - `semanticVersion` is untouched;
+  - validation runs only outside the timed region;
+  - no TypeScript fallback for core-owned operations (principle 7);
+  - no forbidden dependencies; Australian English; NEAT-AI terminology.
+
+  It found no rule marked as enforced by review only. Optional notes:
+  `console.log` and a plain `Error` in the bench, both outside the `src/` rules.
 
 ## Test Plan
 
-- Rewrote `test/discovery/ReplayWorkerPoolSetup.ts` (10 tests) to assert
-  outcomes only. A scripted worker source stands in for a worker that times out
-  its handshake or throws while being constructed; healthy stand-ins answer an
-  evaluation with a fixed error. Each success case then submits four replay
-  tasks to the returned pool through `evaluateAll` and asserts all four come
-  back scored, so a pool that cannot evaluate fails the test. The cases:
-  - a failed handshake is replaced and the full pool of two evaluates;
-  - a slot whose retry also fails is dropped and the reduced pool evaluates;
-  - a retry that throws while being constructed, after an earlier healthy slot,
-    drops that slot and keeps the healthy pool (review finding: the retry
-    construction used to sit outside the error boundary);
-  - a slot that throws on its first construction is retried and the full pool
-    evaluates;
-  - every handshake failing, and no worker being constructible, each reject with
-    `WorkerInitFailedError`, the original cause text and slot counts;
-  - a single-worker pool evaluates, and a failing single worker rethrows its own
-    error;
-  - a healthy pool of three evaluates;
-  - real worker threads recover from a failed slot (`WorkerHandler` over a
-    generated dataset) and score a replay through `evaluateAll`. The
-    off-main-thread claim stays in `bench/ReplayWorkerPoolLargeCreature.ts`,
-    because timing is not allowed in unit tests. The earlier version asserted
-    the `direct` argument and fake termination flags; those assertions are gone.
-    Their covering behaviour is the evaluation outcome above plus the bench.
-- Regression check: `test/discovery/DiscoveryReplayRunner.ts` passed (4 of 4).
-- Added `bench/ReplayWorkerPoolLargeCreature.ts`. Run with
-  `deno bench -A bench/ReplayWorkerPoolLargeCreature.ts`; one run gave, per
-  scoring run, a longest main-thread block of 339–438 ms direct and 35–53 ms on
-  the retried worker thread. A second run, by the spec reviewer, gave 343–414 ms
-  and 34–42 ms.
-- After the review fix:
-  `deno test -A test/discovery/ReplayWorkerPoolSetup.ts test/discovery/DiscoveryReplayRunner.ts`
-  gave `ok | 14 passed | 0 failed`. `deno fmt`, `deno lint` and `deno check` are
-  clean on the new bench.
-- `deno fmt`, `deno lint` and `deno check` are clean on the changed source, test
-  and bench. The full `./quality.sh --skip-discovery` gate was last run before
-  the review fix (`ok | 9834 passed (2 steps) | 0 failed | 45 ignored`); after
-  it, only `src/discovery/ReplayHelpers.ts` and its test changed, and CI runs
-  the full gate on the pushed head.
-- Not run: discovery checks (`--skip-discovery`; the NEAT-AI-Discovery library
-  is not built on this host, and this change does not touch it). The field
-  freeze has not been re-measured on a stalled host.
+- Added `bench/IfHeavyFinaliseLargeCreature.ts`. It loads its creature with
+  validation and throws if the creature is invalid or has no `IF` neurons.
+  `deno fmt`, `deno lint` and `deno check` are clean on it. One
+  `deno bench -A bench/IfHeavyFinaliseLargeCreature.ts` run gave the table under
+  Evidence.
+- No existing test changed. No production code changed in this repository.
+- Core fix, on the local branch only: `cargo test -p neat-core` passed (with two
+  new tests in `neat-core/src/prune_cleanup.rs`:
+  `only_the_if_missing_a_role_is_downgraded` and
+  `rewrite_flattens_only_the_if_whose_condition_is_static`);
+  `cargo clippy -p neat-core --all-targets -- -D warnings` was clean.
+- Full gate:
+  `NEAT_AI_RUST_SCORER_BINARY_PATH=… NEAT_AI_BACKPROP_LIB_PATH=… ./quality.sh --skip-discovery`
+  ended `FAILED | 9838 passed (2 steps) | 1 failed | 45 ignored (27m59s)`. The
+  one failure was `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts`
+  (`no private
+  stSoftwareAU repo slugs or links in docs/archive (#3455)`),
+  raised by private repo names in this summary. The summary was reworded, and
+  that test file then passed (`ok | 1 passed | 0 failed`). The full gate was not
+  re-run after that summary-only edit because the run deadline would not cover
+  it.
+- Not done: no before/after run of the NEAT-AI bench against the fixed core,
+  because the core change has no release. The field stall has not been
+  re-measured.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
