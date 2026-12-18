@@ -1,5 +1,7 @@
 # Handover — issue #4310
 
+<!-- cspell:ignore mxsp -->
+
 `vibe-handover version=1`
 
 An earlier run working this issue was interrupted before it finished. The worker
