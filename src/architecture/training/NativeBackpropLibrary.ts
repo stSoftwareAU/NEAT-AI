@@ -192,6 +192,20 @@ export function isNativeTrainCost(name: string): name is NativeTrainCost {
   return (NATIVE_TRAIN_COSTS as readonly string[]).includes(name);
 }
 
+/**
+ * Why the Rust trainer cannot measure with `costName`, or `undefined` when it
+ * can. The one wording for that refusal, shared by the per-task check and the
+ * run start-up check (Issue #4309).
+ */
+export function unsupportedTrainCostMessage(
+  costName: string,
+): string | undefined {
+  if (isNativeTrainCost(costName)) return undefined;
+  return `cost ${costName} is not supported (the Rust trainer takes ${
+    NATIVE_TRAIN_COSTS.join(", ")
+  })`;
+}
+
 /** Parsed `neat_backprop_capabilities` (or `capabilities` CLI) payload. */
 export interface NativeBackpropCapabilities {
   abiVersion: number;

@@ -23,7 +23,7 @@ import {
   assertOutputWeightsMatchOutputs,
   refuseOutputWeights,
 } from "@costs/OutputWeights.ts";
-import { assertBackpropLibraryForRun } from "@architecture/training/BackpropPreflight.ts";
+import { assertBackpropReadyForRun } from "@architecture/training/BackpropPreflight.ts";
 import type { NativeBackpropSearchOptions } from "@architecture/training/NativeBackpropLibrary.ts";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { initEvolveWorkers } from "@creature/EvolveWorkerPool.ts";
@@ -352,10 +352,12 @@ export async function evolveDir(
     const config = createNeatConfig(options);
     assertOutputWeightsMatchOutputs(config.outputWeights, creature.output);
     exitOnUnreclaimableWorkers = config.exitOnUnreclaimableWorkers;
-    // Issue #4262: refuse to start a training run whose library cannot load.
-    assertBackpropLibraryForRun(
+    // Issues #4262, #4309: refuse to start a training run whose library cannot
+    // load or whose cost the Rust trainer does not take.
+    assertBackpropReadyForRun(
       "evolveDir",
       config.trainPerGen,
+      config.costName,
       deps?.backpropSearch,
     );
 

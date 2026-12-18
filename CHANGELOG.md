@@ -67,6 +67,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4309:** `evolveDir` (and so `evolveDataSet`) refuses to start when
+  `trainPerGen > 0` and the cost is one the Rust trainer does not take (anything
+  but `MSE`, `MAE` and `RMSE`), throwing `RustTrainDirError` (`COST`) that names
+  the cost and the supported ones, instead of evolving while every training task
+  failed. `CROSS_ENTROPY`, `MAPE`, `MSLE` and `HINGE` runs must set
+  `trainPerGen: 0`, since their default is above 0. `evolveRL` is unaffected (it
+  never dispatches training).
 - **Issue #4295:** the 33 scalar activation classes in
   `src/methods/activations/types/` no longer implement `squash`, `derivative`,
   `unSquash` or `calculateError`. That maths is neat-core's (WASM); TypeScript
