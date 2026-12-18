@@ -1,8 +1,7 @@
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
-import type { SynapseExport } from "@architecture/SynapseInterfaces.ts";
 import { CreatureErrorImpactEstimator } from "@discovery/NeuronErrorImpactEstimator.ts";
+import { makeDeepLayeredCreature } from "../fixtures/DeepLayeredCreature.ts";
 
 // Integer IDs for neurons (deterministicIdFromUuid or fixed scheme).
 // Input neurons: id = inputIndex (0, 1, ...)
@@ -160,50 +159,7 @@ Deno.test("NeuronErrorImpactEstimator matches the sum over every path on an acyc
 });
 
 Deno.test("NeuronErrorImpactEstimator finishes on a deep layered creature whose path count grows exponentially (Issue #4280)", () => {
-  const width = 30;
-  const layers = 20;
-  const fanIn = 6;
-  const neurons: NeuronExport[] = [];
-  const synapses: SynapseExport[] = [];
-  for (let layer = 1; layer <= layers; layer++) {
-    for (let j = 0; j < width; j++) {
-      neurons.push({
-        type: "hidden",
-        uuid: `L${layer}-n${j}`,
-        squash: "IDENTITY",
-        bias: 0,
-      });
-      for (let k = 0; k < fanIn; k++) {
-        const x = (j + k) % width;
-        synapses.push({
-          fromUUID: layer === 1 ? `input-${x}` : `L${layer - 1}-n${x}`,
-          toUUID: `L${layer}-n${j}`,
-          weight: 1,
-        });
-      }
-    }
-  }
-  neurons.push({
-    type: "output",
-    uuid: "output-0",
-    squash: "IDENTITY",
-    bias: 0,
-  });
-  for (let j = 0; j < width; j++) {
-    synapses.push({
-      fromUUID: `L${layers}-n${j}`,
-      toUUID: "output-0",
-      weight: 1,
-    });
-  }
-
-  const creature = Creature.fromJSON({
-    input: width,
-    output: 1,
-    neurons,
-    synapses,
-  });
-  creature.validate();
+  const creature = makeDeepLayeredCreature();
 
   // Positive control: the fixture really is the deep, wide network described.
   assertEquals(creature.neurons.length, 30 + 600 + 1);
