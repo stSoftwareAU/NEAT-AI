@@ -138,6 +138,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4281:** A discovery replay worker that fails to start (for example a
+  handshake timeout while the parent's event loop was blocked) is now retried on
+  a fresh worker thread, and the slot is dropped if that fails too, instead of
+  falling back to direct execution, which ran replay scoring on the evolution
+  main thread and froze it for minutes (a 200 s stall during breeding on
+  9.1.27). When no replay worker starts in a pool of two or more, replay fails
+  with `WorkerInitFailedError`; a single-worker pool still runs direct, as
+  before. `bench/ReplayWorkerPoolLargeCreature.ts` measures the longest
+  main-thread block while scoring a 13,192-neuron creature over 2,000 records:
+  339–438 ms direct, 35–53 ms on the retried worker thread.
 - **Issue #4306:** ModWeight and ModBias now walk a weight or bias beyond
   `maxAbsoluteWeight`/`maxAbsoluteBias` back one decade per repair step (half of
   their calls while such a value exists), so a lone ~9e15 outlier that the mean

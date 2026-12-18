@@ -9,6 +9,7 @@
  */
 
 import { assertExists } from "@std/assert";
+import { WorkerInitFailedError } from "@errors/WorkerInitFailedError.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { CostName } from "@costs";
@@ -155,7 +156,14 @@ export function scoreMeaningfullyDifferent(
  * Set up a pool of WorkerHandler instances for replay evaluation.
  *
  * Workers are warmed sequentially to avoid cold-cache download storms.
- * Falls back to direct execution if a worker fails to initialise.
+ * A worker that fails to initialise (for example a handshake timeout while the
+ * parent's event loop was blocked) is terminated and retried once on a fresh
+ * worker thread; if the retry fails the slot is dropped. It never falls back to
+ * direct execution, which would run replay scoring on the evolve main thread
+ * and freeze it (Issue #4281). A worker that cannot even be constructed is treated
+ * the same as one that fails its handshake. Throws `WorkerInitFailedError` if
+ * no worker starts. A single-worker pool still runs direct and rethrows on
+ * failure.
  */
 export async function setupWorkerPool(params: {
   workerCount: number;
@@ -163,47 +171,90 @@ export async function setupWorkerPool(params: {
   costName: CostName;
   wasmCache?: WasmCacheConfig;
   outputWeights?: readonly number[];
+  /** Test seam: builds a worker. Defaults to a real `WorkerHandler`. */
+  createWorker?: (direct: boolean) => WorkerHandler;
 }): Promise<WorkerHandler[]> {
   const { workerCount, dataDir, costName, wasmCache } = params;
-  const createWorker = (direct: boolean) =>
-    new WorkerHandler(
-      dataDir,
-      costName,
-      direct,
-      wasmCache,
-      undefined,
-      undefined,
-      params.outputWeights,
-    );
+  const createWorker = params.createWorker ??
+    ((direct: boolean) =>
+      new WorkerHandler(
+        dataDir,
+        costName,
+        direct,
+        wasmCache,
+        undefined,
+        undefined,
+        params.outputWeights,
+      ));
   const workers: WorkerHandler[] = [];
-  for (let i = 0; i < workerCount; i++) {
-    const preferDirect = workerCount === 1;
-    // Issue #1567: Propagate WASM cache limits to worker threads.
-    let w = createWorker(preferDirect);
+  let lastError: unknown;
+  const terminateQuietly = (worker: WorkerHandler) => {
     try {
+      worker.terminate();
+    } catch {
+      // The worker already failed to start; a termination error adds nothing.
+    }
+  };
+  /**
+   * Build one worker and wait for its handshake. Construction sits inside the
+   * same boundary as the handshake, because `new Worker` can throw
+   * synchronously; a worker that was built but never became ready is
+   * terminated, and one that was never built has nothing to terminate.
+   */
+  const startWorker = async (direct: boolean): Promise<WorkerHandler> => {
+    let worker: WorkerHandler | undefined;
+    try {
+      // Issue #1567: Propagate WASM cache limits to worker threads.
+      worker = createWorker(direct);
       // Warm worker sequentially to avoid cold-cache download storms and
       // to ensure only usable workers are added to the pool.
-      // deno-lint-ignore no-await-in-loop
-      await w.waitUntilReady();
+      await worker.waitUntilReady();
+      return worker;
     } catch (err) {
-      try {
-        w.terminate();
-      } catch {
-        // Ignore termination errors.
-      }
-      if (!preferDirect) {
-        getLogger().warn(
-          "[DiscoveryReplayRunner] Worker init failed; falling back to direct execution for this worker slot.",
-          err,
-        );
-        w = createWorker(true);
-        // deno-lint-ignore no-await-in-loop
-        await w.waitUntilReady();
-      } else {
-        throw err;
-      }
+      if (worker) terminateQuietly(worker);
+      throw err;
     }
-    workers.push(w);
+  };
+  for (let i = 0; i < workerCount; i++) {
+    const preferDirect = workerCount === 1;
+    try {
+      // deno-lint-ignore no-await-in-loop
+      workers.push(await startWorker(preferDirect));
+      continue;
+    } catch (err) {
+      if (preferDirect) throw err;
+      lastError = err;
+      getLogger().warn(
+        "[DiscoveryReplayRunner] Worker init failed; retrying on a fresh worker thread, not on the main thread.",
+        err,
+      );
+    }
+    // Issue #4281: never fall back to direct execution here. It would run
+    // replay scoring on the evolve main thread. The handshake timeout is
+    // usually caused by a parent stall that has ended, so one retry suffices.
+    try {
+      // deno-lint-ignore no-await-in-loop
+      workers.push(await startWorker(false));
+    } catch (retryErr) {
+      lastError = retryErr;
+      getLogger().warn(
+        `[DiscoveryReplayRunner] Worker init failed again; dropping worker slot ${
+          i + 1
+        } of ${workerCount}: ${
+          retryErr instanceof Error ? retryErr.message : String(retryErr)
+        }`,
+      );
+    }
+  }
+  if (workers.length === 0) {
+    const reason = lastError instanceof Error
+      ? lastError.message
+      : String(lastError);
+    throw new WorkerInitFailedError(
+      `[DiscoveryReplayRunner] no replay worker could be initialised (${workerCount} slot(s), each tried twice); this replay is skipped. Last init error: ${reason}`,
+      workerCount,
+      workerCount,
+    );
   }
   return workers;
 }
