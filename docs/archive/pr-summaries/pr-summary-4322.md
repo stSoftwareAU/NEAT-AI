@@ -52,8 +52,8 @@ slot starts. Closes #4322.
   only the replay pool, and this branch keeps its behaviour by moving that code
   into `startWorkerSlots`.
 - The handover note says this work was started by an earlier run. That run was
-  stopped by an expired credential (an infrastructure error), not by a blocker.
-  This run checked its two code commits and kept them unchanged.
+  stopped by the Claude subscription usage limit, not by a blocker. This run
+  checked its two code commits and kept them unchanged.
 
 ## Evidence
 
@@ -101,8 +101,9 @@ controls passed. On the head all 9 pass. `test/workers/WorkerSlots.ts` tests the
 new helper, so it has no base run.
 
 Existing regression tests: `test/discovery/ReplayWorkerPoolSetup.ts` covers the
-#4321 replay behaviour that now runs through `startWorkerSlots`. It passes with
-the new tests, 35 passed and 0 failed. No existing test was edited.
+#4321 replay behaviour that now runs through `startWorkerSlots`. Run together
+with the four new test files above, the five files give 26 passed and 0 failed.
+No existing test was edited.
 
 Wider run: I ran all 51 test files that name `DiscoveryRunner`,
 `setupWorkerPool`, `scanForSquashImprovements`, `EpisodeWorkerPool`, `evolveRL`
@@ -124,6 +125,8 @@ with `❌ Native rust_scorer is required (quality.sh default) but was not found.
 
 - The full test suite was not run under `./quality.sh`, because this host has no
   `rust_scorer` binary. CI and the worker's own gate run it.
+- `docs/troubleshooting/WASM.md` now describes the retry-then-drop rule for a
+  handshake timeout instead of the removed direct-execution fallback.
 - No real worker thread was made to time out under main-thread load. Retry and
   drop are tested with injected failing factories, and with real episode workers
   that cannot load their adapter.

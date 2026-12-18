@@ -170,7 +170,7 @@ shape is a **contract** — GRQ health tooling matches on the fixed
   measured on the parent/main thread by `initWasmActivation`.
 
 On a handshake timeout the same breakdown is embedded in the thrown error
-message (after the trailing `Error:` token of the fallback log line). Because
+message (after the trailing `Error:` token of the slot-retry warning). Because
 the worker never answered, the **child's** internal phases are unknowable, so
 the message reports only what the parent can see and says so explicitly rather
 than printing zeros:
@@ -184,10 +184,15 @@ than printing zeros:
   heartbeat is a real signal: …
 ```
 
-The self-healing direct-execution fallback is unchanged — the timeout still
-fires and the worker slot still degrades gracefully; it is now just loud about
-_what_ it was waiting on. The contract is defined in
-`src/wasm/WasmInitDiagnostics.ts`.
+The timeout still fires and carries the same diagnostics, but a failed slot no
+longer falls back to direct (main-thread) execution. Every worker pool starts
+its slots through [`startWorkerSlots`](../../src/workers/WorkerSlots.ts): a slot
+that fails its handshake is terminated and retried once on a fresh worker
+thread, and dropped if the retry fails too. When no slot starts,
+`WorkerInitFailedError` is thrown. A pool that prefers direct execution — a
+single-worker discovery or replay pool, or an episode pool built with
+`direct: true` — has no worker thread to retry on, so it rethrows the raw init
+error. The diagnostics contract is defined in `src/wasm/WasmInitDiagnostics.ts`.
 
 #### Whose time is it? (GRQ #4238)
 
