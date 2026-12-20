@@ -1,23 +1,20 @@
 /**
  * Tests for stable error calculation in activations with vanishing gradients.
  *
- * The vanishing-gradient cases for Mish/Swish/GELU were removed with the
- * TypeScript calculateError in Issue #4295.
+ * Deep in the negative tail the derivative of Mish, Swish and GELU is tiny,
+ * zero or of the wrong sign, so dividing the raw error by the slope used to
+ * give 0 or the ±100 clamp (Issue #4296). NEAT-AI-core now returns, past each
+ * activation's global minimum, the exact pre-activation step to the target
+ * (stSoftwareAU/NEAT-AI-core#1057). The Mish/Swish/GELU cases below restore
+ * the ones removed with the TypeScript calculateError in Issue #4295, and pin
+ * the values against an independent high-precision (mpmath) reference.
  *
- * When the derivative is near zero (e.g., large negative inputs for Mish/Swish),
- * dividing rawError by a tiny slope produces extreme or zero results:
- * - slope ≈ 0 but non-zero → rawError/slope → clamped to ±100
- * - slope = 0 exactly → rawError/0 → Infinity → ErrorHelper returns 0
- *
- * The fix is to fall back to unSquash when the slope is too small, producing
- * a moderate, directionally correct error signal.
- *
- * Fixes #1588
+ * Fixes #1588, #4296
  *
  * @module
  */
 
-import { assert } from "@std/assert";
+import { assert, assertAlmostEquals } from "@std/assert";
 import { calculateError, squash } from "@wasm/ActivationMethods.ts";
 
 /**
@@ -35,11 +32,34 @@ function assertReasonableError(error: number, label: string) {
   );
 }
 
-// --- Mish vanishing gradient tests ---
+// --- Mish, Swish and GELU vanishing gradient tests ---
 
-// --- Swish vanishing gradient tests ---
+/**
+ * Deep-negative tail cases removed in Issue #4295, restored for Issue #4296.
+ * `expected` is x* − x, where x* is the pre-activation whose squash is the
+ * target, computed with mpmath at 50 digits.
+ */
+const TAIL_CASES = [
+  { name: "Mish", x: -10, target: 0.5, expected: 10.6361099 },
+  { name: "Mish", x: -20, target: 1.0, expected: 21.1273324 },
+  { name: "Swish", x: -10, target: 0.5, expected: 10.738835 },
+  { name: "Swish", x: -20, target: 1.0, expected: 21.2784645 },
+  { name: "GELU", x: -5, target: 0.5, expected: 5.6684454 },
+  { name: "GELU", x: -10, target: 1.0, expected: 11.1446303 },
+] as const;
 
-// --- GELU vanishing gradient tests ---
+for (const { name, x, target, expected } of TAIL_CASES) {
+  Deno.test(`${name}: calculateError is moderate and positive at x = ${x} (Issue #4296)`, () => {
+    const currentActivation = squash(name, x);
+
+    const error = calculateError(name, currentActivation, target, x);
+
+    const label = `${name} x=${x}`;
+    assertReasonableError(error, label);
+    assert(error > 0, `${label}: error should be positive, got ${error}`);
+    assertAlmostEquals(error, expected, 1e-4, `${label}: error vs mpmath`);
+  });
+}
 
 // --- ELU vanishing gradient tests ---
 

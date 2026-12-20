@@ -52,8 +52,8 @@ const EXPECTED_COMPARED: Readonly<Record<Mode, number>> = {
   aggressive: 30,
   exactZero: 9,
 };
-const EXPECTED_SKIPPED = 58;
-const EXPECTED_TOTAL = 128;
+const EXPECTED_SKIPPED = 63;
+const EXPECTED_TOTAL = 133;
 
 /** An accepted divergence: why it exists and the exact differences it may show. */
 interface KnownDivergence {

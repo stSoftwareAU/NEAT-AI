@@ -250,11 +250,10 @@ Deno.test("corePruneSynapse: an edge incident on an observation or output neuron
   assertEquals(outcome.creature.synapses.length, 1);
 });
 
-Deno.test("corePruneSynapse: preserves tags and frozen, which core does not model", () => {
+Deno.test("corePruneSynapse: preserves tags and a frozen synapse it does not touch", () => {
   const creature = hiddenFixture();
   creature.tags = [{ name: "approach", value: "mutation" }];
   creature.neurons[1].tags = [{ name: "role", value: "survivor" }];
-  creature.neurons[1].frozen = true;
   creature.synapses[2].tags = [{ name: "origin", value: "seed" }];
   creature.synapses[2].frozen = true;
 
@@ -270,12 +269,26 @@ Deno.test("corePruneSynapse: preserves tags and frozen, which core does not mode
   }]);
   const output = outcome.creature.neurons.find((n) => n.uuid === "output-0");
   assertEquals(output?.tags, [{ name: "role", value: "survivor" }]);
-  assertEquals(output?.frozen, true);
   const kept = outcome.creature.synapses.find((s) =>
     s.fromUUID === "input-1" && s.toUUID === "output-0"
   );
   assertEquals(kept?.tags, [{ name: "origin", value: "seed" }]);
   assertEquals(kept?.frozen, true);
+  assertEquals(kept?.weight, 0.9);
+});
+
+// NEAT-AI-core models frozen topology since core #964: a prune that would
+// change a frozen neuron is refused, never applied.
+Deno.test("corePruneSynapse: refuses a synapse into a frozen neuron", () => {
+  const creature = hiddenFixture();
+  creature.neurons[1].frozen = true;
+
+  const outcome = corePruneSynapse(creature, {
+    fromUUID: "h-1",
+    toUUID: "output-0",
+  }, { meanActivation: 0.5 });
+  assert(!outcome.ok, "a frozen neuron must not be rewritten");
+  assertEquals(outcome.reason, "FROZEN_SYNAPSE");
 });
 
 Deno.test("corePruneSynapse: refuses a triple the creature does not carry", () => {

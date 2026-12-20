@@ -13767,7 +13767,7 @@
   },
   {
     "name": "cleanupOrphans/narrow_operation",
-    "note": "the standalone legacy operation preserves its narrow scope",
+    "note": "the standalone legacy operation preserves its narrow scope; a frozen neuron refuses it",
     "request": {
       "creature": {
         "input": 1,
@@ -13798,6 +13798,137 @@
       "mode": "cleanupOrphans"
     },
     "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":-0.58,\"frozen\":true,\"squash\":\"IDENTITY\",\"type\":\"hidden\",\"uuid\":\"h\"},{\"bias\":0.25,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5}]},\"mode\":\"cleanupOrphans\"}",
+    "response": {
+      "failure": {
+        "malformed": false,
+        "message": "Cleanup would break the frozen topology: frozen neuron h changed its type or squash",
+        "reason": "FROZEN_TOPOLOGY"
+      },
+      "ok": false
+    }
+  },
+  {
+    "name": "removeHidden/narrow_operation",
+    "note": "the standalone legacy operation preserves its narrow scope; a frozen neuron refuses it",
+    "request": {
+      "creature": {
+        "input": 1,
+        "neurons": [
+          {
+            "bias": -0.58,
+            "frozen": true,
+            "squash": "IDENTITY",
+            "type": "hidden",
+            "uuid": "h"
+          },
+          {
+            "bias": 0.25,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "h",
+            "toUUID": "output-0",
+            "weight": 1.5
+          }
+        ]
+      },
+      "mode": "removeHidden",
+      "neuronUUID": "h"
+    },
+    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":-0.58,\"frozen\":true,\"squash\":\"IDENTITY\",\"type\":\"hidden\",\"uuid\":\"h\"},{\"bias\":0.25,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5}]},\"mode\":\"removeHidden\",\"neuronUUID\":\"h\"}",
+    "response": {
+      "failure": {
+        "malformed": false,
+        "message": "Removal would break the frozen topology: frozen neuron h was removed",
+        "reason": "FROZEN_TOPOLOGY"
+      },
+      "ok": false
+    }
+  },
+  {
+    "name": "mergeDuplicates/narrow_operation",
+    "note": "the standalone legacy operation preserves its narrow scope; a frozen neuron refuses it",
+    "request": {
+      "creature": {
+        "input": 1,
+        "neurons": [
+          {
+            "bias": -0.58,
+            "frozen": true,
+            "squash": "IDENTITY",
+            "type": "hidden",
+            "uuid": "h"
+          },
+          {
+            "bias": 0.25,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "h",
+            "toUUID": "output-0",
+            "weight": 1.5
+          },
+          {
+            "fromUUID": "h",
+            "toUUID": "output-0",
+            "weight": 1.5
+          }
+        ]
+      },
+      "mode": "mergeDuplicates"
+    },
+    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":-0.58,\"frozen\":true,\"squash\":\"IDENTITY\",\"type\":\"hidden\",\"uuid\":\"h\"},{\"bias\":0.25,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5},{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5}]},\"mode\":\"mergeDuplicates\"}",
+    "response": {
+      "failure": {
+        "malformed": false,
+        "message": "Cleanup would break the frozen topology: synapse h -> output-0 (standard) was removed from frozen topology",
+        "reason": "FROZEN_TOPOLOGY"
+      },
+      "ok": false
+    }
+  },
+  {
+    "name": "cleanupOrphans/narrow_operation_unfrozen",
+    "note": "the standalone legacy operation preserves its narrow scope; a frozen neuron refuses it",
+    "request": {
+      "creature": {
+        "input": 1,
+        "neurons": [
+          {
+            "bias": -0.58,
+            "squash": "IDENTITY",
+            "type": "hidden",
+            "uuid": "h"
+          },
+          {
+            "bias": 0.25,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "h",
+            "toUUID": "output-0",
+            "weight": 1.5
+          }
+        ]
+      },
+      "mode": "cleanupOrphans"
+    },
+    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":-0.58,\"squash\":\"IDENTITY\",\"type\":\"hidden\",\"uuid\":\"h\"},{\"bias\":0.25,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5}]},\"mode\":\"cleanupOrphans\"}",
     "response": {
       "converted": 1,
       "creature": {
@@ -13837,15 +13968,14 @@
     }
   },
   {
-    "name": "removeHidden/narrow_operation",
-    "note": "the standalone legacy operation preserves its narrow scope",
+    "name": "removeHidden/narrow_operation_unfrozen",
+    "note": "the standalone legacy operation preserves its narrow scope; a frozen neuron refuses it",
     "request": {
       "creature": {
         "input": 1,
         "neurons": [
           {
             "bias": -0.58,
-            "frozen": true,
             "squash": "IDENTITY",
             "type": "hidden",
             "uuid": "h"
@@ -13869,7 +13999,7 @@
       "mode": "removeHidden",
       "neuronUUID": "h"
     },
-    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":-0.58,\"frozen\":true,\"squash\":\"IDENTITY\",\"type\":\"hidden\",\"uuid\":\"h\"},{\"bias\":0.25,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5}]},\"mode\":\"removeHidden\",\"neuronUUID\":\"h\"}",
+    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":-0.58,\"squash\":\"IDENTITY\",\"type\":\"hidden\",\"uuid\":\"h\"},{\"bias\":0.25,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5}]},\"mode\":\"removeHidden\",\"neuronUUID\":\"h\"}",
     "response": {
       "creature": {
         "forwardOnly": false,
@@ -13896,15 +14026,14 @@
     }
   },
   {
-    "name": "mergeDuplicates/narrow_operation",
-    "note": "the standalone legacy operation preserves its narrow scope",
+    "name": "mergeDuplicates/narrow_operation_unfrozen",
+    "note": "the standalone legacy operation preserves its narrow scope; a frozen neuron refuses it",
     "request": {
       "creature": {
         "input": 1,
         "neurons": [
           {
             "bias": -0.58,
-            "frozen": true,
             "squash": "IDENTITY",
             "type": "hidden",
             "uuid": "h"
@@ -13932,7 +14061,7 @@
       },
       "mode": "mergeDuplicates"
     },
-    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":-0.58,\"frozen\":true,\"squash\":\"IDENTITY\",\"type\":\"hidden\",\"uuid\":\"h\"},{\"bias\":0.25,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5},{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5}]},\"mode\":\"mergeDuplicates\"}",
+    "requestText": "{\"creature\":{\"input\":1,\"neurons\":[{\"bias\":-0.58,\"squash\":\"IDENTITY\",\"type\":\"hidden\",\"uuid\":\"h\"},{\"bias\":0.25,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5},{\"fromUUID\":\"h\",\"toUUID\":\"output-0\",\"weight\":1.5}]},\"mode\":\"mergeDuplicates\"}",
     "response": {
       "creature": {
         "forwardOnly": false,
@@ -13940,7 +14069,6 @@
         "neurons": [
           {
             "bias": -0.58,
-            "frozen": true,
             "squash": "IDENTITY",
             "type": "hidden",
             "uuid": "h"
@@ -13974,7 +14102,7 @@
   },
   {
     "name": "repairInward/clear_roles_false",
-    "note": "partial producer repair preserves role distinctions unless explicitly cleared",
+    "note": "partial producer repair preserves role distinctions unless explicitly cleared; a frozen synapse keeps its role",
     "request": {
       "clearRoles": false,
       "creature": {
@@ -14087,8 +14215,120 @@
     }
   },
   {
+    "name": "repairInward/clear_roles_false_unfrozen",
+    "note": "partial producer repair preserves role distinctions unless explicitly cleared; a frozen synapse keeps its role",
+    "request": {
+      "clearRoles": false,
+      "creature": {
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0,
+            "squash": "IF",
+            "type": "hidden",
+            "uuid": "h"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "missing",
+            "tags": [
+              {
+                "name": "x",
+                "value": "first"
+              }
+            ],
+            "toUUID": "h",
+            "type": "positive",
+            "weight": 0.25
+          },
+          {
+            "fromUUID": "missing",
+            "toUUID": "h",
+            "type": "negative",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "missing",
+            "tags": [
+              {
+                "name": "x",
+                "value": "second"
+              }
+            ],
+            "toUUID": "h",
+            "type": "positive",
+            "weight": 0.25
+          }
+        ]
+      },
+      "mode": "repairInward",
+      "neuronUUID": "h"
+    },
+    "requestText": "{\"clearRoles\":false,\"creature\":{\"input\":1,\"neurons\":[{\"bias\":0,\"squash\":\"IF\",\"type\":\"hidden\",\"uuid\":\"h\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"missing\",\"tags\":[{\"name\":\"x\",\"value\":\"first\"}],\"toUUID\":\"h\",\"type\":\"positive\",\"weight\":0.25},{\"fromUUID\":\"missing\",\"toUUID\":\"h\",\"type\":\"negative\",\"weight\":0.5},{\"fromUUID\":\"missing\",\"tags\":[{\"name\":\"x\",\"value\":\"second\"}],\"toUUID\":\"h\",\"type\":\"positive\",\"weight\":0.25}]},\"mode\":\"repairInward\",\"neuronUUID\":\"h\"}",
+    "response": {
+      "cleared": 0,
+      "clearedRows": [],
+      "creature": {
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0,
+            "squash": "IF",
+            "type": "hidden",
+            "uuid": "h"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "missing",
+            "tags": [
+              {
+                "name": "x",
+                "value": "first"
+              },
+              {
+                "name": "x",
+                "value": "second"
+              }
+            ],
+            "toUUID": "h",
+            "type": "positive",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "missing",
+            "toUUID": "h",
+            "type": "negative",
+            "weight": 0.5
+          }
+        ]
+      },
+      "merged": 1,
+      "ok": true,
+      "oldNeurons": 1,
+      "outcome": "changed",
+      "provenance": {
+        "mode": "repairInward",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "sourceRows": [
+        [
+          0,
+          2
+        ],
+        [
+          1
+        ]
+      ],
+      "steps": []
+    }
+  },
+  {
     "name": "repairInward/clear_roles_true",
-    "note": "partial producer repair preserves role distinctions unless explicitly cleared",
+    "note": "partial producer repair preserves role distinctions unless explicitly cleared; a frozen synapse keeps its role",
     "request": {
       "clearRoles": true,
       "creature": {
@@ -14140,6 +14380,68 @@
       "neuronUUID": "h"
     },
     "requestText": "{\"clearRoles\":true,\"creature\":{\"input\":1,\"neurons\":[{\"bias\":0,\"squash\":\"IF\",\"type\":\"hidden\",\"uuid\":\"h\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"missing\",\"tags\":[{\"name\":\"x\",\"value\":\"first\"}],\"toUUID\":\"h\",\"type\":\"positive\",\"weight\":0.25},{\"fromUUID\":\"missing\",\"frozen\":true,\"toUUID\":\"h\",\"type\":\"negative\",\"weight\":0.5},{\"fromUUID\":\"missing\",\"tags\":[{\"name\":\"x\",\"value\":\"second\"}],\"toUUID\":\"h\",\"type\":\"positive\",\"weight\":0.25}]},\"mode\":\"repairInward\",\"neuronUUID\":\"h\"}",
+    "response": {
+      "failure": {
+        "malformed": false,
+        "message": "Cleanup would break the frozen topology: synapse missing -> h (negative) was removed from frozen topology",
+        "reason": "FROZEN_TOPOLOGY"
+      },
+      "ok": false
+    }
+  },
+  {
+    "name": "repairInward/clear_roles_true_unfrozen",
+    "note": "partial producer repair preserves role distinctions unless explicitly cleared; a frozen synapse keeps its role",
+    "request": {
+      "clearRoles": true,
+      "creature": {
+        "input": 1,
+        "neurons": [
+          {
+            "bias": 0,
+            "squash": "IF",
+            "type": "hidden",
+            "uuid": "h"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "missing",
+            "tags": [
+              {
+                "name": "x",
+                "value": "first"
+              }
+            ],
+            "toUUID": "h",
+            "type": "positive",
+            "weight": 0.25
+          },
+          {
+            "fromUUID": "missing",
+            "toUUID": "h",
+            "type": "negative",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "missing",
+            "tags": [
+              {
+                "name": "x",
+                "value": "second"
+              }
+            ],
+            "toUUID": "h",
+            "type": "positive",
+            "weight": 0.25
+          }
+        ]
+      },
+      "mode": "repairInward",
+      "neuronUUID": "h"
+    },
+    "requestText": "{\"clearRoles\":true,\"creature\":{\"input\":1,\"neurons\":[{\"bias\":0,\"squash\":\"IF\",\"type\":\"hidden\",\"uuid\":\"h\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"missing\",\"tags\":[{\"name\":\"x\",\"value\":\"first\"}],\"toUUID\":\"h\",\"type\":\"positive\",\"weight\":0.25},{\"fromUUID\":\"missing\",\"toUUID\":\"h\",\"type\":\"negative\",\"weight\":0.5},{\"fromUUID\":\"missing\",\"tags\":[{\"name\":\"x\",\"value\":\"second\"}],\"toUUID\":\"h\",\"type\":\"positive\",\"weight\":0.25}]},\"mode\":\"repairInward\",\"neuronUUID\":\"h\"}",
     "response": {
       "cleared": 3,
       "clearedRows": [
