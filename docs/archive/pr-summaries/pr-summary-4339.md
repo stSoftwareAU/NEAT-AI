@@ -143,8 +143,9 @@ assertion preservation. No independent-review provenance marker is asserted.
   `AGENTS.md`; both ownership inventories now include output-weight validation.
   Applied the ownership statements to this diff: no numeric fallback remains.
   Cross-language numeric ownership is core's `weighted_mse.rs`; no new copy was
-  introduced. All existing TypeScript callers continue through the two shared
-  validators; none needed separate wiring changes.
+  introduced. `createNeatConfig`, `evolveDir`, `evaluateDir`,
+  `assertRustTrainDirReady` and `tryBatchScoreWithRustScorer` continue through
+  the two shared validators; none needed separate wiring changes.
 
 ## Deno regression avoided
 
@@ -152,8 +153,8 @@ Used Deno's formatter, linter, type checker and test runner.
 
 ## Merge verification
 
-CI and the worker's pre-PR review remain pending. This run neither pushed nor
-changed issue/PR lifecycle state.
+CI and the worker's pre-PR review remain pending. No manual push or issue/PR
+lifecycle action was taken; the worker owns those steps.
 
 Not checked: optional discovery/GPU integration and independent agent review.
 Rust unit tests were not rerun because no Rust source changed. Fresh release
