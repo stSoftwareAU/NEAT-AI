@@ -71,6 +71,12 @@ The production source and tests match Develop revision
   byte-for-byte release-archive comparison was not repeated in this pass.
 - [Release 9.1.43](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.43)
   was published at 2026-12-21T02:36:16Z.
+- Built the gate's native prerequisites with `cargo build --locked --release`:
+  scorer 1.1.123 at `0ddb450445790e5c6e300fd48f73367630160716` and trainer
+  0.1.63 at `39ff513cf37cfa3699f8d68fb1a8a6c0e4a63fb9`. Installed them in the
+  documented user-level Cargo locations. The scorer's CLI check passed;
+  `scripts/check_native_backprop_train.ts` loaded ABI 1 and confirmed deadline
+  capability v1.
 
 No local benchmark was repeated: timings on this shared Linux host cannot
 establish the loaded-host closing criterion.
@@ -193,7 +199,7 @@ pages. No review provenance marker is claimed.
   fitness. The other suites cover warm-up lock behaviour, seeding before
   scoring, fitness-abandon preservation and core exact-zero semantics.
 - `timeout 120 deno test -A test/docs/ArchiveDocsNoPrivateRepoSlugs.ts < /dev/null`
-  was not rerun yet in this pass.
+  passed: **1 passed, 0 failed**.
 - Full `timeout 900 ./quality.sh < /dev/null` failed at preflight:
   `Native rust_scorer is required (quality.sh default) but was not found.`
 
