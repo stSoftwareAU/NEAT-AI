@@ -164,6 +164,10 @@ let validateRangeFn:
   | ((squashType: number, activation: number) => boolean)
   | null = null;
 let limitRangeFn: ((squashType: number, value: number) => number) | null = null;
+/** Core `validate_output_weights` (Issue #4339): answers a JSON verdict. */
+let validateOutputWeightsFn:
+  | ((weights: Float32Array, outputs: number) => string)
+  | null = null;
 let versionFn: (() => string) | null = null;
 
 // Issue #1959 - Selective WASM residency for read-heavy topology operations
@@ -325,6 +329,7 @@ function assignFunctionPointers(module: WasmModule): void {
   getRangeFn = module.get_range;
   validateRangeFn = module.validate_range;
   limitRangeFn = module.limit_range;
+  validateOutputWeightsFn = module.validate_output_weights;
   versionFn = module.version;
   // Issue #1959 - Selective WASM residency for read-heavy topology operations
   validateTopologyFn = module.validate_topology;
@@ -605,6 +610,11 @@ export function getGetRangeFn(): typeof getRangeFn {
 
 export function getValidateRangeFn(): typeof validateRangeFn {
   return validateRangeFn;
+}
+
+/** Core's output-weights check (Issue #4339), or `null` before load. */
+export function getValidateOutputWeightsFn(): typeof validateOutputWeightsFn {
+  return validateOutputWeightsFn;
 }
 
 export function getLimitRangeFn(): typeof limitRangeFn {

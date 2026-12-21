@@ -67,6 +67,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4339:** whether each `outputWeights` value is usable, and whether
+  there is one weight per output, is now decided by NEAT-AI-core's
+  `validate_output_weights`, the check the Rust engines apply, instead of a
+  TypeScript copy. NEAT-AI still checks the option's shape and cost and words
+  the refusal. A weight that does not fit a 32-bit float (for example `1e39`) is
+  now refused up front as `OUT_OF_RANGE`. Pins NEAT-AI-core to `233eaf9`.
+
 - **Issue #4309:** `evolveDir` (and so `evolveDataSet`) refuses to start when
   `trainPerGen > 0` and the cost is one the Rust trainer does not take (anything
   but `MSE`, `MAE` and `RMSE`), throwing `RustTrainDirError` (`COST`) that names

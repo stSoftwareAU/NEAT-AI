@@ -25,11 +25,20 @@
  * This module is the one place the weights are validated:
  * {@link validateOutputWeights} at configuration time (evolve options and
  * train options alike), and {@link assertOutputWeightsMatchOutputs} wherever
- * the creature's output count is known.
+ * the creature's output count is known. Whether a weight is usable, and
+ * whether the count matches, is NEAT-AI-core's `validate_output_weights`, the
+ * same check the Rust engines apply (Issue #4339); this module only checks the
+ * option's shape and its cost, and words the refusal.
  */
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { MSE } from "@costs/MSE.ts";
 import { RMSE } from "@costs/RMSE.ts";
+import { WasmError } from "@errors/WasmError.ts";
+import {
+  getValidateOutputWeightsFn,
+  getWasmLoadError,
+} from "@wasm/WasmModuleLoader.ts";
+import { requireWasm } from "@wasm/WasmTopologyOps.ts";
 
 /** Costs the Rust engines can weight per output: MSE and RMSE. */
 export const OUTPUT_WEIGHT_COSTS: readonly string[] = [MSE.NAME, RMSE.NAME];
@@ -63,20 +72,42 @@ export function validateOutputWeights(
     );
   }
   weights.forEach((weight, index) => {
-    if (typeof weight !== "number" || !Number.isFinite(weight)) {
-      const shown = String(weight);
+    if (typeof weight !== "number") {
       throw new ConfigurationError(
-        `outputWeights[${index}] must be a finite number; got ${shown}`,
+        `outputWeights[${index}] must be a finite number; got ${
+          String(weight)
+        }`,
         "NOT_FINITE",
       );
     }
-    if (weight <= 0) {
+  });
+  const refusal = coreOutputWeightsRefusal(weights, weights.length);
+  if (refusal?.kind === "notPositive") {
+    const index = refusal.index;
+    const weight = weights[index];
+    if (!Number.isFinite(weight)) {
       throw new ConfigurationError(
-        `outputWeights[${index}] must be greater than zero; got ${weight}`,
-        "OUT_OF_RANGE",
+        `outputWeights[${index}] must be a finite number; got ${
+          String(weight)
+        }`,
+        "NOT_FINITE",
       );
     }
-  });
+    throw new ConfigurationError(
+      weight <= 0
+        ? `outputWeights[${index}] must be greater than zero; got ${weight}`
+        : `outputWeights[${index}] is ${weight}, which core cannot use as a ` +
+          `32-bit weight: ${refusal.message}`,
+      "OUT_OF_RANGE",
+    );
+  }
+  if (refusal) {
+    throw new WasmError(
+      `Core validate_output_weights refused a count it was given as ` +
+        `matching: ${refusal.message}`,
+      "INVALID_REQUEST",
+    );
+  }
   if (!OUTPUT_WEIGHT_COSTS.includes(costName)) {
     const allowed = OUTPUT_WEIGHT_COSTS.join(" or ");
     throw new ConfigurationError(
@@ -98,7 +129,16 @@ export function assertOutputWeightsMatchOutputs(
   weights: readonly number[] | undefined,
   outputCount: number,
 ): void {
-  if (weights === undefined || weights.length === outputCount) return;
+  if (weights === undefined) return;
+  const refusal = coreOutputWeightsRefusal(weights, outputCount);
+  if (refusal === undefined) return;
+  if (refusal.kind !== "wrongCount") {
+    throw new ConfigurationError(
+      `outputWeights must be validated before the output count is checked: ` +
+        refusal.message,
+      "CROSS_FIELD_VALIDATION",
+    );
+  }
   throw new ConfigurationError(
     `outputWeights has ${weights.length} weight(s) but the creature has ` +
       `${outputCount} output(s); give exactly one weight per output`,
@@ -132,4 +172,56 @@ export function refuseOutputWeights(
  */
 export function formatOutputWeights(weights: readonly number[]): string {
   return weights.map((weight) => String(weight)).join(",");
+}
+
+/** Core's answer when it refuses output weights (Issue #4339). */
+interface CoreOutputWeightsRefusal {
+  readonly kind: "wrongCount" | "notPositive";
+  readonly index: number;
+  readonly message: string;
+}
+
+/**
+ * Ask NEAT-AI-core whether `weights` can weight `outputs` outputs.
+ *
+ * @returns `undefined` when core accepts them, or core's refusal.
+ * @throws {WasmError} when the bundle is missing or core's answer cannot be
+ *   read.
+ */
+function coreOutputWeightsRefusal(
+  weights: readonly number[],
+  outputs: number,
+): CoreOutputWeightsRefusal | undefined {
+  const fn = requireWasm(
+    getValidateOutputWeightsFn(),
+    "validate_output_weights",
+    getWasmLoadError(),
+    "OutputWeights",
+  );
+  const raw = fn(Float32Array.from(weights), outputs);
+  let answer: Record<string, unknown>;
+  try {
+    answer = JSON.parse(raw);
+  } catch (cause) {
+    throw new WasmError(
+      `Core validate_output_weights answered with text that is not JSON: ${raw}`,
+      "INVALID_REQUEST",
+      { cause },
+    );
+  }
+  if (answer.ok === true) return undefined;
+  const kind = answer.kind;
+  const index = answer.index ?? -1;
+  if (
+    answer.ok !== false ||
+    (kind !== "wrongCount" && kind !== "notPositive") ||
+    typeof index !== "number" ||
+    typeof answer.message !== "string"
+  ) {
+    throw new WasmError(
+      `Core validate_output_weights answered in an unknown shape: ${raw}`,
+      "INVALID_REQUEST",
+    );
+  }
+  return { kind, index, message: answer.message };
 }

@@ -71,6 +71,18 @@ Deno.test("outputWeights: NaN and infinite weights are refused", () => {
   }
 });
 
+Deno.test("Issue #4339: a weight core cannot hold as a 32-bit float is refused", () => {
+  for (const [weights, index] of [[[1, 1e39], 1], [[1e-50, 1], 0]] as const) {
+    const error = assertThrows(
+      () => validateOutputWeights(weights, "MSE"),
+      ConfigurationError,
+    );
+    assertEquals(error.reason, "OUT_OF_RANGE");
+    assertStringIncludes(error.message, `outputWeights[${index}]`);
+    assertStringIncludes(error.message, "32-bit");
+  }
+});
+
 Deno.test("outputWeights: a non-number entry is refused", () => {
   const error = assertThrows(
     () =>
