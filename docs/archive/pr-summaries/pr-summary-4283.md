@@ -1,10 +1,11 @@
 ## Summary
 
-Recorded new immutable archive evidence: 41 portfolio sampler attempts fail
+Recorded new immutable archive evidence: 47 portfolio sampler attempts fail
 during Discovery setup, before seed finalisation can run. None establishes the
-required behaviour on NEAT-AI 9.1.43 or later. Preserve the delivered fixes and
-the retrieval procedure; field verification remains missing — external. Part of
-#4283.
+required behaviour on NEAT-AI 9.1.43 or later. Preserved the delivered fixes and
+retrieval procedure; field verification remains missing — external.
+
+Part of #4283.
 
 ## Spec
 
@@ -41,7 +42,8 @@ the retrieval procedure; field verification remains missing — external. Part o
   `src/wasm/WasmCompactCreature.ts` nor `test/fixtures/LargeCreatureFixture.ts`
   changed since issue creation. The complete Develop tree contains no
   `INTENT.md`; its history query is empty. The log-path history was checked in
-  the downstream archive separately.
+  the downstream archive separately. Related scheduling changes in #4318
+  (`e33e1a63`) and #4326 (`6698f56b`) leave the finalisation boundary intact.
 - Graft tools were not exposed. No reviewer agents were dispatched because the
   executor instruction explicitly prohibited delegation. The assessments below
   are local verification, without independent-review provenance markers.
@@ -71,12 +73,15 @@ Production source and tests remain unchanged from checked Develop revision
   comparison remains unverified.
 - [Release 9.1.43](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.43)
   was published at 2026-12-21T02:36:16Z.
-- Built scorer 1.1.123 at `0ddb450445790e5c6e300fd48f73367630160716` and trainer
-  0.1.63 at `39ff513cf37cfa3699f8d68fb1a8a6c0e4a63fb9` with
-  `cargo build --locked --release`. The scorer CLI preflight passed; the trainer
-  loaded ABI 1 and deadline capability v1. Discovery 0.74.383 at
-  `f05f397e2cc7e81f4130a7b5fd2d1197be185109` was built through its `runlib.sh`;
-  the final gate used its matching library and companion executable.
+- The current gate built scorer 1.1.123 and trainer 0.1.63. Their native
+  preflights passed, including trainer ABI 1 and deadline capability v1.
+  Discovery was unavailable in this checkout; the GPU scorer lane was not
+  requested.
+- #4357:
+  [Checkpoint telemetry reports negative checkpointWriteMs (-705) on
+  unchanged Develop](https://github.com/stSoftwareAU/NEAT-AI/issues/4357). Filed
+  separately after the full gate failed in unchanged checkpoint telemetry. It is
+  outside the seed-finalisation acceptance scope.
 
 No benchmark was repeated. These checks make no fleet-wide performance claim.
 
@@ -85,13 +90,15 @@ The fresh deployment and archive checks do not establish a qualifying run:
 - Downstream Develop `0650b257531b7869d6197c3c321506fc4b0ae713`, version
   1.2.202, still pins `jsr:@stsoftware/neat-ai@9.1.42`. This is manifest
   evidence, not an observation of the host's deployed version.
-- Archive snapshot `26e1520b9319548be13e288749e42adc50ad25ca`, committed
-  2026-12-21T15:02:57Z, has a complete, untruncated tree of 20 files. It now
+- Archive snapshot `9d2e951beadd263a9566182bf9e25723fbbc8fe6`, committed
+  2026-12-21T15:46:56Z, has a complete, untruncated tree of 25 files. It now
   contains `Mac-Ultra-M2-portfolio.log`, blob
-  `d5962c63240ab3e10f5cdc755507d960fdd9a915` (8,671 bytes).
+  `5cdc57962c55f541619a85df1d48bde02b351c3e` (8,330 bytes). The retrieved bytes
+  hash to that Git blob. The latest portfolio-path revision is
+  `40330d7f7737948187c8ae8ddd33ff6d0deb99fa`.
 - Retrieved every portfolio-path revision since the 9.1.43 release at that
-  snapshot: **41 logs**, committed from 2026-12-21T10:23:28Z through
-  2026-12-21T15:02:57Z. All 41 report a Discovery dependency authentication
+  snapshot: **47 distinct logs**, committed from 2026-12-21T10:23:28Z through
+  2026-12-21T15:46:11Z. All 47 report a Discovery dependency authentication
   failure and sampler exit 1. None contains a NEAT-AI runtime-version line,
   `[Learn] [seed]`, or `seed-finalise`; these are setup failures, not successful
   seeding runs. The earliest revision is
@@ -100,13 +107,15 @@ The fresh deployment and archive checks do not establish a qualifying run:
   Mac-Ultra-M2 host. Relevant excerpts (line numbers in the immutable blob):
 
 ```text
-50: GRQ version: 1.2.202
-51: GRQ commit: 0650b257 2026-12-20T02:17:41Z
-61: Option: sampler
-81: error: failed to get `neat-compact-f32` as a dependency of package `neat_ai_discovery v0.74.386 (/Volumes/GRQ-data/Portfolio/NEAT-AI-Discovery)`
-96:   failed to authenticate when downloading repository: ssh://git@github.com/stSoftwareAU/NEAT-AI-core
-106: [stage] FAIL: sampler exited 1
-123: Task failed with status 1 at 2026-12-22 02:02:50 AEDT [option=sampler]
+31: Host: Mac-Ultra-M2
+32: User: portfolio
+39: GRQ version: 1.2.202
+40: GRQ commit: 0650b257 2026-12-20T02:17:41Z
+50: Option: sampler
+70: error: failed to get `neat-compact-f32` as a dependency of package `neat_ai_discovery v0.74.386 (/Volumes/GRQ-data/Portfolio/NEAT-AI-Discovery)`
+85:   failed to authenticate when downloading repository: ssh://git@github.com/stSoftwareAU/NEAT-AI-core
+95: [stage] FAIL: sampler exited 1
+112: Task failed with status 1 at 2026-12-22 02:46:08 AEDT [option=sampler]
 ```
 
 The deployment/sampler pipeline must advance the downstream pin and complete
@@ -117,8 +126,8 @@ seed-finalisation stalls in a setup failure does not satisfy the criterion.
   `daf6b556a8765a3aecef5fc8d58ae0d5e71407c4`, blob
   `f4e58193ddb9b8da1d55b3edd03e2d4edb0e028f`: GRQ 1.2.194 / `334dc505`, NEAT-AI
   9.1.33. It identifies portfolio@Mac-Ultra-M2, starts at 2026-12-18 08:37:16
-  AEDT, and fails at 10:05:41 AEDT (2026-12-17T23:05:41Z). Fresh retrieval
-  confirmed these relevant lines:
+  AEDT, and fails at 10:05:41 AEDT (2026-12-17T23:05:41Z). Earlier branch
+  verification recorded these relevant lines:
 
 ```text
 [neat-ai] running version 9.1.33
@@ -189,8 +198,8 @@ documentation change. No independent reviewer verdict is claimed.
   the fixed release that gets past generation-0 seeding with no stall attributed
   to seed finalisation. — reason: external: the deployment and sampler pipeline
   must advance its 9.1.42 pin, recover Discovery setup, and publish this host's
-  qualifying run on 9.1.43 or later. The 41 newly retrieved attempts through
-  2026-12-21T15:02:57Z all fail before seeding. The retrieval procedure is
+  qualifying run on 9.1.43 or later. The 47 retrieved attempts through
+  2026-12-21T15:46:11Z all fail before seeding. The retrieval procedure is
   above.
 
 ## Standards Review
@@ -202,50 +211,55 @@ No independent-review provenance marker is claimed.
 
 ## Test Plan
 
-- No source or tests were added, edited, removed or weakened. The existing
-  regression tests are expected to pass on the already-fixed base branch; no new
-  red/green reproduction is claimed.
-- The seven related suites passed: **46 passed, 0 failed**, including type
-  checking:
+- No source or tests were added, edited, removed or weakened. Existing
+  regressions are expected green on the already-fixed base; no new red/green
+  reproduction is claimed.
+- The six requested suites passed with type checking: **42 passed, 0 failed**.
+  They cover imported-creature yields and labels, mid-batch abandonment,
+  deferred completion/abandonment and stopping before fitness, warm-up locks,
+  finalisation before scoring, core exact-zero semantics, neuron UUIDs and
+  semantic-version stability.
 
   ```bash
-  timeout 600 deno test -A test/NEAT/SeedFinalisationYields.ts test/NEAT/SeedWarmupFinalisation.ts test/NEAT/PopulationSeedFinalisesExactZero.ts test/NEAT/EvolveAbandonedAfterFitness.ts test/wasm/FinaliseExactZero.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts < /dev/null
+  timeout 600 deno test -A test/NEAT/SeedFinalisationYields.ts test/NEAT/SeedWarmupFinalisation.ts test/NEAT/PopulationSeedFinalisesExactZero.ts test/wasm/FinaliseExactZero.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts < /dev/null
   ```
 
-- The four seed-finalisation tests verify imported-creature yields and labels,
-  mid-batch abandonment, deferred completion/abandonment, and stopping before
-  fitness. Related suites cover warm-up lock behaviour, finalisation before
-  scoring, fitness-abandon preservation, core exact-zero semantics and identity
-  invariants.
-- `test/creature/EvolveRLStatistics_test.ts` passed **5 tests** with the native
-  scorer and gate preload. The negative-duration failure recorded in
-  [#4350](https://github.com/stSoftwareAU/NEAT-AI/issues/4350), “evolveRL
-  milestone statistics can report negative generationWallClockMs in the quality
-  gate”, did not recur in either full run. Its cause remains undiagnosed;
-  neither its implementation nor its non-negative-duration assertion changed.
-- An initial full run failed three Discovery tests with an incomplete local
-  installation. Installed the missing matching companion executable after
-  observing `Discovery GPU executable missing; rebuild NEAT-AI-Discovery`.
-  `test/ErrorGuidedStructuralEvolution/AnalyzeParallelGpuGuard.ts`,
-  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` and
-  `test/architecture/DiscoveryTeardownLatch.ts` then passed together: **12
-  passed, 0 failed, 3 ignored**. The isolated result was followed by the full
-  gate below.
-- Final
-  `timeout 900 env DENO_JOBS=2 NEAT_AI_TEST_HEAP_MB=5120 ./quality.sh < /dev/null`
-  passed with exit 0: **9,939 passed, 0 failed, 8 ignored** (11m1s). Formatting,
-  lint, shell syntax, type checking, native prerequisites and bundle
-  verification passed. Discovery was included; the opt-in GPU scorer lane was
-  not requested. No subsequent source or test change invalidates this result.
-- Final record checks passed: `deno fmt --check`, `git diff --check`, and
+- First full gate:
+  `timeout 1200 env DENO_JOBS=2 NEAT_AI_TEST_HEAP_MB=5120 ./quality.sh < /dev/null`
+  exited **124**. Native builds consumed 6m17s; the timeout interrupted the
+  remaining suite. Its SIGTERM stopped
+  `test/creature/evolveRL_heapStability_test.ts` at generation 84/100. That test
+  then passed in isolation with the native scorer, trainer and gate preload: **1
+  passed, 0 failed**, reaching generation 100.
+- Cached full gate:
+  `timeout -k 20 1200 env DENO_JOBS=2 NEAT_AI_TEST_HEAP_MB=5120 ./quality.sh < /dev/null`
+  exited **1**: **9,901 passed, 1 failed, 45 ignored** (17m18s). Formatting,
+  lint, bash syntax, type checking, scorer/trainer preflights and WASM sync
+  passed. The failure was:
+
+  ```text
+  checkpointWriteMs present when checkpointEveryGeneration enabled
+  error: AssertionError: checkpointWriteMs should be non-negative, got -705
+  at test/config/CheckpointWriteTiming.ts:55:7
+  ```
+
+- `test/config/CheckpointWriteTiming.ts` subsequently passed with the same
+  native dependencies and preload: **2 passed, 0 failed**. This does not make
+  the full gate green. `src/creature/EvolveGenerationTail.ts:181` measures the
+  checkpoint with two `Date.now()` readings; the trigger for their backwards
+  movement is undiagnosed and is recorded in #4357. Neither source nor the
+  non-negative-duration assertion changed.
+
+- Documentation checks passed: `deno fmt --check`, `git diff --check` and
   `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts` (**1 passed, 0 failed**).
 
 ## Merge verification
 
-CI and routine PR review remain pending. The loaded-host field criterion is
-external and missing, rather than merge verification alone.
+The full quality gate **failed**. No PR was created in this pass. CI and routine
+PR review are unverified. The loaded-host field criterion remains external and
+missing.
 
 Not checked: qualifying fixed-release host behaviour, release-archive byte
-comparison, independent agent review, and the opt-in GPU scorer lane. Remaining
-risk: per-creature synchronous finalisation is unverified on the specified
-loaded host with the optimised core.
+comparison, independent agent review, optional Discovery execution and the
+opt-in GPU scorer lane. Remaining risks: the negative checkpoint duration and
+per-creature synchronous finalisation on the specified loaded host.
