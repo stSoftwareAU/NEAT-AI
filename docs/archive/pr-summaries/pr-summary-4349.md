@@ -72,8 +72,8 @@ flowchart LR
   incorrect, dynamic and sibling-only bindings; branch/tag/event trigger
   widening; malformed input; and the allowed Develop configuration. Fixtures
   include multi-line comments and block-scalar commands containing binding
-  examples. Corpus: both target workflows; base had two expected findings,
-  head had zero; false positives: 0, false negatives: 0 for those known defects.
+  examples. Corpus: both target workflows; base had two expected findings, head
+  had zero; false positives: 0, false negatives: 0 for those known defects.
   Markdown archives and test source are outside this YAML validator's scope.
 - 139 targeted CI tests passed, including the new tests and existing
   `test/ci/ProvenancePublishWorkflow.ts`, `test/ci/PublishProvenanceGate.ts`,
