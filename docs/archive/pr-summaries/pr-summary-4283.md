@@ -1,7 +1,7 @@
 ## Summary
 
 Refreshed the seed-finalisation verification record through archive revision
-`75d4fdca2e3dcf2092dd0518822b3d83df41ce4b` (21 December 2026, 20:16Z). All 84
+`40c8dfb0be9fa3c45baf5e970058ec29adbf602e` (21 December 2026, 21:22Z). All 91
 retrieved sampler attempts fail during setup. The downstream default branch now
 pins NEAT-AI 9.1.43, but the required completed host run remains external and
 missing. Part of #4283.
@@ -21,8 +21,9 @@ missing. Part of #4283.
 - Preserve the shared `finaliseCooperatively` boundary and `EvolutionWork`
   admission, cancellation and per-creature labels for immediate and deferred
   seeds.
-- Keep exact-zero semantics in core. No TypeScript weight scan or alternative
-  repair rule was introduced.
+- Keep exact-zero semantics in core. Omit the optional TypeScript pre-check: f32
+  underflow, non-finite repair and structural guards make a bare `weight === 0`
+  scan insufficient; duplicating those rules would introduce a second owner.
 - The remaining external action belongs to the downstream host pipeline:
   complete Discovery dependency setup, execute the sampler as
   portfolio@Mac-Ultra-M2 on runtime NEAT-AI 9.1.43+, and archive evidence of
@@ -46,8 +47,9 @@ missing. Part of #4283.
   `INTENT.md` are empty. The untruncated Develop tree has no `INTENT.md`. The
   sampler log was checked in its separate archive.
 - Develop remains `2120fc1943cf6aa9637c433a33aee0d375aba2c0`. Graft tools were
-  not exposed; its CLI query returned no matching nodes. The executor explicitly
-  prohibits delegation, so no independent reviewer provenance is claimed.
+  not exposed; targeted file reads and searches were used. The executor
+  explicitly prohibits delegation, so no independent reviewer provenance is
+  claimed.
 
 ## Evidence
 
@@ -64,28 +66,38 @@ missing. Part of #4283.
   includes merged core
   [PR #1058](https://github.com/stSoftwareAU/NEAT-AI-core/pull/1058).
   [Release 9.1.43](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.43)
-  was published at 2026-12-21T02:36:16Z.
+  was published at 2026-12-21T02:36:16Z. The owner's
+  [latest technical comment](https://github.com/stSoftwareAU/NEAT-AI/issues/4283#issuecomment-7901135968)
+  says the code fix is released and only fixed-release field evidence remains.
+- `./build.sh --verify-only` passed: the local content manifest, pinned revision
+  and wasm64 memory model match. The WASM and glue bytes also match their
+  constants in `src/wasm/WasmBundleSha256.ts`. The release API's wasm64 asset
+  digest equals `neatCore.assetSha256`:
+  `7d32aa4ce9da2b599dfe912734dcca8ee03fed711e6ee19edd1b54b26f06e73f`.
+  Downloading the release asset through both `gh api` and `gh release download`
+  failed with `Forbidden` from the release-asset host. Release-archive byte
+  equivalence and native build provenance were not independently verified.
 
-The untruncated archive tree at `75d4fdca2e3dcf2092dd0518822b3d83df41ce4b` has
-30 entries. Retrieved all **84 distinct log blobs** returned by the
+The untruncated archive tree at `40c8dfb0be9fa3c45baf5e970058ec29adbf602e` has
+35 entries. Retrieved all **91 distinct log blobs** returned by the
 portfolio-path history query since that release, committed from
-2026-12-21T10:23:28Z through 2026-12-21T20:16:06Z. Verified each response
-against its Git blob hash. All 84 contain Discovery dependency authentication
+2026-12-21T10:23:28Z through 2026-12-21T21:22:54Z. Verified each response
+against its Git blob hash. All 91 contain Discovery dependency authentication
 failure and sampler exit 1; none contains `[neat-ai] running version`,
 `[Learn] [seed]` or `seed-finalise`.
 
 | Downstream revision identified in log      | Attempts | Manifest at that immutable revision               |
 | ------------------------------------------ | -------: | ------------------------------------------------- |
 | `0650b257531b7869d6197c3c321506fc4b0ae713` |       77 | Version 1.2.202; `jsr:@stsoftware/neat-ai@9.1.42` |
-| `c76ec346849e880fdebed5fda992ab71bb34aeeb` |        7 | Version 1.2.203; `jsr:@stsoftware/neat-ai@9.1.43` |
+| `c76ec346849e880fdebed5fda992ab71bb34aeeb` |       14 | Version 1.2.203; `jsr:@stsoftware/neat-ai@9.1.43` |
 
 The second revision is also the current downstream Develop head. The pin has
 advanced; setup still prevents runtime verification. These are manifest and
 log-header observations, not an explicit NEAT-AI runtime-version line.
 
 Latest immutable log: `Mac-Ultra-M2-portfolio.log` at
-`75d4fdca2e3dcf2092dd0518822b3d83df41ce4b`, 8,670 bytes, Git blob
-`8a1e74c0421166083a26abc44230b5933f400302`. Selected lines:
+`40c8dfb0be9fa3c45baf5e970058ec29adbf602e`, 8,676 bytes, Git blob
+`e857df22cc7686d52a10496abdc7b63eae519f22`. Selected lines:
 
 ```text
 40: Host: Mac-Ultra-M2
@@ -101,7 +113,7 @@ Latest immutable log: `Mac-Ultra-M2-portfolio.log` at
 105:   no authentication methods succeeded
 106: runlib: cargo metadata could not resolve the dependency graph — the highest required Rust version cannot be read
 107: [stage] FAIL: sampler exited 1
-124: Task failed with status 1 at 2026-12-22 07:16:01 AEDT [option=sampler]
+124: Task failed with status 1 at 2026-12-22 08:22:51 AEDT [option=sampler]
 ```
 
 The observed blocker is Cargo's authentication failure during Discovery setup.
@@ -111,7 +123,7 @@ is single-host archive evidence for portfolio@Mac-Ultra-M2 in the window above;
 loaded-host seed-finalisation performance remains unmeasured.
 
 From an authorised Linux archive checkout, retrieve a new immutable log without
-printing its raw contents:
+printing its raw contents (the current NEAT-AI checkout is not that archive):
 
 ```bash
 set -euo pipefail
@@ -126,11 +138,21 @@ timeout 40 gh api -H 'Accept: application/vnd.github.raw+json' \
 printf 'Evidence saved in %s\n' "$evidence_dir"
 ```
 
-If triage removed the file, query its history at the recorded snapshot and
-retrieve the applicable earlier revision. Require host/user, sampler mode, run
-timestamps, downstream revision, explicit runtime NEAT-AI 9.1.43+, and completed
-generation-0 seeding with no stall attributed to seed finalisation. Setup
-failures cannot satisfy the criterion.
+If triage removed the file, obtain its history at the recorded snapshot:
+
+```bash
+timeout 60 gh api --paginate \
+  "repos/${archive_repo}/commits?sha=${archive_rev}&path=Mac-Ultra-M2-portfolio.log&per_page=100" \
+  --jq '.[] | [.sha, .commit.committer.date] | @tsv' \
+  > "$evidence_dir/log-history.tsv"
+```
+
+Retrieve the applicable earlier revision through the same contents endpoint,
+using that history entry's SHA as `ref`. Require host/user, sampler mode, run
+timestamps, downstream revision, explicit runtime NEAT-AI 9.1.43+, and evidence
+that seeding completed and fitness or subsequent generation work began. Check
+the corresponding run for seed-finalisation stalls. A setup failure or absence
+of a stall line without completed seeding cannot satisfy the criterion.
 
 ## Reproduction
 
@@ -172,7 +194,7 @@ executor prohibits delegation; no independent reviewer verdict is claimed.
   the fixed release that gets past generation-0 seeding with no stall attributed
   to seed finalisation. — reason: external: the downstream host pipeline must
   complete Discovery dependency authentication/setup and archive a qualifying
-  run on runtime NEAT-AI 9.1.43+. The pin is now present, but all 84 retrieved
+  run on runtime NEAT-AI 9.1.43+. The pin is now present, but all 91 retrieved
   attempts stop before seeding; retrieval procedure above.
 
 ## Standards Review
@@ -202,11 +224,30 @@ test assertions.
   `test/creature/NeuronUuidStability.ts`; twelve semantic-version cases in
   `test/creature/SemanticVersionStability.ts`.
 
+- Archive documentation checks passed: **3 passed, 0 failed** across
+  `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts` and
+  `test/docs/PrSummaryArchiveLayout.ts`. Formatting and `git diff --check`
+  passed.
+- `deno lint src test bench mod.ts` passed (2,152 files).
+  `./quality.sh --check-only` passed. No dependency or lockfile edit was needed
+  for this documentation change.
+- Full `timeout 1800 ./quality.sh < /dev/null` was attempted and exited 1 at
+  preflight with this cause:
+
+  ```text
+  Native rust_scorer is required (quality.sh default) but was not found.
+  ```
+
+  No full-suite result is claimed. Native prerequisites must be installed for
+  the gate to execute the full suite.
+
 ## Merge verification
 
-Full local quality validation, continuous integration and routine pull request
-review have not yet been verified for this refreshed record.
+Continuous integration and routine pull request review remain pending. The full
+local quality gate is blocked at native-scorer preflight, as recorded above.
 
 Not performed: deployment, execution on the specified Mac, benchmarks,
-independent agent review or loaded-host latency measurement. The closing host
-evidence remains external and missing.
+independent agent review, release-archive byte comparison, native build
+provenance reconstruction, full-suite execution or Discovery/GPU validation.
+Loaded-host seed-finalisation latency and the closing host evidence remain
+external and missing.
