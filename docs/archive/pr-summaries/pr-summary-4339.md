@@ -2,6 +2,7 @@
 
 Output-weight value and count validation now delegate to NEAT-AI-core through
 WASM. TypeScript retains input-shape checks, MSE/RMSE policy and frozen copies.
+
 Closes #4339.
 
 ## Spec
