@@ -168,5 +168,6 @@ Deno.test(
       result.cause !== null && result.cause !== undefined,
       `the loader failure must travel as the cause: ${JSON.stringify(result)}`,
     );
+    assertStringIncludes(result.cause, "Requires read access");
   },
 );
