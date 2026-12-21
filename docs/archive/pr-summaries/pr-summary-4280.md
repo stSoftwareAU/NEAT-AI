@@ -177,11 +177,11 @@ cleanup limitation and the remaining production-evidence gap, with a runbook in
 
 ## Merge verification
 
-The worker's pre-PR verifier identified the awaited-cleanup overclaim. A local
-public-entry probe confirmed it; this documentation update records it as
-partial. Independent spec and standards reviewers were dispatched for this
-correction. The next worker quality gate and pre-PR verification have not been
-observed.
+The worker's pre-PR verifier identified an unsupported claim about awaited
+cleanup. A local public-entry probe confirmed it; this documentation update
+records it as partial. Independent spec and standards reviewers were dispatched
+for this correction. The next worker quality gate and pre-PR verification have
+not been observed.
 
 Not performed: a production run, a qualifying production teardown trace, native
 Discovery library verification, a fix for pending-read awaited cleanup, or
