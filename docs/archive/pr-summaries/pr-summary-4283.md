@@ -1,8 +1,9 @@
 ## Summary
 
-Refreshed the seed-finalisation verification record and replaced private-archive
-links with self-contained evidence. The production fixes are already delivered;
-fixed-release field verification remains external and missing. Part of #4283.
+Refreshed the seed-finalisation verification record against Develop and the
+latest available downstream archive. The production fixes are already delivered;
+fixed-release field verification remains external and missing. Added a retrieval
+procedure that preserves archive revision provenance. Part of #4283.
 
 ## Spec
 
@@ -11,8 +12,8 @@ fixed-release field verification remains external and missing. Part of #4283.
 - The implementation is already delivered by PR #4293 and the core pin in PR
   #4341. Existing passing tests confirm that work; this run adds no repair
   algorithm or speculative performance change.
-- Closing evidence remains missing external verification: the available logs do
-  not contain the required sampler run on NEAT-AI 9.1.43 or later.
+- Closing evidence remains missing external verification: the checked archive
+  does not contain the required sampler run on NEAT-AI 9.1.43 or later.
 
 ### Essential Design Decisions
 
@@ -67,61 +68,64 @@ The production source and tests match Develop revision
   `sha256sum -c content-manifest.sha256` from `wasm_activation/pkg`. GitHub's
   wasm64 release-asset digest matches `neatCore.assetSha256`:
   `7d32aa4ce9da2b599dfe912734dcca8ee03fed711e6ee19edd1b54b26f06e73f`. The
-  independent archive/sidecar download failed with `Forbidden`, so a
-  byte-for-byte release-archive comparison was not completed.
+  byte-for-byte release-archive comparison was not repeated in this pass.
 - [Release 9.1.43](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.43)
   was published at 2026-12-21T02:36:16Z.
-- Resolved the native prerequisites without changing production code:
-  `rust_scorer` 1.1.123 built with
-  `cargo build --locked --release -p rust_scorer --bin rust_scorer` from scorer
-  revision `0ddb450445790e5c6e300fd48f73367630160716`;
-  `libneat_ai_backpropagation` 0.1.63 built with
-  `cargo build --locked --release -p neat_ai_backpropagation --lib` from trainer
-  revision `39ff513cf37cfa3699f8d68fb1a8a6c0e4a63fb9`. The scorer's `--help`
-  succeeded, and `scripts/check_native_backprop_train.ts` loaded ABI 1 and
-  verified deadline capability v1.
 
-`deno bench -A bench/IfHeavyFinaliseLargeCreature.ts` completed on shared,
-parallel ARM64 Linux (Deno 2.9.9). These timings are indicative, not assertions
-or evidence of behaviour on the specified Mac. The IF fixture has 13,284
-neurons, 79,280 synapses and 7,490 IF neurons.
-
-| Operation                               |  Average |
-| --------------------------------------- | -------: |
-| `finaliseExactZero` (IF-heavy)          | 284.1 ms |
-| `fix({ forwardOnly: true })` (IF-heavy) | 392.4 ms |
-| `finaliseExactZero` (all-TANH control)  | 200.7 ms |
+No local benchmark was repeated: timings on this shared Linux host cannot
+establish the loaded-host closing criterion.
 
 The available downstream deployment evidence does not establish a fixed-release
 run:
 
 - Downstream Develop revision `0650b257531b7869d6197c3c321506fc4b0ae713`,
   version 1.2.202, still pins `jsr:@stsoftware/neat-ai@9.1.42` in `deno.json`.
-- Archive snapshot `a7d8486c47498655c0ff17daa6e4c326f57bab64`, committed
-  2026-12-21T05:40:58Z, contains no `Mac-Ultra-M2-portfolio.log`. Its complete
-  tree contains only `Mac-Ultra-M2-elephant.log` for that Mac. The
-  portfolio-path commit query over 2026-12-21T02:36:16Z–05:40:58Z returns zero
-  commits. This is an archive observation, not a claim about unreported
-  successful runs or fleet-wide behaviour.
+  This is manifest evidence, not an observation of portfolio's current deployed
+  version.
+- Archive snapshot `325c722a06e9670ed69692599ff35e621f42aba1`, committed
+  2026-12-21T06:50:07Z, contains no `Mac-Ultra-M2-portfolio.log`. Its complete,
+  untruncated tree has 15 files and only `Mac-Ultra-M2-elephant.log` for that
+  Mac. The portfolio-path commit query over 2026-12-21T02:36:16Z–06:50:07Z
+  returns zero commits. This is an archive observation, not a claim about
+  unreported successful runs or fleet-wide behaviour.
+- The elephant log, blob `40d3d9014d79268a597176086a5f29fa41a6c601`, identifies
+  ATO mode and a 2026-12-20 13:46:16 AEDT start on lines 2–3, and user
+  `elephant` on lines 39–40. It does not meet the portfolio sampler criterion.
 - The latest archived portfolio sampler run is `Mac-Ultra-M2-portfolio.log` at
   archive revision `daf6b556a8765a3aecef5fc8d58ae0d5e71407c4`: GRQ 1.2.194 /
-  `334dc505`, NEAT-AI 9.1.33. It loaded 27 seeds at 2026-12-17T22:23:38.564Z and
-  failed at 2026-12-18 10:05:41 AEDT (2026-12-17T23:05:41Z). It predates the
-  core optimisation and cannot verify it:
+  `334dc505`, NEAT-AI 9.1.33, blob `f4e58193ddb9b8da1d55b3edd03e2d4edb0e028f`.
+  It started on 2026-12-18 at 08:37:16 AEDT, loaded 27 seeds at
+  2026-12-17T22:23:38.564Z and failed at 2026-12-18 10:05:41 AEDT
+  (2026-12-17T23:05:41Z). It predates the core optimisation and cannot verify
+  it. Relevant lines 389, 478–479 and 494:
 
 ```text
 [neat-ai] running version 9.1.33
-[Neat] main loop stalled for 253834ms ... longestOperation=operation=seed-finalise generation=0 progress=9/28 neurons=13259 synapses=64181
-[Neat] First generation wedged after 2460s ... activeOperation=operation=seed-finalise generation=0 progress=10/28 neurons=13259 synapses=64181
+[Neat] main loop stalled for 253834ms (heartbeat every 1000ms) at generation 0; phase at last heartbeat: mutation, phase now: mutation; longestOperationMs=253741 longestOperation=operation=seed-finalise generation=0 progress=9/28 neurons=13259 synapses=64181; activeOperation=operation=seed-finalise generation=0 progress=9/28 neurons=13259 synapses=64181
+[Neat] First generation wedged after 2460s (event loop blocked past the first-generation bound; watchdog killing the process) — first-generation-wedged lastHeartbeatAgeMs=146926 inFlightPhase=mutation heartbeatIntervalMS=1000 lastHeartbeatHeapUsedMB=775 heapLimitMB=20396 activeOperation=operation=seed-finalise generation=0 progress=10/28 neurons=13259 synapses=64181
+Task failed with status 137 at 2026-12-18 10:05:41 AEDT [option=sampler]
 ```
 
-From an authorised log-archive checkout, retrieve a future published log with:
+From an authorised Linux log-archive checkout with `gh` and `timeout`, retrieve
+a newly published log at an immutable snapshot without printing its contents:
 
 ```bash
 set -euo pipefail
+umask 077
 archive_repo=$(timeout 20 gh repo view --json nameWithOwner --jq .nameWithOwner)
-timeout 40 gh api "repos/${archive_repo}/contents/Mac-Ultra-M2-portfolio.log?ref=Develop" --jq .content | base64 -d
+archive_rev=$(timeout 40 gh api "repos/${archive_repo}/commits/Develop" --jq .sha)
+evidence_dir=$(timeout 20 mktemp -d "${TMPDIR:-/tmp}/seed-finalisation.XXXXXX")
+printf '%s\n' "$archive_rev" > "$evidence_dir/archive-revision.txt"
+timeout 40 gh api -H 'Accept: application/vnd.github.raw+json' \
+  "repos/${archive_repo}/contents/Mac-Ultra-M2-portfolio.log?ref=${archive_rev}" \
+  > "$evidence_dir/Mac-Ultra-M2-portfolio.log"
+printf 'Evidence saved in %s\n' "$evidence_dir"
 ```
+
+Raw-content retrieval was exercised against the historical revision above and
+returned its 498-line log. A missing log returns an error, not successful
+verification. If triage removed it, query the path's commit history at the
+recorded snapshot and retrieve the applicable earlier revision.
 
 The external evidence must identify portfolio@Mac-Ultra-M2, sampler mode,
 NEAT-AI 9.1.43 or later, the GRQ revision and run timestamps, completion of
@@ -152,8 +156,10 @@ change in this branch. No independent reviewer verdict is claimed.
   #4293; the progress assertions in `test/NEAT/SeedFinalisationYields.ts`.
 - **met** — Consider a cheap TypeScript pre-check that skips the WASM round trip
   when a creature has no exact-zero edge. Only if it keeps core as the single
-  owner of the zero-edge rule. — evidence: decision above; existing core-owned
-  bridge in `src/wasm/WasmCompactCreature.ts:529`. No duplicate rule was added.
+  owner of the zero-edge rule: `exactZero` also repairs non-finite values, so a
+  bare `weight === 0` scan may not be equivalent. — evidence: decision above;
+  existing core-owned bridge in `src/wasm/WasmCompactCreature.ts:529`. No
+  duplicate rule was added.
 - **met** — Regression test that would have caught this: `populatePopulation`
   with several imported creatures and an injected clock/yield asserts at least
   one yield between imported creatures and a distinct operation label for each.
@@ -163,8 +169,9 @@ change in this branch. No independent reviewer verdict is claimed.
 - **missing** — Closing evidence: a quoted portfolio@Mac-Ultra-M2 sampler log on
   the fixed release that gets past generation-0 seeding with no stall attributed
   to seed finalisation. — reason: external: GRQ's deployment and sampler
-  pipeline has not supplied a qualifying 9.1.43-or-later run in the checked
-  archive window. The available 9.1.33 run fails this condition.
+  pipeline must publish this host's run on 9.1.43 or later. The checked archive
+  through 2026-12-21T06:50:07Z contains no qualifying log; the available 9.1.33
+  run fails this condition. The retrieval procedure is above.
 
 ## Standards Review
 
@@ -186,16 +193,9 @@ pages. No review provenance marker is claimed.
   fitness. The other suites cover warm-up lock behaviour, seeding before
   scoring, fitness-abandon preservation and core exact-zero semantics.
 - `timeout 120 deno test -A test/docs/ArchiveDocsNoPrivateRepoSlugs.ts < /dev/null`
-  passed: **1 passed, 0 failed** after rewording the private-archive references.
-- Full `timeout 1800 ./quality.sh < /dev/null`, with the built scorer and
-  trainer selected through `NEAT_AI_RUST_SCORER_BINARY_PATH` and
-  `NEAT_AI_BACKPROP_LIB_PATH`, passed: **9,902 passed, 0 failed, 45 ignored**
-  (10m13s). Formatting, linting, shell syntax, type checking and WASM bundle
-  verification passed. Optional Discovery verification was automatically skipped
-  because its native library was absent; the GPU smoke lane was not requested.
-- Final record checks passed:
-  `deno fmt --check docs/archive/pr-summaries/pr-summary-4283.md` and
-  `git diff --check`.
+  was not rerun yet in this pass.
+- Full `timeout 900 ./quality.sh < /dev/null` failed at preflight:
+  `Native rust_scorer is required (quality.sh default) but was not found.`
 
 Not checked: qualifying post-release field behaviour, independent
 release-archive byte comparison, independent agent review, and optional native
