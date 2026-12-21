@@ -24,6 +24,42 @@ function createSimpleCreature(): Creature {
   return creature;
 }
 
+Deno.test("IncrementalScoreUpdate: full and incremental scores match a hand-worked literal", () => {
+  const creature = Creature.fromJSON({
+    input: 3,
+    output: 1,
+    semanticVersion: "4.2.1",
+    neurons: [
+      { type: "hidden", uuid: "gate", squash: "IF", bias: 1 },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 1 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "gate", weight: 1, type: "condition" },
+      { fromUUID: "input-1", toUUID: "gate", weight: 10, type: "positive" },
+      { fromUUID: "input-2", toUUID: "gate", weight: 100, type: "negative" },
+      { fromUUID: "gate", toUUID: "output-0", weight: 1 },
+    ],
+  });
+  // At error 0.1 and growth cost 0.001: structure costs 0.00143 (one
+  // hidden neuron, four synapses, IF complexity 3). Six weights/biases have
+  // penalty sum 0.24975, mean 0.041625, costing 0.0041625 initially.
+  assertEquals(calculate(creature, 0.1, 0.001), 0.8944075);
+
+  // Moving 10 to 1000 makes the sum 0.41625, mean 0.069375, cost 0.0069375.
+  const incremental = updateScoreForWeightChange(
+    creature,
+    0.1,
+    0.001,
+    10,
+    1000,
+  );
+  assertEquals(incremental, 0.8916325);
+  creature.synapses[1].weight = 1000;
+  creature.invalidateScoreCache();
+  assertEquals(calculate(creature, 0.1, 0.001), 0.8916325);
+  assertEquals(creature.semanticVersion, "4.2.1");
+});
+
 Deno.test("IncrementalScoreUpdate: weight change should produce same score as full recalculation", () => {
   const creature = createSimpleCreature();
   const growthCost = 0.0001;
