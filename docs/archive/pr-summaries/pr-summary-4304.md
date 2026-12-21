@@ -117,8 +117,9 @@ explicit no-delegation instruction.
   populated-cache refusal tests pass after successful module import with the
   real WASM magnitude-cost export.
 - **partial** — `./quality.sh` passes. — evidence: the final attempt completed
-  prechecks but exited **124** after **900 seconds** during the full test suite.
-  — reason: full quality completion remains unverified; no PR was created.
+  initial checks but exited **124** after **900 seconds** during the full test
+  suite. — reason: full quality completion remains unverified; no PR was
+  created.
 
 ## Standards Review
 
