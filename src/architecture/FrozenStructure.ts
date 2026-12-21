@@ -23,7 +23,6 @@
  */
 import type { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { exportJSONUnchecked } from "@creature/CreatureSerialization.ts";
 import { coreFrozenStructureViolation } from "@wasm/WasmFrozenStructure.ts";
 
 /** What a creature looked like when its frozen parts were captured. */
@@ -43,7 +42,7 @@ export function captureFrozenStructure(
   const anyFrozen = creature.neurons.some((n) => n.frozen) ||
     creature.synapses.some((s) => s.frozen);
   if (!anyFrozen) return undefined;
-  return { before: exportJSONUnchecked(creature) };
+  return { before: creature.exportJSONUnchecked() };
 }
 
 /**
@@ -65,7 +64,7 @@ export function findFrozenStructureViolation(
 ): string | undefined {
   return coreFrozenStructureViolation(
     frozen.before,
-    exportJSONUnchecked(creature),
+    creature.exportJSONUnchecked(),
     options.requirePresent ?? true,
   );
 }
