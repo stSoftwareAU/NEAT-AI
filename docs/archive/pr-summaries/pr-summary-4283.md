@@ -1,7 +1,8 @@
 ## Summary
 
-Revalidated the delivered seed-finalisation fixes and recorded the remaining
-field-evidence gap. This change updates documentation only. Part of #4283.
+Refreshed the seed-finalisation verification record and replaced private-archive
+links with self-contained evidence. The production fixes are already delivered;
+fixed-release field verification remains external and missing. Part of #4283.
 
 ## Spec
 
@@ -40,8 +41,8 @@ field-evidence gap. This change updates documentation only. Part of #4283.
   Neither `src/wasm/WasmCompactCreature.ts` nor
   `test/fixtures/LargeCreatureFixture.ts` changed since issue creation. The
   default-branch tree contains no `INTENT.md`, and its history query is empty.
-  Log history was checked separately in GRQ-logs.
-- Graft's CLI returned no matching nodes, then `no graph`; repository reads were
+  Log history was checked separately in the authorised downstream archive.
+- Graft tools were not exposed in this session; targeted repository reads were
   used instead. No reviewer agents were dispatched because this executor was
   explicitly instructed not to delegate. The assessments below are local
   verification, without independent-review provenance markers.
@@ -69,28 +70,44 @@ The source and test checks use Develop revision
   independent archive/sidecar download failed with `Forbidden`, so a
   byte-for-byte release-archive comparison was not completed.
 - [Release 9.1.43](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.43)
-  was published at 2026-12-21T02:36:16Z. Its
-  [Publish run](https://github.com/stSoftwareAU/NEAT-AI/actions/runs/50715384460)
-  completed successfully at 02:37:25Z for revision `2120fc1943cf`.
+  was published at 2026-12-21T02:36:16Z.
+- Resolved the native prerequisites without changing production code:
+  `rust_scorer` 1.1.123 built with
+  `cargo build --locked --release -p rust_scorer --bin rust_scorer` from scorer
+  revision `0ddb450445790e5c6e300fd48f73367630160716`;
+  `libneat_ai_backpropagation` 0.1.63 built with
+  `cargo build --locked --release -p neat_ai_backpropagation --lib` from trainer
+  revision `39ff513cf37cfa3699f8d68fb1a8a6c0e4a63fb9`. The scorer's `--help`
+  succeeded, and `scripts/check_native_backprop_train.ts` loaded ABI 1 and
+  verified deadline capability v1.
 
-The available GRQ deployment evidence does not establish a fixed-release run:
+`deno bench -A bench/IfHeavyFinaliseLargeCreature.ts` completed on shared,
+parallel ARM64 Linux (Deno 2.9.9). These timings are indicative, not assertions
+or evidence of behaviour on the specified Mac. The IF fixture has 13,284
+neurons, 79,280 synapses and 7,490 IF neurons.
 
-- GRQ Develop revision `0650b257531b7869d6197c3c321506fc4b0ae713`, version
-  1.2.202, pins `jsr:@stsoftware/neat-ai@9.1.42` in `deno.json`. The current
-  GRQ-11 log reports that GRQ revision, then fails before Learn; it does not
-  report a NEAT-AI runtime version.
-- GRQ-logs snapshot `5553615b1b07f557ace556b88c6447ac10f62477`, committed
-  2026-12-21T04:44:01Z, contains no `Mac-Ultra-M2-portfolio.log`. Its complete
-  tree contains only the elephant/ATO log for that Mac. The portfolio-path
-  commit query over 2026-12-21T02:36:00Z–04:44:01Z returns zero commits. This is
-  an archive observation, not a claim about unreported successful runs or
-  fleet-wide behaviour.
-- The latest archived portfolio sampler run is
-  [GRQ-logs revision daf6b556](https://github.com/stSoftwareAU/GRQ-logs/blob/daf6b556a8765a3aecef5fc8d58ae0d5e71407c4/Mac-Ultra-M2-portfolio.log):
-  GRQ 1.2.194 / `334dc505`, NEAT-AI 9.1.33. It loaded 27 seeds at
-  2026-12-17T22:23:38.564Z and failed at 2026-12-18 10:05:41 AEDT
-  (2026-12-17T23:05:41Z). It predates the core optimisation and cannot verify
-  it:
+| Operation                               |  Average |
+| --------------------------------------- | -------: |
+| `finaliseExactZero` (IF-heavy)          | 284.1 ms |
+| `fix({ forwardOnly: true })` (IF-heavy) | 392.4 ms |
+| `finaliseExactZero` (all-TANH control)  | 200.7 ms |
+
+The available downstream deployment evidence does not establish a fixed-release
+run:
+
+- Downstream Develop revision `0650b257531b7869d6197c3c321506fc4b0ae713`,
+  version 1.2.202, still pins `jsr:@stsoftware/neat-ai@9.1.42` in `deno.json`.
+- Archive snapshot `882b529ace12b2177d2cba499d4bdb8389b135fa`, committed
+  2026-12-21T05:27:30Z, contains no `Mac-Ultra-M2-portfolio.log`. Its complete
+  tree contains only `Mac-Ultra-M2-elephant.log` for that Mac. The
+  portfolio-path commit query over 2026-12-21T02:36:16Z–05:27:30Z returns zero
+  commits. This is an archive observation, not a claim about unreported
+  successful runs or fleet-wide behaviour.
+- The latest archived portfolio sampler run is `Mac-Ultra-M2-portfolio.log` at
+  archive revision `daf6b556a8765a3aecef5fc8d58ae0d5e71407c4`: GRQ 1.2.194 /
+  `334dc505`, NEAT-AI 9.1.33. It loaded 27 seeds at 2026-12-17T22:23:38.564Z and
+  failed at 2026-12-18 10:05:41 AEDT (2026-12-17T23:05:41Z). It predates the
+  core optimisation and cannot verify it:
 
 ```text
 [neat-ai] running version 9.1.33
@@ -98,11 +115,12 @@ The available GRQ deployment evidence does not establish a fixed-release run:
 [Neat] First generation wedged after 2460s ... activeOperation=operation=seed-finalise generation=0 progress=10/28 neurons=13259 synapses=64181
 ```
 
-Agent-side retrieval for a future published log uses:
+From an authorised log-archive checkout, retrieve a future published log with:
 
 ```bash
 set -euo pipefail
-timeout 40 gh api 'repos/stSoftwareAU/GRQ-logs/contents/Mac-Ultra-M2-portfolio.log?ref=Develop' --jq .content | base64 -d
+archive_repo=$(timeout 20 gh repo view --json nameWithOwner --jq .nameWithOwner)
+timeout 40 gh api "repos/${archive_repo}/contents/Mac-Ultra-M2-portfolio.log?ref=Develop" --jq .content | base64 -d
 ```
 
 The external evidence must identify portfolio@Mac-Ultra-M2, sampler mode,
@@ -153,26 +171,31 @@ change in this branch. No independent reviewer verdict is claimed.
 Independent review was not run: the executor instruction says "Do not delegate."
 Local review confirmed this diff changes only the verification record, leaves
 production rules and tests intact, and makes no claim of field resolution.
+Private archive links were replaced with revision identifiers and quoted
+diagnostics, preserving the evidence without linking public readers to private
+pages. No review provenance marker is claimed.
 
 ## Test Plan
 
 - No tests were added, edited, removed or weakened.
-- `deno test -A test/NEAT/SeedFinalisationYields.ts test/NEAT/SeedWarmupFinalisation.ts test/NEAT/PopulationSeedFinalisesExactZero.ts test/NEAT/EvolveAbandonedAfterFitness.ts test/wasm/FinaliseExactZero.ts`
-  passed: **22 passed, 0 failed**, including type checking. Existing coverage
+- `timeout 900 deno test -A test/NEAT/SeedFinalisationYields.ts test/NEAT/SeedWarmupFinalisation.ts test/NEAT/PopulationSeedFinalisesExactZero.ts test/NEAT/EvolveAbandonedAfterFitness.ts test/wasm/FinaliseExactZero.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts < /dev/null`
+  passed: **46 passed, 0 failed**, including type checking. Existing coverage
   confirms the delivered implementation; no new red reproduction is claimed.
 - The four seed-finalisation tests cover imported-creature yields and labels,
   stopping mid-batch, deferred completion/abandonment, and abandonment before
   fitness. The other suites cover warm-up lock behaviour, seeding before
   scoring, fitness-abandon preservation and core exact-zero semantics.
-- `deno test -A test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts`
-  passed: **24 passed, 0 failed**, including type checking.
-- `deno fmt --check docs/archive/pr-summaries/pr-summary-4283.md` passed.
-- Full `./quality.sh < /dev/null` failed at preflight with
-  `Native rust_scorer is required (quality.sh default) but was not found.` The
-  gate did not reach its formatting, linting or full-test stages.
+- `timeout 120 deno test -A test/docs/ArchiveDocsNoPrivateRepoSlugs.ts < /dev/null`
+  passed: **1 passed, 0 failed** after rewording the private-archive references.
+- Full `timeout 1800 ./quality.sh < /dev/null`, with the built scorer and
+  trainer selected through `NEAT_AI_RUST_SCORER_BINARY_PATH` and
+  `NEAT_AI_BACKPROP_LIB_PATH`, reached the entire test suite: **9,901 passed, 1
+  failed, 45 ignored**. The sole failure was
+  `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts`, which rejected private-archive
+  references in this record. The wording is corrected; the full gate has not
+  passed yet.
 
 Not checked: qualifying post-release field behaviour, independent
-release-archive byte comparison, independent agent review, and the stages behind
-the native scorer preflight. Remaining risk: individual synchronous
-finalisations have not been verified on the specified loaded host with the
-optimised core.
+release-archive byte comparison, independent agent review, and optional native
+Discovery/GPU verification. Remaining risk: individual synchronous finalisations
+have not been verified on the specified loaded host with the optimised core.
