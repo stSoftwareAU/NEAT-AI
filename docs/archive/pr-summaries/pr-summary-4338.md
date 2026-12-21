@@ -1,10 +1,11 @@
 ## Summary
 
 Added public refit contract coverage, clarified the API guarantees, and marked
-the migration pending in the ledger. The dependency push needed for the
-production cutover is blocked by
-[stSoftwareAU/VibeCoder#5999](https://github.com/stSoftwareAU/VibeCoder/issues/5999),
-so the production WASM cutover is still outstanding. Part of #4338.
+the migration pending in the ledger. A fresh attempt to import the published
+core WASM bundle failed with HTTP 403, leaving the production TypeScript path
+unchanged. The separate prepared core extension also remains unpublished while
+[stSoftwareAU/VibeCoder#5999](https://github.com/stSoftwareAU/VibeCoder/issues/5999)
+is open. Part of #4338.
 
 ## Spec
 
@@ -23,11 +24,15 @@ so the production WASM cutover is still outstanding. Part of #4338.
   Oversized values return `MAGNITUDE_EXCEEDED`; they are not clamped. Explicit
   null is malformed. Omission retains native callers' existing f32-finite
   contract. Target errors still precede candidate-value errors.
-- Keep the existing TypeScript implementation until the compatible core bundle
-  is published and vendored. The father's `requirePresent: false` behaviour and
-  PR #4341's SubNeuron safeguards remain in place.
-- No delegation was performed, as explicitly required by the executor request.
-  No independent reviewer verdict or review provenance is claimed here.
+- Keep the existing TypeScript implementation until a published core bundle can
+  be vendored. The father's `requirePresent: false` behaviour and PR #4341's
+  SubNeuron safeguards remain in place.
+- Core's optional `maxMagnitude` extension is prepared but unpublished. The
+  executor's retry assessment found that a thin wrapper could instead retain
+  generic host numeric admission policy while core owns frozen-target lookup and
+  replacement; the absent extension alone is not a conclusive blocker.
+- The completion retry dispatched an executor and separate independent Spec and
+  Standards reviewers. Their input restrictions and verdicts appear below.
 
 ### Undiscoverable Facts
 
@@ -65,7 +70,9 @@ so the production WASM cutover is still outstanding. Part of #4338.
 - NEAT-AI's full `./quality.sh < /dev/null` passed: **9,904 passed (2 steps), 0
   failed, 45 ignored**. Native scorer and backpropagation builds succeeded.
   Optional Discovery-library verification was skipped because the library and
-  its sibling checkout were unavailable.
+  its sibling checkout were unavailable. The completion retry re-ran the same
+  command: **exit 0, 9,904 passed (2 steps), 0 failed, 45 ignored**, with the
+  same Discovery verification skip.
 - The prepared core branch's full `./quality.sh < /dev/null` passed after the
   explicit-null fix. Its frozen-structure suite passed all 19 tests. The native
   contract coverage from
@@ -75,28 +82,57 @@ so the production WASM cutover is still outstanding. Part of #4338.
   refit through WASM; delete FrozenStructure.ts and FrozenRefit.ts.
 - Blocker checked: stSoftwareAU/VibeCoder#5999 — Pre-push hook reuses the
   claiming repository's cargo checks for dependency pushes (open).
+- Completion retry: core Develop is `8801efd41f292b321fde7250b9ba8def17ef388a`
+  with a published WASM release.
+  `./build.sh --rev 8801efd41f292b321fde7250b9ba8def17ef388a < /dev/null`
+  returned **exit 3**, HTTP **403 Forbidden**, and
+  `BUILD_STATUS=upstream-unresolved`. The script preserved the pin and bundle.
+  The executor made no production or test changes.
+- The prepared core commits still return HTTP 422, “No commit found”, through
+  GitHub's commit API; the prepared tip's release returns HTTP 404. No push was
+  attempted during the retry.
 
 ## Acceptance Criteria
 
-These are checkpoint assessments; independent reviewers were not dispatched
-because the executor instruction prohibits delegation.
+<!-- vibe-spec-review inputs="diff+issue-body" -->
+
+The independent Spec reviewer saw only the diff from
+`2120fc1943cf6aa9637c433a33aee0d375aba2c0` and the issue body. For the last two
+entries, `missing` means missing independent verification in those inputs, not
+evidence that the upstream tests are absent or the quality gate failed.
 
 - **missing** — No frozen-topology comparison or refit logic remains in
   TypeScript; `FrozenStructure.ts` and `FrozenRefit.ts` are thin WASM wrappers
-  or gone. — reason: blocked: stSoftwareAU/VibeCoder#5999 — the compatible core
-  fix cannot be pushed. Bundle import, loader bindings and caller migration
-  remain outstanding; the asset-host HTTP 403 is an additional constraint.
-- **met** — Core's tests cover the agreed contract, including bias. — evidence:
-  core PR #1064 and the successful native frozen-structure suite; this part was
-  delivered upstream before this checkpoint.
-- **met** — `./quality.sh` passes. — evidence: the full NEAT-AI gate completed
-  successfully on this branch's code, with the ignored tests and unavailable
-  Discovery verification recorded above.
+  or gone. — reviewer: missing — reason: no production, loader, caller or bundle
+  migration appears in the diff; the executor reports that the fresh supported
+  bundle import failed with HTTP 403, so the cutover remains outstanding.
+- **missing** — Core's tests cover the agreed contract, including bias. —
+  evidence: the earlier checkpoint reports core PR #1064 and a successful native
+  suite — reviewer: missing — reason: no core tests are supplied in the allowed
+  review inputs, so the reviewer could not independently establish that claim.
+- **missing** — `./quality.sh` passes. — evidence: the earlier checkpoint
+  reports 9,904 passed, 0 failed, 45 ignored — reviewer: missing — reason: the
+  restricted review inputs contain the author's report rather than independently
+  observable execution evidence; actual gate status is unverified by this
+  reviewer.
+
+The reviewer identified no clearly unrelated changes; the characterisation tests
+and API guarantees are preparatory work for the requested migration.
 
 ## Standards Review
 
-Not run: the executor explicitly says “Do not delegate.” No review provenance
-marker or fabricated reviewer verdict is supplied. No PR was created.
+<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
+
+- **clean** — Limited observation: the added tests assert returned values,
+  validation errors, metadata preservation and candidate/source independence;
+  they do not inspect implementation internals.
+
+The independent Standards reviewer received the diff and the named path
+`CODING-STANDARDS.md`, which the reviewer confirmed is absent from this
+checkout. No substitute document was used. No violations were supported by the
+available inputs; repository standards compliance could not be established. The
+reviewer ran no tests and did not treat the author's validation reports as
+independent evidence.
 
 ## Test Plan
 
@@ -109,7 +145,9 @@ marker or fabricated reviewer verdict is supplied. No PR was created.
   formatting, lint and repository-wide type checks.
 - `deno test --allow-read --allow-env --allow-ffi test/transfer/FrozenRefit.ts test/mutate/FrozenStructuralMutation.ts test/breed/FrozenCrossover.ts`
   passed: **26 passed, 0 failed**. Existing mutation and crossover coverage
-  remains active, including frozen SubNeuron refusal and unchanged parents.
+  remains active, including frozen SubNeuron refusal and unchanged parents. The
+  executor re-ran this command during the completion retry with `< /dev/null`:
+  **26 passed, 0 failed**.
 - `scripts/parity-gate.sh --skip-sync < /dev/null` passed: five policy tests and
   eight parity/cost tests. This checks the existing pin; it does not verify the
   outstanding WASM cutover.
@@ -121,24 +159,26 @@ marker or fabricated reviewer verdict is supplied. No PR was created.
 
 ## Merge verification
 
-CI and independent review are unverified. The core branch is not pushed or
-released, and the migration is not ready to merge.
+CI is unverified. Independent reviews are recorded above, including their
+evidence limitations. The prepared core branch is not pushed or released, the
+published bundle download is inaccessible, and the migration is not ready to
+merge.
 
 ## Remaining work
 
 - [x] Revalidate intent and preserve the newer SubNeuron safeguards.
 - [x] Prepare and test core's optional host magnitude ceiling.
 - [x] Preserve public refit contracts with behavioural coverage and API docs.
-- [ ] Publish the dependency branch after the pre-push defect is fixed, then
-      consume its published WASM bundle through `build.sh` with revision,
-      checksum, generated files and fingerprint committed together.
+- [ ] Restore access to the published WASM asset, then consume the selected
+      bundle through `build.sh` with revision, checksum, generated files and
+      fingerprint committed together. If the optional core magnitude extension
+      is selected, publish it after the pre-push defect is fixed.
 - [ ] Add loader bindings and thin adapters; replace TypeScript comparison,
       target lookup and value replacement; verify response failures and
       metadata.
 - [ ] Run the integration and parity gates against the migrated WASM path.
 
-Depends on stSoftwareAU/VibeCoder#5999
+The prepared optional core extension depends on stSoftwareAU/VibeCoder#5999.
 
-Not run: migrated-bundle tests, independent review, Discovery-library
-verification, and core's opt-in downstream-consumer compilation. CI is
-unverified.
+Not run: migrated-bundle tests, Discovery-library verification, and core's
+opt-in downstream-consumer compilation. CI is unverified.
