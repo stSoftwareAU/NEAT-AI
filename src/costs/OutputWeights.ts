@@ -30,10 +30,8 @@
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { MSE } from "@costs/MSE.ts";
 import { RMSE } from "@costs/RMSE.ts";
-import { WasmError } from "@errors/WasmError.ts";
 import "@wasm/WasmAutoInit.ts";
-import { getValidateOutputWeightsFn } from "@wasm/WasmModuleLoader.ts";
-import { requireWasm } from "@wasm/WasmTopologyOps.ts";
+import { wasmValidateOutputWeights } from "@wasm/WasmStandaloneFunctions.ts";
 
 /** Costs the Rust engines can weight per output: MSE and RMSE. */
 export const OUTPUT_WEIGHT_COSTS: readonly string[] = [MSE.NAME, RMSE.NAME];
@@ -53,7 +51,7 @@ export function validateOutputWeights(
   costName: string,
 ): readonly number[] | undefined {
   if (weights === undefined) return undefined;
-  assertCoreOutputWeights(weights, weights.length);
+  assertCoreOutputWeights(weights);
   if (!OUTPUT_WEIGHT_COSTS.includes(costName)) {
     const allowed = OUTPUT_WEIGHT_COSTS.join(" or ");
     throw new ConfigurationError(
@@ -67,7 +65,7 @@ export function validateOutputWeights(
 /** Check host input shape before wasm-bindgen can coerce values. */
 function assertCoreOutputWeights(
   weights: readonly number[],
-  outputCount: number,
+  outputCount?: number,
 ): void {
   if (!Array.isArray(weights)) {
     const shown = JSON.stringify(weights);
@@ -93,44 +91,21 @@ function assertCoreOutputWeights(
       );
     }
   }
-  const validate = requireWasm(
-    getValidateOutputWeightsFn(),
-    "validate_output_weights",
-    undefined,
-    "OutputWeights",
+  const result = wasmValidateOutputWeights(
+    new Float32Array(weights),
+    outputCount ?? weights.length,
   );
-  let result;
-  try {
-    result = JSON.parse(validate(new Float32Array(weights), outputCount));
-  } catch (cause) {
-    throw new WasmError(
-      "Core outputWeights validation failed",
-      "INVALID_REQUEST",
-      { cause },
+  if (result.ok) return;
+  if (result.kind === "wrongCount") {
+    throw new ConfigurationError(
+      `outputWeights has ${result.weights} weight(s) but the creature has ` +
+        `${result.outputs} output(s); ${result.message}`,
+      "CROSS_FIELD_VALIDATION",
     );
   }
-  if (result?.ok === true) return;
-  if (result?.ok === false && typeof result.message === "string") {
-    if (
-      result.kind === "wrongCount" && typeof result.weights === "number" &&
-      typeof result.outputs === "number"
-    ) {
-      throw new ConfigurationError(
-        `outputWeights has ${result.weights} weight(s) but the creature has ` +
-          `${result.outputs} output(s); ${result.message}`,
-        "CROSS_FIELD_VALIDATION",
-      );
-    }
-    if (result.kind === "notPositive" && typeof result.index === "number") {
-      throw new ConfigurationError(
-        `outputWeights[${result.index}] must be greater than zero and finite; ${result.message}`,
-        "OUT_OF_RANGE",
-      );
-    }
-  }
-  throw new WasmError(
-    "Invalid core outputWeights validation response",
-    "INVALID_REQUEST",
+  throw new ConfigurationError(
+    `outputWeights[${result.index}] must be greater than zero and finite; ${result.message}`,
+    "OUT_OF_RANGE",
   );
 }
 

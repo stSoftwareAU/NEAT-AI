@@ -66,7 +66,7 @@ Deno.test("outputWeights: NaN and infinite weights are refused", () => {
       () => validateOutputWeights([1, bad], "MSE"),
       ConfigurationError,
     );
-    assertEquals(error.reason, "NOT_FINITE");
+    assertEquals(error.reason, "OUT_OF_RANGE");
     assertStringIncludes(error.message, "outputWeights[1]");
   }
 });

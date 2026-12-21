@@ -254,6 +254,55 @@ Deno.test("evaluateDir refuses a weight count that differs from the creature's o
 
 // --- batch scoring ----------------------------------------------------------
 
+Deno.test("scoring validates the native Float32 weight boundary before invoking the scorer", async () => {
+  await withDataDir(3, async (dataDir) => {
+    const creature = new Creature(2, 3, { layers: [{ count: 2 }] });
+    const { scoringCalls } = scorerDouble(HELP_WITH_OUTPUT_WEIGHTS);
+    for (const weight of [2 ** -150, 2 ** 128]) {
+      const weights = [1, weight, 1];
+      for (
+        const score of [
+          () =>
+            creature.evaluateDir(
+              dataDir,
+              Costs.find("MSE"),
+              false,
+              undefined,
+              undefined,
+              scorerConfig(),
+              weights,
+            ),
+          () =>
+            tryBatchScoreWithRustScorer(
+              [creature],
+              dataDir,
+              scorerConfig({ batch: true }),
+              "MSE",
+              undefined,
+              weights,
+            ),
+        ]
+      ) {
+        const error = await assertRejects(score, ConfigurationError);
+        assertEquals(error.reason, "OUT_OF_RANGE");
+        assertStringIncludes(error.message, "outputWeights[1]");
+      }
+    }
+    assertEquals(scoringCalls.length, 0);
+    const result = await creature.evaluateDir(
+      dataDir,
+      Costs.find("MSE"),
+      false,
+      undefined,
+      undefined,
+      scorerConfig(),
+      [1, 2 ** -149, 1],
+    );
+    assertEquals(result.error, 0.25);
+    assertEquals(scoringCalls.length, 1);
+  });
+});
+
 /** A batch reply scoring every creature file in the directory argument. */
 function batchReply(stems: string[]): () => string {
   const record = { score: 0.5, error: 0.5, recordCount: 8 };
