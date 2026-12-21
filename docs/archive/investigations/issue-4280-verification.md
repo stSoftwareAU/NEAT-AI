@@ -40,7 +40,7 @@ completes the source-path lookup omitted by the worker's initial revalidation.
 ## Local regression evidence
 
 On the reviewed head, Deno 2.9.9 on Linux aarch64 returned
-`ok | 72 passed | 0 failed` for:
+`ok | 75 passed | 0 failed` for:
 
 ```sh
 timeout 240 deno test --no-prompt \
@@ -50,6 +50,8 @@ timeout 240 deno test --no-prompt \
   test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts \
   test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts \
   test/docs/LiveDocsNoPrivateGrqReference.ts \
+  test/docs/ArchiveDocsNoPrivateRepoSlugs.ts \
+  test/scripts/FormatConsistency.ts \
   test/creature/NeuronUuidStability.ts \
   test/creature/SemanticVersionStability.ts \
   < /dev/null
@@ -62,9 +64,9 @@ timeout 240 deno test --no-prompt \
 | `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`  |      3 | Native analysis refused; slow compute settles within fake-clock deadline plus grace; deep-network candidate returns; answered workers terminate cleanly; unanswered-request negative control |
 | `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts` |      7 | Unsettled asynchronous analysis timeout, successful completion, deadline forwarding, race-budget boundaries and failed-chunk handling                                                        |
 
-The command also passed 14 documentation-boundary tests and the 12 tests in each
-of the neuron UUID and semantic-version invariant files. The four issue-specific
-files above account for 34 of its 72 tests.
+The command also passed 15 documentation-boundary tests, two formatting tests
+and the 12 tests in each of the neuron UUID and semantic-version invariant
+files. The four issue-specific files above account for 34 of its 75 tests.
 
 The worker tests use a real Deno worker and the production message/analysis
 loops, with injected native responses and clocks. They do not exercise an actual
@@ -73,32 +75,30 @@ red regression was reproduced in this evidence pass.
 
 ## Production evidence searched
 
-The frozen archive snapshot is
-[GRQ-logs Develop@db6d436851c953f8dc9f332f66337797b451c885](https://github.com/stSoftwareAU/GRQ-logs/tree/db6d436851c953f8dc9f332f66337797b451c885),
-committed at `2026-12-21T21:03:37Z`. Its recursive tree reported
-`truncated: false`; neither accepted host's log is present.
+The frozen production-log archive snapshot is
+`Develop@40c8dfb0be9fa3c45baf5e970058ec29adbf602e`, committed at
+`2026-12-21T21:22:54Z`. Its recursive tree reported `truncated: false`; neither
+accepted host's log is present.
 
 - `GRQ-7-nigel.log`: no commits from the #4336 merge (`2026-12-18T18:47:23Z`)
   through this snapshot. Its latest path change is
-  [401ce541](https://github.com/stSoftwareAU/GRQ-logs/commit/401ce5411192023bda77d680ae8e0cedd52f76f6),
-  removal on `2026-12-15T03:07:04Z`.
+  `401ce5411192023bda77d680ae8e0cedd52f76f6`, removal on `2026-12-15T03:07:04Z`.
 - `GRQ-16-grq.log`: the same post-fix query returned `[]`. Its latest path
-  change is
-  [8e5024c3](https://github.com/stSoftwareAU/GRQ-logs/commit/8e5024c373c746ada70d62cacfc08ea0c81cb1a3),
-  removal on `2026-12-17T03:06:29Z`. The owner's 16 December comment on #4280
-  accepts this no-GPU host as an alternative evidence source.
-- The paginated archive history in that window contained 202 commits across three
-  pages; no commit subject named GRQ-7 or GRQ-16. This subject search
+  change is `8e5024c373c746ada70d62cacfc08ea0c81cb1a3`, removal on
+  `2026-12-17T03:06:29Z`. The owner's 16 December comment on #4280 accepts this
+  no-GPU host as an alternative evidence source.
+- The paginated archive history in that window contained 208 commits across
+  three pages; no commit subject named GRQ-7 or GRQ-16. This subject search
   supplements the path queries and complete current tree; it does not prove
   anything about unpublished logs or differently named historical files.
 
 Release availability is confirmed:
 [v9.1.42](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.42),
 published `2026-12-18T18:47:42Z`, resolves directly to the #4336 merge commit
-`c9d8195661f157e1a80feba2a0266abf241b3535`.
-[GRQ Develop@c76ec346](https://github.com/stSoftwareAU/GRQ/blob/c76ec346849e880fdebed5fda992ab71bb34aeeb/deno.json)
-pins `jsr:@stsoftware/neat-ai@9.1.43`. A source pin does not establish what
-either accepted host executed.
+`c9d8195661f157e1a80feba2a0266abf241b3535`. The downstream consumer's
+`deno.json` at `Develop@c76ec346849e880fdebed5fda992ab71bb34aeeb` pins
+`jsr:@stsoftware/neat-ai@9.1.43`. A source pin does not establish what either
+accepted host executed.
 
 | Required production evidence                                                   | Result at the final recheck                 |
 | ------------------------------------------------------------------------------ | ------------------------------------------- |
@@ -132,16 +132,19 @@ requested, and absence of logs is not recorded as success.
    upload or unfinished teardown is inconclusive.
 4. Freeze the resulting archive commit and retrieve the full file. These
    read-only commands inspect the next snapshot without shallow-checkout
-   assumptions:
+   assumptions. Set `archive_repository` to the production log archive's
+   owner/repository identifier first; it is deployment configuration, omitted
+   from this public document:
 
    ```sh
    set -euo pipefail
-   archive_revision=$(gh api repos/stSoftwareAU/GRQ-logs/branches/Develop --jq .commit.sha)
-   gh api "repos/stSoftwareAU/GRQ-logs/git/trees/$archive_revision?recursive=1" \
+   : "${archive_repository:?Set archive_repository to the log archive owner/repository}"
+   archive_revision=$(timeout 30 gh api "repos/$archive_repository/branches/Develop" --jq .commit.sha)
+   timeout 30 gh api "repos/$archive_repository/git/trees/$archive_revision?recursive=1" \
      --jq '{sha,truncated,paths:[.tree[].path]}'
-   gh api "repos/stSoftwareAU/GRQ-logs/commits?sha=$archive_revision&since=2026-12-18T18:47:23Z&path=GRQ-7-nigel.log&per_page=100" \
+   timeout 30 gh api "repos/$archive_repository/commits?sha=$archive_revision&since=2026-12-18T18:47:23Z&path=GRQ-7-nigel.log&per_page=100" \
      --paginate --jq '[.[]|{sha,date:.commit.committer.date}]'
-   gh api "repos/stSoftwareAU/GRQ-logs/commits?sha=$archive_revision&since=2026-12-18T18:47:23Z&path=GRQ-16-grq.log&per_page=100" \
+   timeout 30 gh api "repos/$archive_repository/commits?sha=$archive_revision&since=2026-12-18T18:47:23Z&path=GRQ-16-grq.log&per_page=100" \
      --paginate --jq '[.[]|{sha,date:.commit.committer.date}]'
    ```
 
@@ -163,9 +166,10 @@ requested, and absence of logs is not recorded as success.
    no `results are lost` and no `could not be stopped` anywhere in the interval.
    Record the exact line range, teardown counts and surrounding run boundaries.
    A clean teardown from another run does not qualify.
-7. Add a sanitised excerpt with immutable archive links and line numbers to this
-   record, then reassess the closing criterion. Keep it missing when any
-   provenance, fallback, response or teardown boundary is absent.
+7. Add a sanitised excerpt with the archive commit and line numbers to this
+   record, then reassess the closing criterion. Keep private repository links
+   out of public documentation. Keep the criterion missing when any provenance,
+   fallback, response or teardown boundary is absent.
 
 The logging checks above were read in `DiscoveryPerformance.ts`,
 `DiscoveryGpuPolicy.ts`, `DataRecorder.ts` and `WorkerProcessor.ts` under
