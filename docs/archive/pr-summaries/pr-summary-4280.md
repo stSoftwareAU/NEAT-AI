@@ -19,7 +19,7 @@ production-evidence gap, with a verification runbook in
 - Preserve #4286, #4289, #4291 and #4336, including the linear share pass and
   recurrent-edge rule; preserve #4297's WebAssembly activation migration.
 - A release tag or consumer pin cannot replace a complete runtime trace.
-  Truncated logs and unrelated teardowns are inconclusive.
+  Truncated logs and teardown records from other runs are inconclusive.
 - Keep the external criterion missing and provide the production runner/archive
   runbook. No further time deferral is requested.
 - Keep this dated, consumer-specific investigation in `docs/archive/`; live
