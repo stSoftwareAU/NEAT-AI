@@ -290,35 +290,38 @@ Deno.test("MagnitudeOutlierRepair: ModWeight keeps focus, identity and seeded dr
   });
 });
 
-Deno.test("MagnitudeOutlierRepair: ModBias keeps focus, constant, state and seeded draw contracts", () => {
+Deno.test("MagnitudeOutlierRepair: ModBias keeps focus, constant, activation and seeded draw contracts", () => {
   const creature = Creature.fromJSON({
     input: 1,
     output: 2,
     neurons: [
-      { type: "constant", uuid: "constant", bias: OUTLIER },
+      { type: "constant", uuid: "constant", bias: 2 ** 30 },
       { type: "output", uuid: "output-0", squash: "IDENTITY", bias: -10000 },
       { type: "output", uuid: "output-1", squash: "IDENTITY", bias: -OUTLIER },
     ],
     synapses: [
       { fromUUID: "input-0", toUUID: "output-0", weight: 1 },
       { fromUUID: "input-0", toUUID: "output-1", weight: 1 },
-      { fromUUID: "constant", toUUID: "output-0", weight: 1 },
+      // Keep the constant an outlier, with an exact contribution of 1024 so
+      // floating-point rounding cannot hide the repaired output bias.
+      { fromUUID: "constant", toUUID: "output-0", weight: 2 ** -20 },
     ],
   });
   CreatureUtil.makeUUID(creature);
   assert(creature.uuid, "control: the creature has a cached content identity");
-  creature.state.preparedNeurons = true;
+  const input = new Float32Array([2]);
+  assertEquals(creature.activate(input)[0], -8974);
   const neuronUuids = creature.neurons.map((n) => n.uuid);
   withRepairDraws(() => {
     // The constant is in focus too, but cannot be selected for bias repair.
     assertEquals(new ModBias(creature).mutate([1, 2]), true);
     assertEquals(creature.neurons.slice(1).map((n) => n.bias), [
-      OUTLIER,
+      2 ** 30,
       -1000,
       -OUTLIER,
     ]);
     assertEquals(creature.uuid, undefined);
-    assertEquals(creature.state.preparedNeurons, false);
+    assertEquals(creature.activate(input)[0], 26);
     assertEquals(creature.neurons.map((n) => n.uuid), neuronUuids);
   });
 });

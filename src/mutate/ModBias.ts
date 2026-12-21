@@ -136,6 +136,8 @@ export class ModBias extends AbstractMutationOperator {
     neuron.bias = shrinkOutlier(neuron.bias, limit);
     delete this.creature.uuid;
     this.creature.state.preparedNeurons = false;
+    // The next activation must compile with the repaired bias.
+    this.creature.disposeWasm();
     return true;
   }
 

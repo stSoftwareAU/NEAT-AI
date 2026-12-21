@@ -2,7 +2,8 @@
 
 Route ModWeight and ModBias outlier repair through the published core WASM
 exports. Remove the TypeScript decade step and weighted picker, retaining
-mutation policy and integration coverage. Closes #4340.
+mutation policy and integration coverage. Invalidate cached WASM activation
+after bias repair so subsequent activation uses the repaired bias. Closes #4340.
 
 ## Spec
 
@@ -72,33 +73,77 @@ ok | 8 passed | 0 failed (254ms)
 
 ## Acceptance Criteria
 
-Self-assessed: independent reviewers were not dispatched because the executor
-instruction explicitly says “Do not delegate”. No reviewer verdicts or
-provenance markers are claimed.
+<!-- vibe-spec-review inputs="diff+issue-body" -->
+
+Independent Spec reviewer: `spec_review`, given only the base-to-head diff
+(including this pass's code/test correction) and issue #4340's body. Verdicts
+below preserve the reviewer's limits: the diff shows consumer wiring, but does
+not independently establish core coverage or execution results.
 
 - **met** — No outlier-repair maths remains in TypeScript. — evidence:
   `src/mutate/MagnitudeOutlierRepair.ts` now holds only the policy constant;
-  `src/wasm/WasmMagnitudeOutlierRepair.ts` transports both operations to core.
-- **met** — Core tests cover the step (sign kept, never below the limit) and the
-  pick weighting. — evidence: the existing
+  `src/wasm/WasmMagnitudeOutlierRepair.ts` transports both operations to core. —
+  reviewer: met
+- **partial** — Core tests cover the step (sign kept, never below the limit) and
+  the pick weighting. — evidence: the previously reported existing
   [core numerical suite](https://github.com/stSoftwareAU/NEAT-AI-core/blob/8801efd41f292b321fde7250b9ba8def17ef388a/neat-core/tests/magnitude_outlier_repair.rs),
-  delivered by core PR #1062; 10 tests passed in this run.
-- **met** — `./quality.sh` passes. — evidence: final full gate exited 0:
-  `9902 passed (2 steps) | 0 failed | 45 ignored`.
+  delivered by core PR #1062; earlier execution reported 10 passing tests. —
+  reviewer: partial — reason: core tests are outside the supplied diff, so the
+  reviewer could not independently verify equivalent coverage.
+- **missing** — `./quality.sh` passes. — evidence: the earlier head's gate was
+  reported as `9902 passed (2 steps) | 0 failed | 45 ignored`. — reviewer:
+  missing — reason: independent execution evidence was outside the reviewer's
+  inputs; this pass ran focused tests, and the worker will rerun the full gate
+  after the activation correction. Missing evidence does not mean a gate
+  failure.
+- **partial** — Add core operations beside the penalty, share decade constants
+  and export through WASM. — evidence: `src/wasm/WasmModuleLoader.ts` binds both
+  exports and `src/wasm/WasmMagnitudeOutlierRepair.ts` calls them. — reviewer:
+  partial — reason: core implementation, shared constants and export
+  declarations are outside this diff; the earlier delivery is reported above.
+- **met** — Route both mutation operators through WASM and remove TypeScript
+  numerical tests. — evidence: `src/mutate/ModWeight.ts`,
+  `src/mutate/ModBias.ts` and `test/mutate/MagnitudeOutlierRepair.ts`. —
+  reviewer: met
+- **unrequested** — Dispose compiled WASM after bias outlier repair. — evidence:
+  `src/mutate/ModBias.ts::repairOutlier` and the ModBias activation integration
+  test. — reviewer: unrequested — reason: this is beyond the original arithmetic
+  migration; required item 2 authorises the verifier correction. The stronger
+  test exposed stale activation and failed before disposal was added.
+- **unrequested** — Add an archived PR summary. — evidence:
+  `docs/archive/pr-summaries/pr-summary-4340.md`. — reviewer: unrequested —
+  reason: reporting is outside the issue's implementation scope and required by
+  this completion workflow.
 
 ## Standards Review
 
-- Self-review checked single numerical ownership, absence of fallbacks, real
-  operator coverage, preserved RNG/state contracts and test-removal coverage.
-  The existing no-fallback rule in `AGENTS.md` and engineering principles 6–10
-  agree with the migration ledger and this diff; the capability list was
-  updated.
-- Security: numeric validation stays in core; the bridge preserves refusal
-  messages. No new I/O, credentials, endpoints or dependencies were introduced
-  by the bridge. Staged paths were checked for secrets and forbidden files.
-- Independent Spec and Standards subagent reviews were not run under the
-  explicit no-delegation instruction. Worker pre-PR verification remains
-  pending.
+<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
+
+Independent Standards reviewer: `standards_review`, given only the same diff and
+the worker checkout's `VibeCoder/CODING-STANDARDS.md` (revision
+`a64930bc7f292a86c1e5ba846fe04d1555f58432`). NEAT-AI has no file with that name.
+The reviewer applied its general principles only, excluding worker-specific
+architecture and operational policies, and found no confirmed violations.
+
+- **clean** — Single numerical owner: TypeScript arithmetic is removed, both
+  operators import the WASM bridge, and the bridge transports values without
+  repeating repair calculations.
+- **clean** — Loud failures: missing exports use `requireWasm`; core refusals
+  retain context and cause in typed `WasmError` exceptions, with no fallback.
+- **clean** — Meaningful tests: real operators assert repaired values, focus,
+  constant exclusion, identity and observable activation after bias repair in
+  `test/mutate/MagnitudeOutlierRepair.ts`.
+- **clean** — Boundary coverage: `test/wasm/MagnitudeOutlierRepair.ts` checks
+  unavailable exports, valid controls and specific `INVALID_REQUEST` refusals.
+- **clean** — Scope, security and language: focused migration and activation
+  invalidation; no new dependencies, credential handling, network operations or
+  suspicious startup code; consistent Australian English.
+
+Review limits: no checks were run by this reviewer; Rust implementation,
+replacement numerical coverage, retained tests outside diff hunks and historical
+execution claims were not independently verified. Its input summary predated
+this pass's evidence correction, which now records the activation test's failure
+and passing rerun below. Worker pre-PR verification will be repeated.
 
 ## Test Plan
 
@@ -108,32 +153,41 @@ provenance markers are claimed.
   clamping, weighted-share, equal-decade and top-of-range expectations are
   covered by core's linked numerical suite.
 - Added two preservation cases through the real operators: focused repair,
-  constant exclusion, creature identity invalidation, stable neuron UUIDs, bias
-  prepared-state invalidation and the next RNG draw. The final 12-case
-  integration file also passed against unchanged base production code; these are
-  intentionally green characterisation tests.
+  constant exclusion, creature identity invalidation, stable neuron UUIDs,
+  activation after bias repair and the next RNG draw. Required item 2 replaced
+  manual preparation-flag setup/assertion with real activation before and after
+  repair. The constant remains an outlier (`2 ** 30`) but contributes exactly
+  1024 through its scaled connection, avoiding rounding that masks the bias. The
+  strengthened test first failed: activation stayed at -8974 instead of 26.
+  Disposing cached WASM at the bias-repair site made it pass; focus, constant,
+  identity and seeded-draw assertions remain.
 - `test/wasm/MagnitudeOutlierRepair.ts`: unavailable exports and core refusals
   for invalid limits, candidates, lists and draws, with valid controls. Before
   cutover, boundary tests against the base TypeScript helpers both failed with
   “Expected function to throw”. Final focused run with the gate preload: **14
   passed, 0 failed** across both changed test files.
-- Existing core suite:
+- Previously reported existing core suite (not rerun in this correction pass):
   `cargo test --locked -p neat-core --test magnitude_outlier_repair` passed **10
   tests** at core revision `8801efd41f292b321fde7250b9ba8def17ef388a`.
-- **71 mutation/identity/version regressions passed**, including the 12 tests in
-  `test/creature/NeuronUuidStability.ts` and the 12 in
+- Earlier head: **71 mutation/identity/version regressions passed**, including
+  the 12 tests in `test/creature/NeuronUuidStability.ts` and the 12 in
   `test/creature/SemanticVersionStability.ts`. Changed TypeScript lint passed;
   repository formatting and type checking passed in the full gate.
-- `./quality.sh < /dev/null`: **passed**, 9,902 tests, 0 failures, 45 ignored
-  (15m51s test execution). The first bounded attempt exited 124 after 25
-  minutes, including nearly seven minutes of cold native builds; no completed
-  test was reported failed. The cached rerun used a 30-minute bound and
-  completed.
+- This correction pass: **14 focused repair/WASM tests passed**, followed by
+  **51 bias/frozen-structure/UUID/version regressions passed**. Changed-source
+  formatting and lint passed. The focused runs type-checked their test graphs.
+- Earlier head's `./quality.sh < /dev/null`: **passed**, 9,902 tests, 0
+  failures, 45 ignored (15m51s test execution). The first bounded attempt exited
+  124 after 25 minutes, including nearly seven minutes of cold native builds; no
+  completed test was reported failed. The cached rerun used a 30-minute bound
+  and completed. The full gate has not been repeated on the corrected head in
+  this pass; the worker reruns it after completion.
 
 ## Merge verification
 
 - CI and maintainer removal sign-off remain unverified. The approval required by
   `docs/PARITY_GATE.md` must be recorded before merge.
-- Skipped: optional Discovery verification because its library was absent; the
-  full gate permits that skip. GPU smoke was not requested. Independent subagent
-  reviews were omitted as instructed. No known implementation defect remains.
+- Skipped in the earlier full gate: optional Discovery verification because its
+  library was absent; the full gate permits that skip. GPU smoke was not
+  requested. Independent Spec and Standards reviews are recorded above; their
+  scope excludes independent execution of the full gate and core suite.
