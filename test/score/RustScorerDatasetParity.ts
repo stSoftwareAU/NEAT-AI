@@ -553,13 +553,13 @@ Deno.test({
  * now nothing anywhere compared the two numbers.
  *
  * These tests measure that gap. They feed the scorer's **own** error into the
- * TypeScript formula, so the error term cancels and what is compared is the
+ * core formula through WASM, so the error term cancels and what is compared is the
  * penalty arithmetic alone. That is also why RMSE is covered here despite being
  * excluded from the error sweep above: its divergence (#3853) lives in the cost
  * aggregation, not in the score formula, and cannot contaminate this reading.
  *
  * Nothing here changes which number wins — `creature.score` is still the
- * TypeScript recompute. That switch is #3863's decision to make.
+ * recompute through core's WASM formula. That switch is #3863's decision to make.
  */
 
 /**
@@ -573,12 +573,10 @@ Deno.test({
 const SCORE_FIXTURE_MAGNITUDE_SCALE = 400;
 
 /**
- * Tolerance for the magnitude-bearing comparison. It is the one case whose
- * penalty runs through `Math.log10` on the TypeScript side and `f64::log10` on
- * the Rust side, and those may differ by an ULP across platforms. One ULP of
- * `log10` moves the score by ~1e-22 — far below the smallest formula change
- * worth catching (a single extra synapse is 1e-8 of score), so this pins the
- * equality without pinning anyone's libm. The measured difference is 0.
+ * Tolerance for the magnitude-bearing comparison between core's WASM formula
+ * and the native scorer. Native and WASM logarithms may differ by an ULP across
+ * platforms. This keeps the wiring check independent of the target's libm;
+ * the TypeScript caller no longer computes logarithms.
  */
 const MAGNITUDE_SCORE_ABS_TOLERANCE = 1e-15;
 
@@ -610,11 +608,11 @@ interface ScoreFormulaMeasurement {
 
 /**
  * Score the creature through the batch bridge — the same call `Fitness` makes —
- * and pair the scorer's `score` with the TypeScript recompute.
+ * and pair the scorer's `score` with the recompute through core's WASM formula.
  *
  * @param creature - fixture creature, scored as-is.
  * @param costName - built-in cost handed to the scorer via `--cost`.
- * @param growthCost - growth cost given to the TypeScript formula. The scorer
+ * @param growthCost - growth cost given to the WASM formula. The scorer
  *   has no say in this; see {@link NON_DEFAULT_GROWTH_COST}.
  */
 async function measureScoreFormula(
@@ -734,8 +732,7 @@ Deno.test({
       `the magnitude penalty has diverged between the engines — ` +
         `rust_scorer returned ${penalised.native}, Score.ts computed ` +
         `${penalised.typescript} from the same error ` +
-        `(${penalised.error}). Issue #3881 changed this curve in both ` +
-        `repositories at once; one of them has since moved alone.`,
+        `(${penalised.error}). Check the core revision and scorer wiring.`,
     );
   },
 });
@@ -752,7 +749,7 @@ Deno.test({
     );
 
     // Every term of the complexity penalty is linear in the growth cost, so
-    // asking the TypeScript formula for 10x the growth cost must move the
+    // asking the WASM formula for 10x the growth cost must move the
     // score by exactly 9 further complexity penalties. The scorer's own score
     // does not move at all, which is the divergence.
     const divergence = native - typescript;
