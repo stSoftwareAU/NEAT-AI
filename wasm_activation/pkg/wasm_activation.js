@@ -97,22 +97,34 @@ export class CompiledNetwork {
         wasm.__wbg_compilednetwork_free(ptr, 0);
     }
     /**
-     * Activate the network with the given input values
-     * Returns the output values
-     * Issue #1175 - Uses typed structs for better cache locality
-     * Issue #1177 - Inlines common squash functions to avoid function call overhead
-     * @param {Float32Array | number[]} input
+     * Issue #1212 - Batch activate and trace for 4 records simultaneously.
+     *
+     * Processes 4 input records through the network in parallel, capturing trace
+     * data for backpropagation. Uses SIMD via
+     * [`weighted_sum_simd_4records_unchecked`] for standard squash functions.
+     *
+     * # Arguments
+     * * `inputs` - Packed input array: [input0..., input1..., input2..., input3...]
+     * * `input_size` - Number of input values per record
+     * * `num_outputs` - Number of output neurons
+     *
+     * # Returns
+     * Four `Vec<f32>` values, one per record. Each has the same format as `activate_and_trace`:
+     * [outputs..., activations..., hints..., trace_data...]
+     * @param {Float32Array | number[]} inputs
+     * @param {number} input_size
      * @param {number} num_outputs
      * @returns {Float32Array}
      */
-    activate(input, num_outputs) {
-        const val2 = +num_outputs;
-        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
+    activate_and_trace_batch_4way(inputs, input_size, num_outputs) {
+        const val2 = +input_size;
+        const val3 = +num_outputs;
+        const ptr0 = passArrayF32ToWasm0(inputs, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.compilednetwork_activate(this.__wbg_ptr, ptr0, len0, val2);
-        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        const ret = wasm.compilednetwork_activate_and_trace_batch_4way(this.__wbg_ptr, ptr0, len0, val2, val3);
+        var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v3;
+        return v4;
     }
     /**
      * Activate the network with tracing for backpropagation support
@@ -151,34 +163,22 @@ export class CompiledNetwork {
         return v3;
     }
     /**
-     * Issue #1212 - Batch activate and trace for 4 records simultaneously.
-     *
-     * Processes 4 input records through the network in parallel, capturing trace
-     * data for backpropagation. Uses SIMD via
-     * [`weighted_sum_simd_4records_unchecked`] for standard squash functions.
-     *
-     * # Arguments
-     * * `inputs` - Packed input array: [input0..., input1..., input2..., input3...]
-     * * `input_size` - Number of input values per record
-     * * `num_outputs` - Number of output neurons
-     *
-     * # Returns
-     * Four `Vec<f32>` values, one per record. Each has the same format as `activate_and_trace`:
-     * [outputs..., activations..., hints..., trace_data...]
-     * @param {Float32Array | number[]} inputs
-     * @param {number} input_size
+     * Activate the network with the given input values
+     * Returns the output values
+     * Issue #1175 - Uses typed structs for better cache locality
+     * Issue #1177 - Inlines common squash functions to avoid function call overhead
+     * @param {Float32Array | number[]} input
      * @param {number} num_outputs
      * @returns {Float32Array}
      */
-    activate_and_trace_batch_4way(inputs, input_size, num_outputs) {
-        const val2 = +input_size;
-        const val3 = +num_outputs;
-        const ptr0 = passArrayF32ToWasm0(inputs, wasm.__wbindgen_malloc);
+    activate(input, num_outputs) {
+        const val2 = +num_outputs;
+        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.compilednetwork_activate_and_trace_batch_4way(this.__wbg_ptr, ptr0, len0, val2, val3);
-        var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        const ret = wasm.compilednetwork_activate(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v4;
+        return v3;
     }
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
@@ -1017,6 +1017,26 @@ export function categorical_error_sum_batch_packed(network, records, input_size,
 }
 
 /**
+ * JS `check_frozen_structure(request: string) -> string`.
+ * @param {string} request
+ * @returns {string}
+ */
+export function check_frozen_structure(request) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.check_frozen_structure(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * JS `compact_creature(request: string) -> string`.
  * @param {string} request
  * @returns {string}
@@ -1744,6 +1764,26 @@ export function read_synapse_state(index) {
 }
 
 /**
+ * JS `refit_frozen(request: string) -> string`.
+ * @param {string} request
+ * @returns {string}
+ */
+export function refit_frozen(request) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.refit_frozen(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * Reset all training state to zero without deallocating.
  *
  * More efficient than `init_training_state` when the network size
@@ -2202,15 +2242,15 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_098e3df0a1fe689b: function() { return handleError(function (arg0, arg1) {
+        __wbg_call_0cf53c5b8f370aaf: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.call(arg1);
             return ret;
         }, arguments); },
-        __wbg_call_e7330d5c5723daef: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+        __wbg_call_6b2e954e2b4dd208: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
             return ret;
         }, arguments); },
-        __wbg_message_4ac6978227647fc7: function() { return handleError(function (arg0) {
+        __wbg_message_09bc4eb16f727e24: function() { return handleError(function (arg0) {
             const ret = arg0.message;
             return ret;
         }, arguments); },
