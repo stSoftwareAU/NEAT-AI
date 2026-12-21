@@ -193,6 +193,9 @@ pages. No review provenance marker is claimed.
   (10m13s). Formatting, linting, shell syntax, type checking and WASM bundle
   verification passed. Optional Discovery verification was automatically skipped
   because its native library was absent; the GPU smoke lane was not requested.
+- Final record checks passed:
+  `deno fmt --check docs/archive/pr-summaries/pr-summary-4283.md` and
+  `git diff --check`.
 
 Not checked: qualifying post-release field behaviour, independent
 release-archive byte comparison, independent agent review, and optional native
