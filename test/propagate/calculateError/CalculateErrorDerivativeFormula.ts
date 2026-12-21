@@ -74,6 +74,20 @@ const DERIVATIVE_THRESHOLDS: Record<string, number> = {
 };
 const DEFAULT_DERIVATIVE_THRESHOLD = 1e-8;
 
+/**
+ * Swish, Mish and GELU fall to one global minimum and then rise. Below that
+ * minimum NEAT-AI-core no longer divides by the (negative) slope: it returns
+ * the exact pre-activation step to the target (stSoftwareAU/NEAT-AI-core#1057,
+ * Issue #4296), so the derivative formula only holds from the minimum up. The
+ * falling branch is covered by test/methods/activations/VanishingGradientError.ts.
+ * Values are the minima's x to 4 decimal places, rounded towards +inf.
+ */
+const FALLING_BRANCH_BELOW: Record<string, number> = {
+  "GELU": -0.7524,
+  "Mish": -1.1923,
+  "Swish": -1.2784,
+};
+
 // ============================================================================
 // Parametric derivative formula verification
 // ============================================================================
@@ -82,6 +96,9 @@ for (const name of DERIVATIVE_FORMULA_SQUASH_NAMES) {
     `${name}.calculateError: matches derivative formula in active region`,
     () => {
       for (const [currentValue, targetValue] of VALUE_PAIRS) {
+        const minimumAt = FALLING_BRANCH_BELOW[name];
+        if (minimumAt !== undefined && currentValue < minimumAt) continue;
+
         const act = squash(name, currentValue);
         const target = squash(name, targetValue);
         if (!Number.isFinite(act) || !Number.isFinite(target)) continue;
