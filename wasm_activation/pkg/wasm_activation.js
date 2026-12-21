@@ -868,6 +868,35 @@ export function calculate_error(squash_type, current_activation, target_activati
 }
 
 /**
+ * JS `calculate_score(error, hidden_neuron_count, synapse_count,
+ * squash_complexity_penalty, mean_value_penalty, growth_cost,
+ * semantic_version?) -> number`; throws on an invalid error, count or cost term.
+ * @param {number} error
+ * @param {number} hidden_neuron_count
+ * @param {number} synapse_count
+ * @param {number} squash_complexity_penalty
+ * @param {number} mean_value_penalty
+ * @param {number} growth_cost
+ * @param {string | null} [semantic_version]
+ * @returns {number}
+ */
+export function calculate_score(error, hidden_neuron_count, synapse_count, squash_complexity_penalty, mean_value_penalty, growth_cost, semantic_version) {
+    const val2 = +error;
+    const val3 = +hidden_neuron_count;
+    const val4 = +synapse_count;
+    const val5 = +squash_complexity_penalty;
+    const val6 = +mean_value_penalty;
+    const val7 = +growth_cost;
+    var ptr0 = isLikeNone(semantic_version) ? 0 : passStringToWasm0(semantic_version, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len0 = WASM_VECTOR_LEN;
+    const ret = wasm.calculate_score(val2, val3, val4, val5, val6, val7, ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0];
+}
+
+/**
  * Issue #1518 - Calculate the finalised weight after accumulation.
  *
  * Mirrors the TypeScript `calculateWeight()` function. Performs the
@@ -1014,6 +1043,26 @@ export function categorical_error_sum_batch_packed(network, records, input_size,
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.categorical_error_sum_batch_packed(network.__wbg_ptr, ptr0, len0, val2, val3, val4);
     return ret;
+}
+
+/**
+ * JS `check_frozen_structure(request: string) -> string`.
+ * @param {string} request
+ * @returns {string}
+ */
+export function check_frozen_structure(request) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.check_frozen_structure(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
 }
 
 /**
@@ -1525,6 +1574,30 @@ export function mae_sum_batch_packed(network, records, input_size, num_outputs, 
 }
 
 /**
+ * JS `magnitude_cost() -> number`: the multiplier of the mean magnitude
+ * penalty in the complexity penalty.
+ * @returns {number}
+ */
+export function magnitude_cost() {
+    const ret = wasm.magnitude_cost();
+    return ret;
+}
+
+/**
+ * JS `magnitude_penalty(value) -> number`; the sign is ignored and infinities
+ * are clamped, so it throws only on NaN.
+ * @param {number} value
+ * @returns {number}
+ */
+export function magnitude_penalty(value) {
+    const ret = wasm.magnitude_penalty(value);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0];
+}
+
+/**
  * Fused activate + MAPE (Mean Absolute Percentage Error) calculation for batch scoring.
  *
  * MAPE formula per record: (1/n) * Σ|(output - target) / max(target, ε)|
@@ -1553,6 +1626,19 @@ export function mape_sum_batch_packed(network, records, input_size, num_outputs,
     const ptr0 = passArrayF32ToWasm0(records, wasm.__wbindgen_malloc);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.mape_sum_batch_packed(network.__wbg_ptr, ptr0, len0, val2, val3, val4);
+    return ret;
+}
+
+/**
+ * JS `mean_magnitude_penalty(values: Float64Array) -> number`; non-finite
+ * values are skipped, and no finite value answers 0. Never throws.
+ * @param {Float64Array | number[]} values
+ * @returns {number}
+ */
+export function mean_magnitude_penalty(values) {
+    const ptr0 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.mean_magnitude_penalty(ptr0, len0);
     return ret;
 }
 
@@ -1741,6 +1827,26 @@ export function read_synapse_state(index) {
     var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
     return v1;
+}
+
+/**
+ * JS `refit_frozen(request: string) -> string`.
+ * @param {string} request
+ * @returns {string}
+ */
+export function refit_frozen(request) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.refit_frozen(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
 }
 
 /**
@@ -1962,6 +2068,32 @@ export function squash(squash_type, value) {
 }
 
 /**
+ * JS `sum_magnitude_penalties(weights: Float64Array, biases: Float64Array)
+ * -> number`; weights then biases, left to right. Throws on NaN.
+ * @param {Float64Array | number[]} weights
+ * @param {Float64Array | number[]} biases
+ * @returns {number}
+ */
+export function sum_magnitude_penalties(weights, biases) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArrayF64ToWasm0(weights, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(biases, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.sum_magnitude_penalties(ptr0, len0, ptr1, len1);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0];
+}
+
+/**
  * JS `unsquash(squash_type, activation, hint)`.
  * @param {number} squash_type
  * @param {number} activation
@@ -1971,6 +2103,28 @@ export function squash(squash_type, value) {
 export function unsquash(squash_type, activation, hint) {
     const ret = wasm.unsquash(squash_type, activation, hint);
     return ret;
+}
+
+/**
+ * JS `validate_output_weights(weights: Float32Array, outputs: number) -> string`.
+ * @param {Float32Array | number[]} weights
+ * @param {number} outputs
+ * @returns {string}
+ */
+export function validate_output_weights(weights, outputs) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const val2 = +outputs;
+        const ptr0 = passArrayF32ToWasm0(weights, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.validate_output_weights(ptr0, len0, val2);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
 }
 
 /**
@@ -2160,6 +2314,19 @@ export function validate_topology_typed(from_indices, to_indices, synapse_types)
 }
 
 /**
+ * JS `value_penalty(value) -> number`; throws on a negative or non-finite value.
+ * @param {number} value
+ * @returns {number}
+ */
+export function value_penalty(value) {
+    const ret = wasm.value_penalty(value);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0];
+}
+
+/**
  * JS `version() -> string` — returns the `neat-core` Cargo package version.
  * @returns {string}
  */
@@ -2178,6 +2345,10 @@ export function version() {
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
+        __wbg_Error_208446807d0d1e30: function(arg0, arg1) {
+            const ret = Error(getStringFromWasm0(arg0, arg1));
+            return ret;
+        },
         __wbg___wbindgen_boolean_get_4f1baf9a00be3c74: function(arg0) {
             const v = arg0;
             const ret = typeof(v) === 'boolean' ? v : undefined;
@@ -2202,15 +2373,15 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_098e3df0a1fe689b: function() { return handleError(function (arg0, arg1) {
+        __wbg_call_32ec890a79552c01: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.call(arg1);
             return ret;
         }, arguments); },
-        __wbg_call_e7330d5c5723daef: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+        __wbg_call_97673ef94c463d6e: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
             return ret;
         }, arguments); },
-        __wbg_message_4ac6978227647fc7: function() { return handleError(function (arg0) {
+        __wbg_message_3c93b857013c0b13: function() { return handleError(function (arg0) {
             const ret = arg0.message;
             return ret;
         }, arguments); },
