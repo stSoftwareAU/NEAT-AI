@@ -152,14 +152,34 @@ dependencies or staged hidden paths. Read `AGENTS.md`,
   `Live docs must not name private stSoftwareAU repos`. The record's initial
   placement under live documentation caused it; moving the historical
   investigation to the archive fixes it without changing the guard.
-- The third full gate is running after that fix with a 1,200-second cap. Its
-  result is not yet known.
+- The third full gate was interrupted for the worker's mandatory budget
+  wind-down while running `test/methods/activations/EdgeCases.ts`. Its owned
+  test process was stopped (exit 137); no final aggregate result or full-gate
+  pass is claimed. The archived record and all test code were already
+  checkpointed before wind-down.
 - Native Discovery library verification was skipped because the library is not
   installed; the scorer/trainer builds and WebAssembly sync completed.
+
+The budget notice below records the uncompleted final full verification; the
+failed/interrupted outcomes above remain recorded.
+
+<!-- vibe-quality-gate-skipped required="1080s" remaining="318s" -->
+
+**Full quality gate skipped — not enough run budget.** The full gate is skipped:
+it needs 1080s (gate assumed 15m plus 180s to fix, commit and push) and only
+318s of run budget remain. The targeted checks (formatter, linter, type check
+and the tests covering the change) were run instead; the worker runs the full
+gate again before the PR is raised.
 
 ## Merge verification
 
 CI and the worker's pre-PR verification have not been observed for this update.
+
+Resume with sufficient budget:
+`timeout --kill-after=10s 1800 ./quality.sh < /dev/null`. The 14-test
+documentation guard already passes after the archive move; the remaining local
+step is an uninterrupted full gate. The production evidence remains external and
+missing, with its runbook in the archived investigation.
 
 Not performed: a production run, a qualifying production teardown trace, native
 Discovery library verification, independent reviewer delegation, or fleet-wide
