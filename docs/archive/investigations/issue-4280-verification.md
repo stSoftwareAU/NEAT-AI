@@ -40,15 +40,18 @@ completes the source-path lookup omitted by the worker's initial revalidation.
 ## Local regression evidence
 
 On the reviewed head, Deno 2.9.9 on Linux aarch64 returned
-`ok | 34 passed | 0 failed` for:
+`ok | 72 passed | 0 failed` for:
 
 ```sh
-timeout 180 deno test --no-prompt \
+timeout 240 deno test --no-prompt \
   --allow-read --allow-write --allow-env --allow-ffi --allow-run --allow-net \
   test/discovery/NeuronErrorImpactEstimator.ts \
   test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts \
   test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts \
   test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts \
+  test/docs/LiveDocsNoPrivateGrqReference.ts \
+  test/creature/NeuronUuidStability.ts \
+  test/creature/SemanticVersionStability.ts \
   < /dev/null
 ```
 
@@ -59,6 +62,10 @@ timeout 180 deno test --no-prompt \
 | `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`  |      3 | Native analysis refused; slow compute settles within fake-clock deadline plus grace; deep-network candidate returns; answered workers terminate cleanly; unanswered-request negative control |
 | `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts` |      7 | Unsettled asynchronous analysis timeout, successful completion, deadline forwarding, race-budget boundaries and failed-chunk handling                                                        |
 
+The command also passed 14 documentation-boundary tests and the 12 tests in each
+of the neuron UUID and semantic-version invariant files. The four issue-specific
+files above account for 34 of its 72 tests.
+
 The worker tests use a real Deno worker and the production message/analysis
 loops, with injected native responses and clocks. They do not exercise an actual
 production workload or prove a real host's wall-clock deadline. No new defect or
@@ -66,9 +73,9 @@ red regression was reproduced in this evidence pass.
 
 ## Production evidence searched
 
-The initial frozen archive snapshot is
-[GRQ-logs Develop@34881fddfd3b1721f0bde66173ed97f884347afe](https://github.com/stSoftwareAU/GRQ-logs/tree/34881fddfd3b1721f0bde66173ed97f884347afe),
-committed at `2026-12-21T19:12:22Z`. Its recursive tree reported
+The frozen archive snapshot is
+[GRQ-logs Develop@db6d436851c953f8dc9f332f66337797b451c885](https://github.com/stSoftwareAU/GRQ-logs/tree/db6d436851c953f8dc9f332f66337797b451c885),
+committed at `2026-12-21T21:03:37Z`. Its recursive tree reported
 `truncated: false`; neither accepted host's log is present.
 
 - `GRQ-7-nigel.log`: no commits from the #4336 merge (`2026-12-18T18:47:23Z`)
@@ -80,23 +87,17 @@ committed at `2026-12-21T19:12:22Z`. Its recursive tree reported
   [8e5024c3](https://github.com/stSoftwareAU/GRQ-logs/commit/8e5024c373c746ada70d62cacfc08ea0c81cb1a3),
   removal on `2026-12-17T03:06:29Z`. The owner's 16 December comment on #4280
   accepts this no-GPU host as an alternative evidence source.
-- The paginated archive history in that window contained 181 commits across two
+- The paginated archive history in that window contained 202 commits across three
   pages; no commit subject named GRQ-7 or GRQ-16. This subject search
   supplements the path queries and complete current tree; it does not prove
   anything about unpublished logs or differently named historical files.
-
-A final recheck used
-[Develop@cc103c7a34e4e8f58e0f1f913be7193c06bf77cb](https://github.com/stSoftwareAU/GRQ-logs/tree/cc103c7a34e4e8f58e0f1f913be7193c06bf77cb),
-committed at `2026-12-21T19:42:17Z`. Its recursive tree again reported
-`truncated: false` with no GRQ-7 or GRQ-16 filenames. Both post-fix path-history
-queries, paginated through this newer head, again returned `[]`.
 
 Release availability is confirmed:
 [v9.1.42](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.42),
 published `2026-12-18T18:47:42Z`, resolves directly to the #4336 merge commit
 `c9d8195661f157e1a80feba2a0266abf241b3535`.
-[GRQ Develop@0650b257](https://github.com/stSoftwareAU/GRQ/blob/0650b257531b7869d6197c3c321506fc4b0ae713/deno.json)
-pins `jsr:@stsoftware/neat-ai@9.1.42`. A source pin does not establish what
+[GRQ Develop@c76ec346](https://github.com/stSoftwareAU/GRQ/blob/c76ec346849e880fdebed5fda992ab71bb34aeeb/deno.json)
+pins `jsr:@stsoftware/neat-ai@9.1.43`. A source pin does not establish what
 either accepted host executed.
 
 | Required production evidence                                                   | Result at the final recheck                 |
