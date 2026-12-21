@@ -1,10 +1,10 @@
 ## Summary
 
-Refreshed the verification record for the already-delivered seed-finalisation
-fixes. The full quality gate now passes. The checked downstream archive still
-lacks the required fixed-release portfolio sampler log, so field verification
-remains missing — external. Retained the immutable-snapshot retrieval procedure.
-Part of #4283.
+Recorded new immutable archive evidence: 41 portfolio sampler attempts fail
+during Discovery setup, before seed finalisation can run. None establishes the
+required behaviour on NEAT-AI 9.1.43 or later. Preserve the delivered fixes and
+the retrieval procedure; field verification remains missing — external. Part of
+#4283.
 
 ## Spec
 
@@ -85,12 +85,35 @@ The fresh deployment and archive checks do not establish a qualifying run:
 - Downstream Develop `0650b257531b7869d6197c3c321506fc4b0ae713`, version
   1.2.202, still pins `jsr:@stsoftware/neat-ai@9.1.42`. This is manifest
   evidence, not an observation of the host's deployed version.
-- Archive snapshot `c22cf91870b3e7830d8a67382b4e27105b416f0b`, committed
-  2026-12-21T08:49:33Z, has a complete, untruncated tree of 16 files. It
-  contains no `Mac-Ultra-M2-portfolio.log`; the only Mac-Ultra-M2 path is the
-  elephant log. The portfolio-path history query since the 9.1.43 release
-  returns zero commits at this snapshot.
-- The latest archived portfolio sampler log remains at revision
+- Archive snapshot `26e1520b9319548be13e288749e42adc50ad25ca`, committed
+  2026-12-21T15:02:57Z, has a complete, untruncated tree of 20 files. It now
+  contains `Mac-Ultra-M2-portfolio.log`, blob
+  `d5962c63240ab3e10f5cdc755507d960fdd9a915` (8,671 bytes).
+- Retrieved every portfolio-path revision since the 9.1.43 release at that
+  snapshot: **41 logs**, committed from 2026-12-21T10:23:28Z through
+  2026-12-21T15:02:57Z. All 41 report a Discovery dependency authentication
+  failure and sampler exit 1. None contains a NEAT-AI runtime-version line,
+  `[Learn] [seed]`, or `seed-finalise`; these are setup failures, not successful
+  seeding runs. The earliest revision is
+  `fca5c5a8d76c06c5d72b1496f3595b2e0862ed96`.
+- The latest log identifies GRQ 1.2.202 at `0650b257`, sampler mode and the
+  Mac-Ultra-M2 host. Relevant excerpts (line numbers in the immutable blob):
+
+```text
+50: GRQ version: 1.2.202
+51: GRQ commit: 0650b257 2026-12-20T02:17:41Z
+61: Option: sampler
+81: error: failed to get `neat-compact-f32` as a dependency of package `neat_ai_discovery v0.74.386 (/Volumes/GRQ-data/Portfolio/NEAT-AI-Discovery)`
+96:   failed to authenticate when downloading repository: ssh://git@github.com/stSoftwareAU/NEAT-AI-core
+106: [stage] FAIL: sampler exited 1
+123: Task failed with status 1 at 2026-12-22 02:02:50 AEDT [option=sampler]
+```
+
+The deployment/sampler pipeline must advance the downstream pin and complete
+Discovery setup before it can produce the closing evidence. An absence of
+seed-finalisation stalls in a setup failure does not satisfy the criterion.
+
+- The earlier archived portfolio sampler run at revision
   `daf6b556a8765a3aecef5fc8d58ae0d5e71407c4`, blob
   `f4e58193ddb9b8da1d55b3edd03e2d4edb0e028f`: GRQ 1.2.194 / `334dc505`, NEAT-AI
   9.1.33. It identifies portfolio@Mac-Ultra-M2, starts at 2026-12-18 08:37:16
@@ -104,9 +127,9 @@ The fresh deployment and archive checks do not establish a qualifying run:
 Task failed with status 137 at 2026-12-18 10:05:41 AEDT [option=sampler]
 ```
 
-This run predates the core optimisation and cannot verify its fixed-release
-behaviour. From an authorised Linux log-archive checkout with `gh` and
-`timeout`, retain a newly published log and its immutable revision without
+That earlier run predates the core optimisation and cannot verify its
+fixed-release behaviour. From an authorised Linux log-archive checkout with `gh`
+and `timeout`, retain a newly published log and its immutable revision without
 printing its contents:
 
 ```bash
@@ -165,9 +188,10 @@ documentation change. No independent reviewer verdict is claimed.
 - **missing** — Closing evidence: a quoted portfolio@Mac-Ultra-M2 sampler log on
   the fixed release that gets past generation-0 seeding with no stall attributed
   to seed finalisation. — reason: external: the deployment and sampler pipeline
-  must publish this host's qualifying run on 9.1.43 or later. The checked
-  archive through 2026-12-21T08:49:33Z contains no such log. The retrieval
-  procedure is above.
+  must advance its 9.1.42 pin, recover Discovery setup, and publish this host's
+  qualifying run on 9.1.43 or later. The 41 newly retrieved attempts through
+  2026-12-21T15:02:57Z all fail before seeding. The retrieval procedure is
+  above.
 
 ## Standards Review
 
