@@ -891,6 +891,11 @@ export function squash(squash_type: number, value: number): number;
 export function unsquash(squash_type: number, activation: number, hint: number): number;
 
 /**
+ * JS `validate_output_weights(weights: Float32Array, outputs: number) -> string`.
+ */
+export function validate_output_weights(weights: Float32Array | number[], outputs: number): string;
+
+/**
  * JS `validate_range(squash_type, activation) -> boolean`.
  */
 export function validate_range(squash_type: number, activation: number): boolean;
@@ -1043,6 +1048,7 @@ export interface InitOutput {
     readonly shrink_outlier: (a: number, b: number) => [number, number, number];
     readonly squash: (a: number, b: number) => number;
     readonly unsquash: (a: number, b: number, c: number) => number;
+    readonly validate_output_weights: (a: number, b: number, c: number) => [number, number];
     readonly validate_range: (a: number, b: number) => number;
     readonly validate_structural_integrity: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number];
     readonly validate_topology: (a: number, b: number, c: number, d: number) => [number, number];

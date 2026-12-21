@@ -69,6 +69,7 @@ export const score_verified_prune: (a: number, b: number, c: any, d: any) => [nu
 export const shrink_outlier: (a: number, b: number) => [number, number, number];
 export const squash: (a: number, b: number) => number;
 export const unsquash: (a: number, b: number, c: number) => number;
+export const validate_output_weights: (a: number, b: number, c: number) => [number, number];
 export const validate_range: (a: number, b: number) => number;
 export const validate_structural_integrity: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number];
 export const validate_topology: (a: number, b: number, c: number, d: number) => [number, number];

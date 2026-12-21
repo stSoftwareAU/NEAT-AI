@@ -71,7 +71,7 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   NEAT-AI-core (`check_frozen_structure`, `refit_frozen`). `FrozenStructure.ts`
   and `FrozenRefit.ts` are thin calls into core, so the rule (type, bias, squash
   and inward synapses of a frozen neuron; every frozen synapse) is defined once
-  in Rust. Pins NEAT-AI-core to `c5e5f76`.
+  in Rust. Pins NEAT-AI-core to `233eaf9`.
 
 - **Issue #4309:** `evolveDir` (and so `evolveDataSet`) refuses to start when
   `trainPerGen > 0` and the cost is one the Rust trainer does not take (anything
