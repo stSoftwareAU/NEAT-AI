@@ -167,16 +167,46 @@ not remeasured in this run.
 
 <!-- vibe-spec-review inputs="diff+issue-body" -->
 
-- **met** — 1. grep shows src/architecture/Score.ts contains no Math.log10, no decade-cap arithmetic, no MAGNITUDE_DECADE_CAP, and no complexity-penalty or version-penalty arithmetic. — evidence: `src/architecture/Score.ts:83 delegates scalar penalties to WASM; src/architecture/Score.ts:323 delegates final scoring to wasmCalculateScore. Diff against milestone 129c4e10 removes the retired formulas and constant.` — reviewer: met
-- **met** — 2. src/architecture/Score.ts contains no "must stay identical" comment, in either case. — evidence: `src/architecture/Score.ts:24 identifies core as formula owner; case-insensitive source search confirms both former comments are absent.` — reviewer: met
-- **met** — 3. These tests pass with their expected values unchanged: test/score/MagnitudeSelectionPressure.ts, test/architecture/Score.ts, test/score/IncrementalScoreUpdate.ts, test/score/FullCorpusScoreFixture.ts (bit for bit), test/architecture/ScoreFidelity.ts, test/score/ScoreCacheWeightBias.ts. — evidence: `The branch diff preserves all six suites' existing expectations and golden data. docs/archive/pr-summaries/pr-summary-4304.md:83 records 250 focused tests passing, including these suites; runtime results were not independently rerun during this read-only review.` — reviewer: met
-- **met** — 4. A new test asserts that the full path (calculate) and the incremental path (updateScoreForWeightChange) give the same hand-worked literal score for the same creature and weight change. — evidence: `test/score/IncrementalScoreUpdate.ts:27::IncrementalScoreUpdate: full and incremental scores match a hand-worked literal asserts initial score 0.8944075 and changed-weight score 0.8916325 through both paths.` — reviewer: met
-- **met** — 5. A test asserts that calculate throws, rather than falling back to TypeScript, when WASM is unavailable. Extend test/score/ScoreScanRequiresWasm.ts for this. — evidence: `test/score/ScoreScanRequiresWasm.ts::calculate: cold cache throws without WASM and ::calculate: populated cache still requires the WASM score formula assert specific WASM refusal after successful module import, with a healthy scoring control.` — reviewer: met
-- **met** — 6. ./quality.sh passes. — evidence: `docs/archive/pr-summaries/pr-summary-4304.md:85 records ./quality.sh exiting 0 with 9929 passed, 0 failed and 45 ignored; optional native Discovery was skipped. This recorded result was not independently rerun during this read-only review.` — reviewer: met
+- **met** — 1. grep shows src/architecture/Score.ts contains no Math.log10, no
+  decade-cap arithmetic, no MAGNITUDE_DECADE_CAP, and no complexity-penalty or
+  version-penalty arithmetic. — evidence:
+  `src/architecture/Score.ts:83 delegates scalar penalties to WASM; src/architecture/Score.ts:323 delegates final scoring to wasmCalculateScore. Diff against milestone 129c4e10 removes the retired formulas and constant.`
+  — reviewer: met
+- **met** — 2. src/architecture/Score.ts contains no "must stay identical"
+  comment, in either case. — evidence:
+  `src/architecture/Score.ts:24 identifies core as formula owner; case-insensitive source search confirms both former comments are absent.`
+  — reviewer: met
+- **met** — 3. These tests pass with their expected values unchanged:
+  test/score/MagnitudeSelectionPressure.ts, test/architecture/Score.ts,
+  test/score/IncrementalScoreUpdate.ts, test/score/FullCorpusScoreFixture.ts
+  (bit for bit), test/architecture/ScoreFidelity.ts,
+  test/score/ScoreCacheWeightBias.ts. — evidence:
+  `The branch diff preserves all six suites' existing expectations and golden data. docs/archive/pr-summaries/pr-summary-4304.md:83 records 250 focused tests passing, including these suites; runtime results were not independently rerun during this read-only review.`
+  — reviewer: met
+- **met** — 4. A new test asserts that the full path (calculate) and the
+  incremental path (updateScoreForWeightChange) give the same hand-worked
+  literal score for the same creature and weight change. — evidence:
+  `test/score/IncrementalScoreUpdate.ts:27::IncrementalScoreUpdate: full and incremental scores match a hand-worked literal asserts initial score 0.8944075 and changed-weight score 0.8916325 through both paths.`
+  — reviewer: met
+- **met** — 5. A test asserts that calculate throws, rather than falling back to
+  TypeScript, when WASM is unavailable. Extend
+  test/score/ScoreScanRequiresWasm.ts for this. — evidence:
+  `test/score/ScoreScanRequiresWasm.ts::calculate: cold cache throws without WASM and ::calculate: populated cache still requires the WASM score formula assert specific WASM refusal after successful module import, with a healthy scoring control.`
+  — reviewer: met
+- **met** — 6. ./quality.sh passes. — evidence:
+  `docs/archive/pr-summaries/pr-summary-4304.md:85 records ./quality.sh exiting 0 with 9929 passed, 0 failed and 45 ignored; optional native Discovery was skipped. This recorded result was not independently rerun during this read-only review.`
+  — reviewer: met
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — Earlier self-review-only provenance became stale after independent review; commit f2900642 replaces those claims with reviewer identities, scope and execution limitations. — evidence: `docs/archive/pr-summaries/pr-summary-4304.md:60` — reason: fixed in this diff
-- **clean** — Checked applicable conventions in ../VibeCoder/CODING-STANDARDS.md: Australian English, KISS, DRY, removal of superseded formulas, propagated WASM failures, behavioural assertions, preserved existing expectations, documented base comparison and accurate review scope. No additional departure found; t
+- **violation** — Earlier self-review-only provenance became stale after
+  independent review; commit f2900642 replaces those claims with reviewer
+  identities, scope and execution limitations. — evidence:
+  `docs/archive/pr-summaries/pr-summary-4304.md:60` — reason: fixed in this diff
+- **clean** — Checked applicable conventions in
+  ../VibeCoder/CODING-STANDARDS.md: Australian English, KISS, DRY, removal of
+  superseded formulas, propagated WASM failures, behavioural assertions,
+  preserved existing expectations, documented base comparison and accurate
+  review scope. No additional departure found; t
