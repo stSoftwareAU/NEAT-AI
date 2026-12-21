@@ -84,7 +84,7 @@ because the executor instruction prohibits delegation.
 - **missing** — No frozen-topology comparison or refit logic remains in
   TypeScript; `FrozenStructure.ts` and `FrozenRefit.ts` are thin WASM wrappers
   or gone. — reason: blocked: stSoftwareAU/VibeCoder#5999 — the compatible core
-  fix cannot be pushed. Bundle vendoring, loader bindings and caller migration
+  fix cannot be pushed. Bundle import, loader bindings and caller migration
   remain outstanding; the asset-host HTTP 403 is an additional constraint.
 - **met** — Core's tests cover the agreed contract, including bias. — evidence:
   core PR #1064 and the successful native frozen-structure suite; this part was
