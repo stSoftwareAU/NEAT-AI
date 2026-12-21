@@ -165,6 +165,9 @@ let validateRangeFn:
   | null = null;
 let limitRangeFn: ((squashType: number, value: number) => number) | null = null;
 let versionFn: (() => string) | null = null;
+let validateOutputWeightsFn:
+  | ((weights: Float32Array, outputs: number) => string)
+  | null = null;
 
 // Issue #1959 - Selective WASM residency for read-heavy topology operations
 let validateTopologyFn:
@@ -326,6 +329,7 @@ function assignFunctionPointers(module: WasmModule): void {
   validateRangeFn = module.validate_range;
   limitRangeFn = module.limit_range;
   versionFn = module.version;
+  validateOutputWeightsFn = module.validate_output_weights;
   // Issue #1959 - Selective WASM residency for read-heavy topology operations
   validateTopologyFn = module.validate_topology;
   validateTopologyTypedFn = module.validate_topology_typed;
@@ -613,6 +617,11 @@ export function getLimitRangeFn(): typeof limitRangeFn {
 
 export function getVersionFn(): typeof versionFn {
   return versionFn;
+}
+
+/** Core owns numeric output-weight validation for scoring and training. */
+export function getValidateOutputWeightsFn(): typeof validateOutputWeightsFn {
+  return validateOutputWeightsFn;
 }
 
 // Issue #1519 - Elastic error distribution getter
