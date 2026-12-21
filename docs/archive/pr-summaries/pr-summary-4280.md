@@ -36,8 +36,8 @@ production-evidence gap, with a verification runbook in
   their five merge commits and pull requests were read through GitHub APIs;
   `INTENT.md` was absent. Log paths were checked in their owning archive.
 - The owner's 16 December comment accepts no-GPU GRQ-16 as an alternative to
-  GRQ-7. The archive snapshot ends at `2026-12-21T19:12:22Z`: this is a two-host
-  evidence search, not a fleet-wide success measurement.
+  GRQ-7. The final archive recheck ends at `2026-12-21T19:42:17Z`: this is a
+  two-host evidence search, not a fleet-wide success measurement.
 
 ## Evidence
 
@@ -48,7 +48,7 @@ production-evidence gap, with a verification runbook in
   resolves directly to #4336's merge commit
   `c9d8195661f157e1a80feba2a0266abf241b3535`. Consumer
   `Develop@0650b257531b7869d6197c3c321506fc4b0ae713` pins 9.1.42.
-- Archive `Develop@34881fddfd3b1721f0bde66173ed97f884347afe` has neither
+- Archive `Develop@cc103c7a34e4e8f58e0f1f913be7193c06bf77cb` has neither
   accepted host's log; neither path has a post-fix commit. No qualifying
   discovery/teardown excerpt can be quoted from it.
 - Documentation only; no visual surface or production behaviour changes.

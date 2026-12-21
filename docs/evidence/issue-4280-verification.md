@@ -66,7 +66,7 @@ red regression was reproduced in this evidence pass.
 
 ## Production evidence searched
 
-The frozen archive snapshot is
+The initial frozen archive snapshot is
 [GRQ-logs Develop@34881fddfd3b1721f0bde66173ed97f884347afe](https://github.com/stSoftwareAU/GRQ-logs/tree/34881fddfd3b1721f0bde66173ed97f884347afe),
 committed at `2026-12-21T19:12:22Z`. Its recursive tree reported
 `truncated: false`; neither accepted host's log is present.
@@ -85,6 +85,12 @@ committed at `2026-12-21T19:12:22Z`. Its recursive tree reported
   supplements the path queries and complete current tree; it does not prove
   anything about unpublished logs or differently named historical files.
 
+A final recheck used
+[Develop@cc103c7a34e4e8f58e0f1f913be7193c06bf77cb](https://github.com/stSoftwareAU/GRQ-logs/tree/cc103c7a34e4e8f58e0f1f913be7193c06bf77cb),
+committed at `2026-12-21T19:42:17Z`. Its recursive tree again reported
+`truncated: false` with no GRQ-7 or GRQ-16 filenames. Both post-fix path-history
+queries, paginated through this newer head, again returned `[]`.
+
 Release availability is confirmed:
 [v9.1.42](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.42),
 published `2026-12-18T18:47:42Z`, resolves directly to the #4336 merge commit
@@ -93,7 +99,7 @@ published `2026-12-18T18:47:42Z`, resolves directly to the #4336 merge commit
 pins `jsr:@stsoftware/neat-ai@9.1.42`. A source pin does not establish what
 either accepted host executed.
 
-| Required production evidence                                                   | Result in this snapshot                     |
+| Required production evidence                                                   | Result at the final recheck                 |
 | ------------------------------------------------------------------------------ | ------------------------------------------- |
 | Host and actually executed fixed release                                       | Missing for both accepted hosts             |
 | GPU analysis unavailable during the discovery                                  | Missing on a fixed-release run              |
