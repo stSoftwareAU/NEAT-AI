@@ -1625,6 +1625,25 @@ export function msle_sum_batch_packed(network, records, input_size, num_outputs,
 }
 
 /**
+ * JS `pick_outlier(values: Float64Array, limit, draw) -> number`; throws on a refusal.
+ * @param {Float64Array | number[]} values
+ * @param {number} limit
+ * @param {number} draw
+ * @returns {number}
+ */
+export function pick_outlier(values, limit, draw) {
+    const val2 = +limit;
+    const val3 = +draw;
+    const ptr0 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.pick_outlier(ptr0, len0, val2, val3);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0] >>> 0;
+}
+
+/**
  * JS `prune_neuron(request: string) -> string`.
  * @param {string} request
  * @returns {string}
@@ -1918,6 +1937,20 @@ export function score_verified_prune(request, scorer, expired) {
 }
 
 /**
+ * JS `shrink_outlier(value, limit) -> number`; throws on a refusal.
+ * @param {number} value
+ * @param {number} limit
+ * @returns {number}
+ */
+export function shrink_outlier(value, limit) {
+    const ret = wasm.shrink_outlier(value, limit);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0];
+}
+
+/**
  * JS `squash(squash_type, value)` → `apply_squash(SquashType, f32)`.
  * @param {number} squash_type
  * @param {number} value
@@ -2169,15 +2202,15 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_8d04654b55745857: function() { return handleError(function (arg0, arg1, arg2, arg3) {
-            const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
-            return ret;
-        }, arguments); },
-        __wbg_call_bdc05df780d16faf: function() { return handleError(function (arg0, arg1) {
+        __wbg_call_098e3df0a1fe689b: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.call(arg1);
             return ret;
         }, arguments); },
-        __wbg_message_5566af843fb6e3be: function() { return handleError(function (arg0) {
+        __wbg_call_e7330d5c5723daef: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+            const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
+            return ret;
+        }, arguments); },
+        __wbg_message_4ac6978227647fc7: function() { return handleError(function (arg0) {
             const ret = arg0.message;
             return ret;
         }, arguments); },

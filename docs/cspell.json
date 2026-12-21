@@ -482,6 +482,7 @@
     "mkdirp",
     "mktemp",
     "modeling",
+    "mpmath",
     "msle",
     "msle",
     "nbase",

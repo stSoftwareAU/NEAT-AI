@@ -145,6 +145,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4296:** `calculateError` for Mish, Swish and GELU deep in the
+  negative tail no longer returns 0 or the ±100 clamp. The `neatCore` pin moves
+  to NEAT-AI-core `8650112`, which returns the exact pre-activation step to the
+  target past each activation's minimum (NEAT-AI-core #1057). The same pin
+  carries NEAT-AI-core #1058, which indexes inward synapses once per IF repair
+  pass (Issues #4281, #4283). The Mish, Swish and GELU cases removed in #4295
+  are back in `test/methods/activations/VanishingGradientError.ts`, checked
+  against mpmath values.
+
 - **Issue #4280:** discovery's error-share estimator
   (`CreatureErrorImpactEstimator`) now runs one reverse pass linear in synapses
   instead of walking every path, which grew as fan-in^depth and could hold a

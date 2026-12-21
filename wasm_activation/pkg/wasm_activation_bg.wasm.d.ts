@@ -50,6 +50,7 @@ export const mae_sum_batch_packed: (a: number, b: number, c: number, d: number, 
 export const mape_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const pick_outlier: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const prune_neuron: (a: number, b: number) => [number, number];
 export const prune_synapse: (a: number, b: number) => [number, number];
 export const read_all_neuron_state: () => [number, number];
@@ -63,6 +64,7 @@ export const scan_available_connections: (a: number, b: number, c: number, d: nu
 export const scan_max_bias: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const scan_max_weight: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const score_verified_prune: (a: number, b: number, c: any, d: any) => [number, number];
+export const shrink_outlier: (a: number, b: number) => [number, number, number];
 export const squash: (a: number, b: number) => number;
 export const unsquash: (a: number, b: number, c: number) => number;
 export const validate_range: (a: number, b: number) => number;

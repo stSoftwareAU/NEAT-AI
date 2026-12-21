@@ -209,6 +209,19 @@ Deno.test("SubNeuron leaves frozen neurons and synapses in place", () => {
   );
 });
 
+Deno.test("SubNeuron leaves the creature unchanged when every hidden neuron is frozen", () => {
+  const out = sweep(
+    () => {
+      const json = baseJSON();
+      for (const n of json.neurons) if (n.type === "hidden") n.frozen = true;
+      return json;
+    },
+    (c) => new SubNeuron(c),
+    4296,
+  );
+  assertEquals(out.changed, 0, "no frozen neuron may be removed");
+});
+
 Deno.test("ModSquash leaves frozen neurons in place", () => {
   const out = sweep(partlyFrozenJSON, (c) => new ModActivation(c), 4265);
   assert(out.squashChanged > 0, "positive control: a squash still changed");
