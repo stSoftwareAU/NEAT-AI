@@ -1,0 +1,168 @@
+# Issue #4280: discovery verification record
+
+Part of [#4280](https://github.com/stSoftwareAU/NEAT-AI/issues/4280). The
+implementation is delivered; closing production evidence remains missing. Here,
+[Discovery](../GLOSSARY.md#-themed--house-terms) means the library's
+error-guided structural search. GPU means graphics processing unit.
+
+## Revalidation against Develop
+
+Reviewed `Develop@2120fc1943cf6aa9637c433a33aee0d375aba2c0` on 21 December 2026.
+Classification: **partially superseded**. These merged changes are preserved;
+this evidence update changes no production code or tests.
+
+| Delivered requirement                                                                                                           | Merged change                                              | Source commit                              |
+| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------ |
+| Per-neuron entry/exit tracing; fallback race bounded by the analysis deadline, including when the per-chunk cap is zero         | [#4286](https://github.com/stSoftwareAU/NEAT-AI/pull/4286) | `2118181bbe02a08d19e3cfac7298ffe1f308aa85` |
+| Deadline checks during synchronous squash/harmful-neuron work; real worker settlement and termination regression                | [#4289](https://github.com/stSoftwareAU/NEAT-AI/pull/4289) | `b98b87b17c682adad1cfafb659a4188fa4fb9186` |
+| Deadline checks inside a candidate squash's scoring pass                                                                        | [#4291](https://github.com/stSoftwareAU/NEAT-AI/pull/4291) | `17f1288b184cf8855c49e8d80ff680d996061d12` |
+| Linear error-share pass, defined recurrent-edge treatment, checks around the impact estimate, deep-network candidate regression | [#4336](https://github.com/stSoftwareAU/NEAT-AI/pull/4336) | `c9d8195661f157e1a80feba2a0266abf241b3535` |
+
+GitHub commit-history queries used the fully qualified paths below, with
+`since=2026-12-15T03:06:16Z` and the reviewed head as `sha`:
+
+- `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`:
+  #4286.
+- `src/architecture/ErrorGuidedStructuralEvolution/DiscoverStructureAnalysis.ts`:
+  #4286 and #4289.
+- `src/architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts`:
+  #4286, #4289, #4291, #4336 and
+  [#4297](https://github.com/stSoftwareAU/NEAT-AI/pull/4297)
+  (`9b70bc9cdb1ac0d16e80e9f86d9ed2637d77b302`). #4297 moves scalar activation
+  maths to WebAssembly and retains the deadline checks; that migration is
+  preserved too.
+- `src/discovery/NeuronErrorImpactEstimator.ts`: #4336.
+- `INTENT.md`: no commits returned; the contents endpoint returned HTTP 404.
+
+The corresponding commit details and pull requests were read through `gh`. This
+completes the source-path lookup omitted by the worker's initial revalidation.
+
+## Local regression evidence
+
+On the reviewed head, Deno 2.9.9 on Linux aarch64 returned
+`ok | 34 passed | 0 failed` for:
+
+```sh
+timeout 180 deno test --no-prompt \
+  --allow-read --allow-write --allow-env --allow-ffi --allow-run --allow-net \
+  test/discovery/NeuronErrorImpactEstimator.ts \
+  test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts \
+  test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts \
+  test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts \
+  < /dev/null
+```
+
+| Existing test file                                                       | Passed | Behaviour exercised                                                                                                                                                                          |
+| ------------------------------------------------------------------------ | -----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test/discovery/NeuronErrorImpactEstimator.ts`                           |      8 | Literal small-network shares, multiple outputs, shared upstream paths, 20 hidden layers, self-loop and backward-edge rules                                                                   |
+| `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts`          |     16 | Trace outcomes, load/compute/scoring/impact deadlines, errors, logging disabled, deep-network improving candidate                                                                            |
+| `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`  |      3 | Native analysis refused; slow compute settles within fake-clock deadline plus grace; deep-network candidate returns; answered workers terminate cleanly; unanswered-request negative control |
+| `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts` |      7 | Unsettled asynchronous analysis timeout, successful completion, deadline forwarding, race-budget boundaries and failed-chunk handling                                                        |
+
+The worker tests use a real Deno worker and the production message/analysis
+loops, with injected native responses and clocks. They do not exercise an actual
+production workload or prove a real host's wall-clock deadline. No new defect or
+red regression was reproduced in this evidence pass.
+
+## Production evidence searched
+
+The frozen archive snapshot is
+[GRQ-logs Develop@34881fddfd3b1721f0bde66173ed97f884347afe](https://github.com/stSoftwareAU/GRQ-logs/tree/34881fddfd3b1721f0bde66173ed97f884347afe),
+committed at `2026-12-21T19:12:22Z`. Its recursive tree reported
+`truncated: false`; neither accepted host's log is present.
+
+- `GRQ-7-nigel.log`: no commits from the #4336 merge (`2026-12-18T18:47:23Z`)
+  through this snapshot. Its latest path change is
+  [401ce541](https://github.com/stSoftwareAU/GRQ-logs/commit/401ce5411192023bda77d680ae8e0cedd52f76f6),
+  removal on `2026-12-15T03:07:04Z`.
+- `GRQ-16-grq.log`: the same post-fix query returned `[]`. Its latest path
+  change is
+  [8e5024c3](https://github.com/stSoftwareAU/GRQ-logs/commit/8e5024c373c746ada70d62cacfc08ea0c81cb1a3),
+  removal on `2026-12-17T03:06:29Z`. The owner's 16 December comment on #4280
+  accepts this no-GPU host as an alternative evidence source.
+- The paginated archive history in that window contained 181 commits across two
+  pages; no commit subject named GRQ-7 or GRQ-16. This subject search
+  supplements the path queries and complete current tree; it does not prove
+  anything about unpublished logs or differently named historical files.
+
+Release availability is confirmed:
+[v9.1.42](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.42),
+published `2026-12-18T18:47:42Z`, resolves directly to the #4336 merge commit
+`c9d8195661f157e1a80feba2a0266abf241b3535`.
+[GRQ Develop@0650b257](https://github.com/stSoftwareAU/GRQ/blob/0650b257531b7869d6197c3c321506fc4b0ae713/deno.json)
+pins `jsr:@stsoftware/neat-ai@9.1.42`. A source pin does not establish what
+either accepted host executed.
+
+| Required production evidence                                                   | Result in this snapshot                     |
+| ------------------------------------------------------------------------------ | ------------------------------------------- |
+| Host and actually executed fixed release                                       | Missing for both accepted hosts             |
+| GPU analysis unavailable during the discovery                                  | Missing on a fixed-release run              |
+| Discovery identifier and complete analysis/response trace                      | Missing                                     |
+| Matching `evolveDir` teardown and return context                               | Missing                                     |
+| Neither `results are lost` nor `could not be stopped` within that complete run | Not assessed: no qualifying interval exists |
+
+**External remainder:** the existing production runner on GRQ-7 or GRQ-16 must
+produce and upload one complete fixed-release, GPU-unavailable run. The archive
+cannot establish whether either host has already run it. No new time deferral is
+requested, and absence of logs is not recorded as success.
+
+## Verification runbook
+
+1. On GRQ-7, or the owner-accepted GRQ-16 alternative, use the existing
+   production runner with NEAT-AI 9.1.42 or a later release verified to contain
+   #4336. Capture its source commit, host/user, runtime release banner and run
+   start/end times. Enable `log: 1` in the options passed to `evolveDir`;
+   `shouldLogDiscovery` also accepts `verbose: true`, but the worker's
+   start/completion messages specifically require `log`.
+2. Keep native recording available and discovery enabled. On GRQ-7 set
+   `NEAT_AI_DISCOVERY_GPU=off` for the runner; on GRQ-16 capture the runtime's
+   no-usable-GPU diagnostic. Retain the runtime refusal/fallback lines too:
+   setting an environment variable alone is not execution evidence. Allow a
+   discovery to finish and the same `evolveDir` to return normally.
+3. Preserve the complete log from before that `evolveDir` starts until after
+   teardown and return, including standard error. Upload it through the existing
+   archive mechanism. A rotated tail, missing start, process kill, interrupted
+   upload or unfinished teardown is inconclusive.
+4. Freeze the resulting archive commit and retrieve the full file. These
+   read-only commands inspect the next snapshot without shallow-checkout
+   assumptions:
+
+   ```sh
+   set -euo pipefail
+   archive_revision=$(gh api repos/stSoftwareAU/GRQ-logs/branches/Develop --jq .commit.sha)
+   gh api "repos/stSoftwareAU/GRQ-logs/git/trees/$archive_revision?recursive=1" \
+     --jq '{sha,truncated,paths:[.tree[].path]}'
+   gh api "repos/stSoftwareAU/GRQ-logs/commits?sha=$archive_revision&since=2026-12-18T18:47:23Z&path=GRQ-7-nigel.log&per_page=100" \
+     --paginate --jq '[.[]|{sha,date:.commit.committer.date}]'
+   gh api "repos/stSoftwareAU/GRQ-logs/commits?sha=$archive_revision&since=2026-12-18T18:47:23Z&path=GRQ-16-grq.log&per_page=100" \
+     --paginate --jq '[.[]|{sha,date:.commit.committer.date}]'
+   ```
+
+   For the selected filename and frozen commit, use `gh api`'s contents endpoint
+   with `Accept: application/vnd.github.raw+json` to download the complete file
+   to a private scratch directory. Check that the transfer succeeded and the
+   tree was not truncated. Do not commit raw production logs, credentials, input
+   data or domain-specific output here.
+5. Record the full discovery identifier and worker/task identifier. Quote its
+   neuron entry/exit lines, `analysis complete`, cleanup completion,
+   `[Worker] Discovery complete ... preparing response...`, and caller-side
+   receipt/result context. The worker completion message precedes response
+   construction, so that line alone does not prove the caller received it. An
+   `outcome=candidate` squash exit additionally exercises the former expensive
+   estimator branch; report whether it occurred.
+6. Trace forward to the matching `[evolveDir] teardown complete:` and normal
+   return. Inspect that whole run, including lines after the teardown summary:
+   `handleUnreclaimableWorkers` can emit its warning after the summary. Require
+   no `results are lost` and no `could not be stopped` anywhere in the interval.
+   Record the exact line range, teardown counts and surrounding run boundaries.
+   A clean teardown from another run does not qualify.
+7. Add a sanitised excerpt with immutable archive links and line numbers to this
+   record, then reassess the closing criterion. Keep it missing when any
+   provenance, fallback, response or teardown boundary is absent.
+
+The logging checks above were read in `DiscoveryPerformance.ts`,
+`DiscoveryGpuPolicy.ts`, `DataRecorder.ts` and `WorkerProcessor.ts` under
+`src/architecture/ErrorGuidedStructuralEvolution/` or
+`src/multithreading/workers/`, and in `src/creature/BoundedEvolveTeardown.ts`.
+No production run, qualifying teardown interval or fleet-wide success rate was
+verified in this pass.
