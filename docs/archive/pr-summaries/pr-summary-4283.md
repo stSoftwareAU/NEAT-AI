@@ -1,226 +1,178 @@
 ## Summary
 
-Generation-0 seed finalisation no longer blocks the event loop in one
-synchronous batch. `Neat.populatePopulation` and
-`Neat.finaliseDeferredWarmupSeeds` now finalise one creature at a time, in a new
-private helper `finaliseCooperatively`. Before each creature it checks admission
-and yields through the run's `EvolutionWork` (`continueEvolution`). It then
-reports `operation=seed-finalise progress=i/n`, so a watchdog breach names the
-batch rather than `population-repair`, and returns `false` once the run is
-abandoned.
-
-The closing GRQ log can only come from a release. Part of #4283.
+Revalidated the delivered seed-finalisation fixes and recorded the remaining
+field-evidence gap. This change updates documentation only. Part of #4283.
 
 ## Spec
 
 ### Intent and Rationale
 
-- `finaliseExactZero` is a full export → WASM `compact_creature` → parse round
-  trip, about 0.5 s per creature at 13k neurons (as measured in the issue). The
-  loop over every import plus the seed held the thread for its whole length, and
-  no operation was reported, so the stale `population-repair` label took the
-  blame.
-- Reusing `continueEvolution` and `EvolutionWork.report` (the #4230 mechanism)
-  puts the batch on the same yield, abandon and label path as the rest of
-  generation construction, with no new mechanism.
+- The implementation is already delivered by PR #4293 and the core pin in PR
+  #4341. Existing passing tests confirm that work; this run adds no repair
+  algorithm or speculative performance change.
+- Closing evidence remains missing external verification: the available logs do
+  not contain the required sampler run on NEAT-AI 9.1.43 or later.
 
 ### Essential Design Decisions
 
-- Both batches share one helper, so the imported-seed batch and the deferred
-  warm-up batch cannot drift apart. `finaliseDeferredWarmupSeeds(work)` takes
-  the work controller as a required parameter and returns `Promise<boolean>`.
-- When `populatePopulation` is abandoned during the batch, it marks the phase
-  `untracked` and returns before deduplication. This mirrors its existing
-  abandon return after `mutateAsync`.
-- `evolve` marks the phase `untracked` after the deferred batch, so the
-  `seed-finalise` label does not stay up over the pre-fitness work. If the batch
-  returned `false` (or the abandon epoch moved), `evolve` leaves the generation
-  there, before `enterInFlightPhase` creates a fresh abort signal that would not
-  inherit the cancellation and before fitness can start on an unscored
-  population during teardown. It returns the abandoned-generation result marked
-  `constructionAbandoned`, so `evolveDir` and `evolveRL` do not bank it. A
-  pre-fitness abandon can meet a population with no scored creature (a resumed
-  warm-up run), so `abandonedGenerationResult` is given a snapshot from
-  `preFitnessAbandonSnapshot`, which never asserts a score: the best scored
-  member (a tie keeps the previous champion), else the previous champion, else
-  the first member unscored. The live population is only read. The deferred list
-  is cleared before the batch runs, so an abandoned batch drops the remaining
-  seeds. That is safe because an abandoned run is ending.
-- The optional TypeScript pre-check ("Consider a cheap TypeScript pre-check")
-  was considered and not added. `exactZero` also repairs non-finite values, so a
-  TS scan would restate NEAT-AI-core's zero-edge rule, which #4266 keeps in core
-  alone. The yield fixes the stall without it.
+- Preserve `finaliseCooperatively` as the shared scheduling boundary for
+  immediate and deferred seeds. `continueEvolution` checks abandonment before
+  and after the cooperative yield; `seed-finalise` reports each admitted
+  creature's progress before its synchronous finalisation.
+- Keep exact-zero and non-finite repair in core. A TypeScript `weight === 0`
+  pre-check would not express that contract, including f32-underflow weights.
+- Neither exhausted time-deferrals nor the absence of a new failure establish
+  resolution. No resolution or time-deferral marker is emitted.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed Develop@a566120ef0b9 — since
-  2026-12-15T09:06:53Z (issue opened) — 1 overlapping, 0 cited by an owner, 0
-  delivered by this issue — INCOMPLETE. The one overlapping commit, `4d968411`
-  (#4287, Issue #4281), only skips the repeat `fix()` on repaired clones. It
-  does not touch the finalisation batch. A `gh api` query found no `INTENT.md`
-  commits since the issue opened. The NOT-checked entries are a log file and
-  bare names, not repository files. Classification: **actionable**.
-- The native `libneat_ai_backpropagation` is not installed in this sandbox, so
-  the full `./quality.sh` stops at its preflight, and `evolveDir` tests that
-  train fail with `RustTrainDirError` on base and head alike.
+- Intent revalidation: review — reviewed Develop@2120fc1943cf — since
+  2026-12-15T09:06:53Z (issue opened) — 1 overlapping, 0 cited by an owner, 1
+  delivered by this issue — INCOMPLETE: `Mac-Ultra-M2-portfolio.log` is named
+  without a directory and is not a file at the root of Develop, so it was not
+  checked; `Neat.ts` is named without a directory and is not a file at the root
+  of Develop, so it was not checked; `work.report` is named without a directory
+  and is not a file at the root of Develop, so it was not checked.
+  Classification: **partially superseded**; the implementation criteria are
+  delivered, while closing evidence is external and missing.
+- Completed the omitted checks through GitHub APIs: the resolved
+  `src/NEAT/Neat.ts` history contains #4287 (`4d968411`) and #4293 (`456a319d`).
+  Neither `src/wasm/WasmCompactCreature.ts` nor
+  `test/fixtures/LargeCreatureFixture.ts` changed since issue creation. The
+  default-branch tree contains no `INTENT.md`, and its history query is empty.
+  Log history was checked separately in GRQ-logs.
+- Graft's CLI returned no matching nodes, then `no graph`; repository reads were
+  used instead. No reviewer agents were dispatched because this executor was
+  explicitly instructed not to delegate. The assessments below are local
+  verification, without independent-review provenance markers.
 
 ## Evidence
 
-This is a backend-only change. The tests below drive the real
-`Neat.populatePopulation` and `Neat.finaliseDeferredWarmupSeeds` with the
-committed `europa.json` fixture, which carries an exact-zero edge, and an
-injected clock.
+The source and test checks use Develop revision
+`2120fc1943cf6aa9637c433a33aee0d375aba2c0` (NEAT-AI 9.1.43).
 
-```mermaid
-flowchart LR
-    C["clone loop<br/>(population-repair)"] --> B{"for each import + seed"}
-    B --> Y["continueEvolution(work)<br/>yield + abandon check"]
-    Y -->|abandoned| X["markPhase(untracked)<br/>return"]
-    Y --> R["report seed-finalise progress=i/n"]
-    R --> F[finaliseExactZero]
-    F --> B
-    B -->|done| D[deduplication]
+- [PR #4293](https://github.com/stSoftwareAU/NEAT-AI/pull/4293), merge
+  `456a319d82a9cba8d61346708e89a640a6b0a1e5`: both batches use
+  `src/NEAT/Neat.ts:1606`. `populatePopulation` stops before deduplication on
+  abandonment; `src/NEAT/NeatEvolution.ts:300` stops before fitness when the
+  deferred batch is abandoned.
+- [PR #4341](https://github.com/stSoftwareAU/NEAT-AI/pull/4341) pins core
+  `8650112bdbbf14ce028ecbcc3664d0043ac6fc14`, which includes merged core
+  [PR #1058](https://github.com/stSoftwareAU/NEAT-AI-core/pull/1058). At that
+  pin, `neat-core/src/prune_cleanup.rs:1214` builds the inward index outside the
+  IF loop. GitHub's comparison reports that pin two commits ahead of the #1058
+  merge, with none behind.
+- The committed bundle revision matches `deno.json`; all four files pass
+  `sha256sum -c content-manifest.sha256` from `wasm_activation/pkg`. GitHub's
+  wasm64 release-asset digest matches `neatCore.assetSha256`:
+  `7d32aa4ce9da2b599dfe912734dcca8ee03fed711e6ee19edd1b54b26f06e73f`. The
+  independent archive/sidecar download failed with `Forbidden`, so a
+  byte-for-byte release-archive comparison was not completed.
+- [Release 9.1.43](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.43)
+  was published at 2026-12-21T02:36:16Z. Its
+  [Publish run](https://github.com/stSoftwareAU/NEAT-AI/actions/runs/50715384460)
+  completed successfully at 02:37:25Z for revision `2120fc1943cf`.
+
+The available GRQ deployment evidence does not establish a fixed-release run:
+
+- GRQ Develop revision `0650b257531b7869d6197c3c321506fc4b0ae713`, version
+  1.2.202, pins `jsr:@stsoftware/neat-ai@9.1.42` in `deno.json`. The current
+  GRQ-11 log reports that GRQ revision, then fails before Learn; it does not
+  report a NEAT-AI runtime version.
+- GRQ-logs snapshot `5553615b1b07f557ace556b88c6447ac10f62477`, committed
+  2026-12-21T04:44:01Z, contains no `Mac-Ultra-M2-portfolio.log`. Its complete
+  tree contains only the elephant/ATO log for that Mac. The portfolio-path
+  commit query over 2026-12-21T02:36:00Z–04:44:01Z returns zero commits. This is
+  an archive observation, not a claim about unreported successful runs or
+  fleet-wide behaviour.
+- The latest archived portfolio sampler run is
+  [GRQ-logs revision daf6b556](https://github.com/stSoftwareAU/GRQ-logs/blob/daf6b556a8765a3aecef5fc8d58ae0d5e71407c4/Mac-Ultra-M2-portfolio.log):
+  GRQ 1.2.194 / `334dc505`, NEAT-AI 9.1.33. It loaded 27 seeds at
+  2026-12-17T22:23:38.564Z and failed at 2026-12-18 10:05:41 AEDT
+  (2026-12-17T23:05:41Z). It predates the core optimisation and cannot verify
+  it:
+
+```text
+[neat-ai] running version 9.1.33
+[Neat] main loop stalled for 253834ms ... longestOperation=operation=seed-finalise generation=0 progress=9/28 neurons=13259 synapses=64181
+[Neat] First generation wedged after 2460s ... activeOperation=operation=seed-finalise generation=0 progress=10/28 neurons=13259 synapses=64181
 ```
 
-In `evolve`, the deferred batch has the same exit: an abandoned batch returns a
-`constructionAbandoned` result before fitness starts.
+Agent-side retrieval for a future published log uses:
+
+```bash
+set -euo pipefail
+timeout 40 gh api 'repos/stSoftwareAU/GRQ-logs/contents/Mac-Ultra-M2-portfolio.log?ref=Develop' --jq .content | base64 -d
+```
+
+The external evidence must identify portfolio@Mac-Ultra-M2, sampler mode,
+NEAT-AI 9.1.43 or later, the GRQ revision and run timestamps, completion of
+seeding (for example entry into fitness), and the relevant stall diagnostics.
+The GRQ deployment and sampler pipeline produces this evidence; this session has
+no access to execute a run on that host.
 
 ## Reproduction
 
-- **symptom** — on portfolio@Mac-Ultra-M2 (9.1.9), generation 0 blocked the
-  event loop with no heartbeat, and the breach line blamed
-  `activeOperation=operation=population-repair generation=0 progress=1/1 neurons=13192 synapses=63857`.
-- **status** — `partial` — reason: the missing yield, abandon check and label
-  were reproduced red then green. On the unfixed code the new tests failed:
-  `[ "1/4", "2/4", "3/4", "4/4" ]` was expected and `[]` was seen (no
-  `seed-finalise` label, so nothing names the batch). The abandon test likewise
-  expected `[ "1/4", "2/4" ]` and saw `[]`. The deferred test expected `false`
-  and saw `undefined`. All three pass on the head. The 304 s field stall was not
-  reproduced at fleet size, and the issue itself marks its attribution to this
-  batch as inferred.
-- **regression test** —
-  `test/NEAT/SeedFinalisationYields.ts::populatePopulation yields between imported creatures and labels each one (Issue #4283)`
+- **symptom** — generation-0 seed finalisation blocks heartbeats; later field
+  evidence names `operation=seed-finalise` for individual creatures.
+- **status** — `not-run` — reason: this verification run used already-fixed
+  default-branch code and existing tests; it did not reproduce the old field
+  stall or observe a new failing regression.
+- **regression test** — `test/NEAT/SeedFinalisationYields.ts`, all four tests.
 
 ## Acceptance Criteria
 
-<!-- vibe-spec-review inputs="diff+issue-body" -->
+These statuses distinguish delivery already on Develop from the documentation
+change in this branch. No independent reviewer verdict is claimed.
 
 - **met** — The seed finalisation batch yields between creatures through the
   run's `EvolutionWork` (`continueEvolution`) and stops when the run is
-  abandoned. The same goes for `finaliseDeferredWarmupSeeds`. — evidence:
-  `src/NEAT/Neat.ts` (`finaliseCooperatively`),
-  `test/NEAT/SeedFinalisationYields.ts::an abandoned run stops seed finalisation mid-batch (Issue #4283)`,
-  `test/NEAT/SeedFinalisationYields.ts::finaliseDeferredWarmupSeeds labels each deferred seed and stops when the run is abandoned (Issue #4283)`
-  — reviewer: met
+  abandoned. The same goes for `finaliseDeferredWarmupSeeds`. — evidence: #4293;
+  `src/NEAT/Neat.ts:1606`; `test/NEAT/SeedFinalisationYields.ts`.
 - **met** — Each creature reports its own operation, e.g.
   `seed-finalise progress=12/28`, so a breach names the real work. — evidence:
-  `test/NEAT/SeedFinalisationYields.ts::populatePopulation yields between imported creatures and labels each one (Issue #4283)`
-  — reviewer: met
+  #4293; the progress assertions in `test/NEAT/SeedFinalisationYields.ts`.
 - **met** — Consider a cheap TypeScript pre-check that skips the WASM round trip
-  when a creature has no exact-zero edge. — evidence: Essential Design Decisions
-  above — reviewer: missing — reason: the reviewer noted no recorded decision.
-  The item asks for consideration, conditional on core staying the single owner
-  (#4266). It was considered and declined for that reason, and the decision is
-  recorded here.
+  when a creature has no exact-zero edge. Only if it keeps core as the single
+  owner of the zero-edge rule. — evidence: decision above; existing core-owned
+  bridge in `src/wasm/WasmCompactCreature.ts:529`. No duplicate rule was added.
 - **met** — Regression test that would have caught this: `populatePopulation`
   with several imported creatures and an injected clock/yield asserts at least
   one yield between imported creatures and a distinct operation label for each.
   A second case abandons the run mid-batch and asserts that the remaining
-  creatures are not processed. — evidence: `test/NEAT/SeedFinalisationYields.ts`
-  (all three tests) — reviewer: partial — reason: the reviewer's gap was a `< 4`
-  bound that would also pass on a yield between the last import and the seed.
-  Fixed in this diff: the bound is now `< 3`, which requires a task turn between
-  two imported creatures.
+  creatures are not processed. — evidence: the existing four tests in
+  `test/NEAT/SeedFinalisationYields.ts` pass on 9.1.43.
 - **missing** — Closing evidence: a quoted portfolio@Mac-Ultra-M2 sampler log on
   the fixed release that gets past generation-0 seeding with no stall attributed
-  to seed finalisation. — reviewer: missing — reason: external: it needs a
-  NEAT-AI release with this change, run as a sampler Learn loop on
-  portfolio@Mac-Ultra-M2. The log is then quoted on the issue, checking that no
-  breach line names `operation=seed-finalise`.
+  to seed finalisation. — reason: external: GRQ's deployment and sampler
+  pipeline has not supplied a qualifying 9.1.43-or-later run in the checked
+  archive window. The available 9.1.33 run fails this condition.
 
 ## Standards Review
 
-<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
-
-- **clean** — Reviewed against `AGENTS.md` and `docs/ENGINEERING_PRINCIPLES.md`;
-  the repository has no `CODING-STANDARDS.md`. No violations. The reviewer
-  checked the new helper, both batch methods, the abandon return in
-  `populatePopulation`, the `evolve` call site and the new and edited tests. It
-  also checked these review-enforced rules:
-  - neuron and creature UUID invariants
-  - `semanticVersion` stability
-  - no numeric ids on a wire
-  - no TS fallback for a core-owned operation (principle 7)
-  - logging through `getLogger()`
-  - no timing APIs and no `Deno.env` mutation in tests
-  - what-not-how tests
-  - Australian English
-  - TDD red first
-
-  Two of its optional notes, the stale `seed-finalise` label in `evolve` and the
-  undocumented drop of deferred seeds on abandon, are addressed in this diff
-  (`src/NEAT/NeatEvolution.ts`, `src/NEAT/Neat.ts`).
+Independent review was not run: the executor instruction says "Do not delegate."
+Local review confirmed this diff changes only the verification record, leaves
+production rules and tests intact, and makes no claim of field resolution.
 
 ## Test Plan
 
-- New `test/NEAT/SeedFinalisationYields.ts`:
-  - **Yield and labels:** three europa imports plus a seed, with a fake clock
-    that advances 20 ms per read. It asserts the labels `1/4`…`4/4`, each naming
-    the creature (`neurons=`). A timer queued at label 1 must run before label
-    3, which proves a task turn between imported creatures. Every import must
-    still be finalised.
-  - **Abandon:** the abandon epoch is bumped at `progress=2/4`. Only `1/4` and
-    `2/4` are reported, imports 1–2 are finalised, and import 3 keeps the
-    exact-zero edge it was checked to carry before the call.
-  - **Deferred batch:** an abandon at `1/3` returns `false` and leaves the
-    seed's zeroed edges. The control with no abandon returns `true`, reports
-    `1/3`…`3/3` and finalises the seed.
-  - **Through `evolve`:** a run abandoned at the first `seed-finalise` label of
-    the lock-lifting generation settles with `constructionAbandoned`, never
-    enters the `fitness` phase, leaves the population members and order
-    untouched, leaves every creature unscored, and keeps the seed's zeroed
-    edges.
-- Edited `test/NEAT/SeedWarmupFinalisation.ts`: only the two calls changed, to
-  `await neat.finaliseDeferredWarmupSeeds(neat.evolutionWork("untracked", neat.abandonEpoch))`
-  for the new signature. No assertion changed, and the kept/finalised checks
-  still depend on the #4267 deferral.
-- Red on base: with the unfixed source, `deno test -A --no-check` on the new
-  file gave `FAILED | 0 passed | 3 failed`, as quoted under Reproduction. The
-  `evolve` test, added after review, fails without the `evolve` guard
-  (`No fittest creature score found`: fitness is reached on an unscored
-  population) and passes with it.
-- Head:
-  - `SeedFinalisationYields.ts`, `SeedWarmupFinalisation.ts`,
-    `PopulationSeedFinalisesExactZero.ts`, `PopulatePopulationSingleRepair.ts`,
-    `NeatPopulatePopulation.ts`, `NeatPopulateShallowClone.ts` and
-    `SeedWarmupAccumulation.ts` (all under `test/NEAT/`) gave
-    `ok | 31 passed | 0 failed`. A separate run of `SeedFinalisationYields.ts`,
-    `SeedWarmupFinalisation.ts`, `PopulationSeedFinalisesExactZero.ts` and
-    `EvolveAbandonedAfterFitness.ts` (the existing fitness-abandon path) gave
-    `ok | 11 passed | 0 failed`.
-  - `test/NEAT/WarmupObservability.ts::WarmupObservability: lock-lift transition logs exactly once per run`
-    passes. It drives `evolve` through the changed `NeatEvolution` call. The
-    file's two other tests fail with `RustTrainDirError` because the native
-    trainer is absent.
-  - `deno test -A --no-check test/NEAT/` gave `FAILED | 67 passed | 3 failed`.
-    The three failures were
-    `test/NEAT/AbandonedCommitKeepsPreviousPopulation_test.ts`,
-    `test/NEAT/EvolveAbandonedTrainingResultDiscard_test.ts` and
-    `test/NEAT/OverrunEnforcement.test.ts`, all with `RustTrainDirError`. They
-    fail identically on `origin/Develop`.
-- `./quality.sh --lint-only` and `./quality.sh --check-only` both exit 0 on the
-  head.
+- No tests were added, edited, removed or weakened.
+- `deno test -A test/NEAT/SeedFinalisationYields.ts test/NEAT/SeedWarmupFinalisation.ts test/NEAT/PopulationSeedFinalisesExactZero.ts test/NEAT/EvolveAbandonedAfterFitness.ts test/wasm/FinaliseExactZero.ts`
+  passed: **22 passed, 0 failed**, including type checking. Existing coverage
+  confirms the delivered implementation; no new red reproduction is claimed.
+- The four seed-finalisation tests cover imported-creature yields and labels,
+  stopping mid-batch, deferred completion/abandonment, and abandonment before
+  fitness. The other suites cover warm-up lock behaviour, seeding before
+  scoring, fitness-abandon preservation and core exact-zero semantics.
+- `deno test -A test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts`
+  passed: **24 passed, 0 failed**, including type checking.
+- `deno fmt --check docs/archive/pr-summaries/pr-summary-4283.md` passed.
+- Full `./quality.sh < /dev/null` failed at preflight with
+  `Native rust_scorer is required (quality.sh default) but was not found.` The
+  gate did not reach its formatting, linting or full-test stages.
 
-<!-- vibe-quality-gate-skipped reason="./quality.sh stops at its preflight: native libneat_ai_backpropagation is not installed in this sandbox (environmental). The lint-only and check-only stages and the targeted suites above were run instead" -->
-
-Not done or not checked:
-
-- The test stage of the full `./quality.sh`. Also not run: any `evolveDir` test
-  that needs the native trainer.
-- The GRQ closing log, and whether the 304 s field stall was this batch
-  (external, see above).
-- No test asserts the `markPhase("untracked")` label clearing after a
-  non-abandoned deferred batch in `evolve`. The lock-lift test only shows that
-  path runs.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Not checked: qualifying post-release field behaviour, independent
+release-archive byte comparison, independent agent review, and the stages behind
+the native scorer preflight. Remaining risk: individual synchronous
+finalisations have not been verified on the specified loaded host with the
+optimised core.
