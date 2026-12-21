@@ -28,7 +28,7 @@ interface Outcome {
 
 /** Everything the child process reports, in a single round trip. */
 interface ChildReport {
-  /** Positive control: WASM must report unavailable in this child. */
+  /** Positive control: WASM is unavailable before the wrapper probes. */
   available: boolean;
   computeScoreComponents: Outcome;
   scanMaxWeight: Outcome;
@@ -41,10 +41,10 @@ interface ChildReport {
 }
 
 /**
- * Call each WASM wrapper once in a child process that never initialises WASM.
+ * Probe wrapper and public scoring refusals in an isolated child process.
  *
  * The initial wrapper probes run before any bundle loading. The calculate
- * probes retain only the real exports needed to import Score and Creature.
+ * probes omit the score capabilities but retain real bindings for import.
  */
 async function probeChild(): Promise<ChildReport> {
   const control = Creature.fromJSON({
@@ -141,13 +141,13 @@ Deno.test("score scans: positive control, WASM is not initialised in the child",
   );
 });
 
-function assertThrowsNotInitialised(
+function assertThrowsRequiresWasm(
   outcome: Outcome,
   functionName: string,
 ): void {
   assert(
     outcome.threw,
-    `${functionName} must throw when WASM was never initialised`,
+    `${functionName} must throw when its WASM capability is unavailable`,
   );
   assertStringIncludes(
     outcome.message,
@@ -157,15 +157,15 @@ function assertThrowsNotInitialised(
 }
 
 Deno.test("score scans: wasmScanMaxWeight throws without WASM", () => {
-  assertThrowsNotInitialised(report.scanMaxWeight, "wasmScanMaxWeight");
+  assertThrowsRequiresWasm(report.scanMaxWeight, "wasmScanMaxWeight");
 });
 
 Deno.test("score scans: wasmScanMaxBias throws without WASM", () => {
-  assertThrowsNotInitialised(report.scanMaxBias, "wasmScanMaxBias");
+  assertThrowsRequiresWasm(report.scanMaxBias, "wasmScanMaxBias");
 });
 
 Deno.test("score scans: wasmComputeScoreComponents throws without WASM", () => {
-  assertThrowsNotInitialised(
+  assertThrowsRequiresWasm(
     report.computeScoreComponents,
     "wasmComputeScoreComponents",
   );
@@ -178,12 +178,12 @@ Deno.test("calculate: module imports with core's magnitude cost but WASM is unav
 });
 
 Deno.test("calculate: cold cache throws without WASM", () => {
-  assertThrowsNotInitialised(
+  assertThrowsRequiresWasm(
     report.calculateCold,
     "wasmComputeScoreComponents",
   );
 });
 
 Deno.test("calculate: populated cache still requires the WASM score formula", () => {
-  assertThrowsNotInitialised(report.calculateCached, "wasmCalculateScore");
+  assertThrowsRequiresWasm(report.calculateCached, "wasmCalculateScore");
 });

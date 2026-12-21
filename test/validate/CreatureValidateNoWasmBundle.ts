@@ -22,10 +22,11 @@ import { dirname, fromFileUrl, resolve } from "@std/path";
 const REPO_ROOT = resolve(dirname(fromFileUrl(import.meta.url)), "../..");
 
 /**
- * A probe that validates a healthy creature and prints what happened.
+ * A probe that validates a healthy topology and prints what happened.
  *
- * `setSkipWasmAutoInit` has to run before anything pulls NEAT-AI in, so the
- * library is imported dynamically after the flag is set.
+ * Build with real neurons and synapses without importing Creature: its score
+ * dependency now initialises WASM for MAGNITUDE_COST at module evaluation.
+ * The healthy control checks this same fixture through the real validator.
  */
 const PROBE = `
 import { setSkipWasmAutoInit } from "@globalAccessors";
@@ -34,13 +35,27 @@ if (Deno.args[0] === "skip-auto-init") {
   setSkipWasmAutoInit(true);
 }
 
-const { Creature } = await import("@creature");
+const { Neuron } = await import("@architecture/Neuron.ts");
+const { Synapse } = await import("@architecture/Synapse.ts");
+const { inputNeuronId, outputNeuronId } = await import("@architecture/NeuronId.ts");
 const { creatureValidate } = await import(
   "@architecture/CreatureValidate.ts"
 );
 
-const creature = new Creature(2, 1, { layers: [{ count: 1 }] });
-creature.DEBUG = false;
+const creature = {
+  input: 2,
+  output: 1,
+  neurons: [],
+  synapses: [new Synapse(0, 2, 0.5), new Synapse(1, 2, -0.25)],
+  DEBUG: false,
+  forwardOnly: true,
+};
+creature.neurons = [
+  new Neuron(inputNeuronId(0), "input", 0, creature),
+  new Neuron(inputNeuronId(1), "input", 0, creature),
+  new Neuron(outputNeuronId(0), "output", 0.1, creature, "IDENTITY"),
+];
+creature.neurons.forEach((neuron, index) => neuron.index = index);
 
 try {
   const stats = creatureValidate(creature);
@@ -62,11 +77,12 @@ interface ProbeOutcome {
   reason?: string;
   message?: string;
   cause?: string | null;
+  stats?: Record<string, number>;
 }
 
 /** Runs the probe in a child process and returns what it reported. */
 async function runProbe(
-  mode: "skip-auto-init" | "deny-read",
+  mode: "healthy" | "skip-auto-init" | "deny-read",
 ): Promise<ProbeOutcome> {
   const dir = await Deno.makeTempDir({ prefix: "neat-no-wasm-probe-" });
   const script = `${dir}/probe.ts`;
@@ -101,6 +117,18 @@ async function runProbe(
     await Deno.remove(dir, { recursive: true });
   }
 }
+
+Deno.test("creatureValidate no-WASM probe: the same topology validates with WASM", async () => {
+  const result = await runProbe("healthy");
+  assertEquals(result.outcome, "passed");
+  assertEquals(result.stats, {
+    input: 2,
+    constant: 0,
+    hidden: 0,
+    output: 1,
+    connections: 2,
+  });
+});
 
 Deno.test(
   "Issue #3803: creatureValidate throws when the bundle was never initialised",
