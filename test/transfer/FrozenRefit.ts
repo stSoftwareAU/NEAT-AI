@@ -14,7 +14,7 @@ import {
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
-import { refitFrozenCandidates } from "@transfer/FrozenRefit.ts";
+import { refitFrozenCandidates } from "../../mod.ts";
 import { MAX_SAFE_WEIGHT_BIAS } from "@utils/WeightBiasClamp.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -274,4 +274,84 @@ Deno.test("refitFrozenCandidates - ambiguous weight target is refused", async ()
     [2],
   );
   assert(ok[0].accepted);
+});
+
+Deno.test("refitFrozenCandidates - empty and rejected value lists still validate the target", async () => {
+  await initWasmForTests();
+  const creature = makeFrozen();
+  const before = creature.exportJSON();
+  const target = { kind: "bias", neuron: "hidden-a" } as const;
+  assertEquals(refitFrozenCandidates(creature, target, []), []);
+  const rejected = refitFrozenCandidates(creature, target, [NaN, Infinity]);
+  assertEquals(rejected.map((c) => c.accepted), [false, false]);
+  for (const result of rejected) {
+    assert(!result.accepted);
+    assertEquals(result.reason, "value is not a finite number");
+  }
+  for (const values of [[], [NaN, Infinity]]) {
+    assertThrows(
+      () =>
+        refitFrozenCandidates(
+          creature,
+          { kind: "bias", neuron: "missing" },
+          values,
+        ),
+      ValidationError,
+      "no such neuron",
+    );
+    assertThrows(
+      () =>
+        refitFrozenCandidates(
+          creature,
+          { kind: "bias", neuron: "output-0" },
+          values,
+        ),
+      ValidationError,
+      "not frozen",
+    );
+  }
+  assertEquals(creature.exportJSON(), before);
+});
+
+Deno.test("refitFrozenCandidates - candidates retain metadata and are independent of each other and the source", async () => {
+  await initWasmForTests();
+  const json = JSON.parse(
+    await Deno.readTextFile(
+      new URL("../fixtures/golden/creature-metadata.json", import.meta.url),
+    ),
+  ) as CreatureExport;
+  const creature = Creature.fromJSON(json);
+  const hidden = creature.neurons.findIndex((n) => n.type === "hidden");
+  const uuid = creature.neurons[hidden].uuid;
+  assert(uuid, "the golden fixture has a hidden-neuron UUID");
+  creature.setNeuronFrozen(hidden, true);
+  creature.setSynapseFrozen(0, hidden, true);
+  const before = structuredClone(creature.exportJSON());
+  for (
+    const target of [
+      { kind: "bias", neuron: uuid } as const,
+      { kind: "weight", from: "input-0", to: uuid } as const,
+    ]
+  ) {
+    const candidates = refitFrozenCandidates(creature, target, [0.5, -0.75]);
+    for (const [i, candidate] of candidates.entries()) {
+      assert(candidate.accepted);
+      const expected = structuredClone(before);
+      if (target.kind === "bias") {
+        expected.neurons.find((n) => n.uuid === uuid)!.bias = [0.5, -0.75][i];
+      } else {
+        expected.synapses.find((s) =>
+          s.fromUUID === "input-0" && s.toUUID === uuid
+        )!.weight = [0.5, -0.75][i];
+      }
+      assertEquals(candidate.creature.exportJSON(), expected);
+    }
+    const [first, second] = candidates;
+    assert(first.accepted && second.accepted);
+    const secondBefore = structuredClone(second.creature.exportJSON());
+    first.creature.tags![0].value = "changed candidate";
+    first.creature.memetic!.score = -1;
+    assertEquals(second.creature.exportJSON(), secondBefore);
+    assertEquals(creature.exportJSON(), before);
+  }
 });
