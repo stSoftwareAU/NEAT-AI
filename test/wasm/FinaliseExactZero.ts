@@ -17,6 +17,7 @@ import {
   assertEquals,
   assertFalse,
   assertNotEquals,
+  assertStringIncludes,
   assertThrows,
 } from "@std/assert";
 import { Creature } from "@creature";
@@ -117,7 +118,7 @@ Deno.test("finaliseExactZero - multi-hop orphan cascade reaches the fixed point"
   );
 });
 
-Deno.test("finaliseExactZero - IF last-role edge and MINIMUM/MAXIMUM/MEAN inputs stay", async () => {
+Deno.test("finaliseExactZero - IF last-role edge and MINIMUM/MAXIMUM inputs stay", async () => {
   await initWasmForTests();
   const json: CreatureExport = {
     semanticVersion: "4.0.0",
@@ -128,7 +129,6 @@ Deno.test("finaliseExactZero - IF last-role edge and MINIMUM/MAXIMUM/MEAN inputs
       { type: "hidden", uuid: "if-1", squash: "IF", bias: 0 },
       { type: "hidden", uuid: "min-1", squash: "MINIMUM", bias: 0 },
       { type: "hidden", uuid: "max-1", squash: "MAXIMUM", bias: 0 },
-      { type: "hidden", uuid: "mean-1", squash: "MEAN", bias: 0 },
       { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
     ],
     synapses: [
@@ -139,11 +139,9 @@ Deno.test("finaliseExactZero - IF last-role edge and MINIMUM/MAXIMUM/MEAN inputs
       // A zero term counts in each aggregate, so these stay.
       { fromUUID: "input-0", toUUID: "min-1", weight: 0 },
       { fromUUID: "input-0", toUUID: "max-1", weight: 0 },
-      { fromUUID: "input-0", toUUID: "mean-1", weight: 0 },
       { fromUUID: "if-1", toUUID: "output-0", weight: 1 },
       { fromUUID: "min-1", toUUID: "output-0", weight: 1 },
       { fromUUID: "max-1", toUUID: "output-0", weight: 1 },
-      { fromUUID: "mean-1", toUUID: "output-0", weight: 1 },
     ],
   };
   const result = finaliseExactZeroExport(json);
@@ -164,7 +162,28 @@ Deno.test("finaliseExactZero - IF last-role edge and MINIMUM/MAXIMUM/MEAN inputs
     0,
     "MAXIMUM zero term stays",
   );
-  assertEquals(synapse("input-0", "mean-1")?.weight, 0, "MEAN zero term stays");
+});
+
+// NEAT-AI-core removed the MEAN squash family-wide (NEAT-AI-core #975); a
+// creature that still names it is refused, never finalised.
+Deno.test("finaliseExactZero - a creature naming the removed MEAN squash is refused", async () => {
+  await initWasmForTests();
+  const json: CreatureExport = {
+    semanticVersion: "4.0.0",
+    forwardOnly: true,
+    input: 1,
+    output: 1,
+    neurons: [
+      { type: "hidden", uuid: "mean-1", squash: "MEAN", bias: 0 },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "mean-1", weight: 1 },
+      { fromUUID: "mean-1", toUUID: "output-0", weight: 1 },
+    ],
+  };
+  const error = assertThrows(() => finaliseExactZeroExport(json));
+  assertStringIncludes(String(error), "MEAN");
 });
 
 Deno.test("finaliseExactZero - a second call answers noOp and keeps the creature", async () => {

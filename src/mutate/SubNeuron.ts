@@ -37,6 +37,9 @@ export class SubNeuron extends AbstractMutationOperator {
       );
 
       if (attempts < 12 && !creature.inFocus(indx, focusList)) continue;
+      // Issue #4296: NEAT-AI-core refuses to remove a frozen neuron (core
+      // #964), so a frozen neuron is never a candidate.
+      if (creature.neurons[indx].frozen) continue;
 
       selectedIndx = indx;
       break;
@@ -73,6 +76,10 @@ export class SubNeuron extends AbstractMutationOperator {
       for (let i = creature.neurons.length - 1; i >= creature.input; i--) {
         const n = creature.neurons[i];
         if (n.type !== "hidden" && n.type !== "constant") continue;
+        // Core refuses to remove or rewrite a frozen neuron. Leaving one that
+        // lost its edges in place lets the frozen-structure guard revert the
+        // whole mutation instead.
+        if (n.frozen) continue;
 
         if (creature.outwardConnections(i).length === 0) {
           removeHiddenNeuron(creature, i);

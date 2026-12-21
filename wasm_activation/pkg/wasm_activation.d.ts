@@ -749,6 +749,11 @@ export function mse_sum_batch_packed(network: CompiledNetwork, records: Float32A
 export function msle_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
+ * JS `pick_outlier(values: Float64Array, limit, draw) -> number`; throws on a refusal.
+ */
+export function pick_outlier(values: Float64Array | number[], limit: number, draw: number): number;
+
+/**
  * JS `prune_neuron(request: string) -> string`.
  */
 export function prune_neuron(request: string): string;
@@ -859,6 +864,11 @@ export function scan_max_weight(weights: Float64Array | number[], biases: Float6
  * so it can never promote a result. Nothing here panics.
  */
 export function score_verified_prune(request: string, scorer: (creature: string) => string, expired: () => boolean): string;
+
+/**
+ * JS `shrink_outlier(value, limit) -> number`; throws on a refusal.
+ */
+export function shrink_outlier(value: number, limit: number): number;
 
 /**
  * JS `squash(squash_type, value)` → `apply_squash(SquashType, f32)`.
@@ -1004,6 +1014,7 @@ export interface InitOutput {
     readonly mape_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly pick_outlier: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly prune_neuron: (a: number, b: number) => [number, number];
     readonly prune_synapse: (a: number, b: number) => [number, number];
     readonly read_all_neuron_state: () => [number, number];
@@ -1017,6 +1028,7 @@ export interface InitOutput {
     readonly scan_max_bias: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly scan_max_weight: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly score_verified_prune: (a: number, b: number, c: any, d: any) => [number, number];
+    readonly shrink_outlier: (a: number, b: number) => [number, number, number];
     readonly squash: (a: number, b: number) => number;
     readonly unsquash: (a: number, b: number, c: number) => number;
     readonly validate_range: (a: number, b: number) => number;
