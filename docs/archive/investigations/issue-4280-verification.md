@@ -1,7 +1,9 @@
 # Issue #4280: discovery verification record
 
 Part of [#4280](https://github.com/stSoftwareAU/NEAT-AI/issues/4280). The
-implementation is delivered; closing production evidence remains missing. Here,
+tracing, analysis-deadline and estimator changes are merged; the unconditional
+response guarantee remains incomplete because awaited cleanup can wait on
+pending record reads. Closing production evidence remains missing. Here,
 [Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
 error-guided structural search. GPU means graphics processing unit.
 
@@ -70,14 +72,45 @@ files. The four issue-specific files above account for 34 of its 75 tests.
 
 The worker tests use a real Deno worker and the production message/analysis
 loops, with injected native responses and clocks. They do not exercise an actual
-production workload or prove a real host's wall-clock deadline. No new defect or
-red regression was reproduced in this evidence pass.
+production workload or prove a real host's wall-clock deadline. In particular,
+the gated-read test in `DiscoverAnalysisPerChunkTimeout.ts` releases its reads
+in `beforeCleanUp`: it proves analysis-loop settlement, not public request
+settlement while those reads remain pending.
+
+### Pending-read cleanup limitation
+
+A subsequent public `recordDirectory` probe reproduced the verifier's reported
+limitation on this branch. It used a one-hidden-neuron creature, four binary
+training records, a forced focus neuron, a three-second analysis budget and
+`discoveryAnalysisPerChunkMaxMs: 0`. Injected dependencies kept recording
+available, made native `analyzeParallel` return `null`, and held the fallback
+focus-neuron record reads on an unresolved promise. The injected environment
+reader returned `"1"` for `NEAT_DISCOVERY_AWAIT_CLEANUP`; no shared process
+environment was changed.
+
+The probe observed the analysis deadline's `aborted mid-flight` message and
+entry into cleanup. The request was still pending with two record reads held.
+Releasing those reads allowed `recordDirectory` to settle with
+`analysisOutcome="stalled"`. This was an ad hoc verification probe, not a new
+committed regression test or a production-host reproduction.
+
+The source explains the result:
+
+- `DiscoverStructureBase.ts::cleanUp` awaits `Promise.allSettled` over the
+  combined analysis tail and `pendingDataOperations` without a time bound.
+- `DataRecorder.ts::runCleanup` awaits that cleanup when
+  `NEAT_DISCOVERY_AWAIT_CLEANUP=1`; `recordFiles` awaits `runCleanup` before
+  returning its analysis result.
+- The analysis-loop timeout therefore does not bound this public request path.
+  An unresolved focus-neuron read can keep the request pending after analysis
+  has timed out. The unconditional "always answers" criterion is **partial**;
+  this documentation-only change leaves that implementation case open.
 
 ## Production evidence searched
 
 The frozen production-log archive snapshot is
-`Develop@40c8dfb0be9fa3c45baf5e970058ec29adbf602e`, committed at
-`2026-12-21T21:22:54Z`. Its recursive tree reported `truncated: false`; neither
+`Develop@8bc45e7cc69bc4cced89b6a1bcc50f35d78e56b1`, committed at
+`2026-12-21T21:53:14Z`. Its recursive tree reported `truncated: false`; neither
 accepted host's log is present.
 
 - `GRQ-7-nigel.log`: no commits from the #4336 merge (`2026-12-18T18:47:23Z`)
@@ -87,7 +120,7 @@ accepted host's log is present.
   change is `8e5024c373c746ada70d62cacfc08ea0c81cb1a3`, removal on
   `2026-12-17T03:06:29Z`. The owner's 16 December comment on #4280 accepts this
   no-GPU host as an alternative evidence source.
-- The paginated archive history in that window contained 208 commits across
+- The paginated archive history in that window contained 216 commits across
   three pages; no commit subject named GRQ-7 or GRQ-16. This subject search
   supplements the path queries and complete current tree; it does not prove
   anything about unpublished logs or differently named historical files.
