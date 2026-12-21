@@ -49,7 +49,7 @@ fixed-release field verification remains external and missing. Part of #4283.
 
 ## Evidence
 
-The source and test checks use Develop revision
+The production source and tests match Develop revision
 `2120fc1943cf6aa9637c433a33aee0d375aba2c0` (NEAT-AI 9.1.43).
 
 - [PR #4293](https://github.com/stSoftwareAU/NEAT-AI/pull/4293), merge
@@ -97,10 +97,10 @@ run:
 
 - Downstream Develop revision `0650b257531b7869d6197c3c321506fc4b0ae713`,
   version 1.2.202, still pins `jsr:@stsoftware/neat-ai@9.1.42` in `deno.json`.
-- Archive snapshot `882b529ace12b2177d2cba499d4bdb8389b135fa`, committed
-  2026-12-21T05:27:30Z, contains no `Mac-Ultra-M2-portfolio.log`. Its complete
+- Archive snapshot `a7d8486c47498655c0ff17daa6e4c326f57bab64`, committed
+  2026-12-21T05:40:58Z, contains no `Mac-Ultra-M2-portfolio.log`. Its complete
   tree contains only `Mac-Ultra-M2-elephant.log` for that Mac. The
-  portfolio-path commit query over 2026-12-21T02:36:16Z–05:27:30Z returns zero
+  portfolio-path commit query over 2026-12-21T02:36:16Z–05:40:58Z returns zero
   commits. This is an archive observation, not a claim about unreported
   successful runs or fleet-wide behaviour.
 - The latest archived portfolio sampler run is `Mac-Ultra-M2-portfolio.log` at
@@ -189,11 +189,10 @@ pages. No review provenance marker is claimed.
   passed: **1 passed, 0 failed** after rewording the private-archive references.
 - Full `timeout 1800 ./quality.sh < /dev/null`, with the built scorer and
   trainer selected through `NEAT_AI_RUST_SCORER_BINARY_PATH` and
-  `NEAT_AI_BACKPROP_LIB_PATH`, reached the entire test suite: **9,901 passed, 1
-  failed, 45 ignored**. The sole failure was
-  `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts`, which rejected private-archive
-  references in this record. The wording is corrected; the full gate has not
-  passed yet.
+  `NEAT_AI_BACKPROP_LIB_PATH`, passed: **9,902 passed, 0 failed, 45 ignored**
+  (10m13s). Formatting, linting, shell syntax, type checking and WASM bundle
+  verification passed. Optional Discovery verification was automatically skipped
+  because its native library was absent; the GPU smoke lane was not requested.
 
 Not checked: qualifying post-release field behaviour, independent
 release-archive byte comparison, independent agent review, and optional native
