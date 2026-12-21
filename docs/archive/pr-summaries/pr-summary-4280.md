@@ -2,7 +2,8 @@
 
 Recorded merged-fix provenance, 34 passing regressions and the remaining
 production-evidence gap, with a verification runbook in
-[the evidence record](../../evidence/issue-4280-verification.md). Part of #4280.
+[the evidence record](../investigations/issue-4280-verification.md). Part of
+#4280.
 
 ## Spec
 
@@ -21,6 +22,8 @@ production-evidence gap, with a verification runbook in
   Truncated logs and unrelated teardowns are inconclusive.
 - Keep the external criterion missing and provide the production runner/archive
   runbook. No further time deferral is requested.
+- Keep this dated, consumer-specific investigation in `docs/archive/`; live
+  documentation remains self-contained for public readers.
 
 ### Undiscoverable Facts
 
@@ -41,7 +44,7 @@ production-evidence gap, with a verification runbook in
 
 ## Evidence
 
-- [Verification record](../../evidence/issue-4280-verification.md): immutable
+- [Verification record](../investigations/issue-4280-verification.md): immutable
   source/release references, consumer pin, complete archive tree, paginated
   history, regression command and ready verification runbook.
 - [v9.1.42](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.42)
@@ -93,7 +96,8 @@ are not claimed: this executor was expressly instructed, “Do not delegate.”
   production runner on GRQ-7 or the owner-accepted no-GPU GRQ-16 alternative,
   and its log uploader, must supply one complete fixed-release discovery and
   matching teardown/return interval. The runbook is in
-  `docs/evidence/issue-4280-verification.md`; the snapshot supplies none.
+  `docs/archive/investigations/issue-4280-verification.md`; the snapshot
+  supplies none.
 - **met** — Compute the shares in one reverse-topological pass (linear in
   synapses), with a defined rule for recurrent cycles. — evidence: #4336,
   `src/discovery/NeuronErrorImpactEstimator.ts::#computeShares` and
@@ -134,17 +138,29 @@ dependencies or staged hidden paths. Read `AGENTS.md`,
   load/compute/scoring/impact deadlines, asynchronous timeout settlement, clean
   termination and the lost-result control. These existing regressions are
   expected green on the already-fixed base.
+- `test/docs/LiveDocsNoPrivateGrqReference.ts`: 14 passed after moving the dated
+  investigation into the existing archive. The guard and its assertions are
+  unchanged.
 - `timeout 1080 ./quality.sh < /dev/null` timed out (exit 124) during the full
   test suite. Formatting, linting, bash checks, type-checking, native
   scorer/trainer builds and WebAssembly sync completed. The native builds
   consumed 5m47s and 1m57s; no aggregate test result was produced. The remaining
   Deno test process was stopped before another suite was started.
-- A second full gate is running with cached native builds and a 1,800-second
-  cap. Its result is not yet known.
+- The second full gate, with cached native builds and a 1,800-second cap,
+  completed: `FAILED | 9901 passed (2 steps) | 1 failed | 45 ignored (18m44s)`.
+  Its sole failure was the live-documentation guard above:
+  `Live docs must not name private stSoftwareAU repos`. The record's initial
+  placement under live documentation caused it; moving the historical
+  investigation to the archive fixes it without changing the guard.
+- The third full gate is running after that fix with a 1,200-second cap. Its
+  result is not yet known.
+- Native Discovery library verification was skipped because the library is not
+  installed; the scorer/trainer builds and WebAssembly sync completed.
 
 ## Merge verification
 
 CI and the worker's pre-PR verification have not been observed for this update.
 
-Not performed: a production run, a qualifying production teardown trace,
-independent reviewer delegation, or fleet-wide outcome measurement.
+Not performed: a production run, a qualifying production teardown trace, native
+Discovery library verification, independent reviewer delegation, or fleet-wide
+outcome measurement.

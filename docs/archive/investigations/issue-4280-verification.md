@@ -2,7 +2,7 @@
 
 Part of [#4280](https://github.com/stSoftwareAU/NEAT-AI/issues/4280). The
 implementation is delivered; closing production evidence remains missing. Here,
-[Discovery](../GLOSSARY.md#-themed--house-terms) means the library's
+[Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
 error-guided structural search. GPU means graphics processing unit.
 
 ## Revalidation against Develop
