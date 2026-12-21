@@ -286,6 +286,10 @@ let validateTopologyBatchFn:
 let computeScoreComponentsFn:
   | ((weights: Float64Array, biases: Float64Array) => Float64Array)
   | null = null;
+let shrinkOutlierFn: ((value: number, limit: number) => number) | null = null;
+let pickOutlierFn:
+  | ((values: Float64Array, limit: number, draw: number) => number)
+  | null = null;
 let scanMaxWeightFn:
   | ((
     weights: Float64Array,
@@ -366,6 +370,8 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #1519 - Standalone elastic error distribution
   distributeElasticErrorFn = module.distribute_elastic_error;
   computeScoreComponentsFn = module.compute_score_components;
+  shrinkOutlierFn = module.shrink_outlier ?? null;
+  pickOutlierFn = module.pick_outlier ?? null;
   scanMaxWeightFn = module.scan_max_weight;
   scanMaxBiasFn = module.scan_max_bias;
 }
@@ -623,6 +629,14 @@ export function getDistributeElasticErrorFn(): typeof distributeElasticErrorFn {
 // Issue #1521 - Score scan function pointer getters
 export function getComputeScoreComponentsFn(): typeof computeScoreComponentsFn {
   return computeScoreComponentsFn;
+}
+
+export function getShrinkOutlierFn(): typeof shrinkOutlierFn {
+  return shrinkOutlierFn;
+}
+
+export function getPickOutlierFn(): typeof pickOutlierFn {
+  return pickOutlierFn;
 }
 
 export function getScanMaxWeightFn(): typeof scanMaxWeightFn {

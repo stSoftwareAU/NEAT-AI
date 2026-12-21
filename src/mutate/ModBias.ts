@@ -7,11 +7,11 @@ import {
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
 import { clampAndTrack } from "@utils/OverflowGuardStats.ts";
+import { OUTLIER_REPAIR_SHARE } from "@mutate/MagnitudeOutlierRepair.ts";
 import {
-  OUTLIER_REPAIR_SHARE,
   pickOutlier,
   shrinkOutlier,
-} from "@mutate/MagnitudeOutlierRepair.ts";
+} from "@wasm/WasmMagnitudeOutlierRepair.ts";
 
 /**
  * Mutation operator that modifies neuron biases.
@@ -92,7 +92,7 @@ export class ModBias extends AbstractMutationOperator {
    * which is likely to change the output and be rejected by selection. So
    * when a candidate is beyond the limit, {@link OUTLIER_REPAIR_SHARE} of the
    * calls repair one of them instead, and the rest mutate normally. The pick
-   * is weighted by the decades each bias still sits above the limit
+   * is weighted in core by the decades each bias still sits above the limit
    * ({@link pickOutlier}), so a lone 9e15 is not drowned out by thousands of
    * values just beyond it. Constant and
    * frozen neurons are never candidates.

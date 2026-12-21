@@ -829,10 +829,12 @@ The two rules contributors most often trip over:
    / calculateError / range-limit maths (Issue #4295; `StdInverse` squash and
    unSquash stay TypeScript f64 as a documented exception), hidden-neuron
    pruning (`prune_neuron`, Issue #3975) and forward-synapse pruning
-   (`prune_synapse`, Issue #3976). Their wrappers in `src/wasm/` and
-   `src/propagate/` call into WASM and fail fast if the bundle is unavailable —
-   do not reintroduce `*TS` fallbacks. Training (back-propagation) has no
-   NEAT-AI wrapper: it runs only in the Rust trainer (Issue #4240).
+   (`prune_synapse`, Issue #3976), and graduated magnitude outlier repair
+   (`shrink_outlier` / `pick_outlier`, Issue #4340). Their wrappers in
+   `src/wasm/` and `src/propagate/` call into WASM and fail fast if the bundle
+   is unavailable — do not reintroduce `*TS` fallbacks. Training
+   (back-propagation) has no NEAT-AI wrapper: it runs only in the Rust trainer
+   (Issue #4240).
 
 ## 🔄 Feed-forward vs Recurrent Connections
 

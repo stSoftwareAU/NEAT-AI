@@ -9,7 +9,6 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { ModWeight } from "@mutate/ModWeight.ts";
 import { ModBias } from "@mutate/ModBias.ts";
-import { pickOutlier, shrinkOutlier } from "@mutate/MagnitudeOutlierRepair.ts";
 import {
   DEFAULT_BIAS_REGULARISATION_CONFIG,
   type RequiredBiasRegularisationConfig,
@@ -78,13 +77,6 @@ function outlierSynapseWeight(creature: Creature): number {
   assert(synapse, "the outlier synapse must exist");
   return synapse.weight;
 }
-
-Deno.test("MagnitudeOutlierRepair #4306: shrinkOutlier drops one decade, never below the limit, keeping the sign", () => {
-  assertEquals(shrinkOutlier(OUTLIER, LIMIT), 898651751329176.1);
-  assertEquals(shrinkOutlier(-5000, LIMIT), -500);
-  assertEquals(shrinkOutlier(500, LIMIT), 100);
-  assertEquals(shrinkOutlier(-150, LIMIT), -100);
-});
 
 Deno.test("MagnitudeOutlierRepair #4306: ModWeight walks a positive 9e15 weight into range", () => {
   withSeed(4306, () => {
@@ -251,6 +243,82 @@ function outlierNeuronBias(creature: Creature): number {
   assert(neuron, "the outlier neuron must exist");
   return neuron.bias;
 }
+
+function withRepairDraws(body: () => void): void {
+  const rng = createSeededRng(4340);
+  const draws = [0.25, 0.75, 0.875];
+  rng.random = () => {
+    const draw = draws.shift();
+    assert(draw !== undefined, "mutation exhausted the supplied random draws");
+    return draw;
+  };
+  setRandomNumberGenerator(rng);
+  try {
+    body();
+    assertEquals(
+      rng.random(),
+      0.875,
+      "repair consumes the policy draw, then the pick draw",
+    );
+  } finally {
+    resetGlobalRandomNumberGeneratorForTesting();
+  }
+}
+
+Deno.test("MagnitudeOutlierRepair: ModWeight keeps focus, identity and seeded draw contracts", () => {
+  const creature = Creature.fromJSON({
+    input: 2,
+    output: 2,
+    neurons: [
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+      { type: "output", uuid: "output-1", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "output-0", weight: 10000 },
+      { fromUUID: "input-1", toUUID: "output-1", weight: OUTLIER },
+    ],
+  });
+  creature.uuid = "cached-content-identity";
+  const neuronUuids = creature.neurons.map((n) => n.uuid);
+  withRepairDraws(() => {
+    assertEquals(new ModWeight(creature).mutate([0]), true);
+    assertEquals(creature.synapses.map((s) => s.weight), [1000, OUTLIER]);
+    assertEquals(creature.uuid, undefined);
+    assertEquals(creature.neurons.map((n) => n.uuid), neuronUuids);
+  });
+});
+
+Deno.test("MagnitudeOutlierRepair: ModBias keeps focus, constant, state and seeded draw contracts", () => {
+  const creature = Creature.fromJSON({
+    input: 1,
+    output: 2,
+    neurons: [
+      { type: "constant", uuid: "constant", bias: OUTLIER },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: -10000 },
+      { type: "output", uuid: "output-1", squash: "IDENTITY", bias: -OUTLIER },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "output-0", weight: 1 },
+      { fromUUID: "input-0", toUUID: "output-1", weight: 1 },
+      { fromUUID: "constant", toUUID: "output-0", weight: 1 },
+    ],
+  });
+  creature.uuid = "cached-content-identity";
+  creature.state.preparedNeurons = true;
+  const neuronUuids = creature.neurons.map((n) => n.uuid);
+  withRepairDraws(() => {
+    // The constant is in focus too, but cannot be selected for bias repair.
+    assertEquals(new ModBias(creature).mutate([1, 2]), true);
+    assertEquals(creature.neurons.slice(1).map((n) => n.bias), [
+      OUTLIER,
+      -1000,
+      -OUTLIER,
+    ]);
+    assertEquals(creature.uuid, undefined);
+    assertEquals(creature.state.preparedNeurons, false);
+    assertEquals(creature.neurons.map((n) => n.uuid), neuronUuids);
+  });
+});
 
 Deno.test("MagnitudeOutlierRepair #4306: ModBias walks a -9e15 bias into range", () => {
   withSeed(4311, () => {
@@ -438,26 +506,4 @@ Deno.test("MagnitudeOutlierRepair #4306: ModBias reaches a lone -9e15 bias among
     bias > -OUTLIER / 1000,
     `the -9e15 bias must be walked down at least 3 decades by repair steps, got ${bias}`,
   );
-});
-
-// Weights: log10(150/100) = 0.17609, log10(OUTLIER/100) = 13.95359, so the
-// total is 14.12968 and the mild value owns draws below 0.17609 / 14.12968 =
-// 0.012462.
-Deno.test("MagnitudeOutlierRepair #4306: pickOutlier favours the value with more decades left", () => {
-  const values = [150, OUTLIER];
-  assertEquals(pickOutlier(values, LIMIT, 0.05), 1);
-  assertEquals(pickOutlier(values, LIMIT, 0.01), 0);
-  assertEquals(pickOutlier(values, LIMIT, 0), 0);
-});
-
-Deno.test("MagnitudeOutlierRepair #4306: pickOutlier weights equal decades equally, ignoring sign", () => {
-  // One decade each: thirds at 1/3 and 2/3, so 0.5 falls in the middle one.
-  assertEquals(pickOutlier([1000, -1000, 1000], LIMIT, 0.5), 1);
-  assertEquals(pickOutlier([1000, -1000, 1000], LIMIT, 0.2), 0);
-  assertEquals(pickOutlier([1000, -1000, 1000], LIMIT, 0.8), 2);
-});
-
-Deno.test("MagnitudeOutlierRepair #4306: pickOutlier returns a valid index at the top of the range", () => {
-  assertEquals(pickOutlier([150, OUTLIER], LIMIT, 0.999999999), 1);
-  assertEquals(pickOutlier([1000, 1000], LIMIT, 0.999999999), 1);
 });
