@@ -176,13 +176,16 @@ export async function finishGeneration(
 
   // Issue #2251: Time the checkpoint write so it flows through onTrainingEvent.
   // Issue #2275: Async checkpoint writes unblock the event loop.
+  // Issue #4357: time it on the monotonic clock. Date.now() follows the wall
+  // clock, which can step backwards (for example an NTP correction) while the
+  // write is in flight, and that made the duration negative.
   let phaseTiming = result.phaseTiming;
   if (config.checkpointEveryGeneration && config.creatureStore) {
-    const checkpointStart = Date.now();
+    const checkpointStart = performance.now();
     await writeCreatures(neat, config.creatureStore);
     phaseTiming = {
       ...result.phaseTiming,
-      checkpointWriteMs: Date.now() - checkpointStart,
+      checkpointWriteMs: performance.now() - checkpointStart,
     };
   }
 
