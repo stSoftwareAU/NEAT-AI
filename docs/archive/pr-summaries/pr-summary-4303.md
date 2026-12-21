@@ -94,6 +94,29 @@ changed; switching it over is #4304. Closes #4303.
   `wasmMeanMagnitudePenalty`, `wasmSumMagnitudePenalties`, `wasmCalculateScore`
   and `wasmMagnitudeCost` were not exported. With the wrappers, all 14 cases in
   `WasmScoreFormula.ts` and all 7 in `ScoreFormulaRequiresWasm.ts` pass.
-- Full `./quality.sh` with the native `rust_scorer` and the Backpropagation
-  cdylib: see the PR description for the final run. The Discovery native library
-  is not built locally, so the Discovery tests run in CI only.
+- PR #4348 review verification: `./build.sh --verify-only` passed. The targeted
+  command
+  `deno test --allow-read --allow-env --allow-run
+  test/wasm/WasmScoreFormula.ts test/score/ScoreFormulaRequiresWasm.ts`
+  passed (21 passed, 0 failed).
+- `./quality.sh < /dev/null` failed at native preflight:
+  `Native rust_scorer is required (quality.sh default) but was not found.` The
+  full gate did not reach formatting, linting, type-checking or its test suites;
+  no full-gate pass is claimed for this review run.
+
+## Review clarification
+
+The two findings at `wasm_activation/pkg/wasm_activation.js:2085` concern
+wasm-bindgen's generated cleanup. In `sum_magnitude_penalties`, a throw before
+`ptr1` is assigned leaves it undefined; once it is assigned, only the plain
+`len1 = WASM_VECTOR_LEN` assignment remains in the try block. Consequently the
+last-allocation guard is redundant, but its body cannot evaluate `len1 * 8` with
+an undefined length. The earlier `ptr0` guard remains necessary when the second
+marshalling call throws.
+
+The generated file is left unchanged to preserve the pinned release artefact.
+`build.sh`'s `verify_content_manifest` checks its hash against the committed
+manifest. The same last-allocation cleanup pattern occurs in other generated
+multi-array bindings, including `compute_score_components`, `scan_max_weight`
+and `scan_max_bias`; these remain part of the verified bundle too. No production
+behaviour or tests changed.
