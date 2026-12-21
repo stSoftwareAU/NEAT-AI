@@ -134,8 +134,13 @@ dependencies or staged hidden paths. Read `AGENTS.md`,
   load/compute/scoring/impact deadlines, asynchronous timeout settlement, clean
   termination and the lost-result control. These existing regressions are
   expected green on the already-fixed base.
-- Full `timeout 1080 ./quality.sh < /dev/null` is running. Its final outcome
-  will be recorded before this summary is committed.
+- `timeout 1080 ./quality.sh < /dev/null` timed out (exit 124) during the full
+  test suite. Formatting, linting, bash checks, type-checking, native
+  scorer/trainer builds and WebAssembly sync completed. The native builds
+  consumed 5m47s and 1m57s; no aggregate test result was produced. The remaining
+  Deno test process was stopped before another suite was started.
+- A second full gate is running with cached native builds and a 1,800-second
+  cap. Its result is not yet known.
 
 ## Merge verification
 
