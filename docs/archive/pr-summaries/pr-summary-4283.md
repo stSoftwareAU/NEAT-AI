@@ -1,32 +1,29 @@
 ## Summary
 
-Refreshed the seed-finalisation verification record against Develop and the
-latest available downstream archive. The production fixes are already delivered;
-fixed-release field verification remains external and missing. Added a retrieval
-procedure that preserves archive revision provenance. Full quality validation
-failed in an unchanged RL statistics test, recorded separately as #4350. Part of
-#4283.
+Refreshed the verification record for the already-delivered seed-finalisation
+fixes. The full quality gate now passes. The checked downstream archive still
+lacks the required fixed-release portfolio sampler log, so field verification
+remains missing — external. Retained the immutable-snapshot retrieval procedure.
+Part of #4283.
 
 ## Spec
 
 ### Intent and Rationale
 
-- The implementation is already delivered by PR #4293 and the core pin in PR
-  #4341. Existing passing tests confirm that work; this run adds no repair
-  algorithm or speculative performance change.
-- Closing evidence remains missing external verification: the checked archive
-  does not contain the required sampler run on NEAT-AI 9.1.43 or later.
+- PR #4293 delivered cooperative finalisation and its regression tests; PR
+  #4341 delivered the core optimisation. No remaining seed-finalisation defect
+  was demonstrated, so this branch changes only the verification record.
+- Passing local checks establish regression coverage, not performance on the
+  specified loaded host. The closing log remains a separate criterion.
 
 ### Essential Design Decisions
 
-- Preserve `finaliseCooperatively` as the shared scheduling boundary for
-  immediate and deferred seeds. `continueEvolution` checks abandonment before
-  and after the cooperative yield; `seed-finalise` reports each admitted
-  creature's progress before its synchronous finalisation.
-- Keep exact-zero and non-finite repair in core. A TypeScript `weight === 0`
-  pre-check would not express that contract, including f32-underflow weights.
-- Neither exhausted time-deferrals nor the absence of a new failure establish
-  resolution. No resolution or time-deferral marker is emitted.
+- Preserve the shared `finaliseCooperatively` boundary for immediate and
+  deferred seeds: check abandonment around yields, then report each admitted
+  creature as `seed-finalise` before finalising it.
+- Keep exact-zero repair in core. A TypeScript `weight === 0` shortcut would
+  duplicate an incomplete rule: core also handles non-finite repair and weights
+  that underflow to zero in f32.
 
 ### Undiscoverable Facts
 
@@ -37,89 +34,81 @@ failed in an unchanged RL statistics test, recorded separately as #4350. Part of
   checked; `Neat.ts` is named without a directory and is not a file at the root
   of Develop, so it was not checked; `work.report` is named without a directory
   and is not a file at the root of Develop, so it was not checked.
-  Classification: **partially superseded**; the implementation criteria are
-  delivered, while closing evidence is external and missing.
-- Completed the omitted checks through GitHub APIs: the resolved
-  `src/NEAT/Neat.ts` history contains #4287 (`4d968411`) and #4293 (`456a319d`).
-  Neither `src/wasm/WasmCompactCreature.ts` nor
+  Classification: **partially superseded** — implementation delivered;
+  fixed-release field evidence missing.
+- Completed the omitted checks through `gh`: resolved `src/NEAT/Neat.ts`
+  history contains #4287 (`4d968411`) and #4293 (`456a319d`). Neither
+  `src/wasm/WasmCompactCreature.ts` nor
   `test/fixtures/LargeCreatureFixture.ts` changed since issue creation. The
-  default-branch tree contains no `INTENT.md`, and its history query is empty.
-  Log history was checked separately in the authorised downstream archive.
-- Graft tools were not exposed in this session; targeted repository reads were
-  used instead. No reviewer agents were dispatched because this executor was
-  explicitly instructed not to delegate. The assessments below are local
-  verification, without independent-review provenance markers.
+  complete Develop tree contains no `INTENT.md`; its history query is empty.
+  The log-path history was checked in the downstream archive separately.
+- Graft tools were not exposed. No reviewer agents were dispatched because the
+  executor instruction explicitly prohibited delegation. The assessments below
+  are local verification, without independent-review provenance markers.
 
 ## Evidence
 
-The production source and tests match Develop revision
+Production source and tests remain unchanged from checked Develop revision
 `2120fc1943cf6aa9637c433a33aee0d375aba2c0` (NEAT-AI 9.1.43).
 
 - [PR #4293](https://github.com/stSoftwareAU/NEAT-AI/pull/4293), merge
-  `456a319d82a9cba8d61346708e89a640a6b0a1e5`: both batches use
-  `src/NEAT/Neat.ts:1606`. `populatePopulation` stops before deduplication on
-  abandonment; `src/NEAT/NeatEvolution.ts:300` stops before fitness when the
-  deferred batch is abandoned.
-- [PR #4341](https://github.com/stSoftwareAU/NEAT-AI/pull/4341) pins core
+  `456a319d82a9cba8d61346708e89a640a6b0a1e5`: both batches share
+  `src/NEAT/Neat.ts:1606`. Population construction stops before deduplication
+  on abandonment; `src/NEAT/NeatEvolution.ts:300` checks the deferred batch
+  before fitness. The scheduling and watchdog changes from
+  [PR #4287](https://github.com/stSoftwareAU/NEAT-AI/pull/4287) remain intact.
+- [PR #4341](https://github.com/stSoftwareAU/NEAT-AI/pull/4341) still pins core
   `8650112bdbbf14ce028ecbcc3664d0043ac6fc14`, which includes merged core
   [PR #1058](https://github.com/stSoftwareAU/NEAT-AI-core/pull/1058). At that
-  pin, `neat-core/src/prune_cleanup.rs:1214` builds the inward index outside the
-  IF loop. GitHub's comparison reports that pin two commits ahead of the #1058
-  merge, with none behind.
-- The committed bundle revision matches `deno.json`; all four files pass
-  `sha256sum -c content-manifest.sha256` from `wasm_activation/pkg`. GitHub's
-  wasm64 release-asset digest matches `neatCore.assetSha256`:
-  `7d32aa4ce9da2b599dfe912734dcca8ee03fed711e6ee19edd1b54b26f06e73f`. The
-  byte-for-byte release-archive comparison was not repeated in this pass.
+  pin, `neat-core/src/prune_cleanup.rs` builds inward indexes outside the IF
+  loops for both repair policies. GitHub's comparison reports the pin two
+  commits ahead of the #1058 merge, with none behind.
+- `wasm_activation/pkg/neat_core_rev.txt` matches the pin. All four bundle
+  files pass the committed content manifest. GitHub's wasm64 release-asset
+  digest matches `neatCore.assetSha256`:
+  `7d32aa4ce9da2b599dfe912734dcca8ee03fed711e6ee19edd1b54b26f06e73f`.
+  A fresh archive download was refused with `Forbidden`; byte-for-byte archive
+  comparison remains unverified.
 - [Release 9.1.43](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.43)
   was published at 2026-12-21T02:36:16Z.
-- Built the gate's native prerequisites with `cargo build --locked --release`:
-  scorer 1.1.123 at `0ddb450445790e5c6e300fd48f73367630160716` and trainer
-  0.1.63 at `39ff513cf37cfa3699f8d68fb1a8a6c0e4a63fb9`. Installed them in the
-  documented user-level Cargo locations. The scorer's CLI check passed;
-  `scripts/check_native_backprop_train.ts` loaded ABI 1 and confirmed deadline
-  capability v1.
-- #4350:
-  [evolveRL milestone statistics can report negative
-  generationWallClockMs in the quality gate](https://github.com/stSoftwareAU/NEAT-AI/issues/4350)
-  records the separate validation failure found on unchanged production code.
+- Built scorer 1.1.123 at `0ddb450445790e5c6e300fd48f73367630160716` and
+  trainer 0.1.63 at `39ff513cf37cfa3699f8d68fb1a8a6c0e4a63fb9` with
+  `cargo build --locked --release`. The scorer CLI preflight passed; the trainer
+  loaded ABI 1 and deadline capability v1. Discovery 0.74.383 at
+  `f05f397e2cc7e81f4130a7b5fd2d1197be185109` was built through its `runlib.sh`;
+  the final gate used its matching library and companion executable.
 
-No local benchmark was repeated: timings on this shared Linux host cannot
-establish the loaded-host closing criterion.
+No benchmark was repeated. These checks make no fleet-wide performance claim.
 
-The available downstream deployment evidence does not establish a fixed-release
-run:
+The fresh deployment and archive checks do not establish a qualifying run:
 
-- Downstream Develop revision `0650b257531b7869d6197c3c321506fc4b0ae713`,
-  version 1.2.202, still pins `jsr:@stsoftware/neat-ai@9.1.42` in `deno.json`.
-  This is manifest evidence, not an observation of portfolio's current deployed
-  version.
-- Archive snapshot `325c722a06e9670ed69692599ff35e621f42aba1`, committed
-  2026-12-21T06:50:07Z, contains no `Mac-Ultra-M2-portfolio.log`. Its complete,
-  untruncated tree has 15 files and only `Mac-Ultra-M2-elephant.log` for that
-  Mac. The portfolio-path commit query over 2026-12-21T02:36:16Z–06:50:07Z
-  returns zero commits. This is an archive observation, not a claim about
-  unreported successful runs or fleet-wide behaviour.
-- The elephant log, blob `40d3d9014d79268a597176086a5f29fa41a6c601`, identifies
-  ATO mode and a 2026-12-20 13:46:16 AEDT start on lines 2–3, and user
-  `elephant` on lines 39–40. It does not meet the portfolio sampler criterion.
-- The latest archived portfolio sampler run is `Mac-Ultra-M2-portfolio.log` at
-  archive revision `daf6b556a8765a3aecef5fc8d58ae0d5e71407c4`: GRQ 1.2.194 /
-  `334dc505`, NEAT-AI 9.1.33, blob `f4e58193ddb9b8da1d55b3edd03e2d4edb0e028f`.
-  It started on 2026-12-18 at 08:37:16 AEDT, loaded 27 seeds at
-  2026-12-17T22:23:38.564Z and failed at 2026-12-18 10:05:41 AEDT
-  (2026-12-17T23:05:41Z). It predates the core optimisation and cannot verify
-  it. Relevant lines 389, 478–479 and 494:
+- Downstream Develop `0650b257531b7869d6197c3c321506fc4b0ae713`, version
+  1.2.202, still pins `jsr:@stsoftware/neat-ai@9.1.42`. This is manifest
+  evidence, not an observation of the host's deployed version.
+- Archive snapshot `c22cf91870b3e7830d8a67382b4e27105b416f0b`, committed
+  2026-12-21T08:49:33Z, has a complete, untruncated tree of 16 files. It
+  contains no `Mac-Ultra-M2-portfolio.log`; the only Mac-Ultra-M2 path is the
+  elephant log. The portfolio-path history query since the 9.1.43 release
+  returns zero commits at this snapshot.
+- The latest archived portfolio sampler log remains at revision
+  `daf6b556a8765a3aecef5fc8d58ae0d5e71407c4`, blob
+  `f4e58193ddb9b8da1d55b3edd03e2d4edb0e028f`: GRQ 1.2.194 / `334dc505`,
+  NEAT-AI 9.1.33. It identifies portfolio@Mac-Ultra-M2, starts at
+  2026-12-18 08:37:16 AEDT, and fails at 10:05:41 AEDT
+  (2026-12-17T23:05:41Z). Fresh retrieval confirmed these relevant lines:
 
 ```text
 [neat-ai] running version 9.1.33
+2026-12-17T22:23:38.564Z [INFO] [Learn] [pid-47485] [seed] loaded=27 skipped=0 kept=27 dropped=0 populationSize=41 dir=.creatures (#4300)
 [Neat] main loop stalled for 253834ms (heartbeat every 1000ms) at generation 0; phase at last heartbeat: mutation, phase now: mutation; longestOperationMs=253741 longestOperation=operation=seed-finalise generation=0 progress=9/28 neurons=13259 synapses=64181; activeOperation=operation=seed-finalise generation=0 progress=9/28 neurons=13259 synapses=64181
 [Neat] First generation wedged after 2460s (event loop blocked past the first-generation bound; watchdog killing the process) — first-generation-wedged lastHeartbeatAgeMs=146926 inFlightPhase=mutation heartbeatIntervalMS=1000 lastHeartbeatHeapUsedMB=775 heapLimitMB=20396 activeOperation=operation=seed-finalise generation=0 progress=10/28 neurons=13259 synapses=64181
 Task failed with status 137 at 2026-12-18 10:05:41 AEDT [option=sampler]
 ```
 
-From an authorised Linux log-archive checkout with `gh` and `timeout`, retrieve
-a newly published log at an immutable snapshot without printing its contents:
+This run predates the core optimisation and cannot verify its fixed-release
+behaviour. From an authorised Linux log-archive checkout with `gh` and
+`timeout`, retain a newly published log and its immutable revision without
+printing its contents:
 
 ```bash
 set -euo pipefail
@@ -134,45 +123,40 @@ timeout 40 gh api -H 'Accept: application/vnd.github.raw+json' \
 printf 'Evidence saved in %s\n' "$evidence_dir"
 ```
 
-Raw-content retrieval was exercised against the historical revision above and
-returned its 498-line log. Retrieval at the checked current snapshot returned
-HTTP 404 (exit 1), not successful verification. If triage removed it, query the
-path's commit history at the recorded snapshot and retrieve the applicable
-earlier revision.
-
-The external evidence must identify portfolio@Mac-Ultra-M2, sampler mode,
-NEAT-AI 9.1.43 or later, the GRQ revision and run timestamps, completion of
-seeding (for example entry into fitness), and the relevant stall diagnostics.
-The GRQ deployment and sampler pipeline produces this evidence; this session has
-no access to execute a run on that host.
+If triage removed the file, query that path's history at the recorded snapshot
+and retrieve the applicable earlier revision. The qualifying evidence must
+identify portfolio@Mac-Ultra-M2, sampler mode, NEAT-AI 9.1.43 or later, the GRQ
+revision and run timestamps, completion of generation-0 seeding, and no stall
+attributed to seed finalisation. The deployment and sampler pipeline produces
+this evidence; this session cannot execute a run on that host.
 
 ## Reproduction
 
 - **symptom** — generation-0 seed finalisation blocks heartbeats; later field
-  evidence names `operation=seed-finalise` for individual creatures.
-- **status** — `not-run` — reason: this verification run used already-fixed
-  default-branch code and existing tests; it did not reproduce the old field
-  stall or observe a new failing regression.
+  logs identify `operation=seed-finalise` for individual creatures.
+- **status** — `not-run` — reason: this verification pass used already-fixed
+  Develop code and existing tests; it did not reproduce the old field stall or
+  observe a new failing seed-finalisation regression.
 - **regression test** — `test/NEAT/SeedFinalisationYields.ts`, all four tests.
 
 ## Acceptance Criteria
 
-These statuses distinguish delivery already on Develop from the documentation
-change in this branch. No independent reviewer verdict is claimed.
+These statuses distinguish delivery already on Develop from this branch's
+documentation change. No independent reviewer verdict is claimed.
 
 - **met** — The seed finalisation batch yields between creatures through the
   run's `EvolutionWork` (`continueEvolution`) and stops when the run is
-  abandoned. The same goes for `finaliseDeferredWarmupSeeds`. — evidence: #4293;
-  `src/NEAT/Neat.ts:1606`; `test/NEAT/SeedFinalisationYields.ts`.
+  abandoned. The same goes for `finaliseDeferredWarmupSeeds`. — evidence:
+  #4293; `src/NEAT/Neat.ts:1606`; `test/NEAT/SeedFinalisationYields.ts`.
 - **met** — Each creature reports its own operation, e.g.
   `seed-finalise progress=12/28`, so a breach names the real work. — evidence:
-  #4293; the progress assertions in `test/NEAT/SeedFinalisationYields.ts`.
+  #4293; progress assertions in `test/NEAT/SeedFinalisationYields.ts`.
 - **met** — Consider a cheap TypeScript pre-check that skips the WASM round trip
   when a creature has no exact-zero edge. Only if it keeps core as the single
   owner of the zero-edge rule: `exactZero` also repairs non-finite values, so a
   bare `weight === 0` scan may not be equivalent. — evidence: decision above;
   existing core-owned bridge in `src/wasm/WasmCompactCreature.ts:529`. No
-  duplicate rule was added.
+  TypeScript shortcut was introduced.
 - **met** — Regression test that would have caught this: `populatePopulation`
   with several imported creatures and an injected clock/yield asserts at least
   one yield between imported creatures and a distinct operation label for each.
@@ -181,68 +165,61 @@ change in this branch. No independent reviewer verdict is claimed.
   `test/NEAT/SeedFinalisationYields.ts` pass on 9.1.43.
 - **missing** — Closing evidence: a quoted portfolio@Mac-Ultra-M2 sampler log on
   the fixed release that gets past generation-0 seeding with no stall attributed
-  to seed finalisation. — reason: external: GRQ's deployment and sampler
-  pipeline must publish this host's run on 9.1.43 or later. The checked archive
-  through 2026-12-21T06:50:07Z contains no qualifying log; the available 9.1.33
-  run fails this condition. The retrieval procedure is above.
+  to seed finalisation. — reason: external: the deployment and sampler pipeline
+  must publish this host's qualifying run on 9.1.43 or later. The checked
+  archive through 2026-12-21T08:49:33Z contains no such log. The retrieval
+  procedure is above.
 
 ## Standards Review
 
 Independent review was not run: the executor instruction says "Do not delegate."
-Local review confirmed this diff changes only the verification record, leaves
-production rules and tests intact, and makes no claim of field resolution.
-Private archive links were replaced with revision identifiers and quoted
-diagnostics, preserving the evidence without linking public readers to private
-pages. No review provenance marker is claimed.
+Local review confirms this diff changes only the verification record, preserves
+production rules and existing assertions, and makes no field-resolution claim.
+No independent-review provenance marker is claimed.
 
 ## Test Plan
 
-- No tests were added, edited, removed or weakened.
-- `timeout 900 deno test -A test/NEAT/SeedFinalisationYields.ts test/NEAT/SeedWarmupFinalisation.ts test/NEAT/PopulationSeedFinalisesExactZero.ts test/NEAT/EvolveAbandonedAfterFitness.ts test/wasm/FinaliseExactZero.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts < /dev/null`
-  passed: **46 passed, 0 failed**, including type checking. Existing coverage
-  confirms the delivered implementation; no new red reproduction is claimed.
-- The four seed-finalisation tests cover imported-creature yields and labels,
-  stopping mid-batch, deferred completion/abandonment, and abandonment before
-  fitness. The other suites cover warm-up lock behaviour, seeding before
-  scoring, fitness-abandon preservation and core exact-zero semantics.
-- `timeout 120 deno test -A test/docs/ArchiveDocsNoPrivateRepoSlugs.ts < /dev/null`
-  passed: **1 passed, 0 failed**.
-- Full `timeout 900 ./quality.sh < /dev/null` failed at preflight:
-  `Native rust_scorer is required (quality.sh default) but was not found.` The
-  prerequisites were then built and installed as described above.
-- The second full gate, with the default single worker on this 16 GiB host,
-  exceeded 900 seconds (exit 124). Before the timeout it reported a failure in
-  `bench/score_per_hour_harness_test.ts::score-per-hour harness: identical seeds produce identical score trajectories`.
-  That case passed alone both normally and with the gate's native-scorer and
-  preload settings: **1 passed, 0 failed, 8 filtered out** in each run. Its
-  original assertion details were not printed before the timeout; no cause is
-  claimed.
-- Final full gate:
-  `timeout 900 env DENO_JOBS=2 NEAT_AI_TEST_HEAP_MB=5120 ./quality.sh < /dev/null`
-  completed with exit 1: **9,901 passed, 1 failed, 45 ignored** (14m24s).
-  Formatting, lint, shell syntax, type checking and bundle verification passed.
-  Optional native Discovery verification was automatically skipped because the
-  library was absent; the GPU smoke lane was not requested. The sole failing
-  test was
-  `test/creature/EvolveRLStatistics_test.ts::EvolveRLStatistics: on — events at exactly 1, 2, 5, 10, 20, 50 over 50 generations`:
+- No source or tests were added, edited, removed or weakened. The existing
+  regression tests are expected to pass on the already-fixed base branch; no
+  new red/green reproduction is claimed.
+- The seven related suites passed: **46 passed, 0 failed**, including type
+  checking:
 
-  ```text
-  error: AssertionError
-  at test/creature/EvolveRLStatistics_test.ts:200:5
-  assert(event.generationWallClockMs >= 0);
+  ```bash
+  timeout 600 deno test -A test/NEAT/SeedFinalisationYields.ts test/NEAT/SeedWarmupFinalisation.ts test/NEAT/PopulationSeedFinalisesExactZero.ts test/NEAT/EvolveAbandonedAfterFitness.ts test/wasm/FinaliseExactZero.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts < /dev/null
   ```
 
-- An isolated rerun of `test/creature/EvolveRLStatistics_test.ts` with the same
-  native scorer and preload settings passed: **5 passed, 0 failed**. #4350
-  records the observed negative-duration failure and the still-undiagnosed
-  trigger. No source or assertions were changed to hide the failure.
-- The three full-gate attempts are exhausted. No PR was opened over the failed
-  gate; this commit preserves the verification record for the next pass.
-- Final record checks passed:
-  `deno fmt --check docs/archive/pr-summaries/pr-summary-4283.md` and
-  `git diff --check`.
+- The four seed-finalisation tests verify imported-creature yields and labels,
+  mid-batch abandonment, deferred completion/abandonment, and stopping before
+  fitness. Related suites cover warm-up lock behaviour, finalisation before
+  scoring, fitness-abandon preservation, core exact-zero semantics and identity
+  invariants.
+- `test/creature/EvolveRLStatistics_test.ts` passed **5 tests** with the native
+  scorer and gate preload. The negative-duration failure recorded in
+  [#4350](https://github.com/stSoftwareAU/NEAT-AI/issues/4350), “evolveRL
+  milestone statistics can report negative generationWallClockMs in the quality
+  gate”, did not recur in either full run. Its cause remains undiagnosed;
+  neither its implementation nor its non-negative-duration assertion changed.
+- An initial full run failed three Discovery tests with an incomplete local
+  installation. Installed the missing matching companion executable after
+  observing `Discovery GPU executable missing; rebuild NEAT-AI-Discovery`.
+  `test/ErrorGuidedStructuralEvolution/AnalyzeParallelGpuGuard.ts`,
+  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` and
+  `test/architecture/DiscoveryTeardownLatch.ts` then passed together:
+  **12 passed, 0 failed, 3 ignored**. The isolated result was followed by the
+  full gate below.
+- Final `timeout 900 env DENO_JOBS=2 NEAT_AI_TEST_HEAP_MB=5120 ./quality.sh < /dev/null`
+  passed with exit 0: **9,939 passed, 0 failed, 8 ignored** (11m1s). Formatting,
+  lint, shell syntax, type checking, native prerequisites and bundle
+  verification passed. Discovery was included; the opt-in GPU scorer lane was
+  not requested. No subsequent source or test change invalidates this result.
 
-Not checked: qualifying post-release field behaviour, independent
-release-archive byte comparison, independent agent review, and optional native
-Discovery/GPU verification. Remaining risk: individual synchronous finalisations
-have not been verified on the specified loaded host with the optimised core.
+## Merge verification
+
+CI and routine PR review remain pending. The loaded-host field criterion is
+external and missing, rather than merge verification alone.
+
+Not checked: qualifying fixed-release host behaviour, release-archive byte
+comparison, independent agent review, and the opt-in GPU scorer lane. Remaining
+risk: per-creature synchronous finalisation is unverified on the specified
+loaded host with the optimised core.
