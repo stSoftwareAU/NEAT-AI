@@ -64,6 +64,7 @@ The work is informed by the WASM performance research series (#1630–#1633,
 | Topological backprop loop            | Rust → WASM only     | TS fallback removed in #2442                                                                                                                   |
 | Elastic error distribution           | Rust → WASM only     | Migrated #1377 (#1519/#1526); TS fallback removed in #2442                                                                                     |
 | Score computation                    | Rust → WASM          | Cache-aware incremental scorer (#1011/#1078)                                                                                                   |
+| Output-weight numeric validation     | Rust → WASM          | Core's `validate_output_weights`; TypeScript retains input-shape and cost policy (#4339)                                                       |
 | Training state                       | Rust → WASM          | `wasm_activation/src/training_state.rs`                                                                                                        |
 | Topology validation, cycle detection | Rust → WASM          | Core-owned; [no TS fallback](ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path)                         |
 | Discovery recording (Parquet)        | Rust extension (FFI) | `recordDiscovery()` writes Parquet via Rust                                                                                                    |

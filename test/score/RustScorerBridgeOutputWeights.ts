@@ -258,6 +258,7 @@ Deno.test("scoring validates the native Float32 weight boundary before invoking 
   await withDataDir(3, async (dataDir) => {
     const creature = new Creature(2, 3, { layers: [{ count: 2 }] });
     const { scoringCalls } = scorerDouble(HELP_WITH_OUTPUT_WEIGHTS);
+    const checks: Promise<void>[] = [];
     for (const weight of [2 ** -150, 2 ** 128]) {
       const weights = [1, weight, 1];
       for (
@@ -283,11 +284,15 @@ Deno.test("scoring validates the native Float32 weight boundary before invoking 
             ),
         ]
       ) {
-        const error = await assertRejects(score, ConfigurationError);
-        assertEquals(error.reason, "OUT_OF_RANGE");
-        assertStringIncludes(error.message, "outputWeights[1]");
+        checks.push(
+          assertRejects(score, ConfigurationError).then((error) => {
+            assertEquals(error.reason, "OUT_OF_RANGE");
+            assertStringIncludes(error.message, "outputWeights[1]");
+          }),
+        );
       }
     }
+    await Promise.all(checks);
     assertEquals(scoringCalls.length, 0);
     const result = await creature.evaluateDir(
       dataDir,

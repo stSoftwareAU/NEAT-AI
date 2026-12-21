@@ -693,6 +693,10 @@ actionable error pointing at `./build.sh`.
   by `neat-core/src/score_scan.rs`. When the bundle is unavailable they throw;
   `Score.ts` no longer falls back to a TypeScript copy of the scan (Issue
   #4294).
+- **Output-weight numeric validation** (`src/costs/OutputWeights.ts`):
+  `wasmValidateOutputWeights` calls core's `validate_output_weights` for the
+  finite, positive and count rule (Issue #4339). TypeScript retains input-shape
+  and cost policy; it does not provide a numeric fallback.
 - **Backpropagation and elastic distribution**: training runs only in the Rust
   trainer (`libneat_ai_backpropagation`, via
   `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request
@@ -827,7 +831,8 @@ The two rules contributors most often trip over:
    validation/scanning, reverse topological order, structural integrity, cycle
    detection, elastic weight distribution, scalar squash / derivative / unSquash
    / calculateError / range-limit maths (Issue #4295; `StdInverse` squash and
-   unSquash stay TypeScript f64 as a documented exception), hidden-neuron
+   unSquash stay TypeScript f64 as a documented exception), output-weight
+   numeric validation (`validate_output_weights`, Issue #4339), hidden-neuron
    pruning (`prune_neuron`, Issue #3975) and forward-synapse pruning
    (`prune_synapse`, Issue #3976). Their wrappers in `src/wasm/` and
    `src/propagate/` call into WASM and fail fast if the bundle is unavailable —

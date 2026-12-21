@@ -67,6 +67,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4339:** output-weight numeric validation delegates to NEAT-AI-core
+  through WASM. Weights must remain finite and positive at Float32 precision;
+  numeric refusals now use `OUT_OF_RANGE`, including NaN and infinities.
+
 - **Issue #4309:** `evolveDir` (and so `evolveDataSet`) refuses to start when
   `trainPerGen > 0` and the cost is one the Rust trainer does not take (anything
   but `MSE`, `MAE` and `RMSE`), throwing `RustTrainDirError` (`COST`) that names

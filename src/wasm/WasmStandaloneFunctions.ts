@@ -5,8 +5,8 @@
  *
  * Provides standalone WASM function wrappers for squash, derivative, unSquash,
  * safe zone adjustment, calculate error, range operations, score components
- * and version queries. Each function delegates to the corresponding WASM
- * function pointer obtained via WasmModuleLoader.
+ * output-weight validation and version queries. Each function delegates to
+ * the corresponding WASM function pointer obtained via WasmModuleLoader.
  */
 
 import { WasmError } from "@errors/WasmError.ts";
