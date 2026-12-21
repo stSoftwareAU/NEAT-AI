@@ -3,7 +3,9 @@
 Refreshed the seed-finalisation verification record against Develop and the
 latest available downstream archive. The production fixes are already delivered;
 fixed-release field verification remains external and missing. Added a retrieval
-procedure that preserves archive revision provenance. Part of #4283.
+procedure that preserves archive revision provenance. Full quality validation
+failed in an unchanged RL statistics test, recorded separately as #4350. Part of
+#4283.
 
 ## Spec
 
@@ -77,6 +79,10 @@ The production source and tests match Develop revision
   documented user-level Cargo locations. The scorer's CLI check passed;
   `scripts/check_native_backprop_train.ts` loaded ABI 1 and confirmed deadline
   capability v1.
+- #4350:
+  [evolveRL milestone statistics can report negative
+  generationWallClockMs in the quality gate](https://github.com/stSoftwareAU/NEAT-AI/issues/4350)
+  records the separate validation failure found on unchanged production code.
 
 No local benchmark was repeated: timings on this shared Linux host cannot
 establish the loaded-host closing criterion.
@@ -129,9 +135,10 @@ printf 'Evidence saved in %s\n' "$evidence_dir"
 ```
 
 Raw-content retrieval was exercised against the historical revision above and
-returned its 498-line log. A missing log returns an error, not successful
-verification. If triage removed it, query the path's commit history at the
-recorded snapshot and retrieve the applicable earlier revision.
+returned its 498-line log. Retrieval at the checked current snapshot returned
+HTTP 404 (exit 1), not successful verification. If triage removed it, query the
+path's commit history at the recorded snapshot and retrieve the applicable
+earlier revision.
 
 The external evidence must identify portfolio@Mac-Ultra-M2, sampler mode,
 NEAT-AI 9.1.43 or later, the GRQ revision and run timestamps, completion of
@@ -201,7 +208,39 @@ pages. No review provenance marker is claimed.
 - `timeout 120 deno test -A test/docs/ArchiveDocsNoPrivateRepoSlugs.ts < /dev/null`
   passed: **1 passed, 0 failed**.
 - Full `timeout 900 ./quality.sh < /dev/null` failed at preflight:
-  `Native rust_scorer is required (quality.sh default) but was not found.`
+  `Native rust_scorer is required (quality.sh default) but was not found.` The
+  prerequisites were then built and installed as described above.
+- The second full gate, with the default single worker on this 16 GiB host,
+  exceeded 900 seconds (exit 124). Before the timeout it reported a failure in
+  `bench/score_per_hour_harness_test.ts::score-per-hour harness: identical seeds produce identical score trajectories`.
+  That case passed alone both normally and with the gate's native-scorer and
+  preload settings: **1 passed, 0 failed, 8 filtered out** in each run. Its
+  original assertion details were not printed before the timeout; no cause is
+  claimed.
+- Final full gate:
+  `timeout 900 env DENO_JOBS=2 NEAT_AI_TEST_HEAP_MB=5120 ./quality.sh < /dev/null`
+  completed with exit 1: **9,901 passed, 1 failed, 45 ignored** (14m24s).
+  Formatting, lint, shell syntax, type checking and bundle verification passed.
+  Optional native Discovery verification was automatically skipped because the
+  library was absent; the GPU smoke lane was not requested. The sole failing
+  test was
+  `test/creature/EvolveRLStatistics_test.ts::EvolveRLStatistics: on — events at exactly 1, 2, 5, 10, 20, 50 over 50 generations`:
+
+  ```text
+  error: AssertionError
+  at test/creature/EvolveRLStatistics_test.ts:200:5
+  assert(event.generationWallClockMs >= 0);
+  ```
+
+- An isolated rerun of `test/creature/EvolveRLStatistics_test.ts` with the same
+  native scorer and preload settings passed: **5 passed, 0 failed**. #4350
+  records the observed negative-duration failure and the still-undiagnosed
+  trigger. No source or assertions were changed to hide the failure.
+- The three full-gate attempts are exhausted. No PR was opened over the failed
+  gate; this commit preserves the verification record for the next pass.
+- Final record checks passed:
+  `deno fmt --check docs/archive/pr-summaries/pr-summary-4283.md` and
+  `git diff --check`.
 
 Not checked: qualifying post-release field behaviour, independent
 release-archive byte comparison, independent agent review, and optional native
