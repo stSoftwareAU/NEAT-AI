@@ -23,6 +23,7 @@ import {
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
 import { calculate } from "@architecture/Score.ts";
+import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 
 /** The value reported in Issue #4306. */
 const OUTLIER = 8986517513291761;
@@ -278,7 +279,8 @@ Deno.test("MagnitudeOutlierRepair: ModWeight keeps focus, identity and seeded dr
       { fromUUID: "input-1", toUUID: "output-1", weight: OUTLIER },
     ],
   });
-  creature.uuid = "cached-content-identity";
+  CreatureUtil.makeUUID(creature);
+  assert(creature.uuid, "control: the creature has a cached content identity");
   const neuronUuids = creature.neurons.map((n) => n.uuid);
   withRepairDraws(() => {
     assertEquals(new ModWeight(creature).mutate([0]), true);
@@ -303,7 +305,8 @@ Deno.test("MagnitudeOutlierRepair: ModBias keeps focus, constant, state and seed
       { fromUUID: "constant", toUUID: "output-0", weight: 1 },
     ],
   });
-  creature.uuid = "cached-content-identity";
+  CreatureUtil.makeUUID(creature);
+  assert(creature.uuid, "control: the creature has a cached content identity");
   creature.state.preparedNeurons = true;
   const neuronUuids = creature.neurons.map((n) => n.uuid);
   withRepairDraws(() => {
