@@ -1,6 +1,6 @@
 ## Summary
 
-Recorded merged-fix provenance, 34 passing regressions and the remaining
+Recorded merged-fix provenance, 75 passing targeted checks and the remaining
 production-evidence gap, with a verification runbook in
 [the evidence record](../investigations/issue-4280-verification.md). Part of
 #4280.
@@ -11,8 +11,8 @@ production-evidence gap, with a verification runbook in
 
 - The fixes are merged. This documentation update replaces the stale acceptance
   summary with verified source/release evidence and an explicit missing log.
-- Existing tests exposed no remaining defect, so production code and tests are
-  preserved.
+- The targeted regressions passed; no additional defect was reproduced.
+  Production code and tests are preserved.
 
 ### Essential Design Decisions
 
@@ -22,8 +22,9 @@ production-evidence gap, with a verification runbook in
   Truncated logs and teardown records from other runs are inconclusive.
 - Keep the external criterion missing and provide the production runner/archive
   runbook. No further time deferral is requested.
-- Keep this dated, consumer-specific investigation in `docs/archive/`; live
-  documentation remains self-contained for public readers.
+- Keep this dated investigation self-contained for public readers: retain source
+  identifiers, omit private repository links and parameterise the archive
+  identifier in the runbook.
 
 ### Undiscoverable Facts
 
@@ -39,7 +40,7 @@ production-evidence gap, with a verification runbook in
   their five merge commits and pull requests were read through GitHub APIs;
   `INTENT.md` was absent. Log paths were checked in their owning archive.
 - The owner's 16 December comment accepts no-GPU GRQ-16 as an alternative to
-  GRQ-7. The final archive recheck ends at `2026-12-21T19:42:17Z`: this is a
+  GRQ-7. The final archive recheck ends at `2026-12-21T21:22:54Z`: this is a
   two-host evidence search, not a fleet-wide success measurement.
 
 ## Evidence
@@ -50,8 +51,8 @@ production-evidence gap, with a verification runbook in
 - [v9.1.42](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.42)
   resolves directly to #4336's merge commit
   `c9d8195661f157e1a80feba2a0266abf241b3535`. Consumer
-  `Develop@0650b257531b7869d6197c3c321506fc4b0ae713` pins 9.1.42.
-- Archive `Develop@cc103c7a34e4e8f58e0f1f913be7193c06bf77cb` has neither
+  `Develop@c76ec346849e880fdebed5fda992ab71bb34aeeb` pins 9.1.43.
+- Archive `Develop@40c8dfb0be9fa3c45baf5e970058ec29adbf602e` has neither
   accepted host's log; neither path has a post-fix commit. No qualifying
   discovery/teardown excerpt can be quoted from it.
 - Documentation only; no visual surface or production behaviour changes.
@@ -128,58 +129,38 @@ dependencies or staged hidden paths. Read `AGENTS.md`,
 
 - No tests added, edited, removed or weakened; existing protection is preserved.
 - The bounded Deno command in the evidence record passed:
-  `ok | 34 passed | 0 failed`. Files:
-  `test/discovery/NeuronErrorImpactEstimator.ts` (8),
-  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts` (16),
-  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` (3),
-  `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts` (7).
-  Named paths were checked against tracked files.
-- Covered: small-network shares, recurrent rules, deep-network candidates,
-  load/compute/scoring/impact deadlines, asynchronous timeout settlement, clean
-  termination and the lost-result control. These existing regressions are
-  expected green on the already-fixed base.
-- `test/docs/LiveDocsNoPrivateGrqReference.ts`: 14 passed after moving the dated
-  investigation into the existing archive. The guard and its assertions are
-  unchanged.
-- `timeout 1080 ./quality.sh < /dev/null` timed out (exit 124) during the full
-  test suite. Formatting, linting, bash checks, type-checking, native
-  scorer/trainer builds and WebAssembly sync completed. The native builds
-  consumed 5m47s and 1m57s; no aggregate test result was produced. The remaining
-  Deno test process was stopped before another suite was started.
-- The second full gate, with cached native builds and a 1,800-second cap,
-  completed: `FAILED | 9901 passed (2 steps) | 1 failed | 45 ignored (18m44s)`.
-  Its sole failure was the live-documentation guard above:
-  `Live docs must not name private stSoftwareAU repos`. The record's initial
-  placement under live documentation caused it; moving the historical
-  investigation to the archive fixes it without changing the guard.
-- The third full gate was interrupted for the worker's mandatory budget
-  wind-down while running `test/methods/activations/EdgeCases.ts`. Its owned
-  test process was stopped (exit 137); no final aggregate result or full-gate
-  pass is claimed. The archived record and all test code were already
-  checkpointed before wind-down.
-- Native Discovery library verification was skipped because the library is not
-  installed; the scorer/trainer builds and WebAssembly sync completed.
-
-The budget notice below records the uncompleted final full verification; the
-failed/interrupted outcomes above remain recorded.
-
-<!-- vibe-quality-gate-skipped required="1080s" remaining="318s" -->
-
-**Full quality gate skipped — not enough run budget.** The full gate is skipped:
-it needs 1080s (gate assumed 15m plus 180s to fix, commit and push) and only
-318s of run budget remain. The targeted checks (formatter, linter, type check
-and the tests covering the change) were run instead; the worker runs the full
-gate again before the PR is raised.
+  `ok | 75 passed | 0 failed`. The four issue-specific files contribute 34
+  tests; documentation/formatting checks contribute 17, and the two identity and
+  version invariant files contribute 24. Named paths were checked against
+  tracked files:
+  - `test/discovery/NeuronErrorImpactEstimator.ts`
+  - `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts`
+  - `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
+  - `test/ErrorGuidedStructuralEvolution/DiscoverAnalysisPerChunkTimeout.ts`
+  - `test/docs/LiveDocsNoPrivateGrqReference.ts`
+  - `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts`
+  - `test/scripts/FormatConsistency.ts`
+  - `test/creature/NeuronUuidStability.ts`
+  - `test/creature/SemanticVersionStability.ts`
+- Covered: literal small-network shares, recurrent rules, deep-network
+  candidates, load/compute/scoring/impact deadlines, asynchronous timeout
+  settlement, clean termination and the lost-result control. These existing
+  regressions are expected green on the already-fixed base.
+- Full gate: `timeout --kill-after=10s 1800 ./quality.sh < /dev/null` passed,
+  exit 0: `ok | 9902 passed (2 steps) | 0 failed | 45 ignored (18m44s)`.
+  Formatting, linting, bash checks, type-checking, native scorer/trainer builds
+  and WebAssembly sync completed.
+- The first gate returned `9900 passed (2 steps) | 2 failed | 45 ignored`: the
+  archive guard rejected private repository references, and a record edit after
+  the formatter caused the formatting check to fail. Both were fixed in the
+  documentation without changing either guard; the full rerun passed.
+- Native Discovery library verification was skipped because the library is
+  absent. Its availability is not claimed as verified.
 
 ## Merge verification
 
-CI and the worker's pre-PR verification have not been observed for this update.
-
-Resume with sufficient budget:
-`timeout --kill-after=10s 1800 ./quality.sh < /dev/null`. The 14-test
-documentation guard already passes after the archive move; the remaining local
-step is an uninterrupted full gate. The production evidence remains external and
-missing, with its runbook in the archived investigation.
+Remote checks and the worker's pre-PR verification have not been observed for
+this update.
 
 Not performed: a production run, a qualifying production teardown trace, native
 Discovery library verification, independent reviewer delegation, or fleet-wide
