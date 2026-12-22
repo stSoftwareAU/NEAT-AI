@@ -24,6 +24,7 @@ import {
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
 import { calculate } from "@architecture/Score.ts";
+import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 
 /** The value reported in Issue #4306. */
 const OUTLIER = 8986517513291761;
@@ -251,6 +252,87 @@ function outlierNeuronBias(creature: Creature): number {
   assert(neuron, "the outlier neuron must exist");
   return neuron.bias;
 }
+
+function withRepairDraws(body: () => void): void {
+  const rng = createSeededRng(4340);
+  const draws = [0.25, 0.75, 0.875];
+  rng.random = () => {
+    const draw = draws.shift();
+    assert(draw !== undefined, "mutation exhausted the supplied random draws");
+    return draw;
+  };
+  setRandomNumberGenerator(rng);
+  try {
+    body();
+    assertEquals(
+      rng.random(),
+      0.875,
+      "repair consumes the policy draw, then the pick draw",
+    );
+  } finally {
+    resetGlobalRandomNumberGeneratorForTesting();
+  }
+}
+
+Deno.test("MagnitudeOutlierRepair: ModWeight keeps focus, identity and seeded draw contracts", () => {
+  const creature = Creature.fromJSON({
+    input: 2,
+    output: 2,
+    neurons: [
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+      { type: "output", uuid: "output-1", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "output-0", weight: 10000 },
+      { fromUUID: "input-1", toUUID: "output-1", weight: OUTLIER },
+    ],
+  });
+  CreatureUtil.makeUUID(creature);
+  assert(creature.uuid, "control: the creature has a cached content identity");
+  const neuronUuids = creature.neurons.map((n) => n.uuid);
+  withRepairDraws(() => {
+    assertEquals(new ModWeight(creature).mutate([0]), true);
+    assertEquals(creature.synapses.map((s) => s.weight), [1000, OUTLIER]);
+    assertEquals(creature.uuid, undefined);
+    assertEquals(creature.neurons.map((n) => n.uuid), neuronUuids);
+  });
+});
+
+Deno.test("MagnitudeOutlierRepair: ModBias keeps focus, constant, activation and seeded draw contracts", () => {
+  const creature = Creature.fromJSON({
+    input: 1,
+    output: 2,
+    neurons: [
+      { type: "constant", uuid: "constant", bias: 2 ** 30 },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: -10000 },
+      { type: "output", uuid: "output-1", squash: "IDENTITY", bias: -OUTLIER },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "output-0", weight: 1 },
+      { fromUUID: "input-0", toUUID: "output-1", weight: 1 },
+      // Keep the constant an outlier, with an exact contribution of 1024 so
+      // floating-point rounding cannot hide the repaired output bias.
+      { fromUUID: "constant", toUUID: "output-0", weight: 2 ** -20 },
+    ],
+  });
+  CreatureUtil.makeUUID(creature);
+  assert(creature.uuid, "control: the creature has a cached content identity");
+  const input = new Float32Array([2]);
+  assertEquals(creature.activate(input)[0], -8974);
+  const neuronUuids = creature.neurons.map((n) => n.uuid);
+  withRepairDraws(() => {
+    // The constant is in focus too, but cannot be selected for bias repair.
+    assertEquals(new ModBias(creature).mutate([1, 2]), true);
+    assertEquals(creature.neurons.slice(1).map((n) => n.bias), [
+      2 ** 30,
+      -1000,
+      -OUTLIER,
+    ]);
+    assertEquals(creature.uuid, undefined);
+    assertEquals(creature.activate(input)[0], 26);
+    assertEquals(creature.neurons.map((n) => n.uuid), neuronUuids);
+  });
+});
 
 Deno.test("MagnitudeOutlierRepair #4306: ModBias walks a -9e15 bias into range", () => {
   withSeed(4311, () => {

@@ -166,7 +166,7 @@ export class ModWeight extends AbstractMutationOperator {
    * which is likely to change the output and be rejected by selection. So
    * when a candidate is beyond the limit, {@link OUTLIER_REPAIR_SHARE} of the
    * calls repair one of them instead, and the rest mutate normally. The pick
-   * is weighted by the decades each weight still sits above the limit
+   * is weighted in core by the decades each weight still sits above the limit
    * ({@link pickOutlier}), so a lone 9e15 is not drowned out by thousands of
    * values just beyond it. Frozen synapses are never candidates, because
    * `relevantConnections` excludes them.
