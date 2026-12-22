@@ -1,0 +1,206 @@
+/**
+ * Issue #4280: with `NEAT_DISCOVERY_AWAIT_CLEANUP=1` (GRQ production), a
+ * focus-neuron record read that never settles must not hold `recordDirectory`
+ * pending forever. Cleanup drains in-flight reads before it releases anything,
+ * so an unbounded wait on it meant the request never answered.
+ */
+import { assert, assertEquals } from "@std/assert";
+import { join } from "@std/path/join";
+import { Creature } from "@creature";
+import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
+import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
+import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import type {
+  RustMergeParquetInput,
+  RustMergeParquetResult,
+  RustReadResult,
+  RustRecordInput,
+  RustRecordResult,
+} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
+import { awaitDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
+import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
+import { initWasmForTests } from "../_initWasm.ts";
+
+/** Injected rather than set on the process (Issue #4034). */
+const awaitCleanupEnv = {
+  get: (key: string) =>
+    key === "NEAT_DISCOVERY_AWAIT_CLEANUP" ? "1" : undefined,
+};
+
+function makeCreature(): Creature {
+  const creature = Creature.fromJSON({
+    input: 1,
+    output: 1,
+    neurons: [
+      { type: "hidden", uuid: "hidden-1", squash: "IDENTITY", bias: 0 },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "hidden-1", weight: 0.5 },
+      { fromUUID: "hidden-1", toUUID: "output-0", weight: 0.5 },
+    ],
+  });
+  creature.validate();
+  CreatureUtil.makeUUID(creature);
+  return creature;
+}
+
+async function writeDataFiles(dir: string): Promise<void> {
+  const buffer = new Float32Array(8);
+  for (let i = 0; i < 4; i++) {
+    buffer[i * 2] = i;
+    buffer[i * 2 + 1] = i * 2;
+  }
+  await Deno.writeFile(
+    join(dir, "sample-0.bin"),
+    new Uint8Array(buffer.buffer),
+  );
+}
+
+function captureLogs(): {
+  messages: string[];
+  cleanupFinished: Promise<void>;
+  restore: () => void;
+} {
+  const messages: string[] = [];
+  let finish!: () => void;
+  const cleanupFinished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const original = getLogger();
+  const push = (level: string) => (...args: unknown[]) => {
+    const line = `${level}: ${args.map(String).join(" ")}`;
+    messages.push(line);
+    if (line.includes("cleanup complete") || line.includes("cleanup failed")) {
+      finish();
+    }
+  };
+  const capturing: Logger = {
+    debug: push("debug"),
+    info: push("info"),
+    warn: push("warn"),
+    error: push("error"),
+  };
+  setLogger(capturing);
+  return { messages, cleanupFinished, restore: () => setLogger(original) };
+}
+
+Deno.test("recordDirectory answers when an awaited cleanup is draining a read that never settles", async () => {
+  await initWasmForTests();
+  const tempDir = await Deno.makeTempDir({ prefix: "discovery-pending-" });
+  const capture = captureLogs();
+
+  let openGate!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    openGate = resolve;
+  });
+  let gateOpen = false;
+  let armedReads = 0;
+
+  const deps: Partial<DiscoverStructureDeps> = {
+    env: awaitCleanupEnv,
+    isRustDiscoveryEnabled: () => true,
+    isRustLibraryAvailable: () => true,
+    recordDiscovery: (input: RustRecordInput): RustRecordResult => {
+      const file = `chunk-${crypto.randomUUID()}.parquet`;
+      Deno.writeTextFileSync(join(input.temp_dir, file), "placeholder");
+      return { success: true, temp_dir: input.temp_dir, file };
+    },
+    mergeDiscoveryParquet: (
+      input: RustMergeParquetInput,
+    ): RustMergeParquetResult => {
+      Deno.writeTextFileSync(input.outputFile, "merged");
+      return { success: true, outputFile: input.outputFile };
+    },
+    // Native analysis unavailable.
+    analyzeParallel: () => null,
+    readDiscoveryRecords: async (): Promise<RustReadResult> => {
+      armedReads++;
+      await gate;
+      return { success: true, records: [] };
+    },
+  };
+
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await writeDataFiles(tempDir);
+    const creature = makeCreature();
+    const runDirName = CreatureUtil.makeUUID(creature);
+    const config = createNeatConfig({
+      costName: "MSE",
+      costOfGrowth: 0,
+      discoverySampleRate: 1,
+      discoveryBatchSize: 1,
+      discoveryRustFlushRecords: 2,
+      discoveryMaxNeurons: 1,
+      threads: 1,
+      log: 0,
+      // Verbose so the background cleanup logs its own completion line.
+      verbose: true,
+      // createNeatConfig installs its own global logger, so hand it ours.
+      logger: getLogger(),
+      discoveryBaseDirectory: join(tempDir, "discovery"),
+      discoveryFocusNeuronUUIDs: ["hidden-1"],
+      discoveryRecordTimeOutMinutes: 1,
+      discoveryAnalysisTimeoutMinutes: 0.05,
+      discoveryAnalysisPerChunkMaxMs: 0,
+    });
+
+    // A hang bound, not a measurement.
+    const outcome = await Promise.race([
+      recordDirectory(creature, tempDir, config, deps).then((result) => ({
+        result,
+      })),
+      new Promise<"watchdog">((resolve) => {
+        watchdog = setTimeout(() => resolve("watchdog"), 20_000);
+      }),
+    ]);
+    clearTimeout(watchdog);
+
+    assert(
+      outcome !== "watchdog",
+      "recordDirectory never answered while a record read was pending",
+    );
+    assert(
+      armedReads > 0,
+      "no read was armed, so cleanup had nothing to wait on",
+    );
+    assertEquals(gateOpen, false, "gate must still be closed at answer time");
+    assert(
+      capture.messages.some((m) =>
+        m.startsWith("warn:") && m.includes("cleanup still running")
+      ),
+      `expected a 'cleanup still running' WARN: ${
+        JSON.stringify(capture.messages)
+      }`,
+    );
+    // Native analysis was unavailable, so the loop produced nothing and
+    // stalled out at the analysis deadline.
+    assertEquals(outcome.result.analysisOutcome, "stalled");
+
+    // The barrier must not hold writers for a drain that was abandoned.
+    const before = capture.messages.length;
+    await awaitDiscoveryCleanup(runDirName, 5_000);
+    assertEquals(
+      capture.messages.slice(before).filter((m) =>
+        m.includes("cleanup still running after")
+      ),
+      [],
+      "barrier still held after the drain was abandoned",
+    );
+  } finally {
+    clearTimeout(watchdog);
+    gateOpen = true;
+    openGate();
+    // Wait for the background cleanup to finish before removing the dir.
+    await capture.cleanupFinished;
+    capture.restore();
+    try {
+      // deno-lint-ignore no-sync-fn-in-async-fn
+      Deno.removeSync(tempDir, { recursive: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+});

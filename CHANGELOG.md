@@ -170,6 +170,17 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4280:** discovery no longer holds its answer when awaited cleanup
+  (`NEAT_DISCOVERY_AWAIT_CLEANUP=1`) waits on a focus-neuron record read that
+  never settles. `DataRecorder.runCleanup` bounds that wait at the analysis
+  deadline plus `CLEANUP_DEADLINE_GRACE_MS` (2,000 ms): `recordDirectory` then
+  returns its result with a `cleanup still running` warning, and the cleanup
+  continues in the background, logging its own completion or failure. If cleanup
+  is still draining reads at the bound, the result-checkpoint barrier is
+  released, so the worker does not wait 60 s for a drain abandoned past the
+  deadline; a removal already under way still holds it. The error path still
+  awaits cleanup unbounded.
+
 - **Issue #4296:** `calculateError` for Mish, Swish and GELU deep in the
   negative tail no longer returns 0 or the ±100 clamp. The `neatCore` pin moves
   to NEAT-AI-core `8650112`, which returns the exact pre-activation step to the

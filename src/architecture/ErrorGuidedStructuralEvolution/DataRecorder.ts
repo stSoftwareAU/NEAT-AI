@@ -106,6 +106,13 @@ export async function recordDirectory(
   return await recorder.recordDirectory(dataDir);
 }
 
+/**
+ * How long past the analysis deadline (or past cleanup start, whichever is
+ * later) a discovery waits for its cleanup before answering anyway
+ * (Issue #4280).
+ */
+export const CLEANUP_DEADLINE_GRACE_MS = 2_000;
+
 export class DataRecorder {
   private readonly BYTES_PER_RECORD: number;
   private readonly BATCH_SIZE: number;
@@ -548,6 +555,15 @@ export class DataRecorder {
 
   /**
    * Handles cleanup after analysis, either synchronously or asynchronously.
+   *
+   * The wait is bounded (Issue #4280): cleanup first drains in-flight data
+   * reads, and a read that never settles would otherwise hold the answer (and
+   * the barrier writers wait on) for ever. Once
+   * {@link CLEANUP_DEADLINE_GRACE_MS} has passed beyond the analysis deadline
+   * (or beyond cleanup start, whichever is later) the result is returned
+   * anyway. Cleanup keeps running in the background and logs its own outcome.
+   * The cleanup barrier is released at that point only if cleanup is still
+   * draining reads; a removal that has started keeps its writers waiting.
    */
   private async runCleanup(
     discoverStructure: DiscoverStructure,
@@ -567,18 +583,49 @@ export class DataRecorder {
       }
     })();
 
+    const boundAt =
+      Math.max(this.analysisDeadlineAt ?? cleanupStartTime, cleanupStartTime) +
+      CLEANUP_DEADLINE_GRACE_MS;
+    let overrunResolve!: () => void;
+    const overrun = new Promise<void>((resolve) => {
+      overrunResolve = resolve;
+    });
+    const overrunTimer = setTimeout(
+      overrunResolve,
+      Math.max(0, boundAt - Date.now()),
+    );
+    const clearOverrunTimer = () => clearTimeout(overrunTimer);
+    // Not `.finally`: that would leave an unhandled rejection of its own.
+    cleanupPromise.then(clearOverrunTimer, clearOverrunTimer);
+
     // GRQ #4609: the async branch below returns the result while this removal
     // of `.discovery/<ID>/` is still running, and the worker's very next act is
     // to write the result checkpoint into that directory. Publish the cleanup
-    // so the writer can order itself after it instead of racing it.
-    trackDiscoveryCleanup(this.ID, cleanupPromise);
+    // so the writer can order itself after it instead of racing it. Issue
+    // #4280: the registered promise is not always the whole cleanup — past the
+    // bound, a cleanup still draining in-flight reads has released nothing and
+    // is not yet removing the directory, so writers stop waiting for it. One
+    // that has started its removal stays tracked until it settles.
+    trackDiscoveryCleanup(
+      this.ID,
+      Promise.race([
+        cleanupPromise,
+        overrun.then(() =>
+          discoverStructure.isDrainingForCleanup() ? undefined : cleanupPromise
+        ),
+      ]),
+    );
 
     if (this.shouldAwaitCleanup()) {
       // GRQ #4241: a cleanup that failed must never be followed by a
       // completion line. Report the leak loudly and keep the (valid) discovery
       // result — the async branch below reports the same failure the same way.
+      let waited: "done" | "overrun";
       try {
-        await cleanupPromise;
+        waited = await Promise.race([
+          cleanupPromise.then(() => "done" as const),
+          overrun.then(() => "overrun" as const),
+        ]);
       } catch (error) {
         perfStats.cleanupTime = Date.now() - cleanupStartTime;
         perfStats.totalTime = Date.now() - startTime;
@@ -588,7 +635,23 @@ export class DataRecorder {
         );
         return;
       }
-      if (shouldLogDiscovery(config)) {
+      if (waited === "overrun") {
+        cleanupPromise.catch((error) => {
+          getLogger().error(
+            `❌ CRITICAL: Discovery ${this.ID} cleanup failed - potential resource leak:`,
+            error,
+          );
+        });
+        perfStats.cleanupTime = Date.now() - cleanupStartTime;
+        const phase = discoverStructure.isDrainingForCleanup()
+          ? "still draining in-flight data reads"
+          : "still releasing resources";
+        getLogger().warn(
+          `⚠️ Discovery ${this.ID} cleanup still running after ${
+            format(perfStats.cleanupTime, { ignoreZero: true })
+          } (${phase}); returning the result now while cleanup continues in the background and logs its own completion.`,
+        );
+      } else if (shouldLogDiscovery(config)) {
         getLogger().info(
           `Discovery ${blue(this.ID)} cleanup awaited and complete (${
             format(perfStats.cleanupTime, { ignoreZero: true })

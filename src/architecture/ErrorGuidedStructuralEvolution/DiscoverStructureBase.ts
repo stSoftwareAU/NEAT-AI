@@ -527,12 +527,20 @@ export class DiscoverStructureBase {
     }
   }
 
+  /** True while cleanup is still waiting for in-flight data reads / combined analysis before it releases anything. */
+  public isDrainingForCleanup(): boolean {
+    return this.drainingForCleanup;
+  }
+
+  private drainingForCleanup = false;
+
   public async cleanUp() {
     assert(this.initialized, "Not initialized");
     this.initialized = false;
     // A timed-out caller may have abandoned an analysis that still uses the
     // creature, native library and parquet directory. Drain the queue before
     // releasing any of those resources, including after a rejected analysis.
+    this.drainingForCleanup = true;
     while (true) {
       const combinedTail = this.combinedAnalysisTail;
       // Ranking can enqueue combined analysis while cleanup is draining data
@@ -544,6 +552,7 @@ export class DiscoverStructureBase {
         this.pendingDataOperations.size === 0
       ) break;
     }
+    this.drainingForCleanup = false;
     this.recorded = false;
     this.creature.dispose();
     this.discoveries = [];
