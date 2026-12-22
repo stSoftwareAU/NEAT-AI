@@ -376,6 +376,31 @@ The external remainder is unchanged: one complete run log, copied by an operator
 from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
 is not evidence of what either host ran, and absence of logs is not success.
 
+### Recheck (22 December 2026, about 19:20 UTC)
+
+The downstream consumer moved again. Its `deno.json` first pins
+`jsr:@stsoftware/neat-ai@9.1.62` at `Develop@4e8f703e` (committed
+`2026-12-22T18:24:25Z`), and its newest `deno.json` commit, `e320afc1`
+(`2026-12-22T19:02:18Z`), still pins 9.1.62. JSR published 9.1.62 at
+`2026-12-22T17:58:49Z`, after 9.1.58, the first release with the fix. JSR's
+newest release is now 9.1.63 (`2026-12-22T18:54:13Z`).
+
+The log archive's head is now `7f5f4197` (`2026-12-22T19:08:55Z`). Its tree
+still holds the same four files the 18:20 recheck above names. The two new
+commits since then touch only `GRQ-3-scorer.log` (which still reports
+`running version 9.1.60`) and `GRQ-3-rocket-degraded.log`. None of the four
+files has a `Discovery <id>`, `[discovery-analysis]`, `results are lost` or
+`could not be stopped` line. Path queries with `since=2026-12-20T00:00:00Z` for
+`GRQ-7-nigel.log`, `GRQ-16-grq.log` and their `-degraded` variants each returned
+no commits.
+
+The same ten #4280 regression files the 18:20 recheck lists returned
+`ok | 88 passed | 0 failed` on `b42006c8`.
+
+The external remainder is unchanged: one complete run log, copied by an operator
+from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
+is not evidence of what either host ran, and absence of logs is not success.
+
 ## Verification runbook
 
 1. On GRQ-7, or the owner-accepted GRQ-16 alternative, use the existing
