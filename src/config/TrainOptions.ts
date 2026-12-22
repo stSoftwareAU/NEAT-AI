@@ -187,8 +187,9 @@ export interface TrainArguments extends BackPropagationArguments {
    * for the gradient and for the error it reports.
    *
    * Validated by the same rules as the evolve option
-   * (`src/costs/OutputWeights.ts`): non-empty, every weight finite and
-   * greater than zero, cost MSE or RMSE, and one weight per creature output.
+   * (`src/costs/OutputWeights.ts`): a non-empty array of numbers and cost
+   * MSE or RMSE. Core validates that each weight is finite and greater than
+   * zero after Float32 conversion, with one weight per creature output.
    * Sent to `libneat_ai_backpropagation` as `outputWeights` only when the
    * library advertises the `outputWeights` capability; any other library is
    * refused with a `RustTrainDirError` (`OUTPUT_WEIGHTS`) before training.

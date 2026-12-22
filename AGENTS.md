@@ -694,6 +694,10 @@ actionable error pointing at `./build.sh`.
   by `neat-core/src/score_scan.rs`. When the bundle is unavailable they throw;
   `Score.ts` no longer falls back to a TypeScript copy of the scan (Issue
   #4294).
+- **Output-weight numeric validation** (`src/costs/OutputWeights.ts`):
+  `wasmValidateOutputWeights` calls core's `validate_output_weights` for the
+  finite, positive and count rule (Issue #4339). TypeScript retains input-shape
+  and cost policy; it does not provide a numeric fallback.
 - **Score formula** (`src/architecture/Score.ts`): scalar penalties, mean and
   sum magnitude penalties, and final scoring delegate to
   `neat-core/src/score.rs` through WASM. Importing `Score.ts` never loads the
@@ -836,13 +840,15 @@ The two rules contributors most often trip over:
    detection, elastic weight distribution, score and magnitude-penalty maths,
    scalar squash / derivative / unSquash / calculateError / range-limit maths
    (Issue #4295; `StdInverse` squash and unSquash stay TypeScript f64 as a
-   documented exception), hidden-neuron pruning (`prune_neuron`, Issue #3975)
-   and forward-synapse pruning (`prune_synapse`, Issue #3976), and graduated
-   magnitude outlier repair (`shrink_outlier` / `pick_outlier`, Issue #4340).
-   Their wrappers in `src/wasm/`, `src/architecture/Score.ts` and
-   `src/propagate/` call into WASM and fail fast if the bundle is unavailable —
-   do not reintroduce `*TS` fallbacks. Training (back-propagation) has no
-   NEAT-AI wrapper: it runs only in the Rust trainer (Issue #4240).
+   documented exception), output-weight numeric validation
+   (`validate_output_weights`, Issue #4339), hidden-neuron pruning
+   (`prune_neuron`, Issue #3975), forward-synapse pruning (`prune_synapse`,
+   Issue #3976), and graduated magnitude outlier repair (`shrink_outlier` /
+   `pick_outlier`, Issue #4340). Their wrappers in `src/wasm/`,
+   `src/architecture/Score.ts` and `src/propagate/` call into WASM and fail fast
+   if the bundle is unavailable — do not reintroduce `*TS` fallbacks. Training
+   (back-propagation) has no NEAT-AI wrapper: it runs only in the Rust trainer
+   (Issue #4240).
 
 ## 🔄 Feed-forward vs Recurrent Connections
 
