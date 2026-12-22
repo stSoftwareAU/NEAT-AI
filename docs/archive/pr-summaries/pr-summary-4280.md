@@ -16,8 +16,10 @@ is exactly what the closing criterion needs, is never published. This PR:
   the host (`~/logs/node-<pid>.log`, else `~/logs/node.log`), and uses the
   archive only to spot a failing run after the fix. Removal commits are
   excluded, and the pushed log's release banner decides which release ran;
-- raises the required release from 9.1.42 to 9.1.57, the first release that
-  contains #4370;
+- raises the required release from 9.1.42 to 9.1.58 or a later JSR release whose
+  published source contains #4370. JSR 9.1.57 does not contain it: it was built
+  from `bb754d14` (#4346), the commit before #4370, even though the `v9.1.57`
+  GitHub tag points at a later commit that does;
 - records a recheck on 22 December, keeping the earlier 21 December snapshot as
   history.
 
@@ -31,9 +33,17 @@ from a production run.
 - The deferral budget is spent and every code criterion is merged. A run that
   changes nothing is retried for ever, waiting for a log the archive will never
   receive. Fixing the runbook makes the one remaining external step achievable.
-- The release floor moves to 9.1.57 because #4370 (bounded cleanup, focus
-  selection, native squash and combined analysis) first shipped there. #4359
-  changed docs only.
+- The release floor moves past 9.1.57 because no JSR release contained #4370
+  (bounded cleanup, focus selection, native squash and combined analysis) on 22
+  December. #4346, #4370 and #4371 reached Develop within 45 seconds, all at
+  `"version": "9.1.57"`. The Publish workflow published JSR 9.1.57 from the
+  first of them (`bb754d14`, run 51031864348). It cancelled the run for #4370
+  (51031945502) and skipped the publish step for #4371 (51032013685), because
+  the version was already on JSR. The `v9.1.57` GitHub release tag resolved
+  `Develop` later and points at `73908e8e`, which contains #4370, so the tag and
+  the package differ. The consumer installs from JSR, so the runbook names the
+  JSR package and requires checking its source before the run. #4359 changed
+  docs only.
 
 ### Essential Design Decisions
 
@@ -41,9 +51,10 @@ from a production run.
   says nothing either way. Only the path history shows that a failing run was
   published, and the record calls that circumstantial.
 - A push to the archive after the release counts as a post-fix failure only if
-  its log's runtime banner shows 9.1.57 or later. Even then it is triaged for
-  this issue's signature before it is called a recurrence, and it is never
-  closing evidence.
+  its log's runtime banner shows a JSR release verified to contain #4370 (9.1.58
+  or later). A 9.1.57 push ran without #4370. Even then it is triaged for this
+  issue's signature before it is called a recurrence, and it is never closing
+  evidence.
 - The private archive and consumer repositories are still not named in this
   public doc, as `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts` requires.
 
@@ -64,6 +75,10 @@ from a production run.
   GRQ-16 commit since 2026-12-18T18:47:23Z. The last pushes were from GRQ-16 at
   2026-12-16T22:35:14Z and GRQ-7 at 2026-12-14T15:15:25Z. The consumer pins
   `jsr:@stsoftware/neat-ai@9.1.56`, which does not contain #4370.
+- JSR 9.1.57's `DataRecorderAnalysis.ts` and `DataRecorder.ts` (fetched from
+  jsr.io on 22 December) match `bb754d14` apart from rewritten import
+  specifiers. They contain no `raceBudget` and no `CLEANUP_DEADLINE_GRACE_MS`,
+  both of which #4370 added. 9.1.57 was the newest JSR version that day.
 - The full `./quality.sh` stops at preflight in this container because the
   native `rust_scorer` binary is not installed.
 
@@ -76,7 +91,7 @@ flowchart LR
     R[Fixed-release run on GRQ-7 / GRQ-16] -->|fails| A[Production log archive<br/>failure triage queue]
     R -->|succeeds| H[Host log<br/>~/logs/node-PID.log]
     H -->|operator copies| E[Closing evidence<br/>runbook steps 5-7]
-    A -->|banner ≥ 9.1.57| T[Triage for signature<br/>never closing evidence]
+    A -->|banner: JSR ≥ 9.1.58 with #4370| T[Triage for signature<br/>never closing evidence]
 ```
 
 ## Reproduction
@@ -121,11 +136,17 @@ flowchart LR
   a discovery completes and its `evolveDir` teardown has no `results are lost`
   and no `could not be stopped` line. — reviewer: missing — reason: external: an
   operator on GRQ-7 (or the no-GPU GRQ-16 accepted in the issue comments) must
-  run the production runner on NEAT-AI 9.1.57 or later and copy that run's
+  run the production runner on NEAT-AI 9.1.58 or a later JSR release whose
+  published source contains #4370 (JSR 9.1.57 does not) and copy that run's
   complete host log (`~/logs/node-<pid>.log`, else `~/logs/node.log`). The
   production log archive never receives a clean run. Steps 1–7 of the runbook in
   `docs/archive/investigations/issue-4280-verification.md` cover the run and the
-  checks.
+  checks. No JSR release containing #4370 existed on 22 December, so this
+  container could not have produced the log even with host access.
+- **unrequested** — the runbook rewrite, the 22 December archive recheck and
+  this replaced summary — reviewer: unrequested — reason: workflow records that
+  make the closing-evidence criterion collectable; they are not acceptance
+  content in their own right.
 
 ## Standards Review
 
@@ -162,6 +183,13 @@ No tests were added or edited.
 - The full `./quality.sh < /dev/null` failed at preflight with "Native
   rust_scorer is required (quality.sh default) but was not found." This is an
   environment gap. The full test suite was not run here; CI runs it.
+- After the JSR 9.1.57 correction:
+  `deno test --no-prompt --allow-read --allow-write --allow-env --allow-run test/docs/*.ts test/scripts/FormatConsistency.ts < /dev/null`
+  gave `319 passed | 3 failed`. The 3 failures (`AgentsLoggingExample.ts`,
+  `PerformanceTuningPublicApi.ts`, `TrainingDocsFacts.ts`) are
+  `RustTrainDirError`: the native `libneat_ai_backpropagation` trainer is not
+  installed in this container. They evolve or train creatures and do not read
+  the two changed files.
 
 <!-- vibe-quality-gate-skipped reason="full ./quality.sh fails preflight in this container: native rust_scorer binary absent; non-test stages run with --skip-tests --skip-discovery --skip-wasm and passed" -->
 

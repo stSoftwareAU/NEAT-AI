@@ -4,12 +4,13 @@ Part of [#4280](https://github.com/stSoftwareAU/NEAT-AI/issues/4280). The
 tracing, analysis-deadline and estimator changes are merged, and a follow-up
 change bounds awaited cleanup (success and error paths), focus selection, the
 fallback analysis, and the native-path squash and combined analysis, each raced
-against the analysis deadline plus grace in JS. The follow-up bounds (#4370)
-first shipped in
-[v9.1.57](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.57). A race
-abandons the work but does not cancel native work already running, so pending
-record reads and stuck native calls no longer hold the response. Closing
-production evidence remains missing. Here,
+against the analysis deadline plus grace in JS. The follow-up bounds (#4370) are
+in the [v9.1.57](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.57)
+GitHub tag but not in the JSR 9.1.57 package, which was built from the commit
+before #4370. On 22 December no JSR release contained them yet. A race abandons
+the work but does not cancel native work already running, so pending record
+reads and stuck native calls no longer hold the response. Closing production
+evidence remains missing. Here,
 [Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
 error-guided structural search. GPU means graphics processing unit.
 
@@ -192,12 +193,12 @@ accepted host executed.
 
 **External remainder:** an operator on GRQ-7 (or GRQ-16) must produce one
 complete fixed-release, GPU-unavailable run by running the existing production
-runner on NEAT-AI 9.1.57 or later. The operator must copy that run's complete
-log from the host: `~/logs/node-<pid>.log` for the runner's node process, else
-`~/logs/node.log` in the runner user's home. The archive will not receive that
-log when the run succeeds, and it cannot establish whether either host has
-already run one. No new time deferral is requested, and absence of logs is not
-recorded as success.
+runner on NEAT-AI 9.1.58 or a later JSR release whose published source contains
+#4370. The operator must copy that run's complete log from the host:
+`~/logs/node-<pid>.log` for the runner's node process, else `~/logs/node.log` in
+the runner user's home. The archive will not receive that log when the run
+succeeds, and it cannot establish whether either host has already run one. No
+new time deferral is requested, and absence of logs is not recorded as success.
 
 ### Recheck (22 December 2026)
 
@@ -207,10 +208,10 @@ queries for `GRQ-7-nigel.log` and `GRQ-16-grq.log` with
 `since=2026-12-18T18:47:23Z` both returned no commits. That window holds 257
 archive commits, and none of their subjects names GRQ-7 or GRQ-16. The last
 failure push from GRQ-16 was `2026-12-16T22:35:14Z`, and from GRQ-7 it was
-`2026-12-14T15:15:25Z`. Before the fix, GRQ-16 pushed failure logs on 12, 15, 16
-and 16 December. This is circumstantial only: no failing run from either host
-has been published since the fixed releases, but the archive cannot show whether
-either host ran at all.
+`2026-12-14T15:15:25Z`. Before #4336 shipped, GRQ-16 pushed failure logs on 12,
+15, 16 and 16 December. This is circumstantial only: no failing run from either
+host has been published since the #4336 releases (9.1.42 and later, which still
+lack #4370), but the archive cannot show whether either host ran at all.
 
 The production log archive is a failure triage queue, not an archive of all
 runs. The downstream consumer's log publisher pushes the tail of a run's log
@@ -231,10 +232,22 @@ Release availability (22 December): the code changes of #4286, #4289, #4291 and
 #4336 first shipped in
 [v9.1.42](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.42), and
 #4359 changed docs only. #4370 (merge commit `837917c5135d`; bounded cleanup,
-focus selection, native squash and combined analysis) first shipped in
-[v9.1.57](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.57),
-published `2026-12-22T10:18:03Z`. A release containing every fix is now v9.1.57.
-The downstream consumer's `deno.json` at
+focus selection, native squash and combined analysis) is **not** in the JSR
+9.1.57 package. Three commits reached Develop within 45 seconds, all carrying
+`"version": "9.1.57"`: `bb754d14` (#4346), then `837917c5` (#4370), then
+`73908e8e` (#4371). The Publish workflow publishes a version only when JSR does
+not have it yet. Its run for `bb754d14` published JSR 9.1.57
+(`2026-12-22T10:18:53Z`). The run for `837917c5` was cancelled, and the run for
+`73908e8e` skipped the publish step. JSR 9.1.57's
+`src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts` and
+`DataRecorder.ts` match `bb754d14` apart from rewritten import specifiers, and
+contain neither `raceBudget` nor `CLEANUP_DEADLINE_GRACE_MS`, which #4370 added.
+The [v9.1.57](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.57)
+GitHub release tag points at `73908e8e` and does contain #4370, so the tag and
+the JSR package of the same version differ. The consumer installs from JSR. On
+22 December 9.1.57 was the newest JSR version, so no JSR release contained every
+fix. The first that can is 9.1.58, and it must still be checked for that code
+before use. The downstream consumer's `deno.json` at
 `Develop@c6aaa7666ef3c6b90ab721187e74d3f789529b7f` pins
 `jsr:@stsoftware/neat-ai@9.1.56`, which does not contain #4370. A source pin
 still does not establish what either accepted host executed.
@@ -242,11 +255,16 @@ still does not establish what either accepted host executed.
 ## Verification runbook
 
 1. On GRQ-7, or the owner-accepted GRQ-16 alternative, use the existing
-   production runner with NEAT-AI 9.1.57 or a later release verified to contain
-   #4336 and #4370. Capture its source commit, host/user, runtime release banner
-   and run start/end times. Enable `log: 1` in the options passed to
-   `evolveDir`; `shouldLogDiscovery` also accepts `verbose: true`, but the
-   worker's start/completion messages specifically require `log`.
+   production runner with NEAT-AI 9.1.58 or a later JSR release. Before the run,
+   check that the published JSR source of that version contains #4370, for
+   example `raceBudget` in
+   `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts` and
+   `CLEANUP_DEADLINE_GRACE_MS` in `DataRecorder.ts`. JSR 9.1.57 does not contain
+   it (see the 22 December recheck). Capture its source commit, host/user,
+   runtime release banner and run start/end times. Enable `log: 1` in the
+   options passed to `evolveDir`; `shouldLogDiscovery` also accepts
+   `verbose: true`, but the worker's start/completion messages specifically
+   require `log`.
 2. Keep native recording available and discovery enabled. On GRQ-7 set
    `NEAT_AI_DISCOVERY_GPU=off` for the runner; on GRQ-16 capture the runtime's
    no-usable-GPU diagnostic. Retain the runtime refusal/fallback lines too:
@@ -278,19 +296,24 @@ still does not establish what either accepted host executed.
      --paginate --jq '[.[]|{sha,date:.commit.committer.date,subject:(.commit.message|split("\n")[0])}]'
    ```
 
+   The `since` value is the publication time of the `v9.1.57` GitHub release, a
+   lower bound that is earlier than any JSR release with #4370. The window is
+   therefore a superset, and the release banner below decides which release ran.
    The path queries also return triage commits that remove a log; their subject
    names the triage, not a host run, and they are not runs. A push commit's
    subject names the host, user and exit status. The publish time alone does not
    show which release ran, so read the pushed log's runtime release banner: only
-   a push from 9.1.57 or later is a failure on the fixed release. Triage such a
-   push for this issue's signature (`results are lost`, `could not be stopped`)
-   before treating it as a recurrence; it is never closing evidence. A
-   degraded-but-green run is published under the same name with a `-degraded`
-   suffix (for example `GRQ-7-nigel-degraded.log`); query those paths the same
-   way. The evidence file is the host copy from step 3, not an archive download.
-   Check that it is complete, from the start of `evolveDir` through teardown and
-   return, and check that the archive tree was not truncated. Do not commit raw
-   production logs, credentials, input data or domain-specific output here.
+   a push from a JSR release verified in step 1 to contain #4370 (9.1.58 or
+   later) is a failure on the fixed release. A 9.1.57 push ran without #4370.
+   Triage such a push for this issue's signature (`results are lost`,
+   `could not be stopped`) before treating it as a recurrence; it is never
+   closing evidence. A degraded-but-green run is published under the same name
+   with a `-degraded` suffix (for example `GRQ-7-nigel-degraded.log`); query
+   those paths the same way. The evidence file is the host copy from step 3, not
+   an archive download. Check that it is complete, from the start of `evolveDir`
+   through teardown and return, and check that the archive tree was not
+   truncated. Do not commit raw production logs, credentials, input data or
+   domain-specific output here.
 5. Record the full discovery identifier and worker/task identifier. Quote its
    neuron entry/exit lines, `analysis complete`, cleanup completion,
    `[Worker] Discovery complete ... preparing response...`, and caller-side
