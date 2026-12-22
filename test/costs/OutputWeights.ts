@@ -66,7 +66,7 @@ Deno.test("outputWeights: NaN and infinite weights are refused", () => {
       () => validateOutputWeights([1, bad], "MSE"),
       ConfigurationError,
     );
-    assertEquals(error.reason, "NOT_FINITE");
+    assertEquals(error.reason, "OUT_OF_RANGE");
     assertStringIncludes(error.message, "outputWeights[1]");
   }
 });
@@ -164,4 +164,51 @@ Deno.test("outputWeights: an entry point without a dataset refuses weights", () 
 Deno.test("outputWeights: the scorer flag value is comma-separated", () => {
   assertEquals(formatOutputWeights([3, 1, 0.5]), "3,1,0.5");
   assertEquals(formatOutputWeights([0.25]), "0.25");
+});
+
+Deno.test("outputWeights: invalid array shapes are refused without coercion", () => {
+  for (const weights of [null, "1", 1, {}, new Float32Array([1])]) {
+    const error = assertThrows(
+      () => validateOutputWeights(weights as readonly number[], "MSE"),
+      ConfigurationError,
+    );
+    assertEquals(error.reason, "INVALID_TYPE");
+  }
+  for (const value of ["2", null, true, undefined, 1n]) {
+    const error = assertThrows(
+      () =>
+        validateOutputWeights([value] as unknown as readonly number[], "MSE"),
+      ConfigurationError,
+    );
+    assertEquals(error.reason, "NOT_FINITE");
+    assertStringIncludes(error.message, "outputWeights[0]");
+  }
+  const sparse = assertThrows(
+    () => validateOutputWeights(new Array<number>(1), "MSE"),
+    ConfigurationError,
+  );
+  assertEquals(sparse.reason, "NOT_FINITE");
+});
+
+Deno.test("outputWeights: validation uses the native Float32 precision boundary", () => {
+  const accepted = [2 ** -149, 3.4028234663852886e38, 1 + 2 ** -25];
+  assertEquals(validateOutputWeights(accepted, "MSE"), accepted);
+  assertEquals(
+    createNeatConfig({ outputWeights: accepted }).outputWeights,
+    accepted,
+  );
+  assertOutputWeightsMatchOutputs(accepted, 3);
+  for (const bad of [2 ** -150, 2 ** 128]) {
+    for (
+      const validate of [
+        () => validateOutputWeights([bad], "MSE"),
+        () => createNeatConfig({ outputWeights: [bad] }),
+        () => assertOutputWeightsMatchOutputs([bad], 1),
+      ]
+    ) {
+      const error = assertThrows(validate, ConfigurationError);
+      assertEquals(error.reason, "OUT_OF_RANGE");
+      assertStringIncludes(error.message, "outputWeights[0]");
+    }
+  }
 });

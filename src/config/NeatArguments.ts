@@ -90,8 +90,9 @@ export interface NeatArguments {
    * scorer enabled and a scorer and trainer that advertise the capability; a
    * request neither can serve fails loud rather than running unweighted.
    *
-   * Requires `costName` `"MSE"` (the default) or `"RMSE"`. Validated by `createNeatConfig()`; the count is
-   * checked against the creature's outputs before scoring or training.
+   * Requires `costName` `"MSE"` (the default) or `"RMSE"`. `createNeatConfig()`
+   * delegates numeric validation to core through WASM, at Float32 precision;
+   * the count is checked against the creature's outputs before scoring or training.
    *
    * Default: unset (plain, unweighted cost).
    */
