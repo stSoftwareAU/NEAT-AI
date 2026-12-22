@@ -5,7 +5,7 @@
  * ModWeight and ModBias therefore walk an out-of-range value down one decade
  * per repair step, never below the limit, and skip frozen values.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { ModWeight } from "@mutate/ModWeight.ts";
 import { ModBias } from "@mutate/ModBias.ts";
@@ -460,4 +460,18 @@ Deno.test("MagnitudeOutlierRepair #4306: pickOutlier weights equal decades equal
 Deno.test("MagnitudeOutlierRepair #4306: pickOutlier returns a valid index at the top of the range", () => {
   assertEquals(pickOutlier([150, OUTLIER], LIMIT, 0.999999999), 1);
   assertEquals(pickOutlier([1000, 1000], LIMIT, 0.999999999), 1);
+});
+
+Deno.test("MagnitudeOutlierRepair #4340: core refuses a value inside the limit instead of guessing", () => {
+  assertThrows(() => shrinkOutlier(50, LIMIT));
+  assertThrows(() => pickOutlier([150, 50], LIMIT, 0.5));
+});
+
+Deno.test("MagnitudeOutlierRepair #4340: core refuses a draw outside [0, 1)", () => {
+  assertThrows(() => pickOutlier([150, OUTLIER], LIMIT, 1));
+  assertThrows(() => pickOutlier([150, OUTLIER], LIMIT, -0.1));
+});
+
+Deno.test("MagnitudeOutlierRepair #4340: core refuses an empty candidate set", () => {
+  assertThrows(() => pickOutlier([], LIMIT, 0.5));
 });
