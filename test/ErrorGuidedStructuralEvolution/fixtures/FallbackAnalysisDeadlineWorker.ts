@@ -64,7 +64,18 @@ export interface FallbackDeadlineReport {
   nativeAttempted: boolean;
   /** The worker's `[discovery-analysis]` trace lines. */
   traceLines: string[];
+  /**
+   * Every other log line the worker emitted (capped at `MAX_LOG_LINES`), so a
+   * run that never reaches native analysis shows why: the analysis loop logs
+   * "focus selection still running" or "native combined analysis still
+   * running" before it gives up, and those carry no `[discovery-analysis]`
+   * prefix.
+   */
+  logLines: string[];
 }
+
+/** Cap on `logLines`, so a noisy run cannot flood the assertion message. */
+const MAX_LOG_LINES = 100;
 
 function makeCreature(): Creature {
   const json: CreatureExport = {
@@ -125,9 +136,11 @@ async function runFallbackAnalysis(
   }
   const stepMs = supplied ? SUPPLIED_CREATURE_STEP_MS : CHECK_STEP_MS;
   const traceLines: string[] = [];
+  const logLines: string[] = [];
   const keep = (...args: unknown[]) => {
     const line = args.map(String).join(" ");
     if (line.includes("[discovery-analysis]")) traceLines.push(line);
+    else if (logLines.length < MAX_LOG_LINES) logLines.push(line);
   };
   const logger: Logger = { debug: keep, info: keep, warn: keep, error: keep };
 
@@ -223,7 +236,14 @@ async function runFallbackAnalysis(
     await structure.cleanUp();
     await Deno.remove(tempParquetPath).catch(() => {});
   }
-  return { deadlineMs, settledAtMs, armedReads, nativeAttempted, traceLines };
+  return {
+    deadlineMs,
+    settledAtMs,
+    armedReads,
+    nativeAttempted,
+    traceLines,
+    logLines,
+  };
 }
 
 if (import.meta.main) {

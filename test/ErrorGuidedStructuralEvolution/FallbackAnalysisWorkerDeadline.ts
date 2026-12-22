@@ -84,7 +84,7 @@ Deno.test("discovery Worker with native analysis unavailable answers by the anal
       report.nativeAttempted,
       `native analysis must have been refused; worker trace: ${
         JSON.stringify(report.traceLines)
-      }`,
+      }; worker log: ${JSON.stringify(report.logLines)}`,
     );
     assert(
       report.armedReads >= 1,
@@ -165,7 +165,7 @@ Deno.test("discovery Worker with native analysis unavailable finds a better squa
       report.nativeAttempted,
       `native analysis must have been refused; worker trace: ${
         JSON.stringify(report.traceLines)
-      }`,
+      }; worker log: ${JSON.stringify(report.logLines)}`,
     );
     assert(
       report.armedReads >= 1,

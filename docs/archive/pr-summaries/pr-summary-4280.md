@@ -88,8 +88,12 @@ a creature supplied in the request now gets a 600,000 ms fake-clock budget
 (`SUPPLIED_CREATURE_BUDGET_MS`), so the real-time race cannot fire first. The
 settle-by-deadline assertion is kept against that deadline on the fake clock,
 which advances 1 ms per read. The default-creature path is unchanged. The
-`nativeAttempted` assertion message now includes the worker's captured trace
-lines, so a recurrence can be diagnosed.
+`nativeAttempted` assertion messages now include the worker's
+`[discovery-analysis]` trace lines and a separate `logLines` field (every other
+log line, capped at 100). The analysis loop's own "focus selection still
+running" and "native combined analysis still running" lines carry no
+`[discovery-analysis]` prefix, so without `logLines` a recurrence would print an
+empty trace and the cause could not be told apart.
 
 ```mermaid
 flowchart LR
