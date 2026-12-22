@@ -98,11 +98,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 - **NEAT-AI-core#1059:** the Deno pin has one home, NEAT-AI-core. This repo now
   carries byte-for-byte copies of core's `.deno-version` and
-  `scripts/check-deno-pin.sh`, refreshed and checked on every PR by core's
-  reusable `deno-pin-sync.yml` workflow. The local `test/ci/DenoVersionPin.ts`
-  is removed; the checker enforces the same rules. Never edit either copy here;
-  change core instead. `test/ci/WorkflowJobTimeoutMinutes.ts` now skips a job
-  that calls a reusable workflow, since GitHub rejects `timeout-minutes` there.
+  `scripts/check-deno-pin.sh`. `test/ci/DenoPinCheck.ts` runs the checker in CI,
+  so the local `test/ci/DenoVersionPin.ts` is removed; the checker enforces the
+  same rules. The caller for core's reusable `deno-pin-sync.yml`, which
+  refreshes both copies on every PR, follows once a maintainer adds it. Never
+  edit either copy here; change core instead.
+  `test/ci/WorkflowJobTimeoutMinutes.ts` now skips a job that calls a reusable
+  workflow, since GitHub rejects `timeout-minutes` there.
 
 - **Issue #4309:** `evolveDir` (and so `evolveDataSet`) refuses to start when
   `trainPerGen > 0` and the cost is one the Rust trainer does not take (anything
