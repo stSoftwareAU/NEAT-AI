@@ -561,7 +561,7 @@ export class DataRecorder {
    * the barrier writers wait on) for ever. Once
    * {@link CLEANUP_DEADLINE_GRACE_MS} has passed beyond the analysis deadline
    * (or beyond cleanup start, whichever is later) the result is returned
-   * anyway. Cleanup keeps running in the background and logs its own outcome.
+   * anyway. Cleanup keeps running in the background and still logs a failure.
    * The cleanup barrier is released at that point only if cleanup is still
    * draining reads; a removal that has started keeps its writers waiting.
    */
@@ -649,7 +649,7 @@ export class DataRecorder {
         getLogger().warn(
           `⚠️ Discovery ${this.ID} cleanup still running after ${
             format(perfStats.cleanupTime, { ignoreZero: true })
-          } (${phase}); returning the result now while cleanup continues in the background and logs its own completion.`,
+          } (${phase}); returning the result now while cleanup continues in the background (a failure is still logged).`,
         );
       } else if (shouldLogDiscovery(config)) {
         getLogger().info(

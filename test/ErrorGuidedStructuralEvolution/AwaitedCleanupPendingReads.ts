@@ -95,7 +95,6 @@ Deno.test("recordDirectory answers when an awaited cleanup is draining a read th
   const gate = new Promise<void>((resolve) => {
     openGate = resolve;
   });
-  let gateOpen = false;
   let armedReads = 0;
 
   const deps: Partial<DiscoverStructureDeps> = {
@@ -166,10 +165,10 @@ Deno.test("recordDirectory answers when an awaited cleanup is draining a read th
       armedReads > 0,
       "no read was armed, so cleanup had nothing to wait on",
     );
-    assertEquals(gateOpen, false, "gate must still be closed at answer time");
     assert(
       capture.messages.some((m) =>
-        m.startsWith("warn:") && m.includes("cleanup still running")
+        m.startsWith("warn:") && m.includes("cleanup still running") &&
+        m.includes("still draining in-flight data reads")
       ),
       `expected a 'cleanup still running' WARN: ${
         JSON.stringify(capture.messages)
@@ -191,7 +190,6 @@ Deno.test("recordDirectory answers when an awaited cleanup is draining a read th
     );
   } finally {
     clearTimeout(watchdog);
-    gateOpen = true;
     openGate();
     // Wait for the background cleanup to finish before removing the dir.
     await capture.cleanupFinished;

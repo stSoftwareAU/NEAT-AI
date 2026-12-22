@@ -113,12 +113,12 @@ cleanup start, plus `CLEANUP_DEADLINE_GRACE_MS` (2,000 ms). With
 `NEAT_DISCOVERY_AWAIT_CLEANUP=1`, a cleanup still running at that point no
 longer holds the request: `recordDirectory` returns its result, logs a warning
 containing `cleanup still running`, and the cleanup continues in the background,
-logging its own completion or `cleanup failed`. When
-`DiscoverStructureBase.isDrainingForCleanup()` shows cleanup still waiting on
-in-flight reads at the bound, the result-checkpoint barrier is released so
-`WorkerProcessor` does not wait its 60 s for an abandoned drain; a removal
-already under way still holds it. The error path in `recordFiles` still awaits
-cleanup unbounded. Regression tests:
+always logging `cleanup failed` on failure and logging its completion only when
+discovery logging is on. When `DiscoverStructureBase.isDrainingForCleanup()`
+shows cleanup still waiting on in-flight reads at the bound, the
+result-checkpoint barrier is released so `WorkerProcessor` does not wait its 60
+s for an abandoned drain; a removal already under way still holds it. The error
+path in `recordFiles` still awaits cleanup unbounded. Regression tests:
 `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (public
 `recordDirectory`, native analysis unavailable, a focus-neuron record read held
 open, awaited cleanup) and the barrier cases in
