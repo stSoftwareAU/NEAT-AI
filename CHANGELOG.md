@@ -25,6 +25,18 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4303:** the vendored NEAT-AI-core bundle moves to `8801efd`, which
+  exports the score formula. New `WasmStandaloneFunctions` wrappers
+  `wasmValuePenalty`, `wasmMagnitudePenalty`, `wasmMeanMagnitudePenalty`,
+  `wasmSumMagnitudePenalties`, `wasmCalculateScore` and `wasmMagnitudeCost` call
+  core directly: each throws a named error when the bundle is unavailable, and a
+  core refusal (NaN, a negative error, a non-whole count) surfaces as a thrown
+  `Error`.
+
+- **Issue #4304:** `Score.ts` now takes its penalties and final score from those
+  wrappers, and the TypeScript formula is deleted. `valuePenalty` accepts finite
+  values above `Number.MAX_SAFE_INTEGER`; scores are unchanged.
+
 - **Issue #4260:** freezing now holds under structural edits. Add-synapse,
   remove-synapse, remove-neuron, a squash change and crossover leave a frozen
   neuron (type, bias, squash, inward synapses) and every frozen synapse in

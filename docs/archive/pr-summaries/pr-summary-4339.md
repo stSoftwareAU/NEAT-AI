@@ -12,8 +12,9 @@ Closes #4339.
 - Core's `validate_output_weights` owns the numeric rule used by the Rust
   engines. Both TypeScript validators now consume that verdict, with no
   TypeScript finite, positive or count-matching implementation.
-- Preserve the published upstream export and bundle rather than change Rust or
-  generated bindings locally.
+- Use the published upstream export from the bundle already vendored on Develop
+  rather than change Rust or generated bindings locally. This PR no longer
+  changes `wasm_activation/pkg`, `deno.json` or the bundle hash.
 
 ### Essential Design Decisions
 
@@ -51,15 +52,11 @@ Closes #4339.
   NEAT-AI changes to those paths contradicted the task; neither repository has a
   current `INTENT.md`.
 - [Core PR #1061](https://github.com/stSoftwareAU/NEAT-AI-core/pull/1061), merge
-  `233eaf94711d1adb4930c253004f4240402e8536`, already delivered the export and
-  its native tests. Its published wasm64 bundle supplies this branch's pin.
-- Fresh release downloads failed because the HTTPS proxy refused the asset
-  connection with HTTP 403. Preserved the bundle, manifest and runtime hashes
-  unchanged from existing
-  [PR #4345](https://github.com/stSoftwareAU/NEAT-AI/pull/4345), commit
-  `cc403051e2dd5b3186ec16f1717fc9be5d5f3314`. Its tarball pin matches GitHub's
-  published release digest; `build.sh` verified the preserved content and memory
-  model.
+  `233eaf94711d1adb4930c253004f4240402e8536`, delivered the export and its
+  native tests. Develop has since advanced the pin to
+  `8801efd41f292b321fde7250b9ba8def17ef388a`, whose vendored wasm64 bundle
+  already exports `validate_output_weights`; this branch adopts Develop's pin,
+  bundle, manifest and hashes unchanged, so none of them is part of this diff.
 
 ## Evidence
 
@@ -80,7 +77,7 @@ flowchart LR
 Parity gate passed with no skipped steps:
 
 ```text
-Target NEAT-AI-core revision: 233eaf94711d1adb4930c253004f4240402e8536
+Target NEAT-AI-core revision: 8801efd41f292b321fde7250b9ba8def17ef388a
 ok | 5 passed | 0 failed (5ms)
 wasm_activation/pkg/wasm_activation_bg.wasm: memory model wasm64 — verified.
 ok | 8 passed | 0 failed (67ms)
@@ -115,12 +112,6 @@ and issue #4339's body. The reviewer did not execute tests.
   the diff-only reviewer could not independently establish that the candidate
   passes; the author's status is now met based on the full gate executed after
   that review. The independent verdict remains partial.
-- **unrequested** — The published bundle also adds `check_frozen_structure` and
-  `refit_frozen` exports and reorders generated activation methods. — evidence:
-  `wasm_activation/pkg/wasm_activation.js` and its declaration files. —
-  reviewer: unrequested — reason: incidental to adopting the complete published
-  bundle that supplies `validate_output_weights`; no application wiring for
-  these extra exports was added, and the bundle was not hand-edited.
 
 ## Standards Review
 
@@ -155,8 +146,7 @@ successful quality gates cannot be established from the diff alone.
 
 - Added `test/wasm/OutputWeights.ts`: real ABI acceptance and rejections,
   minimum/maximum Float32 values, malformed/missing response fields and a
-  missing export. The base bundle failed with `validate is not a function`; the
-  published replacement passes.
+  missing export. It exercises Develop's vendored bundle.
 - Extended `test/costs/OutputWeights.ts`: invalid types, sparse arrays and
   Float32 boundaries through direct validation, configuration and output-count
   checks. Sparse-array and precision regressions failed on the unfixed code
@@ -183,7 +173,7 @@ successful quality gates cannot be established from the diff alone.
   tests, 0 failed**, including the revised scorer/trainer assertions and the
   empty-list scoring regression.
 - Changed TypeScript lint passed. `deno fmt --check AGENTS.md` passed.
-- `NEAT_CORE_REV=233eaf94711d1adb4930c253004f4240402e8536 timeout 900
+- `NEAT_CORE_REV=8801efd41f292b321fde7250b9ba8def17ef388a timeout 900
   ./scripts/parity-gate.sh < /dev/null`
   passed all three steps: `test/scripts/CoreDependencyPolicy.ts` (5 tests),
   bundle verification, and `test/score/WasmJsScoreParity.ts` plus
@@ -193,6 +183,12 @@ successful quality gates cannot be established from the diff alone.
   bundle verification and the full suite: **9,909 passed, 0 failed, 45
   ignored**. Optional discovery verification was skipped because its library was
   unavailable.
+- After merging Develop (conflicts in `AGENTS.md` and
+  `src/wasm/WasmStandaloneFunctions.ts` resolved by keeping both the score
+  formula and output-weight entries), the six touched or related test files (68
+  tests) and the parity gate passed; `deno fmt`, `deno lint` and
+  `deno check mod.ts` passed. The earlier full `./quality.sh` result below
+  predates the merge and was not rerun.
 - Checked the existing WASM-only inventory and no-fallback policy in
   `AGENTS.md`; both ownership inventories now include output-weight validation.
   Applied the ownership statements to this diff: no numeric fallback remains.
@@ -212,9 +208,8 @@ lifecycle action was taken; the worker owns those steps.
 
 Not checked: optional discovery/GPU integration and compliance against the
 absent `CODING-STANDARDS.md`. Rust unit tests were not rerun because no Rust
-source changed. Fresh release asset downloading remains unavailable through this
-container's HTTPS proxy; the preserved published bundle passed content,
-memory-model and ABI checks. Remaining compatibility risk: callers
+source changed. The vendored bundle is Develop's own and passed the parity
+gate's content and memory-model checks. Remaining compatibility risk: callers
 distinguishing numeric `NOT_FINITE` refusals must use the documented
 `OUT_OF_RANGE` classification; empty scoring weights also use `OUT_OF_RANGE` and
 the non-empty-list message instead of the previous count-mismatch reason and

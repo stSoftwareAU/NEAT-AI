@@ -14,6 +14,7 @@ export const apply_remove_neuron_compensation_rows: (a: number, b: number, c: nu
 export const calculate_bias: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
 export const calculate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
 export const calculate_error: (a: number, b: number, c: number, d: number) => number;
+export const calculate_score: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
 export const calculate_weight: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => number;
 export const calculate_weight_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
 export const categorical_error_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
@@ -48,7 +49,10 @@ export const hinge_sum_batch_packed: (a: number, b: number, c: number, d: number
 export const init_training_state: (a: number, b: number) => void;
 export const limit_range: (a: number, b: number) => number;
 export const mae_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const magnitude_cost: () => number;
+export const magnitude_penalty: (a: number) => [number, number, number];
 export const mape_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+export const mean_magnitude_penalty: (a: number, b: number) => number;
 export const mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const pick_outlier: (a: number, b: number, c: number, d: number) => [number, number, number];
@@ -68,6 +72,7 @@ export const scan_max_weight: (a: number, b: number, c: number, d: number, e: nu
 export const score_verified_prune: (a: number, b: number, c: any, d: any) => [number, number];
 export const shrink_outlier: (a: number, b: number) => [number, number, number];
 export const squash: (a: number, b: number) => number;
+export const sum_magnitude_penalties: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const unsquash: (a: number, b: number, c: number) => number;
 export const validate_output_weights: (a: number, b: number, c: number) => [number, number];
 export const validate_range: (a: number, b: number) => number;
@@ -75,6 +80,7 @@ export const validate_structural_integrity: (a: number, b: number, c: number, d:
 export const validate_topology: (a: number, b: number, c: number, d: number) => [number, number];
 export const validate_topology_batch: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const validate_topology_typed: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+export const value_penalty: (a: number) => [number, number, number];
 export const version: () => [number, number];
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

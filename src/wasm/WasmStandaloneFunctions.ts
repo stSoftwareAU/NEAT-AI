@@ -4,26 +4,33 @@
  * Issue #1405 - Extracted from WasmActivation.ts as part of facade refactoring.
  *
  * Provides standalone WASM function wrappers for squash, derivative, unSquash,
- * safe zone adjustment, calculate error, range operations, score components
- * output-weight validation and version queries. Each function delegates to
- * the corresponding WASM function pointer obtained via WasmModuleLoader.
+ * safe zone adjustment, calculate error, range operations, score components,
+ * the score formula (Issue #4303), output-weight validation and version
+ * queries. Each function delegates to the corresponding WASM function pointer
+ * obtained via WasmModuleLoader.
  */
 
 import { WasmError } from "@errors/WasmError.ts";
 import {
   getCalculateErrorFn,
+  getCalculateScoreFn,
   getComputeScoreComponentsFn,
   getDerivativeFn,
   getGetRangeFn,
   getLimitRangeFn,
+  getMagnitudeCostFn,
+  getMagnitudePenaltyFn,
+  getMeanMagnitudePenaltyFn,
   getSafeZoneAdjustmentBatchFn,
   getSafeZoneAdjustmentFn,
   getScanMaxBiasFn,
   getScanMaxWeightFn,
   getSquashFn,
+  getSumMagnitudePenaltiesFn,
   getUnsquashFn,
   getValidateOutputWeightsFn,
   getValidateRangeFn,
+  getValuePenaltyFn,
   getVersionFn,
   getWasmLoadError,
 } from "@wasm/WasmModuleLoader.ts";
@@ -330,4 +337,126 @@ export function wasmScanMaxBias(
 
   const result = fn(weights, biases, excludeIdx, newBias);
   return { max: result[0], secondMax: result[1] };
+}
+
+// ---------------------------------------------------------------------------
+// Issue #4303 - Score formula, owned by NEAT-AI-core
+//
+// These wrappers only marshal arguments. Each throws a named error when the
+// WASM bundle is unavailable, and a core refusal propagates as the thrown
+// Error core raised. None keeps a TypeScript copy of the formula.
+// ---------------------------------------------------------------------------
+
+/**
+ * Penalty for a single non-negative weight or bias magnitude, via core's
+ * `value_penalty`. Throws on a negative or non-finite value.
+ */
+export function wasmValuePenalty(value: number): number {
+  const fn = requireWasm(
+    getValuePenaltyFn(),
+    "wasmValuePenalty",
+    getWasmLoadError(),
+    "WasmStandaloneFunctions",
+  );
+  return fn(value);
+}
+
+/**
+ * Penalty for a weight or bias of any sign, via core's `magnitude_penalty`.
+ * The sign is ignored and infinities are clamped; throws only on NaN.
+ */
+export function wasmMagnitudePenalty(value: number): number {
+  const fn = requireWasm(
+    getMagnitudePenaltyFn(),
+    "wasmMagnitudePenalty",
+    getWasmLoadError(),
+    "WasmStandaloneFunctions",
+  );
+  return fn(value);
+}
+
+/**
+ * Mean magnitude penalty over `values`, via core's `mean_magnitude_penalty`.
+ * Non-finite values are skipped, and no finite value answers 0.
+ */
+export function wasmMeanMagnitudePenalty(values: Float64Array): number {
+  const fn = requireWasm(
+    getMeanMagnitudePenaltyFn(),
+    "wasmMeanMagnitudePenalty",
+    getWasmLoadError(),
+    "WasmStandaloneFunctions",
+  );
+  return fn(values);
+}
+
+/**
+ * Sum of magnitude penalties over weights then biases, via core's
+ * `sum_magnitude_penalties`. Throws on NaN.
+ */
+export function wasmSumMagnitudePenalties(
+  weights: Float64Array,
+  biases: Float64Array,
+): number {
+  const fn = requireWasm(
+    getSumMagnitudePenaltiesFn(),
+    "wasmSumMagnitudePenalties",
+    getWasmLoadError(),
+    "WasmStandaloneFunctions",
+  );
+  return fn(weights, biases);
+}
+
+/** Inputs of core's `calculate_score`. */
+export interface WasmCalculateScoreInput {
+  /** Average error; must be finite and non-negative. */
+  error: number;
+  /** Number of hidden neurons; a whole, non-negative count. */
+  hiddenNeuronCount: number;
+  /** Number of synapses; a whole, non-negative count. */
+  synapseCount: number;
+  /** Sum of squash complexity over the neurons. */
+  squashComplexityPenalty: number;
+  /** Mean weight/bias magnitude penalty. */
+  meanValuePenalty: number;
+  /** Cost factor for network complexity. */
+  growthCost: number;
+  /** Creature semantic version; a missing or non-current major pays 1e-6. */
+  semanticVersion?: string | null;
+}
+
+/**
+ * The score formula, `1 - error - complexityPenalty - versionPenalty`, via
+ * core's `calculate_score`. Throws on a negative error, a non-whole or
+ * out-of-range count, or a negative or non-finite cost term.
+ */
+export function wasmCalculateScore(input: WasmCalculateScoreInput): number {
+  const fn = requireWasm(
+    getCalculateScoreFn(),
+    "wasmCalculateScore",
+    getWasmLoadError(),
+    "WasmStandaloneFunctions",
+  );
+  return fn(
+    input.error,
+    input.hiddenNeuronCount,
+    input.synapseCount,
+    input.squashComplexityPenalty,
+    input.meanValuePenalty,
+    input.growthCost,
+    input.semanticVersion ?? null,
+  );
+}
+
+/**
+ * Core's multiplier of the mean magnitude penalty in the complexity penalty,
+ * via `magnitude_cost`.
+ */
+export function wasmMagnitudeCost(): number {
+  const fn = requireWasm(
+    getMagnitudeCostFn(),
+    "wasmMagnitudeCost",
+    getWasmLoadError(),
+    "WasmStandaloneFunctions",
+  );
+  return fn();
 }
