@@ -94,18 +94,17 @@ script to a privileged job fails that test until the gate is extended.
 
 ## Deployment Environments
 
-The `release` job in
-[`.github/workflows/github-release.yml`](../.github/workflows/github-release.yml)
-and the `publish` job in
-[`.github/workflows/publish.yml`](../.github/workflows/publish.yml) bind to the
-existing `production` Environment (Issue #4349). Its deployment policy permits
-only branch `Develop`, with no required reviewer or wait timer, as confirmed by
-the GitHub API on 21 December 2026. Both workflows trigger on pushes to
-`Develop`; publishing also keeps its explicit `refs/heads/Develop` job guard.
-Release tags are created from the version in `deno.json`, rather than used as
-workflow triggers.
+The `publish` and `release` jobs in
+[`.github/workflows/publish.yml`](../.github/workflows/publish.yml) both bind to
+the existing `production` Environment (Issues #4349, #4373). Its deployment
+policy permits only branch `Develop`, with no required reviewer or wait timer,
+as confirmed by the GitHub API on 21 December 2026. The workflow triggers on
+pushes to `Develop`; publishing also keeps its explicit `refs/heads/Develop` job
+guard. Release tags are created from the version in `deno.json`, rather than
+used as workflow triggers. The tag is created at the commit published to JSR,
+and only after a publish.
 
-The release action uses the default `GITHUB_TOKEN` with `contents: write`.
+The `release` job uses the default `GITHUB_TOKEN` with `contents: write`.
 Publishing retains tokenless JSR OIDC with `contents: read` and
 `id-token: write`. An Environment changes the
 [GitHub OIDC subject](https://docs.github.com/en/actions/reference/security/oidc#filtering-for-a-specific-environment)
@@ -124,6 +123,44 @@ Develop-only triggers, authentication permissions, publish branch guard, SBOM
 dependency and separate Pages binding. Server-side Environment policy is not
 asserted by these checkout tests. Post-deployment observations belong in
 [stSoftwareAU/VibeCoder#6003](https://github.com/stSoftwareAU/VibeCoder/issues/6003).
+
+### One version, one commit (Issue #4373)
+
+JSR keeps only the first upload of a version, so a second merge at the same
+version would otherwise publish green while shipping nothing, with the release
+tag pointing at different code. The `publish` job therefore asks JSR about the
+`deno.json` version first (`scripts/publish_version_gate.sh`):
+
+```mermaid
+flowchart TD
+    J{"JSR status for<br/>the version"} -- "404" --> P["Publish"]
+    P --> R["release job tags v&lt;version&gt;<br/>at github.sha, verifies it"]
+    J -- "200" --> T{"Tag v&lt;version&gt;<br/>exists?"}
+    T -- "no" --> F1["Fail: published, no tag"]
+    T -- "yes" --> C{"Package contents changed<br/>since the tag?"}
+    C -- "yes" --> F2["Fail: list changed files,<br/>bump the version"]
+    C -- "no" --> S["Skip: nothing to publish"]
+    J -- "other" --> P
+```
+
+- **Already published, contents changed:** the run fails red and lists the
+  changed files. Recover by bumping the version in `deno.json` through a new
+  pull request.
+- **Already published, contents unchanged** (`deno.json` and its
+  `publish.include` paths): the run skips, as a re-run should.
+- **Already published, no `v<version>` tag:** the run fails, because nothing
+  proves what was published.
+- **Release job fails after a publish:** use "Re-run failed jobs", which keeps
+  the `publish` job's outputs. Re-running the whole workflow finds the version
+  on JSR with no tag and fails.
+
+The workflow's concurrency group serialises runs, so each run's gate sees the
+previous run's tag. Develop's ruleset already requires branches to be up to date
+before merge (`strict_required_status_checks_policy: true`), which makes each
+pull request's auto-bumped version unique. On 22 December 2026 #4346, #4370 and
+#4371 were nevertheless merged within about 46 seconds of each other, all at
+9.1.57, so the rule was not applied to at least two of them; the gate turns such
+a merge red instead of green.
 
 ## Required branch-protection settings
 

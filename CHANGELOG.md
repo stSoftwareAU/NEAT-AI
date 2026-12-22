@@ -8,8 +8,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 > [!NOTE]
 > Patch releases are cut automatically: every pull request merged into `Develop`
-> bumps the patch version (`.github/workflows/update-package-version.yml`) and
-> publishes a GitHub release (`.github/workflows/github-release.yml`). The
+> bumps the patch version (`.github/workflows/update-package-version.yml`); the
+> publish workflow (`.github/workflows/publish.yml`) then publishes that version
+> to JSR and creates the matching GitHub release from the same commit. The
 > published `@stsoftware/neat-ai` version therefore advances faster than this
 > file. This changelog records **notable** changes grouped under the minor or
 > major version that introduced them; the routine auto-patch releases in between
@@ -183,6 +184,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
+
+- **Issue #4373:** two pull requests merged at the same package version no
+  longer publish green while the second ships nothing. JSR keeps only the first
+  upload of a version, so `publish.yml` now checks JSR first: a version already
+  there is skipped only when the package contents (`deno.json` and its
+  `publish.include` paths) are unchanged since the `v<version>` tag; changed
+  contents, or a missing tag, fail the run and ask for a version bump. The
+  GitHub release and its `v<version>` tag are now created by a `release` job in
+  `publish.yml`, after a publish and at the exact commit sent to JSR, and the
+  tag is verified. `github-release.yml` is removed.
 
 - **Issue #4280:** discovery no longer holds its answer when awaited cleanup
   (`NEAT_DISCOVERY_AWAIT_CLEANUP=1`) waits on a focus-neuron record read that

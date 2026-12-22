@@ -19,7 +19,7 @@ interface Workflow {
 }
 
 const TARGETS = [
-  { file: "github-release.yml", job: "release" },
+  { file: "publish.yml", job: "release" },
   { file: "publish.yml", job: "publish" },
 ];
 
@@ -181,9 +181,11 @@ Deno.test("deployment validation fails closed on empty or malformed YAML", () =>
 });
 
 Deno.test("production jobs retain authentication and the publish branch guard", async () => {
-  const release = (await readWorkflow("github-release.yml")).jobs!.release;
   const publish = await readWorkflow("publish.yml");
+  const release = publish.jobs!.release;
   assertEquals(release.permissions, { contents: "write" });
+  assertEquals(release.needs, "publish");
+  assertEquals(release.if, "needs.publish.outputs.publish == 'true'");
   assertEquals(publish.jobs!.publish.permissions, {
     contents: "read",
     "id-token": "write",

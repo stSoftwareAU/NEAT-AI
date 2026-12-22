@@ -23,9 +23,11 @@ jobs:
     permissions:
       contents: read
       id-token: write # OIDC for JSR (provenance + tokenless publish)
-    # Consumed by the `sbom` job, which cannot see this job's step outputs.
+    # Consumed by the `sbom` and `release` jobs, which cannot see this job's
+    # step outputs.
     outputs:
       publish: ${{ steps.needs_publish.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       # `persist-credentials: false` (Issue #3355) — the default `true`
       # writes the workflow `GITHUB_TOKEN` into `.git/config` as an auth
@@ -37,6 +39,9 @@ jobs:
       # actions/checkout@v6.0.2
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
+          # Issue #4373 — full history and tags, so the version gate can find
+          # the commit tagged v<version> and diff the package contents against it.
+          fetch-depth: 0
           persist-credentials: false
 
       # Shared preamble (Issue #3608): installs Deno 2.x — whose `deno publish`
@@ -46,33 +51,48 @@ jobs:
       - name: Setup Deno and verify WASM package
         uses: ./.github/actions/setup-neat
 
-      # Issue #2904: skip publishing when deno.json's version is already on JSR.
-      # Every push to Develop runs this workflow, but the package version only
-      # changes on a release commit. Re-running `jsr publish` for an existing
-      # version hangs the CLI until the 15-minute job timeout cancels it, so
-      # gate the publish step on the version being new. A 200 from the JSR
-      # version meta endpoint means the version is published; 404 means it is
-      # not.
-      - name: Determine whether the version needs publishing
-        id: needs_publish
+      - name: Read version from deno.json
+        id: version
         # Strict mode is pinned here by
         # test/ci/WorkflowVersionCheckStrictMode.ts (Issue #3003).
         run: |
           set -euo pipefail
-          name=$(jq -r .name deno.json)
-          version=$(jq -r .version deno.json)
-          status=$(curl -s -o /dev/null -w '%{http_code}' \
-            "https://jsr.io/${name}/${version}_meta.json")
-          if [ "$status" = "200" ]; then
-            echo "${name}@${version} is already published on JSR; skipping publish."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          elif [ "$status" = "404" ]; then
-            echo "${name}@${version} is not on JSR; will publish."
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Unexpected HTTP ${status} from JSR meta endpoint; attempting publish." >&2
-            echo "publish=true" >> "$GITHUB_OUTPUT"
+          VERSION=$(jq -r .version deno.json)
+          # deno.json is outside the CODEOWNERS gate (Issue #3669), so its
+          # `version` is untrusted here. $GITHUB_OUTPUT is a line-oriented
+          # key=value file: a newline in the value injects extra step outputs.
+          # This job holds id-token: write; the output feeds the JSR meta URL
+          # here and, through the job outputs, the release job (which holds
+          # contents: write) that creates the tag and release (Issue #3684).
+          # Accept only a plain semver token, and do not echo the rejected
+          # value back — that would be a second injection point, into the
+          # workflow-command stream.
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::deno.json version is not a plain semver token; refusing to write step output" >&2
+            exit 1
           fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # Issue #2904: skip publishing when deno.json's version is already on JSR.
+      # Re-running `jsr publish` for an existing version hangs the CLI until the
+      # 15-minute job timeout cancels it. A 200 from the JSR version meta
+      # endpoint means the version is published; 404 means it is not.
+      # Issue #4373: an already-published version is only skipped when
+      # scripts/publish_version_gate.sh confirms this commit's package contents
+      # match the commit tagged v<version>; otherwise the run fails, because two
+      # PRs merged at one version would ship only the first one's code to JSR.
+      - name: Determine whether the version needs publishing
+        id: needs_publish
+        # Strict mode is pinned here by
+        # test/ci/WorkflowVersionCheckStrictMode.ts (Issue #3003).
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          name=$(jq -r .name deno.json)
+          status=$(curl -s -o /dev/null -w '%{http_code}' \
+            "https://jsr.io/${name}/${VERSION}_meta.json")
+          bash scripts/publish_version_gate.sh "$status" "$VERSION"
 
       # Tokenless publish: package must be linked to this repo on JSR.
       # For runs triggered by bots (e.g. stservice): scope admin must disable
@@ -191,3 +211,56 @@ jobs:
           name: sbom
           path: sbom.cdx.json
           if-no-files-found: error
+
+  # Issue #4373 — the release lives in this workflow so the tag is tied to the
+  # publish: it runs only after this run published, and `target_commitish:
+  # github.sha` creates v<version> at the exact commit sent to JSR. The
+  # workflow-level concurrency group serialises runs, so the next run's version
+  # gate sees the tag. It replaces the separate github-release.yml, which tagged
+  # whatever Develop's head was. If this job fails after a publish, use "Re-run
+  # failed jobs" (the publish job's outputs are kept); re-running the whole
+  # workflow would find the version on JSR with no tag and fail.
+  release:
+    name: Create GitHub release
+    needs: publish
+    if: needs.publish.outputs.publish == 'true'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Create GitHub Release
+        # softprops/action-gh-release@v3.0.0 (node24 runtime)
+        uses: softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda
+        with:
+          tag_name: v${{ needs.publish.outputs.version }}
+          name: Release v${{ needs.publish.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+
+      # target_commitish is ignored when the tag already exists, so confirm
+      # the tag really names the commit JSR received.
+      - name: Verify the release tag points at the published commit
+        id: verify_tag
+        env:
+          TAG: v${{ needs.publish.outputs.version }}
+          EXPECTED_SHA: ${{ github.sha }}
+          REPO_URL: https://github.com/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          refs=$(git ls-remote "$REPO_URL" "refs/tags/${TAG}" "refs/tags/${TAG}^{}")
+          # An annotated tag's peeled (^{}) line names its commit; a lightweight tag's own line does.
+          tagged=$(printf '%s\n' "$refs" | awk -v ref="refs/tags/${TAG}^{}" '$2 == ref { print $1 }')
+          if [ -z "$tagged" ]; then
+            tagged=$(printf '%s\n' "$refs" | awk -v ref="refs/tags/${TAG}" '$2 == ref { print $1 }')
+          fi
+          if [ -z "$tagged" ]; then
+            echo "::error::${TAG} was not found on ${REPO_URL} after creating the release" >&2
+            exit 1
+          fi
+          if [ "$tagged" != "$EXPECTED_SHA" ]; then
+            echo "::error::${TAG} points at ${tagged}, but JSR was published from ${EXPECTED_SHA}" >&2
+            exit 1
+          fi
+          echo "${TAG} points at the published commit ${EXPECTED_SHA}."

@@ -74,7 +74,7 @@ const TARGETS = [
     label: "Determine whether the version needs publishing",
   },
   {
-    workflow: ".github/workflows/github-release.yml",
+    workflow: ".github/workflows/publish.yml",
     match: (s: Step) => s.id === "version",
     label: "Read version from deno.json",
   },
