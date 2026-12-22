@@ -18,6 +18,7 @@ import {
 } from "@breed/ParentSelection.ts";
 import { continueEvolution, type EvolutionWork } from "@neat/EvolutionWork.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { monotonicMs } from "@utils/MonotonicClock.ts";
 
 /**
  * Represents a parent pair for breeding.
@@ -237,9 +238,9 @@ export class ParallelBreeding {
           undefined,
           `${results.length + 1}/${count}`,
         );
-        const selectStartMs = Date.now();
+        const selectStartMs = monotonicMs();
         const step = parentPairs.next();
-        acc.parentSelectionMs += Date.now() - selectStartMs;
+        acc.parentSelectionMs += monotonicMs() - selectStartMs;
         if (step.done) break;
         const pair = step.value;
         // deno-lint-ignore no-await-in-loop
@@ -352,9 +353,9 @@ export class ParallelBreeding {
           if (!await continueEvolution(work)) break;
         }
         work?.report("parent-selection");
-        const selectStartMs = Date.now();
+        const selectStartMs = monotonicMs();
         const step = parentPairs.next();
-        acc.parentSelectionMs += Date.now() - selectStartMs;
+        acc.parentSelectionMs += monotonicMs() - selectStartMs;
         if (step.done) {
           // Issue #4281: name the wait so a stall while other queues' replies
           // are pending is not reported as the stale `parent-selection`.
