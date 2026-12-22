@@ -279,6 +279,38 @@ Deno.test("trainDir refuses invalid weights before training", () => {
   }
 });
 
+Deno.test("trainDir validates the native Float32 weight boundary before training", () => {
+  for (const weight of [2 ** -150, 2 ** 128]) {
+    withCreatureAndData((creature, dataDir) => {
+      install(OUTPUT_WEIGHTS_CAPABILITIES, COMPLETED_RESPONSE);
+      const before = creature.exportJSON();
+      const error = assertThrows(
+        () =>
+          trainDir(
+            creature,
+            dataDir,
+            { ...OPTIONS, outputWeights: [weight] },
+            Costs.find("MSE"),
+          ),
+        ConfigurationError,
+      );
+      assertEquals(error.reason, "OUT_OF_RANGE");
+      assertStringIncludes(error.message, "outputWeights[0]");
+      assertEquals(creature.exportJSON(), before);
+      const accepted = [2 ** -149];
+      install(
+        OUTPUT_WEIGHTS_CAPABILITIES,
+        responseEchoing({ outputWeights: accepted }),
+      );
+      const result = trainDir(creature, dataDir, {
+        ...OPTIONS,
+        outputWeights: accepted,
+      }, Costs.find("MSE"));
+      assertEquals(result.error, 0.3845915356043993);
+    });
+  }
+});
+
 Deno.test("trainDir refuses a response that did not apply the requested weights", async () => {
   for (const echoed of [undefined, [1]]) {
     withCreatureAndData((creature, dataDir) => {
