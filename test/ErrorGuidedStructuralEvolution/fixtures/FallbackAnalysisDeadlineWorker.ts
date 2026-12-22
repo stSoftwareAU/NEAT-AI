@@ -102,6 +102,17 @@ function makeTrainingData(inputs: number): DataRecordInterface[] {
 
 /** Fake milliseconds one clock read costs when the request supplies its creature. */
 const SUPPLIED_CREATURE_STEP_MS = 1;
+/**
+ * Analysis budget on the fake clock for a supplied creature. The loop races
+ * focus selection and the combined analysis with a real `setTimeout` of the
+ * remaining budget plus grace, and this fixture's fake clock does not move
+ * before the first armed read, so the budget is also real time. A loaded
+ * runner can need longer than a 5 s budget to select focus on the deep
+ * creature, which would answer before native analysis is attempted. Ten
+ * minutes keeps the real-time race from firing first; the settle-by-deadline
+ * assertion still holds because the fake clock advances 1 ms per read.
+ */
+const SUPPLIED_CREATURE_BUDGET_MS = 600_000;
 
 async function runFallbackAnalysis(
   supplied?: CreatureExport,
@@ -132,12 +143,6 @@ async function runFallbackAnalysis(
     prefix: "fallback-analysis-worker-",
     suffix: ".parquet",
   });
-  // A private discovery base directory: the shared `.discovery/<creature uuid>`
-  // is also used by sibling test files built on the same deep layered creature,
-  // and another process's clean-up would remove it mid-analysis.
-  const discoveryBaseDir = await Deno.makeTempDir({
-    prefix: "fallback-analysis-discovery-",
-  });
   let nativeAttempted = false;
   let armedReads = 0;
   const structure = new DiscoverStructure(creature, 600, 100, {
@@ -159,7 +164,7 @@ async function runFallbackAnalysis(
       armedReads++;
       return { success: true, records };
     },
-  }, { baseDirectory: discoveryBaseDir });
+  });
   structure.configureLogging({ verbose: true, discoveryID: "worker-4280" });
   const neuronPromises = new Map<number, Promise<void>>();
   structure.initialize(neuronPromises);
@@ -180,7 +185,8 @@ async function runFallbackAnalysis(
   // DEADLINE_CHECK_INTERVAL_RECORDS records) advances the clock by
   // CHECK_STEP_MS. A compute that never checked would not advance it at all.
   const startMs = 4_000_000_000_000;
-  const deadlineMs = startMs + FIXTURE_BUDGET_MS;
+  const deadlineMs = startMs +
+    (supplied ? SUPPLIED_CREATURE_BUDGET_MS : FIXTURE_BUDGET_MS);
   let clock = startMs;
   const nowStub = stub(Date, "now", () => {
     // Only reads after the focus neuron's records were loaded are compute.
@@ -216,7 +222,6 @@ async function runFallbackAnalysis(
     nowStub.restore();
     await structure.cleanUp();
     await Deno.remove(tempParquetPath).catch(() => {});
-    await Deno.remove(discoveryBaseDir, { recursive: true }).catch(() => {});
   }
   return { deadlineMs, settledAtMs, armedReads, nativeAttempted, traceLines };
 }

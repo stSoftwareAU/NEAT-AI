@@ -3,8 +3,10 @@
 Adds a dated recheck to
 `docs/archive/investigations/issue-4280-verification.md`. Merged PRs #4286,
 #4289, #4291, #4336 and #4370 already delivered every criterion of #4280 that
-can be done in this repository. This PR changes documentation only. The new
-subsection records:
+can be done in this repository. This PR adds the recheck record and repairs one
+intermittent failure in the test fixture of the #4280 regression test (see "Test
+fixture repair" below); it changes no production code. The new subsection
+records:
 
 - The downstream consumer now pins `jsr:@stsoftware/neat-ai@9.1.59` (its
   `Develop@9b5a317b`, committed `2026-12-22T14:29:51Z`). This is its first pin
@@ -13,7 +15,8 @@ subsection records:
   release and also contains `raceBudget` and `CLEANUP_DEADLINE_GRACE_MS`.
 - The log archive (head `9746605f`) has had no GRQ-7 or GRQ-16 push since 9.1.58
   was published, under either the plain or the `-degraded` log name.
-- The 88 tests in the ten #4280 regression files pass at `c455a756`.
+- The 88 tests in the ten #4280 regression files pass at `c455a756` and again on
+  this head.
 - The external remainder now waits only on an operator log from GRQ-7 or GRQ-16
   on 9.1.58 or later. This replaces the earlier note that it waited on the pin
   bump.
@@ -55,8 +58,38 @@ Part of #4280: the closing production log has to come from a production run.
 
 ## Evidence
 
-Documentation only: no code or UI files. The regression tests that guard the fix
-came with the merged PRs and were re-run on this head (see Test Plan).
+No production code and no UI files change. One test fixture changes (see below).
+The regression tests that guard the fix came with the merged PRs and were re-run
+on this head (see Test Plan).
+
+### Test fixture repair
+
+Test Coverage run 51098565210 at `4e1c51cd` failed in
+`test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`, test
+"finds a better squash on a deep layered creature", with
+`AssertionError: native
+analysis must have been refused`. An earlier repair
+commit (`6953a4fb`) blamed a shared `.discovery/<creature uuid>` directory and
+gave the fixture a private `baseDirectory`. That cause did not apply: CI sets
+`DENO_TEST`, so each `DiscoverStructure` already gets a private directory. The
+`baseDirectory` change is reverted.
+
+The likely cause, inferred from the code and not reproduced on a loaded runner:
+`runAnalysisLoop` races focus selection and the combined analysis against a real
+`setTimeout` (`raceBudget`) of the remaining analysis budget plus grace. The
+fixture's clock does not move before the first armed read, so a 5,000 ms budget
+plus 2,000 ms grace is 7 s of real time. If focus selection on the deep creature
+exceeds that, the loop answers without calling `analyzeParallel`, which leaves
+`nativeAttempted` false with no `response.error`.
+
+Fix, in
+`test/ErrorGuidedStructuralEvolution/fixtures/FallbackAnalysisDeadlineWorker.ts`:
+a creature supplied in the request now gets a 600,000 ms fake-clock budget
+(`SUPPLIED_CREATURE_BUDGET_MS`), so the real-time race cannot fire first. The
+settle-by-deadline assertion is kept against that deadline on the fake clock,
+which advances 1 ms per read. The default-creature path is unchanged. The
+`nativeAttempted` assertion message now includes the worker's captured trace
+lines, so a recurrence can be diagnosed.
 
 ```mermaid
 flowchart LR
@@ -72,13 +105,15 @@ flowchart LR
   `analyze harmful`, never answers its request, and teardown logs "their results
   are lost" / "could not be stopped" (GRQ-7 and GRQ-16 logs quoted in the
   issue).
-- **status** — `not-run` — reason: this PR changes no code. The regression tests
-  came with the merged PRs (#4289, #4336, #4370), whose summaries record each
-  one failing before its fix and passing after. A reproduction on a real host
-  needs a production run on GRQ-7 or GRQ-16, which this container cannot do.
+- **status** — `not-run` — reason: this PR changes no production code. The
+  regression tests came with the merged PRs (#4289, #4336, #4370), whose
+  summaries record each one failing before its fix and passing after. A
+  reproduction on a real host needs a production run on GRQ-7 or GRQ-16, which
+  this container cannot do.
 - **regression test** —
   `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
-  (merged #4289). It is unchanged here and passes at this head.
+  (merged #4289). Its worker fixture and one assertion message change here (see
+  "Test fixture repair"); the test passes at this head.
 
 ## Acceptance Criteria
 
@@ -133,12 +168,19 @@ flowchart LR
 
 ## Test Plan
 
-No tests were added or modified.
+No tests were added or removed. The worker fixture
+`test/ErrorGuidedStructuralEvolution/fixtures/FallbackAnalysisDeadlineWorker.ts`
+and the `nativeAttempted` assertion message in
+`test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` change.
 
-- `deno test` on the nine #4280 files under
+- `deno test -A` on the nine #4280 files under
   `test/ErrorGuidedStructuralEvolution/` plus
   `test/discovery/NeuronErrorImpactEstimator.ts`: `ok | 88 passed | 0 failed` at
-  `c455a756`. Since then the head has changed only documentation.
+  `c455a756`, and `ok | 88 passed | 0 failed` again on this head with the
+  fixture repair.
+- `deno test -A test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
+  run three times on this head: `ok | 3 passed | 0 failed` each time. The flake
+  depends on runner load, so these runs do not prove it is gone.
 - `deno test test/docs/ArchiveDocsNoPrivateRepoSlugs.ts test/scripts/FormatConsistency.ts`
   on the final record: `ok | 3 passed | 0 failed`. An earlier run that also
   included `test/docs/LiveDocsNoPrivateGrqReference.ts` gave 17 passed.

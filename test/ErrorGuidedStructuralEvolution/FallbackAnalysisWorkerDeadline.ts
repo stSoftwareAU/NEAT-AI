@@ -80,7 +80,12 @@ Deno.test("discovery Worker with native analysis unavailable answers by the anal
     const report = JSON.parse(response.echo!.message) as FallbackDeadlineReport;
 
     // The fallback path really ran and reached the slow neuron's records.
-    assert(report.nativeAttempted, "native analysis must have been refused");
+    assert(
+      report.nativeAttempted,
+      `native analysis must have been refused; worker trace: ${
+        JSON.stringify(report.traceLines)
+      }`,
+    );
     assert(
       report.armedReads >= 1,
       `the focus neuron's records must have been read, got ${report.armedReads}`,
@@ -156,7 +161,12 @@ Deno.test("discovery Worker with native analysis unavailable finds a better squa
     assertEquals(response.error, undefined);
     const report = JSON.parse(response.echo!.message) as FallbackDeadlineReport;
 
-    assert(report.nativeAttempted, "native analysis must have been refused");
+    assert(
+      report.nativeAttempted,
+      `native analysis must have been refused; worker trace: ${
+        JSON.stringify(report.traceLines)
+      }`,
+    );
     assert(
       report.armedReads >= 1,
       `the focus neuron's records must have been read, got ${report.armedReads}`,
