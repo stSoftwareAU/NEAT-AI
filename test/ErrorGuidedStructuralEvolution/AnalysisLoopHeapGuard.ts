@@ -121,7 +121,15 @@ async function runWith(
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
 
-  const structure = new DiscoverStructure(creature, 600, 100, deps);
+  // Issue #4369: this file and its sibling build the same creature, so a
+  // shared `.discovery/<uuid>` directory lets one file's cleanup delete the
+  // other's files under `deno test --parallel`.
+  const baseDirectory = await Deno.makeTempDir({
+    prefix: "analysis-loop-heap-guard-discovery-",
+  });
+  const structure = new DiscoverStructure(creature, 600, 100, deps, {
+    baseDirectory,
+  });
   const neuronPromises = new Map<number, Promise<void>>();
   structure.initialize(neuronPromises);
   structure.record(makeTrainingData(), neuronPromises);
@@ -165,6 +173,7 @@ async function runWith(
   } finally {
     _setHeapGuardProviderForTests(undefined);
     await structure.cleanUp();
+    await Deno.remove(baseDirectory, { recursive: true });
     try {
       await Deno.remove(tempParquetPath);
     } catch {
