@@ -86,6 +86,24 @@ function captureLogs(): {
   return { messages, cleanupFinished, restore: () => setLogger(original) };
 }
 
+/**
+ * Waits for the background cleanup, bounded so a failure before cleanup starts
+ * cannot hang the test or hide the original error.
+ */
+async function boundedCleanupWait(finished: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      finished,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 10_000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 Deno.test("recordDirectory answers when an awaited cleanup is draining a read that never settles", async () => {
   await initWasmForTests();
   const tempDir = await Deno.makeTempDir({ prefix: "discovery-pending-" });
@@ -192,7 +210,100 @@ Deno.test("recordDirectory answers when an awaited cleanup is draining a read th
     clearTimeout(watchdog);
     openGate();
     // Wait for the background cleanup to finish before removing the dir.
-    await capture.cleanupFinished;
+    await boundedCleanupWait(capture.cleanupFinished);
+    capture.restore();
+    try {
+      // deno-lint-ignore no-sync-fn-in-async-fn
+      Deno.removeSync(tempDir, { recursive: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+});
+
+Deno.test("recordDirectory rejects with the original error when the error-path cleanup is draining a read that never settles", async () => {
+  await initWasmForTests();
+  const tempDir = await Deno.makeTempDir({ prefix: "discovery-errpath-" });
+  const capture = captureLogs();
+
+  let openGate!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    openGate = resolve;
+  });
+  let reads = 0;
+
+  const deps: Partial<DiscoverStructureDeps> = {
+    env: awaitCleanupEnv,
+    isRustDiscoveryEnabled: () => true,
+    isRustLibraryAvailable: () => true,
+    recordDiscovery: (input: RustRecordInput): RustRecordResult => {
+      const file = `chunk-${crypto.randomUUID()}.parquet`;
+      Deno.writeTextFileSync(join(input.temp_dir, file), "placeholder");
+      return { success: true, temp_dir: input.temp_dir, file };
+    },
+    mergeDiscoveryParquet: (
+      input: RustMergeParquetInput,
+    ): RustMergeParquetResult => {
+      Deno.writeTextFileSync(input.outputFile, "merged");
+      return { success: true, outputFile: input.outputFile };
+    },
+    analyzeParallel: () => null,
+    readDiscoveryRecords: async (): Promise<RustReadResult> => {
+      reads++;
+      if (reads === 1) throw new Error("record read failed");
+      await gate;
+      return { success: true, records: [] };
+    },
+  };
+
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await writeDataFiles(tempDir);
+    const creature = makeCreature();
+    const config = createNeatConfig({
+      costName: "MSE",
+      costOfGrowth: 0,
+      discoverySampleRate: 1,
+      discoveryBatchSize: 1,
+      discoveryRustFlushRecords: 2,
+      discoveryMaxNeurons: 1,
+      threads: 1,
+      log: 0,
+      verbose: true,
+      logger: getLogger(),
+      discoveryBaseDirectory: join(tempDir, "discovery"),
+      discoveryFocusNeuronUUIDs: ["hidden-1"],
+      discoveryRecordTimeOutMinutes: 1,
+      discoveryAnalysisTimeoutMinutes: 0.05,
+      discoveryAnalysisPerChunkMaxMs: 0,
+    });
+
+    // A hang bound, not a measurement.
+    const outcome = await Promise.race([
+      recordDirectory(creature, tempDir, config, deps).then(
+        () => "answered" as const,
+        (error: unknown) => ({ error }),
+      ),
+      new Promise<"watchdog">((resolve) => {
+        watchdog = setTimeout(() => resolve("watchdog"), 20_000);
+      }),
+    ]);
+    clearTimeout(watchdog);
+
+    assert(
+      outcome !== "watchdog",
+      "recordDirectory neither answered nor rejected while a read was pending",
+    );
+    assert(outcome !== "answered", "expected recordDirectory to reject");
+    assert(
+      outcome.error instanceof Error &&
+        outcome.error.message.includes("record read failed"),
+      `expected the original error, got: ${String(outcome.error)}`,
+    );
+  } finally {
+    clearTimeout(watchdog);
+    openGate();
+    await boundedCleanupWait(capture.cleanupFinished);
     capture.restore();
     try {
       // deno-lint-ignore no-sync-fn-in-async-fn

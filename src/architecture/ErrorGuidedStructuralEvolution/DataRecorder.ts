@@ -537,18 +537,9 @@ export class DataRecorder {
           `Discovery ${blue(this.ID)} error occurred, performing cleanup...`,
         );
       }
-      try {
-        await discoverStructure.cleanUp();
-        if (shouldLogDiscovery(config)) {
-          getLogger().info(`Discovery ${blue(this.ID)} cleanup complete.`);
-        }
-      } catch (cleanupError) {
-        getLogger().error(
-          `❌ WARNING: Discovery ${this.ID} cleanup failed after error:`,
-          cleanupError,
-        );
-        // Don't throw - preserve the original error
-      }
+      // Bounded like the success path (Issue #4280); never throws, so the
+      // original error is rethrown. Non-awaited mode returns without waiting.
+      await this.runCleanup(discoverStructure, perfStats, startTime);
       throw error;
     }
   }

@@ -296,7 +296,7 @@ into it. Those two raced, and the write lost —
 line after `cleanup complete`, discarding a finished analysis (GRQ #4609).
 
 The cleanup now publishes itself to `DiscoveryCleanupBarrier.ts`, and the
-checkpoint write waits on it:
+checkpoint write waits on it — up to the bound described below:
 
 ```mermaid
 sequenceDiagram
@@ -315,6 +315,25 @@ sequenceDiagram
 A write that still fails is logged at error level and reported as **no**
 checkpoint — `resultCheckpointPath` is omitted rather than naming a file that is
 not there — and the completed analysis is still returned on the wire.
+
+**Bounded cleanup (Issue #4280).** Writers wait for the cleanup's removal, but
+not for a cleanup abandoned while it is still draining in-flight data reads past
+its bound. `runCleanup` bounds its wait at the later of the analysis deadline
+and the cleanup start, plus `CLEANUP_DEADLINE_GRACE_MS` (2,000 ms), on both the
+success path and the error path. The barrier registration races the cleanup
+against that bound: at the bound, if `isDrainingForCleanup()` is still true
+(nothing removed yet), the barrier settles and the writer proceeds; once removal
+has started, the barrier keeps waiting for it (the writer's own wait is bounded
+at 60 s, `DISCOVERY_CLEANUP_WAIT_MS`). In the diagram, `B-->>WP` is therefore
+"removal finished, or cleanup abandoned while draining reads".
+
+Accepted consequence: if the abandoned reads settle later, the background
+cleanup goes on to remove `.discovery/<uuid>/` recursively, which can delete the
+`worker-result-checkpoint.json` written after the barrier was released, even
+though `resultCheckpointPath` was already reported. The result was already
+returned on the wire, and the checkpoint is only a safety net for a lost wire
+message, so this costs that net only in the double-fault case. A writer that
+outwaits the 60 s barrier bound had the same exposure before.
 
 ### 🦀 `src/architecture/ErrorGuidedStructuralEvolution/` — Rust FFI & Structure Operations
 

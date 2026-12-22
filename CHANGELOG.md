@@ -180,7 +180,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   logging is on. If cleanup is still draining reads at the bound, the
   result-checkpoint barrier is released, so the worker does not wait 60 s for a
   drain abandoned past the deadline; a removal already under way still holds it.
-  The error path still awaits cleanup unbounded.
+  The error path in `recordFiles` now goes through the same bounded
+  `runCleanup`. If the abandoned reads settle later, the background removal can
+  delete a `worker-result-checkpoint.json` written after the barrier was
+  released; the result was already returned on the wire, so this costs only the
+  lost-message safety net.
 
 - **Issue #4296:** `calculateError` for Mish, Swish and GELU deep in the
   negative tail no longer returns 0 or the ±100 clamp. The `neatCore` pin moves

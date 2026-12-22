@@ -166,7 +166,7 @@ async function runStuckCleanup(
       self as unknown as DataRecorder,
       discoverStructure,
       new DiscoveryPerformanceStats(),
-      Date.now(),
+      0,
     );
     assert(
       logs.some((l) =>

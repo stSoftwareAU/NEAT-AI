@@ -18,7 +18,10 @@
  * cleanup (Issue #4280): once `runCleanup` has waited past its bound, a cleanup
  * that is still draining in-flight data reads — and so has not started
  * removing anything — is released from the barrier, while one that has started
- * its removal stays registered until it settles.
+ * its removal stays registered until it settles. A
+ * cleanup released early can still remove the directory after a writer has
+ * written into it, if its abandoned reads settle later (accepted: the
+ * checkpoint is only a safety net for a lost wire message).
  *
  * The barrier orders a writer against the cleanup **it can see**. It is not a
  * lock: it does not stop an unrelated process removing the directory, which
@@ -55,10 +58,11 @@ const inFlightCleanups = new Map<string, Promise<void>>();
  * time, and never so that it goes unreported.
  *
  * @param discoveryId - Discovery ID — the run directory name.
- * @param cleanup - A promise that settles when writers may safely proceed;
- *   usually the cleanup itself, but `runCleanup` may settle it early for a
- *   cleanup abandoned while still draining reads (Issue #4280). The barrier
- *   tracks only its completion.
+ * @param cleanup - A promise that settles when the cleanup finishes, or
+ *   earlier when `runCleanup` abandons a cleanup still draining reads past its
+ *   bound (Issue #4280). If those reads settle later, the removal can still run
+ *   after the writer and delete what it wrote; that is an accepted cost. The
+ *   barrier tracks only settlement.
  */
 export function trackDiscoveryCleanup(
   discoveryId: string,

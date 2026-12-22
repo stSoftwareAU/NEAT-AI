@@ -118,10 +118,17 @@ discovery logging is on. When `DiscoverStructureBase.isDrainingForCleanup()`
 shows cleanup still waiting on in-flight reads at the bound, the
 result-checkpoint barrier is released so `WorkerProcessor` does not wait its 60
 s for an abandoned drain; a removal already under way still holds it. The error
-path in `recordFiles` still awaits cleanup unbounded. Regression tests:
-`test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (public
-`recordDirectory`, native analysis unavailable, a focus-neuron record read held
-open, awaited cleanup) and the barrier cases in
+path in `recordFiles` now goes through the same bounded `runCleanup`. If the
+abandoned reads settle later, the background removal can delete a
+`worker-result-checkpoint.json` written after the barrier was released; the
+result was already returned on the wire, so this costs only the lost-message
+safety net. One gap remains open, inherited from before this change:
+`runAnalysisLoop` awaits `selectNeuronsWeightedByError` (focus selection, which
+can wait on native ranking and on record reads) outside any deadline race, so
+the "always answers" criterion stays partial until that is bounded. Regression
+tests: `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts`
+(public `recordDirectory`, native analysis unavailable, a focus-neuron record
+read held open, awaited cleanup) and the barrier cases in
 `test/ErrorGuidedStructuralEvolution/DiscoveryCleanupReporting.ts`. This does
 not change the production-evidence criterion, which remains missing.
 
