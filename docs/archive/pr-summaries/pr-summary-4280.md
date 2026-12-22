@@ -151,6 +151,11 @@ No tests were added, removed or edited.
   `FocusSelectionDeadline.ts`, `NativeAnalysisDeadline.ts` and
   `NeuronAnalysisDeadline.ts`: `ok | 88 passed | 0 failed`. It ran at
   `7d747aea`. This PR's commits change only documentation on top of that commit.
-- `deno test test/docs/ArchiveDocsNoPrivateRepoSlugs.ts` on the record: passed.
+- `deno test test/docs/ArchiveDocsNoPrivateRepoSlugs.ts` on the record:
+  `ok | 1 passed | 0 failed`.
+- `./quality.sh --lint-only`: exit 0.
 
-Not checked: live production behaviour on any host.
+<!-- vibe-quality-gate-skipped reason="./quality.sh failed preflight: 'Native rust_scorer is required (quality.sh default) but was not found.' The binary and its NEAT-AI-scorer checkout are not in this container. The change is documentation only; ./quality.sh --lint-only passed, and the targeted tests above were run instead." -->
+
+Not checked: the full `./quality.sh` test stage (see the note above), and live
+production behaviour on any host.
