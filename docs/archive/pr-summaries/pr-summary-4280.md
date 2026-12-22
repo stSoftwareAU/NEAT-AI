@@ -1,22 +1,23 @@
 ## Summary
 
-Adds a dated recheck, "Recheck (22 December 2026, about 20:00 UTC)", to
+Adds a dated recheck, "Recheck (22 December 2026, about 20:40 UTC)", to
 `docs/archive/investigations/issue-4280-verification.md`. Merged PRs #4286,
 #4289, #4291, #4336 and #4370 already delivered every criterion of #4280 that
 can be done in this repository, and #4378 repaired the regression test's
 fixture. This PR changes no production code and no tests. The new subsection
 records:
 
-- The downstream consumer now pins `jsr:@stsoftware/neat-ai@9.1.63`, first at
-  its `Develop@6284d73e` (committed `2026-12-22T19:30:43Z`). Before that,
-  `e320afc1` pinned 9.1.62.
-- The published 9.1.63 source contains `raceBudget` (`DataRecorderAnalysis.ts`)
+- The downstream consumer now pins `jsr:@stsoftware/neat-ai@9.1.64`, first at
+  its `Develop@826c06c2` (committed `2026-12-22T20:27:58Z`). Before that,
+  `6284d73e` pinned 9.1.63.
+- The published 9.1.64 source contains `raceBudget` (`DataRecorderAnalysis.ts`)
   and `CLEANUP_DEADLINE_GRACE_MS` (`DataRecorder.ts`).
-- The log archive (head `df34039d`, `2026-12-22T19:37:28Z`) still holds the same
-  four GRQ-3 and Mac-Ultra-M2 logs. None has a `discovery`, `results are lost`
-  or `could not be stopped` match. No GRQ-7 or GRQ-16 log path, including the
-  `-degraded` variants, has had a commit since 20 December.
-- The ten #4280 regression files pass on `7d747aea` (`88 passed`).
+- The log archive (head `62bac5e9`, `2026-12-22T20:34:55Z`, a GRQ-3 scorer log
+  on 9.1.63) still holds the same four GRQ-3 and Mac-Ultra-M2 logs. None has a
+  `discovery`, `results are lost` or `could not be stopped` match. No GRQ-7 or
+  GRQ-16 log path, including the `-degraded` variants, has had a commit since 20
+  December.
+- The ten #4280 regression files pass on `14753192` (`88 passed`).
 
 Part of #4280: the closing production log has to come from a production run on
 GRQ-7 or GRQ-16.
@@ -26,7 +27,7 @@ GRQ-7 or GRQ-16.
 ### Intent and Rationale
 
 - The deferral budget is spent, so this run answers from the data that exists.
-  The only new fact since #4381 is the consumer's move to 9.1.63. The archive
+  The only new fact since #4382 is the consumer's move to 9.1.64. The archive
   still holds nothing that bears on the fault.
 
 ### Essential Design Decisions
@@ -38,7 +39,7 @@ GRQ-7 or GRQ-16.
 ### Undiscoverable Facts
 
 - Worker record, first line: "Intent revalidation: unverified — reviewed
-  Develop@7d747aea0b2b — since 2026-12-15T03:06:16Z (issue opened)". The
+  Develop@147531928f2d — since 2026-12-15T03:06:16Z (issue opened)". The
   worker's check was not verified, so I listed the commits myself through the
   GitHub commits API with full paths. Since the issue opened,
   `DataRecorderAnalysis.ts` was changed only by `2118181b` (#4286) and
@@ -47,12 +48,12 @@ GRQ-7 or GRQ-16.
   commits and does not exist; `GRQ-7-nigel.log` is a file in the log archive,
   not in this repository. Classification: **partially superseded**. The merged
   PRs deliver criteria 1–3, and only the external closing evidence remains.
-- Checked at about 20:00 UTC on 22 December through the GitHub contents and
+- Checked at about 20:40 UTC on 22 December through the GitHub contents and
   commits APIs and JSR:
-  - consumer `deno.json` pins 9.1.63 at `6284d73e`; `e320afc1` pinned 9.1.62;
-  - JSR published 9.1.63 at `2026-12-22T18:54:13Z`; its newest release is 9.1.64
-    (`2026-12-22T19:47:40Z`);
-  - the four archive logs at `df34039d` each gave 0 case-insensitive matches for
+  - consumer `deno.json` pins 9.1.64 at `826c06c2`; `6284d73e` pinned 9.1.63;
+  - JSR published 9.1.64 at `2026-12-22T19:47:40Z`; its newest release is 9.1.65
+    (`2026-12-22T20:33:10Z`);
+  - the four archive logs at `62bac5e9` each gave 0 case-insensitive matches for
     `discovery|results are lost|could not be stopped`;
   - path queries since `2026-12-20T00:00:00Z` returned 0 commits for
     `GRQ-7-nigel.log`, `GRQ-16-grq.log` and both `-degraded` variants.
@@ -68,7 +69,7 @@ this branch (see Test Plan).
 ```mermaid
 flowchart LR
     F[Fix merged<br/>#4286–#4370] --> J[JSR 9.1.58+]
-    J --> P[Consumer pins 9.1.63<br/>2026-12-22 19:30 UTC]
+    J --> P[Consumer pins 9.1.64<br/>2026-12-22 20:28 UTC]
     P --> O[Operator run on GRQ-7 / GRQ-16<br/>copy host log]
     O --> C[Closing evidence<br/>still missing]
 ```
@@ -118,7 +119,7 @@ flowchart LR
   a discovery completes and its `evolveDir` teardown has no `results are lost`
   and no `could not be stopped` line. — reviewer: missing — reason: external:
   this needs verification in production after release. The downstream consumer
-  already pins 9.1.63, which contains the fix. An operator on GRQ-7 (or on the
+  already pins 9.1.64, which contains the fix. An operator on GRQ-7 (or on the
   no-GPU GRQ-16 that the issue comments accept) must run the production runner
   on 9.1.58 or later and copy that run's complete host log. Steps 1–7 of the
   runbook in `docs/archive/investigations/issue-4280-verification.md` cover the
@@ -130,32 +131,34 @@ flowchart LR
 
 - **clean** — The repository has no `CODING-STANDARDS.md`, so the reviewer used
   `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`. None of
-  them labels a rule as enforced by review only. It checked that the ten
-  regression files the recheck refers to exist, that no stub or workflow is
-  added, that the missing evidence is not claimed as met, that no private
-  repository slug was added, and Australian English and NEAT-AI terminology. One
-  optional point was applied: the path queries now also cover the `-degraded`
-  log variants, as earlier rechecks did. A second optional point, folding the
-  dated rechecks into one status section, was not applied because it would
-  rewrite earlier PRs' records.
+  them labels a rule as enforced by review only. It checked Australian English,
+  NEAT-AI terminology, acronyms, the 5 `raceBudget` and 3
+  `CLEANUP_DEADLINE_GRACE_MS` match counts against this checkout, that the ten
+  regression files the recheck refers to exist, that no private repository slug,
+  stub or workflow is added, and that the missing evidence is not claimed as
+  met. Two optional points were not applied. The first was a
+  `could not be stopped` code span that `deno fmt` wrapped across two lines; the
+  earlier rechecks wrap it the same way. The second was folding the dated
+  rechecks into one status section, which would rewrite earlier PRs' records.
 
 ## Test Plan
 
 No tests were added, removed or edited.
 
-- `deno test -A --parallel` on `test/discovery/NeuronErrorImpactEstimator.ts`
-  and, under `test/ErrorGuidedStructuralEvolution/`,
-  `AwaitedCleanupPendingReads.ts`, `DiscoverAnalysisChunking.ts`,
-  `DiscoverAnalysisPerChunkTimeout.ts`, `DiscoverSquashAnalysis.ts`,
-  `DiscoveryCleanupReporting.ts`, `FallbackAnalysisWorkerDeadline.ts`,
-  `FocusSelectionDeadline.ts`, `NativeAnalysisDeadline.ts` and
-  `NeuronAnalysisDeadline.ts`: `ok | 88 passed | 0 failed`. It ran at
-  `7d747aea`. This PR's commits change only documentation on top of that commit.
-- `deno test test/docs/ArchiveDocsNoPrivateRepoSlugs.ts` on the record:
-  `ok | 1 passed | 0 failed`.
+- `deno test --allow-all` on `test/discovery/NeuronErrorImpactEstimator.ts` and,
+  under `test/ErrorGuidedStructuralEvolution/`, `AwaitedCleanupPendingReads.ts`,
+  `DiscoverAnalysisChunking.ts`, `DiscoverAnalysisPerChunkTimeout.ts`,
+  `DiscoverSquashAnalysis.ts`, `DiscoveryCleanupReporting.ts`,
+  `FallbackAnalysisWorkerDeadline.ts`, `FocusSelectionDeadline.ts`,
+  `NativeAnalysisDeadline.ts` and `NeuronAnalysisDeadline.ts`:
+  `ok | 88 passed | 0 failed`. It ran at `14753192`. This PR's commits change
+  only documentation on top of that commit.
+- `deno test --allow-all test/docs/ArchiveDocsNoPrivateRepoSlugs.ts
+  test/docs/LiveDocsNoPrivateGrqReference.ts test/scripts/FormatConsistency.ts`:
+  `ok | 17 passed | 0 failed`.
 - `./quality.sh --lint-only`: exit 0.
 
-<!-- vibe-quality-gate-skipped reason="./quality.sh failed preflight: 'Native rust_scorer is required (quality.sh default) but was not found.' The binary and its NEAT-AI-scorer checkout are not in this container. The change is documentation only; ./quality.sh --lint-only passed, and the targeted tests above were run instead." -->
+<!-- vibe-quality-gate-skipped reason="./quality.sh exited 1 at preflight: 'Native rust_scorer is required (quality.sh default) but was not found.' The binary and its NEAT-AI-scorer checkout are not in this container. The change is documentation only; ./quality.sh --lint-only passed, and the targeted tests above were run instead." -->
 
 Not checked: the full `./quality.sh` test stage (see the note above), and live
 production behaviour on any host.
