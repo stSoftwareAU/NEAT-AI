@@ -455,6 +455,27 @@ The external remainder is unchanged: one complete run log, copied by an operator
 from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
 is not evidence of what either host ran, and absence of logs is not success.
 
+### Recheck (22 December 2026, about 21:35 UTC)
+
+The downstream consumer now pins `jsr:@stsoftware/neat-ai@9.1.65`; its newest
+`deno.json` commit is `Develop@e2a7ebff` (`2026-12-22T21:27:30Z`). JSR published
+9.1.65 at `2026-12-22T20:33:10Z`. Its published `DataRecorderAnalysis.ts`
+contains `raceBudget` (5 matches) and its `DataRecorder.ts` contains
+`CLEANUP_DEADLINE_GRACE_MS` (3 matches). JSR's newest release is now 9.1.66.
+
+The log archive's head is now `73bbd2d9` (`2026-12-22T21:01:10Z`), a triage
+commit that removed the four GRQ-3 and Mac-Ultra-M2 logs the earlier rechecks
+name; its message lists no discovery problem. The archive's root listing is now
+empty. Path queries with `since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`,
+`GRQ-16-grq.log` and their `-degraded` variants each still returned no commits.
+
+The same ten #4280 regression files the 18:20 recheck lists returned
+`ok | 88 passed | 0 failed` on `7e6b3428`.
+
+The external remainder is unchanged: one complete run log, copied by an operator
+from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. An
+empty archive is not evidence of a clean run.
+
 ## Verification runbook
 
 1. On GRQ-7, or the owner-accepted GRQ-16 alternative, use the existing
