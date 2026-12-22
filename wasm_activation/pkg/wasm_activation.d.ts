@@ -418,6 +418,13 @@ export function calculate_bias_batch_4way(packed_state: Float64Array | number[],
 export function calculate_error(squash_type: number, current_activation: number, target_activation: number, current_value: number): number;
 
 /**
+ * JS `calculate_score(error, hidden_neuron_count, synapse_count,
+ * squash_complexity_penalty, mean_value_penalty, growth_cost,
+ * semantic_version?) -> number`; throws on an invalid error, count or cost term.
+ */
+export function calculate_score(error: number, hidden_neuron_count: number, synapse_count: number, squash_complexity_penalty: number, mean_value_penalty: number, growth_cost: number, semantic_version?: string | null): number;
+
+/**
  * Issue #1518 - Calculate the finalised weight after accumulation.
  *
  * Mirrors the TypeScript `calculateWeight()` function. Performs the
@@ -508,6 +515,11 @@ export function calculate_weight_batch_4way(packed_state: Float64Array | number[
  * remaining built-in NEAT-AI cost function.
  */
 export function categorical_error_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
+
+/**
+ * JS `check_frozen_structure(request: string) -> string`.
+ */
+export function check_frozen_structure(request: string): string;
 
 /**
  * JS `compact_creature(request: string) -> string`.
@@ -694,6 +706,18 @@ export function limit_range(squash_type: number, value: number): number;
 export function mae_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
+ * JS `magnitude_cost() -> number`: the multiplier of the mean magnitude
+ * penalty in the complexity penalty.
+ */
+export function magnitude_cost(): number;
+
+/**
+ * JS `magnitude_penalty(value) -> number`; the sign is ignored and infinities
+ * are clamped, so it throws only on NaN.
+ */
+export function magnitude_penalty(value: number): number;
+
+/**
  * Fused activate + MAPE (Mean Absolute Percentage Error) calculation for batch scoring.
  *
  * MAPE formula per record: (1/n) * Σ|(output - target) / max(target, ε)|
@@ -709,6 +733,12 @@ export function mae_sum_batch_packed(network: CompiledNetwork, records: Float32A
  * Sum of per-record MAPE errors (divide by record count for mean)
  */
 export function mape_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
+
+/**
+ * JS `mean_magnitude_penalty(values: Float64Array) -> number`; non-finite
+ * values are skipped, and no finite value answers 0. Never throws.
+ */
+export function mean_magnitude_penalty(values: Float64Array | number[]): number;
 
 /**
  * Fused activate + MSE (Mean Squared Error) calculation for batch scoring.
@@ -798,6 +828,11 @@ export function read_neuron_state(index: number): Float64Array;
 export function read_synapse_state(index: number): Float64Array;
 
 /**
+ * JS `refit_frozen(request: string) -> string`.
+ */
+export function refit_frozen(request: string): string;
+
+/**
  * Reset all training state to zero without deallocating.
  *
  * More efficient than `init_training_state` when the network size
@@ -876,9 +911,20 @@ export function shrink_outlier(value: number, limit: number): number;
 export function squash(squash_type: number, value: number): number;
 
 /**
+ * JS `sum_magnitude_penalties(weights: Float64Array, biases: Float64Array)
+ * -> number`; weights then biases, left to right. Throws on NaN.
+ */
+export function sum_magnitude_penalties(weights: Float64Array | number[], biases: Float64Array | number[]): number;
+
+/**
  * JS `unsquash(squash_type, activation, hint)`.
  */
 export function unsquash(squash_type: number, activation: number, hint: number): number;
+
+/**
+ * JS `validate_output_weights(weights: Float32Array, outputs: number) -> string`.
+ */
+export function validate_output_weights(weights: Float32Array | number[], outputs: number): string;
 
 /**
  * JS `validate_range(squash_type, activation) -> boolean`.
@@ -957,6 +1003,11 @@ export function validate_topology_batch(all_from_indices: Uint32Array | number[]
 export function validate_topology_typed(from_indices: Uint32Array | number[], to_indices: Uint32Array | number[], synapse_types: Uint8Array | number[]): Int32Array;
 
 /**
+ * JS `value_penalty(value) -> number`; throws on a negative or non-finite value.
+ */
+export function value_penalty(value: number): number;
+
+/**
  * JS `version() -> string` — returns the `neat-core` Cargo package version.
  */
 export function version(): string;
@@ -978,9 +1029,11 @@ export interface InitOutput {
     readonly calculate_bias: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly calculate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly calculate_error: (a: number, b: number, c: number, d: number) => number;
+    readonly calculate_score: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
     readonly calculate_weight: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => number;
     readonly calculate_weight_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly categorical_error_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly check_frozen_structure: (a: number, b: number) => [number, number];
     readonly compact_creature: (a: number, b: number) => [number, number];
     readonly compilednetwork_activate: (a: number, b: number, c: number, d: number) => [number, number];
     readonly compilednetwork_activate_and_trace: (a: number, b: number, c: number, d: number) => [number, number];
@@ -1011,7 +1064,10 @@ export interface InitOutput {
     readonly init_training_state: (a: number, b: number) => void;
     readonly limit_range: (a: number, b: number) => number;
     readonly mae_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly magnitude_cost: () => number;
+    readonly magnitude_penalty: (a: number) => [number, number, number];
     readonly mape_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly mean_magnitude_penalty: (a: number, b: number) => number;
     readonly mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly pick_outlier: (a: number, b: number, c: number, d: number) => [number, number, number];
@@ -1021,6 +1077,7 @@ export interface InitOutput {
     readonly read_all_synapse_state: () => [number, number];
     readonly read_neuron_state: (a: number) => [number, number];
     readonly read_synapse_state: (a: number) => [number, number];
+    readonly refit_frozen: (a: number, b: number) => [number, number];
     readonly reset_training_state: () => void;
     readonly safe_zone_adjustment: (a: number, b: number, c: number, d: number) => number;
     readonly safe_zone_adjustment_batch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
@@ -1030,12 +1087,15 @@ export interface InitOutput {
     readonly score_verified_prune: (a: number, b: number, c: any, d: any) => [number, number];
     readonly shrink_outlier: (a: number, b: number) => [number, number, number];
     readonly squash: (a: number, b: number) => number;
+    readonly sum_magnitude_penalties: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly unsquash: (a: number, b: number, c: number) => number;
+    readonly validate_output_weights: (a: number, b: number, c: number) => [number, number];
     readonly validate_range: (a: number, b: number) => number;
     readonly validate_structural_integrity: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number];
     readonly validate_topology: (a: number, b: number, c: number, d: number) => [number, number];
     readonly validate_topology_batch: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly validate_topology_typed: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly value_penalty: (a: number) => [number, number, number];
     readonly version: () => [number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
