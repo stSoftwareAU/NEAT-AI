@@ -72,9 +72,10 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   test
   [`test/score/MagnitudeSelectionPressure.ts`](./test/score/MagnitudeSelectionPressure.ts)
   (Issue #3881). Every decade of magnitude costs the same, and every value — not
-  just the largest — carries a gradient. Changing the curve, the decade cap, or
-  `MAGNITUDE_COST` means changing the corpus and the Rust scorer's vendored copy
-  in the same change.
+  just the largest — carries a gradient. NEAT-AI-core's `neat-core/src/score.rs`
+  owns the formula; the TypeScript gate exercises it through WASM. Changing the
+  curve, the decade cap, or `MAGNITUDE_COST` means changing core and the shared
+  corpus in the same change.
 - **Repair contract** — [`docs/REPAIR_CONTRACT.md`](./docs/REPAIR_CONTRACT.md)
   (Issues #3845, #3848). A repair pass may never return a creature worse than
   the one it was given: repair the element the failing rule named, leave
@@ -693,6 +694,13 @@ actionable error pointing at `./build.sh`.
   by `neat-core/src/score_scan.rs`. When the bundle is unavailable they throw;
   `Score.ts` no longer falls back to a TypeScript copy of the scan (Issue
   #4294).
+- **Score formula** (`src/architecture/Score.ts`): scalar penalties, mean and
+  sum magnitude penalties, and final scoring delegate to
+  `neat-core/src/score.rs` through WASM. Importing `Score.ts` never loads the
+  bundle in a worker that defers auto-init; the parent's payload supplies it.
+  Core owns the magnitude cost (`wasmMagnitudeCost`). `valuePenalty` accepts
+  finite non-negative values above `Number.MAX_SAFE_INTEGER`; `magnitudePenalty`
+  clamps in core.
 - **Backpropagation and elastic distribution**: training runs only in the Rust
   trainer (`libneat_ai_backpropagation`, via
   `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request
@@ -825,16 +833,16 @@ The two rules contributors most often trip over:
    ([principle 7](./docs/ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path)).
    The operations already moved into NEAT-AI-core are topology
    validation/scanning, reverse topological order, structural integrity, cycle
-   detection, elastic weight distribution, scalar squash / derivative / unSquash
-   / calculateError / range-limit maths (Issue #4295; `StdInverse` squash and
-   unSquash stay TypeScript f64 as a documented exception), hidden-neuron
-   pruning (`prune_neuron`, Issue #3975) and forward-synapse pruning
-   (`prune_synapse`, Issue #3976), and graduated magnitude outlier repair
-   (`shrink_outlier` / `pick_outlier`, Issue #4340). Their wrappers in
-   `src/wasm/` and `src/propagate/` call into WASM and fail fast if the bundle
-   is unavailable — do not reintroduce `*TS` fallbacks. Training
-   (back-propagation) has no NEAT-AI wrapper: it runs only in the Rust trainer
-   (Issue #4240).
+   detection, elastic weight distribution, score and magnitude-penalty maths,
+   scalar squash / derivative / unSquash / calculateError / range-limit maths
+   (Issue #4295; `StdInverse` squash and unSquash stay TypeScript f64 as a
+   documented exception), hidden-neuron pruning (`prune_neuron`, Issue #3975)
+   and forward-synapse pruning (`prune_synapse`, Issue #3976), and graduated
+   magnitude outlier repair (`shrink_outlier` / `pick_outlier`, Issue #4340).
+   Their wrappers in `src/wasm/`, `src/architecture/Score.ts` and
+   `src/propagate/` call into WASM and fail fast if the bundle is unavailable —
+   do not reintroduce `*TS` fallbacks. Training (back-propagation) has no
+   NEAT-AI wrapper: it runs only in the Rust trainer (Issue #4240).
 
 ## 🔄 Feed-forward vs Recurrent Connections
 
