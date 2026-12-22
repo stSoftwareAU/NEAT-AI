@@ -419,8 +419,8 @@ The log archive's head is now `df34039d` (`2026-12-22T19:37:28Z`, a `GRQ-3`
 scorer commit). Its tree still holds the same four files the 18:20 recheck above
 names. A case-insensitive search found no `discovery`, `results are lost` or
 `could not be stopped` match in any of the four. Path queries with
-`since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log` and `GRQ-16-grq.log` each
-returned no commits.
+`since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
+`-degraded` variants each returned no commits.
 
 The same ten #4280 regression files the 18:20 recheck lists returned
 `ok | 88 passed | 0 failed` on `7d747aea`.
