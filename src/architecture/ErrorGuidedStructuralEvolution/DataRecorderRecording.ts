@@ -20,6 +20,7 @@ import {
   computeRecordCoverage,
   formatRecordCoverage,
   formatRecordThroughputAbort,
+  planRecordFileSetSize,
   projectRecordCoverageFromThroughput,
 } from "@architecture/ErrorGuidedStructuralEvolution/RecordCoverage.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -274,6 +275,7 @@ export async function runRecordingPhase(
     perfStats.fileProcessingTime = 0;
     perfStats.recordsProcessed = 0;
     perfStats.totalFiles = binaryFiles.length;
+    perfStats.recordFileSetSize = binaryFiles.length;
     perfStats.recordTimedOut = false;
     return true;
   }
@@ -289,6 +291,13 @@ export async function runRecordingPhase(
   phaseDiagnostics.enterPhase("file_processing");
   const fileProcessStartTime = Date.now();
   perfStats.filesProcessed = 0;
+
+  // GRQ #5914: the file list is shuffled, so the first k files are a uniform
+  // random sample of the corpus. When the measured rate cannot cover the whole
+  // list, shrink the set to what it can finish rather than abort.
+  let fileSetSize = binaryFiles.length;
+  let planned = false;
+  perfStats.recordFileSetSize = fileSetSize;
 
   for (const filePath of binaryFiles) {
     // deno-lint-ignore no-await-in-loop
@@ -340,40 +349,59 @@ export async function runRecordingPhase(
     drainCounter.count = 0;
     perfStats.filesProcessed++;
 
-    // GRQ #4065: after a short warm-up, project final coverage from measured
-    // throughput. If the remaining timeout cannot clear the analysis coverage
-    // floor, abort early — do not spend the rest of the budget writing
-    // intermediates that will be discarded by the #3073 skip.
-    if (ctx.timeoutTS > 0) {
+    // GRQ #4065 / #5914: after a short warm-up, project final coverage from
+    // measured throughput. If the remaining timeout cannot clear the analysis
+    // coverage floor over the whole list, narrow the record set (once) to the
+    // shuffled prefix the measured rate can finish, and measure coverage
+    // against that set. Candidates are still scored on the full corpus.
+    if (ctx.timeoutTS > 0 && !planned) {
       const now = Date.now();
+      const elapsedMs = now - fileProcessStartTime;
+      const remainingMs = ctx.timeoutTS - now;
       const projection = projectRecordCoverageFromThroughput({
         recordsProcessed: counter.count,
         filesProcessed: perfStats.filesProcessed,
-        totalFiles: binaryFiles.length,
-        elapsedMs: now - fileProcessStartTime,
-        remainingMs: ctx.timeoutTS - now,
+        totalFiles: fileSetSize,
+        elapsedMs,
+        remainingMs,
         minCoverage: ctx.config.discoveryMinRecordCoverage,
       });
+      if (projection.ready) {
+        perfStats.recordsPerSec = projection.recordsPerSec;
+        perfStats.recordProjectedCoverageFraction =
+          projection.projectedCoverageFraction;
+      }
       if (projection.ready && projection.cannotReachRequiredCoverage) {
-        perfStats.recordTimedOut = true;
+        planned = true;
+        const planSize = planRecordFileSetSize({
+          filesProcessed: perfStats.filesProcessed,
+          totalFiles: fileSetSize,
+          elapsedMs,
+          remainingMs,
+        });
+        fileSetSize = Math.min(fileSetSize, planSize);
+        perfStats.recordFileSetSize = fileSetSize;
         if (shouldLogDiscovery(ctx.config)) {
           getLogger().warn(
-            `⏭️  Discovery ${blue(ctx.ID)} aborting record early: ${
+            `⏬ Discovery ${
+              blue(ctx.ID)
+            } narrowing record set to ${fileSetSize}/${binaryFiles.length} shuffled files: ${
               formatRecordThroughputAbort(projection)
             }. ` +
               `Recorded so far ${
                 formatRecordCoverage(computeRecordCoverage({
                   recordsProcessed: counter.count,
                   filesProcessed: perfStats.filesProcessed,
-                  totalFiles: binaryFiles.length,
-                  timedOut: true,
+                  totalFiles: fileSetSize,
+                  timedOut: false,
                 }))
               }.`,
           );
         }
-        break;
       }
     }
+
+    if (perfStats.filesProcessed >= fileSetSize) break;
 
     if (ctx.timeoutTS && Date.now() > ctx.timeoutTS) {
       perfStats.recordTimedOut = true;
@@ -384,7 +412,7 @@ export async function runRecordingPhase(
         const coverage = computeRecordCoverage({
           recordsProcessed: counter.count,
           filesProcessed: perfStats.filesProcessed,
-          totalFiles: binaryFiles.length,
+          totalFiles: fileSetSize,
           timedOut: true,
         });
         getLogger().warn(
@@ -399,6 +427,12 @@ export async function runRecordingPhase(
   }
   perfStats.fileProcessingTime = Date.now() - fileProcessStartTime;
   perfStats.recordsProcessed = counter.count;
+  if (perfStats.fileProcessingTime > 0 && counter.count > 0) {
+    // End-of-phase measured rate, so a skip reports what was achieved.
+    perfStats.recordsPerSec = counter.count /
+      (perfStats.fileProcessingTime / 1000);
+  }
+  perfStats.recordFileSetSize = fileSetSize;
 
   assert(
     dataSet.length === 0,

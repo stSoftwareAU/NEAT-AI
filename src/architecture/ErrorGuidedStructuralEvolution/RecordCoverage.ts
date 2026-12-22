@@ -25,6 +25,12 @@ export interface RecordCoverageInput {
   readonly totalFiles: number;
   /** True when recording ended because the record-phase timeout fired. */
   readonly timedOut: boolean;
+  /**
+   * True when `totalFiles` is a planned shuffled prefix smaller than the full
+   * file list (GRQ #5914). A narrowed set must still hold a minimum sample
+   * ({@link MIN_PLANNED_RECORD_FILES}) before a timeout can pass the floor.
+   */
+  readonly narrowed?: boolean;
 }
 
 /** Derived coverage figures for logging and the skip decision. */
@@ -85,6 +91,10 @@ export function computeRecordCoverage(
  * - `minCoverage <= 0` disables the guard entirely.
  * - A recording that did not time out is treated as complete — never skipped.
  * - A timed-out recording that captured nothing is always skipped.
+ * - A timed-out recording over a narrowed set (`narrowed`) that processed
+ *   fewer than {@link MIN_PLANNED_RECORD_FILES} files is always skipped: a
+ *   planned set holds at least that many files, so half of a 10-file set must
+ *   not let a 5-file sample pass as complete.
  * - Otherwise skip only when the achieved coverage is below `minCoverage`.
  */
 export function shouldSkipAnalysisForCoverage(
@@ -94,6 +104,12 @@ export function shouldSkipAnalysisForCoverage(
   if (!Number.isFinite(minCoverage) || minCoverage <= 0) return false;
   if (!coverage.timedOut) return false;
   if (coverage.recordsProcessed <= 0) return true;
+  if (
+    coverage.narrowed === true &&
+    coverage.filesProcessed < MIN_PLANNED_RECORD_FILES
+  ) {
+    return true;
+  }
   return coverage.coverageFraction < minCoverage;
 }
 
@@ -154,8 +170,9 @@ export const DEFAULT_MIN_ELAPSED_MS_FOR_PROJECTION = 30_000;
  * rate. When ready, `cannotReachRequiredCoverage` is true if finishing the
  * remaining timeout budget still leaves projected coverage below `minCoverage`.
  *
- * Pure — no I/O. Callers abort the record loop early when
- * `cannotReachRequiredCoverage` is true (GRQ #4065).
+ * Pure — no I/O. When `cannotReachRequiredCoverage` is true the record loop
+ * narrows its file set with {@link planRecordFileSetSize} instead of aborting
+ * (GRQ #4065, GRQ #5914).
  */
 export function projectRecordCoverageFromThroughput(
   input: RecordThroughputProjectionInput,
@@ -223,8 +240,96 @@ export function projectRecordCoverageFromThroughput(
   };
 }
 
+/** Inputs for {@link planRecordFileSetSize}. */
+export interface PlanRecordFileSetInput {
+  /** Files fully processed so far. */
+  readonly filesProcessed: number;
+  /** Files in the full (shuffled) list. */
+  readonly totalFiles: number;
+  /** Elapsed wall time since file processing started. */
+  readonly elapsedMs: number;
+  /** Remaining wall time until the record-phase timeout. */
+  readonly remainingMs: number;
+  /** Fraction of the remaining budget to plan for (default 0.9). */
+  readonly safetyFraction?: number;
+}
+
+export const DEFAULT_RECORD_PLAN_SAFETY_FRACTION = 0.9;
+
+/** Minimum files a planned record set may hold (GRQ #5914). */
+export const MIN_PLANNED_RECORD_FILES = 10;
+
 /**
- * Format the early-abort decision line so the GRQ-logs sweep can see
+ * Plan how many files (a prefix of the shuffled list) the remaining budget can
+ * complete at the measured files/sec:
+ * `min(totalFiles, filesProcessed + floor(filesPerSec * remainingSec * safety))`.
+ *
+ * Never returns less than `filesProcessed`, nor less than
+ * `min(totalFiles, MIN_PLANNED_RECORD_FILES)`: a planned set must keep a
+ * minimum sample. If the budget cannot finish even that, the hard timeout
+ * fires and {@link shouldSkipAnalysisForCoverage} skips analysis for a
+ * narrowed set with fewer than that many files processed, whatever the
+ * floor, so a 5-file sample can never pass as complete. Returns `totalFiles` unchanged when
+ * the inputs are non-finite, `filesProcessed <= 0` or `elapsedMs <= 0`, because
+ * there is no measured rate to plan from.
+ *
+ * Why measuring coverage against the planned set is honest (GRQ #5914): the
+ * file list is shuffled before recording, so the first k files are an unbiased
+ * uniform random sample of the corpus. Coverage against the full list could
+ * never pass on a large corpus (520 files at ~20 s/file in a 60-minute cap
+ * reaches ~35%), so every round skipped analysis. Measured against the planned
+ * prefix, the floor (still 50%) asks whether recording delivered at least half
+ * of the sample it committed to, which still catches a rate collapse after
+ * planning. Every candidate is still scored on the full corpus by the caller,
+ * so a smaller sample costs search breadth, never correctness.
+ */
+export function planRecordFileSetSize(input: PlanRecordFileSetInput): number {
+  const { filesProcessed, totalFiles, elapsedMs, remainingMs } = input;
+  const safety = input.safetyFraction ?? DEFAULT_RECORD_PLAN_SAFETY_FRACTION;
+  if (
+    !Number.isFinite(filesProcessed) || !Number.isFinite(totalFiles) ||
+    !Number.isFinite(elapsedMs) || !Number.isFinite(remainingMs) ||
+    !Number.isFinite(safety) || filesProcessed <= 0 || elapsedMs <= 0
+  ) {
+    return totalFiles;
+  }
+  // files/sec * remaining sec * safety, reordered to limit float rounding; the
+  // epsilon stops an exact whole number landing a hair below it.
+  const additional = Math.floor(
+    (filesProcessed * Math.max(0, remainingMs) * Math.max(0, safety)) /
+        elapsedMs + 1e-9,
+  );
+  return Math.max(
+    Math.min(totalFiles, filesProcessed + additional),
+    Math.min(filesProcessed, totalFiles),
+    Math.min(totalFiles, MIN_PLANNED_RECORD_FILES),
+  );
+}
+
+/**
+ * What the record phase achieved, carried on a `skipped-record-coverage`
+ * result so the skip is explainable without the node log (GRQ #5914).
+ */
+export interface RecordCoverageReport {
+  /** Files fully processed. */
+  filesProcessed: number;
+  /** The planned (shuffled-prefix) file set coverage was measured against. */
+  fileSetSize: number;
+  /** All binary files discovered. */
+  totalFiles: number;
+  recordsProcessed: number;
+  coverageFraction: number;
+  /**
+   * The full-list projection that triggered narrowing, or the last ready
+   * projection; null if never ready.
+   */
+  projectedCoverageFraction: number | null;
+  /** Measured records/sec over the whole record phase, if any. */
+  recordsPerSec: number | null;
+}
+
+/**
+ * Format the narrowing/abort decision line so the GRQ-logs sweep can see
  * projected vs required coverage without arithmetic (GRQ #4065).
  */
 export function formatRecordThroughputAbort(

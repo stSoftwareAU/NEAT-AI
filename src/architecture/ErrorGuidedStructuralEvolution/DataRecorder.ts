@@ -379,8 +379,10 @@ export class DataRecorder {
       const coverage = computeRecordCoverage({
         recordsProcessed: perfStats.recordsProcessed,
         filesProcessed: perfStats.filesProcessed,
-        totalFiles: perfStats.totalFiles,
+        totalFiles: perfStats.recordFileSetSize ?? perfStats.totalFiles,
         timedOut: perfStats.recordTimedOut,
+        narrowed: (perfStats.recordFileSetSize ?? perfStats.totalFiles) <
+          perfStats.totalFiles,
       });
       if (
         shouldSkipAnalysisForCoverage(
@@ -392,13 +394,24 @@ export class DataRecorder {
           `⏭️  Discovery ${
             blue(this.ID)
           } skipping analysis: record phase timed out with insufficient ` +
-            `coverage (${formatRecordCoverage(coverage)}, minimum ${
+            `coverage of its ${coverage.totalFiles}/${perfStats.totalFiles} ` +
+            `file set (${formatRecordCoverage(coverage)}, minimum ${
               (config.discoveryMinRecordCoverage * 100).toFixed(0)
             }%).`,
         );
         await this.runCleanup(discoverStructure, perfStats, startTime);
         return buildEmptyDiscoverResult(this.ID, {
           analysisOutcome: "skipped-record-coverage",
+          recordCoverage: {
+            filesProcessed: perfStats.filesProcessed,
+            fileSetSize: coverage.totalFiles,
+            totalFiles: perfStats.totalFiles,
+            recordsProcessed: perfStats.recordsProcessed,
+            coverageFraction: coverage.coverageFraction,
+            projectedCoverageFraction:
+              perfStats.recordProjectedCoverageFraction ?? null,
+            recordsPerSec: perfStats.recordsPerSec ?? null,
+          },
         });
       }
 

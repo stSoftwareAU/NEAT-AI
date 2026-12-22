@@ -28,6 +28,7 @@ import type {
   DiscoverResult,
   DiscoveryAnalysisOutcome,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
+import type { RecordCoverageReport } from "@architecture/ErrorGuidedStructuralEvolution/RecordCoverage.ts";
 import {
   checkAnalysisHeapAbort,
   type HeapGuardSample,
@@ -50,6 +51,8 @@ export interface EmptyDiscoverResultOptions {
    * recording-failed branches.
    */
   heapAbortedAtExtensionBoundary?: boolean;
+  /** Record-phase figures; attached only on `skipped-record-coverage`. */
+  recordCoverage?: RecordCoverageReport;
 }
 
 /**
@@ -77,6 +80,9 @@ export function buildEmptyDiscoverResult(
   };
   // Only attach the signal when explicitly requested so happy-path and
   // non-heap early returns leave the field `undefined` on the wire.
+  if (options.recordCoverage) {
+    result.recordCoverage = options.recordCoverage;
+  }
   if (options.heapAbortedAtExtensionBoundary) {
     result.heapAbortedAtExtensionBoundary = true;
   }

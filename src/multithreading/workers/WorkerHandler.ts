@@ -46,6 +46,7 @@ import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
+import type { RecordCoverageReport } from "@architecture/ErrorGuidedStructuralEvolution/RecordCoverage.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { openWorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { clearForGc } from "@utils/ReleasableRef.ts";
@@ -339,6 +340,8 @@ export interface ResponseData {
      * (Issue #4245).
      */
     analysisOutcome?: DiscoveryAnalysisOutcome;
+    /** Record-phase figures of a `skipped-record-coverage` result (GRQ #5914). */
+    recordCoverage?: RecordCoverageReport;
   };
   /**
    * Issue #1567: Response after applying cache configuration.

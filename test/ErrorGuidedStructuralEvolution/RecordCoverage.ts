@@ -12,6 +12,7 @@ import {
   estimateTotalRecords,
   formatRecordCoverage,
   formatRecordThroughputAbort,
+  planRecordFileSetSize,
   projectRecordCoverageFromThroughput,
   shouldSkipAnalysisForCoverage,
 } from "@architecture/ErrorGuidedStructuralEvolution/RecordCoverage.ts";
@@ -193,4 +194,177 @@ Deno.test("projectRecordCoverageFromThroughput keeps a coverage-clearing rate (#
   assertEquals(projection.ready, true);
   assertEquals(projection.cannotReachRequiredCoverage, false);
   assert(projection.projectedCoverageFraction >= 0.5);
+});
+
+Deno.test("planRecordFileSetSize plans what the measured rate can finish (#5914)", () => {
+  // 10 files in 200 s = 0.05 files/s; 3400 s left * 0.9 = 153 more files.
+  assertEquals(
+    planRecordFileSetSize({
+      filesProcessed: 10,
+      totalFiles: 520,
+      elapsedMs: 200_000,
+      remainingMs: 3_400_000,
+    }),
+    163,
+  );
+  // An explicit safety fraction of 0.5: floor(0.05 * 3400 * 0.5) = 85.
+  assertEquals(
+    planRecordFileSetSize({
+      filesProcessed: 10,
+      totalFiles: 520,
+      elapsedMs: 200_000,
+      remainingMs: 3_400_000,
+      safetyFraction: 0.5,
+    }),
+    95,
+  );
+});
+
+Deno.test("planRecordFileSetSize keeps a minimum sample (#5914)", () => {
+  assertEquals(
+    planRecordFileSetSize({
+      filesProcessed: 5,
+      totalFiles: 520,
+      elapsedMs: 3_590_000,
+      remainingMs: 10_000,
+    }),
+    10,
+  );
+});
+
+Deno.test("planRecordFileSetSize clamps to totalFiles (#5914)", () => {
+  assertEquals(
+    planRecordFileSetSize({
+      filesProcessed: 10,
+      totalFiles: 40,
+      elapsedMs: 10_000,
+      remainingMs: 3_600_000,
+    }),
+    40,
+  );
+});
+
+Deno.test("planRecordFileSetSize never plans below filesProcessed (#5914)", () => {
+  assertEquals(
+    planRecordFileSetSize({
+      filesProcessed: 30,
+      totalFiles: 520,
+      elapsedMs: 600_000,
+      remainingMs: 0,
+    }),
+    30,
+  );
+  assertEquals(
+    planRecordFileSetSize({
+      filesProcessed: 30,
+      totalFiles: 520,
+      elapsedMs: 600_000,
+      remainingMs: -5_000,
+    }),
+    30,
+  );
+});
+
+Deno.test("planRecordFileSetSize leaves totalFiles unchanged for degenerate inputs (#5914)", () => {
+  const base = {
+    filesProcessed: 10,
+    totalFiles: 520,
+    elapsedMs: 200_000,
+    remainingMs: 3_400_000,
+  };
+  assertEquals(planRecordFileSetSize({ ...base, filesProcessed: 0 }), 520);
+  assertEquals(planRecordFileSetSize({ ...base, elapsedMs: 0 }), 520);
+  assertEquals(planRecordFileSetSize({ ...base, elapsedMs: NaN }), 520);
+  assertEquals(
+    planRecordFileSetSize({ ...base, remainingMs: Number.POSITIVE_INFINITY }),
+    520,
+  );
+  assertEquals(planRecordFileSetSize({ ...base, filesProcessed: NaN }), 520);
+});
+
+Deno.test("fleet workload: a narrowed record set reaches analysis (#5914)", () => {
+  // 520 files, 60-minute cap, 20 s per file, 10 files done after 200 s.
+  const recordsPerFile = 100;
+  const minCoverage = 0.5;
+  const projection = projectRecordCoverageFromThroughput({
+    recordsProcessed: 10 * recordsPerFile,
+    filesProcessed: 10,
+    totalFiles: 520,
+    elapsedMs: 200_000,
+    remainingMs: 3_400_000,
+    minCoverage,
+  });
+  // Against the whole list: (10 + 170) / 520 = ~34.6% < 50% (skipped today).
+  assert(projection.ready);
+  assertEquals(projection.cannotReachRequiredCoverage, true);
+
+  // 10 + floor(0.05 * 3400 * 0.9) = 10 + 153.
+  const planned = planRecordFileSetSize({
+    filesProcessed: 10,
+    totalFiles: 520,
+    elapsedMs: 200_000,
+    remainingMs: 3_400_000,
+  });
+  assertEquals(planned, 163);
+
+  // The whole planned set recorded: coverage 100% of the set, analysis runs.
+  const completed = computeRecordCoverage({
+    recordsProcessed: planned * recordsPerFile,
+    filesProcessed: planned,
+    totalFiles: planned,
+    timedOut: false,
+  });
+  assertEquals(shouldSkipAnalysisForCoverage(completed, minCoverage), false);
+
+  // Even if the clock fired on the very last file, the set is complete.
+  const completedAtDeadline = computeRecordCoverage({
+    recordsProcessed: planned * recordsPerFile,
+    filesProcessed: planned,
+    totalFiles: planned,
+    timedOut: true,
+  });
+  assertEquals(
+    shouldSkipAnalysisForCoverage(completedAtDeadline, minCoverage),
+    false,
+  );
+});
+
+Deno.test("fleet workload: a rate collapse after planning is still skipped (#5914)", () => {
+  // Planned 163 files but timed out after 60 of them (~36.8% of the set).
+  const coverage = computeRecordCoverage({
+    recordsProcessed: 60 * 100,
+    filesProcessed: 60,
+    totalFiles: 163,
+    timedOut: true,
+  });
+  assert(coverage.coverageFraction < 0.5);
+  assertEquals(shouldSkipAnalysisForCoverage(coverage, 0.5), true);
+});
+
+Deno.test("a timed-out narrowed set below the 10-file minimum is skipped at the default floor (#5914)", () => {
+  const at = (filesProcessed: number, narrowed: boolean) =>
+    computeRecordCoverage({
+      recordsProcessed: filesProcessed * 100,
+      filesProcessed,
+      totalFiles: 10,
+      timedOut: true,
+      narrowed,
+    });
+  // 5 and 9 of a planned 10 clear 50% but not the minimum sample.
+  assertEquals(shouldSkipAnalysisForCoverage(at(5, true), 0.5), true);
+  assertEquals(shouldSkipAnalysisForCoverage(at(9, true), 0.5), true);
+  // The full planned set reaches analysis, timed out or not.
+  assertEquals(shouldSkipAnalysisForCoverage(at(10, true), 0.5), false);
+  // A set that was not narrowed keeps the plain floor.
+  assertEquals(shouldSkipAnalysisForCoverage(at(5, false), 0.5), false);
+  // A recording that did not time out is never skipped.
+  assertEquals(
+    shouldSkipAnalysisForCoverage(
+      { ...at(5, true), timedOut: false },
+      0.5,
+    ),
+    false,
+  );
+  // The guard stays disabled at a floor of zero.
+  assertEquals(shouldSkipAnalysisForCoverage(at(5, true), 0), false);
 });
