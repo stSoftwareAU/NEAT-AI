@@ -14,9 +14,12 @@ comes before the annotation. Closes #4375.
 ### Intent and Rationale
 
 - A green `update-version` check on a head that still carries the base version
-  lets a PR merge without a unique bump. `publish.yml` then goes red on Develop,
-  far from the cause. Failing at the push puts the cause in the check that owns
-  it.
+  lets a PR merge without a unique bump. On Develop, `publish.yml` then finds
+  that version already on JSR (HTTP 200 from the meta endpoint), prints "is
+  already published on JSR; skipping publish.", skips the publish and provenance
+  steps and stays green — so the merged change is silently never released.
+  Failing at the push puts the cause in the check that owns it, before the
+  merge.
 - "No changes to push" cannot happen in this step: it runs only when
   `needs_update == 'true'`, after the commit step. So no fallback branch is
   kept.
