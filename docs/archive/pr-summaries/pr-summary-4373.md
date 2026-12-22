@@ -141,11 +141,29 @@ flowchart TD
     `if`.
   - `test/ci/WorkflowConcurrencyGroup.ts`: `github-release.yml` is dropped from
     `RELEASE_WORKFLOWS`; `publish.yml` is still checked.
+    - Obsolete base behaviour: the generated case
+      `github-release.yml never cancels an in-flight release/publish (Issue
+      #2842)`,
+      which read a workflow file that this PR deletes.
+    - Remaining behaviour: the release now runs as a job of `publish.yml`, under
+      that workflow's concurrency group, and `cancel-in-progress` must stay
+      `false` so an in-flight release or publish is never interrupted.
+    - Covering test:
+      `test/ci/WorkflowConcurrencyGroup.ts::publish.yml never
+      cancels an in-flight release/publish (Issue #2842)`.
   - `test/ci/WorkflowPersistCredentialsFalse.ts`: I removed the Issue #3353 test
-    for `github-release.yml`'s checkout. The release job no longer checks out at
-    all. The repo-wide sweep test in the same file ("every actions/checkout sets
-    persist-credentials: false (Issue #3683)") still covers any checkout added
-    later.
+    `.github/workflows/github-release.yml checkout must set persist-credentials:
+    false (Issue #3353)`.
+    - Obsolete base behaviour: `github-release.yml`'s `release` job checked out
+      the repository and had to set `persist-credentials: false`. That workflow
+      is deleted, and the replacement `release` job in `publish.yml` has no
+      `actions/checkout` step, so there is no checkout left to constrain.
+    - Remaining behaviour: every `actions/checkout` in every workflow, including
+      the two in `publish.yml` (the `publish` and `sbom` jobs), must set
+      `persist-credentials: false`.
+    - Covering test:
+      `test/ci/WorkflowPersistCredentialsFalse.ts::workflow-conventions:
+      every actions/checkout sets persist-credentials: false (Issue #3683)`.
 - **Results at the head:**
   - every `test/ci/*.ts` and `test/scripts/*.ts` file run together: 842 passed,
     0 failed;
