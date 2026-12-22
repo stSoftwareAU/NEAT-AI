@@ -297,16 +297,19 @@ GRQ-16 log paths, or their `-degraded` variants, since 9.1.58 was published. The
 `test/discovery/NeuronErrorImpactEstimator.ts` pass at `2acf559b`.
 
 Why the issue keeps returning to implementation: the Vibe Coder worker's
-mixed-verification intake (its Issue #5971) is meant to move a post-release
-evidence criterion into a separate evidence issue so the code issue can close.
-Its classifier counts a criterion as post-release evidence only when the text
-has both a verification term (here `evidence`) and a post-release context phrase
-such as "after release", "post-release", "once deployed" or "in production". The
-closing criterion's wording, "a quoted GRQ-7 log on the fixed release", has no
-such phrase, so intake keeps it as code work and every retry finds nothing left
-to implement. That classifier is in the Vibe Coder repository, not here, so the
-gap cannot be fixed from this repository. This record does not reword the
-approved issue text.
+mixed-verification intake
+([stSoftwareAU/VibeCoder#5971](https://github.com/stSoftwareAU/VibeCoder/issues/5971),
+`classifyCriterion` in `worker/deno/lib/mixed_verification_intake.ts`) is meant
+to move a post-release evidence criterion into a separate evidence issue so the
+code issue can close. Its classifier counts a criterion as post-release evidence
+only when the text has both a verification term (here `evidence`) and a
+post-release context phrase such as "after release", "post-release", "once
+deployed" or "in production". The closing criterion's wording, "a quoted GRQ-7
+log on the fixed release", has no such phrase, so intake keeps it as code work,
+and the issue is retried even when, as since #4370, no code is left to
+implement. That classifier is in the Vibe Coder repository, not here, so the gap
+cannot be fixed from this repository. This record does not reword the approved
+issue text.
 
 ## Verification runbook
 
