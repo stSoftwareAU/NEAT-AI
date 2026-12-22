@@ -92,6 +92,39 @@ workflows rather than from a hand-written list: it parses every job granting
 file the job executes, and asserts all of them resolve to an owner. Adding a new
 script to a privileged job fails that test until the gate is extended.
 
+## Deployment Environments
+
+The `release` job in
+[`.github/workflows/github-release.yml`](../.github/workflows/github-release.yml)
+and the `publish` job in
+[`.github/workflows/publish.yml`](../.github/workflows/publish.yml) bind to the
+existing `production` Environment (Issue #4349). Its deployment policy permits
+only branch `Develop`, with no required reviewer or wait timer, as confirmed by
+the GitHub API on 21 December 2026. Both workflows trigger on pushes to
+`Develop`; publishing also keeps its explicit `refs/heads/Develop` job guard.
+Release tags are created from the version in `deno.json`, rather than used as
+workflow triggers.
+
+The release action uses the default `GITHUB_TOKEN` with `contents: write`.
+Publishing retains tokenless JSR OIDC with `contents: read` and
+`id-token: write`. An Environment changes the
+[GitHub OIDC subject](https://docs.github.com/en/actions/reference/security/oidc#filtering-for-a-specific-environment)
+from branch context to Environment context. The inspected
+[JSR verifier](https://github.com/jsr-io/jsr/blob/4d2553c2cb13ec230553b2f3cf6df53cc3a8a7b1/api/src/external/github.rs#L229)
+reads `repository_id`, `actor_id` and `aud`, without matching `sub`;
+[publish authorisation](https://github.com/jsr-io/jsr/blob/4d2553c2cb13ec230553b2f3cf6df53cc3a8a7b1/api/src/iam.rs#L191)
+checks the linked repository and the scope's actor policy. The binding needs no
+registry trust change; the package link and actor policy continue to apply.
+
+The version check, WASM verification and Sigstore provenance gate remain in the
+publish job. Its separate, read-only SBOM job still depends on successful
+publication. Pages keeps its `github-pages` Environment and build dependency.
+`test/ci/ProductionDeploymentWorkflow.ts` checks the two production bindings,
+Develop-only triggers, authentication permissions, publish branch guard, SBOM
+dependency and separate Pages binding. Server-side Environment policy is not
+asserted by these checkout tests. Post-deployment observations belong in
+[stSoftwareAU/VibeCoder#6003](https://github.com/stSoftwareAU/VibeCoder/issues/6003).
+
 ## Required branch-protection settings
 
 CODEOWNERS only _requests_ review; it is enforced **only** once branch
