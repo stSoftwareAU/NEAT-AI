@@ -188,7 +188,7 @@ and the `nativeAttempted` assertion message in
   passed.
 - `./quality.sh --lint-only`: exit 0.
 
-<!-- vibe-quality-gate-skipped reason="./quality.sh failed preflight: 'Native rust_scorer is required (quality.sh default) but was not found.' The binary and its NEAT-AI-scorer checkout are not in this container. Docs-only change; ./quality.sh --lint-only passed, and the targeted tests above were run instead." -->
+<!-- vibe-quality-gate-skipped reason="./quality.sh failed preflight: 'Native rust_scorer is required (quality.sh default) but was not found.' The binary and its NEAT-AI-scorer checkout are not in this container. The change is documentation plus one test fixture; ./quality.sh --lint-only passed, and the targeted tests above were run instead." -->
 
 Not checked: the full `./quality.sh` test stage (see the note above), and live
 production behaviour on any host.
