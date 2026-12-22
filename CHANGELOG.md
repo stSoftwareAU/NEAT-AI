@@ -84,7 +84,7 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `validate_output_weights`, the check the Rust engines apply, instead of a
   TypeScript copy. NEAT-AI still checks the option's shape and cost and words
   the refusal. A weight that does not fit a 32-bit float (for example `1e39`) is
-  now refused up front as `OUT_OF_RANGE`. Pins NEAT-AI-core to `233eaf9`.
+  now refused up front as `OUT_OF_RANGE`. Needs NEAT-AI-core `233eaf9` or later.
 
 - **Issue #4338:** the frozen-structure check and the frozen refit now run in
   NEAT-AI-core (`check_frozen_structure`, `refit_frozen`). `FrozenStructure.ts`
