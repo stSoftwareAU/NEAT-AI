@@ -12,77 +12,24 @@
  * roles) so a core fix can be measured, and times the all-`TANH` creature as a
  * control.
  *
+ * Since core `8650112` (NEAT-AI 9.1.43), which carries NEAT-AI-core #1058, the
+ * IF-heavy creature takes about 0.6 s / 0.9 s here.
+ *
  * Timings are indicative only: the host is shared, so compare runs taken
  * back to back, not absolute numbers.
  *
  * Run with: `deno bench -A bench/IfHeavyFinaliseLargeCreature.ts`
  */
 import { Creature } from "@creature";
-import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 import { buildLargeCreatureJSON } from "../test/fixtures/LargeCreatureFixture.ts";
+import {
+  buildIfHeavyCreatureJSON,
+  IF_HEAVY_SHAPE,
+} from "../test/fixtures/IfHeavyCreatureFixture.ts";
 
-const SHAPE = {
-  inputs: 2511,
-  outputs: 3,
-  hidden: 10770,
-  synapses: 64300,
-  seed: 4281,
-} as const;
-
-const tanhJson = buildLargeCreatureJSON(SHAPE);
-
-function buildIfHeavyJSON(): CreatureExport {
-  const json = structuredClone(tanhJson);
-  let state = 4281;
-  const rnd = (): number => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-  const weight = (): number => (rnd() * 0.6 - 0.3) || 0.1;
-
-  const inward = new Map<string, number[]>();
-  json.synapses.forEach((s, k) => {
-    const to = s.toUUID as string;
-    const list = inward.get(to);
-    if (list) list.push(k);
-    else inward.set(to, [k]);
-  });
-
-  const added: CreatureExport["synapses"] = [];
-  for (let i = 5; i < SHAPE.hidden; i++) {
-    if (rnd() >= 0.7) continue;
-    const uuid = `h-${i}`;
-    const rows = inward.get(uuid) ?? [];
-    const feeding = new Set(
-      rows.map((k) => json.synapses[k].fromUUID as string),
-    );
-    const pick = (): string => {
-      for (let attempt = 0; attempt < 1000; attempt++) {
-        const from = rnd() < 0.3
-          ? `input-${Math.floor(rnd() * SHAPE.inputs)}`
-          : `h-${Math.floor(rnd() * i)}`;
-        if (!feeding.has(from)) {
-          feeding.add(from);
-          return from;
-        }
-      }
-      throw new Error(`no free source for ${uuid}`);
-    };
-    json.neurons[i].squash = "IF";
-    for (const k of rows) json.synapses[k].type = "positive";
-    added.push(
-      { fromUUID: pick(), toUUID: uuid, weight: weight(), type: "condition" },
-      { fromUUID: pick(), toUUID: uuid, weight: weight(), type: "negative" },
-    );
-  }
-  // Each IF neuron already carries a `positive` row (every hidden neuron has an
-  // inward synapse), so the roles are complete.
-  json.synapses.push(...added);
-  return json;
-}
-
-const ifJson = buildIfHeavyJSON();
+const tanhJson = buildLargeCreatureJSON(IF_HEAVY_SHAPE);
+const ifJson = buildIfHeavyCreatureJSON(tanhJson);
 // Fail loud: an invalid creature would time a refusal, not the cleanup.
 const probe = Creature.fromJSON(structuredClone(ifJson), true);
 const ifCount = probe.neurons.filter((n) => n.squash === "IF").length;
