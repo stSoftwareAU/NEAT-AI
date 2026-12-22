@@ -67,6 +67,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4340:** the magnitude outlier repair maths (`shrinkOutlier`,
+  `pickOutlier` in `src/mutate/MagnitudeOutlierRepair.ts`) now runs in
+  NEAT-AI-core (`magnitude_outlier_repair`, NEAT-AI-core #1062), so the family
+  shares one copy. NEAT-AI keeps only `OUTLIER_REPAIR_SHARE` and which values
+  are candidates. A bad request (a value inside the limit, an empty candidate
+  set, a draw outside [0, 1)) now throws instead of returning a guess.
+
 - **Issue #4309:** `evolveDir` (and so `evolveDataSet`) refuses to start when
   `trainPerGen > 0` and the cost is one the Rust trainer does not take (anything
   but `MSE`, `MAE` and `RMSE`), throwing `RustTrainDirError` (`COST`) that names
