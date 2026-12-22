@@ -404,6 +404,57 @@ The external remainder is unchanged: one complete run log, copied by an operator
 from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
 is not evidence of what either host ran, and absence of logs is not success.
 
+### Recheck (22 December 2026, about 20:00 UTC)
+
+The downstream consumer moved to `jsr:@stsoftware/neat-ai@9.1.63`. Its
+`deno.json` first pins 9.1.63 at `Develop@6284d73e` (committed
+`2026-12-22T19:30:43Z`); the previous `deno.json` commit, `e320afc1`, pinned
+9.1.62. JSR published 9.1.63 at `2026-12-22T18:54:13Z`. Its published
+`src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`
+contains `raceBudget` and its `DataRecorder.ts` contains
+`CLEANUP_DEADLINE_GRACE_MS`, the same check the 9.1.58 recheck above made. JSR's
+newest release is now 9.1.64 (`2026-12-22T19:47:40Z`).
+
+The log archive's head is now `df34039d` (`2026-12-22T19:37:28Z`, a `GRQ-3`
+scorer commit). Its tree still holds the same four files the 18:20 recheck above
+names. A case-insensitive search found no `discovery`, `results are lost` or
+`could not be stopped` match in any of the four. Path queries with
+`since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
+`-degraded` variants each returned no commits.
+
+The same ten #4280 regression files the 18:20 recheck lists returned
+`ok | 88 passed | 0 failed` on `7d747aea`.
+
+The external remainder is unchanged: one complete run log, copied by an operator
+from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
+is not evidence of what either host ran, and absence of logs is not success.
+
+### Recheck (22 December 2026, about 20:40 UTC)
+
+The downstream consumer moved to `jsr:@stsoftware/neat-ai@9.1.64`. Its
+`deno.json` first pins 9.1.64 at `Develop@826c06c2` (committed
+`2026-12-22T20:27:58Z`); the previous `deno.json` commit, `6284d73e`, pinned
+9.1.63. JSR published 9.1.64 at `2026-12-22T19:47:40Z`. Its published
+`src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`
+contains `raceBudget` (5 matches) and its `DataRecorder.ts` contains
+`CLEANUP_DEADLINE_GRACE_MS` (3 matches), the same check the 20:00 recheck above
+made for 9.1.63. JSR's newest release is now 9.1.65 (`2026-12-22T20:33:10Z`).
+
+The log archive's head is now `62bac5e9` (`2026-12-22T20:34:55Z`), which
+modifies only `GRQ-3-scorer.log`; that log reports `running version 9.1.63`. The
+tree still holds the same four files the 18:20 recheck above names. A
+case-insensitive search found no `discovery`, `results are lost` or
+`could not be stopped` match in any of the four. Path queries with
+`since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
+`-degraded` variants each returned no commits.
+
+The same ten #4280 regression files the 18:20 recheck lists returned
+`ok | 88 passed | 0 failed` on `14753192`.
+
+The external remainder is unchanged: one complete run log, copied by an operator
+from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
+is not evidence of what either host ran, and absence of logs is not success.
+
 ## Verification runbook
 
 1. On GRQ-7, or the owner-accepted GRQ-16 alternative, use the existing
