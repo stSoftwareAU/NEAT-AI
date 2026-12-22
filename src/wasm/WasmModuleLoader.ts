@@ -246,6 +246,10 @@ let pruneSynapseFn: ((request: string) => string) | null = null;
 // Core's `compact_creature` is the one implementation of the compaction passes
 // once they are switched over. `null` until a bundle that exports it loads.
 let compactCreatureFn: ((request: string) => string) | null = null;
+// Issue #4338 - the frozen structure rule and refit lever (JSON request in,
+// JSON response out). Core owns what "in place" means for frozen parts.
+let checkFrozenStructureFn: ((request: string) => string) | null = null;
+let refitFrozenFn: ((request: string) => string) | null = null;
 export type DuplicateSynapsesIndexedFn = (
   from: Uint32Array,
   to: Uint32Array,
@@ -353,6 +357,9 @@ function assignFunctionPointers(module: WasmModule): void {
   pruneNeuronFn = module.prune_neuron;
   // Issue #3976 - typed synapse pruning
   pruneSynapseFn = module.prune_synapse;
+  // Issue #4338 - the frozen structure rule and refit lever
+  checkFrozenStructureFn = module.check_frozen_structure;
+  refitFrozenFn = module.refit_frozen;
   // Issue #4196 - whole-creature compaction. Read defensively: the pinned
   // bundle may predate the export, and an absent export must leave the pointer
   // null rather than bound to `undefined`.
@@ -650,6 +657,15 @@ export function getScanMaxWeightFn(): typeof scanMaxWeightFn {
 
 export function getScanMaxBiasFn(): typeof scanMaxBiasFn {
   return scanMaxBiasFn;
+}
+
+// Issue #4338 - the frozen structure rule and refit lever getters
+export function getCheckFrozenStructureFn(): typeof checkFrozenStructureFn {
+  return checkFrozenStructureFn;
+}
+
+export function getRefitFrozenFn(): typeof refitFrozenFn {
+  return refitFrozenFn;
 }
 
 // Issue #4340 - graduated magnitude outlier repair getters

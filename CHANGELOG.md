@@ -74,6 +74,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   the refusal. A weight that does not fit a 32-bit float (for example `1e39`) is
   now refused up front as `OUT_OF_RANGE`. Pins NEAT-AI-core to `233eaf9`.
 
+- **Issue #4338:** the frozen-structure check and the frozen refit now run in
+  NEAT-AI-core (`check_frozen_structure`, `refit_frozen`). `FrozenStructure.ts`
+  and `FrozenRefit.ts` are thin calls into core, so the rule (type, bias, squash
+  and inward synapses of a frozen neuron; every frozen synapse) is defined once
+  in Rust. Pins NEAT-AI-core to `233eaf9`.
+
 - **Issue #4340:** the magnitude outlier repair maths (`shrinkOutlier`,
   `pickOutlier` in `src/mutate/MagnitudeOutlierRepair.ts`) now runs in
   NEAT-AI-core (`magnitude_outlier_repair`, NEAT-AI-core #1062), so the family
