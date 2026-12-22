@@ -16,7 +16,8 @@ the answer for its 60 s barrier wait. The error path in `recordFiles` now uses
 the same bounded `runCleanup`; before, it hung when one read rejected while
 another never settled.
 
-Part of #4280: focus selection is still awaited outside any deadline, and the
+Focus selection in `runAnalysisLoop` is also raced against the analysis deadline
+plus grace now, so a native ranking that never settles cannot hold the loop. The
 production log evidence is still missing.
 
 ## Spec
