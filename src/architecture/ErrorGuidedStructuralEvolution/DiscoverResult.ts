@@ -4,6 +4,7 @@ import type {
   CandidateSquash,
   CandidateSynapse,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import type { RecordCoverageReport } from "@architecture/ErrorGuidedStructuralEvolution/RecordCoverage.ts";
 import type { RustRemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import type {
   CoordinatedStructuralCandidate,
@@ -81,6 +82,11 @@ export interface DiscoverResult {
    * was skipped or cut short. Absent on results from older versions.
    */
   analysisOutcome?: DiscoveryAnalysisOutcome;
+  /**
+   * What the record phase achieved. Present only on a
+   * `skipped-record-coverage` result (GRQ #5914).
+   */
+  recordCoverage?: RecordCoverageReport;
   addHelpfulSynapses: CandidateSynapse[] | undefined;
   addHelpfulNeurons: CandidateNeuron[] | undefined;
   /** Grouped candidates with an ordered `operations[]` list. */

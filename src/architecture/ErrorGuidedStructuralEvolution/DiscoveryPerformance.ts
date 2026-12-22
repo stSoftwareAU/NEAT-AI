@@ -41,6 +41,16 @@ export class DiscoveryPerformanceStats {
    * guard to decide whether analysis should run on partial data.
    */
   recordTimedOut = false;
+  /**
+   * Size of the shuffled-prefix file set the record phase committed to
+   * (GRQ #5914). Equals `totalFiles` unless the measured rate forced a
+   * narrower plan. Undefined until recording has run.
+   */
+  recordFileSetSize?: number;
+  /** Measured records/sec over the whole record phase. */
+  recordsPerSec?: number;
+  /** Projected coverage of the FULL set from that projection. */
+  recordProjectedCoverageFraction?: number;
   recordPhaseTime = 0;
   initializationTime = 0;
   fileProcessingTime = 0;
