@@ -1,14 +1,15 @@
 /**
- * Issue #3881, acceptance 3: `Score.ts` and `rust_scorer/src/scoring.rs` must
- * agree on the score of the same creature across the magnitudes production
- * actually produces.
+ * Cross-engine score wiring: `neat-core/src/score.rs` owns the formula and
+ * `Score.ts` calls it through WASM. The native scorer must agree on the score
+ * of the same creature across the magnitudes production actually produces.
  *
  * `test/score/MagnitudeSelectionPressure.ts` pins the curve as data, which both
  * engines read. This lane closes the loop end to end: it drives the **real**
  * `rust_scorer` binary over a creature whose weights and biases sit at a chosen
  * magnitude and compares the complexity penalty it reports with the one
- * `calculate()` produced in-process. A curve that matched case by case but was
- * wired into the score differently would pass the corpus and fail here.
+ * `calculate()` produced through core's WASM formula. This lane checks wiring:
+ * a curve that matched case by case but was wired into the score differently
+ * would pass the corpus and fail here.
  *
  * The binary is resolved exactly as `RustScorerDatasetParity.ts` resolves it —
  * `NEAT_AI_RUST_SCORER_BINARY_PATH`, then `PATH`, then the sibling
