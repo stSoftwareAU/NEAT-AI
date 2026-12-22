@@ -5,8 +5,9 @@
  *
  * Provides standalone WASM function wrappers for squash, derivative, unSquash,
  * safe zone adjustment, calculate error, range operations, score components,
- * the score formula (Issue #4303) and version queries. Each function delegates to the corresponding WASM
- * function pointer obtained via WasmModuleLoader.
+ * the score formula (Issue #4303), output-weight validation and version
+ * queries. Each function delegates to the corresponding WASM function pointer
+ * obtained via WasmModuleLoader.
  */
 
 import { WasmError } from "@errors/WasmError.ts";
@@ -27,12 +28,80 @@ import {
   getSquashFn,
   getSumMagnitudePenaltiesFn,
   getUnsquashFn,
+  getValidateOutputWeightsFn,
   getValidateRangeFn,
   getValuePenaltyFn,
   getVersionFn,
   getWasmLoadError,
 } from "@wasm/WasmModuleLoader.ts";
 import { requireWasm } from "@wasm/WasmTopologyOps.ts";
+
+/** Core's numeric output-weight validation verdict. */
+export type WasmOutputWeightsResult =
+  | { ok: true }
+  | {
+    ok: false;
+    kind: "wrongCount";
+    weights: number;
+    outputs: number;
+    message: string;
+  }
+  | { ok: false; kind: "notPositive"; index: number; message: string };
+
+/** Read core's verdict; an unavailable export or malformed answer fails loud. */
+export function wasmValidateOutputWeights(
+  weights: Float32Array,
+  outputs: number,
+  validate: ((weights: Float32Array, outputs: number) => string) | null =
+    getValidateOutputWeightsFn(),
+): WasmOutputWeightsResult {
+  const fn = requireWasm(
+    validate,
+    "validate_output_weights",
+    undefined,
+    "OutputWeights",
+  );
+  let answer: unknown;
+  try {
+    answer = JSON.parse(fn(weights, outputs));
+  } catch (cause) {
+    throw new WasmError(
+      "Core outputWeights validation failed",
+      "INVALID_REQUEST",
+      { cause },
+    );
+  }
+  if (answer !== null && typeof answer === "object" && "ok" in answer) {
+    if (answer.ok === true) return { ok: true };
+    const result = answer as Record<string, unknown>;
+    if (result.ok === false && typeof result.message === "string") {
+      if (
+        result.kind === "wrongCount" && typeof result.weights === "number" &&
+        typeof result.outputs === "number"
+      ) {
+        return {
+          ok: false,
+          kind: result.kind,
+          weights: result.weights,
+          outputs: result.outputs,
+          message: result.message,
+        };
+      }
+      if (result.kind === "notPositive" && typeof result.index === "number") {
+        return {
+          ok: false,
+          kind: result.kind,
+          index: result.index,
+          message: result.message,
+        };
+      }
+    }
+  }
+  throw new WasmError(
+    "Invalid core outputWeights validation response",
+    "INVALID_REQUEST",
+  );
+}
 
 /**
  * Range information for an activation function.

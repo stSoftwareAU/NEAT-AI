@@ -204,8 +204,9 @@ There is no TypeScript or WASM implementation and no fallback, so a weighted run
 fails loud rather than silently scoring or training unweighted:
 
 - `createNeatConfig()` throws a `ConfigurationError` when the list is empty or
-  holds a value that is not a finite number greater than zero, when `costName`
-  is not `"MSE"` or `"RMSE"`, or when it is combined with `outputRanges`.
+  holds a value that is not finite and greater than zero after Float32
+  conversion, when `costName` is not `"MSE"` or `"RMSE"`, or when it is combined
+  with `outputRanges`.
 - Scoring or training a creature whose output count differs from the number of
   weights throws a `ConfigurationError`.
 - Scoring throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`) when
@@ -217,6 +218,26 @@ fails loud rather than silently scoring or training unweighted:
 - `evolveEnv` and `evolveRL` have no dataset to weight and refuse the option.
 
 `trainDir` takes the same option on its `TrainOptions`, validated the same way.
+
+NEAT-AI-core's `validate_output_weights`, called through the required WASM
+bundle, owns the finite, positive and output-count checks. TypeScript keeps the
+non-empty array-of-numbers requirement and the configuration cost policy. Core
+accepts an empty list for zero outputs; a configured list must still be
+non-empty.
+
+Validation uses the Rust engines' Float32 precision: `2 ** -149` is accepted,
+but `2 ** -150` rounds to zero and `2 ** 128` overflows, so both are refused.
+The frozen configuration copy retains the original JavaScript numbers for
+transport. Numeric refusals, including NaN and infinities, now carry
+`ConfigurationError.reason = "OUT_OF_RANGE"`, matching core's combined
+`notPositive` verdict; non-number entries retain `NOT_FINITE` and non-empty
+lists with a count mismatch retain `CROSS_FIELD_VALIDATION`. Empty lists are
+refused first by configuration policy with `OUT_OF_RANGE` and
+`outputWeights must not be empty: give one weight per output, or leave it unset`.
+This also applies when scoring a creature with a known output count; previously,
+that case used `CROSS_FIELD_VALIDATION` and named the weight and output counts.
+A missing WASM export fails loud through the existing bundle-loading diagnostic,
+with no numeric fallback.
 
 ## 🔁 Topology mode
 

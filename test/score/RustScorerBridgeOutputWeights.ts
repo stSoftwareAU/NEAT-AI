@@ -252,7 +252,83 @@ Deno.test("evaluateDir refuses a weight count that differs from the creature's o
   });
 });
 
+Deno.test("evaluateDir refuses empty output weights with the non-empty configuration diagnostic", async () => {
+  await withDataDir(1, async (dataDir) => {
+    const creature = new Creature(2, 1);
+    const error = await assertRejects(
+      () =>
+        creature.evaluateDir(
+          dataDir,
+          Costs.find("MSE"),
+          false,
+          undefined,
+          undefined,
+          scorerConfig(),
+          [],
+        ),
+      ConfigurationError,
+    );
+    assertEquals(error.reason, "OUT_OF_RANGE");
+    assertEquals(
+      error.message,
+      "outputWeights must not be empty: give one weight per output, or leave it unset",
+    );
+  });
+});
+
 // --- batch scoring ----------------------------------------------------------
+
+Deno.test("scoring validates the native Float32 weight boundary before invoking the scorer", async () => {
+  await withDataDir(3, async (dataDir) => {
+    const creature = new Creature(2, 3, { layers: [{ count: 2 }] });
+    scorerDouble(HELP_WITH_OUTPUT_WEIGHTS);
+    const checks: Promise<void>[] = [];
+    for (const weight of [2 ** -150, 2 ** 128]) {
+      const weights = [1, weight, 1];
+      for (
+        const score of [
+          () =>
+            creature.evaluateDir(
+              dataDir,
+              Costs.find("MSE"),
+              false,
+              undefined,
+              undefined,
+              scorerConfig(),
+              weights,
+            ),
+          () =>
+            tryBatchScoreWithRustScorer(
+              [creature],
+              dataDir,
+              scorerConfig({ batch: true }),
+              "MSE",
+              undefined,
+              weights,
+            ),
+        ]
+      ) {
+        checks.push(
+          assertRejects(score, ConfigurationError).then((error) => {
+            assertEquals(error.reason, "OUT_OF_RANGE");
+            assertStringIncludes(error.message, "outputWeights[1]");
+          }),
+        );
+      }
+    }
+    await Promise.all(checks);
+    const result = await creature.evaluateDir(
+      dataDir,
+      Costs.find("MSE"),
+      false,
+      undefined,
+      undefined,
+      scorerConfig(),
+      [1, 2 ** -149, 1],
+    );
+    assertEquals(result.error, 0.25);
+  });
+});
 
 /** A batch reply scoring every creature file in the directory argument. */
 function batchReply(stems: string[]): () => string {
