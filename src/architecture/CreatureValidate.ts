@@ -100,7 +100,7 @@ import {
   type ValidationErrorName,
 } from "@errors/ValidationError.ts";
 import { WasmError } from "@errors/WasmError.ts";
-import { getDiagnosticsDir } from "@utils/Diagnostics.ts";
+import { getDiagnosticsDir } from "@utils/DiagnosticsDirectory.ts";
 import {
   type CreatureValidateOptions,
   marshalCreatureValidateRequest,
