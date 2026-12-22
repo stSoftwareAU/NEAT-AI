@@ -1,22 +1,25 @@
 ## Summary
 
 Adds a dated recheck to
-`docs/archive/investigations/issue-4280-verification.md`. Every agent-doable
-criterion of #4280 was already delivered by merged PRs #4286, #4289, #4291,
-#4336 and #4370, and this PR changes documentation only. The new subsection
+`docs/archive/investigations/issue-4280-verification.md`. Merged PRs #4286,
+#4289, #4291, #4336 and #4370 already delivered every criterion of #4280 that
+can be done in this repository. This PR adds the recheck record and repairs one
+intermittent failure in the test fixture of the #4280 regression test (see "Test
+fixture repair" below); it changes no production code. The new subsection
 records:
 
-- JSR 9.1.59, published from `2acf559b` (the #4374 merge), contains #4370 and is
-  the newest release. The downstream consumer still pins 9.1.57, which does not.
-  The log archive has nothing new from GRQ-7 or GRQ-16.
-- The 88 tests in the ten #4280 regression files pass at `2acf559b`.
-- Why the issue keeps returning to implementation. The Vibe Coder worker's
-  mixed-verification intake (`classifyCriterion` in
-  `worker/deno/lib/mixed_verification_intake.ts`, stSoftwareAU/VibeCoder#5971)
-  is meant to split post-release evidence into its own issue. It does not
-  recognise the closing criterion, because "a quoted GRQ-7 log on the fixed
-  release" has none of its post-release context phrases. So no evidence
-  successor is filed, and the code issue is retried with no code left to write.
+- The downstream consumer now pins `jsr:@stsoftware/neat-ai@9.1.59` (its
+  `Develop@9b5a317b`, committed `2026-12-22T14:29:51Z`). This is its first pin
+  on a JSR release that contains #4370; the parent commit pinned 9.1.57.
+- JSR 9.1.60 (published `2026-12-22T14:12:14Z` from `c455a756`) is the newest
+  release and also contains `raceBudget` and `CLEANUP_DEADLINE_GRACE_MS`.
+- The log archive (head `9746605f`) has had no GRQ-7 or GRQ-16 push since 9.1.58
+  was published, under either the plain or the `-degraded` log name.
+- The 88 tests in the ten #4280 regression files pass at `c455a756` and again on
+  this head.
+- The external remainder now waits only on an operator log from GRQ-7 or GRQ-16
+  on 9.1.58 or later. This replaces the earlier note that it waited on the pin
+  bump.
 
 Part of #4280: the closing production log has to come from a production run.
 
@@ -24,50 +27,80 @@ Part of #4280: the closing production log has to come from a production run.
 
 ### Intent and Rationale
 
-- No code work remains. The new fact is the cause of the retry loop, and it
-  lives in the worker, not in this repository. Recording it with its source
-  location lets an operator route the fix to the Vibe Coder repository.
+- The issue's deferral budget is spent, so this run answers from the data that
+  exists. The one new fact since #4377 is the consumer's pin bump. Recording it
+  narrows the remainder to a single operator action.
 
 ### Essential Design Decisions
 
-- The approved issue text is left as written. Rewording the criterion just to
-  trip the classifier would quietly change approved scope.
-- Absence of a log in the archive, and the consumer's source pin, are still not
-  counted as evidence of what a host ran.
+- A source pin and an empty archive are still not counted as evidence of what a
+  host ran. The closing criterion stays `missing`.
+- The approved issue text is left as written.
 
 ### Undiscoverable Facts
 
 - Worker record, first line: "Intent revalidation: unverified — reviewed
-  Develop@2acf559b1f35 — since 2026-12-15T03:06:16Z (issue opened)". The
-  worker's check was unverified. This run checked the PRs raised for this issue:
-  #4286, #4289, #4291, #4336, #4359, #4370, #4372 and #4374 are all merged into
-  `Develop`. `INTENT.md` does not exist. Classification: **partially
-  superseded**. Criteria 1–3 are met by those merged PRs, and only the external
-  closing evidence remains.
-- Checked at about 13:30 UTC on 22 December:
-  - JSR 9.1.59 was published at `2026-12-22T12:33:26Z` by Publish run
-    51058273647. Its published `DataRecorderAnalysis.ts` contains `raceBudget`
-    and its `DataRecorder.ts` contains `CLEANUP_DEADLINE_GRACE_MS`.
-  - The consumer is at `Develop@8853596e`, pinning 9.1.57.
-  - The archive head is `0df2b3f4`, a degraded green run from another host. No
-    commits touch the GRQ-7 or GRQ-16 log paths, or their `-degraded` variants,
-    since 9.1.58.
-- The consumer has no open issue for the pin bump, so there is no open issue to
-  name in a `## Blocked:` deferral. The intake gap belongs to
-  stSoftwareAU/VibeCoder. This run's `gh` writes reach only this repository, so
-  it could not file an issue there.
+  Develop@c455a75685da — since 2026-12-15T03:06:16Z (issue opened)". The
+  worker's check was unverified. Classification: **partially superseded**. All
+  the PRs raised for this issue are merged into `Develop`: #4286, #4289, #4291,
+  #4336, #4359, #4370, #4372, #4374 and #4377. They deliver criteria 1–3, and
+  `INTENT.md` does not exist. Only the external closing evidence remains.
+- Checked at about 15:30 UTC on 22 December, through the GitHub contents and
+  commits APIs and jsr.io:
+  - consumer `deno.json` at `9b5a317b` pins 9.1.59, and at `c927fd9a` pinned
+    9.1.57;
+  - the published 9.1.59 and 9.1.60 sources each contain `raceBudget` and
+    `CLEANUP_DEADLINE_GRACE_MS`;
+  - archive path queries since `2026-12-22T11:49:44Z` returned `0` commits for
+    each of the four GRQ-7/GRQ-16 log paths.
+- The archive receives only failing or degraded runs, so the clean closing log
+  can only come from a copy an operator takes on the host.
 
 ## Evidence
 
-Documentation only: no code or UI files. The external facts came from jsr.io,
-the GitHub Actions run list and the GitHub contents and commits APIs. The
-classifier was read from the public VibeCoder repository at its default branch.
+No production code and no UI files change. One test fixture changes (see below).
+The regression tests that guard the fix came with the merged PRs and were re-run
+on this head (see Test Plan).
+
+### Test fixture repair
+
+Test Coverage run 51098565210 at `4e1c51cd` failed in
+`test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`, test
+"finds a better squash on a deep layered creature", with
+`AssertionError: native
+analysis must have been refused`. An earlier repair
+commit (`6953a4fb`) blamed a shared `.discovery/<creature uuid>` directory and
+gave the fixture a private `baseDirectory`. That cause did not apply: CI sets
+`DENO_TEST`, so each `DiscoverStructure` already gets a private directory. The
+`baseDirectory` change is reverted.
+
+The likely cause, inferred from the code and not reproduced on a loaded runner:
+`runAnalysisLoop` races focus selection and the combined analysis against a real
+`setTimeout` (`raceBudget`) of the remaining analysis budget plus grace. The
+fixture's clock does not move before the first armed read, so a 5,000 ms budget
+plus 2,000 ms grace is 7 s of real time. If focus selection on the deep creature
+exceeds that, the loop answers without calling `analyzeParallel`, which leaves
+`nativeAttempted` false with no `response.error`.
+
+Fix, in
+`test/ErrorGuidedStructuralEvolution/fixtures/FallbackAnalysisDeadlineWorker.ts`:
+a creature supplied in the request now gets a 600,000 ms fake-clock budget
+(`SUPPLIED_CREATURE_BUDGET_MS`), so the real-time race cannot fire first. The
+settle-by-deadline assertion is kept against that deadline on the fake clock,
+which advances 1 ms per read. The default-creature path is unchanged. The
+`nativeAttempted` assertion messages now include the worker's
+`[discovery-analysis]` trace lines and a separate `logLines` field (every other
+log line, capped at 100). The analysis loop's own "focus selection still
+running" and "native combined analysis still running" lines carry no
+`[discovery-analysis]` prefix, so without `logLines` a recurrence would print an
+empty trace and the cause could not be told apart.
 
 ```mermaid
 flowchart LR
-    I[Issue #4280<br/>3 code criteria + 1 log criterion] --> C{Intake classifier<br/>post-release phrase?}
-    C -- "no: 'on the fixed release'" --> R[Kept as code work<br/>retried with nothing to code]
-    C -- "yes" --> S[Evidence successor issue<br/>code issue can close]
+    F[Fix merged<br/>#4286–#4370] --> J[JSR 9.1.58+<br/>contains #4370]
+    J --> P[Consumer pins 9.1.59<br/>2026-12-22 14:29 UTC]
+    P --> O[Operator run on GRQ-7 / GRQ-16<br/>copy host log]
+    O --> C[Closing evidence<br/>still missing]
 ```
 
 ## Reproduction
@@ -76,13 +109,15 @@ flowchart LR
   `analyze harmful`, never answers its request, and teardown logs "their results
   are lost" / "could not be stopped" (GRQ-7 and GRQ-16 logs quoted in the
   issue).
-- **status** — `not-run` — reason: this PR changes no code. The regression tests
-  came with the merged PRs (#4289, #4336, #4370), whose summaries record them
-  failing before each fix and passing after. Reproducing on a real host needs a
-  production run on GRQ-7 or GRQ-16, which this container cannot do.
+- **status** — `not-run` — reason: this PR changes no production code. The
+  regression tests came with the merged PRs (#4289, #4336, #4370), whose
+  summaries record each one failing before its fix and passing after. A
+  reproduction on a real host needs a production run on GRQ-7 or GRQ-16, which
+  this container cannot do.
 - **regression test** —
   `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
-  (merged #4289), unchanged here and passing at `2acf559b`.
+  (merged #4289). Its worker fixture and one assertion message change here (see
+  "Test fixture repair"); the test passes at this head.
 
 ## Acceptance Criteria
 
@@ -110,16 +145,12 @@ flowchart LR
 - **missing** — Closing evidence: a quoted GRQ-7 log on the fixed release where
   a discovery completes and its `evolveDir` teardown has no `results are lost`
   and no `could not be stopped` line. — reviewer: missing — reason: external:
-  post-release verification in production. The downstream consumer must move its
-  pin from 9.1.57 to NEAT-AI 9.1.58 or later (9.1.59 is current). An operator on
-  GRQ-7 (or the no-GPU GRQ-16 accepted in the issue comments) must then run the
-  production runner and copy that run's complete host log. Steps 1–7 of the
-  runbook in `docs/archive/investigations/issue-4280-verification.md` cover the
-  run and the checks. The log archive never receives a clean run.
-- **unrequested** — the "Why the issue keeps returning to implementation"
-  paragraph about the Vibe Coder intake classifier — reviewer: unrequested —
-  reason: it records why this issue keeps being retried with no code left, and
-  names the owning repository so the fix can be routed there.
+  post-release verification in production. The downstream consumer already pins
+  9.1.59, which contains the fix. An operator on GRQ-7 (or the no-GPU GRQ-16
+  accepted in the issue comments) must run the production runner on 9.1.58 or
+  later and copy that run's complete host log. Steps 1–7 of the runbook in
+  `docs/archive/investigations/issue-4280-verification.md` cover the run and the
+  checks. The log archive never receives a clean run.
 
 ## Standards Review
 
@@ -127,32 +158,41 @@ flowchart LR
 
 - **clean** — The repository has no `CODING-STANDARDS.md`, so the reviewer used
   `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`. None of
-  them marks a rule as enforced by review only. It checked:
-  - facts against the code (`raceBudget`, `CLEANUP_DEADLINE_GRACE_MS`, version
-    9.1.59, the ten test files and 88 tests);
-  - that the named files exist;
-  - no private repository slug (it checked the `test/_privateRepoRefs.ts`
-    pattern);
+  them names a rule as enforced by review only. It checked:
+  - no private repository slug (against the `test/_privateRepoRefs.ts` pattern);
+  - that the internal references ("the 13:30 recheck above", "the 12:00
+    recheck", "the runbook below") resolve;
+  - that `raceBudget`, `CLEANUP_DEADLINE_GRACE_MS` and the ten test files exist;
   - that the missing evidence is not claimed as met;
   - Australian English and NEAT-AI terminology.
 
-  Two of its optional points were applied: a link to the classifier's source
-  issue, and narrowing "every retry finds nothing" to retries since #4370.
+  Two of its optional points were applied: the qualifying release now reads
+  "9.1.58 or later", matching the runbook, and "published or copied" was
+  narrowed to what the archive queries show.
 
 ## Test Plan
 
-No tests were added or modified.
+No tests were added or removed. The worker fixture
+`test/ErrorGuidedStructuralEvolution/fixtures/FallbackAnalysisDeadlineWorker.ts`
+and the `nativeAttempted` assertion message in
+`test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` change.
 
-- `deno test --allow-all` on the nine #4280 files under
+- `deno test -A` on the nine #4280 files under
   `test/ErrorGuidedStructuralEvolution/` plus
-  `test/discovery/NeuronErrorImpactEstimator.ts`: 88 passed, 0 failed, at
-  `2acf559b`. The head differs from it only in documentation.
-- `deno test --allow-all test/docs/NoPrivateGrqIssueSlugs.ts test/docs/ArchiveDocsNoPrivateRepoSlugs.ts test/docs/LiveDocsNoPrivateGrqReference.ts test/docs/PrivateRepoRefScanner.ts`:
-  39 passed, 0 failed, on the edited record.
+  `test/discovery/NeuronErrorImpactEstimator.ts`: `ok | 88 passed | 0 failed` at
+  `c455a756`, and `ok | 88 passed | 0 failed` again on this head with the
+  fixture repair.
+- `deno test -A test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
+  run three times on this head: `ok | 3 passed | 0 failed` each time. The flake
+  depends on runner load, so these runs do not prove it is gone.
+- `deno test test/docs/ArchiveDocsNoPrivateRepoSlugs.ts test/scripts/FormatConsistency.ts`
+  on the final record: `ok | 3 passed | 0 failed`. An earlier run that also
+  included `test/docs/LiveDocsNoPrivateGrqReference.ts` gave 17 passed.
 - `deno fmt --check docs/archive/investigations/issue-4280-verification.md`:
   passed.
+- `./quality.sh --lint-only`: exit 0.
 
-<!-- vibe-quality-gate-skipped reason="./quality.sh failed preflight: the native rust_scorer binary is not in this container. A ./quality.sh --skip-tests run was then stopped by its 900 s timeout before finishing. Docs-only change; the targeted checks above were run instead." -->
+<!-- vibe-quality-gate-skipped reason="./quality.sh failed preflight: 'Native rust_scorer is required (quality.sh default) but was not found.' The binary and its NEAT-AI-scorer checkout are not in this container. The change is documentation plus one test fixture; ./quality.sh --lint-only passed, and the targeted tests above were run instead." -->
 
-Not checked: the full `./quality.sh` gate (see the note above), and live
+Not checked: the full `./quality.sh` test stage (see the note above), and live
 production behaviour on any host.

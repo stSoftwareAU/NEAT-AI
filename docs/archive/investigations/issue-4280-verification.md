@@ -311,6 +311,38 @@ implement. That classifier is in the Vibe Coder repository, not here, so the gap
 cannot be fixed from this repository. This record does not reword the approved
 issue text.
 
+### Recheck (22 December 2026, about 15:30 UTC)
+
+The downstream consumer now pins a fixed release. Its `deno.json` at
+`Develop@9b5a317b3fb5d11399f9db0dd9c4b812082ed002` (committed
+`2026-12-22T14:29:51Z`) pins `jsr:@stsoftware/neat-ai@9.1.59`; its parent
+`c927fd9a3ec21c06bf3f1790ba543c8f1acbc706` pinned 9.1.57. That is the first
+consumer pin on a JSR release containing #4370 (9.1.59's published source is
+checked in the 13:30 recheck above). JSR 9.1.60, published at
+`2026-12-22T14:12:14Z` from Develop commit `c455a75685da`, is now the newest
+version; its published `DataRecorderAnalysis.ts` contains `raceBudget` and its
+`DataRecorder.ts` contains `CLEANUP_DEADLINE_GRACE_MS`.
+
+The production log archive's newest commit is
+`Develop@9746605fc445cf382aef4c7d435c1f3b52a7c887` (`2026-12-22T14:23:39Z`). Its
+tree holds two `-degraded` files from other hosts (GRQ-3 and Mac-Ultra-M2), and
+neither concerns discovery. Path queries with `since=2026-12-22T11:49:44Z` (the
+9.1.58 publication) for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
+`-degraded` variants each returned no commits. The pin had been in place for
+about an hour at this check. No run from either host has been published to the
+archive since 9.1.58, and no copied host log has been supplied to this record.
+
+The 88 tests in the ten #4280 regression files under
+`test/ErrorGuidedStructuralEvolution/` and
+`test/discovery/NeuronErrorImpactEstimator.ts` pass at `c455a756`.
+
+This supersedes the 12:00 recheck's statement that the remainder waits on the
+consumer moving its pin. The external remainder now waits only on an operator on
+GRQ-7 (or GRQ-16) producing and copying one complete run log on 9.1.58 or later
+(the consumer now pins 9.1.59), as the runbook below describes. A source pin
+still does not establish what either host executed, and absence of logs is not
+success.
+
 ## Verification runbook
 
 1. On GRQ-7, or the owner-accepted GRQ-16 alternative, use the existing
