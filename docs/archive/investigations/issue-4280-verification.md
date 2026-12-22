@@ -444,8 +444,7 @@ The log archive's head is now `62bac5e9` (`2026-12-22T20:34:55Z`), which
 modifies only `GRQ-3-scorer.log`; that log reports `running version 9.1.63`. The
 tree still holds the same four files the 18:20 recheck above names. A
 case-insensitive search found no `discovery`, `results are lost` or
-`could not
-be stopped` match in any of the four. Path queries with
+`could not be stopped` match in any of the four. Path queries with
 `since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
 `-degraded` variants each returned no commits.
 

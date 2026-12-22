@@ -136,10 +136,11 @@ flowchart LR
   `CLEANUP_DEADLINE_GRACE_MS` match counts against this checkout, that the ten
   regression files the recheck refers to exist, that no private repository slug,
   stub or workflow is added, and that the missing evidence is not claimed as
-  met. Two optional points were not applied. The first was a
-  `could not be stopped` code span that `deno fmt` wrapped across two lines; the
-  earlier rechecks wrap it the same way. The second was folding the dated
-  rechecks into one status section, which would rewrite earlier PRs' records.
+  met. It raised two optional points. The first, a `could not be stopped` code
+  span the new recheck split across two lines, was applied: the span is joined,
+  and `deno fmt --check` accepts it. The second, folding the dated rechecks into
+  one status section, was not applied, because it would rewrite earlier PRs'
+  records.
 
 ## Test Plan
 
