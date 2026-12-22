@@ -13,9 +13,10 @@ triage deletes each log once it has been read. A clean fixed-release run, which
 is exactly what the closing criterion needs, is never published. This PR:
 
 - changes runbook steps 3 and 4 so the operator copies the complete run log from
-  the host (`~/logs/node-<pid>.log`, else `~/logs/node.log`), and uses the
-  archive only to spot a failing run after the fix. Removal commits are
-  excluded, and the pushed log's release banner decides which release ran;
+  the host (`~/logs/node-<pid>.log`, or `node-<pid>.log.gz` once a later run has
+  started; never the `node.log` symlink), and uses the archive only to spot a
+  failing run after the fix. Removal commits are excluded, and the pushed log's
+  release banner decides which release ran;
 - raises the required release from 9.1.42 to 9.1.58 or a later JSR release whose
   published source contains #4370. JSR 9.1.57 does not contain it: it was built
   from `bb754d14` (#4346), the commit before #4370, even though the `v9.1.57`
@@ -89,7 +90,7 @@ This change is documentation only, with no code or UI files.
 ```mermaid
 flowchart LR
     R[Fixed-release run on GRQ-7 / GRQ-16] -->|fails| A[Production log archive<br/>failure triage queue]
-    R -->|succeeds| H[Host log<br/>~/logs/node-PID.log]
+    R -->|succeeds| H[Host log<br/>~/logs/node-PID.log (or .gz)]
     H -->|operator copies| E[Closing evidence<br/>runbook steps 5-7]
     A -->|banner: JSR ≥ 9.1.58 with #4370| T[Triage for signature<br/>never closing evidence]
 ```
@@ -138,8 +139,9 @@ flowchart LR
   operator on GRQ-7 (or the no-GPU GRQ-16 accepted in the issue comments) must
   run the production runner on NEAT-AI 9.1.58 or a later JSR release whose
   published source contains #4370 (JSR 9.1.57 does not) and copy that run's
-  complete host log (`~/logs/node-<pid>.log`, else `~/logs/node.log`). The
-  production log archive never receives a clean run. Steps 1–7 of the runbook in
+  complete host log (`~/logs/node-<pid>.log`, or `node-<pid>.log.gz` once a
+  later run has started; never the `node.log` symlink). The production log
+  archive never receives a clean run. Steps 1–7 of the runbook in
   `docs/archive/investigations/issue-4280-verification.md` cover the run and the
   checks. No JSR release containing #4370 existed on 22 December, so this
   container could not have produced the log even with host access.

@@ -194,11 +194,15 @@ accepted host executed.
 **External remainder:** an operator on GRQ-7 (or GRQ-16) must produce one
 complete fixed-release, GPU-unavailable run by running the existing production
 runner on NEAT-AI 9.1.58 or a later JSR release whose published source contains
-#4370. The operator must copy that run's complete log from the host:
-`~/logs/node-<pid>.log` for the runner's node process, else `~/logs/node.log` in
-the runner user's home. The archive will not receive that log when the run
-succeeds, and it cannot establish whether either host has already run one. No
-new time deferral is requested, and absence of logs is not recorded as success.
+#4370. The operator must record the run launcher's PID (the log's first line
+prints it with the start time) and copy that run's complete log from the host:
+the run's `~/logs/node-<pid>.log` in the runner user's home, or, if a later run
+has already started, the decompressed `~/logs/node-<pid>.log.gz`. The gzipped
+whole file is complete and acceptable, but it is deleted after 7 days.
+`node.log` is only a symlink to the newest run, so it is never evidence for a
+finished run. The archive will not receive that log when the run succeeds, and
+it cannot establish whether either host has already run one. No new time
+deferral is requested, and absence of logs is not recorded as success.
 
 ### Recheck (22 December 2026)
 
@@ -260,7 +264,8 @@ still does not establish what either accepted host executed.
    example `raceBudget` in
    `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts` and
    `CLEANUP_DEADLINE_GRACE_MS` in `DataRecorder.ts`. JSR 9.1.57 does not contain
-   it (see the 22 December recheck). Capture its source commit, host/user,
+   it (see the 22 December recheck). Capture its source commit, host/user, the
+   run launcher's PID (the log's first line prints it with the start time),
    runtime release banner and run start/end times. Enable `log: 1` in the
    options passed to `evolveDir`; `shouldLogDiscovery` also accepts
    `verbose: true`, but the worker's start/completion messages specifically
@@ -272,11 +277,14 @@ still does not establish what either accepted host executed.
    discovery to finish and the same `evolveDir` to return normally.
 3. Preserve the complete log from before that `evolveDir` starts until after
    teardown and return, including standard error. Copy the complete host log
-   file (`~/logs/node-<pid>.log` for the runner's node process, else
-   `~/logs/node.log`) to a private scratch location. The archive receives only
-   failing or degraded runs, so it never holds the log of a clean run. A rotated
-   tail, missing start, process kill, interrupted copy or unfinished teardown is
-   inconclusive.
+   file to a private scratch location: `~/logs/node-<pid>.log`, where `<pid>` is
+   the run launcher's PID recorded in step 1, or, if a later run has already
+   started, the decompressed `~/logs/node-<pid>.log.gz`, which is complete but
+   deleted after 7 days. Do not use `node.log` for a finished run: it is a
+   symlink to the newest run. The archive receives only failing or degraded
+   runs, so it never holds the log of a clean run. A gzipped whole file is
+   acceptable; a truncated or rotated tail, missing start, process kill,
+   interrupted copy or unfinished teardown is inconclusive.
 4. Check the archive for a failing run. A new push from either host after the
    fixed release is a failure to triage, not closing evidence. Freeze the
    archive commit and list its paths. These read-only commands inspect that
