@@ -297,7 +297,7 @@ Deno.test("refitFrozenCandidates - empty and rejected value lists still validate
           values,
         ),
       ValidationError,
-      "no such neuron",
+      "no neuron carries that uuid",
     );
     assertThrows(
       () =>

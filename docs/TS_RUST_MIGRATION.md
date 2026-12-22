@@ -69,7 +69,7 @@ The work is informed by the WASM performance research series (#1630–#1633,
 | Discovery recording (Parquet)        | Rust extension (FFI) | `recordDiscovery()` writes Parquet via Rust                                                                                                    |
 | Discovery analysis (GPU-only)        | Rust extension (FFI) | `analyzeParallel()` — wgpu (Metal/Vulkan/DX12); no CPU path                                                                                    |
 | Discovery focus ranking              | Rust extension (FFI) | `rankFocusNeurons()`                                                                                                                           |
-| Frozen structure / refits            | TypeScript           | Pending #4338; the consuming bundle cutover remains outstanding                                                                                |
+| Frozen structure / refits            | Rust → WASM only     | Core's `check_frozen_structure` / `refit_frozen`; TypeScript keeps the magnitude limit, tags and memetic data (#4338)                          |
 | NEAT loop / breeding / mutation      | TypeScript           | Orchestration; non-numerical                                                                                                                   |
 | Cache-dominated paths (LRU)          | TypeScript           | Already faster than any WASM path (66 ns/hit)                                                                                                  |
 | Hidden-neuron pruning                | Rust → WASM only     | Core-owned `prune_neuron` (#3975); [no TS fallback](ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path)  |
