@@ -13,6 +13,10 @@ import { parse } from "@std/yaml";
  * An explicit per-job timeout caps the blast radius and surfaces genuine
  * slowdowns as fast failures.
  *
+ * A job that calls a reusable workflow (job-level `uses:`) is exempt: GitHub
+ * rejects `timeout-minutes` on such a job, and the called workflow's own jobs
+ * carry the bound (NEAT-AI-core#1059, `deno-pin-sync.yml`).
+ *
  * This is a "what" test: it parses the committed workflow YAML and asserts on
  * the resulting configuration, not on how the value happens to be written.
  */
@@ -20,6 +24,7 @@ import { parse } from "@std/yaml";
 interface Job {
   "timeout-minutes"?: number;
   "runs-on"?: string;
+  uses?: string;
 }
 
 interface Workflow {
@@ -66,6 +71,7 @@ Deno.test("every workflow job declares an explicit timeout-minutes", async () =>
 
     for (const jobId of jobIds) {
       const job = jobs[jobId];
+      if (typeof job.uses === "string") continue;
       const timeout = job["timeout-minutes"];
       assert(
         typeof timeout === "number",
