@@ -233,6 +233,33 @@ Deno.test(
 );
 
 /**
+ * Issue #3353 (carried over by Issue #4373) — the GitHub release is created by
+ * the `release` job of `publish.yml`, which only calls
+ * `softprops/action-gh-release` (it authenticates with the token passed via
+ * env, not from `.git/config`) and reads the tag with `git ls-remote`. It has
+ * no checkout, so there is no `GITHUB_TOKEN` written into `.git/config`. If a
+ * checkout is ever added, it must set `persist-credentials: false`.
+ */
+Deno.test(
+  ".github/workflows/publish.yml release job has no persisted-credentials checkout (Issue #3353)",
+  async () => {
+    const wf = await readWorkflow(".github/workflows/publish.yml");
+    const job = wf.jobs?.release;
+    assert(job, "publish.yml expected a `release` job");
+    for (const step of (job.steps ?? []).filter(isCheckoutStep)) {
+      assertEquals(
+        step.with?.["persist-credentials"],
+        false,
+        `release job step "${step.name ?? "<unnamed>"}" must set ` +
+          "persist-credentials: false. This job only creates a GitHub " +
+          "Release, so persisting the GITHUB_TOKEN to .git/config only " +
+          "widens the blast radius of a compromised step.",
+      );
+    }
+  },
+);
+
+/**
  * Issue #3354 — the markdown-lint `markdownlint` job only checks out the repo,
  * installs `markdownlint-cli2`, and lints the Markdown files; it never pushes
  * back or fetches private submodules. The default `persist-credentials: true`

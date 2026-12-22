@@ -161,11 +161,16 @@ flowchart TD
     - Remaining behaviour: every `actions/checkout` in every workflow, including
       the two in `publish.yml` (the `publish` and `sbom` jobs), must set
       `persist-credentials: false`.
-    - Covering test:
+    - Covering tests:
+      `test/ci/WorkflowPersistCredentialsFalse.ts::.github/workflows/publish.yml
+      release job has no persisted-credentials checkout (Issue #3353)`
+      (added here; it keeps the #3353 intent on the replacement `release` job
+      and fails if a checkout without `persist-credentials: false` is added),
+      and
       `test/ci/WorkflowPersistCredentialsFalse.ts::workflow-conventions:
       every actions/checkout sets persist-credentials: false (Issue #3683)`.
 - **Results at the head:**
-  - every `test/ci/*.ts` and `test/scripts/*.ts` file run together: 842 passed,
+  - every `test/ci/*.ts` and `test/scripts/*.ts` file run together: 843 passed,
     0 failed;
   - `./quality.sh --lint-only` passed, including shellcheck of the new script;
   - `./quality.sh --check-only` passed;
