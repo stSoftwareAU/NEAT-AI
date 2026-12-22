@@ -13,12 +13,12 @@ import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import {
   calculate,
-  MAGNITUDE_COST,
   magnitudePenalty,
   updateScoreForBiasChange,
   updateScoreForWeightChange,
   valuePenalty,
 } from "@architecture/Score.ts";
+import { wasmMagnitudeCost } from "@wasm/WasmStandaloneFunctions.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 
 /** The fleet's production growth cost — see the issue's derivation. */
@@ -152,11 +152,11 @@ Deno.test("Magnitude #3881: a decade of growth costs more than a structural chan
       `as one hidden neuron plus its synapses (${structuralGap})`,
   );
 
-  // The exact term, so a change to MAGNITUDE_COST is a deliberate one.
+  // The exact term, so a change to core's magnitude cost is a deliberate one.
   assertAlmostEquals(
     magnitudeGap,
     (magnitudePenalty(1e8) - magnitudePenalty(10)) * GROWTH_COST *
-      MAGNITUDE_COST,
+      wasmMagnitudeCost(),
     1e-18,
   );
 });

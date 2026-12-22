@@ -4,12 +4,18 @@
  * Issue #4260: freezing keeps a neuron's bias and a synapse's weight out of
  * mutation, and structural edits leave frozen parts in place. A caller who
  * deliberately wants to move a frozen value does so here: each caller-supplied
- * finite value (at most `MAX_SAFE_WEIGHT_BIAS` in magnitude) becomes its own candidate creature, with only that one bias or
- * weight replaced and the frozen flag kept. Several values are never put into
- * one creature, and no scoring happens here — the caller scores each candidate,
- * so rejecting one value never drops another. A value beyond the shared
- * weight/bias magnitude limit is rejected per value rather than silently
- * clamped on load.
+ * finite value (at most `MAX_SAFE_WEIGHT_BIAS` in magnitude) becomes its own
+ * candidate creature, with only that one bias or weight replaced and the frozen
+ * flag kept. Several values are never put into one creature, and no scoring
+ * happens here — the caller scores each candidate, so rejecting one value never
+ * drops another. A value beyond the shared weight/bias magnitude limit is
+ * rejected per value rather than silently clamped on load.
+ *
+ * Issue #4338: which target a request names, whether it is frozen and whether
+ * the value is usable are NEAT-AI-core's `refit_frozen`, the one copy the
+ * family shares. This module keeps NEAT-AI's own magnitude limit and carries
+ * back what core does not model (tags, memetic record) by copying core's new
+ * value onto NEAT-AI's own export.
  *
  * @module FrozenRefit
  */
@@ -18,7 +24,9 @@ import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { SynapseRole } from "@architecture/SynapseKey.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
+import { WasmError } from "@errors/WasmError.ts";
 import { MAX_SAFE_WEIGHT_BIAS } from "@utils/WeightBiasClamp.ts";
+import { coreRefitFrozen } from "@wasm/WasmFrozenStructure.ts";
 
 /** The single frozen value to refit, named by export UUIDs. */
 export type FrozenRefitTarget =
@@ -38,12 +46,42 @@ function describe(target: FrozenRefitTarget): string {
     }`;
 }
 
+/** Where core put the refitted value, read back by identity. */
+function refittedValue(
+  refitted: CreatureExport,
+  target: FrozenRefitTarget,
+): number | undefined {
+  if (target.kind === "bias") {
+    return refitted.neurons.find((n) => n.uuid === target.neuron)?.bias;
+  }
+  return refitted.synapses.find((s) =>
+    s.fromUUID === target.from && s.toUUID === target.to &&
+    (target.type === undefined || (s.type ?? undefined) === target.type)
+  )?.weight;
+}
+
+/** Where NEAT-AI's own export keeps the same value. */
+function apply(
+  exp: CreatureExport,
+  target: FrozenRefitTarget,
+  value: number,
+): void {
+  if (target.kind === "bias") {
+    exp.neurons.find((n) => n.uuid === target.neuron)!.bias = value;
+    return;
+  }
+  exp.synapses.find((s) =>
+    s.fromUUID === target.from && s.toUUID === target.to &&
+    (target.type === undefined || (s.type ?? undefined) === target.type)
+  )!.weight = value;
+}
+
 /**
  * Produces one candidate creature per value, each with only the targeted frozen
  * bias or weight replaced.
  *
- * @throws ValidationError when `values` is not an array, or the target does not
- * exist, is not frozen, or (for a weight) is ambiguous.
+ * @throws ValidationError when `values` is not an array, or core refuses the
+ * target (it does not exist, is not frozen, or for a weight is ambiguous).
  */
 export function refitFrozenCandidates(
   creature: Creature,
@@ -59,58 +97,18 @@ export function refitFrozenCandidates(
   }
 
   const base: CreatureExport = creature.exportJSON();
-  let apply: (exp: CreatureExport, value: number) => void;
-
-  if (target.kind === "bias") {
-    const idx = base.neurons.findIndex((n) => n.uuid === target.neuron);
-    if (idx < 0) {
-      throw new ValidationError(
-        `Cannot refit ${label}: no such neuron`,
-        "OTHER",
-      );
-    }
-    if (!base.neurons[idx].frozen) {
-      throw new ValidationError(
-        `Cannot refit ${label}: the neuron is not frozen`,
-        "OTHER",
-      );
-    }
-    apply = (exp, value) => {
-      exp.neurons[idx].bias = value;
-    };
-  } else {
-    const matches: number[] = [];
-    base.synapses.forEach((s, i) => {
-      if (
-        s.fromUUID === target.from && s.toUUID === target.to &&
-        (target.type === undefined || (s.type ?? undefined) === target.type)
-      ) matches.push(i);
-    });
-    if (matches.length === 0) {
-      throw new ValidationError(
-        `Cannot refit ${label}: no such synapse`,
-        "OTHER",
-      );
-    }
-    if (matches.length > 1) {
-      throw new ValidationError(
-        `Cannot refit ${label}: ambiguous, the pair carries ${matches.length} roles; name the type`,
-        "OTHER",
-      );
-    }
-    const idx = matches[0];
-    if (!base.synapses[idx].frozen) {
-      throw new ValidationError(
-        `Cannot refit ${label}: the synapse is not frozen`,
-        "OTHER",
-      );
-    }
-    apply = (exp, value) => {
-      exp.synapses[idx].weight = value;
-    };
+  // Core judges the target before the value, so a probe with 0 settles the
+  // target once, even when `values` is empty.
+  const probe = coreRefitFrozen(base, target, 0);
+  if (!probe.ok) {
+    const detail = probe.reason === "AMBIGUOUS"
+      ? `ambiguous, ${probe.message}; name the type`
+      : probe.message;
+    throw new ValidationError(`Cannot refit ${label}: ${detail}`, "OTHER");
   }
 
   return values.map((value): FrozenRefitCandidate => {
+    // JSON has no NaN or Infinity, so a non-finite value cannot reach core.
     if (typeof value !== "number" || !Number.isFinite(value)) {
       return { value, accepted: false, reason: "value is not a finite number" };
     }
@@ -124,8 +122,19 @@ export function refitFrozenCandidates(
           `value magnitude exceeds the limit of ${MAX_SAFE_WEIGHT_BIAS} for a weight or bias`,
       };
     }
+    const result = coreRefitFrozen(base, target, value);
+    if (!result.ok) {
+      return { value, accepted: false, reason: result.message };
+    }
+    const refitted = refittedValue(result.creature, target);
+    if (refitted === undefined) {
+      throw new WasmError(
+        `Core refit_frozen answered without the ${label}`,
+        "INVALID_REQUEST",
+      );
+    }
     const exp = structuredClone(base);
-    apply(exp, value);
+    apply(exp, target, refitted);
     return { value, accepted: true, creature: Creature.fromJSON(exp) };
   });
 }
