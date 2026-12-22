@@ -47,7 +47,7 @@ export class DiscoveryPerformanceStats {
    * narrower plan. Undefined until recording has run.
    */
   recordFileSetSize?: number;
-  /** Measured records/sec from the last ready throughput projection. */
+  /** Measured records/sec over the whole record phase. */
   recordsPerSec?: number;
   /** Projected coverage of the FULL set from that projection. */
   recordProjectedCoverageFraction?: number;

@@ -427,6 +427,11 @@ export async function runRecordingPhase(
   }
   perfStats.fileProcessingTime = Date.now() - fileProcessStartTime;
   perfStats.recordsProcessed = counter.count;
+  if (perfStats.fileProcessingTime > 0 && counter.count > 0) {
+    // End-of-phase measured rate, so a skip reports what was achieved.
+    perfStats.recordsPerSec = counter.count /
+      (perfStats.fileProcessingTime / 1000);
+  }
   perfStats.recordFileSetSize = fileSetSize;
 
   assert(

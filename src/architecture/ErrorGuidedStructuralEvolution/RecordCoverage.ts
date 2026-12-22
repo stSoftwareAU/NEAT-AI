@@ -240,12 +240,19 @@ export interface PlanRecordFileSetInput {
 
 export const DEFAULT_RECORD_PLAN_SAFETY_FRACTION = 0.9;
 
+/** Minimum files a planned record set may hold (GRQ #5914). */
+export const MIN_PLANNED_RECORD_FILES = 10;
+
 /**
  * Plan how many files (a prefix of the shuffled list) the remaining budget can
  * complete at the measured files/sec:
  * `min(totalFiles, filesProcessed + floor(filesPerSec * remainingSec * safety))`.
  *
- * Never returns less than `filesProcessed`. Returns `totalFiles` unchanged when
+ * Never returns less than `filesProcessed`, nor less than
+ * `min(totalFiles, MIN_PLANNED_RECORD_FILES)`: a planned set must keep a
+ * minimum sample. If the budget cannot finish even that, the hard timeout
+ * fires and the 50 % floor over the set skips analysis, so a 5-file sample
+ * can never pass as complete. Returns `totalFiles` unchanged when
  * the inputs are non-finite, `filesProcessed <= 0` or `elapsedMs <= 0`, because
  * there is no measured rate to plan from.
  *
@@ -278,6 +285,7 @@ export function planRecordFileSetSize(input: PlanRecordFileSetInput): number {
   return Math.max(
     Math.min(totalFiles, filesProcessed + additional),
     Math.min(filesProcessed, totalFiles),
+    Math.min(totalFiles, MIN_PLANNED_RECORD_FILES),
   );
 }
 
@@ -294,9 +302,12 @@ export interface RecordCoverageReport {
   totalFiles: number;
   recordsProcessed: number;
   coverageFraction: number;
-  /** Projected coverage against the full set at the planning point, if any. */
+  /**
+   * The full-list projection that triggered narrowing, or the last ready
+   * projection; null if never ready.
+   */
   projectedCoverageFraction: number | null;
-  /** Measured records/sec at the planning point, if any. */
+  /** Measured records/sec over the whole record phase, if any. */
   recordsPerSec: number | null;
 }
 

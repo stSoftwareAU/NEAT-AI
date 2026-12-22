@@ -220,6 +220,18 @@ Deno.test("planRecordFileSetSize plans what the measured rate can finish (#5914)
   );
 });
 
+Deno.test("planRecordFileSetSize keeps a minimum sample (#5914)", () => {
+  assertEquals(
+    planRecordFileSetSize({
+      filesProcessed: 5,
+      totalFiles: 520,
+      elapsedMs: 3_590_000,
+      remainingMs: 10_000,
+    }),
+    10,
+  );
+});
+
 Deno.test("planRecordFileSetSize clamps to totalFiles (#5914)", () => {
   assertEquals(
     planRecordFileSetSize({
