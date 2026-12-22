@@ -109,6 +109,10 @@ Deno.test("valuePenalty - every decade costs the same", () => {
   assertAlmostEquals(stepLow, stepHigh, 1e-12);
 });
 
+Deno.test("valuePenalty - accepts finite values above MAX_SAFE_INTEGER", () => {
+  assertEquals(valuePenalty(1e20), 0.9994);
+});
+
 Deno.test("valuePenalty - throws for negative values", () => {
   assertThrows(
     () => valuePenalty(-1),

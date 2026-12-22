@@ -3,31 +3,13 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { exportJSONUnchecked } from "@creature/CreatureSerialization.ts";
 import { getLogger } from "@utils/Logger.ts";
 
-/** Default directory diagnostic dumps are written to. */
-export const DIAGNOSTICS_DIR = ".diagnostics";
+import {
+  DIAGNOSTICS_DIR,
+  getDiagnosticsDir,
+  setDiagnosticsDir,
+} from "@utils/DiagnosticsDirectory.ts";
 
-let diagnosticsDir: string = DIAGNOSTICS_DIR;
-
-/** The directory diagnostic dumps are currently written to. */
-export function getDiagnosticsDir(): string {
-  return diagnosticsDir;
-}
-
-/**
- * Redirect diagnostic dumps to `dir`.
- *
- * Call with no argument to restore the {@link DIAGNOSTICS_DIR} default. Used
- * by specs that write dumps with a shared file-name prefix so parallel runs
- * cannot resolve another spec's dump as their own (Issue #3583).
- *
- * @param dir - Target directory; must be a non-empty string.
- */
-export function setDiagnosticsDir(dir: string = DIAGNOSTICS_DIR): void {
-  if (dir.trim().length === 0) {
-    throw new Error("diagnostics directory must be a non-empty string");
-  }
-  diagnosticsDir = dir;
-}
+export { DIAGNOSTICS_DIR, getDiagnosticsDir, setDiagnosticsDir };
 
 /**
  * Options for writing diagnostic files when an error occurs.

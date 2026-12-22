@@ -11,11 +11,11 @@ Two goldens live here, each with its own gate:
 
 > [!CAUTION]
 > **Changing `magnitude-penalty-corpus.json` changes every score in the fleet.**
-> The TypeScript engine (`src/architecture/Score.ts`) and the Rust engine
-> (`rust_scorer/src/scoring.rs` in
-> [NEAT-AI-scorer](https://github.com/stSoftwareAU/NEAT-AI-scorer)) must return
-> the same number for every case here, or `NEAT_AI_RUST_SCORER_STRICT` fires on
-> a creature that scored differently depending on which engine ran it.
+> NEAT-AI-core's `neat-core/src/score.rs` owns the formula.
+> `src/architecture/Score.ts` calls it through WASM. The native
+> [NEAT-AI-scorer](https://github.com/stSoftwareAU/NEAT-AI-scorer) must agree
+> for every case here, or `NEAT_AI_RUST_SCORER_STRICT` fires on a creature that
+> scored differently depending on which engine ran it.
 
 ### 📌 What this is
 
@@ -26,7 +26,7 @@ production weights reached `1.156e+195`.
 
 The replacement charges a **constant amount per decade**. This corpus is the
 language-neutral statement of that curve across magnitudes `1 → 1e20`, so a port
-can be checked without reading either implementation.
+can be checked against the canonical core formula.
 
 | Field               | Meaning                                                    |
 | ------------------- | ---------------------------------------------------------- |
@@ -40,21 +40,30 @@ The last four cases (`9007199254740991`, `1e16`, `1e18`, `1e20`) deliberately
 share one penalty: a magnitude beyond `maxSafeMagnitude` is clamped to it, which
 is what stops a `1e+195` weight throwing instead of being charged for.
 
+`valuePenalty` exposes core's unclamped curve: finite non-negative values above
+`Number.MAX_SAFE_INTEGER` are accepted, removing the former TypeScript
+rejection. `magnitudePenalty` still clamps in core, so this API change does not
+alter scores.
+
 ### ✅ The gates
 
-| Engine     | Gate                                                            |
-| ---------- | --------------------------------------------------------------- |
-| TypeScript | `test/score/MagnitudeSelectionPressure.ts`                      |
-| Rust       | `rust_scorer/tests/magnitude_penalty_corpus.rs` (vendored copy) |
+| Engine                 | Gate                                                              |
+| ---------------------- | ----------------------------------------------------------------- |
+| TypeScript → core WASM | `test/score/MagnitudeSelectionPressure.ts`                        |
+| Native scorer          | `rust_scorer/tests/magnitude_penalty_corpus.rs` (vendored corpus) |
 
 Both read the same bytes. Vendor a copy into a downstream repo rather than
 hand-rolling a near-copy — a near-copy diverges the moment a case is added.
+`test/score/MagnitudePenaltyEngineParity.ts` keeps the cross-engine wiring
+check: it compares real native scoring with `calculate()` through core's WASM
+formula, beyond checking individual corpus values.
 
 ```mermaid
 flowchart LR
-    C[("magnitude-penalty-corpus.json")] --> TS["TypeScript<br/>magnitudePenalty()"]
-    C --> RS["Rust<br/>magnitude_penalty()"]
-    TS -->|identical to 1e-12| RS
+    C[("magnitude-penalty-corpus.json")] --> TS["TypeScript corpus gate"]
+    TS --> W["WASM wrappers"] --> Core["neat-core/src/score.rs<br/>formula owner"]
+    C --> RS["Native scorer corpus gate"]
+    TS <-->|cross-engine wiring parity| RS
 ```
 
 ## 🎯 `fitness-corpus.json` — the full-fidelity scoring golden
