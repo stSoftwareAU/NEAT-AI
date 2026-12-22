@@ -194,7 +194,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   GitHub release and its `v<version>` tag are now created by a `release` job in
   `publish.yml`, after a publish and at the exact commit sent to JSR, and the
   tag is verified. `github-release.yml` is removed.
-
+- **Issue #4375:** the `update-version` check now fails when pushing the
+  auto-incremented version to the PR branch fails (a push race, a revoked
+  `ACTIONS_PUSH` token, a network error). It used to print a message and pass,
+  so a PR could merge at the base branch's version.
 - **Issue #4280:** discovery no longer holds its answer when awaited cleanup
   (`NEAT_DISCOVERY_AWAIT_CLEANUP=1`) waits on a focus-neuron record read that
   never settles. `DataRecorder.runCleanup` bounds that wait at the later of the
