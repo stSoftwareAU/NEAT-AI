@@ -1248,6 +1248,17 @@ export class Creature implements CreatureInternal {
     return serialisation.exportSnapshotJSON(this);
   }
 
+  /**
+   * {@link exportJSON} without the forward-only assertion, for the frozen
+   * structure check (Issue #4338), which compares a creature mid-mutation and
+   * reports any break itself. A method rather than an import so that the
+   * mutation operators can reach it without a module cycle.
+   * @internal
+   */
+  exportJSONUnchecked(): CreatureExport {
+    return serialisation.exportJSONUnchecked(this);
+  }
+
   traceJSON(): CreatureTrace {
     return serialisation.traceJSON(this);
   }
