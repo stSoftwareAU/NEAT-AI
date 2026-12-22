@@ -490,6 +490,9 @@ Deno.test("runAnalysisLoop labels a single chunk truncated by the native deadlin
 });
 
 Deno.test("runAnalysisLoop labels a first pass with one natively refused chunk as native-analysis-partial", async () => {
+  // Issue #4367: a fixed clock keeps the per-chunk and iteration guards from
+  // ending the loop after one chunk when a loaded host slows the real clock.
+  const tick = 1_000_000;
   let call = 0;
   const { result, capturedFocusSizes } = await runWithMockedAnalyzeParallel({
     analyzeParallel: () => {
@@ -504,6 +507,7 @@ Deno.test("runAnalysisLoop labels a first pass with one natively refused chunk a
     analysisChunkSize: 1,
     perChunkMaxMs: 60_000,
     discoveryMaxNeurons: 6,
+    now: () => tick,
   });
 
   assert(capturedFocusSizes.length > 1, "several chunks must be attempted");
