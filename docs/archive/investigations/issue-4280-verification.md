@@ -343,6 +343,39 @@ GRQ-7 (or GRQ-16) producing and copying one complete run log on 9.1.58 or later
 still does not establish what either host executed, and absence of logs is not
 success.
 
+### Recheck (22 December 2026, about 18:20 UTC)
+
+The downstream consumer moved again. Its `deno.json` at `Develop@dbdc474c`
+(committed `2026-12-22T16:18:03Z`) pins `jsr:@stsoftware/neat-ai@9.1.60`, which
+the 15:30 recheck above found contains `raceBudget` and
+`CLEANUP_DEADLINE_GRACE_MS`. The pin is unchanged at its newest `deno.json`
+commit, `1e77506b` (`2026-12-22T17:35:15Z`).
+
+The log archive's head is now `d403b967` (`2026-12-22T18:11:25Z`). Its tree
+holds four files: `GRQ-3-scorer.log` and `GRQ-3-rocket-degraded.log`, and
+`Mac-Ultra-M2-elephant.log` and `Mac-Ultra-M2-grq-degraded.log`. The GRQ-3
+scorer log reports `running version 9.1.60`. None of the four files has a single
+`Discovery`, `[discovery-analysis]`, `results are lost` or
+`could not be stopped` line (case-insensitive search): the two `-degraded` files
+are short capability summaries (`sampler-final-loop` and `seed-local-scoring`),
+so none says anything about this fault. Path queries with
+`since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
+`-degraded` variants each returned no commits.
+
+The ten #4280 regression files — `test/discovery/NeuronErrorImpactEstimator.ts`
+and, under `test/ErrorGuidedStructuralEvolution/`,
+`AwaitedCleanupPendingReads.ts`, `DiscoverAnalysisChunking.ts`,
+`DiscoverAnalysisPerChunkTimeout.ts`, `DiscoverSquashAnalysis.ts`,
+`DiscoveryCleanupReporting.ts`, `FallbackAnalysisWorkerDeadline.ts`,
+`FocusSelectionDeadline.ts`, `NativeAnalysisDeadline.ts` and
+`NeuronAnalysisDeadline.ts`, each of which names Issue #4280 — returned
+`ok | 88 passed | 0 failed` on top of `2fe31329`. That is the same set as the
+88-test set the two earlier rechecks name.
+
+The external remainder is unchanged: one complete run log, copied by an operator
+from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
+is not evidence of what either host ran, and absence of logs is not success.
+
 ## Verification runbook
 
 1. On GRQ-7, or the owner-accepted GRQ-16 alternative, use the existing
