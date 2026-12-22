@@ -1,124 +1,98 @@
 ## Summary
 
-A discovery past its analysis deadline now answers its request even when an
-awaited step never settles. Before this change, five waits in the discovery path
-had no JavaScript-side bound. Each now ends at the analysis deadline plus grace:
+Corrects the closing-evidence runbook in
+`docs/archive/investigations/issue-4280-verification.md`, the last open part of
+#4280. The code criteria were delivered by merged PRs #4286, #4289, #4291, #4336
+and #4370. This PR changes documentation only.
 
-- **Focus selection** (`selectNeuronsWeightedByError`, native focus ranking).
-  `runAnalysisLoop` now races it. On timeout it logs a
-  `focus selection still running` WARN, and the first pass reports
-  `analysisOutcome: "analysis-timeout"`.
-- **Native combined analysis** (`ensureRustCombinedAnalysis`). Raced the same
-  way, with a `native combined analysis still running` WARN; the result reports
-  `stalled`.
-- **Native-path squash analysis.** It now receives the analysis deadline and is
-  raced, with a `squash analysis still running` WARN. The native candidates
-  already mapped for that chunk are kept. When the squash stops itself at that
-  deadline before the race fires, it reports the cut through a new
-  `onDeadlineCut` callback (fed by `onDeadlineSkip` in
-  `runTracedNeuronAnalysis`). On the first pass the result then reports
-  `analysis-timeout`, not `completed`. Behaviour change: before this PR the
-  native-path squash had no deadline and ran to its end, so a squash past the
-  deadline now answers without the cut neurons' squash candidates, and says so.
-- **Awaited cleanup** (`NEAT_DISCOVERY_AWAIT_CLEANUP=1`, which GRQ sets in
-  production). `DataRecorder.runCleanup` waits at most until
-  `max(analysis deadline, cleanup start) + CLEANUP_DEADLINE_GRACE_MS` (2,000
-  ms). After that it returns the result with a `cleanup still running` WARN and
-  cleanup carries on in the background. If cleanup is still draining reads at
-  that point, the GRQ #4609 result-checkpoint barrier is released too.
-- **Error path in `recordFiles`.** It now uses the same bounded `runCleanup`.
+The runbook told the operator to send the closing log "through the existing
+archive mechanism" and then look for it in the production log archive. That can
+never work. The archive is a failure triage queue: the downstream consumer's
+publisher pushes a log only when a run fails, or as a `-degraded` file, and
+triage deletes each log once it has been read. A clean fixed-release run, which
+is exactly what the closing criterion needs, is never published. This PR:
 
-The four races (the three above plus the existing fallback-analysis race) share
-one helper, `raceBudget`, with budgets from `analysisRaceBudgetMs`.
+- changes runbook steps 3 and 4 so the operator copies the complete run log from
+  the host (`~/logs/node-<pid>.log`, else `~/logs/node.log`), and uses the
+  archive only to spot a failing run after the fix. Removal commits are
+  excluded, and the pushed log's release banner decides which release ran;
+- raises the required release from 9.1.42 to 9.1.57, the first release that
+  contains #4370;
+- records a recheck on 22 December, keeping the earlier 21 December snapshot as
+  history.
 
-Part of #4280: the closing GRQ-7 production log has to come from a production
-run.
+Part of #4280: the closing GRQ-7 (or GRQ-16) production log still has to come
+from a production run.
 
 ## Spec
 
 ### Intent and Rationale
 
-- The GRQ logs show a worker that went quiet with record reads or no native call
-  open, and never answered. Every await between analysis start and the answer
-  could hold the request. This PR bounds each such await in JavaScript rather
-  than trusting the callee to honour a deadline it was handed.
-- The bound is on the **wait**, never on the work. JavaScript cannot cancel
-  native work, and releasing the creature or native library under a running read
-  is unsafe. Abandoned work therefore stays tracked by `withDataResources` or
-  `combinedAnalysisTail`, and the bounded cleanup drains it in the background.
+- The deferral budget is spent and every code criterion is merged. A run that
+  changes nothing is retried for ever, waiting for a log the archive will never
+  receive. Fixing the runbook makes the one remaining external step achievable.
+- The release floor moves to 9.1.57 because #4370 (bounded cleanup, focus
+  selection, native squash and combined analysis) first shipped there. #4359
+  changed docs only.
 
 ### Essential Design Decisions
 
-- The native-path squash and combined analyses are raced against the
-  **analysis** deadline plus grace, not the per-chunk cap. The native call
-  already stops at the per-chunk deadline, so racing at the same instant would
-  clip a well-behaved return. Forwarding the chunk deadline to squash would also
-  stop it at once on GPU hosts.
-- A squash that the deadline stops returns a shorter list, so it reports the cut
-  rather than leaving the caller to infer it. `runAnalysisLoop` maps that to
-  `analysis-timeout` on the first pass, matching its rule that `completed` is
-  only for a loop that reached its normal end. Later passes are best-effort, as
-  for the other deadline cuts.
-- The cleanup barrier is released early only while `isDrainingForCleanup()` is
-  true (nothing removed yet). Accepted cost: if the abandoned reads settle
-  later, the background removal can delete a `worker-result-checkpoint.json`
-  written after the release. The result was already returned on the wire. This
-  is documented in `docs/DISCOVERY_ARCHITECTURE.md`.
-- In the default (non-awaited) mode, the `recordFiles` error path now rethrows
-  while cleanup runs in the background, as the success path already returns.
-  This is recorded in `CHANGELOG.md`.
+- An empty archive is not counted as success. Triage deletes logs, so the tree
+  says nothing either way. Only the path history shows that a failing run was
+  published, and the record calls that circumstantial.
+- A push to the archive after the release counts as a post-fix failure only if
+  its log's runtime banner shows 9.1.57 or later. Even then it is triaged for
+  this issue's signature before it is called a recurrence, and it is never
+  closing evidence.
+- The private archive and consumer repositories are still not named in this
+  public doc, as `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts` requires.
 
 ### Undiscoverable Facts
 
 - Worker record, first line: "Intent revalidation: unverified — reviewed
-  Develop@b82d7a83e443 — since 2026-12-15T03:06:16Z (issue opened)". The
-  worker's check was unverified. The previous run on this branch listed the
-  commits to `DataRecorderAnalysis.ts`, `DiscoverStructureAnalysis.ts`,
-  `DataRecorder.ts` and `INTENT.md` with `gh api …/commits?path=`. The only hits
-  were this issue's own merged PRs (#4286, #4289); `INTENT.md` does not exist.
-  Classification: **partially superseded**. Criteria 1 and 3, and the estimator
-  fix from the comments, are already met by merged PRs #4286, #4289, #4291 and
-  #4336. This PR delivers the remaining "always answers" bound.
-- The full `./quality.sh` cannot run in this container: its preflight requires
-  the native `rust_scorer` binary, which is absent.
+  Develop@73908e8e9e73 — since 2026-12-15T03:06:16Z (issue opened)". The
+  worker's check was unverified. This run listed the commits since the issue
+  opened: PRs #4286, #4289, #4291, #4336, #4359 and #4370 (all for this issue)
+  and #4371 (a test-directory fix). `INTENT.md` does not exist. Classification:
+  **partially superseded**. Criteria 1–3 are met by those merged PRs, and this
+  PR covers the remaining runbook.
+- The failure-queue property comes from the consumer's own log-publishing helper
+  and its triage runbook: "Every log in that repository is the tail of a failed
+  run". It is also visible in the archive itself: every log-push subject among
+  its 500 most recent commits carries a non-zero `status`.
+- On 22 December the archive (`Develop@7b5fe244`) is empty. It has no GRQ-7 or
+  GRQ-16 commit since 2026-12-18T18:47:23Z. The last pushes were from GRQ-16 at
+  2026-12-16T22:35:14Z and GRQ-7 at 2026-12-14T15:15:25Z. The consumer pins
+  `jsr:@stsoftware/neat-ai@9.1.56`, which does not contain #4370.
+- The full `./quality.sh` stops at preflight in this container because the
+  native `rust_scorer` binary is not installed.
 
 ## Evidence
 
-```mermaid
-sequenceDiagram
-    participant L as runAnalysisLoop
-    participant DS as DiscoverStructure
-    participant DR as DataRecorder.runCleanup
-    participant WP as WorkerProcessor
-    L->>DS: focus selection (raced: deadline + grace)
-    L->>DS: native combined analysis (raced)
-    L->>DS: squash analysis (deadline forwarded + raced)
-    L-->>DR: result (partial, or analysis-timeout / stalled)
-    DR->>DS: cleanUp() drains reads
-    Note over DR: wait bounded at max(deadline, start) + 2 s
-    DR-->>WP: DiscoverResult (barrier released if still draining)
-    WP->>WP: write checkpoint, answer request
-```
+This change is documentation only, with no code or UI files.
 
-Backend change only; no UI files are touched.
+```mermaid
+flowchart LR
+    R[Fixed-release run on GRQ-7 / GRQ-16] -->|fails| A[Production log archive<br/>failure triage queue]
+    R -->|succeeds| H[Host log<br/>~/logs/node-PID.log]
+    H -->|operator copies| E[Closing evidence<br/>runbook steps 5-7]
+    A -->|banner ≥ 9.1.57| T[Triage for signature<br/>never closing evidence]
+```
 
 ## Reproduction
 
 - **symptom** — on a GPU-off host the discovery worker goes silent after
   `analyze harmful`, never answers its request, and teardown logs "their results
   are lost" / "could not be stopped" (GRQ-7, GRQ-16 logs quoted in the issue).
-- **status** — `verified` — the regression test was observed failing against the
-  unfixed code and passing after the fix. On this head, `src/` was reverted to
-  `origin/Develop` and the two test files below were run: all six regression
-  tests failed (five on their watchdog, for example "recordDirectory never
-  answered while native focus ranking was pending"; the deadline-cut squash test
-  with `completed` instead of `analysis-timeout`). The two controls passed. With
-  the fix restored, all eight pass.
+- **status** — `not-run` — reason: this PR changes no code. The fault's
+  regression tests came with the merged PRs (#4289, #4336, #4370), and #4370's
+  summary records its tests failing before its fix and passing after. On this
+  head, `FallbackAnalysisWorkerDeadline.ts` and `AwaitedCleanupPendingReads.ts`
+  pass (`ok | 6 passed | 0 failed`). Reproducing on a real host needs a
+  production run on GRQ-7 or GRQ-16, which this container cannot do.
 - **regression test** —
-  `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts::recordDirectory answers when native focus ranking never settles past the analysis deadline`
-  (also the other two cases in that file, and the four regression cases in
-  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts`, including
-  `runAnalysisLoop reports analysis-timeout when the native-path squash analysis stops itself at the deadline`)
+  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
+  (merged #4289), unchanged here.
 
 ## Acceptance Criteria
 
@@ -127,20 +101,16 @@ Backend change only; no UI files are touched.
 - **met** — Find what the worker is doing when it goes silent. At minimum, log
   entry and exit for each neuron's squash and harmful-neuron analysis, as
   `[discovery-native]` already does for FFI calls. — evidence:
-  `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts`
-  (merged #4286/#4289),
-  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts` — reviewer:
-  met
+  `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts`,
+  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
+  (merged #4286/#4289) — reviewer: met
 - **met** — A discovery past its analysis deadline always answers its request,
   with partial results or an explicit timeout, in the
   native-analysis-unavailable path too. — evidence:
-  `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts::runAnalysisLoop`,
-  `src/architecture/ErrorGuidedStructuralEvolution/DataRecorder.ts::runCleanup`,
-  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts::runAnalysisLoop reports analysis-timeout when the native-path squash analysis stops itself at the deadline`,
-  `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts`,
-  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts`,
-  `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` —
-  reviewer: met (re-reviewed after the native-path squash deadline-cut fix)
+  `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`,
+  `src/architecture/ErrorGuidedStructuralEvolution/DataRecorder.ts`,
+  `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (merged
+  #4286/#4289/#4291/#4370) — reviewer: met
 - **met** — Regression test: run the analysis with native analysis unavailable
   and one focus neuron whose squash / harmful analysis outlasts the deadline.
   Assert that the request settles by the deadline plus its grace period, and
@@ -149,131 +119,51 @@ Backend change only; no UI files are touched.
   (merged #4289) — reviewer: met
 - **missing** — Closing evidence: a quoted GRQ-7 log on the fixed release where
   a discovery completes and its `evolveDir` teardown has no `results are lost`
-  and no `could not be stopped` line. — reviewer: missing — reason: external:
-  the production GRQ runner on GRQ-7 (or the no-GPU GRQ-16 accepted in the issue
-  comments) must run a NEAT-AI release containing this change and upload its
-  log; the runbook is in
-  `docs/archive/investigations/issue-4280-verification.md`.
-- **unrequested** — the default-mode (`NEAT_DISCOVERY_AWAIT_CLEANUP` unset)
-  `recordFiles` error path no longer waits for cleanup before it rethrows —
-  reviewer: unrequested — reason: the error path now goes through the bounded
-  `runCleanup`, which follows `shouldAwaitCleanup()` like the success path. The
-  original error is still rethrown, and a cleanup failure is still logged.
-- **unrequested** — the existing fallback-analysis race is refactored onto the
-  shared `raceBudget` helper — reviewer: unrequested — reason: one race helper
-  for all four races; no behaviour change for the fallback path.
-- **unrequested** — `docs/archive/handover/issue-4280.md` and this summary —
-  reviewer: unrequested — reason: workflow records, not part of the fix.
+  and no `could not be stopped` line. — reviewer: missing — reason: external: an
+  operator on GRQ-7 (or the no-GPU GRQ-16 accepted in the issue comments) must
+  run the production runner on NEAT-AI 9.1.57 or later and copy that run's
+  complete host log (`~/logs/node-<pid>.log`, else `~/logs/node.log`). The
+  production log archive never receives a clean run. Steps 1–7 of the runbook in
+  `docs/archive/investigations/issue-4280-verification.md` cover the run and the
+  checks.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — `AGENTS.md` §Testing (no timing APIs in test files): the new
-  focus-selection test set its deadline from `Date.now()` — evidence:
-  `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts:108` — reason:
-  fixed in this diff (it uses the injected fixed clock `now: () => 1_000`)
-- **violation** — `docs/DOC_STYLE.md` rule 4 (claims match the code): the
-  verification record said stuck native work no longer held the response while
-  the native combined analysis was not yet raced — evidence:
-  `docs/archive/investigations/issue-4280-verification.md:5` — reason: fixed in
-  this diff (the combined analysis is now raced, and the record names exactly
-  what is bounded)
-- **violation** — `AGENTS.md` §Testing ("Asserting that a specific internal
-  method was called"): the native combined analysis test counted calls to the
-  stubbed squash method — evidence:
-  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts:266` (before
-  this fix) — reason: fixed in this diff (the counter and its hook are gone; the
-  test asserts the `stalled` outcome, the WARN, and no candidates for the
-  abandoned chunk)
-- **clean** — The repository has no `CODING-STANDARDS.md`. The reviewer used
-  `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`. Rules
-  checked, all enforced by review only:
-  - logging only through `getLogger()`, no `@std/log`
-  - `Date.now()` in `src/` only for deadlines and elapsed time, and none in the
-    new tests
-  - no `Deno.env.set` in tests (the environment is injected)
-  - tests describe behaviour, not implementation
-  - no TypeScript fallback for core-owned operations
-  - Australian English and NEAT/NEAT-AI usage
-  - neuron UUID, creature UUID, semantic-version and synapse-identity invariants
-    untouched
-  - abandoned promises have their rejections logged; none is swallowed
+- **violation** — `docs/DOC_STYLE.md` rule 4 (claims match the facts): the
+  recheck said an absent host file meant no failing run had been published,
+  although triage deletes logs, and it said the archive shows only failing runs
+  although it also receives `-degraded` files — evidence:
+  `docs/archive/investigations/issue-4280-verification.md:224` — reason: fixed
+  in this diff
+- **violation** — `docs/DOC_STYLE.md` rule 4: step 4 said every commit the path
+  queries return is a failing run after the fix. The queries also return triage
+  removals, and a publish date does not show which release ran — evidence:
+  `docs/archive/investigations/issue-4280-verification.md:278` — reason: fixed
+  in this diff (the queries print the subject, removals are excluded, the
+  runtime release banner decides, and degraded paths are named)
+- **clean** — The repository has no `CODING-STANDARDS.md`, so the reviewer used
+  `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`. None of
+  them labels a rule as enforced by review only. Checked: acronyms and themed
+  terms (DOC_STYLE rules 1–2), NEAT vs NEAT-AI, Australian English, no private
+  repository references (principle 11, `test/_privateRepoRefs.ts`), missing
+  evidence named and absence not counted as success (principle 13), and the
+  `log`-gated worker messages in runbook step 1.
 
 ## Test Plan
 
-- `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts` (new):
-  - never-settling selection answers with `analysis-timeout` and the WARN;
-  - a selection that settles completes with no WARN (control);
-  - a selection that rejects before the deadline still rejects the loop;
-  - a retry pass whose selection never settles still answers.
-- `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts` (new):
-  - a never-settling native squash answers `stalled` with the WARN and keeps the
-    mapped native candidate;
-  - a squash that settles gives no WARN and `completed` (control);
-  - a squash that rejects early still rejects the loop;
-  - a never-settling native combined analysis answers `stalled` with the WARN,
-    and the result carries no candidates for the abandoned chunk;
-  - the real squash analysis, whose record read settles after the analysis
-    deadline but inside the grace, answers `analysis-timeout` (not `completed`),
-    with no race WARN and the mapped native candidate kept.
-- `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (new), all
-  through the public `recordDirectory` with awaited cleanup:
-  - a read left pending during cleanup still answers;
-  - the error path rejects with the original error. Two focus neurons share a
-    chunk: every `hidden-1` read fails, so the squash analysis rejects whatever
-    the read order, and every `hidden-2` read is held open. The failure waits
-    until both `hidden-2` reads are held, so the harmful-neuron analysis is
-    always still pending when cleanup starts (positive control
-    `heldReads >= 2`);
-  - native focus ranking that never settles answers `analysis-timeout`, with a
-    `rankCalls > 0` positive control.
-- `test/ErrorGuidedStructuralEvolution/DiscoveryCleanupReporting.ts`:
-  - two cases added; no existing assertion changed;
-  - the barrier is released while cleanup is still draining, and kept once
-    removal has started.
-- Red before each fix: every never-settling case hit its own watchdog against
-  the code before its fix ("runAnalysisLoop never answered", "recordDirectory
-  never answered …"). The controls passed both before and after.
-- Results on the final head:
-  - The two changed test files, alone: `AwaitedCleanupPendingReads.ts` 3/3
-    passed in three runs in a row; `NativeAnalysisDeadline.ts` 5/5 passed. Six
-    copies of `AwaitedCleanupPendingReads.ts` run together under `--parallel`
-    passed 18/18. This is the order-dependence check for the error-path case,
-    which the verifier saw fail 2 times in 9.
-  - `deno test -A --parallel` over `test/ErrorGuidedStructuralEvolution/*.ts`,
-    `test/discovery/*.ts`, `test/creature/NeuronUuidStability.ts` and
-    `test/creature/SemanticVersionStability.ts`: two runs gave
-    `1042 passed | 2 failed` and `1040 passed | 4 failed`, with 35 ignored.
-  - Every failure was in an untouched file (`AnalysisCacheRelease.ts`,
-    `AnalysisLoopHeapGuard.ts`, `DiscoverAnalysisChunking.ts`,
-    `DiscoverAnalysisPerChunkTimeout.ts`, `DiscoverAnalysisStallWarmup.ts`), and
-    each passes alone. The log shows the existing shared `.discovery/<uuid>`
-    flake (#4367, #4369): writes into `.discovery/ec18d5a8…` fail with
-    `No such file or directory` because another file's cleanup removed it. The
-    base branch shows the same rate: two runs of the same files on
-    `origin/Develop` gave `1029 passed | 1 failed` and `1026 passed | 4 failed`,
-    in the same family of files.
-  - `./quality.sh --skip-tests` (format, lint, type-check, WASM sync) exited 0.
-- The two new `runAnalysisLoop` test files use file-unique creature uuids, so
-  they do not share a `.discovery/<uuid>` directory with other files under
-  `--parallel`.
+No tests were added or edited.
 
-<!-- vibe-quality-gate-skipped reason="./quality.sh preflight exits 1 in this container because the native rust_scorer binary is absent (environment fault, not this change); --skip-tests stages passed and the affected test directories were run in parallel instead" -->
+- `deno test --no-prompt --allow-read --allow-write --allow-env --allow-run test/docs/ArchiveDocsNoPrivateRepoSlugs.ts test/docs/LiveDocsNoPrivateGrqReference.ts test/scripts/FormatConsistency.ts < /dev/null`
+  on the final doc: `ok | 17 passed | 0 failed`.
+- `./quality.sh --skip-tests --skip-discovery --skip-wasm < /dev/null`: passed
+  (format, lint, bash syntax, type check), and the tree was unchanged.
+- The full `./quality.sh < /dev/null` failed at preflight with "Native
+  rust_scorer is required (quality.sh default) but was not found." This is an
+  environment gap. The full test suite was not run here; CI runs it.
 
-Not checked:
+<!-- vibe-quality-gate-skipped reason="full ./quality.sh fails preflight in this container: native rust_scorer binary absent; non-test stages run with --skip-tests --skip-discovery --skip-wasm and passed" -->
 
-- the fallback (native-analysis-unavailable) path's own deadline reporting:
-  there, a squash or harmful-neuron analysis that stops itself at the deadline
-  (deadline forwarded since #4289) gives `native-analysis-unavailable`, not
-  `analysis-timeout`. That is not `completed`, but it does not name the cut. The
-  spec reviewer raised this as a concern; it predates this change and is not
-  changed here;
-
-- the full test suite, because the gate cannot run here;
-- live production behaviour;
-- whether a JavaScript race helps when the event loop itself is blocked by a
-  synchronous stretch. The merged #4336 removed the known exponential walk, but
-  a race cannot fire on a blocked thread.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Not checked: what either production host has actually run since 18 December. The
+archive cannot show a clean run, so no fleet behaviour is claimed.
