@@ -11,6 +11,8 @@
   "words": [
     "Fcntl",
     "startswith",
+    "fullmatch",
+    "pyyaml",
     "AJSON",
     "spliceable",
     "Sigstore",
