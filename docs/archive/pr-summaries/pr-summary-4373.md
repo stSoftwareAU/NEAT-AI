@@ -180,4 +180,9 @@ flowchart TD
 - The new jobs have not run on GitHub yet. `softprops/action-gh-release`'s
   handling of `target_commitish` comes from its documentation, and `verify_tag`
   fails the run if it misbehaves.
+- The action's README warns that `GITHUB_TOKEN` may get a 403 when a release
+  tags a commit that is no longer the branch head, for example when another
+  merge lands while a publish is running. If that happens the `release` job
+  fails red, which is loud rather than silent, and "Re-run failed jobs" keeps
+  the `publish` job's outputs. This has not been observed here.
 - The full `./quality.sh` test lanes were not run here (see above).

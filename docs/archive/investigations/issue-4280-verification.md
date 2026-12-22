@@ -279,6 +279,38 @@ The external remainder therefore waits only on the consumer moving its pin to
 fixed-release run log as the runbook describes. A source pin still does not
 establish what either host executed, and absence of logs is not success.
 
+### Recheck (22 December 2026, about 13:30 UTC)
+
+JSR `@stsoftware/neat-ai` 9.1.59 was published at `2026-12-22T12:33:26Z` by
+Publish workflow run 51058273647 from Develop commit `2acf559b1f35` (the #4374
+merge, which changed documentation only). Its published
+`DataRecorderAnalysis.ts` contains `raceBudget` and its `DataRecorder.ts`
+contains `CLEANUP_DEADLINE_GRACE_MS`, so 9.1.59 also contains #4370 and is the
+newest JSR version. The downstream consumer's `deno.json` is still at
+`Develop@8853596ea00b8e9bab69d09c53a993f02e33db28` and pins
+`jsr:@stsoftware/neat-ai@9.1.57`. The archive's newest commit is now
+`Develop@0df2b3f4d006d7befbcb4422c0b9a71fc2cbd5ad` (`2026-12-22T13:18:58Z`), a
+degraded green run from a different host; it has no commit touching the GRQ-7 or
+GRQ-16 log paths, or their `-degraded` variants, since 9.1.58 was published. The
+88 tests in the ten #4280 regression files under
+`test/ErrorGuidedStructuralEvolution/` and
+`test/discovery/NeuronErrorImpactEstimator.ts` pass at `2acf559b`.
+
+Why the issue keeps returning to implementation: the Vibe Coder worker's
+mixed-verification intake
+([stSoftwareAU/VibeCoder#5971](https://github.com/stSoftwareAU/VibeCoder/issues/5971),
+`classifyCriterion` in `worker/deno/lib/mixed_verification_intake.ts`) is meant
+to move a post-release evidence criterion into a separate evidence issue so the
+code issue can close. Its classifier counts a criterion as post-release evidence
+only when the text has both a verification term (here `evidence`) and a
+post-release context phrase such as "after release", "post-release", "once
+deployed" or "in production". The closing criterion's wording, "a quoted GRQ-7
+log on the fixed release", has no such phrase, so intake keeps it as code work,
+and the issue is retried even when, as since #4370, no code is left to
+implement. That classifier is in the Vibe Coder repository, not here, so the gap
+cannot be fixed from this repository. This record does not reword the approved
+issue text.
+
 ## Verification runbook
 
 1. On GRQ-7, or the owner-accepted GRQ-16 alternative, use the existing
