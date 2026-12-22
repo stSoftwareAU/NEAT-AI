@@ -7,10 +7,10 @@ fallback analysis, and the native-path squash and combined analysis, each raced
 against the analysis deadline plus grace in JS. The follow-up bounds (#4370) are
 in the [v9.1.57](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.57)
 GitHub tag but not in the JSR 9.1.57 package, which was built from the commit
-before #4370. On 22 December no JSR release contained them yet. A race abandons
-the work but does not cancel native work already running, so pending record
-reads and stuck native calls no longer hold the response. Closing production
-evidence remains missing. Here,
+before #4370. JSR 9.1.58, published on 22 December from `00b2987d`, is the first
+JSR release that contains them. A race abandons the work but does not cancel
+native work already running, so pending record reads and stuck native calls no
+longer hold the response. Closing production evidence remains missing. Here,
 [Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
 error-guided structural search. GPU means graphics processing unit.
 
@@ -248,13 +248,36 @@ not have it yet. Its run for `bb754d14` published JSR 9.1.57
 contain neither `raceBudget` nor `CLEANUP_DEADLINE_GRACE_MS`, which #4370 added.
 The [v9.1.57](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.57)
 GitHub release tag points at `73908e8e` and does contain #4370, so the tag and
-the JSR package of the same version differ. The consumer installs from JSR. On
-22 December 9.1.57 was the newest JSR version, so no JSR release contained every
-fix. The first that can is 9.1.58, and it must still be checked for that code
-before use. The downstream consumer's `deno.json` at
+the JSR package of the same version differ. The consumer installs from JSR.
+Until 9.1.58 was published at 11:49 UTC that day, 9.1.57 was the newest JSR
+version, so no JSR release contained every fix (see the 9.1.58 recheck below).
+The downstream consumer's `deno.json` at
 `Develop@c6aaa7666ef3c6b90ab721187e74d3f789529b7f` pins
 `jsr:@stsoftware/neat-ai@9.1.56`, which does not contain #4370. A source pin
 still does not establish what either accepted host executed.
+
+### Recheck (22 December 2026, after 9.1.58)
+
+Checked at about 12:00 UTC. JSR `@stsoftware/neat-ai` 9.1.58 was published at
+`2026-12-22T11:49:44Z` by Publish workflow run 51049767799 from Develop commit
+`00b2987d691b` (the #4372 merge). Its published
+`src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`
+contains `raceBudget` and matches `00b2987d` apart from import lines, and its
+`DataRecorder.ts` contains `CLEANUP_DEADLINE_GRACE_MS`. So 9.1.58 is the first
+JSR release that contains #4370, and it was the newest JSR version at the time
+of the check.
+
+The downstream consumer's `deno.json` at
+`Develop@8853596ea00b8e9bab69d09c53a993f02e33db28` (committed
+`2026-12-22T11:31:53Z`) pins `jsr:@stsoftware/neat-ai@9.1.57`, which does not
+contain #4370. The archive's newest commit is still
+`Develop@7b5fe244b6146948d27ce8b8eff05d1278e62160`, with nothing new from GRQ-7
+or GRQ-16.
+
+The external remainder therefore waits only on the consumer moving its pin to
+9.1.58 or later, and on an operator producing and copying one complete
+fixed-release run log as the runbook describes. A source pin still does not
+establish what either host executed, and absence of logs is not success.
 
 ## Verification runbook
 
@@ -264,10 +287,11 @@ still does not establish what either accepted host executed.
    example `raceBudget` in
    `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts` and
    `CLEANUP_DEADLINE_GRACE_MS` in `DataRecorder.ts`. JSR 9.1.57 does not contain
-   it (see the 22 December recheck). Capture its source commit, host/user, the
-   run launcher's PID (the log's first line prints it with the start time),
-   runtime release banner and run start/end times. Enable `log: 1` in the
-   options passed to `evolveDir`; `shouldLogDiscovery` also accepts
+   it (see the 22 December recheck). JSR 9.1.58 does (see the recheck after
+   9.1.58); check any later version the same way. Capture its source commit,
+   host/user, the run launcher's PID (the log's first line prints it with the
+   start time), runtime release banner and run start/end times. Enable `log: 1`
+   in the options passed to `evolveDir`; `shouldLogDiscovery` also accepts
    `verbose: true`, but the worker's start/completion messages specifically
    require `log`.
 2. Keep native recording available and discovery enabled. On GRQ-7 set
