@@ -148,8 +148,9 @@ export function decideWarmUpOvershoot(args: {
 }
 
 /**
- * Race budget in milliseconds for the non-native (fallback) parallel analysis
- * of one chunk (Issue #4280).
+ * Race budget in milliseconds for work that must not outlast the analysis
+ * deadline (Issue #4280): the non-native (fallback) parallel analysis of one
+ * chunk, and focus selection (which passes `perChunkMaxMs` of 0).
  *
  * Two bounds can end the race, and the earlier one wins: the per-chunk cap
  * `perChunkMaxMs + grace`, and the analysis deadline `remainingDeadlineMs +
@@ -525,12 +526,62 @@ export async function runAnalysisLoop(
       break;
     }
     const focusSelectStart = now();
-    // deno-lint-ignore no-await-in-loop
-    const focusList = await discoverStructure.selectNeuronsWeightedByError(
+    // Issue #4280: focus selection can wait on native ranking whose promise
+    // never settles, so it is raced against the analysis deadline plus grace
+    // like the chunk analysis. The abandoned selection is still tracked by
+    // `withDataResources`, so the bounded cleanup in `DataRecorder.runCleanup`
+    // drains it. A rejection before the timer fires propagates unchanged.
+    const focusGraceMs = ctx.perChunkGraceMs ?? DEFAULT_PER_CHUNK_GRACE_MS;
+    const focusBudgetMs = analysisRaceBudgetMs(
+      0,
+      focusGraceMs,
+      ctx.getTimeoutTS() - now(),
+    );
+    const selection = discoverStructure.selectNeuronsWeightedByError(
       ctx.discoveryMaxNeurons,
       ctx.costOfGrowth,
       retryAttempt > 0 ? retryAttempt : undefined,
     );
+    let focusList: number[];
+    if (focusBudgetMs > 0) {
+      let focusTimer: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = Symbol("focus-selection-timeout");
+      let raced: number[] | typeof timedOut;
+      try {
+        // deno-lint-ignore no-await-in-loop
+        raced = await Promise.race([
+          selection,
+          new Promise<typeof timedOut>((resolve) => {
+            focusTimer = setTimeout(() => resolve(timedOut), focusBudgetMs);
+          }),
+        ]);
+      } finally {
+        clearTimeout(focusTimer);
+      }
+      if (raced === timedOut) {
+        selection.catch((error: unknown) => {
+          getLogger().warn(
+            `[Neat] Discovery ${
+              blue(ID)
+            } abandoned focus selection later failed: ${String(error)}`,
+          );
+        });
+        perfStats.focusSelectionTime += now() - focusSelectStart;
+        getLogger().warn(
+          `[Neat] Discovery ${blue(ID)} focus selection still running ${
+            format(focusBudgetMs, { ignoreZero: true })
+          } after it started, past the analysis deadline + grace ${
+            format(Math.max(0, focusGraceMs), { ignoreZero: true })
+          }; abandoning it and answering with the candidates found so far (Issue #4280)`,
+        );
+        if (retryAttempt === 0) deadlineCutFirstPassFlag = true;
+        break;
+      }
+      focusList = raced;
+    } else {
+      // deno-lint-ignore no-await-in-loop
+      focusList = await selection;
+    }
     perfStats.focusSelectionTime += now() - focusSelectStart;
 
     // Filter out neurons we've already tried

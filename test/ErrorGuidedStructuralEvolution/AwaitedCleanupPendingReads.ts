@@ -313,3 +313,104 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
     }
   }
 });
+
+Deno.test("recordDirectory answers when native focus ranking never settles past the analysis deadline", async () => {
+  await initWasmForTests();
+  const tempDir = await Deno.makeTempDir({ prefix: "discovery-ranking-" });
+  const capture = captureLogs();
+
+  let openGate!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    openGate = resolve;
+  });
+  let rankCalls = 0;
+
+  const deps: Partial<DiscoverStructureDeps> = {
+    env: awaitCleanupEnv,
+    isRustDiscoveryEnabled: () => true,
+    isRustLibraryAvailable: () => true,
+    recordDiscovery: (input: RustRecordInput): RustRecordResult => {
+      const file = `chunk-${crypto.randomUUID()}.parquet`;
+      Deno.writeTextFileSync(join(input.temp_dir, file), "placeholder");
+      return { success: true, temp_dir: input.temp_dir, file };
+    },
+    mergeDiscoveryParquet: (
+      input: RustMergeParquetInput,
+    ): RustMergeParquetResult => {
+      Deno.writeTextFileSync(input.outputFile, "merged");
+      return { success: true, outputFile: input.outputFile };
+    },
+    analyzeParallel: () => null,
+    readDiscoveryRecords: (): RustReadResult => ({
+      success: true,
+      records: [],
+    }),
+    // Native ranking that never settles until the test opens the gate.
+    rankFocusNeurons: (async () => {
+      rankCalls++;
+      await gate;
+      throw new Error("ranking released after the test finished");
+    }) as unknown as DiscoverStructureDeps["rankFocusNeurons"],
+  };
+
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await writeDataFiles(tempDir);
+    const creature = makeCreature();
+    const config = createNeatConfig({
+      costName: "MSE",
+      costOfGrowth: 0,
+      discoverySampleRate: 1,
+      discoveryBatchSize: 1,
+      discoveryRustFlushRecords: 2,
+      discoveryMaxNeurons: 1,
+      threads: 1,
+      log: 0,
+      verbose: true,
+      logger: getLogger(),
+      discoveryBaseDirectory: join(tempDir, "discovery"),
+      // No discoveryFocusNeuronUUIDs: weighted focus selection runs.
+      discoveryRecordTimeOutMinutes: 1,
+      discoveryAnalysisTimeoutMinutes: 0.05,
+      discoveryAnalysisPerChunkMaxMs: 0,
+    });
+
+    // A hang bound, not a measurement.
+    const outcome = await Promise.race([
+      recordDirectory(creature, tempDir, config, deps).then((result) => ({
+        result,
+      })),
+      new Promise<"watchdog">((resolve) => {
+        watchdog = setTimeout(() => resolve("watchdog"), 20_000);
+      }),
+    ]);
+    clearTimeout(watchdog);
+
+    assert(
+      outcome !== "watchdog",
+      "recordDirectory never answered while native focus ranking was pending",
+    );
+    assert(
+      rankCalls > 0,
+      "native focus ranking was never reached, so the test proves nothing",
+    );
+    assertEquals(outcome.result.analysisOutcome, "analysis-timeout");
+    assert(
+      capture.messages.some((m) =>
+        m.startsWith("warn:") && m.includes("focus selection")
+      ),
+      `expected a 'focus selection' WARN: ${JSON.stringify(capture.messages)}`,
+    );
+  } finally {
+    clearTimeout(watchdog);
+    openGate();
+    await boundedCleanupWait(capture.cleanupFinished);
+    capture.restore();
+    try {
+      // deno-lint-ignore no-sync-fn-in-async-fn
+      Deno.removeSync(tempDir, { recursive: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+});

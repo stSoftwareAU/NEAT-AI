@@ -184,7 +184,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `runCleanup`. If the abandoned reads settle later, the background removal can
   delete a `worker-result-checkpoint.json` written after the barrier was
   released; the result was already returned on the wire, so this costs only the
-  lost-message safety net.
+  lost-message safety net. Focus selection in `runAnalysisLoop` is now raced
+  against the analysis deadline plus the per-chunk grace (`ctx.perChunkGraceMs`,
+  default `DEFAULT_PER_CHUNK_GRACE_MS` of 1,000 ms), so a native focus ranking
+  that never settles no longer keeps the analysis loop from returning. The loop
+  logs a `focus selection still running` WARN, abandons the selection, and the
+  result's `analysisOutcome` is `analysis-timeout` when it happens on the first
+  pass.
 
 - **Issue #4296:** `calculateError` for Mish, Swish and GELU deep in the
   negative tail no longer returns 0 or the ±100 clamp. The `neatCore` pin moves

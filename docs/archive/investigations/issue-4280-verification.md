@@ -122,13 +122,18 @@ path in `recordFiles` now goes through the same bounded `runCleanup`. If the
 abandoned reads settle later, the background removal can delete a
 `worker-result-checkpoint.json` written after the barrier was released; the
 result was already returned on the wire, so this costs only the lost-message
-safety net. One gap remains open, inherited from before this change:
-`runAnalysisLoop` awaits `selectNeuronsWeightedByError` (focus selection, which
-can wait on native ranking and on record reads) outside any deadline race, so
-the "always answers" criterion stays partial until that is bounded. Regression
-tests: `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts`
-(public `recordDirectory`, native analysis unavailable, a focus-neuron record
-read held open, awaited cleanup) and the barrier cases in
+safety net. Focus selection is bounded the same way: `runAnalysisLoop` races
+`selectNeuronsWeightedByError` (which can wait on native ranking) against the
+analysis deadline plus the per-chunk grace, abandons it with a
+`focus selection still running` WARN, and reports `analysis-timeout` on the
+first pass. Regression tests:
+`test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts` (unit) and the
+native-ranking case in
+`test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts`. Further
+regression tests:
+`test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (public
+`recordDirectory`, native analysis unavailable, a focus-neuron record read held
+open, awaited cleanup) and the barrier cases in
 `test/ErrorGuidedStructuralEvolution/DiscoveryCleanupReporting.ts`. This does
 not change the production-evidence criterion, which remains missing.
 

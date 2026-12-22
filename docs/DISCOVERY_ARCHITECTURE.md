@@ -943,6 +943,13 @@ focus path warns rather than passing an unusable all-zero ranking on silently.
 Low-impact neurons (impact < costOfGrowth) are flagged separately as removal
 candidates rather than analysis targets.
 
+Selection is raced against the analysis deadline plus the per-chunk grace (Issue
+#4280), because native ranking may never settle. On timeout the analysis loop
+logs a `focus selection still running` WARN, abandons the selection, and returns
+the candidates found so far; on the first pass the result's `analysisOutcome` is
+`analysis-timeout`. The abandoned selection stays tracked, so the bounded
+cleanup drains it in the background.
+
 #### 🪣 Diversity floor: water-fill cap and drought round-robin (#3074)
 
 The squared `error × impact` weighting above is deliberately aggressive, but on
