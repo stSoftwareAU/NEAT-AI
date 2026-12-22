@@ -223,7 +223,7 @@ Deno.test("recordDirectory answers when an awaited cleanup is draining a read th
 
 Deno.test("recordDirectory rejects with the original error when the error-path cleanup is draining a read that never settles", async () => {
   await initWasmForTests();
-  const tempDir = await Deno.makeTempDir({ prefix: "discovery-errpath-" });
+  const tempDir = await Deno.makeTempDir({ prefix: "discovery-error-path-" });
   const capture = captureLogs();
 
   let openGate!: () => void;

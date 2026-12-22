@@ -137,7 +137,7 @@ Backend change only; no UI files are touched.
   log; the runbook is in
   `docs/archive/investigations/issue-4280-verification.md`.
 - **unrequested** — the default-mode (`NEAT_DISCOVERY_AWAIT_CLEANUP` unset)
-  `recordFiles` error path no longer waits for cleanup before rethrowing —
+  `recordFiles` error path no longer waits for cleanup before it rethrows —
   reviewer: unrequested — reason: the error path now goes through the bounded
   `runCleanup`, which follows `shouldAwaitCleanup()` like the success path. The
   original error is still rethrown, and a cleanup failure is still logged.
@@ -152,7 +152,7 @@ Backend change only; no UI files are touched.
   fixed in this diff (it uses the injected fixed clock `now: () => 1_000`)
 - **violation** — `docs/DOC_STYLE.md` rule 4 (claims match the code): the
   verification record said stuck native work no longer held the response while
-  the native combined analysis was still unraced — evidence:
+  the native combined analysis was not yet raced — evidence:
   `docs/archive/investigations/issue-4280-verification.md:5` — reason: fixed in
   this diff (the combined analysis is now raced, and the record names exactly
   what is bounded)

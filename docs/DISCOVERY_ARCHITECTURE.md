@@ -333,7 +333,7 @@ cleanup goes on to remove `.discovery/<uuid>/` recursively, which can delete the
 though `resultCheckpointPath` was already reported. The result was already
 returned on the wire, and the checkpoint is only a safety net for a lost wire
 message, so this costs that net only in the double-fault case. A writer that
-outwaits the 60 s barrier bound had the same exposure before.
+waits past the 60 s barrier bound had the same exposure before.
 
 ### 🦀 `src/architecture/ErrorGuidedStructuralEvolution/` — Rust FFI & Structure Operations
 
