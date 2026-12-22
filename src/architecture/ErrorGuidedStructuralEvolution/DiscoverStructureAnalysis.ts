@@ -662,6 +662,13 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
      * so a squash chunk that overruns its budget stops rather than running on.
      */
     chunkDeadlineMs?: number,
+    /**
+     * Issue #4280: called when a deadline stops any part of this analysis —
+     * the whole call at entry, or one neuron before its load, after it, or
+     * during its compute. The returned list then lacks the cut neurons'
+     * candidates, so a caller must not report the pass as run to its end.
+     */
+    onDeadlineCut?: () => void,
   ): Promise<CandidateSquash[] | undefined> {
     return this.withDataResources(() =>
       this.analyzeSelectedNeuronsSquashesWithResources(
@@ -669,6 +676,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
         harmfulSink,
         estimateRemoveNeuronGain,
         chunkDeadlineMs,
+        onDeadlineCut,
       )
     );
   }
@@ -691,10 +699,12 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     harmfulSink?: CandidateHarmfulNeuron[],
     estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
     chunkDeadlineMs?: number,
+    onDeadlineCut?: () => void,
   ): Promise<CandidateSquash[] | undefined> {
     if (focusList.length === 0) return undefined;
 
     if (this.analysisTimeoutGuardEnabled && Date.now() > this.timeoutTS) {
+      onDeadlineCut?.();
       this.log(
         "warn",
         "Discovery timeout reached in analyzeSelectedNeuronsSquashes",
@@ -745,6 +755,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
         kind: "squash",
         neuronUuid: wireUuid,
         isPastDeadline,
+        onDeadlineSkip: onDeadlineCut,
         // Gated like the harmful-neuron trace, so default runs stay quiet
         // (Issue #4280).
         log: (level, message) => {

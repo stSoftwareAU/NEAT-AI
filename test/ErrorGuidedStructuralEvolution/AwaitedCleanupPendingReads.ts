@@ -28,18 +28,27 @@ const awaitCleanupEnv = {
     key === "NEAT_DISCOVERY_AWAIT_CLEANUP" ? "1" : undefined,
 };
 
-function makeCreature(): Creature {
+function makeCreature(hiddenCount = 1): Creature {
+  const hidden = Array.from(
+    { length: hiddenCount },
+    (_, i) => `hidden-${i + 1}`,
+  );
   const creature = Creature.fromJSON({
     input: 1,
     output: 1,
     neurons: [
-      { type: "hidden", uuid: "hidden-1", squash: "IDENTITY", bias: 0 },
+      ...hidden.map((uuid) => ({
+        type: "hidden" as const,
+        uuid,
+        squash: "IDENTITY",
+        bias: 0,
+      })),
       { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
     ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "hidden-1", weight: 0.5 },
-      { fromUUID: "hidden-1", toUUID: "output-0", weight: 0.5 },
-    ],
+    synapses: hidden.flatMap((uuid) => [
+      { fromUUID: "input-0", toUUID: uuid, weight: 0.5 },
+      { fromUUID: uuid, toUUID: "output-0", weight: 0.5 },
+    ]),
   });
   creature.validate();
   CreatureUtil.makeUUID(creature);
@@ -230,7 +239,18 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
   const gate = new Promise<void>((resolve) => {
     openGate = resolve;
   });
-  let reads = 0;
+  // Two focus neurons in one chunk. Both the squash and the harmful-neuron
+  // analysis read each of them, in an order that is not fixed. Every read of
+  // `hidden-1` fails, so the squash analysis always rejects with the original
+  // error whichever read comes first (the harmful-neuron analysis catches its
+  // own). Every read of `hidden-2` is held open, so the harmful-neuron
+  // analysis is still pending when the error reaches cleanup. The failure
+  // waits until both `hidden-2` reads are held, so that is always true.
+  let heldReads = 0;
+  let bothHeld!: () => void;
+  const readsHeld = new Promise<void>((resolve) => {
+    bothHeld = resolve;
+  });
 
   const deps: Partial<DiscoverStructureDeps> = {
     env: awaitCleanupEnv,
@@ -248,9 +268,12 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
       return { success: true, outputFile: input.outputFile };
     },
     analyzeParallel: () => null,
-    readDiscoveryRecords: async (): Promise<RustReadResult> => {
-      reads++;
-      if (reads === 1) throw new Error("record read failed");
+    readDiscoveryRecords: async (input): Promise<RustReadResult> => {
+      if (input.neuron_uuid === "hidden-1") {
+        await readsHeld;
+        throw new Error("record read failed");
+      }
+      if (++heldReads >= 2) bothHeld();
       await gate;
       return { success: true, records: [] };
     },
@@ -259,20 +282,21 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   try {
     await writeDataFiles(tempDir);
-    const creature = makeCreature();
+    const creature = makeCreature(2);
     const config = createNeatConfig({
       costName: "MSE",
       costOfGrowth: 0,
       discoverySampleRate: 1,
       discoveryBatchSize: 1,
       discoveryRustFlushRecords: 2,
-      discoveryMaxNeurons: 1,
+      discoveryMaxNeurons: 2,
+      discoveryAnalysisChunkSize: 2,
       threads: 1,
       log: 0,
       verbose: true,
       logger: getLogger(),
       discoveryBaseDirectory: join(tempDir, "discovery"),
-      discoveryFocusNeuronUUIDs: ["hidden-1"],
+      discoveryFocusNeuronUUIDs: ["hidden-1", "hidden-2"],
       discoveryRecordTimeOutMinutes: 1,
       discoveryAnalysisTimeoutMinutes: 0.05,
       discoveryAnalysisPerChunkMaxMs: 0,
@@ -301,8 +325,8 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
       `expected the original error, got: ${String(outcome.error)}`,
     );
     assert(
-      reads > 1,
-      "no second read was left pending, so cleanup had nothing to wait on",
+      heldReads >= 2,
+      "the harmful-neuron read was not left pending, so cleanup had nothing to wait on",
     );
   } finally {
     clearTimeout(watchdog);

@@ -956,7 +956,11 @@ hold the whole request. It is given the analysis deadline, not the per-chunk
 one, since the native combined analysis has already used the chunk's budget. On
 timeout the analysis loop logs a `squash analysis still running` WARN, abandons
 the squash, keeps the native candidates already mapped for that chunk, stops
-submitting further chunks, and reports `analysisOutcome` `stalled`.
+submitting further chunks, and reports `analysisOutcome` `stalled`. Because the
+squash now receives the analysis deadline, it can also stop itself at that
+deadline before the race fires, skipping any neuron it has not finished. It
+reports that cut, and on the first pass the result is `analysis-timeout`, never
+`completed`: the chunk's squash candidates are incomplete.
 
 The native combined analysis of each chunk is raced the same way (Issue #4280).
 The native call already receives the per-chunk deadline, so the JS race uses the

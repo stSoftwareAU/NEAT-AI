@@ -134,13 +134,16 @@ analysis deadline plus the per-chunk grace, abandons it with a
 `focus selection still running` WARN, and reports `analysis-timeout` on the
 first pass. The native-path squash analysis is now raced the same way, logging a
 `squash analysis still running` WARN and reporting `stalled` while keeping the
-native candidates already mapped. The native combined analysis is raced against
-the same bound, logging `native combined analysis still running`, stopping
-before any mapping and reporting `stalled`. Regression tests:
+native candidates already mapped. A squash that stops itself at the analysis
+deadline inside the grace reports the cut, so the first pass reports
+`analysis-timeout` rather than `completed`. The native combined analysis is
+raced against the same bound, logging `native combined analysis still running`,
+stopping before any mapping and reporting `stalled`. Regression tests:
 
 - `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts` (unit)
 - `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts` (unit, native
-  squash or combined analysis that never settles)
+  squash or combined analysis that never settles, and a real squash analysis
+  that stops itself at the deadline)
 - `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (public
   `recordDirectory`, native analysis unavailable, a focus-neuron record read
   held open, awaited cleanup, including the native-ranking case)

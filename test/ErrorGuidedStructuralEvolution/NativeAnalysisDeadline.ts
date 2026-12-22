@@ -4,6 +4,8 @@
  * would hold the whole request forever. A discovery past its analysis deadline
  * must still answer. A stuck squash keeps the native candidates already mapped
  * for the chunk; a stuck combined analysis stops the loop before any mapping.
+ * A squash that the deadline stops by itself, inside the race grace, must not
+ * be reported as `completed`.
  */
 import { assert, assertEquals, assertFalse, assertRejects } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -81,11 +83,20 @@ const WATCHDOG_MS = 10_000;
 
 interface RunHooks {
   readonly ensure?: () => ReturnType<Ensure>;
-  readonly onSquashCall?: () => void;
+  /** Neuron uuids the first focus selection returns; defaults to runtime id 1. */
+  readonly focusUuids?: string[];
+  readonly readDiscoveryRecords?: DiscoverStructureDeps["readDiscoveryRecords"];
+  /**
+   * Run on the production clock: the loop reads the structure's own analysis
+   * deadline, set this many seconds ahead, instead of the fixed test clock.
+   */
+  readonly analysisSeconds?: number;
+  readonly perChunkGraceMs?: number;
 }
 
+/** `squash` of `undefined` runs the real squash analysis. */
 async function run(
-  squash: () => ReturnType<Squashes>,
+  squash: (() => ReturnType<Squashes>) | undefined,
   hooks: RunHooks = {},
 ): Promise<Outcome> {
   await initWasmForTests();
@@ -103,7 +114,8 @@ async function run(
       outputFile: tempParquetPath,
     }),
     analyzeParallel: () => null,
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
+    readDiscoveryRecords: hooks.readDiscoveryRecords ??
+      (() => ({ success: true, records: [] })),
   };
   const structure = new DiscoverStructure(creature, 600, 100, deps);
   const neuronPromises = new Map<number, Promise<void>>();
@@ -111,9 +123,15 @@ async function run(
   structure.record(makeTrainingData(), neuronPromises);
   await structure.flushRustRecording();
 
+  // Runtime ids are derived from the uuid, so resolve them rather than guess.
+  const focus = hooks.focusUuids?.map((uuid) => {
+    const neuron = creature.neurons.find((n) => n.uuid === uuid);
+    assert(neuron, `no neuron ${uuid}`);
+    return neuron.id;
+  }) ?? [1];
   let selections = 0;
   structure.selectNeuronsWeightedByError = () =>
-    Promise.resolve(++selections === 1 ? [1] : []);
+    Promise.resolve(++selections === 1 ? focus : []);
   structure.ensureRustCombinedAnalysis =
     (hooks.ensure ?? (() =>
       Promise.resolve({
@@ -125,10 +143,9 @@ async function run(
     helpfulNeurons: [],
     coordinatedStructuralCandidates: [],
   })) as unknown as Mapper;
-  structure.analyzeSelectedNeuronsSquashes = (() => {
-    hooks.onSquashCall?.();
-    return squash();
-  }) as unknown as Squashes;
+  if (squash) {
+    structure.analyzeSelectedNeuronsSquashes = squash as unknown as Squashes;
+  }
 
   const config = createNeatConfig({
     discoveryAnalysisTimeoutMinutes: 10,
@@ -139,7 +156,12 @@ async function run(
   const perfStats = new DiscoveryPerformanceStats();
   const phaseDiagnostics = new PhaseDiagnostics("analysis");
   const deadlineAheadMs = 50;
-  structure.extendTimeoutForAnalysis(600);
+  const productionClock = hooks.analysisSeconds !== undefined;
+  structure.extendTimeoutForAnalysis(hooks.analysisSeconds ?? 600);
+  const clock = productionClock ? {} : {
+    now: () => 1_000,
+    getTimeoutTS: () => 1_000 + deadlineAheadMs,
+  };
 
   const warnings: string[] = [];
   const original = getLogger();
@@ -164,9 +186,9 @@ async function run(
           costOfGrowth: 0,
           analysisChunkSize: 1,
           perChunkMaxMs: 0,
-          perChunkGraceMs: 10,
-          now: () => 1_000,
-          getTimeoutTS: () => 1_000 + deadlineAheadMs,
+          perChunkGraceMs: hooks.perChunkGraceMs ?? 10,
+          getTimeoutTS: () => structure.getTimeoutTS(),
+          ...clock,
           refreshAnalysisTimeout: () => {},
           heapCriticalProbe: () => false,
         },
@@ -248,10 +270,8 @@ Deno.test("runAnalysisLoop still rejects with the squash error when it fails bef
 });
 
 Deno.test("runAnalysisLoop answers past the deadline when the native combined analysis never settles", async () => {
-  let squashCalls = 0;
   const outcome = await run(() => Promise.resolve([]), {
     ensure: () => new Promise(() => {}) as ReturnType<Ensure>,
-    onSquashCall: () => squashCalls++,
   });
   assert(outcome.answered, "runAnalysisLoop never answered");
   assertEquals(outcome.analysisOutcome, "stalled");
@@ -263,5 +283,43 @@ Deno.test("runAnalysisLoop answers past the deadline when the native combined an
       JSON.stringify(outcome.warnings)
     }`,
   );
-  assertEquals(squashCalls, 0, "the loop went on to the squash analysis");
+  // The abandoned chunk contributes nothing: no mapped native candidate and
+  // no squash candidate.
+  assertEquals(outcome.result?.addHelpfulSynapses, undefined);
+  assertEquals(outcome.result?.candidateSquashes, undefined);
+});
+
+Deno.test("runAnalysisLoop reports analysis-timeout when the native-path squash analysis stops itself at the deadline", async () => {
+  // Real squash analysis on hidden neuron `nad-a`. Its record
+  // read settles after the analysis deadline (2 s ahead) but well inside the
+  // grace, so the squash stops itself at the deadline rather than being
+  // abandoned by the race.
+  let reads = 0;
+  const outcome = await run(undefined, {
+    focusUuids: ["nad-a"],
+    analysisSeconds: 2,
+    perChunkGraceMs: 10_000,
+    readDiscoveryRecords: async () => {
+      reads++;
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      return { success: true, records: [] };
+    },
+  });
+  assert(outcome.answered, "runAnalysisLoop never answered");
+  assertEquals(outcome.error, undefined);
+  assert(reads > 0, "the squash analysis never read its records");
+  assertEquals(
+    squashWarn(outcome),
+    [],
+    "the squash settled inside the grace, so the race must not fire",
+  );
+  assertEquals(
+    outcome.analysisOutcome,
+    "analysis-timeout",
+    "a squash cut by the deadline must not be reported as completed",
+  );
+  assert(
+    outcome.result?.addHelpfulSynapses?.includes(MAPPED_CANDIDATE),
+    "the native candidates already mapped were dropped",
+  );
 });

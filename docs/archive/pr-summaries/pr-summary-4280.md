@@ -13,7 +13,13 @@ had no JavaScript-side bound. Each now ends at the analysis deadline plus grace:
   `stalled`.
 - **Native-path squash analysis.** It now receives the analysis deadline and is
   raced, with a `squash analysis still running` WARN. The native candidates
-  already mapped for that chunk are kept.
+  already mapped for that chunk are kept. When the squash stops itself at that
+  deadline before the race fires, it reports the cut through a new
+  `onDeadlineCut` callback (fed by `onDeadlineSkip` in
+  `runTracedNeuronAnalysis`). On the first pass the result then reports
+  `analysis-timeout`, not `completed`. Behaviour change: before this PR the
+  native-path squash had no deadline and ran to its end, so a squash past the
+  deadline now answers without the cut neurons' squash candidates, and says so.
 - **Awaited cleanup** (`NEAT_DISCOVERY_AWAIT_CLEANUP=1`, which GRQ sets in
   production). `DataRecorder.runCleanup` waits at most until
   `max(analysis deadline, cleanup start) + CLEANUP_DEADLINE_GRACE_MS` (2,000
@@ -48,6 +54,11 @@ run.
   already stops at the per-chunk deadline, so racing at the same instant would
   clip a well-behaved return. Forwarding the chunk deadline to squash would also
   stop it at once on GPU hosts.
+- A squash that the deadline stops returns a shorter list, so it reports the cut
+  rather than leaving the caller to infer it. `runAnalysisLoop` maps that to
+  `analysis-timeout` on the first pass, matching its rule that `completed` is
+  only for a loop that reached its normal end. Later passes are best-effort, as
+  for the other deadline cuts.
 - The cleanup barrier is released early only while `isDrainingForCleanup()` is
   true (nothing removed yet). Accepted cost: if the abandoned reads settle
   later, the background removal can delete a `worker-result-checkpoint.json`
@@ -96,12 +107,18 @@ Backend change only; no UI files are touched.
 - **symptom** — on a GPU-off host the discovery worker goes silent after
   `analyze harmful`, never answers its request, and teardown logs "their results
   are lost" / "could not be stopped" (GRQ-7, GRQ-16 logs quoted in the issue).
-- **status** — `verified` — each regression test below was observed hitting its
-  own watchdog (for example "runAnalysisLoop never answered", "recordDirectory
-  never answered while native focus ranking was pending") against the code
-  before its fix, and passes after it.
+- **status** — `verified` — the regression test was observed failing against the
+  unfixed code and passing after the fix. On this head, `src/` was reverted to
+  `origin/Develop` and the two test files below were run: all six regression
+  tests failed (five on their watchdog, for example "recordDirectory never
+  answered while native focus ranking was pending"; the deadline-cut squash test
+  with `completed` instead of `analysis-timeout`). The two controls passed. With
+  the fix restored, all eight pass.
 - **regression test** —
   `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts::recordDirectory answers when native focus ranking never settles past the analysis deadline`
+  (also the other two cases in that file, and the four regression cases in
+  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts`, including
+  `runAnalysisLoop reports analysis-timeout when the native-path squash analysis stops itself at the deadline`)
 
 ## Acceptance Criteria
 
@@ -119,10 +136,11 @@ Backend change only; no UI files are touched.
   native-analysis-unavailable path too. — evidence:
   `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts::runAnalysisLoop`,
   `src/architecture/ErrorGuidedStructuralEvolution/DataRecorder.ts::runCleanup`,
+  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts::runAnalysisLoop reports analysis-timeout when the native-path squash analysis stops itself at the deadline`,
   `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts`,
   `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts`,
   `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` —
-  reviewer: met
+  reviewer: met (re-reviewed after the native-path squash deadline-cut fix)
 - **met** — Regression test: run the analysis with native analysis unavailable
   and one focus neuron whose squash / harmful analysis outlasts the deadline.
   Assert that the request settles by the deadline plus its grace period, and
@@ -141,6 +159,11 @@ Backend change only; no UI files are touched.
   reviewer: unrequested — reason: the error path now goes through the bounded
   `runCleanup`, which follows `shouldAwaitCleanup()` like the success path. The
   original error is still rethrown, and a cleanup failure is still logged.
+- **unrequested** — the existing fallback-analysis race is refactored onto the
+  shared `raceBudget` helper — reviewer: unrequested — reason: one race helper
+  for all four races; no behaviour change for the fallback path.
+- **unrequested** — `docs/archive/handover/issue-4280.md` and this summary —
+  reviewer: unrequested — reason: workflow records, not part of the fix.
 
 ## Standards Review
 
@@ -156,6 +179,13 @@ Backend change only; no UI files are touched.
   `docs/archive/investigations/issue-4280-verification.md:5` — reason: fixed in
   this diff (the combined analysis is now raced, and the record names exactly
   what is bounded)
+- **violation** — `AGENTS.md` §Testing ("Asserting that a specific internal
+  method was called"): the native combined analysis test counted calls to the
+  stubbed squash method — evidence:
+  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts:266` (before
+  this fix) — reason: fixed in this diff (the counter and its hook are gone; the
+  test asserts the `stalled` outcome, the WARN, and no candidates for the
+  abandoned chunk)
 - **clean** — The repository has no `CODING-STANDARDS.md`. The reviewer used
   `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`. Rules
   checked, all enforced by review only:
@@ -183,12 +213,19 @@ Backend change only; no UI files are touched.
   - a squash that settles gives no WARN and `completed` (control);
   - a squash that rejects early still rejects the loop;
   - a never-settling native combined analysis answers `stalled` with the WARN,
-    and squash is never called.
+    and the result carries no candidates for the abandoned chunk;
+  - the real squash analysis, whose record read settles after the analysis
+    deadline but inside the grace, answers `analysis-timeout` (not `completed`),
+    with no race WARN and the mapped native candidate kept.
 - `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (new), all
   through the public `recordDirectory` with awaited cleanup:
   - a read left pending during cleanup still answers;
-  - the error path rejects with the original error, with a `reads > 1` positive
-    control;
+  - the error path rejects with the original error. Two focus neurons share a
+    chunk: every `hidden-1` read fails, so the squash analysis rejects whatever
+    the read order, and every `hidden-2` read is held open. The failure waits
+    until both `hidden-2` reads are held, so the harmful-neuron analysis is
+    always still pending when cleanup starts (positive control
+    `heldReads >= 2`);
   - native focus ranking that never settles answers `analysis-timeout`, with a
     `rankCalls > 0` positive control.
 - `test/ErrorGuidedStructuralEvolution/DiscoveryCleanupReporting.ts`:
@@ -199,16 +236,24 @@ Backend change only; no UI files are touched.
   the code before its fix ("runAnalysisLoop never answered", "recordDirectory
   never answered …"). The controls passed both before and after.
 - Results on the final head:
+  - The two changed test files, alone: `AwaitedCleanupPendingReads.ts` 3/3
+    passed in three runs in a row; `NativeAnalysisDeadline.ts` 5/5 passed. Six
+    copies of `AwaitedCleanupPendingReads.ts` run together under `--parallel`
+    passed 18/18. This is the order-dependence check for the error-path case,
+    which the verifier saw fail 2 times in 9.
   - `deno test -A --parallel` over `test/ErrorGuidedStructuralEvolution/*.ts`,
-    `test/discovery/*.ts`, `test/multithreading/*.ts`,
-    `test/creature/NeuronUuidStability.ts` and
+    `test/discovery/*.ts`, `test/creature/NeuronUuidStability.ts` and
     `test/creature/SemanticVersionStability.ts`: two runs gave
-    `ok | 1184 passed | 0 failed | 35 ignored` and `1183 passed | 1 failed`.
-  - The one failure was `DiscoverAnalysisChunking.ts` "submits the focus list in
-    chunks". That file is untouched, and it passes alone. It is the existing
-    shared `.discovery/<uuid>` flake (#4367, #4369). The base branch shows the
-    same rate: two runs of the same directories on `origin/Develop` gave 0 and 1
-    failures.
+    `1042 passed | 2 failed` and `1040 passed | 4 failed`, with 35 ignored.
+  - Every failure was in an untouched file (`AnalysisCacheRelease.ts`,
+    `AnalysisLoopHeapGuard.ts`, `DiscoverAnalysisChunking.ts`,
+    `DiscoverAnalysisPerChunkTimeout.ts`, `DiscoverAnalysisStallWarmup.ts`), and
+    each passes alone. The log shows the existing shared `.discovery/<uuid>`
+    flake (#4367, #4369): writes into `.discovery/ec18d5a8…` fail with
+    `No such file or directory` because another file's cleanup removed it. The
+    base branch shows the same rate: two runs of the same files on
+    `origin/Develop` gave `1029 passed | 1 failed` and `1026 passed | 4 failed`,
+    in the same family of files.
   - `./quality.sh --skip-tests` (format, lint, type-check, WASM sync) exited 0.
 - The two new `runAnalysisLoop` test files use file-unique creature uuids, so
   they do not share a `.discovery/<uuid>` directory with other files under
@@ -217,6 +262,13 @@ Backend change only; no UI files are touched.
 <!-- vibe-quality-gate-skipped reason="./quality.sh preflight exits 1 in this container because the native rust_scorer binary is absent (environment fault, not this change); --skip-tests stages passed and the affected test directories were run in parallel instead" -->
 
 Not checked:
+
+- the fallback (native-analysis-unavailable) path's own deadline reporting:
+  there, a squash or harmful-neuron analysis that stops itself at the deadline
+  (deadline forwarded since #4289) gives `native-analysis-unavailable`, not
+  `analysis-timeout`. That is not `completed`, but it does not name the cut. The
+  spec reviewer raised this as a concern; it predates this change and is not
+  changed here;
 
 - the full test suite, because the gate cannot run here;
 - live production behaviour;

@@ -894,12 +894,18 @@ export async function runAnalysisLoop(
         );
         // The analysis deadline, not the per-chunk one: the native combined
         // analysis has already used up the chunk's budget, so squash would
-        // otherwise stop at once on GPU hosts.
+        // otherwise stop at once on GPU hosts. A squash the deadline stops
+        // returns without the cut neurons' candidates, so it reports the cut
+        // and the outcome names it rather than claiming `completed`.
+        let squashDeadlineCut = false;
         const squashPromise = discoverStructure.analyzeSelectedNeuronsSquashes(
           chunk,
           squashHarmfulSink,
           undefined,
           analysisDeadlineFor(undefined, ctx.getTimeoutTS()),
+          () => {
+            squashDeadlineCut = true;
+          },
         );
         // deno-lint-ignore no-await-in-loop
         const squashRace = await raceBudget(squashPromise, squashBudgetMs);
@@ -925,6 +931,16 @@ export async function runAnalysisLoop(
           iterationStalled = true;
         } else {
           candidateSquashes = squashRace.value;
+          if (squashDeadlineCut) {
+            if (retryAttempt === 0) deadlineCutFirstPassFlag = true;
+            if (shouldLogDiscovery(config)) {
+              getLogger().info(
+                `Discovery ${
+                  blue(ID)
+                } squash analysis on chunk ${chunkIdx}/${chunks.length} stopped at the analysis deadline before every neuron was analysed (Issue #4280)`,
+              );
+            }
+          }
         }
         if (!squashTimedOut && squashHarmfulSink.length > 0) {
           removeHarmfulNeurons = removeHarmfulNeurons
