@@ -105,7 +105,8 @@ async function run(options: {
   });
   const perfStats = new DiscoveryPerformanceStats();
   const phaseDiagnostics = new PhaseDiagnostics("analysis");
-  const deadlineMs = Date.now() + options.deadlineAheadMs;
+  // A fixed clock keeps the deadline from drifting with real time.
+  const deadlineMs = 1_000 + options.deadlineAheadMs;
   structure.extendTimeoutForAnalysis(600);
 
   const warnings: string[] = [];
@@ -132,6 +133,7 @@ async function run(options: {
           analysisChunkSize: 1,
           perChunkMaxMs: 0,
           perChunkGraceMs: 10,
+          now: () => 1_000,
           getTimeoutTS: () => deadlineMs,
           refreshAnalysisTimeout: () => {},
           runParallelAnalysis: options.runParallelAnalysis,

@@ -950,6 +950,14 @@ the candidates found so far; on the first pass the result's `analysisOutcome` is
 `analysis-timeout`. The abandoned selection stays tracked, so the bounded
 cleanup drains it in the background.
 
+The native-path squash analysis of each chunk is raced the same way (Issue
+#4280), because it loads records per neuron and a read that never settles would
+hold the whole request. It is given the analysis deadline, not the per-chunk
+one, since the native combined analysis has already used the chunk's budget. On
+timeout the analysis loop logs a `squash analysis still running` WARN, abandons
+the squash, keeps the native candidates already mapped for that chunk, stops
+submitting further chunks, and reports `analysisOutcome` `stalled`.
+
 #### 🪣 Diversity floor: water-fill cap and drought round-robin (#3074)
 
 The squared `error × impact` weighting above is deliberately aggressive, but on

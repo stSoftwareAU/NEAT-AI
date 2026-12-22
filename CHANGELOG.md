@@ -190,7 +190,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   that never settles no longer keeps the analysis loop from returning. The loop
   logs a `focus selection still running` WARN, abandons the selection, and the
   result's `analysisOutcome` is `analysis-timeout` when it happens on the first
-  pass.
+  pass. The native-path squash analysis of each chunk is raced the same way: on
+  timeout it logs a `squash analysis still running` WARN, keeps the native
+  candidates already mapped for that chunk, and the result reports
+  `analysisOutcome` `stalled`.
 
 - **Issue #4296:** `calculateError` for Mish, Swish and GELU deep in the
   negative tail no longer returns 0 or the ±100 clamp. The `neatCore` pin moves

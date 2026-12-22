@@ -300,6 +300,10 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
         outcome.error.message.includes("record read failed"),
       `expected the original error, got: ${String(outcome.error)}`,
     );
+    assert(
+      reads > 1,
+      "no second read was left pending, so cleanup had nothing to wait on",
+    );
   } finally {
     clearTimeout(watchdog);
     openGate();

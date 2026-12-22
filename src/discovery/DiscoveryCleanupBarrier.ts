@@ -18,10 +18,10 @@
  * cleanup (Issue #4280): once `runCleanup` has waited past its bound, a cleanup
  * that is still draining in-flight data reads — and so has not started
  * removing anything — is released from the barrier, while one that has started
- * its removal stays registered until it settles. A
- * cleanup released early can still remove the directory after a writer has
- * written into it, if its abandoned reads settle later (accepted: the
- * checkpoint is only a safety net for a lost wire message).
+ * its removal stays registered until it settles. A cleanup released early can
+ * still remove the directory after a writer has written into it, if its
+ * abandoned reads settle later (accepted: the checkpoint is only a safety net
+ * for a lost wire message).
  *
  * The barrier orders a writer against the cleanup **it can see**. It is not a
  * lock: it does not stop an unrelated process removing the directory, which

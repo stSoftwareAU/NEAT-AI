@@ -1,0 +1,234 @@
+/**
+ * Issue #4280: the squash analysis on the native path loads records per neuron,
+ * so a read that never settles would hold the whole request forever. A
+ * discovery past its analysis deadline must still answer, and must keep the
+ * native candidates already mapped for the chunk.
+ */
+import { assert, assertEquals, assertFalse, assertRejects } from "@std/assert";
+import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import { Creature } from "@creature";
+import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
+import { DiscoveryPerformanceStats } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryPerformance.ts";
+import { PhaseDiagnostics } from "@architecture/ErrorGuidedStructuralEvolution/PhaseDiagnostics.ts";
+import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
+import { runAnalysisLoop } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
+import type { DataRecordInterface } from "@architecture/DataSet.ts";
+import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
+import { initWasmForTests } from "../_initWasm.ts";
+
+function makeTestCreature(): Creature {
+  const json: CreatureExport = {
+    input: 2,
+    output: 1,
+    neurons: [
+      { uuid: "hidden-a", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
+      { uuid: "hidden-b", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
+      { uuid: "output-0", type: "output", squash: IDENTITY.NAME, bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "hidden-a", weight: 0.5 },
+      { fromUUID: "input-1", toUUID: "hidden-b", weight: -0.5 },
+      { fromUUID: "hidden-a", toUUID: "output-0", weight: 0.5 },
+      { fromUUID: "hidden-b", toUUID: "output-0", weight: -0.25 },
+    ],
+  };
+  const creature = Creature.fromJSON(json);
+  creature.validate();
+  CreatureUtil.makeUUID(creature);
+  return creature;
+}
+
+function makeTrainingData(): DataRecordInterface[] {
+  const samples: DataRecordInterface[] = [];
+  for (let i = 0; i < 20; i++) {
+    samples.push({
+      input: Float32Array.from([i / 20, (i + 1) / 20]),
+      output: Float32Array.from([i / 10]),
+    });
+  }
+  return samples;
+}
+
+type Squashes = DiscoverStructure["analyzeSelectedNeuronsSquashes"];
+type Mapper = DiscoverStructure["mapRustAnalysisCandidates"];
+type Ensure = DiscoverStructure["ensureRustCombinedAnalysis"];
+
+/** The candidate the mapped native bundle carries, recognisable in the result. */
+const MAPPED_CANDIDATE = {
+  fromNeuronUuid: "input-0",
+  toNeuronUuid: "hidden-b",
+  weight: 0.125,
+  comment: "native-mapped-candidate-4280",
+} as unknown as CandidateSynapse;
+
+interface Outcome {
+  readonly answered: boolean;
+  readonly analysisOutcome?: string;
+  readonly result?: DiscoverResult;
+  readonly warnings: string[];
+  readonly error?: unknown;
+}
+
+/** Hang bound for the whole call, not a measurement. */
+const WATCHDOG_MS = 10_000;
+
+async function run(squash: () => ReturnType<Squashes>): Promise<Outcome> {
+  await initWasmForTests();
+  const creature = makeTestCreature();
+  const tempParquetPath = await Deno.makeTempFile({
+    prefix: "native-squash-deadline-",
+    suffix: ".parquet",
+  });
+  const deps: Partial<DiscoverStructureDeps> = {
+    isRustDiscoveryEnabled: () => true,
+    isRustLibraryAvailable: () => true,
+    recordDiscovery: () => ({ success: true, file: tempParquetPath }),
+    mergeDiscoveryParquet: () => ({
+      success: true,
+      outputFile: tempParquetPath,
+    }),
+    analyzeParallel: () => null,
+    readDiscoveryRecords: () => ({ success: true, records: [] }),
+  };
+  const structure = new DiscoverStructure(creature, 600, 100, deps);
+  const neuronPromises = new Map<number, Promise<void>>();
+  structure.initialize(neuronPromises);
+  structure.record(makeTrainingData(), neuronPromises);
+  await structure.flushRustRecording();
+
+  let selections = 0;
+  structure.selectNeuronsWeightedByError = () =>
+    Promise.resolve(++selections === 1 ? [1] : []);
+  structure.ensureRustCombinedAnalysis = (() =>
+    Promise.resolve({
+      success: true,
+      truncated: false,
+    })) as unknown as Ensure;
+  structure.mapRustAnalysisCandidates = (() => ({
+    helpfulSynapses: [MAPPED_CANDIDATE],
+    helpfulNeurons: [],
+    coordinatedStructuralCandidates: [],
+  })) as unknown as Mapper;
+  structure.analyzeSelectedNeuronsSquashes = squash as unknown as Squashes;
+
+  const config = createNeatConfig({
+    discoveryAnalysisTimeoutMinutes: 10,
+    discoveryMaxNeurons: 3,
+    discoveryAnalysisChunkSize: 1,
+    discoveryAnalysisPerChunkMaxMs: 0,
+  });
+  const perfStats = new DiscoveryPerformanceStats();
+  const phaseDiagnostics = new PhaseDiagnostics("analysis");
+  const deadlineAheadMs = 50;
+  structure.extendTimeoutForAnalysis(600);
+
+  const warnings: string[] = [];
+  const original = getLogger();
+  const capturing: Logger = {
+    debug: () => {},
+    info: () => {},
+    warn: (...args: unknown[]) => {
+      warnings.push(args.map(String).join(" "));
+    },
+    error: () => {},
+  };
+  setLogger(capturing);
+
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = await Promise.race([
+      runAnalysisLoop(
+        {
+          ID: "T-4280-squash",
+          config,
+          discoveryMaxNeurons: 3,
+          costOfGrowth: 0,
+          analysisChunkSize: 1,
+          perChunkMaxMs: 0,
+          perChunkGraceMs: 10,
+          now: () => 1_000,
+          getTimeoutTS: () => 1_000 + deadlineAheadMs,
+          refreshAnalysisTimeout: () => {},
+          heapCriticalProbe: () => false,
+        },
+        structure,
+        perfStats,
+        phaseDiagnostics,
+      ).then(
+        (r) => ({ r }),
+        (error: unknown) => ({ error }),
+      ),
+      new Promise<"watchdog">((resolve) => {
+        watchdog = setTimeout(() => resolve("watchdog"), WATCHDOG_MS);
+      }),
+    ]);
+    if (result === "watchdog") return { answered: false, warnings };
+    if ("error" in result) {
+      return { answered: true, warnings, error: result.error };
+    }
+    return {
+      answered: true,
+      analysisOutcome: result.r.analysisOutcome,
+      result: result.r,
+      warnings,
+    };
+  } finally {
+    clearTimeout(watchdog);
+    setLogger(original);
+    await structure.cleanUp();
+    try {
+      await Deno.remove(tempParquetPath);
+    } catch {
+      // Ignore cleanup failures
+    }
+  }
+}
+
+const squashWarn = (o: Outcome) =>
+  o.warnings.filter((m) => m.includes("squash analysis still running"));
+
+Deno.test("runAnalysisLoop answers past the deadline when the native squash analysis never settles", async () => {
+  const outcome = await run(() => new Promise(() => {}));
+  assert(outcome.answered, "runAnalysisLoop never answered");
+  assertEquals(outcome.analysisOutcome, "stalled");
+  assert(
+    squashWarn(outcome).length > 0,
+    `expected a 'squash analysis still running' WARN: ${
+      JSON.stringify(outcome.warnings)
+    }`,
+  );
+  assert(
+    outcome.result?.addHelpfulSynapses?.includes(MAPPED_CANDIDATE),
+    "the native candidates already mapped were dropped",
+  );
+});
+
+Deno.test("runAnalysisLoop completes without a squash WARN when the native squash analysis settles", async () => {
+  const outcome = await run(() => Promise.resolve([]));
+  assert(outcome.answered, "runAnalysisLoop never answered");
+  assertEquals(squashWarn(outcome), []);
+  assert(
+    outcome.analysisOutcome !== "stalled",
+    `a settled squash must not stall, got ${outcome.analysisOutcome}`,
+  );
+  assertEquals(outcome.analysisOutcome, "completed");
+});
+
+Deno.test("runAnalysisLoop still rejects with the squash error when it fails before the deadline", async () => {
+  const outcome = await run(() => Promise.reject(new Error("squash exploded")));
+  assert(outcome.answered, "runAnalysisLoop never answered");
+  await assertRejects(
+    () => Promise.reject(outcome.error),
+    Error,
+    "squash exploded",
+  );
+  assertFalse(
+    squashWarn(outcome).length > 0,
+    "a rejection must not be reported as a timeout",
+  );
+});

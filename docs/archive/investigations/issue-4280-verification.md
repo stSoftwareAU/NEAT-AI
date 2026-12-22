@@ -2,8 +2,9 @@
 
 Part of [#4280](https://github.com/stSoftwareAU/NEAT-AI/issues/4280). The
 tracing, analysis-deadline and estimator changes are merged, and a follow-up
-change bounds awaited cleanup so pending record reads no longer hold the
-response. Closing production evidence remains missing. Here,
+change bounds awaited cleanup, focus selection, and the squash analysis on both
+the native and fallback paths, so pending record reads and stuck native work no
+longer hold the response. Closing production evidence remains missing. Here,
 [Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
 error-guided structural search. GPU means graphics processing unit.
 
@@ -126,16 +127,20 @@ safety net. Focus selection is bounded the same way: `runAnalysisLoop` races
 `selectNeuronsWeightedByError` (which can wait on native ranking) against the
 analysis deadline plus the per-chunk grace, abandons it with a
 `focus selection still running` WARN, and reports `analysis-timeout` on the
-first pass. Regression tests:
-`test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts` (unit) and the
-native-ranking case in
-`test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts`. Further
-regression tests:
-`test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (public
-`recordDirectory`, native analysis unavailable, a focus-neuron record read held
-open, awaited cleanup) and the barrier cases in
-`test/ErrorGuidedStructuralEvolution/DiscoveryCleanupReporting.ts`. This does
-not change the production-evidence criterion, which remains missing.
+first pass. The native-path squash analysis is now raced the same way, logging a
+`squash analysis still running` WARN and reporting `stalled` while keeping the
+native candidates already mapped. Regression tests:
+
+- `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts` (unit)
+- `test/ErrorGuidedStructuralEvolution/NativeSquashDeadline.ts` (unit, native
+  squash analysis that never settles)
+- `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (public
+  `recordDirectory`, native analysis unavailable, a focus-neuron record read
+  held open, awaited cleanup, including the native-ranking case)
+- the barrier cases in
+  `test/ErrorGuidedStructuralEvolution/DiscoveryCleanupReporting.ts`
+
+This does not change the production-evidence criterion, which remains missing.
 
 ## Production evidence searched
 

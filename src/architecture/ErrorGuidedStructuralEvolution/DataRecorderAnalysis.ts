@@ -769,6 +769,7 @@ export async function runAnalysisLoop(
       let removeHarmfulSynapse: CandidateSynapse | undefined;
       let removeHarmfulNeurons: CandidateHarmfulNeuron[] | undefined;
       let candidateSquashes: CandidateSquash[] | undefined;
+      let squashTimedOut = false;
 
       const parallelStartTime = now();
       // Map the first call's outcome rather than issuing a second native
@@ -838,10 +839,73 @@ export async function runAnalysisLoop(
         // logged, leaving the bad neuron in place to break WASM
         // compilation downstream. Now they feed into removeHarmfulNeurons.
         const squashHarmfulSink: CandidateHarmfulNeuron[] = [];
-        // deno-lint-ignore no-await-in-loop
-        candidateSquashes = await discoverStructure
-          .analyzeSelectedNeuronsSquashes(chunk, squashHarmfulSink);
-        if (squashHarmfulSink.length > 0) {
+        // Issue #4280: the squash analysis loads records per neuron, so a read
+        // that never settles would hold the whole request. Race it against the
+        // analysis deadline plus grace, like focus selection. A rejection
+        // before the timer fires propagates unchanged.
+        const squashBudgetMs = analysisRaceBudgetMs(
+          0,
+          chunkGraceMs,
+          ctx.getTimeoutTS() - now(),
+        );
+        // The analysis deadline, not the per-chunk one: the native combined
+        // analysis has already used up the chunk's budget, so squash would
+        // otherwise stop at once on GPU hosts.
+        const squashPromise = discoverStructure.analyzeSelectedNeuronsSquashes(
+          chunk,
+          squashHarmfulSink,
+          undefined,
+          analysisDeadlineFor(undefined, ctx.getTimeoutTS()),
+        );
+        if (squashBudgetMs > 0) {
+          let squashTimer: ReturnType<typeof setTimeout> | undefined;
+          const squashTimedOutMarker = Symbol("squash-analysis-timeout");
+          let raced:
+            | CandidateSquash[]
+            | undefined
+            | typeof squashTimedOutMarker;
+          try {
+            // deno-lint-ignore no-await-in-loop
+            raced = await Promise.race([
+              squashPromise,
+              new Promise<typeof squashTimedOutMarker>((resolve) => {
+                squashTimer = setTimeout(
+                  () => resolve(squashTimedOutMarker),
+                  squashBudgetMs,
+                );
+              }),
+            ]);
+          } finally {
+            clearTimeout(squashTimer);
+          }
+          if (raced === squashTimedOutMarker) {
+            squashPromise.catch((error: unknown) => {
+              getLogger().warn(
+                `[Neat] Discovery ${
+                  blue(ID)
+                } abandoned squash analysis later failed: ${String(error)}`,
+              );
+            });
+            getLogger().warn(
+              `[Neat] Discovery ${blue(ID)} squash analysis still running ${
+                format(squashBudgetMs, { ignoreZero: true })
+              } after it started on chunk ${chunkIdx}/${chunks.length}, past the analysis deadline + grace ${
+                format(Math.max(0, chunkGraceMs), { ignoreZero: true })
+              }; abandoning it and answering with the candidates found so far (Issue #4280)`,
+            );
+            candidateSquashes = undefined;
+            squashTimedOut = true;
+            // Keep going to `accumulateResults` so the native candidates
+            // already mapped for this chunk are not lost.
+            iterationStalled = true;
+          } else {
+            candidateSquashes = raced;
+          }
+        } else {
+          // deno-lint-ignore no-await-in-loop
+          candidateSquashes = await squashPromise;
+        }
+        if (!squashTimedOut && squashHarmfulSink.length > 0) {
           removeHarmfulNeurons = removeHarmfulNeurons
             ? [...removeHarmfulNeurons, ...squashHarmfulSink]
             : squashHarmfulSink;
@@ -1001,6 +1065,10 @@ export async function runAnalysisLoop(
       // lowers the chance of tripping the `MemoryMonitor` CRITICAL
       // threshold at the extension boundary.
       discoverStructure.releaseCombinedRustAnalysisCache();
+
+      // The squash analysis was abandoned past the deadline: stop here, so no
+      // further chunk waits on the same stuck record reads (Issue #4280).
+      if (squashTimedOut) break;
 
       // The chunk completed (the Rust FFI call returned). Record it for
       // the warm-up gate and rate-of-change check (Issue #2513).
