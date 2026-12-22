@@ -132,6 +132,12 @@ async function runFallbackAnalysis(
     prefix: "fallback-analysis-worker-",
     suffix: ".parquet",
   });
+  // A private discovery base directory: the shared `.discovery/<creature uuid>`
+  // is also used by sibling test files built on the same deep layered creature,
+  // and another process's clean-up would remove it mid-analysis.
+  const discoveryBaseDir = await Deno.makeTempDir({
+    prefix: "fallback-analysis-discovery-",
+  });
   let nativeAttempted = false;
   let armedReads = 0;
   const structure = new DiscoverStructure(creature, 600, 100, {
@@ -153,7 +159,7 @@ async function runFallbackAnalysis(
       armedReads++;
       return { success: true, records };
     },
-  });
+  }, { baseDirectory: discoveryBaseDir });
   structure.configureLogging({ verbose: true, discoveryID: "worker-4280" });
   const neuronPromises = new Map<number, Promise<void>>();
   structure.initialize(neuronPromises);
@@ -210,6 +216,7 @@ async function runFallbackAnalysis(
     nowStub.restore();
     await structure.cleanUp();
     await Deno.remove(tempParquetPath).catch(() => {});
+    await Deno.remove(discoveryBaseDir, { recursive: true }).catch(() => {});
   }
   return { deadlineMs, settledAtMs, armedReads, nativeAttempted, traceLines };
 }
