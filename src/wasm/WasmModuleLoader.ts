@@ -242,6 +242,10 @@ let pruneSynapseFn: ((request: string) => string) | null = null;
 // Core's `compact_creature` is the one implementation of the compaction passes
 // once they are switched over. `null` until a bundle that exports it loads.
 let compactCreatureFn: ((request: string) => string) | null = null;
+// Issue #4338 - the frozen structure rule and refit lever (JSON request in,
+// JSON response out). Core owns what "in place" means for frozen parts.
+let checkFrozenStructureFn: ((request: string) => string) | null = null;
+let refitFrozenFn: ((request: string) => string) | null = null;
 export type DuplicateSynapsesIndexedFn = (
   from: Uint32Array,
   to: Uint32Array,
@@ -294,6 +298,12 @@ let scanMaxWeightFn:
     newWeight: number,
   ) => Float64Array)
   | null = null;
+// Issue #4340 - graduated magnitude outlier repair. Core owns the decade step
+// and the decade-weighted pick; ModWeight and ModBias reach them through these.
+let shrinkOutlierFn: ((value: number, limit: number) => number) | null = null;
+let pickOutlierFn:
+  | ((values: Float64Array, limit: number, draw: number) => number)
+  | null = null;
 let scanMaxBiasFn:
   | ((
     weights: Float64Array,
@@ -302,6 +312,28 @@ let scanMaxBiasFn:
     newBias: number,
   ) => Float64Array)
   | null = null;
+
+// Issue #4303 - Score formula function pointers. NEAT-AI-core owns the formula;
+// each export throws a JS Error carrying core's message when it refuses an
+// argument.
+let valuePenaltyFn: ((value: number) => number) | null = null;
+let magnitudePenaltyFn: ((value: number) => number) | null = null;
+let meanMagnitudePenaltyFn: ((values: Float64Array) => number) | null = null;
+let sumMagnitudePenaltiesFn:
+  | ((weights: Float64Array, biases: Float64Array) => number)
+  | null = null;
+let calculateScoreFn:
+  | ((
+    error: number,
+    hiddenNeuronCount: number,
+    synapseCount: number,
+    squashComplexityPenalty: number,
+    meanValuePenalty: number,
+    growthCost: number,
+    semanticVersion?: string | null,
+  ) => number)
+  | null = null;
+let magnitudeCostFn: (() => number) | null = null;
 
 // ---------------------------------------------------------------------------
 // Helpers to populate function pointers from a module
@@ -342,6 +374,9 @@ function assignFunctionPointers(module: WasmModule): void {
   pruneNeuronFn = module.prune_neuron;
   // Issue #3976 - typed synapse pruning
   pruneSynapseFn = module.prune_synapse;
+  // Issue #4338 - the frozen structure rule and refit lever
+  checkFrozenStructureFn = module.check_frozen_structure;
+  refitFrozenFn = module.refit_frozen;
   // Issue #4196 - whole-creature compaction. Read defensively: the pinned
   // bundle may predate the export, and an absent export must leave the pointer
   // null rather than bound to `undefined`.
@@ -368,6 +403,17 @@ function assignFunctionPointers(module: WasmModule): void {
   computeScoreComponentsFn = module.compute_score_components;
   scanMaxWeightFn = module.scan_max_weight;
   scanMaxBiasFn = module.scan_max_bias;
+  // Issue #4303 - Score formula. A bundle that lacks an export leaves the
+  // pointer unset, so the wrapper's requireWasm throws a named error.
+  valuePenaltyFn = module.value_penalty;
+  magnitudePenaltyFn = module.magnitude_penalty;
+  meanMagnitudePenaltyFn = module.mean_magnitude_penalty;
+  sumMagnitudePenaltiesFn = module.sum_magnitude_penalties;
+  calculateScoreFn = module.calculate_score;
+  magnitudeCostFn = module.magnitude_cost;
+  // Issue #4340 - graduated magnitude outlier repair
+  shrinkOutlierFn = module.shrink_outlier;
+  pickOutlierFn = module.pick_outlier;
 }
 
 // ---------------------------------------------------------------------------
@@ -631,6 +677,49 @@ export function getScanMaxWeightFn(): typeof scanMaxWeightFn {
 
 export function getScanMaxBiasFn(): typeof scanMaxBiasFn {
   return scanMaxBiasFn;
+}
+
+// Issue #4303 - Score formula function pointer getters
+export function getValuePenaltyFn(): typeof valuePenaltyFn {
+  return valuePenaltyFn;
+}
+
+export function getMagnitudePenaltyFn(): typeof magnitudePenaltyFn {
+  return magnitudePenaltyFn;
+}
+
+export function getMeanMagnitudePenaltyFn(): typeof meanMagnitudePenaltyFn {
+  return meanMagnitudePenaltyFn;
+}
+
+export function getSumMagnitudePenaltiesFn(): typeof sumMagnitudePenaltiesFn {
+  return sumMagnitudePenaltiesFn;
+}
+
+export function getCalculateScoreFn(): typeof calculateScoreFn {
+  return calculateScoreFn;
+}
+
+export function getMagnitudeCostFn(): typeof magnitudeCostFn {
+  return magnitudeCostFn;
+}
+
+// Issue #4338 - the frozen structure rule and refit lever getters
+export function getCheckFrozenStructureFn(): typeof checkFrozenStructureFn {
+  return checkFrozenStructureFn;
+}
+
+export function getRefitFrozenFn(): typeof refitFrozenFn {
+  return refitFrozenFn;
+}
+
+// Issue #4340 - graduated magnitude outlier repair getters
+export function getShrinkOutlierFn(): typeof shrinkOutlierFn {
+  return shrinkOutlierFn;
+}
+
+export function getPickOutlierFn(): typeof pickOutlierFn {
+  return pickOutlierFn;
 }
 
 // Issue #1959 - Topology operation getters
