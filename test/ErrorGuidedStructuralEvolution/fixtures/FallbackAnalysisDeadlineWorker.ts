@@ -64,7 +64,18 @@ export interface FallbackDeadlineReport {
   nativeAttempted: boolean;
   /** The worker's `[discovery-analysis]` trace lines. */
   traceLines: string[];
+  /**
+   * Every other log line the worker emitted (capped at `MAX_LOG_LINES`), so a
+   * run that never reaches native analysis shows why: the analysis loop logs
+   * "focus selection still running" or "native combined analysis still
+   * running" before it gives up, and those carry no `[discovery-analysis]`
+   * prefix.
+   */
+  logLines: string[];
 }
+
+/** Cap on `logLines`, so a noisy run cannot flood the assertion message. */
+const MAX_LOG_LINES = 100;
 
 function makeCreature(): Creature {
   const json: CreatureExport = {
@@ -102,6 +113,17 @@ function makeTrainingData(inputs: number): DataRecordInterface[] {
 
 /** Fake milliseconds one clock read costs when the request supplies its creature. */
 const SUPPLIED_CREATURE_STEP_MS = 1;
+/**
+ * Analysis budget on the fake clock for a supplied creature. The loop races
+ * focus selection and the combined analysis with a real `setTimeout` of the
+ * remaining budget plus grace, and this fixture's fake clock does not move
+ * before the first armed read, so the budget is also real time. A loaded
+ * runner can need longer than a 5 s budget to select focus on the deep
+ * creature, which would answer before native analysis is attempted. Ten
+ * minutes keeps the real-time race from firing first; the settle-by-deadline
+ * assertion still holds because the fake clock advances 1 ms per read.
+ */
+const SUPPLIED_CREATURE_BUDGET_MS = 600_000;
 
 async function runFallbackAnalysis(
   supplied?: CreatureExport,
@@ -114,9 +136,11 @@ async function runFallbackAnalysis(
   }
   const stepMs = supplied ? SUPPLIED_CREATURE_STEP_MS : CHECK_STEP_MS;
   const traceLines: string[] = [];
+  const logLines: string[] = [];
   const keep = (...args: unknown[]) => {
     const line = args.map(String).join(" ");
     if (line.includes("[discovery-analysis]")) traceLines.push(line);
+    else if (logLines.length < MAX_LOG_LINES) logLines.push(line);
   };
   const logger: Logger = { debug: keep, info: keep, warn: keep, error: keep };
 
@@ -174,7 +198,8 @@ async function runFallbackAnalysis(
   // DEADLINE_CHECK_INTERVAL_RECORDS records) advances the clock by
   // CHECK_STEP_MS. A compute that never checked would not advance it at all.
   const startMs = 4_000_000_000_000;
-  const deadlineMs = startMs + FIXTURE_BUDGET_MS;
+  const deadlineMs = startMs +
+    (supplied ? SUPPLIED_CREATURE_BUDGET_MS : FIXTURE_BUDGET_MS);
   let clock = startMs;
   const nowStub = stub(Date, "now", () => {
     // Only reads after the focus neuron's records were loaded are compute.
@@ -211,7 +236,14 @@ async function runFallbackAnalysis(
     await structure.cleanUp();
     await Deno.remove(tempParquetPath).catch(() => {});
   }
-  return { deadlineMs, settledAtMs, armedReads, nativeAttempted, traceLines };
+  return {
+    deadlineMs,
+    settledAtMs,
+    armedReads,
+    nativeAttempted,
+    traceLines,
+    logLines,
+  };
 }
 
 if (import.meta.main) {
