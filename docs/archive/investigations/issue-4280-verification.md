@@ -174,7 +174,7 @@ accepted host's log is present.
   supplements the path queries and complete current tree; it does not prove
   anything about unpublished logs or differently named historical files.
 
-Release availability is confirmed:
+At that snapshot, release availability is confirmed:
 [v9.1.42](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.42),
 published `2026-12-18T18:47:42Z`, resolves directly to the #4336 merge commit
 `c9d8195661f157e1a80feba2a0266abf241b3535`. The downstream consumer's
@@ -220,9 +220,12 @@ earlier one. Every log-push commit subject among the archive's 500 most recent
 commits records a non-zero exit status: 438 `status 1`, 2 `status 137`, 1
 `status 133` and 1 `status 46`; the rest are triage commits. Consequently, a
 clean run on the fixed release, which the closing criterion needs, is never
-published. The archive can only ever show a failing run, never the closing clean
-run. An absent GRQ-7 or GRQ-16 file therefore means no failing run from that
-host was published. It is neither a pass nor evidence that a run happened.
+published. The archive can only ever show a failing or degraded run, never the
+closing clean run. Triage deletes each log once it has been classified, so the
+current tree says nothing either way: GRQ-7 published a failure log on 14
+December and GRQ-16 on 16 December, and both are absent now. Only the path
+history shows whether a failing run was published, and neither the tree nor the
+history can show a pass or prove that a run happened.
 
 Release availability (22 December): the code changes of #4286, #4289, #4291 and
 #4336 first shipped in
@@ -253,8 +256,8 @@ still does not establish what either accepted host executed.
    teardown and return, including standard error. Copy the complete host log
    file (`~/logs/node-<pid>.log` for the runner's node process, else
    `~/logs/node.log`) to a private scratch location. The archive receives only
-   failing runs, so it never holds the log of a successful run. A rotated tail,
-   missing start, process kill, interrupted copy or unfinished teardown is
+   failing or degraded runs, so it never holds the log of a clean run. A rotated
+   tail, missing start, process kill, interrupted copy or unfinished teardown is
    inconclusive.
 4. Check the archive for a failing run. A new push from either host after the
    fixed release is a failure to triage, not closing evidence. Freeze the
@@ -270,19 +273,24 @@ still does not establish what either accepted host executed.
    timeout 30 gh api "repos/$archive_repository/git/trees/$archive_revision?recursive=1" \
      --jq '{sha,truncated,paths:[.tree[].path]}'
    timeout 30 gh api "repos/$archive_repository/commits?sha=$archive_revision&since=2026-12-22T10:18:03Z&path=GRQ-7-nigel.log&per_page=100" \
-     --paginate --jq '[.[]|{sha,date:.commit.committer.date}]'
+     --paginate --jq '[.[]|{sha,date:.commit.committer.date,subject:(.commit.message|split("\n")[0])}]'
    timeout 30 gh api "repos/$archive_repository/commits?sha=$archive_revision&since=2026-12-22T10:18:03Z&path=GRQ-16-grq.log&per_page=100" \
-     --paginate --jq '[.[]|{sha,date:.commit.committer.date}]'
+     --paginate --jq '[.[]|{sha,date:.commit.committer.date,subject:(.commit.message|split("\n")[0])}]'
    ```
 
-   Any commit these queries return is a failing run from that host after the
-   fixed release: triage it for this issue's signature (`results are lost`,
-   `could not be stopped`) before treating it as a recurrence; it is never
-   closing evidence. The evidence file is the host copy from step 3, not an
-   archive download. Check that it is complete, from the start of `evolveDir`
-   through teardown and return, and check that the archive tree was not
-   truncated. Do not commit raw production logs, credentials, input data or
-   domain-specific output here.
+   The path queries also return triage commits that remove a log; their subject
+   names the triage, not a host run, and they are not runs. A push commit's
+   subject names the host, user and exit status. The publish time alone does not
+   show which release ran, so read the pushed log's runtime release banner: only
+   a push from 9.1.57 or later is a failure on the fixed release. Triage such a
+   push for this issue's signature (`results are lost`, `could not be stopped`)
+   before treating it as a recurrence; it is never closing evidence. A
+   degraded-but-green run is published under the same name with a `-degraded`
+   suffix (for example `GRQ-7-nigel-degraded.log`); query those paths the same
+   way. The evidence file is the host copy from step 3, not an archive download.
+   Check that it is complete, from the start of `evolveDir` through teardown and
+   return, and check that the archive tree was not truncated. Do not commit raw
+   production logs, credentials, input data or domain-specific output here.
 5. Record the full discovery identifier and worker/task identifier. Quote its
    neuron entry/exit lines, `analysis complete`, cleanup completion,
    `[Worker] Discovery complete ... preparing response...`, and caller-side
