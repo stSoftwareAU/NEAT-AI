@@ -1,23 +1,29 @@
 import { assert } from "@std/assert";
 import type { CachedScoreComponents, Creature } from "@creature";
-import { SEMANTIC_MAJOR_VERSION } from "@upgrade/Upgrade.ts";
 import { getLogger } from "@utils/Logger.ts";
 import {
   assertFiniteNonNegative,
   assertFiniteNumber,
 } from "@utils/NumericValidation.ts";
 import {
+  wasmCalculateScore,
   wasmComputeScoreComponents,
+  wasmMagnitudePenalty,
+  wasmMeanMagnitudePenalty,
   wasmScanMaxBias,
   wasmScanMaxWeight,
+  wasmSumMagnitudePenalties,
+  wasmValuePenalty,
 } from "@wasm/WasmStandaloneFunctions.ts";
+// Scoring needs core. This honours the workers' skip flag, so a worker still
+// takes the bundle from its parent's payload instead of loading its own copy.
+import "@wasm/WasmAutoInit.ts";
 
 /**
  * Calculates the fitness score for a creature based on its error and complexity.
  *
- * The score is computed as: 1 - error - complexityPenalty - versionPenalty
- * where complexityPenalty accounts for the number of hidden neurons, synapses,
- * and activation function complexity.
+ * NEAT-AI-core's `neat-core/src/score.rs` owns the formula. This module
+ * marshals cached components to WASM and maintains incremental statistics.
  *
  * Issue #1011: Weight/bias statistics are now cached to avoid redundant iterations
  * over synapses and neurons on every score calculation.
@@ -25,7 +31,7 @@ import {
  * @param creature - The creature to score
  * @param error - The error value from fitness evaluation
  * @param growthCost - The cost factor for network complexity
- * @returns A score between 0 and 1, where higher is better
+ * @returns A score at most 1, where higher is better
  * @throws {Error} When input parameters are invalid (NaN, negative, etc.)
  *
  * @example
@@ -52,36 +58,8 @@ export function calculate(
 }
 
 /**
- * Decades of magnitude above 1.0 that span the useful range of a weight or
- * bias. A value at or beyond `10 ** MAGNITUDE_DECADE_CAP` is treated as fully
- * penalised — nothing in this domain needs a weight that large.
- */
-export const MAGNITUDE_DECADE_CAP = 12;
-
-/**
- * Cost of a fully-saturated magnitude penalty, as a multiple of `growthCost`.
- *
- * At a `growthCost` of 1e-7 a fully-saturated creature pays 1e-5 of score.
- * Raising this is the single knob that makes magnitude matter more relative to
- * structure.
- */
-export const MAGNITUDE_COST = 100;
-
-/**
- * Calculates a penalty value based on the magnitude of a given value.
- *
- * Each **decade** of magnitude above 1.0 costs a constant amount, so growth is
- * never free: `0.999 * log10(v) / MAGNITUDE_DECADE_CAP` up to the cap, then an
- * asymptotic tail that approaches — but never reaches — 1.
- *
- * The previous curve, `1 / (1 + 1 / value)`, was already 0.990 at 100 and
- * 0.9999 at 1000, so beyond about two decades it could no longer tell a
- * sensible weight from an absurd one. Weights drifted to an average magnitude
- * in the thousands, with individual values reaching 1e+195, because nothing in
- * the score objected.
- *
- * Must stay identical to `value_penalty()` in NEAT-AI-scorer
- * `rust_scorer/src/scoring.rs` — the two engines score the same creatures.
+ * Penalty for a non-negative value, via `neat-core/src/score.rs`.
+ * Finite values above `Number.MAX_SAFE_INTEGER` are accepted without clamping.
  *
  * @param value - The value to calculate penalty for (must be non-negative)
  * @returns A penalty value in [0, 1)
@@ -94,96 +72,49 @@ export const MAGNITUDE_COST = 100;
  * ```
  */
 export function valuePenalty(value: number): number {
-  assert(value >= 0, `Value: ${value} is negative`);
-  if (value <= 1) return 0;
-
-  assert(Number.isFinite(value), `Value: ${value} is not finite`);
-  assert(value <= Number.MAX_SAFE_INTEGER, `Value: ${value} is too large`);
-
-  const decades = Math.log10(value);
-  const penalty = decades < MAGNITUDE_DECADE_CAP
-    ? 0.999 * decades / MAGNITUDE_DECADE_CAP
-    // Asymptotic tail: monotonic, continuous at the cap, always < 1.
-    : 0.999 + 0.001 * (1 - MAGNITUDE_DECADE_CAP / decades);
-
-  assertFiniteNonNegative(penalty, "Penalty");
-  assert(
-    penalty < 1,
-    `Penalty: ${penalty} is greater than or equal to 1`,
-  );
-  return penalty;
+  return wasmValuePenalty(value);
 }
 
 /**
  * Penalty charged for a single weight or bias of absolute value `value`.
  *
- * This is the call-site contract around {@link valuePenalty}: the magnitude is
- * made absolute and clamped to `Number.MAX_SAFE_INTEGER` first. Individual
- * values reach 1e+195 through compaction multiplications long before the Issue
- * #2378 overflow guard — which only clamps the aggregates — ever sees them, and
- * `valuePenalty` rejects anything past its own bound. Without the clamp the
- * magnitude that opened Issue #3881 throws instead of being charged for.
- *
- * Must stay identical to `magnitude_penalty()` in NEAT-AI-scorer
- * `rust_scorer/src/scoring.rs`. Both engines are pinned to the shared corpus in
- * `test/fixtures/scoring/magnitude-penalty-corpus.json`.
+ * Core's `neat-core/src/score.rs` owns the absolute-value conversion and
+ * clamp to `MAX_SAFE_MAGNITUDE`, pinned by the shared scoring corpus.
  *
  * @param value - A weight or bias; sign is ignored
  * @returns A penalty in [0, 1)
  */
 export function magnitudePenalty(value: number): number {
-  return valuePenalty(Math.min(Math.abs(value), Number.MAX_SAFE_INTEGER));
+  return wasmMagnitudePenalty(value);
 }
 
 /**
  * Mean {@link magnitudePenalty} over an arbitrary run of weights and biases,
  * skipping non-finite entries.
  *
- * This is the aggregate the score charges for — see
- * {@link sumOfValuePenalties}. It is exported so the callers that measure
- * magnitude *outside* the score (compaction's `calculateWeightBiasPenalty`, the
- * MCMC path's `computeCreatureWeightBiasPenalty`) charge the same shape rather
- * than each keeping a copy of a formula that has since moved. Both previously
- * averaged `(max, avg)`, which is the aggregate Issue #3881 replaced.
+ * Core's `neat-core/src/score.rs` owns the aggregate, also used by the MCMC
+ * path's `computeCreatureWeightBiasPenalty`.
  *
  * @param values - Weights and biases; signs are ignored
  * @returns The mean penalty in [0, 1), or 0 when there are no finite values
  */
 export function meanMagnitudePenalty(values: Iterable<number>): number {
-  let sum = 0;
-  let count = 0;
-  for (const value of values) {
-    if (!Number.isFinite(value)) continue;
-    sum += magnitudePenalty(value);
-    count++;
-  }
-  return count > 0 ? sum / count : 0;
+  return wasmMeanMagnitudePenalty(Float64Array.from(values));
 }
 
 /**
  * Sum of {@link magnitudePenalty} over **every** weight and bias.
  *
- * The magnitude term reads this rather than `(max, avg)`. Penalising the max
- * and the average gave the other ~38,000 values in a production creature no
- * gradient at all: growing a typical weight by a full decade moved the score by
- * ~1e-12, so evolution shaved the single largest weight and let the body of the
- * distribution drift. Averaging the per-value penalty gives every weight and
- * bias an equal say.
+ * Core's `neat-core/src/score.rs` sums weights then biases in one WASM call.
  *
  * Stored as a sum rather than a mean so a single weight or bias change updates
  * it in O(1) on the incremental-scoring paths (Issue #1045).
  */
 function sumOfValuePenalties(
-  weights: ArrayLike<number>,
-  biases: ArrayLike<number>,
+  weights: Float64Array,
+  biases: Float64Array,
 ): number {
-  let sum = 0;
-  for (let i = 0; i < weights.length; i++) {
-    sum += magnitudePenalty(weights[i]);
-  }
-  for (let i = 0; i < biases.length; i++) {
-    sum += magnitudePenalty(biases[i]);
-  }
+  const sum = wasmSumMagnitudePenalties(weights, biases);
   assertFiniteNonNegative(sum, "SumValuePenalty");
   return sum;
 }
@@ -376,25 +307,19 @@ function calculateScore(
   // Get or compute cached structure-dependent values
   const cached = computeAndCacheScoreComponents(creature);
 
-  // The magnitude term carries its own coefficient rather than sharing the
-  // squash term's /100, which is what previously capped the whole magnitude
-  // contribution at 1e-9 of score at a growthCost of 1e-7.
-  const magnitudePenalty = cached.countWeightBias > 0
+  const meanValuePenalty = cached.countWeightBias > 0
     ? cached.sumValuePenalty / cached.countWeightBias
     : 0;
 
-  const complexityPenalty = cached.hiddenNeuronCount * growthCost +
-    creature.synapses.length * growthCost / 10 +
-    cached.squashComplexityPenalty * growthCost / 100 +
-    magnitudePenalty * growthCost * MAGNITUDE_COST;
-  let versionPenalty = 0;
-  if (
-    !creature.semanticVersion ||
-    !creature.semanticVersion.startsWith(`${SEMANTIC_MAJOR_VERSION}.`)
-  ) {
-    versionPenalty = 1e-6;
-  }
-  const score = 1 - error - complexityPenalty - versionPenalty;
+  const score = wasmCalculateScore({
+    error,
+    hiddenNeuronCount: cached.hiddenNeuronCount,
+    synapseCount: creature.synapses.length,
+    squashComplexityPenalty: cached.squashComplexityPenalty,
+    meanValuePenalty,
+    growthCost,
+    semanticVersion: creature.semanticVersion,
+  });
   assert(score <= 1, `Score: ${score} is greater than 1`);
 
   return score;

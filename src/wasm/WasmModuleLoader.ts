@@ -313,6 +313,28 @@ let scanMaxBiasFn:
   ) => Float64Array)
   | null = null;
 
+// Issue #4303 - Score formula function pointers. NEAT-AI-core owns the formula;
+// each export throws a JS Error carrying core's message when it refuses an
+// argument.
+let valuePenaltyFn: ((value: number) => number) | null = null;
+let magnitudePenaltyFn: ((value: number) => number) | null = null;
+let meanMagnitudePenaltyFn: ((values: Float64Array) => number) | null = null;
+let sumMagnitudePenaltiesFn:
+  | ((weights: Float64Array, biases: Float64Array) => number)
+  | null = null;
+let calculateScoreFn:
+  | ((
+    error: number,
+    hiddenNeuronCount: number,
+    synapseCount: number,
+    squashComplexityPenalty: number,
+    meanValuePenalty: number,
+    growthCost: number,
+    semanticVersion?: string | null,
+  ) => number)
+  | null = null;
+let magnitudeCostFn: (() => number) | null = null;
+
 // ---------------------------------------------------------------------------
 // Helpers to populate function pointers from a module
 // ---------------------------------------------------------------------------
@@ -381,6 +403,14 @@ function assignFunctionPointers(module: WasmModule): void {
   computeScoreComponentsFn = module.compute_score_components;
   scanMaxWeightFn = module.scan_max_weight;
   scanMaxBiasFn = module.scan_max_bias;
+  // Issue #4303 - Score formula. A bundle that lacks an export leaves the
+  // pointer unset, so the wrapper's requireWasm throws a named error.
+  valuePenaltyFn = module.value_penalty;
+  magnitudePenaltyFn = module.magnitude_penalty;
+  meanMagnitudePenaltyFn = module.mean_magnitude_penalty;
+  sumMagnitudePenaltiesFn = module.sum_magnitude_penalties;
+  calculateScoreFn = module.calculate_score;
+  magnitudeCostFn = module.magnitude_cost;
   // Issue #4340 - graduated magnitude outlier repair
   shrinkOutlierFn = module.shrink_outlier;
   pickOutlierFn = module.pick_outlier;
@@ -647,6 +677,31 @@ export function getScanMaxWeightFn(): typeof scanMaxWeightFn {
 
 export function getScanMaxBiasFn(): typeof scanMaxBiasFn {
   return scanMaxBiasFn;
+}
+
+// Issue #4303 - Score formula function pointer getters
+export function getValuePenaltyFn(): typeof valuePenaltyFn {
+  return valuePenaltyFn;
+}
+
+export function getMagnitudePenaltyFn(): typeof magnitudePenaltyFn {
+  return magnitudePenaltyFn;
+}
+
+export function getMeanMagnitudePenaltyFn(): typeof meanMagnitudePenaltyFn {
+  return meanMagnitudePenaltyFn;
+}
+
+export function getSumMagnitudePenaltiesFn(): typeof sumMagnitudePenaltiesFn {
+  return sumMagnitudePenaltiesFn;
+}
+
+export function getCalculateScoreFn(): typeof calculateScoreFn {
+  return calculateScoreFn;
+}
+
+export function getMagnitudeCostFn(): typeof magnitudeCostFn {
+  return magnitudeCostFn;
 }
 
 // Issue #4338 - the frozen structure rule and refit lever getters
