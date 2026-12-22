@@ -294,6 +294,10 @@ let validateTopologyBatchFn:
 let computeScoreComponentsFn:
   | ((weights: Float64Array, biases: Float64Array) => Float64Array)
   | null = null;
+let shrinkOutlierFn: ((value: number, limit: number) => number) | null = null;
+let pickOutlierFn:
+  | ((values: Float64Array, limit: number, draw: number) => number)
+  | null = null;
 let scanMaxWeightFn:
   | ((
     weights: Float64Array,
@@ -301,12 +305,6 @@ let scanMaxWeightFn:
     excludeIdx: number,
     newWeight: number,
   ) => Float64Array)
-  | null = null;
-// Issue #4340 - graduated magnitude outlier repair. Core owns the decade step
-// and the decade-weighted pick; ModWeight and ModBias reach them through these.
-let shrinkOutlierFn: ((value: number, limit: number) => number) | null = null;
-let pickOutlierFn:
-  | ((values: Float64Array, limit: number, draw: number) => number)
   | null = null;
 let scanMaxBiasFn:
   | ((
@@ -406,6 +404,8 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #1519 - Standalone elastic error distribution
   distributeElasticErrorFn = module.distribute_elastic_error;
   computeScoreComponentsFn = module.compute_score_components;
+  shrinkOutlierFn = module.shrink_outlier ?? null;
+  pickOutlierFn = module.pick_outlier ?? null;
   scanMaxWeightFn = module.scan_max_weight;
   scanMaxBiasFn = module.scan_max_bias;
   // Issue #4303 - Score formula. A bundle that lacks an export leaves the
@@ -416,9 +416,6 @@ function assignFunctionPointers(module: WasmModule): void {
   sumMagnitudePenaltiesFn = module.sum_magnitude_penalties;
   calculateScoreFn = module.calculate_score;
   magnitudeCostFn = module.magnitude_cost;
-  // Issue #4340 - graduated magnitude outlier repair
-  shrinkOutlierFn = module.shrink_outlier;
-  pickOutlierFn = module.pick_outlier;
 }
 
 // ---------------------------------------------------------------------------
@@ -681,14 +678,6 @@ export function getComputeScoreComponentsFn(): typeof computeScoreComponentsFn {
   return computeScoreComponentsFn;
 }
 
-export function getScanMaxWeightFn(): typeof scanMaxWeightFn {
-  return scanMaxWeightFn;
-}
-
-export function getScanMaxBiasFn(): typeof scanMaxBiasFn {
-  return scanMaxBiasFn;
-}
-
 // Issue #4303 - Score formula function pointer getters
 export function getValuePenaltyFn(): typeof valuePenaltyFn {
   return valuePenaltyFn;
@@ -723,13 +712,20 @@ export function getRefitFrozenFn(): typeof refitFrozenFn {
   return refitFrozenFn;
 }
 
-// Issue #4340 - graduated magnitude outlier repair getters
 export function getShrinkOutlierFn(): typeof shrinkOutlierFn {
   return shrinkOutlierFn;
 }
 
 export function getPickOutlierFn(): typeof pickOutlierFn {
   return pickOutlierFn;
+}
+
+export function getScanMaxWeightFn(): typeof scanMaxWeightFn {
+  return scanMaxWeightFn;
+}
+
+export function getScanMaxBiasFn(): typeof scanMaxBiasFn {
+  return scanMaxBiasFn;
 }
 
 // Issue #1959 - Topology operation getters
