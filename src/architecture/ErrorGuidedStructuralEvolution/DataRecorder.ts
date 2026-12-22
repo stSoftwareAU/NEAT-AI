@@ -381,6 +381,8 @@ export class DataRecorder {
         filesProcessed: perfStats.filesProcessed,
         totalFiles: perfStats.recordFileSetSize ?? perfStats.totalFiles,
         timedOut: perfStats.recordTimedOut,
+        narrowed: (perfStats.recordFileSetSize ?? perfStats.totalFiles) <
+          perfStats.totalFiles,
       });
       if (
         shouldSkipAnalysisForCoverage(

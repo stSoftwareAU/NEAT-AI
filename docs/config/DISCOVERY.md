@@ -75,11 +75,15 @@ When a short warm-up shows the remaining record budget cannot reach the floor
 over the whole file list, recording does not abort. The file list is shuffled,
 so the first _k_ files are an unbiased random sample of the corpus: recording
 narrows its set to the _k_ files the measured rate can finish (90% of the
-remaining budget) and coverage is measured against that set. The floor still
-catches a rate collapse after planning. Every candidate is still scored on the
-full corpus, so a smaller sample costs search breadth, never correctness. A
-`skipped-record-coverage` result carries a `recordCoverage` report (files
-processed, planned set size, total files, records, coverage, projection, rate).
+remaining budget) and coverage is measured against that set. A narrowed set
+never holds fewer than 10 files (or the whole list when it is smaller), and a
+recording over a narrowed set that times out with fewer than 10 files processed
+is skipped whatever the floor, so a 5-file sample never passes as complete. The
+floor still catches a rate collapse after planning. Every candidate is still
+scored on the full corpus, so a smaller sample costs search breadth, never
+correctness. A `skipped-record-coverage` result carries a `recordCoverage`
+report (files processed, planned set size, total files, records, coverage,
+projection, rate).
 
 The guard only fires on a genuine timeout that left part of a **multi-file**
 dataset unread — a recording that finished normally (or a single-file dataset

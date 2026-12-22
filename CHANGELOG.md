@@ -30,7 +30,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   list, recording narrows to the prefix it can finish (`planRecordFileSetSize`,
   90% of the remaining budget) instead of aborting, and
   `discoveryMinRecordCoverage` is measured against that set. A
-  `skipped-record-coverage` result now carries a `recordCoverage` report.
+  `skipped-record-coverage` result now carries a `recordCoverage` report. A
+  narrowed set that times out with fewer than 10 files recorded is still
+  skipped, so a 5-file sample never passes the 50% floor as complete.
 
 - **Issue #4303:** the vendored NEAT-AI-core bundle moves to `8801efd`, which
   exports the score formula. New `WasmStandaloneFunctions` wrappers

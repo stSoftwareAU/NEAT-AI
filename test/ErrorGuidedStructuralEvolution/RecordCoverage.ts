@@ -340,3 +340,31 @@ Deno.test("fleet workload: a rate collapse after planning is still skipped (#591
   assert(coverage.coverageFraction < 0.5);
   assertEquals(shouldSkipAnalysisForCoverage(coverage, 0.5), true);
 });
+
+Deno.test("a timed-out narrowed set below the 10-file minimum is skipped at the default floor (#5914)", () => {
+  const at = (filesProcessed: number, narrowed: boolean) =>
+    computeRecordCoverage({
+      recordsProcessed: filesProcessed * 100,
+      filesProcessed,
+      totalFiles: 10,
+      timedOut: true,
+      narrowed,
+    });
+  // 5 and 9 of a planned 10 clear 50% but not the minimum sample.
+  assertEquals(shouldSkipAnalysisForCoverage(at(5, true), 0.5), true);
+  assertEquals(shouldSkipAnalysisForCoverage(at(9, true), 0.5), true);
+  // The full planned set reaches analysis, timed out or not.
+  assertEquals(shouldSkipAnalysisForCoverage(at(10, true), 0.5), false);
+  // A set that was not narrowed keeps the plain floor.
+  assertEquals(shouldSkipAnalysisForCoverage(at(5, false), 0.5), false);
+  // A recording that did not time out is never skipped.
+  assertEquals(
+    shouldSkipAnalysisForCoverage(
+      { ...at(5, true), timedOut: false },
+      0.5,
+    ),
+    false,
+  );
+  // The guard stays disabled at a floor of zero.
+  assertEquals(shouldSkipAnalysisForCoverage(at(5, true), 0), false);
+});

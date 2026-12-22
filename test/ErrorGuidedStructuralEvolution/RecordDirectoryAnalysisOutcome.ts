@@ -3,7 +3,7 @@
  * (the discovery analysis outcome carried to `discoveryDir` callers). These tests pin the labels for the record-phase
  * early exits, so a caller can tell a skipped pass from a genuine empty search.
  */
-import { assertEquals } from "@std/assert";
+import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { join } from "@std/path/join";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -219,4 +219,100 @@ Deno.test("recordDirectory labels a pass that searched to the end as completed",
     chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result)),
     "no_change",
   );
+});
+
+/**
+ * Run `recordDirectory` against a fake clock. `Date.now` is moved forward by
+ * the fake `recordDiscovery`, which is called once per one-record file, so the
+ * Nth file takes `msForFile(N)` of fake time. Tests run in their own isolate
+ * and this one runs the clock to completion before restoring it.
+ */
+async function runWithFileClock(
+  fileCount: number,
+  recordTimeOutMinutes: number,
+  msForFile: (fileNumber: number) => number,
+) {
+  const realNow = Date.now.bind(Date);
+  let offset = 0;
+  let filesRecorded = 0;
+  Date.now = () => realNow() + offset;
+  try {
+    const result = await runRecordDirectory(
+      fileCount,
+      1,
+      {
+        discoveryRecordTimeOutMinutes: recordTimeOutMinutes,
+        discoveryAnalysisTimeoutMinutes: 1,
+        discoveryMinRecordCoverage: 0.5,
+        // One chunk flush (one recordDiscovery call) per file.
+        discoveryRustFlushRecords: 1,
+      },
+      makeDeps({
+        recordDiscovery: (input: RustRecordInput): RustRecordResult => {
+          filesRecorded++;
+          offset += msForFile(filesRecorded);
+          const file = `chunk-${crypto.randomUUID()}.parquet`;
+          Deno.writeTextFileSync(join(input.temp_dir, file), "placeholder");
+          return { success: true, temp_dir: input.temp_dir, file };
+        },
+      }),
+    );
+    return { result, filesRecorded };
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+Deno.test("recordDirectory narrows a corpus its rate cannot cover and still reaches analysis (#5914)", async () => {
+  // 200 files at 40 s each in a 60-minute budget: after 5 files (200 s) the
+  // whole list projects to (5 + 85) / 200 = 45% < the 50% floor, which the
+  // base code answered by aborting with skipped-record-coverage. Narrowed to
+  // the 81 files the rate can finish (3 240 s), the set is recorded in full.
+  const { result, filesRecorded } = await runWithFileClock(
+    200,
+    60,
+    () => 40_000,
+  );
+
+  assertEquals(filesRecorded, 81);
+  assertEquals(result.analysisOutcome, "completed");
+  assertEquals(result.recordCoverage, undefined);
+});
+
+Deno.test("recordDirectory skips a narrowed set whose rate collapses after planning (#5914)", async () => {
+  // Same plan (81 of 200 files), but files after the fifth take 200 s each, so
+  // the 60-minute budget fires with 22 of the 81 planned files recorded.
+  const { result, filesRecorded } = await runWithFileClock(
+    200,
+    60,
+    (n) => n <= 5 ? 40_000 : 200_000,
+  );
+
+  assertEquals(filesRecorded, 22);
+  assertEquals(result.analysisOutcome, "skipped-record-coverage");
+  const report = result.recordCoverage;
+  assert(report !== undefined);
+  assertEquals(report.filesProcessed, 22);
+  assertEquals(report.fileSetSize, 81);
+  assertEquals(report.totalFiles, 200);
+  assertEquals(report.recordsProcessed, 22);
+  assertAlmostEquals(report.coverageFraction, 22 / 81, 1e-9);
+  // Full-list projection at the fifth file: (5 + 0.025 * 3400) / 200.
+  assertAlmostEquals(report.projectedCoverageFraction ?? NaN, 0.45, 0.01);
+  // 22 records over 200 s + 17 * 200 s of fake time.
+  assertAlmostEquals(report.recordsPerSec ?? NaN, 22 / 3600, 22 / 3600 * 0.02);
+});
+
+Deno.test("recordDirectory skips a narrowed set that times out below the minimum sample (#5914)", async () => {
+  // 30 files at 60 s each in a 5-minute budget: the fifth file ends at the
+  // deadline, the plan is raised to the 10-file minimum, and 5 of 10 would
+  // clear the 50% floor. A 5-file sample must not pass as complete.
+  const { result, filesRecorded } = await runWithFileClock(30, 5, () => 60_000);
+
+  assertEquals(filesRecorded, 5);
+  assertEquals(result.analysisOutcome, "skipped-record-coverage");
+  assertEquals(result.recordCoverage?.filesProcessed, 5);
+  assertEquals(result.recordCoverage?.fileSetSize, 10);
+  assertEquals(result.recordCoverage?.totalFiles, 30);
+  assertEquals(result.recordCoverage?.coverageFraction, 0.5);
 });
