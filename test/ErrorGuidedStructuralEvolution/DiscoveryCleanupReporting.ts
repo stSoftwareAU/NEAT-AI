@@ -13,6 +13,7 @@ import { assert, assertEquals } from "@std/assert";
 import { DataRecorder } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorder.ts";
 import { DiscoveryPerformanceStats } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryPerformance.ts";
 import type { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import { awaitDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 
 interface CapturedLog {
@@ -124,6 +125,98 @@ Deno.test("runCleanup reports completion when cleanup succeeded", async () => {
       capture.logs.filter((l) => l.level === "error").length,
       0,
     );
+  } finally {
+    capture.restore();
+  }
+});
+
+/**
+ * Runs `runCleanup` against a cleanup that stays pending until released, with
+ * a stub `self` whose analysis deadline has long passed (Issue #4280).
+ */
+async function runStuckCleanup(
+  id: string,
+  isDrainingForCleanup: () => boolean,
+  logs: CapturedLog[],
+): Promise<void> {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let cleanupDone!: () => void;
+  const cleanupFinished = new Promise<void>((resolve) => {
+    cleanupDone = resolve;
+  });
+  const proto = DataRecorder.prototype as unknown as { runCleanup: RunCleanup };
+  const self = {
+    ID: id,
+    config: { verbose: true, log: 0 },
+    analysisDeadlineAt: 0,
+    shouldAwaitCleanup: () => true,
+  };
+  const discoverStructure = {
+    cleanUp: async () => {
+      await released;
+      cleanupDone();
+    },
+    isDrainingForCleanup,
+  } as unknown as DiscoverStructure;
+  try {
+    await proto.runCleanup.call(
+      self as unknown as DataRecorder,
+      discoverStructure,
+      new DiscoveryPerformanceStats(),
+      0,
+    );
+    assert(
+      logs.some((l) =>
+        l.level === "warn" && l.message.includes("cleanup still running")
+      ),
+      `Expected a 'cleanup still running' WARN, got ${JSON.stringify(logs)}`,
+    );
+    assertEquals(
+      logs.filter((l) => l.message.includes("cleanup awaited and complete"))
+        .length,
+      0,
+    );
+    const before = logs.length;
+    await awaitDiscoveryCleanup(id, 200);
+    const stillRunning = logs.slice(before).filter((l) =>
+      l.message.includes("still running after")
+    );
+    if (isDrainingForCleanup()) {
+      assertEquals(stillRunning.length, 0, "barrier must be released");
+    } else {
+      assert(
+        stillRunning.some((l) =>
+          l.message.includes("cleanup still running after 200ms")
+        ),
+        `barrier must be kept for a removal in progress: ${
+          JSON.stringify(logs.slice(before))
+        }`,
+      );
+    }
+  } finally {
+    release();
+    await cleanupFinished;
+    // Let the barrier's own bookkeeping settle.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+Deno.test("runCleanup returns past the deadline and frees the barrier when cleanup is still draining reads", async () => {
+  const capture = captureLogs();
+  try {
+    await runStuckCleanup("a4280d01", () => true, capture.logs);
+  } finally {
+    capture.restore();
+  }
+});
+
+Deno.test("runCleanup returns past the deadline but keeps the barrier when the removal has started", async () => {
+  const capture = captureLogs();
+  try {
+    await runStuckCleanup("a4280d02", () => false, capture.logs);
   } finally {
     capture.restore();
   }

@@ -96,6 +96,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   are candidates. A bad request (a value inside the limit, an empty candidate
   set, a draw outside [0, 1)) now throws instead of returning a guess.
 
+- **NEAT-AI-core#1059:** the Deno pin has one home, NEAT-AI-core. This repo now
+  carries byte-for-byte copies of core's `.deno-version` and
+  `scripts/check-deno-pin.sh`. `test/ci/DenoPinCheck.ts` runs the checker in CI,
+  so the local `test/ci/DenoVersionPin.ts` is removed; the checker enforces the
+  same rules. The caller for core's reusable `deno-pin-sync.yml`, which
+  refreshes both copies on every PR, follows once a maintainer adds it. Never
+  edit either copy here; change core instead.
+  `test/ci/WorkflowJobTimeoutMinutes.ts` now skips a job that calls a reusable
+  workflow, since GitHub rejects `timeout-minutes` there.
+
 - **Issue #4309:** `evolveDir` (and so `evolveDataSet`) refuses to start when
   `trainPerGen > 0` and the cost is one the Rust trainer does not take (anything
   but `MSE`, `MAE` and `RMSE`), throwing `RustTrainDirError` (`COST`) that names
@@ -173,6 +183,43 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
+
+- **Issue #4280:** discovery no longer holds its answer when awaited cleanup
+  (`NEAT_DISCOVERY_AWAIT_CLEANUP=1`) waits on a focus-neuron record read that
+  never settles. `DataRecorder.runCleanup` bounds that wait at the later of the
+  analysis deadline and the cleanup start, plus `CLEANUP_DEADLINE_GRACE_MS`
+  (2,000 ms): `recordDirectory` then returns its result with a
+  `cleanup still running` warning, and the cleanup continues in the background,
+  always logging a failure and logging its completion only when discovery
+  logging is on. If cleanup is still draining reads at the bound, the
+  result-checkpoint barrier is released, so the worker does not wait 60 s for a
+  drain abandoned past the deadline; a removal already under way still holds it.
+  The error path in `recordFiles` now goes through the same bounded
+  `runCleanup`. If the abandoned reads settle later, the background removal can
+  delete a `worker-result-checkpoint.json` written after the barrier was
+  released; the result was already returned on the wire, so this costs only the
+  lost-message safety net. Focus selection in `runAnalysisLoop` is now raced
+  against the analysis deadline plus the per-chunk grace (`ctx.perChunkGraceMs`,
+  default `DEFAULT_PER_CHUNK_GRACE_MS` of 1,000 ms), so a native focus ranking
+  that never settles no longer keeps the analysis loop from returning. The loop
+  logs a `focus selection still running` WARN, abandons the selection, and the
+  result's `analysisOutcome` is `analysis-timeout` when it happens on the first
+  pass. The native-path squash analysis of each chunk is raced the same way: on
+  timeout it logs a `squash analysis still running` WARN, keeps the native
+  candidates already mapped for that chunk, and the result reports
+  `analysisOutcome` `stalled`. That squash analysis now receives the analysis
+  deadline, so it can also stop itself at the deadline inside the grace; it then
+  answers without the cut neurons' squash candidates, and on the first pass the
+  result reports `analysisOutcome` `analysis-timeout` rather than `completed`.
+  Before this change it ran past the deadline to its end. The native combined
+  analysis of each chunk is raced against the analysis deadline plus grace too:
+  a promise that never settles logs a `native combined analysis still running`
+  WARN, stops the loop before any mapping, and reports `stalled`; the abandoned
+  call stays tracked for the bounded cleanup. Without awaited cleanup (the
+  default), the `recordFiles` error path now rethrows the original error while
+  cleanup runs in the background, as the success path already returns, instead
+  of waiting for it first. Regression tests are in
+  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts`.
 
 - **Issue #4296:** `calculateError` for Mish, Swish and GELU deep in the
   negative tail no longer returns 0 or the ±100 clamp. The `neatCore` pin moves
