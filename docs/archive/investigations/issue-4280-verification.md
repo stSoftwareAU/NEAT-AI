@@ -4,11 +4,14 @@ Part of [#4280](https://github.com/stSoftwareAU/NEAT-AI/issues/4280). The
 tracing, analysis-deadline and estimator changes are merged, and a follow-up
 change bounds awaited cleanup (success and error paths), focus selection, the
 fallback analysis, and the native-path squash and combined analysis, each raced
-against the analysis deadline plus grace in JS. A race abandons the work but
-does not cancel native work already running, so pending record reads and stuck
-native calls no longer hold the response. Closing production evidence remains
-missing. Here, [Discovery](../../GLOSSARY.md#-themed--house-terms) means the
-library's error-guided structural search. GPU means graphics processing unit.
+against the analysis deadline plus grace in JS. The follow-up bounds (#4370)
+first shipped in
+[v9.1.57](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.57). A race
+abandons the work but does not cancel native work already running, so pending
+record reads and stuck native calls no longer hold the response. Closing
+production evidence remains missing. Here,
+[Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
+error-guided structural search. GPU means graphics processing unit.
 
 ## Revalidation against Develop
 
@@ -187,33 +190,78 @@ accepted host executed.
 | Matching `evolveDir` teardown and return context                               | Missing                                     |
 | Neither `results are lost` nor `could not be stopped` within that complete run | Not assessed: no qualifying interval exists |
 
-**External remainder:** the existing production runner on GRQ-7 or GRQ-16 must
-produce and upload one complete fixed-release, GPU-unavailable run. The archive
-cannot establish whether either host has already run it. No new time deferral is
-requested, and absence of logs is not recorded as success.
+**External remainder:** an operator on GRQ-7 (or GRQ-16) must produce one
+complete fixed-release, GPU-unavailable run by running the existing production
+runner on NEAT-AI 9.1.57 or later. The operator must copy that run's complete
+log from the host: `~/logs/node-<pid>.log` for the runner's node process, else
+`~/logs/node.log` in the runner user's home. The archive will not receive that
+log when the run succeeds, and it cannot establish whether either host has
+already run one. No new time deferral is requested, and absence of logs is not
+recorded as success.
+
+### Recheck (22 December 2026)
+
+Archive `Develop@7b5fe244b6146948d27ce8b8eff05d1278e62160` (committed
+`2026-12-22T08:38:46Z`) lists no files at its contents endpoint. Path-history
+queries for `GRQ-7-nigel.log` and `GRQ-16-grq.log` with
+`since=2026-12-18T18:47:23Z` both returned no commits. That window holds 257
+archive commits, and none of their subjects names GRQ-7 or GRQ-16. The last
+failure push from GRQ-16 was `2026-12-16T22:35:14Z`, and from GRQ-7 it was
+`2026-12-14T15:15:25Z`. Before the fix, GRQ-16 pushed failure logs on 12, 15, 16
+and 16 December. This is circumstantial only: no failing run from either host
+has been published since the fixed releases, but the archive cannot show whether
+either host ran at all.
+
+The production log archive is a failure triage queue, not an archive of all
+runs. The downstream consumer's log publisher pushes the tail of a run's log
+only when that run fails; a degraded-but-green run gets a separate `-degraded`
+file. Each host and user has one fixed slot, so a later failure replaces an
+earlier one. Every log-push commit subject among the archive's 500 most recent
+commits records a non-zero exit status: 438 `status 1`, 2 `status 137`, 1
+`status 133` and 1 `status 46`; the rest are triage commits. Consequently, a
+clean run on the fixed release, which the closing criterion needs, is never
+published. The archive can only ever show a failing run, never the closing clean
+run. An absent GRQ-7 or GRQ-16 file therefore means no failing run from that
+host was published. It is neither a pass nor evidence that a run happened.
+
+Release availability (22 December): the code changes of #4286, #4289, #4291 and
+#4336 first shipped in
+[v9.1.42](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.42), and
+#4359 changed docs only. #4370 (merge commit `837917c5135d`; bounded cleanup,
+focus selection, native squash and combined analysis) first shipped in
+[v9.1.57](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.57),
+published `2026-12-22T10:18:03Z`. A release containing every fix is now v9.1.57.
+The downstream consumer's `deno.json` at
+`Develop@c6aaa7666ef3c6b90ab721187e74d3f789529b7f` pins
+`jsr:@stsoftware/neat-ai@9.1.56`, which does not contain #4370. A source pin
+still does not establish what either accepted host executed.
 
 ## Verification runbook
 
 1. On GRQ-7, or the owner-accepted GRQ-16 alternative, use the existing
-   production runner with NEAT-AI 9.1.42 or a later release verified to contain
-   #4336. Capture its source commit, host/user, runtime release banner and run
-   start/end times. Enable `log: 1` in the options passed to `evolveDir`;
-   `shouldLogDiscovery` also accepts `verbose: true`, but the worker's
-   start/completion messages specifically require `log`.
+   production runner with NEAT-AI 9.1.57 or a later release verified to contain
+   #4336 and #4370. Capture its source commit, host/user, runtime release banner
+   and run start/end times. Enable `log: 1` in the options passed to
+   `evolveDir`; `shouldLogDiscovery` also accepts `verbose: true`, but the
+   worker's start/completion messages specifically require `log`.
 2. Keep native recording available and discovery enabled. On GRQ-7 set
    `NEAT_AI_DISCOVERY_GPU=off` for the runner; on GRQ-16 capture the runtime's
    no-usable-GPU diagnostic. Retain the runtime refusal/fallback lines too:
    setting an environment variable alone is not execution evidence. Allow a
    discovery to finish and the same `evolveDir` to return normally.
 3. Preserve the complete log from before that `evolveDir` starts until after
-   teardown and return, including standard error. Upload it through the existing
-   archive mechanism. A rotated tail, missing start, process kill, interrupted
-   upload or unfinished teardown is inconclusive.
-4. Freeze the resulting archive commit and retrieve the full file. These
-   read-only commands inspect the next snapshot without shallow-checkout
-   assumptions. Set `archive_repository` to the production log archive's
-   owner/repository identifier first; it is deployment configuration, omitted
-   from this public document:
+   teardown and return, including standard error. Copy the complete host log
+   file (`~/logs/node-<pid>.log` for the runner's node process, else
+   `~/logs/node.log`) to a private scratch location. The archive receives only
+   failing runs, so it never holds the log of a successful run. A rotated tail,
+   missing start, process kill, interrupted copy or unfinished teardown is
+   inconclusive.
+4. Check the archive for a failing run. A new push from either host after the
+   fixed release is a failure to triage, not closing evidence. Freeze the
+   archive commit and list its paths. These read-only commands inspect that
+   snapshot without shallow-checkout assumptions. Set `archive_repository` to
+   the production log archive's owner/repository identifier first; it is
+   deployment configuration, omitted from this public document:
 
    ```sh
    set -euo pipefail
@@ -221,17 +269,20 @@ requested, and absence of logs is not recorded as success.
    archive_revision=$(timeout 30 gh api "repos/$archive_repository/branches/Develop" --jq .commit.sha)
    timeout 30 gh api "repos/$archive_repository/git/trees/$archive_revision?recursive=1" \
      --jq '{sha,truncated,paths:[.tree[].path]}'
-   timeout 30 gh api "repos/$archive_repository/commits?sha=$archive_revision&since=2026-12-18T18:47:23Z&path=GRQ-7-nigel.log&per_page=100" \
+   timeout 30 gh api "repos/$archive_repository/commits?sha=$archive_revision&since=2026-12-22T10:18:03Z&path=GRQ-7-nigel.log&per_page=100" \
      --paginate --jq '[.[]|{sha,date:.commit.committer.date}]'
-   timeout 30 gh api "repos/$archive_repository/commits?sha=$archive_revision&since=2026-12-18T18:47:23Z&path=GRQ-16-grq.log&per_page=100" \
+   timeout 30 gh api "repos/$archive_repository/commits?sha=$archive_revision&since=2026-12-22T10:18:03Z&path=GRQ-16-grq.log&per_page=100" \
      --paginate --jq '[.[]|{sha,date:.commit.committer.date}]'
    ```
 
-   For the selected filename and frozen commit, use `gh api`'s contents endpoint
-   with `Accept: application/vnd.github.raw+json` to download the complete file
-   to a private scratch directory. Check that the transfer succeeded and the
-   tree was not truncated. Do not commit raw production logs, credentials, input
-   data or domain-specific output here.
+   Any commit these queries return is a failing run from that host after the
+   fixed release: triage it for this issue's signature (`results are lost`,
+   `could not be stopped`) before treating it as a recurrence; it is never
+   closing evidence. The evidence file is the host copy from step 3, not an
+   archive download. Check that it is complete, from the start of `evolveDir`
+   through teardown and return, and check that the archive tree was not
+   truncated. Do not commit raw production logs, credentials, input data or
+   domain-specific output here.
 5. Record the full discovery identifier and worker/task identifier. Quote its
    neuron entry/exit lines, `analysis complete`, cleanup completion,
    `[Worker] Discovery complete ... preparing response...`, and caller-side
@@ -245,10 +296,10 @@ requested, and absence of logs is not recorded as success.
    no `results are lost` and no `could not be stopped` anywhere in the interval.
    Record the exact line range, teardown counts and surrounding run boundaries.
    A clean teardown from another run does not qualify.
-7. Add a sanitised excerpt with the archive commit and line numbers to this
-   record, then reassess the closing criterion. Keep private repository links
-   out of public documentation. Keep the criterion missing when any provenance,
-   fallback, response or teardown boundary is absent.
+7. Add a sanitised excerpt with the host, log file name, capture time and line
+   numbers to this record, then reassess the closing criterion. Keep private
+   repository links out of public documentation. Keep the criterion missing when
+   any provenance, fallback, response or teardown boundary is absent.
 
 The logging checks above were read in `DiscoveryPerformance.ts`,
 `DiscoveryGpuPolicy.ts`, `DataRecorder.ts` and `WorkerProcessor.ts` under
