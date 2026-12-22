@@ -71,12 +71,23 @@ The work is informed by the WASM performance research series (#1630–#1633,
 | Discovery focus ranking              | Rust extension (FFI) | `rankFocusNeurons()`                                                                                                                           |
 | Frozen structure / refits            | Rust → WASM only     | Core's `check_frozen_structure` / `refit_frozen`; TypeScript keeps the magnitude limit, tags and memetic data (#4338)                          |
 | NEAT loop / breeding / mutation      | TypeScript           | Orchestration; non-numerical                                                                                                                   |
+| Magnitude outlier repair step / pick | Rust → WASM only     | Core's `magnitude_outlier_repair`; ModWeight / ModBias retain candidate filtering, repair frequency and seeded RNG ownership (#4340)           |
 | Cache-dominated paths (LRU)          | TypeScript           | Already faster than any WASM path (66 ns/hit)                                                                                                  |
 | Hidden-neuron pruning                | Rust → WASM only     | Core-owned `prune_neuron` (#3975); [no TS fallback](ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path)  |
 | Forward-synapse pruning              | Rust → WASM only     | Core-owned `prune_synapse` (#3976); [no TS fallback](ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path) |
 | Recurrent synapse removal            | TypeScript           | `SubSelfCon` / `SubBackCon`; not yet migrated                                                                                                  |
 | Graph surgery (compaction, merging)  | TypeScript           | Map/Set work that V8 handles efficiently                                                                                                       |
 | Discovery candidate filtering        | TypeScript           | Slot allocation, weighted sampling, cache lookups                                                                                              |
+
+Magnitude outlier repair calls `shrink_outlier` and `pick_outlier` from the
+published core bundle through `src/mutate/MagnitudeOutlierRepair.ts`. The
+numerical tests live in core's `neat-core/tests/magnitude_outlier_repair.rs`
+([core PR #1062](https://github.com/stSoftwareAU/NEAT-AI-core/pull/1062)); the
+TypeScript integration tests still exercise both mutation operators. Core
+refuses non-positive or non-finite limits, empty candidate lists, non-finite or
+in-range candidates, and draws outside `[0, 1)`. These refusals surface as
+`WasmError` with reason `INVALID_REQUEST`; an unavailable bundle fails with the
+loader's actionable diagnostics. There is no TypeScript numerical fallback.
 
 > [!IMPORTANT]
 > **No TS fallbacks for core-owned operations** —
