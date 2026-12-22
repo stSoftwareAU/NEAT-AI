@@ -15,10 +15,16 @@
  *    consistent with the run.
  * 5. The returned `milestones` array length matches the count of emitted
  *    `evolverl_milestone` events.
+ * 6. Issue #4350: `generationWallClockMs` stays non-negative when the
+ *    injected run clock runs ahead of the wall clock, and when the wall
+ *    clock steps backwards mid-generation, for scheduled and synthetic
+ *    final milestones alike.
  */
 
 import { assert, assertEquals } from "@std/assert";
+import { stub } from "@std/testing/mock";
 import { Creature } from "@creature";
+import { evolveRL } from "../../src/creature/CreatureTraining.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { isMilestoneGeneration } from "@creature/EvolveRLStatistics.ts";
 import type { TrainingEvent } from "@config/TrainingEvent.ts";
@@ -325,4 +331,84 @@ Deno.test("EvolveRLStatistics: on — no duplicate milestone when termination la
     result.milestones![result.milestones!.length - 1].generation,
     result.generation,
   );
+});
+
+// ---------------------------------------------------------------------------
+// 6. Issue #4350 — generation wall-clock never goes negative
+// ---------------------------------------------------------------------------
+
+/**
+ * Runs seven generations (scheduled milestones 1, 2, 5 plus a synthetic final
+ * one at 7) and asserts every milestone's elapsed time is non-negative.
+ */
+async function assertNonNegativeGenerationTimes(
+  run: (
+    creature: Creature,
+    onEvent: (event: TrainingEvent) => void,
+  ) => Promise<{ generation: number }>,
+): Promise<void> {
+  const creature = new Creature(1, 1);
+  const milestoneEvents: Extract<
+    TrainingEvent,
+    { kind: "evolverl_milestone" }
+  >[] = [];
+  const result = await run(creature, (event) => {
+    if (event.kind === "evolverl_milestone") milestoneEvents.push(event);
+  });
+
+  assertEquals(result.generation, 7);
+  assertEquals(milestoneEvents.map((e) => e.generation), [1, 2, 5, 7]);
+  for (const event of milestoneEvents) {
+    assert(Number.isFinite(event.generationWallClockMs));
+    assert(
+      event.generationWallClockMs >= 0,
+      `generation ${event.generation}: generationWallClockMs should be non-negative, got ${event.generationWallClockMs}`,
+    );
+  }
+}
+
+const SEVEN_GENERATIONS = {
+  iterations: 7,
+  populationSize: 4,
+  targetError: 0,
+  seed: 1,
+  threads: 1,
+  episodesPerCreature: 1,
+  statistics: true,
+} as const;
+
+Deno.test("EvolveRLStatistics: generationWallClockMs is non-negative when the run clock runs ahead of the wall clock", async () => {
+  // The injected clock is the existing seam for deadline enforcement. A
+  // generation's elapsed time must not mix it with the wall clock.
+  await assertNonNegativeGenerationTimes((creature, onTrainingEvent) =>
+    evolveRL(creature, new SingleTickAdapter(), {
+      ...SEVEN_GENERATIONS,
+      onTrainingEvent,
+    }, { now: () => Date.now() + 60_000 })
+  );
+});
+
+Deno.test("EvolveRLStatistics: generationWallClockMs is non-negative when the wall clock steps back mid-generation", async () => {
+  // Step the wall clock back 705 ms on every episode step, as an NTP
+  // correction landing while a generation is scored would.
+  const realNow = Date.now.bind(Date);
+  let offsetMs = 0;
+  class SteppingBackAdapter extends SingleTickAdapter {
+    override step(state: null, action: number) {
+      offsetMs -= 705;
+      return super.step(state, action);
+    }
+  }
+  const nowStub = stub(Date, "now", () => realNow() + offsetMs);
+  try {
+    await assertNonNegativeGenerationTimes((creature, onTrainingEvent) =>
+      creature.evolveRL(new SteppingBackAdapter(), {
+        ...SEVEN_GENERATIONS,
+        onTrainingEvent,
+      })
+    );
+  } finally {
+    nowStub.restore();
+  }
+  assert(offsetMs < 0, "The adapter should have stepped the clock back");
 });
