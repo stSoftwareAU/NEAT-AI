@@ -294,6 +294,12 @@ let scanMaxWeightFn:
     newWeight: number,
   ) => Float64Array)
   | null = null;
+// Issue #4340 - graduated magnitude outlier repair. Core owns the decade step
+// and the decade-weighted pick; ModWeight and ModBias reach them through these.
+let shrinkOutlierFn: ((value: number, limit: number) => number) | null = null;
+let pickOutlierFn:
+  | ((values: Float64Array, limit: number, draw: number) => number)
+  | null = null;
 let scanMaxBiasFn:
   | ((
     weights: Float64Array,
@@ -398,6 +404,9 @@ function assignFunctionPointers(module: WasmModule): void {
   sumMagnitudePenaltiesFn = module.sum_magnitude_penalties;
   calculateScoreFn = module.calculate_score;
   magnitudeCostFn = module.magnitude_cost;
+  // Issue #4340 - graduated magnitude outlier repair
+  shrinkOutlierFn = module.shrink_outlier;
+  pickOutlierFn = module.pick_outlier;
 }
 
 // ---------------------------------------------------------------------------
@@ -686,6 +695,15 @@ export function getCalculateScoreFn(): typeof calculateScoreFn {
 
 export function getMagnitudeCostFn(): typeof magnitudeCostFn {
   return magnitudeCostFn;
+}
+
+// Issue #4340 - graduated magnitude outlier repair getters
+export function getShrinkOutlierFn(): typeof shrinkOutlierFn {
+  return shrinkOutlierFn;
+}
+
+export function getPickOutlierFn(): typeof pickOutlierFn {
+  return pickOutlierFn;
 }
 
 // Issue #1959 - Topology operation getters

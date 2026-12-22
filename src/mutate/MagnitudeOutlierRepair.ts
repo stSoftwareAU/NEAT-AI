@@ -8,7 +8,20 @@
  * ModWeight and ModBias a gentle way to walk such a value back into range, and
  * {@link pickOutlier} chooses which out-of-range value each repair step takes,
  * weighted by the decades it still sits above the limit.
+ *
+ * The arithmetic lives in NEAT-AI-core (`magnitude_outlier_repair`, Issue
+ * #4340), so every family member steps and picks outliers the same way. This
+ * module keeps only the host's policy, {@link OUTLIER_REPAIR_SHARE}, and the
+ * calls into the core bundle. Core refuses a bad request (a limit that is not
+ * a finite positive number, a value inside the limit, a draw outside [0, 1))
+ * rather than guessing, and that refusal is thrown here.
  */
+
+import {
+  getPickOutlierFn,
+  getShrinkOutlierFn,
+} from "@wasm/WasmModuleLoader.ts";
+import { requireWasm } from "@wasm/WasmTopologyOps.ts";
 
 /**
  * Share of ModWeight / ModBias calls spent repairing an out-of-range value when
@@ -28,18 +41,21 @@ export const OUTLIER_REPAIR_SHARE = 0.5;
  * ±`limit` is far more likely to change the output and be rejected. About 14
  * steps walk 9e15 down to 100.
  *
- * Not every target saturates. In the ARGENTINA champion both ~9e15 weights
- * feed SINE neurons, which are periodic, so a step there can change the
- * output; it is still kept only if the score holds.
- *
  * @param value - The out-of-range weight or bias.
  * @param limit - The regularisation limit (`maxAbsoluteWeight` or
  *   `maxAbsoluteBias`).
  * @returns The value one decade closer to the limit, or `limit` if that would
  *   overshoot it.
+ * @throws When the core bundle is not loaded, or core refuses the request.
  */
 export function shrinkOutlier(value: number, limit: number): number {
-  return Math.sign(value) * Math.max(limit, Math.abs(value) / 10);
+  const shrink = requireWasm(
+    getShrinkOutlierFn(),
+    "shrinkOutlier",
+    undefined,
+    "MagnitudeOutlierRepair",
+  );
+  return shrink(value, limit);
 }
 
 /**
@@ -56,22 +72,18 @@ export function shrinkOutlier(value: number, limit: number): number {
  * @param limit - The regularisation limit.
  * @param draw - A random number in [0, 1).
  * @returns An index into `values`.
+ * @throws When the core bundle is not loaded, or core refuses the request.
  */
 export function pickOutlier(
   values: readonly number[],
   limit: number,
   draw: number,
 ): number {
-  const decades = values.map((v) => Math.log10(Math.abs(v) / limit));
-  let total = 0;
-  for (const d of decades) total += d;
-
-  const target = draw * total;
-  let cumulative = 0;
-  for (let i = 0; i < decades.length; i++) {
-    cumulative += decades[i];
-    if (target < cumulative) return i;
-  }
-  // Floating-point rounding can run past the end.
-  return decades.length - 1;
+  const pick = requireWasm(
+    getPickOutlierFn(),
+    "pickOutlier",
+    undefined,
+    "MagnitudeOutlierRepair",
+  );
+  return pick(Float64Array.from(values), limit, draw);
 }
