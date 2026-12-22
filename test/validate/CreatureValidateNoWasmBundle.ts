@@ -24,8 +24,8 @@ const REPO_ROOT = resolve(dirname(fromFileUrl(import.meta.url)), "../..");
 /**
  * A probe that validates a healthy topology and prints what happened.
  *
- * Build with real neurons and synapses without importing Creature: its score
- * dependency now initialises WASM for MAGNITUDE_COST at module evaluation.
+ * Build with real neurons and synapses without importing Creature, so the
+ * probe loads only what validation itself needs.
  * The healthy control checks this same fixture through the real validator.
  */
 const PROBE = `

@@ -8,7 +8,6 @@ import {
 import {
   wasmCalculateScore,
   wasmComputeScoreComponents,
-  wasmMagnitudeCost,
   wasmMagnitudePenalty,
   wasmMeanMagnitudePenalty,
   wasmScanMaxBias,
@@ -16,7 +15,9 @@ import {
   wasmSumMagnitudePenalties,
   wasmValuePenalty,
 } from "@wasm/WasmStandaloneFunctions.ts";
-import { initWasmActivation } from "@wasm/WasmModuleLoader.ts";
+// Scoring needs core. This honours the workers' skip flag, so a worker still
+// takes the bundle from its parent's payload instead of loading its own copy.
+import "@wasm/WasmAutoInit.ts";
 
 /**
  * Calculates the fitness score for a creature based on its error and complexity.
@@ -55,16 +56,6 @@ export function calculate(
   assertFiniteNumber(score, "Score");
   return score;
 }
-
-// The exported constant needs core even in workers that defer activation init.
-await initWasmActivation();
-
-/**
- * Cost of a fully-saturated magnitude penalty, as a multiple of `growthCost`.
- *
- * Owned by NEAT-AI-core's `neat-core/src/score.rs`.
- */
-export const MAGNITUDE_COST = wasmMagnitudeCost();
 
 /**
  * Penalty for a non-negative value, via `neat-core/src/score.rs`.

@@ -696,10 +696,11 @@ actionable error pointing at `./build.sh`.
   #4294).
 - **Score formula** (`src/architecture/Score.ts`): scalar penalties, mean and
   sum magnitude penalties, and final scoring delegate to
-  `neat-core/src/score.rs` through WASM. `MAGNITUDE_COST` is read from core at
-  module evaluation, which initialises WASM even in workers that defer
-  activation auto-init. `valuePenalty` accepts finite non-negative values above
-  `Number.MAX_SAFE_INTEGER`; `magnitudePenalty` clamps in core.
+  `neat-core/src/score.rs` through WASM. Importing `Score.ts` never loads the
+  bundle in a worker that defers auto-init; the parent's payload supplies it.
+  Core owns the magnitude cost (`wasmMagnitudeCost`). `valuePenalty` accepts
+  finite non-negative values above `Number.MAX_SAFE_INTEGER`; `magnitudePenalty`
+  clamps in core.
 - **Backpropagation and elastic distribution**: training runs only in the Rust
   trainer (`libneat_ai_backpropagation`, via
   `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request

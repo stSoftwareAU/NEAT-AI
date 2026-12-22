@@ -21,8 +21,8 @@ import type {
 } from "@creature/EpisodeWorkerProtocol.ts";
 
 // RL rollouts use the same WASM activation path as the main thread; skipping
-// activation auto-init defers it to the payload, unless Score is imported
-// and initialises core for its exported MAGNITUDE_COST. Set this before the
+// module-evaluation auto-init avoids the slow cold-start every worker would
+// otherwise pay. This MUST run before the processor is loaded — the
 // processor statically imports `@creature` which would otherwise trigger
 // the auto-init side effect.
 setSkipWasmAutoInit(true);

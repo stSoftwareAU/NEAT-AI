@@ -10,11 +10,12 @@
  *
  * WASM auto-initialises in the test process, so the "never initialised" state
  * cannot be reached there. Each case therefore runs in a child process that
- * first imports only the wrapper modules. To reach calculate past the
- * module-level MAGNITUDE_COST initialisation, it then loads the real bundle
- * through the worker's synchronous initialiser with score exports and the
- * network constructor omitted. The real magnitude_cost export remains usable;
- * score calculation must still refuse, even with a populated cache.
+ * first imports only the wrapper modules, then imports Score.ts with the
+ * workers' skip flag set, which must leave the bundle unloaded. It then loads
+ * the real bundle through the worker's synchronous initialiser with score
+ * exports and the network constructor omitted. The real magnitude_cost export
+ * remains usable; score calculation must still refuse, even with a populated
+ * cache.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { calculate } from "@architecture/Score.ts";
@@ -33,6 +34,8 @@ interface ChildReport {
   computeScoreComponents: Outcome;
   scanMaxWeight: Outcome;
   scanMaxBias: Outcome;
+  /** Whether importing Score.ts under the workers' skip flag loaded WASM. */
+  loadedByScoreImport: boolean;
   magnitudeCost: number;
   controlScore: number;
   availableForCalculate: boolean;
@@ -61,6 +64,7 @@ async function probeChild(): Promise<ChildReport> {
     `import { isWasmActivationAvailable } from "@wasm/WasmModuleLoader.ts";
 import {
   wasmComputeScoreComponents,
+  wasmMagnitudeCost,
   wasmScanMaxBias,
   wasmScanMaxWeight,
 } from "@wasm/WasmStandaloneFunctions.ts";
@@ -90,6 +94,9 @@ const out = {
 
 const { setSkipWasmAutoInit } = await import("@globalAccessors");
 setSkipWasmAutoInit(true);
+// Import errors fail the child; they must never satisfy a calculate refusal.
+const { calculate } = await import("@architecture/Score.ts");
+out.loadedByScoreImport = isWasmActivationAvailable();
 const { initWasmActivationSync } = await import("@wasm/WasmModuleLoader.ts");
 const bindings = await import("./wasm_activation/pkg/wasm_activation.js");
 const bytes = await Deno.readFile("./wasm_activation/pkg/wasm_activation_bg.wasm");
@@ -100,11 +107,9 @@ if (!initWasmActivationSync({
   calculate_score: undefined,
 }, bytes)) throw new Error("child could not initialise the real bundle");
 
-// Import errors fail the child; they must never satisfy a calculate refusal.
-const { calculate, MAGNITUDE_COST } = await import("@architecture/Score.ts");
 const { Creature } = await import("@creature");
 const creature = Creature.fromJSON(${JSON.stringify(control.exportJSON())});
-out.magnitudeCost = MAGNITUDE_COST;
+out.magnitudeCost = wasmMagnitudeCost();
 out.availableForCalculate = isWasmActivationAvailable();
 out.calculateCold = attempt(() => calculate(creature, 0.1, 0.001));
 creature.cachedScoreComponents = ${
@@ -171,7 +176,11 @@ Deno.test("score scans: wasmComputeScoreComponents throws without WASM", () => {
   );
 });
 
-Deno.test("calculate: module imports with core's magnitude cost but WASM is unavailable", () => {
+Deno.test("calculate: importing Score.ts in a worker that defers auto-init does not load WASM", () => {
+  assertEquals(report.loadedByScoreImport, false);
+});
+
+Deno.test("calculate: core's magnitude cost is usable but activation is unavailable", () => {
   assertEquals(report.magnitudeCost, 100);
   assertEquals(report.controlScore, 0.8999);
   assertEquals(report.availableForCalculate, false);
