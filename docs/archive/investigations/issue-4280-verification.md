@@ -279,7 +279,7 @@ The external remainder therefore waits only on the consumer moving its pin to
 fixed-release run log as the runbook describes. A source pin still does not
 establish what either host executed, and absence of logs is not success.
 
-### Recheck (22 December 2026, about 14:30 UTC)
+### Recheck (22 December 2026, about 13:30 UTC)
 
 JSR `@stsoftware/neat-ai` 9.1.59 was published at `2026-12-22T12:33:26Z` by
 Publish workflow run 51058273647 from Develop commit `2acf559b1f35` (the #4374
