@@ -851,6 +851,9 @@
     "Maslov",
     "Sneppen",
     "Benjamini",
-    "Hochberg"
+    "Hochberg",
+    "commitish",
+    "gpgsign",
+    "NOSYSTEM"
   ]
 }
