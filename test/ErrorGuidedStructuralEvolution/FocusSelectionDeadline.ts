@@ -21,20 +21,21 @@ import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
+// Hidden neuron uuids are file-unique so the content-derived .discovery/<uuid> directory is not shared with other test files under --parallel (Issue #4280).
 function makeTestCreature(): Creature {
   const json: CreatureExport = {
     input: 2,
     output: 1,
     neurons: [
-      { uuid: "hidden-a", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
-      { uuid: "hidden-b", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
+      { uuid: "fsd-a", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
+      { uuid: "fsd-b", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
       { uuid: "output-0", type: "output", squash: IDENTITY.NAME, bias: 0 },
     ],
     synapses: [
-      { fromUUID: "input-0", toUUID: "hidden-a", weight: 0.5 },
-      { fromUUID: "input-1", toUUID: "hidden-b", weight: -0.5 },
-      { fromUUID: "hidden-a", toUUID: "output-0", weight: 0.5 },
-      { fromUUID: "hidden-b", toUUID: "output-0", weight: -0.25 },
+      { fromUUID: "input-0", toUUID: "fsd-a", weight: 0.5 },
+      { fromUUID: "input-1", toUUID: "fsd-b", weight: -0.5 },
+      { fromUUID: "fsd-a", toUUID: "output-0", weight: 0.5 },
+      { fromUUID: "fsd-b", toUUID: "output-0", weight: -0.25 },
     ],
   };
   const creature = Creature.fromJSON(json);

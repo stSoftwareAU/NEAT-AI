@@ -22,20 +22,21 @@ import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
+// Hidden neuron uuids are file-unique so the content-derived .discovery/<uuid> directory is not shared with other test files under --parallel (Issue #4280).
 function makeTestCreature(): Creature {
   const json: CreatureExport = {
     input: 2,
     output: 1,
     neurons: [
-      { uuid: "hidden-a", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
-      { uuid: "hidden-b", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
+      { uuid: "nad-a", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
+      { uuid: "nad-b", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
       { uuid: "output-0", type: "output", squash: IDENTITY.NAME, bias: 0 },
     ],
     synapses: [
-      { fromUUID: "input-0", toUUID: "hidden-a", weight: 0.5 },
-      { fromUUID: "input-1", toUUID: "hidden-b", weight: -0.5 },
-      { fromUUID: "hidden-a", toUUID: "output-0", weight: 0.5 },
-      { fromUUID: "hidden-b", toUUID: "output-0", weight: -0.25 },
+      { fromUUID: "input-0", toUUID: "nad-a", weight: 0.5 },
+      { fromUUID: "input-1", toUUID: "nad-b", weight: -0.5 },
+      { fromUUID: "nad-a", toUUID: "output-0", weight: 0.5 },
+      { fromUUID: "nad-b", toUUID: "output-0", weight: -0.25 },
     ],
   };
   const creature = Creature.fromJSON(json);
@@ -62,7 +63,7 @@ type Ensure = DiscoverStructure["ensureRustCombinedAnalysis"];
 /** The candidate the mapped native bundle carries, recognisable in the result. */
 const MAPPED_CANDIDATE = {
   fromNeuronUuid: "input-0",
-  toNeuronUuid: "hidden-b",
+  toNeuronUuid: "nad-b",
   weight: 0.125,
   comment: "native-mapped-candidate-4280",
 } as unknown as CandidateSynapse;
