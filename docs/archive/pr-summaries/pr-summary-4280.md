@@ -1,115 +1,93 @@
 ## Summary
 
-Corrects the closing-evidence runbook in
-`docs/archive/investigations/issue-4280-verification.md`, the last open part of
-#4280. The code criteria were delivered by merged PRs #4286, #4289, #4291, #4336
-and #4370. This PR changes documentation only.
+Adds a dated recheck, "Recheck (22 December 2026, about 20:40 UTC)", to
+`docs/archive/investigations/issue-4280-verification.md`. Merged PRs #4286,
+#4289, #4291, #4336 and #4370 already delivered every criterion of #4280 that
+can be done in this repository, and #4378 repaired the regression test's
+fixture. This PR changes no production code and no tests. The new subsection
+records:
 
-The runbook told the operator to send the closing log "through the existing
-archive mechanism" and then look for it in the production log archive. That can
-never work. The archive is a failure triage queue: the downstream consumer's
-publisher pushes a log only when a run fails, or as a `-degraded` file, and
-triage deletes each log once it has been read. A clean fixed-release run, which
-is exactly what the closing criterion needs, is never published. This PR:
+- The downstream consumer now pins `jsr:@stsoftware/neat-ai@9.1.64`, first at
+  its `Develop@826c06c2` (committed `2026-12-22T20:27:58Z`). Before that,
+  `6284d73e` pinned 9.1.63.
+- The published 9.1.64 source contains `raceBudget` (`DataRecorderAnalysis.ts`)
+  and `CLEANUP_DEADLINE_GRACE_MS` (`DataRecorder.ts`).
+- The log archive (head `62bac5e9`, `2026-12-22T20:34:55Z`, a GRQ-3 scorer log
+  on 9.1.63) still holds the same four GRQ-3 and Mac-Ultra-M2 logs. None has a
+  `discovery`, `results are lost` or `could not be stopped` match. No GRQ-7 or
+  GRQ-16 log path, including the `-degraded` variants, has had a commit since 20
+  December.
+- The ten #4280 regression files pass on `14753192` (`88 passed`).
 
-- changes runbook steps 1, 3 and 4 (step 1 records the run launcher's PID) so
-  the operator copies the complete run log from the host
-  (`~/logs/node-<pid>.log`, or `node-<pid>.log.gz` once a later run has started;
-  never the `node.log` symlink), and uses the archive only to spot a failing run
-  after the fix. Removal commits are excluded, and the pushed log's release
-  banner decides which release ran;
-- raises the required release from 9.1.42 to 9.1.58 or a later JSR release whose
-  published source contains #4370. JSR 9.1.57 does not contain it: it was built
-  from `bb754d14` (#4346), the commit before #4370, even though the `v9.1.57`
-  GitHub tag points at a later commit that does;
-- records a recheck on 22 December, keeping the earlier 21 December snapshot as
-  history.
-
-Part of #4280: the closing GRQ-7 (or GRQ-16) production log still has to come
-from a production run.
+Part of #4280: the closing production log has to come from a production run on
+GRQ-7 or GRQ-16.
 
 ## Spec
 
 ### Intent and Rationale
 
-- The deferral budget is spent and every code criterion is merged. A run that
-  changes nothing is retried for ever, waiting for a log the archive will never
-  receive. Fixing the runbook makes the one remaining external step achievable.
-- The release floor moves past 9.1.57 because no JSR release contained #4370
-  (bounded cleanup, focus selection, native squash and combined analysis) on 22
-  December. #4346, #4370 and #4371 reached Develop within 45 seconds, all at
-  `"version": "9.1.57"`. The Publish workflow published JSR 9.1.57 from the
-  first of them (`bb754d14`, run 51031864348). It cancelled the run for #4370
-  (51031945502) and skipped the publish step for #4371 (51032013685), because
-  the version was already on JSR. The `v9.1.57` GitHub release tag resolved
-  `Develop` later and points at `73908e8e`, which contains #4370, so the tag and
-  the package differ. The consumer installs from JSR, so the runbook names the
-  JSR package and requires checking its source before the run. #4359 changed
-  docs only.
+- The deferral budget is spent, so this run answers from the data that exists.
+  The only new fact since #4382 is the consumer's move to 9.1.64. The archive
+  still holds nothing that bears on the fault.
 
 ### Essential Design Decisions
 
-- An empty archive is not counted as success. Triage deletes logs, so the tree
-  says nothing either way. Only the path history shows that a failing run was
-  published, and the record calls that circumstantial.
-- A push to the archive after the release counts as a post-fix failure only if
-  its log's runtime banner shows a JSR release verified to contain #4370 (9.1.58
-  or later). A 9.1.57 push ran without #4370. Even then it is triaged for this
-  issue's signature before it is called a recurrence, and it is never closing
-  evidence.
-- The private archive and consumer repositories are still not named in this
-  public doc, as `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts` requires.
+- A source pin and an archive with no matching logs are not counted as evidence
+  of what a host ran. The closing criterion stays `missing`, marked `external:`.
+- The approved issue text is left as written.
 
 ### Undiscoverable Facts
 
 - Worker record, first line: "Intent revalidation: unverified — reviewed
-  Develop@73908e8e9e73 — since 2026-12-15T03:06:16Z (issue opened)". The
-  worker's check was unverified. This run listed the commits since the issue
-  opened: PRs #4286, #4289, #4291, #4336, #4359 and #4370 (all for this issue)
-  and #4371 (a test-directory fix). `INTENT.md` does not exist. Classification:
-  **partially superseded**. Criteria 1–3 are met by those merged PRs, and this
-  PR covers the remaining runbook.
-- The failure-queue property comes from the consumer's own log-publishing helper
-  and its triage runbook: "Every log in that repository is the tail of a failed
-  run". It is also visible in the archive itself: every log-push subject among
-  its 500 most recent commits carries a non-zero `status`.
-- On 22 December the archive (`Develop@7b5fe244`) is empty. It has no GRQ-7 or
-  GRQ-16 commit since 2026-12-18T18:47:23Z. The last pushes were from GRQ-16 at
-  2026-12-16T22:35:14Z and GRQ-7 at 2026-12-14T15:15:25Z. The consumer pins
-  `jsr:@stsoftware/neat-ai@9.1.56`, which does not contain #4370.
-- JSR 9.1.57's `DataRecorderAnalysis.ts` and `DataRecorder.ts` (fetched from
-  jsr.io on 22 December) match `bb754d14` apart from rewritten import
-  specifiers. They contain no `raceBudget` and no `CLEANUP_DEADLINE_GRACE_MS`,
-  both of which #4370 added. 9.1.57 was the newest JSR version that day.
-- The full `./quality.sh` stops at preflight in this container because the
-  native `rust_scorer` binary is not installed.
+  Develop@147531928f2d — since 2026-12-15T03:06:16Z (issue opened)". The
+  worker's check was not verified, so I listed the commits myself through the
+  GitHub commits API with full paths. Since the issue opened,
+  `DataRecorderAnalysis.ts` was changed only by `2118181b` (#4286) and
+  `837917c5` (#4370), and `DiscoverStructureAnalysis.ts` only by `2118181b`,
+  `b98b87b1` (#4289) and `837917c5`. All are #4280's own PRs. `INTENT.md` has no
+  commits and does not exist; `GRQ-7-nigel.log` is a file in the log archive,
+  not in this repository. Classification: **partially superseded**. The merged
+  PRs deliver criteria 1–3, and only the external closing evidence remains.
+- Checked at about 20:40 UTC on 22 December through the GitHub contents and
+  commits APIs and JSR:
+  - consumer `deno.json` pins 9.1.64 at `826c06c2`; `6284d73e` pinned 9.1.63;
+  - JSR published 9.1.64 at `2026-12-22T19:47:40Z`; its newest release is 9.1.65
+    (`2026-12-22T20:33:10Z`);
+  - the four archive logs at `62bac5e9` each gave 0 case-insensitive matches for
+    `discovery|results are lost|could not be stopped`;
+  - path queries since `2026-12-20T00:00:00Z` returned 0 commits for
+    `GRQ-7-nigel.log`, `GRQ-16-grq.log` and both `-degraded` variants.
+- The archive only receives failing or degraded runs. A clean closing log
+  therefore has to be copied by an operator on the host.
 
 ## Evidence
 
-This change is documentation only, with no code or UI files.
+No production code, test or UI file changes: the PR is documentation only. The
+regression tests that guard the fix came with the merged PRs and were re-run on
+this branch (see Test Plan).
 
 ```mermaid
 flowchart LR
-    R[Fixed-release run on GRQ-7 / GRQ-16] -->|fails| A[Production log archive<br/>failure triage queue]
-    R -->|succeeds| H["Host log<br/>~/logs/node-PID.log (or .gz)"]
-    H -->|operator copies| E[Closing evidence<br/>runbook steps 5-7]
-    A -->|banner: JSR ≥ 9.1.58 with #4370| T[Triage for signature<br/>never closing evidence]
+    F[Fix merged<br/>#4286–#4370] --> J[JSR 9.1.58+]
+    J --> P[Consumer pins 9.1.64<br/>2026-12-22 20:28 UTC]
+    P --> O[Operator run on GRQ-7 / GRQ-16<br/>copy host log]
+    O --> C[Closing evidence<br/>still missing]
 ```
 
 ## Reproduction
 
 - **symptom** — on a GPU-off host the discovery worker goes silent after
-  `analyze harmful`, never answers its request, and teardown logs "their results
-  are lost" / "could not be stopped" (GRQ-7, GRQ-16 logs quoted in the issue).
-- **status** — `not-run` — reason: this PR changes no code. The fault's
-  regression tests came with the merged PRs (#4289, #4336, #4370), and #4370's
-  summary records its tests failing before its fix and passing after. On this
-  head, `FallbackAnalysisWorkerDeadline.ts` and `AwaitedCleanupPendingReads.ts`
-  pass (`ok | 6 passed | 0 failed`). Reproducing on a real host needs a
-  production run on GRQ-7 or GRQ-16, which this container cannot do.
+  `analyze harmful` and never answers its request. Teardown then logs "their
+  results are lost" and "could not be stopped" (the GRQ-7 and GRQ-16 logs quoted
+  in the issue).
+- **status** — `not-run` — reason: this PR changes no production code. The
+  regression tests came with the merged PRs (#4289, #4336, #4370), whose
+  summaries record each one failing before its fix and passing after.
+  Reproducing on a real host needs a production run on GRQ-7 or GRQ-16, which
+  this container cannot do.
 - **regression test** —
   `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
-  (merged #4289), unchanged here.
+  (merged #4289; later changed by #4336 and #4378). It passes on this branch.
 
 ## Acceptance Criteria
 
@@ -119,82 +97,69 @@ flowchart LR
   entry and exit for each neuron's squash and harmful-neuron analysis, as
   `[discovery-native]` already does for FFI calls. — evidence:
   `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts`,
-  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
-  (merged #4286/#4289) — reviewer: met
+  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`,
+  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts` (merged
+  #4286/#4289) — reviewer: met
 - **met** — A discovery past its analysis deadline always answers its request,
   with partial results or an explicit timeout, in the
   native-analysis-unavailable path too. — evidence:
   `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`,
   `src/architecture/ErrorGuidedStructuralEvolution/DataRecorder.ts`,
-  `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (merged
+  `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts`,
+  `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts`,
+  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts` (merged
   #4286/#4289/#4291/#4370) — reviewer: met
 - **met** — Regression test: run the analysis with native analysis unavailable
   and one focus neuron whose squash / harmful analysis outlasts the deadline.
   Assert that the request settles by the deadline plus its grace period, and
   that the worker terminates cleanly. — evidence:
   `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
-  (merged #4289) — reviewer: met
+  (merged #4289; later changed by #4336 and #4378) — reviewer: met
 - **missing** — Closing evidence: a quoted GRQ-7 log on the fixed release where
   a discovery completes and its `evolveDir` teardown has no `results are lost`
-  and no `could not be stopped` line. — reviewer: missing — reason: external: an
-  operator on GRQ-7 (or the no-GPU GRQ-16 accepted in the issue comments) must
-  run the production runner on NEAT-AI 9.1.58 or a later JSR release whose
-  published source contains #4370 (JSR 9.1.57 does not) and copy that run's
-  complete host log (`~/logs/node-<pid>.log`, or `node-<pid>.log.gz` once a
-  later run has started; never the `node.log` symlink). The production log
-  archive never receives a clean run. Steps 1–7 of the runbook in
-  `docs/archive/investigations/issue-4280-verification.md` cover the run and the
-  checks. No JSR release containing #4370 existed on 22 December, so this
-  container could not have produced the log even with host access.
-- **unrequested** — the runbook rewrite, the 22 December archive recheck and
-  this replaced summary — reviewer: unrequested — reason: workflow records that
-  make the closing-evidence criterion collectable; they are not acceptance
-  content in their own right.
+  and no `could not be stopped` line. — reviewer: missing — reason: external:
+  this needs verification in production after release. The downstream consumer
+  already pins 9.1.64, which contains the fix. An operator on GRQ-7 (or on the
+  no-GPU GRQ-16 that the issue comments accept) must run the production runner
+  on 9.1.58 or later and copy that run's complete host log. Steps 1–7 of the
+  runbook in `docs/archive/investigations/issue-4280-verification.md` cover the
+  run and the checks. The log archive never receives a clean run.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — `docs/DOC_STYLE.md` rule 4 (claims match the facts): the
-  recheck said an absent host file meant no failing run had been published,
-  although triage deletes logs, and it said the archive shows only failing runs
-  although it also receives `-degraded` files — evidence:
-  `docs/archive/investigations/issue-4280-verification.md` (the "External
-  remainder" paragraph and the 22 December recheck) — reason: fixed in this diff
-- **violation** — `docs/DOC_STYLE.md` rule 4: step 4 said every commit the path
-  queries return is a failing run after the fix. The queries also return triage
-  removals, and a publish date does not show which release ran — evidence:
-  `docs/archive/investigations/issue-4280-verification.md` (runbook step 4) —
-  reason: fixed in this diff (the queries print the subject, removals are
-  excluded, the runtime release banner decides, and degraded paths are named)
 - **clean** — The repository has no `CODING-STANDARDS.md`, so the reviewer used
   `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`. None of
-  them labels a rule as enforced by review only. Checked: acronyms and themed
-  terms (DOC_STYLE rules 1–2), NEAT vs NEAT-AI, Australian English, no private
-  repository references (principle 11, `test/_privateRepoRefs.ts`), missing
-  evidence named and absence not counted as success (principle 13), and the
-  `log`-gated worker messages in runbook step 1.
+  them labels a rule as enforced by review only. It checked Australian English,
+  NEAT-AI terminology, acronyms, the 5 `raceBudget` and 3
+  `CLEANUP_DEADLINE_GRACE_MS` match counts against this checkout, that the ten
+  regression files the recheck refers to exist, that no private repository slug,
+  stub or workflow is added, and that the missing evidence is not claimed as
+  met. It raised two optional points. The first, a `could not be stopped` code
+  span the new recheck split across two lines, was applied: the span is joined,
+  and `deno fmt --check` accepts it. The second, folding the dated rechecks into
+  one status section, was not applied, because it would rewrite earlier PRs'
+  records.
 
 ## Test Plan
 
-No tests were added or edited.
+No tests were added, removed or edited.
 
-- `deno test --no-prompt --allow-read --allow-write --allow-env --allow-run test/docs/ArchiveDocsNoPrivateRepoSlugs.ts test/docs/LiveDocsNoPrivateGrqReference.ts test/scripts/FormatConsistency.ts < /dev/null`
-  on the final doc: `ok | 17 passed | 0 failed`.
-- `./quality.sh --skip-tests --skip-discovery --skip-wasm < /dev/null`: passed
-  (format, lint, bash syntax, type check), and the tree was unchanged.
-- The full `./quality.sh < /dev/null` failed at preflight with "Native
-  rust_scorer is required (quality.sh default) but was not found." This is an
-  environment gap. The full test suite was not run here; CI runs it.
-- After the JSR 9.1.57 correction:
-  `deno test --no-prompt --allow-read --allow-write --allow-env --allow-run test/docs/*.ts test/scripts/FormatConsistency.ts < /dev/null`
-  gave `319 passed | 3 failed`. The 3 failures (`AgentsLoggingExample.ts`,
-  `PerformanceTuningPublicApi.ts`, `TrainingDocsFacts.ts`) are
-  `RustTrainDirError`: the native `libneat_ai_backpropagation` trainer is not
-  installed in this container. They evolve or train creatures and do not read
-  the two changed files.
+- `deno test --allow-all` on `test/discovery/NeuronErrorImpactEstimator.ts` and,
+  under `test/ErrorGuidedStructuralEvolution/`, `AwaitedCleanupPendingReads.ts`,
+  `DiscoverAnalysisChunking.ts`, `DiscoverAnalysisPerChunkTimeout.ts`,
+  `DiscoverSquashAnalysis.ts`, `DiscoveryCleanupReporting.ts`,
+  `FallbackAnalysisWorkerDeadline.ts`, `FocusSelectionDeadline.ts`,
+  `NativeAnalysisDeadline.ts` and `NeuronAnalysisDeadline.ts`:
+  `ok | 88 passed | 0 failed`. It ran at `14753192`. This PR's commits change
+  only documentation on top of that commit.
+- `deno test --allow-all test/docs/ArchiveDocsNoPrivateRepoSlugs.ts
+  test/docs/LiveDocsNoPrivateGrqReference.ts test/scripts/FormatConsistency.ts`:
+  `ok | 17 passed | 0 failed`.
+- `./quality.sh --lint-only`: exit 0.
 
-<!-- vibe-quality-gate-skipped reason="full ./quality.sh fails preflight in this container: native rust_scorer binary absent; non-test stages run with --skip-tests --skip-discovery --skip-wasm and passed" -->
+<!-- vibe-quality-gate-skipped reason="./quality.sh exited 1 at preflight: 'Native rust_scorer is required (quality.sh default) but was not found.' The binary and its NEAT-AI-scorer checkout are not in this container. The change is documentation only; ./quality.sh --lint-only passed, and the targeted tests above were run instead." -->
 
-Not checked: what either production host has actually run since 18 December. The
-archive cannot show a clean run, so no fleet behaviour is claimed.
+Not checked: the full `./quality.sh` test stage (see the note above), and live
+production behaviour on any host.

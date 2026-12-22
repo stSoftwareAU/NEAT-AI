@@ -7,10 +7,10 @@ fallback analysis, and the native-path squash and combined analysis, each raced
 against the analysis deadline plus grace in JS. The follow-up bounds (#4370) are
 in the [v9.1.57](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.57)
 GitHub tag but not in the JSR 9.1.57 package, which was built from the commit
-before #4370. On 22 December no JSR release contained them yet. A race abandons
-the work but does not cancel native work already running, so pending record
-reads and stuck native calls no longer hold the response. Closing production
-evidence remains missing. Here,
+before #4370. JSR 9.1.58, published on 22 December from `00b2987d`, is the first
+JSR release that contains them. A race abandons the work but does not cancel
+native work already running, so pending record reads and stuck native calls no
+longer hold the response. Closing production evidence remains missing. Here,
 [Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
 error-guided structural search. GPU means graphics processing unit.
 
@@ -248,13 +248,212 @@ not have it yet. Its run for `bb754d14` published JSR 9.1.57
 contain neither `raceBudget` nor `CLEANUP_DEADLINE_GRACE_MS`, which #4370 added.
 The [v9.1.57](https://github.com/stSoftwareAU/NEAT-AI/releases/tag/v9.1.57)
 GitHub release tag points at `73908e8e` and does contain #4370, so the tag and
-the JSR package of the same version differ. The consumer installs from JSR. On
-22 December 9.1.57 was the newest JSR version, so no JSR release contained every
-fix. The first that can is 9.1.58, and it must still be checked for that code
-before use. The downstream consumer's `deno.json` at
+the JSR package of the same version differ. The consumer installs from JSR.
+Until 9.1.58 was published at 11:49 UTC that day, 9.1.57 was the newest JSR
+version, so no JSR release contained every fix (see the 9.1.58 recheck below).
+The downstream consumer's `deno.json` at
 `Develop@c6aaa7666ef3c6b90ab721187e74d3f789529b7f` pins
 `jsr:@stsoftware/neat-ai@9.1.56`, which does not contain #4370. A source pin
 still does not establish what either accepted host executed.
+
+### Recheck (22 December 2026, after 9.1.58)
+
+Checked at about 12:00 UTC. JSR `@stsoftware/neat-ai` 9.1.58 was published at
+`2026-12-22T11:49:44Z` by Publish workflow run 51049767799 from Develop commit
+`00b2987d691b` (the #4372 merge). Its published
+`src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`
+contains `raceBudget` and matches `00b2987d` apart from import lines, and its
+`DataRecorder.ts` contains `CLEANUP_DEADLINE_GRACE_MS`. So 9.1.58 is the first
+JSR release that contains #4370, and it was the newest JSR version at the time
+of the check.
+
+The downstream consumer's `deno.json` at
+`Develop@8853596ea00b8e9bab69d09c53a993f02e33db28` (committed
+`2026-12-22T11:31:53Z`) pins `jsr:@stsoftware/neat-ai@9.1.57`, which does not
+contain #4370. The archive's newest commit is still
+`Develop@7b5fe244b6146948d27ce8b8eff05d1278e62160`, with nothing new from GRQ-7
+or GRQ-16.
+
+The external remainder therefore waits only on the consumer moving its pin to
+9.1.58 or later, and on an operator producing and copying one complete
+fixed-release run log as the runbook describes. A source pin still does not
+establish what either host executed, and absence of logs is not success.
+
+### Recheck (22 December 2026, about 13:30 UTC)
+
+JSR `@stsoftware/neat-ai` 9.1.59 was published at `2026-12-22T12:33:26Z` by
+Publish workflow run 51058273647 from Develop commit `2acf559b1f35` (the #4374
+merge, which changed documentation only). Its published
+`DataRecorderAnalysis.ts` contains `raceBudget` and its `DataRecorder.ts`
+contains `CLEANUP_DEADLINE_GRACE_MS`, so 9.1.59 also contains #4370 and is the
+newest JSR version. The downstream consumer's `deno.json` is still at
+`Develop@8853596ea00b8e9bab69d09c53a993f02e33db28` and pins
+`jsr:@stsoftware/neat-ai@9.1.57`. The archive's newest commit is now
+`Develop@0df2b3f4d006d7befbcb4422c0b9a71fc2cbd5ad` (`2026-12-22T13:18:58Z`), a
+degraded green run from a different host; it has no commit touching the GRQ-7 or
+GRQ-16 log paths, or their `-degraded` variants, since 9.1.58 was published. The
+88 tests in the ten #4280 regression files under
+`test/ErrorGuidedStructuralEvolution/` and
+`test/discovery/NeuronErrorImpactEstimator.ts` pass at `2acf559b`.
+
+Why the issue keeps returning to implementation: the Vibe Coder worker's
+mixed-verification intake
+([stSoftwareAU/VibeCoder#5971](https://github.com/stSoftwareAU/VibeCoder/issues/5971),
+`classifyCriterion` in `worker/deno/lib/mixed_verification_intake.ts`) is meant
+to move a post-release evidence criterion into a separate evidence issue so the
+code issue can close. Its classifier counts a criterion as post-release evidence
+only when the text has both a verification term (here `evidence`) and a
+post-release context phrase such as "after release", "post-release", "once
+deployed" or "in production". The closing criterion's wording, "a quoted GRQ-7
+log on the fixed release", has no such phrase, so intake keeps it as code work,
+and the issue is retried even when, as since #4370, no code is left to
+implement. That classifier is in the Vibe Coder repository, not here, so the gap
+cannot be fixed from this repository. This record does not reword the approved
+issue text.
+
+### Recheck (22 December 2026, about 15:30 UTC)
+
+The downstream consumer now pins a fixed release. Its `deno.json` at
+`Develop@9b5a317b3fb5d11399f9db0dd9c4b812082ed002` (committed
+`2026-12-22T14:29:51Z`) pins `jsr:@stsoftware/neat-ai@9.1.59`; its parent
+`c927fd9a3ec21c06bf3f1790ba543c8f1acbc706` pinned 9.1.57. That is the first
+consumer pin on a JSR release containing #4370 (9.1.59's published source is
+checked in the 13:30 recheck above). JSR 9.1.60, published at
+`2026-12-22T14:12:14Z` from Develop commit `c455a75685da`, is now the newest
+version; its published `DataRecorderAnalysis.ts` contains `raceBudget` and its
+`DataRecorder.ts` contains `CLEANUP_DEADLINE_GRACE_MS`.
+
+The production log archive's newest commit is
+`Develop@9746605fc445cf382aef4c7d435c1f3b52a7c887` (`2026-12-22T14:23:39Z`). Its
+tree holds two `-degraded` files from other hosts (GRQ-3 and Mac-Ultra-M2), and
+neither concerns discovery. Path queries with `since=2026-12-22T11:49:44Z` (the
+9.1.58 publication) for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
+`-degraded` variants each returned no commits. The pin had been in place for
+about an hour at this check. No run from either host has been published to the
+archive since 9.1.58, and no copied host log has been supplied to this record.
+
+The 88 tests in the ten #4280 regression files under
+`test/ErrorGuidedStructuralEvolution/` and
+`test/discovery/NeuronErrorImpactEstimator.ts` pass at `c455a756`.
+
+This supersedes the 12:00 recheck's statement that the remainder waits on the
+consumer moving its pin. The external remainder now waits only on an operator on
+GRQ-7 (or GRQ-16) producing and copying one complete run log on 9.1.58 or later
+(the consumer now pins 9.1.59), as the runbook below describes. A source pin
+still does not establish what either host executed, and absence of logs is not
+success.
+
+### Recheck (22 December 2026, about 18:20 UTC)
+
+The downstream consumer moved again. Its `deno.json` at `Develop@dbdc474c`
+(committed `2026-12-22T16:18:03Z`) pins `jsr:@stsoftware/neat-ai@9.1.60`, which
+the 15:30 recheck above found contains `raceBudget` and
+`CLEANUP_DEADLINE_GRACE_MS`. The pin is unchanged at its newest `deno.json`
+commit, `1e77506b` (`2026-12-22T17:35:15Z`).
+
+The log archive's head is now `d403b967` (`2026-12-22T18:11:25Z`). Its tree
+holds four files: `GRQ-3-scorer.log` and `GRQ-3-rocket-degraded.log`, and
+`Mac-Ultra-M2-elephant.log` and `Mac-Ultra-M2-grq-degraded.log`. The GRQ-3
+scorer log reports `running version 9.1.60`. None of the four files has a single
+`Discovery`, `[discovery-analysis]`, `results are lost` or
+`could not be stopped` line (case-insensitive search): the two `-degraded` files
+are short capability summaries (`sampler-final-loop` and `seed-local-scoring`),
+so none says anything about this fault. Path queries with
+`since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
+`-degraded` variants each returned no commits.
+
+The ten #4280 regression files — `test/discovery/NeuronErrorImpactEstimator.ts`
+and, under `test/ErrorGuidedStructuralEvolution/`,
+`AwaitedCleanupPendingReads.ts`, `DiscoverAnalysisChunking.ts`,
+`DiscoverAnalysisPerChunkTimeout.ts`, `DiscoverSquashAnalysis.ts`,
+`DiscoveryCleanupReporting.ts`, `FallbackAnalysisWorkerDeadline.ts`,
+`FocusSelectionDeadline.ts`, `NativeAnalysisDeadline.ts` and
+`NeuronAnalysisDeadline.ts`, each of which names Issue #4280 — returned
+`ok | 88 passed | 0 failed` on top of `2fe31329`. That is the same set as the
+88-test set the two earlier rechecks name.
+
+The external remainder is unchanged: one complete run log, copied by an operator
+from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
+is not evidence of what either host ran, and absence of logs is not success.
+
+### Recheck (22 December 2026, about 19:20 UTC)
+
+The downstream consumer moved again. Its `deno.json` first pins
+`jsr:@stsoftware/neat-ai@9.1.62` at `Develop@4e8f703e` (committed
+`2026-12-22T18:24:25Z`), and its newest `deno.json` commit, `e320afc1`
+(`2026-12-22T19:02:18Z`), still pins 9.1.62. JSR published 9.1.62 at
+`2026-12-22T17:58:49Z`. Its published
+`src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`
+contains `raceBudget` and its `DataRecorder.ts` contains
+`CLEANUP_DEADLINE_GRACE_MS`, the same check the 9.1.58 recheck above made. JSR's
+newest release is now 9.1.63 (`2026-12-22T18:54:13Z`).
+
+The log archive's head is now `7f5f4197` (`2026-12-22T19:08:55Z`). Its tree
+still holds the same four files the 18:20 recheck above names. The two new
+commits since then touch only `GRQ-3-scorer.log` (which still reports
+`running version 9.1.60`) and `GRQ-3-rocket-degraded.log`. As in the 18:20
+recheck, none of the four files has a `Discovery`, `[discovery-analysis]`,
+`results are lost` or `could not be stopped` line. Path queries with
+`since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
+`-degraded` variants each returned no commits.
+
+The same ten #4280 regression files the 18:20 recheck lists returned
+`ok | 88 passed | 0 failed` on `b42006c8`.
+
+The external remainder is unchanged: one complete run log, copied by an operator
+from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
+is not evidence of what either host ran, and absence of logs is not success.
+
+### Recheck (22 December 2026, about 20:00 UTC)
+
+The downstream consumer moved to `jsr:@stsoftware/neat-ai@9.1.63`. Its
+`deno.json` first pins 9.1.63 at `Develop@6284d73e` (committed
+`2026-12-22T19:30:43Z`); the previous `deno.json` commit, `e320afc1`, pinned
+9.1.62. JSR published 9.1.63 at `2026-12-22T18:54:13Z`. Its published
+`src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`
+contains `raceBudget` and its `DataRecorder.ts` contains
+`CLEANUP_DEADLINE_GRACE_MS`, the same check the 9.1.58 recheck above made. JSR's
+newest release is now 9.1.64 (`2026-12-22T19:47:40Z`).
+
+The log archive's head is now `df34039d` (`2026-12-22T19:37:28Z`, a `GRQ-3`
+scorer commit). Its tree still holds the same four files the 18:20 recheck above
+names. A case-insensitive search found no `discovery`, `results are lost` or
+`could not be stopped` match in any of the four. Path queries with
+`since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
+`-degraded` variants each returned no commits.
+
+The same ten #4280 regression files the 18:20 recheck lists returned
+`ok | 88 passed | 0 failed` on `7d747aea`.
+
+The external remainder is unchanged: one complete run log, copied by an operator
+from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
+is not evidence of what either host ran, and absence of logs is not success.
+
+### Recheck (22 December 2026, about 20:40 UTC)
+
+The downstream consumer moved to `jsr:@stsoftware/neat-ai@9.1.64`. Its
+`deno.json` first pins 9.1.64 at `Develop@826c06c2` (committed
+`2026-12-22T20:27:58Z`); the previous `deno.json` commit, `6284d73e`, pinned
+9.1.63. JSR published 9.1.64 at `2026-12-22T19:47:40Z`. Its published
+`src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`
+contains `raceBudget` (5 matches) and its `DataRecorder.ts` contains
+`CLEANUP_DEADLINE_GRACE_MS` (3 matches), the same check the 20:00 recheck above
+made for 9.1.63. JSR's newest release is now 9.1.65 (`2026-12-22T20:33:10Z`).
+
+The log archive's head is now `62bac5e9` (`2026-12-22T20:34:55Z`), which
+modifies only `GRQ-3-scorer.log`; that log reports `running version 9.1.63`. The
+tree still holds the same four files the 18:20 recheck above names. A
+case-insensitive search found no `discovery`, `results are lost` or
+`could not be stopped` match in any of the four. Path queries with
+`since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
+`-degraded` variants each returned no commits.
+
+The same ten #4280 regression files the 18:20 recheck lists returned
+`ok | 88 passed | 0 failed` on `14753192`.
+
+The external remainder is unchanged: one complete run log, copied by an operator
+from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
+is not evidence of what either host ran, and absence of logs is not success.
 
 ## Verification runbook
 
@@ -264,10 +463,11 @@ still does not establish what either accepted host executed.
    example `raceBudget` in
    `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts` and
    `CLEANUP_DEADLINE_GRACE_MS` in `DataRecorder.ts`. JSR 9.1.57 does not contain
-   it (see the 22 December recheck). Capture its source commit, host/user, the
-   run launcher's PID (the log's first line prints it with the start time),
-   runtime release banner and run start/end times. Enable `log: 1` in the
-   options passed to `evolveDir`; `shouldLogDiscovery` also accepts
+   it (see the 22 December recheck). JSR 9.1.58 does (see the recheck after
+   9.1.58); check any later version the same way. Capture its source commit,
+   host/user, the run launcher's PID (the log's first line prints it with the
+   start time), runtime release banner and run start/end times. Enable `log: 1`
+   in the options passed to `evolveDir`; `shouldLogDiscovery` also accepts
    `verbose: true`, but the worker's start/completion messages specifically
    require `log`.
 2. Keep native recording available and discovery enabled. On GRQ-7 set
