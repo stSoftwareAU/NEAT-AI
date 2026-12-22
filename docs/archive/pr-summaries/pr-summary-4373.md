@@ -170,7 +170,7 @@ flowchart TD
       `test/ci/WorkflowPersistCredentialsFalse.ts::workflow-conventions:
       every actions/checkout sets persist-credentials: false (Issue #3683)`.
 - **Results at the head:**
-  - every `test/ci/*.ts` and `test/scripts/*.ts` file run together: 843 passed,
+  - every `test/ci/*.ts` and `test/scripts/*.ts` file run together: 845 passed,
     0 failed;
   - `./quality.sh --lint-only` passed, including shellcheck of the new script;
   - `./quality.sh --check-only` passed;
