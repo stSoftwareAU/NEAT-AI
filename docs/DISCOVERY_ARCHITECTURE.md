@@ -296,7 +296,7 @@ into it. Those two raced, and the write lost —
 line after `cleanup complete`, discarding a finished analysis (GRQ #4609).
 
 The cleanup now publishes itself to `DiscoveryCleanupBarrier.ts`, and the
-checkpoint write waits on it:
+checkpoint write waits on it — up to the bound described below:
 
 ```mermaid
 sequenceDiagram
@@ -315,6 +315,25 @@ sequenceDiagram
 A write that still fails is logged at error level and reported as **no**
 checkpoint — `resultCheckpointPath` is omitted rather than naming a file that is
 not there — and the completed analysis is still returned on the wire.
+
+**Bounded cleanup (Issue #4280).** Writers wait for the cleanup's removal, but
+not for a cleanup abandoned while it is still draining in-flight data reads past
+its bound. `runCleanup` bounds its wait at the later of the analysis deadline
+and the cleanup start, plus `CLEANUP_DEADLINE_GRACE_MS` (2,000 ms), on both the
+success path and the error path. The barrier registration races the cleanup
+against that bound: at the bound, if `isDrainingForCleanup()` is still true
+(nothing removed yet), the barrier settles and the writer proceeds; once removal
+has started, the barrier keeps waiting for it (the writer's own wait is bounded
+at 60 s, `DISCOVERY_CLEANUP_WAIT_MS`). In the diagram, `B-->>WP` is therefore
+"removal finished, or cleanup abandoned while draining reads".
+
+Accepted consequence: if the abandoned reads settle later, the background
+cleanup goes on to remove `.discovery/<uuid>/` recursively, which can delete the
+`worker-result-checkpoint.json` written after the barrier was released, even
+though `resultCheckpointPath` was already reported. The result was already
+returned on the wire, and the checkpoint is only a safety net for a lost wire
+message, so this costs that net only in the double-fault case. A writer that
+waits past the 60 s barrier bound had the same exposure before.
 
 ### 🦀 `src/architecture/ErrorGuidedStructuralEvolution/` — Rust FFI & Structure Operations
 
@@ -923,6 +942,34 @@ focus path warns rather than passing an unusable all-zero ranking on silently.
 
 Low-impact neurons (impact < costOfGrowth) are flagged separately as removal
 candidates rather than analysis targets.
+
+Selection is raced against the analysis deadline plus the per-chunk grace (Issue
+#4280), because native ranking may never settle. On timeout the analysis loop
+logs a `focus selection still running` WARN, abandons the selection, and returns
+the candidates found so far; on the first pass the result's `analysisOutcome` is
+`analysis-timeout`. The abandoned selection stays tracked, so the bounded
+cleanup drains it in the background.
+
+The native-path squash analysis of each chunk is raced the same way (Issue
+#4280), because it loads records per neuron and a read that never settles would
+hold the whole request. It is given the analysis deadline, not the per-chunk
+one, since the native combined analysis has already used the chunk's budget. On
+timeout the analysis loop logs a `squash analysis still running` WARN, abandons
+the squash, keeps the native candidates already mapped for that chunk, stops
+submitting further chunks, and reports `analysisOutcome` `stalled`. Because the
+squash now receives the analysis deadline, it can also stop itself at that
+deadline before the race fires, skipping any neuron it has not finished. It
+reports that cut, and on the first pass the result is `analysis-timeout`, never
+`completed`: the chunk's squash candidates are incomplete.
+
+The native combined analysis of each chunk is raced the same way (Issue #4280).
+The native call already receives the per-chunk deadline, so the JS race uses the
+analysis deadline plus grace only; racing at the per-chunk instant would clip a
+well-behaved return. When the promise never settles, the loop logs a
+`native combined analysis still running` WARN, abandons the call (the native
+work already running is not cancelled, and stays tracked for the bounded
+cleanup), stops before mapping any result for that chunk, and reports
+`analysisOutcome` `stalled`.
 
 #### 🪣 Diversity floor: water-fill cap and drought round-robin (#3074)
 

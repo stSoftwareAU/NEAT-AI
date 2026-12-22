@@ -1,17 +1,21 @@
 # Issue #4280: discovery verification record
 
 Part of [#4280](https://github.com/stSoftwareAU/NEAT-AI/issues/4280). The
-tracing, analysis-deadline and estimator changes are merged; the unconditional
-response guarantee remains incomplete because awaited cleanup can wait on
-pending record reads. Closing production evidence remains missing. Here,
-[Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
-error-guided structural search. GPU means graphics processing unit.
+tracing, analysis-deadline and estimator changes are merged, and a follow-up
+change bounds awaited cleanup (success and error paths), focus selection, the
+fallback analysis, and the native-path squash and combined analysis, each raced
+against the analysis deadline plus grace in JS. A race abandons the work but
+does not cancel native work already running, so pending record reads and stuck
+native calls no longer hold the response. Closing production evidence remains
+missing. Here, [Discovery](../../GLOSSARY.md#-themed--house-terms) means the
+library's error-guided structural search. GPU means graphics processing unit.
 
 ## Revalidation against Develop
 
 Reviewed `Develop@2120fc1943cf6aa9637c433a33aee0d375aba2c0` on 21 December 2026.
 Classification: **partially superseded**. These merged changes are preserved;
-this evidence update changes no production code or tests.
+the earlier evidence-only update of this record (before the follow-up below)
+changed no production code or tests.
 
 | Delivered requirement                                                                                                           | Merged change                                              | Source commit                              |
 | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------ |
@@ -79,14 +83,14 @@ settlement while those reads remain pending.
 
 ### Pending-read cleanup limitation
 
-A subsequent public `recordDirectory` probe reproduced the verifier's reported
-limitation on this branch. It used a one-hidden-neuron creature, four binary
-training records, a forced focus neuron, a three-second analysis budget and
-`discoveryAnalysisPerChunkMaxMs: 0`. Injected dependencies kept recording
-available, made native `analyzeParallel` return `null`, and held the fallback
-focus-neuron record reads on an unresolved promise. The injected environment
-reader returned `"1"` for `NEAT_DISCOVERY_AWAIT_CLEANUP`; no shared process
-environment was changed.
+Before the follow-up change below, a public `recordDirectory` probe reproduced
+the verifier's reported limitation on this branch. It used a one-hidden-neuron
+creature, four binary training records, a forced focus neuron, a three-second
+analysis budget and `discoveryAnalysisPerChunkMaxMs: 0`. Injected dependencies
+kept recording available, made native `analyzeParallel` return `null`, and held
+the fallback focus-neuron record reads on an unresolved promise. The injected
+environment reader returned `"1"` for `NEAT_DISCOVERY_AWAIT_CLEANUP`; no shared
+process environment was changed.
 
 The probe observed the analysis deadline's `aborted mid-flight` message and
 entry into cleanup. The request was still pending with two record reads held.
@@ -94,17 +98,59 @@ Releasing those reads allowed `recordDirectory` to settle with
 `analysisOutcome="stalled"`. This was an ad hoc verification probe, not a new
 committed regression test or a production-host reproduction.
 
-The source explains the result:
+The source explained the result at the time:
 
 - `DiscoverStructureBase.ts::cleanUp` awaits `Promise.allSettled` over the
   combined analysis tail and `pendingDataOperations` without a time bound.
 - `DataRecorder.ts::runCleanup` awaits that cleanup when
   `NEAT_DISCOVERY_AWAIT_CLEANUP=1`; `recordFiles` awaits `runCleanup` before
   returning its analysis result.
-- The analysis-loop timeout therefore does not bound this public request path.
-  An unresolved focus-neuron read can keep the request pending after analysis
-  has timed out. The unconditional "always answers" criterion is **partial**;
-  this documentation-only change leaves that implementation case open.
+- The analysis-loop timeout therefore did not bound this public request path. An
+  unresolved focus-neuron read could keep the request pending after analysis had
+  timed out, so the unconditional "always answers" criterion was recorded as
+  partial.
+
+**Follow-up (2026-12-22):** a later change closes this implementation case for
+the paths listed above (cleanup, focus selection, fallback analysis, native
+squash and combined analysis); it does not cover work outside those awaits.
+`DataRecorder.runCleanup` now bounds its wait for
+`DiscoverStructureBase.cleanUp()` at the later of the analysis deadline and the
+cleanup start, plus `CLEANUP_DEADLINE_GRACE_MS` (2,000 ms). With
+`NEAT_DISCOVERY_AWAIT_CLEANUP=1`, a cleanup still running at that point no
+longer holds the request: `recordDirectory` returns its result, logs a warning
+containing `cleanup still running`, and the cleanup continues in the background,
+always logging `cleanup failed` on failure and logging its completion only when
+discovery logging is on. When `DiscoverStructureBase.isDrainingForCleanup()`
+shows cleanup still waiting on in-flight reads at the bound, the
+result-checkpoint barrier is released so `WorkerProcessor` does not wait its 60
+s for an abandoned drain; a removal already under way still holds it. The error
+path in `recordFiles` now goes through the same bounded `runCleanup`. If the
+abandoned reads settle later, the background removal can delete a
+`worker-result-checkpoint.json` written after the barrier was released; the
+result was already returned on the wire, so this costs only the lost-message
+safety net. Focus selection is bounded the same way: `runAnalysisLoop` races
+`selectNeuronsWeightedByError` (which can wait on native ranking) against the
+analysis deadline plus the per-chunk grace, abandons it with a
+`focus selection still running` WARN, and reports `analysis-timeout` on the
+first pass. The native-path squash analysis is now raced the same way, logging a
+`squash analysis still running` WARN and reporting `stalled` while keeping the
+native candidates already mapped. A squash that stops itself at the analysis
+deadline inside the grace reports the cut, so the first pass reports
+`analysis-timeout` rather than `completed`. The native combined analysis is
+raced against the same bound, logging `native combined analysis still running`,
+stopping before any mapping and reporting `stalled`. Regression tests:
+
+- `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts` (unit)
+- `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts` (unit, native
+  squash or combined analysis that never settles, and a real squash analysis
+  that stops itself at the deadline)
+- `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (public
+  `recordDirectory`, native analysis unavailable, a focus-neuron record read
+  held open, awaited cleanup, including the native-ranking case)
+- the barrier cases in
+  `test/ErrorGuidedStructuralEvolution/DiscoveryCleanupReporting.ts`
+
+This does not change the production-evidence criterion, which remains missing.
 
 ## Production evidence searched
 

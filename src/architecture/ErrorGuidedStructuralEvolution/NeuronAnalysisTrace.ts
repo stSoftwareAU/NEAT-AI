@@ -18,6 +18,11 @@ export interface TracedNeuronAnalysis<R, T> {
   readonly neuronUuid: string;
   /** True once the analysis deadline has passed (Issue #4280). */
   readonly isPastDeadline: () => boolean;
+  /**
+   * Called once when the deadline stops this neuron's analysis, so a caller can
+   * tell a cut-short pass from one that found nothing (Issue #4280).
+   */
+  readonly onDeadlineSkip?: () => void;
   readonly log: (
     level: "debug" | "info" | "warn" | "error",
     message: string,
@@ -46,7 +51,15 @@ export interface TracedNeuronAnalysis<R, T> {
 export async function runTracedNeuronAnalysis<R, T>(
   analysis: TracedNeuronAnalysis<R, T>,
 ): Promise<T | undefined> {
-  const { kind, neuronUuid, isPastDeadline, log, load, compute } = analysis;
+  const {
+    kind,
+    neuronUuid,
+    isPastDeadline,
+    onDeadlineSkip,
+    log,
+    load,
+    compute,
+  } = analysis;
   const prefix = `[discovery-analysis] analysis=${kind} neuron=${neuronUuid}`;
   const startedAt = Date.now();
 
@@ -59,6 +72,7 @@ export async function runTracedNeuronAnalysis<R, T>(
       "info",
       `${prefix} phase=exited outcome=skipped-deadline stage=before-load`,
     );
+    onDeadlineSkip?.();
     return undefined;
   }
 
@@ -69,6 +83,7 @@ export async function runTracedNeuronAnalysis<R, T>(
         "info",
         `${prefix} phase=exited outcome=skipped-deadline stage=after-load`,
       );
+      onDeadlineSkip?.();
       return undefined;
     }
 
@@ -80,6 +95,7 @@ export async function runTracedNeuronAnalysis<R, T>(
           Date.now() - startedAt
         }`,
       );
+      onDeadlineSkip?.();
       return undefined;
     }
     const outcome = result !== undefined ? "candidate" : "none";
