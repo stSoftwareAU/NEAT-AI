@@ -12,8 +12,9 @@ the first commit's code reached JSR, and `github-release.yml` tagged
   attempts the publish, as before.
 - The GitHub release moves into `publish.yml` as a `release` job. It needs
   `publish`, runs only when that run published, and creates the tag with
-  `target_commitish: ${{ github.sha }}`. A `verify_tag` step then fails the run
-  if the tag names any other commit. `github-release.yml` is deleted.
+  `target_commitish` set to the run's `github.sha` (the workflow context value).
+  A `verify_tag` step then fails the run if the tag names any other commit.
+  `github-release.yml` is deleted.
 - The semver-guarded `version` step (Issue #3684) moves from
   `github-release.yml` into the `publish` job. Its output now feeds the JSR URL
   and the release tag.
