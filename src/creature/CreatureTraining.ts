@@ -1073,7 +1073,7 @@ export async function evolveRL<S, A>(
       fittestSynapses: number,
       fittestMeanReward: string | null,
       generationStartMs: number,
-      nowMs: number,
+      generationEndMs: number,
       gen: number,
     ): EvolveRLMilestone => {
       // bestScore — prefer the fittest creature's tagged mean return so that
@@ -1100,7 +1100,7 @@ export async function evolveRL<S, A>(
         bestNeurons: fittestNeurons,
         bestSynapses: fittestSynapses,
         meanEpisodeSteps,
-        generationWallClockMs: nowMs - generationStartMs,
+        generationWallClockMs: generationEndMs - generationStartMs,
       };
     };
 
@@ -1109,7 +1109,7 @@ export async function evolveRL<S, A>(
       fittest: Creature,
       fittestScore: number,
       generationStartMs: number,
-      nowMs: number,
+      generationEndMs: number,
       gen: number,
     ): EvolveRLMilestone => {
       return buildMilestoneFromScalars(
@@ -1119,7 +1119,7 @@ export async function evolveRL<S, A>(
         fittest.synapses.length,
         getTag(fittest, "meanReward"),
         generationStartMs,
-        nowMs,
+        generationEndMs,
         gen,
       );
     };
@@ -1139,7 +1139,7 @@ export async function evolveRL<S, A>(
     let lastFittestSynapses = 0;
     let lastFittestMeanReward: string | null = null;
     let lastGenerationStartMs = 0;
-    let lastNowMs = 0;
+    let lastGenerationEndMs = 0;
     let lastFittestCaptured = false;
 
     // Empty worker pool: scoring runs inline. Discovery/training scheduling
@@ -1250,7 +1250,11 @@ export async function evolveRL<S, A>(
         // Issue #2629: capture per-generation wall-clock and reset stats
         // accumulators *before* fitness runs. When statistics are off, both
         // calls are no-ops on the disabled path.
-        const generationStartMs = nowFn();
+        // Issue #4350: the generation's elapsed time is read on the monotonic
+        // clock at both ends. The end used to come from the generation tail's
+        // Date.now() and the start from nowFn, so a wall clock stepping
+        // backwards (or a test clock) could make it negative.
+        const generationStartMs = performance.now();
         rlFitness.beginGenerationStatistics();
 
         // Issue #4056: bound the generation by the hard cap (generation 1 by its
@@ -1318,6 +1322,7 @@ export async function evolveRL<S, A>(
         bestScore = tail.bestScore;
         error = tail.error;
         const now = tail.now;
+        const generationEndMs = performance.now();
         const completed = tail.completed;
 
         // Issue #2647: remember the most recent generation's snapshot inputs so a
@@ -1339,7 +1344,7 @@ export async function evolveRL<S, A>(
           lastFittestSynapses = fittest.synapses.length;
           lastFittestMeanReward = getTag(fittest, "meanReward");
           lastGenerationStartMs = generationStartMs;
-          lastNowMs = now;
+          lastGenerationEndMs = generationEndMs;
           lastFittestCaptured = true;
         }
 
@@ -1352,7 +1357,7 @@ export async function evolveRL<S, A>(
             fittest,
             fittestScore,
             generationStartMs,
-            now,
+            generationEndMs,
             generation,
           );
           milestones.push(milestone);
@@ -1434,7 +1439,7 @@ export async function evolveRL<S, A>(
           lastFittestSynapses,
           lastFittestMeanReward,
           lastGenerationStartMs,
-          lastNowMs,
+          lastGenerationEndMs,
           generation,
         );
         milestones.push(milestone);
