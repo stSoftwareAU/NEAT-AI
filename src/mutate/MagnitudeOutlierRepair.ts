@@ -17,6 +17,7 @@
  * rather than guessing, and that refusal is thrown here.
  */
 
+import { WasmError } from "@errors/WasmError.ts";
 import {
   getPickOutlierFn,
   getShrinkOutlierFn,
@@ -46,16 +47,30 @@ export const OUTLIER_REPAIR_SHARE = 0.5;
  *   `maxAbsoluteBias`).
  * @returns The value one decade closer to the limit, or `limit` if that would
  *   overshoot it.
- * @throws When the core bundle is not loaded, or core refuses the request.
+ * @param shrinkFn - The core export; defaults to the loaded bundle's.
+ * @throws When the core bundle is not loaded, or a `WasmError` with reason
+ *   `INVALID_REQUEST` when core refuses the request.
  */
-export function shrinkOutlier(value: number, limit: number): number {
+export function shrinkOutlier(
+  value: number,
+  limit: number,
+  shrinkFn: ReturnType<typeof getShrinkOutlierFn> = getShrinkOutlierFn(),
+): number {
   const shrink = requireWasm(
-    getShrinkOutlierFn(),
+    shrinkFn,
     "shrinkOutlier",
     undefined,
     "MagnitudeOutlierRepair",
   );
-  return shrink(value, limit);
+  try {
+    return shrink(value, limit);
+  } catch (cause) {
+    throw new WasmError(
+      `Core outlier step refused: ${String(cause)}`,
+      "INVALID_REQUEST",
+      { cause },
+    );
+  }
 }
 
 /**
@@ -72,18 +87,29 @@ export function shrinkOutlier(value: number, limit: number): number {
  * @param limit - The regularisation limit.
  * @param draw - A random number in [0, 1).
  * @returns An index into `values`.
- * @throws When the core bundle is not loaded, or core refuses the request.
+ * @param pickFn - The core export; defaults to the loaded bundle's.
+ * @throws When the core bundle is not loaded, or a `WasmError` with reason
+ *   `INVALID_REQUEST` when core refuses the request.
  */
 export function pickOutlier(
   values: readonly number[],
   limit: number,
   draw: number,
+  pickFn: ReturnType<typeof getPickOutlierFn> = getPickOutlierFn(),
 ): number {
   const pick = requireWasm(
-    getPickOutlierFn(),
+    pickFn,
     "pickOutlier",
     undefined,
     "MagnitudeOutlierRepair",
   );
-  return pick(Float64Array.from(values), limit, draw);
+  try {
+    return pick(Float64Array.from(values), limit, draw);
+  } catch (cause) {
+    throw new WasmError(
+      `Core outlier pick refused: ${String(cause)}`,
+      "INVALID_REQUEST",
+      { cause },
+    );
+  }
 }
