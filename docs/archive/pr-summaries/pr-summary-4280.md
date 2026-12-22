@@ -12,11 +12,12 @@ publisher pushes a log only when a run fails, or as a `-degraded` file, and
 triage deletes each log once it has been read. A clean fixed-release run, which
 is exactly what the closing criterion needs, is never published. This PR:
 
-- changes runbook steps 3 and 4 so the operator copies the complete run log from
-  the host (`~/logs/node-<pid>.log`, or `node-<pid>.log.gz` once a later run has
-  started; never the `node.log` symlink), and uses the archive only to spot a
-  failing run after the fix. Removal commits are excluded, and the pushed log's
-  release banner decides which release ran;
+- changes runbook steps 1, 3 and 4 (step 1 records the run launcher's PID) so
+  the operator copies the complete run log from the host
+  (`~/logs/node-<pid>.log`, or `node-<pid>.log.gz` once a later run has started;
+  never the `node.log` symlink), and uses the archive only to spot a failing run
+  after the fix. Removal commits are excluded, and the pushed log's release
+  banner decides which release ran;
 - raises the required release from 9.1.42 to 9.1.58 or a later JSR release whose
   published source contains #4370. JSR 9.1.57 does not contain it: it was built
   from `bb754d14` (#4346), the commit before #4370, even though the `v9.1.57`
@@ -158,14 +159,14 @@ flowchart LR
   recheck said an absent host file meant no failing run had been published,
   although triage deletes logs, and it said the archive shows only failing runs
   although it also receives `-degraded` files — evidence:
-  `docs/archive/investigations/issue-4280-verification.md:224` — reason: fixed
-  in this diff
+  `docs/archive/investigations/issue-4280-verification.md` (the "External
+  remainder" paragraph and the 22 December recheck) — reason: fixed in this diff
 - **violation** — `docs/DOC_STYLE.md` rule 4: step 4 said every commit the path
   queries return is a failing run after the fix. The queries also return triage
   removals, and a publish date does not show which release ran — evidence:
-  `docs/archive/investigations/issue-4280-verification.md:278` — reason: fixed
-  in this diff (the queries print the subject, removals are excluded, the
-  runtime release banner decides, and degraded paths are named)
+  `docs/archive/investigations/issue-4280-verification.md` (runbook step 4) —
+  reason: fixed in this diff (the queries print the subject, removals are
+  excluded, the runtime release banner decides, and degraded paths are named)
 - **clean** — The repository has no `CODING-STANDARDS.md`, so the reviewer used
   `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`. None of
   them labels a rule as enforced by review only. Checked: acronyms and themed
