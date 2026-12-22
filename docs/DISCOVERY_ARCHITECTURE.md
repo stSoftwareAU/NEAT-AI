@@ -958,6 +958,15 @@ timeout the analysis loop logs a `squash analysis still running` WARN, abandons
 the squash, keeps the native candidates already mapped for that chunk, stops
 submitting further chunks, and reports `analysisOutcome` `stalled`.
 
+The native combined analysis of each chunk is raced the same way (Issue #4280).
+The native call already receives the per-chunk deadline, so the JS race uses the
+analysis deadline plus grace only; racing at the per-chunk instant would clip a
+well-behaved return. When the promise never settles, the loop logs a
+`native combined analysis still running` WARN, abandons the call (the native
+work already running is not cancelled, and stays tracked for the bounded
+cleanup), stops before mapping any result for that chunk, and reports
+`analysisOutcome` `stalled`.
+
 #### 🪣 Diversity floor: water-fill cap and drought round-robin (#3074)
 
 The squared `error × impact` weighting above is deliberately aggressive, but on

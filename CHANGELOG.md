@@ -193,7 +193,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   pass. The native-path squash analysis of each chunk is raced the same way: on
   timeout it logs a `squash analysis still running` WARN, keeps the native
   candidates already mapped for that chunk, and the result reports
-  `analysisOutcome` `stalled`.
+  `analysisOutcome` `stalled`. The native combined analysis of each chunk is
+  raced against the analysis deadline plus grace too: a promise that never
+  settles logs a `native combined analysis still running` WARN, stops the loop
+  before any mapping, and reports `stalled`; the abandoned call stays tracked
+  for the bounded cleanup. Without awaited cleanup (the default), the
+  `recordFiles` error path now rethrows the original error while cleanup runs in
+  the background, as the success path already returns, instead of waiting for it
+  first. Regression tests are in
+  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts`.
 
 - **Issue #4296:** `calculateError` for Mish, Swish and GELU deep in the
   negative tail no longer returns 0 or the ±100 clamp. The `neatCore` pin moves

@@ -149,8 +149,9 @@ export function decideWarmUpOvershoot(args: {
 
 /**
  * Race budget in milliseconds for work that must not outlast the analysis
- * deadline (Issue #4280): the non-native (fallback) parallel analysis of one
- * chunk, and focus selection (which passes `perChunkMaxMs` of 0).
+ * deadline (Issue #4280), for four callers: the non-native (fallback) parallel
+ * analysis of one chunk, focus selection, the native-path squash analysis, and
+ * the native combined analysis. The last three pass `perChunkMaxMs` of 0.
  *
  * Two bounds can end the race, and the earlier one wins: the per-chunk cap
  * `perChunkMaxMs + grace`, and the analysis deadline `remainingDeadlineMs +
@@ -176,6 +177,31 @@ export function analysisRaceBudgetMs(
     candidates.push(Math.max(0, remainingDeadlineMs) + grace);
   }
   return candidates.length === 0 ? 0 : Math.max(1, Math.min(...candidates));
+}
+
+/**
+ * Races `promise` against a timer of `budgetMs` and says which won. The timer
+ * is cleared in `finally`, so it is also cleared when `promise` rejects, and a
+ * rejection that comes before the timer propagates unchanged (Issue #4280).
+ * The caller owns the abandoned promise after a timeout. A `budgetMs` of 0
+ * means no race: it awaits `promise` alone.
+ */
+async function raceBudget<T>(
+  promise: Promise<T>,
+  budgetMs: number,
+): Promise<{ kind: "ok"; value: T } | { kind: "timeout" }> {
+  if (budgetMs <= 0) return { kind: "ok", value: await promise };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise.then((value) => ({ kind: "ok" as const, value })),
+      new Promise<{ kind: "timeout" }>((resolve) => {
+        timer = setTimeout(() => resolve({ kind: "timeout" }), budgetMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -542,46 +568,28 @@ export async function runAnalysisLoop(
       ctx.costOfGrowth,
       retryAttempt > 0 ? retryAttempt : undefined,
     );
-    let focusList: number[];
-    if (focusBudgetMs > 0) {
-      let focusTimer: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = Symbol("focus-selection-timeout");
-      let raced: number[] | typeof timedOut;
-      try {
-        // deno-lint-ignore no-await-in-loop
-        raced = await Promise.race([
-          selection,
-          new Promise<typeof timedOut>((resolve) => {
-            focusTimer = setTimeout(() => resolve(timedOut), focusBudgetMs);
-          }),
-        ]);
-      } finally {
-        clearTimeout(focusTimer);
-      }
-      if (raced === timedOut) {
-        selection.catch((error: unknown) => {
-          getLogger().warn(
-            `[Neat] Discovery ${
-              blue(ID)
-            } abandoned focus selection later failed: ${String(error)}`,
-          );
-        });
-        perfStats.focusSelectionTime += now() - focusSelectStart;
+    // deno-lint-ignore no-await-in-loop
+    const focusRace = await raceBudget(selection, focusBudgetMs);
+    if (focusRace.kind === "timeout") {
+      selection.catch((error: unknown) => {
         getLogger().warn(
-          `[Neat] Discovery ${blue(ID)} focus selection still running ${
-            format(focusBudgetMs, { ignoreZero: true })
-          } after it started, past the analysis deadline + grace ${
-            format(Math.max(0, focusGraceMs), { ignoreZero: true })
-          }; abandoning it and answering with the candidates found so far (Issue #4280)`,
+          `[Neat] Discovery ${
+            blue(ID)
+          } abandoned focus selection later failed: ${String(error)}`,
         );
-        if (retryAttempt === 0) deadlineCutFirstPassFlag = true;
-        break;
-      }
-      focusList = raced;
-    } else {
-      // deno-lint-ignore no-await-in-loop
-      focusList = await selection;
+      });
+      perfStats.focusSelectionTime += now() - focusSelectStart;
+      getLogger().warn(
+        `[Neat] Discovery ${blue(ID)} focus selection still running ${
+          format(focusBudgetMs, { ignoreZero: true })
+        } after it started, past the analysis deadline + grace ${
+          format(Math.max(0, focusGraceMs), { ignoreZero: true })
+        }; abandoning it and answering with the candidates found so far (Issue #4280)`,
+      );
+      if (retryAttempt === 0) deadlineCutFirstPassFlag = true;
+      break;
     }
+    const focusList: number[] = focusRace.value;
     perfStats.focusSelectionTime += now() - focusSelectStart;
 
     // Filter out neurons we've already tried
@@ -724,13 +732,49 @@ export async function runAnalysisLoop(
         : undefined;
       // Chunks run strictly in order: each chunk's analysis must finish before
       // the next one starts, so this await is intentionally sequential.
-      // deno-lint-ignore no-await-in-loop
-      const combinedResult = await discoverStructure.ensureRustCombinedAnalysis(
+      const combinedPromise = discoverStructure.ensureRustCombinedAnalysis(
         chunk,
         true, // includeSynapse
         true, // includeNeuron
         chunkDeadlineMs,
       );
+      // Issue #4280: the native call gets `chunkDeadlineMs`, but a promise that
+      // never settles would still hold the loop. Race it against the analysis
+      // deadline plus grace only, not the per-chunk cap: the native call
+      // already stops at the per-chunk deadline, and racing at the same instant
+      // would clip a well-behaved return. The abandoned promise stays tracked
+      // by `combinedAnalysisTail`, which the bounded cleanup drains.
+      const combinedBudgetMs = analysisRaceBudgetMs(
+        0,
+        chunkGraceMs,
+        ctx.getTimeoutTS() - now(),
+      );
+      // deno-lint-ignore no-await-in-loop
+      const combinedRace = await raceBudget(combinedPromise, combinedBudgetMs);
+      if (combinedRace.kind === "timeout") {
+        combinedPromise.catch((error: unknown) => {
+          getLogger().warn(
+            `[Neat] Discovery ${
+              blue(ID)
+            } abandoned native combined analysis later failed: ${
+              String(error)
+            }`,
+          );
+        });
+        perfStats.rustCombinedAnalysisTime += now() - chunkStart;
+        getLogger().warn(
+          `[Neat] Discovery ${
+            blue(ID)
+          } native combined analysis still running ${
+            format(combinedBudgetMs, { ignoreZero: true })
+          } after it started on chunk ${chunkIdx}/${chunks.length}, past the analysis deadline + grace ${
+            format(chunkGraceMs, { ignoreZero: true })
+          }; abandoning it and answering with the candidates found so far (Issue #4280)`,
+        );
+        iterationStalled = true;
+        break;
+      }
+      const combinedResult = combinedRace.value;
       const chunkElapsed = now() - chunkStart;
       perfStats.rustCombinedAnalysisTime += chunkElapsed;
       chunksSubmitted++;
@@ -857,53 +901,30 @@ export async function runAnalysisLoop(
           undefined,
           analysisDeadlineFor(undefined, ctx.getTimeoutTS()),
         );
-        if (squashBudgetMs > 0) {
-          let squashTimer: ReturnType<typeof setTimeout> | undefined;
-          const squashTimedOutMarker = Symbol("squash-analysis-timeout");
-          let raced:
-            | CandidateSquash[]
-            | undefined
-            | typeof squashTimedOutMarker;
-          try {
-            // deno-lint-ignore no-await-in-loop
-            raced = await Promise.race([
-              squashPromise,
-              new Promise<typeof squashTimedOutMarker>((resolve) => {
-                squashTimer = setTimeout(
-                  () => resolve(squashTimedOutMarker),
-                  squashBudgetMs,
-                );
-              }),
-            ]);
-          } finally {
-            clearTimeout(squashTimer);
-          }
-          if (raced === squashTimedOutMarker) {
-            squashPromise.catch((error: unknown) => {
-              getLogger().warn(
-                `[Neat] Discovery ${
-                  blue(ID)
-                } abandoned squash analysis later failed: ${String(error)}`,
-              );
-            });
+        // deno-lint-ignore no-await-in-loop
+        const squashRace = await raceBudget(squashPromise, squashBudgetMs);
+        if (squashRace.kind === "timeout") {
+          squashPromise.catch((error: unknown) => {
             getLogger().warn(
-              `[Neat] Discovery ${blue(ID)} squash analysis still running ${
-                format(squashBudgetMs, { ignoreZero: true })
-              } after it started on chunk ${chunkIdx}/${chunks.length}, past the analysis deadline + grace ${
-                format(Math.max(0, chunkGraceMs), { ignoreZero: true })
-              }; abandoning it and answering with the candidates found so far (Issue #4280)`,
+              `[Neat] Discovery ${
+                blue(ID)
+              } abandoned squash analysis later failed: ${String(error)}`,
             );
-            candidateSquashes = undefined;
-            squashTimedOut = true;
-            // Keep going to `accumulateResults` so the native candidates
-            // already mapped for this chunk are not lost.
-            iterationStalled = true;
-          } else {
-            candidateSquashes = raced;
-          }
+          });
+          getLogger().warn(
+            `[Neat] Discovery ${blue(ID)} squash analysis still running ${
+              format(squashBudgetMs, { ignoreZero: true })
+            } after it started on chunk ${chunkIdx}/${chunks.length}, past the analysis deadline + grace ${
+              format(Math.max(0, chunkGraceMs), { ignoreZero: true })
+            }; abandoning it and answering with the candidates found so far (Issue #4280)`,
+          );
+          candidateSquashes = undefined;
+          squashTimedOut = true;
+          // Keep going to `accumulateResults` so the native candidates
+          // already mapped for this chunk are not lost.
+          iterationStalled = true;
         } else {
-          // deno-lint-ignore no-await-in-loop
-          candidateSquashes = await squashPromise;
+          candidateSquashes = squashRace.value;
         }
         if (!squashTimedOut && squashHarmfulSink.length > 0) {
           removeHarmfulNeurons = removeHarmfulNeurons
@@ -944,43 +965,22 @@ export async function runAnalysisLoop(
           CandidateSquash[] | undefined,
           CandidateHarmfulNeuron[] | undefined,
         ];
-        type RaceResult =
-          | { kind: "ok"; value: AnalysisTuple }
-          | { kind: "timeout" };
         let analysisResults: AnalysisTuple | undefined;
         let timedOut = false;
+        const analysisPromise = analysisFn(
+          ctx,
+          discoverStructure,
+          perfStats,
+          phaseDiagnostics,
+          chunk,
+          chunkDeadlineMs,
+        );
         if (budgetMs > 0) {
-          let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-          const timeoutPromise = new Promise<RaceResult>((resolve) => {
-            timeoutHandle = setTimeout(
-              () => resolve({ kind: "timeout" }),
-              budgetMs,
-            );
-          });
-          const analysisPromise = analysisFn(
-            ctx,
-            discoverStructure,
-            perfStats,
-            phaseDiagnostics,
-            chunk,
-            chunkDeadlineMs,
-          ).then<RaceResult>((value) => ({ kind: "ok", value }));
           // Ensure unhandled rejection from a detached analysis promise is
           // swallowed after a timeout — we intentionally stop awaiting it.
           analysisPromise.catch(() => {});
-          let raceResult: RaceResult;
-          try {
-            // deno-lint-ignore no-await-in-loop
-            raceResult = await Promise.race([
-              analysisPromise,
-              timeoutPromise,
-            ]);
-          } finally {
-            // The timer is cleared on rejection too (Issue #4280).
-            if (timeoutHandle !== undefined) {
-              clearTimeout(timeoutHandle);
-            }
-          }
+          // deno-lint-ignore no-await-in-loop
+          const raceResult = await raceBudget(analysisPromise, budgetMs);
           if (raceResult.kind === "timeout") {
             timedOut = true;
             if (shouldLogDiscovery(config)) {
@@ -1010,14 +1010,7 @@ export async function runAnalysisLoop(
           }
         } else {
           // deno-lint-ignore no-await-in-loop
-          analysisResults = await analysisFn(
-            ctx,
-            discoverStructure,
-            perfStats,
-            phaseDiagnostics,
-            chunk,
-            chunkDeadlineMs,
-          );
+          analysisResults = await analysisPromise;
         }
 
         if (timedOut) {

@@ -2,17 +2,20 @@
 
 Part of [#4280](https://github.com/stSoftwareAU/NEAT-AI/issues/4280). The
 tracing, analysis-deadline and estimator changes are merged, and a follow-up
-change bounds awaited cleanup, focus selection, and the squash analysis on both
-the native and fallback paths, so pending record reads and stuck native work no
-longer hold the response. Closing production evidence remains missing. Here,
-[Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
-error-guided structural search. GPU means graphics processing unit.
+change bounds awaited cleanup (success and error paths), focus selection, the
+fallback analysis, and the native-path squash and combined analysis, each raced
+against the analysis deadline plus grace in JS. A race abandons the work but
+does not cancel native work already running, so pending record reads and stuck
+native calls no longer hold the response. Closing production evidence remains
+missing. Here, [Discovery](../../GLOSSARY.md#-themed--house-terms) means the
+library's error-guided structural search. GPU means graphics processing unit.
 
 ## Revalidation against Develop
 
 Reviewed `Develop@2120fc1943cf6aa9637c433a33aee0d375aba2c0` on 21 December 2026.
 Classification: **partially superseded**. These merged changes are preserved;
-this evidence update changes no production code or tests.
+the earlier evidence-only update of this record (before the follow-up below)
+changed no production code or tests.
 
 | Delivered requirement                                                                                                           | Merged change                                              | Source commit                              |
 | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------ |
@@ -107,7 +110,9 @@ The source explained the result at the time:
   timed out, so the unconditional "always answers" criterion was recorded as
   partial.
 
-**Follow-up (2026-12-22):** a later change closes this implementation case.
+**Follow-up (2026-12-22):** a later change closes this implementation case for
+the paths listed above (cleanup, focus selection, fallback analysis, native
+squash and combined analysis); it does not cover work outside those awaits.
 `DataRecorder.runCleanup` now bounds its wait for
 `DiscoverStructureBase.cleanUp()` at the later of the analysis deadline and the
 cleanup start, plus `CLEANUP_DEADLINE_GRACE_MS` (2,000 ms). With
@@ -129,11 +134,13 @@ analysis deadline plus the per-chunk grace, abandons it with a
 `focus selection still running` WARN, and reports `analysis-timeout` on the
 first pass. The native-path squash analysis is now raced the same way, logging a
 `squash analysis still running` WARN and reporting `stalled` while keeping the
-native candidates already mapped. Regression tests:
+native candidates already mapped. The native combined analysis is raced against
+the same bound, logging `native combined analysis still running`, stopping
+before any mapping and reporting `stalled`. Regression tests:
 
 - `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts` (unit)
-- `test/ErrorGuidedStructuralEvolution/NativeSquashDeadline.ts` (unit, native
-  squash analysis that never settles)
+- `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts` (unit, native
+  squash or combined analysis that never settles)
 - `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts` (public
   `recordDirectory`, native analysis unavailable, a focus-neuron record read
   held open, awaited cleanup, including the native-ranking case)

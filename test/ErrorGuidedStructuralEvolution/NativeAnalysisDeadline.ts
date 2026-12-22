@@ -1,8 +1,9 @@
 /**
- * Issue #4280: the squash analysis on the native path loads records per neuron,
- * so a read that never settles would hold the whole request forever. A
- * discovery past its analysis deadline must still answer, and must keep the
- * native candidates already mapped for the chunk.
+ * Issue #4280: the native path awaits the combined analysis and then loads
+ * records per neuron for the squash analysis, so either call never settling
+ * would hold the whole request forever. A discovery past its analysis deadline
+ * must still answer. A stuck squash keeps the native candidates already mapped
+ * for the chunk; a stuck combined analysis stops the loop before any mapping.
  */
 import { assert, assertEquals, assertFalse, assertRejects } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -77,11 +78,19 @@ interface Outcome {
 /** Hang bound for the whole call, not a measurement. */
 const WATCHDOG_MS = 10_000;
 
-async function run(squash: () => ReturnType<Squashes>): Promise<Outcome> {
+interface RunHooks {
+  readonly ensure?: () => ReturnType<Ensure>;
+  readonly onSquashCall?: () => void;
+}
+
+async function run(
+  squash: () => ReturnType<Squashes>,
+  hooks: RunHooks = {},
+): Promise<Outcome> {
   await initWasmForTests();
   const creature = makeTestCreature();
   const tempParquetPath = await Deno.makeTempFile({
-    prefix: "native-squash-deadline-",
+    prefix: "native-analysis-deadline-",
     suffix: ".parquet",
   });
   const deps: Partial<DiscoverStructureDeps> = {
@@ -104,17 +113,21 @@ async function run(squash: () => ReturnType<Squashes>): Promise<Outcome> {
   let selections = 0;
   structure.selectNeuronsWeightedByError = () =>
     Promise.resolve(++selections === 1 ? [1] : []);
-  structure.ensureRustCombinedAnalysis = (() =>
-    Promise.resolve({
-      success: true,
-      truncated: false,
-    })) as unknown as Ensure;
+  structure.ensureRustCombinedAnalysis =
+    (hooks.ensure ?? (() =>
+      Promise.resolve({
+        success: true,
+        truncated: false,
+      }))) as unknown as Ensure;
   structure.mapRustAnalysisCandidates = (() => ({
     helpfulSynapses: [MAPPED_CANDIDATE],
     helpfulNeurons: [],
     coordinatedStructuralCandidates: [],
   })) as unknown as Mapper;
-  structure.analyzeSelectedNeuronsSquashes = squash as unknown as Squashes;
+  structure.analyzeSelectedNeuronsSquashes = (() => {
+    hooks.onSquashCall?.();
+    return squash();
+  }) as unknown as Squashes;
 
   const config = createNeatConfig({
     discoveryAnalysisTimeoutMinutes: 10,
@@ -231,4 +244,23 @@ Deno.test("runAnalysisLoop still rejects with the squash error when it fails bef
     squashWarn(outcome).length > 0,
     "a rejection must not be reported as a timeout",
   );
+});
+
+Deno.test("runAnalysisLoop answers past the deadline when the native combined analysis never settles", async () => {
+  let squashCalls = 0;
+  const outcome = await run(() => Promise.resolve([]), {
+    ensure: () => new Promise(() => {}) as ReturnType<Ensure>,
+    onSquashCall: () => squashCalls++,
+  });
+  assert(outcome.answered, "runAnalysisLoop never answered");
+  assertEquals(outcome.analysisOutcome, "stalled");
+  assert(
+    outcome.warnings.some((m) =>
+      m.includes("native combined analysis still running")
+    ),
+    `expected a 'native combined analysis still running' WARN: ${
+      JSON.stringify(outcome.warnings)
+    }`,
+  );
+  assertEquals(squashCalls, 0, "the loop went on to the squash analysis");
 });
