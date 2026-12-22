@@ -7,11 +7,11 @@ import {
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
 import { clampAndTrack } from "@utils/OverflowGuardStats.ts";
-import { OUTLIER_REPAIR_SHARE } from "@mutate/MagnitudeOutlierRepair.ts";
 import {
+  OUTLIER_REPAIR_SHARE,
   pickOutlier,
   shrinkOutlier,
-} from "@wasm/WasmMagnitudeOutlierRepair.ts";
+} from "@mutate/MagnitudeOutlierRepair.ts";
 
 /**
  * Mutation operator that modifies neuron biases.

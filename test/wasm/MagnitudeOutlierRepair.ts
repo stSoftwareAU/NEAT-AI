@@ -1,8 +1,5 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import {
-  pickOutlier,
-  shrinkOutlier,
-} from "@wasm/WasmMagnitudeOutlierRepair.ts";
+import { pickOutlier, shrinkOutlier } from "@mutate/MagnitudeOutlierRepair.ts";
 import { initWasmActivation } from "@wasm/WasmModuleLoader.ts";
 import { WasmError } from "@errors/WasmError.ts";
 

@@ -12,11 +12,11 @@ import {
 } from "@utils/RandomNumberGenerator.ts";
 import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
 import { clampAndTrack } from "@utils/OverflowGuardStats.ts";
-import { OUTLIER_REPAIR_SHARE } from "@mutate/MagnitudeOutlierRepair.ts";
 import {
+  OUTLIER_REPAIR_SHARE,
   pickOutlier,
   shrinkOutlier,
-} from "@wasm/WasmMagnitudeOutlierRepair.ts";
+} from "@mutate/MagnitudeOutlierRepair.ts";
 
 /**
  * Upper bound on the number of (synapse, modification) draws attempted by a

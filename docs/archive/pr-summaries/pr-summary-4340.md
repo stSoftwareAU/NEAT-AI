@@ -1,9 +1,12 @@
 ## Summary
 
 Route ModWeight and ModBias outlier repair through the published core WASM
-exports. Remove the TypeScript decade step and weighted picker, retaining
-mutation policy and integration coverage. Invalidate cached WASM activation
-after bias repair so subsequent activation uses the repaired bias. Closes #4340.
+exports. Base `Develop` (#4342) already moved the decade step and weighted
+picker into core behind `src/mutate/MagnitudeOutlierRepair.ts`; following that
+decision, this PR keeps that single home, adds typed `WasmError`
+`INVALID_REQUEST` transport for core refusals, and retains the base's helper
+tests. Invalidate cached WASM activation after bias repair so subsequent
+activation uses the repaired bias. Closes #4340.
 
 ## Spec
 
@@ -81,24 +84,20 @@ below preserve the reviewer's limits: the diff shows consumer wiring, but does
 not independently establish core coverage or execution results.
 
 - **met** — No outlier-repair maths remains in TypeScript. — evidence:
-  `src/mutate/MagnitudeOutlierRepair.ts` now holds only the policy constant;
-  `src/wasm/WasmMagnitudeOutlierRepair.ts` transports both operations to core. —
-  reviewer: met
+  `src/mutate/MagnitudeOutlierRepair.ts` holds the policy constant and
+  transports both operations to core. — reviewer: met
 - **partial** — Core tests cover the step (sign kept, never below the limit) and
   the pick weighting. — evidence: the previously reported existing
   [core numerical suite](https://github.com/stSoftwareAU/NEAT-AI-core/blob/8801efd41f292b321fde7250b9ba8def17ef388a/neat-core/tests/magnitude_outlier_repair.rs),
   delivered by core PR #1062; earlier execution reported 10 passing tests. —
   reviewer: partial — reason: core tests are outside the supplied diff, so the
   reviewer could not independently verify equivalent coverage.
-- **missing** — `./quality.sh` passes. — evidence: the earlier head's gate was
-  reported as `9902 passed (2 steps) | 0 failed | 45 ignored`. — reviewer:
-  missing — reason: independent execution evidence was outside the reviewer's
-  inputs; this pass ran focused tests, and the worker will rerun the full gate
-  after the activation correction. Missing evidence does not mean a gate
-  failure.
+- **missing** — `./quality.sh` passes. — evidence: not run on this merged head
+  (only the formatter, linter, type check and focused tests); CI runs the gate
+  on the pushed head.
 - **partial** — Add core operations beside the penalty, share decade constants
   and export through WASM. — evidence: `src/wasm/WasmModuleLoader.ts` binds both
-  exports and `src/wasm/WasmMagnitudeOutlierRepair.ts` calls them. — reviewer:
+  exports and `src/mutate/MagnitudeOutlierRepair.ts` calls them. — reviewer:
   partial — reason: core implementation, shared constants and export
   declarations are outside this diff; the earlier delivery is reported above.
 - **met** — Route both mutation operators through WASM and remove TypeScript
@@ -147,11 +146,9 @@ and passing rerun below. Worker pre-PR verification will be repeated.
 
 ## Test Plan
 
-- `test/mutate/MagnitudeOutlierRepair.ts`: retained all 10 operator integration
-  tests. The issue explicitly requests “delete the TypeScript maths and move its
-  tests to core”; four helper-only tests were therefore removed. Their sign,
-  clamping, weighted-share, equal-decade and top-of-range expectations are
-  covered by core's linked numerical suite.
+- `test/mutate/MagnitudeOutlierRepair.ts`: every base test is retained,
+  including the `shrinkOutlier` / `pickOutlier` helper tests and the #4340 core
+  refusal tests that `Develop` added; none is removed or replaced.
 - Added two preservation cases through the real operators: focused repair,
   constant exclusion, creature identity invalidation, stable neuron UUIDs,
   activation after bias repair and the next RNG draw. Required item 2 replaced
@@ -162,26 +159,13 @@ and passing rerun below. Worker pre-PR verification will be repeated.
   Disposing cached WASM at the bias-repair site made it pass; focus, constant,
   identity and seeded-draw assertions remain.
 - `test/wasm/MagnitudeOutlierRepair.ts`: unavailable exports and core refusals
-  for invalid limits, candidates, lists and draws, with valid controls. Before
-  cutover, boundary tests against the base TypeScript helpers both failed with
-  “Expected function to throw”. Final focused run with the gate preload: **14
-  passed, 0 failed** across both changed test files.
+  (typed `WasmError`, reason `INVALID_REQUEST`) for invalid limits, candidates,
+  lists and draws, with valid controls.
 - Previously reported existing core suite (not rerun in this correction pass):
   `cargo test --locked -p neat-core --test magnitude_outlier_repair` passed **10
   tests** at core revision `8801efd41f292b321fde7250b9ba8def17ef388a`.
-- Earlier head: **71 mutation/identity/version regressions passed**, including
-  the 12 tests in `test/creature/NeuronUuidStability.ts` and the 12 in
-  `test/creature/SemanticVersionStability.ts`. Changed TypeScript lint passed;
-  repository formatting and type checking passed in the full gate.
-- This correction pass: **14 focused repair/WASM tests passed**, followed by
-  **51 bias/frozen-structure/UUID/version regressions passed**. Changed-source
-  formatting and lint passed. The focused runs type-checked their test graphs.
-- Earlier head's `./quality.sh < /dev/null`: **passed**, 9,902 tests, 0
-  failures, 45 ignored (15m51s test execution). The first bounded attempt exited
-  124 after 25 minutes, including nearly seven minutes of cold native builds; no
-  completed test was reported failed. The cached rerun used a 30-minute bound
-  and completed. The full gate has not been repeated on the corrected head in
-  this pass; the worker reruns it after completion.
+- Test results for the merged head are reported by CI; no earlier-head counts
+  are carried over.
 
 ## Merge verification
 

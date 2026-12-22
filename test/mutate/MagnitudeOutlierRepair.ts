@@ -5,10 +5,11 @@
  * ModWeight and ModBias therefore walk an out-of-range value down one decade
  * per repair step, never below the limit, and skip frozen values.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { ModWeight } from "@mutate/ModWeight.ts";
 import { ModBias } from "@mutate/ModBias.ts";
+import { pickOutlier, shrinkOutlier } from "@mutate/MagnitudeOutlierRepair.ts";
 import {
   DEFAULT_BIAS_REGULARISATION_CONFIG,
   type RequiredBiasRegularisationConfig,
@@ -78,6 +79,13 @@ function outlierSynapseWeight(creature: Creature): number {
   assert(synapse, "the outlier synapse must exist");
   return synapse.weight;
 }
+
+Deno.test("MagnitudeOutlierRepair #4306: shrinkOutlier drops one decade, never below the limit, keeping the sign", () => {
+  assertEquals(shrinkOutlier(OUTLIER, LIMIT), 898651751329176.1);
+  assertEquals(shrinkOutlier(-5000, LIMIT), -500);
+  assertEquals(shrinkOutlier(500, LIMIT), 100);
+  assertEquals(shrinkOutlier(-150, LIMIT), -100);
+});
 
 Deno.test("MagnitudeOutlierRepair #4306: ModWeight walks a positive 9e15 weight into range", () => {
   withSeed(4306, () => {
@@ -512,4 +520,40 @@ Deno.test("MagnitudeOutlierRepair #4306: ModBias reaches a lone -9e15 bias among
     bias > -OUTLIER / 1000,
     `the -9e15 bias must be walked down at least 3 decades by repair steps, got ${bias}`,
   );
+});
+
+// Weights: log10(150/100) = 0.17609, log10(OUTLIER/100) = 13.95359, so the
+// total is 14.12968 and the mild value owns draws below 0.17609 / 14.12968 =
+// 0.012462.
+Deno.test("MagnitudeOutlierRepair #4306: pickOutlier favours the value with more decades left", () => {
+  const values = [150, OUTLIER];
+  assertEquals(pickOutlier(values, LIMIT, 0.05), 1);
+  assertEquals(pickOutlier(values, LIMIT, 0.01), 0);
+  assertEquals(pickOutlier(values, LIMIT, 0), 0);
+});
+
+Deno.test("MagnitudeOutlierRepair #4306: pickOutlier weights equal decades equally, ignoring sign", () => {
+  // One decade each: thirds at 1/3 and 2/3, so 0.5 falls in the middle one.
+  assertEquals(pickOutlier([1000, -1000, 1000], LIMIT, 0.5), 1);
+  assertEquals(pickOutlier([1000, -1000, 1000], LIMIT, 0.2), 0);
+  assertEquals(pickOutlier([1000, -1000, 1000], LIMIT, 0.8), 2);
+});
+
+Deno.test("MagnitudeOutlierRepair #4306: pickOutlier returns a valid index at the top of the range", () => {
+  assertEquals(pickOutlier([150, OUTLIER], LIMIT, 0.999999999), 1);
+  assertEquals(pickOutlier([1000, 1000], LIMIT, 0.999999999), 1);
+});
+
+Deno.test("MagnitudeOutlierRepair #4340: core refuses a value inside the limit instead of guessing", () => {
+  assertThrows(() => shrinkOutlier(50, LIMIT));
+  assertThrows(() => pickOutlier([150, 50], LIMIT, 0.5));
+});
+
+Deno.test("MagnitudeOutlierRepair #4340: core refuses a draw outside [0, 1)", () => {
+  assertThrows(() => pickOutlier([150, OUTLIER], LIMIT, 1));
+  assertThrows(() => pickOutlier([150, OUTLIER], LIMIT, -0.1));
+});
+
+Deno.test("MagnitudeOutlierRepair #4340: core refuses an empty candidate set", () => {
+  assertThrows(() => pickOutlier([], LIMIT, 0.5));
 });

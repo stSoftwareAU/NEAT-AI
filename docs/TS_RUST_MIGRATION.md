@@ -79,7 +79,7 @@ The work is informed by the WASM performance research series (#1630–#1633,
 | Discovery candidate filtering        | TypeScript           | Slot allocation, weighted sampling, cache lookups                                                                                              |
 
 Magnitude outlier repair calls `shrink_outlier` and `pick_outlier` from the
-published core bundle through `src/wasm/WasmMagnitudeOutlierRepair.ts`. The
+published core bundle through `src/mutate/MagnitudeOutlierRepair.ts`. The
 numerical tests live in core's `neat-core/tests/magnitude_outlier_repair.rs`
 ([core PR #1062](https://github.com/stSoftwareAU/NEAT-AI-core/pull/1062)); the
 TypeScript integration tests still exercise both mutation operators. Core
