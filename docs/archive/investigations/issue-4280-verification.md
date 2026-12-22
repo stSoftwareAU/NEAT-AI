@@ -329,8 +329,8 @@ tree holds two `-degraded` files from other hosts (GRQ-3 and Mac-Ultra-M2), and
 neither concerns discovery. Path queries with `since=2026-12-22T11:49:44Z` (the
 9.1.58 publication) for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
 `-degraded` variants each returned no commits. The pin had been in place for
-about an hour at this check, and no run on it from either host has been
-published or copied.
+about an hour at this check. No run from either host has been published to the
+archive since 9.1.58, and no copied host log has been supplied to this record.
 
 The 88 tests in the ten #4280 regression files under
 `test/ErrorGuidedStructuralEvolution/` and
@@ -338,9 +338,10 @@ The 88 tests in the ten #4280 regression files under
 
 This supersedes the 12:00 recheck's statement that the remainder waits on the
 consumer moving its pin. The external remainder now waits only on an operator on
-GRQ-7 (or GRQ-16) producing and copying one complete run log on 9.1.59 or later,
-as the runbook below describes. A source pin still does not establish what
-either host executed, and absence of logs is not success.
+GRQ-7 (or GRQ-16) producing and copying one complete run log on 9.1.58 or later
+(the consumer now pins 9.1.59), as the runbook below describes. A source pin
+still does not establish what either host executed, and absence of logs is not
+success.
 
 ## Verification runbook
 
