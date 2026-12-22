@@ -189,7 +189,12 @@ const candidates = refitFrozenCandidates(
 **Returns:** `FrozenRefitCandidate[]` — one entry per value, in order. A value
 that is not a finite number, or whose magnitude exceeds the limit, is
 `{ accepted: false, reason }`; the other entries are unaffected. Every accepted
-candidate holds exactly its reported `value`.
+candidate holds exactly its reported `value`. Creature, neuron and synapse tags,
+memetic data, and the semantic version survive the refit. Candidates are
+independent of one another and of the source creature.
+
+An empty value list returns `[]` for a valid target. Target validation still
+runs when the list is empty or every value is rejected.
 
 **Throws:** `ValidationError` (reason `OTHER`) when `values` is not an array, or
 the target is missing, not frozen, or (for a weight with no `type`) ambiguous
