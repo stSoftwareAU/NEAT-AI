@@ -84,11 +84,21 @@ flowchart TD
     C -- "no" --> S["skip (publish=false)"]
 ```
 
-- **Red against the base workflow:** I ran `test/ci/PublishVersionGate.ts`
-  against the base `publish.yml`. Five tests failed there: the source change,
-  the `deno.json` change, the missing tag, the annotated tag with changed
-  source, and the missing `publish.include`. The four skip/publish controls
-  passed. Every test passes at the head.
+- **Red against the base workflow:** I ran the head's
+  `test/ci/PublishVersionGate.ts` (19 tests) with the base `publish.yml`
+  restored: 13 failed and 6 passed. With the base `github-release.yml` restored
+  as well, 14 failed and 5 passed.
+  - Of the nine `needs_publish` tests, five failed: the source change, the
+    `deno.json` change, the missing tag, the annotated tag with changed source,
+    and the missing `publish.include`. The four skip/publish controls passed.
+  - All four `verify_tag` tests failed, because the base has no `verify_tag`
+    step.
+  - Four of the five release-structure tests failed: the release is not tied to
+    the publish run, and the validator's `target_commitish`, `release.needs` and
+    `release.if` mutations have nothing to reject. The `fetch-depth` test
+    passed. `no separate github-release.yml tag writer exists` passed until
+    `github-release.yml` was restored too.
+  - Every test passes at the head.
 - Follow-up filed for a separate defect found while reading the workflows:
   #4375, "update-package-version.yml swallows a failed version-bump push and
   stays green".
