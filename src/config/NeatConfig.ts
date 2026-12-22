@@ -119,6 +119,8 @@ export const DEFAULT_DISCOVERY_RECORD_TIMEOUT_MINUTES = 5;
  * running on sparse partial data (which produced zero-candidate passes on
  * GRQ-3's 520-file dataset). Only fires on a genuine timeout that left part of
  * a multi-file dataset unread; recordings that finish normally are unaffected.
+ * Coverage is measured against the shuffled file set the record rate can
+ * finish (GRQ #5914), not the whole list.
  * Set `discoveryMinRecordCoverage` to 0 to disable the guard.
  */
 export const DEFAULT_DISCOVERY_MIN_RECORD_COVERAGE = 0.5;

@@ -188,6 +188,15 @@ Deno.test("recordDirectory labels a record timeout with too little coverage as s
   );
 
   assertEquals(result.analysisOutcome, "skipped-record-coverage");
+  // GRQ #5914: the skip carries what recording achieved, across the worker
+  // payload too.
+  assertEquals(result.recordCoverage?.filesProcessed, 1);
+  assertEquals(result.recordCoverage?.totalFiles, 3);
+  assertEquals(result.recordCoverage?.fileSetSize, 3);
+  assertEquals(
+    buildDiscoverResponsePayload(result).recordCoverage,
+    result.recordCoverage,
+  );
   assertEquals(
     chooseDiscoveryCompleteOutcome(buildDiscoverResponsePayload(result)),
     "analysis_incomplete",

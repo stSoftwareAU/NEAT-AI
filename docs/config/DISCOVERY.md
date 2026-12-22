@@ -71,6 +71,16 @@ a meaningful analysis pass. When recording times out below this threshold,
 analysis is skipped with a clear reason instead of burning the analysis budget
 on partial data.
 
+When a short warm-up shows the remaining record budget cannot reach the floor
+over the whole file list, recording does not abort. The file list is shuffled,
+so the first _k_ files are an unbiased random sample of the corpus: recording
+narrows its set to the _k_ files the measured rate can finish (90% of the
+remaining budget) and coverage is measured against that set. The floor still
+catches a rate collapse after planning. Every candidate is still scored on the
+full corpus, so a smaller sample costs search breadth, never correctness. A
+`skipped-record-coverage` result carries a `recordCoverage` report (files
+processed, planned set size, total files, records, coverage, projection, rate).
+
 The guard only fires on a genuine timeout that left part of a **multi-file**
 dataset unread — a recording that finished normally (or a single-file dataset
 where the total cannot be estimated) is never affected. Set to `0` to disable
