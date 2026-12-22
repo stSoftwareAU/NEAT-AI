@@ -91,7 +91,7 @@ This change is documentation only, with no code or UI files.
 ```mermaid
 flowchart LR
     R[Fixed-release run on GRQ-7 / GRQ-16] -->|fails| A[Production log archive<br/>failure triage queue]
-    R -->|succeeds| H[Host log<br/>~/logs/node-PID.log (or .gz)]
+    R -->|succeeds| H["Host log<br/>~/logs/node-PID.log (or .gz)"]
     H -->|operator copies| E[Closing evidence<br/>runbook steps 5-7]
     A -->|banner: JSR ≥ 9.1.58 with #4370| T[Triage for signature<br/>never closing evidence]
 ```
