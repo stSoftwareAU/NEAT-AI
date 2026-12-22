@@ -153,7 +153,7 @@ Deno.test("Issue #4364: the pin check accepts an exact patched pin with its asse
   );
 });
 
-Deno.test("Issue #4364: the pin check refuses floating, old, unsupported and unasserted pins", () => {
+Deno.test("Issue #4364: the pin check refuses floating, old, unsupported and unchecked pins", () => {
   const cases: [Step[], string][] = [
     [
       [{ uses: SETUP, with: { "node-version": "lts/*" } }],
