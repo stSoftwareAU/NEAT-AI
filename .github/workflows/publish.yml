@@ -13,6 +13,7 @@ concurrency:
 
 jobs:
   publish:
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Defence in depth (Issue #2904): the push trigger already restricts to
