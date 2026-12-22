@@ -38,6 +38,7 @@ import { CrisprError } from "@errors/CrisprError.ts";
 import { simplify } from "@optimize/Simplify.ts";
 import { appendAll } from "@utils/ArrayAppend.ts";
 import { validateOrDiagnose } from "@utils/Diagnostics.ts";
+import { monotonicMs } from "@utils/MonotonicClock.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import {
@@ -280,7 +281,11 @@ export async function evolve(
     neat.evolutionWork(phase, scheduledEpoch);
 
   // Issue #2239: Per-generation timing diagnostics
-  const evolveStartMs = Date.now();
+  // Issue #4363: every phase timing in evolve() is a duration, so it is read
+  // on the monotonic clock (whole milliseconds). Date.now() follows the wall
+  // clock, which can step backwards mid-generation and made these durations
+  // negative.
+  const evolveStartMs = monotonicMs();
 
   neat.currentGeneration++;
 
@@ -317,7 +322,7 @@ export async function evolve(
           neat,
           previousFittest,
           0,
-          Date.now() - evolveStartMs,
+          monotonicMs() - evolveStartMs,
           preFitnessAbandonSnapshot(neat, previousFittest),
         ),
         constructionAbandoned: true,
@@ -339,7 +344,7 @@ export async function evolve(
   // surface live worker count in diagnostics when heap pressure is detected.
   const memoryPressureSink = createMemoryPressureSink(neat.workers);
 
-  const preFitnessMemoryStartMs = Date.now();
+  const preFitnessMemoryStartMs = monotonicMs();
   const preFitnessMemory = checkMemoryAndEvict(
     neat.config.memory,
     getLogger(),
@@ -347,7 +352,7 @@ export async function evolve(
     undefined,
     memoryPressureSink,
   );
-  const preFitnessMemoryMs = Date.now() - preFitnessMemoryStartMs;
+  const preFitnessMemoryMs = monotonicMs() - preFitnessMemoryStartMs;
   if (preFitnessMemory.evicted) {
     emitTrainingEvent(neat.config.onTrainingEvent, {
       kind: "memory_pressure",
@@ -395,7 +400,7 @@ export async function evolve(
   // GRQ #4141: name the in-fitness phase so the hard-deadline watchdog can
   // report a stall *while it is happening* and interrupt it. An
   // `abandoning 0 in-flight task(s)` line after the fact is the failure mode.
-  const fitnessStartMs = Date.now();
+  const fitnessStartMs = monotonicMs();
   // Issue #4096: name the phase for the off-main-thread watchdog breach line.
   neat.markPhase("fitness");
   const fitnessSignal = neat.enterInFlightPhase("fitness");
@@ -417,7 +422,7 @@ export async function evolve(
     // Issue #4096: fitness has returned; the main thread is between phases.
     neat.markPhase("untracked");
   }
-  const fitnessMs = Date.now() - fitnessStartMs;
+  const fitnessMs = monotonicMs() - fitnessStartMs;
 
   // Issue #4052: fitness returned after the hard deadline abandoned this
   // generation. Teardown's checkpoint write is iterating neat.population, so
@@ -435,7 +440,7 @@ export async function evolve(
       neat,
       previousFittest,
       fitnessMs,
-      Date.now() - evolveStartMs,
+      monotonicMs() - evolveStartMs,
     );
   }
 
@@ -460,9 +465,9 @@ export async function evolve(
   // Issue #2274: Time score sorting phase
   // Issue #4096: name the phase for the off-main-thread watchdog breach line.
   neat.markPhase("sort");
-  const sortStartMs = Date.now();
+  const sortStartMs = monotonicMs();
   sortCreaturesByScore(neat.population);
-  const sortMs = Date.now() - sortStartMs;
+  const sortMs = monotonicMs() - sortStartMs;
   // Issue #2312: Snapshot after sort — main thread only, all workers idle
   const sortUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
 
@@ -472,13 +477,13 @@ export async function evolve(
   // concurrently hides the I/O latency behind useful CPU work.
   // Issue #4096: name the phase for the off-main-thread watchdog breach line.
   neat.markPhase("write-scores");
-  const writeScoresStartMs = Date.now();
+  const writeScoresStartMs = monotonicMs();
   const writeScoresPromise = neat.writeScores(neat.population);
   // Issue #4096 (PR #4101 review): speciation below is not write-scores work.
   neat.markPhase("untracked");
 
   // Issue #2274: Time speciation phase (Genus.addCreature for each creature)
-  const speciationStartMs = Date.now();
+  const speciationStartMs = monotonicMs();
   const genus = new Genus();
 
   // The population is already sorted in the desired order.
@@ -503,7 +508,7 @@ export async function evolve(
     }
     genus.addCreature(creature);
   }
-  const speciationMs = Date.now() - speciationStartMs;
+  const speciationMs = monotonicMs() - speciationStartMs;
 
   // Issue #2315: Await writeScores to ensure all file writes complete before
   // proceeding. Timing captures the full I/O cost (overlapped with speciation).
@@ -511,7 +516,7 @@ export async function evolve(
   neat.markPhase("write-scores");
   await writeScoresPromise;
   neat.markPhase("untracked");
-  const writeScoresMs = Date.now() - writeScoresStartMs;
+  const writeScoresMs = monotonicMs() - writeScoresStartMs;
   // Issue #2312: Snapshot after writeScores+speciation — both now complete
   const writeScoresUtilisation = captureUtilisationSnapshot(
     fastPool,
@@ -789,7 +794,7 @@ export async function evolve(
   // can point at it. Issue #4231: it yields between candidates and stops
   // admitting work at abandonment or the run's end time.
   neat.markPhase("fine-tune");
-  const fineTuneStartMs = Date.now();
+  const fineTuneStartMs = monotonicMs();
   const ftp = new FindTunePopulation(neat, neat.fineTuneTracker);
   const fineTuneAdmission = fineTuneWork(neat, scheduledEpoch);
   const fineTunedPopulation = await ftp.make(
@@ -799,7 +804,7 @@ export async function evolve(
     fineTuneAdmission,
   );
   neat.markPhase("untracked");
-  const fineTuneMs = Date.now() - fineTuneStartMs;
+  const fineTuneMs = monotonicMs() - fineTuneStartMs;
   if (abandoned()) {
     getLogger().warn(
       `[Neat] Generation ${neat.currentGeneration} abandoned past the hard deadline during fine-tune — leaving the committed population untouched (Issue #4231)`,
@@ -809,7 +814,7 @@ export async function evolve(
         neat,
         previousFittest,
         fitnessMs,
-        Date.now() - evolveStartMs,
+        monotonicMs() - evolveStartMs,
         cancellationSnapshot,
       ),
       constructionAbandoned: true,
@@ -856,7 +861,7 @@ export async function evolve(
   // reported under this phase; later pulls yield first and are reported under
   // `breeding`.
   neat.markPhase("parent-selection");
-  const breedingStartMs = Date.now();
+  const breedingStartMs = monotonicMs();
   const parallelBreeding = new ParallelBreeding(
     genus,
     neat.config,
@@ -904,7 +909,7 @@ export async function evolve(
     neat.evolutionWork(() => breedingPhase, scheduledEpoch),
   );
   const breedingPromise = rawBreedingPromise.then((result) => {
-    breedingWorkerEndMs = Date.now();
+    breedingWorkerEndMs = monotonicMs();
     return result;
   });
 
@@ -912,11 +917,11 @@ export async function evolve(
 
   // Issue #2323: Start timing main-thread overlap work (runs concurrently
   // with worker breeding).
-  const overlapStartMs = Date.now();
+  const overlapStartMs = monotonicMs();
 
   // Issue #2314: Process completed results while workers breed.
   // Issue #2239: Time result processing phase
-  const resultProcessingStartMs = Date.now();
+  const resultProcessingStartMs = monotonicMs();
   // Merge the completed training/discovery results while the workers breed.
   neat.markPhase("result-processing");
   // Issue #4107: the training tasks merged this generation are recorded on the
@@ -955,13 +960,13 @@ export async function evolve(
         neat,
         previousFittest,
         fitnessMs,
-        Date.now() - evolveStartMs,
+        monotonicMs() - evolveStartMs,
         cancellationSnapshot,
       ),
       constructionAbandoned: true,
     };
   };
-  const resultProcessingMs = Date.now() - resultProcessingStartMs;
+  const resultProcessingMs = monotonicMs() - resultProcessingStartMs;
   // From here to `await breedingPromise` returning, the main thread configures
   // the mutator, selects every later pair and builds its father copy
   // (selectParent, findFather, createCompatibleFatherFromCreatures,
@@ -1058,7 +1063,7 @@ export async function evolve(
   const deDuplicator = new DeDuplicator(breed, mutator);
 
   // Issue #2323: End main-thread overlap measurement before awaiting workers.
-  const mainThreadOverlapMs = Date.now() - overlapStartMs;
+  const mainThreadOverlapMs = monotonicMs() - overlapStartMs;
 
   // Issue #2314: Await breeding results now that all overlapped main-thread
   // work is complete.
@@ -1073,12 +1078,12 @@ export async function evolve(
   // offspringBatch into push() arguments throws RangeError once the batch
   // exceeds V8's argument/stack limit; appendAll uses an indexed loop instead.
   appendAll(newPopulation, offspringBatch);
-  const breedingMs = Date.now() - breedingStartMs;
+  const breedingMs = monotonicMs() - breedingStartMs;
   // Issue #2323: Compute pure worker breeding duration. If the .then()
   // callback has not fired yet (breedingWorkerEndMs is still 0), the worker
   // completed synchronously with the await — use the current time.
   const breedingWorkerMs =
-    (breedingWorkerEndMs > 0 ? breedingWorkerEndMs : Date.now()) -
+    (breedingWorkerEndMs > 0 ? breedingWorkerEndMs : monotonicMs()) -
     breedingStartMs;
   // Issue #2312: Snapshot after breeding — fast workers should be active
   const breedingUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
@@ -1089,7 +1094,7 @@ export async function evolve(
   // Issue #2274: Time mutation phase
   // Issue #4096: name the phase for the off-main-thread watchdog breach line.
   neat.markPhase("mutation");
-  const mutationStartMs = Date.now();
+  const mutationStartMs = monotonicMs();
   // Issue #3971: a bred offspring has no score of its own, so the telemetry
   // measures its mutations against the score of the parent it came from.
   neat.mutationOperatorTelemetry.setParentBaselines(
@@ -1106,7 +1111,7 @@ export async function evolve(
   }
   // Issue #4096 (PR #4101 review): selection, assembly and trimming follow.
   neat.markPhase("untracked");
-  const mutationMs = Date.now() - mutationStartMs;
+  const mutationMs = monotonicMs() - mutationStartMs;
 
   // Issue #4202: the batch breeding returned, excluding the creative-thinking
   // clone, so the budget line compares like with like against the population
@@ -1222,7 +1227,7 @@ export async function evolve(
     //     topologies and often share the same WASM template.
     //   • At worst, a few replacement templates are compiled lazily during
     //     fitness — a harmless cache overshoot.
-    const deduplicationStartMs = Date.now();
+    const deduplicationStartMs = monotonicMs();
     // Name the pass before registration yields to cancellation.
     neat.markPhase("deduplication");
     if (abandoned()) {
@@ -1239,9 +1244,9 @@ export async function evolve(
     // Issue #2314: Runs concurrently with dedup I/O to hide latency.
     // Issue #4096: name the phase for the off-main-thread watchdog breach line.
     neat.markPhase("pre-warm");
-    const preWarmStartMs = Date.now();
+    const preWarmStartMs = monotonicMs();
     preWarmResult = preWarmWasmCache(nextPopulation);
-    preWarmMs = Date.now() - preWarmStartMs;
+    preWarmMs = monotonicMs() - preWarmStartMs;
     // Issue #2312: Snapshot after pre-warming — main thread only
     preWarmUtilisation = captureUtilisationSnapshot(fastPool, heavyPool);
 
@@ -1249,7 +1254,7 @@ export async function evolve(
     neat.markPhase("deduplication");
     // Issue #2314: Await dedup completion after pre-warming finishes.
     await dedupPromise;
-    deduplicationMs = Date.now() - deduplicationStartMs;
+    deduplicationMs = monotonicMs() - deduplicationStartMs;
     // Issue #2312: Snapshot after deduplication
     deduplicationUtilisation = captureUtilisationSnapshot(
       fastPool,
@@ -1304,7 +1309,7 @@ export async function evolve(
   }
 
   // Issue #1565: Post-evolution heap memory monitoring
-  const postFitnessMemoryStartMs = Date.now();
+  const postFitnessMemoryStartMs = monotonicMs();
   const memoryResult = checkMemoryAndEvict(
     neat.config.memory,
     getLogger(),
@@ -1339,7 +1344,7 @@ export async function evolve(
   }
 
   // Issue #2263: Accumulate total memory eviction time (pre + post fitness).
-  const postFitnessMemoryMs = Date.now() - postFitnessMemoryStartMs;
+  const postFitnessMemoryMs = monotonicMs() - postFitnessMemoryStartMs;
   const memoryEvictionMs = preFitnessMemoryMs + postFitnessMemoryMs;
 
   // Issue #3971: resolve this generation's mutation attributions against the
@@ -1350,7 +1355,7 @@ export async function evolve(
   );
 
   // Issue #2239: Compute total generation time and build phase timing
-  const totalMs = Date.now() - evolveStartMs;
+  const totalMs = monotonicMs() - evolveStartMs;
 
   // Issue #2312: Build per-phase worker utilisation breakdown.
   const phaseEntries: Array<{
