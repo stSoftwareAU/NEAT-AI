@@ -362,15 +362,15 @@ so none says anything about this fault. Path queries with
 `since=2026-12-20T00:00:00Z` for `GRQ-7-nigel.log`, `GRQ-16-grq.log` and their
 `-degraded` variants each returned no commits.
 
-The ten files `test/discovery/NeuronErrorImpactEstimator.ts` and, under
-`test/ErrorGuidedStructuralEvolution/`, `NeuronAnalysisDeadline.ts`,
-`FallbackAnalysisWorkerDeadline.ts`, `DiscoverAnalysisPerChunkTimeout.ts`,
-`AwaitedCleanupPendingReads.ts`, `FocusSelectionDeadline.ts`,
-`NativeAnalysisDeadline.ts`, `DiscoveryHardDeadlineClamp.ts`,
-`DiscoverFallbackAnalysisScope.ts` and `DiscoverStructureChunkCleanup.ts`
-returned `ok | 61 passed | 0 failed` at `2fe31329`. This is a different set of
-ten files from the 88-test set the two earlier rechecks name, so the counts are
-not comparable.
+The ten #4280 regression files — `test/discovery/NeuronErrorImpactEstimator.ts`
+and, under `test/ErrorGuidedStructuralEvolution/`,
+`AwaitedCleanupPendingReads.ts`, `DiscoverAnalysisChunking.ts`,
+`DiscoverAnalysisPerChunkTimeout.ts`, `DiscoverSquashAnalysis.ts`,
+`DiscoveryCleanupReporting.ts`, `FallbackAnalysisWorkerDeadline.ts`,
+`FocusSelectionDeadline.ts`, `NativeAnalysisDeadline.ts` and
+`NeuronAnalysisDeadline.ts`, each of which names Issue #4280 — returned
+`ok | 88 passed | 0 failed` on top of `2fe31329`. That is the same set as the
+88-test set the two earlier rechecks name.
 
 The external remainder is unchanged: one complete run log, copied by an operator
 from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. A pin
