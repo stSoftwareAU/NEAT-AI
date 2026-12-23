@@ -110,6 +110,13 @@ async function run(measure: Measure) {
     heavyWorkerPool: pool,
     fastWorkerPool: pool,
     isRunAbandonedSince: () => false,
+    evolutionWork: () => ({
+      abandoned: () => false,
+      yield: () => Promise.resolve(),
+      report: () => {},
+    }),
+    lastMarkedPhase: "untracked",
+    markPhase: () => {},
     recordTrainingComplete: (_u: string, _e: number, r: ResponseData) => {
       queued.push(r);
       return true;

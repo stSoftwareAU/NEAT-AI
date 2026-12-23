@@ -1037,6 +1037,17 @@ export class Neat {
     this.phaseObserver = observer;
   }
 
+  private markedPhase: EventLoopWatchdogPhase = "untracked";
+
+  /**
+   * The phase last passed to {@link markPhase}, recorded whether or not an
+   * observer is installed. Work that runs inside another phase's yield reports
+   * under it (Issue #4316).
+   */
+  get lastMarkedPhase(): EventLoopWatchdogPhase {
+    return this.markedPhase;
+  }
+
   /**
    * Reports the generation phase to the off-main-thread watchdog so its breach
    * line names it (Issue #4096). Phases may overlap in time; the marker is the
@@ -1044,6 +1055,7 @@ export class Neat {
    * not take the run down, so the error is logged once and swallowed.
    */
   markPhase(phase: EventLoopWatchdogPhase, operation?: string): void {
+    this.markedPhase = phase;
     if (!this.phaseObserver) return;
     try {
       this.phaseObserver(phase, operation);

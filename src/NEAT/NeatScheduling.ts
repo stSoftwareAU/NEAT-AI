@@ -3,6 +3,9 @@
  *
  * Extracted from Neat.ts (Issue #1599) to keep the Neat class
  * under 500 lines and each module focused on a single responsibility.
+ *
+ * A training result is fine-tuned cooperatively, yielding before each sub-step,
+ * so its settle handler spans several event-loop turns (Issue #4316).
  */
 
 import { assert } from "@std/assert";
@@ -25,7 +28,11 @@ import {
   isTrainingBudgetTooSmall,
   MIN_TRAINING_BUDGET_MS,
 } from "@neat/PerTaskTrainingTimeout.ts";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import {
+  createCompactOnce,
+  fineTuneImprovementCooperatively,
+} from "@blackbox/FineTune.ts";
+import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import {
@@ -439,6 +446,49 @@ function earliestRunDeadlineTS(
 }
 
 /**
+ * Fine-tunes one training result, backtracked then forward, yielding to the
+ * event loop before each sub-step (Issue #4316). The two pairings share one
+ * compaction. The creature is snapshotted before the first yield, because the
+ * run may dispose a population creature while this is in progress. Sub-steps
+ * are reported as `training-fine-tune-…` under whatever phase the run is in,
+ * and only an abandoned run stops them.
+ */
+async function fineTuneTrainingResult(
+  neat: Neat,
+  creature: Creature,
+  trainedCreature: Creature,
+  scheduledEpoch: number,
+): Promise<{ backtracked: Creature[]; forward: Creature[] }> {
+  const snapshot = creature.shallowClone();
+  const base = neat.evolutionWork(() => neat.lastMarkedPhase, scheduledEpoch);
+  const work: EvolutionWork = {
+    ...base,
+    report: (operation, subject, progress) =>
+      base.report(`training-${operation}`, subject, progress),
+  };
+  const compactOnce = createCompactOnce(snapshot, neat.config.feedbackLoop);
+  const tune = (backtrack: boolean) =>
+    fineTuneImprovementCooperatively(
+      work,
+      snapshot,
+      trainedCreature,
+      neat.config.feedbackLoop,
+      1,
+      backtrack,
+      neat.config.quantumStep,
+      compactOnce,
+    );
+  try {
+    const backtracked = await tune(true);
+    const forward = await tune(false);
+    return { backtracked, forward };
+  } finally {
+    // Clear the operation detail so a later stall is not billed to this.
+    neat.markPhase(neat.lastMarkedPhase);
+  }
+}
+
+/**
  * Schedules training for a creature on a worker.
  *
  * @param captureEnv - Environment lookup for the training-task capture
@@ -638,7 +688,7 @@ export function scheduleTraining(
    */
   let cancelled = false;
 
-  const p = response.then((r) => {
+  const p = response.then(async (r) => {
     // Issue #3435: discard late completions after a hard-deadline abandon before
     // rebuilding the trained creature, fine-tuning, or writing traces.
     if (neat.isRunAbandonedSince(scheduledEpoch)) {
@@ -699,22 +749,22 @@ export function scheduleTraining(
         r.train.error,
         neat.config.costOfGrowth,
       );
-      const backtracked = fineTuneImprovement(
+      // Issue #4316: the request has been answered, so it is no longer subject
+      // to the stuck-task watchdog, which would otherwise abandon it (and its
+      // healthy worker) while the fine-tune below yields. A hard-deadline or
+      // teardown abandon still takes it.
+      neat.trainingTasks.delete(uuid);
+      neat.trainingDeadlines.set(uuid, Number.POSITIVE_INFINITY);
+      const { backtracked, forward } = await fineTuneTrainingResult(
+        neat,
         creature,
         trainedCreature,
-        neat.config.feedbackLoop,
-        1,
-        true,
-        neat.config.quantumStep,
+        scheduledEpoch,
       );
-      const forward = fineTuneImprovement(
-        creature,
-        trainedCreature,
-        neat.config.feedbackLoop,
-        1,
-        false,
-        neat.config.quantumStep,
-      );
+      // The run may have abandoned this task while the fine-tune yielded.
+      if (neat.isRunAbandonedSince(scheduledEpoch)) {
+        return;
+      }
 
       if (backtracked.length > 0 || forward.length > 0) {
         const untrainedError = getTag(trainedCreature, "untrained-error");
@@ -770,7 +820,7 @@ export function scheduleTraining(
         const traceNetwork = Creature.fromJSON(r.train.trace);
         CreatureUtil.makeUUID(traceNetwork);
         ensureDirSync(neat.config.traceStore);
-        Deno.writeTextFileSync(
+        await Deno.writeTextFile(
           `${neat.config.traceStore}/${traceNetwork.uuid}.json`,
           JSON.stringify(traceNetwork.traceJSON(), null, 1),
         );

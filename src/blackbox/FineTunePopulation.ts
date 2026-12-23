@@ -15,13 +15,20 @@
  * admitting work once its work controller is abandoned, and keeps the
  * candidates it has already accepted (Issue #4231).
  *
+ * The pairings of the generation's fittest creature share one compaction of it
+ * (`createCompactOnce`), and the time the thread is yielded is reported as
+ * `fine-tune-yield` (Issue #4316).
+ *
  * @module
  */
 import { assert } from "@std/assert";
 import { type Creature, CreatureUtil } from "../../mod.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import type { Genus } from "@neat/Genus.ts";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
+import {
+  createCompactOnce,
+  fineTuneImprovementCooperatively,
+} from "@blackbox/FineTune.ts";
 import { Species } from "@neat/Species.ts";
 import type { Neat } from "@neat/Neat.ts";
 import { logApproach } from "@neat/LogApproach.ts";
@@ -183,6 +190,11 @@ export class FindTunePopulation {
       const tunedUUID = new Set<string>();
 
       tunedUUID.add(fittestUUID);
+      // Every pairing below compacts this same fittest, so do it once.
+      const compactOnce = createCompactOnce(
+        fittest,
+        this.neat.config.feedbackLoop,
+      );
       assert(tmpPreviousFittest.uuid, "tmpPreviousFittest UUID is undefined");
       tunedUUID.add(tmpPreviousFittest.uuid);
       if (fittestUUID !== tmpPreviousFittest.uuid) {
@@ -199,6 +211,7 @@ export class FindTunePopulation {
           fineTunePopSize - 1,
           false,
           this.neat.config.quantumStep,
+          compactOnce,
         );
         logApproach(fittest, tmpPreviousFittest);
       }
@@ -222,6 +235,7 @@ export class FindTunePopulation {
               2,
               false,
               this.neat.config.quantumStep,
+              compactOnce,
             );
 
           // Issue #2900: stack-safe append; fineTunedPopulation scales with
@@ -305,6 +319,7 @@ export class FindTunePopulation {
                   speciesFineTunePopSize,
                   false,
                   this.neat.config.quantumStep,
+                  compactOnce,
                 );
 
               appendAll(fineTunedPopulation, extendedTunedPopulation);
@@ -352,6 +367,7 @@ export class FindTunePopulation {
               extendedFineTunePopSize,
               false,
               this.neat.config.quantumStep,
+              compactOnce,
             );
 
           appendAll(fineTunedPopulation, extendedTunedPopulation);

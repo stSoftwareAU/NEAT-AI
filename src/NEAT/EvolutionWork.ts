@@ -29,11 +29,17 @@ export function createCooperativeYield(
 /** Default time slice for callers without a run-scoped work controller. */
 const yieldToEventLoop = createCooperativeYield();
 
-/** Check both sides of the yield so teardown closes admission immediately. */
+/**
+ * Check both sides of the yield so teardown closes admission immediately.
+ * `onYield` runs once the first check passes, just before the thread is
+ * yielded.
+ */
 export async function continueEvolution(
   work?: EvolutionWork,
+  onYield?: () => void,
 ): Promise<boolean> {
   if (work?.abandoned()) return false;
+  onYield?.();
   await (work?.yield() ?? yieldToEventLoop());
   return !work?.abandoned();
 }
@@ -43,18 +49,25 @@ export async function continueEvolution(
  * closed first. Admission is checked, and the thread yielded, before every
  * `next()`, so a step that yields a label runs only after that check (Issue
  * #4316). `onStep` receives each value the generator yields, before the next
- * admission check, so it can report the sub-step about to run.
+ * admission check, so it can report the sub-step about to run. `onYield` runs
+ * just before the thread is yielded, and `onStep` then receives the pending
+ * value again once admission passes, so time spent by other tasks during the
+ * yield is not billed to the sub-step.
  */
 export async function runStepsCooperatively<T>(
   steps: Iterator<T>,
   work?: EvolutionWork,
   onStep?: (value: T) => void,
+  onYield?: () => void,
 ): Promise<boolean> {
+  let pending: { value: T } | undefined;
   for (;;) {
     // deno-lint-ignore no-await-in-loop
-    if (!(await continueEvolution(work))) return false;
+    if (!(await continueEvolution(work, onYield))) return false;
+    if (pending) onStep?.(pending.value);
     const result = steps.next();
     if (result.done) return true;
+    pending = { value: result.value };
     onStep?.(result.value);
   }
 }

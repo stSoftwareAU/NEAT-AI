@@ -6,7 +6,8 @@
  * adaptive quantum step (`quantumAdjust` / `calculateEffectiveStep`), and emits
  * a population of fine-tuned candidates (`fineTuneImprovement`) for selection.
  * Adjustments are biased by trajectory momentum and recorded in each
- * candidate's memetic record.
+ * candidate's memetic record. Pairings of the same fittest creature can share
+ * one compaction of it (`createCompactOnce`, Issue #4316).
  *
  * @module
  */
@@ -15,6 +16,7 @@ import { addTag, removeTag } from "@stsoftware/tags/mod";
 import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
 import type { Approach } from "@neat/LogApproach.ts";
+import type { CompactVariants } from "@compact/CompactVariants.ts";
 import {
   type EvolutionWork,
   runStepsCooperatively,
@@ -615,6 +617,30 @@ export type FineTuneSubStep =
   | "fine-tune-uuid";
 
 /**
+ * A compaction of one `fittest`, run at most once and shared by every pairing
+ * of that creature (Issue #4316). `compactVariants()` without an MCMC
+ * temperature takes no random draws, so its result is the same for each
+ * pairing and repeating it only holds the main thread again. The compaction
+ * runs at the first call. Every call returns its own clones, because accepting
+ * a candidate repairs and prunes it in place. An empty result (nothing to
+ * compact) is remembered too. Valid only while `fittest` is not mutated.
+ */
+export function createCompactOnce(
+  fittest: Creature,
+  feedbackLoop: boolean,
+): () => CompactVariants {
+  let pristine: CompactVariants | undefined;
+  return () => {
+    pristine ??= fittest.compactVariants(feedbackLoop);
+    const safe = pristine.safe?.shallowClone();
+    const aggressive = pristine.aggressive === pristine.safe
+      ? safe
+      : pristine.aggressive?.shallowClone();
+    return { safe, aggressive };
+  };
+}
+
+/**
  * The fine-tune steps for one pairing, as a generator (Issue #4231, Issue
  * #4316). Each accepted candidate is pushed into `fineTuned`, the caller's
  * array. The generator yields the label of each sub-step immediately before it
@@ -632,6 +658,10 @@ export function* fineTuneSteps(
   popSize?: number,
   backtrack?: boolean,
   quantumStepConfig?: RequiredQuantumStepConfig,
+  compactOnce: () => CompactVariants = createCompactOnce(
+    fittest,
+    feedbackLoop,
+  ),
 ): Generator<FineTuneSubStep, void, void> {
   const effectivePopSize = popSize ?? 10;
   const effectiveBacktrack = backtrack ?? false;
@@ -699,7 +729,7 @@ export function* fineTuneSteps(
   // selection. acceptCandidate dedupes by UUID, so the no-op aggressive
   // placeholder collapses into the safe candidate rather than being scored.
   yield "fine-tune-compact";
-  const compactCandidates = fittest.compactVariants(feedbackLoop);
+  const compactCandidates = compactOnce();
   // A compaction fabricates no alignment probes, so none are marked.
   yield* acceptCandidate(compactCandidates.safe, []);
   yield* acceptCandidate(compactCandidates.aggressive, []);
@@ -762,7 +792,11 @@ export function fineTuneImprovement(
  * Fine-tunes one pairing, yielding to the event loop and re-checking admission
  * before each sub-step, and stopping admission when `work` is abandoned. Each
  * sub-step's label is reported through `work` as the sub-step starts, so the
- * watchdog names it (Issues #4231, #4316). Returns the candidates accepted so
+ * watchdog names it (Issues #4231, #4316). While the thread is yielded the
+ * operation is reported as `fine-tune-yield`, so a stall line naming it means
+ * that work other than fine-tune held the thread. Pass `compactOnce`
+ * ({@link createCompactOnce}) to share one compaction of `fittest` between
+ * pairings. Returns the candidates accepted so
  * far, so a stopped pairing returns a partial result.
  */
 export async function fineTuneImprovementCooperatively(
@@ -773,6 +807,7 @@ export async function fineTuneImprovementCooperatively(
   popSize?: number,
   backtrack?: boolean,
   quantumStepConfig?: RequiredQuantumStepConfig,
+  compactOnce?: () => CompactVariants,
 ): Promise<Creature[]> {
   const fineTuned: Creature[] = [];
   await runStepsCooperatively(
@@ -784,9 +819,11 @@ export async function fineTuneImprovementCooperatively(
       popSize,
       backtrack,
       quantumStepConfig,
+      compactOnce,
     ),
     work,
     (label) => work?.report(label, fittest),
+    () => work?.report("fine-tune-yield", fittest),
   );
   return fineTuned;
 }

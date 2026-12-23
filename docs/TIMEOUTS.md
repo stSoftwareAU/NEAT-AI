@@ -179,8 +179,16 @@ and the generation finishes. At the end time, fine-tune logs
 `[Neat] fine-tune reached the run's end time` with the number of candidates
 kept. On abandonment the generation returns straight after fine-tune, before
 parent selection and breeding, and its uncommitted changes are discarded. The
-`fineTuneImprovement` call that merges a trained creature (popSize 1) is
-unchanged and stays synchronous.
+pairings of the generation's fittest creature share one compaction of it, so
+`fine-tune-compact` costs time only once per generation. While the thread is
+yielded the operation reads `operation=fine-tune-yield`: a stall line naming it
+means that work other than fine-tune held the thread.
+
+The fine-tune of a training result (backtracked then forward, popSize 1) yields
+before each sub-step in the same way and shares one compaction (Issue #4316).
+Its operations are reported as `training-fine-tune-…` (including
+`training-fine-tune-yield`) under whatever phase the run is in. Only an
+abandoned run stops it; the end time does not.
 
 At these boundaries, a run-scoped scheduler yields on entry and once 10 ms have
 elapsed since its last task turn; short operations share a task turn.
