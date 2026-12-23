@@ -118,7 +118,10 @@ The synthetic synapse lifecycle has three phases, all handled automatically when
    any synthetic synapse whose absolute weight remains below a threshold
    (default: `plankConstant`, 1e-7). Synthetic synapses trained to meaningful
    weights are retained as permanent connections. Orphaned neurons are cleaned
-   up automatically.
+   up automatically. When the native trainer stops the run at its deadline,
+   near-zero synthetic synapses are disconnected directly, without the
+   compaction pass (with no completed epoch and unchanged weights all of them
+   are removed, so the input creature comes back).
 
 ### Enabling synthetic synapses
 
@@ -209,6 +212,14 @@ been trained to non-trivial weights are retained as permanent connections.
 | Field     | Type     | Description                                              |
 | --------- | -------- | -------------------------------------------------------- |
 | `removed` | `number` | Number of synthetic synapses zeroed (removed by compact) |
+
+#### `dropSyntheticProbes(creature, syntheticKeys, threshold?)`
+
+Disconnects the same near-zero untyped synthetic synapses as
+`removeSyntheticSynapses()`, with no core call and no orphan clean-up. Used when
+the native trainer stopped the run at its deadline (Issue #4394).
+
+**Returns:** nothing.
 
 #### `computeLayerAssignments(creature)`
 

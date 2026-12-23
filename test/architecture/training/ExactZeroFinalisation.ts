@@ -61,7 +61,6 @@ Deno.test("Issue #4268: training teardown removes an edge the weight update left
     false,
     undefined,
     "exact-zero-task",
-    { skipCompaction: true },
   );
 
   assertFalse(
@@ -98,7 +97,6 @@ Deno.test("Issue #4268: the training boundary keeps a creature with no exact-zer
     false,
     undefined,
     "clean-task",
-    { skipCompaction: true },
   );
 
   assertEquals(

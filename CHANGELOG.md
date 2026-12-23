@@ -212,6 +212,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4394:** a native `trainDir` run stopped at its deadline no longer
+  runs the synchronous, uninterruptible finalisation stages (synthetic-synapse
+  compaction, the exact-zero pass, `compactUnused`, `compactVariants`), which on
+  large creatures can outlast the watchdog grace. With no completed epoch and
+  unchanged weights the input creature is returned as it arrived; otherwise the
+  trained weights are returned without a compacted copy. A run that finishes
+  before its deadline is finalised in full, as before.
 - **Issue #4373:** two pull requests merged at the same package version no
   longer publish green while the second ships nothing. JSR keeps only the first
   upload of a version, so `publish.yml` now checks JSR first: a version already
