@@ -10,7 +10,9 @@ GitHub tag but not in the JSR 9.1.57 package, which was built from the commit
 before #4370. JSR 9.1.58, published on 22 December from `00b2987d`, is the first
 JSR release that contains them. A race abandons the work but does not cancel
 native work already running, so pending record reads and stuck native calls no
-longer hold the response. Closing production evidence remains missing. Here,
+longer hold the response. Closing production evidence remains missing, but the
+fault and its cause have been reproduced in a container (see
+[Controlled reproduction](#controlled-reproduction-23-december-2026)). Here,
 [Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
 error-guided structural search. GPU means graphics processing unit.
 
@@ -475,6 +477,67 @@ The same ten #4280 regression files the 18:20 recheck lists returned
 The external remainder is unchanged: one complete run log, copied by an operator
 from GRQ-7 (or GRQ-16) on 9.1.58 or later, as the runbook below describes. An
 empty archive is not evidence of a clean run.
+
+## Controlled reproduction (23 December 2026)
+
+The issue comments named the exponential walk in
+`src/discovery/NeuronErrorImpactEstimator.ts` as the likely cause but marked it
+"inferred, not proven". It is now reproduced end to end: a real `evolveDir`,
+real Deno workers and the real NEAT-AI-Discovery library (0.74.390, revision
+`e0eacbaf`), with `NEAT_AI_DISCOVERY_GPU=off`. The host was a Linux aarch64
+container with Deno 2.9.9.
+
+The creature came from `makeDeepLayeredCreature` with 28 layers of 100 neurons
+and a fan-in of 6: 2,901 neurons and 16,900 synapses, close to the 2,885 and
+17,376 of the production creature in the issue. The same scratch script ran
+against three source trees:
+
+| Source tree                                                  | Discoveries completed | Analyses entered / exited | `outcome=candidate` | `results are lost` | `could not be stopped` |
+| ------------------------------------------------------------ | --------------------: | ------------------------: | ------------------: | -----------------: | ---------------------: |
+| 9.1.24 (`456a319d`), the release in the GRQ-16 logs          |                0 of 1 |                     4 / 1 |                   0 |                  1 |                      1 |
+| 9.1.24 with only `NeuronErrorImpactEstimator.ts` from 9.1.68 |                2 of 2 |                 146 / 146 |                  10 |                  0 |                      0 |
+| 9.1.68 (`5e92aad0`)                                          |                3 of 3 |                 224 / 224 |                   6 |                  0 |                      0 |
+
+The unmodified 9.1.24 run gave the issue's signature:
+
+```text
+[Discovery a5510d76-...] [discovery-analysis] analysis=squash neuron=L28-n31 phase=entered
+   (no exit line for this squash)
+[Neat] Discovery timeout reached after wall-clock deadline expired. Clearing stuck discoveries: 6397c1c4
+[evolveDir] teardown: worker 1 still had a native Discovery call in flight after 5000 ms — terminating it anyway; native closure is not confirmed
+[worker-2] terminated with 1 task(s) still in flight (6) — their results are lost (GRQ #4489)
+[evolveDir] teardown: 1 worker(s) could not be stopped — native work may still be running after terminate(); call Deno.exit() once your work is done
+```
+
+`evolveDir` returned after 338 s, but the process never exited and was killed by
+its 900 s limit. Replacing that one source file removed the fault, so the
+estimator walk (fixed in #4336) is the cause of this reproduction. The worker is
+busy in synchronous code, which is why the race timer could not fire and a
+record read stayed open with no callback run.
+
+The 9.1.68 run ended normally:
+
+```text
+[Neat] Discovery completed for 187e0cd6 after 63.4s
+[Neat] Discovery completed for dd0055ef after 69.4s
+[Neat] Discovery completed for 08a30a0a after 73.8s
+[evolveDir] teardown complete: 3 worker(s) terminated, 0 detached; replay queue drained
+```
+
+To repeat it, build NEAT-AI-Discovery and set `NEAT_AI_DISCOVERY_LIB_PATH`. Give
+the fixture's synapses random weights in ±0.6 and its hidden neurons `TANH` and
+random biases in ±0.1, delete the creature's `uuid`, and call `evolveDir` on
+1,000 random records (250 per file) with `log: 1`, `verbose: true`,
+`threads: 3`, `populationSize: 10`, `trainPerGen: 0`, `timeoutMinutes: 5` (3 for
+the swapped-file run), `discoverySampleRate: 1`,
+`discoveryRecordTimeOutMinutes: 1`, `discoveryAnalysisTimeoutMinutes: 0.5` and
+`discoveryMaxNeurons: 6`. Evolution is randomised, so the counts vary between
+runs. A `timeoutMinutes` of 1 is too short for a discovery to be scheduled, and
+4,000 records with a 30-second recording limit was too many to reach analysis.
+
+This is one synthetic creature and one run per tree, not the production
+creature, data or host. It does not replace the GRQ-7 log that the closing
+criterion names.
 
 ## Verification runbook
 
