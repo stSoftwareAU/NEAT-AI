@@ -188,13 +188,13 @@ published `2026-12-18T18:47:42Z`, resolves directly to the #4336 merge commit
 `jsr:@stsoftware/neat-ai@9.1.43`. A source pin does not establish what either
 accepted host executed.
 
-| Required production evidence                                                   | Result at the final recheck                 |
-| ------------------------------------------------------------------------------ | ------------------------------------------- |
-| Host and actually executed fixed release                                       | Missing for both accepted hosts             |
-| GPU analysis unavailable during the discovery                                  | Missing on a fixed-release run              |
-| Discovery identifier and complete analysis/response trace                      | Missing                                     |
-| Matching `evolveDir` teardown and return context                               | Missing                                     |
-| Neither `results are lost` nor `could not be stopped` within that complete run | Not assessed: no qualifying interval exists |
+| Required production evidence                                                        | Result at the final recheck                 |
+| ----------------------------------------------------------------------------------- | ------------------------------------------- |
+| Host and actually executed fixed release                                            | Missing for both accepted hosts             |
+| GPU analysis unavailable during the discovery                                       | Missing on a fixed-release run              |
+| Discovery identifier and complete analysis/response trace                           | Missing                                     |
+| Matching `evolveDir` teardown and return context                                    | Missing                                     |
+| Neither `results are lost` nor `could not be stopped` within that evidence interval | Not assessed: no qualifying interval exists |
 
 **External remainder:** an operator on GRQ-7 (or GRQ-16) must produce one
 complete fixed-release, GPU-unavailable run by running the existing production
@@ -205,9 +205,11 @@ the run's `~/logs/node-<pid>.log` in the runner user's home, or, if a later run
 has already started, the decompressed `~/logs/node-<pid>.log.gz`. The gzipped
 whole file is complete and acceptable, but it is deleted after 7 days.
 `node.log` is only a symlink to the newest run, so it is never evidence for a
-finished run. The archive will not receive that log when the run succeeds, and
-it cannot establish whether either host has already run one. No new time
-deferral is requested, and absence of logs is not recorded as success.
+finished run. The archive will not receive that log when every stage passes. If
+a later stage fails, the published copy can serve instead, under the rule in
+[runbook](#verification-runbook) step 3. The archive cannot establish whether
+either host has already run one. No new time deferral is requested, and absence
+of logs is not recorded as success.
 
 ### Recheck (22 December 2026)
 
@@ -223,21 +225,21 @@ host has been published since the #4336 releases (9.1.42 and later, which still
 lack #4370), but the archive cannot show whether either host ran at all.
 
 The production log archive is a failure triage queue, not an archive of all
-runs. The downstream consumer's log publisher pushes the tail of a run's log
-only when that run fails; a degraded-but-green run gets a separate `-degraded`
-file. Each host and user has one fixed slot, so a later failure replaces an
-earlier one. Every log-push commit subject among the archive's 500 most recent
-commits records a non-zero exit status: 438 `status 1`, 2 `status 137`, 1
-`status 133` and 1 `status 46`; the rest are triage commits. Consequently, a run
-in which every stage passes is never published. A published log can still hold a
-clean `evolveDir`, because the run may have failed at a later stage: the
-[9.1.42 production run](#production-run-on-9142-19-december-2026) is one. An
-earlier version of this record wrongly said the archive could never hold the
-closing evidence. Triage deletes each log once it has been classified, so the
-current tree says nothing either way: GRQ-7 published a failure log on 14
-December and GRQ-16 on 16 December, and both are absent now. Only the path
-history shows whether a failing run was published, and neither the tree nor the
-history can show a pass or prove that a run happened.
+runs. The downstream consumer's log publisher pushes a run's log, cut to its
+first 200 and last 2,000 lines when it is longer, only when that run fails; a
+degraded-but-green run gets a separate `-degraded` file. Each host and user has
+one fixed slot, so a later failure replaces an earlier one. Every log-push
+commit subject among the archive's 500 most recent commits records a non-zero
+exit status: 438 `status 1`, 2 `status 137`, 1 `status 133` and 1 `status 46`;
+the rest are triage commits. Consequently, a run in which every stage passes is
+never published. A published log can still hold a clean `evolveDir`, because the
+run may have failed at a later stage: the
+[9.1.42 production run](#production-run-on-9142-19-december-2026) is one. Triage
+deletes each log once it has been classified, so the current tree says nothing
+either way: GRQ-7 published a failure log on 14 December and GRQ-16 on 16
+December, and both are absent now. Only the path history shows whether a failing
+run was published, and neither the tree nor the history can show a pass or prove
+that a run happened.
 
 Release availability (22 December): the code changes of #4286, #4289, #4291 and
 #4336 first shipped in
@@ -548,18 +550,19 @@ criterion names.
 
 ## Production run on 9.1.42 (19 December 2026)
 
-The earlier rechecks queried only the GRQ-7 and GRQ-16 paths. On 23 December
+The earlier rechecks queried path history only for the GRQ-7 and GRQ-16 logs,
+and searched other hosts' logs only in the tree of the moment. On 23 December
 every log version pushed to the archive since #4336 merged was searched (473
 file versions in 277 commits, up to `e81833ba`). Exactly one contains
 `[discovery-analysis]` lines: `GRQ-11-nigel.log` at `15efa552`, a macOS host
 running 9.1.42, the first release with #4336. The run was published because a
 later stage failed; its `evolveDir` was clean.
 
-| Discovery  | Squash analyses entered / exited | `outcome=candidate` | Analysis complete after | Response returned |
-| ---------- | -------------------------------: | ------------------: | ----------------------: | ----------------- |
-| `ffe633a2` |                            2 / 2 |                   0 |                  53.2 s | Yes               |
-| `c29f26e8` |                            2 / 2 |                   0 |                  53.4 s | Yes               |
-| `3355c8b8` |                            6 / 6 |                   1 |                  51.3 s | Yes               |
+| Discovery  | Squash analyses entered / exited | `outcome=candidate` | Analysis complete after | Response sent |
+| ---------- | -------------------------------: | ------------------: | ----------------------: | ------------- |
+| `ffe633a2` |                            2 / 2 |                   0 |                  53.2 s | Yes           |
+| `c29f26e8` |                            2 / 2 |                   0 |                  53.4 s | Yes           |
+| `3355c8b8` |                            6 / 6 |                   1 |                  51.3 s | Yes           |
 
 ```text
 [Discovery 3355c8b8-...] [discovery-analysis] analysis=squash neuron=581b5c56-... phase=exited outcome=candidate elapsedMs=1195
@@ -580,11 +583,13 @@ It does not meet the closing criterion:
 - The host is not GRQ-7 or GRQ-16, and its GPU was in use
   (`[synapse=gpu neuron=gpu]`), so this is not the native-analysis-unavailable
   path the issue reports. No `harmful-neuron` analysis appears.
-- The published copy keeps the first 200 and last 2,000 of 5,231 lines, so the
-  start of this `evolveDir`, its earlier worker requests and the start of
-  `ffe633a2` are not visible. The other two discoveries are visible from request
-  to response.
 - 9.1.42 predates #4370.
+
+The published copy omits 3,031 lines from the middle of the run, so the start of
+this `evolveDir`, its earlier worker requests and the start of `ffe633a2` are
+not visible. That does not count against the other two discoveries, which are
+visible from request through teardown. No line showing the caller receiving a
+response is visible either.
 
 ## Verification runbook
 
@@ -606,20 +611,21 @@ It does not meet the closing criterion:
    no-usable-GPU diagnostic. Retain the runtime refusal/fallback lines too:
    setting an environment variable alone is not execution evidence. Allow a
    discovery to finish and the same `evolveDir` to return normally.
-3. Preserve the complete log from before that `evolveDir` starts until after
-   teardown and return, including standard error. Copy the complete host log
-   file to a private scratch location: `~/logs/node-<pid>.log`, where `<pid>` is
-   the run launcher's PID recorded in step 1, or, if a later run has already
-   started, the decompressed `~/logs/node-<pid>.log.gz`, which is complete but
-   deleted after 7 days. Do not use `node.log` for a finished run: it is a
-   symlink to the newest run. The archive receives only failing or degraded
-   runs, so it never holds the log of a run in which every stage passed. A run
-   that failed at a later stage is published as its first 200 and last 2,000
-   lines; that copy is usable when it holds the whole interval from the
-   discovery request (`Posting discovery request to worker`) through teardown
-   and return. A gzipped whole file is acceptable; a truncated or rotated tail
-   that does not hold that whole interval, a process kill, an interrupted copy
-   or an unfinished teardown is inconclusive.
+3. The **evidence interval** runs without a gap from the quoted discovery's
+   request (`Posting discovery request to worker`) through the `evolveDir`
+   teardown and normal return, including standard error. Every later step judges
+   that interval. Prefer the complete log: copy the host log file to a private
+   scratch location: `~/logs/node-<pid>.log`, where `<pid>` is the run
+   launcher's PID recorded in step 1, or, if a later run has already started,
+   the decompressed `~/logs/node-<pid>.log.gz`, which is complete but deleted
+   after 7 days. Do not use `node.log` for a finished run: it is a symlink to
+   the newest run. The archive receives only failing or degraded runs, so it
+   never holds the log of a run in which every stage passed. A run that failed
+   at a later stage is published as its first 200 and last 2,000 lines; that
+   copy is usable when it holds the whole evidence interval, and the omitted
+   lines are then recorded as not seen. A gzipped whole file is acceptable. A
+   copy that does not hold the whole interval, a process kill inside it, an
+   interrupted copy or an unfinished teardown is inconclusive.
 4. Check the archive for a published run. A new push from either host after the
    fixed release means some stage failed: triage it, and check whether its
    `evolveDir` was clean, because that interval can be the closing evidence.
@@ -653,14 +659,13 @@ It does not meet the closing criterion:
    Triage such a push for this issue's signature (`results are lost`,
    `could not be stopped`) before treating it as a recurrence, and check that
    the lost task was a discovery: replay and training workers print the same two
-   lines. If the push instead holds a clean interval as step 3 describes, take
-   it through steps 5 to 7. A degraded-but-green run is published under the same
-   name with a `-degraded` suffix (for example `GRQ-7-nigel-degraded.log`);
-   query those paths the same way. The evidence file is the host copy from step
-   3, or an archive download that holds the interval step 3 requires. Check that
-   it is complete, from the discovery request through teardown and return, and
-   check that the archive tree was not truncated. Do not commit raw production
-   logs, credentials, input data or domain-specific output here.
+   lines. If the push instead holds a clean evidence interval, take it through
+   steps 5 to 7. A degraded-but-green run is published under the same name with
+   a `-degraded` suffix (for example `GRQ-7-nigel-degraded.log`); query those
+   paths the same way. The evidence file is the host copy from step 3, or an
+   archive download that holds the evidence interval. Check that the interval is
+   complete, and check that the archive tree was not truncated. Do not commit
+   raw production logs, credentials, input data or domain-specific output here.
 5. Record the full discovery identifier and worker/task identifier. Quote its
    neuron entry/exit lines, `analysis complete`, cleanup completion,
    `[Worker] Discovery complete ... preparing response...`, and caller-side
@@ -669,11 +674,11 @@ It does not meet the closing criterion:
    `outcome=candidate` squash exit additionally exercises the former expensive
    estimator branch; report whether it occurred.
 6. Trace forward to the matching `[evolveDir] teardown complete:` and normal
-   return. Inspect that whole run, including lines after the teardown summary:
-   `handleUnreclaimableWorkers` can emit its warning after the summary. Require
-   no `results are lost` and no `could not be stopped` anywhere in the interval.
-   Record the exact line range, teardown counts and surrounding run boundaries.
-   A clean teardown from another run does not qualify.
+   return. Inspect the whole evidence interval, including lines after the
+   teardown summary: `handleUnreclaimableWorkers` can emit its warning after the
+   summary. Require no `results are lost` and no `could not be stopped` anywhere
+   in the interval. Record the exact line range, teardown counts and surrounding
+   run boundaries. A clean teardown from another run does not qualify.
 7. Add a sanitised excerpt with the host, log file name, capture time and line
    numbers to this record, then reassess the closing criterion. Keep private
    repository links out of public documentation. Keep the criterion missing when
