@@ -14,6 +14,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { parse } from "@std/yaml";
 import { fromFileUrl, join } from "@std/path";
+import { coreMarkdownLintSteps } from "./_coreMarkdownLint.ts";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
 
@@ -124,14 +125,18 @@ Deno.test("Issue #4364: every setup-node step pins a patched Node and asserts it
   assertEquals(problems, []);
 });
 
-Deno.test("Issue #4364: the Markdown lint job sets up Node at all", () => {
-  const found = stepsOf(join(REPO_ROOT, ".github/workflows/markdown-lint.yml"))
-    .some(({ steps }) =>
-      steps.some((s) =>
-        typeof s.uses === "string" && s.uses.startsWith("actions/setup-node@")
-      )
-    );
-  assert(found, "markdown-lint.yml no longer has a setup-node step");
+Deno.test("Issue #4364: the Markdown lint job runs on core's pinned Node", () => {
+  // The setup-node step and its runtime assert moved into NEAT-AI-core's
+  // Markdown lint action (NEAT-AI-core#1079), which pins Node 26.15.1 and
+  // asserts it. The job must call that action, pinned to a commit SHA.
+  const calls = stepsOf(join(REPO_ROOT, ".github/workflows/markdown-lint.yml"))
+    .flatMap(({ steps }) => coreMarkdownLintSteps(steps));
+  assertEquals(
+    calls.length,
+    1,
+    "markdown-lint.yml must call NEAT-AI-core's Markdown lint action once, " +
+      "pinned to a 40-character commit SHA",
+  );
 });
 
 const SETUP = "actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e";

@@ -35,31 +35,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # `persist-credentials: false` (Issue #3354) — the default `true` writes
-      # the workflow `GITHUB_TOKEN` into `.git/config` as an auth header for the
-      # rest of the job. This job only reads the repo and lints Markdown; it
-      # never pushes back or fetches private submodules, so the persisted
-      # credential is unnecessary and keeping it on disk only widens the blast
-      # radius of a compromised step.
-      # actions/checkout@v6.0.2
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          persist-credentials: false
-      # actions/setup-node@v6.4.0
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
-        with:
-          # Exact patched release (Issue #4364): Node 26 up to 26.15.0 has a
-          # critical V8 JSON.parse flaw, fixed in 26.15.1.
-          node-version: "26.15.1"
-      - name: Assert Node version
-        run: test "$(node --version)" = "v26.15.1"
-      # Pinned to an exact version (Issue #3951). A `run:` step is not a
-      # manifest, so neither Renovate's `minimumReleaseAge` nor Deno's
-      # `minimumDependencyAge` embargoes it — a floating install would execute a
-      # hijacked release on the runner, with the workflow `GITHUB_TOKEN` in
-      # scope, the moment it was published. The `customManagers` regex entry in
-      # `renovate.json` keeps this pin current inside the 24 h quarantine.
-      - name: Install markdownlint-cli2
-        run: npm install -g markdownlint-cli2@0.23.2
-      - name: Run markdownlint-cli2
-        run: markdownlint-cli2
+      # The family's one Markdown lint lives in NEAT-AI-core
+      # (NEAT-AI-core#1079): it checks this repository out without persisted
+      # credentials (Issue #3354), sets up the exact patched Node 26.15.1 and
+      # asserts it (Issue #4364), and runs one exact markdownlint-cli2
+      # (Issue #3951). The globs and rules still come from this repository's own
+      # `.markdownlint-cli2.jsonc`. The action is pinned to a core commit SHA,
+      # because the organisation requires SHA-pinned actions; moving the family
+      # lint forward means moving this SHA.
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # NEAT-AI-core Develop 2026-12-23
