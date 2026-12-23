@@ -7,9 +7,13 @@
  *
  * Retains synthetic synapses that have been trained to meaningful weights
  * (these become permanent connections).
+ *
+ * Issue #4394 - A run already past its deadline disconnects the untrained
+ * synthetic synapses directly, without compaction.
  */
 
 import type { Creature } from "@creature";
+import type { Synapse } from "@architecture/Synapse.ts";
 import { selectCompactVariant } from "@compact/CompactVariants.ts";
 import { neuronUuid } from "@neuron/NeuronSerialization.ts";
 import {
@@ -35,6 +39,49 @@ function wireUuid(creature: Creature, index: number): string {
 export interface RemoveSyntheticSynapsesResult {
   /** Number of synthetic synapses zeroed (marked for removal by compact). */
   removed: number;
+}
+
+/**
+ * The synthetic synapses the optimiser left near zero. Typed synapses (IF
+ * condition/positive/negative) are never selected, and a meaningful weight is
+ * retained.
+ */
+function selectUntrainedProbes(
+  creature: Creature,
+  syntheticKeys: Set<string>,
+  threshold: number,
+): Synapse[] {
+  return creature.synapses.filter((synapse) =>
+    syntheticKeys.has(`${synapse.from}-${synapse.to}`) &&
+    !synapse.type &&
+    !(Math.abs(synapse.weight) > threshold)
+  );
+}
+
+/**
+ * Disconnect the untrained synthetic synapses, for a run already past its
+ * deadline (Issue #4394). It only undoes edges `generateSyntheticSynapses`
+ * inserted, so every original edge remains and no orphan clean-up is needed.
+ * No core call.
+ *
+ * @param creature The creature to prune (modified in place)
+ * @param syntheticKeys Set of "from-to" keys identifying synthetic synapses
+ * @param threshold Maximum absolute weight to disconnect (default: 1e-7)
+ */
+export function dropSyntheticProbes(
+  creature: Creature,
+  syntheticKeys: Set<string> | undefined,
+  threshold: number = DEFAULT_THRESHOLD,
+): void {
+  if (!syntheticKeys || syntheticKeys.size === 0) return;
+  const doomed = selectUntrainedProbes(creature, syntheticKeys, threshold);
+  if (doomed.length === 0) return;
+
+  creature.disconnectBatch(
+    doomed.map(({ from, to }) => ({ from, to })),
+  );
+  creature.clearState();
+  delete creature.uuid;
 }
 
 /**
@@ -72,25 +119,16 @@ export function removeSyntheticSynapses(
   // zeroed edges are also recorded as probes (Issue #4268): they are
   // temporary, and an edge the optimiser left untouched must not survive
   // finalisation even where an ordinary zero prune's guard would keep it.
-  let zeroed = 0;
   const probes: CoreCompactProbeSynapse[] = [];
-  for (const synapse of creature.synapses) {
-    const key = `${synapse.from}-${synapse.to}`;
-    if (!syntheticKeys.has(key)) continue;
-
-    // Never touch typed synapses (IF condition/positive/negative).
-    if (synapse.type) continue;
-
-    // Only zero near-zero weights; meaningful weights are retained.
-    if (Math.abs(synapse.weight) > threshold) continue;
-
+  const untrained = selectUntrainedProbes(creature, syntheticKeys, threshold);
+  for (const synapse of untrained) {
     synapse.weight = 0;
-    zeroed++;
     probes.push({
       fromUUID: wireUuid(creature, synapse.from),
       toUUID: wireUuid(creature, synapse.to),
     });
   }
+  const zeroed = untrained.length;
 
   if (zeroed > 0) {
     // Delegate to the standard compact function for zero-weight synapse

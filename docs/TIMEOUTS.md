@@ -538,12 +538,28 @@ What happens next depends on the probe:
    regression-tracker updates, and closes the gain-log event as `trained`
    without `scoreAfter` or `errorAfter`.
 
-   Finalisation checks the window before each optional compaction stage (before
-   `compactUnused` and again before the `compactVariants` fallback). Once the
-   deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS` has passed, NEAT-AI logs a
-   warning and skips the remaining compaction, returning no compacted copy. A
-   single stage that is already running is synchronous and is not interrupted;
-   it is reported after the fact.
+   When the trainer stops a run at its deadline (`timedOut: true`), finalisation
+   runs none of the synchronous, uninterruptible stages (core's
+   synthetic-synapse compaction, the exact-zero pass, `compactUnused` or
+   `compactVariants`), however much time is left (Issue #4394). On creatures of
+   13,000 or more neurons a single stage has been measured at 55-110 s, longer
+   than the 30 s grace.
+
+   - **No completed epoch and unchanged weights:** the input creature is
+     returned as it arrived, with the carried error. It is not reloaded, pruned
+     or compacted, and its newborn-grace tags are not aged.
+   - **Otherwise:** the trained weights are returned without a compacted copy.
+     An edge the update left at exact zero stays until the main loop's mutation
+     or breeding pass finalises it. Synthetic synapses still near zero are
+     dropped directly.
+   - The `Training <ID> stopped by the native deadline (...)` info line ends
+     with `; returning the input creature` or
+     `; returning the trained weights without a compacted copy`.
+
+   A run that finished before its deadline is finalised in full, with no time
+   check, so it can still overrun. If a timed-out run's finalisation ends after
+   the deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS`, NEAT-AI logs a
+   `settled after the watchdog window` warning.
 
    A timeout before any full epoch is therefore an explicit, supported outcome.
    So is an already-expired deadline: the trainer returns phase `start`,
@@ -629,8 +645,8 @@ backend line.
   `unknown` when the engine did not report it (a legacy library). On the
   `finalised` line it is always `yes` or `no`, taken from the packaged summary,
   never `unknown`.
-- `finalised` is written when packaging and compaction finish, just before the
-  result is returned.
+- `finalised` is written when packaging and any compaction finish, just before
+  the result is returned.
 - `msFromDeadline` is wall-clock now minus the task deadline, in whole
   milliseconds (negative means before the deadline). It is `none` when the task
   has no deadline.

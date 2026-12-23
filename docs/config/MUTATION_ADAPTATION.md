@@ -230,8 +230,10 @@ lineage that leaves a training round: `compactUnused` spends a round on the
 compacted copy it returns, the training teardown spends a round on the trained
 (uncompacted) creature, and — when `compactUnused` found nothing to remove and
 the teardown fell back to `compactVariants` — the teardown spends a round on
-that fallback creature too. No lineage can end up exempt from compaction for the
-rest of the run.
+that fallback creature too. No lineage that completes a training round can end
+up exempt from compaction for the rest of the run. A run the native trainer
+stopped with no completed epoch and unchanged weights trained nothing, so it
+returns the input creature with its grace unspent (Issue #4394).
 
 > [!NOTE]
 > The grace is honoured by `compactUnused` only. When `compactUnused` finds no

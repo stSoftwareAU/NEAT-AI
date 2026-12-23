@@ -13,6 +13,7 @@ import { Creature } from "@creature";
 import { Costs } from "@costs";
 import { addTag } from "@stsoftware/tags/mod";
 import type { TrainOptions } from "@config/TrainOptions.ts";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
@@ -51,43 +52,145 @@ const INPUT_CREATURE_JSON = (JSON.parse(EXPIRED_RESPONSE) as {
 /** A fixed far-future instant (2100-01-01T00:00:00Z). No clock is read. */
 const HARD_DEADLINE_TS = 4_102_444_800_000;
 
-for (const spent of [false, true]) {
-  Deno.test(`Rust trainDir deadline: finalisation window ${spent ? "spent" : "open"}`, () => {
-    const json = JSON.parse(INPUT_CREATURE_JSON);
-    const hidden = json.neurons.find((n: { type: string }) =>
-      n.type === "hidden"
-    );
-    hidden.squash = "IDENTITY";
-    hidden.bias = 0;
-    const creature = Creature.fromJSON(json);
-    const dataDir = makeSingleDataDir(creature);
-    const payload = withChanges(EXPIRED_RESPONSE, {
-      bestCreatureJson: JSON.stringify(json),
-    });
-    try {
-      __setFinalisationNowForTests(() =>
-        HARD_DEADLINE_TS + (spent ? TRAINING_TASK_WATCHDOG_GRACE_MS + 1 : 0)
-      );
-      const { result, warnings } = captureWarnings(() =>
-        withNativeLibrary(
-          makeDouble({ capabilities: CAPABILITIES, payload, received: [] }),
-          () => trainWith(creature, dataDir),
-        )
-      );
-      assertEquals(result.timedOut, true);
-      assertEquals(result.compact === undefined, spent);
-      assertEquals(
-        warnings.filter((w) =>
-          w.includes("native adapter finalisation passed the watchdog window")
-        ).length,
-        spent ? 1 : 0,
-      );
-    } finally {
-      __setFinalisationNowForTests();
-      Deno.removeSync(dataDir, { recursive: true });
-    }
+/** The fixture creature plus a second inbound edge to `h2` at exact zero. */
+function zeroEdgeJson(): CreatureExport {
+  const json = JSON.parse(INPUT_CREATURE_JSON) as CreatureExport;
+  json.synapses.splice(1, 0, {
+    fromUUID: "input-0",
+    toUUID: "h2",
+    weight: 0,
+  });
+  return json;
+}
+
+/** `zeroEdgeJson` with the `h1 -> h2` weight moved by training. */
+function trainedZeroEdgeJson(): CreatureExport {
+  const json = zeroEdgeJson();
+  const synapse = json.synapses.find((s) =>
+    s.fromUUID === "h1" && s.toUUID === "h2"
+  );
+  assert(synapse !== undefined);
+  synapse.weight = 1.25;
+  return json;
+}
+
+/** A response stopped by the deadline after the trainer moved weights. */
+function stoppedPayload(completedEpochs: number): string {
+  return withChanges(EXPIRED_RESPONSE, {
+    bestCreatureJson: JSON.stringify(trainedZeroEdgeJson()),
+    timeout: {
+      phase: "candidateEvaluation",
+      completedEpochs,
+      weightsChanged: true,
+      deadlineEpochMs: HARD_DEADLINE_TS,
+    },
+    completedEpochs,
+    // An accepted partial epoch moves weights without counting as completed.
+    acceptedEpochs: 1,
   });
 }
+
+/** Train `creature` against `payload` with the finalisation clock at `now`. */
+function runAt(
+  creature: Creature,
+  payload: string,
+  now: number,
+): { result: TrainingResult; warnings: string[]; infos: string[] } {
+  const dataDir = makeSingleDataDir(creature);
+  try {
+    __setFinalisationNowForTests(() => now);
+    return captureWarnings(() =>
+      withNativeLibrary(
+        makeDouble({ capabilities: CAPABILITIES, payload, received: [] }),
+        () => trainWith(creature, dataDir),
+      )
+    );
+  } finally {
+    __setFinalisationNowForTests();
+    Deno.removeSync(dataDir, { recursive: true });
+  }
+}
+
+Deno.test("Rust trainDir deadline: 0 epochs, weights unchanged, returns the input creature untouched (Issue #4394)", () => {
+  const json = zeroEdgeJson();
+  const creature = Creature.fromJSON(json);
+  addTag(creature, "error", "0.37");
+  const before = creature.exportJSON();
+  const { result, infos } = runAt(
+    creature,
+    withChanges(EXPIRED_RESPONSE, { bestCreatureJson: JSON.stringify(json) }),
+    HARD_DEADLINE_TS,
+  );
+
+  assertEquals(result.timedOut, true);
+  assertEquals(creature.exportJSON(), before);
+  assertEquals(result.compact, undefined);
+  assertEquals(result.error, 0.37);
+  const stopped = infos.filter((m) =>
+    m.includes("stopped by the native deadline")
+  );
+  assertEquals(stopped.length, 1);
+  assert(stopped[0].endsWith("; returning the input creature"), stopped[0]);
+});
+
+for (const completedEpochs of [1, 0]) {
+  for (
+    const [label, late, settled] of [
+      ["inside", 1, 0],
+      ["past", TRAINING_TASK_WATCHDOG_GRACE_MS + 1, 1],
+    ] as const
+  ) {
+    Deno.test(`Rust trainDir deadline: ${completedEpochs} epoch(s), weights changed, ${label} the window, returns trained weights without compaction (Issue #4394)`, () => {
+      const creature = Creature.fromJSON(zeroEdgeJson());
+      const { result, warnings, infos } = runAt(
+        creature,
+        stoppedPayload(completedEpochs),
+        HARD_DEADLINE_TS + late,
+      );
+
+      assertEquals(result.timedOut, true);
+      assertEquals(
+        creature.exportJSON().synapses.map((s) => s.weight),
+        trainedZeroEdgeJson().synapses.map((s) => s.weight),
+      );
+      assertEquals(result.compact, undefined);
+      assert(result.trace !== undefined, "the trace is still returned");
+      assertEquals(
+        warnings.filter((w) =>
+          w.includes(
+            "native adapter finalisation settled after the watchdog window",
+          )
+        ).length,
+        settled,
+      );
+      const stopped = infos.filter((m) =>
+        m.includes("stopped by the native deadline")
+      );
+      assertEquals(stopped.length, 1);
+      assert(
+        stopped[0].endsWith(
+          "; returning the trained weights without a compacted copy",
+        ),
+        stopped[0],
+      );
+    });
+  }
+}
+
+Deno.test("Rust trainDir deadline: a completed run still compacts and loses the zero edge", () => {
+  const creature = Creature.fromJSON(zeroEdgeJson());
+  const { result } = runAt(
+    creature,
+    withChanges(COMPLETED_RESPONSE, {
+      bestCreatureJson: JSON.stringify(trainedZeroEdgeJson()),
+    }),
+    HARD_DEADLINE_TS,
+  );
+
+  assertEquals(result.timedOut, false);
+  assert(result.compact !== undefined);
+  assertEquals(creature.synapses.length, 3);
+});
 
 /** Shallow-override fields of a JSON fixture and re-serialise it. */
 function withChanges(fixture: string, change: Record<string, unknown>): string {
@@ -175,15 +278,18 @@ function withNativeLibrary<T>(double: NativeBackpropHandle, body: () => T): T {
   }
 }
 
-/** Collect every `warn` message emitted while `body` runs; restores the logger. */
+/** Collect every `warn` and `info` message emitted while `body` runs; restores the logger. */
 function captureWarnings<T>(
   body: () => T,
-): { result: T; warnings: string[] } {
+): { result: T; warnings: string[]; infos: string[] } {
   const previous = getLogger();
   const warnings: string[] = [];
+  const infos: string[] = [];
   const recorder: Logger = {
     debug() {},
-    info() {},
+    info(...args: unknown[]) {
+      infos.push(args.map((arg) => String(arg)).join(" "));
+    },
     warn(...args: unknown[]) {
       warnings.push(args.map((arg) => String(arg)).join(" "));
     },
@@ -191,7 +297,7 @@ function captureWarnings<T>(
   };
   setLogger(recorder);
   try {
-    return { result: body(), warnings };
+    return { result: body(), warnings, infos };
   } finally {
     setLogger(previous);
   }
