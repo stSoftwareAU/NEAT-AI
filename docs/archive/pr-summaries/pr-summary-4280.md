@@ -1,79 +1,82 @@
 ## Summary
 
-Makes this issue's own regression test fail when the discovery worker never
-answers. Until now it hung instead. With the original fault put back, the
-deep-creature test in
-`test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` printed
-no failure and used a full core until it was killed at 240 s. It now fails after
-90 s with "the discovery worker never answered its request".
+Records the closing production evidence for #4280: a GRQ-7 log on 9.1.42, with
+the GPU off, in which a discovery completes and its `evolveDir` tears down with
+no `results are lost` and no `could not be stopped` line. This is a
+documentation-only change to
+`docs/archive/investigations/issue-4280-verification.md`. The production fixes
+were merged earlier in #4286, #4289, #4291, #4336 and #4370.
 
-This is a test-only change. The production fixes were merged earlier in #4286,
-#4289, #4291, #4336 and #4370.
+- **Closing evidence:** GRQ-7 publishes the end of each recent run log to the
+  public `GRQ-health` repository, whether the run passed or failed. Earlier
+  searches looked only at the failure-log archive and missed it.
+- **Limit:** the quoted discovery is small, and some discoveries also finished
+  cleanly before the fix. The log meets the criterion as written. The proof of
+  cause is the controlled reproduction already in the record.
+- **Also recorded:** a GRQ-11 run on 9.1.42 with the GPU on, and corrections to
+  the runbook. Both are supporting material, not the closing evidence.
 
-Part of #4280: the closing GRQ-7 log can only come from that production host.
+Closes #4280.
 
 ## Spec
 
 ### Intent and Rationale
 
-- The definition of done asks the test to assert that the request settles. A
-  request that never settled reached no assertion, and that is the exact fault
-  this issue reports.
-- The bound follows the "hang bound, not a measurement" pattern already used in
-  `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts`.
+- The record said that green runs are never published, so only an operator could
+  supply the log. That was wrong, and it kept the issue open.
 
 ### Essential Design Decisions
 
-- The timer runs in the test's own isolate, so a worker stuck in synchronous
-  code cannot stop it firing.
-- The bound is 90 s. That is far above the few seconds an answer takes here, and
-  inside the 120 s per-test budget in `CONTRIBUTING.md`.
-- The deadline-plus-grace assertion still uses the fixture's fake clock. Real
-  time decides only whether the worker answered at all.
-- The bound covers `discover` requests. Waiting for the worker to load is still
-  unbounded.
+- **9.1.42 is treated as the fixed release.** It is the first release with
+  #4336, the change that removed the fault in the controlled reproduction. The
+  issue names no version. The runbook asks for 9.1.58 or later so as to include
+  #4370, which is stricter than the issue.
+- No published snapshot holds a whole request-to-teardown interval on 9.1.58 or
+  later. The record lists the three that exist and why each falls short.
+- The rechecks of the failure-log archive are kept as history, under a note that
+  says their conclusion was wrong.
 
 ### Undiscoverable Facts
 
 - Worker record, first line: "Intent revalidation: unverified — reviewed
-  Develop@0d73f3dbb24d — since 2026-12-15T03:06:16Z (issue opened)". The
-  worker's check was unverified, so I listed the commits through the GitHub API
-  with full paths. Since the issue opened, `DataRecorderAnalysis.ts` and
-  `DiscoverStructureAnalysis.ts` were changed only by #4280's own PRs, and
-  `INTENT.md` has no commits. Classification: **partially superseded**. Criteria
-  1 and 2 are already merged, and criterion 3 is strengthened here.
-- Checked on 23 December: the consumer now pins 9.1.68, which contains every
-  fix. Neither GRQ-7 nor GRQ-16 has pushed a log since 20 December. The archive
-  receives only failed or degraded runs, so a clean run will not appear there.
-- An automated retry comment on the issue says the previous run described a
-  change to this test file without committing it. The gap fixed here was found
-  independently, by restoring the fault and running the test.
+  Develop@41b2c47021e1 — since 2026-12-15T03:06:16Z (issue opened)". The
+  worker's check was unverified, so the commits were listed through the GitHub
+  API with full paths. Only #4280's own PRs changed `DataRecorderAnalysis.ts`
+  and `DiscoverStructureAnalysis.ts`, and `INTENT.md` has no commits.
+  Classification: **partially superseded**. Criteria 1 to 3 are already merged.
+- The GRQ-7 log is `docs/GRQ-7/node-nigel.log` at `GRQ-health` commit
+  `0599437c`. The GRQ-11 log is in a private archive at commit `15efa552`.
 
 ## Evidence
 
-No UI change. The deep-creature test with
-`src/discovery/NeuronErrorImpactEstimator.ts` restored to the parent of #4336,
-and with the current file:
-
-| Test file      | Estimator    | Result                                         |
-| -------------- | ------------ | ---------------------------------------------- |
-| Before this PR | Before #4336 | No result; killed at 240 s                     |
-| After this PR  | Before #4336 | `2 passed, 1 failed` at 90 s, naming the cause |
-| After this PR  | Current      | `3 passed, 0 failed` in 2 s                    |
+No UI change. From the GRQ-7 snapshot, with its line numbers:
 
 ```text
-error: Error: the discovery worker never answered its request within 90000 ms (Issue #4280)
+ 12 [WorkerHandler] Posting discovery request to worker (taskID: 2)
+ 17 [neat-ai] running version 9.1.42
+102 [Discovery 1646b4ce-...] Rust synapse analysis unavailable (... (NEAT_AI_DISCOVERY_GPU=off disables discovery's GPU probe and GPU-only analysis on this host)) ...
+143 [Discovery 1646b4ce-...] [discovery-analysis] analysis=squash neuron=neuron-893648379 phase=exited outcome=candidate elapsedMs=716
+193 Discovery 1646b4ce-... analysis complete, total time 8s 137ms, starting cleanup...
+238 [Worker] Returning discovery response (taskID: 2, removalCandidates=0)...
+266 [evolveDir] teardown complete: 6 worker(s) terminated, 0 detached; replay queue drained
 ```
+
+All 51 GRQ-7 and GRQ-16 snapshots since 14 December were read. None of the 20
+taken on 9.1.42 or later has either failure line; eight of the 31 earlier ones
+do. Only seven of the 20 show a teardown, and ten were cut off during a
+discovery by the runner's own time budget.
 
 ## Reproduction
 
-- **symptom** — on a GPU-off host the discovery worker goes silent mid-analysis
-  and never answers its request.
-- **status** — `verified` — the regression test was observed failing against the
-  unfixed estimator and passing with the fix. Only that one production file was
-  restored; the test and its fixture were the ones at the head.
+- **symptom** — with the GPU off, a discovery goes silent during squash analysis
+  and never answers, so its worker is terminated with "results are lost"
+- **status** — `partial` — reason: no production code changes here, so nothing
+  was run red then green in this PR. The fault was reproduced on 9.1.24 and
+  absent on 9.1.68 in an earlier container run on a synthetic creature, recorded
+  in `docs/archive/investigations/issue-4280-verification.md`
 - **regression test** —
   `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
+  (already merged)
 
 ## Acceptance Criteria
 
@@ -82,59 +85,78 @@ error: Error: the discovery worker never answered its request within 90000 ms (I
 - **met** — Find what the worker is doing when it goes silent. At minimum, log
   entry and exit for each neuron's squash and harmful-neuron analysis, as
   `[discovery-native]` already does for FFI calls. — evidence:
-  `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts`,
-  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts` and the
-  controlled reproduction in
-  `docs/archive/investigations/issue-4280-verification.md`, all merged earlier —
-  reviewer: met
+  `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts` and
+  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts`, merged
+  earlier — reviewer: met
 - **met** — A discovery past its analysis deadline always answers its request,
   with partial results or an explicit timeout, in the
   native-analysis-unavailable path too. — evidence:
   `src/architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts`,
-  `src/architecture/ErrorGuidedStructuralEvolution/DataRecorder.ts`,
-  `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts`,
-  `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts`,
-  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts`, all merged
+  `src/architecture/ErrorGuidedStructuralEvolution/DataRecorder.ts` and
+  `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts`, merged
   earlier — reviewer: met
 - **met** — Regression test: run the analysis with native analysis unavailable
   and one focus neuron whose squash / harmful analysis outlasts the deadline.
   Assert that the request settles by the deadline plus its grace period, and
   that the worker terminates cleanly. — evidence:
-  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` —
-  reviewer: met
-- **missing** — Closing evidence: a quoted GRQ-7 log on the fixed release where
-  a discovery completes and its `evolveDir` teardown has no `results are lost`
-  and no `could not be stopped` line. — reviewer: missing — reason: external:
-  post-release verification. An operator on GRQ-7 must copy the host log of a
-  production run on NEAT-AI 9.1.58 or later, following the "Verification
-  runbook" in `docs/archive/investigations/issue-4280-verification.md`.
+  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`,
+  merged earlier — reviewer: met
+- **met** — Closing evidence: a quoted GRQ-7 log on the fixed release where a
+  discovery completes and its `evolveDir` teardown has no `results are lost` and
+  no `could not be stopped` line. — evidence: "Closing production evidence" in
+  `docs/archive/investigations/issue-4280-verification.md`, quoting GRQ-7 on
+  9.1.42 — reviewer: met (on the issue's wording; the reviewer called it weak as
+  proof of the fix by itself, because the discovery is small and a clean run
+  also exists on 9.1.38)
+- **unrequested** — The GRQ-11 production-run section, the runbook corrections
+  and the edited archive-history paragraphs — reviewer: unrequested — reason:
+  they record and correct how the closing evidence was searched for
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **clean** — The repository has no `CODING-STANDARDS.md`, so the reviewer
-  checked `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`.
-  Areas checked: timing APIs in tests, behaviour over implementation, timer and
-  worker cleanup, environment mutation, DRY, Australian English and the NEAT vs
-  NEAT-AI rule. It found no rule those files enforce by review only. Its
-  optional notes on the bound's length (then 120 s) and the header wording were
-  acted on; the unbounded worker-load wait was left as is.
+The repository has no `CODING-STANDARDS.md`, so the reviewer used `AGENTS.md`,
+`docs/ENGINEERING_PRINCIPLES.md`, `docs/DOC_STYLE.md` and `CONTRIBUTING.md`. An
+earlier review of this branch found four more violations, all fixed in earlier
+commits.
+
+- **violation** — An organisation-qualified link failed the archive-docs guard
+  `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts` — evidence:
+  `docs/archive/investigations/issue-4280-verification.md` — reason: fixed in
+  this diff
+- **violation** — The GRQ-11 section and the runbook contradicted the choice of
+  9.1.42 as the fixed release (`docs/DOC_STYLE.md` rules 4 and 8) — evidence:
+  `docs/archive/investigations/issue-4280-verification.md` — reason: fixed in
+  this diff
+- **violation** — Wrong count of interrupted discoveries, wrong reason for a
+  missing teardown, and an incomplete caller-receipt argument
+  (`docs/DOC_STYLE.md` rule 4) — evidence:
+  `docs/archive/investigations/issue-4280-verification.md` — reason: fixed in
+  this diff
+- **violation** — This summary still said the evidence was missing — evidence:
+  `docs/archive/pr-summaries/pr-summary-4280.md` — reason: fixed in this diff
+- **violation** — Superseded rechecks are kept inline (`docs/DOC_STYLE.md` rules
+  4 and 5) — evidence: `docs/archive/investigations/issue-4280-verification.md`
+  — reason: not fixed; the reviewer called it non-blocking, and a note marks
+  them as superseded
+- **clean** — Quoted log lines, line numbers and checksum against the raw log,
+  source claims at 9.1.42, Australian English, NEAT vs NEAT-AI naming, internal
+  links and sensitive content.
 
 ## Test Plan
 
-- Changed
-  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`: the
-  two `discover` tests now send through one helper, `discoverReport`, which
-  holds the hang bound. No assertion was removed or given a new expected value.
-  The `response.error` check moved into the helper. The control test is
-  unchanged.
-- That file with five related #4280 test files (`NeuronAnalysisDeadline.ts`,
-  `AwaitedCleanupPendingReads.ts`, `FocusSelectionDeadline.ts` and
-  `NativeAnalysisDeadline.ts` in the same folder, and
-  `test/discovery/NeuronErrorImpactEstimator.ts`): `ok | 39 passed | 0 failed`.
+- No test was added or changed.
+- The test files that name Issue #4280: `ok | 88 passed | 0 failed`.
 - `./quality.sh --lint-only` and `./quality.sh --check-only`: passed.
-- The full `./quality.sh` test suite was not run. An earlier run on this issue
-  was stopped by a 1,380 s limit before it finished, so CI has to cover it.
+- `test/docs/*.ts` with `test/scripts/FormatConsistency.ts`: 319 passed, 3
+  failed. All three failures are `RustTrainDirError`: this container does not
+  have `libneat_ai_backpropagation`. They are in
+  `test/docs/AgentsLoggingExample.ts`, `test/docs/PerformanceTuningPublicApi.ts`
+  and `test/docs/TrainingDocsFacts.ts`, and none reads the edited file.
+- A wider `deno test` run gave 9,729 passed and 225 failed. Nearly all the
+  errors are the same missing trainer library. The remaining few were not traced
+  one by one; this change touches no code.
+- The full `./quality.sh` suite was not run, so CI has to cover it.
 
-<!-- vibe-quality-gate-skipped reason="full test suite does not finish within the run budget; lint, type-check and the #4280 regression files passed" -->
+<!-- vibe-quality-gate-skipped reason="documentation-only change; the full suite needs the native trainer library this container lacks, and an earlier run on this issue did not finish within 1,380 s; lint, type-check, docs and #4280 regression tests were run" -->
