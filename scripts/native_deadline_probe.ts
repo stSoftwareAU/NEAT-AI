@@ -42,6 +42,7 @@ import {
   scheduleTraining,
 } from "@neat/NeatScheduling.ts";
 import type { Neat } from "@neat/Neat.ts";
+import { createCooperativeYield } from "@neat/EvolutionWork.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { TrainingRegressionTracker } from "@neat/TrainingRegressionTracker.ts";
 import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
@@ -447,6 +448,49 @@ async function runWorkerScenario(recorded: Recorded): Promise<ProbeOutput> {
 }
 
 /**
+ * The minimal `Neat` double `scheduleTraining` needs to dispatch to `worker`
+ * and to handle its result. A full measure is scored and fine-tuned, which asks
+ * the run for `evolutionWork` and `markBackgroundOperation` (Issue #4316); the
+ * double never abandons that work and yields to the event loop as a run does.
+ * Each result handed to `recordTrainingComplete` is passed to `onComplete`.
+ */
+export function schedulerNeat(
+  worker: Pick<WorkerHandler, "trainTracked">,
+  hardDeadlineTS: number,
+  tracker: TrainingRegressionTracker,
+  onComplete: (result: ResponseData) => void,
+): Neat {
+  const pool = { selectWorker: () => worker, getIdleWorkers: () => [] };
+  const fineTuning: Pick<Neat, "evolutionWork" | "markBackgroundOperation"> = {
+    evolutionWork: () => ({
+      abandoned: () => false,
+      yield: createCooperativeYield(),
+      report: () => {},
+    }),
+    markBackgroundOperation: () => {},
+  };
+  return {
+    ...fineTuning,
+    config: createNeatConfig({}),
+    currentGeneration: 1,
+    hardDeadlineTS,
+    abandonEpoch: 0,
+    trainingInProgress: new Map(),
+    trainingDeadlines: new Map(),
+    trainingTasks: new Map(),
+    alreadyScheduledMap: new Map<string, number>(),
+    trainingRegressionTracker: tracker,
+    heavyWorkerPool: pool,
+    fastWorkerPool: pool,
+    isRunAbandonedSince: () => false,
+    recordTrainingComplete: (_u: string, _e: number, r: ResponseData) => {
+      onComplete(r);
+      return true;
+    },
+  } as unknown as Neat;
+}
+
+/**
  * Dispatch the productive fixture with the real `scheduleTraining` to a real
  * `WorkerHandler` and report what it hands to `recordTrainingComplete` (Issue
  * #4119). Nothing is stubbed on the path from the scheduler to the native
@@ -470,26 +514,10 @@ async function runSchedulerScenario(recorded: Recorded): Promise<ProbeOutput> {
     const queued: ResponseData[] = [];
     const tracker = new TrainingRegressionTracker();
     let settledAt = 0;
-    const pool = { selectWorker: () => handler, getIdleWorkers: () => [] };
-    const neat = {
-      config: createNeatConfig({}),
-      currentGeneration: 1,
-      hardDeadlineTS: deadlineEpochMs,
-      abandonEpoch: 0,
-      trainingInProgress: new Map(),
-      trainingDeadlines: new Map(),
-      trainingTasks: new Map(),
-      alreadyScheduledMap: new Map<string, number>(),
-      trainingRegressionTracker: tracker,
-      heavyWorkerPool: pool,
-      fastWorkerPool: pool,
-      isRunAbandonedSince: () => false,
-      recordTrainingComplete: (_u: string, _e: number, r: ResponseData) => {
-        settledAt = Date.now();
-        queued.push(r);
-        return true;
-      },
-    } as unknown as Neat;
+    const neat = schedulerNeat(handler, deadlineEpochMs, tracker, (r) => {
+      settledAt = Date.now();
+      queued.push(r);
+    });
 
     scheduleTraining(neat, creature, 5);
     await Promise.all(neat.trainingInProgress.values());

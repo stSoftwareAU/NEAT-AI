@@ -199,6 +199,16 @@ this rare, because a creature is normally scheduled once per run.
   built both from their default branches. CI pins a different trainer revision.
 - The replaced-task test and one sentence in `docs/TIMEOUTS.md` came after that
   run. The test file was then re-run on its own: 14 passed, 0 failed.
+- The scheduler double in `scripts/native_deadline_probe.ts` was also fixed
+  after that run. It lacked `evolutionWork` and `markBackgroundOperation`, so a
+  full-measure result was recorded as a training failure. The double is now the
+  exported `schedulerNeat`, and `test/scripts/NativeBackpropScripts.ts` sends a
+  full-measure reply through it with no native engine: 16 passed, 0 failed. With
+  the two members removed, the new test failed with
+  `neat.evolutionWork is not a function`. Eight test files that call
+  `scheduleTraining` with other stubs, and
+  `test/NEAT/TrainingResultFineTuneCooperative.ts`, were re-run: 52 passed, with
+  no missing-member error.
 - The gate run includes `test/creature/EvolveDirLateTrainingResult.ts` and
   `test/creature/EvolveWatchdogWiring_test.ts`, which train end to end through
   the new handler.
@@ -237,5 +247,8 @@ Edits to existing tests, with no assertion, fixture or argument changed:
 - `test/NEAT/UnmeasuredTimeoutNotScored.ts`: its stub `Neat` gains the members
   the handler now calls.
 
-Not checked: any fleet host, and the Discovery library step
-(`--skip-discovery`).
+Not checked: any fleet host, the Discovery library step (`--skip-discovery`),
+and the `scheduler-productive` probe against a real native trainer since its
+double was fixed. No trainer library resolves on this host now, so
+`test/architecture/training/NativeDeadlineIntegration.ts` reports its five cases
+as ignored; the CI job that sets the engine directories runs them.
