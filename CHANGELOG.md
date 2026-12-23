@@ -119,9 +119,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   carries byte-for-byte copies of core's `.deno-version` and
   `scripts/check-deno-pin.sh`. `test/ci/DenoPinCheck.ts` runs the checker in CI,
   so the local `test/ci/DenoVersionPin.ts` is removed; the checker enforces the
-  same rules. The caller for core's reusable `deno-pin-sync.yml`, which
-  refreshes both copies on every PR, follows once a maintainer adds it. Never
-  edit either copy here; change core instead.
+  same rules. `.github/workflows/deno-pin-sync.yml` calls core's reusable
+  `deno-pin-sync.yml`, which refreshes both copies on every PR, passing only the
+  three push secrets by name. Never edit either copy here; change core instead.
   `test/ci/WorkflowJobTimeoutMinutes.ts` now skips a job that calls a reusable
   workflow, since GitHub rejects `timeout-minutes` there.
 
