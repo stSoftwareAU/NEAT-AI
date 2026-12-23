@@ -89,6 +89,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4316:** NEAT-AI-core is pinned at `5f2bb50`, which carries core
+  #1065: compaction and exact-zero finalisation no longer spend most of their
+  time copying a fine-tuned creature's memetic record. On the fleet-sized
+  `IF`-heavy bench creature with a memetic record, `compactVariants` drops from
+  10.9 s to 5.5 s, `fix` from 3.7 s to 2.1 s and `finaliseExactZero` from 3.1 s
+  to 1.6 s. The vendored compaction fixtures are refreshed from the same core
+  revision; core's new opt-in `omitNoOpCreature` cases are recorded but not
+  replayed through the adapter, because no NEAT-AI caller sends that field.
+
 - **Issue #4339:** output-weight numeric validation delegates to NEAT-AI-core
   through WASM. Weights must remain finite and positive at Float32 precision;
   numeric refusals now use `OUT_OF_RANGE`, including NaN and infinities.

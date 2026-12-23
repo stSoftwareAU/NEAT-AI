@@ -107,6 +107,12 @@ function answering(recorded: RecordedCase): (text: string) => string {
 for (const recorded of CASES) {
   // Compound result decoding has its own exact replay in CompactVariants.ts.
   if (String(recorded.request.mode) === "variants") continue;
+  // Core's opt-in omitNoOpCreature (core Issue #1065) answers a noOp with no
+  // creature. No NEAT-AI caller sends it, so the adapter rightly refuses that
+  // answer. The live-bundle case below still replays these requests.
+  if ((recorded.request as { omitNoOpCreature?: unknown }).omitNoOpCreature) {
+    continue;
+  }
   Deno.test(`coreCompactCreature replays ${recorded.name} as core answered it`, () => {
     const response = recorded.response;
 

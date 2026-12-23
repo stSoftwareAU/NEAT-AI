@@ -14548,7 +14548,7 @@
     "response": {
       "failure": {
         "malformed": true,
-        "message": "MALFORMED_REQUEST: unknown field `statz`, expected one of `creature`, `mode`, `feedbackLoop`, `weightThreshold`, `frozenSynapses`, `traceDependent`, `mcmc`, `selectionDraw`, `constants`, `neuronUUID`, `clearRoles`, `probeSynapses` at line 1 column 477",
+        "message": "MALFORMED_REQUEST: unknown field `statz`, expected one of `creature`, `omitNoOpCreature`, `mode`, `feedbackLoop`, `weightThreshold`, `frozenSynapses`, `traceDependent`, `mcmc`, `selectionDraw`, `constants`, `neuronUUID`, `clearRoles`, `probeSynapses` at line 1 column 477",
         "reason": "MALFORMED_REQUEST"
       },
       "ok": false
@@ -16043,6 +16043,400 @@
         "reason": "MALFORMED_REQUEST"
       },
       "ok": false
+    }
+  },
+  {
+    "name": "exactZero/omit_noop_weight_0",
+    "note": "opt-in omits only noOp creatures; changed candidates carry pruned metadata",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "memetic": {
+          "ancestry": [
+            {
+              "weights": [
+                {
+                  "fromUUID": "past",
+                  "toUUID": "gone",
+                  "weight": 2.0
+                }
+              ]
+            }
+          ],
+          "biases": {},
+          "generation": 3,
+          "weights": [
+            {
+              "fromUUID": "input-1",
+              "toUUID": "output-0",
+              "weight": 0.25
+            }
+          ]
+        },
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "output-0",
+            "weight": 0.0
+          }
+        ]
+      },
+      "mode": "exactZero",
+      "omitNoOpCreature": true
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":2,\"memetic\":{\"ancestry\":[{\"weights\":[{\"fromUUID\":\"past\",\"toUUID\":\"gone\",\"weight\":2.0}]}],\"biases\":{},\"generation\":3,\"weights\":[{\"fromUUID\":\"input-1\",\"toUUID\":\"output-0\",\"weight\":0.25}]},\"neurons\":[{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\",\"weight\":1.0},{\"fromUUID\":\"input-1\",\"toUUID\":\"output-0\",\"weight\":0.0}]},\"mode\":\"exactZero\",\"omitNoOpCreature\":true}",
+    "response": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "memetic": {
+          "ancestry": [
+            {
+              "weights": [
+                {
+                  "fromUUID": "past",
+                  "toUUID": "gone",
+                  "weight": 2.0
+                }
+              ]
+            }
+          ],
+          "biases": {},
+          "generation": 3,
+          "weights": []
+        },
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "ok": true,
+      "oldNeurons": 0,
+      "outcome": "changed",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": [
+        {
+          "removedNeurons": [],
+          "rescaledNeurons": 0,
+          "rule": "zeroWeightPrune",
+          "synapsesAfter": 1,
+          "synapsesBefore": 2
+        }
+      ]
+    }
+  },
+  {
+    "name": "exactZero/omit_noop_weight_1",
+    "note": "opt-in omits only noOp creatures; changed candidates carry pruned metadata",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "memetic": {
+          "ancestry": [
+            {
+              "weights": [
+                {
+                  "fromUUID": "past",
+                  "toUUID": "gone",
+                  "weight": 2.0
+                }
+              ]
+            }
+          ],
+          "biases": {},
+          "generation": 3,
+          "weights": [
+            {
+              "fromUUID": "input-1",
+              "toUUID": "output-0",
+              "weight": 0.25
+            }
+          ]
+        },
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "exactZero",
+      "omitNoOpCreature": true
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":2,\"memetic\":{\"ancestry\":[{\"weights\":[{\"fromUUID\":\"past\",\"toUUID\":\"gone\",\"weight\":2.0}]}],\"biases\":{},\"generation\":3,\"weights\":[{\"fromUUID\":\"input-1\",\"toUUID\":\"output-0\",\"weight\":0.25}]},\"neurons\":[{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\",\"weight\":1.0},{\"fromUUID\":\"input-1\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"exactZero\",\"omitNoOpCreature\":true}",
+    "response": {
+      "ok": true,
+      "oldNeurons": 0,
+      "outcome": "noOp",
+      "provenance": {
+        "mode": "exactZero",
+        "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+      },
+      "steps": []
+    }
+  },
+  {
+    "name": "variants/omit_noop_weight_0",
+    "note": "opt-in omits only noOp creatures; changed candidates carry pruned metadata",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "memetic": {
+          "ancestry": [
+            {
+              "weights": [
+                {
+                  "fromUUID": "past",
+                  "toUUID": "gone",
+                  "weight": 2.0
+                }
+              ]
+            }
+          ],
+          "biases": {},
+          "generation": 3,
+          "weights": [
+            {
+              "fromUUID": "input-1",
+              "toUUID": "output-0",
+              "weight": 0.25
+            }
+          ]
+        },
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "output-0",
+            "weight": 0.0
+          }
+        ]
+      },
+      "mode": "variants",
+      "omitNoOpCreature": true
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":2,\"memetic\":{\"ancestry\":[{\"weights\":[{\"fromUUID\":\"past\",\"toUUID\":\"gone\",\"weight\":2.0}]}],\"biases\":{},\"generation\":3,\"weights\":[{\"fromUUID\":\"input-1\",\"toUUID\":\"output-0\",\"weight\":0.25}]},\"neurons\":[{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\",\"weight\":1.0},{\"fromUUID\":\"input-1\",\"toUUID\":\"output-0\",\"weight\":0.0}]},\"mode\":\"variants\",\"omitNoOpCreature\":true}",
+    "response": {
+      "aggressive": {
+        "creature": {
+          "forwardOnly": true,
+          "input": 2,
+          "neurons": [
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-0"
+            }
+          ],
+          "output": 1,
+          "synapses": [
+            {
+              "fromUUID": "input-0",
+              "toUUID": "output-0",
+              "weight": 1.0
+            }
+          ]
+        },
+        "ok": true,
+        "oldNeurons": 0,
+        "outcome": "changed",
+        "passes": 3,
+        "provenance": {
+          "mode": "aggressive",
+          "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+        },
+        "steps": [
+          {
+            "removedNeurons": [],
+            "rescaledNeurons": 0,
+            "rule": "zeroWeightPrune",
+            "synapsesAfter": 1,
+            "synapsesBefore": 2
+          }
+        ]
+      },
+      "ok": true,
+      "safe": {
+        "creature": {
+          "forwardOnly": true,
+          "input": 2,
+          "neurons": [
+            {
+              "bias": 0.0,
+              "squash": "IDENTITY",
+              "type": "output",
+              "uuid": "output-0"
+            }
+          ],
+          "output": 1,
+          "synapses": [
+            {
+              "fromUUID": "input-0",
+              "toUUID": "output-0",
+              "weight": 1.0
+            }
+          ]
+        },
+        "ok": true,
+        "oldNeurons": 0,
+        "outcome": "changed",
+        "passes": 2,
+        "provenance": {
+          "mode": "safe",
+          "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+        },
+        "steps": [
+          {
+            "removedNeurons": [],
+            "rescaledNeurons": 0,
+            "rule": "zeroWeightPrune",
+            "synapsesAfter": 1,
+            "synapsesBefore": 2
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "variants/omit_noop_weight_1",
+    "note": "opt-in omits only noOp creatures; changed candidates carry pruned metadata",
+    "request": {
+      "creature": {
+        "forwardOnly": true,
+        "input": 2,
+        "memetic": {
+          "ancestry": [
+            {
+              "weights": [
+                {
+                  "fromUUID": "past",
+                  "toUUID": "gone",
+                  "weight": 2.0
+                }
+              ]
+            }
+          ],
+          "biases": {},
+          "generation": 3,
+          "weights": [
+            {
+              "fromUUID": "input-1",
+              "toUUID": "output-0",
+              "weight": 0.25
+            }
+          ]
+        },
+        "neurons": [
+          {
+            "bias": 0.0,
+            "squash": "IDENTITY",
+            "type": "output",
+            "uuid": "output-0"
+          }
+        ],
+        "output": 1,
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 1.0
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "output-0",
+            "weight": 1.0
+          }
+        ]
+      },
+      "mode": "variants",
+      "omitNoOpCreature": true
+    },
+    "requestText": "{\"creature\":{\"forwardOnly\":true,\"input\":2,\"memetic\":{\"ancestry\":[{\"weights\":[{\"fromUUID\":\"past\",\"toUUID\":\"gone\",\"weight\":2.0}]}],\"biases\":{},\"generation\":3,\"weights\":[{\"fromUUID\":\"input-1\",\"toUUID\":\"output-0\",\"weight\":0.25}]},\"neurons\":[{\"bias\":0.0,\"squash\":\"IDENTITY\",\"type\":\"output\",\"uuid\":\"output-0\"}],\"output\":1,\"synapses\":[{\"fromUUID\":\"input-0\",\"toUUID\":\"output-0\",\"weight\":1.0},{\"fromUUID\":\"input-1\",\"toUUID\":\"output-0\",\"weight\":1.0}]},\"mode\":\"variants\",\"omitNoOpCreature\":true}",
+    "response": {
+      "aggressive": {
+        "ok": true,
+        "oldNeurons": 0,
+        "outcome": "noOp",
+        "passes": 1,
+        "provenance": {
+          "mode": "aggressive",
+          "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+        },
+        "steps": []
+      },
+      "ok": true,
+      "safe": {
+        "ok": true,
+        "oldNeurons": 0,
+        "outcome": "noOp",
+        "passes": 1,
+        "provenance": {
+          "mode": "safe",
+          "sourceRevision": "60d6b4e5d3af20afbaaeb3420d588ad673ab8dab"
+        },
+        "steps": []
+      }
     }
   }
 ]

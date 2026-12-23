@@ -96,8 +96,12 @@ Deno.test("live core variants matches the standalone canonical candidates", () =
 });
 
 for (
-  const recorded of cases.filter((c: { request: { mode: string } }) =>
-    c.request.mode === "variants"
+  const recorded of cases.filter((
+    c: { request: { mode: string; omitNoOpCreature?: boolean } },
+  ) =>
+    // Core's opt-in omitNoOpCreature (core Issue #1065) answers a noOp with no
+    // creature, which no NEAT-AI caller asks for.
+    c.request.mode === "variants" && c.request.omitNoOpCreature !== true
   )
 ) {
   Deno.test(`core variants replays ${recorded.name} as core answered it`, () => {

@@ -6,10 +6,11 @@ public compaction dispatch (Issue #4196). Canonical rewrites execute in Rust.
 
 ## Files
 
-- `compact_wasm_parity.json`: 118 cases, including safe/aggressive/postPrune,
+- `compact_wasm_parity.json`: 122 cases, including safe/aggressive/postPrune,
   malformed/refused requests, additive simplify, traced-constant and narrow
   graph operations, inward-role repair, the fixed-point cases and the 11
-  `exactZero` finalisation cases (core Issue #967).
+  `exactZero` finalisation cases (core Issue #967), and four `omitNoOpCreature`
+  cases (core Issue #1065).
 - `compact_unused_wasm_parity.json`: 15 cases. Groups `traceDependent` and
   `accepted`.
 
@@ -21,9 +22,12 @@ is a `CreatureExport` in the UUID wire shape. `response` is either
 
 - Core repository paths: `neat-core/tests/golden/compact_wasm_parity.json` and
   `neat-core/tests/golden/compact_unused_wasm_parity.json`.
-- Core revision: `8650112bdbbf14ce028ecbcc3664d0043ac6fc14` (NEAT-AI-core
-  Develop, refreshed for Issue #4296; earlier v0.38.1 `83b97ed` contained core
-  PR #935 for issue #908 and core PR #968 for issue #967).
+- Core revision: `5f2bb50ab3ab93cbdc3b4f6fed3e8bb5264b2fb9` (NEAT-AI-core
+  Develop, refreshed for Issue #4316 to take core PRs #1071 and #1076 for core
+  issue #1065; `compact_unused_wasm_parity.json` is unchanged since
+  `8650112bdbbf14ce028ecbcc3664d0043ac6fc14`, refreshed for Issue #4296; earlier
+  v0.38.1 `83b97ed` contained core PR #935 for issue #908 and core PR #968 for
+  issue #967).
 - Core issue #779 and PR #840 (stSoftwareAU/NEAT-AI-core).
 - The requests were captured from the frozen TypeScript `buildSafeCompact` at
   NEAT-AI revision `60d6b4e5`.
