@@ -41,6 +41,7 @@ jobs:
       # asserts it (Issue #4364), and runs one exact markdownlint-cli2
       # (Issue #3951). The globs and rules still come from this repository's own
       # `.markdownlint-cli2.jsonc`. The action is pinned to a core commit SHA,
-      # because the organisation requires SHA-pinned actions; moving the family
-      # lint forward means moving this SHA.
-      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # NEAT-AI-core Develop 2026-12-23
+      # because the organisation requires SHA-pinned actions. The trailing
+      # comment names the core release that SHA is, so Dependabot moves both
+      # to each new core release (NEAT-AI-core#1081).
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # v0.47.15
