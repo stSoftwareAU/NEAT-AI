@@ -9,7 +9,7 @@
  * message loop, with one focus neuron whose synchronous squash / harmful
  * compute outlasts the deadline (see the fixture for the fake clock). It then
  * terminates the worker the way teardown does and asserts it could be stopped.
- * A worker that never answers fails the test at the hang bound.
+ * A `discover` request that is never answered fails the test at the hang bound.
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { WorkerHandlerBase } from "@workers/WorkerHandlerBase.ts";
@@ -59,9 +59,10 @@ async function spawnFixtureWorker(): Promise<FixtureHandler> {
 /**
  * Real-time bound on a fixture worker's answer. A hang bound, not a
  * measurement: an answered request takes seconds, so only a worker that has
- * gone silent reaches it.
+ * gone silent reaches it. It stays inside the repository's 120 s per-test
+ * budget (CONTRIBUTING.md).
  */
-const HANG_BOUND_MS = 120_000;
+const HANG_BOUND_MS = 90_000;
 
 /**
  * Send a `discover` request and return the worker's report. Throws once the
