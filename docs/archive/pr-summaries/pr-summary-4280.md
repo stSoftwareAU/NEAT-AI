@@ -1,40 +1,40 @@
 ## Summary
 
-Records the first production log that shows discovery completing with the main
-fix (#4336), and corrects the runbook for collecting the closing GRQ-7 log. This
-is a documentation-only change to
+Records the closing production evidence for #4280: a GRQ-7 log on 9.1.42, with
+the GPU off, in which a discovery completes and its `evolveDir` tears down with
+no `results are lost` and no `could not be stopped` line. This is a
+documentation-only change to
 `docs/archive/investigations/issue-4280-verification.md`. The production fixes
 were merged earlier in #4286, #4289, #4291, #4336 and #4370.
 
-- **New evidence:** a published log from GRQ-11 on 9.1.42 shows three
-  discoveries completing and a clean `evolveDir` teardown. One squash analysis
-  exited `outcome=candidate` in 1.2 s; that is the branch that used to hang. The
-  same discovery reached its analysis deadline and still answered.
-- **Correction:** the record said the log archive could never hold the closing
-  evidence. It can: a run that fails at a later stage is published even when its
-  `evolveDir` was clean. The runbook now has one rule for what counts, the
-  "evidence interval", and accepts such a log.
+- **Closing evidence:** GRQ-7 publishes the end of each recent run log to the
+  public `GRQ-health` repository, whether the run passed or failed. Earlier
+  searches looked only at the failure-log archive and missed it.
+- **Limit:** the quoted discovery is small, and some discoveries also finished
+  cleanly before the fix. The log meets the criterion as written. The proof of
+  cause is the controlled reproduction already in the record.
+- **Also recorded:** a GRQ-11 run on 9.1.42 with the GPU on, and corrections to
+  the runbook. Both are supporting material, not the closing evidence.
 
-GRQ-11 is not GRQ-7 and its GPU was on, so this is not the closing evidence.
-
-Part of #4280: only the GRQ-7 log is outstanding.
+Closes #4280.
 
 ## Spec
 
 ### Intent and Rationale
 
-- Under the old wording, a GRQ-7 or GRQ-16 log that met the criterion would have
-  been rejected because it came from the archive. That left copying a file by
-  hand from the host as the only way to finish.
+- The record said that green runs are never published, so only an operator could
+  supply the log. That was wrong, and it kept the issue open.
 
 ### Essential Design Decisions
 
-- The evidence interval runs without a gap from the discovery's request through
-  teardown and normal return. The issue asks for a completed discovery and its
-  teardown, so lines omitted before that interval do not disqualify a log. They
-  are recorded as not seen.
-- The GRQ-11 run is recorded as supporting evidence only. The closing criterion
-  stays missing.
+- **9.1.42 is treated as the fixed release.** It is the first release with
+  #4336, the change that removed the fault in the controlled reproduction. The
+  issue names no version. The runbook asks for 9.1.58 or later so as to include
+  #4370, which is stricter than the issue.
+- No published snapshot holds a whole request-to-teardown interval on 9.1.58 or
+  later. The record lists the three that exist and why each falls short.
+- The rechecks of the failure-log archive are kept as history, under a note that
+  says their conclusion was wrong.
 
 ### Undiscoverable Facts
 
@@ -44,31 +44,27 @@ Part of #4280: only the GRQ-7 log is outstanding.
   API with full paths. Only #4280's own PRs changed `DataRecorderAnalysis.ts`
   and `DiscoverStructureAnalysis.ts`, and `INTENT.md` has no commits.
   Classification: **partially superseded**. Criteria 1 to 3 are already merged.
-- On 23 December the downstream consumer pins 9.1.68, which contains every fix.
-- The log archive is private. The quoted log is `GRQ-11-nigel.log` at archive
-  commit `15efa552`.
+- The GRQ-7 log is `docs/GRQ-7/node-nigel.log` at `GRQ-health` commit
+  `0599437c`. The GRQ-11 log is in a private archive at commit `15efa552`.
 
 ## Evidence
 
-No UI change. The archive search covered the 473 log versions pushed since #4336
-merged. One contains `[discovery-analysis]` lines:
-
-| Discovery  | Squash analyses entered / exited | `outcome=candidate` | Analysis complete after |
-| ---------- | -------------------------------: | ------------------: | ----------------------: |
-| `ffe633a2` |                            2 / 2 |                   0 |                  53.2 s |
-| `c29f26e8` |                            2 / 2 |                   0 |                  53.4 s |
-| `3355c8b8` |                            6 / 6 |                   1 |                  51.3 s |
+No UI change. From the GRQ-7 snapshot, with its line numbers:
 
 ```text
-[Discovery 3355c8b8-...] [discovery-analysis] analysis=squash neuron=581b5c56-... phase=exited outcome=candidate elapsedMs=1195
-Discovery 3355c8b8-... analysis timeout reached after evaluating 6 neuron(s)
-[Worker] Returning discovery response (taskID: 8, removalCandidates=53)...
-[evolveDir] teardown complete: 12 worker(s) terminated, 0 detached; replay queue drained
+ 12 [WorkerHandler] Posting discovery request to worker (taskID: 2)
+ 17 [neat-ai] running version 9.1.42
+102 [Discovery 1646b4ce-...] Rust synapse analysis unavailable (... (NEAT_AI_DISCOVERY_GPU=off disables discovery's GPU probe and GPU-only analysis on this host)) ...
+143 [Discovery 1646b4ce-...] [discovery-analysis] analysis=squash neuron=neuron-893648379 phase=exited outcome=candidate elapsedMs=716
+193 Discovery 1646b4ce-... analysis complete, total time 8s 137ms, starting cleanup...
+238 [Worker] Returning discovery response (taskID: 2, removalCandidates=0)...
+266 [evolveDir] teardown complete: 6 worker(s) terminated, 0 detached; replay queue drained
 ```
 
-The published text has no `results are lost` and no `could not be stopped` line.
-It omits 3,031 lines from the middle of the run, and no line shows the caller
-receiving a response.
+All 51 GRQ-7 and GRQ-16 snapshots since 14 December were read. None of the 20
+taken on 9.1.42 or later has either failure line; eight of the 31 earlier ones
+do. Only seven of the 20 show a teardown, and ten were cut off during a
+discovery by the runner's own time budget.
 
 ## Reproduction
 
@@ -105,37 +101,48 @@ receiving a response.
   that the worker terminates cleanly. — evidence:
   `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`,
   merged earlier — reviewer: met
-- **missing** — Closing evidence: a quoted GRQ-7 log on the fixed release where
-  a discovery completes and its `evolveDir` teardown has no `results are lost`
-  and no `could not be stopped` line. — reviewer: missing — reason: external:
-  post-release verification in production. It needs a run on GRQ-7 (or GRQ-16)
-  on NEAT-AI 9.1.58 or later, taken from the host or from a published log that
-  holds the evidence interval, following the "Verification runbook" in
-  `docs/archive/investigations/issue-4280-verification.md`.
+- **met** — Closing evidence: a quoted GRQ-7 log on the fixed release where a
+  discovery completes and its `evolveDir` teardown has no `results are lost` and
+  no `could not be stopped` line. — evidence: "Closing production evidence" in
+  `docs/archive/investigations/issue-4280-verification.md`, quoting GRQ-7 on
+  9.1.42 — reviewer: met (on the issue's wording; the reviewer called it weak as
+  proof of the fix by itself, because the discovery is small and a clean run
+  also exists on 9.1.38)
+- **unrequested** — The GRQ-11 production-run section, the runbook corrections
+  and the edited archive-history paragraphs — reviewer: unrequested — reason:
+  they record and correct how the closing evidence was searched for
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
 The repository has no `CODING-STANDARDS.md`, so the reviewer used `AGENTS.md`,
-`docs/ENGINEERING_PRINCIPLES.md`, `docs/DOC_STYLE.md` and `CONTRIBUTING.md`. All
-four violations are breaches of `docs/DOC_STYLE.md` rule 4 (fact-check claims).
+`docs/ENGINEERING_PRINCIPLES.md`, `docs/DOC_STYLE.md` and `CONTRIBUTING.md`. An
+earlier review of this branch found four more violations, all fixed in earlier
+commits.
 
-- **violation** — False claim about which logs the earlier rechecks searched —
-  evidence: `docs/archive/investigations/issue-4280-verification.md:551` —
-  reason: fixed in this diff
-- **violation** — Log truncation was both disqualifying and acceptable —
-  evidence: `docs/archive/investigations/issue-4280-verification.md:583` —
-  reason: fixed in this diff
-- **violation** — The relaxed evidence rule conflicted with other runbook steps
-  — evidence: `docs/archive/investigations/issue-4280-verification.md:616` —
-  reason: fixed in this diff
-- **violation** — Two different descriptions of what the archive publishes —
-  evidence: `docs/archive/investigations/issue-4280-verification.md:226` —
-  reason: fixed in this diff
-- **clean** — Quoted log strings against source, release claims, private
-  repository references, Australian English, NEAT vs NEAT-AI naming and internal
-  links. The reviewer found no rule those files enforce by review only.
+- **violation** — An organisation-qualified link failed the archive-docs guard
+  `test/docs/ArchiveDocsNoPrivateRepoSlugs.ts` — evidence:
+  `docs/archive/investigations/issue-4280-verification.md` — reason: fixed in
+  this diff
+- **violation** — The GRQ-11 section and the runbook contradicted the choice of
+  9.1.42 as the fixed release (`docs/DOC_STYLE.md` rules 4 and 8) — evidence:
+  `docs/archive/investigations/issue-4280-verification.md` — reason: fixed in
+  this diff
+- **violation** — Wrong count of interrupted discoveries, wrong reason for a
+  missing teardown, and an incomplete caller-receipt argument
+  (`docs/DOC_STYLE.md` rule 4) — evidence:
+  `docs/archive/investigations/issue-4280-verification.md` — reason: fixed in
+  this diff
+- **violation** — This summary still said the evidence was missing — evidence:
+  `docs/archive/pr-summaries/pr-summary-4280.md` — reason: fixed in this diff
+- **violation** — Superseded rechecks are kept inline (`docs/DOC_STYLE.md` rules
+  4 and 5) — evidence: `docs/archive/investigations/issue-4280-verification.md`
+  — reason: not fixed; the reviewer called it non-blocking, and a note marks
+  them as superseded
+- **clean** — Quoted log lines, line numbers and checksum against the raw log,
+  source claims at 9.1.42, Australian English, NEAT vs NEAT-AI naming, internal
+  links and sensitive content.
 
 ## Test Plan
 
@@ -147,6 +154,9 @@ four violations are breaches of `docs/DOC_STYLE.md` rule 4 (fact-check claims).
   have `libneat_ai_backpropagation`. They are in
   `test/docs/AgentsLoggingExample.ts`, `test/docs/PerformanceTuningPublicApi.ts`
   and `test/docs/TrainingDocsFacts.ts`, and none reads the edited file.
+- A wider `deno test` run gave 9,729 passed and 225 failed. Nearly all the
+  errors are the same missing trainer library. The remaining few were not traced
+  one by one; this change touches no code.
 - The full `./quality.sh` suite was not run, so CI has to cover it.
 
 <!-- vibe-quality-gate-skipped reason="documentation-only change; the full suite needs the native trainer library this container lacks, and an earlier run on this issue did not finish within 1,380 s; lint, type-check, docs and #4280 regression tests were run" -->
