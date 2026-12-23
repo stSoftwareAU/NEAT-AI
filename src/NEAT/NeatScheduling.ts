@@ -32,6 +32,7 @@ import {
   createCompactOnce,
   fineTuneImprovementCooperatively,
 } from "@blackbox/FineTune.ts";
+import { fineTuneWork } from "@blackbox/FineTunePopulation.ts";
 import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
@@ -450,19 +451,34 @@ function earliestRunDeadlineTS(
  * event loop before each sub-step (Issue #4316). The two pairings share one
  * compaction. The creature is snapshotted before the first yield, because the
  * run may dispose a population creature while this is in progress. Sub-steps
- * are reported as `training-fine-tune-…` under whatever phase the run is in,
- * and only an abandoned run stops them.
+ * are reported as `training-fine-tune-…` under whatever phase the run is in.
+ * An abandoned run or the run's end time stops them, by the rule of the
+ * generation's fine-tune ({@link fineTuneWork}); `cutShort` reports that one
+ * of the two stopped a pairing, which keeps the variants it had made.
  */
 async function fineTuneTrainingResult(
   neat: Neat,
   creature: Creature,
   trainedCreature: Creature,
   scheduledEpoch: number,
-): Promise<{ backtracked: Creature[]; forward: Creature[] }> {
+): Promise<
+  { backtracked: Creature[]; forward: Creature[]; cutShort: boolean }
+> {
   const snapshot = creature.shallowClone();
-  const base = neat.evolutionWork(() => neat.lastMarkedPhase, scheduledEpoch);
+  const base = fineTuneWork(
+    neat,
+    scheduledEpoch,
+    neat.runNow,
+    () => neat.lastMarkedPhase,
+  );
+  let cutShort = false;
   const work: EvolutionWork = {
     ...base,
+    abandoned: () => {
+      const stop = base.abandoned();
+      if (stop) cutShort = true;
+      return stop;
+    },
     report: (operation, subject, progress) =>
       base.report(`training-${operation}`, subject, progress),
   };
@@ -481,10 +497,38 @@ async function fineTuneTrainingResult(
   try {
     const backtracked = await tune(true);
     const forward = await tune(false);
-    return { backtracked, forward };
+    return { backtracked, forward, cutShort };
   } finally {
     // Clear the operation detail so a later stall is not billed to this.
     neat.markPhase(neat.lastMarkedPhase);
+  }
+}
+
+/**
+ * Writes one training trace to the trace store. A failure is logged, not thrown:
+ * the trace is diagnostic output and must not reclassify an already queued
+ * successful result as a failed training task (Issue #4099). Synchronous,
+ * because the result is recorded and the task released before this runs, so
+ * nothing waits for it and a run could exit part way through an async write.
+ */
+function writeTrainingTrace(
+  traceStore: string,
+  trace: NonNullable<ResponseData["train"]>["trace"],
+  trainID: string,
+): void {
+  try {
+    const traceNetwork = Creature.fromJSON(trace);
+    CreatureUtil.makeUUID(traceNetwork);
+    ensureDirSync(traceStore);
+    Deno.writeTextFileSync(
+      `${traceStore}/${traceNetwork.uuid}.json`,
+      JSON.stringify(traceNetwork.traceJSON(), null, 1),
+    );
+  } catch (error) {
+    getLogger().error(
+      `Training trace persistence failed for ${trainID}:`,
+      error,
+    );
   }
 }
 
@@ -752,17 +796,22 @@ export function scheduleTraining(
       // Issue #4316: the request has been answered, so it is no longer subject
       // to the stuck-task watchdog, which would otherwise abandon it (and its
       // healthy worker) while the fine-tune below yields. A hard-deadline or
-      // teardown abandon still takes it.
+      // teardown abandon still takes it. A task already dropped is not fine-tuned:
+      // its result would be discarded, and a deadline entry would be left over.
+      if (!neat.trainingInProgress.has(uuid)) return;
       neat.trainingTasks.delete(uuid);
       neat.trainingDeadlines.set(uuid, Number.POSITIVE_INFINITY);
-      const { backtracked, forward } = await fineTuneTrainingResult(
+      const { backtracked, forward, cutShort } = await fineTuneTrainingResult(
         neat,
         creature,
         trainedCreature,
         scheduledEpoch,
       );
       // The run may have abandoned this task while the fine-tune yielded.
-      if (neat.isRunAbandonedSince(scheduledEpoch)) {
+      if (
+        neat.isRunAbandonedSince(scheduledEpoch) ||
+        !neat.trainingInProgress.has(uuid)
+      ) {
         return;
       }
 
@@ -789,13 +838,17 @@ export function scheduleTraining(
         // Issue #2382: a fine-tune variant recovered the loss — reset streak.
         neat.trainingRegressionTracker.recordImprovement(uuid);
       } else if (trainingImprovement === false) {
-        getLogger().warn(
-          `Training ${
-            blue(r.train.ID)
-          } caused a higher error of ${r.train.error} from ${errorTx} and no tuning`,
-        );
-        // Issue #2382: rollback with no fine-tune — count as a regression.
-        neat.trainingRegressionTracker.recordRegression(uuid);
+        // Issue #4316: when the run's end time cut the fine-tune short, tuning
+        // was never tried in full, so this is not a rollback with no tuning.
+        if (!cutShort) {
+          getLogger().warn(
+            `Training ${
+              blue(r.train.ID)
+            } caused a higher error of ${r.train.error} from ${errorTx} and no tuning`,
+          );
+          // Issue #2382: rollback with no fine-tune — count as a regression.
+          neat.trainingRegressionTracker.recordRegression(uuid);
+        }
       } else if (
         isTrainingErrorMaterialImprovement(r.train.error, parseFloat(errorTx))
       ) {
@@ -813,23 +866,8 @@ export function scheduleTraining(
     // abandoned this task since it was scheduled.
     neat.recordTrainingComplete(uuid, scheduledEpoch, r);
 
-    // A trace is diagnostic output. Its persistence failure must not reclassify
-    // an already queued successful result as a failed training task (#4099).
     if (neat.config.traceStore && r.train.trace) {
-      try {
-        const traceNetwork = Creature.fromJSON(r.train.trace);
-        CreatureUtil.makeUUID(traceNetwork);
-        ensureDirSync(neat.config.traceStore);
-        await Deno.writeTextFile(
-          `${neat.config.traceStore}/${traceNetwork.uuid}.json`,
-          JSON.stringify(traceNetwork.traceJSON(), null, 1),
-        );
-      } catch (error) {
-        getLogger().error(
-          `Training trace persistence failed for ${r.train.ID}:`,
-          error,
-        );
-      }
+      writeTrainingTrace(neat.config.traceStore, r.train.trace, r.train.ID);
     }
   }).catch((error) => {
     // GRQ #4794: the request was given up on, not answered.

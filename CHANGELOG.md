@@ -205,10 +205,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 - **Issue #4316:** a settling training result no longer freezes the main thread
   while it is fine-tuned. The two fine-tunes now yield before each sub-step and
-  share one compaction, as do the pairings of each generation's fine-tune.
-  Watchdog operations gain `training-fine-tune-…` and `fine-tune-yield`, so time
-  spent by other work during a yield is no longer billed to a fine-tune
-  sub-step.
+  share one compaction, as do the pairings of each generation's fine-tune. Like
+  the generation's fine-tune, they start no further sub-step once the run's end
+  time has passed; the training result is still recorded. Watchdog operations
+  gain `training-fine-tune-…` and `fine-tune-yield`, so time spent by other work
+  during a yield is no longer billed to a fine-tune sub-step.
 
 - **Issue #4373:** two pull requests merged at the same package version no
   longer publish green while the second ships nothing. JSR keeps only the first

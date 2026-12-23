@@ -57,14 +57,16 @@ function hasUsableScore(score: number | undefined): score is number {
  * Admission for the fine-tune step (Issue #4231). Fine-tune admits candidates
  * until the generation is abandoned or the run's end time passes, so a
  * generation started before the end time can finish and bank instead of
- * running into the hard deadline.
+ * running into the hard deadline. The fine-tune of a training result uses the
+ * same rule, passing its own `phase` (Issue #4316).
  */
 export function fineTuneWork(
   neat: Neat,
   epoch: number,
   now: () => number = neat.runNow,
+  phase: Parameters<Neat["evolutionWork"]>[0] = "fine-tune",
 ): EvolutionWork {
-  const base = neat.evolutionWork("fine-tune", epoch);
+  const base = neat.evolutionWork(phase, epoch);
   return {
     ...base,
     abandoned: () =>

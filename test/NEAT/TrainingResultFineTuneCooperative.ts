@@ -24,9 +24,15 @@ import {
   type EventLoopWatchdogPhase,
 } from "@neat/EventLoopWatchdog.ts";
 import { FindTunePopulation } from "@blackbox/FineTunePopulation.ts";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
-import { setRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
-import { createSeededRng } from "@utils/RandomNumberGenerator.ts";
+import {
+  createCompactOnce,
+  fineTuneImprovementCooperatively,
+} from "@blackbox/FineTune.ts";
+import { calculate as calculateScore } from "@architecture/Score.ts";
+import {
+  createSeededRng,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
 import { buildLargeCreatureJSON } from "../fixtures/LargeCreatureFixture.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -37,23 +43,41 @@ interface Clock {
   t: number;
 }
 
-/** Charges the fake clock for each compaction and repair; returns the undo. */
+/**
+ * Charges the fake clock for each compaction and repair, noting when each
+ * outermost one starts; returns the undo.
+ */
 function charge(
   clock: Clock,
   onFix: () => void = () => {},
   compactMS = COMPACT_MS,
+  starts: number[] = [],
 ): () => void {
   type Method = (...args: unknown[]) => unknown;
   const proto = Creature.prototype as unknown as Record<string, Method>;
   const { compactVariants, fix } = proto;
+  let depth = 0;
+  const timed = (
+    method: Method,
+    self: unknown,
+    args: unknown[],
+    costMS: number,
+  ) => {
+    if (depth === 0) starts.push(clock.t);
+    clock.t += costMS;
+    depth++;
+    try {
+      return method.apply(self, args);
+    } finally {
+      depth--;
+    }
+  };
   proto.compactVariants = function (this: unknown, ...args: unknown[]) {
-    clock.t += compactMS;
-    return compactVariants.apply(this, args);
+    return timed(compactVariants, this, args, compactMS);
   };
   proto.fix = function (this: unknown, ...args: unknown[]) {
-    clock.t += FIX_MS;
     onFix();
-    return fix.apply(this, args);
+    return timed(fix, this, args, FIX_MS);
   };
   return () => {
     proto.compactVariants = compactVariants;
@@ -81,9 +105,23 @@ function creatures(): { incumbent: Creature; trained: Creature } {
   return { incumbent, trained };
 }
 
+interface ScenarioOptions {
+  /** The error the stub worker reports; the incumbent's is 0.5. */
+  error?: number;
+  traceStore?: string;
+}
+
 /** A real Neat with a stub training worker answering with `trained`. */
-function scenario(clock: Clock) {
-  const neat = new Neat(4, 2, { seed: 4316, populationSize: 4 }, []);
+function scenario(
+  clock: Clock,
+  { error = 0.25, traceStore }: ScenarioOptions = {},
+) {
+  const neat = new Neat(
+    4,
+    2,
+    { seed: 4316, populationSize: 4, traceStore },
+    [],
+  );
   const { incumbent, trained } = creatures();
   const reply: ResponseData = {
     taskID: 1,
@@ -91,8 +129,10 @@ function scenario(clock: Clock) {
     train: {
       ID: incumbent.uuid!,
       creature: exportJSONWithRuntimeIds(trained),
-      error: 0.25,
-      trace: { input: 4, output: 2, neurons: [], synapses: [] },
+      error,
+      trace: traceStore
+        ? trained.traceJSON()
+        : { input: 4, output: 2, neurons: [], synapses: [] },
     },
   };
   const worker = {
@@ -113,7 +153,7 @@ function scenario(clock: Clock) {
     ...realWork(phase, epoch),
     yield: createCooperativeYield(() => clock.t),
   });
-  return { neat, incumbent };
+  return { neat, incumbent, trained };
 }
 
 /** Runs `body` with a heartbeat loop; returns the largest fake-time gap. */
@@ -139,25 +179,51 @@ async function largestGap(
 }
 
 async function settle(
-  { onFix, compactMS }: {
-    onFix?: (neat: Neat, incumbent: Creature) => void;
-    compactMS?: number;
-  } = {},
+  { onFix, compactMS, endTimeMS, unscorable, ...options }:
+    & ScenarioOptions
+    & {
+      onFix?: (neat: Neat, incumbent: Creature) => void;
+      compactMS?: number;
+      /** The run's end time on the fake clock. */
+      endTimeMS?: number;
+      /** Give the incumbent the trained score, so no variant can be made. */
+      unscorable?: boolean;
+    } = {},
 ) {
   await initWasmForTests();
   const clock = { t: 0 };
-  const { neat, incumbent } = scenario(clock);
+  const { neat, incumbent, trained } = scenario(clock, options);
+  if (unscorable) {
+    incumbent.score = calculateScore(
+      Creature.fromJSON(exportJSONWithRuntimeIds(trained)),
+      options.error!,
+      neat.config.costOfGrowth,
+    );
+  }
   let fixes = 0;
-  const restore = charge(clock, () => {
-    fixes++;
-    onFix?.(neat, incumbent);
-  }, compactMS);
+  const starts: number[] = [];
+  const restore = charge(
+    clock,
+    () => {
+      fixes++;
+      onFix?.(neat, incumbent);
+    },
+    compactMS,
+    starts,
+  );
   try {
     const gap = await largestGap(clock, async () => {
       scheduleTraining(neat, incumbent, 5);
+      // Set after dispatch, so the task's own deadline is not on the fake clock.
+      if (endTimeMS !== undefined) {
+        Object.assign(neat, { endTimeTS: endTimeMS, runNow: () => clock.t });
+      }
       await Promise.all(neat.trainingInProgress.values());
     });
-    return { neat, gap, fixes, elapsed: clock.t };
+    const regressions = neat.trainingRegressionTracker.entries.get(
+      incumbent.uuid!,
+    )?.consecutiveRegressions ?? 0;
+    return { neat, gap, fixes, starts, regressions, elapsed: clock.t };
   } finally {
     restore();
   }
@@ -221,6 +287,51 @@ Deno.test("training result: the stuck-task watchdog leaves an answered task that
   assertEquals(neat.trainingComplete.length, 1);
 });
 
+Deno.test("training result: no sub-step starts once the end time has passed, and the result is still recorded (Issue #4316)", async () => {
+  // The first repair runs from 0 to FIX_MS, across the end time.
+  const endTimeMS = FIX_MS / 2;
+  const cut = await settle({ error: 0.75, endTimeMS });
+  assertEquals(cut.starts, [0]);
+  assertEquals(cut.neat.trainingComplete.length, 1);
+  const train = cut.neat.trainingComplete[0].train!;
+  assertEquals(train.backtracked, undefined);
+  assertEquals(train.forward, undefined);
+  assertEquals(cut.regressions, 0);
+
+  const open = await settle({
+    error: 0.75,
+    endTimeMS: Number.MAX_SAFE_INTEGER,
+  });
+  assert(open.starts.some((at) => at >= endTimeMS));
+  assert(open.neat.trainingComplete[0].train?.backtracked);
+  assert(open.neat.trainingComplete[0].train?.forward);
+});
+
+Deno.test("training result: a higher error with no variant and the end time not reached is a regression (Issue #4316)", async () => {
+  const { neat, regressions } = await settle({
+    error: 0.75,
+    endTimeMS: Number.MAX_SAFE_INTEGER,
+    unscorable: true,
+  });
+  assertEquals(neat.trainingComplete[0].train?.backtracked, undefined);
+  assertEquals(neat.trainingComplete[0].train?.forward, undefined);
+  assertEquals(regressions, 1);
+});
+
+Deno.test("training result: the trace is on disk when the training promise settles (Issue #4316)", async () => {
+  const traceStore = await Deno.makeTempDir();
+  try {
+    await settle({ traceStore });
+    const files = (await Array.fromAsync(Deno.readDir(traceStore))).map(
+      (entry) => entry.name,
+    );
+    assertEquals(files.length, 1, JSON.stringify(files));
+    assert(files[0].endsWith(".json"));
+  } finally {
+    await Deno.remove(traceStore, { recursive: true });
+  }
+});
+
 Deno.test("FindTunePopulation.make pays for one compaction across its partners, with unchanged candidates (Issue #4316)", async () => {
   await initWasmForTests();
   const run = async (compactMS: number) => {
@@ -273,7 +384,6 @@ Deno.test("FindTunePopulation.make pays for one compaction across its partners, 
   incumbent.score = 0.75;
   trained.score = 0.25;
   const pair = async (share: boolean) => {
-    const { createCompactOnce } = await import("@blackbox/FineTune.ts");
     const once = share ? createCompactOnce(incumbent, false) : undefined;
     setRandomNumberGenerator(createSeededRng(7));
     const made: string[] = [];
