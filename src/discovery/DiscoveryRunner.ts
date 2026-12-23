@@ -245,6 +245,7 @@ export class DiscoveryRunner {
           rawDiscover.heapAbortedAtExtensionBoundary ??
             undefined,
         analysisOutcome: rawDiscover.analysisOutcome ?? undefined,
+        recordCoverage: rawDiscover.recordCoverage ?? undefined,
       };
 
       // Issue #3072: A drought escalation (novelty escalation active or the

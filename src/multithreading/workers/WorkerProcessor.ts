@@ -227,6 +227,7 @@ export function buildDiscoverResponsePayload(
     // `discovery_complete` event.
     heapAbortedAtExtensionBoundary: result.heapAbortedAtExtensionBoundary,
     analysisOutcome: result.analysisOutcome,
+    recordCoverage: result.recordCoverage,
   };
 }
 

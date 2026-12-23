@@ -1,93 +1,93 @@
 ## Summary
 
-Adds a dated recheck, "Recheck (22 December 2026, about 20:40 UTC)", to
-`docs/archive/investigations/issue-4280-verification.md`. Merged PRs #4286,
-#4289, #4291, #4336 and #4370 already delivered every criterion of #4280 that
-can be done in this repository, and #4378 repaired the regression test's
-fixture. This PR changes no production code and no tests. The new subsection
-records:
+Adds a "Controlled reproduction (23 December 2026)" section to
+`docs/archive/investigations/issue-4280-verification.md`. The issue comments
+named an exponential walk in `src/discovery/NeuronErrorImpactEstimator.ts` as
+the likely cause, but marked it "inferred, not proven". A real GPU-off
+`evolveDir` with the real NEAT-AI-Discovery library now shows it:
 
-- The downstream consumer now pins `jsr:@stsoftware/neat-ai@9.1.64`, first at
-  its `Develop@826c06c2` (committed `2026-12-22T20:27:58Z`). Before that,
-  `6284d73e` pinned 9.1.63.
-- The published 9.1.64 source contains `raceBudget` (`DataRecorderAnalysis.ts`)
-  and `CLEANUP_DEADLINE_GRACE_MS` (`DataRecorder.ts`).
-- The log archive (head `62bac5e9`, `2026-12-22T20:34:55Z`, a GRQ-3 scorer log
-  on 9.1.63) still holds the same four GRQ-3 and Mac-Ultra-M2 logs. None has a
-  `discovery`, `results are lost` or `could not be stopped` match. No GRQ-7 or
-  GRQ-16 log path, including the `-degraded` variants, has had a commit since 20
-  December.
-- The ten #4280 regression files pass on `14753192` (`88 passed`).
+- 9.1.24 loses its discovery with the log lines quoted in the issue.
+- 9.1.24 with only that file taken from 9.1.68 completes 2 of 2.
+- 9.1.68 completes 3 of 3 with a clean teardown.
 
-Part of #4280: the closing production log has to come from a production run on
-GRQ-7 or GRQ-16.
+It also fixes this issue's own regression test, which failed on any machine with
+the Discovery library installed. Native ranking chose `output-0` as the focus
+neuron, but the test asserts on `hidden-a`. The worker fixture now refuses
+native ranking as well as native analysis.
+
+No production code changes. The code criteria were delivered by merged PRs
+#4286, #4289, #4291, #4336 and #4370.
+
+Part of #4280: the closing GRQ-7 log can only come from that production host.
 
 ## Spec
 
 ### Intent and Rationale
 
-- The deferral budget is spent, so this run answers from the data that exists.
-  The only new fact since #4382 is the consumer's move to 9.1.64. The archive
-  still holds nothing that bears on the fault.
+- Earlier runs tested the fix with injected native responses and clocks. No run
+  had reproduced the fault, or exercised the fix, through a real `evolveDir`,
+  worker and native library.
+- Swapping one file into the failing release separates #4336's estimator change
+  from everything else that changed between 9.1.24 and 9.1.68.
 
 ### Essential Design Decisions
 
-- A source pin and an archive with no matching logs are not counted as evidence
-  of what a host ran. The closing criterion stays `missing`, marked `external:`.
-- The approved issue text is left as written.
+- The container run is recorded as supporting evidence. It is not counted as the
+  closing criterion, which names a GRQ-7 log.
+- The fixture's `rankFocusNeurons` returns `null`, as the real one in
+  `RustDiscoveryOperations.ts` does with no library loaded.
+- No new test was added. `FallbackAnalysisWorkerDeadline.ts` and
+  `test/discovery/NeuronErrorImpactEstimator.ts` already guard this fault, and
+  the end-to-end probe takes minutes.
 
 ### Undiscoverable Facts
 
 - Worker record, first line: "Intent revalidation: unverified — reviewed
-  Develop@147531928f2d — since 2026-12-15T03:06:16Z (issue opened)". The
-  worker's check was not verified, so I listed the commits myself through the
-  GitHub commits API with full paths. Since the issue opened,
-  `DataRecorderAnalysis.ts` was changed only by `2118181b` (#4286) and
-  `837917c5` (#4370), and `DiscoverStructureAnalysis.ts` only by `2118181b`,
-  `b98b87b1` (#4289) and `837917c5`. All are #4280's own PRs. `INTENT.md` has no
-  commits and does not exist; `GRQ-7-nigel.log` is a file in the log archive,
-  not in this repository. Classification: **partially superseded**. The merged
-  PRs deliver criteria 1–3, and only the external closing evidence remains.
-- Checked at about 20:40 UTC on 22 December through the GitHub contents and
-  commits APIs and JSR:
-  - consumer `deno.json` pins 9.1.64 at `826c06c2`; `6284d73e` pinned 9.1.63;
-  - JSR published 9.1.64 at `2026-12-22T19:47:40Z`; its newest release is 9.1.65
-    (`2026-12-22T20:33:10Z`);
-  - the four archive logs at `62bac5e9` each gave 0 case-insensitive matches for
-    `discovery|results are lost|could not be stopped`;
-  - path queries since `2026-12-20T00:00:00Z` returned 0 commits for
-    `GRQ-7-nigel.log`, `GRQ-16-grq.log` and both `-degraded` variants.
-- The archive only receives failing or degraded runs. A clean closing log
-  therefore has to be copied by an operator on the host.
+  Develop@5e92aad0496c — since 2026-12-15T03:06:16Z (issue opened)". The
+  worker's check was unverified, so I listed the commits through the GitHub API
+  with full paths. Since the issue opened, `DataRecorderAnalysis.ts` and
+  `DiscoverStructureAnalysis.ts` were changed only by #4280's own PRs, and
+  `INTENT.md` has no commits. #4385 changed `DataRecorder.ts`, but not the
+  analysis deadline. Classification: **partially superseded**. Criteria 1–3 are
+  merged and only the external evidence remains.
+- Checked at 23:55 UTC on 22 December: the consumer pins 9.1.67. The log archive
+  (`a35b9d31`) holds logs from GRQ-3, GRQ-11 and Mac-Ultra-M2, none with a
+  discovery line. It has had no GRQ-7 or GRQ-16 push since 20 December. It only
+  receives failed or degraded runs, so a clean run would not appear there.
 
 ## Evidence
 
-No production code, test or UI file changes: the PR is documentation only. The
-regression tests that guard the fix came with the merged PRs and were re-run on
-this branch (see Test Plan).
+No UI change. Results of the same probe (2,901 neurons, 16,900 synapses,
+`NEAT_AI_DISCOVERY_GPU=off`), one run per tree:
+
+| Source tree                           | Discoveries completed | Analyses entered / exited | `results are lost` | `could not be stopped` |
+| ------------------------------------- | --------------------: | ------------------------: | -----------------: | ---------------------: |
+| 9.1.24                                |                0 of 1 |                     4 / 1 |                  1 |                      1 |
+| 9.1.24 with the 9.1.68 estimator file |                2 of 2 |                 146 / 146 |                  0 |                      0 |
+| 9.1.68                                |                3 of 3 |                 224 / 224 |                  0 |                      0 |
 
 ```mermaid
 flowchart LR
-    F[Fix merged<br/>#4286–#4370] --> J[JSR 9.1.58+]
-    J --> P[Consumer pins 9.1.64<br/>2026-12-22 20:28 UTC]
-    P --> O[Operator run on GRQ-7 / GRQ-16<br/>copy host log]
-    O --> C[Closing evidence<br/>still missing]
+    S[Better squash found] --> E[Build impact estimator]
+    E -->|9.1.24| W[Walk every path<br/>6^28 paths]
+    W --> H[Worker thread blocked<br/>no timer, no answer]
+    H --> L[results are lost<br/>could not be stopped]
+    E -->|since #4336| P[One reverse pass]
+    P --> A[Analysis exits<br/>worker answers]
 ```
 
 ## Reproduction
 
-- **symptom** — on a GPU-off host the discovery worker goes silent after
-  `analyze harmful` and never answers its request. Teardown then logs "their
-  results are lost" and "could not be stopped" (the GRQ-7 and GRQ-16 logs quoted
-  in the issue).
-- **status** — `not-run` — reason: this PR changes no production code. The
-  regression tests came with the merged PRs (#4289, #4336, #4370), whose
-  summaries record each one failing before its fix and passing after.
-  Reproducing on a real host needs a production run on GRQ-7 or GRQ-16, which
-  this container cannot do.
+- **symptom** — on a GPU-off host the discovery worker goes silent mid-analysis
+  and never answers. Teardown logs "their results are lost" and "could not be
+  stopped".
+- **status** — `verified` — the end-to-end probe was observed failing on the
+  unfixed 9.1.24 source, and passing both with the #4336 estimator file swapped
+  in and on 9.1.68. The probe is a scratch script and is not committed. The
+  committed regression test below was run here only against the fixed production
+  code. The separate fixture fault was also seen red then green (see Test Plan).
 - **regression test** —
   `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
-  (merged #4289; later changed by #4336 and #4378). It passes on this branch.
 
 ## Acceptance Criteria
 
@@ -97,9 +97,9 @@ flowchart LR
   entry and exit for each neuron's squash and harmful-neuron analysis, as
   `[discovery-native]` already does for FFI calls. — evidence:
   `src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts`,
-  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`,
-  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts` (merged
-  #4286/#4289) — reviewer: met
+  `test/ErrorGuidedStructuralEvolution/NeuronAnalysisDeadline.ts` and the
+  controlled reproduction in
+  `docs/archive/investigations/issue-4280-verification.md` — reviewer: met
 - **met** — A discovery past its analysis deadline always answers its request,
   with partial results or an explicit timeout, in the
   native-analysis-unavailable path too. — evidence:
@@ -107,59 +107,53 @@ flowchart LR
   `src/architecture/ErrorGuidedStructuralEvolution/DataRecorder.ts`,
   `test/ErrorGuidedStructuralEvolution/AwaitedCleanupPendingReads.ts`,
   `test/ErrorGuidedStructuralEvolution/FocusSelectionDeadline.ts`,
-  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts` (merged
-  #4286/#4289/#4291/#4370) — reviewer: met
+  `test/ErrorGuidedStructuralEvolution/NativeAnalysisDeadline.ts` — reviewer:
+  met
 - **met** — Regression test: run the analysis with native analysis unavailable
   and one focus neuron whose squash / harmful analysis outlasts the deadline.
   Assert that the request settles by the deadline plus its grace period, and
   that the worker terminates cleanly. — evidence:
-  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
-  (merged #4289; later changed by #4336 and #4378) — reviewer: met
+  `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` —
+  reviewer: met
 - **missing** — Closing evidence: a quoted GRQ-7 log on the fixed release where
   a discovery completes and its `evolveDir` teardown has no `results are lost`
   and no `could not be stopped` line. — reviewer: missing — reason: external:
-  this needs verification in production after release. The downstream consumer
-  already pins 9.1.64, which contains the fix. An operator on GRQ-7 (or on the
-  no-GPU GRQ-16 that the issue comments accept) must run the production runner
-  on 9.1.58 or later and copy that run's complete host log. Steps 1–7 of the
-  runbook in `docs/archive/investigations/issue-4280-verification.md` cover the
-  run and the checks. The log archive never receives a clean run.
+  post-release verification. An operator on GRQ-7 must copy the host log of a
+  production run on NEAT-AI 9.1.58 or later, following the "Verification
+  runbook" in `docs/archive/investigations/issue-4280-verification.md`. A clean
+  run is never pushed to the archive.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **clean** — The repository has no `CODING-STANDARDS.md`, so the reviewer used
-  `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`. None of
-  them labels a rule as enforced by review only. It checked Australian English,
-  NEAT-AI terminology, acronyms, the 5 `raceBudget` and 3
-  `CLEANUP_DEADLINE_GRACE_MS` match counts against this checkout, that the ten
-  regression files the recheck refers to exist, that no private repository slug,
-  stub or workflow is added, and that the missing evidence is not claimed as
-  met. It raised two optional points. The first, a `could not be stopped` code
-  span the new recheck split across two lines, was applied: the span is joined,
-  and `deno fmt --check` accepts it. The second, folding the dated rechecks into
-  one status section, was not applied, because it would rewrite earlier PRs'
-  records.
+- **violation** — `docs/DOC_STYLE.md` rule 4: the draft summary said this PR
+  changes documentation only, and left out the fixture change — evidence:
+  `docs/archive/pr-summaries/pr-summary-4280.md:13` — reason: fixed in this diff
+- **clean** — The repository has no `CODING-STANDARDS.md`, so the reviewer
+  checked `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`.
+  Areas checked: the stub against the real function's contract, the test's
+  remaining protection, figures and quoted messages against the code, no private
+  repository slug or link, Australian English and the NEAT vs NEAT-AI rule. It
+  found no rule those files enforce by review only. Optional and not acted on:
+  the probe is described rather than committed, and the record is long.
 
 ## Test Plan
 
-No tests were added, removed or edited.
+- Changed
+  `test/ErrorGuidedStructuralEvolution/fixtures/FallbackAnalysisDeadlineWorker.ts`
+  (one injected dependency). No assertion was edited or removed.
+- `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` with
+  `NEAT_AI_DISCOVERY_LIB_PATH` set to a real library: `2 passed | 1 failed`
+  before the fixture change ("squash must log its entry", with `output-0` in the
+  trace), `3 passed | 0 failed` after.
+- The ten #4280 regression files listed in the record's 18:20 recheck:
+  `ok | 88 passed | 0 failed`, both without a library and with the real one.
+- `./quality.sh --lint-only` and `./quality.sh --check-only`: passed.
+- `./quality.sh --skip-discovery`, with `rust_scorer` and the backpropagation
+  library built for this run: did not finish. It was stopped by its 1,380 s
+  limit part-way through the test suite. The only failure up to then was the
+  fixture fault above, now fixed. The full suite has not been completed here, so
+  CI has to cover the rest.
 
-- `deno test --allow-all` on `test/discovery/NeuronErrorImpactEstimator.ts` and,
-  under `test/ErrorGuidedStructuralEvolution/`, `AwaitedCleanupPendingReads.ts`,
-  `DiscoverAnalysisChunking.ts`, `DiscoverAnalysisPerChunkTimeout.ts`,
-  `DiscoverSquashAnalysis.ts`, `DiscoveryCleanupReporting.ts`,
-  `FallbackAnalysisWorkerDeadline.ts`, `FocusSelectionDeadline.ts`,
-  `NativeAnalysisDeadline.ts` and `NeuronAnalysisDeadline.ts`:
-  `ok | 88 passed | 0 failed`. It ran at `14753192`. This PR's commits change
-  only documentation on top of that commit.
-- `deno test --allow-all test/docs/ArchiveDocsNoPrivateRepoSlugs.ts
-  test/docs/LiveDocsNoPrivateGrqReference.ts test/scripts/FormatConsistency.ts`:
-  `ok | 17 passed | 0 failed`.
-- `./quality.sh --lint-only`: exit 0.
-
-<!-- vibe-quality-gate-skipped reason="./quality.sh exited 1 at preflight: 'Native rust_scorer is required (quality.sh default) but was not found.' The binary and its NEAT-AI-scorer checkout are not in this container. The change is documentation only; ./quality.sh --lint-only passed, and the targeted tests above were run instead." -->
-
-Not checked: the full `./quality.sh` test stage (see the note above), and live
-production behaviour on any host.
+<!-- vibe-quality-gate-skipped reason="full test suite did not finish within the run budget; lint, type-check and the #4280 regression files passed" -->

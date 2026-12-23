@@ -510,6 +510,15 @@ Deno.test("DiscoveryRunner carries analysisOutcome and heapAbortedAtExtensionBou
     candidateSquashes: undefined,
     analysisOutcome: "skipped-record-coverage",
     heapAbortedAtExtensionBoundary: true,
+    recordCoverage: {
+      filesProcessed: 22,
+      fileSetSize: 81,
+      totalFiles: 200,
+      recordsProcessed: 22,
+      coverageFraction: 22 / 81,
+      projectedCoverageFraction: 0.45,
+      recordsPerSec: 0.005,
+    },
   };
 
   const runner = new DiscoveryRunner({
@@ -525,4 +534,8 @@ Deno.test("DiscoveryRunner carries analysisOutcome and heapAbortedAtExtensionBou
 
   assertEquals(result.discovery.analysisOutcome, "skipped-record-coverage");
   assertEquals(result.discovery.heapAbortedAtExtensionBoundary, true);
+  assertEquals(
+    result.discovery.recordCoverage,
+    discoveryResult.recordCoverage,
+  );
 });
