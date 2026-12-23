@@ -180,7 +180,7 @@ async function largestGap(
 }
 
 async function settle(
-  { onFix, compactMS, endTimeMS, unscorable, prepare, ...options }:
+  { onFix, compactMS, endTimeMS, tiedScore, prepare, ...options }:
     & ScenarioOptions
     & {
       /** Runs on the run before the training is scheduled. */
@@ -190,13 +190,13 @@ async function settle(
       /** The run's end time on the fake clock. */
       endTimeMS?: number;
       /** Give the incumbent the trained score, so no variant can be made. */
-      unscorable?: boolean;
+      tiedScore?: boolean;
     } = {},
 ) {
   await initWasmForTests();
   const clock = { t: 0 };
   const { neat, incumbent, trained } = scenario(clock, options);
-  if (unscorable) {
+  if (tiedScore) {
     incumbent.score = calculateScore(
       Creature.fromJSON(exportJSONWithRuntimeIds(trained)),
       options.error!,
@@ -335,7 +335,7 @@ Deno.test("training result: a higher error with no variant and the end time not 
   const { neat, regressions } = await settle({
     error: 0.75,
     endTimeMS: Number.MAX_SAFE_INTEGER,
-    unscorable: true,
+    tiedScore: true,
   });
   assertEquals(neat.trainingComplete[0].train?.backtracked, undefined);
   assertEquals(neat.trainingComplete[0].train?.forward, undefined);
