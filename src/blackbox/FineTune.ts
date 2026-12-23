@@ -7,7 +7,8 @@
  * a population of fine-tuned candidates (`fineTuneImprovementCooperatively`)
  * for selection. Adjustments are biased by trajectory momentum and recorded in
  * each candidate's memetic record. Pairings of the same fittest creature can
- * share one compaction of it (`createCompactOnce`, Issue #4316).
+ * share one compaction of it (`createCompactOnce`), whose core call can run in
+ * a worker isolate while the main thread waits (Issue #4316).
  *
  * @module
  */
@@ -20,7 +21,9 @@ import type { CompactVariants } from "@compact/CompactVariants.ts";
 import {
   type EvolutionWork,
   runStepsCooperatively,
+  waitUnlessAbandoned,
 } from "@neat/EvolutionWork.ts";
+import type { CompactOffThread } from "@compact/OffThreadCompaction.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
 import type { SynapseExport } from "@architecture/SynapseInterfaces.ts";
@@ -617,26 +620,61 @@ export type FineTuneSubStep =
   | "fine-tune-uuid";
 
 /**
+ * A compaction of one `fittest`, shared by every pairing of that creature
+ * ({@link createCompactOnce}).
+ */
+export interface CompactOnce {
+  /**
+   * Sends the compaction to a worker, at most once, and returns the promise of
+   * its answer. Undefined when there is nothing to wait for: the result is
+   * already in hand, or no off-thread route can take it.
+   */
+  start(): Promise<void> | undefined;
+  /**
+   * The candidates, as clones of the caller's own. Compacts inline unless
+   * {@link CompactOnce.start}'s answer has arrived.
+   */
+  take(): CompactVariants;
+}
+
+/**
  * A compaction of one `fittest`, run at most once and shared by every pairing
  * of that creature (Issue #4316). `compactVariants()` without an MCMC
  * temperature takes no random draws, so its result is the same for each
- * pairing and repeating it only holds the main thread again. The compaction
- * runs at the first call. Every call returns its own clones, because accepting
- * a candidate repairs and prunes it in place. An empty result (nothing to
- * compact) is remembered too. Valid only while `fittest` is not mutated.
+ * pairing and repeating it only holds the main thread again. With `offThread`,
+ * {@link CompactOnce.start} sends the core call to a worker; without it, or
+ * when no worker can take it, the compaction runs at the first
+ * {@link CompactOnce.take}. Every `take` returns its own clones, because
+ * accepting a candidate repairs and prunes it in place. An empty result
+ * (nothing to compact) is remembered too. Valid only while `fittest` is not
+ * mutated.
  */
 export function createCompactOnce(
   fittest: Creature,
   feedbackLoop: boolean,
-): () => CompactVariants {
+  offThread?: CompactOffThread,
+): CompactOnce {
   let pristine: CompactVariants | undefined;
-  return () => {
-    pristine ??= fittest.compactVariants(feedbackLoop);
-    const safe = pristine.safe?.shallowClone();
-    const aggressive = pristine.aggressive === pristine.safe
-      ? safe
-      : pristine.aggressive?.shallowClone();
-    return { safe, aggressive };
+  let pending: Promise<void> | undefined;
+  let answered: (() => CompactVariants) | undefined;
+  return {
+    start() {
+      if (pristine || answered) return undefined;
+      pending ??= offThread?.(fittest, feedbackLoop)?.then((load) => {
+        answered = load;
+      });
+      return pending;
+    },
+    take() {
+      pristine ??= answered
+        ? answered()
+        : fittest.compactVariants(feedbackLoop);
+      const safe = pristine.safe?.shallowClone();
+      const aggressive = pristine.aggressive === pristine.safe
+        ? safe
+        : pristine.aggressive?.shallowClone();
+      return { safe, aggressive };
+    },
   };
 }
 
@@ -647,7 +685,8 @@ export function createCompactOnce(
  * runs that sub-step: compaction, each tune, `fix()`, exact-zero finalisation,
  * memetic prune and the UUID hash. A caller can report the label and re-check
  * admission before the sub-step starts. Each sub-step on its own is
- * synchronous. Early exits (no previous fittest, non-finite or equal scores)
+ * synchronous; a caller may run the compaction's core call elsewhere first
+ * (`compactOnce.start()`). Early exits (no previous fittest, non-finite or equal scores)
  * return without yielding.
  */
 export function* fineTuneSteps(
@@ -658,10 +697,7 @@ export function* fineTuneSteps(
   popSize?: number,
   backtrack?: boolean,
   quantumStepConfig?: RequiredQuantumStepConfig,
-  compactOnce: () => CompactVariants = createCompactOnce(
-    fittest,
-    feedbackLoop,
-  ),
+  compactOnce: CompactOnce = createCompactOnce(fittest, feedbackLoop),
 ): Generator<FineTuneSubStep, void, void> {
   const effectivePopSize = popSize ?? 10;
   const effectiveBacktrack = backtrack ?? false;
@@ -729,7 +765,7 @@ export function* fineTuneSteps(
   // selection. acceptCandidate dedupes by UUID, so the no-op aggressive
   // placeholder collapses into the safe candidate rather than being scored.
   yield "fine-tune-compact";
-  const compactCandidates = compactOnce();
+  const compactCandidates = compactOnce.take();
   // A compaction fabricates no alignment probes, so none are marked.
   yield* acceptCandidate(compactCandidates.safe, []);
   yield* acceptCandidate(compactCandidates.aggressive, []);
@@ -766,9 +802,11 @@ export function* fineTuneSteps(
  * sub-step's label is reported through `work` as the sub-step starts, so the
  * watchdog names it (Issues #4231, #4316). While the thread is yielded the
  * operation is reported as `fine-tune-yield`, so a stall line naming it means
- * that work other than fine-tune held the thread. Pass `compactOnce`
- * ({@link createCompactOnce}) to share one compaction of `fittest` between
- * pairings. Returns the candidates accepted so far, so a stopped pairing
+ * that work other than fine-tune held the thread, or that fine-tune was waiting
+ * for a worker's compaction. Pass `compactOnce` ({@link createCompactOnce}) to
+ * share one compaction of `fittest` between pairings, and to run it in a
+ * worker: it is waited for after `fine-tune-compact` is reported and before
+ * that sub-step runs, until `work` is abandoned. Returns the candidates accepted so far, so a stopped pairing
  * returns a partial result.
  */
 export async function fineTuneImprovementCooperatively(
@@ -779,7 +817,7 @@ export async function fineTuneImprovementCooperatively(
   popSize?: number,
   backtrack?: boolean,
   quantumStepConfig?: RequiredQuantumStepConfig,
-  compactOnce?: () => CompactVariants,
+  compactOnce: CompactOnce = createCompactOnce(fittest, feedbackLoop),
 ): Promise<Creature[]> {
   const fineTuned: Creature[] = [];
   await runStepsCooperatively(
@@ -796,6 +834,13 @@ export async function fineTuneImprovementCooperatively(
     work,
     (label) => work?.report(label, fittest),
     () => work?.report("fine-tune-yield", fittest),
+    (label) => {
+      if (label !== "fine-tune-compact") return undefined;
+      const answer = compactOnce.start();
+      if (!answer) return undefined;
+      work?.report("fine-tune-yield", fittest);
+      return waitUnlessAbandoned(work, answer);
+    },
   );
   return fineTuned;
 }

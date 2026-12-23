@@ -33,6 +33,7 @@ import {
   fineTuneImprovementCooperatively,
 } from "@blackbox/FineTune.ts";
 import { fineTuneWork } from "@blackbox/FineTunePopulation.ts";
+import { compactOnWorkerPool } from "@compact/OffThreadCompaction.ts";
 import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
@@ -449,7 +450,8 @@ function earliestRunDeadlineTS(
 /**
  * Fine-tunes one training result, backtracked then forward, yielding to the
  * event loop before each sub-step (Issue #4316). The two pairings share one
- * compaction. The creature is snapshotted before the first yield, because the
+ * compaction, whose core call runs in a pool worker when one can take it. The
+ * creature is snapshotted before the first yield, because the
  * run may dispose a population creature while this is in progress. Sub-steps
  * are reported as `training-fine-tune-…` under whatever phase the run is in,
  * and the run's own operation is published again afterwards.
@@ -478,7 +480,11 @@ async function fineTuneTrainingResult(
     report: (operation, subject, progress) =>
       base.report(`training-${operation}`, subject, progress),
   };
-  const compactOnce = createCompactOnce(snapshot, neat.config.feedbackLoop);
+  const compactOnce = createCompactOnce(
+    snapshot,
+    neat.config.feedbackLoop,
+    compactOnWorkerPool(neat),
+  );
   const tune = (backtrack: boolean) =>
     fineTuneImprovementCooperatively(
       work,

@@ -7,7 +7,8 @@
  * towards the largest improvement), and fine-tunes it against its restored
  * source — either pushing forward (`retry`) or backtracking when the source
  * scored higher. It yields between candidates and stops admission when its work
- * controller is abandoned (Issue #4231).
+ * controller is abandoned (Issue #4231). Given an off-thread route, the retried
+ * creature's compaction runs in a worker (Issue #4316).
  *
  * @module
  */
@@ -17,7 +18,11 @@ import type { Creature } from "../../mod.ts";
 import type { RequiredQuantumStepConfig } from "@config/QuantumStepConfig.ts";
 import type { Approach } from "@neat/LogApproach.ts";
 import type { EvolutionWork } from "@neat/EvolutionWork.ts";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
+import type { CompactOffThread } from "@compact/OffThreadCompaction.ts";
+import {
+  createCompactOnce,
+  fineTuneImprovementCooperatively,
+} from "@blackbox/FineTune.ts";
 import { restoreSource } from "@blackbox/RestoreSource.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 
@@ -113,7 +118,8 @@ function tagRetryApproach(creatures: Creature[], approach: Approach): void {
 /**
  * Fine-tunes a retry (or backtrack) pairing from the population, yielding
  * between candidates (Issue #4231). A stopped retry returns the candidates
- * accepted so far, tagged the same way as a complete one.
+ * accepted so far, tagged the same way as a complete one. `offThread` runs the
+ * retried creature's compaction in a worker (Issue #4316).
  */
 export async function retryCooperatively(
   population: Creature[],
@@ -121,6 +127,7 @@ export async function retryCooperatively(
   filter?: Filter,
   quantumStepConfig?: RequiredQuantumStepConfig,
   work?: EvolutionWork,
+  offThread?: CompactOffThread,
 ): Promise<Creature[]> {
   const pair = selectRetryPair(population, filter);
   if (!pair) return [];
@@ -133,6 +140,7 @@ export async function retryCooperatively(
     2,
     pair.approach === "backtrack",
     quantumStepConfig,
+    createCompactOnce(pair.fittest, feedbackLoop, offThread),
   );
 
   tagRetryApproach(retryPopulation, pair.approach);

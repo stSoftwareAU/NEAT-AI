@@ -141,6 +141,7 @@ function scenario(
   };
   const pool = {
     selectWorker: () => worker,
+    selectShortTaskWorker: () => undefined,
     getIdleWorkers: () => [],
     hasHealthyWorker: () => true,
   };

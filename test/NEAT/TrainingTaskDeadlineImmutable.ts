@@ -69,7 +69,11 @@ function createStubNeat(
   hardDeadlineTS: number,
   endTimeTS = 0,
 ): Neat {
-  const pool = { selectWorker: () => worker, getIdleWorkers: () => [] };
+  const pool = {
+    selectWorker: () => worker,
+    selectShortTaskWorker: () => undefined,
+    getIdleWorkers: () => [],
+  };
   return {
     config: createNeatConfig({}),
     hardDeadlineTS,

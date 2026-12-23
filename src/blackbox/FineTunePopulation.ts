@@ -16,7 +16,9 @@
  * candidates it has already accepted (Issue #4231).
  *
  * The pairings of the generation's fittest creature share one compaction of it
- * (`createCompactOnce`), and the time the thread is yielded is reported as
+ * (`createCompactOnce`). Its core call, and that of a retry pairing, runs in a
+ * pool worker when one can take it (`compactOnWorkerPool`). The time the thread
+ * is yielded, including the wait for that worker, is reported as
  * `fine-tune-yield` (Issue #4316).
  *
  * @module
@@ -37,6 +39,7 @@ import { restoreSource } from "@blackbox/RestoreSource.ts";
 import type { AdaptiveFineTuneTracker } from "@blackbox/AdaptiveFineTuneTracker.ts";
 
 import { retryCooperatively } from "@blackbox/Retry.ts";
+import { compactOnWorkerPool } from "@compact/OffThreadCompaction.ts";
 import { appendAll } from "@utils/ArrayAppend.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
@@ -193,9 +196,11 @@ export class FindTunePopulation {
 
       tunedUUID.add(fittestUUID);
       // Every pairing below compacts this same fittest, so do it once.
+      const offThread = compactOnWorkerPool(this.neat);
       const compactOnce = createCompactOnce(
         fittest,
         this.neat.config.feedbackLoop,
+        offThread,
       );
       assert(tmpPreviousFittest.uuid, "tmpPreviousFittest UUID is undefined");
       tunedUUID.add(tmpPreviousFittest.uuid);
@@ -256,6 +261,7 @@ export class FindTunePopulation {
           undefined,
           this.neat.config.quantumStep,
           work,
+          offThread,
         );
         appendAll(fineTunedPopulation, retryPopulation);
       }

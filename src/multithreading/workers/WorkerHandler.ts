@@ -3,8 +3,8 @@
  *
  * The main thread's half of the worker protocol. A {@link WorkerHandler} owns
  * one Deno Worker (or an in-process mock when `direct` is set) and exposes the
- * jobs evolution farms out to it — evaluate, train, discover, and their
- * variants — as promises.
+ * jobs evolution farms out to it — evaluate, train, discover, breed, compact,
+ * and their variants — as promises.
  *
  * {@link RequestData} and {@link ResponseData} are the message contract with
  * `WorkerProcessor.ts`, which runs the other half inside the worker. Reach for
@@ -50,6 +50,11 @@ import type { RecordCoverageReport } from "@architecture/ErrorGuidedStructuralEv
 import { getLogger } from "@utils/Logger.ts";
 import { openWorkerDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { clearForGc } from "@utils/ReleasableRef.ts";
+import type {
+  CoreCompactRefusal,
+  CoreCompactVariantsRequest,
+  CoreCompactVariantsSuccess,
+} from "@wasm/WasmCompactCreature.ts";
 import {
   getInitTimeoutMs,
   WorkerHandlerBase,
@@ -202,6 +207,14 @@ export interface RequestData {
     geneticCompatibilityThreshold: number;
     /** Whether to create forward-only offspring */
     forwardOnly: boolean;
+  };
+  /**
+   * Both compaction variants of one creature (Issue #4316). The main thread
+   * builds the request and turns the answer into Creatures.
+   */
+  compactVariants?: {
+    /** Core's `compact_creature` variants request */
+    request: CoreCompactVariantsRequest;
   };
 }
 
@@ -374,6 +387,11 @@ export interface ResponseData {
      * Only present when breeding succeeded and the worker captured timing.
      */
     subPhaseTiming?: BreedingSubPhaseTiming;
+  };
+  /** Compaction variants response (Issue #4316) */
+  compactVariants?: {
+    /** Core's answer: both variants, or its refusal */
+    answer: CoreCompactVariantsSuccess | CoreCompactRefusal;
   };
 }
 
@@ -729,6 +747,26 @@ export class WorkerHandler
       // Clear large creature data after structured clone completes.
       clearForGc(data.breed!, "mother");
       clearForGc(data.breed!, "father");
+    });
+  }
+
+  /**
+   * Run core's variants compaction in the worker (Issue #4316): one synchronous
+   * call which would otherwise hold the main thread.
+   *
+   * @param request - The request built by `compactVariantsRequest`; the caller
+   *   keeps its own reference for reading the answer
+   * @returns Promise resolving to the response data
+   */
+  compactVariants(request: CoreCompactVariantsRequest) {
+    const data: RequestData = {
+      taskID: this.taskID++,
+      compactVariants: { request },
+    };
+
+    return this.makePromiseDeferred(data, () => {
+      // Release the message's reference after the structured clone.
+      clearForGc(data.compactVariants!, "request");
     });
   }
 }
