@@ -10,8 +10,13 @@ the likely cause, but marked it "inferred, not proven". A real GPU-off
 - 9.1.24 with only that file taken from 9.1.68 completes 2 of 2.
 - 9.1.68 completes 3 of 3 with a clean teardown.
 
-This PR changes documentation only. The code criteria were delivered by merged
-PRs #4286, #4289, #4291, #4336 and #4370.
+It also fixes this issue's own regression test, which failed on any machine with
+the Discovery library installed. Native ranking chose `output-0` as the focus
+neuron, but the test asserts on `hidden-a`. The worker fixture now refuses
+native ranking as well as native analysis.
+
+No production code changes. The code criteria were delivered by merged PRs
+#4286, #4289, #4291, #4336 and #4370.
 
 Part of #4280: the closing GRQ-7 log can only come from that production host.
 
@@ -29,7 +34,9 @@ Part of #4280: the closing GRQ-7 log can only come from that production host.
 
 - The container run is recorded as supporting evidence. It is not counted as the
   closing criterion, which names a GRQ-7 log.
-- No test was added. `FallbackAnalysisWorkerDeadline.ts` and
+- The fixture's `rankFocusNeurons` returns `null`, as the real one in
+  `RustDiscoveryOperations.ts` does with no library loaded.
+- No new test was added. `FallbackAnalysisWorkerDeadline.ts` and
   `test/discovery/NeuronErrorImpactEstimator.ts` already guard this fault, and
   the end-to-end probe takes minutes.
 
@@ -77,8 +84,8 @@ flowchart LR
 - **status** — `verified` — the end-to-end probe was observed failing on the
   unfixed 9.1.24 source, and passing both with the #4336 estimator file swapped
   in and on 9.1.68. The probe is a scratch script and is not committed. The
-  committed regression test below was run only on the fixed code here; #4336's
-  summary records its failing run.
+  committed regression test below was run here only against the fixed production
+  code. The separate fixture fault was also seen red then green (see Test Plan).
 - **regression test** —
   `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts`
 
@@ -120,11 +127,33 @@ flowchart LR
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
+- **violation** — `docs/DOC_STYLE.md` rule 4: the draft summary said this PR
+  changes documentation only, and left out the fixture change — evidence:
+  `docs/archive/pr-summaries/pr-summary-4280.md:13` — reason: fixed in this diff
 - **clean** — The repository has no `CODING-STANDARDS.md`, so the reviewer
-  checked `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`
-  and found no violation. Areas checked: figures and quoted messages against the
-  code, limits of the evidence, no private repository slug or link, Australian
-  English, the NEAT vs NEAT-AI rule and the new anchor. It found no rule those
-  files enforce by review only. One optional point was acted on: the record now
-  states the time-limit difference beside the causal claim. Not acted on: the
-  probe is described rather than committed, and the record is long.
+  checked `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md` and `docs/DOC_STYLE.md`.
+  Areas checked: the stub against the real function's contract, the test's
+  remaining protection, figures and quoted messages against the code, no private
+  repository slug or link, Australian English and the NEAT vs NEAT-AI rule. It
+  found no rule those files enforce by review only. Optional and not acted on:
+  the probe is described rather than committed, and the record is long.
+
+## Test Plan
+
+- Changed
+  `test/ErrorGuidedStructuralEvolution/fixtures/FallbackAnalysisDeadlineWorker.ts`
+  (one injected dependency). No assertion was edited or removed.
+- `test/ErrorGuidedStructuralEvolution/FallbackAnalysisWorkerDeadline.ts` with
+  `NEAT_AI_DISCOVERY_LIB_PATH` set to a real library: `2 passed | 1 failed`
+  before the fixture change ("squash must log its entry", with `output-0` in the
+  trace), `3 passed | 0 failed` after.
+- The ten #4280 regression files listed in the record's 18:20 recheck:
+  `ok | 88 passed | 0 failed`, both without a library and with the real one.
+- `./quality.sh --lint-only` and `./quality.sh --check-only`: passed.
+- `./quality.sh --skip-discovery`, with `rust_scorer` and the backpropagation
+  library built for this run: did not finish. It was stopped by its 1,380 s
+  limit part-way through the test suite. The only failure up to then was the
+  fixture fault above, now fixed. The full suite has not been completed here, so
+  CI has to cover the rest.
+
+<!-- vibe-quality-gate-skipped reason="full test suite did not finish within the run budget; lint, type-check and the #4280 regression files passed" -->
