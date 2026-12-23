@@ -115,6 +115,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   are candidates. A bad request (a value inside the limit, an empty candidate
   set, a draw outside [0, 1)) now throws instead of returning a guess.
 
+- **NEAT-AI-core#1079:** `.github/workflows/markdown-lint.yml` now runs the
+  family's one Markdown lint, NEAT-AI-core's `.github/actions/markdown-lint`,
+  pinned to a core commit SHA. The action does the read-only checkout, the exact
+  Node 26.15.1 pin with its runtime assert (Issue #4364) and the exact
+  markdownlint-cli2 install (now 0.23.3); the globs and rules still come from
+  `.markdownlint-cli2.jsonc`. The tests now require the job to call that pinned
+  action, and the Issue #3951 exact-pin check covers every workflow's global npm
+  installs.
+
 - **NEAT-AI-core#1059:** the Deno pin has one home, NEAT-AI-core. This repo now
   carries byte-for-byte copies of core's `.deno-version` and
   `scripts/check-deno-pin.sh`. `test/ci/DenoPinCheck.ts` runs the checker in CI,

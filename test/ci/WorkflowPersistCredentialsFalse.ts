@@ -16,6 +16,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { parse } from "@std/yaml";
+import { coreMarkdownLintSteps } from "./_coreMarkdownLint.ts";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
 
@@ -24,6 +25,8 @@ interface CheckoutWith {
   "persist-credentials"?: boolean | string;
   ref?: string;
   "fetch-depth"?: number;
+  /** NEAT-AI-core's Markdown lint action input (NEAT-AI-core#1079). */
+  checkout?: string;
 }
 
 interface Step {
@@ -260,34 +263,37 @@ Deno.test(
 );
 
 /**
- * Issue #3354 — the markdown-lint `markdownlint` job only checks out the repo,
- * installs `markdownlint-cli2`, and lints the Markdown files; it never pushes
- * back or fetches private submodules. The default `persist-credentials: true`
- * still writes the workflow `GITHUB_TOKEN` into `.git/config`, where a later
- * step running PR-controlled code could read it. The read-only checkout must
- * set `persist-credentials: false`.
+ * Issue #3354 — the markdown-lint `markdownlint` job only reads the repo and
+ * lints Markdown, so its checkout must not persist the workflow `GITHUB_TOKEN`.
+ * The checkout now happens inside NEAT-AI-core's Markdown lint action, with
+ * `persist-credentials: false` (NEAT-AI-core#1079). The job must call that
+ * action, pinned to a core commit SHA, leave its `checkout` input at the
+ * default so the action does the checkout, and add no checkout of its own.
  */
 Deno.test(
-  ".github/workflows/markdown-lint.yml checkout must set persist-credentials: false (Issue #3354)",
+  ".github/workflows/markdown-lint.yml checks out through core's action without persisted credentials (Issue #3354)",
   async () => {
     const wf = await readWorkflow(".github/workflows/markdown-lint.yml");
     const job = wf.jobs?.markdownlint;
     assert(job, "markdown-lint.yml expected a `markdownlint` job");
-    const checkoutSteps = (job.steps ?? []).filter(isCheckoutStep);
-    assert(
-      checkoutSteps.length > 0,
-      "markdownlint job expected at least one actions/checkout step",
+    const steps = job.steps ?? [];
+    const core = coreMarkdownLintSteps(steps);
+    assertEquals(
+      core.length,
+      1,
+      "markdownlint must call NEAT-AI-core's Markdown lint action once, " +
+        "pinned to a 40-character commit SHA",
     );
-    for (const step of checkoutSteps) {
-      assertEquals(
-        step.with?.["persist-credentials"],
-        false,
-        `markdownlint job step "${step.name ?? "<unnamed>"}" must set ` +
-          "persist-credentials: false. This job only reads the repo and " +
-          "lints Markdown, so persisting the GITHUB_TOKEN to .git/config " +
-          "only widens the blast radius of a compromised step.",
-      );
-    }
+    assertEquals(
+      core[0].with?.["checkout"],
+      undefined,
+      "core's action must do the checkout (its default)",
+    );
+    assertEquals(
+      steps.filter(isCheckoutStep).length,
+      0,
+      "markdownlint must not add a checkout of its own",
+    );
   },
 );
 
