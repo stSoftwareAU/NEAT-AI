@@ -169,9 +169,14 @@ label. That is fixed in this diff, with two tests.
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-This repository has no `CODING-STANDARDS.md`, so the reviewer used
-`docs/ENGINEERING_PRINCIPLES.md` and `AGENTS.md`. It reported no violations.
+This repository has no `CODING-STANDARDS.md`, so the reviewers used
+`docs/ENGINEERING_PRINCIPLES.md` and `AGENTS.md`. The first review found no
+violations. A second review, of the fixes made after the first, found one:
 
+- **violation** — principle 1, test first: no test covered a later task
+  replacing this one mid fine-tune — evidence: `src/NEAT/NeatScheduling.ts:732`
+  — reason: fixed in this diff, with a test that failed when the check was
+  loosened
 - **clean** — callers, creature identity and semantic version, abandonment,
   error handling, the end-time rule, timing in tests, logging, dependencies,
   WASM fallbacks and spelling
@@ -182,14 +187,18 @@ This repository has no `CODING-STANDARDS.md`, so the reviewer used
   The fake clock needs those patches to charge for the work, and
   `test/NEAT/FineTuneCooperative.ts` already does the same.
 
-Both reviewers read the diff before these fixes. I read the later diff myself;
-it did not get a second independent review.
+The second review also noted an older gap, unchanged here:
+`recordTrainingComplete` checks only the UUID, so a late reply without a
+measured error could be recorded against a replacement task. The reviewer judged
+this rare, because a creature is normally scheduled once per run.
 
 ## Test Plan
 
 - `./quality.sh --skip-discovery --rust-scorer-bin=…`: exit 0, **10,025 passed,
   0 failed, 45 ignored**. This host lacks the native scorer and trainer, so I
   built both from their default branches. CI pins a different trainer revision.
+- The replaced-task test and one sentence in `docs/TIMEOUTS.md` came after that
+  run. The test file was then re-run on its own: 14 passed, 0 failed.
 - That run includes `test/creature/EvolveDirLateTrainingResult.ts` and
   `test/creature/EvolveWatchdogWiring_test.ts`, which train end to end through
   the new handler.
@@ -201,6 +210,8 @@ it did not get a second independent review.
     the original fault.
   - Two later tests cover label restoration. Both failed when the restore was
     replaced with a plain phase marker.
+  - One test covers a replaced task. It failed when the check looked only at the
+    UUID.
   - Other tests cover the end time with its allowed control, the regression
     count, and the trace being on disk when the promise settles.
 

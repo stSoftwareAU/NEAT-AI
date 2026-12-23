@@ -1341,11 +1341,11 @@ at the end of fitness. Such blocks occur on this 24 GB host, which has no
 swap-backed heap grant.
 
 **Candidate for the unitemised time (inferred, not measured in the field).** The
-fine-tune population is one candidate. `FindTunePopulation.make` calls
-`fineTuneImprovement` several times per generation, synchronously on the main
-thread, and no phase marked it before the watchdog `fine-tune` phase and the
-`fineTune=` field. Indicative figures from one idle aarch64 Linux host running
-Deno 2.9.8 (a shared host, not a gate;
+fine-tune population is one candidate. At the time of these measurements
+`FindTunePopulation.make` called `fineTuneImprovement` several times per
+generation, synchronously on the main thread, and no phase marked it before the
+watchdog `fine-tune` phase and the `fineTune=` field. Indicative figures from
+one idle aarch64 Linux host running Deno 2.9.8 (a shared host, not a gate;
 `deno bench -A bench/FineTuneImprovementProductionScale.ts`):
 
 - `deno run --cpu-prof` of `evolveDir` on the 5,300-neuron creature

@@ -265,6 +265,26 @@ Deno.test("training result: a run abandoned mid fine-tune records nothing and st
   assertEquals(stopped.neat.trainingComplete.length, 0);
 });
 
+Deno.test("training result: a task replaced mid fine-tune records nothing against its replacement (Issue #4316)", async () => {
+  const replacement = new Promise<void>(() => {});
+  let replaced: string | undefined;
+  const { neat } = await settle({
+    onFix: (neat, incumbent) => {
+      const uuid = incumbent.uuid!;
+      // An infinite deadline marks an answered task that is being fine-tuned.
+      if (
+        replaced !== undefined ||
+        neat.trainingDeadlines.get(uuid) !== Number.POSITIVE_INFINITY
+      ) return;
+      replaced = uuid;
+      neat.trainingInProgress.set(uuid, replacement);
+    },
+  });
+  assert(replaced, "the task must be replaced during its fine-tune");
+  assertEquals(neat.trainingComplete.length, 0);
+  assert(neat.trainingInProgress.get(replaced) === replacement);
+});
+
 Deno.test("training result: disposing the creature mid fine-tune keeps the result (Issue #4316)", async () => {
   let disposed = false;
   const { neat } = await settle({
