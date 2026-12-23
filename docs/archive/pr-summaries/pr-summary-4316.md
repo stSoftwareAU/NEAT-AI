@@ -199,7 +199,7 @@ this rare, because a creature is normally scheduled once per run.
   built both from their default branches. CI pins a different trainer revision.
 - The replaced-task test and one sentence in `docs/TIMEOUTS.md` came after that
   run. The test file was then re-run on its own: 14 passed, 0 failed.
-- That run includes `test/creature/EvolveDirLateTrainingResult.ts` and
+- The gate run includes `test/creature/EvolveDirLateTrainingResult.ts` and
   `test/creature/EvolveWatchdogWiring_test.ts`, which train end to end through
   the new handler.
 - `test/NEAT/TrainingResultFineTuneCooperative.ts` (new):
