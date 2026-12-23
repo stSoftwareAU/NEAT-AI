@@ -55,6 +55,10 @@ code: 10021 passed, 0 failed, 45 ignored. The container has no native binaries,
 so `libneat_ai_backpropagation` and `rust_scorer` were built from their default
 branches outside the checkout and passed in by environment variable.
 
+That gate run moved `@stsoftware/tags` from 1.0.41 to 1.0.42. This change does
+not need the bump, so `deno.json` and `deno.lock` are back at the base versions,
+and the four edited or added test files passed again on them.
+
 ```mermaid
 flowchart TD
     R["Native trainer returns"] --> T{"timedOut?"}
@@ -72,8 +76,7 @@ flowchart TD
 - **symptom** — a training task the trainer stopped with 0 epochs and unchanged
   weights still ran the slow finalisation stages, overran deadline + 30 s, and
   had its worker quarantined. Logged as
-  `stopped by the native deadline (phase
-  start, 0 epoch(s), weights changed: false, best measure: unmeasured)`
+  `stopped by the native deadline (phase start, 0 epoch(s), weights changed: false, best measure: unmeasured)`
 - **status** — `partial` — reason: the tests fail on the unfixed code because
   the stages run on such a result, and pass after the fix; the 13k-neuron
   overrun and the quarantine themselves were not reproduced, and a fake clock
@@ -116,10 +119,10 @@ pass.
   `stopped by the native deadline` line and no
   `finalisation or delivery is incomplete` / `quarantined` line for that task.
   Inspection alone doesn't close this. — reviewer: missing — reason: external:
-  after this change is released, an operator with GRQ-logs access runs
-  `grep -nE 'stopped by the native deadline|finalisation or delivery is incomplete|quarantined' GRQ-11-nigel.log`
-  on a sampler log from that release and quotes the matching task's lines on the
-  issue
+  after this change is released, an operator with access to the sampler logs
+  runs
+  `grep -nE 'stopped by the native deadline|finalisation or delivery is incomplete|quarantined' <sampler log>`
+  on a log from that release and quotes the matching task's lines on the issue
 - **unrequested** — the `stopped by the native deadline` line now ends by saying
   what is returned — reviewer: unrequested — reason: dropping the compacted copy
   stays visible in the log; the phrase the closing evidence searches for is
