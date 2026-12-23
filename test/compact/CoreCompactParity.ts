@@ -52,8 +52,8 @@ const EXPECTED_COMPARED: Readonly<Record<Mode, number>> = {
   aggressive: 30,
   exactZero: 9,
 };
-const EXPECTED_SKIPPED = 63;
-const EXPECTED_TOTAL = 133;
+const EXPECTED_SKIPPED = 67;
+const EXPECTED_TOTAL = 137;
 
 /** An accepted divergence: why it exists and the exact differences it may show. */
 interface KnownDivergence {
@@ -85,6 +85,14 @@ const NOT_COMPARABLE = new Map<string, string>([
   [
     "exactZero/malformed_probes_elsewhere",
     "wire-decoding failure; covered by the adapter test",
+  ],
+  [
+    "exactZero/omit_noop_weight_0",
+    "core's opt-in omitNoOpCreature (core Issue #1065); no TS caller sends it",
+  ],
+  [
+    "exactZero/omit_noop_weight_1",
+    "core's opt-in omitNoOpCreature (core Issue #1065); no TS caller sends it",
   ],
 ]);
 
