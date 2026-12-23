@@ -244,6 +244,12 @@ Edits to existing tests, with no assertion, fixture or argument changed:
   `test/NEAT/FineTuneCooperative.ts`: await the cooperative driver in place of
   the deleted synchronous one.
 - `test/creature/ShallowClone.ts`: comment only.
+- `test/NEAT/TrainingTaskCapture.ts`: CI on `d9fbe69e` failed "a dispatched task
+  is captured until it settles" with `Unexpected end of JSON input`. The test
+  read the capture as soon as the file existed, before `Deno.writeTextFile` had
+  filled it. It now retries the read until the JSON is complete. The race is not
+  from this change: the test, the capture module and the dispatch lines match
+  `Develop`.
 - `test/NEAT/UnmeasuredTimeoutNotScored.ts`: its stub `Neat` gains the members
   the handler now calls.
 
