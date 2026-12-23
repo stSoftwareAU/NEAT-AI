@@ -248,8 +248,8 @@ Edits to existing tests, with no assertion, fixture or argument changed:
   is captured until it settles" with `Unexpected end of JSON input`. The test
   read the capture as soon as the file existed, before `Deno.writeTextFile` had
   filled it. It now retries the read until the JSON is complete. The race is not
-  from this change: the test, the capture module and the dispatch lines match
-  `Develop`.
+  from this change: before this fix (at `d9fbe69e`), the test, the capture
+  module and the dispatch lines matched `Develop`.
 - `test/NEAT/UnmeasuredTimeoutNotScored.ts`: its stub `Neat` gains the members
   the handler now calls.
 
