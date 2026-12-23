@@ -2,7 +2,7 @@ import { assert, assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import type { MemeticInterface } from "@blackbox/MemeticInterface.ts";
 import {
@@ -203,7 +203,7 @@ Deno.test("exportJSON memetic round-trip restores integer memetic for fine-tune"
   );
 });
 
-Deno.test("fineTuneImprovement should build ancestry history", () => {
+Deno.test("fineTuneImprovement should build ancestry history", async () => {
   const fittest = makeCreature();
   fittest.score = -0.1;
 
@@ -213,7 +213,12 @@ Deno.test("fineTuneImprovement should build ancestry history", () => {
   previous.score = -0.2;
 
   // First fine-tuning round
-  const population1 = fineTuneImprovement(fittest, previous, false);
+  const population1 = await fineTuneImprovementCooperatively(
+    undefined,
+    fittest,
+    previous,
+    false,
+  );
   assert(population1.length > 0, "Should produce fine-tuned creatures");
 
   const tunedCreature1 = population1[0];
@@ -231,7 +236,12 @@ Deno.test("fineTuneImprovement should build ancestry history", () => {
   previous2.synapses[2].weight = tunedCreature1.synapses[2].weight;
   previous2.score = -0.1;
 
-  const population2 = fineTuneImprovement(tunedCreature1, previous2, false);
+  const population2 = await fineTuneImprovementCooperatively(
+    undefined,
+    tunedCreature1,
+    previous2,
+    false,
+  );
   if (population2.length > 0) {
     const tunedCreature2 = population2[0];
     assertExists(
@@ -412,7 +422,7 @@ Deno.test("calculateTrajectoryMomentum should compute momentum factor", () => {
   assert(momentum.factor <= 2, "Momentum factor should be bounded");
 });
 
-Deno.test("ancestry circular buffer should limit depth", () => {
+Deno.test("ancestry circular buffer should limit depth", async () => {
   const creature = makeCreature();
   creature.score = -0.05;
 
@@ -435,7 +445,12 @@ Deno.test("ancestry circular buffer should limit depth", () => {
   previous.neurons[3].bias = 3.1;
   previous.score = -0.06;
 
-  const population = fineTuneImprovement(creature, previous, false);
+  const population = await fineTuneImprovementCooperatively(
+    undefined,
+    creature,
+    previous,
+    false,
+  );
   if (population.length > 0) {
     const tuned = population[0];
     if (tuned.memetic?.ancestry) {

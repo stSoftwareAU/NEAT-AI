@@ -13,7 +13,7 @@
 
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { Creature } from "@creature";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 import type { MemeticInterface } from "@blackbox/MemeticInterface.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -66,7 +66,8 @@ Deno.test("Issue #4268: an accepted fine-tune candidate keeps no exact-zero alig
   previous.score = 0.1;
   fittestCreature.score = 0.2;
 
-  const fineTuned = fineTuneImprovement(
+  const fineTuned = await fineTuneImprovementCooperatively(
+    undefined,
     fittestCreature,
     previous,
     false,
@@ -92,7 +93,8 @@ Deno.test("Issue #4268: fine-tune acceptance keeps the memetic generation and an
   previous.score = 0.1;
   fittestCreature.score = 0.2;
 
-  const fineTuned = fineTuneImprovement(
+  const fineTuned = await fineTuneImprovementCooperatively(
+    undefined,
     fittestCreature,
     previous,
     false,

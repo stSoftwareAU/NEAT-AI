@@ -15,13 +15,20 @@
  * admitting work once its work controller is abandoned, and keeps the
  * candidates it has already accepted (Issue #4231).
  *
+ * The pairings of the generation's fittest creature share one compaction of it
+ * (`createCompactOnce`), and the time the thread is yielded is reported as
+ * `fine-tune-yield` (Issue #4316).
+ *
  * @module
  */
 import { assert } from "@std/assert";
 import { type Creature, CreatureUtil } from "../../mod.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import type { Genus } from "@neat/Genus.ts";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
+import {
+  createCompactOnce,
+  fineTuneImprovementCooperatively,
+} from "@blackbox/FineTune.ts";
 import { Species } from "@neat/Species.ts";
 import type { Neat } from "@neat/Neat.ts";
 import { logApproach } from "@neat/LogApproach.ts";
@@ -50,14 +57,16 @@ function hasUsableScore(score: number | undefined): score is number {
  * Admission for the fine-tune step (Issue #4231). Fine-tune admits candidates
  * until the generation is abandoned or the run's end time passes, so a
  * generation started before the end time can finish and bank instead of
- * running into the hard deadline.
+ * running into the hard deadline. The fine-tune of a training result uses the
+ * same rule, passing its own `phase` (Issue #4316).
  */
 export function fineTuneWork(
   neat: Neat,
   epoch: number,
   now: () => number = neat.runNow,
+  phase: Parameters<Neat["evolutionWork"]>[0] = "fine-tune",
 ): EvolutionWork {
-  const base = neat.evolutionWork("fine-tune", epoch);
+  const base = neat.evolutionWork(phase, epoch);
   return {
     ...base,
     abandoned: () =>
@@ -183,6 +192,11 @@ export class FindTunePopulation {
       const tunedUUID = new Set<string>();
 
       tunedUUID.add(fittestUUID);
+      // Every pairing below compacts this same fittest, so do it once.
+      const compactOnce = createCompactOnce(
+        fittest,
+        this.neat.config.feedbackLoop,
+      );
       assert(tmpPreviousFittest.uuid, "tmpPreviousFittest UUID is undefined");
       tunedUUID.add(tmpPreviousFittest.uuid);
       if (fittestUUID !== tmpPreviousFittest.uuid) {
@@ -199,6 +213,7 @@ export class FindTunePopulation {
           fineTunePopSize - 1,
           false,
           this.neat.config.quantumStep,
+          compactOnce,
         );
         logApproach(fittest, tmpPreviousFittest);
       }
@@ -222,6 +237,7 @@ export class FindTunePopulation {
               2,
               false,
               this.neat.config.quantumStep,
+              compactOnce,
             );
 
           // Issue #2900: stack-safe append; fineTunedPopulation scales with
@@ -305,6 +321,7 @@ export class FindTunePopulation {
                   speciesFineTunePopSize,
                   false,
                   this.neat.config.quantumStep,
+                  compactOnce,
                 );
 
               appendAll(fineTunedPopulation, extendedTunedPopulation);
@@ -352,6 +369,7 @@ export class FindTunePopulation {
               extendedFineTunePopSize,
               false,
               this.neat.config.quantumStep,
+              compactOnce,
             );
 
           appendAll(fineTunedPopulation, extendedTunedPopulation);

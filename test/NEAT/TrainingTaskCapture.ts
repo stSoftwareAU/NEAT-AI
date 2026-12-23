@@ -108,6 +108,23 @@ async function waitForFile(
   return waitForFile(path, present, attempts - 1);
 }
 
+/**
+ * Read the capture once its JSON is complete, waiting up to ~1 s:
+ * `Deno.writeTextFile` creates the file before it has filled it.
+ */
+async function readCapture(
+  path: string,
+  attempts = 100,
+): Promise<{ input: number; output: number }> {
+  try {
+    return JSON.parse(await Deno.readTextFile(path));
+  } catch (error) {
+    if (!(error instanceof SyntaxError) || attempts <= 0) throw error;
+    await new Promise((r) => setTimeout(r, 10));
+    return readCapture(path, attempts - 1);
+  }
+}
+
 Deno.test("capture path uses the watchdog's eight-character task id", () => {
   assertEquals(
     trainingTaskCapturePath("/tmp/x", "abcdef0123456789-3f0bcfe2"),
@@ -148,7 +165,7 @@ Deno.test("a dispatched task is captured until it settles", async () => {
 
     scheduleTraining(neat, creature, 5, armedAt(dir));
     assert(await waitForFile(path, true), "capture written at dispatch");
-    const captured = JSON.parse(await Deno.readTextFile(path));
+    const captured = await readCapture(path);
     assertEquals(captured.input, 2);
     assertEquals(captured.output, 1);
 

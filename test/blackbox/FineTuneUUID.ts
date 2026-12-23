@@ -1,6 +1,6 @@
 import { assertAlmostEquals, assertEquals, fail } from "@std/assert";
 import { Creature } from "@creature";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -12,7 +12,7 @@ import { fineTuneImprovement } from "@blackbox/FineTune.ts";
 // preservation contract, not an opaque intermediate of today's blend.
 const SHARED_OUTPUT_BIAS = -0.49135010426905;
 
-Deno.test("tune", () => {
+Deno.test("tune", async () => {
   const previousFittest: Creature = Creature.fromJSON({
     neurons: [
       {
@@ -172,7 +172,12 @@ Deno.test("tune", () => {
 
   previousFittest.score = -0.5;
 
-  const fineTuned = fineTuneImprovement(fittest, previousFittest, false);
+  const fineTuned = await fineTuneImprovementCooperatively(
+    undefined,
+    fittest,
+    previousFittest,
+    false,
+  );
 
   fineTuned.forEach((n) => {
     const en = n.exportJSON();

@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 import { retryCooperatively } from "@blackbox/Retry.ts";
 import type { EvolutionWork } from "@neat/EvolutionWork.ts";
 import { getTag } from "@stsoftware/tags/mod";
@@ -68,11 +68,12 @@ function makePrevious() {
 }
 
 /** Fine-tuned candidates with memetic records, half scored above their source. */
-function retryPopulation(): Creature[] {
+async function retryPopulation(): Promise<Creature[]> {
   const fittest = makeFittest();
   const previous = makePrevious();
 
-  const population = fineTuneImprovement(
+  const population = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previous,
     false,
@@ -113,7 +114,7 @@ function workAbandonedAfter(
 }
 
 Deno.test("retry", async () => {
-  const population = retryPopulation();
+  const population = await retryPopulation();
 
   const retried = await retryCooperatively(population, false, "FORWARD");
 
@@ -124,7 +125,7 @@ Deno.test("retry", async () => {
 });
 
 Deno.test("retry: a work controller abandoned before the first candidate admits none", async () => {
-  const population = retryPopulation();
+  const population = await retryPopulation();
   const work = workAbandonedAfter(1);
 
   const retried = await retryCooperatively(
@@ -140,7 +141,7 @@ Deno.test("retry: a work controller abandoned before the first candidate admits 
 });
 
 Deno.test("retry: a work controller abandoned part-way returns only the candidates accepted so far", async () => {
-  const population = retryPopulation();
+  const population = await retryPopulation();
   const work = workAbandonedAfter(2);
 
   const retried = await retryCooperatively(
