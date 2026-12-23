@@ -11,17 +11,23 @@
  * inspects `run:`. Pinning the install to an exact version plus a Renovate
  * `customManagers` regex entry puts the install back inside the 24 h window.
  *
- * These are "what" tests: they parse the committed workflow and Renovate config
+ * That install now lives in NEAT-AI-core's Markdown lint action, which
+ * `markdown-lint.yml` calls (NEAT-AI-core#1079), and core keeps it pinned. The
+ * rule still holds for any global npm install in any workflow here: it must be
+ * one exact version, and the Renovate regex entry must really match it.
+ *
+ * These are "what" tests: they parse the committed workflows and Renovate config
  * and assert on the resulting configuration — including that the Renovate regex
- * really does match the committed install line — not on how either is written.
+ * really does match each committed install line — not on how either is written.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
+import { parse } from "@std/yaml";
+import { coreMarkdownLintSteps } from "./_coreMarkdownLint.ts";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
-const WORKFLOW_REPO_PATH = ".github/workflows/markdown-lint.yml";
-const WORKFLOW = join(REPO_ROOT, WORKFLOW_REPO_PATH);
+const WORKFLOWS_DIR = ".github/workflows";
 const RENOVATE_JSON = join(REPO_ROOT, "renovate.json");
 
 /** One package installed by a global `npm install` inside a `run:` step. */
@@ -108,7 +114,16 @@ interface RenovateConfig {
   customManagers?: CustomManager[];
 }
 
-const readWorkflow = () => Deno.readTextFile(WORKFLOW);
+/** Every workflow file, as its repository path and its text. */
+async function readWorkflows(): Promise<{ path: string; source: string }[]> {
+  const out: { path: string; source: string }[] = [];
+  for await (const entry of Deno.readDir(join(REPO_ROOT, WORKFLOWS_DIR))) {
+    if (!entry.isFile || !/\.ya?ml$/.test(entry.name)) continue;
+    const path = `${WORKFLOWS_DIR}/${entry.name}`;
+    out.push({ path, source: await Deno.readTextFile(join(REPO_ROOT, path)) });
+  }
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
 
 async function readRenovate(): Promise<RenovateConfig> {
   return JSON.parse(await Deno.readTextFile(RENOVATE_JSON)) as RenovateConfig;
@@ -180,61 +195,77 @@ Deno.test("matchesManagerFilePattern handles the regex and glob forms", () => {
 });
 
 Deno.test(
-  "markdown-lint.yml pins every global npm install to an exact version (Issue #3951)",
+  "every workflow pins each global npm install to an exact version (Issue #3951)",
   async () => {
-    const installs = findGlobalNpmInstalls(await readWorkflow());
-    assert(
-      installs.length > 0,
-      `${WORKFLOW_REPO_PATH} must install markdownlint-cli2 to run the lint`,
-    );
-    for (const install of installs) {
-      assert(
-        isExactVersion(install.version),
-        `${WORKFLOW_REPO_PATH}:${install.line} installs '${install.name}' at ` +
-          `'${
-            install.version ?? "<floating>"
-          }' — a run: step is not a manifest, ` +
-          "so no quarantine covers it and a hijacked release executes on the " +
-          "runner the moment it is published. Pin an exact version.",
-      );
+    for (const { path, source } of await readWorkflows()) {
+      for (const install of findGlobalNpmInstalls(source)) {
+        assert(
+          isExactVersion(install.version),
+          `${path}:${install.line} installs '${install.name}' at ` +
+            `'${
+              install.version ?? "<floating>"
+            }' — a run: step is not a manifest, ` +
+            "so no quarantine covers it and a hijacked release executes on " +
+            "the runner the moment it is published. Pin an exact version.",
+        );
+      }
     }
   },
 );
 
 Deno.test(
-  "renovate.json keeps the workflow's npm install pin current (Issue #3951)",
+  "renovate.json keeps every workflow npm install pin current (Issue #3951)",
   async () => {
-    const installs = findGlobalNpmInstalls(await readWorkflow());
     const managers = (await readRenovate()).customManagers ?? [];
-    const applicable = managers.filter((manager) =>
-      manager.customType === "regex" &&
-      manager.datasourceTemplate === "npm" &&
-      (manager.managerFilePatterns ?? manager.fileMatch ?? []).some((pattern) =>
-        matchesManagerFilePattern(pattern, WORKFLOW_REPO_PATH)
-      )
-    );
-    assert(
-      applicable.length > 0,
-      "renovate.json must carry a customManagers regex entry with the npm " +
-        `datasource covering ${WORKFLOW_REPO_PATH}, otherwise the exact pin ` +
-        "goes stale and never picks up upstream security fixes",
-    );
-
-    const source = await readWorkflow();
-    for (const install of installs) {
-      const matched = applicable.some((manager) =>
-        (manager.matchStrings ?? []).some((matchString) => {
-          const found = new RegExp(matchString).exec(source);
-          return found?.groups?.depName === install.name &&
-            found.groups.currentValue === install.version;
-        })
+    for (const { path, source } of await readWorkflows()) {
+      const installs = findGlobalNpmInstalls(source);
+      if (installs.length === 0) continue;
+      const applicable = managers.filter((manager) =>
+        manager.customType === "regex" &&
+        manager.datasourceTemplate === "npm" &&
+        (manager.managerFilePatterns ?? manager.fileMatch ?? []).some(
+          (pattern) => matchesManagerFilePattern(pattern, path),
+        )
       );
       assert(
-        matched,
-        `no renovate.json customManagers matchString extracts depName ` +
-          `'${install.name}' and currentValue '${install.version}' from ` +
-          `${WORKFLOW_REPO_PATH}:${install.line} — the pin would never be bumped`,
+        applicable.length > 0,
+        "renovate.json must carry a customManagers regex entry with the npm " +
+          `datasource covering ${path}, otherwise the exact pin goes stale ` +
+          "and never picks up upstream security fixes",
       );
+      for (const install of installs) {
+        const matched = applicable.some((manager) =>
+          (manager.matchStrings ?? []).some((matchString) => {
+            const found = new RegExp(matchString).exec(source);
+            return found?.groups?.depName === install.name &&
+              found.groups.currentValue === install.version;
+          })
+        );
+        assert(
+          matched,
+          `no renovate.json customManagers matchString extracts depName ` +
+            `'${install.name}' and currentValue '${install.version}' from ` +
+            `${path}:${install.line} — the pin would never be bumped`,
+        );
+      }
     }
+  },
+);
+
+Deno.test(
+  "markdown-lint.yml installs nothing itself and runs core's pinned lint (NEAT-AI-core#1079)",
+  async () => {
+    const path = `${WORKFLOWS_DIR}/markdown-lint.yml`;
+    const source = await Deno.readTextFile(join(REPO_ROOT, path));
+    assertEquals(findGlobalNpmInstalls(source), []);
+    const job = (parse(source) as {
+      jobs?: Record<string, { steps?: { uses?: unknown }[] }>;
+    }).jobs?.markdownlint;
+    assertEquals(
+      coreMarkdownLintSteps(job?.steps ?? []).length,
+      1,
+      `${path} must call NEAT-AI-core's Markdown lint action once, pinned to ` +
+        "a 40-character commit SHA",
+    );
   },
 );
