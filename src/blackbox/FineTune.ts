@@ -806,8 +806,8 @@ export function* fineTuneSteps(
  * for a worker's compaction. Pass `compactOnce` ({@link createCompactOnce}) to
  * share one compaction of `fittest` between pairings, and to run it in a
  * worker: it is waited for after `fine-tune-compact` is reported and before
- * that sub-step runs, until `work` is abandoned. Returns the candidates accepted so far, so a stopped pairing
- * returns a partial result.
+ * that sub-step runs, until `work` is abandoned. Returns the candidates accepted
+ * so far, so a stopped pairing returns a partial result.
  */
 export async function fineTuneImprovementCooperatively(
   work: EvolutionWork | undefined,

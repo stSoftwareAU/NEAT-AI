@@ -41,7 +41,7 @@ import {
 import { initWasmForTests } from "../_initWasm.ts";
 
 /** A chain of identity neurons, which compaction folds. */
-function compactableJSON(scale = 1): CreatureExport {
+function foldableJSON(scale = 1): CreatureExport {
   return {
     input: 2,
     output: 1,
@@ -60,7 +60,7 @@ function compactableJSON(scale = 1): CreatureExport {
 }
 
 function scored(scale: number, score: number): Creature {
-  const creature = Creature.fromJSON(compactableJSON(scale));
+  const creature = Creature.fromJSON(foldableJSON(scale));
   CreatureUtil.makeUUID(creature);
   creature.score = score;
   addTag(creature, "error", "0.1");
@@ -165,7 +165,7 @@ Deno.test("compaction in a worker isolate gives the inline candidates (Issue #43
   const worker = new WorkerHandler(dataSetDir, "MSE", false);
   try {
     await worker.waitUntilReady();
-    const compacts = Creature.fromJSON(compactableJSON());
+    const compacts = Creature.fromJSON(foldableJSON());
     const inline = compacts.compactVariants(false);
     assertExists(inline.safe, "the fixture must compact");
     const request = compactVariantsRequest(compacts, false);
@@ -246,7 +246,7 @@ Deno.test("training result: its compaction runs in a worker (Issue #4316)", () =
   seeded(async () => {
     const neat = new Neat(2, 1, { seed: 4316, populationSize: 4 }, []);
     const incumbent = scored(1, -0.5);
-    const trained = Creature.fromJSON(compactableJSON(1.3));
+    const trained = Creature.fromJSON(foldableJSON(1.3));
     const reply: ResponseData = {
       taskID: 1,
       duration: 10,
