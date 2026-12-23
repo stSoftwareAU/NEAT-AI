@@ -484,13 +484,13 @@ The issue comments named the exponential walk in
 `src/discovery/NeuronErrorImpactEstimator.ts` as the likely cause but marked it
 "inferred, not proven". It is now reproduced end to end: a real `evolveDir`,
 real Deno workers and the real NEAT-AI-Discovery library (0.74.390, revision
-`e0eacbaf`), with `NEAT_AI_DISCOVERY_GPU=off`. The host was a Linux aarch64
-container with Deno 2.9.9.
+`e0eacbaf`), with `NEAT_AI_DISCOVERY_GPU=off` and `NEAT_SCORER_GPU=off`. The
+host was a Linux aarch64 container with Deno 2.9.9.
 
 The creature came from `makeDeepLayeredCreature` with 28 layers of 100 neurons
 and a fan-in of 6: 2,901 neurons and 16,900 synapses, close to the 2,885 and
-17,376 of the production creature in the issue. The same scratch script ran
-against three source trees:
+17,376 of the production creature in the issue comments. The same scratch script
+ran against three source trees:
 
 | Source tree                                                  | Discoveries completed | Analyses entered / exited | `outcome=candidate` | `results are lost` | `could not be stopped` |
 | ------------------------------------------------------------ | --------------------: | ------------------------: | ------------------: | -----------------: | ---------------------: |
@@ -511,9 +511,11 @@ The unmodified 9.1.24 run gave the issue's signature:
 
 `evolveDir` returned after 338 s, but the process never exited and was killed by
 its 900 s limit. Replacing that one source file removed the fault, so the
-estimator walk (fixed in #4336) is the cause of this reproduction. The worker is
-busy in synchronous code, which is why the race timer could not fire and a
-record read stayed open with no callback run.
+estimator walk (fixed in #4336) is the cause of this reproduction. The
+swapped-file run also had a shorter limit (3 minutes against 5), but the
+unmodified run stalled on its first group of neurons, about a minute in, which
+both limits allow for. The worker is busy in synchronous code, which is why the
+race timer could not fire and a record read stayed open with no callback run.
 
 The 9.1.68 run ended normally:
 
