@@ -176,6 +176,24 @@ export class WorkerPool<T = unknown> {
   }
 
   /**
+   * Selects a worker for a short task which the caller waits on, such as a
+   * compaction (Issue #4316). Workers running a long task or with a discovery
+   * in flight are excluded: the compaction is synchronous, so it would hold up
+   * a training reply past its watchdog deadline, and a discovery could hold up
+   * the compaction for the rest of the run.
+   *
+   * @returns The first idle eligible worker, else the least loaded one, or
+   *   undefined when none is eligible
+   */
+  selectShortTaskWorker(): WorkerHandler | undefined {
+    const eligible = this.selectableWorkers().filter((worker) =>
+      !worker.hasDiscoveryInFlight() && !worker.isRunningLongTask()
+    );
+    return eligible.find((worker) => !worker.isBusy()) ??
+      this.findLeastLoadedWorker(eligible);
+  }
+
+  /**
    * The workers that may still be given work (GRQ #4489).
    *
    * A quarantined worker crashed or swallowed a task past its deadline;

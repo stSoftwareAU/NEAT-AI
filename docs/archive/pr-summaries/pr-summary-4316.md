@@ -1,117 +1,165 @@
-# PR Summary: Issue #4316 — fine-tune a training result without freezing the main thread
+# PR Summary: Issue #4316 — compact a fine-tuned creature in a worker
 
 ## Summary
 
 Part of #4316.
 
-When a training result arrived, its handler ran two full fine-tunes on the main
-thread with no yield. On a real fleet creature (10,968 neurons) that held the
-thread for 56 s on this host. The handler now yields before each sub-step, stops
-at the end time or on abandonment, and both fine-tunes share one compaction. The
-longest hold drops to 26 s, which is one NEAT-AI-core compaction.
+Fine-tune's compaction is one synchronous NEAT-AI-core call. On a real fleet
+creature it held the main thread for about 27 s, and nothing could interrupt it.
+The core call now runs in a pool worker while fine-tune waits. The longest hold
+of the main thread in one fine-tune drops from about 27 s to under 1 s, with the
+same candidates.
 
-- A stall is no longer billed to the wrong step: time used by other work during
-  a yield reads `fine-tune-yield`, and this work reads `training-fine-tune-…`.
-- The pairings of a generation's fittest creature share one compaction too.
-- The remaining 26 s is a quadratic scan inside NEAT-AI-core. See "Still open in
-  NEAT-AI-core" below.
+The fleet logs and a reproduction now identify the 601 s freeze: three training
+results settled at once, and each ran two full fine-tunes on the main thread
+without a yield. #4395 split that work, and this change moves its compaction off
+the main thread. The same situation held the thread for 362 s on v9.1.27 here,
+and for 1.6 s on this branch.
 
-PR #4326 delivered the sub-step labels, the yields between sub-steps, the
-`restoreSource` indexes and their regression test. PR #4389 pinned a faster
-core.
+- This covers the generation's fine-tune, its retry pairing and the fine-tune of
+  a training result.
+- The wait ends when the run is abandoned or its end time passes.
+- The compaction itself is no faster. A fix for that belongs in NEAT-AI-core;
+  see "Still open in NEAT-AI-core" below.
+
+Earlier pull requests for this issue: #4326 added the sub-step labels, the
+yields, the `restoreSource` indexes and the regression test. #4389 pinned a
+faster core. #4395 split the fine-tune of a training result.
 
 ## Spec
 
 ### Intent and Rationale
 
-- Fine-tuning must not freeze the main thread, because deadlines, worker replies
-  and check-in all run there.
-- A stall line must name the work that caused it, so the next log can be
-  trusted.
+- #4395 left one 26 s call on the main thread and said this repository could not
+  split it. The issue also accepts moving the work off the main thread, and the
+  core call takes and returns plain JSON, so a worker can run it.
 
 ### Essential Design Decisions
 
-- `fineTuneWork` still owns the rule for stopping at the end time or on
-  abandonment. The training fine-tune calls it rather than restating it.
-- An answered training task gets an `Infinity` deadline, so the stuck-task
-  watchdog cannot abandon it (and its healthy worker) while it is fine-tuned.
-  The hard deadline and teardown still take it.
-- `markBackgroundOperation` publishes a label without recording it, then
-  restores the operation the run was waiting in, such as `await-breeding`.
-- The synchronous `fineTuneImprovement` is deleted. Production had stopped
-  calling it, so its tests now drive the cooperative version production uses.
+- Only the core call moves. The main thread still builds the request and turns
+  the answer into creatures, through the same two functions as the inline route,
+  so the two routes cannot drift apart.
+- A worker that is training or running discovery is never chosen. The compaction
+  would delay a training reply past its watchdog deadline, and discovery could
+  delay the compaction for the rest of the run.
+- With no eligible worker, the compaction still runs on the main thread.
+- A failed worker compaction is logged as an error, and that fine-tune goes on
+  without compaction candidates. Retrying it inline would bring the freeze back.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: unverified — reviewed Develop@522256a162d0 — since
+- Intent revalidation: unverified — reviewed Develop@db7cc828f6b4 — since
   2026-12-17T09:06:49Z (issue opened). Classification: partially superseded.
-  Items 1, 2, 4 and 5 landed in #4326; items 3 and 6 were still actionable.
-- In `GRQ-11-nigel.log` (9.1.68), stalls of 111 s and 107 s each follow a
-  `[training-phase] … phase=finalised` line. That fits this cause, but it is an
-  inference from the log and the code, not a direct observation on the host.
-- The synthetic bench creature hides the core cost (about 5 s). Fleet creatures
-  have three sources with fan-outs of 9,376, 6,902 and 6,708 synapses.
+  That commit is #4395 itself. Items 1, 2, 4 and 5 are delivered; item 3 was
+  partly open and item 6 needs a released version. `Develop` has since gained
+  #4396 (Issue #4394), which changes `trainDir` finalisation and is merged into
+  this branch. The only conflict was in `CHANGELOG.md`, where both entries are
+  kept.
+- The fleet logs quoted on the issue name `fine-tune-compact` stalls of 77 s to
+  179 s, so that host runs the call several times slower than this one.
+- Before #4395 a training result was fine-tuned inside whatever sub-step the run
+  was yielding from, and the stall line billed it to that sub-step. So the
+  `fine-tune-fix`, `fine-tune-tune` and `fine-tune-exact-zero` stalls on the
+  issue do not mean those sub-steps are slow. See "What the 601 s freeze was".
 
 ## Evidence
 
 ```mermaid
 sequenceDiagram
-    participant G as Generation
     participant M as Main thread
-    participant T as Training result
-    G->>M: yields (label: fine-tune-yield)
-    T->>M: result arrives
-    Note over M,T: Before: two fine-tunes, two compactions, no yield
-    loop After: each sub-step
-        T->>M: training-fine-tune-… runs
-        M-->>G: yields, re-checks end time and abandonment
-    end
-    T->>M: records the result, restores the interrupted label
+    participant W as Pool worker
+    M->>M: build the request (fine-tune-compact)
+    M->>W: compactVariants
+    Note over M: waits (fine-tune-yield), timers and replies still run
+    W-->>M: core's answer
+    M->>M: load the candidates (fine-tune-compact)
+    Note over M,W: the wait also ends on abandonment or at the end time
 ```
 
-Fine-tuning one training result, using `GRQ-sampler/samples/GRQ-3-1.json` and
-one other fleet creature. Timings come from a shared host and are indicative
-only.
+One training-result fine-tune (backtracked, then forward) on two creatures from
+`GRQ-sampler/samples`, with a real worker isolate. Timings come from a shared
+host and are indicative only.
 
-| Path                         | Total  | Longest hold of the main thread |
-| ---------------------------- | ------ | ------------------------------- |
-| Before: two synchronous runs | 56.0 s | 56.0 s                          |
-| After: cooperative, shared   | 29.0 s | 26.0 s                          |
+| Creature                                          | Compaction | Total  | Longest hold of the main thread |
+| ------------------------------------------------- | ---------- | ------ | ------------------------------- |
+| `GRQ-3-1.json` (13,479 neurons, 65,314 synapses)  | inline     | 29.9 s | 27.69 s                         |
+| `GRQ-3-1.json`                                    | worker     | 30.3 s | 0.97 s                          |
+| `GRQ-11-1.json` (13,477 neurons, 65,306 synapses) | inline     | 29.6 s | 27.26 s                         |
+| `GRQ-11-1.json`                                   | worker     | 29.8 s | 0.93 s                          |
 
-Both paths returned the same number of candidates with the same neuron and
-synapse counts.
+Both routes gave candidates with the same creature UUIDs. For these creatures
+none of those candidates was a compacted one, so the comparison of compacted
+candidates rests on the isolate test in the Test Plan. The longest remaining
+hold was `fine-tune-fix`.
+
+### What the 601 s freeze was
+
+The seven `GRQ-11-nigel.log` files quoted on the issue are still in the fleet
+log repository's history. In them, every stall over 100 s with a fine-tune label
+has training results finalising inside it, except the `fine-tune-compact` stalls
+and three on 9.1.27 described below the table:
+
+| Log (NEAT-AI)       | Stalled operation      | Held  | Results finalised in it |
+| ------------------- | ---------------------- | ----- | ----------------------- |
+| `8dfbf73e` (9.1.27) | `fineTuneImprovement`  | 601 s | 3                       |
+| `4181545c` (9.1.27) | `fineTuneImprovement`  | 405 s | 2                       |
+| `5554966d` (9.1.41) | `fine-tune-fix`        | 721 s | 3                       |
+| `5554966d` (9.1.41) | `fine-tune-tune`       | 445 s | 3                       |
+| `6fdb6bbd` (9.1.42) | `fine-tune-fix`        | 262 s | 1                       |
+| `6fdb6bbd` (9.1.42) | `fine-tune-tune`       | 521 s | 2                       |
+| `e81833ba` (9.1.68) | `fine-tune-fix`        | 108 s | 1                       |
+| `e81833ba` (9.1.68) | `fine-tune-exact-zero` | 106 s | 1                       |
+
+The other long fine-tune stalls on 9.1.27 (115 s, 122 s and 123 s) have none:
+each is the first pairing of its generation, which starts with a compaction.
+Each result ran two synchronous fine-tunes, so two compactions. The field times
+fit that only loosely: 106 s to 262 s a result, against compactions of 77 s to
+162 s in the same logs.
+
+Not explained by this: `untracked` stalls of 12 s to 29 s, some of them between
+fitness and fine-tune, and the breeding stalls (`offspring-load`, `SUB_CONN`),
+which are not fine-tune.
+
+Reproduced on two real fleet creatures, with a stub training worker. The trained
+weights, scores and errors were made up, and all replies were ready at once,
+which guarantees that the holds join up. On this branch three idle worker
+isolates took the compactions. The third creature is `GRQ-3-1.json` with one
+bias nudged:
+
+| Code        | Results settling | Total   | Longest hold of the main thread |
+| ----------- | ---------------- | ------- | ------------------------------- |
+| v9.1.27     | 1                | 119.8 s | 119.8 s                         |
+| v9.1.27     | 3                | 362.3 s | 362.3 s                         |
+| this branch | 3                | 39.6 s  | 1.60 s                          |
+
+Every run returned both variants for every result. Each case ran once, and the
+two v9.1.27 runs overlapped, so read these as sizes, not precise timings. The
+script was not kept, because it needs creatures from another repository.
 
 ### Still open in NEAT-AI-core
 
-One `variants` compaction of that creature is a single synchronous WASM call of
-about 26 s. This repository cannot split it.
-
 - **Owner:** stSoftwareAU/NEAT-AI-core, `neat-core/src/prune_cleanup.rs`,
-  `can_repoint_onto` (called from `normalise_constants` through
-  `enforce_constant_cap`).
-- **Cause:** it rescans every synapse for each edge a surplus constant moves,
-  about 2.2 s per pass natively.
-- **Fix tried:** collect the frozen destinations in one pass and index the
-  decision terms and host edges. The native `compact_creature_json` run fell
-  from 10.6 s to 2.14 s with byte-identical output, and
-  `cargo test -p neat-core` passed (2,605 passed, 1 ignored).
-- **Why it is not here:** the push to NEAT-AI-core was refused, because this
-  repository's manifest does not declare it as a dependency. No branch exists
-  there, and the trial patch is not kept.
-- **Owner step:** file this in NEAT-AI-core with the worker's `route-issue`
-  command, then bump `neatCore.rev` here once it is released. I found no
-  existing core issue covering it.
+  `can_repoint_onto`. It rescans every synapse for each edge a surplus constant
+  moves, which is most of the 27 s.
+- **Effect now:** it no longer freezes the main thread, but fine-tune still
+  waits that long, and a slow host may reach its end time first.
+- **Why it is not here:** this repository's manifest does not declare
+  NEAT-AI-core as a dependency, so a push there is refused. A trial fix during
+  the #4395 work cut the native call from 10.6 s to 2.14 s with byte-identical
+  output. That patch was not kept.
+- **Owner step:** file it in NEAT-AI-core with the worker's `route-issue`
+  command. A search for the function and file names found no open core issue.
 
 ## Reproduction
 
 - **symptom** — one fine-tune step freezes the main thread; the issue reports
   601 s on 9.1.27
-- **status** — `partial` — reason: a 56 s hold was reproduced on a real fleet
-  creature, and the regression test failed on the unfixed code and passes now,
-  but the 601 s freeze itself was not reproduced and its host log cannot confirm
-  which call held the thread
+- **status** — `partial` — reason: three results settling at once held the
+  thread for 362 s on v9.1.27 and 1.6 s on this branch, on real fleet creatures.
+  That is the 601 s pattern on a faster host with a stub training worker, not
+  the fleet run itself
 - **regression test** —
-  `test/NEAT/TrainingResultFineTuneCooperative.ts::training result: fine-tune never holds the thread for more than one sub-step (Issue #4316)`
+  `test/NEAT/FineTuneCompactionOffThread.ts::FindTunePopulation.make leaves the event loop running while a worker compacts, and asks once (Issue #4316)`
 
 ## Acceptance Criteria
 
@@ -120,19 +168,17 @@ about 26 s. This repository cannot split it.
 - **met** — The stall line names the sub-step (for example `fine-tune-compact`,
   `fine-tune-tune`, `fine-tune-fix`, `fine-tune-exact-zero`, `fine-tune-uuid`,
   `fine-tune-restore`), so the next log identifies the slow part — evidence:
-  `test/NEAT/FineTuneCooperative.ts` (from #4326) and the attribution tests in
-  `test/NEAT/TrainingResultFineTuneCooperative.ts` — reviewer: met
+  `test/NEAT/FineTuneCooperative.ts` (from #4326) — reviewer: met
 - **met** — `fineTuneSteps` yields and re-checks admission between those
   sub-steps, not only between candidates — evidence:
-  `test/NEAT/FineTuneCooperative.ts` (from #4326), extended to training results
-  in `test/NEAT/TrainingResultFineTuneCooperative.ts` — reviewer: met
-- **partial** — The slow part is identified from a field log or a reproduction,
-  then made cheaper, split, or moved off the main thread — evidence: the table
-  above, `src/NEAT/NeatScheduling.ts` (`fineTuneTrainingResult`) and
-  `src/blackbox/FineTune.ts` (`createCompactOnce`) — reviewer: partial — reason:
-  the blocking training fine-tune is split and repeated compactions are gone,
-  but one compaction still takes about 26 s until NEAT-AI-core is fixed, and the
-  601 s freeze itself was not reproduced
+  `test/NEAT/FineTuneCooperative.ts` (from #4326) — reviewer: met
+- **met** — The slow part is identified from a field log or a reproduction, then
+  made cheaper, split, or moved off the main thread — evidence:
+  `src/compact/OffThreadCompaction.ts`,
+  `test/NEAT/FineTuneCompactionOffThread.ts`, #4395, and "What the 601 s freeze
+  was" above — reviewer: met. Limits it noted: with no eligible worker the
+  compaction still holds the main thread, and the reproduction uses made-up
+  training results
 - **met** — `restoreSource` indexes synapses by `(from, to)` and neurons by
   uuid, with identical results. It keeps the #3873 rule that refuses an
   ambiguous `IF` pair — evidence: `test/blackbox/RestoreSourceIndexed.ts` (from
@@ -146,115 +192,77 @@ about 26 s. This repository cannot split it.
   log on the fixed release with a `[Timing]` line on creatures of 10k+ neurons,
   no `fine-tune` stall of 10 s or more, and no `[checkin-reserve] overrun`
   caused by fine-tune — reviewer: missing — reason: external: after this is
-  released, an operator quotes that sampler log from either host on the issue. A
-  compaction stall of 10 s or more is still likely until the NEAT-AI-core fix
-  ships
-- **unrequested** — An answered training task gets an `Infinity` deadline —
-  reviewer: unrequested — reason: the handler now yields, so without it the
-  stuck-task watchdog could abandon a result that had already arrived
-- **unrequested** — A training result with a higher error is not counted as a
-  regression when the end time cut its fine-tune short — reviewer: unrequested —
-  reason: tuning was never tried in full, so "no tuning helped" would be false
-- **unrequested** — A training result that arrives after the end time is
-  recorded without fine-tuned variants — reviewer: unrequested — reason: it
-  follows the issue's rule that no sub-step starts after the end time
-- **unrequested** — Trace writing moved into `writeTrainingTrace` — reviewer:
-  unrequested — reason: the handler became async and the write must stay
-  synchronous, so the trace is on disk before the task settles
+  released and GRQ runs it, an operator quotes that sampler log from either host
+  on the issue. The newest one is from 9.1.68, before #4389 and #4395 as well
+- **unrequested** — A failed worker compaction is logged and the fine-tune goes
+  on without compaction candidates — reviewer: unrequested — reason: the new
+  route can fail in ways the inline call could not, and retrying inline would
+  bring the freeze back
 
-The reviewer also found that the training fine-tune erased the `await-breeding`
-label. That is fixed in this diff, with two tests.
+The Spec reviewer also listed a one-sentence edit to the #4395 summary. This
+file replaces that summary.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-This repository has no `CODING-STANDARDS.md`, so the reviewers used
-`docs/ENGINEERING_PRINCIPLES.md` and `AGENTS.md`. The first review found no
-violations. A second review, of the fixes made after the first, found one:
+This repository has no `CODING-STANDARDS.md`, so the reviewer used `AGENTS.md`
+and `docs/ENGINEERING_PRINCIPLES.md`.
 
-- **violation** — principle 1, test first: no test covered a later task
-  replacing this one mid fine-tune — evidence: `src/NEAT/NeatScheduling.ts:732`
-  — reason: fixed in this diff, with a test that failed when the check was
-  loosened
-- **clean** — callers, creature identity and semantic version, abandonment,
-  error handling, the end-time rule, timing in tests, logging, dependencies,
-  WASM fallbacks and spelling
-- Optional points fixed in this diff: stale comments and `docs/TIMEOUTS.md`
-  text, the unused synchronous driver, a check that looked only at the
-  creature's UUID, a random seed left set by a test, and comment wrapping.
-- Optional point left: two tests count sub-steps by patching `Creature` methods.
-  The fake clock needs those patches to charge for the work, and
-  `test/NEAT/FineTuneCooperative.ts` already does the same.
-
-The second review also noted an older gap, unchanged here:
-`recordTrainingComplete` checks only the UUID, so a late reply without a
-measured error could be recorded against a replacement task. The reviewer judged
-this rare, because a creature is normally scheduled once per run.
+- **violation** — principle 1, test first: the choice between the fast and heavy
+  pools had no test — evidence: `src/compact/OffThreadCompaction.ts:52` —
+  reason: fixed in this diff, with a test that failed when that choice was
+  removed
+- **clean** — no second implementation of the compaction, UUID-only payload,
+  creature and neuron identity, semantic version, logging, dependencies,
+  spelling, late replies and unhandled rejections
+- Optional points fixed in this diff: what a `fine-tune-yield` stall can mean,
+  an outdated sentence in `docs/TIMEOUTS.md`, the pool-choice comment and the
+  failure message.
+- Optional points left: after the end time an abandoned compaction keeps its
+  worker busy until it finishes, so a breeding request sent there waits, and a
+  teardown in that window counts the worker as unanswered. Breeding and
+  evaluation requests already behave that way.
 
 ## Test Plan
 
-- `./quality.sh --skip-discovery --rust-scorer-bin=…`: exit 0, **10,025 passed,
-  0 failed, 45 ignored**. This host lacks the native scorer and trainer, so I
-  built both from their default branches. CI pins a different trainer revision.
-- The replaced-task test and one sentence in `docs/TIMEOUTS.md` came after that
-  run. The test file was then re-run on its own: 14 passed, 0 failed.
-- The scheduler double in `scripts/native_deadline_probe.ts` was also fixed
-  after that run. It lacked `evolutionWork` and `markBackgroundOperation`, so a
-  full-measure result was recorded as a training failure. The double is now the
-  exported `schedulerNeat`, and `test/scripts/NativeBackpropScripts.ts` sends a
-  full-measure reply through it with no native engine: 16 passed, 0 failed. With
-  the two members removed, the new test failed with
-  `neat.evolutionWork is not a function`. Eight test files that call
-  `scheduleTraining` with other stubs, and
-  `test/NEAT/TrainingResultFineTuneCooperative.ts`, were re-run: 52 passed, with
-  no missing-member error.
-- The gate run includes `test/creature/EvolveDirLateTrainingResult.ts` and
-  `test/creature/EvolveWatchdogWiring_test.ts`, which train end to end through
-  the new handler.
-- `test/NEAT/TrainingResultFineTuneCooperative.ts` (new):
-  - The eight tests written first, run against the original production files,
-    gave 7 failed and 1 passed. The pass was the slow-sub-step positive control.
-    Two of the failures (a disposed creature and a watchdog sweep) inject events
-    the old synchronous code could not meet, so they guard the new design, not
-    the original fault.
-  - Two later tests cover label restoration. Both failed when the restore was
-    replaced with a plain phase marker.
-  - One test covers a replaced task. It failed when the check looked only at the
-    UUID.
-  - Other tests cover the end time with its allowed control, the regression
-    count, and the trace being on disk when the promise settles.
+- Before `Develop` was merged in,
+  `./quality.sh --skip-discovery --rust-scorer-bin=…`: exit 0, **10,036 passed,
+  0 failed, 45 ignored**. That host had no native scorer or trainer, so both
+  were built from their default branches.
+- The pool-choice test, the failure message and some comment and documentation
+  wording came after that run. The new file, the two cooperative fine-tune files
+  and `test/blackbox/FineTune.ts` and `test/blackbox/Retry.ts` were then re-run:
+  47 passed, 0 failed.
+- On the merged code: `deno fmt --check`, `deno lint src test bench mod.ts` and
+  `deno check` pass. The new file, the two cooperative fine-tune files and the
+  four `test/architecture/training/` files that #4396 added or changed: 79
+  passed, 0 failed. The full suite was not re-run here.
+- `test/NEAT/FineTuneCompactionOffThread.ts` (new, 10 tests). With the worker
+  route switched off, the six tests of waiting, retry, training result, end time
+  and failure (two) failed; the other three then in the file passed, as they
+  should. It covers:
+  - a real worker isolate giving the same candidates as the inline route, and
+    none for a creature with nothing to compact;
+  - timers still firing while the reply is held back, and one request however
+    many pairings there are;
+  - the retry pairing and the training result;
+  - the end time passing during the wait, with a control that waits and uses the
+    answer, and a late failure that is not an unhandled rejection;
+  - an error reply and a rejection, each logged with its cause;
+  - which worker is chosen, within a pool and between pools;
+  - the inline route when no worker is eligible.
 
-Guards on the new path:
+Edits to existing tests, with no assertion or expected value changed: the worker
+pool stubs in `test/NEAT/ScheduledTrainingIterations.ts`,
+`test/NEAT/ScheduledTrainingLogLine.ts`,
+`test/NEAT/ScheduledTrainingOutputWeights.ts`,
+`test/NEAT/SchedulingRepeatGuard.ts`,
+`test/NEAT/TrainingResultFineTuneCooperative.ts`,
+`test/NEAT/TrainingTaskCapture.ts`, `test/NEAT/TrainingTaskDeadlineImmutable.ts`
+and `test/NEAT/UnmeasuredTimeoutNotScored.ts`, and in
+`scripts/native_deadline_probe.ts`, gain a `selectShortTaskWorker` that offers
+no worker. They keep testing the inline route.
 
-- **Kept:** abandonment and "still the current task" are checked before and
-  after the fine-tune; the end time and abandonment are checked before each
-  sub-step.
-- **Excluded:** the per-task watchdog, because the request has been answered.
-
-Edits to existing tests, with no assertion, fixture or argument changed:
-
-- `test/blackbox/BackTrack.ts`, `test/blackbox/FineTune.ts`,
-  `test/blackbox/FineTuneChangedSquash_test.ts`,
-  `test/blackbox/FineTuneExactZeroProbes.ts`,
-  `test/blackbox/FineTuneForwardOnlyMissingSynapses.ts`,
-  `test/blackbox/FineTuneUUID.ts`, `test/blackbox/FineTuneZeroScore.ts`,
-  `test/blackbox/MemeticAncestry.ts`, `test/blackbox/MemeticPreserved.ts`,
-  `test/blackbox/MissingSynapses.ts`, `test/blackbox/Retry.ts` and
-  `test/NEAT/FineTuneCooperative.ts`: await the cooperative driver in place of
-  the deleted synchronous one.
-- `test/creature/ShallowClone.ts`: comment only.
-- `test/NEAT/TrainingTaskCapture.ts`: CI on `d9fbe69e` failed "a dispatched task
-  is captured until it settles" with `Unexpected end of JSON input`. The test
-  read the capture as soon as the file existed, before `Deno.writeTextFile` had
-  filled it. It now retries the read until the JSON is complete. The race is not
-  from this change: the test, the capture module and the dispatch lines match
-  `Develop`.
-- `test/NEAT/UnmeasuredTimeoutNotScored.ts`: its stub `Neat` gains the members
-  the handler now calls.
-
-Not checked: any fleet host, the Discovery library step (`--skip-discovery`),
-and the `scheduler-productive` probe against a real native trainer since its
-double was fixed. No trainer library resolves on this host now, so
-`test/architecture/training/NativeDeadlineIntegration.ts` reports its five cases
-as ignored; the CI job that sets the engine directories runs them.
+Not checked: any fleet host, a whole evolution run on a fleet creature, and the
+Discovery library step (`--skip-discovery`).

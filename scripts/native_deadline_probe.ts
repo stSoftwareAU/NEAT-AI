@@ -460,7 +460,11 @@ export function schedulerNeat(
   tracker: TrainingRegressionTracker,
   onComplete: (result: ResponseData) => void,
 ): Neat {
-  const pool = { selectWorker: () => worker, getIdleWorkers: () => [] };
+  const pool = {
+    selectWorker: () => worker,
+    selectShortTaskWorker: () => undefined,
+    getIdleWorkers: () => [],
+  };
   const fineTuning: Pick<Neat, "evolutionWork" | "markBackgroundOperation"> = {
     evolutionWork: () => ({
       abandoned: () => false,

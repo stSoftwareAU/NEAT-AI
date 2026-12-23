@@ -9,6 +9,8 @@ import {
   type CoreCompactRequest,
   type CoreCompactSuccess,
   coreCompactVariants,
+  type CoreCompactVariantsRequest,
+  type CoreCompactVariantsSuccess,
 } from "@wasm/WasmCompactCreature.ts";
 
 function requestFor(
@@ -34,7 +36,7 @@ function requestFor(
   };
 }
 function candidate(
-  request: CoreCompactRequest,
+  request: Pick<CoreCompactRequest, "creature">,
   result: CoreCompactSuccess | CoreCompactRefusal,
 ): Creature | undefined {
   if (!result.ok || result.outcome === "noOp") return undefined;
@@ -50,13 +52,17 @@ function candidate(
     throwOnRecurrent: "never",
   });
 }
-export function compactCreatureVariants(
+/**
+ * The main-thread half of a variants compaction that comes before the core call:
+ * the request, which may be sent to a worker isolate (Issue #4316).
+ */
+export function compactVariantsRequest(
   creature: Creature,
   feedbackLoop: boolean,
   mcmcTemperature?: number,
-): CompactVariants {
+): CoreCompactVariantsRequest {
   const request = requestFor(creature, feedbackLoop, mcmcTemperature);
-  const result = coreCompactVariants({
+  return {
     ...request,
     mode: "variants",
     frozenSynapses: request.creature.synapses.filter((synapse) =>
@@ -66,11 +72,34 @@ export function compactCreatureVariants(
       toUUID: synapse.toUUID!,
       type: synapse.type,
     })),
-  });
-  if (!result.ok) return {};
-  const safe = candidate(request, result.safe);
+  };
+}
+
+/**
+ * The half after the core call: turns core's answer to `request` into
+ * Creatures. Tags the answer's creatures in place, so use an answer once.
+ */
+export function compactVariantsFromAnswer(
+  request: CoreCompactVariantsRequest,
+  answer: CoreCompactVariantsSuccess | CoreCompactRefusal,
+): CompactVariants {
+  if (!answer.ok) return {};
+  const safe = candidate(request, answer.safe);
   if (!safe) return {};
-  return { safe, aggressive: candidate(request, result.aggressive) ?? safe };
+  return { safe, aggressive: candidate(request, answer.aggressive) ?? safe };
+}
+
+export function compactCreatureVariants(
+  creature: Creature,
+  feedbackLoop: boolean,
+  mcmcTemperature?: number,
+): CompactVariants {
+  const request = compactVariantsRequest(
+    creature,
+    feedbackLoop,
+    mcmcTemperature,
+  );
+  return compactVariantsFromAnswer(request, coreCompactVariants(request));
 }
 export function compactCreature(
   creature: Creature,

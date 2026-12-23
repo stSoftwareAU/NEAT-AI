@@ -212,6 +212,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4316:** fine-tune's compaction no longer holds the main thread (one
+  synchronous core call of about 26 s on fleet creatures). The core call now
+  runs in a pool worker while the main thread waits, reported as
+  `fine-tune-yield`, with the same candidates as before. The wait ends on
+  abandonment or at the run's end time. With no eligible worker it compacts
+  inline as before; a failed worker compaction is logged and that fine-tune goes
+  on without compaction candidates.
+
 - **Issue #4394:** a native `trainDir` run stopped at its deadline no longer
   runs the synchronous, uninterruptible finalisation stages (synthetic-synapse
   compaction, the exact-zero pass, `compactUnused`, `compactVariants`), which on

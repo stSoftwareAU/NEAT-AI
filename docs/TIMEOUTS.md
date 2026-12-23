@@ -163,37 +163,51 @@ reading population members that teardown may already have disposed.
 Fine-tune (`FindTunePopulation.make`) uses the same scheduler. It yields on
 entry, and again before each sub-step of each pairing, re-checking admission
 each time (Issue #4316). The sub-steps are: the compaction (both variants are
-computed in one sub-step); each accepted candidate's `fix()`, exact-zero
-finalisation (only when the candidate carries alignment probes), memetic prune
-and UUID hash; and each `tuneRandomize` attempt inside `fineTuneSteps`. The
-watchdog's operation names the sub-step about to run:
-`operation=fine-tune-compact`, `fine-tune-tune`, `fine-tune-fix`,
+computed in one sub-step, whose core call runs in a pool worker); each accepted
+candidate's `fix()`, exact-zero finalisation (only when the candidate carries
+alignment probes), memetic prune and UUID hash; and each `tuneRandomize` attempt
+inside `fineTuneSteps`. The watchdog's operation names the sub-step about to
+run: `operation=fine-tune-compact`, `fine-tune-tune`, `fine-tune-fix`,
 `fine-tune-exact-zero`, `fine-tune-prune` or `fine-tune-uuid`. Once per
 generation, before the pairings, the memetic restore is reported as
 `operation=fine-tune-restore`. Each sub-step on its own is still synchronous: a
-single `fix()` or compaction holds the thread for its whole run, and a stall
-inside one is named by its label. Fine-tune stops admitting sub-steps once the
-generation is abandoned past the hard deadline, or once the run's soft end time
-(`timeoutMinutes`, `endTimeTS`) has passed. Candidates already accepted are kept
-and the generation finishes. At the end time, fine-tune logs
-`[Neat] fine-tune reached the run's end time` with the number of candidates
-kept. On abandonment the generation returns straight after fine-tune, before
-parent selection and breeding, and its uncommitted changes are discarded. The
-pairings of the generation's fittest creature share one compaction of it, so
-`fine-tune-compact` costs time only at the first of those pairings. While the
-thread is yielded the operation reads `operation=fine-tune-yield`: a stall line
-naming it means that work other than fine-tune held the thread.
+single `fix()` holds the thread for its whole run, and a stall inside one is
+named by its label.
+
+The compaction's core call runs in a pool worker (Issue #4316), chosen from the
+workers with no long task and no discovery in flight. `fine-tune-compact` covers
+building the request and, after the answer, loading the candidates; when no
+worker can take it, it covers the whole compaction, inline on the main thread.
+While fine-tune waits for the worker the operation reads
+`operation=fine-tune-yield`, and the wait ends when the generation is abandoned
+or the end time passes (the worker's late answer is dropped). A failed worker
+compaction is logged at error level and that fine-tune goes on without
+compaction candidates.
+
+Fine-tune stops admitting sub-steps once the generation is abandoned past the
+hard deadline, or once the run's soft end time (`timeoutMinutes`, `endTimeTS`)
+has passed. Candidates already accepted are kept and the generation finishes. At
+the end time, fine-tune logs `[Neat] fine-tune reached the run's end time` with
+the number of candidates kept. On abandonment the generation returns straight
+after fine-tune, before parent selection and breeding, and its uncommitted
+changes are discarded. The pairings of the generation's fittest creature share
+one compaction of it, so `fine-tune-compact` costs time only at the first of
+those pairings. While the thread is yielded the operation reads
+`operation=fine-tune-yield`. Waiting for a worker holds nothing, so a stall line
+naming it means that something else held the thread, or the structured clone of
+a compaction request or answer. That clone runs on the main thread under this
+label, and it is short.
 
 The fine-tune of a training result (backtracked then forward, popSize 1) yields
-before each sub-step in the same way and shares one compaction (Issue #4316).
-Its operations are reported as `training-fine-tune-…` (including
-`training-fine-tune-yield`) under whatever phase the run is in; when the
-fine-tune ends, the operation the run had last reported is published again, so a
-wait such as `await-breeding` keeps its name. It stops admitting sub-steps by
-the same rule, on abandonment or once the run's end time has passed. At the end
-time the training result is still recorded, with whichever variants were made;
-if the fine-tune was cut short and made none, a higher training error is not
-counted as a regression.
+before each sub-step in the same way and shares one compaction, run in a pool
+worker in the same way (Issue #4316). Its operations are reported as
+`training-fine-tune-…` (including `training-fine-tune-yield`) under whatever
+phase the run is in; when the fine-tune ends, the operation the run had last
+reported is published again, so a wait such as `await-breeding` keeps its name.
+It stops admitting sub-steps by the same rule, on abandonment or once the run's
+end time has passed. At the end time the training result is still recorded, with
+whichever variants were made; if the fine-tune was cut short and made none, a
+higher training error is not counted as a regression.
 
 At these boundaries, a run-scoped scheduler yields on entry and once 10 ms have
 elapsed since its last task turn; short operations share a task turn.
@@ -1382,7 +1396,8 @@ one idle aarch64 Linux host running Deno 2.9.8 (a shared host, not a gate;
 
 From Issue #4231, fine-tune yields to the event loop, and from Issue #4316 it
 does so before each sub-step rather than only between candidates, so this block
-is no longer one synchronous stretch. Each sub-step remains synchronous (see
+is no longer one synchronous stretch. Each sub-step remains synchronous, except
+that the compaction's core call runs in a pool worker when one can take it (see
 [cooperative generation construction](#cooperative-generation-construction)).
 
 The 7.1.41 log cannot say how much of each generation's unitemised time is the

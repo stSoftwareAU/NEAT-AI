@@ -96,7 +96,11 @@ async function run(measure: Measure) {
       response: Promise.resolve(reply(c)),
     }),
   };
-  const pool = { selectWorker: () => worker, getIdleWorkers: () => [] };
+  const pool = {
+    selectWorker: () => worker,
+    selectShortTaskWorker: () => undefined,
+    getIdleWorkers: () => [],
+  };
   const neat = {
     config: createNeatConfig({}),
     currentGeneration: 9,

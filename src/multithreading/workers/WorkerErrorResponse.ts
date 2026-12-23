@@ -67,6 +67,9 @@ export function buildWorkerErrorResponse(
     errorResponse.breed = {
       success: false,
     };
+  } else if (data.compactVariants) {
+    // Issue #4316: leave `compactVariants` unset. Callers must honour `error`
+    // rather than read a fabricated answer.
   }
 
   return errorResponse;

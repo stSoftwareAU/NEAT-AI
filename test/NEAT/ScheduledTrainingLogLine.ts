@@ -24,10 +24,12 @@ const worker = {
 function stubNeat(heavyIdle: boolean): Neat {
   const heavy = {
     selectWorker: () => heavyIdle ? worker : undefined,
+    selectShortTaskWorker: () => undefined,
     getIdleWorkers: () => [],
   };
   const fast = {
     selectWorker: () => undefined,
+    selectShortTaskWorker: () => undefined,
     getIdleWorkers: () => [worker],
     hasHealthyWorker: () => true,
   };
