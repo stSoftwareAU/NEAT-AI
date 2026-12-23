@@ -171,6 +171,10 @@ async function runFallbackAnalysis(
       nativeAttempted = true;
       return null;
     },
+    // Native ranking is refused too, as the real one does with no library
+    // loaded (it returns null). Otherwise an installed Discovery library ranks
+    // focus itself and picks output-0, not the slow neuron the test asserts on.
+    rankFocusNeurons: () => null,
     readDiscoveryRecords: () => {
       // Focus selection reads before the chunk loop; keep those empty.
       if (!nativeAttempted) return { success: true, records: [] };
