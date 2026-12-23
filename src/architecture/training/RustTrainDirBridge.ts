@@ -25,9 +25,9 @@
  * Deadline (Issue #4119): the run's one absolute timeout, `setup.timeoutTS`,
  * goes to the trainer as `deadlineEpochMs` only when the library advertises
  * the deadline capability. A capable trainer's response is the whole summary.
- * A timed-out run returns on the normal result path. A legacy library never
- * receives the deadline, and a run with a deadline on one logs a warning once
- * per library.
+ * A timed-out run returns on the normal result path, without the unbounded
+ * finalisation stages (Issue #4394). A legacy library never receives the
+ * deadline, and a run with a deadline on one logs a warning once per library.
  *
  * Backend report (Issue #4146): each native train writes one
  * `[training-backend]` line before invoking native training (see
@@ -54,7 +54,11 @@ import type {
 import { getLogger } from "@utils/Logger.ts";
 import { getTag } from "@stsoftware/tags/mod";
 import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
-import { finaliseTraining } from "@architecture/training/TrainingTeardown.ts";
+import {
+  finaliseDeadlineStopped,
+  finaliseTraining,
+  returnInputCreature,
+} from "@architecture/training/TrainingTeardown.ts";
 import type { TrainingSetupState } from "@architecture/training/TrainingSetup.ts";
 import type { TrainingLoopResult } from "@architecture/training/TrainingLoop.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
@@ -97,6 +101,7 @@ interface NativeRunDetail {
   bestMeasure: NativeBackpropMeasure;
   /** Phase the run stopped in; `undefined` when it did not time out. */
   phase: string | undefined;
+  /** `false` when the run did not time out. */
   weightsChanged: boolean;
 }
 
@@ -477,9 +482,16 @@ function packageTrainingResult(
 ): TrainingResult {
   // Read before `loadFrom`, while the creature still carries its pre-training tags.
   const carriedError = preTrainingErrorTag(creature);
-  creature.loadFrom(bestJson, false, "training:rustTrainDir");
-
   const native = summary.native;
+  // Issue #4394: only a timeout reports `weightsChanged`, and only a timed-out
+  // run can end with no completed epoch: a stopped run that trained nothing.
+  const untrained = native !== undefined && summary.timedOut &&
+    summary.completedEpochs === 0 && !native.weightsChanged;
+  // An untrained run's live creature already is the input.
+  if (!untrained) {
+    creature.loadFrom(bestJson, false, "training:rustTrainDir");
+  }
+
   let bestError = summary.bestMse;
   let errorNote = "";
   if (native !== undefined && native.bestMeasure.kind === "full") {
@@ -499,56 +511,55 @@ function packageTrainingResult(
     getLogger().info(
       `Training ${blue(setup.ID)} stopped by the native deadline (phase ${
         native.phase ?? "unknown"
-      }, ${summary.completedEpochs} epoch(s), weights changed: ${native.weightsChanged}, best measure: ${native.bestMeasure.kind})${errorNote}`,
+      }, ${summary.completedEpochs} epoch(s), weights changed: ${native.weightsChanged}, best measure: ${native.bestMeasure.kind})${errorNote}${
+        untrained
+          ? "; returning the input creature"
+          : "; returning the trained weights without a compacted copy"
+      }`,
     );
   }
 
-  const loop: TrainingLoopResult = {
-    iteration: Math.max(1, summary.completedEpochs),
-    bestError,
-    bestCreatureJSON: creature.exportJSON(),
-    // The Rust trainer accumulates the trace; the TypeScript state stays empty.
-    bestTraceJSON: nativeTrace ?? creature.traceJSON(),
-    timedOut: summary.timedOut,
+  const iteration = Math.max(1, summary.completedEpochs);
+  const finalise = (): TrainingResult => {
+    if (untrained) {
+      return returnInputCreature(creature, setup.syntheticKeys, {
+        ID: setup.ID,
+        iteration,
+        error: bestError,
+      });
+    }
+    const loop: TrainingLoopResult = {
+      iteration,
+      bestError,
+      bestCreatureJSON: creature.exportJSON(),
+      // The Rust trainer accumulates the trace; the TypeScript state stays empty.
+      bestTraceJSON: nativeTrace ?? creature.traceJSON(),
+      timedOut: summary.timedOut,
+    };
+    // Issue #4394: a timed-out run is already past its deadline, so it runs
+    // none of the unbounded synchronous finalisation stages.
+    return summary.timedOut
+      ? finaliseDeadlineStopped(
+        creature,
+        loop,
+        setup.iterationConfig.plankConstant,
+        setup.syntheticKeys,
+        setup.ID,
+      )
+      : finaliseTraining(
+        creature,
+        loop,
+        setup.iterationConfig,
+        setup.iterations,
+        setup.feedbackLoop,
+        setup.syntheticKeys,
+        setup.ID,
+      );
   };
-
-  // Issue #4119: finalisation must fit the original deadline plus the
-  // watchdog grace. Finalisation asks before each optional compaction stage;
-  // once a deadline-stopped native run finds that window spent, the compacted
-  // copy is dropped: an explicit, logged degraded outcome that still returns
-  // the trained weights, instead of compacting past the window and tripping
-  // the watchdog.
-  let windowSpent = false;
-  const windowSpentNow = (): boolean => {
-    if (windowSpent) return true;
-    if (
-      native === undefined || !summary.timedOut ||
-      !isFinalisationWindowSpent(setup.timeoutTS, finalisationNow())
-    ) return false;
-    windowSpent = true;
-    getLogger().warn(
-      `Training ${
-        blue(setup.ID)
-      } native adapter finalisation passed the watchdog window (deadline + ${
-        TRAINING_TASK_WATCHDOG_GRACE_MS / 1000
-      } s); returning the trained weights without the compacted copy.`,
-    );
-    return true;
-  };
-
-  const finalised = finaliseTraining(
-    creature,
-    loop,
-    setup.iterationConfig,
-    setup.iterations,
-    setup.feedbackLoop,
-    setup.syntheticKeys,
-    setup.ID,
-    { skipCompaction: windowSpentNow },
-  );
+  const finalised = finalise();
 
   if (
-    native !== undefined && !windowSpent && summary.timedOut &&
+    native !== undefined && summary.timedOut &&
     isFinalisationWindowSpent(setup.timeoutTS, finalisationNow())
   ) {
     getLogger().warn(

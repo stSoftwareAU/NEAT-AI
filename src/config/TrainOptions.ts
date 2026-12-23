@@ -64,7 +64,8 @@
  *
  * **TypeScript-only orchestration**
  * - `plankConstant` — synthetic synapses smaller than this are pruned, and
- *   the trained creature is compacted with it, after the Rust trainer returns
+ *   the trained creature is compacted with it, after the Rust trainer returns.
+ *   A run stopped at its deadline is not compacted (Issue #4394)
  *
  * **Task deadline (Issue #4119)**: `trainingTimeOutMinutes` and
  * `hardDeadlineTS` feed one effective deadline, the earlier of `hardDeadlineTS`

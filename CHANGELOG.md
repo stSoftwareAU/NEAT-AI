@@ -219,6 +219,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   abandonment or at the run's end time. With no eligible worker it compacts
   inline as before; a failed worker compaction is logged and that fine-tune goes
   on without compaction candidates.
+
+- **Issue #4394:** a native `trainDir` run stopped at its deadline no longer
+  runs the synchronous, uninterruptible finalisation stages (synthetic-synapse
+  compaction, the exact-zero pass, `compactUnused`, `compactVariants`), which on
+  large creatures can outlast the watchdog grace. With no completed epoch and
+  unchanged weights the input creature is returned as it arrived; otherwise the
+  trained weights are returned without a compacted copy. A run that finishes
+  before its deadline is finalised in full, as before.
+
 - **Issue #4316:** a settling training result no longer freezes the main thread
   while it is fine-tuned. The two fine-tunes now yield before each sub-step and
   share one compaction, as do the pairings of each generation's fine-tune. Like

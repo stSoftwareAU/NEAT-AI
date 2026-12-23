@@ -49,9 +49,12 @@ faster core. #4395 split the fine-tune of a training result.
 ### Undiscoverable Facts
 
 - Intent revalidation: unverified — reviewed Develop@db7cc828f6b4 — since
-  2026-12-17T09:06:49Z (issue opened). Classification: partially superseded. The
-  head of `Develop` is #4395 itself. Items 1, 2, 4 and 5 are delivered; item 3
-  was partly open and item 6 needs a released version.
+  2026-12-17T09:06:49Z (issue opened). Classification: partially superseded.
+  That commit is #4395 itself. Items 1, 2, 4 and 5 are delivered; item 3 was
+  partly open and item 6 needs a released version. `Develop` has since gained
+  #4396 (Issue #4394), which changes `trainDir` finalisation and is merged into
+  this branch. The only conflict was in `CHANGELOG.md`, where both entries are
+  kept.
 - The fleet logs quoted on the issue name `fine-tune-compact` stalls of 77 s to
   179 s, so that host runs the call several times slower than this one.
 - Before #4395 a training result was fine-tuned inside whatever sub-step the run
@@ -91,10 +94,10 @@ hold was `fine-tune-fix`.
 
 ### What the 601 s freeze was
 
-The seven `GRQ-11-nigel.log` files quoted on the issue are still in the history
-of GRQ-logs. In them, every stall over 100 s with a fine-tune label has training
-results finalising inside it, except the `fine-tune-compact` stalls and three on
-9.1.27 described below the table:
+The seven `GRQ-11-nigel.log` files quoted on the issue are still in the fleet
+log repository's history. In them, every stall over 100 s with a fine-tune label
+has training results finalising inside it, except the `fine-tune-compact` stalls
+and three on 9.1.27 described below the table:
 
 | Log (NEAT-AI)       | Stalled operation      | Held  | Results finalised in it |
 | ------------------- | ---------------------- | ----- | ----------------------- |
@@ -223,13 +226,18 @@ and `docs/ENGINEERING_PRINCIPLES.md`.
 
 ## Test Plan
 
-- `./quality.sh --skip-discovery --rust-scorer-bin=…`: exit 0, **10,036 passed,
-  0 failed, 45 ignored**. This host has no native scorer or trainer, so both
+- Before `Develop` was merged in,
+  `./quality.sh --skip-discovery --rust-scorer-bin=…`: exit 0, **10,036 passed,
+  0 failed, 45 ignored**. That host had no native scorer or trainer, so both
   were built from their default branches.
 - The pool-choice test, the failure message and some comment and documentation
   wording came after that run. The new file, the two cooperative fine-tune files
   and `test/blackbox/FineTune.ts` and `test/blackbox/Retry.ts` were then re-run:
   47 passed, 0 failed.
+- On the merged code: `deno fmt --check`, `deno lint src test bench mod.ts` and
+  `deno check` pass. The new file, the two cooperative fine-tune files and the
+  four `test/architecture/training/` files that #4396 added or changed: 79
+  passed, 0 failed. The full suite was not re-run here.
 - `test/NEAT/FineTuneCompactionOffThread.ts` (new, 10 tests). With the worker
   route switched off, the six tests of waiting, retry, training result, end time
   and failure (two) failed; the other three then in the file passed, as they

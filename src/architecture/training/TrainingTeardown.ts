@@ -13,7 +13,10 @@ import { compactUnused } from "@compact/CompactUnused.ts";
 import { ageNewbornGrace } from "@architecture/NewbornGrace.ts";
 import { selectCompactVariant } from "@compact/CompactVariants.ts";
 import { validateOrDiagnose } from "@utils/Diagnostics.ts";
-import { removeSyntheticSynapses } from "@propagate/RemoveSyntheticSynapses.ts";
+import {
+  dropSyntheticProbes,
+  removeSyntheticSynapses,
+} from "@propagate/RemoveSyntheticSynapses.ts";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 import type {
@@ -24,6 +27,24 @@ import type { SynapseTrace } from "@architecture/SynapseInterfaces.ts";
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import type { TrainingLoopResult } from "@architecture/training/TrainingLoop.ts";
+
+/** The unbounded synchronous stages of finalisation; production always uses the real ones. */
+const realStages = {
+  finaliseExactZero,
+  compactUnused,
+  removeSyntheticSynapses,
+};
+let stages = realStages;
+
+/**
+ * Test seam (Issue #4394): replace stages so a test can charge them to a fake
+ * clock. Pass nothing to restore.
+ */
+export function __setFinalisationStagesForTests(
+  overrides: Partial<typeof realStages> = {},
+): void {
+  stages = { ...realStages, ...overrides };
+}
 
 /**
  * Re-align a trace to the cleaned creature's synapse
@@ -80,13 +101,18 @@ export function pruneSyntheticSynapses(
   bestTraceJSON: CreatureTrace,
   syntheticKeys: Set<string> | undefined,
   plankConstant: number,
+  remove: (
+    creature: Creature,
+    syntheticKeys: Set<string>,
+    plankConstant: number,
+  ) => unknown = stages.removeSyntheticSynapses,
 ): { bestCreatureJSON: CreatureExport; bestTraceJSON: CreatureTrace } {
   if (!syntheticKeys || syntheticKeys.size === 0) {
     return { bestCreatureJSON, bestTraceJSON };
   }
 
   // Issue #1923: Remove synthetic synapses after training completes.
-  removeSyntheticSynapses(creature, syntheticKeys, plankConstant);
+  remove(creature, syntheticKeys, plankConstant);
   // Invalidate caches after structural change.
   creature.clearState();
 
@@ -158,13 +184,70 @@ export function pruneSyntheticSynapses(
 }
 
 /**
+ * The result without a compacted copy. One training round has completed, so
+ * newborn grace ages on the creature and the trace (Issue #3970).
+ */
+function withoutCompactedCopy(
+  creature: Creature,
+  loop: TrainingLoopResult,
+  trace: CreatureTrace,
+  ID: string,
+): TrainingResult {
+  ageNewbornGrace(creature);
+  ageNewbornGrace(trace);
+  return {
+    ID,
+    iteration: loop.iteration,
+    error: loop.bestError,
+    trace,
+    compact: undefined,
+  };
+}
+
+/**
+ * Finalise a run stopped by its deadline (Issue #4394). Exact-zero
+ * finalisation and compaction are synchronous and uninterruptible, so on a
+ * large creature any one of them can overrun the watchdog grace: none runs, and
+ * there is no teardown restore. Untrained synthetic probes are disconnected
+ * and the trace re-aligned. An edge left at exact zero is finalised later by
+ * the main loop's mutation (`src/creature/CreatureMutation.ts`) and breeding
+ * (`src/architecture/Offspring.ts`) passes.
+ */
+export function finaliseDeadlineStopped(
+  creature: Creature,
+  loop: TrainingLoopResult,
+  plankConstant: number,
+  syntheticKeys: Set<string> | undefined,
+  ID: string,
+): TrainingResult {
+  const { bestTraceJSON } = pruneSyntheticSynapses(
+    creature,
+    loop.bestCreatureJSON,
+    loop.bestTraceJSON,
+    syntheticKeys,
+    plankConstant,
+    dropSyntheticProbes,
+  );
+  return withoutCompactedCopy(creature, loop, bestTraceJSON, ID);
+}
+
+/**
+ * The result for a stopped run that trained nothing (Issue #4394): the input
+ * creature, with every synthetic probe disconnected. Newborn grace does not
+ * age, as no training round completed.
+ */
+export function returnInputCreature(
+  creature: Creature,
+  syntheticKeys: Set<string> | undefined,
+  outcome: Pick<TrainingResult, "ID" | "iteration" | "error">,
+): TrainingResult {
+  dropSyntheticProbes(creature, syntheticKeys, Infinity);
+  return { ...outcome, trace: creature.traceJSON(), compact: undefined };
+}
+
+/**
  * Finalise training: load best creature, prune synthetic synapses,
  * compact, and package the final result.
- *
- * `options.skipCompaction` returns the trained creature without the compacted
- * copy (Issue #4119: the finalisation budget is already spent). A function is
- * asked before each compaction stage, so a budget that runs out part-way
- * through stops the remaining, optional work instead of finishing it.
  */
 export function finaliseTraining(
   creature: Creature,
@@ -174,7 +257,6 @@ export function finaliseTraining(
   feedbackLoop: boolean,
   syntheticKeys: Set<string> | undefined,
   ID: string,
-  options: { skipCompaction?: boolean | (() => boolean) } = {},
 ): TrainingResult {
   let { bestCreatureJSON, bestTraceJSON } = loop;
 
@@ -205,40 +287,20 @@ export function finaliseTraining(
   // which a structural finalisation can shift; the synthetic prune itself
   // marks its zeroed edges as probes. A refusal throws `TopologyError`; there
   // is no TS fallback.
-  finaliseExactZero(creature);
-
-  // Issue #4119: a native run that is already past its deadline-plus-grace
-  // window returns the trained weights without the optional compacted copy.
-  const skipCompaction = options.skipCompaction;
-  const compactionSkipped = (): boolean =>
-    typeof skipCompaction === "function"
-      ? skipCompaction()
-      : skipCompaction === true;
-  const withoutCompactedCopy = (): TrainingResult => {
-    ageNewbornGrace(creature);
-    ageNewbornGrace(bestTraceJSON);
-    return {
-      ID,
-      iteration: loop.iteration,
-      error: loop.bestError,
-      trace: bestTraceJSON,
-      compact: undefined,
-    };
-  };
-  if (compactionSkipped()) return withoutCompactedCopy();
+  stages.finaliseExactZero(creature);
 
   let compact: Creature | undefined;
   let compactWasAged = false;
   try {
-    compact = compactUnused(bestTraceJSON, iterationConfig.plankConstant);
+    compact = stages.compactUnused(
+      bestTraceJSON,
+      iterationConfig.plankConstant,
+    );
     // Issue #3970: `compactUnused` spends a grace round on the copy it returns.
     // The `compactVariants` fallback below does not, so record which lineage
     // produced `compact` and spend the round explicitly when it did not.
     compactWasAged = compact !== undefined;
     if (!compact) {
-      // Issue #4119: `compactUnused` can take long enough to spend the window;
-      // the variant search that follows is the larger, optional cost.
-      if (compactionSkipped()) return withoutCompactedCopy();
       // Issue #3037: select the best of the safe + aggressive compaction
       // candidates (the safe variant is the floor; identical variants dedupe).
       compact = selectCompactVariant(
@@ -253,7 +315,7 @@ export function finaliseTraining(
     getLogger().warn(
       `[training-compaction] task=${ID} request refused; retaining trained result without compacted copy: ${error.message}`,
     );
-    return withoutCompactedCopy();
+    return withoutCompactedCopy(creature, loop, bestTraceJSON, ID);
   }
 
   // Issue #3383: validate (and repair) the compact creature before it is

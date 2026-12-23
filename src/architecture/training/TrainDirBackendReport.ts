@@ -17,7 +17,7 @@
  *   before the response is parsed or packaged. `timedOut=unknown` means the
  *   engine did not report it (legacy FFI). A native call that throws writes no
  *   phase line: the task fails with its error.
- * - `finalised` is written when packaging and compaction finish.
+ * - `finalised` is written when packaging and any compaction finish.
  *
  * Triage: a backend line with no `native-returned` line means the native call
  * had not returned, or it threw (the task's error says which). A
