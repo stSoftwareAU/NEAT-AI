@@ -1,13 +1,13 @@
 import { assert } from "@std/assert";
 import { Creature } from "@creature";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 
 /**
  * Regression test for issue #2295:
  * fineTuneImprovement must accept a fittest creature with score === 0.
  * Previously, `assert(fittest.score)` failed because 0 is falsy.
  */
-Deno.test("fineTuneImprovement accepts zero score", () => {
+Deno.test("fineTuneImprovement accepts zero score", async () => {
   const previousFittest = Creature.fromJSON({
     input: 2,
     output: 1,
@@ -35,7 +35,8 @@ Deno.test("fineTuneImprovement accepts zero score", () => {
   fittest.neurons[fittest.input].bias = 0.6;
 
   // This must NOT throw an AssertionError
-  const fineTuned = fineTuneImprovement(
+  const fineTuned = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previousFittest,
     false,
@@ -53,7 +54,7 @@ Deno.test("fineTuneImprovement accepts zero score", () => {
  * Verify that fineTuneImprovement still returns empty for undefined score
  * (the original guard should still work for genuinely missing scores).
  */
-Deno.test("fineTuneImprovement returns empty for non-finite score", () => {
+Deno.test("fineTuneImprovement returns empty for non-finite score", async () => {
   const previousFittest = Creature.fromJSON({
     input: 2,
     output: 1,
@@ -77,7 +78,8 @@ Deno.test("fineTuneImprovement returns empty for non-finite score", () => {
   fittest.score = NaN;
   previousFittest.score = -0.5;
 
-  const fineTuned = fineTuneImprovement(
+  const fineTuned = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previousFittest,
     false,
@@ -94,7 +96,7 @@ Deno.test("fineTuneImprovement returns empty for non-finite score", () => {
  * Verify that both fittest and previousFittest can have score 0
  * and the function returns empty (since scores are equal).
  */
-Deno.test("fineTuneImprovement returns empty when both scores are zero", () => {
+Deno.test("fineTuneImprovement returns empty when both scores are zero", async () => {
   const previousFittest = Creature.fromJSON({
     input: 2,
     output: 1,
@@ -118,7 +120,8 @@ Deno.test("fineTuneImprovement returns empty when both scores are zero", () => {
   fittest.score = 0;
   previousFittest.score = 0;
 
-  const fineTuned = fineTuneImprovement(
+  const fineTuned = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previousFittest,
     false,
@@ -134,7 +137,7 @@ Deno.test("fineTuneImprovement returns empty when both scores are zero", () => {
 /**
  * Verify that negative zero score is handled correctly.
  */
-Deno.test("fineTuneImprovement handles negative zero score", () => {
+Deno.test("fineTuneImprovement handles negative zero score", async () => {
   const previousFittest = Creature.fromJSON({
     input: 2,
     output: 1,
@@ -161,7 +164,8 @@ Deno.test("fineTuneImprovement handles negative zero score", () => {
   fittest.neurons[fittest.input].bias = 0.6;
 
   // Should not throw — -0 is a valid finite number
-  const fineTuned = fineTuneImprovement(
+  const fineTuned = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previousFittest,
     false,

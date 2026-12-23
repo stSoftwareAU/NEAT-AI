@@ -1,11 +1,11 @@
 import { assert } from "@std/assert";
 import { Creature } from "@creature";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 
 Deno.test(
   "fineTuneImprovement (forward-only) must not introduce backward synapses when copying missing synapses between different neuron orderings",
-  () => {
+  async () => {
     // Two valid forward-only creatures can share the same neuron UUIDs but have
     // different internal ordering. Copying a synapse by UUID across those
     // orderings can create a backward/recurrent connection in the target.
@@ -73,7 +73,8 @@ Deno.test(
     fittest.score = 10;
     previous.score = 9;
 
-    const tunedPopulation = fineTuneImprovement(
+    const tunedPopulation = await fineTuneImprovementCooperatively(
+      undefined,
       fittest,
       previous,
       false, // feedbackLoop=false => forward-only run

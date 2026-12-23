@@ -165,8 +165,8 @@ entry, and again before each sub-step of each pairing, re-checking admission
 each time (Issue #4316). The sub-steps are: the compaction (both variants are
 computed in one sub-step); each accepted candidate's `fix()`, exact-zero
 finalisation (only when the candidate carries alignment probes), memetic prune
-and UUID hash; and each `tuneRandomize` attempt inside `fineTuneImprovement`.
-The watchdog's operation names the sub-step about to run:
+and UUID hash; and each `tuneRandomize` attempt inside `fineTuneSteps`. The
+watchdog's operation names the sub-step about to run:
 `operation=fine-tune-compact`, `fine-tune-tune`, `fine-tune-fix`,
 `fine-tune-exact-zero`, `fine-tune-prune` or `fine-tune-uuid`. Once per
 generation, before the pairings, the memetic restore is reported as
@@ -179,8 +179,21 @@ and the generation finishes. At the end time, fine-tune logs
 `[Neat] fine-tune reached the run's end time` with the number of candidates
 kept. On abandonment the generation returns straight after fine-tune, before
 parent selection and breeding, and its uncommitted changes are discarded. The
-`fineTuneImprovement` call that merges a trained creature (popSize 1) is
-unchanged and stays synchronous.
+pairings of the generation's fittest creature share one compaction of it, so
+`fine-tune-compact` costs time only at the first of those pairings. While the
+thread is yielded the operation reads `operation=fine-tune-yield`: a stall line
+naming it means that work other than fine-tune held the thread.
+
+The fine-tune of a training result (backtracked then forward, popSize 1) yields
+before each sub-step in the same way and shares one compaction (Issue #4316).
+Its operations are reported as `training-fine-tune-…` (including
+`training-fine-tune-yield`) under whatever phase the run is in; when the
+fine-tune ends, the operation the run had last reported is published again, so a
+wait such as `await-breeding` keeps its name. It stops admitting sub-steps by
+the same rule, on abandonment or once the run's end time has passed. At the end
+time the training result is still recorded, with whichever variants were made;
+if the fine-tune was cut short and made none, a higher training error is not
+counted as a regression.
 
 At these boundaries, a run-scoped scheduler yields on entry and once 10 ms have
 elapsed since its last task turn; short operations share a task turn.
@@ -391,12 +404,13 @@ normal runs:
 
 - **A bounded grace cycle before force-abandon.** When the soft timeout passes,
   a worker that has hit its own per-task deadline has already returned
-  cooperatively — but its result-handling callback (which removes the task from
-  `trainingInProgress` / `discoveryInProgress`) runs as a microtask on the next
-  finish-up cycle. `Neat.finishUp()` now grants **one** grace cycle after the
-  wall-clock deadline passes, during which `awaitInFlightTasks()` drains those
-  settled promises, so a cooperatively-returning task removes itself instead of
-  being mislabelled "stuck" and force-abandoned the instant the deadline passes.
+  cooperatively, but its result is still to be handled. `Neat.finishUp()` grants
+  **one** grace cycle after the wall-clock deadline passes, during which
+  `awaitInFlightTasks()` drains settled promises, so a cooperatively-returning
+  task is not mislabelled "stuck" and force-abandoned the instant the deadline
+  passes. A trained result is fine-tuned over several event-loop turns (Issue
+  #4316), so one cycle may not be enough: its task is kept, with a deadline of
+  `Infinity`, until the result is recorded or the hard deadline passes.
   Genuinely stuck tasks (whose promise never settles) are still abandoned — by
   the per-task stuck-task watchdog (`abandonStuckTrainingTasks`, Issue #3053)
   and, as a final backstop, on the next cycle after the grace. That next cycle
@@ -405,7 +419,8 @@ normal runs:
   their own deadline + `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s), or every task
   once the hard deadline has passed; a task still inside its own window is
   waited on (Issue #4207), so a trainer that is about to return is not
-  cancelled. The run still finalises within a bounded window.
+  cancelled, and so is an answered task whose result is being fine-tuned. The
+  run still finalises within a bounded window.
 - **Sub-second training budgets are rejected, not silently run.**
   `scheduleTraining` computes each task's effective budget
   (`min(relative budget, endTimeTS, hardDeadlineTS) − now`, the earliest of the
@@ -436,7 +451,7 @@ Every abandon path now settles the work as well as the bookkeeping:
 
 - `WorkerHandler.trainTracked()` returns the dispatched `taskID` alongside the
   response promise, so the task is addressable.
-- `Neat.trainingTasks` maps each in-flight creature UUID to that
+- `Neat.trainingTasks` maps each unanswered creature UUID to that
   `{ worker, taskID }` handle.
 - `abandonStuckTrainingTasks`, the finish-up "Training timeout reached" clear
   and `abandonInFlightPastHardDeadline` all call `WorkerHandlerBase.cancelTask`,
@@ -902,18 +917,18 @@ measurement that tells the two apart.
   between generations), `fitness`, `sort`, `write-scores`, `fine-tune`,
   `parent-selection`, `result-processing`, `breeding`, `mutation`, `pre-warm` or
   `deduplication`. `fine-tune` covers the fine-tune population
-  (`FindTunePopulation.make`, which calls `fineTuneImprovement`) that runs
-  between write-scores and parent selection, yielding before each sub-step
-  (Issue #4316). `parent-selection` covers ranking, breeding-quota allocation
-  and, with a worker pool, each worker's first pair (selection, father copy and
-  request export). That first pair is dispatched without waiting for a timer
-  turn so the workers breed while result processing runs, as before. Every later
-  pair yields to the event loop first and is selected under `breeding`, with
-  `activeOperation` naming the step (`parent-selection`, then the father copy
-  and request export). The main-thread fallback with no worker pool is the one
-  behaviour change: every pair, the first included, is selected under
-  `breeding`. `result-processing` covers merging the completed training and
-  discovery results (`processCompletedResults`) while the workers breed.
+  (`FindTunePopulation.make`, which calls `fineTuneImprovementCooperatively`)
+  that runs between write-scores and parent selection, yielding before each
+  sub-step (Issue #4316). `parent-selection` covers ranking, breeding-quota
+  allocation and, with a worker pool, each worker's first pair (selection,
+  father copy and request export). That first pair is dispatched without waiting
+  for a timer turn so the workers breed while result processing runs, as before.
+  Every later pair yields to the event loop first and is selected under
+  `breeding`, with `activeOperation` naming the step (`parent-selection`, then
+  the father copy and request export). The main-thread fallback with no worker
+  pool is the one behaviour change: every pair, the first included, is selected
+  under `breeding`. `result-processing` covers merging the completed training
+  and discovery results (`processCompletedResults`) while the workers breed.
   `breeding` covers the wait for worker breeding: in it the main thread
   configures the mutator, selects every later pair and builds its father copy
   (`selectParent`, `findFather`, `createCompatibleFatherFromCreatures`,
@@ -1326,11 +1341,11 @@ at the end of fitness. Such blocks occur on this 24 GB host, which has no
 swap-backed heap grant.
 
 **Candidate for the unitemised time (inferred, not measured in the field).** The
-fine-tune population is one candidate. `FindTunePopulation.make` calls
-`fineTuneImprovement` several times per generation, synchronously on the main
-thread, and no phase marked it before the watchdog `fine-tune` phase and the
-`fineTune=` field. Indicative figures from one idle aarch64 Linux host running
-Deno 2.9.8 (a shared host, not a gate;
+fine-tune population is one candidate. At the time of these measurements
+`FindTunePopulation.make` called `fineTuneImprovement` several times per
+generation, synchronously on the main thread, and no phase marked it before the
+watchdog `fine-tune` phase and the `fineTune=` field. Indicative figures from
+one idle aarch64 Linux host running Deno 2.9.8 (a shared host, not a gate;
 `deno bench -A bench/FineTuneImprovementProductionScale.ts`):
 
 - `deno run --cpu-prof` of `evolveDir` on the 5,300-neuron creature

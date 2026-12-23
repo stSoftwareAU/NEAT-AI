@@ -8,7 +8,15 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
+import { addTag } from "@stsoftware/tags/mod";
+import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import { Creature } from "@creature";
+import type { ResponseData } from "@multithreading/workers/WorkerHandler.ts";
+import { scheduleTraining } from "@neat/NeatScheduling.ts";
+import { TrainingRegressionTracker } from "@neat/TrainingRegressionTracker.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
+import { initWasmForTests } from "../_initWasm.ts";
 import {
   checkNativeBackprop,
   type NativeBackpropCheckDeps,
@@ -21,6 +29,7 @@ import {
   installRecorder,
   recordsFor,
   SCENARIOS,
+  schedulerNeat,
   wideCreatureJSON,
 } from "../../scripts/native_deadline_probe.ts";
 
@@ -256,4 +265,50 @@ Deno.test("probe: the chain creature links input to output through each hidden n
     json.synapses.map((s) => `${s.fromUUID}>${s.toUUID}:${s.weight}`),
     ["input-0>h0:1", "h0>h1:1", "h1>h2:1", "h2>o1:1"],
   );
+});
+
+Deno.test("probe: Issue #4316 — a full measure through the scheduler double is scored and fine-tuned, not failed", async () => {
+  await initWasmForTests();
+  const creature = Creature.fromJSON(
+    wideCreatureJSON(4) as unknown as CreatureExport,
+  );
+  addTag(creature, "error", "0.5");
+  creature.score = -0.5;
+  const trained = Creature.fromJSON(creature.exportJSON());
+  for (const synapse of trained.synapses) synapse.weight += 0.05;
+
+  const reply: ResponseData = {
+    taskID: 1,
+    duration: 10,
+    train: {
+      ID: "probe",
+      creature: exportJSONWithRuntimeIds(trained),
+      error: 0.25,
+      timedOut: true,
+      bestMeasure: "full",
+      trace: { input: 1, output: 1, neurons: [], synapses: [] },
+    },
+  };
+  const queued: ResponseData[] = [];
+  const tracker = new TrainingRegressionTracker();
+  const neat = schedulerNeat(
+    {
+      trainTracked: () => ({ taskID: 1, response: Promise.resolve(reply) }),
+    },
+    0,
+    tracker,
+    (result) => queued.push(result),
+  );
+
+  scheduleTraining(neat, creature, 5);
+  await Promise.all(neat.trainingInProgress.values());
+
+  assertEquals(queued.length, 1, "exactly one result is queued");
+  assertEquals(queued[0].error, undefined, "the result is not a failure");
+  assertEquals(queued[0].train?.bestMeasure, "full");
+  assert(
+    queued[0].train?.forward !== undefined,
+    "the result carries a fine-tuned variant",
+  );
+  assertEquals(tracker.totalImprovements, 1);
 });

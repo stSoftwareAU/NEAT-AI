@@ -305,11 +305,12 @@ export class Neat {
   private maxTrainingWaitGenerations = 0;
   // Issue #3166: once the wall-clock deadline passes, grant one bounded grace
   // cycle before force-abandoning in-flight tasks. A worker that hit its own
-  // per-task timeout has already returned cooperatively; its result-handling
-  // microtask only needs one finish-up cycle (during which
-  // `awaitInFlightTasks` drains settled promises) to remove itself. Without the
-  // grace, such a task is mislabelled "stuck" and force-abandoned the instant
-  // the deadline passes. `false` until the grace has been used for this run.
+  // per-task timeout has already returned cooperatively, and without the grace
+  // it is mislabelled "stuck" and force-abandoned the instant the deadline
+  // passes. A trained result is then fine-tuned over several event-loop turns,
+  // so it can outlast the grace cycle: it is kept (deadline `Infinity`) until
+  // recorded or the hard deadline (Issue #4316). `false` until the grace has
+  // been used for this run.
   private trainingWallClockGraceUsed = false;
   private discoveryWallClockGraceUsed = false;
   trainingInProgress = new Map<string, Promise<void>>();
@@ -319,7 +320,10 @@ export class Neat {
    * stuck-task watchdog ({@link abandonStuckTrainingTasks}) so an individual
    * task is abandoned promptly when it overruns its own cap, rather than only
    * in a single batch at the hard deadline. A value of `0` means "no per-task
-   * deadline" (the watchdog ignores it).
+   * deadline" (the watchdog ignores it). A task whose request has been answered
+   * and whose result is being fine-tuned holds `Infinity`: never stuck, and
+   * cleared when the result is recorded or by a hard-deadline or teardown
+   * abandon (Issue #4316).
    */
   trainingDeadlines = new Map<string, number>();
   /**
@@ -786,10 +790,14 @@ export class Neat {
         // watchdog grace is not stuck. The per-task watchdog
         // (`abandonStuckTrainingTasks`, run at the top of this section)
         // abandons it at deadline + grace, so keeping it is finite; when the
-        // run has a hard deadline, the guard below also ends the wait there. Tasks with no recorded
-        // deadline, or a recorded `0` ("no per-task deadline", which
-        // `isPastTrainingDeadline` never reports as past), are abandoned as
-        // before: nothing else would ever end the wait for them (Issue #2871).
+        // run has a hard deadline, the guard below also ends the wait there. An
+        // answered task being fine-tuned (deadline `Infinity`, Issue #4316) is
+        // kept too: it waits on no worker, its fine-tune is bounded work that
+        // records the result, and the hard deadline guard still applies.
+        // Tasks with no recorded deadline, or a recorded `0` ("no per-task
+        // deadline", which `isPastTrainingDeadline` never reports as past), are
+        // abandoned as before: nothing else would ever end the wait for them
+        // (Issue #2871).
         const keep = new Set<string>();
         if (!(this.hardDeadlineTS > 0 && nowTS >= this.hardDeadlineTS)) {
           for (const uuid of this.trainingInProgress.keys()) {
@@ -840,7 +848,7 @@ export class Neat {
 
         if (keep.size > 0) {
           getLogger().info(
-            `[Neat] Waiting for ${keep.size} training task(s) still inside their own deadline + grace: ${
+            `[Neat] Waiting for ${keep.size} training task(s) still inside their own deadline + grace or being fine-tuned: ${
               Array.from(keep).map((uuid) =>
                 uuid.substring(Math.max(0, uuid.length - 8))
               ).join(", ")
@@ -921,7 +929,9 @@ export class Neat {
    * whole batch at the hard deadline. The worker enforces each task's
    * `timeoutTS` itself (see {@link runSingleEpoch}) and settles its promise;
    * this watchdog only steps in for tasks whose worker promise never settles,
-   * so a stuck task no longer keeps the run alive until the hard cap.
+   * so a stuck task no longer keeps the run alive until the hard cap. An
+   * answered task being fine-tuned holds an `Infinity` deadline and is never
+   * abandoned here (Issue #4316).
    *
    * Pure aside from the maps it mutates and `now`-injectable for deterministic
    * testing (#2888 policy).
@@ -1037,13 +1047,39 @@ export class Neat {
     this.phaseObserver = observer;
   }
 
+  private markedPhase: EventLoopWatchdogPhase = "untracked";
+  private markedOperation: string | undefined = undefined;
+
   /**
    * Reports the generation phase to the off-main-thread watchdog so its breach
    * line names it (Issue #4096). Phases may overlap in time; the marker is the
-   * phase the main thread most recently entered. An observer that throws must
-   * not take the run down, so the error is logged once and swallowed.
+   * phase the main thread most recently entered. The phase and operation are
+   * recorded whether or not an observer is installed.
    */
   markPhase(phase: EventLoopWatchdogPhase, operation?: string): void {
+    this.markedPhase = phase;
+    this.markedOperation = operation;
+    this.publishPhase(phase, operation);
+  }
+
+  /**
+   * Publishes the operation of work that runs inside another phase's yield,
+   * under the last marked phase and without recording it. Called with no
+   * operation, it publishes the recorded phase and operation again, so the wait
+   * the run is in keeps its name (Issue #4316).
+   */
+  markBackgroundOperation(operation?: string): void {
+    this.publishPhase(this.markedPhase, operation ?? this.markedOperation);
+  }
+
+  /**
+   * An observer that throws must not take the run down, so the error is logged
+   * and swallowed.
+   */
+  private publishPhase(
+    phase: EventLoopWatchdogPhase,
+    operation: string | undefined,
+  ): void {
     if (!this.phaseObserver) return;
     try {
       this.phaseObserver(phase, operation);
@@ -1055,14 +1091,27 @@ export class Neat {
     }
   }
 
-  /** Run-scoped work admission and pre-operation diagnostics. */
+  /**
+   * Run-scoped work admission and pre-operation diagnostics. A `"background"`
+   * source reports through {@link markBackgroundOperation}.
+   */
   evolutionWork(
-    phaseSource: EventLoopWatchdogPhase | (() => EventLoopWatchdogPhase),
+    phaseSource:
+      | EventLoopWatchdogPhase
+      | "background"
+      | (() => EventLoopWatchdogPhase),
     epoch: number,
   ): EvolutionWork {
-    const phaseOf = typeof phaseSource === "function"
-      ? phaseSource
-      : () => phaseSource;
+    const publish = (detail: string) => {
+      if (phaseSource === "background") {
+        this.markBackgroundOperation(detail);
+        return;
+      }
+      this.markPhase(
+        typeof phaseSource === "function" ? phaseSource() : phaseSource,
+        detail,
+      );
+    };
     let latestProgress: string | undefined;
     return {
       abandoned: () => this.isRunAbandonedSince(epoch),
@@ -1075,7 +1124,7 @@ export class Neat {
           (creature
             ? ` neurons=${creature.neurons.length} synapses=${creature.synapses.length}`
             : "");
-        this.markPhase(phaseOf(), detail);
+        publish(detail);
         getLogger().debug(`[EvolutionWork] ${detail}`);
       },
     };

@@ -1,6 +1,6 @@
 import { assert } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 
 const baseCreatureJSON: CreatureExport = {
   neurons: [
@@ -87,12 +87,13 @@ function makePrevious(): Creature {
   return previous;
 }
 
-Deno.test("FineTune-missing synapses", () => {
+Deno.test("FineTune-missing synapses", async () => {
   const fittest = makeFittest();
 
   const previous = makePrevious();
 
-  const tunedCreatures = fineTuneImprovement(
+  const tunedCreatures = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previous,
     false,

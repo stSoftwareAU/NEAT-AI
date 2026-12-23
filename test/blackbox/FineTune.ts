@@ -1,13 +1,13 @@
 import { assert } from "@std/assert";
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 import type { Approach } from "@neat/LogApproach.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
 // Compact form: name and function
-Deno.test("tune", () => {
+Deno.test("tune", async () => {
   const previousFittest: Creature = Creature.fromJSON({
     "neurons": [{
       "bias": 0,
@@ -47,7 +47,8 @@ Deno.test("tune", () => {
   fittest.neurons[2].bias = 0.001;
   fittest.synapses[0].weight = 0.011;
 
-  const fineTuned = fineTuneImprovement(
+  const fineTuned = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previousFittest,
     false,
@@ -61,7 +62,8 @@ Deno.test("tune", () => {
   addTag(fittest, "approach", "trained");
   const approach = getTag(fittest, "approach") as Approach;
   assert(approach === "trained", "Approach was: " + approach);
-  const fineTuned2 = fineTuneImprovement(
+  const fineTuned2 = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previousFittest,
     false,
@@ -73,7 +75,8 @@ Deno.test("tune", () => {
     "We should have detected THREE changes was: " + fineTuned2.length,
   );
   addTag(fittest, "approach", "compact" as Approach);
-  const fineTuned3 = fineTuneImprovement(
+  const fineTuned3 = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previousFittest,
     false,
@@ -86,7 +89,7 @@ Deno.test("tune", () => {
   );
 });
 
-Deno.test("many", () => {
+Deno.test("many", async () => {
   const previousFittest = Creature.fromJSON({
     "neurons": [{
       "bias": 0,
@@ -126,7 +129,8 @@ Deno.test("many", () => {
   fittest.neurons[2].bias = 0.001;
   fittest.synapses[0].weight = 0.011;
 
-  const fineTuned = fineTuneImprovement(
+  const fineTuned = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previousFittest,
     false,
@@ -139,7 +143,7 @@ Deno.test("many", () => {
   );
 });
 
-Deno.test("fine tune prunes restored memetic after fix removes zero synapse", () => {
+Deno.test("fine tune prunes restored memetic after fix removes zero synapse", async () => {
   const previousFittest = Creature.fromJSON({
     input: 2,
     output: 1,
@@ -170,7 +174,8 @@ Deno.test("fine tune prunes restored memetic after fix removes zero synapse", ()
     },
   };
 
-  const fineTuned = fineTuneImprovement(
+  const fineTuned = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previousFittest,
     false,

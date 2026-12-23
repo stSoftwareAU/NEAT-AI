@@ -615,7 +615,8 @@ Deno.test("shallowClone - fittest creature protection: compact operation preserv
   // Record fittest state
   const fittestJSON = JSON.stringify(fittest.exportJSON());
 
-  // Create clone and run compact on it (simulating what fineTuneImprovement does)
+  // Create clone and run compact on it (simulating what
+  // fineTuneImprovementCooperatively does)
   const clone = fittest.shallowClone();
   const compacted = clone.compact(false);
 
