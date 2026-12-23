@@ -117,8 +117,10 @@ Deno.test("EventLoopWatchdogKillsBlockedMainThread: SIGKILLs a busy-looping main
   const result = await runFixture(
     `
 Deno.addSignalListener("SIGTERM", () => {});
+// Issue #4390: a deadline already past lets the worker breach before
+// setGeneration lands, so give the store time to happen first.
 const w = armEventLoopWatchdog({
-  deadlineEpochMS: Date.now() - 1_000,
+  deadlineEpochMS: Date.now() + 1_500,
   breachLine: "[Neat] watchdog-test breach at generation ${EVENT_LOOP_WATCHDOG_GENERATION_TOKEN}",
 });
 w.setGeneration(7);
@@ -348,7 +350,8 @@ Deno.test("armEventLoopWatchdog refuses a non-finite deadline", () => {
 Deno.test("watchdog names the latest operation when the main thread cannot deliver messages", async () => {
   const result = await runFixture(
     `
-const w = armEventLoopWatchdog({ deadlineEpochMS: Date.now() - 1000, breachLine: "operation breach" });
+// Issue #4390: a future deadline lets setPhase land before the breach.
+const w = armEventLoopWatchdog({ deadlineEpochMS: Date.now() + 1_500, breachLine: "operation breach" });
 w.setPhase("breeding", "operation=old-operation");
 w.setPhase("mutation", "operation=mutation-operator:SUB_NODE generation=0 progress=2/20 neurons=9600 synapses=67200");
 for (;;) {}
@@ -371,7 +374,8 @@ for (;;) {}
 Deno.test("watchdog clears operation details when work leaves its phase", async () => {
   const result = await runFixture(
     `
-const w = armEventLoopWatchdog({ deadlineEpochMS: Date.now() - 1000, breachLine: "operation clear breach" });
+// Issue #4390: a future deadline lets setPhase land before the breach.
+const w = armEventLoopWatchdog({ deadlineEpochMS: Date.now() + 1_500, breachLine: "operation clear breach" });
 w.setPhase("mutation", "operation=stale-operator");
 w.setPhase("untracked");
 for (;;) {}
