@@ -1,12 +1,14 @@
-import { assert } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { parse } from "@std/yaml";
+import { coreMarkdownLintSteps } from "../ci/_coreMarkdownLint.ts";
 
 /**
  * Validates the Markdown Lint workflow
  * (`.github/workflows/markdown-lint.yml`) added for Issue #2507.
  *
- * The workflow installs markdownlint-cli2 on a Node LTS runner and lints all
- * Markdown files using the repo's existing `.markdownlint-cli2.jsonc`
+ * The workflow runs NEAT-AI-core's shared Markdown lint action
+ * (NEAT-AI-core#1079), which installs markdownlint-cli2 on a pinned Node and
+ * lints all Markdown files using this repo's `.markdownlint-cli2.jsonc`
  * configuration. These tests parse the workflow YAML and assert on its
  * structural shape so the quality gate cannot silently regress.
  */
@@ -57,17 +59,16 @@ Deno.test("markdown-lint workflow grants only contents: read", async () => {
   );
 });
 
-Deno.test("markdown-lint workflow checks out repo and sets up Node", async () => {
+Deno.test("markdown-lint workflow runs NEAT-AI-core's pinned Markdown lint action", async () => {
+  // The checkout, the Node setup and the markdownlint-cli2 install and run all
+  // live in NEAT-AI-core's composite action (NEAT-AI-core#1079), which the job
+  // calls once, pinned to a commit SHA.
   const wf = await readWorkflow();
-  const steps = wf.jobs.markdownlint.steps;
-  const usesList = steps.map((s) => s.uses ?? "");
-  assert(
-    usesList.some((u) => u.startsWith("actions/checkout@")),
-    "workflow must use actions/checkout",
-  );
-  assert(
-    usesList.some((u) => u.startsWith("actions/setup-node@")),
-    "workflow must use actions/setup-node",
+  assertEquals(
+    coreMarkdownLintSteps(wf.jobs.markdownlint.steps).length,
+    1,
+    "workflow must call NEAT-AI-core's Markdown lint action once, pinned to a " +
+      "40-character commit SHA",
   );
 });
 
@@ -83,21 +84,6 @@ Deno.test("markdown-lint workflow pins third-party actions to commit SHAs", asyn
       );
     }
   }
-});
-
-Deno.test("markdown-lint workflow installs and runs markdownlint-cli2", async () => {
-  const wf = await readWorkflow();
-  const runs = wf.jobs.markdownlint.steps
-    .map((s) => s.run ?? "")
-    .join("\n");
-  assert(
-    runs.includes("npm install -g markdownlint-cli2"),
-    "workflow must install markdownlint-cli2 globally",
-  );
-  assert(
-    /(^|\n)\s*markdownlint-cli2\s*($|\n)/.test(runs),
-    "workflow must invoke markdownlint-cli2",
-  );
 });
 
 Deno.test("markdown-lint workflow omits the dead cross-repo Mermaid block (Issue #3228)", async () => {
