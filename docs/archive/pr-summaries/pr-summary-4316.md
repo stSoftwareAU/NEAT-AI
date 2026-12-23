@@ -10,6 +10,12 @@ The core call now runs in a pool worker while fine-tune waits. The longest hold
 of the main thread in one fine-tune drops from about 27 s to under 1 s, with the
 same candidates.
 
+The fleet logs and a reproduction now identify the 601 s freeze: three training
+results settled at once, and each ran two full fine-tunes on the main thread
+without a yield. #4395 split that work, and this change moves its compaction off
+the main thread. The same situation held the thread for 362 s on v9.1.27 here,
+and for 1.6 s on this branch.
+
 - This covers the generation's fine-tune, its retry pairing and the fine-tune of
   a training result.
 - The wait ends when the run is abandoned or its end time passes.
@@ -48,6 +54,10 @@ faster core. #4395 split the fine-tune of a training result.
   was partly open and item 6 needs a released version.
 - The fleet logs quoted on the issue name `fine-tune-compact` stalls of 77 s to
   179 s, so that host runs the call several times slower than this one.
+- Before #4395 a training result was fine-tuned inside whatever sub-step the run
+  was yielding from, and the stall line billed it to that sub-step. So the
+  `fine-tune-fix`, `fine-tune-tune` and `fine-tune-exact-zero` stalls on the
+  issue do not mean those sub-steps are slow. See "What the 601 s freeze was".
 
 ## Evidence
 
@@ -79,6 +89,50 @@ none of those candidates was a compacted one, so the comparison of compacted
 candidates rests on the isolate test in the Test Plan. The longest remaining
 hold was `fine-tune-fix`.
 
+### What the 601 s freeze was
+
+The seven `GRQ-11-nigel.log` files quoted on the issue are still in the history
+of GRQ-logs. In them, every stall over 100 s with a fine-tune label has training
+results finalising inside it, except the `fine-tune-compact` stalls and three on
+9.1.27 described below the table:
+
+| Log (NEAT-AI)       | Stalled operation      | Held  | Results finalised in it |
+| ------------------- | ---------------------- | ----- | ----------------------- |
+| `8dfbf73e` (9.1.27) | `fineTuneImprovement`  | 601 s | 3                       |
+| `4181545c` (9.1.27) | `fineTuneImprovement`  | 405 s | 2                       |
+| `5554966d` (9.1.41) | `fine-tune-fix`        | 721 s | 3                       |
+| `5554966d` (9.1.41) | `fine-tune-tune`       | 445 s | 3                       |
+| `6fdb6bbd` (9.1.42) | `fine-tune-fix`        | 262 s | 1                       |
+| `6fdb6bbd` (9.1.42) | `fine-tune-tune`       | 521 s | 2                       |
+| `e81833ba` (9.1.68) | `fine-tune-fix`        | 108 s | 1                       |
+| `e81833ba` (9.1.68) | `fine-tune-exact-zero` | 106 s | 1                       |
+
+The other long fine-tune stalls on 9.1.27 (115 s, 122 s and 123 s) have none:
+each is the first pairing of its generation, which starts with a compaction.
+Each result ran two synchronous fine-tunes, so two compactions. The field times
+fit that only loosely: 106 s to 262 s a result, against compactions of 77 s to
+162 s in the same logs.
+
+Not explained by this: `untracked` stalls of 12 s to 29 s, some of them between
+fitness and fine-tune, and the breeding stalls (`offspring-load`, `SUB_CONN`),
+which are not fine-tune.
+
+Reproduced on two real fleet creatures, with a stub training worker. The trained
+weights, scores and errors were made up, and all replies were ready at once,
+which guarantees that the holds join up. On this branch three idle worker
+isolates took the compactions. The third creature is `GRQ-3-1.json` with one
+bias nudged:
+
+| Code        | Results settling | Total   | Longest hold of the main thread |
+| ----------- | ---------------- | ------- | ------------------------------- |
+| v9.1.27     | 1                | 119.8 s | 119.8 s                         |
+| v9.1.27     | 3                | 362.3 s | 362.3 s                         |
+| this branch | 3                | 39.6 s  | 1.60 s                          |
+
+Every run returned both variants for every result. Each case ran once, and the
+two v9.1.27 runs overlapped, so read these as sizes, not precise timings. The
+script was not kept, because it needs creatures from another repository.
+
 ### Still open in NEAT-AI-core
 
 - **Owner:** stSoftwareAU/NEAT-AI-core, `neat-core/src/prune_cleanup.rs`,
@@ -97,9 +151,10 @@ hold was `fine-tune-fix`.
 
 - **symptom** — one fine-tune step freezes the main thread; the issue reports
   601 s on 9.1.27
-- **status** — `partial` — reason: a 27 s hold in the compaction was reproduced
-  on two real fleet creatures and is gone after the change, but the 601 s freeze
-  itself was not reproduced here
+- **status** — `partial` — reason: three results settling at once held the
+  thread for 362 s on v9.1.27 and 1.6 s on this branch, on real fleet creatures.
+  That is the 601 s pattern on a faster host with a stub training worker, not
+  the fleet run itself
 - **regression test** —
   `test/NEAT/FineTuneCompactionOffThread.ts::FindTunePopulation.make leaves the event loop running while a worker compacts, and asks once (Issue #4316)`
 
@@ -114,14 +169,13 @@ hold was `fine-tune-fix`.
 - **met** — `fineTuneSteps` yields and re-checks admission between those
   sub-steps, not only between candidates — evidence:
   `test/NEAT/FineTuneCooperative.ts` (from #4326) — reviewer: met
-- **partial** — The slow part is identified from a field log or a reproduction,
-  then made cheaper, split, or moved off the main thread — evidence:
+- **met** — The slow part is identified from a field log or a reproduction, then
+  made cheaper, split, or moved off the main thread — evidence:
   `src/compact/OffThreadCompaction.ts`,
-  `test/NEAT/FineTuneCompactionOffThread.ts` and the table above — reviewer:
-  partial — reason: external: the reproduced slow part now runs off the main
-  thread whenever a worker is eligible, but the 601 s freeze was not reproduced,
-  so only a sampler log from nigel@GRQ-11 on the release with this change can
-  show that nothing else is slow there
+  `test/NEAT/FineTuneCompactionOffThread.ts`, #4395, and "What the 601 s freeze
+  was" above — reviewer: met. Limits it noted: with no eligible worker the
+  compaction still holds the main thread, and the reproduction uses made-up
+  training results
 - **met** — `restoreSource` indexes synapses by `(from, to)` and neurons by
   uuid, with identical results. It keeps the #3873 rule that refuses an
   ambiguous `IF` pair — evidence: `test/blackbox/RestoreSourceIndexed.ts` (from
@@ -136,7 +190,7 @@ hold was `fine-tune-fix`.
   no `fine-tune` stall of 10 s or more, and no `[checkin-reserve] overrun`
   caused by fine-tune — reviewer: missing — reason: external: after this is
   released and GRQ runs it, an operator quotes that sampler log from either host
-  on the issue
+  on the issue. The newest one is from 9.1.68, before #4389 and #4395 as well
 - **unrequested** — A failed worker compaction is logged and the fine-tune goes
   on without compaction candidates — reviewer: unrequested — reason: the new
   route can fail in ways the inline call could not, and retrying inline would
