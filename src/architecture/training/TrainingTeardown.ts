@@ -207,7 +207,7 @@ function withoutCompactedCopy(
 /**
  * Finalise a run stopped by its deadline (Issue #4394). Exact-zero
  * finalisation and compaction are synchronous and uninterruptible, so on a
- * large creature any one of them overruns the watchdog grace: none runs, and
+ * large creature any one of them can overrun the watchdog grace: none runs, and
  * there is no teardown restore. Untrained synthetic probes are disconnected
  * and the trace re-aligned. An edge left at exact zero is finalised later by
  * the main loop's mutation (`src/creature/CreatureMutation.ts`) and breeding

@@ -483,10 +483,10 @@ function packageTrainingResult(
   // Read before `loadFrom`, while the creature still carries its pre-training tags.
   const carriedError = preTrainingErrorTag(creature);
   const native = summary.native;
-  // Issue #4394: a run that does not time out always completes at least one
-  // epoch, so this is a stopped run that trained nothing.
-  const untrained = native !== undefined && summary.completedEpochs === 0 &&
-    !native.weightsChanged;
+  // Issue #4394: only a timeout reports `weightsChanged`, and only a timed-out
+  // run can end with no completed epoch: a stopped run that trained nothing.
+  const untrained = native !== undefined && summary.timedOut &&
+    summary.completedEpochs === 0 && !native.weightsChanged;
   // An untrained run's live creature already is the input.
   if (!untrained) {
     creature.loadFrom(bestJson, false, "training:rustTrainDir");

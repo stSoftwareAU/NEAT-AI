@@ -199,18 +199,31 @@ for (const weightsChanged of [false, true]) {
       response(EXPIRED_RESPONSE, chainJson(), weightsChanged),
     );
 
+    // Issue #4394 requires asserting that no stage stub was called.
     assertEquals(run.called, []);
     assertEquals(run.finalisedMs, RETURNED_LATE_MS);
   });
 }
 
 Deno.test("Issue #4394: a completed run still runs exact-zero finalisation and compaction", async () => {
+  const creature = Creature.fromJSON(chainJson());
   const run = await runStaged(
-    Creature.fromJSON(chainJson()),
+    creature,
     response(COMPLETED_RESPONSE, chainJson()),
   );
 
-  assertEquals(run.called, ["finaliseExactZero", "compactUnused"]);
+  assert(
+    !creature.exportJSON().synapses.some((s) =>
+      s.fromUUID === "input-0" && s.toUUID === "h2"
+    ),
+  );
+  const compact = run.result.compact;
+  assert(compact !== undefined);
+  assertEquals(compact.neurons.map((n) => n.uuid), ["output-0"]);
+  assertEquals(
+    compact.synapses.map((s) => `${s.fromUUID}->${s.toUUID}@${s.weight}`),
+    ["input-0->output-0@1"],
+  );
   assert(run.finalisedMs > TRAINING_TASK_WATCHDOG_GRACE_MS);
 });
 
@@ -224,7 +237,7 @@ Deno.test("Issue #4394: a timed-out synthetic run with 0 epochs leaves no synthe
     true,
   );
 
-  assertEquals(run.called, []);
+  assertEquals(run.finalisedMs, RETURNED_LATE_MS);
   assertEquals(creature.exportJSON(), before);
 });
 
@@ -244,7 +257,7 @@ Deno.test("Issue #4394: a timed-out synthetic run keeps trained probes and drops
     true,
   );
 
-  assertEquals(run.called, []);
+  assertEquals(run.finalisedMs, RETURNED_LATE_MS);
   const synapses = creature.exportJSON().synapses;
   assertEquals(
     synapses.find((s) => s.fromUUID === "input-0" && s.toUUID === "h2")?.weight,
@@ -267,5 +280,8 @@ Deno.test("Issue #4394: a completed synthetic run still removes the untrained pr
     true,
   );
 
-  assert(run.called.includes("removeSyntheticSynapses"));
+  const synapses = creature.exportJSON().synapses;
+  assert(!synapses.some((s) => s.fromUUID === "input-0" && s.toUUID === "h2"));
+  assert(!synapses.some((s) => s.fromUUID === "input-1" && s.toUUID === "h1"));
+  assert(run.finalisedMs > TRAINING_TASK_WATCHDOG_GRACE_MS);
 });

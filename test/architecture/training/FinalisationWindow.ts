@@ -89,7 +89,16 @@ Deno.test("finaliseTraining: a traced creature gets a compacted copy", async () 
     maximumActivation: 1,
     minimumActivation: 0,
   };
-  assert(finalise(creature, loop).compact !== undefined);
+  const compact = finalise(creature, loop).compact;
+  assert(compact !== undefined);
+  // The traced, unused `hidden-0` is folded away, leaving `hidden-1` constant.
+  assertEquals(compact.neurons.map((n) => `${n.uuid}:${n.type}`), [
+    "hidden-1:constant",
+    "output-0:output",
+  ]);
+  assertEquals(compact.synapses.map((s) => `${s.fromUUID}->${s.toUUID}`), [
+    "hidden-1->output-0",
+  ]);
 });
 
 Deno.test("finaliseTraining: a bias-0 IDENTITY hidden is compacted by the variant fallback", async () => {
@@ -97,7 +106,13 @@ Deno.test("finaliseTraining: a bias-0 IDENTITY hidden is compacted by the varian
   const json = trainedCreature().exportJSON();
   json.neurons[0].squash = "IDENTITY";
   json.neurons[0].bias = 0;
-  assert(finalise(Creature.fromJSON(json)).compact !== undefined);
+  const compact = finalise(Creature.fromJSON(json)).compact;
+  assert(compact !== undefined);
+  assertEquals(compact.neurons.map((n) => n.uuid), ["hidden-0", "output-0"]);
+  assertEquals(
+    compact.synapses.map((s) => `${s.fromUUID}->${s.toUUID}@${s.weight}`),
+    ["input-0->hidden-0@0.5", "hidden-0->output-0@0.8"],
+  );
 });
 
 /** A trained creature whose first hidden neuron has two rounds of grace. */
