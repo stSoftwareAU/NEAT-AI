@@ -1,0 +1,30 @@
+# Dependabot keeps the family's shared Markdown lint current
+# (NEAT-AI-core#1081).
+#
+# `.github/workflows/markdown-lint.yml` calls NEAT-AI-core's Markdown lint
+# action pinned to a core commit SHA, with the core release that SHA is in a
+# trailing comment. The `github-actions` updater rewrites both when core
+# publishes a newer release, so this repository's lint follows core instead
+# of drifting until someone edits the SHA by hand.
+#
+# Only NEAT-AI-core is allowed here: the other actions keep their existing
+# pins, and this file adds no other update stream.
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    # `/` is where the updater looks for `.github/workflows/`.
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    allow:
+      - dependency-name: "stSoftwareAU/NEAT-AI-core*"
+    # Wait seven days before proposing a newer release; Dependabot ignores the
+    # cooldown for security updates.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci"
