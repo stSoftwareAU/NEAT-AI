@@ -28,6 +28,7 @@ import {
   compactVariantsFromAnswer,
   compactVariantsRequest,
 } from "@compact/CompactCreature.ts";
+import { compactOnWorkerPool } from "@compact/OffThreadCompaction.ts";
 import {
   coreCompactVariants,
   type CoreCompactVariantsRequest,
@@ -391,6 +392,66 @@ Deno.test("selectShortTaskWorker takes an idle, else least loaded, eligible work
   assert(select([...unfit, loaded, lighter]) === lighter);
   assertEquals(select(unfit), undefined);
   assertEquals(select([]), undefined);
+});
+
+Deno.test("compactOnWorkerPool chooses between the fast and heavy pools (Issue #4316)", async () => {
+  await initWasmForTests();
+  const creature = Creature.fromJSON(foldableJSON());
+  const cases: {
+    name: string;
+    fast: StubState;
+    heavy: StubState;
+    asked: string[];
+  }[] = [
+    { name: "fast idle", fast: {}, heavy: {}, asked: ["fast"] },
+    {
+      name: "fast none, heavy idle",
+      fast: { discovery: true },
+      heavy: {},
+      asked: ["heavy"],
+    },
+    {
+      name: "fast none, heavy busy",
+      fast: { discovery: true },
+      heavy: { busy: true },
+      asked: ["heavy"],
+    },
+    {
+      name: "fast busy, heavy idle",
+      fast: { busy: true },
+      heavy: {},
+      asked: ["heavy"],
+    },
+    {
+      name: "both busy",
+      fast: { busy: true },
+      heavy: { busy: true },
+      asked: ["fast"],
+    },
+    {
+      name: "neither eligible",
+      fast: { discovery: true },
+      heavy: { healthy: false },
+      asked: [],
+    },
+  ];
+  for (const { name, fast, heavy, asked } of cases) {
+    const got: string[] = [];
+    const pool = (label: string, state: StubState) =>
+      new WorkerPool([Object.assign(stub(state), {
+        compactVariants: () => {
+          got.push(label);
+          // Never answers: only who was asked matters here.
+          return new Promise<ResponseData>(() => {});
+        },
+      })]);
+    const sent = compactOnWorkerPool({
+      fastWorkerPool: pool("fast", fast),
+      heavyWorkerPool: pool("heavy", heavy),
+    })(creature, false);
+    assertEquals(got, asked, name);
+    assertEquals(sent === undefined, asked.length === 0, name);
+  }
 });
 
 Deno.test("with no eligible worker fine-tune still offers the compaction candidate (Issue #4316)", () =>

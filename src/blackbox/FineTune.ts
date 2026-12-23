@@ -686,8 +686,8 @@ export function createCompactOnce(
  * memetic prune and the UUID hash. A caller can report the label and re-check
  * admission before the sub-step starts. Each sub-step on its own is
  * synchronous; a caller may run the compaction's core call elsewhere first
- * (`compactOnce.start()`). Early exits (no previous fittest, non-finite or equal scores)
- * return without yielding.
+ * (`compactOnce.start()`). Early exits (no previous fittest, non-finite or
+ * equal scores) return without yielding.
  */
 export function* fineTuneSteps(
   fineTuned: Creature[],
@@ -800,11 +800,13 @@ export function* fineTuneSteps(
  * Fine-tunes one pairing, yielding to the event loop and re-checking admission
  * before each sub-step, and stopping admission when `work` is abandoned. Each
  * sub-step's label is reported through `work` as the sub-step starts, so the
- * watchdog names it (Issues #4231, #4316). While the thread is yielded the
- * operation is reported as `fine-tune-yield`, so a stall line naming it means
- * that work other than fine-tune held the thread, or that fine-tune was waiting
- * for a worker's compaction. Pass `compactOnce` ({@link createCompactOnce}) to
- * share one compaction of `fittest` between pairings, and to run it in a
+ * watchdog names it (Issues #4231, #4316). While the thread is yielded, or
+ * fine-tune waits for a worker's compaction, the operation is reported as
+ * `fine-tune-yield`. Waiting for a worker holds nothing, so a stall line naming
+ * it means that something else held the thread, or the copying of a compaction
+ * request or answer to or from the worker. Pass `compactOnce`
+ * ({@link createCompactOnce}) to share one compaction of `fittest` between
+ * pairings, and to run it in a
  * worker: it is waited for after `fine-tune-compact` is reported and before
  * that sub-step runs, until `work` is abandoned. Returns the candidates accepted
  * so far, so a stopped pairing returns a partial result.

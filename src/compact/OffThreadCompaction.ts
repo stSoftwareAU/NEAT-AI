@@ -28,21 +28,23 @@ export type CompactOffThread = (
 ) => Promise<() => CompactVariants> | undefined;
 
 /**
- * A failed worker compaction leaves this fine-tune without compaction
- * candidates. It is not retried inline, which would bring the freeze back.
+ * The candidates of a failed worker compaction are lost. It is not retried
+ * inline, which would bring the freeze back. The failure may arrive after the
+ * fine-tune stopped waiting, so the log message makes no claim about that.
  */
 function withoutCandidates(cause: string): () => CompactVariants {
   getLogger().error(
-    `[fine-tune] worker compaction failed, so this fine-tune has no ` +
-      `compaction candidates (Issue #4316): ${cause}`,
+    `[fine-tune] worker compaction failed; its compaction candidates are ` +
+      `lost (Issue #4316): ${cause}`,
   );
   return () => ({});
 }
 
 /**
- * Compacts on a worker of the run's pools. The fast pool's
- * `selectShortTaskWorker()` is used, unless it has none or a busy one and the
- * heavy pool's is idle. The worker is selected at each call.
+ * Compacts on a worker of the run's pools, selected at each call with
+ * `selectShortTaskWorker()`. The fast pool's pick is used, unless it has none,
+ * or it is busy and the heavy pool's pick is idle. When the fast pool has none
+ * eligible, the heavy pool's pick is used even if it is busy.
  */
 export function compactOnWorkerPool(
   neat: Pick<Neat, "fastWorkerPool" | "heavyWorkerPool">,

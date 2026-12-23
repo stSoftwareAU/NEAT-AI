@@ -193,8 +193,10 @@ after fine-tune, before parent selection and breeding, and its uncommitted
 changes are discarded. The pairings of the generation's fittest creature share
 one compaction of it, so `fine-tune-compact` costs time only at the first of
 those pairings. While the thread is yielded the operation reads
-`operation=fine-tune-yield`: a stall line naming it means that work other than
-fine-tune held the thread, since waiting for a worker holds nothing.
+`operation=fine-tune-yield`. Waiting for a worker holds nothing, so a stall line
+naming it means that something else held the thread, or the structured clone of
+a compaction request or answer. That clone runs on the main thread under this
+label, and it is short.
 
 The fine-tune of a training result (backtracked then forward, popSize 1) yields
 before each sub-step in the same way and shares one compaction, run in a pool
@@ -1378,7 +1380,8 @@ one idle aarch64 Linux host running Deno 2.9.8 (a shared host, not a gate;
 
 From Issue #4231, fine-tune yields to the event loop, and from Issue #4316 it
 does so before each sub-step rather than only between candidates, so this block
-is no longer one synchronous stretch. Each sub-step remains synchronous (see
+is no longer one synchronous stretch. Each sub-step remains synchronous, except
+that the compaction's core call runs in a pool worker when one can take it (see
 [cooperative generation construction](#cooperative-generation-construction)).
 
 The 7.1.41 log cannot say how much of each generation's unitemised time is the
