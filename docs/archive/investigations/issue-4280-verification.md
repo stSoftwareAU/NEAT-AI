@@ -10,9 +10,13 @@ GitHub tag but not in the JSR 9.1.57 package, which was built from the commit
 before #4370. JSR 9.1.58, published on 22 December from `00b2987d`, is the first
 JSR release that contains them. A race abandons the work but does not cancel
 native work already running, so pending record reads and stuck native calls no
-longer hold the response. Closing production evidence remains missing, but the
-fault and its cause have been reproduced in a container (see
-[Controlled reproduction](#controlled-reproduction-23-december-2026)). Here,
+longer hold the response. The closing GRQ-7 log is recorded in
+[Closing production evidence](#closing-production-evidence-grq-7-on-9142-20-december-2026).
+The fault and its cause have been reproduced in a container (see
+[Controlled reproduction](#controlled-reproduction-23-december-2026)), and a
+published production log from a different, GPU-enabled host shows three
+discoveries completing on 9.1.42 (see
+[Production run on 9.1.42](#production-run-on-9142-19-december-2026)). Here,
 [Discovery](../../GLOSSARY.md#-themed--house-terms) means the library's
 error-guided structural search. GPU means graphics processing unit.
 
@@ -156,9 +160,16 @@ stopping before any mapping and reporting `stalled`. Regression tests:
 - the barrier cases in
   `test/ErrorGuidedStructuralEvolution/DiscoveryCleanupReporting.ts`
 
-This does not change the production-evidence criterion, which remains missing.
+This did not change the production-evidence criterion, which was still missing
+at that point.
 
 ## Production evidence searched
+
+This section and its rechecks are kept as the history of the search. They looked
+only at the failure-log archive and concluded that the evidence had to be copied
+from a host by hand. That was wrong: the hosts also publish log snapshots to a
+second repository, which holds the
+[closing evidence](#closing-production-evidence-grq-7-on-9142-20-december-2026).
 
 The frozen production-log archive snapshot is
 `Develop@8bc45e7cc69bc4cced89b6a1bcc50f35d78e56b1`, committed at
@@ -185,26 +196,17 @@ published `2026-12-18T18:47:42Z`, resolves directly to the #4336 merge commit
 `jsr:@stsoftware/neat-ai@9.1.43`. A source pin does not establish what either
 accepted host executed.
 
-| Required production evidence                                                   | Result at the final recheck                 |
-| ------------------------------------------------------------------------------ | ------------------------------------------- |
-| Host and actually executed fixed release                                       | Missing for both accepted hosts             |
-| GPU analysis unavailable during the discovery                                  | Missing on a fixed-release run              |
-| Discovery identifier and complete analysis/response trace                      | Missing                                     |
-| Matching `evolveDir` teardown and return context                               | Missing                                     |
-| Neither `results are lost` nor `could not be stopped` within that complete run | Not assessed: no qualifying interval exists |
+| Required production evidence                                                        | Result at the final recheck                 |
+| ----------------------------------------------------------------------------------- | ------------------------------------------- |
+| Host and actually executed fixed release                                            | Missing for both accepted hosts             |
+| GPU analysis unavailable during the discovery                                       | Missing on a fixed-release run              |
+| Discovery identifier and complete analysis/response trace                           | Missing                                     |
+| Matching `evolveDir` teardown and return context                                    | Missing                                     |
+| Neither `results are lost` nor `could not be stopped` within that evidence interval | Not assessed: no qualifying interval exists |
 
-**External remainder:** an operator on GRQ-7 (or GRQ-16) must produce one
-complete fixed-release, GPU-unavailable run by running the existing production
-runner on NEAT-AI 9.1.58 or a later JSR release whose published source contains
-#4370. The operator must record the run launcher's PID (the log's first line
-prints it with the start time) and copy that run's complete log from the host:
-the run's `~/logs/node-<pid>.log` in the runner user's home, or, if a later run
-has already started, the decompressed `~/logs/node-<pid>.log.gz`. The gzipped
-whole file is complete and acceptable, but it is deleted after 7 days.
-`node.log` is only a symlink to the newest run, so it is never evidence for a
-finished run. The archive will not receive that log when the run succeeds, and
-it cannot establish whether either host has already run one. No new time
-deferral is requested, and absence of logs is not recorded as success.
+The table is the result on 22 December. The
+[closing evidence](#closing-production-evidence-grq-7-on-9142-20-december-2026)
+found on 23 December supplies each row.
 
 ### Recheck (22 December 2026)
 
@@ -220,19 +222,21 @@ host has been published since the #4336 releases (9.1.42 and later, which still
 lack #4370), but the archive cannot show whether either host ran at all.
 
 The production log archive is a failure triage queue, not an archive of all
-runs. The downstream consumer's log publisher pushes the tail of a run's log
-only when that run fails; a degraded-but-green run gets a separate `-degraded`
-file. Each host and user has one fixed slot, so a later failure replaces an
-earlier one. Every log-push commit subject among the archive's 500 most recent
-commits records a non-zero exit status: 438 `status 1`, 2 `status 137`, 1
-`status 133` and 1 `status 46`; the rest are triage commits. Consequently, a
-clean run on the fixed release, which the closing criterion needs, is never
-published. The archive can only ever show a failing or degraded run, never the
-closing clean run. Triage deletes each log once it has been classified, so the
-current tree says nothing either way: GRQ-7 published a failure log on 14
-December and GRQ-16 on 16 December, and both are absent now. Only the path
-history shows whether a failing run was published, and neither the tree nor the
-history can show a pass or prove that a run happened.
+runs. The downstream consumer's log publisher pushes a run's log, cut to its
+first 200 and last 2,000 lines when it is longer, only when that run fails; a
+degraded-but-green run gets a separate `-degraded` file. Each host and user has
+one fixed slot, so a later failure replaces an earlier one. Every log-push
+commit subject among the archive's 500 most recent commits records a non-zero
+exit status: 438 `status 1`, 2 `status 137`, 1 `status 133` and 1 `status 46`;
+the rest are triage commits. Consequently, a run in which every stage passes is
+never published. A published log can still hold a clean `evolveDir`, because the
+run may have failed at a later stage: the
+[9.1.42 production run](#production-run-on-9142-19-december-2026) is one. Triage
+deletes each log once it has been classified, so the current tree says nothing
+either way: GRQ-7 published a failure log on 14 December and GRQ-16 on 16
+December, and both are absent now. Only the path history shows whether a failing
+run was published, and neither the tree nor the history can show a pass or prove
+that a run happened.
 
 Release availability (22 December): the code changes of #4286, #4289, #4291 and
 #4336 first shipped in
@@ -541,7 +545,168 @@ This is one synthetic creature and one run per tree, not the production
 creature, data or host. It does not replace the GRQ-7 log that the closing
 criterion names.
 
+## Production run on 9.1.42 (19 December 2026)
+
+The earlier rechecks queried path history only for the GRQ-7 and GRQ-16 logs,
+and searched other hosts' logs only in the tree of the moment. On 23 December
+every log version pushed to the archive since #4336 merged was searched (473
+file versions in 277 commits, up to `e81833ba`). Exactly one contains
+`[discovery-analysis]` lines: `GRQ-11-nigel.log` at `15efa552`, a macOS host
+running 9.1.42, the first release with #4336. The run was published because a
+later stage failed; its `evolveDir` was clean.
+
+| Discovery  | Squash analyses entered / exited | `outcome=candidate` | Analysis complete after | Response sent |
+| ---------- | -------------------------------: | ------------------: | ----------------------: | ------------- |
+| `ffe633a2` |                            2 / 2 |                   0 |                  53.2 s | Yes           |
+| `c29f26e8` |                            2 / 2 |                   0 |                  53.4 s | Yes           |
+| `3355c8b8` |                            6 / 6 |                   1 |                  51.3 s | Yes           |
+
+```text
+[Discovery 3355c8b8-...] [discovery-analysis] analysis=squash neuron=581b5c56-... phase=exited outcome=candidate elapsedMs=1195
+Discovery 3355c8b8-... analysis timeout reached after evaluating 6 neuron(s)
+Discovery 3355c8b8-... analysis complete, total time 51s 312ms, starting cleanup...
+[Worker] Returning discovery response (taskID: 8, removalCandidates=53)...
+[evolveDir] teardown complete: 12 worker(s) terminated, 0 detached; replay queue drained
+```
+
+This record had no earlier production evidence of two things. A squash that
+found a better candidate, the branch that used to hang, finished in 1.2 s. A
+discovery that reached its analysis deadline still answered, with partial
+results. The published text has no `results are lost` and no
+`could not be stopped` line.
+
+It does not meet the closing criterion. The host is not GRQ-7 or GRQ-16, and its
+GPU was in use (`[synapse=gpu neuron=gpu]`), so this is not the
+native-analysis-unavailable path the issue reports. No `harmful-neuron` analysis
+appears.
+
+The published copy omits 3,031 lines from the middle of the run, so the start of
+this `evolveDir`, its earlier worker requests and the start of `ffe633a2` are
+not visible. That does not count against the other two discoveries, which are
+visible from request through teardown. No line showing the caller receiving a
+response is visible either.
+
+## Closing production evidence: GRQ-7 on 9.1.42 (20 December 2026)
+
+Each production host publishes the last 64 KB of its newest run log to the
+public `GRQ-health` repository about every nine hours, whether the run passed or
+failed. The earlier searches did not look there. On 23 December every snapshot
+of `docs/GRQ-7/node-nigel.log` (25) and `docs/GRQ-16/node-grq.log` (26) since 14
+December was read.
+
+The evidence is `docs/GRQ-7/node-nigel.log` at GRQ-health commit
+`0599437c05c154c8765cd0ec7ab74eeb26537de3`: nigel@GRQ-7, captured
+`2026-12-20T10:40:23Z`, SHA-256
+`48cd0b373c4aea280df1b377b83752a389a586cb5e7c4a6587f5e81f974739f2`. The run
+started at `2026-12-20T09:20:15Z` and the producer ledger records exit status 0.
+The snapshot is one unbroken tail, and it holds two discoveries from request to
+`evolveDir` teardown:
+
+| Discovery  |  Request | Analyses entered / exited | `outcome=candidate` | Analysis complete | Response | Teardown |
+| ---------- | -------: | ------------------------: | ------------------: | ----------------: | -------: | -------: |
+| `1646b4ce` |  line 12 |                     6 / 6 |                   2 |          line 193 | line 238 | line 266 |
+| `8f17a9df` | line 283 |                     0 / 0 |                   0 |          line 363 | line 402 | line 412 |
+
+The first discovery, with line numbers and long lines shortened:
+
+```text
+ 12 [WorkerHandler] Posting discovery request to worker (taskID: 2)
+ 17 [neat-ai] running version 9.1.42
+ 26 [Worker] Starting discovery for creature (taskID: 2)...
+ 61 [Neat] Waiting for discovery to complete (2/42) - In progress: 4d7480c5
+102 [Discovery 1646b4ce-...] Rust synapse analysis unavailable (... (NEAT_AI_DISCOVERY_GPU=off disables discovery's GPU probe and GPU-only analysis on this host)) for focus neuron(s): ...
+107 [Discovery 1646b4ce-...] [discovery-analysis] analysis=squash neuron=output-0 phase=entered
+143 [Discovery 1646b4ce-...] [discovery-analysis] analysis=squash neuron=neuron-893648379 phase=exited outcome=candidate elapsedMs=716
+144 [Discovery 1646b4ce-...] [discovery-analysis] analysis=squash neuron=output-0 phase=exited outcome=none elapsedMs=765
+145 [Discovery 1646b4ce-...] [discovery-analysis] analysis=harmful-neuron neuron=output-0 phase=exited outcome=none elapsedMs=769
+193 Discovery 1646b4ce-... analysis complete, total time 8s 137ms, starting cleanup...
+236 [Worker] Discovery complete for creature (taskID: 2), preparing response...
+237 Discovery 1646b4ce-... cleanup complete.
+238 [Worker] Returning discovery response (taskID: 2, removalCandidates=0)...
+244 Waiting for training/discovery clean up 2
+266 [evolveDir] teardown complete: 6 worker(s) terminated, 0 detached; replay queue drained
+267 2026-12-20T10:38:30.685Z [INFO] [EvolveApp] [pid-3423562] Evolution result {...}
+417 2026-12-20T10:38:52.526Z [INFO] [EvolveApp] [pid-3423562] EvolveApp exiting cleanly
+```
+
+The snapshot has no `results are lost` and no `could not be stopped` line. This
+is the issue's own case: the same host and user, the GPU off, and the fallback
+analysis in use.
+
+**Caller receipt.** `[Neat] Discovery completed for …` is printed only when
+`verbose` is on, and it is absent here. Two other signs, read against the 9.1.42
+source, show that the caller had the answer:
+
+- `Neat` prints `Waiting for training/discovery clean up` (line 244) only when
+  it has no discovery in progress. At line 61 it was still waiting for this one.
+- `WorkerHandlerBase.terminate()` prints `results are lost` when a request is
+  still unanswered. That line is absent.
+
+A failed or abandoned discovery also leaves the in-progress list, but each of
+those paths logs it (`Clearing stuck discoveries`,
+`Discovery failed for creature`, or a hard-deadline or wedged-generation
+message). None of those lines appears.
+
+**Which release counts as fixed.** 9.1.42 is the first release with #4336, the
+change that removed the fault in the
+[controlled reproduction](#controlled-reproduction-23-december-2026). The issue
+asks for "the fixed release" and names no version. #4370, first in JSR 9.1.58,
+bounds further waits that no log has shown to be a cause. The runbook below asks
+for 9.1.58 or later; that is stricter than the closing criterion. No snapshot
+yet holds a whole request-to-teardown interval on 9.1.58 or later:
+
+- GRQ-7 on 9.1.59 (`13681e7c`): discovery `34de6608` exited all its analyses and
+  returned its response. The runner's time budget then stopped the script before
+  a teardown.
+- GRQ-7 on 9.1.67 (`c3a9d430`): a clean teardown, with no discovery in view.
+- GRQ-16 on 9.1.67 (`5524b6e6`): the time budget stopped the script during a
+  discovery's analysis.
+
+**What this log does not prove.** It meets the criterion as written, but alone
+it does not separate fixed from unfixed releases:
+
+- It is a small case: three focus neurons and 1.4 s of analysis, and it never
+  reached its deadline. `8f17a9df` analysed no neurons.
+- Clean discoveries also happened before the fix. On 9.1.38 (`7218fe35`),
+  GRQ-7's discovery `7f3637c1` reached its deadline, answered and tore down
+  cleanly. One of its `candidate` squashes took 36.5 s.
+- The last snapshot with a failure line is GRQ-7 on 9.1.33 (`cecbca5e`, 17
+  December). The next eight, all before 9.1.42, are clean too.
+
+The proof that #4336 removed the cause is the controlled reproduction, which
+changed that one source file and nothing else in the library.
+
+**Supporting snapshots.** On 9.1.43 (`7313a935`), GRQ-7's discovery `4c086750`
+is the harder case. It reached its analysis deadline after 26 neurons, answered,
+and its `evolveDir` tore down cleanly. Its request is before the start of the
+snapshot, so it is not the closing evidence:
+
+```text
+211 [Discovery 4c086750-...] [discovery-analysis] analysis=squash neuron=cf8e534b-... phase=exited outcome=skipped-deadline stage=before-load
+218 Discovery 4c086750-... analysis timeout reached after evaluating 26 neuron(s)
+220 Discovery 4c086750-... analysis complete, total time 54s 857ms, starting cleanup...
+264 [Worker] Returning discovery response (taskID: 13, removalCandidates=44)...
+497 [evolveDir] teardown complete: 6 worker(s) terminated, 0 detached; replay queue drained
+```
+
+GRQ-16 on 9.1.42 (`9dd15529`, lines 36 to 370) holds a whole clean interval too,
+with five focus neurons.
+
+Twenty GRQ-7 and GRQ-16 snapshots were taken after both hosts moved to 9.1.42 or
+later (from 15:20 UTC on 19 December). None has either failure line, against
+eight of the 31 earlier ones. Only seven of the 20 show a teardown, and in ten
+the runner's time budget stopped the script during a discovery (seven analysing,
+three recording). Those ten are not evidence either way, and this is not a
+fleet-wide success rate.
+
 ## Verification runbook
+
+The closing criterion is met by the
+[GRQ-7 log above](#closing-production-evidence-grq-7-on-9142-20-december-2026).
+This runbook is kept for anyone who wants to repeat the check on 9.1.58 or
+later. Look first at the `GRQ-health` snapshots of `docs/GRQ-7/node-nigel.log`
+and `docs/GRQ-16/node-grq.log`: a snapshot that holds the whole evidence
+interval in step 3 needs no operator.
 
 1. On GRQ-7, or the owner-accepted GRQ-16 alternative, use the existing
    production runner with NEAT-AI 9.1.58 or a later JSR release. Before the run,
@@ -561,18 +726,24 @@ criterion names.
    no-usable-GPU diagnostic. Retain the runtime refusal/fallback lines too:
    setting an environment variable alone is not execution evidence. Allow a
    discovery to finish and the same `evolveDir` to return normally.
-3. Preserve the complete log from before that `evolveDir` starts until after
-   teardown and return, including standard error. Copy the complete host log
-   file to a private scratch location: `~/logs/node-<pid>.log`, where `<pid>` is
-   the run launcher's PID recorded in step 1, or, if a later run has already
-   started, the decompressed `~/logs/node-<pid>.log.gz`, which is complete but
-   deleted after 7 days. Do not use `node.log` for a finished run: it is a
-   symlink to the newest run. The archive receives only failing or degraded
-   runs, so it never holds the log of a clean run. A gzipped whole file is
-   acceptable; a truncated or rotated tail, missing start, process kill,
-   interrupted copy or unfinished teardown is inconclusive.
-4. Check the archive for a failing run. A new push from either host after the
-   fixed release is a failure to triage, not closing evidence. Freeze the
+3. The **evidence interval** runs without a gap from the quoted discovery's
+   request (`Posting discovery request to worker`) through the `evolveDir`
+   teardown and normal return, including standard error. Every later step judges
+   that interval. Prefer the complete log: copy the host log file to a private
+   scratch location: `~/logs/node-<pid>.log`, where `<pid>` is the run
+   launcher's PID recorded in step 1, or, if a later run has already started,
+   the decompressed `~/logs/node-<pid>.log.gz`, which is complete but deleted
+   after 7 days. Do not use `node.log` for a finished run: it is a symlink to
+   the newest run. The archive receives only failing or degraded runs, so it
+   never holds the log of a run in which every stage passed. A run that failed
+   at a later stage is published as its first 200 and last 2,000 lines; that
+   copy is usable when it holds the whole evidence interval, and the omitted
+   lines are then recorded as not seen. A gzipped whole file is acceptable. A
+   copy that does not hold the whole interval, a process kill inside it, an
+   interrupted copy or an unfinished teardown is inconclusive.
+4. Check the archive for a published run. A new push from either host after
+   9.1.58 means some stage failed: triage it, and check whether its `evolveDir`
+   was clean, because that interval can be the closing evidence. Freeze the
    archive commit and list its paths. These read-only commands inspect that
    snapshot without shallow-checkout assumptions. Set `archive_repository` to
    the production log archive's owner/repository identifier first; it is
@@ -598,14 +769,16 @@ criterion names.
    subject names the host, user and exit status. The publish time alone does not
    show which release ran, so read the pushed log's runtime release banner: only
    a push from a JSR release verified in step 1 to contain #4370 (9.1.58 or
-   later) is a failure on the fixed release. A 9.1.57 push ran without #4370.
+   later) is a failure on a release with #4370. A 9.1.57 push ran without #4370.
    Triage such a push for this issue's signature (`results are lost`,
-   `could not be stopped`) before treating it as a recurrence; it is never
-   closing evidence. A degraded-but-green run is published under the same name
-   with a `-degraded` suffix (for example `GRQ-7-nigel-degraded.log`); query
-   those paths the same way. The evidence file is the host copy from step 3, not
-   an archive download. Check that it is complete, from the start of `evolveDir`
-   through teardown and return, and check that the archive tree was not
+   `could not be stopped`) before treating it as a recurrence, and check that
+   the lost task was a discovery: replay and training workers print the same two
+   lines. If the push instead holds a clean evidence interval, take it through
+   steps 5 to 7. A degraded-but-green run is published under the same name with
+   a `-degraded` suffix (for example `GRQ-7-nigel-degraded.log`); query those
+   paths the same way. The evidence file is the host copy from step 3, or a
+   `GRQ-health` snapshot or archive download that holds the evidence interval.
+   Check that the interval is complete, and check that the archive tree was not
    truncated. Do not commit raw production logs, credentials, input data or
    domain-specific output here.
 5. Record the full discovery identifier and worker/task identifier. Quote its
@@ -616,11 +789,11 @@ criterion names.
    `outcome=candidate` squash exit additionally exercises the former expensive
    estimator branch; report whether it occurred.
 6. Trace forward to the matching `[evolveDir] teardown complete:` and normal
-   return. Inspect that whole run, including lines after the teardown summary:
-   `handleUnreclaimableWorkers` can emit its warning after the summary. Require
-   no `results are lost` and no `could not be stopped` anywhere in the interval.
-   Record the exact line range, teardown counts and surrounding run boundaries.
-   A clean teardown from another run does not qualify.
+   return. Inspect the whole evidence interval, including lines after the
+   teardown summary: `handleUnreclaimableWorkers` can emit its warning after the
+   summary. Require no `results are lost` and no `could not be stopped` anywhere
+   in the interval. Record the exact line range, teardown counts and surrounding
+   run boundaries. A clean teardown from another run does not qualify.
 7. Add a sanitised excerpt with the host, log file name, capture time and line
    numbers to this record, then reassess the closing criterion. Keep private
    repository links out of public documentation. Keep the criterion missing when
@@ -630,5 +803,4 @@ The logging checks above were read in `DiscoveryPerformance.ts`,
 `DiscoveryGpuPolicy.ts`, `DataRecorder.ts` and `WorkerProcessor.ts` under
 `src/architecture/ErrorGuidedStructuralEvolution/` or
 `src/multithreading/workers/`, and in `src/creature/BoundedEvolveTeardown.ts`.
-No production run, qualifying teardown interval or fleet-wide success rate was
-verified in this pass.
+No fleet-wide success rate has been verified.

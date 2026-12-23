@@ -74,7 +74,7 @@ jobs:
             echo "Could not determine base version, skipping update"
             echo "needs_update=false" >> "$GITHUB_OUTPUT"
           elif [ "$CURRENT_VERSION" = "$BASE_VERSION" ]; then
-            # Same guard as github-release.yml: deno.json is outside the
+            # Same guard as publish.yml's version step: deno.json is outside the
             # CODEOWNERS gate, and $GITHUB_OUTPUT is line-oriented, so a
             # newline in the version injects extra step outputs (Issue #3684).
             if [[ ! "$BASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
