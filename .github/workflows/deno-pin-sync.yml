@@ -1,0 +1,36 @@
+name: Deno Pin Sync
+
+# NEAT-AI-core#1059 — the family's Deno pin has one home, NEAT-AI-core's
+# `.deno-version`, checked by NEAT-AI-core's `scripts/check-deno-pin.sh`. This
+# repository carries byte-for-byte copies of both. The reusable workflow
+# called below refreshes them from NEAT-AI-core `Develop` on every PR, commits
+# any change onto the PR branch, and runs the checker, so a Deno upgrade is one
+# change in NEAT-AI-core. Never edit either copy here; change core instead.
+#
+# The workflow is referenced by `@Develop`, not a commit SHA, on purpose: it
+# copies core's `Develop` files, so pinning the workflow that does the copying
+# to an older commit would only let the two drift. It is first-party code in
+# the same organisation.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deno-pin-sync-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deno-pin-sync:
+    permissions:
+      contents: write
+    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml@Develop
+    # Only the push credentials the reusable workflow declares, never every
+    # repository secret (Semgrep secrets-inherit).
+    secrets:
+      ACTIONS_PUSH_APP_CLIENT_ID: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
+      ACTIONS_PUSH_APP_PRIVATE_KEY: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+      ACTIONS_PUSH: ${{ secrets.ACTIONS_PUSH }}
