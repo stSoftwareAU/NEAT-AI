@@ -9,6 +9,7 @@
  * message loop, with one focus neuron whose synchronous squash / harmful
  * compute outlasts the deadline (see the fixture for the fake clock). It then
  * terminates the worker the way teardown does and asserts it could be stopped.
+ * A `discover` request that is never answered fails the test at the hang bound.
  */
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { WorkerHandlerBase } from "@workers/WorkerHandlerBase.ts";
@@ -55,6 +56,49 @@ async function spawnFixtureWorker(): Promise<FixtureHandler> {
   return handler;
 }
 
+/**
+ * Real-time bound on a fixture worker's answer. A hang bound, not a
+ * measurement: an answered request takes seconds, so only a worker that has
+ * gone silent reaches it. It stays inside the repository's 120 s per-test
+ * budget (CONTRIBUTING.md).
+ */
+const HANG_BOUND_MS = 90_000;
+
+/**
+ * Send a `discover` request and return the worker's report. Throws once the
+ * hang bound passes, so a worker stuck in synchronous code fails the test
+ * instead of hanging it.
+ */
+async function discoverReport(
+  handler: FixtureHandler,
+  creature: NonNullable<RequestData["discover"]>["creature"],
+): Promise<FallbackDeadlineReport> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const response = await Promise.race([
+      handler.send({
+        discover: {
+          creature,
+          config: {} as NonNullable<RequestData["discover"]>["config"],
+        },
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(
+            new Error(
+              `the discovery worker never answered its request within ${HANG_BOUND_MS} ms (Issue #4280)`,
+            ),
+          );
+        }, HANG_BOUND_MS);
+      }),
+    ]);
+    assertEquals(response.error, undefined);
+    return JSON.parse(response.echo!.message) as FallbackDeadlineReport;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function captureWarnings(): { warnings: string[]; restore: () => void } {
   const warnings: string[] = [];
   const original = getLogger();
@@ -70,14 +114,12 @@ Deno.test("discovery Worker with native analysis unavailable answers by the anal
   const { warnings, restore } = captureWarnings();
   const handler = await spawnFixtureWorker();
   try {
-    const response = await handler.send({
-      discover: {
-        creature: { input: 2, output: 1, neurons: [], synapses: [] },
-        config: {} as NonNullable<RequestData["discover"]>["config"],
-      },
+    const report = await discoverReport(handler, {
+      input: 2,
+      output: 1,
+      neurons: [],
+      synapses: [],
     });
-    assertEquals(response.error, undefined);
-    const report = JSON.parse(response.echo!.message) as FallbackDeadlineReport;
 
     // The fallback path really ran and reached the slow neuron's records.
     assert(
@@ -150,16 +192,12 @@ Deno.test("discovery Worker with native analysis unavailable finds a better squa
   const { warnings, restore } = captureWarnings();
   const handler = await spawnFixtureWorker();
   try {
-    const response = await handler.send({
-      discover: {
-        creature: makeDeepLayeredCreature().exportJSON() as NonNullable<
-          RequestData["discover"]
-        >["creature"],
-        config: {} as NonNullable<RequestData["discover"]>["config"],
-      },
-    });
-    assertEquals(response.error, undefined);
-    const report = JSON.parse(response.echo!.message) as FallbackDeadlineReport;
+    const report = await discoverReport(
+      handler,
+      makeDeepLayeredCreature().exportJSON() as NonNullable<
+        RequestData["discover"]
+      >["creature"],
+    );
 
     assert(
       report.nativeAttempted,
