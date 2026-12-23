@@ -451,7 +451,8 @@ function earliestRunDeadlineTS(
  * event loop before each sub-step (Issue #4316). The two pairings share one
  * compaction. The creature is snapshotted before the first yield, because the
  * run may dispose a population creature while this is in progress. Sub-steps
- * are reported as `training-fine-tune-…` under whatever phase the run is in.
+ * are reported as `training-fine-tune-…` under whatever phase the run is in,
+ * and the run's own operation is published again afterwards.
  * An abandoned run or the run's end time stops them, by the rule of the
  * generation's fine-tune ({@link fineTuneWork}); `cutShort` reports that one
  * of the two stopped a pairing, which keeps the variants it had made.
@@ -465,12 +466,7 @@ async function fineTuneTrainingResult(
   { backtracked: Creature[]; forward: Creature[]; cutShort: boolean }
 > {
   const snapshot = creature.shallowClone();
-  const base = fineTuneWork(
-    neat,
-    scheduledEpoch,
-    neat.runNow,
-    () => neat.lastMarkedPhase,
-  );
+  const base = fineTuneWork(neat, scheduledEpoch, neat.runNow, "background");
   let cutShort = false;
   const work: EvolutionWork = {
     ...base,
@@ -499,8 +495,8 @@ async function fineTuneTrainingResult(
     const forward = await tune(false);
     return { backtracked, forward, cutShort };
   } finally {
-    // Clear the operation detail so a later stall is not billed to this.
-    neat.markPhase(neat.lastMarkedPhase);
+    // Name the run's own operation again, so a later stall is billed to it.
+    neat.markBackgroundOperation();
   }
 }
 
@@ -732,7 +728,10 @@ export function scheduleTraining(
    */
   let cancelled = false;
 
-  const p = response.then(async (r) => {
+  /** False once this task has been dropped or a later one has replaced it. */
+  const isCurrentTask = (): boolean => neat.trainingInProgress.get(uuid) === p;
+
+  const p: Promise<void> = response.then(async (r) => {
     // Issue #3435: discard late completions after a hard-deadline abandon before
     // rebuilding the trained creature, fine-tuning, or writing traces.
     if (neat.isRunAbandonedSince(scheduledEpoch)) {
@@ -798,7 +797,7 @@ export function scheduleTraining(
       // healthy worker) while the fine-tune below yields. A hard-deadline or
       // teardown abandon still takes it. A task already dropped is not fine-tuned:
       // its result would be discarded, and a deadline entry would be left over.
-      if (!neat.trainingInProgress.has(uuid)) return;
+      if (!isCurrentTask()) return;
       neat.trainingTasks.delete(uuid);
       neat.trainingDeadlines.set(uuid, Number.POSITIVE_INFINITY);
       const { backtracked, forward, cutShort } = await fineTuneTrainingResult(
@@ -808,10 +807,7 @@ export function scheduleTraining(
         scheduledEpoch,
       );
       // The run may have abandoned this task while the fine-tune yielded.
-      if (
-        neat.isRunAbandonedSince(scheduledEpoch) ||
-        !neat.trainingInProgress.has(uuid)
-      ) {
+      if (neat.isRunAbandonedSince(scheduledEpoch) || !isCurrentTask()) {
         return;
       }
 

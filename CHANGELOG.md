@@ -209,7 +209,8 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   the generation's fine-tune, they start no further sub-step once the run's end
   time has passed; the training result is still recorded. Watchdog operations
   gain `training-fine-tune-…` and `fine-tune-yield`, so time spent by other work
-  during a yield is no longer billed to a fine-tune sub-step.
+  during a yield is no longer billed to a fine-tune sub-step. When a training
+  result's fine-tune ends, the run's last reported operation is published again.
 
 - **Issue #4373:** two pull requests merged at the same package version no
   longer publish green while the second ships nothing. JSR keeps only the first

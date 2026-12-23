@@ -115,8 +115,7 @@ async function run(measure: Measure) {
       yield: () => Promise.resolve(),
       report: () => {},
     }),
-    lastMarkedPhase: "untracked",
-    markPhase: () => {},
+    markBackgroundOperation: () => {},
     recordTrainingComplete: (_u: string, _e: number, r: ResponseData) => {
       queued.push(r);
       return true;

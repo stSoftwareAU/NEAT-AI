@@ -31,6 +31,7 @@ import {
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import {
   createSeededRng,
+  resetGlobalRandomNumberGeneratorForTesting,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
 import { buildLargeCreatureJSON } from "../fixtures/LargeCreatureFixture.ts";
@@ -179,9 +180,11 @@ async function largestGap(
 }
 
 async function settle(
-  { onFix, compactMS, endTimeMS, unscorable, ...options }:
+  { onFix, compactMS, endTimeMS, unscorable, prepare, ...options }:
     & ScenarioOptions
     & {
+      /** Runs on the run before the training is scheduled. */
+      prepare?: (neat: Neat) => void;
       onFix?: (neat: Neat, incumbent: Creature) => void;
       compactMS?: number;
       /** The run's end time on the fake clock. */
@@ -213,6 +216,7 @@ async function settle(
   );
   try {
     const gap = await largestGap(clock, async () => {
+      prepare?.(neat);
       scheduleTraining(neat, incumbent, 5);
       // Set after dispatch, so the task's own deadline is not on the fake clock.
       if (endTimeMS !== undefined) {
@@ -318,6 +322,55 @@ Deno.test("training result: a higher error with no variant and the end time not 
   assertEquals(regressions, 1);
 });
 
+const AWAIT_BREEDING = "operation=await-breeding generation=0";
+
+/** Settles a training result while the run is awaiting breeding. */
+async function publishedWhileAwaitingBreeding(
+  onFirstFix: (neat: Neat) => void = () => {},
+) {
+  const published: [EventLoopWatchdogPhase, string | undefined][] = [];
+  let fixed = false;
+  const { neat } = await settle({
+    prepare: (neat) => {
+      neat.setPhaseObserver((phase, operation) =>
+        published.push([phase, operation])
+      );
+      neat.markPhase("breeding", AWAIT_BREEDING);
+    },
+    onFix: (neat) => {
+      if (fixed) return;
+      fixed = true;
+      onFirstFix(neat);
+    },
+  });
+  assertEquals(neat.trainingComplete.length, 1);
+  return published;
+}
+
+const isTrainingFineTune = (operation: string | undefined) =>
+  operation?.startsWith("operation=training-fine-tune-") === true;
+
+Deno.test("training result: the operation the run is waiting in is published again after the fine-tune (Issue #4316)", async () => {
+  const published = await publishedWhileAwaitingBreeding();
+  const labels = published.filter(([, op]) => isTrainingFineTune(op));
+  assert(labels.length > 0, JSON.stringify(published));
+  assert(labels.every(([phase]) => phase === "breeding"));
+  assertEquals(published.at(-1), ["breeding", AWAIT_BREEDING]);
+});
+
+Deno.test("training result: a phase the run enters during the fine-tune is the one published again (Issue #4316)", async () => {
+  const published = await publishedWhileAwaitingBreeding((neat) =>
+    neat.markPhase("mutation")
+  );
+  const entered = published.findIndex(([phase]) => phase === "mutation");
+  const later = published.slice(entered + 1).filter(([, op]) =>
+    isTrainingFineTune(op)
+  );
+  assert(later.length > 0, JSON.stringify(published));
+  assert(later.every(([phase]) => phase === "mutation"));
+  assertEquals(published.at(-1), ["mutation", undefined]);
+});
+
 Deno.test("training result: the trace is on disk when the training promise settles (Issue #4316)", async () => {
   const traceStore = await Deno.makeTempDir();
   try {
@@ -371,6 +424,7 @@ Deno.test("FindTunePopulation.make pays for one compaction across its partners, 
       };
     } finally {
       restore();
+      resetGlobalRandomNumberGeneratorForTesting();
     }
   };
   const free = await run(0);
@@ -404,7 +458,11 @@ Deno.test("FindTunePopulation.make pays for one compaction across its partners, 
     }
     return made;
   };
-  assertEquals(await pair(true), await pair(false));
+  try {
+    assertEquals(await pair(true), await pair(false));
+  } finally {
+    resetGlobalRandomNumberGeneratorForTesting();
+  }
 });
 
 /** One cooperative fine-tune with a slow task or a slow sub-step. */

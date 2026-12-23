@@ -1,6 +1,6 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 import { type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { restoreSource } from "@blackbox/RestoreSource.ts";
 
@@ -65,11 +65,12 @@ function makePrevious() {
   return creature;
 }
 
-Deno.test("memetic preserved", () => {
+Deno.test("memetic preserved", async () => {
   const fittest = makeFittest();
   const previous = makePrevious();
 
-  const population = fineTuneImprovement(
+  const population = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previous,
     false,

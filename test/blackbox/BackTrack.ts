@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { fineTuneImprovement } from "@blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 import type { CreatureExport } from "../../mod.ts";
 import { retryCooperatively } from "@blackbox/Retry.ts";
 import { getTag } from "@stsoftware/tags/mod";
@@ -71,7 +71,8 @@ Deno.test("backtrack", async () => {
   const fittest = makeFittest();
   const previous = makePrevious();
 
-  const population = fineTuneImprovement(
+  const population = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     previous,
     false,

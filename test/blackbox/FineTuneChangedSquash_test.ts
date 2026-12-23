@@ -1,13 +1,13 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "../../src/Creature.ts";
-import { fineTuneImprovement } from "../../src/blackbox/FineTune.ts";
+import { fineTuneImprovementCooperatively } from "../../src/blackbox/FineTune.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
   setRandomNumberGenerator,
 } from "../../src/utils/RandomNumberGenerator.ts";
 
-Deno.test("fine tuning: shared weights remain tunable after the target activation changes", () => {
+Deno.test("fine tuning: shared weights remain tunable after the target activation changes", async () => {
   const previous = Creature.fromJSON({
     input: 1,
     output: 1,
@@ -28,7 +28,13 @@ Deno.test("fine tuning: shared weights remain tunable after the target activatio
 
   try {
     setRandomNumberGenerator(createSeededRng(4099));
-    const candidates = fineTuneImprovement(current, previous, false, 3);
+    const candidates = await fineTuneImprovementCooperatively(
+      undefined,
+      current,
+      previous,
+      false,
+      3,
+    );
 
     assert(
       candidates.length > 0,

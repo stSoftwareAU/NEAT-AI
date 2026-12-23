@@ -4,10 +4,10 @@
  * This module performs the local fine-tune step: it compares the current
  * fittest creature against a previous fittest, nudges biases and weights by an
  * adaptive quantum step (`quantumAdjust` / `calculateEffectiveStep`), and emits
- * a population of fine-tuned candidates (`fineTuneImprovement`) for selection.
- * Adjustments are biased by trajectory momentum and recorded in each
- * candidate's memetic record. Pairings of the same fittest creature can share
- * one compaction of it (`createCompactOnce`, Issue #4316).
+ * a population of fine-tuned candidates (`fineTuneImprovementCooperatively`)
+ * for selection. Adjustments are biased by trajectory momentum and recorded in
+ * each candidate's memetic record. Pairings of the same fittest creature can
+ * share one compaction of it (`createCompactOnce`, Issue #4316).
  *
  * @module
  */
@@ -761,34 +761,6 @@ export function* fineTuneSteps(
 }
 
 /**
- * Fine-tunes one pairing synchronously, to completion. Same signature and
- * results as before Issue #4231: the candidates are the generator's output run
- * with no yield.
- */
-export function fineTuneImprovement(
-  fittest: Creature,
-  previousFittest: Creature | null,
-  feedbackLoop: boolean,
-  popSize?: number,
-  backtrack?: boolean,
-  quantumStepConfig?: RequiredQuantumStepConfig,
-): Creature[] {
-  const fineTuned: Creature[] = [];
-  const steps = fineTuneSteps(
-    fineTuned,
-    fittest,
-    previousFittest,
-    feedbackLoop,
-    popSize,
-    backtrack,
-    quantumStepConfig,
-  );
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return fineTuned;
-}
-
-/**
  * Fine-tunes one pairing, yielding to the event loop and re-checking admission
  * before each sub-step, and stopping admission when `work` is abandoned. Each
  * sub-step's label is reported through `work` as the sub-step starts, so the
@@ -796,8 +768,8 @@ export function fineTuneImprovement(
  * operation is reported as `fine-tune-yield`, so a stall line naming it means
  * that work other than fine-tune held the thread. Pass `compactOnce`
  * ({@link createCompactOnce}) to share one compaction of `fittest` between
- * pairings. Returns the candidates accepted so
- * far, so a stopped pairing returns a partial result.
+ * pairings. Returns the candidates accepted so far, so a stopped pairing
+ * returns a partial result.
  */
 export async function fineTuneImprovementCooperatively(
   work: EvolutionWork | undefined,

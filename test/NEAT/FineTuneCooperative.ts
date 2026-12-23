@@ -19,7 +19,7 @@ import {
 } from "@blackbox/FineTunePopulation.ts";
 import {
   __setFineTuneFinaliseExactZeroForTests,
-  fineTuneImprovement,
+  fineTuneImprovementCooperatively,
 } from "@blackbox/FineTune.ts";
 import { restoreSource } from "@blackbox/RestoreSource.ts";
 import { buildLargeCreatureJSON } from "../fixtures/LargeCreatureFixture.ts";
@@ -911,7 +911,8 @@ Deno.test("FindTunePopulation.make reports fine-tune-restore before the first co
   const { ftp, fittest, neat } = tuningScenario({ seed: 4231 });
   const lower = neat.population[1];
   // A candidate from a tuning pass carries the memetic record restoreSource needs.
-  const [tuned] = fineTuneImprovement(
+  const [tuned] = await fineTuneImprovementCooperatively(
+    undefined,
     fittest,
     lower,
     neat.config.feedbackLoop,
