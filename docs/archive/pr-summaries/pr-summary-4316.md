@@ -1,104 +1,117 @@
+# PR Summary: Issue #4316 — fine-tune a training result without freezing the main thread
+
 ## Summary
 
-Fine-tune no longer runs a whole candidate between yields. `fineTuneSteps` now
-yields, and its driver re-checks admission, before each sub-step: the
-compaction, each `tuneRandomize`, and each candidate's `fix()`, exact-zero
-finalisation, memetic prune and UUID hash. Each sub-step is reported by name, so
-the stall line reads `operation=fine-tune-fix …` instead of only
-`fineTuneImprovement`. `make` also reports `fine-tune-restore` before
-`restoreSource` and `fine-tune-uuid` before it hashes the population, which used
-to show as `untracked` or as the previous label. `restoreSource` now looks
-neurons up by uuid and synapses by `(from, to)` through maps built once per
-call, instead of scanning per memetic row. Fake-clock regression tests charge
-`fix()`, `compactVariants()` and `finaliseExactZero`. The slow part of the 601 s
-step is not yet identified, and the closing field log cannot come from this PR.
-
 Part of #4316.
+
+When a training result arrived, its handler ran two full fine-tunes on the main
+thread with no yield. On a real fleet creature (10,968 neurons) that held the
+thread for 56 s on this host. The handler now yields before each sub-step, stops
+at the end time or on abandonment, and both fine-tunes share one compaction. The
+longest hold drops to 26 s, which is one NEAT-AI-core compaction.
+
+- A stall is no longer billed to the wrong step: time used by other work during
+  a yield reads `fine-tune-yield`, and this work reads `training-fine-tune-…`.
+- The pairings of a generation's fittest creature share one compaction too.
+- The remaining 26 s is a quadratic scan inside NEAT-AI-core. See "Still open in
+  NEAT-AI-core" below.
+
+PR #4326 delivered the sub-step labels, the yields between sub-steps, the
+`restoreSource` indexes and their regression test. PR #4389 pinned a faster
+core.
 
 ## Spec
 
 ### Intent and Rationale
 
-- #4231 made fine-tune yield between candidates but never bounded a candidate.
-  Splitting at the sub-step boundaries the issue names gives both the admission
-  check and the stall label that granularity, without changing which candidates
-  are made (the sync `fineTuneImprovement` drains the same generator).
-- `restoreSource` was quadratic in memetic rows × synapses. Indexing is the
-  smallest change that keeps its results.
+- Fine-tuning must not freeze the main thread, because deadlines, worker replies
+  and check-in all run there.
+- A stall line must name the work that caused it, so the next log can be
+  trusted.
 
 ### Essential Design Decisions
 
-- The generator yields the label of the sub-step it is **about to** run.
-  `runStepsCooperatively` (now generic, with an `onStep` callback) reports it,
-  then checks admission and yields before `next()` runs it. So no sub-step
-  starts once the end time has passed, and a stall inside a sub-step carries its
-  label.
-- Sub-steps are reported against the fittest creature, so `neurons=` and
-  `synapses=` give the fittest's size, not each candidate's.
-- No extra yield was added around `restoreSource` or the population hash loop.
-  They are labelled only, so the existing yield-count tests keep their meaning.
-- `restoreSource`'s index keeps the first neuron per uuid (as `find` did), adds
-  re-added synapses to the index (as the old filter over the live array saw
-  them), and still refuses an ambiguous `IF` pair (#3873).
+- `fineTuneWork` still owns the rule for stopping at the end time or on
+  abandonment. The training fine-tune calls it rather than restating it.
+- An answered training task gets an `Infinity` deadline, so the stuck-task
+  watchdog cannot abandon it (and its healthy worker) while it is fine-tuned.
+  The hard deadline and teardown still take it.
+- `markBackgroundOperation` publishes a label without recording it, then
+  restores the operation the run was waiting in, such as `await-breeding`.
+- The synchronous `fineTuneImprovement` is deleted. Production had stopped
+  calling it, so its tests now drive the cooperative version production uses.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: unverified — reviewed Develop@29b8fa39812e — since
-  2026-12-17T09:06:49Z (issue opened). Classification: **actionable**. The
-  worker's check could not resolve the bare file names. The branch base is
-  Develop@29b8fa39, and the issue says `src/blackbox` and `EvolutionWork.ts`
-  were unchanged at `a8458afb`. I did not list commits with `gh api` per file,
-  so that half of the check is unverified.
-- Which sub-step took 601 s is not known. The issue's own measurements on a
-  synthetic fixture top out at 7.9 s per step. The new labels are what lets the
-  next field log name it.
+- Intent revalidation: unverified — reviewed Develop@522256a162d0 — since
+  2026-12-17T09:06:49Z (issue opened). Classification: partially superseded.
+  Items 1, 2, 4 and 5 landed in #4326; items 3 and 6 were still actionable.
+- In `GRQ-11-nigel.log` (9.1.68), stalls of 111 s and 107 s each follow a
+  `[training-phase] … phase=finalised` line. That fits this cause, but it is an
+  inference from the log and the code, not a direct observation on the host.
+- The synthetic bench creature hides the core cost (about 5 s). Fleet creatures
+  have three sources with fan-outs of 9,376, 6,902 and 6,708 synapses.
 
 ## Evidence
 
-Backend-only change.
-
 ```mermaid
 sequenceDiagram
-    participant D as runStepsCooperatively
-    participant G as fineTuneSteps
-    participant W as work (watchdog / admission)
-    loop each sub-step
-        D->>W: abandoned()? then yield a task turn
-        D->>G: next()
-        G-->>D: runs previous sub-step, yields "fine-tune-fix" (next one)
-        D->>W: report("fine-tune-fix", fittest)
+    participant G as Generation
+    participant M as Main thread
+    participant T as Training result
+    G->>M: yields (label: fine-tune-yield)
+    T->>M: result arrives
+    Note over M,T: Before: two fine-tunes, two compactions, no yield
+    loop After: each sub-step
+        T->>M: training-fine-tune-… runs
+        M-->>G: yields, re-checks end time and abandonment
     end
+    T->>M: records the result, restores the interrupted label
 ```
 
-Red against the unfixed code (the base `FineTune.ts`, `EvolutionWork.ts` and
-`FineTunePopulation.ts` restored, new tests kept):
+Fine-tuning one training result, using `GRQ-sampler/samples/GRQ-3-1.json` and
+one other fleet creature. Timings come from a shared host and are indicative
+only.
 
-```text
-the heartbeat gapped 2346ms, over the 2000ms bound (one fix() or compactVariants() is modelled as 1500ms)
-no operation=fine-tune-compact was reported; operations were ["operation=fineTuneImprovement generation=0 progress=0/17 neurons=72 synapses=500", …]
-fine-tune-restore was not reported: ["operation=fineTuneImprovement generation=0 progress=0/7 neurons=3 synapses=2", …]
-positive control: the uncapped run must report a sub-step at or after 4000ms, reports were []
-```
+| Path                         | Total  | Longest hold of the main thread |
+| ---------------------------- | ------ | ------------------------------- |
+| Before: two synchronous runs | 56.0 s | 56.0 s                          |
+| After: cooperative, shared   | 29.0 s | 26.0 s                          |
 
-Issue numbers cited as provenance in the diff: #4231: the closed fine-tune
-freeze issue this one recurs from; #3873: synapse identity `(from, to, type)`;
-#4316: this issue.
+Both paths returned the same number of candidates with the same neuron and
+synapse counts.
+
+### Still open in NEAT-AI-core
+
+One `variants` compaction of that creature is a single synchronous WASM call of
+about 26 s. This repository cannot split it.
+
+- **Owner:** stSoftwareAU/NEAT-AI-core, `neat-core/src/prune_cleanup.rs`,
+  `can_repoint_onto` (called from `normalise_constants` through
+  `enforce_constant_cap`).
+- **Cause:** it rescans every synapse for each edge a surplus constant moves,
+  about 2.2 s per pass natively.
+- **Fix tried:** collect the frozen destinations in one pass and index the
+  decision terms and host edges. The native `compact_creature_json` run fell
+  from 10.6 s to 2.14 s with byte-identical output, and
+  `cargo test -p neat-core` passed (2,605 passed, 1 ignored).
+- **Why it is not here:** the push to NEAT-AI-core was refused, because this
+  repository's manifest does not declare it as a dependency. No branch exists
+  there, and the trial patch is not kept.
+- **Owner step:** file this in NEAT-AI-core with the worker's `route-issue`
+  command, then bump `neatCore.rev` here once it is released. I found no
+  existing core issue covering it.
 
 ## Reproduction
 
-- **symptom** — one `fineTuneImprovement` operation held the main thread for 601
-  s on nigel@GRQ-11:
-  `[Neat] main loop stalled for 606153ms …
-  longestOperationMs=601415 longestOperation=operation=fineTuneImprovement
-  generation=1 progress=0/4 neurons=13252 synapses=64147`
-- **status** — `partial` — reason: the regression tests were observed failing
-  against the unfixed code and passing after the fix, but on a fake clock that
-  charges `fix()`, `compactVariants()`, `finaliseExactZero` and random draws.
-  The real 601 s step was not reproduced, because the field creature is not
-  available and the issue's same-size synthetic fixture tops out at 7.9 s per
-  step.
+- **symptom** — one fine-tune step freezes the main thread; the issue reports
+  601 s on 9.1.27
+- **status** — `partial` — reason: a 56 s hold was reproduced on a real fleet
+  creature, and the regression test failed on the unfixed code and passes now,
+  but the 601 s freeze itself was not reproduced and its host log cannot confirm
+  which call held the thread
 - **regression test** —
-  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make keeps the heartbeat gap within one sub-step when fix(), compactVariants() and finaliseExactZero cost time (Issue #4316)`
+  `test/NEAT/TrainingResultFineTuneCooperative.ts::training result: fine-tune never holds the thread for more than one sub-step (Issue #4316)`
 
 ## Acceptance Criteria
 
@@ -107,121 +120,111 @@ freeze issue this one recurs from; #3873: synapse identity `(from, to, type)`;
 - **met** — The stall line names the sub-step (for example `fine-tune-compact`,
   `fine-tune-tune`, `fine-tune-fix`, `fine-tune-exact-zero`, `fine-tune-uuid`,
   `fine-tune-restore`), so the next log identifies the slow part — evidence:
-  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make reports each fine-tune sub-step by name, with its creature's size (Issue #4316)`,
-  `…::FindTunePopulation.make reports fine-tune-restore before the first compaction when the fittest carries a memetic record (Issue #4316)`
-  — reviewer: met
+  `test/NEAT/FineTuneCooperative.ts` (from #4326) and the attribution tests in
+  `test/NEAT/TrainingResultFineTuneCooperative.ts` — reviewer: met
 - **met** — `fineTuneSteps` yields and re-checks admission between those
-  sub-steps, not only between candidates — evidence: `src/NEAT/EvolutionWork.ts`
-  (`runStepsCooperatively`), `src/blackbox/FineTune.ts` (`fineTuneSteps`),
-  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make starts no fine-tune sub-step once the run's end time has passed (Issue #4316)`
-  — reviewer: met
-- **missing** — The slow part is identified from a field log or a reproduction,
-  then made cheaper, split, or moved off the main thread — reviewer: missing —
-  reason: the 601 s sub-step is still not identified. There is no field log on a
-  release with the new labels, and the issue's same-size fixture does not
-  reproduce it. Splitting each candidate into labelled sub-steps
-  (`src/blackbox/FineTune.ts`) is groundwork, already credited under the "yields
-  between sub-steps" criterion. Each sub-step is still synchronous. The
-  `restoreSource` speed-up (`src/blackbox/RestoreSource.ts`) is not the 601 s
-  freeze. The next labelled field log should name the sub-step.
+  sub-steps, not only between candidates — evidence:
+  `test/NEAT/FineTuneCooperative.ts` (from #4326), extended to training results
+  in `test/NEAT/TrainingResultFineTuneCooperative.ts` — reviewer: met
+- **partial** — The slow part is identified from a field log or a reproduction,
+  then made cheaper, split, or moved off the main thread — evidence: the table
+  above, `src/NEAT/NeatScheduling.ts` (`fineTuneTrainingResult`) and
+  `src/blackbox/FineTune.ts` (`createCompactOnce`) — reviewer: partial — reason:
+  the blocking training fine-tune is split and repeated compactions are gone,
+  but one compaction still takes about 26 s until NEAT-AI-core is fixed, and the
+  601 s freeze itself was not reproduced
 - **met** — `restoreSource` indexes synapses by `(from, to)` and neurons by
   uuid, with identical results. It keeps the #3873 rule that refuses an
-  ambiguous `IF` pair — evidence: `src/blackbox/RestoreSource.ts`,
-  `test/blackbox/RestoreSourceIndexed.ts` — reviewer: met
+  ambiguous `IF` pair — evidence: `test/blackbox/RestoreSourceIndexed.ts` (from
+  #4326) — reviewer: met
 - **met** — Regression test that would have caught this: a fake clock charged
   for `compactVariants`, `fix()` and `finaliseExactZero`, not just random draws.
   It asserts that the largest heartbeat gap stays within one sub-step, and that
   no further sub-step starts once the end time passes — evidence:
-  `test/NEAT/FineTuneCooperative.ts::FindTunePopulation.make keeps the heartbeat gap within one sub-step when fix(), compactVariants() and finaliseExactZero cost time (Issue #4316)`,
-  `…::FindTunePopulation.make starts no fine-tune sub-step once the run's end time has passed (Issue #4316)`
-  — reviewer: met. `finaliseExactZero` is now charged 1,500 ms through the seam
-  `__setFineTuneFinaliseExactZeroForTests`. The scenario's fittest lacks 12
-  synapses, so tuned candidates carry alignment probes and the real finalisation
-  runs. Both the held-thread and the uncapped positive controls stay in place.
-- **missing** — Closing evidence (please don't close on inspection this time): a
-  quoted nigel@GRQ-11 or rocket@GRQ-3 sampler log on the fixed release —
-  reviewer: missing — reason: external: a fleet host must run a sampler Learn on
-  a release that contains this change, and its log (a `[Timing]` line, no
-  `fine-tune` stall of 10 s or more, no fine-tune `[checkin-reserve] overrun`)
-  must be quoted on the issue.
-- **unrequested** — `isFineTuneOperation` in `test/NEAT/FineTuneCooperative.ts`
-  now matches only `operation=fineTuneImprovement|retry` — reviewer: unrequested
-  — reason: the new `fine-tune-*` reports would otherwise count as pairings and
-  trip the existing #4231 pairing-count tests early; their assertions are
-  unchanged.
-- **unrequested** — `fine-tune-uuid` reported before `make` hashes the
-  population — reviewer: unrequested — reason: raised by the Spec reviewer
-  itself. Without it, a stall in that loop would be named `fine-tune-restore`.
+  `test/NEAT/FineTuneCooperative.ts` (from #4326) — reviewer: met
+- **missing** — Closing evidence: a quoted nigel@GRQ-11 or rocket@GRQ-3 sampler
+  log on the fixed release with a `[Timing]` line on creatures of 10k+ neurons,
+  no `fine-tune` stall of 10 s or more, and no `[checkin-reserve] overrun`
+  caused by fine-tune — reviewer: missing — reason: external: after this is
+  released, an operator quotes that sampler log from either host on the issue. A
+  compaction stall of 10 s or more is still likely until the NEAT-AI-core fix
+  ships
+- **unrequested** — An answered training task gets an `Infinity` deadline —
+  reviewer: unrequested — reason: the handler now yields, so without it the
+  stuck-task watchdog could abandon a result that had already arrived
+- **unrequested** — A training result with a higher error is not counted as a
+  regression when the end time cut its fine-tune short — reviewer: unrequested —
+  reason: tuning was never tried in full, so "no tuning helped" would be false
+- **unrequested** — A training result that arrives after the end time is
+  recorded without fine-tuned variants — reviewer: unrequested — reason: it
+  follows the issue's rule that no sub-step starts after the end time
+- **unrequested** — Trace writing moved into `writeTrainingTrace` — reviewer:
+  unrequested — reason: the handler became async and the write must stay
+  synchronous, so the trace is on disk before the task settles
+
+The reviewer also found that the training fine-tune erased the `await-breeding`
+label. That is fixed in this diff, with two tests.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — Principle 3 / AGENTS.md "no asserting a specific internal
-  method was called": the end-time test asserted when `fix()` and
-  `compactVariants()` were called — evidence: `test/NEAT/FineTuneCooperative.ts`
-  — reason: fixed in this diff (it now asserts on the reported sub-step labels
-  and the fake clock when `make` resolves; the method patch is only the cost
-  model). In the exact-zero follow-up, the Spec reviewer flagged a call count on
-  the charged `finaliseExactZero`. That was also fixed: the test now asserts
-  that `fine-tune-exact-zero` was reported.
-- **clean** — Checked: the review-enforced rules (principle 3 "what" tests, no
-  timing APIs in tests, Australian English), no `Deno.env` mutation, test file
-  naming, logging policy, typed errors, neuron and creature UUID provenance,
-  synapse identity (#3873), semantic version, and no TypeScript fallback. The
-  Spec reviewer accepted the new `__set…ForTests` seam. It is reset in
-  `finally`, is not exported from `mod.ts`, and follows
-  `__setFinalisationNowForTests`. The changed `isFineTuneOperation` helper still
-  fails without the #4231 admission code. This repository has no
-  `CODING-STANDARDS.md`, so the reviewer read `docs/ENGINEERING_PRINCIPLES.md`
-  and `AGENTS.md`. Optional notes taken: the memetic copy is now billed to
-  `fine-tune-fix`, and the population hash is labelled.
+This repository has no `CODING-STANDARDS.md`, so the reviewer used
+`docs/ENGINEERING_PRINCIPLES.md` and `AGENTS.md`. It reported no violations.
+
+- **clean** — callers, creature identity and semantic version, abandonment,
+  error handling, the end-time rule, timing in tests, logging, dependencies,
+  WASM fallbacks and spelling
+- Optional points fixed in this diff: stale comments and `docs/TIMEOUTS.md`
+  text, the unused synchronous driver, a check that looked only at the
+  creature's UUID, a random seed left set by a test, and comment wrapping.
+- Optional point left: two tests count sub-steps by patching `Creature` methods.
+  The fake clock needs those patches to charge for the work, and
+  `test/NEAT/FineTuneCooperative.ts` already does the same.
+
+Both reviewers read the diff before these fixes. I read the later diff myself;
+it did not get a second independent review.
 
 ## Test Plan
 
-- `test/NEAT/FineTuneCooperative.ts`, added:
-  - `FindTunePopulation.make keeps the heartbeat gap within one sub-step when fix(), compactVariants() and finaliseExactZero cost time (Issue #4316)`:
-    `fix()`, `compactVariants()` and `finaliseExactZero` are charged 1,500 ms
-    each on the fake clock, plus the existing per-draw charge. The scenario's
-    fittest lacks 12 synapses its partner carries, so every tuned candidate
-    carries alignment probes and goes through `finaliseExactZero`; the test
-    asserts that `fine-tune-exact-zero` was reported. The largest heartbeat gap
-    must stay within 2,000 ms. Before exact-zero was charged it measured 1,503
-    ms fixed and 2,346 ms against the base code. With exact-zero charged,
-    folding the exact-zero and prune yields back into `fix()`'s sub-step gaps
-    3,000 ms and fails. It must produce the same candidates as a thread-holding
-    run.
-  - `FindTunePopulation.make starts no fine-tune sub-step once the run's end time has passed (Issue #4316)`:
-    some sub-step is reported before the end time. Nothing is reported after the
-    first label at or past the end time. The clock when `make` resolves equals
-    that label's time and is within one sub-step of the end time.
-  - `FindTunePopulation.make reports each fine-tune sub-step by name, with its creature's size (Issue #4316)`:
-    asserts compact, tune, fix, exact-zero, prune and uuid. Without the
-    exact-zero yield it fails with
-    `no operation=fine-tune-exact-zero was
-    reported`.
-  - `FindTunePopulation.make reports fine-tune-restore before the first compaction when the fittest carries a memetic record (Issue #4316)`.
-- `test/NEAT/FineTuneCooperative.ts`, edited: `runDrawChargedFineTune` gains a
-  `chargeSubSteps` option and records reports. With it, the fake clock is also
-  charged for `finaliseExactZero` through the new test seam
-  `__setFineTuneFinaliseExactZeroForTests` in `src/blackbox/FineTune.ts`, which
-  wraps the real finalisation and is reset in `finally`. `isFineTuneOperation`
-  is narrowed to the pairing reports (`fineTuneImprovement`, `retry`). The new
-  sub-step reports are not pairings. The two tests that use it keep their
-  assertions (exactly one pairing after an abandon, none past the end time).
-- `test/blackbox/RestoreSourceIndexed.ts`, added: biases and weights land on the
-  named neurons and synapses. A missing pair is re-added once, and two rows for
-  the same missing pair give one synapse with the later weight. An `IF` fed by
-  one source in two roles returns `undefined`, against a control on an
-  unambiguous pair. Unresolvable rows return `undefined`. These tests pass on
-  the unindexed code too: they pin behaviour that this refactor keeps.
-- Targeted, after the exact-zero charge: `test/NEAT/FineTuneCooperative.ts`,
-  `test/NEAT/FineTuneEvolveDirFakeClock.ts` and `test/blackbox/` gave 21 passed,
-  0 failed; `deno lint` and `deno check` on the two changed files are clean.
-- `./quality.sh --rust-scorer-bin=<built rust_scorer>` with
-  `NEAT_AI_BACKPROP_LIB_PATH` set, on the head before the exact-zero charge was
-  added, passed: 9849 passed, 0 failed, 45 ignored. This host has neither native
-  dependency, so both were built from NEAT-AI-scorer and NEAT-AI-Backpropagation
-  in `/tmp`. NEAT-AI-Discovery is not present, so the gate skipped its discovery
-  build as usual.
-- Not done: no work-count test for `restoreSource`'s index, and no bench.
+- `./quality.sh --skip-discovery --rust-scorer-bin=…`: exit 0, **10,025 passed,
+  0 failed, 45 ignored**. This host lacks the native scorer and trainer, so I
+  built both from their default branches. CI pins a different trainer revision.
+- That run includes `test/creature/EvolveDirLateTrainingResult.ts` and
+  `test/creature/EvolveWatchdogWiring_test.ts`, which train end to end through
+  the new handler.
+- `test/NEAT/TrainingResultFineTuneCooperative.ts` (new):
+  - The eight tests written first, run against the original production files,
+    gave 7 failed and 1 passed. The pass was the slow-sub-step positive control.
+    Two of the failures (a disposed creature and a watchdog sweep) inject events
+    the old synchronous code could not meet, so they guard the new design, not
+    the original fault.
+  - Two later tests cover label restoration. Both failed when the restore was
+    replaced with a plain phase marker.
+  - Other tests cover the end time with its allowed control, the regression
+    count, and the trace being on disk when the promise settles.
+
+Guards on the new path:
+
+- **Kept:** abandonment and "still the current task" are checked before and
+  after the fine-tune; the end time and abandonment are checked before each
+  sub-step.
+- **Excluded:** the per-task watchdog, because the request has been answered.
+
+Edits to existing tests, with no assertion, fixture or argument changed:
+
+- `test/blackbox/BackTrack.ts`, `test/blackbox/FineTune.ts`,
+  `test/blackbox/FineTuneChangedSquash_test.ts`,
+  `test/blackbox/FineTuneExactZeroProbes.ts`,
+  `test/blackbox/FineTuneForwardOnlyMissingSynapses.ts`,
+  `test/blackbox/FineTuneUUID.ts`, `test/blackbox/FineTuneZeroScore.ts`,
+  `test/blackbox/MemeticAncestry.ts`, `test/blackbox/MemeticPreserved.ts`,
+  `test/blackbox/MissingSynapses.ts`, `test/blackbox/Retry.ts` and
+  `test/NEAT/FineTuneCooperative.ts`: await the cooperative driver in place of
+  the deleted synchronous one.
+- `test/creature/ShallowClone.ts`: comment only.
+- `test/NEAT/UnmeasuredTimeoutNotScored.ts`: its stub `Neat` gains the members
+  the handler now calls.
+
+Not checked: any fleet host, and the Discovery library step
+(`--skip-discovery`).
