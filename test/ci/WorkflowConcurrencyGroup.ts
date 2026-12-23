@@ -53,7 +53,6 @@ const PILE_UP_PRONE = [
 // Release/publish workflows trigger on push: Develop. They may serialise via a
 // concurrency group, but an in-flight run must never be cancelled mid-release.
 const RELEASE_WORKFLOWS = [
-  "github-release.yml",
   "publish.yml",
 ];
 

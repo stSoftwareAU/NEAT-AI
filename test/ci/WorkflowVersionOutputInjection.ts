@@ -5,8 +5,10 @@
  * `$GITHUB_OUTPUT` is a line-oriented `key=value` file. `deno.json` sits
  * outside the CODEOWNERS gate (Issue #3669), so a merged commit can put a
  * newline into `version`, and an unvalidated `echo "version=$VERSION"` then
- * injects arbitrary extra step outputs. In `github-release.yml` those outputs
- * feed `tag_name`/`name` of the release in a job holding `contents: write`.
+ * injects arbitrary extra step outputs. In `publish.yml` the output feeds the
+ * JSR meta URL and, through the job outputs, the `release` job's
+ * `tag_name`/`name` in a job holding `contents: write` (release creation moved
+ * there in Issue #4373).
  *
  * These tests execute the committed run blocks themselves under `bash`, with a
  * crafted `deno.json` and a throwaway `$GITHUB_OUTPUT`, and assert on the exit
@@ -19,7 +21,7 @@ import { fromFileUrl, join } from "@std/path";
 import { parse } from "@std/yaml";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
-const RELEASE_WORKFLOW = ".github/workflows/github-release.yml";
+const PUBLISH_WORKFLOW = ".github/workflows/publish.yml";
 const VERSION_BUMP_WORKFLOW = ".github/workflows/update-package-version.yml";
 
 interface Step {
@@ -97,12 +99,12 @@ async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   }
 }
 
-/** Run `github-release.yml`'s version step against a crafted `deno.json`. */
-async function runReleaseVersionStep(
+/** Run `publish.yml`'s version step against a crafted `deno.json`. */
+async function runPublishVersionStep(
   denoJson: Record<string, unknown>,
   inspect: (result: StepResult, cwd: string) => Promise<void> | void,
 ): Promise<void> {
-  const run = await stepRunBlock(RELEASE_WORKFLOW, "version");
+  const run = await stepRunBlock(PUBLISH_WORKFLOW, "version");
   await withTempDir(async (cwd) => {
     await Deno.writeTextFile(
       join(cwd, "deno.json"),
@@ -123,12 +125,12 @@ async function exists(path: string): Promise<boolean> {
 }
 
 Deno.test(
-  "github-release version step emits the repository's real version (Issue #3684)",
+  "publish version step emits the repository's real version (Issue #3684)",
   async () => {
     const repoVersion = JSON.parse(
       await Deno.readTextFile(join(REPO_ROOT, "deno.json")),
     ).version;
-    await runReleaseVersionStep({ version: repoVersion }, (result) => {
+    await runPublishVersionStep({ version: repoVersion }, (result) => {
       assertEquals(result.code, 0, result.stderr);
       assertEquals(result.outputs, `version=${repoVersion}\n`);
     });
@@ -137,9 +139,9 @@ Deno.test(
 
 for (const version of ["1.2.3", "0.0.0", "10.20.30-rc.1", "1.2.3+build.5"]) {
   Deno.test(
-    `github-release version step accepts semver "${version}" (Issue #3684)`,
+    `publish version step accepts semver "${version}" (Issue #3684)`,
     async () => {
-      await runReleaseVersionStep({ version }, (result) => {
+      await runPublishVersionStep({ version }, (result) => {
         assertEquals(result.code, 0, result.stderr);
         assertEquals(result.outputs, `version=${version}\n`);
       });
@@ -148,9 +150,9 @@ for (const version of ["1.2.3", "0.0.0", "10.20.30-rc.1", "1.2.3+build.5"]) {
 }
 
 Deno.test(
-  "github-release version step refuses a newline-injected version (Issue #3684)",
+  "publish version step refuses a newline-injected version (Issue #3684)",
   async () => {
-    await runReleaseVersionStep(
+    await runPublishVersionStep(
       { version: "1.2.3\nevil=pwned" },
       (result) => {
         assert(
@@ -169,9 +171,9 @@ Deno.test(
 );
 
 Deno.test(
-  "github-release version step refuses shell-significant characters (Issue #3684)",
+  "publish version step refuses shell-significant characters (Issue #3684)",
   async () => {
-    await runReleaseVersionStep(
+    await runPublishVersionStep(
       { version: "1.2.3; touch pwned" },
       async (result, cwd) => {
         assert(result.code !== 0, "a version with `;` must fail the step");
@@ -187,9 +189,9 @@ Deno.test(
 );
 
 Deno.test(
-  "github-release version step refuses a command substitution (Issue #3684)",
+  "publish version step refuses a command substitution (Issue #3684)",
   async () => {
-    await runReleaseVersionStep(
+    await runPublishVersionStep(
       { version: "$(touch pwned)" },
       async (result, cwd) => {
         assert(result.code !== 0, "a `$(...)` version must fail the step");
@@ -209,9 +211,9 @@ for (
   ] as const
 ) {
   Deno.test(
-    `github-release version step refuses ${label} (Issue #3684)`,
+    `publish version step refuses ${label} (Issue #3684)`,
     async () => {
-      await runReleaseVersionStep(denoJson, (result) => {
+      await runPublishVersionStep(denoJson, (result) => {
         assert(result.code !== 0, `${label} must fail the step`);
         assertEquals(result.outputs, "");
       });
