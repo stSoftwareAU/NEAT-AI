@@ -27,7 +27,7 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { fromFileUrl, join } from "@std/path";
+import { fromFileUrl, globToRegExp, join } from "@std/path";
 import { parse } from "@std/yaml";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
@@ -85,32 +85,12 @@ Deno.test(
   },
 );
 
-// Translate a GitHub branch-filter glob into a RegExp using GitHub's
-// semantics: `*` matches any run of characters except `/`, `**` matches any
-// run of characters including `/`. This lets us assert on what the committed
-// filter actually MATCHES rather than on the literal patterns written.
-function branchGlobToRegExp(glob: string): RegExp {
-  let out = "^";
-  for (let i = 0; i < glob.length; i++) {
-    const ch = glob[i];
-    if (ch === "*") {
-      if (glob[i + 1] === "*") {
-        out += ".*"; // `**` crosses path separators
-        i++;
-      } else {
-        out += "[^/]*"; // `*` stops at `/`
-      }
-    } else if ("\\^$.|?+()[]{}".includes(ch)) {
-      out += "\\" + ch;
-    } else {
-      out += ch;
-    }
-  }
-  return new RegExp(out + "$");
-}
-
+// Assert on what the committed filter actually MATCHES rather than on the
+// literal patterns written. As in GitHub branch filters, `*` stops at `/`.
 function branchFilterMatches(branches: string[], branch: string): boolean {
-  return branches.some((glob) => branchGlobToRegExp(glob).test(branch));
+  return branches.some((glob) =>
+    globToRegExp(glob, { extended: false, globstar: true }).test(branch)
+  );
 }
 
 Deno.test(
