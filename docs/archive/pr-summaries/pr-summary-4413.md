@@ -196,7 +196,7 @@ became an output self-loop. All four pass after the fix:
 Each test uses a hidden neuron and output neuron both labelled `output-0`,
 includes memetic data to bypass the resolved-ID shortcut, and asserts that both
 original weighted edges survive. Cases cover already-admissible IDs and IDs
-requiring remapping (hidden `Infinity`, noncanonical output ID); direct
+requiring remapping (hidden `Infinity`, non-canonical output ID); direct
 normalisation and pruning also assert remapped memetic bias/weight references.
 
 `test/creature/NeuronIdAdmission_test.ts::external imports resolve UUID endpoints before conflicting numeric handles`
