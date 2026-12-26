@@ -29,6 +29,7 @@ import { taskDescriptorToRustWire } from "@costs/TaskDescriptorRustWire.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { appendAll } from "@utils/ArrayAppend.ts";
 import { isReleased } from "@utils/ReleasableRef.ts";
+import { ErrorRecorder } from "@wasm/WasmErrorRecorder.ts";
 import { DiscoverStructureBase } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureBase.ts";
 import {
   checkDiskSpace,
@@ -132,22 +133,46 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
       this.rustBinaryFilePaths.add(binaryFilePath);
     }
 
-    for (let i = 0; i < effectiveTrainingData.length; i++) {
-      const record = effectiveTrainingData[i];
-      try {
-        this.assertWasmActivation();
+    let recorder: ErrorRecorder | undefined;
+    try {
+      for (let i = 0; i < effectiveTrainingData.length; i++) {
+        const record = effectiveTrainingData[i];
+        try {
+          this.assertWasmActivation();
 
-        const traceAll = {
-          traceNeeded: (_id: number) => true,
-          propagateNeeded: (_id: number) => true,
-          updateNeeded: (_id: number) => true,
-        };
-        this.creature.activateAndTrace(
-          record.input,
-          false,
-          traceAll,
-        );
-        const discoverMap = this.creature.record(record.output);
+          const traceAll = {
+            traceNeeded: (_id: number) => true,
+            propagateNeeded: (_id: number) => true,
+            updateNeeded: (_id: number) => true,
+          };
+          this.creature.activateAndTrace(
+            record.input,
+            false,
+            traceAll,
+          );
+        } catch (error) {
+          // Issue #2483: A WASM compile/activate failure here means the
+          // creature is unfit for discovery — drop it gracefully instead
+          // of letting `RuntimeError: unreachable` bubble out of recording
+          // and kill the surrounding worker. The WasmCompilationCache has
+          // already logged once for this creature uuid.
+          if (error instanceof WasmError) {
+            getLogger().warn(
+              `Discovery ${this.discoveryID} dropping creature ${
+                this.creature.uuid ?? "(no-uuid)"
+              } at sample ${
+                i + 1
+              }/${trainingData.length} after WASM activation failed: ${error.message}`,
+            );
+            break;
+          }
+          throw error;
+        }
+
+        // Only activation can drop a creature: once it has activated, failing
+        // to record it is an error.
+        recorder ??= new ErrorRecorder(this.creature);
+        const discoverMap = recorder.record(record.output);
 
         this.rustAccumulatedData.push(record);
         this.rustAccumulatedNeuronData.push(discoverMap);
@@ -167,38 +192,9 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
             this.recordedNeuronTotalAbsError.set(id, 0);
           }
         }
-      } catch (error) {
-        // Issue #2483: A WASM compile/activate failure here means the
-        // creature is unfit for discovery — drop it gracefully instead
-        // of letting `RuntimeError: unreachable` bubble out of recording
-        // and kill the surrounding worker. The WasmCompilationCache has
-        // already logged once for this creature uuid.
-        if (error instanceof WasmError) {
-          getLogger().warn(
-            `Discovery ${this.discoveryID} dropping creature ${
-              this.creature.uuid ?? "(no-uuid)"
-            } at sample ${
-              i + 1
-            }/${trainingData.length} after WASM activation failed: ${error.message}`,
-          );
-          break;
-        }
-        if (
-          error instanceof Error && error.message.includes("Excessive record()")
-        ) {
-          getLogger().error(
-            `❌ Error occurred while processing sample ${
-              i + 1
-            }/${trainingData.length}`,
-          );
-          getLogger().error(
-            `   Total samples accumulated so far: ${this.rustAccumulatedData.length}`,
-          );
-          getLogger().error(`   Input: ${record.input.slice(0, 5)}...`);
-          getLogger().error(`   Output: ${record.output.slice(0, 5)}...`);
-        }
-        throw error;
       }
+    } finally {
+      recorder?.free();
     }
 
     return !timedOut;

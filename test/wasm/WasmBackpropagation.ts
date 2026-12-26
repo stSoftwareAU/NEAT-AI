@@ -10,7 +10,6 @@
  */
 
 import { assert, assertAlmostEquals } from "@std/assert";
-import { Activations } from "@methods/activations/Activations.ts";
 import {
   calculateError,
   initWasmActivation,
@@ -235,24 +234,20 @@ Deno.test({
         `squash ${squashName}(${testValue}) should be finite, got ${result}`,
       );
 
-      // Test safeZoneAdjustment if the JS implementation has it
-      const jsSquash = Activations.find(squashName);
-      if (jsSquash.safeZoneAdjustment) {
-        const safeResult = safeZoneAdjustment(
-          squashName,
-          testValue,
-          0.1,
-          1.0,
-        );
-        assert(
-          Number.isFinite(safeResult),
-          `safeZoneAdjustment ${squashName} should be finite`,
-        );
-        assert(
-          safeResult >= 0 && safeResult <= 1,
-          `safeZoneAdjustment ${squashName} should be in [0,1]`,
-        );
-      }
+      const safeResult = safeZoneAdjustment(
+        squashName,
+        testValue,
+        0.1,
+        1.0,
+      );
+      assert(
+        Number.isFinite(safeResult),
+        `safeZoneAdjustment ${squashName} should be finite`,
+      );
+      assert(
+        safeResult >= 0 && safeResult <= 1,
+        `safeZoneAdjustment ${squashName} should be in [0,1]`,
+      );
     }
   },
 });

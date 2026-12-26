@@ -500,8 +500,8 @@ activation needs:
 - a neat-core implementation, plus a `SquashType` entry in
   `src/wasm/SquashType.ts`;
 - a TypeScript class in `src/methods/activations/types/` carrying only
-  `getName()` / `NAME`, `mutationProbability`, `range` (output bounds) and
-  `safeZoneAdjustment`. Do not implement `squash`, `derivative` or `unSquash`
+  `getName()` / `NAME`, `mutationProbability` and `range` (output bounds). Do
+  not implement `squash`, `derivative`, `unSquash` or `safeZoneAdjustment`
   there.
 
 ### Step 2: 🧪 Add Tests

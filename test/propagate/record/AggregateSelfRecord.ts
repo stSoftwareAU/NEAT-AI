@@ -5,8 +5,8 @@
  * exports showed a fully-null `value` series for every aggregate neuron —
  * including `output-0` itself.
  *
- * These tests assert the recorded quantities are the ones the `record()`
- * implementations already compute internally: `toValue(neuron, activation)`.
+ * These tests assert the recorded quantities are pre-activation ones:
+ * `unSquash(squash, activation)`.
  */
 import { assert, assertAlmostEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
@@ -15,7 +15,7 @@ import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { IF } from "@methods/activations/aggregate/IF.ts";
 import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
 import { MINIMUM } from "@methods/activations/aggregate/MINIMUM.ts";
-import { toValue } from "@propagate/BackPropagation.ts";
+import { unSquash } from "@wasm/mod.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
@@ -72,7 +72,7 @@ Deno.test("record(MAXIMUM): records the aggregate neuron's own value and errors"
   const record = discoverMap.get(output.id);
   assert(record, "Expected a record entry for output-0");
 
-  const currentValue = toValue(output, record.activation);
+  const currentValue = unSquash(output.squash!, record.activation);
   assert(
     typeof record.value === "number" && Number.isFinite(record.value),
     `Expected a finite recorded value, got ${record.value}`,
@@ -83,7 +83,11 @@ Deno.test("record(MAXIMUM): records the aggregate neuron's own value and errors"
     record.errors.length > 0,
     "Expected at least one attributed error for output-0",
   );
-  assertAlmostEquals(record.errors[0], toValue(output, 0) - currentValue, 1e-6);
+  assertAlmostEquals(
+    record.errors[0],
+    unSquash(output.squash!, 0) - currentValue,
+    1e-6,
+  );
 });
 
 Deno.test("record(MINIMUM): records the aggregate neuron's own value and errors", () => {
@@ -97,7 +101,7 @@ Deno.test("record(MINIMUM): records the aggregate neuron's own value and errors"
   const record = discoverMap.get(output.id);
   assert(record, "Expected a record entry for output-0");
 
-  const currentValue = toValue(output, record.activation);
+  const currentValue = unSquash(output.squash!, record.activation);
   assert(
     typeof record.value === "number" && Number.isFinite(record.value),
     `Expected a finite recorded value, got ${record.value}`,
@@ -108,7 +112,11 @@ Deno.test("record(MINIMUM): records the aggregate neuron's own value and errors"
     record.errors.length > 0,
     "Expected at least one attributed error for output-0",
   );
-  assertAlmostEquals(record.errors[0], toValue(output, 0) - currentValue, 1e-6);
+  assertAlmostEquals(
+    record.errors[0],
+    unSquash(output.squash!, 0) - currentValue,
+    1e-6,
+  );
 });
 
 Deno.test("record(IF): records the aggregate neuron's own value and errors", () => {
@@ -152,7 +160,7 @@ Deno.test("record(IF): records the aggregate neuron's own value and errors", () 
   const record = discoverMap.get(output.id);
   assert(record, "Expected a record entry for output-0");
 
-  const currentValue = toValue(output, record.activation);
+  const currentValue = unSquash(output.squash!, record.activation);
   assert(
     typeof record.value === "number" && Number.isFinite(record.value),
     `Expected a finite recorded value, got ${record.value}`,
@@ -163,7 +171,11 @@ Deno.test("record(IF): records the aggregate neuron's own value and errors", () 
     record.errors.length > 0,
     "Expected at least one attributed error for output-0",
   );
-  assertAlmostEquals(record.errors[0], toValue(output, 0) - currentValue, 1e-6);
+  assertAlmostEquals(
+    record.errors[0],
+    unSquash(output.squash!, 0) - currentValue,
+    1e-6,
+  );
 });
 
 Deno.test("record(MAXIMUM): records own value even when no upstream path is eligible", () => {

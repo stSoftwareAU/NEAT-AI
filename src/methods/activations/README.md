@@ -12,15 +12,15 @@ This README captures:
 
 > [!NOTE]
 > Since Issue #4295 the activation classes in `types/` carry no maths. `squash`,
-> `derivative`, `unSquash`, `calculateError` and range limiting are neat-core's
-> (WASM) and are called by name through `src/wasm/ActivationMethods.ts`. A class
-> keeps its name, `mutationProbability`, `range`, `safeZoneAdjustment` and the
-> optional `complexityPenalty` / `wasmAliasName` / `simplifyBias`. The one
-> exception is `StdInverse`, whose squash and unSquash stay TypeScript f64 there
-> (WASM is f32 and loses thousands of units near +/-1e12). `UnSquashInterface`
-> and `hasUnSquash` no longer exist. A new scalar activation needs a neat-core
-> implementation, a `SquashType` entry in `src/wasm/SquashType.ts` and a class
-> with only the data above.
+> `derivative`, `unSquash`, `calculateError`, `safeZoneAdjustment` and range
+> limiting are neat-core's (WASM) and are called by name through
+> `src/wasm/ActivationMethods.ts`. A class keeps its name,
+> `mutationProbability`, `range` and the optional `complexityPenalty` /
+> `wasmAliasName` / `simplifyBias`. The one exception is `StdInverse`, whose
+> squash and unSquash stay TypeScript f64 there (WASM is f32 and loses thousands
+> of units near +/-1e12). `UnSquashInterface` and `hasUnSquash` no longer exist.
+> A new scalar activation needs a neat-core implementation, a `SquashType` entry
+> in `src/wasm/SquashType.ts` and a class with only the data above.
 
 ## 📘 Terminology
 

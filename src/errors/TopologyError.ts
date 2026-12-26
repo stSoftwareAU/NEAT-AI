@@ -19,8 +19,7 @@ export type TopologyErrorReason =
   | "DUPLICATE_UUID"
   | "MISSING_NEURON"
   | "MISSING_NEURON_UUID"
-  | "SORT_FAILURE"
-  | "EXCESSIVE_ERRORS";
+  | "SORT_FAILURE";
 
 export class TopologyError extends Error {
   override readonly name = "TopologyError";

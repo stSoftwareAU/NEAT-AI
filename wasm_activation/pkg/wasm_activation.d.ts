@@ -221,6 +221,22 @@ export class CompiledNetwork {
 }
 
 /**
+ * JS `new ErrorRecorder(...)`: one creature, ready to record samples.
+ */
+export class ErrorRecorder {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * Pack a creature. The arrays are [`RecordTopologyInput`]'s fields.
+     */
+    constructor(neuron_types: Uint8Array | number[], squash_types: Uint8Array | number[], biases: Float64Array | number[], range_low: Float64Array | number[], range_high: Float64Array | number[], inward_counts: Uint32Array | number[], from: Uint32Array | number[], weights: Float64Array | number[], roles: Uint8Array | number[], output_count: number);
+    /**
+     * Record one sample.
+     */
+    record(activations: Float32Array | number[], expected: Float32Array | number[]): Float64Array;
+}
+
+/**
  * Issue #1518 - Batch bias accumulation for 4 neurons.
  *
  * Processes 4 neurons in a single WASM call, returning a packed f64 array
@@ -1017,6 +1033,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_compilednetwork_free: (a: number, b: number) => void;
+    readonly __wbg_errorrecorder_free: (a: number, b: number) => void;
     readonly accumulate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly accumulate_bias_batch_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly accumulate_bias_persistent_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
@@ -1055,6 +1072,8 @@ export interface InitOutput {
     readonly derivative: (a: number, b: number) => number;
     readonly detect_cycles: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly distribute_elastic_error: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly errorrecorder_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number];
+    readonly errorrecorder_record: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly fold_traced_constants_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number, number];
     readonly free_training_state: () => void;
     readonly fused_error_distribution: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];

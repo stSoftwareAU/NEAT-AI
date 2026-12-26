@@ -67,6 +67,7 @@ The work is informed by the WASM performance research series (#1630–#1633,
 | Output-weight numeric validation     | Rust → WASM          | Core's `validate_output_weights`; TypeScript retains input-shape and cost policy (#4339)                                                       |
 | Training state                       | Rust → WASM          | `wasm_activation/src/training_state.rs`                                                                                                        |
 | Topology validation, cycle detection | Rust → WASM          | Core-owned; [no TS fallback](ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path)                         |
+| Discovery error attribution          | Rust → WASM only     | Core's `ErrorRecorder`, called through `src/wasm/WasmErrorRecorder.ts`; TypeScript keeps the neuron IDs and the sample loop (#4417)            |
 | Discovery recording (Parquet)        | Rust extension (FFI) | `recordDiscovery()` writes Parquet via Rust                                                                                                    |
 | Discovery analysis (GPU-only)        | Rust extension (FFI) | `analyzeParallel()` — wgpu (Metal/Vulkan/DX12); no CPU path                                                                                    |
 | Discovery focus ranking              | Rust extension (FFI) | `rankFocusNeurons()`                                                                                                                           |

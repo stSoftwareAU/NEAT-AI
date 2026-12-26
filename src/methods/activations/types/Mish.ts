@@ -1,6 +1,5 @@
 import { ActivationRange } from "@propagate/ActivationRange.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import { safeZoneAdjustment } from "@methods/activations/SafeZoneAdjustment.ts";
 
 /**
  * Mish Activation Function.
@@ -28,9 +27,5 @@ export class Mish implements ActivationInterface {
 
   getName(): string {
     return Mish.NAME;
-  }
-
-  safeZoneAdjustment(rawInput: number, error: number, weight: number): number {
-    return safeZoneAdjustment(rawInput, error, weight, -10, 10);
   }
 }

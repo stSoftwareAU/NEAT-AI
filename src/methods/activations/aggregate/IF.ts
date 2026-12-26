@@ -1,4 +1,3 @@
-import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { Neuron } from "@architecture/Neuron.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { findActivationFunction } from "@optimize/FunctionCache.ts";
@@ -7,14 +6,7 @@ import type { MakeActivationFunctionInterface } from "@optimize/MakeActivationFu
 import { makeSynapsesValue } from "@optimize/makeSynapsesValue.ts";
 import type { Synapse } from "@architecture/Synapse.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { limitValue, toValue } from "@propagate/BackPropagation.ts";
-import {
-  buildRecordElasticLinks,
-  constrainAndRedistributeRecordShares,
-  distributeRecordError,
-} from "@propagate/RecordElasticity.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
-import { recordAggregateSelf } from "@neuron/AggregateRecord.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { stripRolesAndCoalesceSources } from "@architecture/RepairInvalidIfNeurons.ts";
 import { normaliseInwardRoles } from "@architecture/CoalesceInwardSynapses.ts";
@@ -35,15 +27,6 @@ function heldRoles(
   }
   return roles;
 }
-
-/**
- * Issue #3087: Stack-based pool of reusable eligible-connection scratch arrays
- * for `IF.record`, replacing a per-call `inward.filter(...)` allocation. The
- * array is filled by an in-place scan, consumed synchronously by
- * `buildRecordElasticLinks`, and returned to the pool before any recursive
- * `record(...)` call — so a simple stack is sufficient and reentrancy-safe.
- */
-const eligibleScratchPool: Synapse[][] = [];
 
 export class IF
   implements
@@ -396,110 +379,5 @@ export class IF
     const activation = (condition > 0 ? positive : negative) + neuron.bias;
     const limitedActivation = this.range.limit(activation);
     return limitedActivation;
-  }
-
-  record(
-    neuron: Neuron,
-    requestedActivation: number,
-    discoverMap: Map<number, DiscoverRecord>,
-  ): void {
-    const inward = neuron.creature.inwardConnections(neuron.index);
-    let condition = 0;
-    let negativeCount = 0;
-    let positiveCount = 0;
-    const state = neuron.creature.state;
-    const activations = state.activations;
-    for (let i = inward.length; i--;) {
-      const c = inward[i];
-
-      const value = activations[c.from] * c.weight;
-
-      switch (c.type) {
-        case "condition":
-          condition = limitValue(condition + value);
-          break;
-        case "negative":
-          negativeCount++;
-          break;
-        default:
-          positiveCount++;
-      }
-    }
-
-    const currentActivation = state.activations[neuron.index];
-    const currentValue = toValue(neuron, currentActivation);
-
-    let error = 0;
-    if (Math.abs(requestedActivation - currentActivation) > 1e-8) {
-      const targetValue = toValue(neuron, requestedActivation);
-
-      error = targetValue - currentValue;
-    }
-
-    // Issue #3389: record this aggregate neuron's own value/error before
-    // delegating the walk to the selected branch — including when no branch is
-    // eligible and we return early below.
-    recordAggregateSelf(neuron, currentValue, error, discoverMap);
-
-    // Issue #3087: In-place index scan into a pooled scratch array instead of
-    // allocating a fresh array via `inward.filter(...)` on every call.
-    const eligible = eligibleScratchPool.pop() ?? [];
-    eligible.length = 0;
-    for (let i = 0; i < inward.length; i++) {
-      const c = inward[i];
-      if (c.from === c.to) continue;
-      if (c.type === "condition") continue;
-      if (c.type === "positive" && condition <= 0) continue;
-      if (c.type === "negative" && condition > 0) continue;
-      eligible.push(c);
-    }
-
-    if (eligible.length === 0) {
-      eligibleScratchPool.push(eligible);
-      return;
-    }
-
-    const provisionalErrorPerLink = error / eligible.length;
-    const links = buildRecordElasticLinks(
-      neuron,
-      eligible,
-      discoverMap,
-      provisionalErrorPerLink,
-    );
-    // `links` now holds the synapse references; release the scratch array
-    // before the recursive record(...) calls below reuse the pool.
-    eligible.length = 0;
-    eligibleScratchPool.push(eligible);
-    const { links: chosenLinks, shares } = distributeRecordError(error, links, {
-      plankConstant: 1e-12,
-      allowEqualFallback: true,
-    });
-
-    const plankConstant = 1e-12;
-
-    const constrainedShares = constrainAndRedistributeRecordShares(
-      error,
-      chosenLinks,
-      shares,
-      { plankConstant },
-    );
-
-    for (let i = 0; i < chosenLinks.length; i++) {
-      const link = chosenLinks[i];
-      const share = constrainedShares[i] ?? 0;
-      if (!Number.isFinite(share) || Math.abs(share) <= plankConstant) continue;
-
-      if (!Number.isFinite(link.safeZoneFactor) || link.safeZoneFactor <= 0) {
-        continue;
-      }
-
-      const weight = link.synapse.weight;
-      if (!weight) continue;
-
-      const targetFromValue = link.fromValue + share;
-      const targetFromActivation = targetFromValue / weight;
-
-      link.fromNeuron.record(targetFromActivation, discoverMap);
-    }
   }
 }

@@ -1,6 +1,5 @@
 import { ActivationRange } from "@propagate/ActivationRange.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import { safeZoneAdjustment } from "@methods/activations/SafeZoneAdjustment.ts";
 
 /**
  * Exponential Activation Function
@@ -26,9 +25,5 @@ export class Exponential implements ActivationInterface {
 
   getName(): string {
     return Exponential.NAME;
-  }
-
-  safeZoneAdjustment(rawInput: number, error: number, weight: number): number {
-    return safeZoneAdjustment(rawInput, error, weight, -10, 30);
   }
 }

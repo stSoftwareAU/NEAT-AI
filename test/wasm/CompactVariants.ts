@@ -1,4 +1,5 @@
 import { assertEquals, assertThrows } from "@std/assert";
+import "@wasm/WasmAutoInit.ts";
 import { WasmError } from "@errors/WasmError.ts";
 import { coreCompactVariants } from "@wasm/WasmCompactCreature.ts";
 

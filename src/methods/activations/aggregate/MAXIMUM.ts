@@ -14,21 +14,16 @@
  * superset of the links the trainer trains and compaction can never cut a link
  * that is being trained.
  */
-import { assert } from "@std/assert";
-import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { Neuron } from "@architecture/Neuron.ts";
 import { findActivationFunction } from "@optimize/FunctionCache.ts";
 import type { InlineActivationInterface } from "@optimize/InlineActivationInterface.ts";
 import type { MakeActivationFunctionInterface } from "@optimize/MakeActivationFunctionInterface.ts";
 import { makeSynapsesValue } from "@optimize/makeSynapsesValue.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import { toValue } from "@propagate/BackPropagation.ts";
-import { getOrComputeRecordValue } from "@propagate/RecordElasticity.ts";
 import type { SynapseState } from "@propagate/SynapseState.ts";
 import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
 import { runnerUpProximity } from "@methods/activations/aggregate/RunnerUpProximity.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import { recordAggregateSelf } from "@neuron/AggregateRecord.ts";
 
 export class MAXIMUM
   implements
@@ -192,80 +187,6 @@ export class MAXIMUM
       case 0:
         neuron.creature.makeRandomConnection(neuron.index);
         break;
-    }
-  }
-
-  record(
-    neuron: Neuron,
-    requestedActivation: number,
-    discoverMap: Map<number, DiscoverRecord>,
-  ): void {
-    const toList = neuron.creature.inwardConnections(neuron.index);
-
-    const state = neuron.creature.state;
-
-    const currentActivation = state.activations[neuron.index];
-    const currentValue = toValue(neuron, currentActivation);
-
-    let error = 0;
-    if (Math.abs(requestedActivation - currentActivation) > 1e-8) {
-      const targetValue = toValue(neuron, requestedActivation);
-
-      error = targetValue - currentValue;
-    }
-
-    // Issue #3389: record this aggregate neuron's own value/error before
-    // delegating the walk to the selected input path.
-    recordAggregateSelf(neuron, currentValue, error, discoverMap);
-
-    let mainValue = Number.MIN_SAFE_INTEGER;
-    let mainNeuron;
-    let mainWeight;
-    let mainSafeZone = 0;
-    for (const c of toList) {
-      if (c.from === c.to) continue;
-
-      const fromNeuron = neuron.creature.neurons[c.from];
-
-      if (
-        c.weight &&
-        fromNeuron.type !== "input" &&
-        fromNeuron.type !== "constant"
-      ) {
-        const fromActivation = state.activations[fromNeuron.index];
-
-        const fromValue = c.weight * fromActivation;
-        let safeZone = 1;
-        const squash = fromNeuron.findSquash();
-        if (squash.safeZoneAdjustment) {
-          const rawInput = getOrComputeRecordValue(fromNeuron, discoverMap);
-          safeZone = squash.safeZoneAdjustment(rawInput, error, c.weight);
-        }
-
-        if (
-          fromValue > mainValue ||
-          (fromValue === mainValue && safeZone > mainSafeZone)
-        ) {
-          mainValue = fromValue;
-          mainNeuron = fromNeuron;
-          mainWeight = c.weight;
-          mainSafeZone = safeZone;
-        }
-      }
-    }
-    if (mainNeuron) {
-      assert(mainWeight, "mainWeight not found");
-      if (mainSafeZone <= 1e-12) {
-        // Fully blocked: don't force recursion through an immovable max path.
-        return;
-      }
-      const targetFromValue = mainValue + error;
-
-      const targetFromActivation = targetFromValue / mainWeight;
-      mainNeuron.record(
-        targetFromActivation,
-        discoverMap,
-      );
     }
   }
 }

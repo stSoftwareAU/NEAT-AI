@@ -89,6 +89,18 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4417:** discovery's error recording runs in NEAT-AI-core
+  (`ErrorRecorder`, core #1083). `Creature.record()` and discovery's sample loop
+  call it through `src/wasm/WasmErrorRecorder.ts`, and the TypeScript recorder,
+  its elasticity helpers and every activation class's `safeZoneAdjustment` are
+  deleted. On a 13,284-neuron creature a record takes about 12 ms, down from
+  about 106 ms, and a creature of the same size with many `IF` neurons now
+  finishes. The saturation score is computed in f32, as training already does,
+  so an attributed error can differ in its last digits. `Creature.record()` now
+  throws a `TopologyError` when the creature has not activated the sample with
+  `activateAndTrace`; it used to return meaningless values. The core pin moves
+  to `b437486`, which also carries core #1082's faster scoring.
+
 - **Dependabot moves the Markdown lint pin to each core release
   (NEAT-AI-core#1081).** The new `.github/dependabot.yml` runs the
   `github-actions` updater weekly, allowed only NEAT-AI-core, with a seven-day
