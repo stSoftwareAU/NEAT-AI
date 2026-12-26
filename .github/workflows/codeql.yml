@@ -12,7 +12,7 @@ on:
     # Draft PRs are work in progress (owner, 2026-10-23): CI runs
     # once, when the PR is marked ready.
     types: [opened, synchronize, reopened, ready_for_review]
-    branches: [Develop]
+    branches: [Develop, "milestone/*"]
   schedule:
     # Weekly, Mondays 04:30 UTC, so the baseline stays fresh in a quiet week.
     - cron: "30 4 * * 1"
