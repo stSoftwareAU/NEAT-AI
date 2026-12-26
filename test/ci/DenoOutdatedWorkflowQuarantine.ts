@@ -2,17 +2,18 @@
  * Issue #2741 — the weekly `.github/workflows/deno-outdated.yml` workflow is
  * the only automated dep-bump path on the repo (the inline quality.yml step
  * was removed by Issue #2697). It must respect the documented dep-bump
- * quarantine: external Deno/JSR/npm versions younger than
- * VIBE_BUMP_QUARANTINE_HOURS (default 24h) must not be picked up, so a
- * freshly published malicious release cannot land in the auto-raised PR.
+ * quarantine: external Deno/JSR/npm versions younger than 24h must not be
+ * picked up, so a freshly published malicious release cannot land in the
+ * auto-raised PR.
  *
- * `deno outdated` enforces this via `--minimum-dependency-age=<minutes>`
- * (see bump-deps.sh and docs/CORE_DEPENDENCY_POLICY.md). These tests fail if
- * the workflow runs a bare `deno outdated --update --latest` with no
- * quarantine flag.
+ * The window is deno.json's `minimumDependencyAge`, which `deno outdated`
+ * reads by itself and which exempts @stsoftware/* (test/ci/RenovateQuarantine.ts
+ * holds both). The `--minimum-dependency-age` flag replaces that policy,
+ * exemption included, so our own fixes would wait too
+ * (NEAT-AI-Backpropagation#261). These tests fail if the workflow passes it.
  */
 
-import { assert } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
@@ -22,59 +23,23 @@ const DENO_OUTDATED_WORKFLOW = join(
 );
 
 Deno.test(
-  "deno-outdated.yml passes --minimum-dependency-age to deno outdated (Issue #2741)",
-  async () => {
-    const body = await Deno.readTextFile(DENO_OUTDATED_WORKFLOW);
-    assert(
-      /deno\s+outdated[^\n]*--minimum-dependency-age/.test(body),
-      "deno-outdated.yml must run `deno outdated` with --minimum-dependency-age " +
-        "so the dep-bump quarantine (VIBE_BUMP_QUARANTINE_HOURS) is enforced — " +
-        "otherwise a freshly published malicious release can land in the " +
-        "auto-raised PR.",
-    );
-  },
-);
-
-Deno.test(
-  "deno-outdated.yml never runs a bare `deno outdated --update --latest` (Issue #2741)",
+  "deno-outdated.yml leaves the quarantine to deno.json (Issue #2741, NEAT-AI-Backpropagation#261)",
   async () => {
     const fullBody = await Deno.readTextFile(DENO_OUTDATED_WORKFLOW);
-    // Strip YAML comment lines: the header comment legitimately describes the
-    // bare command in prose. Only executable `run:` steps matter here.
-    const body = fullBody
-      .split("\n")
-      .filter((line) => !/^\s*#/.test(line))
-      .join("\n");
-    // Every `deno outdated --update --latest` invocation in the run: steps
-    // must also carry --minimum-dependency-age. A match without the flag is a
-    // quarantine bypass.
-    const invocations = body.match(
-      /deno\s+outdated\s+--update\s+--latest[^\n]*/g,
-    ) ?? [];
+    // Only executable `run:` steps matter; comments describe the flag in prose.
+    const runs = fullBody.match(/^\s*run: deno\s+outdated.*$/gm) ?? [];
     assert(
-      invocations.length > 0,
+      runs.length > 0,
       "deno-outdated.yml must still run `deno outdated --update --latest` — " +
         "it is the reviewable single source of truth for dep bumps.",
     );
-    for (const inv of invocations) {
-      assert(
-        /--minimum-dependency-age/.test(inv),
-        "deno-outdated.yml runs `deno outdated --update --latest` without " +
-          `--minimum-dependency-age (quarantine bypass): ${inv.trim()}`,
+    for (const run of runs) {
+      assertEquals(
+        run.trim(),
+        "run: deno outdated --update --latest",
+        "a --minimum-dependency-age flag replaces deno.json's policy, 0 lifting " +
+          "the external quarantine and any other value holding @stsoftware/* back",
       );
     }
-  },
-);
-
-Deno.test(
-  "deno-outdated.yml drives the quarantine from VIBE_BUMP_QUARANTINE_HOURS (Issue #2741)",
-  async () => {
-    const body = await Deno.readTextFile(DENO_OUTDATED_WORKFLOW);
-    assert(
-      /VIBE_BUMP_QUARANTINE_HOURS/.test(body),
-      "deno-outdated.yml must source its quarantine window from " +
-        "VIBE_BUMP_QUARANTINE_HOURS, matching bump-deps.sh and " +
-        "docs/CORE_DEPENDENCY_POLICY.md.",
-    );
   },
 );

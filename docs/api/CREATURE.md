@@ -424,9 +424,11 @@ import {
   schema checks).
 - `normaliseCreatureExport(json)` / `normalised(json)` — Issue #1958: ensure
   legacy `CreatureExport` objects (with UUID strings) have integer `id`,
-  `fromId`, and `toId` fields populated. Supplied structural IDs use the same
-  admission policy as `Creature.fromJSON`, including when fields are already
-  populated; numeric synapse and memetic references follow remapped handles.
+  `fromId`, and `toId` fields populated. Populated safe-integer IDs are kept,
+  because they may be live runtime handles. Pass `{ suppliedIds: true }` for
+  JSON from outside the process: structural IDs then use the same admission
+  policy as `Creature.fromJSON`, and numeric synapse and memetic references
+  follow remapped handles.
 - `TypedTopology` — Issue #1957: typed-array representation of creature topology
   for reduced GC (Garbage Collection) pressure.
 

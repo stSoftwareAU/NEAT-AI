@@ -5,7 +5,8 @@ counter. Unsuitable IDs use UUID-derived handles. Numeric synapse references,
 memetic data and checkpoint freeze lists follow the remap. Unsafe ID-only legacy
 snapshots fail explicitly. Normalisation preserves numeric endpoint identity
 where repair-time UUID labels are ambiguous. External imports retain UUID-first
-endpoint resolution.
+endpoint resolution. Normalising a live creature's export keeps its runtime
+handles.
 
 Closes #4413.
 
@@ -16,8 +17,14 @@ Closes #4413.
 - Creature and checkpoint imports must leave allocation usable for unrelated
   creatures, including when loading later fails for another reason.
 - `isAdmissibleStructuralNeuronId` in `src/architecture/NeuronId.ts` owns
-  admission. Neuron loading, normalisation (including its early return) and
-  `ensureIdAbove` use it.
+  admission of supplied IDs. Neuron loading, checkpoint normalisation (including
+  its early return) and `ensureIdAbove` use it.
+- The range bounds supplied JSON only. The allocator can legally issue IDs at or
+  above 2,000,000,000, and in-process callers match normalised exports back to
+  live neurons. `normaliseCreatureExport` therefore keeps any populated
+  safe-integer ID unless the caller passes `suppliedIds: true`, as
+  `importCheckpoint` does. Missing and non-integer IDs are still derived from
+  the UUID.
 
 ### Essential Design Decisions
 
@@ -61,6 +68,7 @@ and validates insertion on an unrelated creature.
 ```mermaid
 flowchart LR
     J[Supplied structural ID] --> A{Admitted?}
+    L[Live handle in an export] --> K
     A -- Yes --> K[Keep handle]
     A -- No --> U{UUID available?}
     U -- Yes --> H[Derive bounded handle]
@@ -72,8 +80,9 @@ flowchart LR
 
 ## Test Plan
 
-Nine admission tests cover successful and rejected loads, legacy snapshots,
-counter bounds, numeric aliases, checkpoint normalisation and UUID precedence.
+Ten admission tests cover successful and rejected loads, legacy snapshots,
+counter bounds, numeric aliases, checkpoint normalisation, UUID precedence and
+neuron removal with live handles outside the supplied range.
 
 - `test/creature/NeuronIdAdmission_test.ts::Creature.fromJSON and importCheckpoint isolate malformed structural IDs`
 - `test/creature/NeuronIdAdmission_test.ts::rejected creature loads cannot poison later neuron allocation`
@@ -84,6 +93,7 @@ counter bounds, numeric aliases, checkpoint normalisation and UUID precedence.
 - `test/creature/NeuronIdAdmission_test.ts::external imports resolve UUID endpoints before conflicting numeric handles`
 - `test/creature/NeuronIdAdmission_test.ts::checkpoint freezes follow structural IDs across both import shapes`
 - `test/creature/NeuronIdAdmission_test.ts::legacy memetic maps tolerate non-array values in snapshots and ancestry`
+- `test/creature/NeuronIdAdmission_test.ts::removeHiddenNeuron keeps live handles outside the supplied ID range`
 
 Four repair tests check both weighted edges when a hidden neuron shares the
 output label and memetic data forces full normalisation.
@@ -130,9 +140,12 @@ remain covered.
 - The same revision iterated legacy weight groups without checking their shape.
   The regression now loads null and object groups at the root and in ancestry,
   with and without a neighbouring weight that needs remapping.
-- All 94 focused tests outside `test/transfer/Checkpoint.ts` passed, including
-  both regressions, serialisation, repair, discovery, UUID and semantic version
-  stability, and the merged OSV workflow tests.
-- In `test/transfer/Checkpoint.ts`, 15 tests passed. Three training tests could
-  not run because the container lacks `libneat_ai_backpropagation`.
+- At `461636a3`, `removeHiddenNeuron` failed on a live creature holding an ID at
+  or above 2,000,000,000, because normalisation re-derived the handle and core
+  was never told which neuron to remove. The new regression failed with that
+  error before the fix. It also covers a live handle below 1,000,000, with and
+  without memetic data.
+- The full Deno suite, run with Develop merged, had 9,691 passed, 225 failed and
+  98 ignored. All 225 failures follow from `libneat_ai_backpropagation` being
+  absent from the container.
 - Deno formatting, lint, type checking and Markdown lint passed.

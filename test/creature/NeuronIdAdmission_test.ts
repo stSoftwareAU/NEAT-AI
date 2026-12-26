@@ -6,6 +6,7 @@ import {
   nextNeuronId,
   resetHiddenNeuronIdCounterForTesting,
 } from "@architecture/NeuronId.ts";
+import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { AddNeuron } from "@mutate/AddNeuron.ts";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
@@ -314,5 +315,61 @@ Deno.test("legacy memetic maps tolerate non-array values in snapshots and ancest
         }]);
       }
     }
+  }
+});
+
+Deno.test("removeHiddenNeuron keeps live handles outside the supplied ID range", async () => {
+  await initWasmForTests();
+  try {
+    // An admitted file moves the counter to the top of the supplied range.
+    Creature.fromJSON(fixture(1_999_999_999));
+    // 42 stands for a handle given in-process, for example by CRISPR DNA.
+    for (const smallHandle of [undefined, 42]) {
+      for (const withMemetic of [false, true]) {
+        for (const removeFirst of [false, true]) {
+          const creature = Creature.fromJSON(fixture(1_000_000));
+          assert(new AddNeuron(creature).mutate());
+          assert(new AddNeuron(creature).mutate());
+          const added = creature.neurons.filter((n) =>
+            n.type === "hidden" && n.uuid !== "admission-neuron"
+          );
+          assertEquals(added.length, 2);
+          assert(added.every((n) => n.id >= 2_000_000_000));
+          // AddNeuron picks random endpoints. Give both their own path from
+          // input to output so neither depends on the other.
+          const output = creature.neurons.at(-1)!;
+          for (const n of added) {
+            if (!creature.getSynapse(0, n.index)) {
+              creature.connect(0, n.index, 0.5);
+            }
+            if (!creature.getSynapse(n.index, output.index)) {
+              creature.connect(n.index, output.index, 0.5);
+            }
+          }
+          const [removed, kept] = removeFirst ? added : [added[1], added[0]];
+          if (smallHandle !== undefined) kept.id = smallHandle;
+          const keptId = kept.id;
+          if (withMemetic) {
+            creature.memetic = {
+              generation: 1,
+              score: -0.5,
+              biases: { [keptId]: 0.125 },
+              weights: {},
+            };
+          }
+
+          removeHiddenNeuron(creature, removed.index);
+
+          assert(!creature.neurons.some((n) => n.uuid === removed.uuid));
+          assertEquals(
+            creature.neurons.find((n) => n.uuid === kept.uuid)?.id,
+            keptId,
+          );
+          creature.validate();
+        }
+      }
+    }
+  } finally {
+    resetHiddenNeuronIdCounterForTesting();
   }
 });

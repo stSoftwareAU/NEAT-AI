@@ -101,12 +101,20 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `activateAndTrace`; it used to return meaningless values. The core pin moves
   to `b437486`, which also carries core #1082's faster scoring.
 
+- **Our own `@stsoftware/*` modules no longer wait 24 hours
+  (NEAT-AI-Backpropagation#261).** The weekly update, `bump-deps.sh` and
+  `quality.sh` passed `--minimum-dependency-age`, which replaces `deno.json`'s
+  `minimumDependencyAge` and its `@stsoftware/*` exemption. They now leave the
+  24h window to `deno.json` and pass the flag only when
+  `VIBE_BUMP_QUARANTINE_HOURS` asks for a different one.
+
 - **Dependabot moves the Markdown lint pin to each core release
   (NEAT-AI-core#1081).** The new `.github/dependabot.yml` runs the
-  `github-actions` updater weekly, allowed only NEAT-AI-core, with a seven-day
-  cooldown. The pin's trailing comment now names the core release the SHA is
-  (`v0.47.15`), so Dependabot rewrites the SHA and the comment together instead
-  of someone editing them by hand.
+  `github-actions` updater weekly, allowed only NEAT-AI-core, with no cooldown
+  for `stSoftwareAU` modules (NEAT-AI-Backpropagation#261). The pin's trailing
+  comment now names the core release the SHA is (`v0.47.15`), so Dependabot
+  rewrites the SHA and the comment together instead of someone editing them by
+  hand.
 
 - **Issue #4316:** NEAT-AI-core is pinned at `5f2bb50`, which carries core
   #1065: compaction and exact-zero finalisation no longer spend most of their

@@ -8,8 +8,11 @@
  * are populated so that all downstream functions can use integer IDs
  * consistently.
  *
- * Already-resolved, admissible IDs are preserved. Unsuitable structural IDs
- * are re-derived from UUIDs, with numeric references remapped alongside them.
+ * Already-resolved IDs are preserved: in-process callers hand in live runtime
+ * handles and match the result back against them. Import boundaries ask for
+ * {@link isAdmissibleStructuralNeuronId}, so a supplied structural ID outside
+ * that range is re-derived from its UUID, with numeric references remapped
+ * alongside it.
  */
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import {
@@ -22,7 +25,20 @@ import { TopologyError } from "@errors/TopologyError.ts";
 import type { MemeticWireData } from "@blackbox/MemeticWireData.ts";
 import { DEFAULT_ANCESTRY_DEPTH } from "@blackbox/MemeticInterface.ts";
 
-function isResolvedIds(json: CreatureExport): boolean {
+/** Options for {@link normaliseCreatureExport}. */
+export interface NormaliseCreatureExportOptions {
+  /**
+   * The IDs were supplied from outside this process, so hidden/constant IDs
+   * must pass {@link isAdmissibleStructuralNeuronId}. Leave unset for exports
+   * of live creatures: their handles may legally sit outside that range.
+   */
+  suppliedIds?: boolean;
+}
+
+function isResolvedIds(
+  json: CreatureExport,
+  keepsHandle: (id: unknown) => boolean,
+): boolean {
   for (let i = 0; i < json.synapses.length; i++) {
     const s = json.synapses[i];
     if (s.fromId === undefined || s.toId === undefined) return false;
@@ -32,7 +48,7 @@ function isResolvedIds(json: CreatureExport): boolean {
     const n = json.neurons[i];
     if (n.type === "output") {
       if (n.id !== outputNeuronId(outputIndex++)) return false;
-    } else if (!isAdmissibleStructuralNeuronId(n.id)) return false;
+    } else if (!keepsHandle(n.id)) return false;
   }
   return true;
 }
@@ -46,12 +62,18 @@ function isResolvedIds(json: CreatureExport): boolean {
  *
  * @returns Changed numeric handles keyed by their original spelling, if any.
  * @param json - A CreatureExport that uses UUID fields for neuron/synapse identity
+ * @param options - Set `suppliedIds` when `json` comes from outside the process
  */
 export function normaliseCreatureExport(
   json: CreatureExport,
+  options: NormaliseCreatureExportOptions = {},
 ): ReadonlyMap<string, number> | undefined {
+  const keepsHandle: (id: unknown) => boolean = options.suppliedIds
+    ? isAdmissibleStructuralNeuronId
+    : Number.isSafeInteger;
+
   // Round-trip from exportJSON (no memetic): ids already attached in builder — skip.
-  if (!json.memetic && isResolvedIds(json)) {
+  if (!json.memetic && isResolvedIds(json, keepsHandle)) {
     return;
   }
 
@@ -87,7 +109,7 @@ export function normaliseCreatureExport(
       outputIndex++;
     } else {
       // Hidden or constant neuron
-      if (!isAdmissibleStructuralNeuronId(neuron.id)) {
+      if (!keepsHandle(neuron.id)) {
         if (neuron.id !== undefined && !neuron.uuid) {
           throw new TopologyError(
             "Structural neuron requires a UUID when its supplied ID is unsuitable",

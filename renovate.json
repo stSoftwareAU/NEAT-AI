@@ -17,7 +17,7 @@
   ],
   "packageRules": [
     {
-      "description": "Deno/JSR deps are governed by bump-deps.sh --minimum-dependency-age and deno.json minimumDependencyAge; disable Renovate's deno manager so the two windows cannot race.",
+      "description": "Deno/JSR deps are governed by bump-deps.sh and deno.json minimumDependencyAge; disable Renovate's deno manager so the two windows cannot race.",
       "matchManagers": ["deno"],
       "enabled": false
     },

@@ -174,7 +174,9 @@ export function importCheckpoint(
     "importCheckpoint target",
   );
 
-  const idRemap = normaliseCreatureExport(sourceCreature);
+  const idRemap = normaliseCreatureExport(sourceCreature, {
+    suppliedIds: true,
+  });
   // Normalisation updates the checkpoint in place. Keep its freeze lists in
   // sync so importing the same checkpoint again preserves the protections.
   if (idRemap) {

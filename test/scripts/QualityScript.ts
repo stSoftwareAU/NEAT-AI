@@ -1177,10 +1177,11 @@ exit 0
 
 /**
  * Issue #2742 — quality.sh must enforce the same supply-chain quarantine
- * window as bump-deps.sh / docs/CORE_DEPENDENCY_POLICY.md. Without
- * `--minimum-dependency-age`, any developer running `./quality.sh` with the
- * deps step enabled silently bypasses the VIBE_BUMP_QUARANTINE_HOURS gate
- * and may pull in a too-recent (potentially malicious) registry version.
+ * window as bump-deps.sh / docs/CORE_DEPENDENCY_POLICY.md. The default 24h
+ * window is deno.json's `minimumDependencyAge`, which exempts @stsoftware/*;
+ * the CLI flag would drop that exemption (NEAT-AI-Backpropagation#261), so
+ * only a different VIBE_BUMP_QUARANTINE_HOURS is passed as
+ * `--minimum-dependency-age`.
  *
  * Issue #2997 — this was previously a source-text grep over quality.sh (a
  * HOW-test that passed if the string appeared anywhere, even in a comment).
@@ -1189,71 +1190,76 @@ exit 0
  * on), and we assert on the command line actually emitted to `deno outdated`,
  * including the hours → minutes conversion.
  */
-Deno.test({
-  name:
-    "quality.sh dep update invokes `deno outdated` with --minimum-dependency-age (Issue #2742 quarantine)",
-  permissions: { run: true, read: true, write: true, env: true },
-  fn: async () => {
-    // quality.sh prepends "$HOME/.deno/bin" to PATH, so the shim must live
-    // there. Point HOME at a temp dir whose .deno/bin holds the fake `deno`.
-    const home = await Deno.makeTempDir({ prefix: "neat-quality-home-" });
-    try {
-      const binDir = `${home}/.deno/bin`;
-      await Deno.mkdir(binDir, { recursive: true });
-      const callLog = `${home}/deno-calls.log`;
-      const shim = `${binDir}/deno`;
-      // Records each invocation's argv (one line) and always succeeds, so
-      // fmt/lint/the deps update all "pass" without touching the real toolchain.
-      await Deno.writeTextFile(
-        shim,
-        `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${callLog}"\nexit 0\n`,
-      );
-      await Deno.chmod(shim, 0o755);
+for (
+  const { hours, expected } of [
+    // 3 hours → 180 minutes proves the conversion, not just the literal flag.
+    { hours: "3", expected: ["--minimum-dependency-age=180"] },
+    { hours: "24", expected: [] },
+  ]
+) {
+  Deno.test({
+    name:
+      `quality.sh dep update with a ${hours}h quarantine (Issue #2742, NEAT-AI-Backpropagation#261)`,
+    permissions: { run: true, read: true, write: true, env: true },
+    fn: async () => {
+      // quality.sh prepends "$HOME/.deno/bin" to PATH, so the shim must live
+      // there. Point HOME at a temp dir whose .deno/bin holds the fake `deno`.
+      const home = await Deno.makeTempDir({ prefix: "neat-quality-home-" });
+      try {
+        const binDir = `${home}/.deno/bin`;
+        await Deno.mkdir(binDir, { recursive: true });
+        const callLog = `${home}/deno-calls.log`;
+        const shim = `${binDir}/deno`;
+        // Records each invocation's argv (one line) and always succeeds, so
+        // fmt/lint/the deps update all "pass" without touching the real toolchain.
+        await Deno.writeTextFile(
+          shim,
+          `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${callLog}"\nexit 0\n`,
+        );
+        await Deno.chmod(shim, 0o755);
 
-      const command = new Deno.Command("bash", {
-        args: ["./quality.sh", "--lint-only"],
-        stdout: "piped",
-        stderr: "piped",
-        cwd: Deno.cwd(),
-        env: {
-          PATH: Deno.env.get("PATH") ?? "",
-          HOME: home,
-          VIBE_BUMP_QUARANTINE_HOURS: "3",
-        },
-      });
-      const output = await command.output();
-      assertEquals(
-        output.code,
-        0,
-        `quality.sh --lint-only must succeed with the shim; stderr=${
-          new TextDecoder().decode(output.stderr)
-        }`,
-      );
+        const command = new Deno.Command("bash", {
+          args: ["./quality.sh", "--lint-only"],
+          stdout: "piped",
+          stderr: "piped",
+          cwd: Deno.cwd(),
+          env: {
+            PATH: Deno.env.get("PATH") ?? "",
+            HOME: home,
+            VIBE_BUMP_QUARANTINE_HOURS: hours,
+          },
+        });
+        const output = await command.output();
+        assertEquals(
+          output.code,
+          0,
+          `quality.sh --lint-only must succeed with the shim; stderr=${
+            new TextDecoder().decode(output.stderr)
+          }`,
+        );
 
-      const calls = (await Deno.readTextFile(callLog))
-        .split("\n")
-        .filter((l) => l.trim().length > 0);
-      const outdated = calls.find((l) => l.startsWith("outdated"));
-      assert(
-        outdated !== undefined,
-        `expected a 'deno outdated' invocation; got calls: ${
-          JSON.stringify(calls)
-        }`,
-      );
-      assert(
-        outdated.includes("--update") && outdated.includes("--latest"),
-        `deno outdated must update to latest; got: ${outdated}`,
-      );
-      // 3 hours → 180 minutes proves the conversion, not just the literal flag.
-      assert(
-        outdated.includes("--minimum-dependency-age=180"),
-        `deno outdated must carry the quarantine window in minutes; got: ${outdated}`,
-      );
-    } finally {
-      await Deno.remove(home, { recursive: true });
-    }
-  },
-});
+        const calls = (await Deno.readTextFile(callLog))
+          .split("\n")
+          .filter((l) => l.trim().length > 0);
+        const outdated = calls.find((l) => l.startsWith("outdated"));
+        assert(
+          outdated !== undefined,
+          `expected a 'deno outdated' invocation; got calls: ${
+            JSON.stringify(calls)
+          }`,
+        );
+        assertEquals(outdated.split(" "), [
+          "outdated",
+          "--update",
+          "--latest",
+          ...expected,
+        ]);
+      } finally {
+        await Deno.remove(home, { recursive: true });
+      }
+    },
+  });
+}
 
 Deno.test({
   name:
