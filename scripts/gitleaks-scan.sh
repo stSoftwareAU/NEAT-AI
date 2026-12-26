@@ -114,8 +114,10 @@ main() {
 
   if range_is_scannable; then
     echo "🔍 gitleaks: scanning ${BASE_SHA}..${HEAD_SHA}"
+    # `git log -p` shows no diff for a merge commit, so without --diff-merges a
+    # secret added while resolving a merge is never scanned (Issue #4402).
     "$bin" git --redact --no-banner --exit-code 1 \
-      --log-opts="${BASE_SHA}..${HEAD_SHA}" "$TARGET_DIR"
+      --log-opts="--diff-merges=first-parent ${BASE_SHA}..${HEAD_SHA}" "$TARGET_DIR"
   else
     echo "🔍 gitleaks: no reachable commit range — scanning the whole working tree"
     "$bin" dir --redact --no-banner --exit-code 1 "$TARGET_DIR"
