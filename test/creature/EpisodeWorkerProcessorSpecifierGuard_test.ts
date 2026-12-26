@@ -39,3 +39,39 @@ Deno.test("EpisodeWorkerProcessor: a local adapter URL passes the guard", async 
   assertEquals(result.status, "ERROR");
   assertEquals((result.error ?? "").includes("episode adapter"), false);
 });
+
+Deno.test("EpisodeWorkerProcessor: rejects control-obfuscated adapter URLs before import", async () => {
+  const results = await Promise.all([
+    "da\tta:text/javascript,export default class {}",
+    "ht\ntps://evil.example/a.ts",
+    "ht\rtps://evil.example/a.ts",
+    "\tfile:///tmp/adapter.ts",
+    "file:///tmp/adapter.ts\n",
+  ].map(initWith));
+
+  for (const result of results) {
+    assertEquals(result.status, "ERROR");
+    assertEquals(
+      result.error,
+      "episode adapter: module specifier must not contain ASCII control characters.",
+    );
+  }
+});
+
+Deno.test("EpisodeWorkerProcessor: rejects paired-separator adapter URLs before import", async () => {
+  const results = await Promise.all([
+    "//evil.example/a.ts",
+    "/\\evil.example/a.ts",
+    "\\/evil.example/a.ts",
+    "\\\\evil.example/a.ts",
+    "  //evil.example/a.ts  ",
+  ].map(initWith));
+
+  for (const result of results) {
+    assertEquals(result.status, "ERROR");
+    assertEquals(
+      result.error,
+      "episode adapter: module specifier must not begin with paired slashes or backslashes.",
+    );
+  }
+});
