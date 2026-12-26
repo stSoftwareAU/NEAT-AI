@@ -7,8 +7,8 @@
  *
  * `.github/workflows/osv-scan.yml` closes that detection gap: on a weekly
  * schedule (and on demand) it generates an *ephemeral* lockfile and scans the
- * resolved tree against the OSV advisory database, failing on known
- * advisories so the signal is actionable.
+ * resolved tree against published advisories with `deno audit`, failing on
+ * known advisories so the signal is actionable.
  *
  * These are "what" tests: they parse the committed workflow YAML (and
  * deno.json) and assert on the resulting configuration, not on how each value
@@ -194,27 +194,33 @@ Deno.test("osv-scan.yml never commits the ephemeral lockfile (Issue #2864)", asy
   );
 });
 
-Deno.test("osv-scan.yml invokes the OSV scanner action against the lockfile (Issue #2864)", async () => {
+// osv-scanner has no deno.lock extractor, so the action this step used to run
+// could never pass. `deno audit` reads the lockfile natively.
+Deno.test("osv-scan.yml audits the lockfile and fails on an advisory (Issue #2864)", async () => {
   const wf = await readWorkflow();
-  const steps = allSteps(wf);
-  const osvStep = steps.find(
-    (s) => typeof s.uses === "string" && /google\/osv-scanner/.test(s.uses),
+  const steps = allSteps(wf) as (Step & { "continue-on-error"?: unknown })[];
+  const lockIndex = steps.findIndex((s) =>
+    /--lock=deno\.lock/.test(s.run ?? "")
+  );
+  const auditIndex = steps.findIndex((s) => s.run?.trim() === "deno audit");
+  assert(
+    auditIndex >= 0,
+    "osv-scan.yml must run a bare `deno audit`: a --level or " +
+      "--ignore-registry-errors flag, or a `|| true`, would let an advisory pass",
   );
   assert(
-    osvStep !== undefined,
-    "osv-scan.yml must run a google/osv-scanner action to scan the resolved " +
-      "tree against the OSV advisory database",
+    lockIndex >= 0 && lockIndex < auditIndex,
+    "the audit must run after the lockfile step, so it reads the resolved tree",
   );
-  const scanArgs = String(osvStep!.with?.["scan-args"] ?? "");
   assert(
-    /deno\.lock/.test(scanArgs),
-    "the osv-scanner step must point scan-args at the generated deno.lock",
+    !steps[auditIndex]["continue-on-error"],
+    "the audit step must fail the job when it finds an advisory",
   );
 });
 
 // Issue #2865 supersedes #2864's "lock": false assumption: the repo now
 // commits a real deno.lock for transitive-dependency integrity pinning, so
-// deno.json must NOT disable the lockfile. The OSV scanner still points at a
+// deno.json must NOT disable the lockfile. The audit still reads a
 // deno.lock — now the committed one rather than an ephemeral throwaway.
 Deno.test('deno.json does not disable the lockfile (Issue #2865 supersedes #2864 "lock": false)', async () => {
   const text = await Deno.readTextFile(DENO_JSON);

@@ -1,4 +1,4 @@
-# Scheduled OSV vulnerability scan (Issue #2864 — SCR-VULN-SCAN)
+# Scheduled dependency vulnerability scan (Issue #2864 — SCR-VULN-SCAN)
 #
 # `dependency-review.yml` only inspects dependencies that change within a PR
 # diff, and `deno-outdated.yml` is a weekly *freshness* bump (newest version,
@@ -8,11 +8,11 @@
 #
 # This workflow closes that detection gap: on a weekly schedule (and on
 # demand) it generates an *ephemeral* lockfile and scans the resolved
-# dependency tree against the OSV advisory database. osv-scanner exits
+# dependency tree against the published advisories. `deno audit` exits
 # non-zero when it finds a known advisory, so the job fails and the signal is
 # actionable. deno.json's "lock": false policy is left intact — the lockfile
 # is produced only for the scan and never committed.
-name: OSV vulnerability scan
+name: Dependency vulnerability scan
 
 on:
   schedule:
@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   osv-scan:
-    name: Scan resolved deps against the OSV database
+    name: Audit resolved deps against known advisories
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -57,12 +57,10 @@ jobs:
         # committed — it exists only for the scan step below.
         run: deno cache --lock=deno.lock --no-check mod.ts
 
-      - name: Run OSV scanner
-        # google/osv-scanner-action@v2.3.8
-        uses: google/osv-scanner-action/osv-scanner-action@9a498708959aeaef5ef730655706c5a1df1edbc2
-        with:
-          # Scan the ephemeral lockfile so newly-disclosed advisories against
-          # the pinned @std/* and @stsoftware/* versions are surfaced between
-          # weekly bumps. osv-scanner exits non-zero on any known advisory.
-          scan-args: |-
-            --lockfile=./deno.lock
+      - name: Audit the lockfile for known vulnerabilities
+        # Deno's own audit, not osv-scanner: osv-scanner cannot read deno.lock,
+        # so the scan never passed, and the repository's list of allowed actions
+        # has refused its action since 2026-09-30. `deno audit` exits non-zero
+        # on any known advisory. A registry that fails to answer fails the scan
+        # too: --ignore-registry-errors is deliberately not passed.
+        run: deno audit
