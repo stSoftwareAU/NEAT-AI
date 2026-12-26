@@ -8,10 +8,6 @@ credential helper set for that one command (`gh auth git-credential`). The
 script no longer encodes or prints the PAT, and the PAT is not in git's
 arguments or `.git/config`. Closes #4401.
 
-The PR also carries the routine `bump-deps.sh` refresh of `@stsoftware/tags`, a
-runtime dependency of the published package, from 1.0.42 to 1.0.44 in
-`deno.json` and `deno.lock`. It is not part of the fix.
-
 ## Spec
 
 ### Intent and Rationale
@@ -76,9 +72,9 @@ runtime dependency of the published package, from 1.0.42 to 1.0.44 in
   nothing on this branch. It was not re-run on the final form, which has no
   encoding command.
 - `actionlint` passes on the workflow.
-- The fix changes only the CI workflow and its tests. The `@stsoftware/tags`
-  bump is the only change to the published package's dependencies. No visual
-  surface changed.
+- The fix changes only the CI workflow and its tests. Apart from this summary,
+  the only other change is the patch version in `deno.json`; the published
+  package's dependencies are unchanged. No visual surface changed.
 
 ```mermaid
 flowchart LR
@@ -124,9 +120,6 @@ flowchart LR
   the workflow pass.
 - Full `./quality.sh`: failed at preflight with
   `Native rust_scorer is required (quality.sh default) but was not found.`
-- `@stsoftware/tags` 1.0.44: the test files that import the package gave 693
-  passed and 11 failed. The same 11 fail with 1.0.42, all because
-  `libneat_ai_backpropagation` is not installed in this container.
 
 Not checked locally: the full test suite and discovery build (no `rust_scorer`
 in this container). CI's coverage run at `6cccad82`, which has the final push
