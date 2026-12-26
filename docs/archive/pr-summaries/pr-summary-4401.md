@@ -58,11 +58,11 @@ runtime dependency of the published package, from 1.0.42 to 1.0.44 in
 
 ## Evidence
 
-- Real `gh` 2.108.0 and real git, with the helper options the step uses and a
-  fake token: `git credential fill` returned `username=x-access-token` and the
-  token as password. With an empty token it exited 128
-  (`could not read Username`). For a host other than `github.com` it offered no
-  credential and also exited 128.
+- Real `gh` 2.108.0 and real git were run with the helper options the step uses
+  and a dummy value in `GH_TOKEN`. `git credential fill` returned
+  `username=x-access-token` and the dummy value as the password. With `GH_TOKEN`
+  empty it exited 128 (`could not read Username`). For a host other than
+  `github.com` it offered no credential and also exited 128.
 - Live push with the real PAT:
   [run 51941592931](https://github.com/stSoftwareAU/NEAT-AI/actions/runs/51941592931)
   (at `edd19d5c`) ran the credential-helper form of the **Push Version Update**
