@@ -1,7 +1,7 @@
 /**
  * Issue #2762 — `.github/workflows/actionlint.yml` is the CI lint gate
  * for the `github-actions` bucket. It runs the standard GitHub Actions
- * linter (`actionlint`) on every push and pull request so that workflow
+ * linter (`actionlint`) on pull requests and manual dispatch so that workflow
  * regressions fail the build before they land.
  *
  * Without this gate, a regression in any other workflow file (e.g. a
@@ -35,11 +35,16 @@ interface Step {
   name?: string;
   uses?: string;
   run?: string;
+  env?: Record<string, string>;
+  if?: string;
+  "continue-on-error"?: boolean;
 }
 
 interface Job {
   "runs-on"?: string;
   steps?: Step[];
+  permissions?: Record<string, string>;
+  "continue-on-error"?: boolean;
 }
 
 interface Workflow {
@@ -193,3 +198,136 @@ Deno.test(
     );
   },
 );
+
+// Validate the parsed workflow contract, including failure propagation.
+function lockVerificationErrors(wf: Workflow): string[] {
+  const errors: string[] = [];
+  const job = wf.jobs?.actionlint;
+  const steps = job?.steps ?? [];
+  const install = steps.findIndex((step) =>
+    step.run?.trim() ===
+      "gh extension install github/gh-actions-lock --pin v0.5.1"
+  );
+  const verify = steps.findIndex((step) =>
+    step.run?.trim() ===
+      "gh actions-lock --verify --no-narrow --ignore-local-actions"
+  );
+  if (install < 0) errors.push("pinned installation missing");
+  if (verify < 0) errors.push("full-directory online verification missing");
+  if (install >= 0 && verify >= 0 && install >= verify) {
+    errors.push("installation must precede verification");
+  }
+  const permissions = job?.permissions ?? wf.permissions;
+  if (JSON.stringify(permissions) !== JSON.stringify({ contents: "read" })) {
+    errors.push("verification requires contents: read only");
+  }
+  if (job?.["continue-on-error"]) errors.push("job must propagate failures");
+  for (const index of [install, verify]) {
+    if (index < 0) continue;
+    const step = steps[index];
+    if (step.env?.GH_TOKEN !== "${{ github.token }}") {
+      errors.push("tool step requires the read-only job token");
+    }
+    if (step.if || step["continue-on-error"]) {
+      errors.push("tool step must run and propagate failures");
+    }
+  }
+  return errors;
+}
+
+const LOCK_WORKFLOW = `
+permissions: { contents: read }
+jobs:
+  actionlint:
+    steps:
+      - run: gh extension install github/gh-actions-lock --pin v0.5.1
+        env: { GH_TOKEN: "\${{ github.token }}" }
+      - run: |
+          gh actions-lock --verify --no-narrow --ignore-local-actions
+        env: { GH_TOKEN: "\${{ github.token }}" }
+`;
+
+Deno.test("actions lock verification accepts block and folded YAML commands", () => {
+  for (
+    const source of [
+      LOCK_WORKFLOW,
+      LOCK_WORKFLOW.replace("run: |", "run: >-").replace(
+        "gh actions-lock --verify --no-narrow",
+        "gh actions-lock --verify\n          --no-narrow",
+      ),
+    ]
+  ) {
+    assertEquals(lockVerificationErrors(parse(source) as Workflow), []);
+  }
+});
+
+Deno.test("actions lock verification rejects missing or weakened protection", () => {
+  const cases: [string, (wf: Workflow) => void, string][] = [
+    ["SHA preservation policy missing", (wf) => {
+      wf.jobs!.actionlint.steps![1].run =
+        "gh actions-lock --verify --ignore-local-actions";
+    }, "full-directory online verification missing"],
+    ["local action policy missing", (wf) => {
+      wf.jobs!.actionlint.steps![1].run =
+        "gh actions-lock --verify --no-narrow";
+    }, "full-directory online verification missing"],
+    ["masked exit status", (wf) => {
+      wf.jobs!.actionlint.steps![1].run += " || true";
+    }, "full-directory online verification missing"],
+    ["missing install", (wf) => {
+      wf.jobs!.actionlint.steps!.shift();
+    }, "pinned installation missing"],
+    ["floating version", (wf) => {
+      wf.jobs!.actionlint.steps![0].run =
+        "gh extension install github/gh-actions-lock";
+    }, "pinned installation missing"],
+    ["offline only", (wf) => {
+      wf.jobs!.actionlint.steps![1].run =
+        "gh actions-lock --verify-local --no-narrow --ignore-local-actions";
+    }, "full-directory online verification missing"],
+    ["scoped verification", (wf) => {
+      wf.jobs!.actionlint.steps![1].run += " .github/workflows/actionlint.yml";
+    }, "full-directory online verification missing"],
+    ["missing verify", (wf) => {
+      wf.jobs!.actionlint.steps!.pop();
+    }, "full-directory online verification missing"],
+    ["wrong order", (wf) => {
+      wf.jobs!.actionlint.steps!.reverse();
+    }, "installation must precede verification"],
+    ["write token", (wf) => {
+      wf.permissions = { contents: "write" };
+    }, "verification requires contents: read only"],
+    ["extra permission", (wf) => {
+      wf.permissions!.actions = "write";
+    }, "verification requires contents: read only"],
+    ["job override", (wf) => {
+      wf.jobs!.actionlint.permissions = {};
+    }, "verification requires contents: read only"],
+    ["job ignores failure", (wf) => {
+      wf.jobs!.actionlint["continue-on-error"] = true;
+    }, "job must propagate failures"],
+  ];
+  for (const index of [0, 1]) {
+    cases.push(
+      [`missing token ${index}`, (wf) => {
+        delete wf.jobs!.actionlint.steps![index].env;
+      }, "tool step requires the read-only job token"],
+      [`conditional step ${index}`, (wf) => {
+        wf.jobs!.actionlint.steps![index].if = "false";
+      }, "tool step must run and propagate failures"],
+      [`ignored failure ${index}`, (wf) => {
+        wf.jobs!.actionlint.steps![index]["continue-on-error"] = true;
+      }, "tool step must run and propagate failures"],
+    );
+  }
+  for (const [name, change, expected] of cases) {
+    const wf = parse(LOCK_WORKFLOW) as Workflow;
+    assertEquals(lockVerificationErrors(wf), [], `${name}: allowed control`);
+    change(wf);
+    assert(lockVerificationErrors(wf).includes(expected), name);
+  }
+});
+
+Deno.test("actionlint workflow verifies actions.lock online with a read-only token", async () => {
+  assertEquals(lockVerificationErrors(await readWorkflow()), []);
+});

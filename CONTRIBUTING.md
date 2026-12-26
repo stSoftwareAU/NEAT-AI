@@ -241,6 +241,47 @@ Do not commit temporary override scripts/config. Keep committed pinning in
 - **[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)** —
   GPU-accelerated structural analysis (optional FFI extension).
 
+## GitHub Actions dependency lockfile
+
+Install the official
+[actions-lock CLI](https://github.com/github/gh-actions-lock/tree/v0.5.1) with
+an authenticated GitHub CLI:
+
+```bash
+gh extension install github/gh-actions-lock --pin v0.5.1
+```
+
+From the repository root, generate or update the lockfile after changing a
+workflow or an action reference, then verify it:
+
+```bash
+gh actions-lock --no-narrow --ignore-local-actions
+gh actions-lock --verify --no-narrow --ignore-local-actions
+```
+
+Review and commit `.github/workflows/actions.lock` with the workflow change.
+`--no-narrow` preserves our existing SHA references rather than converting them
+to tags. To deliberately refresh upstream refs already recorded in the lockfile,
+run `gh actions-lock --relock --no-narrow --ignore-local-actions`, then review
+the diff. For a quick offline coverage check, use
+`gh actions-lock --verify-local --ignore-local-actions`; it does not verify
+upstream provenance and does not replace CI's online `--verify` check.
+
+The Actionlint workflow verifies the lockfile on its existing PR (including
+milestone branches) and manual triggers. It uses `GH_TOKEN` from the read-only
+job token to read public action metadata; no personal access token is needed for
+this repository's public actions. Private actions in another repository would
+need a token with read access there.
+
+The lockfile records supported direct actions and their remote composite action
+dependencies. The CLI does not lock reusable-workflow calls or follow local `./`
+actions. `--ignore-local-actions` explicitly accepts that gap for our local
+setup action. Keep SHA pins in workflows, reusable-workflow calls and composite
+action files: `test/ci/WorkflowActionPinning.ts` checks those separately.
+Container images are outside lockfile coverage and retain their separate digest
+checks. Lockfile verification is additional protection; it does not replace SHA
+pinning.
+
 ## 🔄 Development Workflow
 
 ### 1. 🌿 Create a Branch
