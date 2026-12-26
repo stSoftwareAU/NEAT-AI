@@ -1,0 +1,141 @@
+// deno-lint-ignore-file no-await-in-loop
+// Keep browser scenarios sequential to bound Chromium resource use.
+import { assertEquals } from "@std/assert";
+// Resolve the harness even when the security gate restores the base import map.
+// deno-lint-ignore no-import-prefix
+import { chromium } from "npm:playwright@1.58.2";
+
+const pages = [
+  "index.html",
+  "visualize/bar_chart.html",
+  "visualize/concentric_chart.html",
+];
+const script = "globalThis.cdnReplacementExecuted = true;";
+const stylesheet = ":root { --cdn-replacement-applied: yes; }";
+
+async function integrity(content: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-384",
+    new TextEncoder().encode(content),
+  );
+  return `sha384-${btoa(String.fromCharCode(...new Uint8Array(digest)))}`;
+}
+
+Deno.test("published pages reject replaced CDN assets and accept matching content", async () => {
+  const browser = await chromium.launch({
+    executablePath: Deno.args[0] ?? "/usr/local/bin/chromium",
+    args: ["--no-sandbox"],
+  });
+  try {
+    const scriptHash = await integrity(script);
+    const styleHash = await integrity(stylesheet);
+    for (const file of pages) {
+      const html = await Deno.readTextFile(
+        new URL(`../docs/${file}`, import.meta.url),
+      );
+      for (const matching of [true, false]) {
+        const context = await browser.newContext();
+        try {
+          const page = await context.newPage();
+          const requested: string[] = [];
+          await page.addInitScript(`
+            globalThis.cdnRejected = [];
+            addEventListener("error", (event) => {
+              const url = event.target.src || event.target.href;
+              if (url) globalThis.cdnRejected.push(url);
+            }, true);
+          `);
+          await context.route("**/*", async (route) => {
+            const url = new URL(route.request().url());
+            if (url.hostname === "pages.test") {
+              // Controls change only the expected digest; refusal uses the published markup.
+              const body = matching
+                ? html.replace(/<(script|link)\b[^>]*>/g, (tag, kind) => {
+                  if (!tag.includes("https://")) return tag;
+                  const clean = tag.replace(
+                    /\s+(?:integrity|crossorigin)="[^"]*"/g,
+                    "",
+                  );
+                  return clean.replace(
+                    /\s*\/?>$/,
+                    ` crossorigin="anonymous" integrity="${
+                      kind === "script" ? scriptHash : styleHash
+                    }">`,
+                  );
+                })
+                : html;
+              await route.fulfill({ contentType: "text/html", body });
+            } else {
+              requested.push(url.href);
+              await route.fulfill({
+                contentType: url.pathname.endsWith(".css")
+                  ? "text/css"
+                  : "text/javascript",
+                headers: { "Access-Control-Allow-Origin": "*" },
+                body: url.pathname.endsWith(".css") ? stylesheet : script,
+              });
+            }
+          });
+          // Local modules are irrelevant to the CDN execution boundary.
+          await context.route(
+            "https://pages.test/**/*.js",
+            (route) =>
+              route.fulfill({ contentType: "text/javascript", body: "" }),
+          );
+          await page.goto(`https://pages.test/${file}`, { waitUntil: "load" });
+          const assets = await page.locator(
+            'script[src^="https://"], link[href^="https://"]',
+          ).evaluateAll(
+            (elements) =>
+              elements.map((element) => ({
+                url: element.getAttribute("src") ??
+                  element.getAttribute("href")!,
+                script: element.tagName === "SCRIPT",
+              })),
+          );
+          assertEquals(
+            assets.length,
+            file.endsWith("concentric_chart.html")
+              ? 3
+              : file === "index.html"
+              ? 1
+              : 2,
+          );
+          const rejected = await page.evaluate(
+            "globalThis.cdnRejected",
+          ) as string[];
+          for (const asset of assets) {
+            assertEquals(
+              requested.includes(asset.url),
+              true,
+              `${file}: requested ${asset.url}`,
+            );
+            assertEquals(
+              rejected.includes(asset.url),
+              !matching,
+              `${file}: integrity refusal for ${asset.url}`,
+            );
+          }
+          assertEquals(
+            await page.evaluate(() =>
+              Reflect.get(globalThis, "cdnReplacementExecuted") === true
+            ),
+            matching && assets.some((asset) => asset.script),
+            `${file}: replacement script execution`,
+          );
+          assertEquals(
+            await page.evaluate(
+              'getComputedStyle(document.documentElement).getPropertyValue("--cdn-replacement-applied").trim()',
+            ),
+            matching ? "yes" : "",
+            `${file}: replacement stylesheet application`,
+          );
+        } finally {
+          await context.close();
+        }
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
