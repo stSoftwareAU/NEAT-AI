@@ -42,6 +42,32 @@ flowchart TD
     E -- Yes --> G[Trusted change merges]
 ```
 
+### Quality push authentication
+
+The `Push Changes` step supplies `secrets.ACTIONS_PUSH` as step-level `GH_PAT`.
+It captures the base64 encoding of `x-access-token:<PAT>` for Git's Basic
+authentication header; the encoding is required by that authentication format.
+The shell does not enable tracing, and the header is passed to `git -c` rather
+than printed or persisted in `.git/config`. It is present in Git's process
+arguments while the push runs, so this relies on the isolated runner boundary.
+
+The upload in `quality.yml` names only `runner.temp/quality-fixes.patch`,
+produced by the unprivileged `quality` job before the separate push job receives
+the PAT. The push job has no upload step. This data flow justifies the narrow
+`BP-SECRET-EXFIL-quality` suppression above `Push Changes` (Issue #4400).
+`test/ci/QualityWorkflowPushCredentials.ts` executes that run block with a
+synthetic PAT, checks Git's resolved header, performs a local push and checks
+captured output, Git configuration, Actions output/environment files and the
+diff patch for credential values. Its negative controls deliberately emit or
+persist synthetic credentials to check that the validator detects them.
+
+No exposure was confirmed in this code-path review; historical Actions logs and
+downloaded artefacts were not inspected. No credential rotation was performed.
+If historical evidence establishes exposure, the repository or organisation
+secret owner must revoke the PAT backing `ACTIONS_PUSH`, issue a replacement
+with the required repository push access, and update that Actions secret. Do not
+copy the old credential into an issue, log or artefact.
+
 ## Code owners
 
 [`.github/CODEOWNERS`](../.github/CODEOWNERS) assigns the CI/CD surface to
