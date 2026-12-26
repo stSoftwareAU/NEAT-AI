@@ -46,5 +46,5 @@ jobs:
           # where a compromised step could read it (Issue #3356).
           persist-credentials: false
       # No SEMGREP_APP_TOKEN here: `semgrep ci` refuses a token beside --config
-      # and exits 0 without scanning (Issue #4403).
-      - run: semgrep ci --config p/default --config p/security-audit --config p/owasp-top-ten
+      # (Issue #4403). Propagate scanner errors instead of suppressing them.
+      - run: semgrep ci --no-suppress-errors --config p/default --config p/security-audit --config p/owasp-top-ten

@@ -2,12 +2,13 @@
  * Issue #4403 — `semgrep ci` refuses to run with explicit rules while logged
  * in. With `SEMGREP_APP_TOKEN` in scope and `--config` on the command line it
  * prints "Cannot run `semgrep ci` with --config while logged in". Semgrep
- * suppresses internal errors by default, so the job exits 0 without scanning
- * and the check goes green with nothing scanned.
+ * suppresses internal errors by default; without `--no-suppress-errors`,
+ * that refusal exits 0 without scanning. The workflow disables suppression.
  *
  * This gate parses each workflow and flags any job where a `semgrep ci`
  * command with explicit rules has the token in scope. It works on the parsed
- * YAML, so comments never count.
+ * YAML, so comments never count. Each run command must also disable error
+ * suppression, independently of the token/config check.
  */
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
@@ -28,6 +29,8 @@ const RULES_FLAG = /(?:^|\s)(?:--config|-c|-f)(?:=|\s)/;
 interface Analysis {
   /** Jobs with a `semgrep ci` command, explicit rules and the token in scope. */
   clashes: string[];
+  /** Jobs with a direct CI invocation that suppresses scanner errors. */
+  suppressedErrors: string[];
   /** Jobs that run `semgrep ci` at all. */
   semgrepJobs: string[];
 }
@@ -74,6 +77,86 @@ function rulesAfterCi(text: string): boolean {
   });
 }
 
+/** Tokenise shell words, retaining command boundaries and ignoring comments. */
+function shellCommands(source: string): string[][] {
+  const commands: string[][] = [];
+  let words: string[] = [];
+  let word = "";
+  let started = false;
+  let quote = "";
+  const flushWord = () => {
+    if (started) words.push(word);
+    word = "";
+    started = false;
+  };
+  const flushCommand = () => {
+    flushWord();
+    if (words.length) commands.push(words);
+    words = [];
+  };
+  const text = joinContinuations(source);
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\\" && quote !== "'") {
+      if (++i === text.length) throw new Error("unfinished shell escape");
+      word += text[i];
+      started = true;
+    } else if (quote) {
+      if (ch === quote) quote = "";
+      else word += ch;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      started = true;
+    } else if (ch === "#" && !started) {
+      while (i < text.length && text[i] !== "\n") i++;
+      flushCommand();
+    } else if ("\n;&|()".includes(ch)) {
+      flushCommand();
+    } else if (" \t\r".includes(ch)) {
+      flushWord();
+    } else {
+      word += ch;
+      started = true;
+    }
+  }
+  if (quote) throw new Error("unfinished shell quote");
+  flushCommand();
+  return commands;
+}
+
+/** Check each invocation independently; prose and other commands cannot supply flags. */
+function suppressesErrors(run: string): boolean {
+  return shellCommands(run).some((words) => {
+    let start = 0;
+    while (
+      start < words.length &&
+      (["if", "then", "elif", "else", "do", "!", "env", "command"].includes(
+        words[start],
+      ) ||
+        words[start].includes("="))
+    ) start++;
+    if (["bash", "sh"].includes(words[start]) && words[start + 1] === "-c") {
+      return suppressesErrors(words[start + 2] ?? "");
+    }
+    if (words[start] !== "semgrep") return false;
+    let ci = start + 1;
+    while (words[ci]?.startsWith("-")) ci++;
+    if (words[ci] !== "ci") return false;
+    let suppressed = true;
+    const args = words.slice(ci + 1);
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (["--config", "-c", "-f"].includes(arg)) {
+        i++;
+        continue;
+      }
+      if (arg === "--no-suppress-errors") suppressed = false;
+      if (arg === "--suppress-errors") suppressed = true;
+    }
+    return suppressed;
+  });
+}
+
 function analyse(source: string): Analysis {
   const doc = parse(source);
   if (!isMapping(doc)) throw new Error("workflow document is not a mapping");
@@ -83,7 +166,22 @@ function analyse(source: string): Analysis {
   const workflowStrings = collectStrings(doc.env);
   const clashes: string[] = [];
   const semgrepJobs: string[] = [];
+  const suppressedErrors: string[] = [];
   for (const [id, job] of Object.entries(jobs)) {
+    if (!isMapping(job)) throw new Error(`job '${id}' is not a mapping`);
+    if (job.steps !== undefined && !Array.isArray(job.steps)) {
+      throw new Error(`job '${id}' steps is not an array`);
+    }
+    for (const step of job.steps ?? []) {
+      if (!isMapping(step)) {
+        throw new Error(`job '${id}' step is not a mapping`);
+      }
+      if (step.run === undefined) continue;
+      if (typeof step.run !== "string") {
+        throw new Error(`job '${id}' run is not a string`);
+      }
+      if (suppressesErrors(step.run)) suppressedErrors.push(id);
+    }
     const texts = collectStrings(job).map(joinContinuations);
     const scope = [...texts, ...workflowStrings];
     if (texts.some((t) => semgrepCiMatches(t).length > 0)) semgrepJobs.push(id);
@@ -95,7 +193,7 @@ function analyse(source: string): Analysis {
     );
     if (tokenInScope && explicitRules) clashes.push(id);
   }
-  return { clashes, semgrepJobs };
+  return { clashes, semgrepJobs, suppressedErrors };
 }
 
 /**
@@ -385,7 +483,7 @@ Deno.test(
       if (semgrepJobs.length > 0) withSemgrepCi.push(name);
       for (const job of clashes) {
         problems.push(
-          `${name}: job '${job}' runs 'semgrep ci' with explicit rules while SEMGREP_APP_TOKEN is in scope. Semgrep refuses that pair and exits 0 without scanning, so remove SEMGREP_APP_TOKEN from this job.`,
+          `${name}: job '${job}' runs 'semgrep ci' with explicit rules while SEMGREP_APP_TOKEN is in scope. Semgrep refuses that pair without scanning, so remove SEMGREP_APP_TOKEN from this job.`,
         );
       }
     }
@@ -413,3 +511,156 @@ Deno.test(
     );
   },
 );
+
+const ERROR_PROPAGATION_CASES: [string, string, string[]][] = [
+  ["inline", "semgrep ci --no-suppress-errors", []],
+  ["flag on earlier command", "echo --no-suppress-errors; semgrep ci", [
+    "scan",
+  ]],
+  ["missing flag", "semgrep ci --config p/default", ["scan"]],
+  ["multiline", "set -euo pipefail\nsemgrep ci --no-suppress-errors", []],
+  ["continued", "semgrep \\\nci \\\n--no-suppress-errors", []],
+  ["continued missing flag", "semgrep \\\nci --config p/default", ["scan"]],
+  ["shell comment flag", "semgrep ci # --no-suppress-errors", ["scan"]],
+  ["comment command", "# semgrep ci\necho ok", []],
+  ["multiline comments", "# scan\n# --no-suppress-errors\nsemgrep ci", [
+    "scan",
+  ]],
+  ["quoted prose", 'echo "semgrep ci"', []],
+  ["unquoted prose", "echo semgrep ci", []],
+  ["shell wrapper", 'bash -c "semgrep ci"', ["scan"]],
+  ["guarded shell wrapper", 'sh -c "semgrep ci --no-suppress-errors"', []],
+  ["config value is not a flag", "semgrep ci --config '--no-suppress-errors'", [
+    "scan",
+  ]],
+  ["quoted flag", "semgrep ci '--no-suppress-errors'", []],
+  ["different subcommand", "semgrep scan", []],
+  ["global flag", "semgrep --verbose ci --no-suppress-errors", []],
+  ["global flag missing guard", "semgrep --verbose ci", ["scan"]],
+  ["conditional", "if true; then semgrep ci; fi", ["scan"]],
+  ["later override", "semgrep ci --no-suppress-errors --suppress-errors", [
+    "scan",
+  ]],
+  [
+    "later disabling flag",
+    "semgrep ci --suppress-errors --no-suppress-errors",
+    [],
+  ],
+  ["flag suffix", "semgrep ci --no-suppress-errors-extra", ["scan"]],
+  ["flag as config value", "semgrep ci --config=--no-suppress-errors", [
+    "scan",
+  ]],
+  [
+    "second invocation missing guard",
+    "semgrep ci --no-suppress-errors; semgrep ci",
+    ["scan"],
+  ],
+];
+for (const separator of ["\n", ";", "&&", "||", "|"]) {
+  ERROR_PROPAGATION_CASES.push([
+    `flag belongs to next command (${JSON.stringify(separator)})`,
+    `semgrep ci${separator}echo --no-suppress-errors`,
+    ["scan"],
+  ]);
+}
+for (const [name, run, expected] of ERROR_PROPAGATION_CASES) {
+  Deno.test(`Semgrep error propagation: ${name}`, () => {
+    const source = doc(
+      "jobs:",
+      "  scan:",
+      "    steps:",
+      `      - run: ${JSON.stringify(run)}`,
+    );
+    assertEquals(analyse(source).suppressedErrors, expected);
+  });
+}
+Deno.test("Semgrep error propagation ignores YAML comments and step names", () => {
+  assertEquals(
+    analyse(doc(
+      "jobs:",
+      "  scan:",
+      "    steps:",
+      "      # semgrep ci --no-suppress-errors",
+      "      # a second comment",
+      "      - name: semgrep ci --no-suppress-errors",
+      "        run: semgrep ci",
+    )).suppressedErrors,
+    ["scan"],
+  );
+});
+Deno.test("Semgrep error propagation rejects unreadable run scripts", () => {
+  for (
+    const [run, message] of [
+      [42, "run is not a string"],
+      ["semgrep ci '", "unfinished shell quote"],
+      ["semgrep ci \\", "unfinished shell escape"],
+    ] as const
+  ) {
+    assertThrows(
+      () =>
+        analyse(
+          doc(
+            "jobs:",
+            "  scan:",
+            "    steps:",
+            `      - run: ${JSON.stringify(run)}`,
+          ),
+        ),
+      Error,
+      message,
+    );
+  }
+});
+Deno.test("every workflow semgrep ci invocation propagates scanner errors", async () => {
+  const problems: string[] = [];
+  const names = await listWorkflowFiles();
+  const sources = await Promise.all(
+    names.map((name) => Deno.readTextFile(join(WORKFLOWS_DIR, name))),
+  );
+  for (const [i, name] of names.entries()) {
+    for (const job of analyse(sources[i]).suppressedErrors) {
+      problems.push(
+        `${name}: job '${job}' must run semgrep ci with --no-suppress-errors`,
+      );
+    }
+  }
+  assertEquals(problems, [], "Semgrep must fail when the scanner fails");
+});
+
+Deno.test("Semgrep error propagation reads YAML literal and folded blocks", () => {
+  for (const style of ["|", ">"]) {
+    for (const flag of ["", " --no-suppress-errors"]) {
+      assertEquals(
+        analyse(doc(
+          "jobs:",
+          "  scan:",
+          "    steps:",
+          "      # comment above the named step",
+          "      # --no-suppress-errors",
+          "      - name: scan",
+          `        run: ${style}`,
+          `          semgrep ci${style === "|" ? " \\" : ""}`,
+          `          --config p/default${flag}`,
+        )).suppressedErrors,
+        flag ? [] : ["scan"],
+      );
+    }
+  }
+});
+
+Deno.test("Semgrep error propagation refuses malformed workflow structure", () => {
+  for (
+    const [source, message] of [
+      ["jobs: {scan: 42}", "job 'scan' is not a mapping"],
+      ["jobs: {scan: {steps: 42}}", "job 'scan' steps is not an array"],
+      ["jobs: {scan: {steps: [42]}}", "job 'scan' step is not a mapping"],
+    ]
+  ) {
+    assertThrows(() => analyse(source), Error, message);
+  }
+  assertEquals(
+    analyse("jobs: {scan: {steps: [{run: semgrep ci --no-suppress-errors}]}}")
+      .suppressedErrors,
+    [],
+  );
+});

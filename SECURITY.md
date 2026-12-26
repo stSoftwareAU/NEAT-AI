@@ -23,7 +23,10 @@ opening a PR (see the secure-coding principles section of
   consumed at build time, so a CVE disclosed against any pinned dependency is
   caught even between bumps.
 - **Static analysis (SAST)** — Semgrep runs on each PR via
-  `.github/workflows/semgrep.yml`.
+  `.github/workflows/semgrep.yml`. Its `semgrep ci --no-suppress-errors` command
+  propagates scanner failures (such as invalid rules or rule-pack download
+  errors) as non-zero exits, so those failures make the SAST check fail rather
+  than appear clean.
 - **Secret scanning** — `.github/workflows/quality.yml` runs `gitleaks` on every
   PR down one of two paths, exactly one of which always runs (Issue #3950). With
   an organisation licence it uses `gitleaks/gitleaks-action`; without one — a
