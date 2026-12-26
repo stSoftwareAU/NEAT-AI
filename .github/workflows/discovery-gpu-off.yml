@@ -10,6 +10,8 @@ name: Discovery GPU-off regression
 # NEAT_AI_DISCOVERY_REQUIRE_LIB=1 makes a missing or unloadable library fail the
 # job instead of letting the checks pass against nothing.
 
+# Markdown-only PRs keep this required job green without building engines.
+# Manual runs and uncertain comparisons execute the full lane.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -39,11 +41,22 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Detect Markdown-only PR changes
+        id: changes
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci-docs-only.sh
 
       - name: Setup Deno and sync WASM package
+        if: steps.changes.outputs.docs_only != 'true'
         uses: ./.github/actions/setup-neat
 
       - name: Verify the required-library test fails without Discovery
+        if: steps.changes.outputs.docs_only != 'true'
         env:
           NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"
         run: |
@@ -63,6 +76,7 @@ jobs:
           grep -F "NEAT_AI_DISCOVERY_REQUIRE_LIB=1 but the Discovery library did not load" "${log}"
 
       - name: Build the Discovery library
+        if: steps.changes.outputs.docs_only != 'true'
         run: |
           set -euo pipefail
           src="${RUNNER_TEMP}/discovery-src"
@@ -83,6 +97,7 @@ jobs:
           echo "NEAT_AI_DISCOVERY_LIB_PATH=${lib}" >> "${GITHUB_ENV}"
 
       - name: Run the GPU-off and teardown tests against the real library
+        if: steps.changes.outputs.docs_only != 'true'
         env:
           NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"
         run: |

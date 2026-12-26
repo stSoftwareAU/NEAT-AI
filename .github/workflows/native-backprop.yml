@@ -15,6 +15,8 @@ name: Native backprop deadline
 # instead of skipping the cases. Fixtures under test/fixtures/native-backprop/
 # come from these same two commits; move the pins and the fixtures together.
 
+# Markdown-only PRs keep this required job green without building engines.
+# Manual runs and uncertain comparisons execute the full lane.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -45,11 +47,22 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Detect Markdown-only PR changes
+        id: changes
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci-docs-only.sh
 
       - name: Setup Deno and sync WASM package
+        if: steps.changes.outputs.docs_only != 'true'
         uses: ./.github/actions/setup-neat
 
       - name: Build the NEW and LEGACY engines
+        if: steps.changes.outputs.docs_only != 'true'
         run: |
           set -euo pipefail
           engines="${RUNNER_TEMP}/native-engines"
@@ -74,6 +87,7 @@ jobs:
           } >> "${GITHUB_ENV}"
 
       - name: Check the NEW library loads and advertises the deadline
+        if: steps.changes.outputs.docs_only != 'true'
         run: |
           set -euo pipefail
           deno run \
@@ -82,6 +96,7 @@ jobs:
             scripts/check_native_backprop_train.ts
 
       - name: Run the native deadline tests against the real engines
+        if: steps.changes.outputs.docs_only != 'true'
         run: |
           set -euo pipefail
           timeout 1200 deno test -A \

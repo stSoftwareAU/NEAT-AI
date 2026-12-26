@@ -42,11 +42,12 @@ wasm-pack. `bump-deps.sh` and `scripts/parity-gate.sh` delegate to this download
 path; `wasm_activation/pkg` is the vendored runtime, not disposable Cargo
 output.
 
-The `native-backprop.yml` and `discovery-gpu-off.yml` workflows build pinned
-Rust engines in explicit `RUNNER_TEMP` targets on GitHub-hosted Ubuntu runners.
-Those targets live for the job so later native tests can load the binaries; the
-ephemeral runner owns their disposal. They are not persistent unattended-host
-checkouts or candidates for a filesystem-wide sweep.
+Except on verified Markdown-only PRs, the `native-backprop.yml` and
+`discovery-gpu-off.yml` workflows build pinned Rust engines in explicit
+`RUNNER_TEMP` targets on GitHub-hosted Ubuntu runners. Those targets live for
+the job so later native tests can load the binaries; the ephemeral runner owns
+their disposal. They are not persistent unattended-host checkouts or candidates
+for a filesystem-wide sweep.
 
 ## Examples
 
