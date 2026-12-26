@@ -469,6 +469,7 @@ export { type SynapseExport } from "@architecture/SynapseInterfaces.ts";
  */
 export {
   normaliseCreatureExport,
+  type NormaliseCreatureExportOptions,
   normalised,
 } from "@architecture/NormaliseCreatureExport.ts";
 

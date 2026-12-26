@@ -18,7 +18,10 @@ import type {
   CheckpointMetadata,
 } from "@transfer/CheckpointInterface.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import { synapseTripleKey } from "@architecture/SynapseKey.ts";
+import {
+  parseSynapseTripleKey,
+  synapseTripleKey,
+} from "@architecture/SynapseKey.ts";
 import { passesProducerCompileGate } from "@wasm/ProducerCompileGuard.ts";
 
 /**
@@ -171,7 +174,27 @@ export function importCheckpoint(
     "importCheckpoint target",
   );
 
-  normaliseCreatureExport(sourceCreature);
+  const idRemap = normaliseCreatureExport(sourceCreature, {
+    suppliedIds: true,
+  });
+  // Normalisation updates the checkpoint in place. Keep its freeze lists in
+  // sync so importing the same checkpoint again preserves the protections.
+  if (idRemap) {
+    if (Array.isArray(checkpoint.frozenNeuronIds)) {
+      checkpoint.frozenNeuronIds = checkpoint.frozenNeuronIds.map((id) =>
+        idRemap.get(String(id)) ?? id
+      );
+    }
+    if (Array.isArray(checkpoint.frozenSynapseKeys)) {
+      checkpoint.frozenSynapseKeys = checkpoint.frozenSynapseKeys.map((key) => {
+        if (typeof key !== "string") return key;
+        const { from, to, type } = parseSynapseTripleKey(key);
+        const pair = `${idRemap.get(from) ?? from}->${idRemap.get(to) ?? to}`;
+        // Legacy pairs match every role. A trailing colon matches only untyped edges.
+        return key.includes(":") ? `${pair}:${type}` : pair;
+      });
+    }
+  }
 
   // If input/output counts match and no mapping needed, simple import
   if (
