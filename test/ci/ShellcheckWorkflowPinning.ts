@@ -22,7 +22,13 @@ const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
 const WORKFLOW = join(REPO_ROOT, ".github/workflows/shellcheck.yml");
 
 /**
- * Extract every `uses: <owner>/<repo>@<ref>` reference from a workflow.
+ * Extract every `uses: <owner>/<repo>[/<path>]@<ref>` reference from a workflow.
+ *
+ * `<path>` is present for reusable workflows and for actions in a
+ * subdirectory, and `action` is everything before the `@`, path included.
+ * Only a line that starts with `uses:` (optionally after a list `-`) counts,
+ * so a commented-out `# uses:` line is not reported. Local `./…` references
+ * carry no `@ref`, so they are not returned.
  */
 export function extractUses(
   source: string,
@@ -31,7 +37,7 @@ export function extractUses(
   const lines = source.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const match = lines[i].match(
-      /uses:\s*([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)@(\S+)/,
+      /^\s*(?:-\s+)?uses:\s*["']?([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[^\s"'@]+)?)@([^\s"']+)/,
     );
     if (match) {
       refs.push({ action: match[1], ref: match[2], line: i + 1 });
@@ -63,6 +69,71 @@ Deno.test("extractUses captures multiple actions", () => {
   assertEquals(refs[0].action, "actions/checkout");
   assertEquals(refs[1].action, "ludeeus/action-shellcheck");
 });
+
+Deno.test(
+  "extractUses captures a path-form reusable workflow with a branch ref (Issue #4404)",
+  () => {
+    const src = [
+      "jobs:",
+      "  deno-pin-sync:",
+      "    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml@Develop",
+      "",
+    ].join("\n");
+    const refs = extractUses(src);
+    assertEquals(refs.length, 1);
+    assertEquals(
+      refs[0].action,
+      "stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml",
+    );
+    assertEquals(refs[0].ref, "Develop");
+    assertEquals(refs[0].line, 3);
+  },
+);
+
+Deno.test(
+  "extractUses captures an action in a subdirectory of a repository (Issue #4404)",
+  () => {
+    const src = "      - uses: owner/repo/actions/setup@abc123\n";
+    const refs = extractUses(src);
+    assertEquals(refs.length, 1);
+    assertEquals(refs[0].action, "owner/repo/actions/setup");
+    assertEquals(refs[0].ref, "abc123");
+  },
+);
+
+Deno.test(
+  "extractUses accepts double- and single-quoted values (Issue #4404)",
+  () => {
+    const src = [
+      `      - uses: "foo/bar@abc123"`,
+      `      - uses: 'baz/qux@def456'`,
+      "",
+    ].join("\n");
+    const refs = extractUses(src);
+    assertEquals(refs.length, 2);
+    assertEquals(refs[0].action, "foo/bar");
+    assertEquals(refs[0].ref, "abc123");
+    assertEquals(refs[1].action, "baz/qux");
+    assertEquals(refs[1].ref, "def456");
+  },
+);
+
+Deno.test(
+  "extractUses skips commented-out and local references (Issue #4404)",
+  () => {
+    const src = [
+      "      # uses: a/b/c.yml@Develop",
+      "      - uses: ./.github/actions/setup-neat",
+      "      - uses: owner/repo@abc123",
+      "",
+    ].join("\n");
+    const refs = extractUses(src);
+    assertEquals(refs.length, 1);
+    assertEquals(refs[0].action, "owner/repo");
+    assertEquals(refs[0].ref, "abc123");
+    assertEquals(refs[0].line, 3);
+  },
+);
 
 Deno.test(
   "shellcheck.yml pins every third-party action to a 40-char commit SHA (Issue #2695, #3426)",
