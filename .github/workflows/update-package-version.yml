@@ -143,20 +143,24 @@ jobs:
 
       # Push Changes — re-introduce the PAT only here, through a credential
       # helper set for this one command, so it never lives in `.git/config`
-      # (Issue #2727). `gh auth git-credential` reads `GH_TOKEN` from the step
-      # env: and hands it to git over a pipe, so the script never encodes or
-      # prints the PAT and it is not in git's arguments (Issue #4401). The
-      # empty `credential.helper=` drops any helper already configured.
+      # (Issue #2727). `GH_PAT` comes from the step env: map and is passed to
+      # the push command alone as `GH_TOKEN`. `gh auth git-credential` reads it
+      # and hands it to git over a pipe, so the script never encodes or prints
+      # the PAT and it is not in git's arguments (Issue #4401). The empty
+      # `credential.helper=` drops any helper already configured, and the URL
+      # scope limits the helper to https://github.com. Keep the `/` that ends
+      # the scope: without it, host scanners read `github.com.helper=` as the
+      # host.
       # A failed push fails the step (Issue #4375): a green check with no bump
       # pushed would let the PR merge at the base version.
       - name: Push Version Update
         if: steps.check_version.outputs.needs_update == 'true'
         env:
-          GH_TOKEN: ${{ secrets.ACTIONS_PUSH }}
+          GH_PAT: ${{ secrets.ACTIONS_PUSH }}
         run: |
           set -euo pipefail
-          if ! git -c credential.helper= \
-            -c credential.https://github.com.helper='!gh auth git-credential' \
+          if ! GH_TOKEN="$GH_PAT" git -c credential.helper= \
+            -c credential.https://github.com/.helper='!gh auth git-credential' \
             push origin; then
             echo "::error::Pushing the auto-incremented version to the PR branch failed (see git's error above); the update-version check must not pass without the bump" >&2
             exit 1

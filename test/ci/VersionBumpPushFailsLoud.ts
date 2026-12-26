@@ -58,7 +58,8 @@ async function pushStep(): Promise<
 
 /**
  * Records the arguments of a push and asks the real git which credential it
- * would send with the options given before `push`. Anything other than a push
+ * would send, to github.com and to another host, with the options given before
+ * `push`. Anything other than a push
  * is handed to the real git. Stripping the first `PATH` entry skips this stub
  * but keeps the `gh` stub.
  */
@@ -81,6 +82,9 @@ const GIT_STUB = [
   "printf 'protocol=https\\nhost=github.com\\n\\n' |",
   '  PATH="${PATH#*:}" git ${options[@]+"${options[@]}"} credential fill \\',
   '  > "$STUB_CREDENTIAL" 2>/dev/null || true',
+  "printf 'protocol=https\\nhost=example.com\\n\\n' |",
+  '  PATH="${PATH#*:}" git ${options[@]+"${options[@]}"} credential fill \\',
+  '  > "$STUB_OTHER_CREDENTIAL" 2>/dev/null || true',
   'if [[ "$STUB_GIT_EXIT" != "0" ]]; then',
   "  echo 'remote: Permission to stSoftwareAU/NEAT-AI.git denied to github-actions[bot].' >&2",
   "  echo \"fatal: unable to access 'https://github.com/stSoftwareAU/NEAT-AI.git/': The requested URL returned error: 403\" >&2",
@@ -122,6 +126,8 @@ interface PushResult {
   gitArgs: string[];
   /** What `git credential fill` answered for the push, or "". */
   credential: string;
+  /** What it answered for a host other than github.com, or "". */
+  otherHostCredential: string;
   /** Each place the PAT appears, raw or base64-encoded. */
   leaks: string[];
 }
@@ -161,6 +167,7 @@ async function runPushStep(
     await Deno.chmod(join(ghBin, "gh"), 0o755);
     const gitArgsPath = join(dir, "git_args");
     const credentialPath = join(dir, "credential");
+    const otherCredentialPath = join(dir, "other_credential");
     await Deno.writeTextFile(gitArgsPath, "");
 
     const path = Deno.env.get("PATH") ?? "/usr/bin:/bin";
@@ -188,6 +195,7 @@ async function runPushStep(
         STUB_GIT_EXIT: String(gitExit),
         STUB_GIT_ARGS: gitArgsPath,
         STUB_CREDENTIAL: credentialPath,
+        STUB_OTHER_CREDENTIAL: otherCredentialPath,
       },
       stdout: "piped",
       stderr: "piped",
@@ -211,6 +219,7 @@ async function runPushStep(
       stderr,
       gitArgs: argsText === "" ? [] : argsText.replace(/\n$/, "").split("\n"),
       credential: await readIfPresent(credentialPath),
+      otherHostCredential: await readIfPresent(otherCredentialPath),
       leaks: places
         .filter(([, text]) => secrets.some((secret) => text.includes(secret)))
         .map(([place]) => place),
@@ -258,6 +267,7 @@ Deno.test(
     const lines = result.credential.split("\n");
     assert(lines.includes("username=x-access-token"), result.credential);
     assert(lines.includes("password=fake-pat"), result.credential);
+    assertEquals(result.otherHostCredential, "");
 
     const failed = await runPushStep(1);
     // Positive control: the failing push was reached.
@@ -270,18 +280,18 @@ Deno.test(
 const LEAK_CONTROLS = [
   {
     name: "encoded output",
-    suffix: `printf 'x-access-token:%s' "$GH_TOKEN" | base64`,
+    suffix: `printf 'x-access-token:%s' "$GH_PAT" | base64`,
     leak: "step output",
   },
   {
     name: "auth header argument",
     suffix:
-      `git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64)" push origin`,
+      `git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_PAT" | base64)" push origin`,
     leak: "git arguments",
   },
   {
     name: "persisted config",
-    suffix: `git config credential.token "$GH_TOKEN"`,
+    suffix: `git config credential.token "$GH_PAT"`,
     leak: "git config",
   },
 ];
