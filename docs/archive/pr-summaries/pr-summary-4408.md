@@ -1,8 +1,9 @@
 ## Summary
 
-Both real-engine CI lanes now skip Deno/WASM setup, Rust builds, library checks
-and integration tests for verified Markdown-only PRs. A shared Bash detector
-keeps uncertain comparisons on the full execution path. Closes #4408.
+Both real-engine CI lanes now skip Deno/WASM setup, the cached Rust engine
+restore or build, library checks and integration tests for verified
+Markdown-only PRs. A shared Bash detector keeps uncertain comparisons on the
+full execution path. Closes #4408.
 
 ## Spec
 
@@ -24,8 +25,12 @@ keeps uncertain comparisons on the full execution path. Closes #4408.
   unavailable merge bases and failed diffs retain heavy work. Comparison faults
   emit warnings. Conditions use `!= 'true'` so an absent output cannot skip
   work.
-- Job names, draft handling, milestones, permissions and engine pins are
-  preserved. Full-history checkout adds fetch work even to Markdown-only runs.
+- Develop's #4432 (Issue #4407) replaced the inline engine builds with the
+  `.github/actions/native-engine` action. This change follows that: the gate
+  sits on each action step and on the steps that use its outputs. The engine
+  pins and cache policy stay in the action, unchanged.
+- Job names, draft handling, milestones and permissions are preserved.
+  Full-history checkout adds fetch work even to Markdown-only runs.
 
 ### Undiscoverable Facts
 
@@ -35,10 +40,11 @@ keeps uncertain comparisons on the full execution path. Closes #4408.
   checked
 - Classification: actionable. Checked the full workflow paths and `INTENT.md`
   through `gh api`: neither target workflow nor `INTENT.md` changed since issue
-  creation; `INTENT.md` is absent on Develop. Read overlapping commit
-  `cfaea6f1e86bb2fa2d6783b951ba235cbd438ab9` and PR #4430: they narrow token
-  permissions and do not contradict this change.
-- The container lacks `rust_scorer`; the full quality gate stops at preflight.
+  creation at that revision; `INTENT.md` is absent on Develop. Read overlapping
+  commit `cfaea6f1e86bb2fa2d6783b951ba235cbd438ab9` and PR #4430: they narrow
+  token permissions and do not contradict this change.
+- Commit `841ed36c` (#4432) landed on Develop after that review and changed both
+  target workflows. It is merged here and does not contradict this change.
 
 ## Evidence
 
@@ -49,13 +55,13 @@ flowchart TD
     A[Checkout full history] --> B[Shared Bash detector]
     B --> C{Verified non-empty Markdown-only PR diff?}
     C -- Yes --> D[Skip heavy steps; job succeeds]
-    C -- No or uncertain --> E[Deno/WASM setup and real-engine checks]
+    C -- No or uncertain --> E[Deno/WASM setup, engine restore or build, real-engine checks]
 ```
 
 - #4408: 🟢 Skip the heavy steps of the real-engine CI lanes on docs-only PRs.
 - Before implementation, both new workflow checks failed against the original
-  YAML for missing history, detector and conditions; the 13 existing checks
-  passed. The initial detector suite failed because the new script was absent.
+  YAML for missing history, detector and conditions. The initial detector suite
+  failed because the new script was absent.
 - The final detector suite runs real Git commands in disposable repositories,
   including an intentionally removed tree object to exercise a real diff
   failure. No timing assertions or mocked Git output are used. No runtime saving
@@ -73,18 +79,18 @@ flowchart TD
   added parsed-YAML validation using `test/ci/helpers/DocsOnlyWorkflow.ts`. Both
   real files pass; negative fixtures reject shallow checkout,
   missing/late/conditional/wrong detectors, missing event or SHA wiring, unsafe
-  conditions and each individual ungated heavy step. A block-scalar-style
-  trailing newline in the detector command remains accepted. Existing assertions
-  are retained; no behaviour protection was removed.
-- `deno test -A test/ci/*.ts`: 508 passed, 0 failed.
-- Targeted `deno lint` and type checks passed. `actionlint` on both workflows,
+  conditions and each individual ungated heavy step, including the
+  `native-engine` steps. A block-scalar-style trailing newline in the detector
+  command remains accepted. Existing assertions, including Develop's
+  `native-engine` checks, are retained; no behaviour protection was removed.
+- After merging Develop: `deno test -A test/ci/*.ts` ran 525 passed, 0 failed.
+  With `test/scripts/NativeEngineScript.ts` added, 536 passed, 0 failed.
+- After merging Develop: `deno fmt --check .github docs test/ci scripts`,
+  targeted `deno lint` and `deno check`, `actionlint` on both workflows,
   `shellcheck scripts/ci-docs-only.sh`, `bash -n scripts/ci-docs-only.sh` and
   `git diff --check` passed.
-- `./quality.sh`: failed at preflight with
-  `Native rust_scorer is required (quality.sh default) but was not found.` The
-  full test suite did not run.
-- `./quality.sh --skip-tests --skip-discovery`: passed, including formatting,
-  lint, shell validation, repository type checks and WASM sync.
+- `./quality.sh` was not rerun after the merge: the container lacks the
+  `rust_scorer` it requires at preflight. The full test suite did not run.
 
 ### Deno regression avoided
 
@@ -92,8 +98,9 @@ flowchart TD
 
 ## Merge verification
 
-Actual GitHub Actions execution is pending; this run did not push the branch.
+Actual GitHub Actions execution on the merged head is pending; this run did not
+push the branch.
 
-Skipped or unverified: full quality execution beyond the missing-scorer
-preflight, native Discovery builds, and hosted Actions execution. No other known
-implementation risks remain.
+Skipped or unverified: the full quality gate, native engine builds and cache
+restores, and hosted Actions execution. No other known implementation risks
+remain.
