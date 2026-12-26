@@ -22,6 +22,8 @@
  *   4. It declares a read-only `contents: read` permission block so the
  *      job runs under least-privilege (consistent with the other lint
  *      workflows in this repo — see Issue #2706).
+ *   5. A pinned actions-lock CLI verifies the lockfile online with the
+ *      read-only job token, propagating failures.
  */
 
 import { assert, assertEquals } from "@std/assert";
