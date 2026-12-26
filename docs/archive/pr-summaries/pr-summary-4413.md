@@ -1,10 +1,11 @@
 ## Summary
 
 Bound supplied hidden/constant neuron IDs before they can advance the process
-counter. Unsuitable IDs use UUID-derived handles. Numeric synapse and memetic
-references follow the remap. Unsafe ID-only legacy snapshots fail explicitly.
-Normalisation preserves numeric endpoint identity where repair-time UUID labels
-are ambiguous; external imports retain UUID-first endpoint resolution.
+counter. Unsuitable IDs use UUID-derived handles. Numeric synapse references,
+memetic data and checkpoint freeze lists follow the remap. Unsafe ID-only legacy
+snapshots fail explicitly. Normalisation preserves numeric endpoint identity
+where repair-time UUID labels are ambiguous; external imports retain UUID-first
+endpoint resolution.
 
 Closes #4413.
 
@@ -38,6 +39,10 @@ Closes #4413.
   `structuredClone` keeps non-finite endpoint values intact until remapping. A
   JSON clone would replace them with null. No persisted schema or cache key
   changes.
+- Keep checkpoint freeze lists aligned with the in-place ID changes before
+  either import path runs. Preserve role-specific keys and legacy pairs.
+- Ignore non-array legacy weight groups during inspection and conversion,
+  including in ancestry. Valid neighbouring weights still follow the remap.
 
 ### Undiscoverable Facts
 
@@ -67,7 +72,7 @@ flowchart LR
 
 ## Test Plan
 
-Seven admission tests cover successful and rejected loads, legacy snapshots,
+Nine admission tests cover successful and rejected loads, legacy snapshots,
 counter bounds, numeric aliases, checkpoint normalisation and UUID precedence.
 
 - `test/creature/NeuronIdAdmission_test.ts::Creature.fromJSON and importCheckpoint isolate malformed structural IDs`
@@ -77,6 +82,8 @@ counter bounds, numeric aliases, checkpoint normalisation and UUID precedence.
 - `test/creature/NeuronIdAdmission_test.ts::ID remapping preserves numeric synapses and memetic ancestry on both import paths`
 - `test/creature/NeuronIdAdmission_test.ts::checkpoint normalisation checks already-resolved numeric-only endpoints`
 - `test/creature/NeuronIdAdmission_test.ts::external imports resolve UUID endpoints before conflicting numeric handles`
+- `test/creature/NeuronIdAdmission_test.ts::checkpoint freezes follow structural IDs across both import shapes`
+- `test/creature/NeuronIdAdmission_test.ts::legacy memetic maps tolerate non-array values in snapshots and ancestry`
 
 Four repair tests check both weighted edges when a hidden neuron shares the
 output label and memetic data forces full normalisation.
@@ -117,14 +124,11 @@ remain covered.
 
 ## Merge verification
 
-- Reproduced all nine CI failures at `de5815aa` in the three suites above. After
-  updating the fixtures and assertions, all 17 tests in those files passed with
-  the coverage workflow's parallel Deno and JUnit flags.
-- The broader focused run passed 162 tests, including those 17, the new
-  regression suites, serialisation, upgrade, repair, UUID stability and semantic
-  version stability.
-- The separate checkpoint run with `--filter importCheckpoint` passed seven
-  tests with 11 filtered out.
-- Formatting, lint and type checks passed for the three updated test files.
-- `./quality.sh` stopped at the missing native `rust_scorer` prerequisite. The
-  full native suite and merged CI coverage remain unverified locally.
+- Reproduced the missing checkpoint freeze and the legacy weight iteration error
+  at `9a83d2b6`. Both regression tests pass after the fixes.
+- The focused parallel Deno run passed 137 tests covering ID admission,
+  checkpoint handling, serialisation, memetic data, repair, discovery, UUID
+  stability and semantic version stability. Three additional training tests in
+  `test/transfer/Checkpoint.ts` require the unavailable native
+  `libneat_ai_backpropagation` library.
+- Formatting, lint, type checking and Markdown lint passed.

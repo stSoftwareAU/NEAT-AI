@@ -44,9 +44,12 @@ function isResolvedIds(json: CreatureExport): boolean {
  * Mutates the input object in place. Safe to call multiple times
  * (idempotent).
  *
+ * @returns Changed numeric handles keyed by their original spelling, if any.
  * @param json - A CreatureExport that uses UUID fields for neuron/synapse identity
  */
-export function normaliseCreatureExport(json: CreatureExport): void {
+export function normaliseCreatureExport(
+  json: CreatureExport,
+): ReadonlyMap<string, number> | undefined {
   // Round-trip from exportJSON (no memetic): ids already attached in builder — skip.
   if (!json.memetic && isResolvedIds(json)) {
     return;
@@ -147,6 +150,7 @@ export function normaliseCreatureExport(json: CreatureExport): void {
       DEFAULT_ANCESTRY_DEPTH,
     );
   }
+  return idRemap.size ? idRemap : undefined;
 }
 
 /**

@@ -292,16 +292,11 @@ function snapshotNeedsConversion(
   }
 
   if (memetic.weights) {
-    for (
-      const key of Object.keys(
-        memetic.weights as Record<string, MemeticWeightEntryWire[]>,
-      )
-    ) {
+    for (const key of Object.keys(memetic.weights)) {
+      const entries = memetic.weights[key];
+      if (!Array.isArray(entries)) continue;
       if (keyNeedsConversion(key, uuidToIntId)) return true;
-      for (
-        const entry
-          of (memetic.weights as Record<string, MemeticWeightEntryWire[]>)[key]
-      ) {
+      for (const entry of entries) {
         if (
           entry?.toId !== undefined &&
           keyNeedsConversion(String(entry.toId), uuidToIntId)
@@ -416,6 +411,7 @@ function convertSnapshotInPlace(
       const numericKey = intId !== undefined ? intId : Number(key);
       if (isNaN(numericKey)) continue;
 
+      if (!Array.isArray(weightMap[key])) continue;
       const entries = weightMap[key].map(
         (entry: MemeticWeightEntryWire) => {
           const newEntry: MemeticWeightEntryWire = { ...entry };

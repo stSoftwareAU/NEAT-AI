@@ -267,3 +267,52 @@ Deno.test("external imports resolve UUID endpoints before conflicting numeric ha
     ]);
   }
 });
+
+Deno.test("checkpoint freezes follow structural IDs across both import shapes", async () => {
+  await initWasmForTests();
+  for (const targetInputCount of [1, 2]) {
+    const checkpoint = {
+      ...exportCheckpoint(new Creature(1, 1)),
+      creature: fixture(5001),
+      frozenNeuronIds: [5001],
+      frozenSynapseKeys: ["0->5001", "5001->-1:"],
+    };
+    const loaded = importCheckpoint(checkpoint, { targetInputCount });
+    assert(loaded.neurons[targetInputCount].frozen);
+    assertEquals(loaded.synapses.map((s) => s.frozen), [true, true]);
+    assert(importCheckpoint(checkpoint).neurons[1].frozen);
+  }
+});
+
+Deno.test("legacy memetic maps tolerate non-array values in snapshots and ancestry", () => {
+  for (const nested of [false, true]) {
+    for (const remap of [false, true]) {
+      const json = fixture(5001);
+      const snapshot = {
+        generation: 1,
+        score: -0.5,
+        biases: {},
+        weights: {
+          0: nested ? {} : null,
+          ...(remap ? { 5001: [{ toId: -1, weight: 0.375 }] } : {}),
+        },
+      };
+      json.memetic = JSON.parse(
+        JSON.stringify(
+          nested
+            ? { ...snapshot, weights: {}, ancestry: [snapshot] }
+            : snapshot,
+        ),
+      );
+      const loaded = Creature.fromJSON(json);
+      const data = nested ? loaded.memetic?.ancestry?.[0] : loaded.memetic;
+      assert(data);
+      if (remap) {
+        assertEquals(data.weights[loaded.neurons[1].id], [{
+          toId: -1,
+          weight: 0.375,
+        }]);
+      }
+    }
+  }
+});
