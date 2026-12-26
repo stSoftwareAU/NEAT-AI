@@ -32,8 +32,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Least-privilege GITHUB_TOKEN scopes (Issue #2706). actionlint only
-# reads files; no write access is required.
+# Least-privilege GITHUB_TOKEN scopes (Issue #2706). The checks read files
+# and upstream action metadata; no write access is required.
 permissions:
   contents: read
 
@@ -41,6 +41,8 @@ jobs:
   actionlint:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Lint GitHub Actions workflows
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -60,3 +62,12 @@ jobs:
           # only on errors; we treat warnings as errors too so reviewers
           # see them before merge.
           fail-on-error: true
+      - name: Install actions-lock
+        run: gh extension install github/gh-actions-lock --pin v0.5.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Include remote steps reached through local composite actions.
+      - name: Verify workflow dependency lockfile
+        run: bash scripts/actions-lock.sh --verify --no-narrow
+        env:
+          GH_TOKEN: ${{ github.token }}
