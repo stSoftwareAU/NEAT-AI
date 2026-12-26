@@ -64,7 +64,11 @@ opening a PR (see the secure-coding principles section of
   (`src/creature/EpisodeWorkerProcessor.ts`), runs every specifier through
   `assertLocalModuleSpecifier()` (`src/utils/ModuleSpecifierGuard.ts`) first.
   (The custom cost loader that did the same went with the `customCost` option.)
-  Only relative paths, absolute filesystem paths, and `file:` URLs load;
+  ASCII controls (U+0000–U+001F and U+007F) are rejected in the original string,
+  before trimming. After trimming, any pair of leading `/` or `\` separators is
+  rejected, including mixed pairs and UNC paths. These checks prevent
+  control-obfuscated schemes and protocol-relative URLs (Issue #4414).
+  Otherwise, relative paths, absolute filesystem paths, and `file:` URLs pass;
   `https:`, `http:`, `data:`, `blob:`, `jsr:` and `npm:` are rejected before
   `import()` runs. The value is developer configuration today, but neither type
   nor call graph prevented one arriving from a remote manifest — an experiment

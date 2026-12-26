@@ -57,16 +57,20 @@ inside the worker. Documenting "this can never come from an untrusted source"
 would have been a claim the code does not enforce.
 
 `assertLocalModuleSpecifier()` (`src/utils/ModuleSpecifierGuard.ts`) now runs
-before either `import()`. Relative paths, absolute filesystem paths (including
-Windows drive letters), and `file:` URLs load; every other scheme — `https:`,
-`http:`, `data:`, `blob:`, `jsr:`, `npm:` — is rejected with a `ValidationError`
-naming the scheme.
+before the episode adapter `import()`. It rejects ASCII controls U+0000–U+001F
+and U+007F in the original string before trimming, so URL parsing cannot remove
+tabs/newlines to reveal a hidden scheme. After trimming, it rejects any pair of
+leading `/` or `\` separators, including mixed pairs and UNC paths, to block
+protocol-relative resolution (Issue #4414). Otherwise, relative paths, absolute
+filesystem paths (including Windows drive letters), and `file:` URLs pass; every
+other scheme — `https:`, `http:`, `data:`, `blob:`, `jsr:`, `npm:` — is rejected
+with a `ValidationError` naming the scheme.
 
 ```mermaid
 flowchart LR
-    A[Caller config<br/>custom cost / RL adapter] --> B{assertLocalModuleSpecifier}
+    A[Caller config<br/>RL adapter] --> B{assertLocalModuleSpecifier}
     B -- "relative · absolute · file:" --> C["await import()"]
-    B -- "https: http: data:<br/>blob: jsr: npm:" --> D[ValidationError<br/>import never runs]
+    B -- "controls / paired separators<br/>or disallowed scheme" --> D[ValidationError<br/>import never runs]
 ```
 
 The two call sites differ in how the rejection surfaces, deliberately:
@@ -83,8 +87,9 @@ The two call sites differ in how the rejection surfaces, deliberately:
 
 Regression cover: `test/utils/ModuleSpecifierGuard.ts` for the predicate, plus
 `test/creature/EpisodeWorkerProcessorSpecifierGuard_test.ts`, which asserts the
-remaining call site rejects a remote specifier _before_ `import()` is invoked
-and still accepts a local one. (The matching custom-cost cases in
+remaining call site returns the guard error for remote schemes,
+control-obfuscated specifiers and paired leading separators, while a local
+specifier reaches import resolution. (The matching custom-cost cases in
 `test/multithreading/WorkerProcessor.ts` went with the custom cost loader.)
 
 ## 📝 Observed, not filed
