@@ -1,5 +1,5 @@
 /** The quality workflow uses one licence-independent CLI scanner. */
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { parse } from "@std/yaml";
 
@@ -26,7 +26,7 @@ function strings(value: unknown): string[] {
   return [];
 }
 
-function validateScanner(source: string): void {
+async function validateScanner(source: string): Promise<void> {
   const wf = mapping(parse(source));
   const jobs = mapping(wf.jobs);
   const values = strings(wf);
@@ -66,11 +66,6 @@ function validateScanner(source: string): void {
     undefined,
     "scanner failures must fail the job",
   );
-  assertEquals(
-    String(step.run).trim().split(/\s+/),
-    ["set", "-euo", "pipefail", "bash", "scripts/gitleaks-scan.sh", "."],
-    "scanner command must invoke the CLI directly without conditional shell logic",
-  );
   const env = mapping(step.env);
   assertEquals(
     env.BASE_SHA,
@@ -82,6 +77,53 @@ function validateScanner(source: string): void {
     "${{ github.event.pull_request.head.sha }}",
     "scanner needs the PR head endpoint",
   );
+  // Execute the parsed shell body unchanged; YAML folding affects shell semantics.
+  const dir = await Deno.makeTempDir({ prefix: "neat-workflow-scanner-" });
+  try {
+    await Deno.mkdir(join(dir, "scripts"));
+    await Deno.writeTextFile(
+      join(dir, "scripts/gitleaks-scan.sh"),
+      `#!/usr/bin/env bash
+printf '%s\\n' "$#" "$@" "$BASE_SHA" "$HEAD_SHA" >> "$SCAN_RECORD"
+exit "$SCAN_EXIT"
+`,
+    );
+    const record = join(dir, "scan-record");
+    for (const code of [0, 1, 2]) {
+      // deno-lint-ignore no-await-in-loop -- Each scenario needs its own record.
+      await Deno.writeTextFile(record, "");
+      // Match the runner's default bash -e shell for a run step on Ubuntu.
+      // deno-lint-ignore no-await-in-loop -- Check clean, leak and scanner error separately.
+      const result = await new Deno.Command("bash", {
+        args: ["--noprofile", "--norc", "-e", "-c", String(step.run)],
+        cwd: dir,
+        env: {
+          BASE_SHA: "test-base",
+          HEAD_SHA: "test-head",
+          SCAN_RECORD: record,
+          SCAN_EXIT: String(code),
+        },
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      // deno-lint-ignore no-await-in-loop -- Read this scenario's persisted result.
+      const scanned = await Deno.readTextFile(record);
+      assertEquals(
+        scanned,
+        "1\n.\ntest-base\ntest-head\n",
+        "scanner must execute exactly once with the target and PR endpoints",
+      );
+      assertEquals(
+        result.code,
+        code,
+        `scanner exit ${code} must propagate: ${
+          new TextDecoder().decode(result.stderr)
+        }`,
+      );
+    }
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
 }
 
 const VALID = `
@@ -98,29 +140,70 @@ jobs:
           bash scripts/gitleaks-scan.sh .
 `;
 
-Deno.test("single CLI scanner accepts parsed YAML and wrapped commands", () => {
-  validateScanner(VALID);
-  validateScanner(VALID.replace("bash scripts/", "bash\n          scripts/"));
-  validateScanner(VALID.replace("run: |", "run: >-"));
-  validateScanner(
+Deno.test("single CLI scanner accepts commands that scan and propagate outcomes", async () => {
+  await validateScanner(VALID);
+  await validateScanner(
+    VALID.replace("bash scripts/", "bash \\\n          scripts/"),
+  );
+  await validateScanner(
+    VALID.replace("run: |", "run: >-").replace("pipefail", "pipefail;"),
+  );
+  await validateScanner(
+    VALID.replace(
+      "set -euo pipefail",
+      "# scan with the runner's default shell",
+    ),
+  );
+  await validateScanner(
     VALID.replace(
       "- name: Secret scan",
       "# comment block\n      # before the scanner\n      - name: Secret scan",
     ),
   );
-  validateScanner(
+  await validateScanner(
     VALID.replace("name: Secret scan", "name: 'Licence independent scan'"),
   );
 });
 
 const INVALID: [string, string, string][] = [
   [
+    "folded commands that skip scanning",
+    VALID.replace("run: |", "run: >-"),
+    "scanner must execute exactly once",
+  ],
+  [
     "long whitespace with trailing command",
     VALID.replace(
       "gitleaks-scan.sh .",
       `gitleaks-scan.sh .${" ".repeat(100_000)}x`,
     ),
-    "scanner command must invoke the CLI directly",
+    "scanner must execute exactly once",
+  ],
+  [
+    "line break that separates bash from its script",
+    VALID.replace("bash scripts/", "bash\n          scripts/"),
+    "scanner must execute exactly once",
+  ],
+  [
+    "masked scanner failure",
+    VALID.replace("gitleaks-scan.sh .", "gitleaks-scan.sh . || true"),
+    "scanner exit 1 must propagate",
+  ],
+  [
+    "masked scanner error",
+    VALID.replace(
+      "gitleaks-scan.sh .",
+      'gitleaks-scan.sh . || { rc=$?; if [ "$rc" -eq 2 ]; then exit 0; else exit "$rc"; fi; }',
+    ),
+    "scanner exit 2 must propagate",
+  ],
+  [
+    "repeated scanner command",
+    VALID.replace(
+      "gitleaks-scan.sh .",
+      "gitleaks-scan.sh .; bash scripts/gitleaks-scan.sh .",
+    ),
+    "scanner must execute exactly once",
   ],
   [
     "conditional step",
@@ -130,7 +213,7 @@ const INVALID: [string, string, string][] = [
   [
     "conditional shell",
     VALID.replace("bash scripts/", "false && bash scripts/"),
-    "scanner command must invoke the CLI directly",
+    "scanner must execute exactly once",
   ],
   [
     "duplicate scanner",
@@ -200,13 +283,15 @@ const INVALID: [string, string, string][] = [
 ];
 
 for (const [name, source, message] of INVALID) {
-  Deno.test(`single CLI scanner rejects ${name}`, () => {
-    assertThrows(() => validateScanner(source), Error, message);
+  Deno.test(`single CLI scanner rejects ${name}`, async () => {
+    await assertRejects(() => validateScanner(source), Error, message);
   });
 }
 
 Deno.test("quality.yml runs one unconditional CLI scanner with PR endpoints", async () => {
-  validateScanner(await Deno.readTextFile(join(REPO_ROOT, WORKFLOW_PATH)));
+  await validateScanner(
+    await Deno.readTextFile(join(REPO_ROOT, WORKFLOW_PATH)),
+  );
 });
 
 Deno.test("quality.yml keeps secrets out of job-level env", async () => {

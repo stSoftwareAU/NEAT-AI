@@ -23,8 +23,9 @@ Closes #4423
   endpoints select the working tree. Its scanner logic and download pins are
   unchanged.
 - The workflow contract validates parsed YAML, requires a single unconditional
-  CLI invocation with both PR endpoints, and rejects licence references,
-  licensed actions and ignored scanner errors.
+  CLI step with both PR endpoints, and rejects licence references and licensed
+  actions. Its parsed shell command runs unchanged against a scanner stub to
+  verify one scan of the target and propagation of clean, leak and error exits.
 - Retire the action-specific pin tests and their unconsumed helpers. Generic
   SHA/tag protection remains in `test/ci/WorkflowActionPinning.ts`.
 
@@ -81,19 +82,31 @@ flowchart LR
 
 - Final targeted command:
   `deno test -A test/ci/QualityGitleaksFallback.ts test/scripts/GitleaksScanScript.ts test/ci/WorkflowActionPinning.ts test/ci/QualityWorkflowPatIsolation.ts`
-  — **48 passed, 0 failed**.
+  — **53 passed, 0 failed**.
 - `test/ci/QualityGitleaksFallback.ts`: replaced complementary licence-state
   assertions and their condition evaluator because the issue requires deleting
   both paths in favour of one scanner. Retained job-level secret isolation.
   Fixtures cover conditional steps/shell commands, duplicate/missing scanners,
   licensed actions (plain/folded YAML), licence env/expressions/detection,
   incorrect endpoints, ignored failures, wrong jobs and malformed structure.
-  Positive controls cover block/folded commands, wrapping and comment blocks; a
-  100,000-space input with a trailing command is rejected.
+  Positive controls cover block commands, escaped line continuations, folded
+  commands with an explicit separator, comment blocks and equivalent commands
+  without the explicit `set` prologue. A 100,000-space input with an extra
+  argument is rejected.
+- Verifier finding 1: reproduced the folded-command acceptance defect with a
+  regression that failed with `Expected function to throw` against the old
+  validator. Replaced whitespace-token equality with execution of the parsed
+  shell body in a temporary directory, using a stub at
+  `scripts/gitleaks-scan.sh`. Persisted results prove exactly one scan with the
+  target and PR endpoints; clean (0), leak (1) and scanner-error (2) exits must
+  propagate. The formerly accepted folded fixture now fails because no scan
+  occurs. Additional regressions reject an unescaped line break, repeated scans,
+  masked leaks and masked scanner errors.
 - Workflow corpus: this gate polices `.github/workflows/quality.yml` only. Base:
   one correct rejection; head: accepted; 0 false positives and 0 false negatives
   in those file verdicts. Markdown archives are outside its YAML scope. The
-  positive and negative YAML fixtures above also pass.
+  positive and negative YAML fixture expectations above also pass; the folded
+  fixture that skips scanning is now a negative control.
 - Removed `test/ci/GitleaksActionPin.ts`: the action and all helper consumers
   are gone. Its major-version/runtime checks are obsolete under the issue's
   instruction to “delete the licensed step”. The existing generic action pinning
