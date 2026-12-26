@@ -45,8 +45,8 @@ Backend-only change; no UI file is touched.
 
 **Regression tests**
 
-- `test/creature/MemeticAncestryDepth.ts::importCheckpoint - deeply nested memetic ancestry imports, truncated to the cap`
-- `test/creature/MemeticAncestryDepth.ts::normaliseCreatureExport - converts ancestry to the cap and leaves deeper levels as they arrived`
+- `test/creature/MemeticAncestryDepth_test.ts::importCheckpoint - deeply nested memetic ancestry imports, truncated to the cap`
+- `test/creature/MemeticAncestryDepth_test.ts::normaliseCreatureExport - converts ancestry to the cap and leaves deeper levels as they arrived`
 
 Both failed with `RangeError: Maximum call stack size exceeded` when
 `src/architecture/NormaliseCreatureExport.ts` was restored to the base version,
@@ -66,11 +66,14 @@ or clones.
 
 ## Test Plan
 
-- Added the two tests above to `test/creature/MemeticAncestryDepth.ts`; no
-  existing test was edited. The first asserts the imported chain depth and the
-  converted biases at the root and at the deepest retained level. The second
-  asserts that level 3 is converted and level 4 is untouched, which pins the
-  boundary on both sides. Result: 6 passed, 0 failed.
+- Added the two tests above to `test/creature/MemeticAncestryDepth_test.ts`,
+  renamed from `MemeticAncestryDepth.ts` because the security-fix gate runs only
+  `*_test.*` and `*.test.*` files. The timing entry in
+  `scripts/test-timings.json` moved with it; no existing test was edited. The
+  first asserts the imported chain depth and the converted biases at the root
+  and at the deepest retained level. The second asserts that level 3 is
+  converted and level 4 is untouched, which pins the boundary on both sides.
+  Result: 6 passed, 0 failed.
 - `./quality.sh --lint-only` and `./quality.sh --check-only`: passed.
 - Existing tests that mention memetic data, checkpoints or the callers of
   `normaliseCreatureExport` (142 files): 833 passed, 10 failed. All 10 failures
