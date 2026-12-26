@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Skip real-engine work only after a complete, non-empty Markdown-only PR diff.
+# cspell:ignore textconv
 set -euo pipefail
 
 warn() {
