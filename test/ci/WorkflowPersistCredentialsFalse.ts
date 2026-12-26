@@ -9,8 +9,8 @@
  *
  * Fix: every checkout that uses `secrets.ACTIONS_PUSH` (a privileged
  * PAT) MUST set `persist-credentials: false`. The PAT is then
- * re-introduced only at push time via a per-command auth header so it
- * never lives on disk.
+ * re-introduced only at push time via a per-command auth header or
+ * credential helper so it never lives on disk.
  */
 
 import { assert, assertEquals } from "@std/assert";
@@ -369,9 +369,11 @@ Deno.test(
  * Every `actions/checkout` step in `.github/workflows/` must set
  * `persist-credentials: false`. No workflow in this repo pushes over the
  * checkout credential — the two that do push (`quality.yml`,
- * `update-package-version.yml`) re-introduce `secrets.ACTIONS_PUSH` via a
- * per-command `http.<url>.extraheader`, and `deno-outdated.yml` lets
- * `peter-evans/create-pull-request` authenticate with its own `token:` input.
+ * `update-package-version.yml`) re-introduce `secrets.ACTIONS_PUSH` per
+ * command: `quality.yml` via `http.<url>.extraheader` and
+ * `update-package-version.yml` via a credential helper (Issue #4401).
+ * `deno-outdated.yml` lets `peter-evans/create-pull-request` authenticate with
+ * its own `token:` input.
  */
 Deno.test(
   "workflow-conventions: every actions/checkout sets persist-credentials: false (Issue #3683)",
@@ -481,13 +483,8 @@ Deno.test(
           step.name ?? "<unnamed>"
         }" must re-introduce secrets.ACTIONS_PUSH via the step env: map.`,
       );
-      assert(
-        typeof step.run === "string" && /extraheader/i.test(step.run),
-        `update-package-version.yml push step "${
-          step.name ?? "<unnamed>"
-        }" must pass the PAT via a per-command ` +
-          "`git -c http.<url>.extraheader=...` header.",
-      );
+      // `test/ci/VersionBumpPushFailsLoud.ts` runs the step and checks the PAT
+      // reaches git only through the credential helper (Issue #4401).
     }
   },
 );

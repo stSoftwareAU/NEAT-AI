@@ -6,20 +6,56 @@ import { parse } from "@std/yaml";
  * declare a top-level `permissions:` block granting only the minimum scopes
  * they need (Issue #2706 — least-privilege workflow hardening).
  *
+ * It also checks the job-level effective permissions in coverage.yaml and
+ * update-package-version.yml, so only the job that needs a write scope holds
+ * one (Issue #4405).
+ *
  * Without a top-level `permissions:` block, the default GITHUB_TOKEN inherits
  * whatever the repository's default permissions are, which means a drift in
  * repository settings could silently grant write access to these workflows.
  */
 
+type Permissions = Record<string, string> | string;
+
+interface Job {
+  permissions?: Permissions;
+}
+
 interface Workflow {
   name?: string;
-  permissions?: Record<string, string> | string;
-  jobs: Record<string, unknown>;
+  permissions?: Permissions;
+  jobs: Record<string, Job>;
 }
 
 async function readWorkflow(path: string): Promise<Workflow> {
   const text = await Deno.readTextFile(path);
   return parse(text) as Workflow;
+}
+
+/**
+ * GitHub's rule: a job-level `permissions:` block replaces the workflow-level
+ * block entirely, and the scopes it omits become `none`.
+ */
+function effectivePermissions(
+  wf: Workflow,
+  jobId: string,
+): Permissions | undefined {
+  const job = wf.jobs[jobId];
+  if (!job) throw new Error(`workflow has no job "${jobId}"`);
+  return job.permissions ?? wf.permissions;
+}
+
+/**
+ * Ids of the jobs holding any write scope. An undefined effective permission
+ * means the repository default (unknown), so it counts as holding write.
+ */
+function jobsHoldingWrite(wf: Workflow): string[] {
+  return Object.keys(wf.jobs).filter((jobId) => {
+    const perms = effectivePermissions(wf, jobId);
+    if (perms === undefined) return true;
+    if (typeof perms === "string") return perms === "write-all";
+    return Object.values(perms).includes("write");
+  });
 }
 
 Deno.test("coverage.yaml declares a top-level permissions block", async () => {
@@ -92,4 +128,52 @@ Deno.test("spellcheck.yaml grants only contents: read (read-only)", async () => 
     1,
     `spellcheck.yaml must grant only contents: read, got ${keys.join(", ")}`,
   );
+});
+
+Deno.test("coverage.yaml shard job holds only contents: read (Issue #4405)", async () => {
+  const wf = await readWorkflow(".github/workflows/coverage.yaml");
+  assertEquals(effectivePermissions(wf, "coverage"), { contents: "read" });
+});
+
+Deno.test("coverage.yaml grants write scopes to the merge job alone (Issue #4405)", async () => {
+  const wf = await readWorkflow(".github/workflows/coverage.yaml");
+  assertEquals(jobsHoldingWrite(wf), ["merge"]);
+  assertEquals(effectivePermissions(wf, "merge"), {
+    contents: "read",
+    checks: "write",
+    "pull-requests": "write",
+  });
+});
+
+Deno.test("update-package-version.yml update-version job holds only contents: read (Issue #4405)", async () => {
+  const wf = await readWorkflow(
+    ".github/workflows/update-package-version.yml",
+  );
+  // Checkout and push use secrets.ACTIONS_PUSH, not the default GITHUB_TOKEN.
+  assertEquals(effectivePermissions(wf, "update-version"), {
+    contents: "read",
+  });
+});
+
+Deno.test("jobsHoldingWrite reports inherited, write-all and unknown permissions (Issue #4405)", () => {
+  const wf = parse(`
+permissions:
+  checks: write
+jobs:
+  inherits: {}
+  narrowed:
+    permissions:
+      contents: read
+  everything:
+    permissions: write-all
+  readonly:
+    permissions: read-all
+`) as Workflow;
+  assertEquals(jobsHoldingWrite(wf), ["inherits", "everything"]);
+
+  const unrestricted = parse(`
+jobs:
+  defaulted: {}
+`) as Workflow;
+  assertEquals(jobsHoldingWrite(unrestricted), ["defaulted"]);
 });
