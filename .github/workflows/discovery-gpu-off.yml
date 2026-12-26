@@ -4,8 +4,9 @@ name: Discovery GPU-off regression
 # (Issue #4200). The coverage shards never build the optional Discovery library
 # (see NEAT_RUST_DISCOVERY_OPTIONAL in coverage.yaml), so without this job the
 # refusal and the /proc/self/maps checks in test/architecture/ would run against
-# no library at all and pass trivially. The library is built from a pinned
-# commit of NEAT-AI-Discovery; move the pin when the FFI contract changes.
+# no library at all and pass trivially. The library is restored or built by the
+# native-engine action from a pinned commit of NEAT-AI-Discovery, which owns the
+# pin (Issue #4407); move it there when the FFI contract changes.
 #
 # NEAT_AI_DISCOVERY_REQUIRE_LIB=1 makes a missing or unloadable library fail the
 # job instead of letting the checks pass against nothing.
@@ -32,8 +33,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-    env:
-      DISCOVERY_REV: 378974a11768dd0432fb08c5089fdd1c4e1f37f9
     steps:
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -62,23 +61,25 @@ jobs:
           cat "${log}"
           grep -F "NEAT_AI_DISCOVERY_REQUIRE_LIB=1 but the Discovery library did not load" "${log}"
 
-      - name: Build the Discovery library
+      - id: discovery
+        name: Restore or build the Discovery library
+        uses: ./.github/actions/native-engine
+        with:
+          engine: discovery
+
+      - name: Run the Discovery lifecycle and GPU process tests
+        env:
+          SOURCE_DIR: ${{ steps.discovery.outputs.source-dir }}
+          CARGO_TARGET_DIR: ${{ steps.discovery.outputs.target-dir }}
+          # Must match the cached build, or cargo recompiles everything.
+          RUSTFLAGS: ${{ steps.discovery.outputs.rustflags }}
+          LIBRARY_DIR: ${{ steps.discovery.outputs.library-dir }}
         run: |
           set -euo pipefail
-          src="${RUNNER_TEMP}/discovery-src"
-          git clone --quiet https://github.com/stSoftwareAU/NEAT-AI-Discovery.git "${src}"
-          # Fetch the immutable merged upstream revision, independent of PR refs.
-          git -C "${src}" fetch --quiet origin "${DISCOVERY_REV}"
-          git -C "${src}" checkout --quiet "${DISCOVERY_REV}"
-          (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
-            cargo build --release --lib --bin neat_ai_discovery)
-          (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
-            cargo test --release --lib lifecycle_tests::)
-          (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
-            cargo test --release --lib gpu_process::tests::)
-          (cd "${src}" && CARGO_TARGET_DIR="${RUNNER_TEMP}/discovery-target" \
-            cargo test --release --test issue_2588_gpu_process_worker)
-          lib="${RUNNER_TEMP}/discovery-target/release/libneat_ai_discovery.so"
+          (cd "${SOURCE_DIR}" && cargo test --release --lib lifecycle_tests::)
+          (cd "${SOURCE_DIR}" && cargo test --release --lib gpu_process::tests::)
+          (cd "${SOURCE_DIR}" && cargo test --release --test issue_2588_gpu_process_worker)
+          lib="${LIBRARY_DIR}/libneat_ai_discovery.so"
           test -f "${lib}"
           echo "NEAT_AI_DISCOVERY_LIB_PATH=${lib}" >> "${GITHUB_ENV}"
 

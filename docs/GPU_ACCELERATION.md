@@ -297,7 +297,7 @@ cancelled child cannot return partial candidates.
 
 The GPU-off refusal is checked against a real Discovery library by the
 `Discovery GPU-off regression` workflow
-(`.github/workflows/discovery-gpu-off.yml`), which builds a pinned
+(`.github/workflows/discovery-gpu-off.yml`), which restores or builds a pinned
 NEAT-AI-Discovery commit and runs `DiscoveryGpuOffProcess.ts`,
 `DiscoveryTeardownLatch.ts`, `DiscoveryTeardownWorkerInit.ts` and
 `DiscoveryGpuPolicy.ts` under `test/architecture/` with
