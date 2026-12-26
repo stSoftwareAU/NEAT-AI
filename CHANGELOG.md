@@ -231,6 +231,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4412:** `importCheckpoint` and `normaliseCreatureExport` no longer
+  overflow the stack on a deeply nested `memetic.ancestry`. The walk now stops
+  at the same three levels the load path keeps, so an imported checkpoint
+  retains what it did before.
+
 - **Issue #4316:** fine-tune's compaction no longer holds the main thread (one
   synchronous core call of about 26 s on fleet creatures). The core call now
   runs in a pool worker while the main thread waits, reported as
