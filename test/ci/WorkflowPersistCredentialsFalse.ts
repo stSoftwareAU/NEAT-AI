@@ -370,8 +370,7 @@ Deno.test(
  * `persist-credentials: false`. No workflow in this repo pushes over the
  * checkout credential — the two that do push (`quality.yml`,
  * `update-package-version.yml`) re-introduce `secrets.ACTIONS_PUSH` per
- * command: `quality.yml` via a credential helper (Issue #4400) and
- * `update-package-version.yml` via `http.<url>.extraheader`.
+ * command: both via a credential helper (Issues #4400 and #4401).
  * `deno-outdated.yml` lets `peter-evans/create-pull-request` authenticate with
  * its own `token:` input.
  */
@@ -479,13 +478,8 @@ Deno.test(
           step.name ?? "<unnamed>"
         }" must re-introduce secrets.ACTIONS_PUSH via the step env: map.`,
       );
-      assert(
-        typeof step.run === "string" && /extraheader/i.test(step.run),
-        `update-package-version.yml push step "${
-          step.name ?? "<unnamed>"
-        }" must pass the PAT via a per-command ` +
-          "`git -c http.<url>.extraheader=...` header.",
-      );
+      // `test/ci/VersionBumpPushFailsLoud.ts` runs the step and checks the PAT
+      // reaches git only through the credential helper (Issue #4401).
     }
   },
 );

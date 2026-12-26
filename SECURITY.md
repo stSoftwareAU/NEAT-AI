@@ -31,10 +31,10 @@ opening a PR (see the secure-coding principles section of
   `ErrLicense` before scanning anything — it runs
   [`scripts/gitleaks-scan.sh`](./scripts/gitleaks-scan.sh), which fetches the
   free CLI at a pinned version, verifies it against its published SHA-256
-  checksum, and scans the PR commit range (falling back to the whole working
-  tree when that range is not reachable). Rules and allowlists live in
-  `.gitleaks.toml` at the repository root, which extends the built-in ruleset
-  via `useDefault`.
+  checksum, and scans the PR commit range, including each merge commit against
+  its first parent (Issue #4402) (falling back to the whole working tree when
+  that range is not reachable). Rules and allowlists live in `.gitleaks.toml` at
+  the repository root, which extends the built-in ruleset via `useDefault`.
 - **Dependency bumps** — the weekly `deno outdated` job in
   `.github/workflows/deno-outdated.yml` raises automated _freshness_ bump PRs
   (whatever is newest, honouring the 24h quarantine).
