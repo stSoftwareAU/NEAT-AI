@@ -54,13 +54,18 @@ export function normaliseCreatureExport(json: CreatureExport): void {
 
   // Build UUID → integer ID mapping
   const uuidToId = new Map<string, number>();
+  const ambiguousUUIDs = new Set<string>();
+  const registerUUID = (uuid: string, id: number): void => {
+    if (uuidToId.has(uuid)) ambiguousUUIDs.add(uuid);
+    uuidToId.set(uuid, id);
+  };
   // Track incorrect numeric IDs that need remapping (e.g. output neurons
   // assigned positive IDs by CRISPR append)
   const idRemap = new Map<string, number>();
 
   // Pre-populate input neuron mappings
   for (let i = 0; i < json.input; i++) {
-    uuidToId.set(`input-${i}`, i);
+    registerUUID(`input-${i}`, i);
   }
 
   // Assign integer IDs to neurons
@@ -74,7 +79,7 @@ export function normaliseCreatureExport(json: CreatureExport): void {
       }
       (neuron as { id: number }).id = correctId;
       if (neuron.uuid) {
-        uuidToId.set(neuron.uuid, correctId);
+        registerUUID(neuron.uuid, correctId);
       }
       outputIndex++;
     } else {
@@ -94,14 +99,19 @@ export function normaliseCreatureExport(json: CreatureExport): void {
         }
       }
       if (neuron.uuid) {
-        uuidToId.set(neuron.uuid, neuron.id!);
+        registerUUID(neuron.uuid, neuron.id!);
       }
     }
   }
 
-  // Assign fromId / toId to synapses
+  // Resolved handles distinguish neurons when repair-time UUID labels are
+  // ambiguous. Otherwise UUIDs take precedence, including when an unsuitable
+  // structural ID overlaps a canonical input/output handle.
   for (const synapse of json.synapses) {
-    if (synapse.fromUUID && uuidToId.has(synapse.fromUUID)) {
+    if (
+      synapse.fromUUID && uuidToId.has(synapse.fromUUID) &&
+      (synapse.fromId === undefined || !ambiguousUUIDs.has(synapse.fromUUID))
+    ) {
       const id = uuidToId.get(synapse.fromUUID);
       if (id !== undefined) {
         (synapse as { fromId: number }).fromId = id;
@@ -113,7 +123,10 @@ export function normaliseCreatureExport(json: CreatureExport): void {
         String(synapse.fromId),
       )!;
     }
-    if (synapse.toUUID && uuidToId.has(synapse.toUUID)) {
+    if (
+      synapse.toUUID && uuidToId.has(synapse.toUUID) &&
+      (synapse.toId === undefined || !ambiguousUUIDs.has(synapse.toUUID))
+    ) {
       const id = uuidToId.get(synapse.toUUID);
       if (id !== undefined) {
         (synapse as { toId: number }).toId = id;

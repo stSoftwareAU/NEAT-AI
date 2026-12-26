@@ -246,3 +246,24 @@ Deno.test("checkpoint normalisation checks already-resolved numeric-only endpoin
   assertEquals(loaded.synapses.map((s) => [s.from, s.to]), [[0, 1], [1, 2]]);
   assertAllocatorHealthy();
 });
+
+Deno.test("external imports resolve UUID endpoints before conflicting numeric handles", async () => {
+  await initWasmForTests();
+  const checkpoint = exportCheckpoint(new Creature(1, 1));
+  for (const checkpointLoad of [false, true]) {
+    const json = fixture(1_000_000);
+    // Numeric handles describe the opposite edges; UUIDs own wire identity.
+    json.synapses[0].fromId = 1_000_000;
+    json.synapses[0].toId = -1;
+    json.synapses[1].fromId = 0;
+    json.synapses[1].toId = 1_000_000;
+    json.memetic = { generation: 1, score: -0.5, biases: {}, weights: {} };
+    const loaded = checkpointLoad
+      ? importCheckpoint({ ...checkpoint, creature: json })
+      : Creature.fromJSON(json, true);
+    assertEquals(loaded.synapses.map((s) => [s.from, s.to, s.weight]), [
+      [0, 1, 0.5],
+      [1, 2, 0.75],
+    ]);
+  }
+});

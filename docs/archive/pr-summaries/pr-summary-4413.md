@@ -3,6 +3,8 @@
 Bound supplied hidden/constant neuron IDs before they can advance the process
 counter. Unsuitable IDs use UUID-derived handles; numeric synapse and memetic
 references follow the remap. Unsafe ID-only legacy snapshots fail explicitly.
+Normalisation preserves numeric endpoint identity where repair-time UUID labels
+are ambiguous; external imports retain UUID-first endpoint resolution.
 
 Closes #4413.
 
@@ -28,9 +30,14 @@ Closes #4413.
   neuron loading, normalisation and `Upgrade.CRISPR`. The hash formula is
   unchanged.
 - Preserve numeric aliases through synapse resolution and bounded memetic
-  ancestry conversion. `structuredClone` keeps non-finite endpoint values intact
-  until remapping; a JSON clone would replace them with null. No persisted
-  schema or cache key changes.
+  ancestry conversion. Normalisation tracks repeated UUID labels (including
+  input labels) so resolved numeric endpoints survive ambiguous repair graphs,
+  with any required ID remap still applied. Unambiguous UUID labels retain
+  precedence, including when malformed structural IDs overlap canonical
+  input/output handles. External `loadFrom` remains UUID-first.
+  `structuredClone` keeps non-finite endpoint values intact until remapping; a
+  JSON clone would replace them with null. No persisted schema or cache key
+  changes.
 
 ### Undiscoverable Facts
 
@@ -168,3 +175,47 @@ at head**.
 The retry's `./quality.sh < /dev/null` still stops at prerequisite validation:
 `Native rust_scorer is required (quality.sh default) but was not found.` Full
 quality remains unverified; no production change or gate bypass was added.
+
+## Pre-PR verifier retry — required item 1
+
+Fixed the ambiguous-UUID repair regression and all three reported caller
+regressions. Four new behavioural tests in
+`test/compact/NormaliseRepairIdentity_test.ts` each failed on the pre-fix head:
+the input-to-hidden edge became input-to-output, and the hidden-to-output edge
+became an output self-loop. All four pass after the fix:
+
+- `normalise preserves both edges of an ambiguous-UUID repair graph with memetic data`
+  covers `normaliseCreatureExport`.
+- `normalised preserves both edges of an ambiguous-UUID repair graph with memetic data`
+  covers the exported wrapper.
+- `adapter preserves both edges of an ambiguous-UUID repair graph with memetic data`
+  covers `runCoreGraphOperation` and its request-local UUID aliases.
+- `mergeDuplicates preserves both edges of an ambiguous-UUID repair graph with memetic data`
+  covers the duplicate-synapse repair entry point and asserts zero merges.
+
+Each test uses a hidden neuron and output neuron both labelled `output-0`,
+includes memetic data to bypass the resolved-ID shortcut, and asserts that both
+original weighted edges survive. Cases cover already-admissible IDs and IDs
+requiring remapping (hidden `Infinity`, noncanonical output ID); direct
+normalisation and pruning also assert remapped memetic bias/weight references.
+
+`test/creature/NeuronIdAdmission_test.ts::external imports resolve UUID endpoints before conflicting numeric handles`
+additionally verifies UUID-first endpoint resolution in both `Creature.fromJSON`
+and `importCheckpoint`, with memetic data present. The original six admission
+regressions remain unchanged and pass.
+
+Validation for this retry:
+
+- Focused tests: **145 passed, 0 failed** across the earlier admission,
+  serialisation, normalisation, invariant and upgrade suites, plus
+  `test/compact/NormaliseRepairIdentity_test.ts`,
+  `test/compact/RuntimeIdentityTransport.ts`,
+  `test/compact/MergeDuplicateSynapses.ts`, and
+  `test/compact/MergeDuplicateSynapsesTagDedup.ts`. The ancestry suite's current
+  filename is `test/creature/MemeticAncestryDepth_test.ts`.
+- Checkpoint import tests: **7 passed**, 11 filtered out.
+- Targeted formatting and lint checks: passed; the focused test run also
+  type-checked the test files and their imports.
+- `./quality.sh < /dev/null` still stops at prerequisite validation because
+  native `rust_scorer` is absent. Full quality remains unverified locally; no
+  check was weakened or bypassed.
