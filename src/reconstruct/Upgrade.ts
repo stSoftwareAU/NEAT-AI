@@ -1,23 +1,12 @@
 import { assert } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
-import { outputNeuronId } from "@architecture/NeuronId.ts";
+import {
+  deterministicIdFromUuid,
+  outputNeuronId,
+} from "@architecture/NeuronId.ts";
 import type { CrisprInterface } from "@reconstruct/CRISPR.ts";
 import { verifiedRepair } from "@repair/VerifiedRepair.ts";
-
-/**
- * Deterministic integer ID from a UUID string.
- * Duplicated to avoid circular imports. Must produce the same values
- * as NeuronSerialization.deterministicIdFromUuid.
- */
-function deterministicIdFromUuid(uuid: string): number {
-  let hash = 0;
-  for (let i = 0; i < uuid.length; i++) {
-    const chr = uuid.charCodeAt(i);
-    hash = ((hash << 5) - hash + chr) | 0;
-  }
-  return 1_000_000 + Math.abs(hash % 1_999_000_000);
-}
 
 /**
  * Resolve a UUID string to a runtime integer neuron ID.

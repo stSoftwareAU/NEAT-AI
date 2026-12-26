@@ -13,6 +13,21 @@
  *   (from 1 000 000) to avoid collision with input ids
  */
 
+/** Supplied structural handles leave over 147 million IDs for later allocation. */
+export function isAdmissibleStructuralNeuronId(id: unknown): id is number {
+  return typeof id === "number" && Number.isSafeInteger(id) &&
+    id >= 1_000_000 && id < 2_000_000_000;
+}
+
+/** Deterministic runtime handle in the admitted structural range. */
+export function deterministicIdFromUuid(uuid: string): number {
+  let hash = 0;
+  for (let i = 0; i < uuid.length; i++) {
+    hash = ((hash << 5) - hash + uuid.charCodeAt(i)) | 0;
+  }
+  return 1_000_000 + Math.abs(hash % 1_999_000_000);
+}
+
 /**
  * Global monotonically increasing counter for hidden/constant neuron IDs.
  * Starts at 1,000,000 to avoid collision with input neuron IDs (which use
@@ -32,12 +47,12 @@ export function nextNeuronId(): number {
 /**
  * Ensures the global counter is above the given ID.
  * Call this when loading neurons from serialised data to prevent
- * future ID collisions.
+ * future ID collisions. Values outside the admission range are ignored.
  *
  * @param id - The neuron ID that was loaded
  */
 export function ensureIdAbove(id: number): void {
-  if (id >= _nextId) {
+  if (isAdmissibleStructuralNeuronId(id) && id >= _nextId) {
     _nextId = id + 1;
   }
 }

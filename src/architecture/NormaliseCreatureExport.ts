@@ -8,34 +8,30 @@
  * are populated so that all downstream functions can use integer IDs
  * consistently.
  *
- * When a CreatureExport already has integer IDs, this is a no-op.
+ * Already-resolved, admissible IDs are preserved. Unsuitable structural IDs
+ * are re-derived from UUIDs, with numeric references remapped alongside them.
  */
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { ensureIdAbove, outputNeuronId } from "@architecture/NeuronId.ts";
+import {
+  deterministicIdFromUuid,
+  ensureIdAbove,
+  isAdmissibleStructuralNeuronId,
+  outputNeuronId,
+} from "@architecture/NeuronId.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
 import type { MemeticWireData } from "@blackbox/MemeticWireData.ts";
-
-/**
- * Deterministic integer ID from a UUID string.
- * Duplicated from NeuronSerialization.ts to avoid circular imports.
- * Must produce the same values as the original.
- */
-function deterministicIdFromUuid(uuid: string): number {
-  let hash = 0;
-  for (let i = 0; i < uuid.length; i++) {
-    const chr = uuid.charCodeAt(i);
-    hash = ((hash << 5) - hash + chr) | 0;
-  }
-  return 1_000_000 + Math.abs(hash % 1_999_000_000);
-}
 
 function isResolvedIds(json: CreatureExport): boolean {
   for (let i = 0; i < json.synapses.length; i++) {
     const s = json.synapses[i];
     if (s.fromId === undefined || s.toId === undefined) return false;
   }
+  let outputIndex = 0;
   for (let i = 0; i < json.neurons.length; i++) {
     const n = json.neurons[i];
-    if ((n as { id?: number }).id === undefined) return false;
+    if (n.type === "output") {
+      if (n.id !== outputNeuronId(outputIndex++)) return false;
+    } else if (!isAdmissibleStructuralNeuronId(n.id)) return false;
   }
   return true;
 }
@@ -59,7 +55,7 @@ export function normaliseCreatureExport(json: CreatureExport): void {
   const uuidToId = new Map<string, number>();
   // Track incorrect numeric IDs that need remapping (e.g. output neurons
   // assigned positive IDs by CRISPR append)
-  const idRemap = new Map<number, number>();
+  const idRemap = new Map<string, number>();
 
   // Pre-populate input neuron mappings
   for (let i = 0; i < json.input; i++) {
@@ -73,7 +69,7 @@ export function normaliseCreatureExport(json: CreatureExport): void {
       const correctId = outputNeuronId(outputIndex);
       if (neuron.id !== undefined && neuron.id !== correctId) {
         // Output neuron has wrong ID (e.g. from CRISPR append) — remap
-        idRemap.set(neuron.id, correctId);
+        idRemap.set(String(neuron.id), correctId);
       }
       (neuron as { id: number }).id = correctId;
       if (neuron.uuid) {
@@ -82,9 +78,16 @@ export function normaliseCreatureExport(json: CreatureExport): void {
       outputIndex++;
     } else {
       // Hidden or constant neuron
-      if (neuron.id === undefined) {
+      if (!isAdmissibleStructuralNeuronId(neuron.id)) {
+        if (neuron.id !== undefined && !neuron.uuid) {
+          throw new TopologyError(
+            "Structural neuron requires a UUID when its supplied ID is unsuitable",
+            "INVALID_STATE",
+          );
+        }
         if (neuron.uuid) {
           const id = deterministicIdFromUuid(neuron.uuid);
+          if (neuron.id !== undefined) idRemap.set(String(neuron.id), id);
           (neuron as { id: number }).id = id;
           ensureIdAbove(id);
         }
@@ -97,21 +100,27 @@ export function normaliseCreatureExport(json: CreatureExport): void {
 
   // Assign fromId / toId to synapses
   for (const synapse of json.synapses) {
-    if (synapse.fromId === undefined && synapse.fromUUID) {
+    if (synapse.fromUUID && uuidToId.has(synapse.fromUUID)) {
       const id = uuidToId.get(synapse.fromUUID);
       if (id !== undefined) {
         (synapse as { fromId: number }).fromId = id;
       }
-    } else if (synapse.fromId !== undefined && idRemap.has(synapse.fromId)) {
-      (synapse as { fromId: number }).fromId = idRemap.get(synapse.fromId)!;
+    } else if (
+      synapse.fromId !== undefined && idRemap.has(String(synapse.fromId))
+    ) {
+      (synapse as { fromId: number }).fromId = idRemap.get(
+        String(synapse.fromId),
+      )!;
     }
-    if (synapse.toId === undefined && synapse.toUUID) {
+    if (synapse.toUUID && uuidToId.has(synapse.toUUID)) {
       const id = uuidToId.get(synapse.toUUID);
       if (id !== undefined) {
         (synapse as { toId: number }).toId = id;
       }
-    } else if (synapse.toId !== undefined && idRemap.has(synapse.toId)) {
-      (synapse as { toId: number }).toId = idRemap.get(synapse.toId)!;
+    } else if (
+      synapse.toId !== undefined && idRemap.has(String(synapse.toId))
+    ) {
+      (synapse as { toId: number }).toId = idRemap.get(String(synapse.toId))!;
     }
   }
 
@@ -120,6 +129,7 @@ export function normaliseCreatureExport(json: CreatureExport): void {
     normaliseMemeticData(
       json.memetic as unknown as MemeticWireData,
       uuidToId,
+      idRemap,
     );
   }
 }
@@ -138,6 +148,7 @@ export function normaliseCreatureExport(json: CreatureExport): void {
 function normaliseMemeticData(
   memetic: MemeticWireData,
   uuidToId: Map<string, number>,
+  idRemap: Map<string, number>,
 ): void {
   if (memetic.weights) {
     if (Array.isArray(memetic.weights)) {
@@ -161,12 +172,15 @@ function normaliseMemeticData(
       // Backward compatibility only (Issue #3816): the legacy map shape, kept
       // readable indefinitely for creatures already on disk. Not an output.
       const weightMap = memetic.weights as Record<string, unknown>;
-      const converted = convertMapKeys(weightMap, uuidToId);
+      const converted = convertMapKeys(weightMap, uuidToId, idRemap);
       // Also convert toUUID → toId in weight entries
       for (const numKey of Object.keys(converted)) {
         const entries = converted[Number(numKey)];
         if (Array.isArray(entries)) {
           for (const entry of entries) {
+            if (entry?.toId !== undefined && idRemap.has(String(entry.toId))) {
+              entry.toId = idRemap.get(String(entry.toId))!;
+            }
             if (
               typeof entry === "object" && entry !== null &&
               entry.toUUID !== undefined && entry.toId === undefined
@@ -184,12 +198,13 @@ function normaliseMemeticData(
     (memetic as unknown as Record<string, unknown>).biases = convertMapKeys(
       memetic.biases as Record<string, unknown>,
       uuidToId,
+      idRemap,
     );
   }
   // Normalise ancestry snapshots
   if (Array.isArray(memetic.ancestry)) {
     for (const snapshot of memetic.ancestry) {
-      normaliseMemeticData(snapshot, uuidToId);
+      normaliseMemeticData(snapshot, uuidToId, idRemap);
     }
   }
 }
@@ -201,11 +216,14 @@ function normaliseMemeticData(
 function convertMapKeys(
   obj: Record<string, unknown>,
   uuidToId: Map<string, number>,
+  idRemap: Map<string, number>,
 ): Record<number, unknown> {
   const result: Record<number, unknown> = {};
   for (const key of Object.keys(obj)) {
     const numKey = Number(key);
-    if (Number.isFinite(numKey)) {
+    if (idRemap.has(key)) {
+      result[idRemap.get(key)!] = obj[key];
+    } else if (Number.isFinite(numKey)) {
       // Already a numeric key
       result[numKey] = obj[key];
     } else {

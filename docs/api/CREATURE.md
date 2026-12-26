@@ -121,6 +121,17 @@ new Creature(input: number, output: number, options?: {
 > Previously a negative count wedged the process in a non-terminating allocation
 > loop and a huge count exhausted memory.
 
+### Runtime neuron ID admission
+
+Supplied hidden/constant runtime IDs are admitted only as numeric safe integers
+in `[1_000_000, 2_000_000_000)`, leaving allocation headroom below the runtime
+ceiling. Unsuitable IDs are re-derived from the neuron's UUID without changing
+that UUID. An unsuitable ID with no UUID throws `TopologyError`
+(`INVALID_STATE`); valid ID-only legacy snapshots retain their
+`legacy-neuron-<id>` identity. Numeric synapse and memetic references follow
+remapped handles. These checks also apply when structural validation is
+disabled.
+
 ### 💡 Example
 
 ```typescript
@@ -413,7 +424,9 @@ import {
   schema checks).
 - `normaliseCreatureExport(json)` / `normalised(json)` — Issue #1958: ensure
   legacy `CreatureExport` objects (with UUID strings) have integer `id`,
-  `fromId`, and `toId` fields populated.
+  `fromId`, and `toId` fields populated. Supplied structural IDs use the same
+  admission policy as `Creature.fromJSON`, including when fields are already
+  populated; numeric synapse and memetic references follow remapped handles.
 - `TypedTopology` — Issue #1957: typed-array representation of creature topology
   for reduced GC (Garbage Collection) pressure.
 

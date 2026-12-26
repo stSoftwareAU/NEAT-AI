@@ -9,7 +9,9 @@ import { addTags } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
 import { Neuron } from "@architecture/Neuron.ts";
 import {
+  deterministicIdFromUuid,
   ensureIdAbove,
+  isAdmissibleStructuralNeuronId,
   isOutputNeuronId,
   nextNeuronId,
   outputIndexFromId,
@@ -133,32 +135,30 @@ export function internalJSON(
 }
 
 /**
- * Generates a deterministic runtime integer ID from a UUID string.
- * Used when loading JSON that has UUIDs but no pre-assigned integer IDs.
- * IDs are in the range [1_000_000, 2_000_000_000) to avoid collisions
- * with input neuron IDs (0+) and output neuron IDs (negative).
- */
-function deterministicIdFromUuid(uuid: string): number {
-  let hash = 0;
-  for (let i = 0; i < uuid.length; i++) {
-    const chr = uuid.charCodeAt(i);
-    hash = ((hash << 5) - hash + chr) | 0;
-  }
-  // Ensure positive and in range [1_000_000, 2_000_000_000)
-  return 1_000_000 + Math.abs(hash % 1_999_000_000);
-}
-
-/**
  * Convert a JSON object to a Neuron instance.
  * Assigns a runtime integer ID from `json.id`, or derives one deterministically
- * from `json.uuid` when no integer ID is present.
+ * from `json.uuid` when a structural ID is absent or unsuitable. Unsafe ID-only
+ * legacy snapshots are refused before they can affect allocation.
  */
 export function fromJSON(
   json: NeuronExport | NeuronInternal,
   creature: Creature,
 ): Neuron {
   let id: number;
-  if (json.id !== undefined) {
+  const structural = json.type === "hidden" || json.type === "constant";
+  if (
+    structural && json.id !== undefined &&
+    !isAdmissibleStructuralNeuronId(json.id) && !json.uuid
+  ) {
+    throw new TopologyError(
+      "Structural neuron requires a UUID when its supplied ID is unsuitable",
+      "INVALID_STATE",
+    );
+  }
+  if (
+    json.id !== undefined &&
+    (!structural || isAdmissibleStructuralNeuronId(json.id))
+  ) {
     id = json.id;
     ensureIdAbove(id);
   } else if (json.uuid) {

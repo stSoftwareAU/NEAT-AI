@@ -17,11 +17,7 @@ import { normaliseComputationalNeuronOrder } from "@architecture/NormaliseComput
 import { repairInvalidIfNeuronsInCreature } from "@architecture/RepairInvalidIfNeurons.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { Neuron } from "@architecture/Neuron.ts";
-import {
-  ensureIdAbove,
-  inputNeuronId,
-  outputNeuronId,
-} from "@architecture/NeuronId.ts";
+import { inputNeuronId, outputNeuronId } from "@architecture/NeuronId.ts";
 import type { NeuronTrace } from "@architecture/NeuronInterfaces.ts";
 import { Synapse } from "@architecture/Synapse.ts";
 import { compareSynapses, type SynapseRole } from "@architecture/SynapseKey.ts";
@@ -274,17 +270,17 @@ export function traceJSON(creature: Creature): CreatureTrace {
   return exportCreature as CreatureTrace;
 }
 
-/** True when `key` is a wire UUID this creature can resolve to an integer id. */
+/** True when a UUID or remapped numeric key resolves to a different handle. */
 function keyNeedsConversion(
   key: string,
   uuidToIntId: Map<string, number>,
 ): boolean {
-  return isNaN(Number(key)) && uuidToIntId.has(key);
+  return uuidToIntId.has(key) && uuidToIntId.get(key) !== Number(key);
 }
 
 /**
  * True when this snapshot carries wire identities that must be rewritten to
- * runtime integer ids: UUID bias/weight keys, or the wire `weights` array.
+ * runtime integer ids: UUID or remapped numeric references, or wire weight rows.
  */
 function snapshotNeedsConversion(
   memetic: MemeticWireData,
@@ -305,10 +301,22 @@ function snapshotNeedsConversion(
       )
     ) {
       if (keyNeedsConversion(key, uuidToIntId)) return true;
+      for (
+        const entry
+          of (memetic.weights as Record<string, MemeticWeightEntryWire[]>)[key]
+      ) {
+        if (
+          entry?.toId !== undefined &&
+          keyNeedsConversion(String(entry.toId), uuidToIntId)
+        ) return true;
+      }
     }
   }
 
-  return false;
+  return Array.isArray(memetic.ancestry) &&
+    memetic.ancestry.some((ancestor) =>
+      isRecord(ancestor) && snapshotNeedsConversion(ancestor, uuidToIntId)
+    );
 }
 
 /**
@@ -414,6 +422,10 @@ function convertSnapshotInPlace(
       const entries = weightMap[key].map(
         (entry: MemeticWeightEntryWire) => {
           const newEntry: MemeticWeightEntryWire = { ...entry };
+          if (newEntry.toId !== undefined) {
+            newEntry.toId = uuidToIntId.get(String(newEntry.toId)) ??
+              newEntry.toId;
+          }
           if (typeof newEntry.toUUID === "string") {
             const toIntId = uuidToIntId.get(newEntry.toUUID);
             if (toIntId !== undefined) {
@@ -452,8 +464,7 @@ function convertSnapshotTree(
   }
 
   for (const ancestor of ancestry) {
-    // A snapshot that carries no wire identities is left exactly as it
-    // arrived — and, as before, its own ancestry is not descended into.
+    // Leave subtrees without UUID or remapped numeric references untouched.
     if (
       isMemeticWireData(ancestor) &&
       snapshotNeedsConversion(ancestor, uuidToIntId)
@@ -498,7 +509,7 @@ function convertMemeticToIntIds(
   }
 
   // One deep clone of the now-bounded tree, so the caller's JSON is untouched.
-  const parsed: unknown = JSON.parse(JSON.stringify(bounded));
+  const parsed: unknown = structuredClone(bounded);
   if (!isMemeticWireData(parsed)) return { memetic: bounded, owned: false };
   const result: MemeticWireData = parsed;
 
@@ -734,7 +745,10 @@ export function loadFrom(
 
     const n = Neuron.fromJSON(jnForLoad, creature);
     n.index = pos;
-    ensureIdAbove(n.id);
+    if (jn.id !== undefined && jn.id !== n.id) {
+      numericIdToIndex.set(jn.id, pos);
+      uuidToIndex.set(String(jn.id), pos);
+    }
 
     if ((jn as NeuronTrace).trace) {
       const target = state.node(n.index);

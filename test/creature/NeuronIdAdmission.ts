@@ -1,0 +1,248 @@
+import { assert, assertEquals, assertThrows } from "@std/assert";
+import { Creature } from "@creature";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import {
+  ensureIdAbove,
+  nextNeuronId,
+  resetHiddenNeuronIdCounterForTesting,
+} from "@architecture/NeuronId.ts";
+import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
+import { initWasmForTests } from "../_initWasm.ts";
+
+function fixture(
+  id: unknown,
+  type: "hidden" | "constant" = "hidden",
+): CreatureExport {
+  return {
+    input: 1,
+    output: 1,
+    semanticVersion: "4.0.0",
+    forwardOnly: true,
+    neurons: [
+      {
+        type,
+        uuid: "admission-neuron",
+        id: id as number,
+        bias: 0.25,
+        ...(type === "hidden" ? { squash: "IDENTITY" } : {}),
+      },
+      { type: "output", uuid: "output-0", bias: 0, squash: "IDENTITY", id: -1 },
+    ],
+    synapses: [
+      ...(type === "hidden"
+        ? [{
+          fromUUID: "input-0",
+          toUUID: "admission-neuron",
+          fromId: 0,
+          toId: id as number,
+          weight: 0.5,
+        }]
+        : []),
+      {
+        fromUUID: "admission-neuron",
+        toUUID: "output-0",
+        fromId: id as number,
+        toId: -1,
+        weight: 0.75,
+      },
+    ],
+  };
+}
+
+function assertAllocatorHealthy(): void {
+  const a = nextNeuronId();
+  const b = nextNeuronId();
+  assert(Number.isSafeInteger(a) && a >= 1_000_000 && b <= 2_147_483_647);
+  assertEquals(b, a + 1);
+  const unrelated = Creature.fromJSON({
+    input: 1,
+    output: 1,
+    neurons: [{
+      type: "output",
+      uuid: "output-0",
+      bias: 0,
+      squash: "IDENTITY",
+    }],
+    synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 1 }],
+    semanticVersion: "4.0.0",
+    forwardOnly: true,
+  });
+  assert(new AddNeuron(unrelated).mutate());
+  unrelated.validate();
+}
+
+Deno.test("Creature.fromJSON and importCheckpoint isolate malformed structural IDs", async () => {
+  await initWasmForTests();
+  const checkpoint = exportCheckpoint(new Creature(1, 1));
+  const invalid = [
+    2_147_483_647,
+    9_007_199_254_740_992,
+    JSON.parse("1e999"),
+    -Infinity,
+    NaN,
+    "2147483647",
+    null,
+    {},
+    [],
+    true,
+    1_000_000.5,
+    -1,
+    0,
+    999_999,
+    2_000_000_000,
+  ];
+  try {
+    for (const id of invalid) {
+      for (const type of ["hidden", "constant"] as const) {
+        for (const checkpointLoad of [false, true]) {
+          const json = fixture(id, type);
+          const loaded = checkpointLoad
+            ? importCheckpoint({ ...checkpoint, creature: json })
+            : Creature.fromJSON(json);
+          assertAllocatorHealthy();
+          assert(
+            loaded.neurons[1].id >= 1_000_000 &&
+              loaded.neurons[1].id < 2_000_000_000,
+          );
+          if (checkpointLoad) {
+            assertEquals(json.synapses.at(-1)?.fromId, loaded.neurons[1].id);
+            assertEquals(json.synapses.at(-1)?.toId, -1);
+            if (type === "hidden") assertEquals(json.synapses[0].fromId, 0);
+          }
+          assertEquals(loaded.neurons[1].uuid, "admission-neuron");
+          assertEquals(loaded.semanticVersion, "4.0.0");
+          assertEquals(loaded.synapses.at(-1)?.from, 1);
+          loaded.validate();
+        }
+      }
+    }
+  } finally {
+    resetHiddenNeuronIdCounterForTesting();
+  }
+});
+
+Deno.test("rejected creature loads cannot poison later neuron allocation", () => {
+  try {
+    const checkpoint = exportCheckpoint(new Creature(1, 1));
+    for (const checkpointLoad of [false, true]) {
+      const json = fixture(Infinity);
+      json.synapses[0].weight = NaN;
+      const error = assertThrows(
+        () =>
+          checkpointLoad
+            ? importCheckpoint({ ...checkpoint, creature: json })
+            : Creature.fromJSON(json),
+        TopologyError,
+      );
+      assertEquals(error.reason, "INVALID_SYNAPSE_WEIGHT");
+      assertAllocatorHealthy();
+    }
+  } finally {
+    resetHiddenNeuronIdCounterForTesting();
+  }
+});
+
+Deno.test("structural ID admission preserves valid boundaries and rejects unsafe ID-only snapshots", () => {
+  try {
+    for (const id of [1_000_000, 1_999_999_999]) {
+      const json = fixture(id);
+      delete json.neurons[0].uuid;
+      delete json.synapses[0].toUUID;
+      delete json.synapses[1].fromUUID;
+      const loaded = Creature.fromJSON(json, true);
+      assertEquals(loaded.neurons[1].id, id);
+      assertEquals(loaded.neurons[1].uuid, `legacy-neuron-${id}`);
+      assertAllocatorHealthy();
+    }
+    const json = fixture(Infinity);
+    delete json.neurons[0].uuid;
+    const error = assertThrows(() => Creature.fromJSON(json), TopologyError);
+    assertEquals(error.reason, "INVALID_STATE");
+    assertAllocatorHealthy();
+  } finally {
+    resetHiddenNeuronIdCounterForTesting();
+  }
+});
+
+Deno.test("ensureIdAbove ignores inadmissible IDs", () => {
+  try {
+    const before = nextNeuronId();
+    for (
+      const id of [Infinity, NaN, 2_147_483_647, 2_000_000_000, 1_000_000.5]
+    ) ensureIdAbove(id);
+    assertEquals(nextNeuronId(), before + 1);
+  } finally {
+    resetHiddenNeuronIdCounterForTesting();
+  }
+});
+
+Deno.test("ID remapping preserves numeric synapses and memetic ancestry on both import paths", async () => {
+  await initWasmForTests();
+  const checkpoint = exportCheckpoint(new Creature(1, 1));
+  for (const suppliedId of [2_147_483_647, "2147483647", Infinity, NaN]) {
+    for (const ancestryOnly of [false, true]) {
+      for (const checkpointLoad of [false, true]) {
+        const json = fixture(suppliedId);
+        for (const synapse of json.synapses) {
+          delete synapse.fromUUID;
+          delete synapse.toUUID;
+        }
+        const snapshot = {
+          generation: 1,
+          score: -0.5,
+          biases: { [String(suppliedId)]: 0.125 },
+          weights: {
+            0: [{ toId: suppliedId as number, weight: 0.25 }],
+            [String(suppliedId)]: [{ toId: -1, weight: 0.375 }],
+          },
+        };
+        json.memetic = {
+          ...snapshot,
+          ...(ancestryOnly ? { biases: {}, weights: {} } : {}),
+          ancestry: [structuredClone(snapshot)],
+        };
+        const loaded = checkpointLoad
+          ? importCheckpoint({ ...checkpoint, creature: json })
+          : Creature.fromJSON(json, true);
+        const id = loaded.neurons[1].id;
+        assertEquals(loaded.synapses.map((s) => [s.from, s.to, s.weight]), [[
+          0,
+          1,
+          0.5,
+        ], [1, 2, 0.75]]);
+        if (ancestryOnly) {
+          assertEquals(loaded.memetic!.biases, {});
+          assertEquals(loaded.memetic!.weights, {});
+        }
+        for (
+          const data of [
+            ...(ancestryOnly ? [] : [loaded.memetic!]),
+            loaded.memetic!.ancestry![0],
+          ]
+        ) {
+          assertEquals(data.biases, { [id]: 0.125 });
+          assertEquals(data.weights, {
+            0: [{ toId: id, weight: 0.25 }],
+            [id]: [{ toId: -1, weight: 0.375 }],
+          });
+        }
+        assertEquals(loaded.exportJSON().neurons[0].uuid, "admission-neuron");
+      }
+    }
+  }
+});
+
+Deno.test("checkpoint normalisation checks already-resolved numeric-only endpoints", async () => {
+  await initWasmForTests();
+  const checkpoint = exportCheckpoint(new Creature(1, 1));
+  const json = fixture(Infinity);
+  for (const synapse of json.synapses) {
+    delete synapse.fromUUID;
+    delete synapse.toUUID;
+  }
+  const loaded = importCheckpoint({ ...checkpoint, creature: json });
+  assertEquals(loaded.synapses.map((s) => [s.from, s.to]), [[0, 1], [1, 2]]);
+  assertAllocatorHealthy();
+});
