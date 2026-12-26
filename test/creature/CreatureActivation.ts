@@ -12,6 +12,8 @@ import {
   isWasmEligible,
   requireWasmOrThrow,
 } from "@creature/CreatureActivation.ts";
+import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
+import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
@@ -127,4 +129,29 @@ Deno.test("activate - rejects non-finite input", async () => {
     "finite number",
     "Should reject Infinity input",
   );
+});
+
+Deno.test("activateAndTrace - resolves an alias squash to its canonical name", async () => {
+  await initWasmForTests();
+  const aliases = { RELU: "ReLU", CLIPPED: "HARD_TANH", SINUSOID: "SINE" };
+  for (const [alias, canonical] of Object.entries(aliases)) {
+    const creature = Creature.fromJSON({
+      input: 1,
+      output: 1,
+      neurons: [{ type: "output", uuid: "output-0", squash: alias, bias: 0 }],
+      synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 0.5 }],
+    });
+    const neuron = creature.neurons[1];
+    neuron.squash = alias;
+
+    creature.activateAndTrace(
+      new Float32Array([0.4]),
+      false,
+      new SparseConfig(
+        creature.exportJSON(),
+        createBackPropagationConfig({ disableRandomSamples: true }),
+      ),
+    );
+    assertEquals(neuron.squash, canonical, alias);
+  }
 });

@@ -121,15 +121,6 @@ export function disposeWasm(creature: Creature): void {
   deregisterWasmCreatureActivation(creature);
 }
 
-/** Prepare non-input neurons for activation. */
-function prepareNeurons(creature: Creature): void {
-  if (creature.state.preparedNeurons) return;
-  for (let i = creature.input, len = creature.neurons.length; i < len; i++) {
-    creature.neurons[i].prepare();
-  }
-  creature.state.preparedNeurons = true;
-}
-
 /**
  * Activate the creature using WASM (no tracing).
  * Lazily compiles the creature to WASM on first call.
@@ -286,11 +277,10 @@ export function activateAndTraceWasm(
   noteWasmCreatureActivationUse(creature);
 
   // Issue #2146: Wrap the entire activation path so that any error from
-  // preparation, the WASM call itself, or post-processing surfaces as a
+  // state set-up, the WASM call itself, or post-processing surfaces as a
   // typed WasmError instead of crashing the worker with an unhandled
   // TypeError or RuntimeError.
   try {
-    prepareNeurons(creature);
     creature.state.makeActivation(input, feedbackLoop);
 
     const wasmResult = creature.cachedWasmActivation
@@ -311,6 +301,9 @@ export function activateAndTraceWasm(
 
     for (let i = creature.input; i < neurons.length; i++) {
       const n = neurons[i];
+      // Resolve an alias such as RELU to its canonical name, so what follows a
+      // trace (training, compaction, export) sees one name per squash.
+      if (n.squash) n.findSquash();
       if (sparseConfig.propagateNeeded(n.id)) {
         creature.state.node(n.index).hintValue =
           wasmResult.hintValues[i - creature.input];
@@ -364,11 +357,9 @@ function applyWasmTraceData(
         creature.state.connectionFor(winningConnection)
           .used = true;
 
-        // Issue #3635/#3640: this WASM trace is the production path —
-        // Creature.activateAndTrace() never reaches the TypeScript
-        // MAXIMUM/MINIMUM activateAndTrace bodies. Apply the same runner-up
-        // proximity rule they and the Rust trainer use, so a connection that
-        // still receives leaked gradient is never disconnected.
+        // Issue #1874/#3635/#3640: a close runner-up is marked `used` too, so
+        // the links tracing keeps are a superset of the links the Rust trainer
+        // trains and compaction never cuts one that is being trained.
         // Regression cover: test/creature/WasmTraceRunnerUpProximity.ts.
         if (inwardList.length > 1) {
           const activations = creature.state.activations;

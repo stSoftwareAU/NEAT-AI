@@ -64,13 +64,10 @@ const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 /**
  * Issue #3671: validate a resolved synapse endpoint index.
  *
- * `from` and `to` are template-interpolated into `new Function()` bodies by
- * the activation compilers (`activations[${from}] * ${weight}` in
- * `NeuronActivation.ts`), so — like `bias` (Issue #2704) and `weight` — they
- * must never reach the compiler straight from untrusted model JSON. The
- * `SynapseInternal` fallback in `loadFrom` copies the parsed value verbatim
- * (`as SynapseInternal` is erased at runtime and checks nothing), so the guard
- * belongs here.
+ * Like `bias` (Issue #2704) and `weight`, `from` and `to` come straight from
+ * untrusted model JSON. The `SynapseInternal` fallback in `loadFrom` copies the
+ * parsed value verbatim (`as SynapseInternal` is erased at runtime and checks
+ * nothing), so the guard belongs here.
  *
  * `Number.isInteger` rejects strings, `NaN`, `Infinity` and fractions in one
  * test; the range check simultaneously closes the missing bounds check that
@@ -681,10 +678,8 @@ export function loadFrom(
     }
 
     // Issue #2704: reject non-finite bias on the default JSON-load path.
-    // `bias` is template-interpolated into `new Function()` bodies by the
-    // activation compilers (see NeuronActivation.ts:69, IF.ts:46, etc), so
-    // an attacker-supplied string like `"0); evil(); //"` would otherwise
-    // flow unvalidated into the compiler and execute arbitrary JS.
+    // JSON types are erased at runtime, so an attacker-supplied string would
+    // otherwise flow unvalidated into the creature.
     // `undefined` is safe — it is the legitimate "no bias set" state for
     // newly constructed neurons and is normalised to 0 below.
     if (jn.bias !== undefined) {
@@ -862,11 +857,8 @@ export function loadFrom(
       lastKey = key;
     }
 
-    // Issue #2704: reject non-finite synapse weight. The weight is
-    // template-interpolated into `new Function()` bodies (see
-    // NeuronActivation.ts:75), so an attacker-supplied string like
-    // `"0; throw 1"` would otherwise reach the compiler and execute
-    // arbitrary JS on the next activation pass.
+    // Issue #2704: reject non-finite synapse weight, for the same reason as
+    // `bias` above.
     let effectiveWeight = synapse.weight;
     if (
       typeof effectiveWeight !== "number" ||

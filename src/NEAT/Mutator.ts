@@ -692,7 +692,6 @@ export class Mutator {
           creature.clearState();
           delete creature.memetic;
           delete creature.uuid;
-          creature.state.preparedNeurons = false;
           this.repairedByLastBatch.add(creature);
           if (original) {
             // Issue #2322: Only call memeticUpdate when original has a memetic.
@@ -1167,7 +1166,6 @@ export class Mutator {
 
     if (changed) {
       delete creature.uuid;
-      creature.state.preparedNeurons = false;
     }
 
     work?.report(`mutation-hash-after:${method.name}`, creature);

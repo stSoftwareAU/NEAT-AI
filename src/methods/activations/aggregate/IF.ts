@@ -1,12 +1,8 @@
 import type { Neuron } from "@architecture/Neuron.ts";
 import { Mutation } from "@neat/Mutation.ts";
-import { findActivationFunction } from "@optimize/FunctionCache.ts";
-import type { InlineActivationInterface } from "@optimize/InlineActivationInterface.ts";
-import type { MakeActivationFunctionInterface } from "@optimize/MakeActivationFunctionInterface.ts";
-import { makeSynapsesValue } from "@optimize/makeSynapsesValue.ts";
 import type { Synapse } from "@architecture/Synapse.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
-import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
+import type { NeuronFixableInterface } from "@methods/activations/NeuronFixableInterface.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { stripRolesAndCoalesceSources } from "@architecture/RepairInvalidIfNeurons.ts";
 import { normaliseInwardRoles } from "@architecture/CoalesceInwardSynapses.ts";
@@ -28,11 +24,7 @@ function heldRoles(
   return roles;
 }
 
-export class IF
-  implements
-    NeuronActivationInterface,
-    MakeActivationFunctionInterface,
-    InlineActivationInterface {
+export class IF implements NeuronFixableInterface {
   public mutationProbability = 1;
   public static NAME = "IF";
   complexityPenalty = 3;
@@ -42,76 +34,6 @@ export class IF
     Number.MAX_SAFE_INTEGER,
   );
 
-  inlineActivation(neuron: Neuron) {
-    let functionBody = "";
-    let firstCondition = true;
-    let negativeBody = ` a[${neuron.index}]=${neuron.bias}`;
-    let positiveBody = ` a[${neuron.index}]=${neuron.bias}`;
-    const inwardList = neuron.creature.inwardConnections(neuron.index);
-    const inwardListClone = inwardList.slice(0).sort((a, b) => a.from - b.from);
-    for (let i = 0, len = inwardListClone.length; i < len; i++) {
-      const { type } = inwardListClone[i];
-
-      const value = makeSynapsesValue(
-        inwardListClone[i],
-        neuron.creature.neurons,
-      );
-
-      if (type === "condition") {
-        if (firstCondition) {
-          firstCondition = false;
-          functionBody += `if( ${value}`;
-        } else {
-          functionBody += `+ ${value}`;
-        }
-      } else if (type === "negative") {
-        negativeBody += `+ ${value}`;
-      } else {
-        positiveBody += `+ ${value}`;
-      }
-    }
-    functionBody += `>0){\n`;
-    functionBody += positiveBody;
-    functionBody += ";\n}else{\n";
-    functionBody += negativeBody;
-    functionBody += ";\n}\n";
-    return functionBody;
-  }
-
-  makeActivationFunction(
-    neuron: Neuron,
-    cache: {
-      key: string;
-      function: () => { activation: number; value: number };
-    },
-  ): () => {
-    activation: number;
-    value: number;
-  } {
-    let functionBody = "const a = this.activations;\n";
-
-    functionBody += this.inlineActivation(neuron);
-    functionBody += `return { activation:a[${neuron.index}], value:0 };`;
-    const foundFunction = findActivationFunction(functionBody, cache);
-    if (foundFunction) {
-      return foundFunction;
-    }
-
-    // Dynamically create the function
-    const func = new Function(
-      functionBody,
-    ) as () => {
-      activation: number;
-      value: number;
-    };
-
-    // Bind static parameters: state and squash function
-    const bondedFunction = func.bind(
-      neuron.creature.state,
-    );
-    cache.function = bondedFunction;
-    return bondedFunction;
-  }
   getName() {
     return IF.NAME;
   }
@@ -295,89 +217,5 @@ export class IF
     }
 
     return rewrote;
-  }
-
-  activateAndTrace(neuron: Neuron) {
-    let condition = 0;
-    let negative = 0;
-    let positive = 0;
-
-    const creature = neuron.creature;
-    const state = creature.state;
-    const activations = state.activations;
-    const inward = creature.inwardConnections(neuron.index);
-    for (let i = inward.length; i--;) {
-      const { from, weight, type } = inward[i];
-
-      const value = activations[from] * weight;
-      switch (type) {
-        case "condition":
-          condition += value;
-          break;
-        case "negative":
-          negative += value;
-          break;
-        default:
-          positive += value;
-      }
-    }
-
-    if (condition > 0) {
-      for (let i = inward.length; i--;) {
-        const c = inward[i];
-        const { type } = c;
-        const cs = state.connectionFor(c); // Issue #3089: cached state lookup
-        switch (type) {
-          case "condition":
-          case "negative":
-            if (cs.used === undefined) cs.used = false;
-            break;
-          default:
-            cs.used = true;
-        }
-      }
-    } else {
-      for (let i = inward.length; i--;) {
-        const c = inward[i];
-
-        if (c.type === "negative") {
-          state.connectionFor(c).used = true; // Issue #3089: cached state lookup
-        }
-      }
-    }
-
-    const activation = (condition > 0 ? positive : negative) + neuron.bias;
-    const limitedActivation = this.range.limit(activation);
-    return limitedActivation;
-  }
-
-  activate(neuron: Neuron): number {
-    let condition = 0;
-    let negative = 0;
-    let positive = 0;
-
-    const creature = neuron.creature;
-    const state = creature.state;
-    const activations = state.activations;
-    const inward = creature.inwardConnections(neuron.index);
-    for (let i = 0, len = inward.length; i < len; i++) {
-      const { from, weight, type } = inward[i];
-
-      const value = activations[from] * weight;
-      switch (type) {
-        case "condition":
-          condition += value;
-          break;
-        case "negative":
-          negative += value;
-          break;
-        default:
-          positive += value;
-      }
-    }
-
-    const activation = (condition > 0 ? positive : negative) + neuron.bias;
-    const limitedActivation = this.range.limit(activation);
-    return limitedActivation;
   }
 }

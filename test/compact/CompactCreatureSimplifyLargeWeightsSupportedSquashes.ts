@@ -99,7 +99,7 @@ assertCompactionSimplifies(
   [[-3], [-1], [-0.25], [0.25], [1], [3]],
 );
 
-// Aggregate squashes (NeuronActivationInterface) - still scale-homogeneous in our implementations.
+// Aggregate squashes - still scale-homogeneous in our implementations.
 assertCompactionSimplifies(
   MAXIMUM.NAME,
   {

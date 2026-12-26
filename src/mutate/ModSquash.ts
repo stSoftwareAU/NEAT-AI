@@ -95,7 +95,6 @@ export class ModActivation extends AbstractMutationOperator {
 
     // Mirror the post-mutation invariants set in NeuronTopology.mutate().
     delete this.creature.uuid;
-    this.creature.state.preparedNeurons = false;
 
     // Record the pending mutation so the next fitness pass can update the
     // tracker with the observed delta. We capture the pre-mutation score

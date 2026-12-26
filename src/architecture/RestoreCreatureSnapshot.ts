@@ -63,5 +63,4 @@ export function restoreCreatureFromSnapshot(
   // Issue #4260: topology caches describe the structure that was just undone.
   creature.clearCache();
   creature.clearState();
-  creature.state.preparedNeurons = false;
 }
