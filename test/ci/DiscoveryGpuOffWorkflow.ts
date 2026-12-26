@@ -8,21 +8,20 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { parse } from "@std/yaml";
 import {
+  checkDocsOnlySteps,
+  docsOnlyBreakCases,
+  type DocsOnlyStep,
+} from "./helpers/DocsOnlyWorkflow.ts";
+import {
   ACTION_PATH,
   type ActionFile,
   NATIVE_ENGINE_USES,
 } from "./_nativeEngine.ts";
 
-interface Step {
-  id?: string;
-  uses?: string;
-  with?: Record<string, unknown>;
-}
-
 interface Job {
   "timeout-minutes"?: number;
   env?: Record<string, string>;
-  steps?: Step[];
+  steps?: DocsOnlyStep[];
 }
 
 interface PullRequestTrigger {
@@ -166,7 +165,7 @@ function jobOf(wf: Workflow): Job {
   return job;
 }
 
-function engineStepOf(wf: Workflow): Step {
+function engineStepOf(wf: Workflow): DocsOnlyStep {
   const step = jobOf(wf).steps?.find((s) => s.uses === NATIVE_ENGINE_USES);
   assert(step, `fixture job ${JOB} must use ${NATIVE_ENGINE_USES}`);
   return step;
@@ -293,6 +292,31 @@ Deno.test("discovery-gpu-off workflow: DISCOVERY_REV is a full 40-hex commit", a
       mention: "DISCOVERY_REV",
     },
   ]);
+});
+
+Deno.test("real-engine lane skips heavy steps only after a verified docs-only comparison", async () => {
+  const job = (await loadWorkflow()).jobs?.[JOB];
+  assert(job);
+  assertEquals(checkDocsOnlySteps(job), []);
+  const wrapped = structuredClone(job);
+  assert(wrapped.steps);
+  wrapped.steps[1].run = "bash scripts/ci-docs-only.sh\n";
+  assertEquals(checkDocsOnlySteps(wrapped), []);
+  for (let index = 2; index < wrapped.steps.length; index++) {
+    const broken = structuredClone(job);
+    assert(broken.steps);
+    delete broken.steps[index].if;
+    assert(checkDocsOnlySteps(broken).some((p) => p.includes("heavy steps")));
+  }
+  for (const [label, breakIt, mention] of docsOnlyBreakCases) {
+    const broken = structuredClone(job);
+    breakIt(broken);
+    const problems = checkDocsOnlySteps(broken);
+    assert(
+      problems.some((p) => p.includes(mention)),
+      `${label}: ${JSON.stringify(problems)}`,
+    );
+  }
 });
 
 Deno.test("discovery-gpu-off workflow: the job builds Discovery through the native-engine action", async () => {
