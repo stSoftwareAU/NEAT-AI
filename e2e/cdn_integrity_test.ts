@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 // deno-lint-ignore-file no-await-in-loop
 // Keep browser scenarios sequential to bound Chromium resource use.
 // cspell:ignore fulfill
@@ -11,6 +12,7 @@ const pages = [
   "visualize/bar_chart.html",
   "visualize/concentric_chart.html",
 ];
+const assetSelector = 'script[src^="https://"], link[href^="https://"]';
 const script = "globalThis.cdnReplacementExecuted = true;";
 const stylesheet = ":root { --cdn-replacement-applied: yes; }";
 
@@ -46,25 +48,26 @@ Deno.test("published pages reject replaced CDN assets and accept matching conten
               if (url) globalThis.cdnRejected.push(url);
             }, true);
           `);
+          // Only matching controls change the published markup.
+          const body = matching
+            ? await page.evaluate(
+              ({ html, selector, scriptHash, styleHash }) => {
+                const doc = new DOMParser().parseFromString(html, "text/html");
+                for (const asset of doc.querySelectorAll(selector)) {
+                  asset.setAttribute("crossorigin", "anonymous");
+                  asset.setAttribute(
+                    "integrity",
+                    asset.tagName === "SCRIPT" ? scriptHash : styleHash,
+                  );
+                }
+                return "<!doctype html>" + doc.documentElement.outerHTML;
+              },
+              { html, selector: assetSelector, scriptHash, styleHash },
+            )
+            : html;
           await context.route("**/*", async (route) => {
             const url = new URL(route.request().url());
             if (url.hostname === "pages.test") {
-              // Controls change only the expected digest; refusal uses the published markup.
-              const body = matching
-                ? html.replace(/<(script|link)\b[^>]*>/g, (tag, kind) => {
-                  if (!tag.includes("https://")) return tag;
-                  const clean = tag.replace(
-                    /\s+(?:integrity|crossorigin)="[^"]*"/g,
-                    "",
-                  );
-                  return clean.replace(
-                    /\s*\/?>$/,
-                    ` crossorigin="anonymous" integrity="${
-                      kind === "script" ? scriptHash : styleHash
-                    }">`,
-                  );
-                })
-                : html;
               await route.fulfill({ contentType: "text/html", body });
             } else {
               requested.push(url.href);
@@ -85,7 +88,7 @@ Deno.test("published pages reject replaced CDN assets and accept matching conten
           );
           await page.goto(`https://pages.test/${file}`, { waitUntil: "load" });
           const assets = await page.locator(
-            'script[src^="https://"], link[href^="https://"]',
+            assetSelector,
           ).evaluateAll(
             (elements) =>
               elements.map((element) => ({

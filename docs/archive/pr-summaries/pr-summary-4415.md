@@ -20,10 +20,11 @@ requests to the six CDN references in the model listing and chart pages. Closes
 - Plotly uses the versioned jsDelivr npm distribution. Integrity pins cover the
   exact package files; upgrading a library requires updating its URL and digest
   together.
-- The browser regression isolates the CDN boundary using harmless replacement
-  scripts and CSS. Its matching-content controls change the served document’s
-  expected digest and CORS attribute; rejection cases retain the published HTML.
-  Local modules are suppressed in this isolated test.
+- Chromium parses each matching control with `DOMParser` and sets the digest and
+  anonymous CORS attributes on external scripts and stylesheets. The browser
+  handles mixed-case HTML names. Rejection cases serve the published HTML
+  unchanged. Both cases use harmless replacement assets and suppress local
+  modules.
 - The standalone browser test imports pinned Playwright directly so restoring
   the base import map cannot manufacture a regression failure. `deno.lock` adds
   Playwright and playwright-core 1.58.2 for this import; existing MCP dependency
@@ -108,33 +109,29 @@ replace a pin with a digest calculated from unexpected replacement content.
 
 ## Test Plan
 
-- Added `e2e/cdn_integrity_test.ts`; no existing tests or expectations were
-  removed. `deno test -A e2e/cdn_integrity_test.ts < /dev/null` passed (one
-  test, six page/control scenarios covering all six external references). Each
-  CDN reference must be requested, accepted for matching controls and refused
-  for replacements; execution and computed CSS checks verify the effects. Pass a
-  Chromium executable after `--` on hosts without `/usr/local/bin/chromium`.
-- Observed the final regression fail with the base HTML and pass with the fixed
-  HTML, using the same harness and dependency resolution.
-- Targeted `deno fmt --check`, `deno lint`, `deno check` and `git diff --check`
-  passed for the changed HTML and browser test as applicable.
-- `deno test -A test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts < /dev/null`
-  passed: 24 tests.
-- `timeout 1200 ./quality.sh < /dev/null` failed at preflight:
-  `Native rust_scorer is required (quality.sh default) but was not found.` No
-  full-suite success is claimed. No gate checks were weakened.
-- Documentation search found no surviving production references to the floating
-  Plotly URL, and no separate manual section describing these chart pages. Graft
-  reported no graph; repository searches supplied the file locations.
+- Added `e2e/cdn_integrity_test.ts` without removing any existing tests or
+  expectations. The test passed in Chromium across three pages with two
+  scenarios each. It checks all six requests, resource errors, script execution
+  and computed CSS. Run `deno test -A e2e/cdn_integrity_test.ts` and append
+  `-- <chromium-path>` to override the default executable.
+- The same test failed on Develop’s HTML because the browser accepted the
+  replacement Bootstrap stylesheet.
+- Temporary copies with uppercase script tags and mixed-case link and attribute
+  names reproduced the CodeQL finding. The matching control failed with the
+  case-sensitive regular expression and passed with the browser parser.
+- Targeted Deno formatting, lint and type checks passed, along with Markdown
+  lint and `git diff --check`.
+- All 24 tests in `test/creature/NeuronUuidStability.ts` and
+  `test/creature/SemanticVersionStability.ts` passed.
 
 ## Deno regression avoided
 
-The browser harness runs through Deno’s npm support with a pinned dependency; no
-Node manifest, install directory or Node test runner was added.
+The browser harness uses Deno’s npm support with a pinned dependency. It adds no
+Node manifest, install directory or Node test runner.
 
 ## Merge verification
 
-Full quality execution remains pending a provisioned `rust_scorer` binary. CI
-and routine review are pending the completion phase. Live CDN delivery was not
-checked; normal rendering used verified package bytes and browser-enforced SRI.
-Push and PR creation are assigned to the completion phase.
+The full `./quality.sh` run stopped at preflight because the native
+`rust_scorer` binary was unavailable. The CodeQL analysis runs through GitHub
+Actions and requires verification on the pushed revision. Live CDN delivery
+remains unverified.
