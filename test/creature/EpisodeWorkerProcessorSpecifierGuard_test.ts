@@ -41,6 +41,7 @@ Deno.test("EpisodeWorkerProcessor: a local adapter URL passes the guard", async 
 });
 
 Deno.test("EpisodeWorkerProcessor: rejects control-obfuscated adapter URLs before import", async () => {
+  // cspell:ignore ntps rtps
   const results = await Promise.all([
     "da\tta:text/javascript,export default class {}",
     "ht\ntps://evil.example/a.ts",
