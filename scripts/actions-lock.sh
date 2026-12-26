@@ -19,7 +19,8 @@ cp -R .github/workflows .github/actions "$work/.github/"
     sed -E 's|^([[:space:]-]*uses:[[:space:]]*)\./\.github/actions/|\1$/.github/actions/|' "$file" > "$file.tmp"
     mv "$file.tmp" "$file"
   done
-  gh actions-lock "$@"
+  # The copy has no .git, so name its root for the CLI.
+  GH_ACTIONS_LOCK_REPO_ROOT="$work" gh actions-lock "$@"
 )
 if [[ $1 != --verify* ]]; then
   cp "$work/.github/workflows/actions.lock" .github/workflows/actions.lock
