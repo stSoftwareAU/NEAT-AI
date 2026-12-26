@@ -42,8 +42,11 @@ Deno.test("memeticUpdate - detects bias changes between parent and child", () =>
   const result = memeticUpdate(parent, child);
   assert(result, "Should return a MemeticInterface");
   assert(result.biases, "Should have biases object");
-  assert(
-    result.biases[5001] !== undefined,
+  const hidden = child.neurons.find((n) => n.uuid === "hidden-1");
+  assert(hidden);
+  assertEquals(
+    result.biases[hidden.id],
+    0.7,
     "Should track bias change for hidden-1",
   );
 });
@@ -112,12 +115,14 @@ Deno.test("memeticUpdate - returns undefined when squash functions differ", () =
 Deno.test("memeticUpdate - preserves existing memetic data", () => {
   const parentJSON = createTestCreature();
   const parent = Creature.fromJSON(parentJSON);
+  const hidden = parent.neurons.find((n) => n.uuid === "hidden-1");
+  assert(hidden);
   const existingMemetic: MemeticInterface = {
     generation: 1,
     score: 0.5,
-    biases: { [5001]: 0.3 },
+    biases: { [hidden.id]: 0.3 },
     weights: {
-      [0]: [{ toId: 5001, weight: 0.4 }],
+      [0]: [{ toId: hidden.id, weight: 0.4 }],
     },
   };
   parent.memetic = existingMemetic;
@@ -130,7 +135,7 @@ Deno.test("memeticUpdate - preserves existing memetic data", () => {
   assert(result, "Should return a MemeticInterface");
   // The existing memetic biases should be preserved
   assertEquals(
-    result.biases?.[5001],
+    result.biases?.[hidden.id],
     0.3,
     "Should preserve existing memetic bias data",
   );

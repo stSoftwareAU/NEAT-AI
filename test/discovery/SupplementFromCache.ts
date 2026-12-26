@@ -15,8 +15,6 @@ import { recordSuccessSync } from "@discovery/SuccessCache.ts";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
 import { makeBaseCreature } from "../fixtures/SimpleCreatures.ts";
 
-// Integer ID for hidden-1 neuron in makeBaseCreature() (explicit id in fixture)
-const HIDDEN_1_ID = 5001;
 // Input neuron IDs
 const INPUT_0_ID = 0;
 // Output neuron ID
@@ -34,14 +32,12 @@ function wireUuidForId(base: Creature, neuronId: number): string {
 /** Helper to create a candidate creature with a squash change applied. */
 function makeSquashCandidate(
   base: Creature,
-  neuronId: number,
+  neuronUuid: string,
   squash: string,
 ): DiscoveryCandidate {
   const json = base.exportJSON();
-  const neuron = json.neurons.find((n) =>
-    n.uuid === wireUuidForId(base, neuronId)
-  );
-  if (!neuron) throw new Error(`Neuron ${neuronId} not found`);
+  const neuron = json.neurons.find((n) => n.uuid === neuronUuid);
+  if (!neuron) throw new Error(`Neuron ${neuronUuid} not found`);
   neuron.squash = squash;
   const modified = Creature.fromJSON(json);
   modified.validate();
@@ -50,9 +46,9 @@ function makeSquashCandidate(
     creature: modified,
     change: {
       type: "change-squash",
-      description: `Change squash on ${neuronId} to ${squash}`,
+      description: `Change squash on ${neuronUuid} to ${squash}`,
       squashCandidate: {
-        neuronUuid: wireUuidForId(base, neuronId),
+        neuronUuid,
         previousSquash: "IDENTITY",
         squash,
         expectedCreatureScoreGain: 0.1,
@@ -125,7 +121,7 @@ Deno.test({
       const base = makeBaseCreature();
 
       // Record a squash change candidate in the cache
-      const squashCandidate = makeSquashCandidate(base, HIDDEN_1_ID, "TANH");
+      const squashCandidate = makeSquashCandidate(base, "hidden-1", "TANH");
       recordSuccessSync(tmpDir, squashCandidate, {
         originalScore: -0.5,
         candidateScore: -0.4,
@@ -158,7 +154,7 @@ Deno.test(
       const base = makeBaseCreature();
 
       // Record a squash change to TANH in the cache
-      const squashCandidate = makeSquashCandidate(base, HIDDEN_1_ID, "TANH");
+      const squashCandidate = makeSquashCandidate(base, "hidden-1", "TANH");
       recordSuccessSync(tmpDir, squashCandidate, {
         originalScore: -0.5,
         candidateScore: -0.4,
@@ -190,7 +186,7 @@ Deno.test(
       const base = makeBaseCreature();
 
       // Record a squash change for a neuron that exists in the base creature
-      const squashCandidate = makeSquashCandidate(base, HIDDEN_1_ID, "TANH");
+      const squashCandidate = makeSquashCandidate(base, "hidden-1", "TANH");
       recordSuccessSync(tmpDir, squashCandidate, {
         originalScore: -0.5,
         candidateScore: -0.4,
@@ -245,7 +241,7 @@ Deno.test(
       const base = makeBaseCreature();
 
       // Record a squash change in the cache
-      const squashCandidate = makeSquashCandidate(base, HIDDEN_1_ID, "TANH");
+      const squashCandidate = makeSquashCandidate(base, "hidden-1", "TANH");
       recordSuccessSync(tmpDir, squashCandidate, {
         originalScore: -0.5,
         candidateScore: -0.4,
@@ -276,7 +272,7 @@ Deno.test({
       const base = makeBaseCreature();
 
       // Record multiple candidates in the cache
-      const squashCandidate = makeSquashCandidate(base, HIDDEN_1_ID, "TANH");
+      const squashCandidate = makeSquashCandidate(base, "hidden-1", "TANH");
       recordSuccessSync(tmpDir, squashCandidate, {
         originalScore: -0.5,
         candidateScore: -0.4,
@@ -316,7 +312,7 @@ Deno.test({
       const base = makeBaseCreature();
 
       // Record two candidates with different score deltas
-      const squashCandidate = makeSquashCandidate(base, HIDDEN_1_ID, "TANH");
+      const squashCandidate = makeSquashCandidate(base, "hidden-1", "TANH");
       recordSuccessSync(tmpDir, squashCandidate, {
         originalScore: -0.5,
         candidateScore: -0.4,

@@ -3,6 +3,7 @@ import { convertMemeticExportToWireJson } from "@creature/MemeticWireExport.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { assertNoRecurrentSynapseOnForwardOnly } from "@architecture/ForwardOnlyAssertion.ts";
 import { neuronUuid } from "@neuron/NeuronSerialization.ts";
+import { markLiveNeuronHandle } from "@architecture/NeuronId.ts";
 import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
 
 /**
@@ -31,6 +32,7 @@ export function populateRuntimeIdsFromCreature(
     const runtimeId = wireToId.get(neuron.uuid);
     if (runtimeId !== undefined) {
       (neuron as { id?: number }).id = runtimeId;
+      markLiveNeuronHandle(neuron);
     }
   }
 
