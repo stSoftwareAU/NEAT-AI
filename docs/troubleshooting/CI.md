@@ -288,9 +288,10 @@ directory. The workflows `coverage.yaml`, `native-backprop.yml` and
 - **Pins.** The three commits and the portable `RUSTFLAGS` live in the `prepare`
   step of `.github/actions/native-engine/action.yml`. The build commands live in
   `scripts/native_engine.sh`. The workflows hold no pin of their own.
-- **Who writes.** Only a push to Develop saves. The `seed-native-engines.yml`
-  workflow builds and saves all three engines on each Develop push. A pull
-  request restores the Develop cache and never writes one.
+- **Who writes.** Only a push to Develop saves. On each Develop push the
+  `seed-native-engines.yml` workflow builds and saves any of the three engines
+  whose key is not cached yet. A pull request restores the Develop cache and
+  never writes one.
 - **Moving a pin.** The pull request that moves a pin misses the cache and
   builds from source. Its build is not saved, so later runs on that branch build
   again. The seed run after the pin merges to Develop saves the new engine.

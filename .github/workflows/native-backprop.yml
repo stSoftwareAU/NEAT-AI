@@ -3,7 +3,7 @@ name: Native backprop deadline
 # Runs the real libneat_ai_backpropagation engines against the native deadline
 # contract (Issue #4119). trainDir has no CLI or TypeScript backend (Issue
 # #4241); this job proves the FFI adapter keeps the deadline on both a current
-# and a legacy engine. Both engines are NEAT-AI-Backpropagation builds, restored
+# and a legacy engine. Both engines are NEAT-AI-Backpropagation builds,
 # restored from the Actions cache, or built on a miss, by
 # .github/actions/native-engine, which owns their pins (Issue #4407):
 #
