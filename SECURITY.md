@@ -47,13 +47,13 @@ opening a PR (see the secure-coding principles section of
   freshness run.
 - **Supply-chain quarantine on every update path** (Issue #3667) — external
   dependency versions younger than 24h are not adopted, whichever path raises
-  the bump: `bump-deps.sh` / `quality.sh` pass `--minimum-dependency-age` to
-  `deno outdated`, `deno.json` `minimumDependencyAge` (`P1D`) applies the same
-  window to a bare `deno outdated --update`, and `renovate.json` sets
+  the bump: `deno.json` `minimumDependencyAge` (`P1D`) applies the window to
+  every `deno outdated --update`, including the ones in `bump-deps.sh`,
+  `quality.sh` and the weekly workflow, and `renovate.json` sets
   `minimumReleaseAge: "24 hours"` for the ecosystems Renovate manages (notably
   GitHub Actions). Renovate's `deno` manager is disabled so it cannot race the
   script-gated Deno/JSR path, and internal `stSoftwareAU/*` deps are exempt (0h)
-  on all three. Security fixes are unaffected — Renovate exempts
+  on both. Security fixes are unaffected — Renovate exempts
   `vulnerabilityAlerts` from `minimumReleaseAge`, so an actively-exploited CVE
   still moves immediately.
 - **Local-only worker `import()` specifiers** (Issue #3685) — the worker entry

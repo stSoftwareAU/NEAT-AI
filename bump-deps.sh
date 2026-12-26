@@ -20,7 +20,10 @@ cd "$SCRIPT_DIR"
 #   Bumps Deno imports in deno.json to the latest version published
 #   more than VIBE_BUMP_QUARANTINE_HOURS hours ago (default 24h).
 #   The quarantine dodges fast-flagged supply-chain attacks. Runs via
-#   `deno outdated --update --latest --minimum-dependency-age=<min>`.
+#   `deno outdated --update --latest`: deno.json's `minimumDependencyAge`
+#   holds the 24h window and exempts @stsoftware/*. A different window is
+#   passed as `--minimum-dependency-age=<min>`, which replaces that policy,
+#   exemption included (NEAT-AI-Backpropagation#261).
 #
 # Audit gate (two-phase, Issue #2465):
 #   1. WASM smoke tests — runs a small, fast subset of `deno test`
@@ -93,9 +96,10 @@ An unreachable upstream (offline, rate limited, or no credential) is
 reported as a skipped internal bump, not a failure — the pin is left
 untouched and the external bumps still run.
 
-External bump: runs `deno outdated --update --latest` with
-`--minimum-dependency-age` set from VIBE_BUMP_QUARANTINE_HOURS
-(default 24h) to skip too-recent registry versions.
+External bump: runs `deno outdated --update --latest`, skipping registry
+versions younger than 24h (deno.json `minimumDependencyAge`, which exempts
+@stsoftware/*). Any other VIBE_BUMP_QUARANTINE_HOURS is passed as
+`--minimum-dependency-age` and applies to every package.
 
 Audit gate (Issue #2465):
   1. WASM smoke tests — runs a small `deno test` subset against the
@@ -324,26 +328,25 @@ fi
 # --- External: Deno deps via `deno outdated` ----------------------------
 EXTERNAL_DIFF=""
 EXTERNAL_BUMPED_COUNT=0
+OUTDATED_CMD=(deno outdated --update --latest)
+if [[ "$QUARANTINE_HOURS" != 24 ]]; then
+  OUTDATED_CMD+=("--minimum-dependency-age=$((QUARANTINE_HOURS * 60))")
+fi
 
 if [[ "$SKIP_EXTERNAL" == true ]]; then
   echo "Skipping external bump (Deno imports)."
 elif [[ "$DRY_RUN" == true ]]; then
-  echo "[dry-run] would run: deno outdated --update --latest" \
-       "--minimum-dependency-age=$((QUARANTINE_HOURS * 60))"
+  echo "[dry-run] would run: ${OUTDATED_CMD[*]}"
 else
-  QUARANTINE_MINUTES=$((QUARANTINE_HOURS * 60))
   tmp_dir="$(mktemp -d)"
   trap 'rm -rf "$tmp_dir"' EXIT
   before_file="$tmp_dir/imports.before.json"
   after_file="$tmp_dir/imports.after.json"
   write_imports_to_file "$before_file"
 
-  echo "Bumping external: deno outdated --update --latest" \
-       "--minimum-dependency-age=${QUARANTINE_MINUTES} (= ${QUARANTINE_HOURS}h)"
+  echo "Bumping external: ${OUTDATED_CMD[*]} (quarantine ${QUARANTINE_HOURS}h)"
   outdated_log="$tmp_dir/outdated.log"
-  if ! deno outdated --update --latest \
-      "--minimum-dependency-age=${QUARANTINE_MINUTES}" \
-      >"$outdated_log" 2>&1; then
+  if ! "${OUTDATED_CMD[@]}" >"$outdated_log" 2>&1; then
     cat "$outdated_log" >&2 || true
     echo "ERROR: 'deno outdated' failed; external bump aborted." >&2
     exit 1

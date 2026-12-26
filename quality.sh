@@ -584,17 +584,21 @@ run_test_suite() {
 if [ "$RUN_DEPS" = true ]; then
   progress "Updating dependencies..."
   # Mirror the quarantine window enforced by bump-deps.sh / docs/CORE_DEPENDENCY_POLICY.md
-  # (Issue #2742). Without --minimum-dependency-age, a malicious registry version
-  # published minutes ago could be pulled in by a routine `./quality.sh` run before
-  # the supply-chain quarantine window expires.
+  # (Issue #2742), so a malicious registry version published minutes ago is not
+  # pulled in by a routine `./quality.sh` run. deno.json's `minimumDependencyAge`
+  # holds the 24h window and exempts @stsoftware/*; the CLI flag replaces that
+  # policy, exemption included, so it is passed only for a different window
+  # (NEAT-AI-Backpropagation#261).
   QUALITY_QUARANTINE_HOURS="${VIBE_BUMP_QUARANTINE_HOURS:-24}"
   if ! [[ "$QUALITY_QUARANTINE_HOURS" =~ ^[0-9]+$ ]]; then
     echo "ERROR: VIBE_BUMP_QUARANTINE_HOURS must be a non-negative integer, got '$QUALITY_QUARANTINE_HOURS'" >&2
     exit 1
   fi
-  QUALITY_QUARANTINE_MINUTES=$((QUALITY_QUARANTINE_HOURS * 60))
-  deno outdated --update --latest \
-    "--minimum-dependency-age=${QUALITY_QUARANTINE_MINUTES}"
+  OUTDATED_CMD=(deno outdated --update --latest)
+  if [[ "$QUALITY_QUARANTINE_HOURS" != 24 ]]; then
+    OUTDATED_CMD+=("--minimum-dependency-age=$((QUALITY_QUARANTINE_HOURS * 60))")
+  fi
+  "${OUTDATED_CMD[@]}"
 fi
 
 if [ "$RUN_FMT" = true ]; then

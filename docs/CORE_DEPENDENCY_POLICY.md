@@ -228,15 +228,17 @@ The Vibe Coder worker invokes [`./bump-deps.sh`](../bump-deps.sh) before
   `wasm_activation/pkg` before downloading, a failed download still exits `1`,
   because the bundle has already been removed.
 - **External (jsr:@std/_, npm:_, https://deno.land/*):** runs
-  `deno outdated --update --latest --minimum-dependency-age=<min>` with a
-  quarantine window (default 24h, see `VIBE_BUMP_QUARANTINE_HOURS`). The
-  quarantine dodges fast-flagged supply-chain attacks.
+  `deno outdated --update --latest` with a 24h quarantine window, which dodges
+  fast-flagged supply-chain attacks. Our own `@stsoftware/*` modules have no
+  window: a new release is how a fix reaches this repository
+  (NEAT-AI-Backpropagation#261). A `VIBE_BUMP_QUARANTINE_HOURS` other than 24 is
+  passed as `--minimum-dependency-age`, which replaces the policy below,
+  exemption included.
 
-The same 24h window applies to the two update paths that do not run the script
-(Issue #3667):
+Where the 24h window is set (Issue #3667):
 
-- `deno.json` `minimumDependencyAge` makes a bare `deno outdated --update`
-  inherit it:
+- `deno.json` `minimumDependencyAge` applies to every `deno outdated --update`,
+  in the scripts, the weekly workflow or by hand:
 
   ```json
   "minimumDependencyAge": {
