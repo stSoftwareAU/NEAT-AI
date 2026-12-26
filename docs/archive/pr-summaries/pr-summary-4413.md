@@ -4,7 +4,7 @@ Bound supplied hidden/constant neuron IDs before they can advance the process
 counter. Unsuitable IDs use UUID-derived handles. Numeric synapse references,
 memetic data and checkpoint freeze lists follow the remap. Unsafe ID-only legacy
 snapshots fail explicitly. Normalisation preserves numeric endpoint identity
-where repair-time UUID labels are ambiguous; external imports retain UUID-first
+where repair-time UUID labels are ambiguous. External imports retain UUID-first
 endpoint resolution.
 
 Closes #4413.
@@ -124,11 +124,15 @@ remain covered.
 
 ## Merge verification
 
-- Reproduced the missing checkpoint freeze and the legacy weight iteration error
-  at `9a83d2b6`. Both regression tests pass after the fixes.
-- The focused parallel Deno run passed 137 tests covering ID admission,
-  checkpoint handling, serialisation, memetic data, repair, discovery, UUID
-  stability and semantic version stability. Three additional training tests in
-  `test/transfer/Checkpoint.ts` require the unavailable native
-  `libneat_ai_backpropagation` library.
-- Formatting, lint, type checking and Markdown lint passed.
+- At `9a83d2b6`, checkpoint normalisation changed neuron IDs while
+  `applyFreezeFlags` still read the original lists. The regression now verifies
+  both import shapes, both synapse directions and reuse of the checkpoint.
+- The same revision iterated legacy weight groups without checking their shape.
+  The regression now loads null and object groups at the root and in ancestry,
+  with and without a neighbouring weight that needs remapping.
+- All 94 focused tests outside `test/transfer/Checkpoint.ts` passed, including
+  both regressions, serialisation, repair, discovery, UUID and semantic version
+  stability, and the merged OSV workflow tests.
+- In `test/transfer/Checkpoint.ts`, 15 tests passed. Three training tests could
+  not run because the container lacks `libneat_ai_backpropagation`.
+- Deno formatting, lint, type checking and Markdown lint passed.
