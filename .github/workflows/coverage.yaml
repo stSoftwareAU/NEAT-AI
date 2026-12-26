@@ -22,7 +22,8 @@ concurrency:
 
 # Least-privilege GITHUB_TOKEN scopes (Issue #2706). The workflow uploads
 # artifacts, posts check-run annotations via EnricoMi/publish-unit-test-result-action,
-# and uploads coverage/results to Codecov.
+# and uploads coverage/results to Codecov. Only `merge` uses the write scopes;
+# every other job narrows them with its own block (Issue #4405).
 permissions:
   contents: read
   checks: write
@@ -137,6 +138,10 @@ jobs:
     # Each shard runs only ~1/N of the suite, but keep the generous hour-long
     # cap (Issue #3168) as a safety bound against a wedged shard.
     timeout-minutes: 60
+    # Shards run PR code under `deno test -A` and publish no check runs or PR
+    # comments, so they drop the workflow-level write scopes (Issue #4405).
+    permissions:
+      contents: read
     strategy:
       # Never let one shard's failure cancel the others — every shard must run
       # so the merge job sees the full picture and the parity gate is honest.
