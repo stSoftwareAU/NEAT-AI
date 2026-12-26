@@ -50,7 +50,7 @@ const NEURON_TYPE_CODE = { input: 0, hidden: 1, output: 2, constant: 3 };
 const STRIDE = 4;
 
 /** Run a core call, turning its refusal into a typed error. */
-function refusable<T>(call: () => T): T {
+function rethrowRefusal<T>(call: () => T): T {
   try {
     return call();
   } catch (cause) {
@@ -117,7 +117,7 @@ export class ErrorRecorder {
       }
     }
 
-    this.recorder = refusable(() =>
+    this.recorder = rethrowRefusal(() =>
       new Recorder(
         neuronTypes,
         squashTypes,
@@ -140,7 +140,7 @@ export class ErrorRecorder {
    */
   record(expected: Float32Array): Map<number, DiscoverRecord> {
     const { activations } = this.creature.state;
-    const recorded = refusable(() =>
+    const recorded = rethrowRefusal(() =>
       this.recorder.record(activations, expected)
     );
     const records = new Map<number, DiscoverRecord>();
