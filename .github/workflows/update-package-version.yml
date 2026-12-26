@@ -17,8 +17,10 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Checkout and push both use secrets.ACTIONS_PUSH, so the default token
+    # only needs read (Issue #4405).
     permissions:
-      contents: write
+      contents: read
 
     steps:
       # Checkout the code.
