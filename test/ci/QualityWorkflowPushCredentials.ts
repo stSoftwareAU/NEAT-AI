@@ -142,6 +142,7 @@ fi
       "--git-dir",
       remote,
       "for-each-ref",
+      // cspell:ignore objectname
       "--format=%(objectname) %(refname)",
     ]);
     return { code: result.code, output, leaks, refs, expectedRef };
