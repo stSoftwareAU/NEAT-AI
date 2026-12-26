@@ -4,7 +4,6 @@ import { join } from "@std/path";
 import { parse } from "@std/yaml";
 
 const token = "synthetic-quality-push-credential";
-const encoded = btoa(`x-access-token:${token}`);
 
 async function pushRun(): Promise<string> {
   const workflow = parse(
@@ -19,6 +18,15 @@ async function pushRun(): Promise<string> {
   );
   assert(step?.run, "Push Changes must have an executable run block");
   return step.run;
+}
+
+/** Every form of `credential` that must not be emitted or persisted. */
+function sensitiveForms(credential: string): string[] {
+  return [
+    credential,
+    btoa(`x-access-token:${credential}`),
+    btoa(credential),
+  ];
 }
 
 async function exercisePush(run: string, credential = token) {
@@ -71,27 +79,42 @@ async function exercisePush(run: string, credential = token) {
     await git(["remote", "add", "origin", remote], repo);
     const expectedRef = await git(["rev-parse", "HEAD"], repo);
 
-    // Ubuntu's -w0 means unwrapped output; BSD base64 has no -w option.
+    // A store helper persists whatever git approves unless the step drops it.
     await Deno.writeTextFile(
-      join(bin, "base64"),
-      "#!/bin/sh\n/usr/bin/base64 | tr -d '\\r\\n'\n",
-      { mode: 0o755 },
+      join(dir, ".gitconfig"),
+      "[credential]\n\thelper = store\n",
     );
-    // Inspect the header with real Git, then push to an isolated local remote.
+    // For a push, real git says which credential it would send to github.com,
+    // then approves it as it does after a successful HTTPS authentication.
+    // The push itself goes to the isolated local remote.
     await Deno.writeTextFile(
       join(bin, "git"),
       `#!/usr/bin/env bash
 set -euo pipefail
+printf '%s\\n' "$@" >> "$GIT_ARGUMENTS"
 options=()
+is_push=0
 for arg in "$@"; do
-  if [[ "$arg" == push ]]; then break; fi
+  if [[ "$arg" == push ]]; then is_push=1; break; fi
   options+=("$arg")
 done
-header=$("$REAL_GIT" "${"${options[@]}"}" config --get http.https://github.com/.extraheader)
-if [[ "$header" != "$EXPECTED_HEADER" ]]; then
+if (( ! is_push )); then exec "$REAL_GIT" "$@"; fi
+fill() {
+  printf 'protocol=https\\nhost=%s\\n\\n' "$1" |
+    "$REAL_GIT" "${"${options[@]}"}" credential fill
+}
+other=$(fill example.invalid 2>/dev/null || true)
+if [[ "$other" == *"$GH_PAT"* ]]; then
+  echo 'credential offered to another host' >&2
+  exit 43
+fi
+filled=$(fill github.com)
+if ! grep -qx 'username=x-access-token' <<<"$filled" ||
+  ! grep -qxF "password=$EXPECTED_PASSWORD" <<<"$filled"; then
   echo 'authentication rejected' >&2
   exit 42
 fi
+"$REAL_GIT" "${"${options[@]}"}" credential approve <<<"$filled"
 "$REAL_GIT" "$@"
 `,
       { mode: 0o755 },
@@ -106,7 +129,8 @@ fi
         REAL_GIT: realGit,
         GH_PAT: credential,
         BRANCH_NAME: "test-push",
-        EXPECTED_HEADER: `AUTHORIZATION: basic ${encoded}`,
+        EXPECTED_PASSWORD: token,
+        GIT_ARGUMENTS: join(dir, "arguments"),
         GITHUB_OUTPUT: join(dir, "output"),
         GITHUB_ENV: join(dir, "environment"),
       },
@@ -115,29 +139,30 @@ fi
     const output = decoder.decode(result.stdout) +
       decoder.decode(result.stderr);
     const leaks: string[] = [];
-    const sensitive = [token, encoded, btoa(token)];
-    if (sensitive.some((value) => output.includes(value))) leaks.push("output");
-    const persisted = await Promise.all([
-      join(repo, ".git/config"),
-      join(dir, ".gitconfig"),
-      join(dir, "output"),
-      join(dir, "environment"),
-    ].map(async (path) => {
+    const sensitive = sensitiveForms(credential);
+    const leaked = (text: string) =>
+      sensitive.some((value) => text.includes(value));
+    if (leaked(output)) leaks.push("output");
+    const read = async (name: string) => {
       try {
-        return await Deno.readTextFile(path);
+        return await Deno.readTextFile(join(dir, name));
       } catch (error) {
         if (!(error instanceof Deno.errors.NotFound)) throw error;
         return "";
       }
-    }));
-    for (const content of persisted) {
-      if (sensitive.some((value) => content.includes(value))) {
-        leaks.push("persisted credential");
-      }
-    }
+    };
+    if (leaked(await read("arguments"))) leaks.push("git arguments");
+    const persisted = await Promise.all([
+      "repo/.git/config",
+      ".gitconfig",
+      ".git-credentials",
+      "output",
+      "environment",
+    ].map(read));
+    if (persisted.some(leaked)) leaks.push("persisted credential");
     // The workflow uploads a git diff patch from the unprivileged job.
     const patch = await git(["diff", "--binary"], repo);
-    if (sensitive.some((value) => patch.includes(value))) leaks.push("patch");
+    if (leaked(patch)) leaks.push("patch");
     const refs = await git([
       "--git-dir",
       remote,
@@ -163,12 +188,55 @@ Deno.test("quality push rejects an incorrect credential", async () => {
   assertEquals(result.code, 42);
   assert(result.output.includes("authentication rejected"));
   assertEquals(result.leaks, []);
+  assertEquals(result.refs, "");
+});
+
+Deno.test("credential validator detects a leak from a failed push", async () => {
+  const result = await exercisePush(
+    `trap 'printf "%s" "$GH_PAT"' EXIT\n${await pushRun()}`,
+    "incorrect-credential",
+  );
+  assertEquals(result.code, 42);
+  assertEquals(result.leaks, ["output"]);
+});
+
+/** The committed run block with `target` replaced, which must be present. */
+async function weakenedRun(target: string, replacement: string) {
+  const run = await pushRun();
+  assert(run.includes(target), `run block no longer contains ${target}`);
+  return run.replace(target, replacement);
+}
+
+Deno.test("credential validator detects a helper offered to any host", async () => {
+  const result = await exercisePush(
+    await weakenedRun(
+      "credential.https://github.com.helper=",
+      "credential.helper=",
+    ),
+  );
+  assertEquals(result.code, 43);
+});
+
+Deno.test("credential validator detects a configured helper storing the credential", async () => {
+  const result = await exercisePush(
+    await weakenedRun("-c credential.helper= ", ""),
+  );
+  assertEquals(result.leaks, ["persisted credential"]);
 });
 
 for (
   const [name, suffix, expected] of [
     ["patch artefact", 'printf "%s" "$GH_PAT" >> fixture.txt', "patch"],
-    ["encoded output", 'printf "%s" "$AUTH_HEADER"', "output"],
+    [
+      "encoded output",
+      `printf 'x-access-token:%s' "$GH_PAT" | base64 | tr -d '\\n'`,
+      "output",
+    ],
+    [
+      "git arguments",
+      'git -c test.credential="$GH_PAT" version',
+      "git arguments",
+    ],
     [
       "local configuration",
       '"$REAL_GIT" config --local test.credential "$GH_PAT"',

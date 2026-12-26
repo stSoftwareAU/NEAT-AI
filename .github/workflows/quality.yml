@@ -395,13 +395,13 @@ jobs:
       # Push Changes — pass the (already-validated) branch name through env:
       # for consistency with the Setup Branch step (Issue #2709).
       #
-      # The PAT is re-introduced here via a per-command
-      # `http.https://github.com/.extraheader` so it never lives in
-      # `.git/config` (Issue #2727). `GH_PAT` is passed through the step env:
-      # map rather than interpolated into the logged script body. The Basic
-      # header is captured, not printed; git -c keeps it out of .git/config.
-      # The header remains in Git's process arguments during the push.
-      # best-practice-ignore: BP-SECRET-EXFIL-quality — base64 is captured for Git Basic auth, not logged or uploaded; see docs/REPO_GOVERNANCE.md.
+      # The PAT is re-introduced here through a credential helper set for this
+      # one command, so it never lives in `.git/config` (Issue #2727). `GH_PAT`
+      # comes from the step env: map and is expanded only inside the helper,
+      # which hands it to git over a pipe: the script never encodes or prints it
+      # and it is not in git's arguments (Issue #4400). The empty
+      # `credential.helper=` drops any helper already configured, and the URL
+      # scope limits the PAT to https://github.com.
       - name: Push Changes
         if: steps.branch_setup.outputs.branch_name != ''
         env:
@@ -409,6 +409,8 @@ jobs:
           GH_PAT: ${{ secrets.ACTIONS_PUSH }}
         run: |
           set -euo pipefail
-          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_PAT" | base64 -w0)"
-          git -c http.https://github.com/.extraheader="$AUTH_HEADER" \
+          # Single quotes are deliberate: the helper expands GH_PAT, not argv.
+          # shellcheck disable=SC2016
+          git -c credential.helper= \
+            -c credential.https://github.com.helper='!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_PAT"; }; f' \
             push origin "$BRANCH_NAME"

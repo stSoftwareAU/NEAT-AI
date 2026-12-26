@@ -44,22 +44,20 @@ flowchart TD
 
 ### Quality push authentication
 
-The `Push Changes` step supplies `secrets.ACTIONS_PUSH` as step-level `GH_PAT`.
-It captures the base64 encoding of `x-access-token:<PAT>` for Git's Basic
-authentication header; the encoding is required by that authentication format.
-The shell does not enable tracing, and the header is passed to `git -c` rather
-than printed or persisted in `.git/config`. It is present in Git's process
-arguments while the push runs, so this relies on the isolated runner boundary.
+The `Push Changes` step supplies `secrets.ACTIONS_PUSH` as step-level `GH_PAT`
+and authenticates `git push` through a credential helper set with `git -c` for
+that one command (Issue #4400). The helper expands `GH_PAT` itself and hands it
+to git over a pipe, so the script does not encode or print the PAT, and the PAT
+is neither in git's arguments nor in `.git/config`. An empty
+`credential.helper=` first drops any configured helper, so none can store the
+PAT, and the helper is scoped to `https://github.com`.
 
-The upload in `quality.yml` names only `runner.temp/quality-fixes.patch`,
-produced by the unprivileged `quality` job before the separate push job receives
-the PAT. The push job has no upload step. This data flow justifies the narrow
-`BP-SECRET-EXFIL-quality` suppression above `Push Changes` (Issue #4400).
 `test/ci/QualityWorkflowPushCredentials.ts` executes that run block with a
-synthetic PAT, checks Git's resolved header, performs a local push and checks
-captured output, Git configuration, Actions output/environment files and the
-diff patch for credential values. Its negative controls deliberately emit or
-persist synthetic credentials to check that the validator detects them.
+synthetic PAT, asks real git which credential it would use, performs a local
+push and checks captured output, git's arguments, git configuration and
+credential store, Actions output/environment files and the diff patch for
+credential values. Its negative controls deliberately emit or persist synthetic
+credentials to check that the validator detects them.
 
 No exposure was confirmed in this code-path review; historical Actions logs and
 downloaded artefacts were not inspected. No credential rotation was performed.
