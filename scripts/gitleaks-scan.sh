@@ -1,16 +1,9 @@
 #!/usr/bin/env bash
 #
-# Licence-less gitleaks scan (Issue #3950).
+# Secret scanning for `.github/workflows/quality.yml`.
 #
-# `gitleaks/gitleaks-action` needs an organisation licence on org-owned
-# repositories. Dependabot-authored pull requests receive no Actions secrets,
-# so the licence arrives empty and the action exits with `ErrLicense` before
-# scanning anything — the job goes green over an unscanned diff, which is
-# worse than no gate at all because it reads as covered.
-#
-# `.github/workflows/quality.yml` runs this script instead whenever the
-# licence is absent. It fetches the free, open-source CLI at a pinned version,
-# verifies it against its published SHA-256 checksum, and scans.
+# The workflow runs this licence-independent CLI scanner for PRs and manual
+# runs. It fetches a pinned release, verifies its SHA-256 checksum, and scans.
 #
 # Usage: scripts/gitleaks-scan.sh [target-directory]
 #

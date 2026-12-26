@@ -27,16 +27,14 @@ opening a PR (see the secure-coding principles section of
   propagates scanner failures (such as invalid rules or rule-pack download
   errors) as non-zero exits, so those failures make the SAST check fail rather
   than appear clean.
-- **Secret scanning** — `.github/workflows/quality.yml` runs `gitleaks` on every
-  PR down one of two paths, exactly one of which always runs (Issue #3950). With
-  an organisation licence it uses `gitleaks/gitleaks-action`; without one — a
-  Dependabot-authored PR receives no Actions secrets, so the action would exit
-  `ErrLicense` before scanning anything — it runs
-  [`scripts/gitleaks-scan.sh`](./scripts/gitleaks-scan.sh), which fetches the
-  free CLI at a pinned version, verifies it against its published SHA-256
-  checksum, and scans the PR commit range, including each merge commit against
-  its first parent (Issue #4402) (falling back to the whole working tree when
-  that range is not reachable). Rules and allowlists live in `.gitleaks.toml` at
+- **Secret scanning** — `.github/workflows/quality.yml` runs
+  [`scripts/gitleaks-scan.sh`](./scripts/gitleaks-scan.sh) in the quality job
+  for non-draft PRs and manual runs. This sole scanner needs no organisation
+  licence or Actions secret. It fetches the free CLI at a pinned version,
+  verifies its published SHA-256 checksum, and scans the full PR `base..head`
+  commit range, including each merge commit against its first parent. There is
+  no PR-commit API pagination limit. Manual runs and unreachable ranges scan the
+  whole working tree instead. Rules and allowlists live in `.gitleaks.toml` at
   the repository root, which extends the built-in ruleset via `useDefault`.
 - **Dependency bumps** — the weekly `deno outdated` job in
   `.github/workflows/deno-outdated.yml` raises automated _freshness_ bump PRs
