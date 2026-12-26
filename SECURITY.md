@@ -14,11 +14,11 @@ opening a PR (see the secure-coding principles section of
   [`actions/dependency-review-action`](https://github.com/actions/dependency-review-action)
   via `.github/workflows/dependency-review.yml`. This is PR-diff scoped: it only
   flags dependencies that change within a pull request.
-- **Scheduled vulnerability scan** — a weekly OSV scan
+- **Scheduled vulnerability scan** — a weekly `deno audit`
   (`.github/workflows/osv-scan.yml`) re-checks the _whole_ resolved dependency
-  tree against the [OSV](https://osv.dev/) advisory database, catching CVEs
-  disclosed against an already-merged, exact-pinned dependency between bumps. It
-  resolves the full dependency tree into a lockfile for the scan. The committed
+  tree against the published npm security advisories, catching CVEs disclosed
+  against an already-merged, exact-pinned dependency between bumps. It resolves
+  the full dependency tree into a lockfile for the scan. The committed
   `deno.lock` (Issue #2865) pins the exact transitive-dependency versions
   consumed at build time, so a CVE disclosed against any pinned dependency is
   caught even between bumps.
@@ -40,8 +40,8 @@ opening a PR (see the secure-coding principles section of
   (whatever is newest, honouring the 24h quarantine).
 - **Advisory-driven security updates** — `renovate.json` enables Renovate's
   OSV-backed vulnerability-alert channel (`vulnerabilityAlerts` +
-  `osvVulnerabilityAlerts`). Where the OSV scan above _detects_ a disclosed CVE,
-  this channel _remediates_ it: Renovate raises a dedicated bump PR for any
+  `osvVulnerabilityAlerts`). Where the weekly scan above _detects_ a disclosed
+  CVE, this channel _remediates_ it: Renovate raises a dedicated bump PR for any
   dependency carrying a known OSV advisory, shrinking the window between
   disclosure and a reviewable fix rather than waiting for the next weekly
   freshness run.
