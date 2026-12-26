@@ -10,6 +10,12 @@ import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { AddNeuron } from "@mutate/AddNeuron.ts";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
+import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
+import { restoreSource } from "@blackbox/RestoreSource.ts";
+import {
+  exportJSONWithRuntimeIds,
+  populateRuntimeIdsFromCreature,
+} from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 function fixture(
@@ -372,4 +378,76 @@ Deno.test("removeHiddenNeuron keeps live handles outside the supplied ID range",
   } finally {
     resetHiddenNeuronIdCounterForTesting();
   }
+});
+
+/** A live creature whose hidden neuron holds a handle above the supplied range. */
+function liveHighHandleCreature(change: number): Creature {
+  const json = fixture(1_000_000);
+  json.neurons[0].bias += change;
+  for (const synapse of json.synapses) synapse.weight += change;
+  const creature = Creature.fromJSON(json);
+  creature.neurons[1].id = 2_000_000_000;
+  return creature;
+}
+
+Deno.test("in-process reloads keep live handles outside the supplied ID range", async () => {
+  await initWasmForTests();
+  const source = liveHighHandleCreature(0);
+  const handle = source.neurons[1].id;
+
+  const exported = exportJSONWithRuntimeIds(source);
+  assertEquals(Creature.fromJSON(exported).neurons[1].id, handle);
+
+  const populated = source.exportJSON();
+  populateRuntimeIdsFromCreature(source, populated);
+  assertEquals(Creature.fromJSON(populated).neurons[1].id, handle);
+
+  const target = new Creature(1, 1);
+  target.loadFrom(source, false);
+  assertEquals(target.neurons[1].id, handle);
+
+  // The load-time bias clamp copies the record before it is read.
+  source.neurons[1].bias = 1e300;
+  assertEquals(
+    Creature.fromJSON(exportJSONWithRuntimeIds(source)).neurons[1].id,
+    handle,
+  );
+
+  // A parsed copy is supplied JSON again, whatever produced its text.
+  const parsed = JSON.parse(JSON.stringify(exported));
+  assert(Creature.fromJSON(parsed).neurons[1].id < 2_000_000_000);
+});
+
+Deno.test("fine tuning and restoring keep live handles and their memetic history", async () => {
+  await initWasmForTests();
+  const previous = liveHighHandleCreature(0);
+  previous.score = -2;
+  const fittest = liveHighHandleCreature(0.1);
+  fittest.score = -1;
+  const handle = fittest.neurons[1].id;
+
+  const tuned = await fineTuneImprovementCooperatively(
+    undefined,
+    fittest,
+    previous,
+    false,
+    3,
+  );
+  assert(tuned.length > 0);
+  for (const candidate of tuned) {
+    assertEquals(candidate.neurons[1].id, handle);
+    assert(candidate.memetic);
+    assert(handle in candidate.memetic.biases, "hidden bias history was lost");
+  }
+
+  fittest.memetic = {
+    generation: 1,
+    score: -2,
+    biases: { [handle]: 0.125 },
+    weights: {},
+  };
+  const restored = restoreSource(fittest);
+  assert(restored);
+  assertEquals(restored.neurons[1].id, handle);
+  assertEquals(restored.neurons[1].bias, 0.125);
 });

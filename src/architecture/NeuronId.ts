@@ -19,6 +19,26 @@ export function isAdmissibleStructuralNeuronId(id: unknown): id is number {
     id >= 1_000_000 && id < 2_000_000_000;
 }
 
+/**
+ * Neuron records whose `id` is the handle of a live neuron in this process.
+ * Membership is by object identity, so it cannot be supplied as data: parsed,
+ * cloned and worker-posted records are never members.
+ */
+const liveHandleRecords = new WeakSet<object>();
+
+/** Call where an export is given the runtime handles of a live creature. */
+export function markLiveNeuronHandle(record: object): void {
+  liveHandleRecords.add(record);
+}
+
+/**
+ * True when loading `record` must keep its handle. The allocator can legally
+ * issue IDs outside {@link isAdmissibleStructuralNeuronId}'s range.
+ */
+export function carriesLiveNeuronHandle(record: object): boolean {
+  return liveHandleRecords.has(record);
+}
+
 /** Deterministic runtime handle in the admitted structural range. */
 export function deterministicIdFromUuid(uuid: string): number {
   let hash = 0;

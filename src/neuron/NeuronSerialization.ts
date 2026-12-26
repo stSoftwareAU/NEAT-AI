@@ -9,6 +9,7 @@ import { addTags } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
 import { Neuron } from "@architecture/Neuron.ts";
 import {
+  carriesLiveNeuronHandle,
   deterministicIdFromUuid,
   ensureIdAbove,
   isAdmissibleStructuralNeuronId,
@@ -137,8 +138,9 @@ export function internalJSON(
 /**
  * Convert a JSON object to a Neuron instance.
  * Assigns a runtime integer ID from `json.id`, or derives one deterministically
- * from `json.uuid` when a structural ID is absent or unsuitable. Unsafe ID-only
- * legacy snapshots are refused before they can affect allocation.
+ * from `json.uuid` when a structural ID is absent or unsuitable. A live
+ * creature's handle is always kept. Unsafe ID-only legacy snapshots are refused
+ * before they can affect allocation.
  */
 export function fromJSON(
   json: NeuronExport | NeuronInternal,
@@ -146,20 +148,17 @@ export function fromJSON(
 ): Neuron {
   let id: number;
   const structural = json.type === "hidden" || json.type === "constant";
-  if (
-    structural && json.id !== undefined &&
-    !isAdmissibleStructuralNeuronId(json.id) && !json.uuid
-  ) {
+  const keepsSuppliedId = json.id !== undefined &&
+    (!structural || isAdmissibleStructuralNeuronId(json.id) ||
+      carriesLiveNeuronHandle(json));
+  if (structural && json.id !== undefined && !keepsSuppliedId && !json.uuid) {
     throw new TopologyError(
       "Structural neuron requires a UUID when its supplied ID is unsuitable",
       "INVALID_STATE",
     );
   }
-  if (
-    json.id !== undefined &&
-    (!structural || isAdmissibleStructuralNeuronId(json.id))
-  ) {
-    id = json.id;
+  if (keepsSuppliedId) {
+    id = json.id!;
     ensureIdAbove(id);
   } else if (json.uuid) {
     id = deterministicIdFromUuid(json.uuid);

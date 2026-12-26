@@ -17,7 +17,12 @@ import { normaliseComputationalNeuronOrder } from "@architecture/NormaliseComput
 import { repairInvalidIfNeuronsInCreature } from "@architecture/RepairInvalidIfNeurons.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { Neuron } from "@architecture/Neuron.ts";
-import { inputNeuronId, outputNeuronId } from "@architecture/NeuronId.ts";
+import {
+  carriesLiveNeuronHandle,
+  inputNeuronId,
+  markLiveNeuronHandle,
+  outputNeuronId,
+} from "@architecture/NeuronId.ts";
 import type { NeuronTrace } from "@architecture/NeuronInterfaces.ts";
 import { Synapse } from "@architecture/Synapse.ts";
 import { compareSynapses, type SynapseRole } from "@architecture/SynapseKey.ts";
@@ -732,6 +737,12 @@ export function loadFrom(
       !Activations.matchesFixedOutputSquash(jn.squash)
     ) {
       pinnedOutputSquashConflicts++;
+    }
+
+    // A neuron of a live creature, or an export record holding its handle.
+    // Marked on `jnForLoad` because the clamp above may have copied `jn`.
+    if (jn instanceof Neuron || carriesLiveNeuronHandle(jn)) {
+      markLiveNeuronHandle(jnForLoad);
     }
 
     const n = Neuron.fromJSON(jnForLoad, creature);

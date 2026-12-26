@@ -5,8 +5,8 @@ counter. Unsuitable IDs use UUID-derived handles. Numeric synapse references,
 memetic data and checkpoint freeze lists follow the remap. Unsafe ID-only legacy
 snapshots fail explicitly. Normalisation preserves numeric endpoint identity
 where repair-time UUID labels are ambiguous. External imports retain UUID-first
-endpoint resolution. Normalising a live creature's export keeps its runtime
-handles.
+endpoint resolution. Live creatures keep their runtime handles when their
+exports are normalised or reloaded in the same process.
 
 Closes #4413.
 
@@ -25,12 +25,20 @@ Closes #4413.
   safe-integer ID unless the caller passes `suppliedIds: true`, as
   `importCheckpoint` does. Missing and non-integer IDs are still derived from
   the UUID.
+- Loading applies the same distinction. `fineTuneImprovement` and
+  `restoreSource` export a live creature with its handles, reload it and use
+  those handles for memetic history and neuron matching.
 
 ### Essential Design Decisions
 
 - Admit numeric safe integers in `[1_000_000, 2_000_000_000)`. This matches the
   existing UUID-derived range and reserves over 147 million IDs below the
   runtime ceiling. Canonical input/output IDs keep their separate scheme.
+- `CreatureExportBuilder` and `populateRuntimeIdsFromCreature` record each
+  neuron record they give a live handle, in a `WeakSet` in `NeuronId.ts`.
+  `loadFrom` keeps those handles, and those of a live `Creature` passed to it.
+  Membership is by object identity, so parsed, cloned and worker-posted copies
+  are treated as supplied JSON.
 - Preserve valid ID-only legacy snapshots. Refuse unsuitable ID-only snapshots
   with `TopologyError` reason `INVALID_STATE`. Supplied UUIDs and tested 4.x
   semantic versions survive remapping.
@@ -68,7 +76,7 @@ and validates insertion on an unrelated creature.
 ```mermaid
 flowchart LR
     J[Supplied structural ID] --> A{Admitted?}
-    L[Live handle in an export] --> K
+    L[Live handle from this process] --> K
     A -- Yes --> K[Keep handle]
     A -- No --> U{UUID available?}
     U -- Yes --> H[Derive bounded handle]
@@ -80,9 +88,10 @@ flowchart LR
 
 ## Test Plan
 
-Ten admission tests cover successful and rejected loads, legacy snapshots,
-counter bounds, numeric aliases, checkpoint normalisation, UUID precedence and
-neuron removal with live handles outside the supplied range.
+Twelve admission tests cover successful and rejected loads, legacy snapshots,
+counter bounds, numeric aliases, checkpoint normalisation and UUID precedence.
+They also cover neuron removal, reloading, fine tuning and restoring with live
+handles outside the supplied range.
 
 - `test/creature/NeuronIdAdmission_test.ts::Creature.fromJSON and importCheckpoint isolate malformed structural IDs`
 - `test/creature/NeuronIdAdmission_test.ts::rejected creature loads cannot poison later neuron allocation`
@@ -94,6 +103,8 @@ neuron removal with live handles outside the supplied range.
 - `test/creature/NeuronIdAdmission_test.ts::checkpoint freezes follow structural IDs across both import shapes`
 - `test/creature/NeuronIdAdmission_test.ts::legacy memetic maps tolerate non-array values in snapshots and ancestry`
 - `test/creature/NeuronIdAdmission_test.ts::removeHiddenNeuron keeps live handles outside the supplied ID range`
+- `test/creature/NeuronIdAdmission_test.ts::in-process reloads keep live handles outside the supplied ID range`
+- `test/creature/NeuronIdAdmission_test.ts::fine tuning and restoring keep live handles and their memetic history`
 
 Four repair tests check both weighted edges when a hidden neuron shares the
 output label and memetic data forces full normalisation.
@@ -145,7 +156,12 @@ remain covered.
   was never told which neuron to remove. The new regression failed with that
   error before the fix. It also covers a live handle below 1,000,000, with and
   without memetic data.
-- The full Deno suite, run with Develop merged, had 9,691 passed, 225 failed and
-  98 ignored. All 225 failures follow from `libneat_ai_backpropagation` being
-  absent from the container.
+- At `90117630`, loading still re-derived live handles of 2,000,000,000 and
+  above. Fine tuning then dropped the hidden neuron's memetic history, which
+  `Develop` keeps. Both new reload tests fail without the fix.
+- The full Deno suite, run with Develop merged, had 9,691 passed, 227 failed and
+  98 ignored. The same suite on an unmodified copy of `90117630` failed 225 of
+  those tests, with `libneat_ai_backpropagation` absent from the container. The
+  other two are deadline tests in `DiscoverAnalysisChunking.ts` and
+  `DiscoverAnalysisStallWarmup.ts`. Both files passed when run alone.
 - Deno formatting, lint, type checking and Markdown lint passed.

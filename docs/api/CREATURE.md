@@ -132,6 +132,11 @@ that UUID. An unsuitable ID with no UUID throws `TopologyError`
 remapped handles. These checks also apply when structural validation is
 disabled.
 
+The range applies to supplied JSON, not to live creatures. The allocator can
+issue higher IDs, so an in-process runtime-ID export (or a live `Creature`
+passed to `loadFrom`) keeps its handles when reloaded. A parsed, cloned or
+worker-posted copy of that export is supplied JSON again.
+
 ### 💡 Example
 
 ```typescript
