@@ -23,9 +23,14 @@ updates:
       timezone: "Etc/UTC"
     allow:
       - dependency-name: "stSoftwareAU/NEAT-AI-core*"
-    # Wait seven days before proposing a newer release; Dependabot ignores the
-    # cooldown for security updates.
+    # stSoftwareAU modules have no cooldown: a new release is how a fix reaches
+    # this repository (NEAT-AI-Backpropagation#261). Semgrep's
+    # `dependabot-missing-cooldown` rule needs the block and its seven days,
+    # which bind only an external action, should one ever be allowed above. The
+    # pattern is case-sensitive.
     cooldown:
       default-days: 7
+      exclude:
+        - "stSoftwareAU/*"
     commit-message:
       prefix: "ci"

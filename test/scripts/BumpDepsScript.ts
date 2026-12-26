@@ -145,6 +145,34 @@ Deno.test({
   },
 });
 
+for (
+  const { hours, expected } of [
+    // deno.json holds the 24h window and exempts @stsoftware/*; the flag would
+    // drop that exemption, so only another window is passed on the command line.
+    { hours: "24", expected: "deno outdated --update --latest" },
+    {
+      hours: "168",
+      expected:
+        "deno outdated --update --latest --minimum-dependency-age=10080",
+    },
+  ]
+) {
+  Deno.test({
+    name:
+      `bump-deps.sh external command with a ${hours}h quarantine (NEAT-AI-Backpropagation#261)`,
+    fn: async () => {
+      const result = await runBump(["--dry-run", "--no-internal"], {
+        VIBE_BUMP_QUARANTINE_HOURS: hours,
+      });
+      assertEquals(result.code, 0, `stderr=${result.stderr}`);
+      const line = result.stdout.split("\n").find((l) =>
+        l.includes("deno outdated")
+      );
+      assertEquals(line, `[dry-run] would run: ${expected}`);
+    },
+  });
+}
+
 Deno.test({
   name: "bump-deps.sh --help documents the WASM smoke audit gate (Issue #2465)",
   fn: async () => {

@@ -330,10 +330,11 @@ In practice:
 
 The quality gate runs (see `quality.sh` for the canonical step list):
 
-1. Dependency updates
-   (`deno outdated --update --latest --minimum-dependency-age=<minutes>`,
-   honouring `VIBE_BUMP_QUARANTINE_HOURS` — default 24h — to dodge fast-flagged
-   supply-chain attacks; see Issue #2742)
+1. Dependency updates (`deno outdated --update --latest`, honouring
+   `deno.json`'s 24h `minimumDependencyAge` for external packages to dodge
+   fast-flagged supply-chain attacks; see Issue #2742. Our own `@stsoftware/*`
+   modules have no wait. Set `VIBE_BUMP_QUARANTINE_HOURS` for a different
+   window.)
 2. Code formatting (`deno fmt`)
 3. Linting with auto-fix (`deno lint --fix`)
 4. Bash script syntax checks
