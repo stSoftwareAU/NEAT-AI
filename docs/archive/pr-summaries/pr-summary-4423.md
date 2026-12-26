@@ -11,8 +11,8 @@ Closes #4423
 ### Intent and Rationale
 
 - The pinned action excludes merges and derives its endpoints from one
-  unpaginated PR-commits request. Reusing the existing CLI removes that separate
-  scan path and its licence dependency.
+  PR-commits request without pagination. Reusing the existing CLI removes that
+  separate scan path and its licence dependency.
 - Draft handling, manual execution, checkout history, permissions and the
   isolated push credential remain as before.
 
