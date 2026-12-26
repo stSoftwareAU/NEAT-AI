@@ -15,7 +15,6 @@ run with secrets beyond the default `GITHUB_TOKEN`:
 | `.github/workflows/pages.yml`                  | `id-token: write` + `pages: write` — GitHub Pages deploy                   |
 | `.github/workflows/update-package-version.yml` | `secrets.ACTIONS_PUSH` — write-scoped push PAT                             |
 | `.github/workflows/quality.yml`                | `secrets.ACTIONS_PUSH` (`push-fixes` job only), `secrets.GITLEAKS_LICENSE` |
-| `.github/workflows/semgrep.yml`                | `secrets.SEMGREP_APP_TOKEN`                                                |
 | `.github/workflows/coverage.yaml`              | `secrets.CODECOV_TOKEN`                                                    |
 
 `quality.yml` splits its privileged capability out of the job that runs
