@@ -11,7 +11,9 @@
  * attacker-supplied code inside the worker.
  *
  * The guard closes that off: only local module specifiers load. Anything
- * carrying a remote or inline-code scheme is rejected before `import()` runs.
+ * containing ASCII controls, beginning with paired slashes/backslashes after
+ * trimming, or carrying a remote or inline-code scheme is rejected before
+ * `import()` runs.
  *
  * @module ModuleSpecifierGuard
  */
@@ -37,12 +39,22 @@ const ALLOWED_SCHEME = "file:";
  * @param specifier The module specifier about to be imported.
  * @param context Short description of the call site, included in the error.
  * @throws {ValidationError} When the specifier is blank, not a string, or
- *   carries any scheme other than `file:`.
+ *   contains ASCII controls (U+0000–U+001F or U+007F), begins with paired
+ *   slashes/backslashes after trimming, or carries any scheme other than `file:`.
  */
 export function assertLocalModuleSpecifier(
   specifier: string,
   context: string,
 ): void {
+  // Check the raw string before trim() or URL parsing can discard controls.
+  // deno-lint-ignore no-control-regex -- ASCII controls are deliberately forbidden.
+  if (typeof specifier === "string" && /[\x00-\x1f\x7f]/.test(specifier)) {
+    throw new ValidationError(
+      `${context}: module specifier must not contain ASCII control characters.`,
+      "OTHER",
+    );
+  }
+
   if (typeof specifier !== "string" || specifier.trim().length === 0) {
     throw new ValidationError(
       `${context}: module specifier must be a non-empty string.`,
@@ -51,6 +63,13 @@ export function assertLocalModuleSpecifier(
   }
 
   const trimmed = specifier.trim();
+  if (/^[\\/]{2}/.test(trimmed)) {
+    throw new ValidationError(
+      `${context}: module specifier must not begin with paired slashes or backslashes.`,
+      "OTHER",
+    );
+  }
+
   const scheme = SCHEME_PATTERN.exec(trimmed)?.[1].toLowerCase();
   if (scheme !== undefined && `${scheme}:` !== ALLOWED_SCHEME) {
     throw new ValidationError(

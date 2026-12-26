@@ -1,4 +1,9 @@
-import { assert, assertStringIncludes, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { assertLocalModuleSpecifier } from "@utils/ModuleSpecifierGuard.ts";
 
@@ -78,4 +83,67 @@ Deno.test("ModuleSpecifierGuard error is a ValidationError with OTHER reason", (
     ValidationError,
   );
   assert(error.reason === "OTHER");
+});
+
+Deno.test("ModuleSpecifierGuard rejects ASCII controls before trimming", () => {
+  const codes = [...Array.from({ length: 32 }, (_, code) => code), 127];
+  for (const code of codes) {
+    const control = String.fromCharCode(code);
+    for (
+      const specifier of [
+        `${control}./MyAdapter.ts`,
+        `./MyAdapter.ts${control}`,
+        `./My${control}Adapter.ts`,
+        `da${control}ta:text/javascript,export default class {}`,
+        `ht${control}tps://evil.example/a.ts`,
+        control,
+      ]
+    ) {
+      const error = assertThrows(
+        () => assertLocalModuleSpecifier(specifier, "adapter"),
+        ValidationError,
+      );
+      assertEquals(error.reason, "OTHER");
+      assertEquals(
+        error.message,
+        "adapter: module specifier must not contain ASCII control characters.",
+      );
+    }
+  }
+});
+
+Deno.test("ModuleSpecifierGuard rejects paired leading separators", () => {
+  for (const prefix of ["//", "/\\", "\\/", "\\\\"]) {
+    for (
+      const specifier of [
+        `${prefix}evil.example/a.ts`,
+        `  ${prefix}evil.example/a.ts  `,
+        `\u00a0${prefix}evil.example/a.ts\u00a0`,
+      ]
+    ) {
+      const error = assertThrows(
+        () => assertLocalModuleSpecifier(specifier, "adapter"),
+        ValidationError,
+      );
+      assertEquals(error.reason, "OTHER");
+      assertEquals(
+        error.message,
+        "adapter: module specifier must not begin with paired slashes or backslashes.",
+      );
+    }
+  }
+});
+
+Deno.test("ModuleSpecifierGuard accepts local specifiers with surrounding spaces", () => {
+  for (
+    const specifier of [
+      "./MyAdapter.ts",
+      "../MyAdapter.ts",
+      "/tmp/MyAdapter.ts",
+      "C:\\adapters\\MyAdapter.ts",
+      "file:///tmp/MyAdapter.ts",
+    ]
+  ) {
+    assertLocalModuleSpecifier(`  ${specifier}  `, "adapter");
+  }
 });
