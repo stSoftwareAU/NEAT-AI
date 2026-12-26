@@ -12,21 +12,25 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { assertValidCreatureShape } from "@creature/CreatureShapeValidation.ts";
-import { nextNeuronId } from "@architecture/NeuronId.ts";
+import { neuronUuid as structuralUuid } from "@neuron/NeuronSerialization.ts";
+import {
+  checkpointFreezeTargets,
+  convertFreezeTargets,
+  type FreezeTargets,
+} from "@transfer/CheckpointFreeze.ts";
 import type {
   CheckpointInterface,
   CheckpointMetadata,
 } from "@transfer/CheckpointInterface.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import {
-  parseSynapseTripleKey,
-  synapseTripleKey,
-} from "@architecture/SynapseKey.ts";
+import { synapseTripleKey } from "@architecture/SynapseKey.ts";
 import { passesProducerCompileGate } from "@wasm/ProducerCompileGuard.ts";
 
-/**
- * Options for exporting a creature as a checkpoint.
- */
+function neuronUuid(n: Creature["neurons"][number]): string {
+  return n.type === "input" ? `input-${n.index}` : structuralUuid(n);
+}
+
+/** Options for exporting a creature as a checkpoint. */
 export interface CheckpointExportOptions {
   /** Human-readable name for the source task */
   sourceTask?: string;
@@ -37,10 +41,10 @@ export interface CheckpointExportOptions {
   /** Number of generations trained */
   generations?: number;
 
-  /** Neuron IDs to mark as frozen in the checkpoint */
+  /** Live runtime neuron IDs, resolved to wire UUIDs before persistence. */
   frozenNeuronIds?: number[];
 
-  /** Synapse keys (`fromId->toId:type`) to mark as frozen */
+  /** Runtime synapse pairs or triples (`fromId->toId:type`) to freeze. */
   frozenSynapseKeys?: string[];
 }
 
@@ -49,11 +53,25 @@ export interface CheckpointExportOptions {
  *
  * The checkpoint includes the full creature topology and weights plus
  * metadata about the source task for UUID mapping during import.
+ * Freeze options use runtime IDs; version 2 persists wire UUID targets.
+ * @throws {TopologyError} For malformed or unmatched freeze selections.
  */
 export function exportCheckpoint(
   creature: Creature,
   options?: CheckpointExportOptions,
 ): CheckpointInterface {
+  if (
+    options?.frozenNeuronIds !== undefined &&
+    (!Array.isArray(options.frozenNeuronIds) ||
+      options.frozenNeuronIds.some((id) =>
+        typeof id !== "number" || !Number.isSafeInteger(id)
+      ))
+  ) {
+    throw new TopologyError(
+      "[Checkpoint] malformed frozenNeuronIds; supply live integer neuron IDs.",
+      "INVALID_STATE",
+    );
+  }
   const creatureExport = exportJSON(creature);
 
   // Collect input IDs
@@ -84,18 +102,22 @@ export function exportCheckpoint(
   };
 
   const checkpoint: CheckpointInterface = {
-    version: "1.0.0",
+    version: "2.0.0",
     creature: creatureExport,
     metadata,
   };
 
-  if (options?.frozenNeuronIds && options.frozenNeuronIds.length > 0) {
-    checkpoint.frozenNeuronIds = [...options.frozenNeuronIds];
-  }
-
-  if (options?.frozenSynapseKeys && options.frozenSynapseKeys.length > 0) {
-    checkpoint.frozenSynapseKeys = [...options.frozenSynapseKeys];
-  }
+  const identities = new Map(
+    creature.neurons.map((n) => [String(n.id), neuronUuid(n)]),
+  );
+  const targets = convertFreezeTargets(
+    options?.frozenNeuronIds,
+    options?.frozenSynapseKeys,
+    (id) => identities.get(String(id)),
+  );
+  validateFreezeTargets(creature, targets);
+  checkpoint.frozenNeuronUuids = targets.neurons;
+  checkpoint.frozenSynapseKeys = targets.synapses;
 
   return checkpoint;
 }
@@ -105,15 +127,13 @@ export function exportCheckpoint(
  */
 export interface CheckpointImportOptions {
   /**
-   * UUID mapping from source input UUIDs to target input UUIDs.
-   * Keys are source UUIDs, values are target UUIDs.
+   * Mapping from source input IDs to target input IDs.
    * If not provided, inputs are mapped by position.
    */
   inputIdMapping?: Map<number, number>;
 
   /**
-   * UUID mapping from source output UUIDs to target output UUIDs.
-   * Keys are source UUIDs, values are target UUIDs.
+   * Mapping from source output IDs to target output IDs (negative canonical IDs).
    * If not provided, outputs are mapped by position.
    */
   outputIdMapping?: Map<number, number>;
@@ -150,6 +170,7 @@ export interface CheckpointImportOptions {
  *   `creature.output`, or an explicitly supplied `targetInputCount` /
  *   `targetOutputCount`, is not an integer in `[1, MAX_NEURON_COUNT]`
  *   (Issue #3714).
+ * @throws {TopologyError} For malformed, unrecoverable or unmatched freeze targets.
  */
 export function importCheckpoint(
   checkpoint: CheckpointInterface,
@@ -174,28 +195,16 @@ export function importCheckpoint(
     "importCheckpoint target",
   );
 
-  const idRemap = normaliseCreatureExport(sourceCreature, {
-    suppliedIds: true,
-  });
-  // Normalisation updates the checkpoint in place. Keep its freeze lists in
-  // sync so importing the same checkpoint again preserves the protections.
-  if (idRemap) {
-    if (Array.isArray(checkpoint.frozenNeuronIds)) {
-      checkpoint.frozenNeuronIds = checkpoint.frozenNeuronIds.map((id) =>
-        idRemap.get(String(id)) ?? id
-      );
-    }
-    if (Array.isArray(checkpoint.frozenSynapseKeys)) {
-      checkpoint.frozenSynapseKeys = checkpoint.frozenSynapseKeys.map((key) => {
-        if (typeof key !== "string") return key;
-        const { from, to, type } = parseSynapseTripleKey(key);
-        const pair = `${idRemap.get(from) ?? from}->${idRemap.get(to) ?? to}`;
-        // Legacy pairs match every role. A trailing colon matches only untyped edges.
-        return key.includes(":") ? `${pair}:${type}` : pair;
-      });
-    }
+  // Resolve legacy aliases before normalisation can replace supplied handles.
+  const targets = checkpointFreezeTargets(checkpoint);
+  if (checkpoint.version === "1.0.0") {
+    checkpoint.version = "2.0.0";
+    checkpoint.frozenNeuronUuids = targets.neurons;
+    checkpoint.frozenSynapseKeys = targets.synapses;
+    delete checkpoint.frozenNeuronIds;
   }
-
+  const source = sourceCreature;
+  normaliseCreatureExport(source, { suppliedIds: true });
   // If input/output counts match and no mapping needed, simple import
   if (
     targetInputCount === sourceCreature.input &&
@@ -203,24 +212,36 @@ export function importCheckpoint(
     !options?.inputIdMapping &&
     !options?.outputIdMapping
   ) {
-    const creature = Creature.fromJSON(sourceCreature, true);
-    applyFreezeFlags(creature, checkpoint, options);
+    const creature = Creature.fromJSON(source, true);
+    applyFreezeFlags(creature, targets, options);
     gateImportedCheckpoint(creature);
     return creature;
   }
 
+  validateFreezeTargets(Creature.fromJSON(source, true), targets);
+
   // Build the remapped creature export
+  const wireMapping = new Map<string, string>();
   const remapped = remapCreatureForTask(
-    sourceCreature,
+    source,
     checkpoint.metadata,
     targetInputCount,
     targetOutputCount,
     options?.inputIdMapping,
     options?.outputIdMapping,
+    wireMapping,
   );
 
   const creature = Creature.fromJSON(remapped, true);
-  applyFreezeFlags(creature, checkpoint, options);
+  const mappedTargets = convertFreezeTargets(
+    targets.neurons,
+    targets.synapses,
+    (uuid) =>
+      wireMapping.has(String(uuid))
+        ? wireMapping.get(String(uuid))
+        : String(uuid),
+  );
+  applyFreezeFlags(creature, mappedTargets, options);
   gateImportedCheckpoint(creature);
   return creature;
 }
@@ -246,53 +267,64 @@ function gateImportedCheckpoint(creature: Creature): void {
 /**
  * Applies freeze flags to a creature based on checkpoint and import options.
  */
+function validateFreezeTargets(
+  creature: Creature,
+  targets: FreezeTargets,
+): void {
+  const neurons = new Set(creature.neurons.map(neuronUuid));
+  const pairs = new Set<string>();
+  const triples = new Set<string>();
+  for (const s of creature.synapses) {
+    const from = neuronUuid(creature.neurons[s.from]);
+    const to = neuronUuid(creature.neurons[s.to]);
+    pairs.add(`${from}->${to}`);
+    triples.add(synapseTripleKey(from, to, s.type));
+  }
+  for (const uuid of targets.neurons) {
+    if (!neurons.has(uuid)) {
+      throw new TopologyError(
+        "[Checkpoint] unmatched frozen neuron; select an existing neuron and re-export the checkpoint.",
+        "INVALID_STATE",
+      );
+    }
+  }
+  for (const key of targets.synapses) {
+    if (!(key.includes(":") ? triples : pairs).has(key)) {
+      throw new TopologyError(
+        "[Checkpoint] unmatched frozen synapse; select an existing pair/role and re-export the checkpoint.",
+        "INVALID_STATE",
+      );
+    }
+  }
+}
+
 function applyFreezeFlags(
   creature: Creature,
-  checkpoint: CheckpointInterface,
+  targets: FreezeTargets,
   options?: CheckpointImportOptions,
 ): void {
-  const frozenNeuronIds = new Set<number>(
-    checkpoint.frozenNeuronIds ?? [],
-  );
-
-  if (options?.freezeHidden) {
-    for (const neuron of creature.neurons) {
-      if (neuron.type === "hidden") {
-        frozenNeuronIds.add(neuron.id);
-      }
+  validateFreezeTargets(creature, targets);
+  const neurons = new Set(targets.neurons);
+  const synapses = new Set(targets.synapses);
+  for (const n of creature.neurons) {
+    if (
+      neurons.has(neuronUuid(n)) ||
+      (options?.freezeHidden && n.type === "hidden")
+    ) {
+      creature.setNeuronFrozen(n.index, true);
     }
   }
-
-  // Apply frozen flags to neurons
-  for (const neuron of creature.neurons) {
-    if (frozenNeuronIds.has(neuron.id)) {
-      creature.setNeuronFrozen(neuron.index, true);
-    }
-  }
-
-  // Apply frozen flags to synapses from checkpoint
-  if (checkpoint.frozenSynapseKeys) {
-    const synapseKeySet = new Set(checkpoint.frozenSynapseKeys);
-    for (const synapse of creature.synapses) {
-      const fromId = creature.neurons[synapse.from].id;
-      const toId = creature.neurons[synapse.to].id;
-      const typedKey = synapseTripleKey(fromId, toId, synapse.type);
-      const pairKey = `${fromId}->${toId}`;
-      if (synapseKeySet.has(typedKey) || synapseKeySet.has(pairKey)) {
-        synapse.frozen = true;
-      }
-    }
-  }
-
-  // When freezeHidden is on, also freeze synapses between hidden neurons
-  if (options?.freezeHidden) {
-    for (const synapse of creature.synapses) {
-      const fromNeuron = creature.neurons[synapse.from];
-      const toNeuron = creature.neurons[synapse.to];
-      if (fromNeuron.type === "hidden" && toNeuron.type === "hidden") {
-        creature.setSynapseFrozen(synapse.from, synapse.to, true);
-      }
-    }
+  for (const s of creature.synapses) {
+    const from = creature.neurons[s.from];
+    const to = creature.neurons[s.to];
+    const pair = `${neuronUuid(from)}->${neuronUuid(to)}`;
+    if (
+      synapses.has(pair) ||
+      synapses.has(
+        synapseTripleKey(neuronUuid(from), neuronUuid(to), s.type),
+      ) ||
+      (options?.freezeHidden && from.type === "hidden" && to.type === "hidden")
+    ) s.frozen = true;
   }
 }
 
@@ -313,6 +345,7 @@ function remapCreatureForTask(
   targetOutputCount: number,
   inputIdMapping?: Map<number, number>,
   outputIdMapping?: Map<number, number>,
+  wireMapping = new Map<string, string>(),
 ): CreatureExport {
   // Issue #3714: `metadata` comes from the same untrusted payload, so a
   // checkpoint that omits the id arrays must not throw a raw TypeError out of
@@ -360,12 +393,18 @@ function remapCreatureForTask(
   const sourceInputIds = new Set(metadataInputIds);
   const sourceOutputIds = new Set(metadataOutputIds);
 
+  for (const id of metadataInputIds) wireMapping.set(`input-${id}`, "");
+  for (const n of source.neurons) {
+    if (n.type === "output") wireMapping.set(n.uuid!, "");
+  }
   // Remap neurons: keep hidden neurons as-is, remap outputs
   const remappedNeurons = source.neurons.map((n) => {
     if (n.type === "output" && sourceOutputIds.has(n.id!)) {
       const targetId = outputMap.get(n.id!);
-      if (targetId) {
-        return { ...n, id: targetId };
+      if (targetId !== undefined) {
+        const uuid = `output-${-targetId - 1}`;
+        wireMapping.set(n.uuid!, uuid);
+        return { ...n, id: targetId, uuid };
       }
       // Output not in target - will be removed
       return null;
@@ -379,10 +418,12 @@ function remapCreatureForTask(
   );
   for (let i = 0; i < targetOutputCount; i++) {
     if (existingOutputUUIDs.size < targetOutputCount) {
-      const newId = nextNeuronId();
+      const newId = -(i + 1);
+      if (existingOutputUUIDs.has(newId)) continue;
       remappedNeurons.push({
         type: "output",
         id: newId,
+        uuid: `output-${i}`,
         bias: 0,
         squash: "LOGISTIC",
       });
@@ -390,6 +431,9 @@ function remapCreatureForTask(
     }
   }
 
+  for (const [from, to] of inputMap) {
+    wireMapping.set(`input-${from}`, `input-${to}`);
+  }
   // Remap synapses: update UUIDs for inputs and outputs
   const remappedSynapses = source.synapses.map((s) => {
     let fromId = s.fromId!;
@@ -415,7 +459,15 @@ function remapCreatureForTask(
       fromId = mapped;
     }
 
-    return { ...s, fromId, toId };
+    return {
+      ...s,
+      fromId,
+      toId,
+      fromUUID: s.fromUUID
+        ? wireMapping.get(s.fromUUID) ?? s.fromUUID
+        : undefined,
+      toUUID: s.toUUID ? wireMapping.get(s.toUUID) ?? s.toUUID : undefined,
+    };
   }).filter((s) => s !== null);
 
   return {
