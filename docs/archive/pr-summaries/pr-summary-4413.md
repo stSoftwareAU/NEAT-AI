@@ -61,7 +61,7 @@ Closes #4413.
   counter (src/neuron/NeuronSerialization.ts:161), confirmed through the GitHub
   REST API.
 - Regression identifier:
-  `test/creature/NeuronIdAdmission.ts::Creature.fromJSON and importCheckpoint isolate malformed structural IDs`.
+  `test/creature/NeuronIdAdmission_test.ts::Creature.fromJSON and importCheckpoint isolate malformed structural IDs`.
   Before the production fix, this failed because subsequent allocated IDs
   exceeded the valid range. All four initial regression tests failed on
   unchanged production code; the six final tests pass.
@@ -88,29 +88,31 @@ flowchart LR
 
 ## Test Plan
 
-Added `test/creature/NeuronIdAdmission.ts` with these actual test identifiers:
+Added `test/creature/NeuronIdAdmission_test.ts` with these actual test
+identifiers:
 
-- `test/creature/NeuronIdAdmission.ts::Creature.fromJSON and importCheckpoint isolate malformed structural IDs`
+- `test/creature/NeuronIdAdmission_test.ts::Creature.fromJSON and importCheckpoint isolate malformed structural IDs`
   — hidden/constant neurons, malformed values, UUID/version preservation,
   distinct valid later allocations and unrelated neuron insertion/validation.
-- `test/creature/NeuronIdAdmission.ts::rejected creature loads cannot poison later neuron allocation`
+- `test/creature/NeuronIdAdmission_test.ts::rejected creature loads cannot poison later neuron allocation`
   — both imports reach `INVALID_SYNAPSE_WEIGHT` after reading the structural ID.
-- `test/creature/NeuronIdAdmission.ts::structural ID admission preserves valid boundaries and rejects unsafe ID-only snapshots`
+- `test/creature/NeuronIdAdmission_test.ts::structural ID admission preserves valid boundaries and rejects unsafe ID-only snapshots`
   — both admitted endpoints, valid legacy controls and unsafe ID-only refusal.
-- `test/creature/NeuronIdAdmission.ts::ensureIdAbove ignores inadmissible IDs` —
-  direct counter guard.
-- `test/creature/NeuronIdAdmission.ts::ID remapping preserves numeric synapses and memetic ancestry on both import paths`
+- `test/creature/NeuronIdAdmission_test.ts::ensureIdAbove ignores inadmissible IDs`
+  — direct counter guard.
+- `test/creature/NeuronIdAdmission_test.ts::ID remapping preserves numeric synapses and memetic ancestry on both import paths`
   — integer, string, Infinity and NaN aliases, including ancestry-only remaps.
-- `test/creature/NeuronIdAdmission.ts::checkpoint normalisation checks already-resolved numeric-only endpoints`
+- `test/creature/NeuronIdAdmission_test.ts::checkpoint normalisation checks already-resolved numeric-only endpoints`
   — the early-return bypass with populated numeric endpoints and no memetic
   data.
 
 Observed final results:
 
 - Targeted `deno fmt --check`, `deno lint`, and
-  `deno check mod.ts test/creature/NeuronIdAdmission.ts`: passed.
+  `deno check mod.ts test/creature/NeuronIdAdmission_test.ts`: passed.
 - `deno test -A` over the following files: **125 passed, 0 failed**:
-  `test/creature/NeuronIdAdmission.ts`, `test/neuron/NeuronSerialization.ts`,
+  `test/creature/NeuronIdAdmission_test.ts`,
+  `test/neuron/NeuronSerialization.ts`,
   `test/creature/CreatureSerialization.ts`,
   `test/creature/CreatureSerializationPolicy.ts`,
   `test/architecture/IntegerNeuronIds.ts`,
@@ -145,3 +147,24 @@ pass.
 
 Skipped/not checked: full-suite execution after the gate's prerequisite failure,
 production evolution, and CI. Remaining risk: native integration is unverified.
+
+## Security-fix gate retry
+
+Renamed the regression file to `test/creature/NeuronIdAdmission_test.ts` so the
+worker recognises its Deno tests. Test bodies and production code are unchanged.
+All six identifiers above now cite the recognised filename.
+
+Local discrimination verification used an isolated worktree at base
+`cc6a7f716abcd29c0d086f3da10d41af2b903527` (the current `origin/Develop` and
+merge base), with only the renamed head test file copied into it. For each of
+the six named tests, ran
+`deno test -A --filter '<test name>' test/creature/NeuronIdAdmission_test.ts` on
+base and head in separate processes: **all six failed on base and passed at
+head**. Base failures were allocator assertions, missing unsafe-ID refusal, or
+invalid-ID validation errors; no runner or build failures occurred. Running the
+whole file also produced **0 passed, 6 failed on base** and **6 passed, 0 failed
+at head**.
+
+The retry's `./quality.sh < /dev/null` still stops at prerequisite validation:
+`Native rust_scorer is required (quality.sh default) but was not found.` Full
+quality remains unverified; no production change or gate bypass was added.
