@@ -13,6 +13,7 @@
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { ensureIdAbove, outputNeuronId } from "@architecture/NeuronId.ts";
 import type { MemeticWireData } from "@blackbox/MemeticWireData.ts";
+import { DEFAULT_ANCESTRY_DEPTH } from "@blackbox/MemeticInterface.ts";
 
 /**
  * Deterministic integer ID from a UUID string.
@@ -120,6 +121,7 @@ export function normaliseCreatureExport(json: CreatureExport): void {
     normaliseMemeticData(
       json.memetic as unknown as MemeticWireData,
       uuidToId,
+      DEFAULT_ANCESTRY_DEPTH,
     );
   }
 }
@@ -134,10 +136,18 @@ export function normaliseCreatureExport(json: CreatureExport): void {
  * already saved to disk, and is never produced by
  * `convertMemeticExportToWireJson`. Accepting a shape here does not make it a
  * supported output.
+ *
+ * Issue #4412: the walk stops {@link DEFAULT_ANCESTRY_DEPTH} levels below the
+ * root, because `importCheckpoint` runs it on untrusted JSON. Deeper snapshots
+ * are left as they arrived; the load path (`truncateAncestryDepth` in
+ * `@creature/CreatureSerialization.ts`) drops them.
+ *
+ * @param remainingDepth - Nested ancestry levels still permitted below `memetic`
  */
 function normaliseMemeticData(
   memetic: MemeticWireData,
   uuidToId: Map<string, number>,
+  remainingDepth: number,
 ): void {
   if (memetic.weights) {
     if (Array.isArray(memetic.weights)) {
@@ -187,9 +197,9 @@ function normaliseMemeticData(
     );
   }
   // Normalise ancestry snapshots
-  if (Array.isArray(memetic.ancestry)) {
+  if (remainingDepth > 0 && Array.isArray(memetic.ancestry)) {
     for (const snapshot of memetic.ancestry) {
-      normaliseMemeticData(snapshot, uuidToId);
+      normaliseMemeticData(snapshot, uuidToId, remainingDepth - 1);
     }
   }
 }

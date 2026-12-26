@@ -581,7 +581,7 @@
     "test/creature/GoldenMetadataRoundTrip.ts": 0.013,
     "test/creature/LoadFromForwardOnlyThrow.ts": 0.013,
     "test/creature/LoadFromObservability.ts": 0.009,
-    "test/creature/MemeticAncestryDepth.ts": 0.033,
+    "test/creature/MemeticAncestryDepth_test.ts": 0.033,
     "test/creature/MemeticCanonicalWireShape.ts": 0.011,
     "test/creature/MemeticExportSingleClone.ts": 0.006,
     "test/creature/NeuronUuidStability.ts": 0.055,
