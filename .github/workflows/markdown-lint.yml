@@ -44,4 +44,4 @@ jobs:
       # because the organisation requires SHA-pinned actions. The trailing
       # comment names the core release that SHA is, so Dependabot moves both
       # to each new core release (NEAT-AI-core#1081).
-      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # v0.47.15
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@025b38bf8c62940faed6741cd501ae53e5584928 # v0.47.19
