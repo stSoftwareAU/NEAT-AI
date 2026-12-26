@@ -3,7 +3,9 @@
 Checkpoint version 2 persists freeze selections by wire UUID, retaining runtime
 IDs in the export options. Imports reject malformed, unmatched or unrecoverable
 freeze targets instead of losing protections. Input/output remapping carries the
-UUID endpoints and freeze selections together.
+UUID endpoints and freeze selections together. Remapped outputs are ordered by
+canonical target position before loading, so learned content and protections
+arrive at the same destination.
 
 Closes #4438.
 
@@ -30,7 +32,9 @@ Closes #4438.
   additive.
 - Removed targets fail explicitly. Remapped output neurons and synapse UUID
   endpoints must follow the same mapping as the selected targets; numeric
-  endpoints alone lose to UUID-first loading. Supplied-ID admission remains on.
+  endpoints alone lose to UUID-first loading. Output array order follows target
+  IDs because loading assigns canonical output IDs by array position.
+  Supplied-ID admission remains on.
 
 ### Undiscoverable Facts
 
@@ -42,6 +46,12 @@ Closes #4438.
 - The JSON round-trip regression failed against unchanged production code with
   `false` instead of `true` for the selected hidden neuron's frozen flag, then
   passed after the fix. No test doubles were involved.
+- Required item 1 reproduced at the prior head: strengthening the output-swap
+  regression with deterministic biases failed with actual `20`, expected `10`.
+  Canonical target ordering fixes both reported locations: the remapping helper
+  and its existing `importCheckpoint` caller now keep learned content together
+  with mapped freeze selections. The strengthened regression passes after the
+  fix, covering output-only and combined input/output swaps.
 - The container lacks `rust_scorer` and `libneat_ai_backpropagation`; the full
   quality gate and native training tests cannot complete here.
 
@@ -72,7 +82,10 @@ flowchart LR
   malformed and unmatched targets on export/import; legacy recovery, ambiguity
   and rejection; explicit input/output swaps and removed inputs; typed/untyped
   role selection and pair semantics; empty selections with existing frozen flags
-  and `freezeHidden`.
+  and `freezeHidden`. The swap regression now uses biases 10/20, distinct squash
+  functions and deterministic edge weights. It checks each selected learned
+  output and edge at the mapped destination, and verifies the other content
+  remains unfrozen, for both output-only and combined input/output swaps.
 - Updated existing version/list expectations for the issue's requested UUID
   persistence. The old export test used a nonexistent edge; it now selects a
   real runtime edge and retains its list-length assertions. The new round-trip
@@ -85,14 +98,16 @@ flowchart LR
   — 21 passed, 3 native training cases filtered out.
 - Passed:
   `deno test -A test/creature/NeuronIdAdmission_test.ts test/docs/ApiReferenceSourceFacts.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts`
-  — 52 passed.
+  — 52 passed. Both targeted commands were re-run after the output-order fix (73
+  tests passed in total).
 - Passed: targeted `deno fmt --check`, `deno lint`, and `deno check` on changed
   TypeScript files; `git diff --check`.
 - Observed full checkpoint-file run: three existing training tests fail with
   `RustTrainDirError: trainDir requires libneat_ai_backpropagation, which was not found or failed to load.`
 - `timeout 240 ./quality.sh < /dev/null` failed at native preflight:
   `Native rust_scorer is required (quality.sh default) but was not found.` The
-  gate was run, not skipped or reported as passed.
+  gate was re-run after the output-order fix and stopped at the same preflight;
+  it was not skipped or reported as passed.
 - No twinned freeze conversion rule found. No dependencies or external calls
   added by this implementation. Invalid selections raise typed `INVALID_STATE`
   errors; no credentials or hidden paths staged.

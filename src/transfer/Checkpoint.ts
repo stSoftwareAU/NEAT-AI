@@ -473,7 +473,14 @@ function remapCreatureForTask(
   return {
     input: targetInputCount,
     output: targetOutputCount,
-    neurons: remappedNeurons,
+    // Loading assigns canonical output IDs by position. Keep each output's
+    // learned content in its target slot, matching the remapped endpoints.
+    neurons: [
+      ...remappedNeurons.filter((n) => n.type !== "output"),
+      ...remappedNeurons.filter((n) => n.type === "output").sort((a, b) =>
+        b.id! - a.id!
+      ),
+    ],
     synapses: remappedSynapses,
     semanticVersion: source.semanticVersion,
     forwardOnly: source.forwardOnly,

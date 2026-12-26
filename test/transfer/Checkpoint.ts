@@ -687,25 +687,51 @@ Deno.test("checkpoint legacy freeze recovery requires original unambiguous alias
 });
 
 Deno.test("checkpoint remaps frozen input and output targets with their connections", () => {
+  for (const inputCount of [1, 2]) {
+    const source = new Creature(inputCount, 2);
+    const outputs = source.neurons.filter((n) => n.type === "output");
+    outputs[0].bias = 10;
+    outputs[0].setSquash("TANH");
+    outputs[1].bias = 20;
+    outputs[1].setSquash("LOGISTIC");
+    for (const s of source.synapses) {
+      s.weight = 100 * (s.from + 1) + (s.to - inputCount + 1);
+    }
+    const checkpoint = exportCheckpoint(source, {
+      frozenNeuronIds: [0, -1],
+      frozenSynapseKeys: ["0->-1:"],
+    });
+    const mappedInput = inputCount === 2 ? 1 : 0;
+    const loaded = importCheckpoint(JSON.parse(JSON.stringify(checkpoint)), {
+      inputIdMapping: inputCount === 2 ? new Map([[0, 1], [1, 0]]) : undefined,
+      outputIdMapping: new Map([[-1, -2], [-2, -1]]),
+    });
+    assertEquals(
+      loaded.neurons.filter((n) => n.frozen).map((n) => n.id).sort(),
+      [-2, mappedInput],
+    );
+    for (const n of outputs) {
+      const targetId = n.id === -1 ? -2 : -1;
+      const imported = loaded.neurons.find((n) => n.id === targetId)!;
+      assertEquals(imported.bias, n.bias);
+      assertEquals(imported.squash, n.squash);
+      assertEquals(imported.frozen === true, n.id === -1);
+    }
+    for (const edge of source.synapses) {
+      const fromId = inputCount === 2 ? 1 - edge.from : edge.from;
+      const toId = source.neurons[edge.to].id === -1 ? -2 : -1;
+      const imported = loaded.synapses.find((s) =>
+        loaded.neurons[s.from].id === fromId &&
+        loaded.neurons[s.to].id === toId
+      )!;
+      assertEquals(imported.weight, edge.weight);
+      assertEquals(
+        imported.frozen === true,
+        fromId === mappedInput && toId === -2,
+      );
+    }
+  }
   const source = new Creature(2, 2);
-  const checkpoint = exportCheckpoint(source, {
-    frozenNeuronIds: [0, -1],
-    frozenSynapseKeys: ["0->-1:"],
-  });
-  const loaded = importCheckpoint(JSON.parse(JSON.stringify(checkpoint)), {
-    inputIdMapping: new Map([[0, 1], [1, 0]]),
-    outputIdMapping: new Map([[-1, -2], [-2, -1]]),
-  });
-  assertEquals(loaded.neurons.filter((n) => n.frozen).map((n) => n.id).sort(), [
-    -2,
-    1,
-  ]);
-  assertEquals(
-    loaded.synapses.filter((s) => s.frozen).map(
-      (s) => [loaded.neurons[s.from].id, loaded.neurons[s.to].id],
-    ),
-    [[1, -2]],
-  );
   const removed = exportCheckpoint(source, { frozenNeuronIds: [1] });
   const error = assertThrows(
     () => importCheckpoint(removed, { targetInputCount: 1 }),
