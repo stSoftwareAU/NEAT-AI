@@ -1,13 +1,10 @@
-import { assertThrows } from "@std/assert";
+import { assertExists, assertThrows } from "@std/assert";
 import { TopologyError } from "@errors/TopologyError.ts";
 import {
   calculateSquashError,
   findCandidateSquash,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts";
 import { makeSimpleCreature } from "../fixtures/SimpleCreatures.ts";
-
-// Integer ID for hidden-1 in makeSimpleCreature (explicit id in fixture).
-const HIDDEN_1_ID = 5001;
 
 Deno.test("calculateSquashError throws TopologyError when activation is undefined", () => {
   assertThrows(
@@ -23,12 +20,14 @@ Deno.test("calculateSquashError throws TopologyError when activation is undefine
 
 Deno.test("findCandidateSquash throws TopologyError when record value is undefined", () => {
   const creature = makeSimpleCreature();
+  const hidden = creature.neurons.find((n) => n.uuid === "hidden-1");
+  assertExists(hidden);
 
   assertThrows(
     () =>
       findCandidateSquash(
         creature,
-        HIDDEN_1_ID,
+        hidden.id,
         [{
           activation: 0.5,
           value: undefined as unknown as number,
@@ -45,12 +44,14 @@ Deno.test("findCandidateSquash throws TopologyError when record value is undefin
 
 Deno.test("findCandidateSquash throws TopologyError when record activation is undefined", () => {
   const creature = makeSimpleCreature();
+  const hidden = creature.neurons.find((n) => n.uuid === "hidden-1");
+  assertExists(hidden);
 
   assertThrows(
     () =>
       findCandidateSquash(
         creature,
-        HIDDEN_1_ID,
+        hidden.id,
         [{
           activation: undefined as unknown as number,
           value: 0.5,

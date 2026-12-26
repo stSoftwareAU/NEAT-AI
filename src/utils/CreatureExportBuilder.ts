@@ -6,6 +6,7 @@ import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
 import type { SynapseExport } from "@architecture/SynapseInterfaces.ts";
 import { type Creature, CURRENT_CREATURE_SEMANTIC_VERSION } from "@creature";
 import { neuronUuid } from "@neuron/NeuronSerialization.ts";
+import { markLiveNeuronHandle } from "@architecture/NeuronId.ts";
 
 export class CreatureExportBuilder {
   private readonly creature: Creature;
@@ -65,6 +66,7 @@ export class CreatureExportBuilder {
       const tojson = neuron.exportJSON() as NeuronExport & { id?: number };
       if (includeIds) {
         tojson.id = neuron.id;
+        markLiveNeuronHandle(tojson);
       }
 
       json.neurons[i - input] = tojson;

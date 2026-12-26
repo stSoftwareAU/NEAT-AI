@@ -77,9 +77,13 @@ Deno.writeTextFileSync("checkpoint.json", JSON.stringify(checkpoint));
 ### `importCheckpoint(checkpoint, options?)`
 
 Imports a checkpoint to create a creature for a new task, handling UUID mapping
-when input/output dimensions differ from the source task. The new task's
-input/output counts are passed through `options.targetInputCount` /
-`options.targetOutputCount` — not as positional arguments.
+when input/output dimensions differ from the source task. Hidden/constant
+runtime IDs follow the
+[creature import admission policy](CREATURE.md#runtime-neuron-id-admission),
+including the normalisation pass before loading (`suppliedIds: true`).
+
+The new task's input/output counts are passed through `options.targetInputCount`
+/ `options.targetOutputCount` — not as positional arguments.
 
 ```typescript
 type CheckpointImportOptions = {

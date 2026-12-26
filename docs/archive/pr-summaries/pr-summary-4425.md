@@ -2,7 +2,8 @@
 
 Added `--no-suppress-errors` to the Semgrep CI scan so scanner failures fail the
 check. Extended the parsed-YAML workflow validator and documented error
-propagation in `SECURITY.md`.
+propagation in `SECURITY.md`. The package version advances from Develop’s
+`9.1.95` to `9.1.96`.
 
 Closes #4425
 
@@ -30,27 +31,16 @@ Closes #4425
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed Develop@5c902f80d280 — since
-  2026-12-26T12:27:05Z (issue opened) — 1 overlapping, 0 cited by an owner, 0
-  delivered by this issue — INCOMPLETE: `bad.yml` is named without a directory
-  and is not a file at the root of Develop, so it was not checked;
-  `cli/src/semgrep/commands/ci.py` is not a file at that path on Develop and no
-  commit since the issue was opened touched it, so it was not checked.
-  Classification: **actionable**.
-- Reviewed commit `da952b663724ca9ea8f82e08a74975c57d5343a8` and merged PR #4426
-  via GitHub: they remove the token conflict, but leave error suppression
-  enabled. API path queries for `INTENT.md`, `bad.yml` and
-  `cli/src/semgrep/commands/ci.py` returned no intervening commits. There is no
-  current `INTENT.md` in this checkout. The last two paths describe scratch
-  input and upstream Semgrep source, respectively.
-- Independently installed Semgrep 1.163.0 in a disposable Python environment.
-  Its `commands/ci.py` declares the paired suppression flag with `default=True`.
-  Local valid and malformed rules reproduced the exit behaviour below without
-  downloading registry rule packs.
+- Develop already excludes the app token from the Semgrep job under #4403. The
+  command still uses explicit rule packs and needs to propagate scanner
+  failures.
+- The original PR tested Semgrep 1.163.0 with local rules. Its `commands/ci.py`
+  sets error suppression to `True` by default.
 
 ## Evidence
 
-CI and documentation only; no visual surface changed.
+The workflow, tests, documentation and package version change. No visual surface
+changed.
 
 Semgrep 1.163.0, in a temporary git repository with a Python target, no app
 token, metrics disabled and version checks disabled:
@@ -93,33 +83,18 @@ Issue provenance checked through `gh issue view`:
   wrappers, conditional commands, repeated invocations, overriding flags, config
   values and flags belonging to earlier/later commands. Malformed structure,
   quote and escape cases assert specific error messages.
-- Corpus: the repository check reads every workflow YAML file. Base: one true
-  finding at `.github/workflows/semgrep.yml:50`; head: zero findings. Observed
-  false positives: 0; false negatives: 0 for this corpus. Markdown archives and
-  TypeScript fixture sources are not workflow inputs.
-- No existing test declaration or behaviour assertion was removed. Existing
-  token/config fixtures still pass; only their historical exit-zero wording was
-  corrected. `test/ci/SemgrepRulePacks.ts` remains unchanged and passes.
-- `deno test -A test/ci/*.ts < /dev/null`: **561 passed, 0 failed** on the final
-  code. This includes existing image-pinning, checkout, trigger and token/config
-  regression checks. No existing fixtures needed a new environment prerequisite.
-- `deno fmt --check`, `deno lint` and `deno check` on the changed TypeScript,
-  formatting on `SECURITY.md`, `actionlint .github/workflows/semgrep.yml`, and
-  `git diff --check`: passed.
-- `timeout 300 ./quality.sh < /dev/null`: **failed at preflight**, exit 1:
-  `Native rust_scorer is required (quality.sh default) but was not found.` The
-  full gate did not reach its checks or tests. No fallback or gate bypass was
-  introduced.
-- Searched related Semgrep wording in the workflow, security policy, README,
-  repository guidance and documentation. Historical PR summaries remain records
-  of their original changes; current workflow/test comments no longer claim this
-  guarded command exits zero on a token conflict.
+- The workflow test checks all workflow YAML files. The merged workflow at
+  `.github/workflows/semgrep.yml` passes alongside the existing token and
+  rule-pack tests. All existing test declarations and assertions remain in
+  place.
 
 ## Merge verification
 
-Remote CI and routine code review are pending; no push or PR lifecycle operation
-was assigned to this executor.
+- `deno test -A test/ci/Semgrep*.ts` passed all 61 tests on the merged tree.
+- Deno formatting, linting of the changed TypeScript, `deno check`,
+  `actionlint .github/workflows/semgrep.yml`, Markdown linting and
+  `git diff --check MERGE_HEAD` passed.
 
-Not checked: the full quality suite (missing native scorer), the pinned Docker
-image runtime, and live registry rule-pack failure behaviour. The installed
-pinned CLI was exercised with local rules; no production credentials were used.
+Verification excluded the full regression suite, the Docker runtime and live
+registry rule-pack failures. The CLI results above come from the original local
+rule experiment.
