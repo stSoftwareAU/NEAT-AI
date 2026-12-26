@@ -299,11 +299,11 @@ Deno.test(
 
 /**
  * Issue #3356 — the semgrep `semgrep` job only checks out the repo and runs
- * `semgrep ci` (a SAST scan authenticated via SEMGREP_APP_TOKEN, not the
- * checkout credential); it never pushes back or fetches private submodules. The
- * default `persist-credentials: true` still writes the workflow `GITHUB_TOKEN`
- * into `.git/config`, where a later step running PR-controlled code could read
- * it. The read-only checkout must set `persist-credentials: false`.
+ * `semgrep ci` (a SAST scan that needs no credential); it never pushes back or
+ * fetches private submodules. The default `persist-credentials: true` still
+ * writes the workflow `GITHUB_TOKEN` into `.git/config`, where a later step
+ * running PR-controlled code could read it. The read-only checkout must set
+ * `persist-credentials: false`.
  */
 Deno.test(
   ".github/workflows/semgrep.yml checkout must set persist-credentials: false (Issue #3356)",
