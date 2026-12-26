@@ -7,9 +7,12 @@
  * required `update-version` check stayed green with no bump pushed, letting the
  * PR merge at the base branch's version.
  *
+ * Issue #4401 — the PAT reaches git only through the credential helper: never
+ * in git's arguments, the step's output or git config, raw or base64-encoded.
+ *
  * These tests execute the committed run block under `bash` with stub `git` and
- * `base64` binaries on `PATH`, and assert on the exit code, the error output and
- * the arguments `git` actually received.
+ * `gh` binaries on `PATH`, and assert on the exit code, the output, the
+ * arguments `git` actually received and the credential git would have sent.
  */
 
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
@@ -20,17 +23,23 @@ const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
 const WORKFLOW = ".github/workflows/update-package-version.yml";
 const STEP_NAME = "Push Version Update";
 
+const PAT = "fake-pat";
+const BASIC = btoa(`x-access-token:${PAT}`);
+
 interface Step {
   name?: string;
   run?: string;
+  env?: Record<string, string>;
 }
 
 interface Workflow {
   jobs?: Record<string, { steps?: Step[] }>;
 }
 
-/** The `run:` script of the push step, as committed. */
-async function pushStepRunBlock(): Promise<string> {
+/** The `run:` script and `env:` map of the push step, as committed. */
+async function pushStep(): Promise<
+  { run: string; env: Record<string, string> }
+> {
   const wf = parse(
     await Deno.readTextFile(join(REPO_ROOT, WORKFLOW)),
   ) as Workflow;
@@ -41,66 +50,170 @@ async function pushStepRunBlock(): Promise<string> {
         typeof step.run === "string",
         `${WORKFLOW} step "${STEP_NAME}" has no run: block`,
       );
-      return step.run;
+      return { run: step.run, env: step.env ?? {} };
     }
   }
   throw new Error(`${WORKFLOW} has no step named "${STEP_NAME}"`);
 }
 
+/**
+ * Records the arguments of a push and asks the real git which credential it
+ * would send with the options given before `push`. Anything other than a push
+ * is handed to the real git. Stripping the first `PATH` entry skips this stub
+ * but keeps the `gh` stub.
+ */
+const GIT_STUB = [
+  "#!/usr/bin/env bash",
+  "set -uo pipefail",
+  "options=()",
+  "is_push=0",
+  'for arg in "$@"; do',
+  '  if [[ "$arg" == "push" ]]; then',
+  "    is_push=1",
+  "    break",
+  "  fi",
+  '  options+=("$arg")',
+  "done",
+  'if [[ "$is_push" == "0" ]]; then',
+  '  PATH="${PATH#*:}" exec git "$@"',
+  "fi",
+  'printf \'%s\\n\' "$@" >> "$STUB_GIT_ARGS"',
+  "printf 'protocol=https\\nhost=github.com\\n\\n' |",
+  '  PATH="${PATH#*:}" git ${options[@]+"${options[@]}"} credential fill \\',
+  '  > "$STUB_CREDENTIAL" 2>/dev/null || true',
+  'if [[ "$STUB_GIT_EXIT" != "0" ]]; then',
+  "  echo 'remote: Permission to stSoftwareAU/NEAT-AI.git denied to github-actions[bot].' >&2",
+  "  echo \"fatal: unable to access 'https://github.com/stSoftwareAU/NEAT-AI.git/': The requested URL returned error: 403\" >&2",
+  '  exit "$STUB_GIT_EXIT"',
+  "fi",
+  "exit 0",
+  "",
+].join("\n");
+
+/**
+ * Mirrors the contract of `gh auth git-credential` as observed on gh 2.108.0:
+ * https://github.com/cli/cli/blob/v2.108.0/pkg/cmd/auth/gitcredential/helper.go
+ */
+const GH_STUB = [
+  "#!/usr/bin/env bash",
+  "set -uo pipefail",
+  'case "$*" in',
+  '  "auth git-credential get")',
+  '    [[ -n "${GH_TOKEN:-}" ]] || exit 1',
+  "    cat > /dev/null",
+  "    printf 'protocol=https\\nhost=github.com\\nusername=x-access-token\\npassword=%s\\n' \"$GH_TOKEN\"",
+  "    ;;",
+  '  "auth git-credential store" | "auth git-credential erase")',
+  "    cat > /dev/null",
+  "    ;;",
+  "  *)",
+  '    echo "gh stub: unexpected arguments: $*" >&2',
+  "    exit 2",
+  "    ;;",
+  "esac",
+  "",
+].join("\n");
+
 interface PushResult {
   code: number;
+  stdout: string;
   stderr: string;
-  /** One line per argument `git` received. */
+  /** One line per argument `git push` received. */
   gitArgs: string[];
+  /** What `git credential fill` answered for the push, or "". */
+  credential: string;
+  /** Each place the PAT appears, raw or base64-encoded. */
+  leaks: string[];
 }
 
-async function runPushStep(gitExit: number): Promise<PushResult> {
-  const run = await pushStepRunBlock();
+/** The file's text, or "" when it does not exist. */
+async function readIfPresent(path: string): Promise<string> {
+  try {
+    return await Deno.readTextFile(path);
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return "";
+    throw error;
+  }
+}
+
+async function runPushStep(
+  gitExit: number,
+  suffix = "",
+): Promise<PushResult> {
+  const step = await pushStep();
+  const stepEnv: Record<string, string> = {};
+  for (const [name, value] of Object.entries(step.env)) {
+    if (value !== "${{ secrets.ACTIONS_PUSH }}") {
+      throw new Error(`unexpected env entry on the push step: ${name}`);
+    }
+    stepEnv[name] = PAT;
+  }
+
   const dir = await Deno.makeTempDir({ prefix: "issue4375-" });
   try {
-    const bin = join(dir, "bin");
-    await Deno.mkdir(bin);
+    const gitBin = join(dir, "git-bin");
+    const ghBin = join(dir, "gh-bin");
+    await Deno.mkdir(gitBin);
+    await Deno.mkdir(ghBin);
+    await Deno.writeTextFile(join(gitBin, "git"), GIT_STUB);
+    await Deno.writeTextFile(join(ghBin, "gh"), GH_STUB);
+    await Deno.chmod(join(gitBin, "git"), 0o755);
+    await Deno.chmod(join(ghBin, "gh"), 0o755);
     const gitArgsPath = join(dir, "git_args");
-    await Deno.writeTextFile(
-      join(bin, "git"),
-      "#!/usr/bin/env bash\n" +
-        'printf \'%s\\n\' "$@" >> "$STUB_GIT_ARGS"\n' +
-        'if [[ "$STUB_GIT_EXIT" != "0" ]]; then\n' +
-        "  echo 'remote: Permission to stSoftwareAU/NEAT-AI.git denied to github-actions[bot].' >&2\n" +
-        "  echo \"fatal: unable to access 'https://github.com/stSoftwareAU/NEAT-AI.git/': The requested URL returned error: 403\" >&2\n" +
-        '  exit "$STUB_GIT_EXIT"\n' +
-        "fi\n" +
-        "exit 0\n",
-    );
-    // The step's `base64 -w0` is GNU-only; stubbing keeps the test portable.
-    await Deno.writeTextFile(
-      join(bin, "base64"),
-      "#!/usr/bin/env bash\ncat > /dev/null\nprintf 'STUBB64'\n",
-    );
-    await Deno.chmod(join(bin, "git"), 0o755);
-    await Deno.chmod(join(bin, "base64"), 0o755);
+    const credentialPath = join(dir, "credential");
     await Deno.writeTextFile(gitArgsPath, "");
 
-    const { code, stderr } = await new Deno.Command("bash", {
-      args: ["-c", run],
+    const path = Deno.env.get("PATH") ?? "/usr/bin:/bin";
+    const baseEnv = { HOME: dir, GIT_CONFIG_NOSYSTEM: "1" };
+    const init = await new Deno.Command("git", {
+      args: ["init", "-q", "repo"],
       cwd: dir,
       clearEnv: true,
-      env: {
-        PATH: `${bin}:${Deno.env.get("PATH") ?? "/usr/bin:/bin"}`,
-        HOME: dir,
-        GH_PAT: "fake-pat",
-        STUB_GIT_EXIT: String(gitExit),
-        STUB_GIT_ARGS: gitArgsPath,
-      },
+      env: { ...baseEnv, PATH: path },
       stdout: "null",
       stderr: "piped",
     }).output();
+    assertEquals(init.code, 0, new TextDecoder().decode(init.stderr));
+    const repo = join(dir, "repo");
 
+    const output = await new Deno.Command("bash", {
+      args: ["-c", `${step.run}\n${suffix}`],
+      cwd: repo,
+      clearEnv: true,
+      env: {
+        ...stepEnv,
+        ...baseEnv,
+        PATH: `${gitBin}:${ghBin}:${path}`,
+        GIT_TERMINAL_PROMPT: "0",
+        STUB_GIT_EXIT: String(gitExit),
+        STUB_GIT_ARGS: gitArgsPath,
+        STUB_CREDENTIAL: credentialPath,
+      },
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+
+    const stdout = new TextDecoder().decode(output.stdout);
+    const stderr = new TextDecoder().decode(output.stderr);
     const argsText = await Deno.readTextFile(gitArgsPath);
+    const gitConfig = await Deno.readTextFile(join(repo, ".git", "config")) +
+      await readIfPresent(join(dir, ".gitconfig"));
+
+    const places: [string, string][] = [
+      ["git arguments", argsText],
+      ["step output", `${stdout}\n${stderr}`],
+      ["git config", gitConfig],
+    ];
+    const secrets = [PAT, BASIC, btoa(PAT)];
     return {
-      code,
-      stderr: new TextDecoder().decode(stderr),
+      code: output.code,
+      stdout,
+      stderr,
       gitArgs: argsText === "" ? [] : argsText.replace(/\n$/, "").split("\n"),
+      credential: await readIfPresent(credentialPath),
+      leaks: places
+        .filter(([, text]) => secrets.some((secret) => text.includes(secret)))
+        .map(([place]) => place),
     };
   } finally {
     await Deno.remove(dir, { recursive: true });
@@ -124,7 +237,7 @@ Deno.test(
 );
 
 Deno.test(
-  "update-package-version push step succeeds and pushes with the per-command auth header (Issue #4375)",
+  "update-package-version push step succeeds and pushes to origin (Issue #4375)",
   async () => {
     const result = await runPushStep(0);
     assertEquals(result.code, 0, result.stderr);
@@ -132,11 +245,54 @@ Deno.test(
       !result.stderr.includes("::error::"),
       "a successful push must not report an error",
     );
-    assertEquals(result.gitArgs, [
-      "-c",
-      "http.https://github.com/.extraheader=AUTHORIZATION: basic STUBB64",
-      "push",
-      "origin",
-    ]);
+    assertEquals(result.gitArgs.slice(-2), ["push", "origin"]);
   },
 );
+
+Deno.test(
+  "update-package-version push step gives git the PAT only through the credential helper (Issue #4401)",
+  async () => {
+    const result = await runPushStep(0);
+    assertEquals(result.code, 0, result.stderr);
+    assertEquals(result.leaks, []);
+    const lines = result.credential.split("\n");
+    assert(lines.includes("username=x-access-token"), result.credential);
+    assert(lines.includes("password=fake-pat"), result.credential);
+
+    const failed = await runPushStep(1);
+    // Positive control: the failing push was reached.
+    assertEquals(failed.gitArgs.slice(-2), ["push", "origin"]);
+    assertEquals(failed.leaks, []);
+  },
+);
+
+/** Controls: each deliberate leak appended to the step must be detected. */
+const LEAK_CONTROLS = [
+  {
+    name: "encoded output",
+    suffix: `printf 'x-access-token:%s' "$GH_TOKEN" | base64`,
+    leak: "step output",
+  },
+  {
+    name: "auth header argument",
+    suffix:
+      `git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64)" push origin`,
+    leak: "git arguments",
+  },
+  {
+    name: "persisted config",
+    suffix: `git config credential.token "$GH_TOKEN"`,
+    leak: "git config",
+  },
+];
+
+for (const control of LEAK_CONTROLS) {
+  Deno.test(
+    `update-package-version push step harness detects a leak by ${control.name} (Issue #4401)`,
+    async () => {
+      const result = await runPushStep(0, control.suffix);
+      assertEquals(result.code, 0, result.stderr);
+      assertEquals(result.leaks, [control.leak]);
+    },
+  );
+}
