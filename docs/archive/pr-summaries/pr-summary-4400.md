@@ -8,7 +8,8 @@ in git's arguments or `.git/config`. Closes #4400.
 
 The PR also carries the routine `bump-deps.sh` refresh of `@stsoftware/tags`, a
 runtime dependency of the published package, from 1.0.42 to 1.0.44 in
-`deno.json` and `deno.lock`. It is not part of the fix.
+`deno.json` and `deno.lock`, and the automatic patch version increment in
+`deno.json` from 9.1.80 to 9.1.81. Neither is part of the fix.
 
 ## Spec
 
@@ -29,6 +30,10 @@ runtime dependency of the published package, from 1.0.42 to 1.0.44 in
 - The helper is scoped to `https://github.com`, keeping the host restriction the
   old header had. The empty `credential.helper=` first drops any configured
   helper, so none can store the PAT.
+- The config key is `credential.https://github.com/.helper`, with a `/` ending
+  the URL, as the old `http.https://github.com/.extraheader` key had. Without it
+  the fleet review scan read the host as `github.com.helper=` and blocked the
+  row with `a host could not be read`. The push destination is unchanged.
 - `# shellcheck disable=SC2016` covers the deliberate single quotes, which
   `actionlint` would otherwise report.
 - `update-package-version.yml` has the same header pattern. It is tracked by
@@ -44,9 +49,18 @@ runtime dependency of the published package, from 1.0.42 to 1.0.44 in
 
 ## Evidence
 
-- VibeCoder's `encodedSecretCommand` check, run over the push step, reports
-  `base64` for the base workflow and nothing for this branch.
-- The committed helper string, with only its URL scope pointed at a local HTTP
+Both scanners below were run from VibeCoder@71ba48d19262.
+
+- `scanSecretExfiltration`, the scan behind #4400, reports
+  `encoded-secret-output` for the base `quality.yml` and nothing for this
+  branch.
+- `scanSecretExposure`, the fleet review scan, over this branch's `.github`
+  diff: it reported `a host could not be read` before the `/` was added to the
+  scope, and no finding after.
+- Real git 2.47.3 offered a synthetic credential under the `https://github.com/`
+  scope to `https://github.com`, with or without a path, and not to `http`,
+  `api.github.com`, `github.com.evil.example`, `example.invalid` or port 8443.
+- The committed run block, with only its URL scope pointed at a local HTTP
   server requiring Basic auth: the correct synthetic PAT updated the ref, a
   wrong one was refused, and neither appeared in the output. This was a one-off
   check, not a committed test.
@@ -84,7 +98,8 @@ flowchart LR
 - `deno test --allow-all test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts`:
   24 passed, 0 failed.
 - `deno fmt --check`, `deno lint src test bench mod.ts`, `deno check` on the two
-  test files, `cspell` on the changed files and `markdownlint-cli2`: passed.
+  test files, `cspell -c docs/cspell.json` on the changed workflow, test and
+  Markdown files and `markdownlint-cli2`: passed.
 - `timeout 240 ./quality.sh < /dev/null`: failed at preflight with
   `Native rust_scorer is required (quality.sh default) but was not found.` No
   full-gate checks ran.

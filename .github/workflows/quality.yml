@@ -401,7 +401,8 @@ jobs:
       # which hands it to git over a pipe: the script never encodes or prints it
       # and it is not in git's arguments (Issue #4400). The empty
       # `credential.helper=` drops any helper already configured, and the URL
-      # scope limits the PAT to https://github.com.
+      # scope limits the PAT to https://github.com. Keep the `/` that ends the
+      # scope: without it, host scanners read `github.com.helper=` as the host.
       - name: Push Changes
         if: steps.branch_setup.outputs.branch_name != ''
         env:
@@ -412,5 +413,5 @@ jobs:
           # Single quotes are deliberate: the helper expands GH_PAT, not argv.
           # shellcheck disable=SC2016
           git -c credential.helper= \
-            -c credential.https://github.com.helper='!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_PAT"; }; f' \
+            -c credential.https://github.com/.helper='!f() { test "$1" = get || return 0; echo username=x-access-token; echo "password=$GH_PAT"; }; f' \
             push origin "$BRANCH_NAME"

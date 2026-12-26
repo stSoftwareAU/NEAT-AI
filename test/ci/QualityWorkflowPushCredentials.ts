@@ -210,7 +210,7 @@ async function weakenedRun(target: string, replacement: string) {
 Deno.test("credential validator detects a helper offered to any host", async () => {
   const result = await exercisePush(
     await weakenedRun(
-      "credential.https://github.com.helper=",
+      "credential.https://github.com/.helper=",
       "credential.helper=",
     ),
   );
