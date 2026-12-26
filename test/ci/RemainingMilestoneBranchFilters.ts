@@ -1,15 +1,14 @@
-import { assert } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { parse } from "@std/yaml";
 
 /**
- * Verifies the four remaining PR quality gates run on milestone feature-branch
- * PRs, not just PRs into `Develop` (Issue #3606).
+ * Verifies PR quality gates, including CodeQL, cover milestone feature-branch
+ * PRs as well as PRs into `Develop`.
  *
  * Milestone sub-issue PRs target a shared `milestone/<slug>` branch (planning
- * delivery workflow). While five sibling workflows were fixed earlier (Issues
- * #3359–#3363), shellcheck, spellcheck, dependency-review and bench were
- * missed, so those gates never ran on milestone PRs. Adding the single-level
- * `milestone/*` glob (milestone names have no nested slashes) restores them.
+ * delivery workflow). The single-level `milestone/*` glob covers milestone
+ * names without nested slashes. CodeQL retains its PR event types and its
+ * Develop-only push filter (Issue #4406).
  *
  * These are "what" tests: they parse the committed workflow YAML and assert on
  * the resulting `pull_request.branches` filter, not on how it is written.
@@ -17,31 +16,39 @@ import { parse } from "@std/yaml";
 
 interface PullRequestTrigger {
   branches?: string[];
+  types?: string[];
 }
 
 interface Workflow {
-  on?: { "pull_request"?: PullRequestTrigger };
+  on?: {
+    "pull_request"?: PullRequestTrigger;
+    push?: { branches?: string[] };
+  };
 }
+
+const CODEQL_WORKFLOW = ".github/workflows/codeql.yml";
 
 const WORKFLOWS = [
   ".github/workflows/shellcheck.yml",
   ".github/workflows/spellcheck.yaml",
   ".github/workflows/dependency-review.yml",
   ".github/workflows/bench.yaml",
+  CODEQL_WORKFLOW,
 ];
 
-async function readBranches(path: string): Promise<string[] | undefined> {
+async function readWorkflow(path: string): Promise<Workflow> {
   const text = await Deno.readTextFile(path);
   // `@std/yaml` keeps `on` as the string key "on" (it is not coerced to the
   // YAML 1.1 boolean `true`), so `wf.on` is the trigger map.
-  return (parse(text) as Workflow).on?.pull_request?.branches;
+  return parse(text) as Workflow;
 }
 
 for (const workflow of WORKFLOWS) {
   Deno.test(
-    `${workflow} pull_request branch filter includes milestone/* (Issue #3606)`,
+    `${workflow} pull_request branch filter includes milestone/*`,
     async () => {
-      const branches = await readBranches(workflow);
+      const branches = (await readWorkflow(workflow)).on?.pull_request
+        ?.branches;
 
       assert(
         Array.isArray(branches) && branches.length > 0,
@@ -65,3 +72,14 @@ for (const workflow of WORKFLOWS) {
     },
   );
 }
+
+Deno.test("CodeQL retains PR event types and Develop-only pushes", async () => {
+  const workflow = await readWorkflow(CODEQL_WORKFLOW);
+  assertEquals(workflow.on?.pull_request?.types, [
+    "opened",
+    "synchronize",
+    "reopened",
+    "ready_for_review",
+  ]);
+  assertEquals(workflow.on?.push?.branches, ["Develop"]);
+});
