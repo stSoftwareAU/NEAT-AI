@@ -275,13 +275,15 @@ need a token with read access there.
 
 The lockfile records supported direct actions and their remote composite action
 dependencies. The CLI does not lock reusable-workflow calls or follow local `./`
-actions. `--ignore-local-actions` explicitly accepts that gap for our local
-setup action. Keep SHA pins in workflows, reusable-workflow calls and composite
-action files: `test/ci/WorkflowActionPinning.ts` checks those separately.
-Container images are outside lockfile coverage. This repository’s workflow
-images retain their separate digest checks; unpinned images inside upstream
-actions produce CLI warnings. Lockfile verification is additional protection; it
-does not replace SHA pinning.
+actions. `--ignore-local-actions` explicitly accepts that gap for every local
+composite action under `.github/actions/` (currently `setup-neat` and
+`native-engine`), including the remote actions they call. Keep SHA pins in
+workflows, reusable-workflow calls and composite action files:
+`test/ci/WorkflowActionPinning.ts` checks those separately. Container images are
+outside lockfile coverage. This repository’s workflow images retain their
+separate digest checks; unpinned images inside upstream actions produce CLI
+warnings. Lockfile verification is additional protection; it does not replace
+SHA pinning.
 
 ## 🔄 Development Workflow
 
