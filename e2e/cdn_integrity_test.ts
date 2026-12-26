@@ -1,5 +1,6 @@
 // deno-lint-ignore-file no-await-in-loop
 // Keep browser scenarios sequential to bound Chromium resource use.
+// cspell:ignore fulfill
 import { assertEquals } from "@std/assert";
 // Resolve the harness even when the security gate restores the base import map.
 // deno-lint-ignore no-import-prefix

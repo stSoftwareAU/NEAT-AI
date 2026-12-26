@@ -95,6 +95,8 @@ file with
 its bytes with the corresponding file from the release’s verified npm package,
 then compute:
 
+<!-- cspell:ignore dgst -->
+
 ```sh
 openssl dgst -sha384 -binary asset.js | openssl base64 -A
 ```
