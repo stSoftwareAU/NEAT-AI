@@ -1,16 +1,11 @@
 /**
  * Issue #2704 - security regression test.
  *
- * `Creature` activation compilers build JavaScript source strings by
- * template-interpolating `neuron.bias` and synapse `weight` directly into
- * `new Function()` bodies. The default JSON-load path
- * (`CreatureSerialization.fromJSON` -> `Neuron.fromJSON`) must therefore
- * reject any creature JSON whose `bias` or `weight` is not a finite number
- * so attacker-crafted strings cannot reach the function compiler.
- *
- * These tests exercise the load path directly with payloads that, prior to
- * the fix, would have flowed unvalidated into `new Function(...)` and run
- * arbitrary JS in the host process.
+ * The default JSON-load path (`CreatureSerialization.fromJSON` ->
+ * `Neuron.fromJSON`) must reject any creature JSON whose `bias` or `weight` is
+ * not a finite number. NEAT-AI once compiled those values into `new Function()`
+ * bodies, where these payloads would have run arbitrary JS in the host process.
+ * That code is gone; the load path still refuses them.
  */
 
 import { assertEquals, assertThrows } from "@std/assert";
@@ -141,10 +136,9 @@ Deno.test("CreatureSerialization.fromJSON rejects missing weight on synapse", ()
 });
 
 /**
- * Issue #3671 — `from`/`to` are the third and fourth values interpolated into
- * `new Function()` bodies (`activations[${from}] * ${weight}` in
- * NeuronActivation.ts). Prior to the fix the `SynapseInternal` fallback in
- * `loadFrom` copied the parsed value verbatim with no type or range check.
+ * Issue #3671 — `from`/`to` get the same guard. Prior to the fix the
+ * `SynapseInternal` fallback in `loadFrom` copied the parsed value verbatim with
+ * no type or range check.
  */
 
 /** Skeleton whose synapses use raw integer indices (the `SynapseInternal` fallback path). */

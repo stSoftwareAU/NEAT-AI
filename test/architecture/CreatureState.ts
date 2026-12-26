@@ -172,11 +172,8 @@ Deno.test("CreatureState - clear() resets all maps", () => {
   state.node(0);
   state.node(1);
   state.connection(0, 1);
-  state.preparedNeurons = true;
 
   state.clear();
-
-  assertEquals(state.preparedNeurons, false);
 
   // After clear, node() should return a fresh NeuronState
   const ns = state.node(0);

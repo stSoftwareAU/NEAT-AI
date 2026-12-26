@@ -120,7 +120,6 @@ export class CreatureState {
    */
   private stateGeneration = 0;
   public activations: Float32Array = new Float32Array(0);
-  public preparedNeurons = false;
 
   constructor(creature: Creature) {
     this.creature = creature;
@@ -242,7 +241,6 @@ export class CreatureState {
   }
 
   clear() {
-    this.preparedNeurons = false;
     // Replace each NeuronState with a fresh instance rather than resetting
     // in place. External code (e.g. traceJSON) may hold references to the
     // old NeuronState objects and expects their accumulated values to remain.

@@ -75,9 +75,8 @@ uses:
 - a scalar squash contributes `derivative(name, value) * weight` (from
   `@wasm/ActivationMethods.ts`), where
   `value = bias + Σ activation(from) * weight` over **every** inward synapse,
-  matching the aggregation `NeuronActivation.makeFunction` compiles. A squash
-  that has no derivative raises an `ActivationError` rather than being recorded
-  as a zero slope;
+  matching neat-core's forward pass. A squash that has no derivative raises an
+  `ActivationError` rather than being recorded as a zero slope;
 - `MINIMUM` / `MAXIMUM` route the whole gradient to the winning inward synapse,
   and `RUNNER_UP_LEAK_FRACTION × runnerUpProximity(...)` of it to a loser inside
   the proximity window (Issue #1874) — the constant is exported from

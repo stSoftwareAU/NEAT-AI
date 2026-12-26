@@ -89,6 +89,8 @@
  * a host-only breach now reports the host-only breach first. Both are still
  * reported, both still throw, and no creature passes that did not before.
  */
+// Validation runs in neat-core and has no fallback, so load it on import.
+import "@wasm/WasmAutoInit.ts";
 import type { Creature } from "@creature";
 import type { Neuron } from "@architecture/Neuron.ts";
 import {

@@ -6,6 +6,9 @@ import { squash, unSquash } from "@wasm/ActivationMethods.ts";
 /** Pre-squash values are held within +/-1e12, where f32 is too coarse. */
 const limit = (value: number) => Math.max(-1e12, Math.min(1e12, value));
 
+/** neat-core works in f32, which holds about seven significant digits. */
+const tolerance = (value: number) => Math.max(0.1, Math.abs(value) * 1e-7);
+
 for (const activation of Activations.list()) {
   if (!hasScalarSquash(activation)) continue;
   const name = activation.getName();
@@ -15,7 +18,12 @@ for (const activation of Activations.list()) {
       const target = Math.max(low, Math.min(high, raw));
       const value = limit(unSquash(name, target));
       const again = limit(unSquash(name, squash(name, value), value));
-      assertAlmostEquals(again, value, 0.1, `${name} at ${target}`);
+      assertAlmostEquals(
+        again,
+        value,
+        tolerance(value),
+        `${name} at ${target}`,
+      );
     }
   });
 }

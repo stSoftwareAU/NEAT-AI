@@ -1,4 +1,3 @@
-import type { SimplifyBiasInterface } from "@optimize/SimplifyBiasInterface.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 
@@ -14,7 +13,7 @@ import type { ActivationInterface } from "@methods/activations/ActivationInterfa
  * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
  * is called through `@wasm/ActivationMethods.ts`.
  */
-export class TAN implements ActivationInterface, SimplifyBiasInterface {
+export class TAN implements ActivationInterface {
   public mutationProbability = 2;
   public static readonly NAME = "TAN";
 
@@ -29,9 +28,5 @@ export class TAN implements ActivationInterface, SimplifyBiasInterface {
 
   getName(): string {
     return TAN.NAME;
-  }
-
-  simplifyBias(bias: number): number {
-    return bias % Math.PI;
   }
 }
