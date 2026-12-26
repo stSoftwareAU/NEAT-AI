@@ -278,10 +278,10 @@ dependencies. The CLI does not lock reusable-workflow calls or follow local `./`
 actions. `--ignore-local-actions` explicitly accepts that gap for our local
 setup action. Keep SHA pins in workflows, reusable-workflow calls and composite
 action files: `test/ci/WorkflowActionPinning.ts` checks those separately.
-Container images are outside lockfile coverage. This repository’s workflow images
-retain their separate digest checks; unpinned images inside upstream actions
-produce CLI warnings. Lockfile verification is additional protection; it does not
-replace SHA pinning.
+Container images are outside lockfile coverage. This repository’s workflow
+images retain their separate digest checks; unpinned images inside upstream
+actions produce CLI warnings. Lockfile verification is additional protection; it
+does not replace SHA pinning.
 
 ## 🔄 Development Workflow
 

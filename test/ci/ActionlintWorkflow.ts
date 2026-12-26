@@ -38,7 +38,7 @@ interface Step {
   uses?: string;
   run?: string;
   env?: Record<string, string>;
-  if?: string;
+  if?: string | boolean;
   "continue-on-error"?: boolean;
 }
 
@@ -230,7 +230,7 @@ function lockVerificationErrors(wf: Workflow): string[] {
     if (step.env?.GH_TOKEN !== "${{ github.token }}") {
       errors.push("tool step requires the read-only job token");
     }
-    if (step.if || step["continue-on-error"]) {
+    if (step.if !== undefined || step["continue-on-error"]) {
       errors.push("tool step must run and propagate failures");
     }
   }
@@ -314,6 +314,9 @@ Deno.test("actions lock verification rejects missing or weakened protection", ()
       [`missing token ${index}`, (wf) => {
         delete wf.jobs!.actionlint.steps![index].env;
       }, "tool step requires the read-only job token"],
+      [`boolean false condition ${index}`, (wf) => {
+        wf.jobs!.actionlint.steps![index].if = false;
+      }, "tool step must run and propagate failures"],
       [`conditional step ${index}`, (wf) => {
         wf.jobs!.actionlint.steps![index].if = "false";
       }, "tool step must run and propagate failures"],
