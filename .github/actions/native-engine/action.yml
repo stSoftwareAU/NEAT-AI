@@ -1,0 +1,85 @@
+name: Restore or build a pinned native engine
+description: >-
+  Fetches one commit-pinned Rust engine (NEAT-AI-Backpropagation or
+  NEAT-AI-Discovery), restores it from the Actions cache, and builds it only on
+  a miss. Owns the pins, the portable RUSTFLAGS and the cache key (Issue #4407).
+
+# The pins, the RUSTFLAGS and the cache key live here, once (Issue #4407). The
+# three workflows that build an engine call this action; move a pin here only.
+#
+#   BACKPROP_NEW_REV     NEW engine (v0.1.59): advertises the deadline, cost and
+#                        targetError capabilities.
+#   BACKPROP_LEGACY_REV  LEGACY engine (v0.1.49): predates the deadline.
+#                        Check test/fixtures/native-backprop/ (its README names
+#                        the source commits) when moving a backprop pin.
+#   DISCOVERY_REV        NEAT-AI-Discovery; move it when the FFI contract changes.
+#
+# The engine repo builds with `target-cpu=native`, but these libraries run on
+# other runners, where a native build can die with SIGILL (exit 132). An
+# exported RUSTFLAGS replaces that config, so build for any x86-64-v2 CPU.
+#
+# Only a push to Develop writes the cache. A pull request reads the Develop
+# cache and never writes one, so an untrusted branch cannot poison it. The key
+# is exact: a near match (restore-keys) would be a different engine.
+
+inputs:
+  engine:
+    description: >-
+      Which engine to restore or build: backprop-new, backprop-legacy or
+      discovery.
+    required: true
+
+outputs:
+  library-dir:
+    description: Directory holding the engine library after restore or build.
+    value: ${{ steps.prepare.outputs.library-dir }}
+  source-dir:
+    description: Directory holding the pinned source checkout.
+    value: ${{ steps.prepare.outputs.source-dir }}
+  target-dir:
+    description: Cargo target directory the engine is built into.
+    value: ${{ steps.prepare.outputs.target-dir }}
+  rustflags:
+    description: >-
+      The RUSTFLAGS the engine was built with. Export them to any later cargo
+      run, or it recompiles everything and misses the cached build.
+    value: ${{ steps.prepare.outputs.rustflags }}
+
+runs:
+  using: composite
+  steps:
+    - id: prepare
+      name: Fetch the pinned source and resolve the cache key
+      shell: bash
+      env:
+        BACKPROP_NEW_REV: 39ff513cf37cfa3699f8d68fb1a8a6c0e4a63fb9
+        BACKPROP_LEGACY_REV: f444bc4c1d73c088e8ec1188252df6da4501efca
+        DISCOVERY_REV: 378974a11768dd0432fb08c5089fdd1c4e1f37f9
+        RUSTFLAGS: "-C target-cpu=x86-64-v2"
+        ENGINE: ${{ inputs.engine }}
+      run: ./scripts/native_engine.sh prepare "${ENGINE}"
+
+    # A push only seeds the cache, so it needs the lookup but no files.
+    - id: cache
+      name: Restore the engine cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # actions/cache@v6.1.0
+      with:
+        path: ${{ steps.prepare.outputs.cache-path }}
+        key: ${{ steps.prepare.outputs.key }}
+        lookup-only: ${{ github.event_name == 'push' }}
+
+    - name: Build the engine
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        RUSTFLAGS: ${{ steps.prepare.outputs.rustflags }}
+        ENGINE: ${{ inputs.engine }}
+      run: ./scripts/native_engine.sh build "${ENGINE}"
+
+    # Writes only on a push to Develop, after a miss. A pull request never writes.
+    - name: Save the engine cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/Develop' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # actions/cache@v6.1.0
+      with:
+        path: ${{ steps.prepare.outputs.cache-path }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}

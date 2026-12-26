@@ -1,0 +1,41 @@
+name: Seed native engine caches
+
+# Pull requests can read only their own and Develop's caches, and the three
+# workflows that build an engine (coverage.yaml, native-backprop.yml and
+# discovery-gpu-off.yml) do not run on push. So this workflow builds each pinned
+# engine on a push to Develop and saves it, and later pull requests restore it.
+# It runs no tests. When the key is already cached it only looks it up.
+
+on:
+  push:
+    branches: [Develop]
+
+# Never cancel: a cancelled Discovery build would never seed its cache (Issue #4407).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    name: Seed ${{ matrix.engine }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [backprop-new, backprop-legacy, discovery]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Restore or build ${{ matrix.engine }}
+        uses: ./.github/actions/native-engine
+        with:
+          engine: ${{ matrix.engine }}
