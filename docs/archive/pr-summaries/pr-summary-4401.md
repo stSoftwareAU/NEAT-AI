@@ -28,10 +28,10 @@ runtime dependency of the published package, from 1.0.42 to 1.0.44 in
 - The helper is set with `git -c`, scoped to `https://github.com`, so nothing is
   written to git config (Issue #2727). The empty `credential.helper=` first
   drops any helper already configured.
-- No secret or destination is added. The step's
-  `GH_PAT: ${{ secrets.ACTIONS_PUSH }}` line is unchanged from `Develop`, and
-  the script sets `GH_TOKEN`, the name `gh` reads, for the push command only.
-  The command is still `git push origin`.
+- No secret or destination is added. The step's `env:` entry that fills `GH_PAT`
+  from `secrets.ACTIONS_PUSH` is unchanged from `Develop`, and the script sets
+  `GH_TOKEN`, the name `gh` reads, for the push command only. The command is
+  still `git push origin`.
 - The config key is `credential.https://github.com/.helper`, with a `/` ending
   the URL, as the old `http.https://github.com/.extraheader` key had. PR #4419
   records that without it the fleet review scan reads the host as
@@ -118,6 +118,8 @@ flowchart LR
     config. The `quality.yml` check is unchanged.
 - `deno test` over `test/ci/*.ts`, `test/creature/NeuronUuidStability.ts` and
   `test/creature/SemanticVersionStability.ts`: 473 passed, 0 failed.
+- `deno test test/docs/JekyllLiquidSafety.ts`, which scans this summary: 7
+  passed, 0 failed.
 - `./quality.sh --lint-only`, `./quality.sh --check-only` and `actionlint` on
   the workflow pass.
 - Full `./quality.sh`: failed at preflight with
@@ -127,5 +129,7 @@ flowchart LR
   `libneat_ai_backpropagation` is not installed in this container.
 
 Not checked locally: the full test suite and discovery build (no `rust_scorer`
-in this container). CI's coverage run at `6f24c597`, before the final change to
-the push step, reported no test failures.
+in this container). CI's coverage run at `6cccad82`, which has the final push
+step, reported 9,746 passed, 95 skipped and 1 failed. The failure was
+`test/docs/JekyllLiquidSafety.ts` rejecting an unescaped Liquid sequence in this
+summary, which is now reworded.
