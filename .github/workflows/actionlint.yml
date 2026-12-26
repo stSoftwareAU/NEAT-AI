@@ -66,8 +66,8 @@ jobs:
         run: gh extension install github/gh-actions-lock --pin v0.5.1
         env:
           GH_TOKEN: ${{ github.token }}
-      # Local composite actions and reusable workflows retain separate SHA checks.
+      # Include remote steps reached through local composite actions.
       - name: Verify workflow dependency lockfile
-        run: gh actions-lock --verify --no-narrow --ignore-local-actions
+        run: bash scripts/actions-lock.sh --verify --no-narrow
         env:
           GH_TOKEN: ${{ github.token }}

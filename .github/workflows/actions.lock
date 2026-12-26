@@ -7,16 +7,20 @@ workflows:
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'raven-actions/actionlint@205b530c5d9fa8f44ae9ed59f341a0db994aa6f8'
     '.github/workflows/bench.yaml':
+        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
+        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
     '.github/workflows/codeql.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'github/codeql-action@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2'
     '.github/workflows/coverage.yaml':
+        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
         - 'codecov/codecov-action@e79a6962e0d4c0c17b229090214935d2e33f8354'
+        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
         - 'dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d'
         - 'enricomi/publish-unit-test-result-action@c950f6fb443cb5af20a377fd0dfaa78838901040'
     '.github/workflows/deno-outdated.yml':
@@ -28,11 +32,15 @@ workflows:
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294'
     '.github/workflows/discovery-gpu-off.yml':
+        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
+        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
     '.github/workflows/markdown-lint.yml':
         - 'stsoftwareau/neat-ai-core@ed07dd6049a9a8a080e7cbf712a879c1082f6478'
     '.github/workflows/native-backprop.yml':
+        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
+        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
     '.github/workflows/osv-scan.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
@@ -44,15 +52,20 @@ workflows:
         - 'actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697'
         - 'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9'
     '.github/workflows/publish.yml':
+        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
+        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
         - 'softprops/action-gh-release@b4309332981a82ec1c5618f44dd2e27cc8bfbfda'
     '.github/workflows/quality.yml':
+        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c'
         - 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
+        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
         - 'gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e'
     '.github/workflows/seed-native-engines.yml':
+        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
     '.github/workflows/semgrep.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
@@ -65,6 +78,11 @@ workflows:
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
 dependencies:
+    'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
+        ref: 'v6.1.0'
+        commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
+        owner_id: 44036562
+        repo_id: 215566462
     'actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306':
         ref: 'v5.0.3'
         commit: 'sha1-cdf6c1fa76f9f475f3d7449005a359c84ca0f306'
