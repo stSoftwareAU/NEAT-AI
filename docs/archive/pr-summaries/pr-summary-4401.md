@@ -28,6 +28,14 @@ runtime dependency of the published package, from 1.0.42 to 1.0.44 in
 - The helper is set with `git -c`, scoped to `https://github.com`, so nothing is
   written to git config (Issue #2727). The empty `credential.helper=` first
   drops any helper already configured.
+- No secret or destination is added. The step reads the same `ACTIONS_PUSH`
+  secret that it read on `Develop`; only the `env:` name changed, from `GH_PAT`
+  to `GH_TOKEN`, the name `gh` reads. The command is still `git push origin`,
+  and `credential.https://github.com.helper` is a git config key that limits the
+  helper to `github.com`.
+- The job's `GITHUB_TOKEN` is not used for the push, because GitHub does not
+  automatically run workflows for a push made with it, so the required checks
+  would not run on the version commit.
 - A failed push still fails the step (Issue #4375). With an empty token, `gh`
   offers no credential, so the push fails rather than going out unauthenticated.
 - `quality.yml` has the same header pattern. It is tracked by #4400 (PR #4419)
@@ -50,6 +58,12 @@ runtime dependency of the published package, from 1.0.42 to 1.0.44 in
 - Real `gh` 2.108.0 and real git, with the options the step uses and a fake
   token: `git credential fill` returned `username=x-access-token` and the token
   as password. With an empty token it exited 128 (`could not read Username`).
+  For a host other than `github.com` it offered no credential and also exited
+  128.
+- Live push with the real PAT:
+  [run 51941592931](https://github.com/stSoftwareAU/NEAT-AI/actions/runs/51941592931)
+  (at `edd19d5c`) ran the new **Push Version Update** step successfully, and its
+  version commit `efee24ff` landed on the PR branch.
 - The fleet scanner's `encodedSecretCommand` check, run over this workflow's
   steps, reports `base64` for the push step on the base copy and nothing on this
   branch.
@@ -75,26 +89,31 @@ flowchart LR
     it passes with the fix.
   - New: three controls append a deliberate leak (encoded output, auth header
     argument, persisted config) and check that the harness reports it.
-  - Edited: the successful-push test expected the exact auth header arguments,
-    which this issue removes. It still checks exit 0, no `::error::` and
-    `push origin`; the new test covers how the PAT is supplied. The failed-push
-    test keeps all its assertions.
-- `test/ci/WorkflowPersistCredentialsFalse.ts`: removed the check that this
-  workflow's script contains the text `extraheader`, because the header is gone.
-  The check that the PAT comes from the step's `env:` stays, and the new test
-  above covers the rest by running the step. The `quality.yml` check is
-  unchanged.
-- `deno test` over `test/ci/`, `test/creature/NeuronUuidStability.ts` and
+  - The failed-push test keeps all its assertions.
+- Changed tests:
+  - Obsolete on `Develop`: the successful-push test expected the exact
+    `-c http.https://github.com/.extraheader=AUTHORIZATION: basic STUBB64 push
+    origin`
+    arguments, which this issue removes. Remaining: exit 0, no `::error::` and
+    arguments ending `push origin`, in
+    `test/ci/VersionBumpPushFailsLoud.ts::update-package-version push step succeeds and pushes to origin (Issue #4375)`.
+    How the PAT reaches git is covered by
+    `test/ci/VersionBumpPushFailsLoud.ts::update-package-version push step gives git the PAT only through the credential helper (Issue #4401)`.
+  - Obsolete on `Develop`: the push script had to contain the text
+    `extraheader`. Remaining: the PAT comes from the step's `env:`, in
+    `test/ci/WorkflowPersistCredentialsFalse.ts::update-package-version.yml push step re-introduces ACTIONS_PUSH via env (Issue #2727)`.
+    The per-command supply of the PAT is covered by the credential-helper test
+    above, which runs the step and fails if the PAT reaches git's arguments or
+    config. The `quality.yml` check is unchanged.
+- `deno test` over `test/ci/*.ts`, `test/creature/NeuronUuidStability.ts` and
   `test/creature/SemanticVersionStability.ts`: 473 passed, 0 failed.
-- `./quality.sh`: failed at preflight with
+- `./quality.sh --lint-only`, `./quality.sh --check-only` and `actionlint` on
+  the workflow pass.
+- Full `./quality.sh`: failed at preflight with
   `Native rust_scorer is required (quality.sh default) but was not found.`
-  `./quality.sh --skip-tests --skip-discovery` passed. Both runs were before the
-  `@stsoftware/tags` bump was committed.
-- `@stsoftware/tags` 1.0.44: `deno check mod.ts` passes, and the 473 tests above
-  were re-run with it. The test files that import the package gave 693 passed
-  and 11 failed. The same 11 fail with 1.0.42, all because
+- `@stsoftware/tags` 1.0.44: the test files that import the package gave 693
+  passed and 11 failed. The same 11 fail with 1.0.42, all because
   `libneat_ai_backpropagation` is not installed in this container.
 
-Not checked: the full test suite and discovery build (no `rust_scorer` in this
-container), and a live push to GitHub with the real PAT. If the live push were
-refused, the `update-version` check would fail rather than pass without a bump.
+Not checked locally: the full test suite and discovery build (no `rust_scorer`
+in this container). CI's coverage run at `efee24ff` reported no test failures.
