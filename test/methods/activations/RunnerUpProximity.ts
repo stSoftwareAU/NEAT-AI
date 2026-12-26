@@ -1,6 +1,7 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
+import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import {
   RUNNER_UP_PROXIMITY_FLOOR,
   RUNNER_UP_PROXIMITY_WINDOW,
@@ -69,17 +70,17 @@ Deno.test("runnerUpProximity: a zero window only admits an exact tie", () => {
 });
 
 /**
- * Issue #3635 regression: `activateAndTrace` and backpropagation used
- * different floors (1e-12 vs config.plankConstant), so when the winner's
- * magnitude fell between them a runner-up could receive leaked gradient while
- * never being marked `used`, and was then disconnected.
+ * Issue #3635 regression: tracing and backpropagation used different floors
+ * (1e-12 vs config.plankConstant), so when the winner's magnitude fell between
+ * them a runner-up could receive leaked gradient while never being marked
+ * `used`, and was then disconnected.
  *
  * The winner's value here is 1e-9 (below the plank constant), the runner-up
  * sits 1e-8 towards the losing side — inside the floored window (2e-8) but
  * outside an unfloored one (2e-10) — and the third connection is far outside
  * any window.
  */
-function buildExtremum(squash: "MAXIMUM" | "MINIMUM"): Creature {
+function traceExtremum(squash: "MAXIMUM" | "MINIMUM"): Creature {
   const sign = squash === "MAXIMUM" ? 1 : -1;
   const creature = Creature.fromJSON({
     input: 3,
@@ -95,26 +96,21 @@ function buildExtremum(squash: "MAXIMUM" | "MINIMUM"): Creature {
   });
   creature.validate();
 
-  const state = creature.state;
-  state.activations = new Float32Array(creature.neurons.length);
-  state.activations[0] = 1;
-  state.activations[1] = 1;
-  state.activations[2] = 1;
-
+  const config = createBackPropagationConfig({ disableRandomSamples: true });
+  creature.activateAndTrace(
+    new Float32Array([1, 1, 1]),
+    false,
+    new SparseConfig(creature.exportJSON(), config),
+  );
   return creature;
 }
 
 for (const squash of ["MAXIMUM", "MINIMUM"] as const) {
   Deno.test(`${squash}: the trace marks a runner-up in the window as used`, () => {
-    const creature = buildExtremum(squash);
-    const neuron = creature.neurons[creature.neurons.length - 1];
-    neuron.prepare();
-    neuron.activateAndTraceNeuron();
-
-    const state = creature.state;
-    const inward = creature.inwardConnections(neuron.index);
+    const creature = traceExtremum(squash);
+    const output = creature.neurons.length - 1;
     const usedFor = (from: number) =>
-      state.connectionFor(inward.find((c) => c.from === from)!).used === true;
+      creature.state.connection(from, output).used === true;
 
     assert(usedFor(0), "the winner must be marked used");
     assert(

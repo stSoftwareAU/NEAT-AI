@@ -385,6 +385,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4421:** the TypeScript squash maths and per-neuron compiled functions
+  that nothing called. The first traced activation no longer builds a
+  `new Function()` for every neuron. Gone from the API: `Neuron.prepare()`,
+  `activateNeuron()`, `activateAndTraceNeuron()` and `Creature.preparedNeurons`.
+  `unSquash("StdInverse", …)` now runs in neat-core (f32), like every other
+  squash.
+
 - **Issue #4240:** training options the Rust trainer ignored without a word are
   removed, and setting one now throws a `ConfigurationError` (`REMOVED_OPTION`)
   before anything trains: `generations`, `trainingMutationRate`,

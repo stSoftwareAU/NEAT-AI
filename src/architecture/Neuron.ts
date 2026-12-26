@@ -3,7 +3,6 @@
  *
  * Issue #1599: Refactored from 1,339 lines into a ~250-line facade.
  * Responsibilities are delegated to focused modules in src/neuron/:
- * - NeuronActivation.ts    - Activation function management and computation
  * - NeuronTopology.ts      - Topology fixing, mutation, and connectivity
  * - NeuronSerialization.ts - JSON import/export
  */
@@ -13,8 +12,6 @@ import type { Creature } from "@creature";
 import { TopologyError } from "@errors/TopologyError.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
-import type { NeuronActivationInterface } from "@methods/activations/NeuronActivationInterface.ts";
-import type { FunctionCache } from "@optimize/FunctionCache.ts";
 import { getSquashType } from "@wasm/SquashType.ts";
 import { randomUUID } from "@utils/RandomNumberGenerator.ts";
 import { stripRolesAndCoalesceSources } from "@architecture/RepairInvalidIfNeurons.ts";
@@ -24,7 +21,6 @@ import type {
 } from "@architecture/NeuronInterfaces.ts";
 
 // Extracted modules
-import * as activation from "@neuron/NeuronActivation.ts";
 import * as topology from "@neuron/NeuronTopology.ts";
 import * as serialisation from "@neuron/NeuronSerialization.ts";
 
@@ -38,7 +34,6 @@ import * as serialisation from "@neuron/NeuronSerialization.ts";
  * @example
  * ```ts
  * const neuron = new Neuron(1000001, "hidden", 0.5, creature, "TANH");
- * neuron.activateNeuron();
  * ```
  */
 export class Neuron implements TagsInterface, NeuronInternal {
@@ -53,9 +48,7 @@ export class Neuron implements TagsInterface, NeuronInternal {
   /** Name of the activation function to apply */
   squash?: string;
   /** Cached activation function instance for performance */
-  private squashMethodCache?:
-    | NeuronActivationInterface
-    | ActivationInterface;
+  private squashMethodCache?: ActivationInterface;
 
   /**
    * Cached complexity penalty for score calculation.
@@ -92,9 +85,6 @@ export class Neuron implements TagsInterface, NeuronInternal {
   /** Tags for storing metadata about the neuron */
   public tags = undefined;
 
-  /** Function cache for activation computation */
-  private functionCache: FunctionCache = { key: "" };
-
   constructor(
     id: number,
     type: "input" | "output" | "hidden" | "constant",
@@ -111,11 +101,9 @@ export class Neuron implements TagsInterface, NeuronInternal {
         throw new TopologyError("invalid type: " + type, "INVALID_NEURON_TYPE");
       }
 
-      // Issue #2704: defence-in-depth — reject any non-finite bias so a
-      // future call site cannot smuggle a string into the
-      // `new Function()` body built by NeuronActivation.ts at activation
-      // time. TypeScript types are erased at runtime; this is the only
-      // guard that holds when JSON crosses an untrusted boundary.
+      // Issue #2704: defence-in-depth — reject any non-finite bias.
+      // TypeScript types are erased at runtime; this is the only guard that
+      // holds when JSON crosses an untrusted boundary.
       if (typeof bias !== "number" || !Number.isFinite(bias)) {
         throw new TopologyError(
           `Neuron id=${id} type=${type}: 'bias' must be a finite number, ` +
@@ -249,13 +237,11 @@ export class Neuron implements TagsInterface, NeuronInternal {
     return this.squashTypeCache;
   }
 
-  findSquash():
-    | NeuronActivationInterface
-    | ActivationInterface {
+  findSquash(): ActivationInterface {
     if (!this.squashMethodCache) {
       this.squashMethodCache = Activations.find(
         this.squash!,
-      ) as NeuronActivationInterface | ActivationInterface;
+      );
       this.squash = this.squashMethodCache.getName(); /* Handle aliases */
     }
     return this.squashMethodCache;
@@ -263,23 +249,8 @@ export class Neuron implements TagsInterface, NeuronInternal {
 
   // --- Delegated methods ---
 
-  public prepare():
-    | undefined
-    | NeuronActivationInterface
-    | ActivationInterface {
-    return activation.prepare(this, this.functionCache);
-  }
-
   fix() {
     topology.fix(this);
-  }
-
-  activateNeuron(): { activation: number; value: number } {
-    throw new TopologyError("Not implemented", "INVALID_STATE");
-  }
-
-  activateAndTraceNeuron(): { activation: number; value: number } {
-    throw new TopologyError("Not implemented", "INVALID_STATE");
   }
 
   disconnect(to: number, twoSided: boolean) {
