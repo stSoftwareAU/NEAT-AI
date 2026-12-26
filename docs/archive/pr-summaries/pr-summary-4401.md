@@ -8,6 +8,10 @@ credential helper set for that one command (`gh auth git-credential`). The
 script no longer encodes or prints the PAT, and the PAT is not in git's
 arguments or `.git/config`. Closes #4401.
 
+The PR also carries the routine `bump-deps.sh` refresh of `@stsoftware/tags`, a
+runtime dependency of the published package, from 1.0.42 to 1.0.44 in
+`deno.json` and `deno.lock`. It is not part of the fix.
+
 ## Spec
 
 ### Intent and Rationale
@@ -50,7 +54,9 @@ arguments or `.git/config`. Closes #4401.
   steps, reports `base64` for the push step on the base copy and nothing on this
   branch.
 - `actionlint` passes on the workflow.
-- CI change only; no visual surface changed.
+- The fix changes only the CI workflow and its tests. The `@stsoftware/tags`
+  bump is the only change to the published package's dependencies. No visual
+  surface changed.
 
 ```mermaid
 flowchart LR
@@ -82,8 +88,12 @@ flowchart LR
   `test/creature/SemanticVersionStability.ts`: 473 passed, 0 failed.
 - `./quality.sh`: failed at preflight with
   `Native rust_scorer is required (quality.sh default) but was not found.`
-  `./quality.sh --skip-tests --skip-discovery` passed; the dependency bump it
-  made to `deno.json` and `deno.lock` was not kept.
+  `./quality.sh --skip-tests --skip-discovery` passed. Both runs were before the
+  `@stsoftware/tags` bump was committed.
+- `@stsoftware/tags` 1.0.44: `deno check mod.ts` passes, and the 473 tests above
+  were re-run with it. The test files that import the package gave 693 passed
+  and 11 failed. The same 11 fail with 1.0.42, all because
+  `libneat_ai_backpropagation` is not installed in this container.
 
 Not checked: the full test suite and discovery build (no `rust_scorer` in this
 container), and a live push to GitHub with the real PAT. If the live push were
