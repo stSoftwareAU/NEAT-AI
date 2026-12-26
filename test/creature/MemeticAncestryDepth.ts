@@ -8,6 +8,11 @@
  * always bounded ancestry to `DEFAULT_ANCESTRY_DEPTH`; these tests assert the
  * read side enforces the same bound on untrusted JSON.
  *
+ * Issue #4412 — `normaliseCreatureExport`, which `importCheckpoint` runs before
+ * the load path, needs the same bound. It used to recurse through
+ * `memetic.ancestry` with no depth cap, so a hostile checkpoint overflowed the
+ * stack before `Creature.fromJSON` could truncate the chain.
+ *
  * These are "what" tests: they assert on the loaded `creature.memetic` and on
  * the exported wire JSON, never on how the conversion is implemented.
  */
@@ -19,6 +24,10 @@ import {
   type MemeticInterface,
 } from "@blackbox/MemeticInterface.ts";
 import type { MemeticWireData } from "@blackbox/MemeticWireData.ts";
+import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
+import { importCheckpoint } from "@transfer/Checkpoint.ts";
+import type { CheckpointInterface } from "@transfer/CheckpointInterface.ts";
+import { initWasmForTests } from "../_initWasm.ts";
 
 function baseCreatureJSON(): CreatureExport {
   return {
@@ -124,4 +133,64 @@ Deno.test("ancestry nesting at the depth cap is preserved", () => {
 
   const memetic = creature.memetic as unknown as MemeticWireData;
   assertEquals(ancestryChainDepth(memetic), DEFAULT_ANCESTRY_DEPTH);
+});
+
+Deno.test("importCheckpoint - deeply nested memetic ancestry imports, truncated to the cap", async () => {
+  await initWasmForTests();
+  const creature = baseCreatureJSON() as CreatureExport & {
+    memetic: MemeticInterface;
+  };
+  creature.memetic = nestedAncestry(10_000) as unknown as MemeticInterface;
+  const checkpoint: CheckpointInterface = {
+    version: "1.0.0",
+    creature,
+    metadata: {
+      createdAt: "2026-01-01T00:00:00.000Z",
+      sourceInputCount: 2,
+      sourceOutputCount: 1,
+      sourceInputIds: [0, 1],
+      sourceOutputIds: [-1],
+    },
+  };
+
+  const imported = importCheckpoint(checkpoint);
+
+  const memetic = imported.memetic as unknown as MemeticWireData | undefined;
+  assert(memetic, "memetic should survive the import");
+  assertEquals(
+    ancestryChainDepth(memetic),
+    DEFAULT_ANCESTRY_DEPTH,
+    "ancestry nesting must be truncated to the shared write-side cap",
+  );
+  const hidden3Id = imported.neurons.find((n) => n.uuid === "hidden-3")!.id;
+  assertEquals(memetic.biases?.[`${hidden3Id}`], 10_000.1);
+  let deepest: MemeticWireData = memetic;
+  for (let level = 0; level < DEFAULT_ANCESTRY_DEPTH; level++) {
+    deepest = deepest.ancestry![0];
+  }
+  assertEquals(deepest.biases?.[`${hidden3Id}`], 9997.1);
+});
+
+Deno.test("normaliseCreatureExport - converts ancestry to the cap and leaves deeper levels as they arrived", () => {
+  const json = baseCreatureJSON() as CreatureExport & {
+    memetic: MemeticInterface;
+  };
+  json.memetic = nestedAncestry(10_000) as unknown as MemeticInterface;
+
+  normaliseCreatureExport(json);
+
+  const hidden3Id = (json.neurons.find((n) => n.uuid === "hidden-3") as {
+    id: number;
+  }).id;
+  let level = json.memetic as unknown as MemeticWireData;
+  for (let depth = 0; depth < DEFAULT_ANCESTRY_DEPTH; depth++) {
+    level = level.ancestry![0];
+  }
+  assertEquals(level.biases?.["hidden-3"], undefined);
+  assertEquals(level.biases?.[`${hidden3Id}`], 9997.1);
+
+  const deeper = level.ancestry![0];
+  const untouched = wireSnapshot(10_000 - DEFAULT_ANCESTRY_DEPTH - 1);
+  assertEquals(deeper.biases, untouched.biases);
+  assertEquals(deeper.weights, untouched.weights);
 });
