@@ -3,18 +3,21 @@ name: Native backprop deadline
 # Runs the real libneat_ai_backpropagation engines against the native deadline
 # contract (Issue #4119). trainDir has no CLI or TypeScript backend (Issue
 # #4241); this job proves the FFI adapter keeps the deadline on both a current
-# and a legacy engine. Both engines are built from pinned commits of
-# NEAT-AI-Backpropagation:
+# and a legacy engine. Both engines are NEAT-AI-Backpropagation builds,
+# restored from the Actions cache, or built on a miss, by
+# .github/actions/native-engine, which owns their pins (Issue #4407):
 #
 #   NEW    - advertises the `deadline`, `cost` and `targetError` capabilities (v0.1.59)
 #   LEGACY - predates it (v0.1.49), proving older engines keep working
 #
-# The build step exports NEAT_AI_BACKPROP_DEADLINE_NEW and
+# The export step sets NEAT_AI_BACKPROP_DEADLINE_NEW and
 # NEAT_AI_BACKPROP_DEADLINE_LEGACY; an engine whose directory is set is required,
 # so a missing, unloadable or mis-detected NEW or LEGACY engine fails the job
-# instead of skipping the cases. Fixtures under test/fixtures/native-backprop/
-# come from these same two commits; move the pins and the fixtures together.
+# instead of skipping the cases. Check test/fixtures/native-backprop/ (its README
+# names the source commits) when moving a backprop pin.
 
+# Markdown-only PRs keep this required job green without building engines.
+# Manual runs and uncertain comparisons execute the full lane.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -37,43 +40,54 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-    env:
-      NEW_ENGINE_REV: 39ff513cf37cfa3699f8d68fb1a8a6c0e4a63fb9
-      LEGACY_ENGINE_REV: f444bc4c1d73c088e8ec1188252df6da4501efca
     steps:
       - name: Checkout Code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Detect Markdown-only PR changes
+        id: changes
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci-docs-only.sh
 
       - name: Setup Deno and sync WASM package
+        if: steps.changes.outputs.docs_only != 'true'
         uses: ./.github/actions/setup-neat
 
-      - name: Build the NEW and LEGACY engines
+      - id: new-engine
+        name: Restore or build the NEW engine
+        if: steps.changes.outputs.docs_only != 'true'
+        uses: ./.github/actions/native-engine
+        with:
+          engine: backprop-new
+
+      - id: legacy-engine
+        name: Restore or build the LEGACY engine
+        if: steps.changes.outputs.docs_only != 'true'
+        uses: ./.github/actions/native-engine
+        with:
+          engine: backprop-legacy
+
+      - name: Export the engine paths
+        if: steps.changes.outputs.docs_only != 'true'
+        env:
+          NEW_DIR: ${{ steps.new-engine.outputs.library-dir }}
+          LEGACY_DIR: ${{ steps.legacy-engine.outputs.library-dir }}
         run: |
           set -euo pipefail
-          engines="${RUNNER_TEMP}/native-engines"
-          mkdir -p "${engines}"
-          for which in NEW LEGACY; do
-            rev_var="${which}_ENGINE_REV"
-            rev="${!rev_var}"
-            lower="$(printf '%s' "${which}" | tr '[:upper:]' '[:lower:]')"
-            src="${engines}/${lower}-src"
-            out="${engines}/${lower}"
-            git clone --quiet https://github.com/stSoftwareAU/NEAT-AI-Backpropagation.git "${src}"
-            git -C "${src}" checkout --quiet "${rev}"
-            (cd "${src}" && CARGO_TARGET_DIR="${engines}/${lower}-target" \
-              cargo build --release -p neat_ai_backpropagation)
-            mkdir -p "${out}"
-            cp "${engines}/${lower}-target/release/libneat_ai_backpropagation.so" "${out}/"
-          done
           {
-            echo "NEAT_AI_BACKPROP_DEADLINE_NEW=${engines}/new"
-            echo "NEAT_AI_BACKPROP_DEADLINE_LEGACY=${engines}/legacy"
-            echo "NEAT_AI_BACKPROP_LIB_PATH=${engines}/new"
+            echo "NEAT_AI_BACKPROP_DEADLINE_NEW=${NEW_DIR}"
+            echo "NEAT_AI_BACKPROP_DEADLINE_LEGACY=${LEGACY_DIR}"
+            echo "NEAT_AI_BACKPROP_LIB_PATH=${NEW_DIR}"
           } >> "${GITHUB_ENV}"
 
       - name: Check the NEW library loads and advertises the deadline
+        if: steps.changes.outputs.docs_only != 'true'
         run: |
           set -euo pipefail
           deno run \
@@ -82,6 +96,7 @@ jobs:
             scripts/check_native_backprop_train.ts
 
       - name: Run the native deadline tests against the real engines
+        if: steps.changes.outputs.docs_only != 'true'
         run: |
           set -euo pipefail
           timeout 1200 deno test -A \

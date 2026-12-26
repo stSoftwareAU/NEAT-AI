@@ -297,11 +297,21 @@ cancelled child cannot return partial candidates.
 
 The GPU-off refusal is checked against a real Discovery library by the
 `Discovery GPU-off regression` workflow
-(`.github/workflows/discovery-gpu-off.yml`), which builds a pinned
-NEAT-AI-Discovery commit and runs `DiscoveryGpuOffProcess.ts`,
-`DiscoveryTeardownLatch.ts`, `DiscoveryTeardownWorkerInit.ts` and
-`DiscoveryGpuPolicy.ts` under `test/architecture/` with
-`NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so a missing library fails the job.
+(`.github/workflows/discovery-gpu-off.yml`). Except for verified Markdown-only
+pull requests, it restores or builds a pinned NEAT-AI-Discovery commit and runs
+`DiscoveryGpuOffProcess.ts`, `DiscoveryTeardownLatch.ts`,
+`DiscoveryTeardownWorkerInit.ts` and `DiscoveryGpuPolicy.ts` under
+`test/architecture/` with `NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so a missing
+library fails the job.
+
+Both this lane and `native-backprop.yml` run a shared Bash detector immediately
+after checkout, before Deno/WASM setup. A successful, non-empty diff from the
+verified PR merge base to its head skips setup, engine restore or build and
+integration checks only when every changed path ends in `.md`. Rename detection
+is disabled so both endpoints count. The jobs still report success; their
+triggers remain unfiltered. Manual runs, empty diffs, missing revisions and
+failed comparisons run the heavy steps, with comparison failures reported as
+warnings. Coverage continues to test documentation changes.
 
 `NEAT_SCORER_GPU` is a separate switch. It governs the out-of-process
 `rust_scorer` and does not change `NEAT_AI_DISCOVERY_GPU`.
