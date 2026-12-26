@@ -35,15 +35,15 @@ is_docs_only() {
     warn "git diff failed"
     return 1
   fi
-  local nonempty=false
+  local has_changes=false
   while IFS= read -r -d '' path; do
-    nonempty=true
+    has_changes=true
     case "$path" in
       *.md) ;;
       *) return 1 ;;
     esac
   done < "$changed_paths"
-  [[ "$nonempty" == true ]]
+  [[ "$has_changes" == true ]]
 }
 
 changed_paths=$(mktemp)
