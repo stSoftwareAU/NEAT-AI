@@ -40,31 +40,22 @@ Closes #4407.
   delivered by this issue. Classification: **actionable**. The overlapping
   commit, `cfaea6f1e86b` (#4430), narrows token scopes on the coverage shards
   and the version bump, and is untouched here.
-- GitHub shares caches from the default branch with pull requests, so the first
-  saving appears after this merges and the seed run finishes. This pull request
-  itself misses the cache and builds from source.
-- The Discovery target directory measured 2.0 GB on disk and 662 MB compressed
-  on an aarch64 container. The x86-64 size on GitHub is not measured.
+- Pull requests can restore a matching default-branch cache. The first Develop
+  seed run and the resulting savings remain unverified.
 
 ## Evidence
 
-CI-only change; there is no UI. The real script was run in the container
-(aarch64, `-C target-cpu=generic`, cargo 1.99.1) against the real engine
-repositories:
+At `bb196b75`, the coverage library build, native deadline tests, GPU-off
+Discovery tests and quality job passed. Seven coverage shards passed.
+[Shard 1](https://github.com/stSoftwareAU/NEAT-AI/actions/runs/51977352316/job/160706484814)
+received HTTP 403 during the unchanged Deno and WASM setup, before downloading
+the library. The merge job failed because the shard uploaded no status. Both
+checks passed on the pull request merged as the Develop base (#4428).
 
-| Step                                                            | Result                                                   |
-| --------------------------------------------------------------- | -------------------------------------------------------- |
-| `build discovery` with no cache                                 | full release build, about 11 minutes                     |
-| Archive the target, delete everything, `prepare` again, restore | the workflow's three `cargo test` commands: no recompile |
-| Control: one source file given a new mtime                      | cargo reports `Dirty neat_ai_discovery` and rebuilds     |
-| `build backprop-new`                                            | library built, then used by the full test run            |
-
-Timings are indicative (shared, parallel host). The round trip used `tar`, not
-the GitHub cache service.
-
-The fleet's file-scoped workflow checks (`workflow_file_checks.ts`) report
-nothing for the new or changed files. Their one finding, `gitleaks-drift` in
-`quality.yml`, is in a file this change does not touch.
+Locally, `./build.sh --verify-only` passed with Deno 2.9.9. The partition check
+covered all 1,455 files exactly once across eight shards. Replaying the merge
+failure step with one missing status exited 1 as designed. The hosted setup
+failure could not be reproduced locally.
 
 ```mermaid
 flowchart LR
@@ -78,32 +69,26 @@ flowchart LR
 
 ## Test Plan
 
-- Added `test/scripts/NativeEngineScript.ts`. It runs the real script with real
-  git and stub `rustc`/`cargo`. Each key input changes the key on its own; the
-  checkout is the pinned commit with its commit time; bad pins, an unknown
-  engine or command, and missing variables are refused by name; the backprop and
-  Discovery builds place the library; a failing or empty cargo run fails.
-- Added `test/ci/NativeEngineCache.ts`, with shared loaders in
-  `test/ci/_nativeEngine.ts`. It validates the action (pins, `RUSTFLAGS`,
-  restore, `lookup-only`, build on a miss, Develop-only save) and the seed
-  workflow (trigger, permissions, matrix equal to the engines the callers use).
-  Every rule has a negative case.
-- Edited `test/ci/NativeBackpropWorkflow.ts`: the pin tests read the action
-  instead of job `env`, because the pins moved. The check that coverage and the
-  native job use the same NEW engine now compares their `engine` inputs, and
-  switching coverage to LEGACY is still rejected. The export assertions are
-  unchanged and follow the renamed step.
-- Edited `test/ci/CoverageBackpropEnv.ts`: the 40-hex pin and portable-CPU
-  assertions now follow the job to the action. The upload assertions are kept.
-- Edited `test/ci/DiscoveryGpuOffWorkflow.ts`: the `DISCOVERY_REV` rule and its
-  three negative cases now target the action, with two new cases for the wrong
-  or missing engine step. The trigger and timeout rules are unchanged.
-- `test/architecture/training/RustTrainDirFrozen.ts`: comment only.
-- Ran
-  `./quality.sh --skip-discovery --rust-scorer-bin=<built outside the checkout>`:
-  9961 passed, 0 failed, 45 ignored. `--skip-discovery` leaves out the local
-  Discovery library build.
-- Not checked: the save, restore and lookup steps on GitHub's own runners, the
-  x86-64 build of Discovery under `target-cpu=x86-64-v2`, and the actual minutes
-  saved. This pull request's CI exercises the x86-64 build; the cache steps are
-  first exercised by the seed run after merge.
+The following five suites passed locally with `deno test -A` (45 passed, 0
+failed). The workflow tests follow the engine selection to the shared action
+because the individual jobs no longer declare their own pins or CPU flags.
+
+- `test/scripts/NativeEngineScript.ts` exercises pinned checkouts, cache keys,
+  source timestamps, build outputs and failure handling with real Git and stub
+  Rust tools.
+- `test/ci/NativeEngineCache.ts` checks cache policy, pins, portable builds and
+  the Develop seed matrix.
+- The old comparison of job-local backprop revisions is obsolete. Coverage must
+  still use the same NEW engine as the native job, with distinct NEW and LEGACY
+  pins and both paths exported. See
+  `test/ci/NativeBackpropWorkflow.ts::Issue #4240: coverage.yaml builds the native workflow's NEW engine`
+  and
+  `test/ci/NativeBackpropWorkflow.ts::Issue #4240: a coverage.yaml pinned to the LEGACY engine is rejected`.
+- Coverage still requires a pinned library built for the shard CPUs. See
+  `test/ci/CoverageBackpropEnv.ts::Issue #4241: the backprop-lib job builds a pinned engine`
+  and
+  `test/ci/CoverageBackpropEnv.ts::Issue #4241: the shared library is built for any runner's CPU`.
+- Discovery still requires a full commit pin and the correct engine. See
+  `test/ci/DiscoveryGpuOffWorkflow.ts::discovery-gpu-off workflow: DISCOVERY_REV is a full 40-hex commit`
+  and
+  `test/ci/DiscoveryGpuOffWorkflow.ts::discovery-gpu-off workflow: the job builds Discovery through the native-engine action`.
