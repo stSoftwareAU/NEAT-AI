@@ -19,9 +19,15 @@
  * moving a `uses:` there must not move it out of this gate. Local `./…`
  * references are exempt by construction: they carry no `@ref`, so
  * `extractUses` never returns them.
+ *
+ * Issue #4404 — path-form references (reusable workflows, actions in a
+ * subdirectory) are held to the same rule, first-party ones included, and a
+ * remote reference `extractUses` cannot read fails rather than passing
+ * unchecked.
  */
 
-import { assert, assertMatch } from "@std/assert";
+import { assert, assertEquals, assertMatch } from "@std/assert";
+import { parse } from "@std/yaml";
 import { fromFileUrl, join } from "@std/path";
 import { extractUses } from "./ShellcheckWorkflowPinning.ts";
 
@@ -66,6 +72,92 @@ async function readAllWorkflows(): Promise<
   return await Promise.all(reads);
 }
 
+/**
+ * Every remote `uses:` value in a workflow that `extractUses` cannot read as
+ * `<action>@<ref>`. The YAML is parsed and every `uses` string walked, so flow
+ * mappings, folded scalars and other shapes the line matcher misses are
+ * reported rather than passing unchecked (Issue #4404). Local `./` references
+ * are dropped, as `extractUses` drops them.
+ */
+function unreadUses(source: string): string[] {
+  const readable = new Set(
+    extractUses(source).map((r) => `${r.action}@${r.ref}`),
+  );
+  const values: string[] = [];
+  const collect = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) collect(item);
+      return;
+    }
+    if (node !== null && typeof node === "object") {
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "uses" && typeof value === "string") {
+          values.push(value);
+        } else {
+          collect(value);
+        }
+      }
+    }
+  };
+  collect(parse(source));
+  return values.filter((value) =>
+    !value.startsWith("./") && !readable.has(value)
+  );
+}
+
+const UNREADABLE_CASES: [string, string, string[]][] = [
+  [
+    "flow mapping step",
+    "steps:\n  - { uses: foo/bar@v1 }\n",
+    ["foo/bar@v1"],
+  ],
+  [
+    "folded scalar with the ref on the next line",
+    "steps:\n  - uses: >-\n      foo/bar@v1\n",
+    ["foo/bar@v1"],
+  ],
+  [
+    "docker:// reference",
+    "steps:\n  - uses: docker://alpine:3\n",
+    ["docker://alpine:3"],
+  ],
+  [
+    "remote reference with no @ref",
+    "steps:\n  - uses: foo/bar\n",
+    ["foo/bar"],
+  ],
+];
+
+const READABLE_CASES: [string, string][] = [
+  ["block plain", "steps:\n  - uses: foo/bar@abc123\n"],
+  ["double-quoted", `steps:\n  - uses: "foo/bar@abc123"\n`],
+  ["single-quoted", `steps:\n  - uses: 'foo/bar@abc123'\n`],
+  [
+    "path-form reusable workflow",
+    "jobs:\n  x:\n    uses: owner/repo/.github/workflows/x.yml@abc123\n",
+  ],
+  ["trailing comment", "steps:\n  - uses: foo/bar@abc123 # foo/bar@v1\n"],
+  ["local ./ reference", "steps:\n  - uses: ./.github/actions/setup-neat\n"],
+];
+
+Deno.test(
+  "unreadUses reports remote references extractUses cannot read (Issue #4404)",
+  () => {
+    for (const [name, source, expected] of UNREADABLE_CASES) {
+      assertEquals(unreadUses(source), expected, name);
+    }
+  },
+);
+
+Deno.test(
+  "unreadUses passes block-form, path-form and local references (Issue #4404)",
+  () => {
+    for (const [name, source] of READABLE_CASES) {
+      assertEquals(unreadUses(source), [], name);
+    }
+  },
+);
+
 Deno.test(
   "every workflow `uses:` is pinned to a 40-char commit SHA (Issue #2696)",
   async () => {
@@ -73,6 +165,11 @@ Deno.test(
     assert(workflows.length > 0, "expected at least one workflow file");
 
     for (const { name, source } of workflows) {
+      assertEquals(
+        unreadUses(source),
+        [],
+        `${name}: a \`uses:\` value cannot be read by extractUses, so its pin was not checked`,
+      );
       const refs = extractUses(source);
       for (const r of refs) {
         assert(
@@ -109,10 +206,14 @@ Deno.test(
           /#\s*[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@\S+/.test(sameLine) ||
           /#\s*v?\d+(\.\d+)*(\S*)?\s*$/.test(sameLine);
 
+        // Tags belong to the repository, so a path-form action may be named by `owner/repo` alone (Issue #4404).
+        const repo = r.action.split("/").slice(0, 2).join("/");
         let hasPrecedingComment = false;
         for (let i = r.line - 2; i >= 0 && i >= r.line - 5; i--) {
           const prev = lines[i] ?? "";
-          if (prev.includes(`# ${r.action}@`)) {
+          if (
+            prev.includes(`# ${repo}@`) || prev.includes(`# ${r.action}@`)
+          ) {
             hasPrecedingComment = true;
             break;
           }
@@ -120,7 +221,7 @@ Deno.test(
 
         assert(
           hasTrailingComment || hasPrecedingComment,
-          `${name}: expected a '# ${r.action}@<tag>' comment near line ${r.line} so reviewers can resolve the SHA`,
+          `${name}: expected a '# ${repo}@<tag>' comment near line ${r.line} so reviewers can resolve the SHA`,
         );
       }
     }
