@@ -5,10 +5,9 @@
  *
  * Container images are at least as supply-chain-sensitive as actions:
  * `.github/workflows/semgrep.yml` runs the SAST job inside `image:
- * semgrep/semgrep` while injecting `SEMGREP_APP_TOKEN`. A compromised
- * push to the upstream tag would execute attacker code with that secret in
- * scope. SHA-pinning the image closes the same gap that 40-char SHAs close
- * for `uses:` references.
+ * semgrep/semgrep`. A compromised push to the upstream tag would run attacker
+ * code in CI and could fake a clean scan. SHA-pinning the image closes the
+ * same gap that 40-char SHAs close for `uses:` references.
  *
  * This test scans every workflow file and asserts that any `container:`
  * block (either `container: image: foo` shorthand or the long

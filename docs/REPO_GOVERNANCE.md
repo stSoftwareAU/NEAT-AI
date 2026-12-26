@@ -15,7 +15,6 @@ run with secrets beyond the default `GITHUB_TOKEN`:
 | `.github/workflows/pages.yml`                  | `id-token: write` + `pages: write` — GitHub Pages deploy                   |
 | `.github/workflows/update-package-version.yml` | `secrets.ACTIONS_PUSH` — write-scoped push PAT                             |
 | `.github/workflows/quality.yml`                | `secrets.ACTIONS_PUSH` (`push-fixes` job only), `secrets.GITLEAKS_LICENSE` |
-| `.github/workflows/semgrep.yml`                | `secrets.SEMGREP_APP_TOKEN`                                                |
 | `.github/workflows/coverage.yaml`              | `secrets.CODECOV_TOKEN`                                                    |
 
 `quality.yml` splits its privileged capability out of the job that runs
@@ -41,6 +40,30 @@ flowchart TD
     E -- No --> F[Merge blocked<br/>attack path closed]
     E -- Yes --> G[Trusted change merges]
 ```
+
+### Quality push authentication
+
+The `Push Changes` step supplies `secrets.ACTIONS_PUSH` as step-level `GH_PAT`
+and authenticates `git push` through a credential helper set with `git -c` for
+that one command (Issue #4400). The helper expands `GH_PAT` itself and hands it
+to git over a pipe, so the script does not encode or print the PAT, and the PAT
+is neither in git's arguments nor in `.git/config`. An empty
+`credential.helper=` first drops any configured helper, so none can store the
+PAT, and the helper is scoped to `https://github.com`.
+
+`test/ci/QualityWorkflowPushCredentials.ts` executes that run block with a
+synthetic PAT, asks real git which credential it would use, performs a local
+push and checks captured output, git's arguments, git configuration and
+credential store, Actions output/environment files and the diff patch for
+credential values. Its negative controls deliberately emit or persist synthetic
+credentials to check that the validator detects them.
+
+No exposure was confirmed in this code-path review; historical Actions logs and
+downloaded artefacts were not inspected. No credential rotation was performed.
+If historical evidence establishes exposure, the repository or organisation
+secret owner must revoke the PAT backing `ACTIONS_PUSH`, issue a replacement
+with the required repository push access, and update that Actions secret. Do not
+copy the old credential into an issue, log or artefact.
 
 ## Code owners
 
