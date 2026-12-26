@@ -26,6 +26,27 @@ const STUB_SOURCE = [
   "",
 ].join("\n");
 
+/**
+ * A stand-in for the gitleaks CLI that reads its `--log-opts=` argument, then
+ * exits 1 when the planted marker appears in that log. It mirrors gitleaks'
+ * own `git log -p -U0 <log-opts>`, run in the working directory with the
+ * log-opts word-split as gitleaks splits them. It fails loudly (exit 2) when
+ * no log-opts were given or git cannot produce the log.
+ */
+const MERGE_AWARE_STUB_SOURCE = [
+  "#!/usr/bin/env bash",
+  "opts=''",
+  'for arg in "$@"; do',
+  '  case "$arg" in --log-opts=*) opts="${arg#--log-opts=}" ;; esac',
+  "done",
+  'if [ -z "$opts" ]; then echo "stub: no --log-opts given" >&2; exit 2; fi',
+  "# Unquoted on purpose: gitleaks splits log-opts into separate words.",
+  'log="$(git log -p -U0 $opts)" || { echo "stub: git log failed" >&2; exit 2; }',
+  'case "$log" in *PLANTED-LEAK-MARKER*) exit 1 ;; esac',
+  "exit 0",
+  "",
+].join("\n");
+
 interface Run {
   code: number;
   stdout: string;
@@ -76,8 +97,8 @@ async function revParse(dir: string): Promise<string> {
   return new TextDecoder().decode(out.stdout).trim();
 }
 
-async function writeStub(path: string): Promise<void> {
-  await Deno.writeTextFile(path, STUB_SOURCE);
+async function writeStub(path: string, source = STUB_SOURCE): Promise<void> {
+  await Deno.writeTextFile(path, source);
   await Deno.chmod(path, 0o755);
 }
 
@@ -125,7 +146,9 @@ Deno.test({
     assertEquals(run.code, 0, run.stderr);
     assertEquals(run.argv[0], "git");
     assert(
-      run.argv.includes(`--log-opts=${base}..${head}`),
+      run.argv.includes(
+        `--log-opts=--diff-merges=first-parent ${base}..${head}`,
+      ),
       `expected the PR range to be scanned, got: ${run.argv.join(" ")}`,
     );
     assert(
@@ -198,6 +221,65 @@ Deno.test({
 
     assertEquals(run.code, 1, "a reported leak must fail the step");
     await Deno.remove(dir, { recursive: true });
+  },
+});
+
+/**
+ * A repository whose PR branch is merged into the mainline head. The merge
+ * commit may carry a secret that exists only in the merge's own diff.
+ */
+async function makeMergeRepo(plant: boolean): Promise<
+  { dir: string; mainline: string; merge: string }
+> {
+  const { dir, base, head: mainline } = await makeRepo();
+  await sh(["git", "checkout", "-q", "-b", "pr", base], dir);
+  await Deno.writeTextFile(join(dir, "c.txt"), "pr work\n");
+  await sh(["git", "add", "-A"], dir);
+  await sh(["git", "commit", "-qm", "pr"], dir);
+  await sh(["git", "merge", "-q", "--no-ff", "--no-commit", mainline], dir);
+  if (plant) {
+    await Deno.writeTextFile(
+      join(dir, "resolved.txt"),
+      "PLANTED-LEAK-MARKER\n",
+    );
+  }
+  await sh(["git", "add", "-A"], dir);
+  await sh(["git", "commit", "-qm", "merge"], dir);
+  return { dir, mainline, merge: await revParse(dir) };
+}
+
+Deno.test({
+  name: "gitleaks-scan.sh finds a leak added in a merge commit (Issue #4402)",
+  permissions: PERMS,
+  fn: async () => {
+    const stubDir = await Deno.makeTempDir({ prefix: "neat-gitleaks-stub-" });
+    const stub = join(stubDir, "stub-gitleaks");
+    await writeStub(stub, MERGE_AWARE_STUB_SOURCE);
+
+    const planted = await makeMergeRepo(true);
+    const clean = await makeMergeRepo(false);
+
+    const leaked = await runScript(planted.dir, {
+      GITLEAKS_BIN: stub,
+      BASE_SHA: planted.mainline,
+      HEAD_SHA: planted.merge,
+    });
+    const spotless = await runScript(clean.dir, {
+      GITLEAKS_BIN: stub,
+      BASE_SHA: clean.mainline,
+      HEAD_SHA: clean.merge,
+    });
+
+    assertEquals(
+      leaked.code,
+      1,
+      `a secret added in a merge must fail the scan: ${leaked.stderr}`,
+    );
+    assertEquals(spotless.code, 0, spotless.stderr);
+
+    await Deno.remove(planted.dir, { recursive: true });
+    await Deno.remove(clean.dir, { recursive: true });
+    await Deno.remove(stubDir, { recursive: true });
   },
 });
 
