@@ -1,14 +1,28 @@
 /**
  * Declarative configuration checks for the GPU-off lane (Issue #4200).
  * Actual build, library loading, missing-library failure and test execution
- * are exercised by the workflow itself, not inferred from shell source.
+ * are exercised by the workflow itself, not inferred from shell source. The
+ * Discovery pin lives in the native-engine action (Issue #4407), so the
+ * validator reads both the workflow and that action.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { parse } from "@std/yaml";
+import {
+  ACTION_PATH,
+  type ActionFile,
+  NATIVE_ENGINE_USES,
+} from "./_nativeEngine.ts";
+
+interface Step {
+  id?: string;
+  uses?: string;
+  with?: Record<string, unknown>;
+}
 
 interface Job {
   "timeout-minutes"?: number;
   env?: Record<string, string>;
+  steps?: Step[];
 }
 
 interface PullRequestTrigger {
@@ -25,7 +39,7 @@ interface Workflow {
 /** One deliberate breakage of a fixture and the word its single problem must name. */
 interface BreakCase {
   label: string;
-  breakIt: (wf: Workflow) => void;
+  breakIt: (wf: Workflow, action: ActionFile) => void;
   mention: string;
 }
 
@@ -38,7 +52,10 @@ const SHA = /^[0-9a-f]{40}$/;
  * workflow satisfies these configuration contracts. The executable lane
  * itself verifies the build, required library and integration outcomes.
  */
-function checkDiscoveryGpuOffWorkflow(wf: Workflow): string[] {
+function checkDiscoveryGpuOffWorkflow(
+  wf: Workflow,
+  action: ActionFile,
+): string[] {
   const problems: string[] = [];
 
   // Invariant 1: pull_request runs on ready_for_review and milestone/* with no
@@ -85,11 +102,27 @@ function checkDiscoveryGpuOffWorkflow(wf: Workflow): string[] {
     );
   }
 
-  // Invariant 3: the job pins NEAT-AI-Discovery to a full 40-hex commit.
-  const rev = job.env?.DISCOVERY_REV;
+  // Invariant 3: the job builds Discovery through the native-engine action.
+  const engineStep = job.steps?.find((s) => s.uses === NATIVE_ENGINE_USES);
+  if (engineStep === undefined) {
+    problems.push(
+      `job ${JOB} must build Discovery through ${NATIVE_ENGINE_USES}`,
+    );
+  } else if (engineStep.with?.engine !== "discovery") {
+    problems.push(
+      `job ${JOB} native-engine step must set engine: discovery; got ${
+        String(engineStep.with?.engine)
+      }`,
+    );
+  }
+
+  // Invariant 4: the native-engine action pins NEAT-AI-Discovery to a full
+  // 40-hex commit.
+  const prepare = action.runs?.steps?.find((s) => s.id === "prepare");
+  const rev = prepare?.env?.DISCOVERY_REV;
   if (typeof rev !== "string" || !SHA.test(rev)) {
     problems.push(
-      `job env DISCOVERY_REV must be a 40-hex NEAT-AI-Discovery commit; got ${
+      `${ACTION_PATH} prepare env DISCOVERY_REV must be a 40-hex NEAT-AI-Discovery commit; got ${
         String(rev)
       }`,
     );
@@ -105,6 +138,15 @@ async function loadWorkflow(): Promise<Workflow> {
     `${WORKFLOW} must parse to a mapping`,
   );
   return parsed as Workflow;
+}
+
+async function loadAction(): Promise<ActionFile> {
+  const parsed = parse(await Deno.readTextFile(ACTION_PATH));
+  assert(
+    parsed && typeof parsed === "object",
+    `${ACTION_PATH} must parse to a mapping`,
+  );
+  return parsed as ActionFile;
 }
 
 function onOf(wf: Workflow): Record<string, unknown> {
@@ -124,18 +166,26 @@ function jobOf(wf: Workflow): Job {
   return job;
 }
 
-function jobEnvOf(wf: Workflow): Record<string, string> {
-  const env = jobOf(wf).env;
-  assert(env, "fixture job must define env");
-  return env;
+function engineStepOf(wf: Workflow): Step {
+  const step = jobOf(wf).steps?.find((s) => s.uses === NATIVE_ENGINE_USES);
+  assert(step, `fixture job ${JOB} must use ${NATIVE_ENGINE_USES}`);
+  return step;
+}
+
+function actionEnvOf(action: ActionFile): Record<string, string> {
+  const prepare = action.runs?.steps?.find((s) => s.id === "prepare");
+  assert(prepare?.env, "fixture action must define the prepare step env");
+  return prepare.env;
 }
 
 async function expectOneProblemEach(cases: BreakCase[]): Promise<void> {
-  const real = await loadWorkflow();
+  const realWf = await loadWorkflow();
+  const realAction = await loadAction();
   for (const { label, breakIt, mention } of cases) {
-    const broken = structuredClone(real);
-    breakIt(broken);
-    const problems = checkDiscoveryGpuOffWorkflow(broken);
+    const broken = structuredClone(realWf);
+    const brokenAction = structuredClone(realAction);
+    breakIt(broken, brokenAction);
+    const problems = checkDiscoveryGpuOffWorkflow(broken, brokenAction);
     assertEquals(
       problems.length,
       1,
@@ -146,7 +196,10 @@ async function expectOneProblemEach(cases: BreakCase[]): Promise<void> {
 }
 
 Deno.test("discovery-gpu-off workflow: the real file satisfies every invariant", async () => {
-  assertEquals(checkDiscoveryGpuOffWorkflow(await loadWorkflow()), []);
+  assertEquals(
+    checkDiscoveryGpuOffWorkflow(await loadWorkflow(), await loadAction()),
+    [],
+  );
 });
 
 Deno.test("discovery-gpu-off workflow: each trigger invariant fails on its own", async () => {
@@ -219,24 +272,46 @@ Deno.test("discovery-gpu-off workflow: DISCOVERY_REV is a full 40-hex commit", a
   await expectOneProblemEach([
     {
       label: "DISCOVERY_REV set to a branch name",
-      breakIt: (wf) => {
-        jobEnvOf(wf).DISCOVERY_REV = "main";
+      breakIt: (_wf, action) => {
+        actionEnvOf(action).DISCOVERY_REV = "main";
       },
       mention: "DISCOVERY_REV",
     },
     {
       label: "DISCOVERY_REV shortened to 39 hex digits",
-      breakIt: (wf) => {
-        jobEnvOf(wf).DISCOVERY_REV = "0123456789abcdef0123456789abcdef0123456";
+      breakIt: (_wf, action) => {
+        actionEnvOf(action).DISCOVERY_REV =
+          "0123456789abcdef0123456789abcdef0123456";
       },
       mention: "DISCOVERY_REV",
     },
     {
       label: "DISCOVERY_REV removed",
-      breakIt: (wf) => {
-        delete jobEnvOf(wf).DISCOVERY_REV;
+      breakIt: (_wf, action) => {
+        delete actionEnvOf(action).DISCOVERY_REV;
       },
       mention: "DISCOVERY_REV",
+    },
+  ]);
+});
+
+Deno.test("discovery-gpu-off workflow: the job builds Discovery through the native-engine action", async () => {
+  await expectOneProblemEach([
+    {
+      label: "engine input changed to a backprop engine",
+      breakIt: (wf) => {
+        engineStepOf(wf).with = { engine: "backprop-new" };
+      },
+      mention: "engine: discovery",
+    },
+    {
+      label: "native-engine step removed",
+      breakIt: (wf) => {
+        jobOf(wf).steps = jobOf(wf).steps?.filter((s) =>
+          s.uses !== NATIVE_ENGINE_USES
+        );
+      },
+      mention: NATIVE_ENGINE_USES,
     },
   ]);
 });

@@ -77,9 +77,9 @@ jobs:
 
   # trainDir runs only on libneat_ai_backpropagation (Issue #4241): there is no
   # CLI, WASM or TypeScript fallback, so every shard needs the real library.
-  # Build it once from a pinned NEAT-AI-Backpropagation commit (the same NEW
-  # engine native-backprop.yml pins; move the two pins together) and hand it to
-  # the shards as an artifact.
+  # The native-engine action owns the NEW engine's pin and restores it from the
+  # Develop cache, building only on a miss (Issue #4407). The shards get it as
+  # an artifact.
   backprop-lib:
     name: Build libneat_ai_backpropagation
     needs: changes
@@ -88,31 +88,26 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-    env:
-      ENGINE_REV: 39ff513cf37cfa3699f8d68fb1a8a6c0e4a63fb9
-      # The engine repo builds with `target-cpu=native`, but this library runs
-      # on other runners, where a native build can die with SIGILL (exit 132).
-      # An exported RUSTFLAGS replaces that config, so build for any x86-64-v2 CPU.
-      RUSTFLAGS: "-C target-cpu=x86-64-v2"
     steps:
-      - name: Build the pinned engine
-        run: |
-          set -euo pipefail
-          src="${RUNNER_TEMP}/backprop-src"
-          target="${RUNNER_TEMP}/backprop-target"
-          git clone --quiet https://github.com/stSoftwareAU/NEAT-AI-Backpropagation.git "${src}"
-          git -C "${src}" checkout --quiet "${ENGINE_REV}"
-          (cd "${src}" && CARGO_TARGET_DIR="${target}" \
-            cargo build --release -p neat_ai_backpropagation)
-          mkdir -p backprop-lib
-          cp "${target}/release/libneat_ai_backpropagation.so" backprop-lib/
+      - name: Checkout Code
+        # `persist-credentials: false` (Issue #3350) — this job only builds the
+        # library and uploads it, so the GITHUB_TOKEN is not left in .git/config.
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - id: engine
+        name: Restore or build the pinned engine
+        uses: ./.github/actions/native-engine
+        with:
+          engine: backprop-new
 
       - name: Upload the library
         # actions/upload-artifact@v7.0.1 — Node 24 runtime (Issue #2767)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: backprop-lib
-          path: backprop-lib/libneat_ai_backpropagation.so
+          path: ${{ steps.engine.outputs.library-dir }}/libneat_ai_backpropagation.so
           retention-days: 1
           if-no-files-found: error
 

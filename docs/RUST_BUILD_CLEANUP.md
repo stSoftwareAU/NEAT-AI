@@ -42,11 +42,14 @@ wasm-pack. `bump-deps.sh` and `scripts/parity-gate.sh` delegate to this download
 path; `wasm_activation/pkg` is the vendored runtime, not disposable Cargo
 output.
 
-The `native-backprop.yml` and `discovery-gpu-off.yml` workflows build pinned
-Rust engines in explicit `RUNNER_TEMP` targets on GitHub-hosted Ubuntu runners.
-Those targets live for the job so later native tests can load the binaries; the
-ephemeral runner owns their disposal. They are not persistent unattended-host
-checkouts or candidates for a filesystem-wide sweep.
+The `native-backprop.yml`, `discovery-gpu-off.yml` and `coverage.yaml` workflows
+restore or build pinned Rust engines through the `native-engine` action (Issue
+#4407). The action builds into explicit `RUNNER_TEMP` targets on GitHub-hosted
+Ubuntu runners. Those targets live for the job so later native tests can load
+the binaries; the ephemeral runner owns their disposal. They are not persistent
+unattended-host checkouts or candidates for a filesystem-wide sweep. Only a push
+to Develop saves the engines to the Actions cache (the backprop `.so` files, and
+Discovery's target directory); a pull request restores them and never writes.
 
 ## Examples
 

@@ -12,10 +12,11 @@ import {
 
 /**
  * Issue #4407 — the commit-pinned Rust engines are restored from the Actions
- * cache, or built and saved there, by the local composite action
- * `.github/actions/native-engine`. A pull request can read only its own and
- * Develop's caches, so `.github/workflows/seed-native-engines.yml` saves every
- * engine on a push to Develop.
+ * cache, or built on a miss, by the local composite action
+ * `.github/actions/native-engine`. Only a push to Develop saves them: a pull
+ * request can read only its own and Develop's caches, so
+ * `.github/workflows/seed-native-engines.yml` saves every engine on a push to
+ * Develop.
  *
  * Each checker returns one problem string per broken invariant. The break
  * tables break one invariant at a time and expect exactly that one problem, so
@@ -30,6 +31,9 @@ const PORTABLE_RUSTFLAGS = ["-C target-cpu=x86-64", "-C target-cpu=x86-64-v2"];
 const PATH_EXPR = "${{ steps.prepare.outputs.cache-path }}";
 const KEY_EXPR = "${{ steps.prepare.outputs.key }}";
 const PRIMARY_KEY_EXPR = "${{ steps.cache.outputs.cache-primary-key }}";
+// A pull request must read the full cache: a lookup-only hit there would skip
+// the build with no files present.
+const LOOKUP_ONLY_EXPR = "${{ github.event_name == 'push' }}";
 const BUILD_IF = "steps.cache.outputs.cache-hit != 'true'";
 const SAVE_IF =
   "github.event_name == 'push' && github.ref == 'refs/heads/Develop' && steps.cache.outputs.cache-hit != 'true'";
@@ -96,6 +100,13 @@ export function checkNativeEngineAction(action: ActionFile): string[] {
     if ("restore-keys" in w) {
       problems.push(
         "restore must not declare restore-keys: a near match would be a different engine",
+      );
+    }
+    if (w["lookup-only"] !== LOOKUP_ONLY_EXPR) {
+      problems.push(
+        `restore lookup-only must be ${LOOKUP_ONLY_EXPR}; got ${
+          JSON.stringify(w["lookup-only"])
+        }`,
       );
     }
   }
@@ -199,7 +210,9 @@ export function checkSeedNativeEnginesWorkflow(
     problems.push("job seed is missing, so no engine is seeded");
     return problems;
   }
-  if (JSON.stringify(job.permissions) !== JSON.stringify({ contents: "read" })) {
+  if (
+    JSON.stringify(job.permissions) !== JSON.stringify({ contents: "read" })
+  ) {
     problems.push(
       `job seed permissions must be exactly {contents: read}; got ${
         JSON.stringify(job.permissions)
@@ -315,7 +328,8 @@ Deno.test("native-engine action: each pin is a full 40-hex commit", async () => 
     {
       label: "BACKPROP_LEGACY_REV shortened to 39 hex digits",
       breakIt: (a) => {
-        prepareEnv(a).BACKPROP_LEGACY_REV = "0123456789abcdef0123456789abcdef0123456";
+        prepareEnv(a).BACKPROP_LEGACY_REV =
+          "0123456789abcdef0123456789abcdef0123456";
       },
       mention: "BACKPROP_LEGACY_REV",
     },
@@ -392,6 +406,16 @@ Deno.test("native-engine action: restore reads the prepare key and path, with no
         };
       },
       mention: "restore-keys",
+    },
+    {
+      label: "restore lookup-only true on every event",
+      breakIt: (a) => {
+        stepUsing(a, RESTORE_USES).with = {
+          ...stepUsing(a, RESTORE_USES).with,
+          "lookup-only": true,
+        };
+      },
+      mention: "lookup-only",
     },
     {
       label: "restore step removed",
@@ -512,7 +536,10 @@ Deno.test("seed workflow: it triggers only on a push to Develop", async () => {
       {
         label: "extra branch added",
         breakIt: (wf) => {
-          (wf.on!.push as { branches: string[] }).branches = ["Develop", "main"];
+          (wf.on!.push as { branches: string[] }).branches = [
+            "Develop",
+            "main",
+          ];
         },
         mention: "branches",
       },
@@ -578,7 +605,10 @@ Deno.test("seed workflow: the matrix covers exactly the engines the consumers pa
       {
         label: "discovery dropped from the matrix",
         breakIt: (wf) => {
-          wf.jobs!.seed.strategy!.matrix!.engine = ["backprop-new", "backprop-legacy"];
+          wf.jobs!.seed.strategy!.matrix!.engine = [
+            "backprop-new",
+            "backprop-legacy",
+          ];
         },
         mention: "matrix.engine",
       },

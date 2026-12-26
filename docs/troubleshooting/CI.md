@@ -272,6 +272,39 @@ The gate's decision logic is unit-tested in
 `test/ci/CoverageShardArtifactPaths.ts` fails CI if a hidden path is ever
 re-introduced into the shard artifact.
 
+## 🧱 Native engine caches (Issue #4407)
+
+The commit-pinned Rust engines the native tests load are restored from the
+Actions cache, or built on a miss, by the local composite action
+`.github/actions/native-engine`. It covers the NEW and LEGACY
+`libneat_ai_backpropagation.so` libraries and the NEAT-AI-Discovery target
+directory. The workflows `coverage.yaml`, `native-backprop.yml` and
+`discovery-gpu-off.yml` all call it.
+
+- **Key.**
+  `native-<engine>-<rev>-<runner OS>-<ImageOS>-<arch>-<rustc version>-<RUSTFLAGS>-<script hash>`.
+  Any change to the pin, the runner image, the compiler, the flags or the build
+  script misses the cache.
+- **Pins.** The three commits and the portable `RUSTFLAGS` live in the `prepare`
+  step of `.github/actions/native-engine/action.yml`. The build commands live in
+  `scripts/native_engine.sh`. The workflows hold no pin of their own.
+- **Who writes.** Only a push to Develop saves. The `seed-native-engines.yml`
+  workflow builds and saves all three engines on each Develop push. A pull
+  request restores the Develop cache and never writes one.
+- **Moving a pin.** The pull request that moves a pin misses the cache and
+  builds from source. Its build is not saved, so later runs on that branch build
+  again. The seed run after the pin merges to Develop saves the new engine.
+
+```mermaid
+flowchart TD
+    A["Workflow calls the native-engine action"] --> B{"Cache key hit?"}
+    B -- "yes" --> C["Use the cached engine; skip the build"]
+    B -- "no" --> D["Build from the pinned commit"]
+    D --> E{"Push to Develop?"}
+    E -- "yes" --> F["Save to the Actions cache"]
+    E -- "no (pull request)" --> G["Use the build; do not save"]
+```
+
 ## 🔧 quality.sh failures
 
 The `quality.sh` script runs these steps in order:

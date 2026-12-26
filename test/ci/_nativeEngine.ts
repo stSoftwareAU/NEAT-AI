@@ -60,7 +60,9 @@ export function nativeEngineInputs(wf: Workflow): string[] {
 }
 
 /** The env of the action's `prepare` step, where the pins and RUSTFLAGS live. */
-export async function nativeEnginePrepareEnv(): Promise<Record<string, string>> {
+export async function nativeEnginePrepareEnv(): Promise<
+  Record<string, string>
+> {
   const action = await readYaml<ActionFile>(ACTION_PATH);
   const prepare = action.runs?.steps?.find((s) => s.id === "prepare");
   assert(prepare, `${ACTION_PATH} must define a prepare step`);

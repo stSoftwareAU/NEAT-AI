@@ -1,9 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { parse } from "@std/yaml";
-import {
-  nativeEnginePrepareEnv,
-  NATIVE_ENGINE_USES,
-} from "./_nativeEngine.ts";
+import { NATIVE_ENGINE_USES, nativeEnginePrepareEnv } from "./_nativeEngine.ts";
 
 /**
  * The native deadline job runs the real NEAT-AI-Backpropagation engines
@@ -156,8 +153,16 @@ Deno.test(
       ]
     ) {
       const step = findStepById(job, id);
-      assertEquals(step.uses, NATIVE_ENGINE_USES, `step ${id} must use the action`);
-      assertEquals(step.with?.engine, engine, `step ${id} must build ${engine}`);
+      assertEquals(
+        step.uses,
+        NATIVE_ENGINE_USES,
+        `step ${id} must use the action`,
+      );
+      assertEquals(
+        step.with?.engine,
+        engine,
+        `step ${id} must build ${engine}`,
+      );
     }
   },
 );

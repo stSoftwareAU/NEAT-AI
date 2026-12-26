@@ -13,7 +13,9 @@ const SCRIPT = fromFileUrl(
 );
 const BACKPROP_URL =
   "https://github.com/stSoftwareAU/NEAT-AI-Backpropagation.git";
+const DISCOVERY_URL = "https://github.com/stSoftwareAU/NEAT-AI-Discovery.git";
 const LIBRARY = "libneat_ai_backpropagation.so";
+const DISCOVERY_LIBRARY = "libneat_ai_discovery.so";
 const PORTABLE_RUSTFLAGS = "-C target-cpu=x86-64-v2";
 const PINNED_DATE = "2001-02-03T04:05:06Z";
 const TIP_DATE = "2021-06-07T08:09:10Z";
@@ -35,6 +37,7 @@ const CARGO_STUB = [
   "esac",
   'mkdir -p "$CARGO_TARGET_DIR/release"',
   `printf '%s' "$RUSTFLAGS" > "$CARGO_TARGET_DIR/release/${LIBRARY}"`,
+  `printf '%s' "$RUSTFLAGS" > "$CARGO_TARGET_DIR/release/${DISCOVERY_LIBRARY}"`,
   "",
 ].join("\n");
 
@@ -156,9 +159,11 @@ function envFor(f: Fixture, overrides: Overrides): Record<string, string> {
     PATH: `${f.bin}:${Deno.env.get("PATH") ?? ""}`,
     HOME: f.root,
     GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_COUNT: "2",
     GIT_CONFIG_KEY_0: `url.file://${f.origin.bare}.insteadOf`,
     GIT_CONFIG_VALUE_0: BACKPROP_URL,
+    GIT_CONFIG_KEY_1: `url.file://${f.origin.bare}.insteadOf`,
+    GIT_CONFIG_VALUE_1: DISCOVERY_URL,
     RUNNER_TEMP: f.runnerTemp,
     RUNNER_OS: "Linux",
     RUNNER_ARCH: "X64",
@@ -213,6 +218,13 @@ async function outputFile(f: Fixture): Promise<string> {
   return await Deno.readTextFile(f.output).catch(() => "");
 }
 
+/** The value of one `key=value` line the script wrote to GITHUB_OUTPUT. */
+function outputValue(text: string, key: string): string {
+  const line = text.split("\n").find((l) => l.startsWith(`${key}=`));
+  assert(line !== undefined, `GITHUB_OUTPUT must set ${key}`);
+  return line.slice(key.length + 1);
+}
+
 Deno.test("native_engine.sh is executable, because the action runs it directly", async () => {
   const mode = (await Deno.stat(SCRIPT)).mode ?? 0;
   assert((mode & 0o111) !== 0, `${SCRIPT} must be executable`);
@@ -221,7 +233,10 @@ Deno.test("native_engine.sh is executable, because the action runs it directly",
 Deno.test("native_engine prepare: identical inputs give the same cache key in another RUNNER_TEMP", async () => {
   await withFixture(async (a) => {
     await withFixture(async (b) => {
-      assertEquals(await mustRun(a, ["prepare", "backprop-new"]), await mustRun(b, ["prepare", "backprop-new"]));
+      assertEquals(
+        await mustRun(a, ["prepare", "backprop-new"]),
+        await mustRun(b, ["prepare", "backprop-new"]),
+      );
     });
   });
 });
@@ -242,12 +257,19 @@ Deno.test("native_engine prepare: each cache-key input changes the key, and all 
       ["RUNNER_OS", { RUNNER_OS: "macOS" }],
       ["ImageOS", { ImageOS: "ubuntu22" }],
       ["RUNNER_ARCH", { RUNNER_ARCH: "ARM64" }],
-      ["compiler version", { FAKE_RUSTC_VERSION: "1.91.0 (1111111bb 2026-02-02)" }],
+      ["compiler version", {
+        FAKE_RUSTC_VERSION: "1.91.0 (1111111bb 2026-02-02)",
+      }],
       ["RUSTFLAGS", { RUSTFLAGS: "-C target-cpu=x86-64" }],
       ["script content", {}, "backprop-new", copy],
     ];
     const keys = new Map<string, string>();
-    for (const [label, overrides, engine = "backprop-new", script = SCRIPT] of cases) {
+    for (
+      const [label, overrides, engine = "backprop-new", script = SCRIPT]
+        of cases
+    ) {
+      // Runs share one checkout, so they run in turn.
+      // deno-lint-ignore no-await-in-loop
       const r = await runScript(f, ["prepare", engine], overrides, script);
       assertEquals(r.code, 0, `${label}: ${r.stderr}`);
       keys.set(label, r.stdout.trim());
@@ -266,13 +288,16 @@ Deno.test("native_engine prepare: checks out exactly the pinned commit, with com
     const engineRoot = `${f.runnerTemp}/native-engines/backprop-new`;
     const source = `${engineRoot}/source`;
     assertEquals(await Deno.readTextFile(`${source}/marker.txt`), "pinned\n");
-    for (const file of [`${source}/marker.txt`, `${source}/src/lib.rs`]) {
-      assertEquals(
-        (await Deno.stat(file)).mtime?.getTime(),
-        PINNED_MTIME,
-        `${file} must carry the pinned commit time`,
-      );
-    }
+    const mtimes = await Promise.all(
+      ["marker.txt", "src/lib.rs"].map(async (name) =>
+        (await Deno.stat(`${source}/${name}`)).mtime?.getTime()
+      ),
+    );
+    assertEquals(
+      mtimes,
+      [PINNED_MTIME, PINNED_MTIME],
+      "every checked-out file must carry the pinned commit time",
+    );
     const out = await outputFile(f);
     assertStringIncludes(out, `key=${key}\n`);
     assertStringIncludes(out, `source-dir=${source}\n`);
@@ -286,18 +311,58 @@ Deno.test("native_engine prepare: checks out exactly the pinned commit, with com
 Deno.test("native_engine refuses bad input and writes no cache key", async () => {
   await withFixture(async (f) => {
     const cases: [string, Overrides, string[], number, string][] = [
-      ["a branch name as the rev", { BACKPROP_NEW_REV: "main" }, ["prepare", "backprop-new"], 1, "BACKPROP_NEW_REV must be a full 40-hex commit"],
-      ["a 39-digit rev", { BACKPROP_NEW_REV: f.origin.pinned.slice(0, 39) }, ["prepare", "backprop-new"], 1, "BACKPROP_NEW_REV must be a full 40-hex commit"],
-      ["an unknown engine", {}, ["prepare", "backprop-newer"], 2, "unknown engine 'backprop-newer'"],
-      ["an unknown command", {}, ["fetch", "backprop-new"], 2, "unknown command 'fetch'"],
-      ["RUSTFLAGS unset", { RUSTFLAGS: undefined }, ["prepare", "backprop-new"], 1, "RUSTFLAGS"],
-      ["ImageOS unset", { ImageOS: undefined }, ["prepare", "backprop-new"], 1, "ImageOS"],
+      [
+        "a branch name as the rev",
+        { BACKPROP_NEW_REV: "main" },
+        ["prepare", "backprop-new"],
+        1,
+        "BACKPROP_NEW_REV must be a full 40-hex commit",
+      ],
+      [
+        "a 39-digit rev",
+        { BACKPROP_NEW_REV: f.origin.pinned.slice(0, 39) },
+        ["prepare", "backprop-new"],
+        1,
+        "BACKPROP_NEW_REV must be a full 40-hex commit",
+      ],
+      [
+        "an unknown engine",
+        {},
+        ["prepare", "backprop-newer"],
+        2,
+        "unknown engine 'backprop-newer'",
+      ],
+      [
+        "an unknown command",
+        {},
+        ["fetch", "backprop-new"],
+        2,
+        "unknown command 'fetch'",
+      ],
+      [
+        "RUSTFLAGS unset",
+        { RUSTFLAGS: undefined },
+        ["prepare", "backprop-new"],
+        1,
+        "RUSTFLAGS must be set",
+      ],
+      [
+        "ImageOS unset",
+        { ImageOS: undefined },
+        ["prepare", "backprop-new"],
+        1,
+        "ImageOS must be set",
+      ],
     ];
     for (const [label, overrides, args, code, message] of cases) {
+      // The refusals share one output file, so they run in turn.
+      // deno-lint-ignore no-await-in-loop
       const r = await runScript(f, args, overrides);
       assertEquals(r.code, code, `${label}: ${r.stderr}`);
       assertStringIncludes(r.stderr, message, label);
-      assert(!(await outputFile(f)).includes("key="), `${label}: must not write a key`);
+      // deno-lint-ignore no-await-in-loop
+      const written = await outputFile(f);
+      assert(!written.includes("key="), `${label}: must not write a key`);
     }
   });
 });
@@ -322,9 +387,45 @@ Deno.test("native_engine build: refuses to run before prepare has fetched the so
 Deno.test("native_engine build: a cargo that writes no library fails and names the missing path", async () => {
   await withFixture(async (f) => {
     await mustRun(f, ["prepare", "backprop-new"]);
-    const r = await runScript(f, ["build", "backprop-new"], { FAKE_CARGO_MODE: "nolib" });
-    const built = `${f.runnerTemp}/native-engines/backprop-new/target/release/${LIBRARY}`;
+    const r = await runScript(f, ["build", "backprop-new"], {
+      FAKE_CARGO_MODE: "nolib",
+    });
+    const built =
+      `${f.runnerTemp}/native-engines/backprop-new/target/release/${LIBRARY}`;
     assert(r.code !== 0, "a build with no library must fail");
+    assertStringIncludes(r.stderr, built);
+  });
+});
+
+Deno.test("native_engine discovery: the library reaches the reported library-dir, inside the reported cache-path", async () => {
+  await withFixture(async (f) => {
+    await mustRun(f, ["prepare", "discovery"]);
+    await mustRun(f, ["build", "discovery"]);
+    const out = await outputFile(f);
+    const engineRoot = `${f.runnerTemp}/native-engines/discovery`;
+    const cachePath = outputValue(out, "cache-path");
+    const libraryDir = outputValue(out, "library-dir");
+    assertEquals(cachePath, `${engineRoot}/target`);
+    assert(
+      libraryDir.startsWith(`${cachePath}/`),
+      `library-dir ${libraryDir} must lie inside cache-path ${cachePath}`,
+    );
+    assertEquals(
+      await Deno.readTextFile(`${libraryDir}/${DISCOVERY_LIBRARY}`),
+      PORTABLE_RUSTFLAGS,
+    );
+  });
+});
+
+Deno.test("native_engine build: a discovery cargo that writes no library fails and names the missing path", async () => {
+  await withFixture(async (f) => {
+    await mustRun(f, ["prepare", "discovery"]);
+    const r = await runScript(f, ["build", "discovery"], {
+      FAKE_CARGO_MODE: "nolib",
+    });
+    const built =
+      `${f.runnerTemp}/native-engines/discovery/target/release/${DISCOVERY_LIBRARY}`;
+    assert(r.code !== 0, "a discovery build with no library must fail");
     assertStringIncludes(r.stderr, built);
   });
 });
@@ -332,7 +433,9 @@ Deno.test("native_engine build: a cargo that writes no library fails and names t
 Deno.test("native_engine build: a failing cargo fails the step with cargo's status", async () => {
   await withFixture(async (f) => {
     await mustRun(f, ["prepare", "backprop-new"]);
-    const r = await runScript(f, ["build", "backprop-new"], { FAKE_CARGO_MODE: "fail" });
+    const r = await runScript(f, ["build", "backprop-new"], {
+      FAKE_CARGO_MODE: "fail",
+    });
     assertEquals(r.code, 7, r.stderr);
     assertStringIncludes(r.stderr, "failing on purpose");
   });

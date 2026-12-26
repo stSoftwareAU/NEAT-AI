@@ -7,8 +7,9 @@
  * `FROZEN_MIN_VERSION` or later. An older library would move frozen values, so
  * with one loaded such a creature is still refused, before anything trains.
  *
- * The real-engine case runs on the library CI builds (`ENGINE_REV`); the
- * old-library case uses the in-process double.
+ * The real-engine case runs on the library the native-engine action restores
+ * or builds in CI (Issue #4407); the old-library case uses the in-process
+ * double.
  */
 import {
   assert,

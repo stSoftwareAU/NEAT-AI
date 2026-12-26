@@ -1,11 +1,14 @@
 import { assert, assertEquals } from "@std/assert";
 import { parse } from "@std/yaml";
+import { NATIVE_ENGINE_USES, nativeEnginePrepareEnv } from "./_nativeEngine.ts";
 
 /**
  * trainDir runs only on libneat_ai_backpropagation (Issue #4241). Coverage
  * shards therefore get the real library from the `backprop-lib` job, point
  * NEAT_AI_BACKPROP_LIB_PATH at it, and carry none of the switches that once
- * forced the retired TypeScript / WASM path (Issue #3765).
+ * forced the retired TypeScript / WASM path (Issue #3765). The job restores or
+ * builds that library through the native-engine action, which owns the pin and
+ * the portable RUSTFLAGS (Issue #4407).
  */
 
 interface Step {
@@ -69,9 +72,17 @@ Deno.test("Issue #4241: the backprop-lib job builds a pinned engine", async () =
   const wf = await readWorkflow();
   const job = wf.jobs?.["backprop-lib"];
   assert(job, "coverage.yaml must define a `backprop-lib` job");
+  const engine = (job.steps ?? []).find((s) => s.uses === NATIVE_ENGINE_USES);
+  assert(engine, "backprop-lib must build through the native-engine action");
+  assertEquals(
+    engine.with?.engine,
+    "backprop-new",
+    "backprop-lib must build the NEW engine",
+  );
+  const pin = (await nativeEnginePrepareEnv()).BACKPROP_NEW_REV ?? "";
   assert(
-    /^[0-9a-f]{40}$/.test(job.env?.ENGINE_REV ?? ""),
-    `ENGINE_REV must be a full commit SHA, got: ${job.env?.ENGINE_REV}`,
+    /^[0-9a-f]{40}$/.test(pin),
+    `the native-engine action must pin BACKPROP_NEW_REV to a full commit SHA, got: ${pin}`,
   );
   const upload = (job.steps ?? []).find((s) =>
     (s.uses ?? "").startsWith("actions/upload-artifact@")
@@ -101,14 +112,21 @@ Deno.test("Issue #4241: the shared library is built for any runner's CPU", async
   // `target-cpu=native`. The library is built on one runner and loaded on
   // others, so a native build can die with SIGILL (exit 132) on a shard whose
   // CPU lacks the builder's instructions. An exported RUSTFLAGS replaces that
-  // config list, so the job must set a portable baseline.
+  // config list, so the native-engine action must set a portable baseline.
   const wf = await readWorkflow();
   const job = wf.jobs?.["backprop-lib"];
   assert(job, "coverage.yaml must define a `backprop-lib` job");
-  const flags = job.env?.RUSTFLAGS ?? "";
+  assert(
+    (job.steps ?? []).some((s) => s.uses === NATIVE_ENGINE_USES),
+    "backprop-lib must build through the native-engine action",
+  );
+  const flags = (await nativeEnginePrepareEnv()).RUSTFLAGS ?? "";
   assert(
     /target-cpu=x86-64(-v2)?\b/.test(flags),
-    `backprop-lib must set a portable target-cpu in RUSTFLAGS, got: ${flags}`,
+    `the native-engine action must set a portable target-cpu in RUSTFLAGS, got: ${flags}`,
   );
-  assert(!flags.includes("native"), "backprop-lib must not build for native");
+  assert(
+    !flags.includes("native"),
+    "the native-engine action must not build for native",
+  );
 });
