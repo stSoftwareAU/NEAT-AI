@@ -1,17 +1,24 @@
 import { assert, assertEquals } from "@std/assert";
 import { parse } from "@std/yaml";
+import {
+  nativeEnginePrepareEnv,
+  NATIVE_ENGINE_USES,
+} from "./_nativeEngine.ts";
 
 /**
  * The native deadline job runs the real NEAT-AI-Backpropagation engines
  * (Issue #4119). These checks pin the workflow's shape so the gate cannot be
  * silently weakened: the test files must run, the engine pins must stay
- * distinct, the job must be bounded, and the build step must export the engine
+ * distinct, the job must be bounded, and the export step must write the engine
  * paths the tests read (an engine whose path is set is required, so exporting
- * both makes a missing engine fail the job). The frozen-training test must run
- * too, and coverage.yaml must build the same NEW engine (Issue #4240).
+ * both makes a missing engine fail the job). The engines are restored or built
+ * by the native-engine action, which owns the pins (Issue #4407). The
+ * frozen-training test must run too, and coverage.yaml must build the same NEW
+ * engine (Issue #4240).
  */
 
 interface Step {
+  id?: string;
   name?: string;
   uses?: string;
   run?: string;
@@ -34,8 +41,10 @@ interface Workflow {
 const WORKFLOW = ".github/workflows/native-backprop.yml";
 const JOB = "native-deadline";
 const TEST_STEP = "Run the native deadline tests against the real engines";
-const BUILD_STEP = "Build the NEW and LEGACY engines";
+const EXPORT_STEP = "Export the engine paths";
 const CHECKOUT_STEP = "Checkout Code";
+const NEW_STEP_ID = "new-engine";
+const LEGACY_STEP_ID = "legacy-engine";
 
 Deno.test("native-backprop workflow covers all pull request paths and skips drafts", async () => {
   const wf = await loadWorkflow();
@@ -68,6 +77,12 @@ function findJob(wf: Workflow): Job {
 function findStep(job: Job, name: string): Step {
   const step = job.steps?.find((s) => s.name === name);
   assert(step, `job ${JOB} must have step "${name}"`);
+  return step;
+}
+
+function findStepById(job: Job, id: string): Step {
+  const step = job.steps?.find((s) => s.id === id);
+  assert(step, `job ${JOB} must have a step with id "${id}"`);
   return step;
 }
 
@@ -110,17 +125,18 @@ Deno.test(
 Deno.test(
   "native-backprop.yml pins NEW and LEGACY engines to distinct 40-hex commits",
   async () => {
-    const env = findJob(await loadWorkflow()).env ?? {};
-    const newRev = env.NEW_ENGINE_REV ?? "";
-    const legacyRev = env.LEGACY_ENGINE_REV ?? "";
+    // The pins live in the native-engine action's prepare step (Issue #4407).
+    const env = await nativeEnginePrepareEnv();
+    const newRev = env.BACKPROP_NEW_REV ?? "";
+    const legacyRev = env.BACKPROP_LEGACY_REV ?? "";
     const sha = /^[0-9a-f]{40}$/;
     assert(
       sha.test(newRev),
-      `NEW_ENGINE_REV must be a 40-hex commit: ${newRev}`,
+      `BACKPROP_NEW_REV must be a 40-hex commit: ${newRev}`,
     );
     assert(
       sha.test(legacyRev),
-      `LEGACY_ENGINE_REV must be a 40-hex commit: ${legacyRev}`,
+      `BACKPROP_LEGACY_REV must be a 40-hex commit: ${legacyRev}`,
     );
     assert(
       newRev !== legacyRev,
@@ -129,8 +145,33 @@ Deno.test(
   },
 );
 
+Deno.test(
+  "native-backprop.yml restores or builds both engines through the native-engine action",
+  async () => {
+    const job = findJob(await loadWorkflow());
+    for (
+      const [id, engine] of [
+        [NEW_STEP_ID, "backprop-new"],
+        [LEGACY_STEP_ID, "backprop-legacy"],
+      ]
+    ) {
+      const step = findStepById(job, id);
+      assertEquals(step.uses, NATIVE_ENGINE_USES, `step ${id} must use the action`);
+      assertEquals(step.with?.engine, engine, `step ${id} must build ${engine}`);
+    }
+  },
+);
+
 const COVERAGE_WORKFLOW = ".github/workflows/coverage.yaml";
 const COVERAGE_LIB_JOB = "backprop-lib";
+
+function engineInput(steps: Step[] | undefined, id: string): unknown {
+  return steps?.find((s) => s.id === id)?.with?.engine;
+}
+
+function firstNativeEngine(steps: Step[] | undefined): unknown {
+  return steps?.find((s) => s.uses === NATIVE_ENGINE_USES)?.with?.engine;
+}
 
 function coverageBuildsNewEngine(
   nativeYaml: string,
@@ -138,12 +179,11 @@ function coverageBuildsNewEngine(
 ): boolean {
   const native = parse(nativeYaml) as Workflow | null;
   const coverage = parse(coverageYaml) as Workflow | null;
-  const newRev = native?.jobs?.[JOB]?.env?.NEW_ENGINE_REV;
-  const coverageRev = coverage?.jobs?.[COVERAGE_LIB_JOB]?.env?.ENGINE_REV;
-  if (typeof newRev !== "string" || typeof coverageRev !== "string") {
-    return false;
-  }
-  return /^[0-9a-f]{40}$/.test(coverageRev) && coverageRev === newRev;
+  const newEngine = engineInput(native?.jobs?.[JOB]?.steps, NEW_STEP_ID);
+  const coverageEngine = firstNativeEngine(
+    coverage?.jobs?.[COVERAGE_LIB_JOB]?.steps,
+  );
+  return newEngine === "backprop-new" && coverageEngine === newEngine;
 }
 
 // The native job runs RustTrainDirFrozen.ts against its NEW engine, so the
@@ -156,7 +196,7 @@ Deno.test(
     const coverageYaml = await Deno.readTextFile(COVERAGE_WORKFLOW);
     assert(
       coverageBuildsNewEngine(nativeYaml, coverageYaml),
-      "coverage.yaml backprop-lib ENGINE_REV must equal NEW_ENGINE_REV",
+      "coverage.yaml backprop-lib must restore the same backprop-new engine as native-backprop.yml's new-engine step",
     );
   },
 );
@@ -166,16 +206,13 @@ Deno.test(
   async () => {
     const nativeYaml = await Deno.readTextFile(WORKFLOW);
     const coverageYaml = await Deno.readTextFile(COVERAGE_WORKFLOW);
-    const env = findJob(parse(nativeYaml) as Workflow).env ?? {};
-    const newRev = env.NEW_ENGINE_REV ?? "";
-    const legacyRev = env.LEGACY_ENGINE_REV ?? "";
     const legacyCoverage = coverageYaml.replace(
-      `ENGINE_REV: ${newRev}`,
-      `ENGINE_REV: ${legacyRev}`,
+      "engine: backprop-new",
+      "engine: backprop-legacy",
     );
     assert(
       legacyCoverage !== coverageYaml,
-      "the replacement must change coverage.yaml's ENGINE_REV",
+      "the replacement must change coverage.yaml's engine input",
     );
     assertEquals(coverageBuildsNewEngine(nativeYaml, legacyCoverage), false);
   },
@@ -218,11 +255,11 @@ Deno.test(
 Deno.test(
   "native-backprop.yml build step exports the engine paths to GITHUB_ENV",
   async () => {
-    const step = findStep(findJob(await loadWorkflow()), BUILD_STEP);
+    const step = findStep(findJob(await loadWorkflow()), EXPORT_STEP);
     const run = step.run ?? "";
     assert(
       run.includes("GITHUB_ENV"),
-      "build step must write to GITHUB_ENV",
+      "export step must write to GITHUB_ENV",
     );
     for (
       const name of [
@@ -231,7 +268,7 @@ Deno.test(
         "NEAT_AI_BACKPROP_LIB_PATH",
       ]
     ) {
-      assert(run.includes(`${name}=`), `build step must export ${name}`);
+      assert(run.includes(`${name}=`), `export step must export ${name}`);
     }
   },
 );
