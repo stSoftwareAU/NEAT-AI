@@ -116,7 +116,7 @@ Deno.test({
 Deno.test({
   name: "WASM CalculateError: Tiny errors return 0",
   fn() {
-    // Test with values that produce very small errors (< ERROR_EPSILON = 1e-6)
+    // Test with values that produce very small errors (< 1e-6)
     const tinyErrorResult = wasmCalculateError(
       SquashType.Identity,
       0.5,

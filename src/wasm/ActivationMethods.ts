@@ -11,14 +11,13 @@
  * All activation methods delegate to WASM unconditionally. WASM must always be
  * available and all squash functions must be defined in WASM.
  *
- * The one exception is `StdInverse` forward squash and unSquash, which are
- * computed here in TypeScript (f64) by {@link stdInverseSquash} and
- * {@link stdInverseUnSquash}. This is explicit, not a fallback: WASM computes in
- * f32 (observed: wasmSquash(LOGISTIC, 0.3) = 0.5744425058364868 against the f64
- * 0.574442516811659), and StdInverse yields values near +/-1e12 where f32
- * rounding is thousands of units, which breaks the round trips in
- * test/methods/activations/UnSquashRoundTrip.ts. neat-core has no f64 export for
- * it. Nothing in this module catches a WASM failure and retries in TypeScript.
+ * The one exception is the `StdInverse` forward squash, which is computed here
+ * in TypeScript (f64) by {@link stdInverseSquash}. This is explicit, not a
+ * fallback: WASM computes in f32 (observed: wasmSquash(LOGISTIC, 0.3) =
+ * 0.5744425058364868 against the f64 0.574442516811659), and StdInverse yields
+ * values near +/-1e12 where f32 rounding is thousands of units. neat-core has no
+ * f64 export for it. Nothing in this module catches a WASM failure and retries
+ * in TypeScript.
  */
 
 import { ActivationError } from "@errors/ActivationError.ts";
@@ -32,7 +31,6 @@ import "./WasmAutoInit.ts";
 import {
   wasmCalculateError,
   wasmDerivative,
-  wasmLimitRange,
   wasmSafeZoneAdjustment,
   wasmSafeZoneAdjustmentBatch,
   wasmSquash,
@@ -59,20 +57,6 @@ function stdInverseSquash(x: number): number {
   const safeX = Math.abs(x) < 1e-15 ? (x > 0 ? 1e-15 : -1e-15) : x;
   const value = safeX !== 0 ? 1 / safeX : 0;
   return Activations.find("StdInverse").range.limit(value, x);
-}
-
-/**
- * StdInverse unSquash in f64 (see module doc for why it is not WASM).
- */
-function stdInverseUnSquash(activation: number, hint?: number): number {
-  Activations.find("StdInverse").range.validate(activation, hint);
-
-  if (!Number.isFinite(activation) || Math.abs(activation) < 1e-15) {
-    if (typeof hint === "number" && Number.isFinite(hint)) return hint;
-    return activation > 0 ? Number.MAX_VALUE : -Number.MAX_VALUE;
-  }
-
-  return 1 / activation;
 }
 
 /**
@@ -153,7 +137,7 @@ export function safeZoneAdjustmentBatch(
 
 /**
  * Convert activation value back to pre-squash value.
- * Delegates to WASM unconditionally (except StdInverse, see the module doc).
+ * Delegates to WASM unconditionally.
  *
  * @param squashName - The name of the squash function
  * @param activation - The squashed activation value to invert
@@ -165,11 +149,6 @@ export function unSquash(
   activation: number,
   hint?: number,
 ): number {
-  // StdInverse stays in f64 TypeScript: see the module doc.
-  if (squashName === "StdInverse") {
-    return stdInverseUnSquash(activation, hint);
-  }
-
   const squashType = resolveSquashType(squashName);
   return wasmUnSquash(squashType, activation, hint);
 }
@@ -263,16 +242,4 @@ export function derivative(squashName: string, value: number): number {
     );
   }
   return wasmDerivative(squashType, value);
-}
-
-/**
- * Clamp a value into the activation range of a squash function.
- * Delegates to WASM unconditionally.
- *
- * @param squashName - The name of the squash function
- * @param value - The value to limit
- * @returns The value limited to the squash function's range
- */
-export function limitRange(squashName: string, value: number): number {
-  return wasmLimitRange(resolveSquashType(squashName), value);
 }

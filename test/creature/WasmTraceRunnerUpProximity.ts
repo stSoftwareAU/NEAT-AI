@@ -1,14 +1,7 @@
 /**
- * Issue #3640: the runner-up proximity rule (Issue #1874) must be applied on
- * the **production** trace path.
- *
- * `Creature.activateAndTrace()` always goes through WASM, so the TypeScript
- * `MAXIMUM.activateAndTrace` / `MINIMUM.activateAndTrace` bodies — which mark
- * close runner-ups as `used` — are never reached in production. Backpropagation
- * leaks a fraction of the gradient to those close runner-ups, so a WASM trace
- * that marked only the winner would leave a connection with gradient but
- * `used === false`, and compaction would disconnect a connection that is still
- * learning.
+ * Issue #3640: `Creature.activateAndTrace()` applies the runner-up proximity
+ * rule (Issue #1874): a connection whose value sits close to the winner's is
+ * marked `used` too, so compaction does not disconnect it.
  *
  * These tests exercise the creature-level path and assert on the resulting
  * synapse state, so they keep passing through any rewrite of how the trace data
@@ -18,8 +11,6 @@
 import { assertEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
-import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
-import { MINIMUM } from "@methods/activations/aggregate/MINIMUM.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import type { SynapseState } from "@propagate/SynapseState.ts";
@@ -104,33 +95,4 @@ Deno.test("MINIMUM: WASM trace leaves a distant runner-up unused (#3640)", () =>
     false,
     "distant runner-up must not be marked used",
   );
-});
-
-Deno.test("WASM trace agrees with the TypeScript trace on close runner-ups (#3640)", () => {
-  for (
-    const { squash, input } of [
-      { squash: new MAXIMUM(), input: [1e-9, 9e-10] },
-      { squash: new MINIMUM(), input: [-1e-9, -9e-10] },
-      { squash: new MAXIMUM(), input: [1, 0.5] },
-      { squash: new MINIMUM(), input: [-1, -0.5] },
-    ]
-  ) {
-    const name = squash.getName();
-
-    const viaWasm = traceViaCreature(name, input).runnerUp.used ?? false;
-
-    const creature = twoInputExtremum(name);
-    creature.state.makeActivation(new Float32Array(input), false);
-    squash.activateAndTrace(creature.neurons[OUTPUT_INDEX]);
-    const viaTypeScript =
-      creature.state.connection(RUNNER_UP_INDEX, OUTPUT_INDEX).used ?? false;
-
-    assertEquals(
-      viaWasm,
-      viaTypeScript,
-      `${name} ${
-        JSON.stringify(input)
-      }: WASM trace and TypeScript trace must agree on the runner-up`,
-    );
-  }
 });

@@ -639,14 +639,6 @@ export class Creature implements CreatureInternal {
     return activation.activateEphemeral(this, input, effectiveFeedbackLoop);
   }
 
-  /** @internal Expose preparedNeurons flag for activation module */
-  get preparedNeurons(): boolean {
-    return this.state.preparedNeurons;
-  }
-  set preparedNeurons(value: boolean) {
-    this.state.preparedNeurons = value;
-  }
-
   isWasmEligible(): boolean {
     return activation.isWasmEligible(this);
   }

@@ -12,7 +12,7 @@ import { TopologyError } from "@errors/TopologyError.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
-import { isFixableActivation } from "@neuron/NeuronActivation.ts";
+import { isFixableActivation } from "@methods/activations/TypeGuards.ts";
 import { stripRolesAndCoalesceSources } from "@architecture/RepairInvalidIfNeurons.ts";
 
 /**
@@ -220,6 +220,5 @@ export function mutate(neuron: Neuron, method: string): boolean {
       );
   }
   delete neuron.creature.uuid;
-  neuron.creature.state.preparedNeurons = false;
   return true;
 }

@@ -76,7 +76,6 @@ export class ModBias extends AbstractMutationOperator {
 
       // Clear cached state, matching the side effects of Neuron.mutate()
       delete this.creature.uuid;
-      this.creature.state.preparedNeurons = false;
 
       return true;
     }
@@ -135,7 +134,6 @@ export class ModBias extends AbstractMutationOperator {
     const neuron = this.creature.neurons[index];
     neuron.bias = shrinkOutlier(neuron.bias, limit);
     delete this.creature.uuid;
-    this.creature.state.preparedNeurons = false;
     // The next activation must compile with the repaired bias.
     this.creature.disposeWasm();
     return true;

@@ -11,11 +11,10 @@
  * The maths (squash, derivative, unSquash, calculateError) lives in neat-core and
  * is called through `@wasm/ActivationMethods.ts`.
  */
-import type { SimplifyBiasInterface } from "@optimize/SimplifyBiasInterface.ts";
 import { ActivationRange } from "@propagate/ActivationRange.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 
-export class Cosine implements ActivationInterface, SimplifyBiasInterface {
+export class Cosine implements ActivationInterface {
   public mutationProbability = 15;
   public static NAME = "Cosine";
   public readonly range: ActivationRange = new ActivationRange(
@@ -26,10 +25,5 @@ export class Cosine implements ActivationInterface, SimplifyBiasInterface {
 
   getName() {
     return Cosine.NAME;
-  }
-
-  simplifyBias(bias: number): number {
-    const tmp = bias % (2 * Math.PI);
-    return tmp;
   }
 }
