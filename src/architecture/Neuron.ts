@@ -4,7 +4,6 @@
  * Issue #1599: Refactored from 1,339 lines into a ~250-line facade.
  * Responsibilities are delegated to focused modules in src/neuron/:
  * - NeuronActivation.ts    - Activation function management and computation
- * - NeuronRecord.ts        - Error recording for structural discovery
  * - NeuronTopology.ts      - Topology fixing, mutation, and connectivity
  * - NeuronSerialization.ts - JSON import/export
  */
@@ -18,7 +17,6 @@ import type { NeuronActivationInterface } from "@methods/activations/NeuronActiv
 import type { FunctionCache } from "@optimize/FunctionCache.ts";
 import { getSquashType } from "@wasm/SquashType.ts";
 import { randomUUID } from "@utils/RandomNumberGenerator.ts";
-import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { stripRolesAndCoalesceSources } from "@architecture/RepairInvalidIfNeurons.ts";
 import type {
   NeuronExport,
@@ -27,7 +25,6 @@ import type {
 
 // Extracted modules
 import * as activation from "@neuron/NeuronActivation.ts";
-import * as recording from "@neuron/NeuronRecord.ts";
 import * as topology from "@neuron/NeuronTopology.ts";
 import * as serialisation from "@neuron/NeuronSerialization.ts";
 
@@ -283,13 +280,6 @@ export class Neuron implements TagsInterface, NeuronInternal {
 
   activateAndTraceNeuron(): { activation: number; value: number } {
     throw new TopologyError("Not implemented", "INVALID_STATE");
-  }
-
-  record(
-    requestedActivation: number,
-    discoverMap: Map<number, DiscoverRecord>,
-  ): void {
-    recording.record(this, requestedActivation, discoverMap);
   }
 
   disconnect(to: number, twoSided: boolean) {

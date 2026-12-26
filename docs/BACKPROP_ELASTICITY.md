@@ -84,8 +84,9 @@ There are two related flows:
 
 - **Training back propagation** (the Rust trainer,
   `libneat_ai_backpropagation`): decides how to adjust weights/biases.
-- **Recording/backprop attribution** (`Creature.record()` / `Neuron.record()`):
-  records per-neuron error signals for Explorer visualisation and for discovery.
+- **Recording/backprop attribution** (`Creature.record()`, computed by
+  neat-core's `ErrorRecorder` since Issue #4417): records per-neuron error
+  signals for Explorer visualisation and for discovery.
 
 Both flows now apply the same core idea:
 
@@ -141,8 +142,8 @@ absorb more of the required value change.
 
 ### 🛡️ Safe-Zone Awareness (Don't Push Saturated Parents Further)
 
-Many squashes implement `safeZoneAdjustment(rawInput, error, weight)` which
-returns a factor in \([0,1]\). It is designed to:
+For many squashes neat-core has a `safeZoneAdjustment(rawInput, error, weight)`
+which returns a factor in \([0,1]\). It is designed to:
 
 - **prefer** updates when the neuron is in its strong-gradient region
 - **reduce** or **block** updates that push a saturated neuron further into

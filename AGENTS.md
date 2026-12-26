@@ -720,11 +720,11 @@ actionable error pointing at `./build.sh`.
   `squash`, `derivative`, `unSquash`, `calculateError` and `limitRange` are
   called by squash name; the 33 scalar activation classes in
   `src/methods/activations/types/` no longer implement them and keep only name,
-  `mutationProbability`, `range` and `safeZoneAdjustment`. `UnSquashInterface`
-  and `hasUnSquash` are deleted. **One documented exception:** `StdInverse`
-  squash/unSquash stay TypeScript f64 in that file, because WASM is f32 and
-  values near +/-1e12 lose thousands of units to f32 rounding, breaking the
-  round-trip invariant in `test/propagate/ToValue.ts`; neat-core exports no f64
+  `mutationProbability` and `range`. `UnSquashInterface` and `hasUnSquash` are
+  deleted. **One documented exception:** `StdInverse` squash/unSquash stay
+  TypeScript f64 in that file, because WASM is f32 and values near +/-1e12 lose
+  thousands of units to f32 rounding, breaking the round-trip invariant in
+  `test/methods/activations/UnSquashRoundTrip.ts`; neat-core exports no f64
   path. The bridge also guards its input, which is not maths: `squash` squashes
   a non-finite input as 0 (StdInverse returns 0 for ±Infinity, its 1/x limit,
   because its `squash(0)` is the 1/0 pole, and still throws `ActivationError`

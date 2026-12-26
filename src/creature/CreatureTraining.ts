@@ -10,7 +10,6 @@ import { yellow } from "@std/fmt/colors";
 import { format } from "@std/fmt/duration";
 import { getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
-import { TopologyError } from "@errors/TopologyError.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
@@ -57,6 +56,7 @@ import {
   type DiscoveryReplayRunnerLike,
 } from "@discovery/DiscoveryReplayRunner.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { ErrorRecorder } from "@wasm/WasmErrorRecorder.ts";
 import { setMaxCachedWasmCreatureActivations } from "@wasm/WasmCreatureActivationLRU.ts";
 import { setWasmCompilationCacheSize } from "@wasm/WasmCompilationCache.ts";
 import { emitTrainingEvent } from "@neat/TrainingEventEmitter.ts";
@@ -120,54 +120,20 @@ import { serialiseOptionsEcho } from "@creature/EvolveOptionsEcho.ts";
 
 /**
  * Record expected values for discovery (error-guided structural evolution).
+ * The creature must have activated the sample with `activateAndTrace`.
+ *
+ * To record many samples of one creature, hold one {@link ErrorRecorder}.
  */
 export function record(
   creature: Creature,
   expected: Float32Array,
 ): Map<number, DiscoverRecord> {
-  const neurons = creature.neurons;
-  const lastOutputIndx = neurons.length - creature.output;
-
-  const errorMap = new Map<number, DiscoverRecord>();
-  for (let indx = creature.output; indx--;) {
-    const nodeIndex = lastOutputIndx + indx;
-    const n = neurons[nodeIndex];
-    n.record(expected[indx], errorMap);
+  const recorder = new ErrorRecorder(creature);
+  try {
+    return recorder.record(expected);
+  } finally {
+    recorder.free();
   }
-
-  // DIAGNOSTIC: Check for excessive total error count per sample
-  let totalErrors = 0;
-  for (const rec of errorMap.values()) {
-    totalErrors += rec.errors.length;
-  }
-
-  const expectedMax = neurons.length * creature.output * 3;
-  if (totalErrors > expectedMax) {
-    getLogger().error(
-      `❌ CRITICAL: Sample generated ${totalErrors} total errors (expected ≤${expectedMax})`,
-    );
-    getLogger().error(
-      `   Neurons: ${neurons.length}, Outputs: ${creature.output}, ErrorMap size: ${errorMap.size}`,
-    );
-    const sorted = Array.from(errorMap.entries())
-      .sort((a, b) => b[1].errors.length - a[1].errors.length)
-      .slice(0, 5);
-    getLogger().error(`   Top 5 neurons by error count:`);
-    sorted.forEach(([uuid, rec]) => {
-      getLogger().error(`     - ${uuid}: ${rec.errors.length} errors`);
-    });
-
-    if (totalErrors > expectedMax * 10) {
-      throw new TopologyError(
-        `Excessive errors detected: ${totalErrors} total errors in single sample ` +
-          `(expected ≤${expectedMax}). This indicates record() is being called too many times, ` +
-          `causing the performance issue and timeout.`,
-        "EXCESSIVE_ERRORS",
-      );
-    }
-  }
-
-  return errorMap;
 }
 
 /**

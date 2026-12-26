@@ -17,8 +17,8 @@
  * f32 (observed: wasmSquash(LOGISTIC, 0.3) = 0.5744425058364868 against the f64
  * 0.574442516811659), and StdInverse yields values near +/-1e12 where f32
  * rounding is thousands of units, which breaks the round trips in
- * test/propagate/ToValue.ts. neat-core has no f64 export for it. Nothing in
- * this module catches a WASM failure and retries in TypeScript.
+ * test/methods/activations/UnSquashRoundTrip.ts. neat-core has no f64 export for
+ * it. Nothing in this module catches a WASM failure and retries in TypeScript.
  */
 
 import { ActivationError } from "@errors/ActivationError.ts";

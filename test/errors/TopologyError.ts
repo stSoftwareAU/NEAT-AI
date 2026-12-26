@@ -78,15 +78,6 @@ Deno.test("TopologyError - SORT_FAILURE reason", () => {
   assertEquals(error.reason, "SORT_FAILURE");
 });
 
-Deno.test("TopologyError - EXCESSIVE_ERRORS reason", () => {
-  const error = new TopologyError(
-    "Excessive error accumulation detected",
-    "EXCESSIVE_ERRORS",
-  );
-  assertIsError(error, TopologyError);
-  assertEquals(error.reason, "EXCESSIVE_ERRORS");
-});
-
 Deno.test("TopologyError - reason is typed", () => {
   const reasons: TopologyErrorReason[] = [
     "INVALID_NEURON_TYPE",
@@ -97,7 +88,6 @@ Deno.test("TopologyError - reason is typed", () => {
     "DUPLICATE_UUID",
     "MISSING_NEURON",
     "SORT_FAILURE",
-    "EXCESSIVE_ERRORS",
   ];
 
   for (const reason of reasons) {

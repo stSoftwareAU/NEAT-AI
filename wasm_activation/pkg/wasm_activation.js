@@ -341,6 +341,104 @@ export class CompiledNetwork {
 if (Symbol.dispose) CompiledNetwork.prototype[Symbol.dispose] = CompiledNetwork.prototype.free;
 
 /**
+ * JS `new ErrorRecorder(...)`: one creature, ready to record samples.
+ */
+export class ErrorRecorder {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ErrorRecorderFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_errorrecorder_free(ptr, 0);
+    }
+    /**
+     * Pack a creature. The arrays are [`RecordTopologyInput`]'s fields.
+     * @param {Uint8Array | number[]} neuron_types
+     * @param {Uint8Array | number[]} squash_types
+     * @param {Float64Array | number[]} biases
+     * @param {Float64Array | number[]} range_low
+     * @param {Float64Array | number[]} range_high
+     * @param {Uint32Array | number[]} inward_counts
+     * @param {Uint32Array | number[]} from
+     * @param {Float64Array | number[]} weights
+     * @param {Uint8Array | number[]} roles
+     * @param {number} output_count
+     */
+    constructor(neuron_types, squash_types, biases, range_low, range_high, inward_counts, from, weights, roles, output_count) {
+        const val10 = +output_count;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8;
+        try {
+            ptr0 = passArray8ToWasm0(neuron_types, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray8ToWasm0(squash_types, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArrayF64ToWasm0(biases, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArrayF64ToWasm0(range_low, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+            ptr4 = passArrayF64ToWasm0(range_high, wasm.__wbindgen_malloc);
+            len4 = WASM_VECTOR_LEN;
+            ptr5 = passArray32ToWasm0(inward_counts, wasm.__wbindgen_malloc);
+            len5 = WASM_VECTOR_LEN;
+            ptr6 = passArray32ToWasm0(from, wasm.__wbindgen_malloc);
+            len6 = WASM_VECTOR_LEN;
+            ptr7 = passArrayF64ToWasm0(weights, wasm.__wbindgen_malloc);
+            len7 = WASM_VECTOR_LEN;
+            ptr8 = passArray8ToWasm0(roles, wasm.__wbindgen_malloc);
+            len8 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr8) { wasm.__wbindgen_free(ptr8, len8 * 1, 1); }
+            if (ptr7) { wasm.__wbindgen_free(ptr7, len7 * 8, 8); }
+            if (ptr6) { wasm.__wbindgen_free(ptr6, len6 * 4, 4); }
+            if (ptr5) { wasm.__wbindgen_free(ptr5, len5 * 4, 4); }
+            if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 8, 8); }
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 8, 8); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.errorrecorder_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8, val10);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        ErrorRecorderFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * Record one sample.
+     * @param {Float32Array | number[]} activations
+     * @param {Float32Array | number[]} expected
+     * @returns {Float64Array}
+     */
+    record(activations, expected) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF32ToWasm0(activations, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(expected, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.errorrecorder_record(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v3;
+    }
+}
+if (Symbol.dispose) ErrorRecorder.prototype[Symbol.dispose] = ErrorRecorder.prototype.free;
+
+/**
  * Issue #1518 - Batch bias accumulation for 4 neurons.
  *
  * Processes 4 neurons in a single WASM call, returning a packed f64 array
@@ -2373,15 +2471,15 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_d7973f27841c6f0a: function() { return handleError(function (arg0, arg1) {
-            const ret = arg0.call(arg1);
-            return ret;
-        }, arguments); },
-        __wbg_call_ec18ab96f7cfa5dd: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+        __wbg_call_e0e6ef8c266e8c25: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
             return ret;
         }, arguments); },
-        __wbg_message_83f8bf3e62b04b29: function() { return handleError(function (arg0) {
+        __wbg_call_f35154028bb11f48: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.call(arg1);
+            return ret;
+        }, arguments); },
+        __wbg_message_343128bfda8d99de: function() { return handleError(function (arg0) {
             const ret = arg0.message;
             return ret;
         }, arguments); },
@@ -2408,6 +2506,9 @@ function __wbg_get_imports() {
 const CompiledNetworkFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_compilednetwork_free(ptr, 1));
+const ErrorRecorderFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_errorrecorder_free(ptr, 1));
 
 function addToExternrefTable0(obj) {
     const idx = wasm.__externref_table_alloc();

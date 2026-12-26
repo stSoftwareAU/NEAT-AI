@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_compilednetwork_free: (a: number, b: number) => void;
+export const __wbg_errorrecorder_free: (a: number, b: number) => void;
 export const accumulate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
 export const accumulate_bias_batch_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
 export const accumulate_bias_persistent_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
@@ -40,6 +41,8 @@ export const cross_entropy_sum_batch_packed: (a: number, b: number, c: number, d
 export const derivative: (a: number, b: number) => number;
 export const detect_cycles: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const distribute_elastic_error: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+export const errorrecorder_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number];
+export const errorrecorder_record: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const fold_traced_constants_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number, number];
 export const free_training_state: () => void;
 export const fused_error_distribution: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];

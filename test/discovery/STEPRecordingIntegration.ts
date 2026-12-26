@@ -1,7 +1,7 @@
 /**
  * Integration tests for STEP neuron error recording during discovery.
  *
- * These tests verify that the Neuron.record() flow produces correct
+ * These tests verify that Creature.record() produces correct
  * DiscoverRecord.errors values for STEP neurons, which is critical
  * for discovery to find successful candidates.
  */

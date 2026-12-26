@@ -1,6 +1,6 @@
 /**
  * Consolidated tests for BackPropagation — verifying configuration
- * creation, clamping, defaults, learning rate strategies, and limitValue.
+ * creation, clamping, defaults, and learning rate strategies.
  *
  * Merged from BackPropagation.ts, BackPropagationConfig.ts,
  * BackPropagationConfigBehaviour.ts as part of Issue #1766
@@ -14,10 +14,7 @@ import {
   assertGreaterOrEqual,
   assertLessOrEqual,
 } from "@std/assert";
-import {
-  createBackPropagationConfig,
-  limitValue,
-} from "@propagate/BackPropagation.ts";
+import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 
 // ---------------------------------------------------------------------------
 // createBackPropagationConfig - frozen and defaults
@@ -122,62 +119,4 @@ Deno.test("BackPropConfig - explicit strategy override works", () => {
     learningRate: 0.1,
   });
   assertEquals(config.learningRateStrategy, "decay");
-});
-
-// ---------------------------------------------------------------------------
-// limitValue
-// ---------------------------------------------------------------------------
-
-Deno.test("limitValue - passes through normal values", () => {
-  assertEquals(limitValue(0), 0);
-  assertEquals(limitValue(42), 42);
-  assertEquals(limitValue(-42), -42);
-  assertAlmostEquals(limitValue(0.001), 0.001, 1e-12);
-});
-
-Deno.test("limitValue - very small values pass through", () => {
-  assertAlmostEquals(limitValue(1e-15), 1e-15, 1e-20);
-  assertAlmostEquals(limitValue(-1e-15), -1e-15, 1e-20);
-});
-
-Deno.test("limitValue - clamps large positive values to 1e12", () => {
-  assertEquals(limitValue(1e13), 1e12);
-  assertEquals(limitValue(1e20), 1e12);
-});
-
-Deno.test("limitValue - clamps large negative values to -1e12", () => {
-  assertEquals(limitValue(-1e13), -1e12);
-  assertEquals(limitValue(-1e20), -1e12);
-});
-
-Deno.test("limitValue - returns 0 for NaN", () => {
-  assertEquals(limitValue(NaN), 0);
-});
-
-Deno.test("limitValue - clamps Infinity to 1e12", () => {
-  assertEquals(limitValue(Infinity), 1e12);
-});
-
-Deno.test("limitValue - clamps -Infinity to -1e12", () => {
-  assertEquals(limitValue(-Infinity), -1e12);
-});
-
-Deno.test("limitValue - boundary value 1e12 passes through", () => {
-  assertAlmostEquals(limitValue(1e12), 1e12, 1);
-  assertAlmostEquals(limitValue(-1e12), -1e12, 1);
-});
-
-Deno.test("limitValue - just over boundary is clamped", () => {
-  assertEquals(limitValue(1e12 + 1), 1e12);
-  assertEquals(limitValue(-1e12 - 1), -1e12);
-});
-
-Deno.test("limitValue - converts computed NaN values to 0", () => {
-  assertEquals(limitValue(0 / 0), 0);
-  assertEquals(limitValue(Infinity - Infinity), 0);
-  assertEquals(limitValue(Infinity * 0), 0);
-});
-
-Deno.test("limitValue - handles negative zero", () => {
-  assertEquals(limitValue(-0), 0);
 });

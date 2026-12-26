@@ -1,6 +1,5 @@
 import { ActivationRange } from "@propagate/ActivationRange.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import { safeZoneAdjustment } from "@methods/activations/SafeZoneAdjustment.ts";
 
 /**
  * Leaky ReLU activation function.
@@ -24,9 +23,5 @@ export class LeakyReLU implements ActivationInterface {
 
   getName() {
     return LeakyReLU.NAME;
-  }
-
-  safeZoneAdjustment(rawInput: number, error: number, weight: number): number {
-    return safeZoneAdjustment(rawInput, error, weight, -50, 50, 20);
   }
 }

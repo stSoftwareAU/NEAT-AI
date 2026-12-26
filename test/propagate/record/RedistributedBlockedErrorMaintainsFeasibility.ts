@@ -18,7 +18,7 @@ Deno.test(
     // Without a second feasibility pass (or an iterative redistribution loop),
     // an initially-feasible ABSOLUTE parent can receive extra negative share and
     // end up with a negative requested activation, which then gets silently
-    // clamped inside `Neuron.record()` and pollutes discovery metrics.
+    // clamped inside `Creature.record()` and pollutes discovery metrics.
 
     const creatureJSON: CreatureExport = {
       input: 1,

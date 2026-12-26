@@ -46,30 +46,6 @@ export class SOFTMAX implements ActivationInterface {
   wasmAliasName(): string {
     return "LOGISTIC";
   }
-
-  /**
-   * Treat the SOFTMAX surrogate as safe across the same logistic band as
-   * LOGISTIC. Saturation tails get a gentle fade so the gradient still has
-   * a chance to recover.
-   */
-  safeZoneAdjustment(rawInput: number, error: number): number {
-    if (!Number.isFinite(rawInput)) return 0;
-    const safeLow = -6;
-    const safeHigh = 6;
-    const min = -10;
-    const max = 10;
-
-    if (rawInput >= safeLow && rawInput <= safeHigh) return 1;
-    if (rawInput < safeLow && error > 0) return 0.2;
-    if (rawInput > safeHigh && error < 0) return 0.2;
-    if (rawInput > safeHigh && rawInput <= max) {
-      return 1 - (rawInput - safeHigh) / (max - safeHigh);
-    }
-    if (rawInput < safeLow && rawInput >= min) {
-      return (rawInput - min) / (safeLow - min);
-    }
-    return 0;
-  }
 }
 
 /**

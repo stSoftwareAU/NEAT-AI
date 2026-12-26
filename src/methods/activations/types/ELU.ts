@@ -1,6 +1,5 @@
 import { ActivationRange } from "@propagate/ActivationRange.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import { safeZoneAdjustment } from "@methods/activations/SafeZoneAdjustment.ts";
 
 /**
  * Exponential Linear Unit (ELU) Activation Function
@@ -31,9 +30,5 @@ export class ELU implements ActivationInterface {
 
   getName(): string {
     return ELU.NAME;
-  }
-
-  safeZoneAdjustment(rawInput: number, error: number, weight: number): number {
-    return safeZoneAdjustment(rawInput, error, weight, -10, 10);
   }
 }

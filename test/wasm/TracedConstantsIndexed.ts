@@ -1,4 +1,5 @@
 import { assertEquals, assertThrows } from "@std/assert";
+import "@wasm/WasmAutoInit.ts";
 import { foldTracedConstantsIndexed } from "@wasm/WasmTracedConstantsIndexed.ts";
 import { WasmError } from "@errors/WasmError.ts";
 import { foldTracedConstants } from "@wasm/WasmCompactCreature.ts";

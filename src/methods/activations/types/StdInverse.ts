@@ -1,6 +1,5 @@
 import { ActivationRange } from "@propagate/ActivationRange.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import { safeZoneAdjustment } from "@methods/activations/SafeZoneAdjustment.ts";
 
 /**
  * StdInverse Activation Function
@@ -29,9 +28,5 @@ export class StdInverse implements ActivationInterface {
 
   getName(): string {
     return StdInverse.NAME;
-  }
-
-  safeZoneAdjustment(rawInput: number, error: number, weight: number): number {
-    return safeZoneAdjustment(rawInput, error, weight, -10, 10);
   }
 }

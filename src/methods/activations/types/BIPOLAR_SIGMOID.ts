@@ -1,6 +1,5 @@
 import { ActivationRange } from "@propagate/ActivationRange.ts";
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
-import { safeZoneAdjustment } from "@methods/activations/SafeZoneAdjustment.ts";
 
 /**
  * Bipolar Sigmoid Activation Function
@@ -30,10 +29,5 @@ export class BIPOLAR_SIGMOID implements ActivationInterface {
 
   getName(): string {
     return BIPOLAR_SIGMOID.NAME;
-  }
-
-  safeZoneAdjustment(rawInput: number, error: number, weight: number): number {
-    if (!Number.isFinite(weight)) return 0;
-    return safeZoneAdjustment(rawInput, error, weight, -4, 4, 4);
   }
 }

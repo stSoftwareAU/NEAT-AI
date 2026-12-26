@@ -5,7 +5,7 @@ import { IF } from "@methods/activations/aggregate/IF.ts";
 import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
 import { MINIMUM } from "@methods/activations/aggregate/MINIMUM.ts";
 import { ReLU } from "@methods/activations/types/ReLU.ts";
-import { toValue } from "@propagate/BackPropagation.ts";
+import { unSquash } from "@wasm/mod.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 
@@ -72,9 +72,9 @@ for (const squash of [MAXIMUM.NAME, MINIMUM.NAME, IF.NAME]) {
     );
     assertAlmostEquals(
       rec.value!,
-      toValue(output, currentActivation),
+      unSquash(output.squash!, currentActivation),
       1e-6,
-      `value should equal toValue(neuron, activation) (${squash})`,
+      `value should equal unSquash(activation) (${squash})`,
     );
 
     // Own attributed error must be recorded (previously no errors at all).
@@ -82,13 +82,13 @@ for (const squash of [MAXIMUM.NAME, MINIMUM.NAME, IF.NAME]) {
       rec.errors.length > 0,
       `Expected at least one recorded error (${squash})`,
     );
-    const expectedError = toValue(output, target) -
-      toValue(output, currentActivation);
+    const expectedError = unSquash(output.squash!, target) -
+      unSquash(output.squash!, currentActivation);
     assertAlmostEquals(
       rec.errors[0],
       expectedError,
       1e-6,
-      `first error should equal toValue(target) - toValue(current) (${squash})`,
+      `first error should equal unSquash(target) - unSquash(current) (${squash})`,
     );
   });
 }

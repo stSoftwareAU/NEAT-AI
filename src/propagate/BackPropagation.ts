@@ -1,6 +1,3 @@
-import type { Neuron } from "@architecture/Neuron.ts";
-// Issue #1143 - WASM backpropagation integration
-import { unSquash as wasmUnSquash } from "@wasm/ActivationMethods.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 
@@ -198,29 +195,4 @@ export function createBackPropagationConfig(
   };
 
   return Object.freeze(config);
-}
-
-export function toValue(neuron: Neuron, activation: number, hint?: number) {
-  if (neuron.type === "input" || neuron.type === "constant") {
-    return activation;
-  }
-
-  // Issue #1143 - Use WASM unSquash when available
-  if (neuron.squash) {
-    const value = wasmUnSquash(neuron.squash, activation, hint);
-    return limitValue(value);
-  }
-
-  return activation;
-}
-
-export function limitValue(value: number) {
-  if (!Number.isFinite(value)) {
-    if (Number.isNaN(value)) return 0;
-    return value > 0 ? 1e12 : -1e12;
-  }
-  if (value > 1e12) return 1e12;
-  if (value < -1e12) return -1e12;
-
-  return value;
 }
