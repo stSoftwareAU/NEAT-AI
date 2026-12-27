@@ -54,14 +54,22 @@ jobs:
       # writes the fetch token into `.git/config`
       # (`http.https://github.com/.extraheader = AUTHORIZATION: basic …`)
       # for the rest of the job, where PR-controlled code could read it.
-      - name: Checkout Code
+      - name: Check out the submitted PR revision
+        if: github.event_name == 'pull_request'
         # actions/checkout@v6.0.2
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-          # For pull_request events, explicitly checkout the PR head branch so
-          # the checks see exactly what the contributor pushed.
-          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      # Manual runs use the dispatch revision without any PR input.
+      - name: Check out the dispatched revision
+        if: github.event_name == 'workflow_dispatch'
+        # actions/checkout@v6.0.2
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Check Bash Script Syntax

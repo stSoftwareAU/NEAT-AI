@@ -14,19 +14,22 @@ Closes #4423
 - The pinned action excludes merges and derives endpoints from one PR-commits
   request without pagination. Reusing the existing CLI removes that separate
   path.
-- Preserve draft handling, manual runs, checkout history and credential
-  isolation.
+- Keep draft handling and full history. The quality job checks out the PR head
+  SHA only on pull requests. Manual runs use the dispatch revision without PR
+  input. The privileged push job stays separate.
 
 ### Essential Design Decisions
 
 - `scripts/gitleaks-scan.sh` owns scanning. Reachable endpoints select
   `base..head` with first-parent merge diffs; absent or unreachable endpoints
-  select the working tree. Scanner logic and download pins are unchanged.
+  select the working tree. Download pins are unchanged.
 - Validate parsed YAML and execute its shell body unchanged with a scanner stub.
   Require one unconditional CLI step, both endpoints, and propagation of clean,
   leak and scanner-error exits. Reject licensed actions and licence references.
 - Remove the obsolete action-specific pin tests and their unused helpers;
-  `test/ci/WorkflowActionPinning.ts` retains generic SHA/tag protection.
+  `test/ci/WorkflowActionPinning.ts` retains generic SHA/tag protection. Remove
+  the unused action from the quality workflow dependency list and the
+  corresponding pin from `actions.lock`.
 - A local cspell exception recognises the two Bash startup-control flag words
   that caused the earlier pre-push failure. The flags are retained.
 
@@ -81,51 +84,37 @@ flowchart LR
 
 ## Test Plan
 
-- [x] Preserve checkpointed implementation and merge current Develop.
-- [x] Revalidate intent and resolve the earlier spelling failure.
-- [x] Run focused regression and static checks.
-- [x] Attempt the full gate and record the native preflight failure.
-- `deno test -A test/ci/QualityGitleaksFallback.ts test/scripts/GitleaksScanScript.ts test/ci/WorkflowActionPinning.ts test/ci/QualityWorkflowPatIsolation.ts test/ci/QualityWorkflowPushCredentials.ts test/ci/WorkflowPersistCredentialsFalse.ts`:
-  **77 passed, 0 failed**.
-- `test/ci/QualityGitleaksFallback.ts`: obsolete complementary licence-state
-  assertions are replaced by one unconditional-scanner contract, as requested.
-  Job-level secret isolation remains protected. Positive controls cover block,
-  continued and correctly separated folded commands, comments and equivalent
-  commands without an explicit shell prologue. Negative cases cover skipped or
-  repeated scans, masked leak/error exits, licence references, incorrect
-  endpoints, duplicate/missing scanners and malformed YAML structure. A long
-  whitespace input with an extra argument is refused.
-- Workflow corpus: the validator polices `.github/workflows/quality.yml` only.
-  Base: one correct rejection; head: accepted; zero false positives or false
-  negatives in those file verdicts. Markdown archives are outside its YAML
-  scope. Positive and negative YAML fixtures pass their expected outcomes.
-- Removed `test/ci/GitleaksActionPin.ts`: the licensed action and its helper
-  consumers are gone. Its action-specific runtime and pin assertions are
-  obsolete under the requirement to delete the licensed step. The unchanged
-  generic action-pin tests pass for remaining workflow and composite actions.
-- `test/scripts/GitleaksScanScript.ts`: retained merge-only secrets, reachable
-  ranges, whole-tree fallbacks, leak exits, executable and checksum protection.
-  Added clean/removed-leak 32-commit cases running the workflow's CLI command
-  and scanner-error exit 2. These history cases pass on base's existing CLI; the
-  base-failing workflow contract proves the routing change.
-- Credential isolation, local synthetic push authentication and checkout
-  credential protection pass in the existing suites named in the command.
-- `deno test -A test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts`:
-  **24 passed, 0 failed**.
-- Targeted `deno fmt --check`, `deno lint`, `deno check`, cspell with
-  `docs/cspell.json`, `actionlint .github/workflows/quality.yml`, `bash -n` and
-  `git diff --check`: **passed**. Active documentation has no stale licensed
-  scanner/fallback description; earlier archived summaries remain historical.
-- `timeout 1080 ./quality.sh < /dev/null`: **failed at preflight** with
-  `Native rust_scorer is required (quality.sh default) but was not found.` The
-  supported PATH, sibling checkout and cargo-bin locations lack it; a broader
-  container search also found no binary. No full-suite pass is claimed. Resume
-  with `./quality.sh --rust-scorer-bin=/path/to/rust_scorer < /dev/null` after
-  provisioning the required native scorer.
+The following command passed all 111 tests with zero failures.
+
+```bash
+deno test -A test/ci/Quality*.ts test/scripts/GitleaksScanScript.ts \
+  test/ci/WorkflowActionPinning.ts test/ci/WorkflowPersistCredentialsFalse.ts \
+  test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts
+```
+
+- The base required complementary licensed and unlicensed scanner steps.
+  Removing the licensed step makes that routing obsolete.
+  `test/ci/QualityGitleaksFallback.ts::quality.yml runs one unconditional CLI scanner with PR endpoints`
+  covers the remaining scan and exit propagation.
+  `test/ci/QualityGitleaksFallback.ts::quality.yml keeps secrets out of job-level env`
+  covers credential isolation.
+- The removed `test/ci/GitleaksActionPin.ts` checked the licensed action's
+  runtime and pin. That action no longer runs.
+  ``test/ci/WorkflowActionPinning.ts::every workflow `uses:` is pinned to a 40-char commit SHA (Issue #2696)``
+  covers the remaining action pins.
+  `test/scripts/GitleaksScanScript.ts::gitleaks-scan.sh downloads and runs a release whose checksum matches`
+  covers the CLI download.
+- The scanner suite exercises merge-only leaks, clean and removed-leak histories
+  across 32 commits, working tree scans and scanner errors.
+- `test/ci/QualityWorkflowPatIsolation.ts::quality.yml isolates PR head checkout from manual runs`
+  failed with the shared checkout and passed with event-specific checkouts.
+- Local actionlint passed. A separate YAML comparison found the stale Gitleaks
+  reference and confirmed that the updated workflow lists match the remote
+  steps, including those reached through local composite actions.
 
 ## Merge verification
 
-CI and code review remain pending. Not checked: live GitHub Actions execution
-and full quality checks/tests after the native preflight refusal. Remaining
-risk: full-suite integration is unverified. Push and PR creation belong to the
-completion phase.
+The full quality gate stopped at preflight because `rust_scorer` was missing.
+The pinned `gh-actions-lock` extension download was blocked, so
+`bash scripts/actions-lock.sh --verify --no-narrow` could not complete. Hosted
+dependency verification and CodeQL analysis remain for CI.
