@@ -55,7 +55,9 @@ Imported by code that ships in a public family repository other than this one.
 
 ## Own code only (5)
 
-Imported from `mod.ts` by this repository's own `src/` or `scripts/`, and by no other public repository's code. The name moves with the code around it; no outside caller needs it.
+Imported from `mod.ts` by this repository's own `src/` or `scripts/`, and by no
+other public repository's code. The name moves with the code around it; no
+outside caller needs it.
 
 | Export            | Kind  | Where                          |
 | ----------------- | ----- | ------------------------------ |
@@ -150,7 +152,8 @@ Imported only by tests, benchmarks or parity checks.
 
 ## Unused (151)
 
-Not imported by any code or test. Some are named in an example in the documentation, and the last column says where.
+Not imported by any code or test. Some are named in an example in the
+documentation, and the last column says where.
 
 | Export                                  | Kind  | Where                                                             |
 | --------------------------------------- | ----- | ----------------------------------------------------------------- |
