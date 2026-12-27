@@ -770,6 +770,15 @@ Deno.test("checkpoint distinguishes role triples, untyped triples and pairs", ()
       [...roles],
     );
   }
+  const legacy = importCheckpoint({
+    ...exportCheckpoint(source),
+    version: "1.0.0",
+    frozenNeuronUuids: undefined,
+    frozenSynapseKeys: ["input-0->output-0:positive"],
+  });
+  assertEquals(legacy.synapses.filter((s) => s.frozen).map((s) => s.type), [
+    "positive",
+  ]);
   const error = assertThrows(
     () => exportCheckpoint(source, { frozenSynapseKeys: ["0->-1:"] }),
     TopologyError,
@@ -808,4 +817,51 @@ Deno.test("checkpoint empty selections preserve existing flags and freezeHidden"
       [true, true],
     );
   }
+});
+
+Deno.test("checkpoint retains frozen outputs and edges without metadata ID arrays", () => {
+  const source = new Creature(1, 1, { layers: [{ count: 1, squash: "TANH" }] });
+  const hidden = source.neurons[1];
+  const checkpoint = exportCheckpoint(source, {
+    frozenNeuronIds: [-1],
+    frozenSynapseKeys: [`${hidden.id}->-1`],
+  });
+  Reflect.deleteProperty(checkpoint.metadata, "sourceInputIds");
+  Reflect.deleteProperty(checkpoint.metadata, "sourceOutputIds");
+  const loaded = importCheckpoint(checkpoint, { targetInputCount: 2 });
+  assertEquals(loaded.neurons.filter((n) => n.frozen).map((n) => n.uuid), [
+    "output-0",
+  ]);
+  assertEquals(
+    loaded.synapses.filter((s) => s.frozen).map((s) => [
+      loaded.neurons[s.from].uuid,
+      loaded.neurons[s.to].uuid,
+    ]),
+    [[hidden.uuid, "output-0"]],
+  );
+});
+
+Deno.test("checkpoint accepts legacy UUID pairs and triples and rejects unknown UUIDs", () => {
+  const source = new Creature(3, 1);
+  function legacy(keys: string[]): CheckpointInterface {
+    return {
+      ...exportCheckpoint(source),
+      version: "1.0.0",
+      frozenNeuronUuids: undefined,
+      frozenSynapseKeys: keys,
+    };
+  }
+  const loaded = importCheckpoint(
+    legacy(["input-0->output-0", "input-2->output-0:"]),
+  );
+  assertEquals(loaded.synapses.map((s) => s.frozen === true), [
+    true,
+    false,
+    true,
+  ]);
+  assertThrows(
+    () => importCheckpoint(legacy(["unknown->output-0"])),
+    TopologyError,
+    "re-export",
+  );
 });

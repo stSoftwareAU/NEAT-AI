@@ -7,6 +7,11 @@ UUID endpoints and freeze selections together. Remapped outputs are ordered by
 canonical target position before loading, so learned content and protections
 arrive at the same destination.
 
+**Behaviour change.** For UUID checkpoints, `importCheckpoint` previously
+ignored explicit `inputIdMapping` and `outputIdMapping` wherever the source UUID
+still resolved in the target (for example, a same-size swap). These mappings now
+take effect with or without freeze lists and can change the network's results.
+
 Closes #4438.
 
 ## Spec
@@ -22,9 +27,9 @@ Closes #4438.
 
 - Version `2.0.0` stores `frozenNeuronUuids` and UUID `frozenSynapseKeys`.
   `frozenNeuronIds` remains the caller-facing runtime export option.
-- Version `1.0.0` is converted only using unambiguous original payload aliases
-  (including canonical inputs/outputs). Missing structural aliases require
-  re-export from the live source; guessing UUID hashes cannot recover them.
+- Version `1.0.0` accepts unique UUID endpoints in synapse keys, including
+  canonical inputs and outputs. Numeric targets need unambiguous original
+  aliases. Missing structural aliases require re-export from the live source.
   Conversion upgrades the checkpoint in place before normalisation so repeated
   imports remain safe.
 - Pairs select every role; triples select exactly their role, with an empty
@@ -38,22 +43,10 @@ Closes #4438.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed Develop@7fee87da8897 — since
-  2026-12-26T19:55:15Z (issue opened) — 1 overlapping, 0 cited by an owner, 0
-  delivered by this issue. Classification: actionable. Read commit
-  `6939c196c768` through the API and PR #4436: its supplied-ID remapping does
-  not resolve runtime selections at export. `INTENT.md` is absent.
-- The JSON round-trip regression failed against unchanged production code with
-  `false` instead of `true` for the selected hidden neuron's frozen flag, then
-  passed after the fix. No test doubles were involved.
-- Required item 1 reproduced at the prior head: strengthening the output-swap
-  regression with deterministic biases failed with actual `20`, expected `10`.
-  Canonical target ordering fixes both reported locations: the remapping helper
-  and its existing `importCheckpoint` caller now keep learned content together
-  with mapped freeze selections. The strengthened regression passes after the
-  fix, covering output-only and combined input/output swaps.
-- The container lacks `rust_scorer` and `libneat_ai_backpropagation`; the full
-  quality gate and native training tests cannot complete here.
+- Loading resolves UUID endpoints before numeric IDs and assigns output IDs by
+  position. Updating numeric endpoints alone left swaps ineffective.
+- Missing metadata ID arrays disable positional mapping. An output that survives
+  adaptation keeps its UUID and its incoming connections.
 
 ## Evidence
 
@@ -70,7 +63,7 @@ Backend serialisation change; no visual surface changed.
 flowchart LR
     R[Runtime selections] --> E[Resolve against live creature]
     E --> V[Version 2 UUID targets]
-    L[Version 1 targets] --> A[Resolve original unambiguous aliases]
+    L[Version 1 targets] --> A[Resolve unique UUIDs or original aliases]
     A --> V
     V --> M[Map task UUID endpoints]
     M --> C[Validate targets and apply frozen flags]
@@ -78,46 +71,33 @@ flowchart LR
 
 ## Test Plan
 
-- Added six behavioural tests in `test/transfer/Checkpoint.ts`: JSON round-trip;
-  malformed and unmatched targets on export/import; legacy recovery, ambiguity
-  and rejection; explicit input/output swaps and removed inputs; typed/untyped
-  role selection and pair semantics; empty selections with existing frozen flags
-  and `freezeHidden`. The swap regression now uses biases 10/20, distinct squash
-  functions and deterministic edge weights. It checks each selected learned
-  output and edge at the mapped destination, and verifies the other content
-  remains unfrozen, for both output-only and combined input/output swaps.
-- Updated existing version/list expectations for the issue's requested UUID
-  persistence. The old export test used a nonexistent edge; it now selects a
-  real runtime edge and retains its list-length assertions. The new round-trip
-  test checks the protections actually take effect. `ApiReferenceSourceFacts.ts`
-  checks the UUID result of the unchanged runtime option.
-- The admission fixture now explicitly declares legacy version 1; its assertions
-  on frozen elements, repeated imports and both task shapes remain intact.
-- Passed:
-  `deno test -A test/transfer/Checkpoint.ts --filter '/checkpoint|importCheckpoint|round-trip|shallowClone|freezeHiddenLayers|unfreezeAll/'`
-  — 21 passed, 3 native training cases filtered out.
-- Passed:
-  `deno test -A test/creature/NeuronIdAdmission_test.ts test/docs/ApiReferenceSourceFacts.ts test/creature/NeuronUuidStability.ts test/creature/SemanticVersionStability.ts`
-  — 52 passed. Both targeted commands were re-run after the output-order fix (73
-  tests passed in total).
-- Passed: targeted `deno fmt --check`, `deno lint`, and `deno check` on changed
-  TypeScript files; `git diff --check`.
-- Observed full checkpoint-file run: three existing training tests fail with
-  `RustTrainDirError: trainDir requires libneat_ai_backpropagation, which was not found or failed to load.`
-- `timeout 240 ./quality.sh < /dev/null` failed at native preflight:
-  `Native rust_scorer is required (quality.sh default) but was not found.` The
-  gate was re-run after the output-order fix and stopped at the same preflight;
-  it was not skipped or reported as passed.
-- No twinned freeze conversion rule found. No dependencies or external calls
-  added by this implementation. Invalid selections raise typed `INVALID_STATE`
-  errors; no credentials or hidden paths staged.
+Both review regressions raised `TopologyError` on the reviewed revision and pass
+after the fixes in `test/transfer/Checkpoint.ts`. One expands the input count
+without metadata ID arrays and checks the frozen output and hidden connection.
+The other imports version 1 UUID pairs and triples, checks the unselected edge
+and rejects an unknown UUID. The IF fixture also checks that a legacy role
+triple freezes only the selected role.
+
+### Existing test changes
+
+- `test/transfer/Checkpoint.ts::exportCheckpoint - produces valid checkpoint with metadata`
+  now expects version 2 because version 1 was the numeric freeze format. The
+  metadata assertions remain.
+- `test/transfer/Checkpoint.ts::checkpoint export includes frozen neuron/synapse keys`
+  replaces the numeric wire list with UUIDs and selects a real runtime edge
+  because the old direct input-to-output edge was absent from the fixture. Both
+  list-length checks remain.
+- `test/docs/ApiReferenceSourceFacts.ts::INTEROP: exportCheckpoint freezes neurons named by frozenNeuronIds`
+  still passes a live hidden ID and now checks the exported UUID in place of the
+  obsolete runtime ID.
+- `test/creature/NeuronIdAdmission_test.ts::checkpoint freezes follow structural IDs across both import shapes`
+  explicitly sets version 1 because new exports default to version 2. It keeps
+  the repeated import and supplied-ID checks for both task shapes.
 
 ## Merge verification
 
-Full quality and native training verification remain pending in an environment
-with the required native scorer and backpropagation library. No PR created and
-no push performed: this executor was assigned local commits only.
-
-Not checked: complete quality suite and native training success, due to the
-missing native dependencies above. Remaining compatibility risk: unrecoverable
-legacy freeze selections now fail explicitly and need re-export.
+The checkpoint, import shape, neuron ID admission, API reference, neuron UUID
+and semantic version suites recorded 111 passes locally. Three training tests
+could not run because `libneat_ai_backpropagation` is unavailable. The full
+quality gate also requires the missing native `rust_scorer`. Native verification
+remains with CI.

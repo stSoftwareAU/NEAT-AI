@@ -394,9 +394,6 @@ function remapCreatureForTask(
   const sourceOutputIds = new Set(metadataOutputIds);
 
   for (const id of metadataInputIds) wireMapping.set(`input-${id}`, "");
-  for (const n of source.neurons) {
-    if (n.type === "output") wireMapping.set(n.uuid!, "");
-  }
   // Remap neurons: keep hidden neurons as-is, remap outputs
   const remappedNeurons = source.neurons.map((n) => {
     if (n.type === "output" && sourceOutputIds.has(n.id!)) {
@@ -406,7 +403,8 @@ function remapCreatureForTask(
         wireMapping.set(n.uuid!, uuid);
         return { ...n, id: targetId, uuid };
       }
-      // Output not in target - will be removed
+      // Only removed outputs lose their wire identity.
+      wireMapping.set(n.uuid!, "");
       return null;
     }
     return { ...n };

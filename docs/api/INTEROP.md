@@ -136,19 +136,24 @@ const creature = importCheckpoint(checkpoint, {
 untrusted input — it is read off disk or the network — so the shape is checked
 at the boundary before anything is allocated (Issue #3714).
 
+**Behaviour change.** For UUID checkpoints, `importCheckpoint` previously
+ignored explicit `inputIdMapping` and `outputIdMapping` wherever the source UUID
+still resolved in the target (for example, a same-size swap). These mappings now
+take effect with or without freeze lists and can change the network's results.
+
 Freeze targets follow explicit input/output remapping (input IDs are zero-based;
 output IDs are `-(index + 1)`). Import refuses targets removed by task
 adaptation with `TopologyError` (`INVALID_STATE`) rather than silently losing
 protection. Existing frozen flags and `freezeHidden` are additive.
 
-Version `"1.0.0"` checkpoints are supported only where each numeric freeze
-target has an unambiguous UUID association in the original creature payload.
-Canonical input/output IDs can also be resolved. Hidden IDs absent from the
-payload cannot be recovered from UUID hashes: import throws an actionable
-`TopologyError` (`INVALID_STATE`) asking for re-export from the original live
-creature. Successful legacy conversion upgrades the checkpoint's freeze fields
-to version `"2.0.0"` in place before ID normalisation, so repeated imports
-retain the protections.
+Version `"1.0.0"` accepts synapse pairs and triples whose UUID endpoints each
+identify one neuron. Each numeric freeze target needs an unambiguous UUID
+association in the original creature payload. Canonical input/output IDs can
+also be resolved. Hidden IDs absent from the payload cannot be recovered from
+UUID hashes: import throws an actionable `TopologyError` (`INVALID_STATE`)
+asking for re-export from the original live creature. Successful legacy
+conversion upgrades the checkpoint's freeze fields to version `"2.0.0"` in place
+before ID normalisation, so repeated imports retain the protections.
 
 ### `createSeededPopulation(options)`
 

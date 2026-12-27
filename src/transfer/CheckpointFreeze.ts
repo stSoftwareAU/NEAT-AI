@@ -93,6 +93,9 @@ export function checkpointFreezeTargets(
     checkpoint.frozenNeuronIds,
     checkpoint.frozenSynapseKeys,
     (target) => {
+      if (typeof target === "string" && uuidCounts.has(target)) {
+        return uuidCounts.get(target) === 1 ? target : undefined;
+      }
       const values = aliases.get(String(target));
       if (values?.size !== 1) return undefined;
       const uuid = [...values][0];

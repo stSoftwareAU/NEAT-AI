@@ -61,6 +61,6 @@ export interface CheckpointInterface {
   /** Version 2 stable wire targets, including canonical input-N/output-N labels. */
   frozenNeuronUuids?: string[];
 
-  /** V2 UUID pairs/triples; v1 numeric pairs/triples require recoverable aliases. */
+  /** UUID pairs or triples. Version 1 also accepts recoverable numeric aliases. */
   frozenSynapseKeys?: string[];
 }
