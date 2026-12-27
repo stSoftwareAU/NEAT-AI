@@ -533,7 +533,8 @@ is the caller's own measurement), the `IF`-routing behaviour guard, the overflow
 clamp over what core hands back, and the accept/reject decision.
 
 **Where the boundary stops.** Core owns the _single-neuron_ rewrite only. Two
-neighbouring paths are still TypeScript by design:
+neighbouring paths currently run in TypeScript, pending the
+[discovery-cycle migration](TS_RUST_MIGRATION.md#migration-roadmap):
 
 - `applyCoordinatedStructuralCandidate` applies an ordered, all-or-nothing plan
   of dependent edits, of which `removeNeuron` is one op. Its intermediate states
@@ -545,7 +546,11 @@ neighbouring paths are still TypeScript by design:
   that _survive_ a removal, that diff must carry the survivor rewrite (type,
   bias, squash and existing-synapse weight), not membership alone.
 
-Synapse removal stays TypeScript until Issue #3976.
+Forward-synapse mutation pruning already calls core through
+`src/mutate/SubConnection.ts`. Discovery
+`src/architecture/ErrorGuidedStructuralEvolution/DiscoverySynapseOps.ts` still
+filters the nominated edge in TypeScript and calls core-backed orphan cleanup;
+its candidate application moves with the discovery cycle.
 
 ```mermaid
 flowchart LR

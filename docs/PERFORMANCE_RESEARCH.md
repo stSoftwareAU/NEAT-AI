@@ -7,6 +7,17 @@
 > pursuing **before** writing code. For day-to-day operational tuning, see
 > [PERFORMANCE_TUNING.md](./PERFORMANCE_TUNING.md).
 
+## Scope of the historical findings
+
+The measurements and recommendations below describe the investigated
+TypeScript-caller/WASM boundary and the implementations at measurement time.
+They are preserved as research history, including the negative results and
+estimated benefits. They do not decide permanent implementation ownership. The
+[full Rust migration roadmap](TS_RUST_MIGRATION.md#migration-roadmap) now
+includes the creature model, mutation, breeding, discovery, training and
+evolution orchestration. Rust callers operating on Rust-owned state avoid the
+TypeScript–WASM crossing that these experiments measured.
+
 ## 📑 In this cluster
 
 The performance documentation cluster is split across three companion docs. Pick
@@ -35,9 +46,9 @@ See also the [docs index](./README.md) for the full topic map.
 
 ## 🛣️ Optimisation pipeline overview
 
-The flowchart below shows the staged path NEAT-AI applies to every potential
-hotspot. The same pipeline is the lens through which every claim in the rest of
-this guide is evaluated.
+The flowchart below records the decision process used in these selective-WASM
+investigations. It evaluates optimisation opportunities at that boundary, not
+the scope of the full Rust migration.
 
 ```mermaid
 flowchart LR
@@ -96,7 +107,7 @@ numerical format (typed arrays), the computation is CPU-intensive, and the
 result is a similarly compact numerical output. The JS↔WASM boundary crossing
 cost (~100–500 ns) is negligible relative to the computation time.
 
-## ❌ When WASM Migration Does NOT Work
+## ❌ Historical negative results for selective WASM migration
 
 Four systematic investigations
 ([#1630](https://github.com/stSoftwareAU/NEAT-AI/issues/1630),
@@ -299,9 +310,8 @@ full list construction.
 
 ## 🧱 The Serialisation Wall
 
-The JS↔WASM boundary crossing cost is the primary barrier for migrating
-remaining operations. The pattern is consistent across all negative-result
-investigations:
+The JS↔WASM boundary crossing cost was the primary barrier in these
+selective-offload experiments. The negative-result investigations observed:
 
 1. **Data lives in JS objects** — `Map<string, Neuron>`, UUID-keyed lookups,
    polymorphic objects
@@ -310,8 +320,9 @@ investigations:
 3. **WASM computation** — typically 300–1,600x faster than JS in isolation
 4. **Serialisation back** — reconstructing JS objects from WASM output
 
-The net result is that serialisation overhead cancels out WASM compute gains for
-all remaining non-numerical operations.
+In the investigated paths, serialisation overhead cancelled out the isolated
+WASM compute gains. This does not measure native Rust callers or exclude
+non-numerical operations from the full Rust migration.
 
 ### 🔭 Future Directions
 
@@ -502,7 +513,7 @@ For reference, WASM-accelerated forward pass timings:
 These demonstrate the kind of operation that benefits from WASM: tight numerical
 loops over typed arrays where computation dominates boundary crossing cost.
 
-### Summary: No New WASM Migration Opportunities
+### Historical conclusion: no new selective WASM opportunities
 
 All seven evaluated operations fall into one of three categories:
 
@@ -513,11 +524,11 @@ All seven evaluated operations fall into one of three categories:
 3. **Cache-dominated** (Operation 3): LRU cache hits at 70 ns, already below
    WASM boundary crossing cost.
 
-The remaining hotspot (breeding at 50–60%) is fundamentally constrained by the
-same serialisation wall documented in investigations #1630–#1633. The
-implementation of TypedTopology (#1957) and Batch API (#1960) did not change
-this conclusion — breeding still operates on `Map<number, Neuron>` and
-`Set<number>` data structures that live in JavaScript heap space.
+At measurement time, the remaining hotspot (breeding at 50–60%) encountered the
+same serialisation wall documented in investigations #1630–#1633. TypedTopology
+(#1957) and Batch API (#1960) had not removed that crossing: breeding operated
+on `Map<number, Neuron>` and `Set<number>` in the JavaScript heap. The full
+migration instead moves the model and its callers to Rust.
 
 ## 🏠 WASM-Resident Creature State Feasibility Assessment
 
@@ -594,9 +605,14 @@ Based on the profiling data:
 
 **Total: ~13–20 weeks of focused development.**
 
-### Recommendation
+### Historical recommendation
 
-**Not recommended at this time.** The effort-to-benefit ratio is unfavourable:
+The investigation recommended against that WASM-resident proxy design at the
+time, for the reasons below. The full Rust roadmap supersedes this as a
+migration decision; these estimates do not justify keeping breeding, mutation or
+evolution in TypeScript.
+
+The historical effort-to-benefit assessment was:
 
 1. **The benefit is uncertain.** The 20–40% breeding speedup estimate assumes
    that Rust graph traversal would be significantly faster than V8's optimised
@@ -615,7 +631,7 @@ Based on the profiling data:
    needed before WASM-resident state is practical. Many code paths still use
    `Map<string, Neuron>` rather than indexed arrays.
 
-**Future trigger conditions:**
+**Trigger conditions proposed by that investigation:**
 
 - If TypedTopology coverage reaches >90% of breeding/mutation paths
 - If a production workload demonstrates that breeding time is the critical
