@@ -96,8 +96,12 @@ triple freezes only the selected role.
 
 ## Merge verification
 
-The checkpoint, import shape, neuron ID admission, API reference, neuron UUID
-and semantic version suites recorded 111 passes locally. Three training tests
-could not run because `libneat_ai_backpropagation` is unavailable. The full
-quality gate also requires the missing native `rust_scorer`. Native verification
-remains with CI.
+The merged tree uses package version `9.1.100`, one patch above Develop's
+`9.1.99`. A separate round-trip check without freeze lists swapped two inputs
+and two outputs and verified the destination biases and every edge weight.
+
+Across the checkpoint, import shape, neuron ID admission, API reference, neuron
+UUID and semantic version suites, 111 tests passed locally. Three training tests
+failed at native library setup because `libneat_ai_backpropagation` was
+unavailable. The full quality gate also requires `rust_scorer`, which was absent
+locally. Native verification remains with CI.
