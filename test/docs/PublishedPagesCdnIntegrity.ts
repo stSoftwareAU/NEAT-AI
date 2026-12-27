@@ -24,9 +24,33 @@ async function integrity(content: string): Promise<string> {
   return `sha384-${btoa(String.fromCharCode(...new Uint8Array(digest)))}`;
 }
 
+function browserPath(): string {
+  const override = Deno.env.get("CHROMIUM_PATH");
+  if (override) return override;
+
+  // GitHub's Ubuntu runners provide Google Chrome.
+  for (
+    const path of [
+      "/usr/bin/google-chrome",
+      "/usr/bin/chromium",
+      "/usr/local/bin/chromium",
+      chromium.executablePath(),
+    ]
+  ) {
+    try {
+      if (Deno.statSync(path).isFile) return path;
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    }
+  }
+  throw new Error(
+    "Install Chrome or Chromium, or set CHROMIUM_PATH to the browser executable.",
+  );
+}
+
 Deno.test("published pages reject replaced CDN assets and accept matching content", async () => {
   const browser = await chromium.launch({
-    executablePath: Deno.args[0] ?? "/usr/local/bin/chromium",
+    executablePath: browserPath(),
     args: ["--no-sandbox"],
   });
   try {
@@ -34,7 +58,7 @@ Deno.test("published pages reject replaced CDN assets and accept matching conten
     const styleHash = await integrity(stylesheet);
     for (const file of pages) {
       const html = await Deno.readTextFile(
-        new URL(`../docs/${file}`, import.meta.url),
+        new URL(`../../docs/${file}`, import.meta.url),
       );
       for (const matching of [true, false]) {
         const context = await browser.newContext();

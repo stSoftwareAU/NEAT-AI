@@ -25,8 +25,8 @@ requests to the six CDN references in the model listing and chart pages. Closes
   handles mixed-case HTML names. Rejection cases serve the published HTML
   unchanged. Both cases use harmless replacement assets and suppress local
   modules.
-- The standalone browser test imports pinned Playwright directly so restoring
-  the base import map cannot manufacture a regression failure. `deno.lock` adds
+- The browser test imports pinned Playwright directly so restoring the base
+  import map cannot manufacture a regression failure. `deno.lock` adds
   Playwright and playwright-core 1.58.2 for this import; existing MCP dependency
   references gain version qualifiers because two Playwright versions now
   resolve.
@@ -48,16 +48,13 @@ requests to the six CDN references in the model listing and chart pages. Closes
   /opt/playwright-browsers/mcp-chrome-1d18ce5`.
   Retrying with an isolated browser succeeded. MCP was driven over stdio through
   Deno because browser tools were not exposed in the session tool catalogue.
-- The full quality gate stopped before running checks because `rust_scorer` was
-  absent. The repository’s mandatory UUID and version tests ran separately and
-  passed.
 
 ## Evidence
 
 - #4415: Published chart pages load CDN scripts without integrity checks, one
   from a floating latest URL (`docs/visualize/bar_chart.html:11`).
 - Regression identifier:
-  `e2e/cdn_integrity_test.ts::published pages reject replaced CDN assets and accept matching content`.
+  `test/docs/PublishedPagesCdnIntegrity.ts::published pages reject replaced CDN assets and accept matching content`.
   Observed red against Develop’s three HTML files: the replacement Bootstrap
   stylesheet was accepted (`integrity refusal`, actual false, expected true).
   The identical final test passed after restoring the fixed HTML.
@@ -109,20 +106,25 @@ replace a pin with a digest calculated from unexpected replacement content.
 
 ## Test Plan
 
-- Added `e2e/cdn_integrity_test.ts` without removing any existing tests or
-  expectations. The test passed in Chromium across three pages with two
-  scenarios each. It checks all six requests, resource errors, script execution
-  and computed CSS. Run `deno test -A e2e/cdn_integrity_test.ts` and append
-  `-- <chromium-path>` to override the default executable.
-- The same test failed on Develop’s HTML because the browser accepted the
-  replacement Bootstrap stylesheet.
-- Temporary copies with uppercase script tags and mixed-case link and attribute
-  names reproduced the CodeQL finding. The matching control failed with the
-  case-sensitive regular expression and passed with the browser parser.
-- Targeted Deno formatting, lint and type checks passed, along with Markdown
-  lint and `git diff --check`.
-- All 24 tests in `test/creature/NeuronUuidStability.ts` and
-  `test/creature/SemanticVersionStability.ts` passed.
+- The browser regression now lives under `test/docs/`. The normal `./quality.sh`
+  test and lint steps include it, and the CI coverage workflow selects it
+  through `scripts/shard_test_files.ts`. Local verification found the test in
+  the shard list and confirmed exactly-once coverage across eight shards. A
+  local coverage run also recorded the passing test in JUnit.
+- Run `deno test -A test/docs/PublishedPagesCdnIntegrity.ts` to check all six
+  requests, resource errors, script execution and computed CSS. Set
+  `CHROMIUM_PATH` to override browser discovery. The test checks standard Linux
+  Chrome and Chromium locations and Playwright’s browser installation. A missing
+  browser fails the test.
+- Chromium passed both scenarios on each of the three pages and on temporary
+  copies with uppercase script tags and mixed-case link and attribute names. The
+  same test failed on Develop’s HTML as described above.
+- The browser regression and the 24 tests in
+  `test/creature/NeuronUuidStability.ts` and
+  `test/creature/SemanticVersionStability.ts` passed together with the gate’s
+  preload, parallel execution and leak tracing.
+- Deno formatting, lint and type checks passed, along with Markdown lint and
+  `git diff --check`.
 
 ## Deno regression avoided
 
@@ -132,6 +134,5 @@ Node manifest, install directory or Node test runner.
 ## Merge verification
 
 The full `./quality.sh` run stopped at preflight because the native
-`rust_scorer` binary was unavailable. The CodeQL analysis runs through GitHub
-Actions and requires verification on the pushed revision. Live CDN delivery
-remains unverified.
+`rust_scorer` binary was unavailable. GitHub Actions must confirm coverage and
+CodeQL on the pushed revision. Live CDN delivery remains unverified.
