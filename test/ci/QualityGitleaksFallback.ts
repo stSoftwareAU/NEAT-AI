@@ -93,6 +93,7 @@ exit "$SCAN_EXIT"
       // deno-lint-ignore no-await-in-loop -- Each scenario needs its own record.
       await Deno.writeTextFile(record, "");
       // Match the runner's default bash -e shell for a run step on Ubuntu.
+      // cspell:ignore noprofile norc
       // deno-lint-ignore no-await-in-loop -- Check clean, leak and scanner error separately.
       const result = await new Deno.Command("bash", {
         args: ["--noprofile", "--norc", "-e", "-c", String(step.run)],
