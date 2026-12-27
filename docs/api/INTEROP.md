@@ -56,23 +56,33 @@ const checkpoint = exportCheckpoint(creature, {
   sourceTask: "price-prediction",
   description: "Trained on 6 months of market data",
   generations: 5000,
-  frozenNeuronIds: [3, 7], // freeze learned features by neuron ID
+  frozenNeuronIds: creature.neurons.filter((n) => n.type === "hidden").map(
+    (n) => n.id,
+  ),
 });
 
 // Save to disk
 Deno.writeTextFileSync("checkpoint.json", JSON.stringify(checkpoint));
 ```
 
-| Parameter                   | Type       | Description                                     |
-| --------------------------- | ---------- | ----------------------------------------------- |
-| `creature`                  | `Creature` | The trained creature to export                  |
-| `options.sourceTask`        | `string`   | Human-readable name for the source task         |
-| `options.description`       | `string`   | Description of what the creature was trained on |
-| `options.generations`       | `number`   | Number of generations trained                   |
-| `options.frozenNeuronIds`   | `number[]` | Neuron IDs to mark as frozen                    |
-| `options.frozenSynapseKeys` | `string[]` | Synapse keys to mark as frozen                  |
+| Parameter                   | Type       | Description                                           |
+| --------------------------- | ---------- | ----------------------------------------------------- |
+| `creature`                  | `Creature` | The trained creature to export                        |
+| `options.sourceTask`        | `string`   | Human-readable name for the source task               |
+| `options.description`       | `string`   | Description of what the creature was trained on       |
+| `options.generations`       | `number`   | Number of generations trained                         |
+| `options.frozenNeuronIds`   | `number[]` | Live runtime neuron IDs to mark as frozen             |
+| `options.frozenSynapseKeys` | `string[]` | Runtime pairs/triples (`fromId->toId:type`) to freeze |
 
-**Returns:** `CheckpointInterface` — serialisable checkpoint object.
+**Returns:** `CheckpointInterface` — serialisable checkpoint object, version
+`"2.0.0"`. The export options use live runtime IDs; the persisted
+`frozenNeuronUuids` list uses stable wire UUIDs, and `frozenSynapseKeys` uses
+UUID endpoints. Inputs and outputs use canonical `input-N` / `output-N` labels.
+A pair key freezes every role on that pair; a triple selects its exact role,
+including a trailing colon for an untyped synapse.
+
+**Throws:** `TopologyError` (`INVALID_STATE`) for malformed or unmatched freeze
+targets, including nonexistent synapses or roles. Empty lists are valid.
 
 ### `importCheckpoint(checkpoint, options?)`
 
@@ -87,8 +97,8 @@ The new task's input/output counts are passed through `options.targetInputCount`
 
 ```typescript
 type CheckpointImportOptions = {
-  inputIdMapping?: Map<number, number>; // source→target input UUID mapping
-  outputIdMapping?: Map<number, number>; // source→target output UUID mapping
+  inputIdMapping?: Map<number, number>; // source→target input ID mapping
+  outputIdMapping?: Map<number, number>; // source→target output ID mapping
   targetInputCount?: number; // inputs in the target task
   targetOutputCount?: number; // outputs in the target task
   freezeHidden?: boolean; // freeze hidden weights (default false)
@@ -109,14 +119,14 @@ const creature = importCheckpoint(checkpoint, {
 });
 ```
 
-| Parameter                   | Type                  | Description                                               |
-| --------------------------- | --------------------- | --------------------------------------------------------- |
-| `checkpoint`                | `CheckpointInterface` | The checkpoint to import                                  |
-| `options.targetInputCount`  | `number`              | Inputs in the target task (defaults to the source)        |
-| `options.targetOutputCount` | `number`              | Outputs in the target task (defaults to the source)       |
-| `options.inputIdMapping`    | `Map<number, number>` | Source→target input UUID mapping (positional if omitted)  |
-| `options.outputIdMapping`   | `Map<number, number>` | Source→target output UUID mapping (positional if omitted) |
-| `options.freezeHidden`      | `boolean`             | Freeze hidden neuron weights (default `false`)            |
+| Parameter                   | Type                  | Description                                             |
+| --------------------------- | --------------------- | ------------------------------------------------------- |
+| `checkpoint`                | `CheckpointInterface` | The checkpoint to import                                |
+| `options.targetInputCount`  | `number`              | Inputs in the target task (defaults to the source)      |
+| `options.targetOutputCount` | `number`              | Outputs in the target task (defaults to the source)     |
+| `options.inputIdMapping`    | `Map<number, number>` | Source→target input ID mapping (positional if omitted)  |
+| `options.outputIdMapping`   | `Map<number, number>` | Source→target output ID mapping (positional if omitted) |
+| `options.freezeHidden`      | `boolean`             | Freeze hidden neuron weights (default `false`)          |
 
 **Returns:** `Creature` — a creature adapted to the target task.
 
@@ -125,6 +135,25 @@ const creature = importCheckpoint(checkpoint, {
 `targetOutputCount`, is not an integer in `[1, 1_000_000]`. A checkpoint is
 untrusted input — it is read off disk or the network — so the shape is checked
 at the boundary before anything is allocated (Issue #3714).
+
+**Behaviour change.** For UUID checkpoints, `importCheckpoint` previously
+ignored explicit `inputIdMapping` and `outputIdMapping` wherever the source UUID
+still resolved in the target (for example, a same-size swap). These mappings now
+take effect with or without freeze lists and can change the network's results.
+
+Freeze targets follow explicit input/output remapping (input IDs are zero-based;
+output IDs are `-(index + 1)`). Import refuses targets removed by task
+adaptation with `TopologyError` (`INVALID_STATE`) rather than silently losing
+protection. Existing frozen flags and `freezeHidden` are additive.
+
+Version `"1.0.0"` accepts synapse pairs and triples whose UUID endpoints each
+identify one neuron. Each numeric freeze target needs an unambiguous UUID
+association in the original creature payload. Canonical input/output IDs can
+also be resolved. Hidden IDs absent from the payload cannot be recovered from
+UUID hashes: import throws an actionable `TopologyError` (`INVALID_STATE`)
+asking for re-export from the original live creature. Successful legacy
+conversion upgrades the checkpoint's freeze fields to version `"2.0.0"` in place
+before ID normalisation, so repeated imports retain the protections.
 
 ### `createSeededPopulation(options)`
 

@@ -2,7 +2,7 @@
 
 Pinned Plotly to 1.58.5 and added SHA-384 integrity checks and anonymous CORS
 requests to the six CDN references in the model listing and chart pages. Closes
-#4415.
+#4415. The package patch advances from Develop’s 9.1.100 to 9.1.101.
 
 ## Spec
 
@@ -55,9 +55,10 @@ requests to the six CDN references in the model listing and chart pages. Closes
   from a floating latest URL (`docs/visualize/bar_chart.html:11`).
 - Regression identifier:
   `test/docs/PublishedPagesCdnIntegrity.ts::published pages reject replaced CDN assets and accept matching content`.
-  Observed red against Develop’s three HTML files: the replacement Bootstrap
-  stylesheet was accepted (`integrity refusal`, actual false, expected true).
-  The identical final test passed after restoring the fixed HTML.
+  Before the fix, the three original HTML files exposed the failure when the
+  replacement Bootstrap stylesheet was accepted (`integrity refusal`, actual
+  false, expected true). The identical final test passed after restoring the
+  fixed HTML.
 - The original trigger is closed with no trivial bypass within the CDN-only
   attacker model: each of the six external references has a SHA-384 pin and
   `crossorigin="anonymous"`. Replacing CDN response bytes cannot alter the
@@ -106,25 +107,10 @@ replace a pin with a digest calculated from unexpected replacement content.
 
 ## Test Plan
 
-- The browser regression now lives under `test/docs/`. The normal `./quality.sh`
-  test and lint steps include it, and the CI coverage workflow selects it
-  through `scripts/shard_test_files.ts`. Local verification found the test in
-  the shard list and confirmed exactly-once coverage across eight shards. A
-  local coverage run also recorded the passing test in JUnit.
-- Run `deno test -A test/docs/PublishedPagesCdnIntegrity.ts` to check all six
-  requests, resource errors, script execution and computed CSS. Set
-  `CHROMIUM_PATH` to override browser discovery. The test checks standard Linux
-  Chrome and Chromium locations and Playwright’s browser installation. A missing
-  browser fails the test.
-- Chromium passed both scenarios on each of the three pages and on temporary
-  copies with uppercase script tags and mixed-case link and attribute names. The
-  same test failed on Develop’s HTML as described above.
-- The browser regression and the 24 tests in
-  `test/creature/NeuronUuidStability.ts` and
-  `test/creature/SemanticVersionStability.ts` passed together with the gate’s
-  preload, parallel execution and leak tracing.
-- Deno formatting, lint and type checks passed, along with Markdown lint and
-  `git diff --check`.
+Run `deno test -A test/docs/PublishedPagesCdnIntegrity.ts` with Chromium
+installed. Set `CHROMIUM_PATH` to override browser discovery. The test checks
+resource requests, error events, script execution and computed CSS. A missing
+browser fails the test.
 
 ## Deno regression avoided
 
@@ -133,6 +119,8 @@ Node manifest, install directory or Node test runner.
 
 ## Merge verification
 
-The full `./quality.sh` run stopped at preflight because the native
-`rust_scorer` binary was unavailable. GitHub Actions must confirm coverage and
-CodeQL on the pushed revision. Live CDN delivery remains unverified.
+After merging Develop at `23bbc3c2`, the single Chromium regression passed with
+the repository preload, parallel execution and leak tracing. It exercised
+matching and mismatched content on all three pages. Deno formatting, lint, type
+checking and Markdown lint passed. The full suite and live CDN delivery were
+outside this conflict check.

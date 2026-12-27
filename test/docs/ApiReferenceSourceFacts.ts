@@ -214,7 +214,7 @@ Deno.test("INTEROP: exportCheckpoint freezes neurons named by frozenNeuronIds", 
     sourceTask: "unit-test",
     frozenNeuronIds: [hidden.id],
   });
-  assertEquals(checkpoint.frozenNeuronIds, [hidden.id]);
+  assertEquals(checkpoint.frozenNeuronUuids, [hidden.uuid]);
 });
 
 Deno.test("INTEROP: the checkpoint doc names frozenNeuronIds, not frozenNeuronUUIDs", async () => {

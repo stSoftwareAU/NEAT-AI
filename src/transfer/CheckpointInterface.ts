@@ -47,7 +47,7 @@ export interface CheckpointMetadata {
  */
 export interface CheckpointInterface {
   /** Version of the checkpoint format */
-  version: "1.0.0";
+  version: "1.0.0" | "2.0.0";
 
   /** The serialised creature (topology + weights) */
   creature: CreatureExport;
@@ -55,9 +55,12 @@ export interface CheckpointInterface {
   /** Metadata about the source task and training history */
   metadata: CheckpointMetadata;
 
-  /** Optional list of neuron IDs whose weights are frozen */
+  /** Legacy v1 runtime targets; only recoverable with original UUID associations. */
   frozenNeuronIds?: number[];
 
-  /** Optional list of synapse keys (`fromUUID->toUUID:type`) whose weights are frozen */
+  /** Version 2 stable wire targets, including canonical input-N/output-N labels. */
+  frozenNeuronUuids?: string[];
+
+  /** UUID pairs or triples. Version 1 also accepts recoverable numeric aliases. */
   frozenSynapseKeys?: string[];
 }
