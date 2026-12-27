@@ -585,16 +585,17 @@ WASM is effective for tight numerical loops with high arithmetic intensity:
 - **Error distribution**: Fused gradient arithmetic
 - **Batch accumulation**: Weight/bias gradient sums
 
-### Where WASM Does Not Help
+### Historical costs of selective WASM offload
 
-The serialisation wall means that graph-structure manipulation (breeding,
-crossover) and trivially fast operations (rejection sampling) do not benefit
-from WASM migration. See [Performance Research](./PERFORMANCE_RESEARCH.md) for
-detailed benchmark results.
+The [performance research](./PERFORMANCE_RESEARCH.md) measured substantial
+serialisation costs when TypeScript breeding/crossover and rejection sampling
+called isolated WASM operations. Those results describe the measured boundary;
+they do not apply unchanged to Rust callers operating on Rust-owned state.
 
-**Practical impact**: You do not need to configure WASM for these operations —
-they remain in TypeScript automatically. The key tuning parameter is the WASM
-cache size (see [WASM Cache Tuning](#wasm-cache-tuning)).
+Breeding and mutation scheduling currently run in TypeScript. The
+[full migration roadmap](./TS_RUST_MIGRATION.md#migration-roadmap) moves them
+and the evolution loop to Rust. For today's runtime, tune the
+[WASM cache](#wasm-cache-tuning) used by the operations already across.
 
 ---
 
