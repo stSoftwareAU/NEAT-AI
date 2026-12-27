@@ -280,6 +280,8 @@ Deno.test("checkpoint freezes follow structural IDs across both import shapes", 
   for (const targetInputCount of [1, 2]) {
     const checkpoint = {
       ...exportCheckpoint(new Creature(1, 1)),
+      version: "1.0.0" as const,
+      frozenNeuronUuids: undefined,
       creature: fixture(5001),
       frozenNeuronIds: [5001],
       frozenSynapseKeys: ["0->5001", "5001->-1:"],

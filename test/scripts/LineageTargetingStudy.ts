@@ -434,6 +434,8 @@ Deno.test("lineage study - best-of-R screening improves the targeted child and c
     const saved = getRandomNumberGenerator();
     try {
       const corpus = buildStratifiedCorpus(SMALL);
+      // Seed construction separately: Creature draws activation functions globally.
+      setRandomNumberGenerator(createSeededRng(3));
       const parent = seedPopulation(SMALL, createSeededRng(7))[2];
       const errors = {
         train: stratumErrors(parent, corpus.train),
