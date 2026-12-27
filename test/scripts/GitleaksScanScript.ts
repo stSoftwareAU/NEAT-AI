@@ -1,19 +1,17 @@
 /**
- * Issue #3950 — `scripts/gitleaks-scan.sh` is the licence-less secret-scanning
- * fallback for `.github/workflows/quality.yml`. `gitleaks/gitleaks-action`
- * exits with `ErrLicense` before scanning anything when no organisation
- * licence is present (Dependabot-authored PRs receive no Actions secrets), so
- * the fallback is the only thing standing between an unscanned diff and a
- * green job.
- *
- * These are "what" tests: they run the real script and assert on what it
- * actually did — the scanner arguments it produced, and its exit code. The
- * scanner itself is a stub so the tests stay hermetic and fast; the download
- * tests serve a tarball over `file://` rather than reaching the network.
+ * Exercise the quality workflow's CLI scanner and its download verification.
+ * Scanner stubs keep these checks hermetic; the history-aware stub uses the
+ * real git log semantics consumed by gitleaks.
  */
 
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
+import { parse } from "@std/yaml";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
 const SCRIPT = join(REPO_ROOT, "scripts/gitleaks-scan.sh");
@@ -106,10 +104,11 @@ async function writeStub(path: string, source = STUB_SOURCE): Promise<void> {
 async function runScript(
   cwd: string,
   env: Record<string, string>,
+  command?: string,
 ): Promise<Run> {
   const argvFile = await Deno.makeTempFile({ prefix: "neat-gitleaks-argv-" });
   const out = await new Deno.Command("bash", {
-    args: [SCRIPT, "."],
+    args: command === undefined ? [SCRIPT, "."] : ["-c", command],
     cwd,
     env: { ...env, STUB_ARGV_FILE: argvFile },
     clearEnv: false,
@@ -369,5 +368,96 @@ Deno.test({
     assertEquals(run.argv, [], "the unverified binary must never be executed");
     await Deno.remove(dir, { recursive: true });
     await Deno.remove(served, { recursive: true });
+  },
+});
+
+for (const plant of [false, true]) {
+  Deno.test({
+    name: `workflow CLI command scans 32 PR commits (${
+      plant ? "removed leak" : "clean control"
+    })`,
+    permissions: PERMS,
+    fn: async () => {
+      const workflow = parse(
+        await Deno.readTextFile(
+          join(REPO_ROOT, ".github/workflows/quality.yml"),
+        ),
+      ) as {
+        jobs: { quality: { steps: { run?: string }[] } };
+      };
+      const command = workflow.jobs.quality.steps.find((step) =>
+        step.run?.includes("gitleaks-scan.sh")
+      )?.run;
+      assert(command !== undefined, "workflow must invoke the CLI scanner");
+      const { dir, base } = await makeRepo();
+      try {
+        for (let commit = 2; commit <= 32; commit++) {
+          // deno-lint-ignore no-await-in-loop -- Commits must be created in order.
+          await Deno.writeTextFile(
+            join(dir, "progress.txt"),
+            `commit ${commit}\n`,
+          );
+          if (commit === 31 && plant) {
+            // deno-lint-ignore no-await-in-loop -- Commits must be created in order.
+            await Deno.writeTextFile(
+              join(dir, "secret.txt"),
+              "PLANTED-LEAK-MARKER\n",
+            );
+          }
+          if (commit === 32 && plant) {
+            // deno-lint-ignore no-await-in-loop -- Commits must be created in order.
+            await Deno.remove(join(dir, "secret.txt"));
+          }
+          // deno-lint-ignore no-await-in-loop -- Commits must be created in order.
+          await sh(["git", "add", "-A"], dir);
+          // deno-lint-ignore no-await-in-loop -- Commits must be created in order.
+          await sh(["git", "commit", "-qm", `PR commit ${commit}`], dir);
+        }
+        const head = await revParse(dir);
+        await Deno.mkdir(join(dir, "scripts"));
+        await Deno.copyFile(SCRIPT, join(dir, "scripts/gitleaks-scan.sh"));
+        const stub = join(dir, "scanner");
+        await writeStub(stub, MERGE_AWARE_STUB_SOURCE);
+        const result = await runScript(dir, {
+          GITLEAKS_BIN: stub,
+          BASE_SHA: base,
+          HEAD_SHA: head,
+        }, command);
+        assertEquals(result.code, plant ? 1 : 0, result.stderr);
+        assertStringIncludes(result.stdout, `scanning ${base}..${head}`);
+        assertEquals(
+          await Deno.readTextFile(join(dir, "progress.txt")),
+          "commit 32\n",
+        );
+        await assertRejects(
+          () => Deno.stat(join(dir, "secret.txt")),
+          Deno.errors.NotFound,
+        );
+      } finally {
+        await Deno.remove(dir, { recursive: true });
+      }
+    },
+  });
+}
+
+Deno.test({
+  name: "gitleaks-scan.sh propagates scanner errors",
+  permissions: PERMS,
+  fn: async () => {
+    const { dir, base, head } = await makeRepo();
+    try {
+      const stub = join(dir, "scanner");
+      await writeStub(stub);
+      const result = await runScript(dir, {
+        GITLEAKS_BIN: stub,
+        BASE_SHA: base,
+        HEAD_SHA: head,
+        STUB_EXIT: "2",
+      });
+      assertEquals(result.code, 2);
+      assertEquals(result.argv[0], "git");
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
   },
 });

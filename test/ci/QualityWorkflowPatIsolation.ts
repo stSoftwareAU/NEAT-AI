@@ -18,7 +18,7 @@
  * the resulting job/credential topology.
  */
 
-import { assert } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { parse } from "@std/yaml";
 
@@ -26,6 +26,7 @@ const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
 const WORKFLOW_PATH = ".github/workflows/quality.yml";
 
 interface Step {
+  if?: string;
   name?: string;
   uses?: string;
   run?: string;
@@ -205,3 +206,26 @@ Deno.test(
     );
   },
 );
+
+Deno.test("quality.yml isolates PR head checkout from manual runs", async () => {
+  const workflow = await readWorkflow();
+  const checkouts =
+    workflow.jobs?.quality.steps?.filter((step) =>
+      step.uses?.startsWith("actions/checkout@")
+    ) ?? [];
+  assertEquals(checkouts.length, 2);
+  const pr = checkouts.find((step) =>
+    step.if === "github.event_name == 'pull_request'"
+  );
+  const manual = checkouts.find((step) =>
+    step.if === "github.event_name == 'workflow_dispatch'"
+  );
+  assert(pr && manual);
+  assertEquals(pr.with?.ref, "${{ github.event.pull_request.head.sha }}");
+  // The default checkout uses the revision that triggered the dispatch.
+  assertEquals(manual.with?.ref, undefined);
+  for (const checkout of checkouts) {
+    assertEquals(checkout.with?.["fetch-depth"], 0);
+    assertEquals(checkout.with?.["persist-credentials"], false);
+  }
+});
