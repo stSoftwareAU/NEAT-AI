@@ -9,8 +9,11 @@
  * - Round-trip serialisation of frozen flags
  */
 
-import { assert, assertEquals, assertExists } from "@std/assert";
+import { assert, assertEquals, assertExists, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
+import { TopologyError } from "@errors/TopologyError.ts";
+import type { CheckpointInterface } from "@transfer/CheckpointInterface.ts";
+import { neuronUuid } from "@neuron/NeuronSerialization.ts";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { train } from "../TrainTestOnlyUtil.ts";
@@ -30,7 +33,7 @@ Deno.test("exportCheckpoint - produces valid checkpoint with metadata", async ()
     generations: 100,
   });
 
-  assertEquals(checkpoint.version, "1.0.0");
+  assertEquals(checkpoint.version, "2.0.0");
   assertEquals(checkpoint.metadata.sourceTask, "XOR classification");
   assertEquals(checkpoint.metadata.description, "A creature trained on XOR");
   assertEquals(checkpoint.metadata.generations, 100);
@@ -190,11 +193,15 @@ Deno.test("checkpoint export includes frozen neuron/synapse keys", async () => {
 
   const checkpoint = exportCheckpoint(creature, {
     frozenNeuronIds: hiddenIds,
-    frozenSynapseKeys: ["input-0->output-0"],
+    frozenSynapseKeys: [
+      `${creature.neurons[creature.synapses[0].from].id}->${
+        creature.neurons[creature.synapses[0].to].id
+      }`,
+    ],
   });
 
-  assertExists(checkpoint.frozenNeuronIds);
-  assertEquals(checkpoint.frozenNeuronIds!.length, hiddenIds.length);
+  assertExists(checkpoint.frozenNeuronUuids);
+  assertEquals(checkpoint.frozenNeuronUuids!.length, hiddenIds.length);
   assertExists(checkpoint.frozenSynapseKeys);
   assertEquals(checkpoint.frozenSynapseKeys!.length, 1);
 });
@@ -542,4 +549,319 @@ Deno.test("importCheckpoint - no options returns identical creature", async () =
   assertEquals(imported.output, creature.output);
   assertEquals(imported.neurons.length, creature.neurons.length);
   assertEquals(imported.synapses.length, creature.synapses.length);
+});
+
+Deno.test("checkpoint runtime freeze targets survive JSON round-trip", async () => {
+  await initWasmForTests();
+  const source = new Creature(2, 1, {
+    layers: [{ count: 2, squash: "TANH" }],
+  });
+  const hidden = source.neurons.filter((n) => n.type === "hidden");
+  const edge = source.synapses.find((s) => s.from === hidden[1].index)!;
+  const checkpoint = JSON.parse(JSON.stringify(exportCheckpoint(source, {
+    frozenNeuronIds: [hidden[0].id],
+    frozenSynapseKeys: [
+      `${source.neurons[edge.from].id}->${source.neurons[edge.to].id}:`,
+    ],
+  })));
+  for (const targetInputCount of [2, 3]) {
+    const imported = importCheckpoint(checkpoint, { targetInputCount });
+    for (const n of imported.neurons) {
+      assertEquals(n.frozen === true, n.uuid === hidden[0].uuid);
+    }
+    for (const s of imported.synapses) {
+      assertEquals(
+        s.frozen === true,
+        imported.neurons[s.from].uuid === source.neurons[edge.from].uuid &&
+          neuronUuid(imported.neurons[s.to]) ===
+            neuronUuid(source.neurons[edge.to]),
+      );
+    }
+  }
+});
+
+Deno.test("checkpoint rejects malformed and unmatched freeze targets", () => {
+  const source = new Creature(2, 1, { layers: [{ count: 2, squash: "TANH" }] });
+  const hidden = source.neurons.find((n) => n.type === "hidden")!;
+  const edge = source.synapses[0];
+  const key = `${source.neurons[edge.from].id}->${source.neurons[edge.to].id}`;
+  for (
+    const options of [
+      { frozenNeuronIds: [999] },
+      { frozenNeuronIds: [NaN] },
+      { frozenNeuronIds: [String(hidden.id)] },
+      { frozenNeuronIds: null },
+      { frozenSynapseKeys: ["broken"] },
+      { frozenSynapseKeys: ["0->1"] },
+      { frozenSynapseKeys: [`${key}:positive`] },
+      { frozenSynapseKeys: [123] },
+    ]
+  ) {
+    const error = assertThrows(
+      () => exportCheckpoint(source, options as never),
+      TopologyError,
+    );
+    assertEquals(error.reason, "INVALID_STATE");
+  }
+  assertEquals(
+    importCheckpoint(
+      exportCheckpoint(source, {
+        frozenNeuronIds: [hidden.id],
+        frozenSynapseKeys: [key],
+      }),
+    ).neurons[hidden.index].frozen,
+    true,
+  );
+  const valid = exportCheckpoint(source);
+  for (
+    const changes of [
+      { frozenNeuronUuids: ["missing"] },
+      { frozenNeuronUuids: [123] },
+      { frozenSynapseKeys: ["input-0->input-1"] },
+      { frozenSynapseKeys: null },
+      { frozenSynapseKeys: ["bad"] },
+      { version: "9.0.0" },
+      { frozenNeuronIds: [hidden.id] },
+    ]
+  ) {
+    for (const targetInputCount of [2, 3]) {
+      const error = assertThrows(
+        () =>
+          importCheckpoint({ ...valid, ...changes } as CheckpointInterface, {
+            targetInputCount,
+          }),
+        TopologyError,
+      );
+      assertEquals(error.reason, "INVALID_STATE");
+    }
+  }
+  assertEquals(importCheckpoint(valid).synapses.length, source.synapses.length);
+});
+
+Deno.test("checkpoint legacy freeze recovery requires original unambiguous aliases", () => {
+  const source = new Creature(2, 1, { layers: [{ count: 2, squash: "TANH" }] });
+  const hidden = source.neurons.filter((n) => n.type === "hidden");
+  const base = exportCheckpoint(source);
+  for (const mode of ["missing", "ambiguous", "recoverable"] as const) {
+    const checkpoint: CheckpointInterface = {
+      ...structuredClone(base),
+      version: "1.0.0",
+      frozenNeuronUuids: undefined,
+      frozenNeuronIds: [1234567],
+    };
+    if (mode !== "missing") {
+      Object.assign(checkpoint.creature.neurons[0], { id: 1234567 });
+    }
+    if (mode === "ambiguous") {
+      Object.assign(checkpoint.creature.neurons[1], { id: 1234567 });
+    }
+    if (mode === "recoverable") {
+      for (let i = 0; i < 2; i++) {
+        const loaded = importCheckpoint(checkpoint);
+        assertEquals(
+          loaded.neurons.find((n) => n.uuid === hidden[0].uuid)!.frozen,
+          true,
+        );
+        assertEquals(
+          loaded.neurons.find((n) => n.uuid === hidden[1].uuid)!.frozen,
+          undefined,
+        );
+      }
+    } else {
+      const error = assertThrows(
+        () => importCheckpoint(checkpoint),
+        TopologyError,
+        "re-export",
+      );
+      assertEquals(error.reason, "INVALID_STATE");
+    }
+  }
+  const empty: CheckpointInterface = {
+    ...base,
+    version: "1.0.0",
+    frozenNeuronUuids: undefined,
+    frozenNeuronIds: [],
+    frozenSynapseKeys: [],
+  };
+  assertEquals(importCheckpoint(empty).neurons.some((n) => n.frozen), false);
+});
+
+Deno.test("checkpoint remaps frozen input and output targets with their connections", () => {
+  for (const inputCount of [1, 2]) {
+    const source = new Creature(inputCount, 2);
+    const outputs = source.neurons.filter((n) => n.type === "output");
+    outputs[0].bias = 10;
+    outputs[0].setSquash("TANH");
+    outputs[1].bias = 20;
+    outputs[1].setSquash("LOGISTIC");
+    for (const s of source.synapses) {
+      s.weight = 100 * (s.from + 1) + (s.to - inputCount + 1);
+    }
+    const checkpoint = exportCheckpoint(source, {
+      frozenNeuronIds: [0, -1],
+      frozenSynapseKeys: ["0->-1:"],
+    });
+    const mappedInput = inputCount === 2 ? 1 : 0;
+    const loaded = importCheckpoint(JSON.parse(JSON.stringify(checkpoint)), {
+      inputIdMapping: inputCount === 2 ? new Map([[0, 1], [1, 0]]) : undefined,
+      outputIdMapping: new Map([[-1, -2], [-2, -1]]),
+    });
+    assertEquals(
+      loaded.neurons.filter((n) => n.frozen).map((n) => n.id).sort(),
+      [-2, mappedInput],
+    );
+    for (const n of outputs) {
+      const targetId = n.id === -1 ? -2 : -1;
+      const imported = loaded.neurons.find((n) => n.id === targetId)!;
+      assertEquals(imported.bias, n.bias);
+      assertEquals(imported.squash, n.squash);
+      assertEquals(imported.frozen === true, n.id === -1);
+    }
+    for (const edge of source.synapses) {
+      const fromId = inputCount === 2 ? 1 - edge.from : edge.from;
+      const toId = source.neurons[edge.to].id === -1 ? -2 : -1;
+      const imported = loaded.synapses.find((s) =>
+        loaded.neurons[s.from].id === fromId &&
+        loaded.neurons[s.to].id === toId
+      )!;
+      assertEquals(imported.weight, edge.weight);
+      assertEquals(
+        imported.frozen === true,
+        fromId === mappedInput && toId === -2,
+      );
+    }
+  }
+  const source = new Creature(2, 2);
+  const removed = exportCheckpoint(source, { frozenNeuronIds: [1] });
+  const error = assertThrows(
+    () => importCheckpoint(removed, { targetInputCount: 1 }),
+    TopologyError,
+    "re-export",
+  );
+  assertEquals(error.reason, "INVALID_STATE");
+});
+
+Deno.test("checkpoint distinguishes role triples, untyped triples and pairs", () => {
+  const source = Creature.fromJSON({
+    input: 1,
+    output: 1,
+    semanticVersion: "4.0.0",
+    neurons: [
+      { type: "output", uuid: "output-0", squash: "IF", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "output-0", weight: 1, type: "condition" },
+      { fromUUID: "input-0", toUUID: "output-0", weight: 2, type: "positive" },
+      { fromUUID: "input-0", toUUID: "output-0", weight: 3, type: "negative" },
+    ],
+  }, true);
+  for (
+    const [key, roles] of [["0->-1:positive", ["positive"]], ["0->-1", [
+      "condition",
+      "negative",
+      "positive",
+    ]]] as const
+  ) {
+    const loaded = importCheckpoint(
+      exportCheckpoint(source, { frozenSynapseKeys: [key] }),
+    );
+    assertEquals(
+      loaded.synapses.filter((s) => s.frozen).map((s) => s.type).sort(),
+      [...roles],
+    );
+  }
+  const legacy = importCheckpoint({
+    ...exportCheckpoint(source),
+    version: "1.0.0",
+    frozenNeuronUuids: undefined,
+    frozenSynapseKeys: ["input-0->output-0:positive"],
+  });
+  assertEquals(legacy.synapses.filter((s) => s.frozen).map((s) => s.type), [
+    "positive",
+  ]);
+  const error = assertThrows(
+    () => exportCheckpoint(source, { frozenSynapseKeys: ["0->-1:"] }),
+    TopologyError,
+  );
+  assertEquals(error.reason, "INVALID_STATE");
+  const ordinary = new Creature(1, 1);
+  assertEquals(
+    importCheckpoint(
+      exportCheckpoint(ordinary, { frozenSynapseKeys: ["0->-1:"] }),
+    ).synapses[0].frozen,
+    true,
+  );
+});
+
+Deno.test("checkpoint empty selections preserve existing flags and freezeHidden", () => {
+  const source = new Creature(1, 1, {
+    layers: [{ count: 2, squash: "TANH" }, { count: 1, squash: "TANH" }],
+  });
+  source.neurons[source.neurons.length - 1].frozen = true;
+  source.synapses[0].frozen = true;
+  for (const targetInputCount of [1, 2]) {
+    const loaded = importCheckpoint(
+      exportCheckpoint(source, { frozenNeuronIds: [], frozenSynapseKeys: [] }),
+      { targetInputCount, freezeHidden: true },
+    );
+    assertEquals(
+      loaded.neurons.filter((n) => n.type !== "input").every((n) => n.frozen),
+      true,
+    );
+    assertEquals(loaded.synapses[0].frozen, true);
+    assertEquals(
+      loaded.synapses.filter((s) =>
+        loaded.neurons[s.from].type === "hidden" &&
+        loaded.neurons[s.to].type === "hidden"
+      ).map((s) => s.frozen),
+      [true, true],
+    );
+  }
+});
+
+Deno.test("checkpoint retains frozen outputs and edges without metadata ID arrays", () => {
+  const source = new Creature(1, 1, { layers: [{ count: 1, squash: "TANH" }] });
+  const hidden = source.neurons[1];
+  const checkpoint = exportCheckpoint(source, {
+    frozenNeuronIds: [-1],
+    frozenSynapseKeys: [`${hidden.id}->-1`],
+  });
+  Reflect.deleteProperty(checkpoint.metadata, "sourceInputIds");
+  Reflect.deleteProperty(checkpoint.metadata, "sourceOutputIds");
+  const loaded = importCheckpoint(checkpoint, { targetInputCount: 2 });
+  assertEquals(loaded.neurons.filter((n) => n.frozen).map((n) => n.uuid), [
+    "output-0",
+  ]);
+  assertEquals(
+    loaded.synapses.filter((s) => s.frozen).map((s) => [
+      loaded.neurons[s.from].uuid,
+      loaded.neurons[s.to].uuid,
+    ]),
+    [[hidden.uuid, "output-0"]],
+  );
+});
+
+Deno.test("checkpoint accepts legacy UUID pairs and triples and rejects unknown UUIDs", () => {
+  const source = new Creature(3, 1);
+  function legacy(keys: string[]): CheckpointInterface {
+    return {
+      ...exportCheckpoint(source),
+      version: "1.0.0",
+      frozenNeuronUuids: undefined,
+      frozenSynapseKeys: keys,
+    };
+  }
+  const loaded = importCheckpoint(
+    legacy(["input-0->output-0", "input-2->output-0:"]),
+  );
+  assertEquals(loaded.synapses.map((s) => s.frozen === true), [
+    true,
+    false,
+    true,
+  ]);
+  assertThrows(
+    () => importCheckpoint(legacy(["unknown->output-0"])),
+    TopologyError,
+    "re-export",
+  );
 });
