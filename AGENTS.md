@@ -697,7 +697,12 @@ actionable error pointing at `./build.sh`.
 - **Output-weight numeric validation** (`src/costs/OutputWeights.ts`):
   `wasmValidateOutputWeights` calls core's `validate_output_weights` for the
   finite, positive and count rule (Issue #4339). TypeScript retains input-shape
-  and cost policy; it does not provide a numeric fallback.
+  checks; it does not provide a numeric fallback.
+- **Cost contract** (`src/costs/`, Issue #4487): `neat-core/src/cost.rs` owns
+  the built-in costs, the dataset figure, the task descriptors, the default
+  output squash, early stop, the champion rule and which costs take output
+  weights. TypeScript keeps the names, the types and custom costs. Add a cost to
+  core first, then its name to `BUILT_IN_COST_NAMES`.
 - **Score formula** (`src/architecture/Score.ts`): scalar penalties, mean and
   sum magnitude penalties, and final scoring delegate to
   `neat-core/src/score.rs` through WASM. Importing `Score.ts` never loads the

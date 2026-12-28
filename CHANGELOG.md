@@ -89,6 +89,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4487:** the built-in costs run in NEAT-AI-core. Each record's error,
+  the dataset figure, the task descriptors, the default output squash, early
+  stop, the champion rule and the list of costs that take output weights now
+  come from core, and the TypeScript copies are gone. Two behaviours differ: a
+  record with a different number of targets and outputs is refused by every
+  built-in cost, and `CROSS_ENTROPY` names the first output outside [0, 1].
+  Custom costs are unchanged.
 - **Issue #4453:** every mutation operator, and the repair after them, runs in
   NEAT-AI-core. `Mutator` gives a creature's whole turn to
   `mutate_creature_turn` in one call, with the random numbers from here, so a
