@@ -36,7 +36,7 @@ workflows:
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
     '.github/workflows/markdown-lint.yml':
-        - 'stsoftwareau/neat-ai-core@025b38bf8c62940faed6741cd501ae53e5584928'
+        - 'stsoftwareau/neat-ai-core@b4f280d91b7d2df035295d7a8a76f8a8d2244bc2'
     '.github/workflows/native-backprop.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
@@ -193,9 +193,9 @@ dependencies:
         commit: 'sha1-de2a73e963e7443969755b648a1008f77033c5b2'
         owner_id: 50543896
         repo_id: 243818802
-    'stsoftwareau/neat-ai-core@025b38bf8c62940faed6741cd501ae53e5584928':
+    'stsoftwareau/neat-ai-core@b4f280d91b7d2df035295d7a8a76f8a8d2244bc2':
         ref: 'Develop'
-        commit: 'sha1-025b38bf8c62940faed6741cd501ae53e5584928'
+        commit: 'sha1-b4f280d91b7d2df035295d7a8a76f8a8d2244bc2'
         owner_id: 6497122
         repo_id: 1214098083
         uses:
