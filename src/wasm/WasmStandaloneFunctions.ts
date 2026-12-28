@@ -5,8 +5,8 @@
  *
  * Provides standalone WASM function wrappers for squash, derivative, unSquash,
  * safe zone adjustment, calculate error, range operations, score components,
- * the score formula (Issue #4303), output-weight validation and version
- * queries. Each function delegates to the corresponding WASM function pointer
+ * the score formula (Issue #4303), output-weight validation, the cost contract
+ * (Issue #4487) and version queries. Each function delegates to the corresponding WASM function pointer
  * obtained via WasmModuleLoader.
  */
 
@@ -15,8 +15,14 @@ import {
   getCalculateErrorFn,
   getCalculateScoreFn,
   getComputeScoreComponentsFn,
+  getCostFactsFn,
+  getCostFinaliseMeanFn,
+  getCostOutputSquashFn,
+  getCostRecordErrorFn,
+  getCostShouldStopEarlyFn,
   getDerivativeFn,
   getGetRangeFn,
+  getIsBetterChampionFn,
   getLimitRangeFn,
   getMagnitudeCostFn,
   getMagnitudePenaltyFn,
@@ -459,4 +465,66 @@ export function wasmMagnitudeCost(): number {
     "WasmStandaloneFunctions",
   );
   return fn();
+}
+
+// ===========================================================================
+// Cost contract (Issue #4487)
+// ===========================================================================
+
+/** The cost export `name`, or an error that says why the bundle is missing. */
+function costExport<T>(fn: T | null, name: string): T {
+  return requireWasm(fn, name, undefined, "Costs");
+}
+
+/** Core's facts about a cost, as JSON. An unknown name is the neutral cost. */
+export function wasmCostFacts(costName: string): string {
+  return costExport(getCostFactsFn(), "cost_facts")(costName);
+}
+
+/** One record's error. Throws for a cost core does not have. */
+export function wasmCostRecordError(
+  costName: string,
+  targets: Float32Array,
+  outputs: Float32Array,
+): number {
+  const fn = costExport(getCostRecordErrorFn(), "cost_record_error");
+  return fn(costName, targets, outputs);
+}
+
+/** The dataset's error from the sum of its records' errors. */
+export function wasmCostFinaliseMean(
+  costName: string,
+  errorSum: number,
+  recordCount: number,
+): number {
+  const fn = costExport(getCostFinaliseMeanFn(), "cost_finalise_mean");
+  return fn(costName, errorSum, recordCount);
+}
+
+/** The squash a cost gives its outputs, or `undefined` when it has none. */
+export function wasmCostOutputSquash(
+  costName: string | undefined,
+  outputs: number,
+): string | undefined {
+  const fn = costExport(getCostOutputSquashFn(), "cost_output_squash");
+  return fn(costName ?? "", outputs);
+}
+
+/** Whether `error` meets a run's target under a cost. */
+export function wasmCostShouldStopEarly(
+  error: number,
+  targetError: number,
+  costName: string | undefined,
+): boolean {
+  const fn = costExport(getCostShouldStopEarlyFn(), "cost_should_stop_early");
+  return fn(error, targetError, costName ?? "");
+}
+
+/** Whether a candidate's score replaces the champion's. */
+export function wasmIsBetterChampion(
+  candidateScore: number,
+  bestScore: number,
+): boolean {
+  const fn = costExport(getIsBetterChampionFn(), "is_better_champion");
+  return fn(candidateScore, bestScore);
 }

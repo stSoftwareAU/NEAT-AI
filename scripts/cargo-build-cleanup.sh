@@ -96,11 +96,19 @@ cargo_build_cleanup_init() {
     /*) ;;
     *) configured="$repo/$configured" ;;
   esac
+  # A caller may spell the target lexically while `pwd -P` resolved symlinks
+  # in the repo path (macOS `/var` -> `/private/var`): canonicalise an
+  # existing directory for the checkout-local comparison only. The caller's
+  # spelling is kept for what is exported and reported.
+  local configured_compare="$configured"
+  if [ -d "$configured" ]; then
+    configured_compare=$(cd "$configured" && pwd -P)
+  fi
   export NEAT_CARGO_CLEANUP_ROOT="$repo"
   # Explicit targets are caller-owned even if they happen to be checkout-local.
   # In particular, do not replace FD9 inherited from an enclosing managed build.
   if [ -n "${CARGO_TARGET_DIR:-${CARGO_BUILD_TARGET_DIR:-}}" ] ||
-    [ "$configured" != "$repo/target" ]; then
+    [ "$configured_compare" != "$repo/target" ]; then
     export CARGO_TARGET_DIR="$configured"
     echo "Rust cleanup: preserving operator/shared target $configured" >&2
     return 0

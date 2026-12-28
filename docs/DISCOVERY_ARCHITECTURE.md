@@ -243,12 +243,10 @@ graph TD
     subgraph caching["Cache Layer"]
         SC["SuccessCache.ts\nSuccessful candidate storage"]:::cache
         FC["FailureCache.ts\nFailed candidate lookup & storage"]:::cache
-        FCK["FailureCacheKey.ts\nDeterministic cache key generation"]:::cache
-        FCT["FailureCacheTypes.ts\nCache type definitions"]:::cache
-        FCD["FailureCacheDiagnostics.ts\nCache analysis & prediction tracing"]:::cache
         DCE["DiscoveryCacheEviction.ts\nCache pruning & retention"]:::cache
+        NA["neat-ai crate (Rust)\nCache keys, entries & eviction"]:::cache
 
-        FC --> FCK & FCT & FCD
+        SC & FC & DCE --> NA
     end
 
     subgraph diag["Diagnostics & Validation"]
@@ -641,6 +639,12 @@ failures never waste worker time.
 - Exception: `combo-successful` **is** cached because it is keyed by the
   resulting creature structure, not the combination recipe.
 
+The cache, its keys and its eviction are Rust, in this repository's `neat-ai`
+crate ([RUST_LIBRARY.md](RUST_LIBRARY.md)). `FailureCache.ts` and
+`DiscoveryCacheEviction.ts` only call it. An entry is written to a temporary
+file and renamed into place, so a reader never sees half of one. A cache file
+that cannot be read stops the run with a `CACHE_UNUSABLE` error that names it.
+
 > [!NOTE]
 > **Entry metadata** includes prediction diagnostics — comparing expected vs
 > actual improvement to calibrate the Rust analysis engine's predictions. This
@@ -664,6 +668,10 @@ exponent bucket (`-3`), producing the same cache key. This prevents cache
 explosion from incremental weight drift across training iterations while still
 distinguishing structurally different candidates.
 
+**Long keys:** a key is a file name of at most 200 characters. A longer one is
+cut and ends with a hash of the whole key, because two changes to the same large
+creature often start alike.
+
 ### 🧠 Cache-Informed Candidate Building
 
 Introduced in #1731, this feature proactively builds **multi-neuron removal
@@ -686,10 +694,10 @@ without waiting for Phase 2 combination building.
 
 `DiscoveryCacheEviction.ts` manages cache size and retention:
 
-- **Pruning** removes old or low-value entries when the cache exceeds size
-  thresholds.
-- **Obsolete directory cleanup** removes entries for change types or creatures
-  no longer relevant.
+- **Pruning** removes the entries past their time to live, then the oldest ones
+  until the cache is within its maximum number of entries.
+- **Obsolete directory cleanup** removes archived entries past their time to
+  live.
 - **Statistics logging** reports cache state for operational monitoring.
 
 ## 🎛️ Candidate Filtering Detail

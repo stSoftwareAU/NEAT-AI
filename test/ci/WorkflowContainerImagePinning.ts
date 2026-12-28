@@ -3,11 +3,11 @@
  * `.github/workflows/*.y*ml` must pin to an immutable `@sha256:<digest>`
  * rather than a moving tag such as `:latest`, `:v1`, or a bare image name.
  *
- * Container images are at least as supply-chain-sensitive as actions:
- * `.github/workflows/semgrep.yml` runs the SAST job inside `image:
- * semgrep/semgrep`. A compromised push to the upstream tag would run attacker
- * code in CI and could fake a clean scan. SHA-pinning the image closes the
- * same gap that 40-char SHAs close for `uses:` references.
+ * Container images are at least as supply-chain-sensitive as actions: a
+ * compromised push to an upstream tag would run attacker code in CI. SHA-pinning
+ * the image closes the same gap that 40-char SHAs close for `uses:` references.
+ * No workflow declares an image today, because the Semgrep scan is
+ * NEAT-AI-core's shared action (NEAT-AI-core#1106); the gate holds the next one.
  *
  * This test scans every workflow file and asserts that any `container:`
  * block (either `container: image: foo` shorthand or the long
@@ -254,25 +254,5 @@ Deno.test(
         );
       }
     }
-  },
-);
-
-Deno.test(
-  "semgrep.yml container image is pinned and trackable (Issues #2743, #3960)",
-  async () => {
-    const path = join(WORKFLOWS_DIR, "semgrep.yml");
-    const source = await Deno.readTextFile(path);
-    const refs = extractContainerImages(source);
-    assert(
-      refs.length >= 1,
-      "expected at least one container image ref in semgrep.yml",
-    );
-    const semgrep = refs.find((r) => r.image.startsWith("semgrep/semgrep"));
-    assert(semgrep, "expected a semgrep/semgrep container image ref");
-    assertMatch(
-      semgrep.image,
-      /^semgrep\/semgrep:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/,
-      `semgrep.yml image must pin semgrep/semgrep to an explicit release tag beside its sha256 digest, got '${semgrep.image}'`,
-    );
   },
 );

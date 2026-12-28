@@ -10,7 +10,8 @@
  * fails the PR before any #3396 sub-issue can cite it as evidence.
  */
 
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
+import { Creature } from "@creature";
 import {
   compareToBaseline,
   type HarnessConfig,
@@ -135,6 +136,57 @@ Deno.test("score-per-hour harness: extraOptions cannot override determinism-crit
     hijacked.scoreTrajectory.map((s) => s.bestFitness),
     plain.scoreTrajectory.map((s) => s.bestFitness),
     "extraOptions must not override seed/populationSize/iterations",
+  );
+});
+
+Deno.test("score-per-hour harness: starts from a saved creature and scores with the named cost (Issue #4493)", async () => {
+  const creaturePath = await Deno.makeTempFile({ suffix: ".json" });
+  const trainDataPath = await Deno.makeTempFile({ suffix: ".json" });
+  try {
+    const creature = new Creature(2, 1);
+    await Deno.writeTextFile(
+      creaturePath,
+      JSON.stringify(creature.exportJSON()),
+    );
+    const records = [[0, 0, 0], [0, 1, 1], [1, 0, 1], [1, 1, 0]]
+      .map(([a, b, output]) => ({ input: [a, b], output: [output] }));
+    await Deno.writeTextFile(trainDataPath, JSON.stringify(records));
+    const config = { ...tinyConfig(), creaturePath, trainDataPath };
+
+    const mse = await runScorePerHourHarness(config, { now: virtualClock() });
+    assertEquals(mse.topology.inputs, 2);
+    assertEquals(mse.topology.synapses, creature.synapses.length);
+
+    const mae = await runScorePerHourHarness(
+      { ...config, costName: "MAE" },
+      { now: virtualClock() },
+    );
+    assert(
+      mae.initialBestFitness !== mse.initialBestFitness,
+      "the named cost should change the score",
+    );
+  } finally {
+    await Deno.remove(creaturePath);
+    await Deno.remove(trainDataPath);
+  }
+});
+
+Deno.test("score-per-hour harness: no time budget still ends at the generation cap (Issue #4493)", async () => {
+  const { scoreTrajectory } = await runScorePerHourHarness(
+    { ...tinyConfig(), maxGenerations: 3, timeBudgetMs: 0 },
+    { now: virtualClock() },
+  );
+  assertEquals(scoreTrajectory.length, 3);
+});
+
+Deno.test("score-per-hour harness: refuses a run that would never end (Issue #4493)", async () => {
+  await assertRejects(
+    () =>
+      runScorePerHourHarness(
+        { ...tinyConfig(), maxGenerations: 0, timeBudgetMs: 0 },
+      ),
+    Error,
+    "generation cap or a time budget",
   );
 });
 

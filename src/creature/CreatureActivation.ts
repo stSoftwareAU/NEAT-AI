@@ -17,10 +17,7 @@ import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { CostInterface } from "@costs/CostInterface.ts";
 import { assertOutputWeightsMatchOutputs } from "@costs/OutputWeights.ts";
-import {
-  accumulationCostFor,
-  finaliseCostMean,
-} from "@costs/CostAggregation.ts";
+import { accumulationCostFor } from "@costs/BuiltInCost.ts";
 import type { Creature } from "@creature";
 import { WasmError } from "@errors/WasmError.ts";
 import { runnerUpProximity } from "@methods/activations/aggregate/RunnerUpProximity.ts";
@@ -40,6 +37,7 @@ import {
   evictOldestWasmCreatureActivations,
   noteWasmCreatureActivationUse,
 } from "@wasm/WasmCreatureActivationLRU.ts";
+import { wasmCostFinaliseMean } from "@wasm/WasmStandaloneFunctions.ts";
 import { tryScoreWithRustScorer } from "../score/RustScorerBridge.ts";
 import { refuseUnscoredOutputWeights } from "../score/RustScorerBridgeInternal.ts";
 import { nativeDatasetScoringEligibility } from "../score/NativeDatasetScoringEligibility.ts";
@@ -697,7 +695,7 @@ export async function evaluateDir(
   if (count === 0) {
     return { error: 0 };
   } else {
-    const averageError = finaliseCostMean(costName, error, count) +
+    const averageError = wasmCostFinaliseMean(costName, error, count) +
       penalty / count;
     if (Number.isFinite(averageError)) {
       return { error: averageError };

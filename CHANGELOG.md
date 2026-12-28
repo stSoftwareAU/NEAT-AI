@@ -26,6 +26,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4493:** what evolution does today is written down before a Rust loop
+  replaces it. `test/fixtures/evolution/` holds one whole generation and the
+  merging of finished training and discovery work. `bench/evolution/` holds the
+  frozen comparison: ten seeds on public data, the rule and the TypeScript
+  results. The score-per-hour harness takes `--creature` and `--cost`, and `0`
+  for no generation cap or no time budget.
+
 - **GRQ #5914:** a discovery round no longer skips analysis because the corpus
   is large. When the measured record rate cannot cover the whole shuffled file
   list, recording narrows to the prefix it can finish (`planRecordFileSetSize`,
@@ -88,6 +95,34 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   trainer.
 
 ### Changed
+
+- **Issue #4488:** the setup around training runs in NEAT-AI-core: the training
+  options, neuron depths, layer buckets, serial chains, synthetic synapses and
+  the gradient depth probe. The answers are the same, with one difference: a
+  training option of the wrong type, such as a text learning rate, is now
+  refused with a `ConfigurationError`.
+- **Issue #4487:** the built-in costs run in NEAT-AI-core. Each record's error,
+  the dataset figure, the task descriptors, the default output squash, early
+  stop, the champion rule and the list of costs that take output weights now
+  come from core, and the TypeScript copies are gone. Two behaviours differ: a
+  record with a different number of targets and outputs is refused by every
+  built-in cost, and `CROSS_ENTROPY` names the first output outside [0, 1].
+  Custom costs are unchanged.
+- **BREAKING — Issue #4467:** the discovery failure cache runs in Rust, and
+  every machine that runs discovery needs this repository's own library,
+  `libneat_ai`. Install it with `./scripts/runlib.sh`, or set
+  `NEAT_AI_LIB_PATH`. There is no fallback: without it a discovery run stops and
+  says so. Caches written before still work, because the files, their names and
+  the order of eviction are the same.
+
+  A cache file that is damaged, or that cannot be read or written, now stops the
+  run with a `CACHE_UNUSABLE` error that names it. Before, a damaged file
+  counted as a known failure, and a read error as a miss. See
+  [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
+
+- **NEAT-AI-core#1106:** the Semgrep pull request scan is NEAT-AI-core's shared
+  action, so the family keeps one Semgrep version. It scans the whole repository
+  with the same three rule packs.
 
 - **Issue #4453:** every mutation operator, and the repair after them, runs in
   NEAT-AI-core. `Mutator` gives a creature's whole turn to
@@ -250,6 +285,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
+
+- **Issue #4518:** one failed discovery candidate no longer blocks every other
+  change of the same kind to a large creature. A cache key longer than 200
+  characters was cut, which left the same start for all of them. It now ends
+  with a hash of the whole key. Shorter keys are the same. Entries under the cut
+  names are not found again, and eviction removes them.
 
 - **Issue #4524:** a finished training is no longer thrown away when its
   creature left the population while the worker was still training. The task
@@ -421,6 +462,17 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **Issue #4477 (breaking):** `geneticCompatibility` now runs in `neat-core`
+  (`genetic_compatibility`), and the TypeScript that compared two parents'
+  hidden neurons is deleted. The distance cache in front of it is gone too,
+  because comparing takes about 0.5% of the time it takes to breed a large
+  creature. Gone from the API: `setDistanceCacheMaxSize`, the "Distance Cache"
+  row of `getCacheStats()`, and `distanceCacheEntries` and `distanceCacheMax` in
+  the memory snapshot. Delete the call to `setDistanceCacheMaxSize`; nothing
+  replaces it. One answer changes on purpose: a `legacy-neuron-…` name, which
+  core gives a neuron from a file older than UUIDs, no longer counts as a neuron
+  the two parents share.
 
 - **Issue #4421:** the TypeScript squash maths and per-neuron compiled functions
   that nothing called. The first traced activation no longer builds a

@@ -676,25 +676,13 @@ export {
  * Issue #1616: Unified cache diagnostics API. Call {@link getCacheStats}
  * to retrieve hit/miss rates, eviction counts, and size metrics for all
  * instrumented caches. Use these metrics to tune cache configuration
- * (e.g. WasmCacheConfig, distance cache size) for your workload.
+ * (e.g. WasmCacheConfig) for your workload.
  *
  * @see {@link module:src/cache/CacheStats}
  * @see {@link module:src/cache/getCacheStats}
  */
 export type { CacheStats } from "@cache/CacheStats.ts";
 export { getCacheStats } from "@cache/getCacheStats.ts";
-
-/**
- * Distance Cache Tuning (Issue #1293)
- *
- * The distance cache stores pairwise genetic-compatibility scores keyed by
- * creature UUID pairs. Its size is not a `NeatOptions` / `NeatConfig` field;
- * it defaults to 10,000 entries and is tuned imperatively via
- * {@link setDistanceCacheMaxSize} — the distance-cache counterpart to
- * {@link setMaxCachedWasmCreatureActivations}. See
- * `docs/PERFORMANCE_TUNING.md` for sizing guidance.
- */
-export { setDistanceCacheMaxSize } from "@breed/DistanceCache.ts";
 
 /**
  * WASM preload for workers (Issue #1285, Issue #2545)
@@ -801,8 +789,8 @@ export { MULTI_OPERATOR_ATTRIBUTION_NOTE } from "@neat/MutationOperatorReport.ts
  * Gradient-health probe (per-depth)
  *
  * Issue #3972: how much gradient actually reaches a neuron at depth *d*, and
- * which construct killed it when the answer is "none". Read-only and inert —
- * the creature is cloned and no training path calls it.
+ * which construct killed it when the answer is "none". It only
+ * reads the creature, and no training path calls it.
  *
  * @see {@link module:src/propagate/GradientDepthProbe}
  * @see docs/GRADIENT_DEPTH_PROBE.md
@@ -812,14 +800,12 @@ export {
   probeGradientDepth,
 } from "@propagate/GradientDepthProbe.ts";
 export type {
+  GradientDepthBucket,
   GradientDepthProbeOptions,
   GradientDepthProfile,
   SerialChainProfile,
-} from "@propagate/GradientDepthProbe.ts";
-export type {
-  GradientDepthBucket,
   ZeroGradientCause,
-} from "@propagate/GradientDepthBuckets.ts";
+} from "@propagate/GradientDepthProbe.ts";
 export {
   findSerialChains,
   hiddenRunLengthAt,
