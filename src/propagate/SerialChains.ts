@@ -10,9 +10,8 @@
  * siblings, so a saturated activation on one route still leaves the others
  * carrying signal. Inside a serial chain there is no second route: a single
  * zero derivative anywhere along it zeroes the gradient for every member
- * upstream of it, for that sample. Depth comes from
- * {@link computeLayerAssignments}, so the chains reported here are bucketed the
- * same way {@link probeGradientDepth} buckets its measurements.
+ * upstream of it, for that sample. Core finds the chains (Issue #4488), with the
+ * depths that {@link probeGradientDepth} buckets its measurements by.
  *
  * The chain condition is deliberately about *depth occupancy*, not fan-out. A
  * member may have fan-out greater than one — the GRQ creature has members that
@@ -21,13 +20,13 @@
  */
 
 import type { Creature } from "@creature";
-import { computeLayerAssignments } from "@propagate/LayerAssignment.ts";
+import { coreSerialChains } from "@wasm/WasmTrainingSupport.ts";
 
 /** One member of a serial chain. */
 export interface SerialChainMember {
   /** Index into `creature.neurons`. */
   index: number;
-  /** Longest path from an input, as {@link computeLayerAssignments} sees it. */
+  /** Longest path from an input, as {@link depthPerNeuron} counts it. */
   depth: number;
   /** The neuron's squash name, or `undefined` for a constant neuron. */
   squash?: string;
@@ -47,17 +46,6 @@ export interface SerialChain {
   members: SerialChainMember[];
 }
 
-function describe(creature: Creature, index: number, depth: number) {
-  const neuron = creature.neurons[index];
-  return {
-    index,
-    depth,
-    squash: neuron.squash,
-    fanIn: creature.inwardConnections(index).length,
-    fanOut: creature.outwardConnections(index).length,
-  };
-}
-
 /**
  * Find every serial chain in the creature, ordered by increasing start depth.
  *
@@ -69,55 +57,17 @@ function describe(creature: Creature, index: number, depth: number) {
  * @returns The chains found; empty when the topology has no single-file run.
  */
 export function findSerialChains(creature: Creature): SerialChain[] {
-  const layers = computeLayerAssignments(creature);
-  const maxDepth = Math.max(...layers.keys());
-
-  // The single occupant of each depth, or -1 when the depth is shared/empty.
-  // Depth 0 is never a member: it holds the inputs and constants, which have
-  // nothing upstream of them for a lost gradient to matter to.
-  const soleOccupant = new Int32Array(maxDepth + 1).fill(-1);
-  for (const [depth, indexes] of layers) {
-    if (depth > 0 && indexes.length === 1) {
-      soleOccupant[depth] = indexes[0];
-    }
-  }
-
-  const chains: SerialChain[] = [];
-  let current: SerialChainMember[] = [];
-
-  for (let depth = 2; depth <= maxDepth; depth++) {
-    const here = soleOccupant[depth];
-    const previous = soleOccupant[depth - 1];
-    const linked = here >= 0 && previous >= 0 &&
-      creature.getSynapses(previous, here).length > 0;
-
-    if (!linked) {
-      if (current.length >= 2) {
-        chains.push({
-          startDepth: current[0].depth,
-          endDepth: current[current.length - 1].depth,
-          members: current,
-        });
-      }
-      current = [];
-      continue;
-    }
-
-    if (current.length === 0) {
-      current.push(describe(creature, previous, depth - 1));
-    }
-    current.push(describe(creature, here, depth));
-  }
-
-  if (current.length >= 2) {
-    chains.push({
-      startDepth: current[0].depth,
-      endDepth: current[current.length - 1].depth,
-      members: current,
-    });
-  }
-
-  return chains;
+  return coreSerialChains(creature).map(({ startDepth, members }) => ({
+    startDepth,
+    endDepth: startDepth + members.length - 1,
+    members: members.map((index, step) => ({
+      index,
+      depth: startDepth + step,
+      squash: creature.neurons[index].squash,
+      fanIn: creature.inwardConnections(index).length,
+      fanOut: creature.outwardConnections(index).length,
+    })),
+  }));
 }
 
 /**
