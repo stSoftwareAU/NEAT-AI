@@ -72,6 +72,38 @@ fn every_kind_of_change_is_filed_under_the_same_name() {
     }
 }
 
+/// Twenty hidden neurons, and a synapse from `input` to a neuron.
+fn new_synapse(input: usize) -> String {
+    let neurons: Vec<_> = (0..20)
+        .map(|i| format!(r#"{{"type":"hidden","uuid":"hidden-{i}","squash":"TANH","bias":1}}"#))
+        .collect();
+    format!(
+        r#"{{"neurons":[{}],"synapses":[{{"fromUUID":"input-{input}","toUUID":"hidden-{input}","weight":1}}]}}"#,
+        neurons.join(",")
+    )
+}
+
+/// The start of a long name says as much about one change as about the next
+/// (Issue #4518).
+#[test]
+fn different_changes_to_a_large_creature_have_different_names() {
+    for kind in ["add-synapses", "change-squash", "cache-informed-removal"] {
+        let change = JsonValue::parse(&format!(r#"{{"type":"{kind}"}}"#)).expect("a change");
+        let name = |input| {
+            let creature = JsonValue::parse(&new_synapse(input)).expect("a creature");
+            let (change, creature) = (fields(&change), fields(&creature));
+            build_cache_key(&Candidate { change, creature }).expect("a name")
+        };
+        let names = [name(1), name(7), name(19)];
+        assert_eq!(names[0], name(1), "the same change has the same name");
+        for (i, name) in names.iter().enumerate() {
+            assert!(name.len() <= 200, "{name}");
+            assert!(name.starts_with(&format!("v2_{kind}_n_hidden-0_TANH_e0_")));
+            assert!(!names[..i].contains(name), "{name}");
+        }
+    }
+}
+
 #[test]
 fn every_entry_has_the_same_bytes_and_is_found_again() {
     let now: Timestamp = text(fields(&CASES), "now").parse().expect("a time");
