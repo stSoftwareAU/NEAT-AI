@@ -24,6 +24,20 @@
   # range scan still reports it. The pattern is written out rather than
   # allowlisting the whole commit so every other secret in it is still caught,
   # and its fixed digits cannot match a real token.
+  #
+  # A failure cache entry is filed under a `key` such as
+  # `v2_remove-neuron_hidden-2`: the kind of change and what it changes. It
+  # names a file and opens nothing. The recorded cases in
+  # test/fixtures/discovery/failure-cache/cases.json hold these.
   regexes = [
     '''ghp_(?:0123456789){3}abcdef''',
+    '''^v2_(?:coordinated-structural|remove-neuron|remove-synapse)(?:_|$)''',
   ]
+
+# A species key is a hash of a creature's shape, recorded in
+# test/fixtures/evolution/first-generation/expected.json. It opens nothing.
+[[rules]]
+  id = "generic-api-key"
+  [[rules.allowlists]]
+    regexTarget = "match"
+    regexes = ['''"?speciesKey"?\s*:''']

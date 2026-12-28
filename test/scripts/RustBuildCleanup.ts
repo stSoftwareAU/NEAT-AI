@@ -44,6 +44,7 @@ async function fixture() {
     `#!/usr/bin/env bash
 set -eu
 if [ "$1" = metadata ]; then printf '{"target_directory":"%s"}\\n' "\${CARGO_TARGET_DIR:-$PWD/target}"; exit; fi
+if [ "$1" = fmt ]; then exit; fi
 target="\${CARGO_TARGET_DIR:-$PWD/target}"
 while [ "$#" -gt 0 ]; do
   if [ "$1" = --target-dir ]; then target="$2"; shift; fi
