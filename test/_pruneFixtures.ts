@@ -3,11 +3,8 @@
  *
  * Shared creature fixtures for the pruning tests (Issue #3976).
  *
- * The synapse-removal adapter (`test/wasm/PruneSynapse.ts`) and the mutation
- * operator over it (`test/mutate/SubConnectionCoreRewrite.ts`) need the same
- * two shapes — a hidden neuron on a single path, and an `IF` with one edge per
- * role. Defining them once is what stops the two suites drifting into asserting
- * different things about "the same" creature.
+ * The synapse-removal adapter's tests (`test/wasm/PruneSynapse.ts`) need two
+ * shapes: a hidden neuron on a single path, and an `IF` with one edge per role.
  *
  * Each builder returns a fresh export, so a caller may edit it before use.
  */
