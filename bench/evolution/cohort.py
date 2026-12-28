@@ -73,12 +73,28 @@ def pooled_records(images, labels, count):
     return records
 
 
+def download(url):
+    """`url` over HTTPS and nothing else: a file:// address would read this disk."""
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.ProxyHandler(),
+        urllib.request.HTTPSHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    response = opener.open(url, timeout=60)
+    if response is None:
+        raise SystemExit(f"{url}: only https:// can be downloaded")
+    with response:
+        return response.read()
+
+
 def prepare(directory):
     dataset = load_protocol()[0]["dataset"]
     parts = []
     for source in dataset["sources"]:
-        with urllib.request.urlopen(source["url"], timeout=60) as response:
-            data = checked(source["url"], response.read(), source["sha256"])
+        data = checked(source["url"], download(source["url"]), source["sha256"])
         parts.append(gzip.decompress(data))
     records = pooled_records(*parts, dataset["records"])
     text = json.dumps(records, separators=(",", ":")).encode()
