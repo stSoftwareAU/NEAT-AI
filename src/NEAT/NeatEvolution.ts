@@ -22,7 +22,7 @@ import {
 import { Breed } from "@breed/Breed.ts";
 import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
 import { buildCohortStdContext } from "@breed/ParentSelection.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { allocateBreedingQuotas } from "@neat/BreedingQuotas.ts";
 import { applyStagnationToQuotas } from "@neat/SpeciesPlateauDetector.ts";
 import { Genus } from "@neat/Genus.ts";
@@ -761,25 +761,22 @@ export async function evolve(
     const creativeThinking = n.shallowClone();
     delete creativeThinking.memetic;
     delete creativeThinking.score;
-    // Issue #3843: `shallowClone` copies the elite's identity verbatim
-    // (`clone.uuid = creature.uuid`), and the `AddConnection` operator below is
-    // instantiated directly rather than through `Mutator.mutateCreature`, which
-    // is where the usual `delete creature.uuid` lives. Without this the
-    // structurally-modified clone would enter the new population wearing the
-    // elite's uuid and be deduplicated onto the elite's score by `Fitness`.
+    // Issue #3843: `shallowClone` copies the elite's identity verbatim. A clone
+    // that entered the new population wearing it would be deduplicated onto the
+    // elite's score by `Fitness`.
     delete creativeThinking.uuid;
-    const weightScale = 1 / Math.max(creativeThinking.synapses.length, 1);
-    const addConnection = new AddConnection(creativeThinking);
-    for (let i = 0; i < neat.config.creativeThinkingConnectionCount; i++) {
-      addConnection.mutate(
-        getRandomNumberGenerator().random() < neat.config.focusRate
+    const planned = Array.from(
+      { length: neat.config.creativeThinkingConnectionCount },
+      () => ({
+        operator: "ADD_CONN" as const,
+        focus: getRandomNumberGenerator().random() < neat.config.focusRate
           ? neat.config.focusList
           : undefined,
-        {
-          weightScale: weightScale,
-        },
-      );
-    }
+      }),
+    );
+    takeMutationTurn(creativeThinking, planned, {
+      structuralWeightScale: 1 / Math.max(creativeThinking.synapses.length, 1),
+    });
 
     assert(!creativeThinking.memetic);
     validateOrDiagnose(

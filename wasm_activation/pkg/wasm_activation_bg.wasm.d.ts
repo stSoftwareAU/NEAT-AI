@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_bredchild_free: (a: number, b: number) => void;
 export const __wbg_compilednetwork_free: (a: number, b: number) => void;
 export const __wbg_errorrecorder_free: (a: number, b: number) => void;
 export const accumulate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
@@ -12,6 +13,9 @@ export const accumulate_weight_batch_8way: (a: number, b: number, c: number, d: 
 export const accumulate_weight_persistent_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
 export const accumulate_weight_persistent_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
 export const apply_remove_neuron_compensation_rows: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
+export const bredchild_json: (a: number) => [number, number];
+export const bredchild_synapses: (a: number) => [number, number];
+export const breed: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: any) => number;
 export const calculate_bias: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
 export const calculate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
 export const calculate_error: (a: number, b: number, c: number, d: number) => number;
@@ -35,6 +39,11 @@ export const compilednetwork_to_dot: (a: number, b: number) => [number, number];
 export const compilednetwork_to_topology_json: (a: number, b: number) => [number, number];
 export const compute_reverse_topological_order: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const compute_score_components: (a: number, b: number, c: number, d: number) => [number, number];
+export const cost_facts: (a: number, b: number) => [number, number];
+export const cost_finalise_mean: (a: number, b: number, c: number, d: number) => number;
+export const cost_output_squash: (a: number, b: number, c: number) => [number, number];
+export const cost_record_error: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+export const cost_should_stop_early: (a: number, b: number, c: number, d: number) => number;
 export const creature_round_trip: (a: number, b: number) => [number, number];
 export const creature_validate: (a: number, b: number) => [number, number];
 export const creature_validate_packed: (a: number, b: number, c: number, d: number) => [number, number];
@@ -44,13 +53,18 @@ export const detect_cycles: (a: number, b: number, c: number, d: number, e: numb
 export const distribute_elastic_error: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
 export const errorrecorder_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number];
 export const errorrecorder_record: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+export const father_renames: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
 export const fold_traced_constants_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number, number];
 export const free_training_state: () => void;
 export const fused_error_distribution: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
+export const genetic_compatibility: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const get_range: (a: number) => [number, number];
+export const gradient_depth: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const has_duplicate_synapses_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
 export const hinge_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const init_training_state: (a: number, b: number) => void;
+export const is_better_champion: (a: number, b: number) => number;
+export const layer_bucket: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
 export const limit_range: (a: number, b: number) => number;
 export const mae_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const magnitude_cost: () => number;
@@ -59,8 +73,8 @@ export const mape_sum_batch_packed: (a: number, b: number, c: number, d: number,
 export const mean_magnitude_penalty: (a: number, b: number) => number;
 export const mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
-export const mutate_creature: (a: number, b: number, c: any) => [number, number];
-export const pick_outlier: (a: number, b: number, c: number, d: number) => [number, number, number];
+export const mutate_creature_turn: (a: number, b: number, c: any) => [number, number];
+export const neuron_depths: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
 export const prune_neuron: (a: number, b: number) => [number, number];
 export const prune_synapse: (a: number, b: number) => [number, number];
 export const read_all_neuron_state: () => [number, number];
@@ -75,10 +89,13 @@ export const scan_available_connections: (a: number, b: number, c: number, d: nu
 export const scan_max_bias: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const scan_max_weight: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const score_verified_prune: (a: number, b: number, c: any, d: any) => [number, number];
-export const shrink_outlier: (a: number, b: number) => [number, number, number];
+export const serial_chains: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
 export const squash: (a: number, b: number) => number;
 export const sum_magnitude_penalties: (a: number, b: number, c: number, d: number) => [number, number, number];
+export const synthetic_connections: (a: number, b: number) => [number, number];
+export const training_config: (a: number, b: number, c: any) => [number, number];
 export const unsquash: (a: number, b: number, c: number) => number;
+export const untrained_connections: (a: number, b: number, c: number, d: number) => [number, number];
 export const validate_output_weights: (a: number, b: number, c: number) => [number, number];
 export const validate_range: (a: number, b: number) => number;
 export const validate_structural_integrity: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number];

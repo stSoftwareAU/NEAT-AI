@@ -45,7 +45,7 @@
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.1546784487806948,
-    "used": 1,
+    "used": 0,
     "site": null,
     "input": {
       "semanticVersion": "4.0.0",
@@ -182,8 +182,8 @@
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.09006063416801702,
-    "used": 1,
-    "site": "output-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -197,21 +197,6 @@
       "synapses": [
         { "weight": -0.5255, "fromUUID": "input-0", "toUUID": "output-0" }
       ],
-      "input": 1,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 2.9596,
-          "squash": "Cube"
-        }
-      ],
-      "synapses": [],
       "input": 1,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
@@ -259,8 +244,8 @@
     "operator": "SUB_BACK_CONN",
     "focus": ["input-0", "input-0"],
     "draw": 0,
-    "used": 1,
-    "site": "output-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -277,28 +262,13 @@
       "input": 1,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 1.4413,
-          "squash": "ELU"
-        }
-      ],
-      "synapses": [],
-      "input": 1,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0,
-    "used": 1,
-    "site": "output-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -313,21 +283,6 @@
       "synapses": [
         { "weight": -2.1149, "fromUUID": "c-0", "toUUID": "output-0" }
       ],
-      "input": 1,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 1.6494,
-          "squash": "SQRT"
-        }
-      ],
-      "synapses": [],
       "input": 1,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
@@ -378,8 +333,8 @@
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.4422522932959636,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -409,32 +364,13 @@
       "input": 3,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": -2.893192768096924 },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 0.7544,
-          "squash": "Mish"
-        }
-      ],
-      "synapses": [
-        { "weight": -1.2266, "fromUUID": "h-0", "toUUID": "output-0" }
-      ],
-      "input": 3,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.33327636715486,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -464,38 +400,14 @@
       "input": 1,
       "output": 2,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": 1.3919999599456787 },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 2.9093,
-          "squash": "Cube"
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": -1.094,
-          "squash": "SQRT"
-        }
-      ],
-      "synapses": [
-        { "weight": 2.2869, "fromUUID": "h-0", "toUUID": "output-0" }
-      ],
-      "input": 1,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "focus": ["input-1"],
     "draw": 0.39556320606989537,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -520,37 +432,13 @@
       "input": 3,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": 0.7226340770721436 },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 2.2703,
-          "squash": "SINE"
-        }
-      ],
-      "synapses": [
-        { "weight": 2.5227, "fromUUID": "h-0", "toUUID": "output-0" },
-        {
-          "weight": -1.2966,
-          "fromUUID": "output-0",
-          "toUUID": "output-0",
-          "tags": [{ "name": "why", "value": "s1" }]
-        }
-      ],
-      "input": 3,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.20924588728369609,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -571,34 +459,14 @@
       "input": 1,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "c-0", "bias": 2.14 },
-        { "type": "constant", "uuid": "h-0", "bias": -0.7670426964759827 },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -1.5268,
-          "squash": "COMPLEMENT"
-        }
-      ],
-      "synapses": [
-        { "weight": 1.0592, "fromUUID": "c-0", "toUUID": "output-0" },
-        { "weight": -1.3107, "fromUUID": "h-0", "toUUID": "output-0" }
-      ],
-      "input": 1,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "focus": ["input-0", "input-0"],
     "draw": 0.09995136126937965,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -630,25 +498,6 @@
           "toUUID": "h-0",
           "type": "positive"
         },
-        { "weight": -1.5477, "fromUUID": "h-0", "toUUID": "output-0" }
-      ],
-      "input": 1,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": 2.2675 },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 0.4225,
-          "squash": "TAN"
-        }
-      ],
-      "synapses": [
         { "weight": -1.5477, "fromUUID": "h-0", "toUUID": "output-0" }
       ],
       "input": 1,
@@ -723,7 +572,7 @@
     "operator": "SUB_BACK_CONN",
     "draw": 0.12376860342508078,
     "used": 1,
-    "site": "h-1",
+    "site": "h-0",
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -759,12 +608,10 @@
     "saved": {
       "semanticVersion": "4.0.0",
       "neurons": [
-        { "type": "constant", "uuid": "h-1", "bias": 2.667600154876709 },
         {
-          "type": "hidden",
+          "type": "constant",
           "uuid": "h-0",
-          "bias": -1.9464,
-          "squash": "MINIMUM"
+          "bias": 1
         },
         {
           "type": "output",
@@ -774,8 +621,11 @@
         }
       ],
       "synapses": [
-        { "weight": 0.8207, "fromUUID": "h-1", "toUUID": "h-0" },
-        { "weight": 1.3949, "fromUUID": "h-0", "toUUID": "output-0" }
+        {
+          "weight": -2.715033424651623,
+          "fromUUID": "h-0",
+          "toUUID": "output-0"
+        }
       ],
       "input": 3,
       "output": 1,
@@ -785,8 +635,8 @@
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.7888456691683333,
-    "used": 1,
-    "site": "output-1",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -813,38 +663,13 @@
       "input": 1,
       "output": 2,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "c-0", "bias": 1.9462, "frozen": true },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 2.5642,
-          "squash": "SINE",
-          "tags": [{ "name": "origin", "value": "output-0" }]
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": 2.7733,
-          "squash": "Softplus"
-        }
-      ],
-      "synapses": [
-        { "weight": 0.5303, "fromUUID": "c-0", "toUUID": "output-1" }
-      ],
-      "input": 1,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.10738302280796885,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -876,39 +701,13 @@
       "input": 2,
       "output": 2,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": 2.1942548751831055 },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -0.3457,
-          "squash": "HARD_TANH"
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": -0.8763,
-          "squash": "LogSigmoid"
-        }
-      ],
-      "synapses": [
-        { "weight": -0.7783, "fromUUID": "input-0", "toUUID": "output-0" },
-        { "weight": -0.327, "fromUUID": "h-0", "toUUID": "output-1" }
-      ],
-      "input": 2,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.011983802232463758,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -940,44 +739,13 @@
       "input": 3,
       "output": 2,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": 0.8562999963760376 },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -0.5561,
-          "squash": "ISRU"
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": 2.1884,
-          "squash": "ReLU6"
-        }
-      ],
-      "synapses": [
-        { "weight": -2.0051, "fromUUID": "input-1", "toUUID": "output-1" },
-        {
-          "weight": 0.1786,
-          "fromUUID": "h-0",
-          "toUUID": "output-0",
-          "frozen": true
-        }
-      ],
-      "input": 3,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0,
     "used": 1,
-    "site": "h-0",
+    "site": "output-0",
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -1014,9 +782,10 @@
       "semanticVersion": "4.0.0",
       "neurons": [
         {
-          "type": "constant",
+          "type": "hidden",
           "uuid": "h-0",
-          "bias": 1.7812227010726929,
+          "bias": 0.5773,
+          "squash": "Exponential",
           "tags": [{ "name": "origin", "value": "h-0" }]
         },
         {
@@ -1033,8 +802,8 @@
         }
       ],
       "synapses": [
-        { "weight": 1.1151, "fromUUID": "h-0", "toUUID": "output-1" },
-        { "weight": 1.013, "fromUUID": "output-1", "toUUID": "output-0" }
+        { "weight": 1.6658, "fromUUID": "input-1", "toUUID": "h-0" },
+        { "weight": 1.1151, "fromUUID": "h-0", "toUUID": "output-1" }
       ],
       "input": 3,
       "output": 2,
@@ -1044,8 +813,8 @@
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -1073,35 +842,13 @@
       "input": 3,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": 0.7286825776100159 },
-        { "type": "hidden", "uuid": "h-1", "bias": 0.3689, "squash": "ISRU" },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 1.1966,
-          "squash": "LeakyReLU"
-        }
-      ],
-      "synapses": [
-        { "weight": -0.4687, "fromUUID": "input-1", "toUUID": "h-1" },
-        { "weight": 1.6039, "fromUUID": "h-0", "toUUID": "output-0" },
-        { "weight": 2.105, "fromUUID": "h-1", "toUUID": "output-0" }
-      ],
-      "input": 3,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.4746448643081941,
-    "used": 1,
-    "site": "h-1",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -1124,35 +871,13 @@
       "input": 2,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        { "type": "constant", "uuid": "h-1", "bias": 3.254293203353882 },
-        { "type": "hidden", "uuid": "h-0", "bias": 0.1239, "squash": "GELU" },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -0.4728,
-          "squash": "SOFTSIGN"
-        }
-      ],
-      "synapses": [
-        { "weight": 2.3437, "fromUUID": "input-0", "toUUID": "h-0" },
-        { "weight": 1.7408, "fromUUID": "h-1", "toUUID": "output-0" },
-        { "weight": -1.8347, "fromUUID": "h-0", "toUUID": "output-0" }
-      ],
-      "input": 2,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.12318067076563355,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -1186,45 +911,13 @@
       "input": 3,
       "output": 2,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        {
-          "type": "constant",
-          "uuid": "h-0",
-          "bias": 0.9556009769439697,
-          "tags": [{ "name": "origin", "value": "h-0" }]
-        },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -0.0355,
-          "squash": "Cube",
-          "frozen": true
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": 1.0216,
-          "squash": "SQRT"
-        }
-      ],
-      "synapses": [
-        { "weight": 1.5396, "fromUUID": "input-1", "toUUID": "output-1" },
-        { "weight": 1.9657, "fromUUID": "h-0", "toUUID": "output-0" }
-      ],
-      "input": 3,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.20684361235017223,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -1252,35 +945,13 @@
       "input": 3,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": 0.561592698097229 },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -2.7225,
-          "squash": "ABSOLUTE",
-          "frozen": true
-        }
-      ],
-      "synapses": [
-        { "weight": 2.4797, "fromUUID": "input-1", "toUUID": "output-0" },
-        { "weight": 0.892, "fromUUID": "input-2", "toUUID": "output-0" },
-        { "weight": 2.701, "fromUUID": "h-0", "toUUID": "output-0" },
-        { "weight": -0.2599, "fromUUID": "output-0", "toUUID": "output-0" }
-      ],
-      "input": 3,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.007979292195119059,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -1301,47 +972,6 @@
       ],
       "synapses": [
         { "weight": -2.679, "fromUUID": "input-0", "toUUID": "h-0" },
-        {
-          "weight": -2.9488,
-          "fromUUID": "input-0",
-          "toUUID": "output-0",
-          "type": "negative"
-        },
-        {
-          "weight": 2.452,
-          "fromUUID": "h-0",
-          "toUUID": "output-0",
-          "type": "condition"
-        },
-        {
-          "weight": -2.5766,
-          "fromUUID": "h-0",
-          "toUUID": "output-0",
-          "type": "positive"
-        }
-      ],
-      "input": 3,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        {
-          "type": "constant",
-          "uuid": "h-0",
-          "bias": -1.5374,
-          "tags": [{ "name": "origin", "value": "h-0" }]
-        },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -1.8031,
-          "squash": "IF"
-        }
-      ],
-      "synapses": [
         {
           "weight": -2.9488,
           "fromUUID": "input-0",
@@ -1437,8 +1067,8 @@
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -1472,36 +1102,13 @@
       "input": 2,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": 0.01001142617315054 },
-        { "type": "hidden", "uuid": "h-1", "bias": 0.1464, "squash": "SQUARE" },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 0.7516,
-          "squash": "Exponential"
-        }
-      ],
-      "synapses": [
-        { "weight": 0.6041, "fromUUID": "input-0", "toUUID": "h-1" },
-        { "weight": -2.4907, "fromUUID": "input-1", "toUUID": "output-0" },
-        { "weight": -1.1071, "fromUUID": "h-0", "toUUID": "h-1" },
-        { "weight": 2.9109, "fromUUID": "h-1", "toUUID": "h-1" },
-        { "weight": 0.7694, "fromUUID": "output-0", "toUUID": "output-0" }
-      ],
-      "input": 2,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.07883209001544422,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -1536,46 +1143,13 @@
       "input": 1,
       "output": 2,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "c-0", "bias": 0.7701, "frozen": true },
-        {
-          "type": "constant",
-          "uuid": "h-0",
-          "bias": 0.7896999716758728,
-          "tags": [{ "name": "origin", "value": "h-0" }]
-        },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -1.7037,
-          "squash": "SOFTMAX",
-          "frozen": true
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": 2.783,
-          "squash": "Cube"
-        }
-      ],
-      "synapses": [
-        { "weight": 2.3189, "fromUUID": "c-0", "toUUID": "output-1" },
-        { "weight": 2.2974, "fromUUID": "h-0", "toUUID": "output-0" },
-        { "weight": -0.0385, "fromUUID": "output-1", "toUUID": "output-1" }
-      ],
-      "input": 1,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.3263957490808921,
-    "used": 1,
-    "site": "h-1",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -1600,38 +1174,14 @@
       "input": 1,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "c-0", "bias": -2.8231 },
-        { "type": "constant", "uuid": "c-1", "bias": -0.2825 },
-        { "type": "constant", "uuid": "h-1", "bias": 2.787414073944092 },
-        { "type": "hidden", "uuid": "h-0", "bias": 2.7752, "squash": "SELU" },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 0.1905,
-          "squash": "SOFTMAX"
-        }
-      ],
-      "synapses": [
-        { "weight": 0.7347, "fromUUID": "c-0", "toUUID": "h-0" },
-        { "weight": -2.3923, "fromUUID": "c-1", "toUUID": "output-0" },
-        { "weight": 1.6549, "fromUUID": "h-1", "toUUID": "output-0" },
-        { "weight": 0.7113, "fromUUID": "h-0", "toUUID": "h-0" }
-      ],
-      "input": 1,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "focus": ["input-0"],
     "draw": 0.49185728381782756,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -1658,35 +1208,6 @@
       ],
       "synapses": [
         { "weight": -0.5919, "fromUUID": "input-0", "toUUID": "h-0" },
-        { "weight": 1.9895, "fromUUID": "c-0", "toUUID": "output-1" },
-        { "weight": 2.4454, "fromUUID": "c-1", "toUUID": "output-0" },
-        { "weight": -2.0772, "fromUUID": "h-0", "toUUID": "output-0" },
-        { "weight": -1.4734, "fromUUID": "output-0", "toUUID": "output-0" }
-      ],
-      "input": 1,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "c-0", "bias": 1.4883 },
-        { "type": "constant", "uuid": "c-1", "bias": -0.4818 },
-        { "type": "constant", "uuid": "h-0", "bias": -0.704736053943634 },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 1.5239,
-          "squash": "IDENTITY"
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": -0.5122,
-          "squash": "COMPLEMENT"
-        }
-      ],
-      "synapses": [
         { "weight": 1.9895, "fromUUID": "c-0", "toUUID": "output-1" },
         { "weight": 2.4454, "fromUUID": "c-1", "toUUID": "output-0" },
         { "weight": -2.0772, "fromUUID": "h-0", "toUUID": "output-0" },
@@ -1882,8 +1403,8 @@
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -1935,59 +1456,13 @@
       "input": 2,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        {
-          "type": "constant",
-          "uuid": "c-0",
-          "bias": -0.3605,
-          "tags": [{ "name": "origin", "value": "c-0" }]
-        },
-        { "type": "constant", "uuid": "h-0", "bias": 2.1577 },
-        { "type": "hidden", "uuid": "h-1", "bias": 0.2596, "squash": "IF" },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -2.8733,
-          "squash": "SELU",
-          "tags": [{ "name": "origin", "value": "output-0" }]
-        }
-      ],
-      "synapses": [
-        {
-          "weight": -1.0232,
-          "fromUUID": "input-1",
-          "toUUID": "h-1",
-          "type": "condition"
-        },
-        {
-          "weight": 1.2161,
-          "fromUUID": "c-0",
-          "toUUID": "h-1",
-          "type": "negative",
-          "tags": [{ "name": "why", "value": "s2" }]
-        },
-        {
-          "weight": -1.7103,
-          "fromUUID": "h-0",
-          "toUUID": "h-1",
-          "type": "positive"
-        },
-        { "weight": -2.4112, "fromUUID": "h-1", "toUUID": "output-0" }
-      ],
-      "input": 2,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.2147744450116893,
-    "used": 1,
-    "site": "h-1",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -2029,49 +1504,13 @@
       "input": 1,
       "output": 2,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        { "type": "constant", "uuid": "c-0", "bias": 2.1437 },
-        { "type": "constant", "uuid": "h-1", "bias": 0.852028489112854 },
-        { "type": "hidden", "uuid": "h-0", "bias": 1.9659, "squash": "Cube" },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 0.8891,
-          "squash": "GELU"
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": -2.8647,
-          "squash": "SINE"
-        }
-      ],
-      "synapses": [
-        { "weight": -2.8123, "fromUUID": "input-0", "toUUID": "output-1" },
-        { "weight": 2.9031, "fromUUID": "c-0", "toUUID": "h-0" },
-        {
-          "weight": 0.5902,
-          "fromUUID": "c-0",
-          "toUUID": "output-1",
-          "tags": [{ "name": "why", "value": "s5" }]
-        },
-        { "weight": 1.1927, "fromUUID": "h-1", "toUUID": "output-0" },
-        { "weight": -2.5957, "fromUUID": "h-0", "toUUID": "output-0" }
-      ],
-      "input": 1,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.03683677048079104,
     "used": 1,
-    "site": "h-0",
+    "site": "output-0",
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -2117,11 +1556,16 @@
     "saved": {
       "semanticVersion": "4.0.0",
       "neurons": [
-        { "type": "constant", "uuid": "c-0", "bias": 1.5431 },
         {
           "type": "constant",
+          "uuid": "c-0",
+          "bias": 1
+        },
+        {
+          "type": "hidden",
           "uuid": "h-0",
-          "bias": 1.1810181140899658,
+          "bias": 2.4343,
+          "squash": "ArcTan",
           "tags": [{ "name": "origin", "value": "h-0" }]
         },
         {
@@ -2140,15 +1584,15 @@
       "synapses": [
         { "weight": 2.1398, "fromUUID": "input-1", "toUUID": "output-0" },
         { "weight": -2.8966, "fromUUID": "input-1", "toUUID": "output-1" },
+        { "weight": 3.60915659, "fromUUID": "c-0", "toUUID": "h-0" },
         {
-          "weight": -1.0428,
+          "weight": -1.6091446799999998,
           "fromUUID": "c-0",
           "toUUID": "output-0",
           "tags": [{ "name": "why", "value": "s1" }]
         },
         { "weight": -0.6254, "fromUUID": "h-0", "toUUID": "output-1" },
-        { "weight": -2.0666, "fromUUID": "output-0", "toUUID": "output-0" },
-        { "weight": 0.3988, "fromUUID": "output-1", "toUUID": "output-0" }
+        { "weight": -2.0666, "fromUUID": "output-0", "toUUID": "output-0" }
       ],
       "input": 2,
       "output": 2,
@@ -2158,8 +1602,8 @@
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.6596047167195136,
-    "used": 1,
-    "site": "h-2",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -2212,59 +1656,13 @@
       "input": 3,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        {
-          "type": "constant",
-          "uuid": "c-0",
-          "bias": -2.7206,
-          "tags": [{ "name": "origin", "value": "c-0" }]
-        },
-        {
-          "type": "constant",
-          "uuid": "h-2",
-          "bias": 2.565000057220459,
-          "tags": [{ "name": "origin", "value": "h-2" }]
-        },
-        {
-          "type": "hidden",
-          "uuid": "h-0",
-          "bias": 2.1344,
-          "squash": "COMPLEMENT"
-        },
-        {
-          "type": "hidden",
-          "uuid": "h-1",
-          "bias": -2.8916,
-          "squash": "MINIMUM"
-        },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -0.5683,
-          "squash": "ArcTan"
-        }
-      ],
-      "synapses": [
-        { "weight": -2.6216, "fromUUID": "input-2", "toUUID": "h-0" },
-        { "weight": 2.3489, "fromUUID": "c-0", "toUUID": "h-0" },
-        { "weight": 2.943, "fromUUID": "h-2", "toUUID": "output-0" },
-        { "weight": -1.5313, "fromUUID": "h-0", "toUUID": "h-1" },
-        { "weight": 2.2133, "fromUUID": "h-1", "toUUID": "output-0" }
-      ],
-      "input": 3,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.2516933589872107,
     "used": 1,
-    "site": "h-1",
+    "site": "h-0",
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -2315,7 +1713,6 @@
     "saved": {
       "semanticVersion": "4.0.0",
       "neurons": [
-        { "type": "constant", "uuid": "h-1", "bias": 0.6992228627204895 },
         {
           "type": "hidden",
           "uuid": "h-0",
@@ -2343,7 +1740,6 @@
           "toUUID": "output-0",
           "tags": [{ "name": "why", "value": "s3" }]
         },
-        { "weight": 1.2479, "fromUUID": "h-1", "toUUID": "h-0" },
         { "weight": 2.8146, "fromUUID": "h-0", "toUUID": "output-0" },
         { "weight": 1.5183, "fromUUID": "output-0", "toUUID": "output-0" },
         { "weight": 2.509, "fromUUID": "output-1", "toUUID": "output-0" },
@@ -2357,8 +1753,8 @@
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.0529946588690452,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -2415,70 +1811,14 @@
       "input": 1,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": -0.6441781520843506 },
-        { "type": "hidden", "uuid": "h-1", "bias": -2.0226, "squash": "Cube" },
-        {
-          "type": "hidden",
-          "uuid": "h-2",
-          "bias": -2.0067,
-          "squash": "IF",
-          "tags": [{ "name": "origin", "value": "h-2" }]
-        },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -1.4685,
-          "squash": "BIPOLAR_SIGMOID"
-        }
-      ],
-      "synapses": [
-        {
-          "weight": -0.786,
-          "fromUUID": "input-0",
-          "toUUID": "h-2",
-          "type": "condition"
-        },
-        {
-          "weight": -1.1214,
-          "fromUUID": "h-0",
-          "toUUID": "h-2",
-          "type": "negative"
-        },
-        { "weight": 2.109, "fromUUID": "h-1", "toUUID": "h-1" },
-        {
-          "weight": -1.0446,
-          "fromUUID": "h-1",
-          "toUUID": "h-2",
-          "type": "positive"
-        },
-        {
-          "weight": -1.2813,
-          "fromUUID": "h-2",
-          "toUUID": "h-2",
-          "type": "condition"
-        },
-        {
-          "weight": 0.6423,
-          "fromUUID": "h-2",
-          "toUUID": "h-2",
-          "type": "positive"
-        }
-      ],
-      "input": 1,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "focus": ["input-0"],
     "draw": 0.47234766738887557,
-    "used": 1,
-    "site": "h-2",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -2522,53 +1862,6 @@
           "toUUID": "output-1",
           "tags": [{ "name": "why", "value": "s5" }]
         }
-      ],
-      "input": 1,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        { "type": "constant", "uuid": "h-2", "bias": 2.580051898956299 },
-        {
-          "type": "hidden",
-          "uuid": "h-0",
-          "bias": 2.1168,
-          "squash": "ABSOLUTE"
-        },
-        {
-          "type": "hidden",
-          "uuid": "h-1",
-          "bias": -1.8491,
-          "squash": "MINIMUM"
-        },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 0.8602,
-          "squash": "ELU",
-          "tags": [{ "name": "origin", "value": "output-0" }]
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": 2.7916,
-          "squash": "MINIMUM"
-        }
-      ],
-      "synapses": [
-        { "weight": -1.3858, "fromUUID": "input-0", "toUUID": "h-0" },
-        { "weight": -2.267, "fromUUID": "input-0", "toUUID": "h-1" },
-        {
-          "weight": -0.0877,
-          "fromUUID": "h-2",
-          "toUUID": "output-1",
-          "tags": [{ "name": "why", "value": "s5" }]
-        },
-        { "weight": 2.2774, "fromUUID": "h-0", "toUUID": "output-0" },
-        { "weight": -2.2375, "fromUUID": "h-1", "toUUID": "output-1" }
       ],
       "input": 1,
       "output": 2,
@@ -2702,7 +1995,7 @@
     "operator": "SUB_BACK_CONN",
     "draw": 0,
     "used": 1,
-    "site": "h-0",
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "neurons": [
@@ -2765,74 +2058,13 @@
       "input": 3,
       "output": 1,
       "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "neurons": [
-        { "type": "constant", "uuid": "c-0", "bias": 2.9995 },
-        {
-          "type": "constant",
-          "uuid": "h-0",
-          "bias": 1,
-          "tags": [{ "name": "origin", "value": "h-0" }]
-        },
-        { "type": "hidden", "uuid": "h-1", "bias": 0.757, "squash": "IF" },
-        {
-          "type": "hidden",
-          "uuid": "h-2",
-          "bias": -2.7278,
-          "squash": "COMPLEMENT"
-        },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": 1.6087,
-          "squash": "Swish",
-          "frozen": true
-        }
-      ],
-      "synapses": [
-        { "weight": 1.6762, "fromUUID": "input-0", "toUUID": "h-2" },
-        {
-          "weight": -1.8483,
-          "fromUUID": "input-2",
-          "toUUID": "h-1",
-          "type": "condition"
-        },
-        {
-          "weight": 1.572,
-          "fromUUID": "c-0",
-          "toUUID": "h-1",
-          "type": "positive",
-          "tags": [{ "name": "why", "value": "s3" }]
-        },
-        { "weight": 0.2367, "fromUUID": "c-0", "toUUID": "output-0" },
-        {
-          "weight": -0.0013,
-          "fromUUID": "h-0",
-          "toUUID": "h-1",
-          "type": "negative"
-        },
-        { "weight": 2.1308, "fromUUID": "h-1", "toUUID": "h-2" },
-        {
-          "weight": 2.0171,
-          "fromUUID": "h-2",
-          "toUUID": "h-1",
-          "type": "positive",
-          "frozen": true
-        },
-        { "weight": -1.43, "fromUUID": "output-0", "toUUID": "output-0" }
-      ],
-      "input": 3,
-      "output": 1,
-      "tags": [{ "name": "score", "value": "0.5" }]
     }
   },
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0.041637075352297104,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -2875,73 +2107,6 @@
         },
         { "weight": -0.4559, "fromUUID": "input-0", "toUUID": "output-1" },
         { "weight": 0.6129, "fromUUID": "input-1", "toUUID": "h-0" },
-        { "weight": -2.0618, "fromUUID": "input-1", "toUUID": "h-2" },
-        {
-          "weight": 1.8339,
-          "fromUUID": "h-0",
-          "toUUID": "h-1",
-          "type": "condition"
-        },
-        {
-          "weight": 0.3849,
-          "fromUUID": "h-1",
-          "toUUID": "h-2",
-          "tags": [{ "name": "why", "value": "s4" }]
-        },
-        { "weight": 2.1092, "fromUUID": "h-1", "toUUID": "h-3" },
-        {
-          "weight": -2.4983,
-          "fromUUID": "h-2",
-          "toUUID": "output-0",
-          "tags": [{ "name": "why", "value": "s7" }]
-        },
-        { "weight": 0.8561, "fromUUID": "h-3", "toUUID": "output-0" }
-      ],
-      "input": 2,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": 0.5416960120201111 },
-        { "type": "hidden", "uuid": "h-1", "bias": 1.1436, "squash": "IF" },
-        {
-          "type": "hidden",
-          "uuid": "h-2",
-          "bias": -0.8649,
-          "squash": "SINE",
-          "tags": [{ "name": "origin", "value": "h-2" }]
-        },
-        { "type": "hidden", "uuid": "h-3", "bias": -1.3821, "squash": "ReLU" },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -0.1584,
-          "squash": "ReLU6"
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": 0.4222,
-          "squash": "SELU"
-        }
-      ],
-      "synapses": [
-        {
-          "weight": 1.7391,
-          "fromUUID": "input-0",
-          "toUUID": "h-1",
-          "type": "negative"
-        },
-        {
-          "weight": -2.5236,
-          "fromUUID": "input-0",
-          "toUUID": "h-1",
-          "type": "positive"
-        },
-        { "weight": -0.4559, "fromUUID": "input-0", "toUUID": "output-1" },
         { "weight": -2.0618, "fromUUID": "input-1", "toUUID": "h-2" },
         {
           "weight": 1.8339,
@@ -3080,8 +2245,8 @@
   {
     "operator": "SUB_BACK_CONN",
     "draw": 0,
-    "used": 1,
-    "site": "h-0",
+    "used": 0,
+    "site": null,
     "input": {
       "semanticVersion": "4.0.0",
       "forwardOnly": true,
@@ -3118,77 +2283,6 @@
       ],
       "synapses": [
         { "weight": -2.3557, "fromUUID": "input-0", "toUUID": "h-0" },
-        { "weight": -2.2133, "fromUUID": "input-0", "toUUID": "h-1" },
-        { "weight": -2.3788, "fromUUID": "input-0", "toUUID": "h-2" },
-        {
-          "weight": 1.4211,
-          "fromUUID": "input-0",
-          "toUUID": "h-3",
-          "type": "condition",
-          "tags": [{ "name": "why", "value": "s3" }]
-        },
-        {
-          "weight": 1.1509,
-          "fromUUID": "input-1",
-          "toUUID": "h-3",
-          "type": "negative"
-        },
-        { "weight": -1.1125, "fromUUID": "input-1", "toUUID": "output-0" },
-        {
-          "weight": 1.4979,
-          "fromUUID": "h-0",
-          "toUUID": "output-1",
-          "tags": [{ "name": "why", "value": "s8" }]
-        },
-        { "weight": 0.7645, "fromUUID": "h-1", "toUUID": "h-4" },
-        {
-          "weight": -2.322,
-          "fromUUID": "h-2",
-          "toUUID": "h-3",
-          "type": "positive"
-        },
-        { "weight": -0.9851, "fromUUID": "h-3", "toUUID": "h-4" },
-        { "weight": 1.3461, "fromUUID": "h-4", "toUUID": "output-1" }
-      ],
-      "input": 2,
-      "output": 2,
-      "tags": [{ "name": "score", "value": "0.5" }]
-    },
-    "saved": {
-      "semanticVersion": "4.0.0",
-      "forwardOnly": true,
-      "neurons": [
-        { "type": "constant", "uuid": "h-0", "bias": 0.39033541083335876 },
-        {
-          "type": "hidden",
-          "uuid": "h-1",
-          "bias": -1.5714,
-          "squash": "BIPOLAR",
-          "tags": [{ "name": "origin", "value": "h-1" }]
-        },
-        {
-          "type": "hidden",
-          "uuid": "h-2",
-          "bias": -2.7179,
-          "squash": "MINIMUM",
-          "tags": [{ "name": "origin", "value": "h-2" }]
-        },
-        { "type": "hidden", "uuid": "h-3", "bias": -1.839, "squash": "IF" },
-        { "type": "hidden", "uuid": "h-4", "bias": 1.9536, "squash": "ISRU" },
-        {
-          "type": "output",
-          "uuid": "output-0",
-          "bias": -0.7217,
-          "squash": "SOFTMAX"
-        },
-        {
-          "type": "output",
-          "uuid": "output-1",
-          "bias": 0.9806,
-          "squash": "Mish"
-        }
-      ],
-      "synapses": [
         { "weight": -2.2133, "fromUUID": "input-0", "toUUID": "h-1" },
         { "weight": -2.3788, "fromUUID": "input-0", "toUUID": "h-2" },
         {

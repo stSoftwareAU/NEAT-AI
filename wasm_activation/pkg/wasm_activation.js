@@ -1,6 +1,55 @@
 /* @ts-self-types="./wasm_activation.d.ts" */
 
 /**
+ * What `breed` answers. JS reads `json` first: `synapses()` gives the numbers
+ * away, and this with them. A caller that does not want these calls `free()`.
+ */
+export class BredChild {
+    static __wrap(ptr) {
+        const obj = Object.create(BredChild.prototype);
+        obj.__wbg_ptr = ptr;
+        BredChildFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        BredChildFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_bredchild_free(ptr, 0);
+    }
+    /**
+     * @returns {string}
+     */
+    get json() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.bredchild_json(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    synapses() {
+        const ptr = this.__destroy_into_raw();
+        const ret = wasm.bredchild_synapses(ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+}
+if (Symbol.dispose) BredChild.prototype[Symbol.dispose] = BredChild.prototype.free;
+
+/**
  * Compiled network data structure
  *
  * `Clone` is supported so native tools (for example the NEAT-AI scorer) can run
@@ -97,24 +146,6 @@ export class CompiledNetwork {
         wasm.__wbg_compilednetwork_free(ptr, 0);
     }
     /**
-     * Activate the network with the given input values
-     * Returns the output values
-     * Issue #1175 - Uses typed structs for better cache locality
-     * Issue #1177 - Inlines common squash functions to avoid function call overhead
-     * @param {Float32Array | number[]} input
-     * @param {number} num_outputs
-     * @returns {Float32Array}
-     */
-    activate(input, num_outputs) {
-        const val2 = +num_outputs;
-        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.compilednetwork_activate(this.__wbg_ptr, ptr0, len0, val2);
-        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v3;
-    }
-    /**
      * Activate the network with tracing for backpropagation support
      * Issue #1121 - WASM Migration Phase 4: activateAndTrace
      * Issue #1173 - Pre-allocate `Vec<f32>` buffers in CompiledNetwork struct
@@ -179,6 +210,24 @@ export class CompiledNetwork {
         var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v4;
+    }
+    /**
+     * Activate the network with the given input values
+     * Returns the output values
+     * Issue #1175 - Uses typed structs for better cache locality
+     * Issue #1177 - Inlines common squash functions to avoid function call overhead
+     * @param {Float32Array | number[]} input
+     * @param {number} num_outputs
+     * @returns {Float32Array}
+     */
+    activate(input, num_outputs) {
+        const val2 = +num_outputs;
+        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.compilednetwork_activate(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v3;
     }
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
@@ -850,6 +899,37 @@ export function apply_remove_neuron_compensation_rows(descriptor_json, biases, w
 }
 
 /**
+ * JS `breed(request: string, mother_synapses: Float64Array, father_synapses:
+ * Float64Array, random: () => number, uuid: () => string) -> BredChild`: the child
+ * of two parents (NEAT-AI#4479). The request, the numbers, the response and why it
+ * cannot panic are in `breed_json`.
+ * @param {string} request
+ * @param {Float64Array | number[]} mother_synapses
+ * @param {Float64Array | number[]} father_synapses
+ * @param {() => number} random
+ * @param {() => string} uuid
+ * @returns {BredChild}
+ */
+export function breed(request, mother_synapses, father_synapses, random, uuid) {
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(mother_synapses, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(father_synapses, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.breed(ptr0, len0, ptr1, len1, ptr2, len2, random, uuid);
+    return BredChild.__wrap(ret);
+}
+
+/**
  * Issue #1518 - Calculate the finalised bias after accumulation.
  *
  * Mirrors the TypeScript `calculateBias()` function.
@@ -1241,6 +1321,107 @@ export function compute_score_components(weights, biases) {
 }
 
 /**
+ * JS `cost_facts(cost_name: string) -> string`: [`cost_facts_json`].
+ * @param {string} cost_name
+ * @returns {string}
+ */
+export function cost_facts(cost_name) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(cost_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.cost_facts(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * JS `cost_finalise_mean(cost_name, error_sum, record_count) -> number`.
+ * @param {string} cost_name
+ * @param {number} error_sum
+ * @param {number} record_count
+ * @returns {number}
+ */
+export function cost_finalise_mean(cost_name, error_sum, record_count) {
+    const val2 = +error_sum;
+    const val3 = +record_count;
+    const ptr0 = passStringToWasm0(cost_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.cost_finalise_mean(ptr0, len0, val2, val3);
+    return ret;
+}
+
+/**
+ * JS `cost_output_squash(cost_name, outputs) -> string | undefined`.
+ * @param {string} cost_name
+ * @param {number} outputs
+ * @returns {string | undefined}
+ */
+export function cost_output_squash(cost_name, outputs) {
+    const val2 = +outputs;
+    const ptr0 = passStringToWasm0(cost_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.cost_output_squash(ptr0, len0, val2);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]);
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * JS `cost_record_error(cost_name, targets: Float32Array, outputs: Float32Array)
+ * -> number`; throws when core cannot score the record.
+ * @param {string} cost_name
+ * @param {Float32Array | number[]} targets
+ * @param {Float32Array | number[]} outputs
+ * @returns {number}
+ */
+export function cost_record_error(cost_name, targets, outputs) {
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passStringToWasm0(cost_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF32ToWasm0(targets, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF32ToWasm0(outputs, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.cost_record_error(ptr0, len0, ptr1, len1, ptr2, len2);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0];
+}
+
+/**
+ * JS `cost_should_stop_early(error, target_error, cost_name) -> boolean`.
+ * @param {number} error
+ * @param {number} target_error
+ * @param {string} cost_name
+ * @returns {boolean}
+ */
+export function cost_should_stop_early(error, target_error, cost_name) {
+    const val2 = +error;
+    const val3 = +target_error;
+    const ptr0 = passStringToWasm0(cost_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.cost_should_stop_early(val2, val3, ptr0, len0);
+    return ret !== 0;
+}
+
+/**
  * JS `creature_round_trip(request: string) -> string`.
  * @param {string} request
  * @returns {string}
@@ -1313,7 +1494,7 @@ export function creature_validate_packed(request, memetic) {
 /**
  * Fused activate + Cross Entropy calculation for batch scoring.
  *
- * Cross Entropy formula per record: -(1/n) * Σ(t * log(o) + (1-t) * log(1-o))
+ * Cross Entropy formula per record ([`cross_entropy_record`]): -(1/n) * Σ(t * log(o) + (1-t) * log(1-o))
  * Output values are clamped to [1e-15, 1-1e-15] to prevent log(0).
  *
  * # Arguments
@@ -1442,6 +1623,55 @@ export function distribute_elastic_error(error, activations, safe_zone_factors, 
 }
 
 /**
+ * JS `father_renames(mother: string, mother_synapses: Float64Array, father:
+ * string, father_synapses: Float64Array, location_threshold: number) -> string`,
+ * each parent as [`father_renames_indexed`] has it; throws when one cannot be
+ * read.
+ * @param {string} mother
+ * @param {Float64Array | number[]} mother_synapses
+ * @param {string} father
+ * @param {Float64Array | number[]} father_synapses
+ * @param {number} location_threshold
+ * @returns {string}
+ */
+export function father_renames(mother, mother_synapses, father, father_synapses, location_threshold) {
+    let deferred7_0;
+    let deferred7_1;
+    try {
+        const val5 = +location_threshold;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+        try {
+            ptr0 = passStringToWasm0(mother, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(mother_synapses, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passStringToWasm0(father, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArrayF64ToWasm0(father_synapses, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 8, 8); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.father_renames(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, val5);
+        var ptr6 = ret[0];
+        var len6 = ret[1];
+        if (ret[3]) {
+            ptr6 = 0; len6 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred7_0 = ptr6;
+        deferred7_1 = len6;
+        return getStringFromWasm0(ptr6, len6);
+    } finally {
+        wasm.__wbindgen_free(deferred7_0, deferred7_1, 1);
+    }
+}
+
+/**
  * Fold observed constants through the canonical indexed batch implementation.
  * Arrays retain f64 values and avoid serialising a creature graph to JSON.
  * @param {number} input
@@ -1543,6 +1773,32 @@ export function fused_error_distribution(neuron_squash_type, neuron_activation, 
 }
 
 /**
+ * JS `genetic_compatibility(mother: string, father: string) -> number`, each a
+ * JSON array of hidden neurons' UUIDs; throws when one is not.
+ * @param {string} mother
+ * @param {string} father
+ * @returns {number}
+ */
+export function genetic_compatibility(mother, father) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passStringToWasm0(mother, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(father, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.genetic_compatibility(ptr0, len0, ptr1, len1);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0];
+}
+
+/**
  * JS `get_range(squash_type) -> Float32Array of [low, high]`.
  * @param {number} squash_type
  * @returns {Float32Array}
@@ -1552,6 +1808,38 @@ export function get_range(squash_type) {
     var v1 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v1;
+}
+
+/**
+ * JS `gradient_depth(creature: string, samples: Float32Array, limit?) -> string`.
+ * @param {string} creature
+ * @param {Float32Array | number[]} samples
+ * @param {number | null} [limit]
+ * @returns {string}
+ */
+export function gradient_depth(creature, samples, limit) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const val3 = +(isLikeNone(limit) ? Number.MAX_SAFE_INTEGER : (limit) >>> 0);
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(creature, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(samples, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.gradient_depth(ptr0, len0, ptr1, len1, val3);
+        deferred4_0 = ret[0];
+        deferred4_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
 }
 
 /**
@@ -1591,7 +1879,7 @@ export function has_duplicate_synapses_indexed(from, to, roles, if_targets) {
 /**
  * Fused activate + Hinge Loss calculation for batch scoring.
  *
- * Hinge formula per record: Σmax(0, 1 - target * output)
+ * Hinge formula per record ([`hinge_record`]): Σmax(0, 1 - target * output)
  * Note: Unlike MSE/MAE, Hinge does NOT divide by number of outputs per record.
  *
  * # Arguments
@@ -1646,6 +1934,62 @@ export function init_training_state(num_synapses, num_neurons) {
 }
 
 /**
+ * JS `is_better_champion(candidate_score, best_score) -> boolean`.
+ * @param {number} candidate_score
+ * @param {number} best_score
+ * @returns {boolean}
+ */
+export function is_better_champion(candidate_score, best_score) {
+    const ret = wasm.is_better_champion(candidate_score, best_score);
+    return ret !== 0;
+}
+
+/**
+ * JS `layer_bucket(source_only: Uint8Array, outputs, from: Uint32Array,
+ * to: Uint32Array, index) -> string`; throws when there is no such neuron.
+ * @param {Uint8Array | number[]} source_only
+ * @param {number} outputs
+ * @param {Uint32Array | number[]} from
+ * @param {Uint32Array | number[]} to
+ * @param {number} index
+ * @returns {string}
+ */
+export function layer_bucket(source_only, outputs, from, to, index) {
+    let deferred7_0;
+    let deferred7_1;
+    try {
+        const val4 = +outputs;
+        const val5 = +index;
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray8ToWasm0(source_only, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArray32ToWasm0(from, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passArray32ToWasm0(to, wasm.__wbindgen_malloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.layer_bucket(ptr0, len0, val4, ptr1, len1, ptr2, len2, val5);
+        var ptr6 = ret[0];
+        var len6 = ret[1];
+        if (ret[3]) {
+            ptr6 = 0; len6 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred7_0 = ptr6;
+        deferred7_1 = len6;
+        return getStringFromWasm0(ptr6, len6);
+    } finally {
+        wasm.__wbindgen_free(deferred7_0, deferred7_1, 1);
+    }
+}
+
+/**
  * JS `limit_range(squash_type, value) -> number`.
  * @param {number} squash_type
  * @param {number} value
@@ -1662,7 +2006,7 @@ export function limit_range(squash_type, value) {
  * Like `mse_sum_batch_packed`, this processes a batch of `[inputs..., targets...]` records
  * in a single WASM call, returning the sum of per-record MAE errors.
  *
- * MAE formula per record: (1/n) * Σ|target - output|
+ * MAE formula per record ([`mae_record`]): (1/n) * Σ|target - output|
  *
  * # Arguments
  * * `network` - The compiled network to activate
@@ -1718,7 +2062,7 @@ export function magnitude_penalty(value) {
 /**
  * Fused activate + MAPE (Mean Absolute Percentage Error) calculation for batch scoring.
  *
- * MAPE formula per record: (1/n) * Σ|(output - target) / max(target, ε)|
+ * MAPE formula per record ([`mape_record`]): (1/n) * Σ|(output - target) / max(target, ε)|
  *
  * # Arguments
  * * `network` - The compiled network to activate
@@ -1798,7 +2142,7 @@ export function mse_sum_batch_packed(network, records, input_size, num_outputs, 
 /**
  * Fused activate + MSLE (Mean Squared Logarithmic Error) calculation for batch scoring.
  *
- * MSLE formula per record: Σ(log(max(target, ε)) - log(max(output, ε)))
+ * MSLE formula per record ([`msle_record`]): Σ(log(max(target, ε)) - log(max(output, ε)))
  * Note: Unlike MSE/MAE, MSLE does NOT divide by number of outputs per record.
  *
  * # Arguments
@@ -1829,18 +2173,19 @@ export function msle_sum_batch_packed(network, records, input_size, num_outputs,
 }
 
 /**
- * JS `mutate_creature(request: string, random: () => number) -> string`.
+ * JS `mutate_creature_turn(request: string, random: () => number) -> string`: every
+ * mutation of a creature's turn, and the repair after them, in one copy of it.
  * @param {string} request
  * @param {() => number} random
  * @returns {string}
  */
-export function mutate_creature(request, random) {
+export function mutate_creature_turn(request, random) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.mutate_creature(ptr0, len0, random);
+        const ret = wasm.mutate_creature_turn(ptr0, len0, random);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -1850,22 +2195,37 @@ export function mutate_creature(request, random) {
 }
 
 /**
- * JS `pick_outlier(values: Float64Array, limit, draw) -> number`; throws on a refusal.
- * @param {Float64Array | number[]} values
- * @param {number} limit
- * @param {number} draw
- * @returns {number}
+ * JS `neuron_depths(source_only: Uint8Array, outputs, from: Uint32Array,
+ * to: Uint32Array) -> Uint32Array`.
+ * @param {Uint8Array | number[]} source_only
+ * @param {number} outputs
+ * @param {Uint32Array | number[]} from
+ * @param {Uint32Array | number[]} to
+ * @returns {Uint32Array}
  */
-export function pick_outlier(values, limit, draw) {
-    const val2 = +limit;
-    const val3 = +draw;
-    const ptr0 = passArrayF64ToWasm0(values, wasm.__wbindgen_malloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.pick_outlier(ptr0, len0, val2, val3);
-    if (ret[2]) {
-        throw takeFromExternrefTable0(ret[1]);
+export function neuron_depths(source_only, outputs, from, to) {
+    const val4 = +outputs;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArray8ToWasm0(source_only, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(from, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray32ToWasm0(to, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
     }
-    return ret[0] >>> 0;
+    const ret = wasm.neuron_depths(ptr0, len0, val4, ptr1, len1, ptr2, len2);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v5 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v5;
 }
 
 /**
@@ -2182,17 +2542,38 @@ export function score_verified_prune(request, scorer, expired) {
 }
 
 /**
- * JS `shrink_outlier(value, limit) -> number`; throws on a refusal.
- * @param {number} value
- * @param {number} limit
- * @returns {number}
+ * JS `serial_chains(source_only: Uint8Array, outputs, from: Uint32Array,
+ * to: Uint32Array) -> Uint32Array`: for each chain, its first depth, how many
+ * members it has, and those.
+ * @param {Uint8Array | number[]} source_only
+ * @param {number} outputs
+ * @param {Uint32Array | number[]} from
+ * @param {Uint32Array | number[]} to
+ * @returns {Uint32Array}
  */
-export function shrink_outlier(value, limit) {
-    const ret = wasm.shrink_outlier(value, limit);
-    if (ret[2]) {
-        throw takeFromExternrefTable0(ret[1]);
+export function serial_chains(source_only, outputs, from, to) {
+    const val4 = +outputs;
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArray8ToWasm0(source_only, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(from, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray32ToWasm0(to, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
     }
-    return ret[0];
+    const ret = wasm.serial_chains(ptr0, len0, val4, ptr1, len1, ptr2, len2);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v5 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v5;
 }
 
 /**
@@ -2233,6 +2614,47 @@ export function sum_magnitude_penalties(weights, biases) {
 }
 
 /**
+ * JS `synthetic_connections(request: string) -> string`.
+ * @param {string} request
+ * @returns {string}
+ */
+export function synthetic_connections(request) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.synthetic_connections(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * JS `training_config(options: string, random: () => number) -> string`.
+ * @param {string} options
+ * @param {() => number} random
+ * @returns {string}
+ */
+export function training_config(options, random) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(options, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.training_config(ptr0, len0, random);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * JS `unsquash(squash_type, activation, hint)`.
  * @param {number} squash_type
  * @param {number} activation
@@ -2242,6 +2664,22 @@ export function sum_magnitude_penalties(weights, biases) {
 export function unsquash(squash_type, activation, hint) {
     const ret = wasm.unsquash(squash_type, activation, hint);
     return ret;
+}
+
+/**
+ * JS `untrained_connections(weights: Float64Array, threshold?) -> Uint32Array`.
+ * @param {Float64Array | number[]} weights
+ * @param {number | null} [threshold]
+ * @returns {Uint32Array}
+ */
+export function untrained_connections(weights, threshold) {
+    const val2 = +(isLikeNone(threshold) ? 0 : threshold);
+    const ptr0 = passArrayF64ToWasm0(weights, wasm.__wbindgen_malloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.untrained_connections(ptr0, len0, !isLikeNone(threshold), val2);
+    var v3 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v3;
 }
 
 /**
@@ -2518,19 +2956,23 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_148ab09304c6d6c0: function() { return handleError(function (arg0, arg1) {
+        __wbg_call_2174faf484c62d19: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.call(arg1);
             return ret;
         }, arguments); },
-        __wbg_call_ddf0bed745b0519d: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+        __wbg_call_40dfe4dbb766ab1d: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.call(arg1);
+            return ret;
+        }, arguments); },
+        __wbg_call_797a4252f3174902: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.call(arg1);
+            return ret;
+        }, arguments); },
+        __wbg_call_cf7f0e0c3d648f83: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
             return ret;
         }, arguments); },
-        __wbg_call_ea78f4e381932bd4: function() { return handleError(function (arg0, arg1) {
-            const ret = arg0.call(arg1);
-            return ret;
-        }, arguments); },
-        __wbg_message_b35263a41364becd: function() { return handleError(function (arg0) {
+        __wbg_message_2f729f4c0453a1ae: function() { return handleError(function (arg0) {
             const ret = arg0.message;
             return ret;
         }, arguments); },
@@ -2554,6 +2996,9 @@ function __wbg_get_imports() {
     };
 }
 
+const BredChildFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_bredchild_free(ptr, 1));
 const CompiledNetworkFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_compilednetwork_free(ptr, 1));

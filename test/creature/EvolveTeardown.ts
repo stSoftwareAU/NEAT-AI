@@ -17,11 +17,6 @@ import {
   releaseEvolveCaches,
 } from "@creature/EvolveTeardown.ts";
 import {
-  clearDistanceCache,
-  getCachedDistance,
-  setCachedDistance,
-} from "@breed/DistanceCache.ts";
-import {
   ensureWasmTemplate,
   hasWasmTemplate,
 } from "@wasm/WasmCompilationCache.ts";
@@ -125,27 +120,6 @@ Deno.test(
       keep.neurons.length,
       keepNeuronCount,
       "caller creature must remain valid",
-    );
-  },
-);
-
-Deno.test(
-  "releaseEvolveCaches clears a DistanceCache entry",
-  () => {
-    // Unique UUIDs so the assertion is robust under parallel cross-file tests
-    // that share the process-global DistanceCache.
-    const a = "teardown-distance-a-3434";
-    const b = "teardown-distance-b-3434";
-    clearDistanceCache();
-    setCachedDistance(a, b, 0.375);
-    assertEquals(getCachedDistance(a, b), 0.375, "entry not seeded");
-
-    releaseEvolveCaches();
-
-    assertEquals(
-      getCachedDistance(a, b),
-      undefined,
-      "DistanceCache entry should be cleared",
     );
   },
 );

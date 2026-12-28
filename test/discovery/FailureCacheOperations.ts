@@ -1,9 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import {
   buildCacheKey,
-  isCandidateCached,
   isCandidateCachedSync,
-  recordFailure,
   recordFailureSync,
 } from "@discovery/FailureCache.ts";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
@@ -26,7 +24,59 @@ function makeCandidate(
   };
 }
 
-Deno.test("recordFailure and isCandidateCached work together", async () => {
+Deno.test("a failure on a large creature blocks only its own change", async () => {
+  // Issue #4518: the key was the start of the creature's description, which
+  // every change to the same large creature shares.
+  const withNewSynapse = (input: number) => {
+    const uuids = Array.from({ length: 20 }, (_, i) => `hidden-${i}`);
+    return makeCandidate(
+      "add-synapses",
+      `input-${input}`,
+      Creature.fromJSON({
+        input: 20,
+        output: 1,
+        neurons: [
+          ...uuids.map((uuid) => ({
+            type: "hidden" as const,
+            uuid,
+            squash: "TANH",
+            bias: 1,
+          })),
+          { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+        ],
+        synapses: [
+          ...uuids.flatMap((uuid) => [
+            { fromUUID: "input-0", toUUID: uuid, weight: 1 },
+            { fromUUID: uuid, toUUID: "output-0", weight: 1 },
+          ]),
+          {
+            fromUUID: `input-${input}`,
+            toUUID: `hidden-${input}`,
+            weight: 1,
+          },
+        ],
+      }),
+    );
+  };
+  const tempDir = await Deno.makeTempDir();
+  try {
+    recordFailureSync(tempDir, withNewSynapse(1), {
+      originalScore: 0.5,
+      candidateScore: 0.4,
+      scoreDelta: -0.1,
+      error: 0.6,
+    });
+    assertEquals(
+      [1, 7, 19].map((i) => isCandidateCachedSync(tempDir, withNewSynapse(i))),
+      [true, false, false],
+    );
+  } finally {
+    await Deno.remove(tempDir, { recursive: true });
+    closeRustLibrary();
+  }
+});
+
+Deno.test("recordFailureSync and isCandidateCachedSync work together", async () => {
   const tempDir = await Deno.makeTempDir();
 
   try {
@@ -34,7 +84,7 @@ Deno.test("recordFailure and isCandidateCached work together", async () => {
     const candidate = makeCandidate("add-synapses", "test synapse", creature);
 
     // Initially should not be cached
-    const cachedBefore = await isCandidateCached(tempDir, candidate);
+    const cachedBefore = isCandidateCachedSync(tempDir, candidate);
     assertEquals(
       cachedBefore,
       false,
@@ -42,7 +92,7 @@ Deno.test("recordFailure and isCandidateCached work together", async () => {
     );
 
     // Record the failure (this may load the Rust library to get version)
-    await recordFailure(tempDir, candidate, {
+    recordFailureSync(tempDir, candidate, {
       originalScore: 0.5,
       candidateScore: 0.4,
       scoreDelta: -0.1,
@@ -50,7 +100,7 @@ Deno.test("recordFailure and isCandidateCached work together", async () => {
     });
 
     // Now should be cached
-    const cachedAfter = await isCandidateCached(tempDir, candidate);
+    const cachedAfter = isCandidateCachedSync(tempDir, candidate);
     assertEquals(
       cachedAfter,
       true,
@@ -74,7 +124,7 @@ Deno.test("combo-* failures are not cached (except combo-successful)", async () 
     );
 
     // Recording a failure for a combo candidate should be a no-op.
-    await recordFailure(tempDir, candidate, {
+    recordFailureSync(tempDir, candidate, {
       originalScore: 0.5,
       candidateScore: 0.49,
       scoreDelta: -0.01,
@@ -82,7 +132,7 @@ Deno.test("combo-* failures are not cached (except combo-successful)", async () 
       originalError: 0.59,
     });
 
-    const cachedAsync = await isCandidateCached(tempDir, candidate);
+    const cachedAsync = isCandidateCachedSync(tempDir, candidate);
     assertEquals(
       cachedAsync,
       false,
@@ -123,12 +173,12 @@ Deno.test("combo-successful failures are cached (phase 2 cache)", async () => {
 
     // Initially should not be cached
     assertEquals(
-      await isCandidateCached(tempDir, candidate),
+      isCandidateCachedSync(tempDir, candidate),
       false,
       "Precondition: combo-successful should not be cached initially",
     );
 
-    await recordFailure(tempDir, candidate, {
+    recordFailureSync(tempDir, candidate, {
       originalScore: 0.5,
       candidateScore: 0.49,
       scoreDelta: -0.01,
@@ -137,7 +187,7 @@ Deno.test("combo-successful failures are cached (phase 2 cache)", async () => {
     });
 
     assertEquals(
-      await isCandidateCached(tempDir, candidate),
+      isCandidateCachedSync(tempDir, candidate),
       true,
       "combo-successful should be cached after recording failure (async)",
     );
@@ -154,11 +204,11 @@ Deno.test("combo-successful failures are cached (phase 2 cache)", async () => {
   }
 });
 
-Deno.test("isCandidateCached returns false when cache dir doesn't exist", async () => {
+Deno.test("isCandidateCachedSync returns false when cache dir doesn't exist", () => {
   const nonExistentDir = "/tmp/non-existent-discovery-cache-" + Date.now();
   const candidate = makeCandidate("add-synapses", "test", makeSimpleCreature());
 
-  const cached = await isCandidateCached(nonExistentDir, candidate);
+  const cached = isCandidateCachedSync(nonExistentDir, candidate);
   assertEquals(
     cached,
     false,
@@ -166,7 +216,7 @@ Deno.test("isCandidateCached returns false when cache dir doesn't exist", async 
   );
 });
 
-Deno.test("recordFailure creates directory structure if needed", async () => {
+Deno.test("recordFailureSync creates directory structure if needed", async () => {
   const tempDir = await Deno.makeTempDir();
   const nestedDir = `${tempDir}/nested/cache/dir`;
 
@@ -175,7 +225,7 @@ Deno.test("recordFailure creates directory structure if needed", async () => {
     const candidate = makeCandidate("change-squash", "test squash", creature);
 
     // Record failure in nested directory that doesn't exist
-    await recordFailure(nestedDir, candidate, {
+    recordFailureSync(nestedDir, candidate, {
       originalScore: 0.5,
       candidateScore: 0.45,
       scoreDelta: -0.05,
@@ -183,7 +233,7 @@ Deno.test("recordFailure creates directory structure if needed", async () => {
     });
 
     // Verify the cache file was created
-    const cached = await isCandidateCached(nestedDir, candidate);
+    const cached = isCandidateCachedSync(nestedDir, candidate);
     assertEquals(
       cached,
       true,

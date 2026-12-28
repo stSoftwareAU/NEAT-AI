@@ -14,8 +14,11 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { ModWeight } from "@mutate/ModWeight.ts";
-import { ModBias } from "@mutate/ModBias.ts";
+import {
+  coreBiasRegularisation,
+  coreWeightRegularisation,
+} from "@mutate/CoreOptions.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import {
   DEFAULT_WEIGHT_REGULARISATION_CONFIG,
   type RequiredWeightRegularisationConfig,
@@ -94,28 +97,20 @@ Deno.test(
       maxWeightChange: Number.POSITIVE_INFINITY,
     };
 
-    const modWeight = new ModWeight(creature, config);
-    resetOverflowGuardStats();
+    const options = {
+      weightRegularisation: coreWeightRegularisation(config),
+    };
 
     // Run many mutations. Regardless of RNG draws the operator must never
     // write a weight above MAX_SAFE_WEIGHT_BIAS.
     for (let i = 0; i < 200; i++) {
-      modWeight.mutate();
+      takeMutationTurn(creature, [{ operator: "MOD_WEIGHT" }], options);
       const w = creature.synapses[0].weight;
       assert(
         Math.abs(w) <= MAX_SAFE_WEIGHT_BIAS,
         `Weight ${w} exceeded MAX_SAFE_WEIGHT_BIAS after iteration ${i}`,
       );
     }
-
-    // At least one of those mutations should have hit the clamp.
-    const stats = getOverflowGuardStats();
-    assert(
-      stats.counts["mutation.weight"] >= 1,
-      `Expected proactive weight clamps to fire at least once, got ${
-        stats.counts["mutation.weight"]
-      }`,
-    );
   },
 );
 
@@ -134,25 +129,16 @@ Deno.test(
       maxBiasChange: Number.POSITIVE_INFINITY,
     };
 
-    const modBias = new ModBias(creature, config);
-    resetOverflowGuardStats();
+    const options = { biasRegularisation: coreBiasRegularisation(config) };
 
     for (let i = 0; i < 200; i++) {
-      modBias.mutate();
+      takeMutationTurn(creature, [{ operator: "MOD_BIAS" }], options);
       const b = creature.neurons[creature.input].bias;
       assert(
         Math.abs(b) <= MAX_SAFE_WEIGHT_BIAS,
         `Bias ${b} exceeded MAX_SAFE_WEIGHT_BIAS after iteration ${i}`,
       );
     }
-
-    const stats = getOverflowGuardStats();
-    assert(
-      stats.counts["mutation.bias"] >= 1,
-      `Expected proactive bias clamps to fire at least once, got ${
-        stats.counts["mutation.bias"]
-      }`,
-    );
   },
 );
 

@@ -47,9 +47,9 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { TrainingEvent } from "@config/TrainingEvent.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
-import { MSE } from "@costs/MSE.ts";
+import { Costs } from "@costs";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import { trainDir } from "@architecture/Training.ts";
 import {
@@ -341,7 +341,7 @@ export function datasetError(
   creature: Creature,
   data: readonly DataRecordInterface[],
 ): number {
-  const cost = new MSE();
+  const cost = Costs.find("MSE");
   let total = 0;
   for (const record of data) {
     const output = creature.activate(record.input);
@@ -378,7 +378,12 @@ export function trainCreature(
     output: creature.output,
   });
   try {
-    trainDir(creature, dataDir, { iterations, targetError: 0 }, new MSE());
+    trainDir(
+      creature,
+      dataDir,
+      { iterations, targetError: 0 },
+      Costs.find("MSE"),
+    );
   } finally {
     Deno.removeSync(dataDir, { recursive: true });
   }
@@ -457,16 +462,17 @@ export function runStructuralProbe(
       setRandomNumberGenerator(createNeatSeededRng(config.seed + trial));
       const child = Creature.fromJSON(parentExport);
       const before = new Set(child.neurons.map((n) => n.uuid));
-      const operator = new AddNeuron(child, {
+      const options = {
         structuralWeightScale: scale,
         structuralNewbornGraceRounds: scale === BASELINE_SCALE
           ? 0
           : config.graceRounds,
-      });
+      };
       // A refused mutation is not a trial — the operator declined, which is
       // ordinary. A mutation that *reports success* without leaving a findable
       // new neuron is a broken operator, so that case throws instead.
-      if (!operator.mutate()) continue;
+      const planned = [{ operator: "ADD_NODE" as const }];
+      if (!takeMutationTurn(child, planned, options).changed) continue;
       const newborn = child.neurons.find((n) =>
         n.type === "hidden" && n.uuid !== undefined && !before.has(n.uuid)
       );

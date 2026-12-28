@@ -22,7 +22,7 @@ import {
   buildWireToRuntimeIdMap,
   resolveWireToRuntimeId,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
-import { buildCacheKey } from "@discovery/FailureCacheKey.ts";
+import { buildCacheKey } from "@discovery/FailureCache.ts";
 import type {
   DiscoveryCandidate,
   DiscoveryCandidateChange,
@@ -275,11 +275,7 @@ export function supplementFromCache(
   // Build cache keys for existing Phase 1 successes to avoid duplicates.
   const existingKeys = new Set<string>();
   for (const c of existingSuccessful) {
-    try {
-      existingKeys.add(buildCacheKey(c));
-    } catch {
-      // Ignore key build failures for edge-case candidates.
-    }
+    existingKeys.add(buildCacheKey(c));
   }
 
   const supplements: DiscoveryCandidate[] = [];

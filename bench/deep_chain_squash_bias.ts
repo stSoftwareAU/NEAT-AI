@@ -34,7 +34,9 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { isGradientBlockingSquash } from "@methods/activations/GradientBlocking.ts";
-import { ModActivation } from "@mutate/ModSquash.ts";
+import { coreSquashOptions } from "@mutate/CoreOptions.ts";
+import { resolveDeepChainSquashOptions } from "@mutate/DeepChainSquashOptions.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { DEFAULT_SQUASH_EFFECTIVENESS_CONFIG } from "@config/SquashEffectivenessConfig.ts";
 import { Genus } from "@neat/Genus.ts";
 import { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
@@ -43,8 +45,10 @@ import {
   computeSquashHistogram,
   type SquashHistogram,
 } from "@neat/SquashHistogram.ts";
-import type { ZeroGradientCause } from "@propagate/GradientDepthBuckets.ts";
-import { probeGradientDepth } from "@propagate/GradientDepthProbe.ts";
+import {
+  probeGradientDepth,
+  type ZeroGradientCause,
+} from "@propagate/GradientDepthProbe.ts";
 import { longestSerialChain } from "@propagate/SerialChains.ts";
 import {
   createSeededRng,
@@ -359,10 +363,11 @@ function runArm(
     const runMembers = new Set(
       longestSerialChain(driver)?.members.map((m) => m.index) ?? [],
     );
-    const operator = new ModActivation(driver, undefined, {
+    const deepChain = resolveDeepChainSquashOptions({
       deepChainSquashBias: bias,
       deepChainMinLength: config.minLength,
     });
+    const options = coreSquashOptions(undefined, deepChain);
 
     const wanted = config.mutations;
     // A draw can decline (the operator refuses an output neuron under a
@@ -375,7 +380,8 @@ function runArm(
     while (kept < wanted && attempts < attemptCap) {
       attempts++;
       const before = driver.neurons.map((n) => n.squash);
-      if (!operator.mutate()) continue;
+      const planned = [{ operator: "MOD_SQUASH" as const }];
+      if (!takeMutationTurn(driver, planned, options).changed) continue;
 
       const changed: number[] = [];
       for (let n = 0; n < driver.neurons.length; n++) {

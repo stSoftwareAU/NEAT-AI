@@ -1,13 +1,13 @@
 import { assertAlmostEquals, assertEquals } from "@std/assert";
-import { HINGE } from "@costs/HINGE.ts";
+import { BuiltInCost } from "@costs/BuiltInCost.ts";
 
 Deno.test("HINGE - getName returns HINGE", () => {
-  const hinge = new HINGE();
+  const hinge = new BuiltInCost("HINGE");
   assertEquals(hinge.getName(), "HINGE");
 });
 
 Deno.test("HINGE - zero loss for correct confident predictions", () => {
-  const hinge = new HINGE();
+  const hinge = new BuiltInCost("HINGE");
   // Correct classification with margin >= 1
   const target = new Float32Array([1.0, -1.0]);
   const output = new Float32Array([2.0, -2.0]);
@@ -17,7 +17,7 @@ Deno.test("HINGE - zero loss for correct confident predictions", () => {
 });
 
 Deno.test("HINGE - known calculation", () => {
-  const hinge = new HINGE();
+  const hinge = new BuiltInCost("HINGE");
   // target=1, output=0.5: max(0, 1 - 1*0.5) = 0.5
   // target=-1, output=-0.3: max(0, 1 - (-1)*(-0.3)) = max(0, 1-0.3) = 0.7
   const target = new Float32Array([1.0, -1.0]);
@@ -27,7 +27,7 @@ Deno.test("HINGE - known calculation", () => {
 });
 
 Deno.test("HINGE - single element", () => {
-  const hinge = new HINGE();
+  const hinge = new BuiltInCost("HINGE");
   const target = new Float32Array([1.0]);
   const output = new Float32Array([0.0]);
   // max(0, 1 - 1*0) = 1
@@ -36,7 +36,7 @@ Deno.test("HINGE - single element", () => {
 });
 
 Deno.test("HINGE - misclassification produces larger loss", () => {
-  const hinge = new HINGE();
+  const hinge = new BuiltInCost("HINGE");
   const target = new Float32Array([1.0]);
 
   const correctOutput = new Float32Array([2.0]);
@@ -53,7 +53,7 @@ Deno.test("HINGE - misclassification produces larger loss", () => {
 });
 
 Deno.test("HINGE - always non-negative", () => {
-  const hinge = new HINGE();
+  const hinge = new BuiltInCost("HINGE");
   const target = new Float32Array([1.0, -1.0, 1.0]);
   const output = new Float32Array([100.0, -100.0, 50.0]);
   const error = hinge.calculate(target, output);
