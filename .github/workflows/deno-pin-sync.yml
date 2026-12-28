@@ -29,7 +29,7 @@ jobs:
   deno-pin-sync:
     permissions:
       contents: write
-    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml@025b38bf8c62940faed6741cd501ae53e5584928 # v0.47.19
+    uses: stSoftwareAU/NEAT-AI-core/.github/workflows/deno-pin-sync.yml@b4f280d91b7d2df035295d7a8a76f8a8d2244bc2 # v0.47.26
     # Only the push credentials the reusable workflow declares, never every
     # repository secret (Semgrep secrets-inherit).
     secrets:
