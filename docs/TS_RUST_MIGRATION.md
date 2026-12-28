@@ -218,17 +218,18 @@ gitGraph
 ## 🚧 Migration roadmap
 
 The sequence comes from
-[#4449](https://github.com/stSoftwareAU/NEAT-AI/issues/4449). The first step,
-#4451, is done: [RUST_LIBRARY.md](RUST_LIBRARY.md) records where the Rust
-library lives and which repository each step lands in. The steps after it are
-planned, not delivered. Discovery and training depend on the creature model
-rather than on breeding. The board lists the steps in this order while the
-explicit dependencies permit separate work after the model is ready.
+[#4449](https://github.com/stSoftwareAU/NEAT-AI/issues/4449). The first two
+steps are done. #4451: [RUST_LIBRARY.md](RUST_LIBRARY.md) records where the Rust
+library lives and which repository each step lands in. #4452: the creature
+model. The steps after them are planned, not delivered. Discovery and training
+depend on the creature model rather than on breeding. The board lists the steps
+in this order while the explicit dependencies permit separate work after the
+model is ready.
 
 | Step                                                         | Planned work                                                                                                                             | Required predecessors                                                                      |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | [#4451](https://github.com/stSoftwareAU/NEAT-AI/issues/4451) | Done: library home, public API and coexistence boundary, in [RUST_LIBRARY.md](RUST_LIBRARY.md).                                          | #4450                                                                                      |
-| [#4452](https://github.com/stSoftwareAU/NEAT-AI/issues/4452) | One Rust creature model, validation and lossless JSON, including tags, memetic/frozen/trace data.                                        | #4451                                                                                      |
+| [#4452](https://github.com/stSoftwareAU/NEAT-AI/issues/4452) | Done: one Rust creature model, validation and lossless JSON; see [what it delivered](#what-the-creature-model-4452-delivered).           | #4451                                                                                      |
 | [#4453](https://github.com/stSoftwareAU/NEAT-AI/issues/4453) | Mutation operators one at a time, starting with recurrent removals; caller-supplied draws.                                               | #4452                                                                                      |
 | [#4454](https://github.com/stSoftwareAU/NEAT-AI/issues/4454) | Distance/similarity, crossover, then parent selection; measure cache value in Rust.                                                      | #4453                                                                                      |
 | [#4455](https://github.com/stSoftwareAU/NEAT-AI/issues/4455) | Discovery caches, candidate filtering/building, then runner/replay; call native analysis directly.                                       | #4452                                                                                      |
@@ -258,6 +259,25 @@ criteria. Shared helpers move with their callers; obsolete bridge machinery is
 removed rather than ported. Reinforcement learning (`evolveRL` and episode
 workers) needs the separate plan required by #4457 before package retirement can
 claim to replace its supported behaviour.
+
+### What the creature model (#4452) delivered
+
+NEAT-AI-core's `Creature` loads, checks, changes and saves a creature with
+nothing lost: tags, memetic data, frozen flags and trace data included. The
+[parity gate](PARITY_GATE.md#step-3--deno-parity-tests) holds it to the same
+bytes, and the same refusals, as [Creature](../src/Creature.ts) for every
+creature under `test/`. #4453 to #4457 build on it.
+
+No TypeScript is deleted by #4452. The steps still in TypeScript change the
+TypeScript `Creature` in place, so its loading and saving go with it in #4458.
+The folder rows above also place helpers under #4452 that are not part of the
+model. Each moves with the first step that calls it:
+
+| Helper                                                                                                                                                                   | Moves with                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| Topology repair in `src/neuron` and `src/methods/activations/aggregate`                                                                                                  | #4453, whose operators call it            |
+| Targeted repair, verification and audit in `src/repair`; validation, connection repair and upgrade in `src/reconstruct`                                                  | #4457, with CRISPR and the evolution loop |
+| Request packing and hydration in `src/compact`, `src/optimize` and `src/wasm`; squash metadata in `src/methods/activations`; checkpoint representation in `src/transfer` | Each caller, #4453 to #4457               |
 
 ### Historical boundary-cost evidence
 

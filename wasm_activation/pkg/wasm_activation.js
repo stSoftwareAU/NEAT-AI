@@ -1241,6 +1241,26 @@ export function compute_score_components(weights, biases) {
 }
 
 /**
+ * JS `creature_round_trip(request: string) -> string`.
+ * @param {string} request
+ * @returns {string}
+ */
+export function creature_round_trip(request) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.creature_round_trip(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * JS `creature_validate(request: string) -> string`.
  * @param {string} request
  * @returns {string}
@@ -2471,15 +2491,15 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_e0e6ef8c266e8c25: function() { return handleError(function (arg0, arg1, arg2, arg3) {
-            const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
-            return ret;
-        }, arguments); },
-        __wbg_call_f35154028bb11f48: function() { return handleError(function (arg0, arg1) {
+        __wbg_call_0f651a4774eee414: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.call(arg1);
             return ret;
         }, arguments); },
-        __wbg_message_343128bfda8d99de: function() { return handleError(function (arg0) {
+        __wbg_call_f6423b397c353e45: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+            const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
+            return ret;
+        }, arguments); },
+        __wbg_message_5505d8ca31036166: function() { return handleError(function (arg0) {
             const ret = arg0.message;
             return ret;
         }, arguments); },

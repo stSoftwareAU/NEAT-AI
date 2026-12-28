@@ -558,6 +558,11 @@ export function compute_reverse_topological_order(from_indices: Uint32Array | nu
 export function compute_score_components(weights: Float64Array | number[], biases: Float64Array | number[]): Float64Array;
 
 /**
+ * JS `creature_round_trip(request: string) -> string`.
+ */
+export function creature_round_trip(request: string): string;
+
+/**
  * JS `creature_validate(request: string) -> string`.
  */
 export function creature_validate(request: string): string;
@@ -1066,6 +1071,7 @@ export interface InitOutput {
     readonly compilednetwork_to_topology_json: (a: number, b: number) => [number, number];
     readonly compute_reverse_topological_order: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly compute_score_components: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly creature_round_trip: (a: number, b: number) => [number, number];
     readonly creature_validate: (a: number, b: number) => [number, number];
     readonly creature_validate_packed: (a: number, b: number, c: number, d: number) => [number, number];
     readonly cross_entropy_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
