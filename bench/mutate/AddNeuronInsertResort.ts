@@ -17,8 +17,7 @@
 
 import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 function formatDuration(ms: number): string {
   if (ms < 1) return `${(ms * 1000).toFixed(2)}µs`;
@@ -34,14 +33,12 @@ function createDenseCreature(
   extraConnections: number,
 ): Creature {
   const creature = new Creature(inputCount, outputCount);
-  const addNeuron = new AddNeuron(creature);
   for (let i = 0; i < hiddenNeurons; i++) {
-    addNeuron.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
   }
   // Densify with extra connections so E (synapse count) is large.
-  const addConnection = new AddConnection(creature);
   for (let i = 0; i < extraConnections; i++) {
-    addConnection.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   }
   return creature;
 }
@@ -83,12 +80,11 @@ function benchmark(
     extraConnections,
   );
   const synapsesAtStart = creature.synapses.length;
-  const addNeuron = new AddNeuron(creature);
 
   let orderingValid = true;
   const start = performance.now();
   for (let i = 0; i < mutations; i++) {
-    addNeuron.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
     if (!verifySynapseOrdering(creature)) orderingValid = false;
   }
   const totalTimeMs = performance.now() - start;

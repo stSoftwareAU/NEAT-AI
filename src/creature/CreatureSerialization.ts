@@ -969,8 +969,7 @@ export function loadFrom(
       creature.memetic = JSON.parse(JSON.stringify(creature.memetic));
     }
     const prunedMemetic = pruneOrphanMemeticReferences(creature);
-    // SubConnection reloads a core rewrite; its ancestry can need routine pruning.
-    if (prunedMemetic > 0 && sourceTag !== "SubConnection") {
+    if (prunedMemetic > 0) {
       const uuidLabel = `hash:${getStructuralHash()}`;
       getLogger().warn(
         `[loadFrom] Pruned ${prunedMemetic} memetic reference(s) that named ` +

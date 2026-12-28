@@ -21,7 +21,7 @@ import {
 } from "@mutate/StructuralMutationOptions.ts";
 
 /**
- * Caller-supplied options for {@link AddSkipConnection}. Every field is
+ * Caller-supplied options for `AddSkipConnection`. Every field is
  * optional; `structuralWeightScale` is inherited from #3970 because a bypass
  * around a tuned chain is the same perturbation that issue describes.
  */

@@ -7,8 +7,7 @@
 import { assertEquals, assertGreater } from "@std/assert";
 import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -98,20 +97,18 @@ Deno.test("AvailableConnections: tracks correctly through multiple mutations", (
   creatureValidate(creature);
 
   // Add some hidden neurons first
-  const addNeuron = new AddNeuron(creature);
   for (let i = 5; i--;) {
-    addNeuron.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
   }
 
   const initialSynapseCount = creature.synapses.length;
   const initialAvailable = creature.getAvailableConnections().length;
 
   // Perform multiple AddConnection mutations
-  const addConnection = new AddConnection(creature);
   let connectionsAdded = 0;
 
   for (let i = 10; i--;) {
-    if (addConnection.mutate()) {
+    if (takeMutationTurn(creature, [{ operator: "ADD_CONN" }]).changed) {
       connectionsAdded++;
     }
   }
@@ -312,9 +309,8 @@ Deno.test("AvailableConnections: more connections available after AddNeuron muta
   const available1 = creature.getAvailableConnections();
 
   // Add a neuron (should invalidate cache due to structure change)
-  const addNeuron = new AddNeuron(creature);
-  const mutated = addNeuron.mutate();
-  assertEquals(mutated, true, "AddNeuron mutation should succeed");
+  const { changed } = takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
+  assertEquals(changed, true, "AddNeuron mutation should succeed");
 
   // Available connections should reflect the new topology
   const available2 = creature.getAvailableConnections();
