@@ -218,17 +218,18 @@ gitGraph
 ## 🚧 Migration roadmap
 
 The sequence comes from
-[#4449](https://github.com/stSoftwareAU/NEAT-AI/issues/4449). The first step,
-#4451, is done: [RUST_LIBRARY.md](RUST_LIBRARY.md) records where the Rust
-library lives and which repository each step lands in. The steps after it are
-planned, not delivered. Discovery and training depend on the creature model
-rather than on breeding. The board lists the steps in this order while the
-explicit dependencies permit separate work after the model is ready.
+[#4449](https://github.com/stSoftwareAU/NEAT-AI/issues/4449). The first two
+steps are done. #4451: [RUST_LIBRARY.md](RUST_LIBRARY.md) records where the Rust
+library lives and which repository each step lands in. #4452: the creature
+model. The steps after them are planned, not delivered. Discovery and training
+depend on the creature model rather than on breeding. The board lists the steps
+in this order while the explicit dependencies permit separate work after the
+model is ready.
 
 | Step                                                         | Planned work                                                                                                                             | Required predecessors                                                                      |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | [#4451](https://github.com/stSoftwareAU/NEAT-AI/issues/4451) | Done: library home, public API and coexistence boundary, in [RUST_LIBRARY.md](RUST_LIBRARY.md).                                          | #4450                                                                                      |
-| [#4452](https://github.com/stSoftwareAU/NEAT-AI/issues/4452) | One Rust creature model, validation and lossless JSON, including tags, memetic/frozen/trace data.                                        | #4451                                                                                      |
+| [#4452](https://github.com/stSoftwareAU/NEAT-AI/issues/4452) | Done: one Rust creature model, validation and lossless JSON; see [what it delivered](#what-the-creature-model-4452-delivered).           | #4451                                                                                      |
 | [#4453](https://github.com/stSoftwareAU/NEAT-AI/issues/4453) | Mutation operators one at a time, starting with recurrent removals; caller-supplied draws.                                               | #4452                                                                                      |
 | [#4454](https://github.com/stSoftwareAU/NEAT-AI/issues/4454) | Distance/similarity, crossover, then parent selection; measure cache value in Rust.                                                      | #4453                                                                                      |
 | [#4455](https://github.com/stSoftwareAU/NEAT-AI/issues/4455) | Discovery caches, candidate filtering/building, then runner/replay; call native analysis directly.                                       | #4452                                                                                      |
