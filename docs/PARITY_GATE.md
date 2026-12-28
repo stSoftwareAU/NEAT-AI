@@ -94,7 +94,8 @@ deno test --allow-read --allow-env --allow-ffi --config ./deno.json \
   test/creature/CreatureRustRoundTrip.ts \
   test/mutate/RustMutationParity.ts \
   test/breed/RustDistanceParity.ts \
-  test/breed/RustAlignmentParity.ts
+  test/breed/RustAlignmentParity.ts \
+  test/breed/RustCrossoverParity.ts
 ```
 
 Runs the TypeScript-side tests that cross the native boundary:
@@ -124,6 +125,10 @@ Runs the TypeScript-side tests that cross the native boundary:
 - `test/breed/RustAlignmentParity.ts` — the names the TypeScript gave 32 small
   fathers, recorded before the code moved to `neat-core`. Asserts that the Rust
   gives the same names, from an export and from a loaded creature (Issue #4478).
+- `test/breed/RustCrossoverParity.ts` — the children the TypeScript made of 90
+  pairs of small parents, recorded with their random draws and new UUIDs before
+  the code moved to `neat-core`. Asserts that the Rust makes the same child from
+  the same draws and UUIDs, and uses no more and no fewer of them (Issue #4479).
   One difference is on purpose: a `legacy-neuron-…` name is neither shared nor
   given.
 

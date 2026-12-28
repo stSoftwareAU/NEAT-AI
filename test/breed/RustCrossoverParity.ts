@@ -1,6 +1,7 @@
 /**
- * Holds the TypeScript to the recorded crossover corpus (Issue #4475).
- * NEAT-AI-core ports `Offspring.breed` against the same cases.
+ * The Rust makes the child the TypeScript made (Issues #4475, #4479). See
+ * `test/fixtures/breed/crossover/README.md`. Do not edit a case to make this
+ * pass.
  */
 import { assert, assertEquals } from "@std/assert";
 import { initWasmForTests } from "../_initWasm.ts";

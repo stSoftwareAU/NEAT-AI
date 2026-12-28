@@ -443,6 +443,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   purpose: a `legacy-neuron-…` name is neither treated as shared nor given to
   the father.
 
+- **Issue #4479:** `neat-core` makes the child of two parents (`breed`), and the
+  TypeScript crossover, grafting, transplant and input-weight blend are deleted.
+  Gone from the API: `geneticCompatibilityMs`, `sortNeuronsMs` and
+  `batchConnectionMs` in the breeding times of a `generation_complete` event,
+  whose work is now in `alignmentCrossoverMs`. The breeding stages
+  `crossover-compatibility`, `-alignment`, `-sort` and `-connections` are one,
+  `crossover-core`. Two parents from files older than UUIDs no longer count as
+  sharing a neuron because both have the same `legacy-neuron-…` name.
+
 - **Issue #4421:** the TypeScript squash maths and per-neuron compiled functions
   that nothing called. The first traced activation no longer builds a
   `new Function()` for every neuron. Gone from the API: `Neuron.prepare()`,

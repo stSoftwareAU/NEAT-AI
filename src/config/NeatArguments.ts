@@ -380,7 +380,7 @@ export interface NeatArguments {
    * more meaningful gene transfer for genetically incompatible creatures
    * (e.g., creatures from different islands with no shared neuron UUIDs).
    *
-   * Standard crossover (via editParentByIndex) is used for compatibility
+   * Grafting, which gives the father the mother's UUIDs in order, is used for compatibility
    * values between this threshold and geneticCompatibilityThreshold.
    *
    * Range 0..1 where 0 disables input-weight crossover. Default: 0.1.

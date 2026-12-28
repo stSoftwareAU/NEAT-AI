@@ -131,7 +131,8 @@ if [ "$RUN_DENO" = true ]; then
     test/creature/CreatureRustRoundTrip.ts \
     test/mutate/RustMutationParity.ts \
     test/breed/RustDistanceParity.ts \
-    test/breed/RustAlignmentParity.ts
+    test/breed/RustAlignmentParity.ts \
+    test/breed/RustCrossoverParity.ts
 fi
 
 echo ""
