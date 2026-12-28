@@ -2,7 +2,7 @@ import { assert } from "@std/assert";
 import { Creature } from "@creature";
 
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -37,8 +37,7 @@ Deno.test("inward", () => {
 
   assert(connects2.length === 3, "expected 3 got " + connects2.length);
 
-  const addNeuron = new AddNeuron(creature);
-  addNeuron.mutate();
+  takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
 
   let foundPositive = false;
   let foundNegative = false;

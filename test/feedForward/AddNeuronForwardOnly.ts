@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 /**
  * Regression coverage: forward-only creatures must not gain recurrent connections
@@ -14,8 +14,7 @@ Deno.test("Forward-only: AddNeuron does not introduce recurrent connections", ()
   const beforeNeurons = creature.neurons.length;
   const beforeSynapses = creature.synapses.length;
 
-  const addNeuron = new AddNeuron(creature);
-  const changed = addNeuron.mutate();
+  const { changed } = takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
 
   assertEquals(changed, true);
   assertEquals(creature.neurons.length, beforeNeurons + 1);

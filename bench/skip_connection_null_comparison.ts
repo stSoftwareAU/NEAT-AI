@@ -32,8 +32,7 @@
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
-import { AddSkipConnection } from "@mutate/AddSkipConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import {
   type GradientDepthProfile,
   probeGradientDepth,
@@ -397,17 +396,13 @@ function applyArm(
   setRandomNumberGenerator(createSeededRng(config.seed + 7));
   const before = edgeSet(creature);
 
-  const operator = arm === "skip"
-    ? new AddSkipConnection(creature, {
-      structuralWeightScale: config.weightScale,
-      skipMinRunLength: config.minRunLength,
-    })
-    : new AddConnection(creature, {
-      structuralWeightScale: config.weightScale,
-    });
-
+  const operator = arm === "skip" ? "ADD_SKIP_CONN" : "ADD_CONN";
+  const options = {
+    structuralWeightScale: config.weightScale,
+    skipMinRunLength: config.minRunLength,
+  };
   for (let i = 0; i < count; i++) {
-    if (!operator.mutate()) break;
+    if (!takeMutationTurn(creature, [{ operator }], options).changed) break;
   }
 
   const added: string[] = [];
