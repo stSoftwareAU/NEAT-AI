@@ -1,6 +1,6 @@
 /**
- * Integration test for the squash budget (Issue #3263): the ModActivation
- * (ModSquash) mutation operator must never assign a squash outside the active
+ * Integration test for the squash budget (Issue #3263): the MOD_SQUASH
+ * mutation operator must never assign a squash outside the active
  * allow-list.
  *
  * The budget is a per-worker global, so the allow-list is reset in a `finally`
@@ -10,7 +10,9 @@
 import { assert } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { ModActivation } from "@mutate/ModSquash.ts";
+import { coreSquashOptions } from "@mutate/CoreOptions.ts";
+import { resolveDeepChainSquashOptions } from "@mutate/DeepChainSquashOptions.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 
 function createTestCreature(): Creature {
@@ -47,6 +49,12 @@ function createTestCreature(): Creature {
   return Creature.fromJSON(json);
 }
 
+function modSquash(creature: Creature): boolean {
+  const options = coreSquashOptions(undefined, resolveDeepChainSquashOptions());
+  return takeMutationTurn(creature, [{ operator: "MOD_SQUASH" }], options)
+    .changed;
+}
+
 Deno.test("ModSquash: never emits a disallowed squash when a budget is set", () => {
   try {
     // Deliberately exclude the creature's seeded squashes (LOGISTIC / TANH /
@@ -57,10 +65,9 @@ Deno.test("ModSquash: never emits a disallowed squash when a budget is set", () 
     const allowedSet = new Set(allowed);
 
     const creature = createTestCreature();
-    const modifier = new ModActivation(creature);
 
     for (let i = 0; i < 300; i++) {
-      modifier.mutate();
+      modSquash(creature);
       creatureValidate(creature);
       for (const neuron of creature.neurons) {
         if (neuron.type !== "hidden" && neuron.type !== "output") continue;
@@ -90,12 +97,11 @@ Deno.test("ModSquash: with a two-squash budget the population converges to allow
     const allowedSet = new Set(allowed);
 
     const creature = createTestCreature();
-    const modifier = new ModActivation(creature);
 
     // Enough iterations that every mutable neuron is very likely reassigned.
     const observed = new Set<string>();
     for (let i = 0; i < 2000; i++) {
-      if (modifier.mutate()) {
+      if (modSquash(creature)) {
         for (const neuron of creature.neurons) {
           if (neuron.type !== "hidden" && neuron.type !== "output") continue;
           if (neuron.squash === undefined) continue;

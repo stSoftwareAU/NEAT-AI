@@ -11,8 +11,6 @@
  * Notes:
  * - Keys reuse the same `buildCacheKey()` logic as the failure cache so behaviour
  *   stays consistent across both caches.
- * - We store `actualCreatureChange` (computed by comparing base vs candidate) so
- *   replay logic can be deterministic and debuggable.
  */
 
 import { dirname } from "@std/path/dirname";
@@ -21,10 +19,7 @@ import { getDiscoveryVersion } from "@architecture/ErrorGuidedStructuralEvolutio
 import { getLogger } from "@utils/Logger.ts";
 import type { Creature } from "@creature";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
-import {
-  buildCacheKey,
-  extractActualCreatureChanges,
-} from "@discovery/FailureCache.ts";
+import { buildCacheKey } from "@discovery/FailureCache.ts";
 import {
   buildDiscoveryWireRequest,
   DISCOVERY_WIRE_SCHEMA_VERSION,
@@ -143,16 +138,6 @@ export function recordSuccessSync(
       ? buildRustRequest(baseCreature, candidate)
       : undefined,
   };
-
-  if (baseCreature) {
-    const actualChanges = extractActualCreatureChanges(
-      baseCreature,
-      candidate.creature,
-    );
-    if (actualChanges) {
-      cacheEntry.actualCreatureChange = actualChanges;
-    }
-  }
 
   // Best-effort atomic replace: write to a temp file then rename.
   const tmpPath = join(

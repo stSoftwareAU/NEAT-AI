@@ -1,0 +1,169 @@
+/**
+ * NEAT-AI's own Rust library, `libneat_ai`, built from `neat-ai/` in this
+ * repository. There is no TypeScript to fall back on: without the library the
+ * calls below throw.
+ *
+ * It is looked for in:
+ *
+ * 1. `NEAT_AI_LIB_PATH` (the file, or the folder it is in)
+ * 2. `~/.cargo/lib/`
+ * 3. `target/release/` in the working directory
+ * 4. `target/release/` in this repository, for a sibling checkout
+ *
+ * It is opened on the first call, so a worker that never needs it never does.
+ *
+ * @module NeatAiLibrary
+ */
+
+import { join } from "@std/path/join";
+import { DiscoveryError } from "@errors/DiscoveryError.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
+import { getLogger } from "@utils/Logger.ts";
+import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
+import {
+  nativeLibraryFileName,
+  resolveNativeLibrary,
+} from "@utils/NativeLibraryFile.ts";
+
+/** Matches `NEAT_AI_ABI_VERSION` in `neat-ai/src/ffi.rs`. */
+const ABI_VERSION = 1;
+
+/** Matches `NEAT_AI_OK`. */
+const OK = 0;
+
+/** `NeatAiBuffer` on a 64-bit system: data, len, capacity. */
+const BUFFER_BYTES = 24;
+
+const SYMBOLS = {
+  neat_ai_abi_version: { parameters: [], result: "u32" },
+  neat_ai_call: { parameters: ["buffer", "usize", "buffer"], result: "i32" },
+  neat_ai_buffer_free: { parameters: ["buffer"], result: "void" },
+  neat_ai_weight_exponent: { parameters: ["f64"], result: "i32" },
+} as const;
+
+type NeatAiLibrary = Deno.DynamicLibrary<typeof SYMBOLS>;
+
+/** What `neat_ai_call` answers when it fails. */
+interface Failure {
+  kind: "invalid" | "file" | "panic";
+  message: string;
+}
+
+let library: NeatAiLibrary | undefined;
+
+/** Where to look, in order. */
+function neatAiLibrarySearchPaths(): string[] {
+  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE");
+  const checkout = pathFromModuleUrl("../../target/release");
+  return [
+    Deno.env.get("NEAT_AI_LIB_PATH")?.trim(),
+    home && join(home, ".cargo", "lib"),
+    join(Deno.cwd(), "target", "release"),
+    checkout,
+  ].filter((path): path is string => Boolean(path));
+}
+
+/**
+ * Opens the library from the first of `searched` that has it.
+ *
+ * @throws DiscoveryError when none has, or when the one found is of another
+ *   version.
+ */
+export function openNeatAiLibrary(
+  searched: string[] = neatAiLibrarySearchPaths(),
+): NeatAiLibrary {
+  const fileName = nativeLibraryFileName("neat_ai");
+  const path = searched
+    .map((candidate) => resolveNativeLibrary(candidate, fileName))
+    .find((found) => found !== null);
+  if (!path) {
+    throw new DiscoveryError(
+      `NEAT-AI needs its Rust library, ${fileName}, and it is in none of: ${
+        searched.join(", ")
+      }. Install it with \`./scripts/runlib.sh\` in the NEAT-AI repository, ` +
+        `or set NEAT_AI_LIB_PATH to where it is.`,
+      "LIBRARY_NOT_FOUND",
+    );
+  }
+
+  const opened = Deno.dlopen(path, SYMBOLS);
+  const version = opened.symbols.neat_ai_abi_version();
+  if (version !== ABI_VERSION) {
+    opened.close();
+    throw new DiscoveryError(
+      `The NEAT-AI Rust library at ${path} has interface version ${version}, ` +
+        `and this version of NEAT-AI needs ${ABI_VERSION}. Install the ` +
+        `library that belongs to it.`,
+      "LIBRARY_NOT_FOUND",
+    );
+  }
+  getLogger().info(`[NEAT-AI] Rust library loaded from ${path}`);
+  return opened;
+}
+
+function neatAi(): NeatAiLibrary["symbols"] {
+  library ??= openNeatAiLibrary();
+  return library.symbols;
+}
+
+/** Closes the library if it is open. The next call opens it again. */
+export function closeNeatAiLibrary(): void {
+  library?.close();
+  library = undefined;
+}
+
+/**
+ * Makes one of the calls in `neat-ai/src/calls.rs` and returns its answer.
+ *
+ * @throws TopologyError when the request makes no sense, and DiscoveryError
+ *   when a file cannot be used, the library fails or there is none.
+ */
+export function callNeatAi<Answer>(
+  call: string,
+  fields: Record<string, unknown>,
+): Answer {
+  const { neat_ai_call, neat_ai_buffer_free } = neatAi();
+  const request = new TextEncoder().encode(JSON.stringify({ call, ...fields }));
+  const buffer = new Uint8Array(BUFFER_BYTES);
+  const status = neat_ai_call(request, BigInt(request.byteLength), buffer);
+  let answer: string;
+  try {
+    answer = readText(buffer);
+  } finally {
+    neat_ai_buffer_free(buffer);
+  }
+  if (status === OK) return JSON.parse(answer) as Answer;
+
+  const { kind, message } = JSON.parse(answer) as Failure;
+  switch (kind) {
+    case "invalid":
+      throw new TopologyError(message, "INVALID_STATE");
+    case "file":
+      throw new DiscoveryError(message, "CACHE_UNUSABLE");
+    default:
+      throw new DiscoveryError(`${call} failed: ${message}`, "FFI_CRASH");
+  }
+}
+
+function readText(buffer: Uint8Array): string {
+  const view = new DataView(buffer.buffer);
+  const data = Deno.UnsafePointer.create(view.getBigUint64(0, true));
+  if (data === null) return "";
+  const bytes = new Uint8Array(Number(view.getBigUint64(8, true)));
+  new Deno.UnsafePointerView(data).copyInto(bytes);
+  return new TextDecoder().decode(bytes);
+}
+
+/**
+ * The power of ten that a weight or bias is filed under: -3 for 0.001, 2 for
+ * 500 and -999 for zero.
+ */
+export function weightExponent(value: number): number {
+  if (!Number.isFinite(value)) {
+    throw new TopologyError(
+      `a weight or bias of ${value} has no power of ten`,
+      "INVALID_STATE",
+    );
+  }
+  return neatAi().neat_ai_weight_exponent(value);
+}

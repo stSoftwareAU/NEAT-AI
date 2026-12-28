@@ -67,6 +67,13 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   (Issue #3801). The corpus describes current behaviour so NEAT-AI-core can port
   validation against it — changing a validation rule means changing the rule and
   its case together.
+- **Breeding corpora** — the language-neutral JSON cases
+  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate tests
+  [`test/breed/RustDistanceParity.ts`](./test/breed/RustDistanceParity.ts) and
+  [`test/breed/RustAlignmentParity.ts`](./test/breed/RustAlignmentParity.ts)
+  (Issue #4474). They record what the TypeScript does so NEAT-AI-core can port
+  against it — changing that behaviour means recording the cases again in the
+  same change.
 - **Weight/bias magnitude penalty** — the language-neutral corpus
   [`test/fixtures/scoring/README.md`](./test/fixtures/scoring/README.md); gate
   test
@@ -76,6 +83,20 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   owns the formula; the TypeScript gate exercises it through WASM. Changing the
   curve, the decade cap, or `MAGNITUDE_COST` means changing core and the shared
   corpus in the same change.
+- **Crossover corpus** — the language-neutral JSON cases
+  [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
+  gate test
+  [`test/breed/RustCrossoverParity.ts`](./test/breed/RustCrossoverParity.ts)
+  (Issue #4475). It records the child `Offspring.breed` makes from given parents
+  and random answers so NEAT-AI-core can port against it — changing that means
+  recording the cases again in the same change.
+- **Parent choice corpus** — the language-neutral JSON cases
+  [`test/fixtures/breed/parents/README.md`](./test/fixtures/breed/parents/README.md);
+  gate test
+  [`test/breed/RustParentChoiceParity.ts`](./test/breed/RustParentChoiceParity.ts)
+  (Issue #4476). It records which parent the TypeScript chooses for given scores
+  and draws so NEAT-AI-core can port against it — changing that means recording
+  the cases again in the same change.
 - **Repair contract** — [`docs/REPAIR_CONTRACT.md`](./docs/REPAIR_CONTRACT.md)
   (Issues #3845, #3848). A repair pass may never return a creature worse than
   the one it was given: repair the element the failing rule named, leave
@@ -835,12 +856,11 @@ The two rules contributors most often trip over:
    documented exception), output-weight numeric validation
    (`validate_output_weights`, Issue #4339), hidden-neuron pruning
    (`prune_neuron`, Issue #3975), forward-synapse pruning (`prune_synapse`,
-   Issue #3976), and graduated magnitude outlier repair (`shrink_outlier` /
-   `pick_outlier`, Issue #4340). Their wrappers in `src/wasm/`,
-   `src/architecture/Score.ts` and `src/propagate/` call into WASM and fail fast
-   if the bundle is unavailable — do not reintroduce `*TS` fallbacks. Training
-   (back-propagation) has no NEAT-AI wrapper: it runs only in the Rust trainer
-   (Issue #4240).
+   Issue #3976), and mutation with its repair (`mutate_creature_turn`, Issue
+   #4453). Their wrappers in `src/wasm/`, `src/architecture/Score.ts` and
+   `src/propagate/` call into WASM and fail fast if the bundle is unavailable —
+   do not reintroduce `*TS` fallbacks. Training (back-propagation) has no
+   NEAT-AI wrapper: it runs only in the Rust trainer (Issue #4240).
 
 ## 🔄 Feed-forward vs Recurrent Connections
 
