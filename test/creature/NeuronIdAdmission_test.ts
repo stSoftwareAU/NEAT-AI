@@ -7,7 +7,7 @@ import {
   resetHiddenNeuronIdCounterForTesting,
 } from "@architecture/NeuronId.ts";
 import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
@@ -76,7 +76,7 @@ function assertAllocatorHealthy(): void {
     semanticVersion: "4.0.0",
     forwardOnly: true,
   });
-  assert(new AddNeuron(unrelated).mutate());
+  assert(takeMutationTurn(unrelated, [{ operator: "ADD_NODE" }]).changed);
   unrelated.validate();
 }
 
@@ -336,8 +336,12 @@ Deno.test("removeHiddenNeuron keeps live handles outside the supplied ID range",
       for (const withMemetic of [false, true]) {
         for (const removeFirst of [false, true]) {
           const creature = Creature.fromJSON(fixture(1_000_000));
-          assert(new AddNeuron(creature).mutate());
-          assert(new AddNeuron(creature).mutate());
+          assert(
+            takeMutationTurn(creature, [{ operator: "ADD_NODE" }]).changed,
+          );
+          assert(
+            takeMutationTurn(creature, [{ operator: "ADD_NODE" }]).changed,
+          );
           const added = creature.neurons.filter((n) =>
             n.type === "hidden" && n.uuid !== "admission-neuron"
           );

@@ -475,9 +475,8 @@ operators call the same helper, so `deepChainMinLength: 4` and
 
 `deepChainSquashBias: 0` draws no randomness of its own and runs no extra
 topology scan, so the operator is bit-identical to the pre-#3974 build on a
-fixed seed — pinned by `test/mutate/DeepChainSquashBias.ts` against a golden
-squash sequence **and** the next RNG value, both captured from the previous
-`ModSquash`.
+fixed seed — pinned by the squashes recorded in NEAT-AI-core's
+`neat-core/tests/mutate.rs`, which replays the same random numbers.
 
 **What counts as blocking is measured, not listed.**
 `src/methods/activations/GradientBlocking.ts` walks each activation's own
