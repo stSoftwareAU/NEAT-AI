@@ -48,9 +48,9 @@ The native training call is now awaited on the worker path (Issue #4126):
   directory; termination can leave that directory behind.
 
 The synchronous internal `trainDir` entry point still blocks its caller. Worker
-setup, capability probes, packaging, and the TypeScript/WASM training loop also
-remain synchronous. For backend and deadline diagnostics, look for
-`[training-backend]` and `[training-phase]` in the parent log; see
+setup, capability probes and packaging also remain synchronous. For backend and
+deadline diagnostics, look for `[training-backend]` and `[training-phase]` in
+the parent log; see
 [the native trainer and the per-task deadline](../TIMEOUTS.md#-the-native-trainer-and-the-per-task-deadline-issue-4119).
 
 Discovery analysis was the other native call to pin a worker (until Issue

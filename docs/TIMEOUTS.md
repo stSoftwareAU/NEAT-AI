@@ -399,10 +399,10 @@ abandoned still-running — the process may stay alive until the detached work e
 > `Worker.terminate()`. Re-measured on 2026-11-13 with Deno 2.9.8 on Linux, a
 > main module that spawns a worker running `while (true) {}`, calls
 > `terminate()` and then falls off the end **never exits** (killed at a 20 s
-> timeout). This still applies to the TypeScript/WASM training loop and the
-> other synchronous calls above. A caller that must guarantee its own exit
-> should opt into `exitOnUnreclaimableWorkers` or call `Deno.exit()` after
-> `evolveDir` resolves, rather than rely on natural exit.
+> timeout). This still applies to the synchronous calls above. A caller that
+> must guarantee its own exit should opt into `exitOnUnreclaimableWorkers` or
+> call `Deno.exit()` after `evolveDir` resolves, rather than rely on natural
+> exit.
 >
 > Teardown reports unanswered tasks conservatively, even for asynchronous
 > training that can terminate. The optional `exitOnUnreclaimableWorkers` guard
