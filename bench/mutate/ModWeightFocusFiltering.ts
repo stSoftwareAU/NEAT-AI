@@ -8,7 +8,7 @@
  *   deno bench --allow-read --allow-write --allow-env --allow-ffi bench/mutate/ModWeightFocusFiltering.ts
  */
 import { Creature } from "@creature";
-import { ModWeight } from "@mutate/ModWeight.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 /**
  * Creates a test creature with a configurable number of hidden neurons
@@ -139,5 +139,5 @@ Deno.bench("New: single-pass Set<number> (medium)", () => {
 
 // End-to-end: full ModWeight mutation with focus (uses the new implementation)
 Deno.bench("ModWeight.mutate with focus (medium creature)", () => {
-  new ModWeight(medCreature).mutate(medFocus);
+  takeMutationTurn(medCreature, [{ operator: "MOD_WEIGHT", focus: medFocus }]);
 });

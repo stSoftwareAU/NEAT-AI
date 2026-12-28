@@ -110,12 +110,14 @@ interface ScenarioOptions {
   /** The error the stub worker reports; the incumbent's is 0.5. */
   error?: number;
   traceStore?: string;
+  /** The worker rejects with this instead of answering. */
+  failure?: Error;
 }
 
 /** A real Neat with a stub training worker answering with `trained`. */
 function scenario(
   clock: Clock,
-  { error = 0.25, traceStore }: ScenarioOptions = {},
+  { error = 0.25, traceStore, failure }: ScenarioOptions = {},
 ) {
   const neat = new Neat(
     4,
@@ -137,7 +139,10 @@ function scenario(
     },
   };
   const worker = {
-    trainTracked: () => ({ taskID: 1, response: Promise.resolve(reply) }),
+    trainTracked: () => ({
+      taskID: 1,
+      response: failure ? Promise.reject(failure) : Promise.resolve(reply),
+    }),
   };
   const pool = {
     selectWorker: () => worker,
@@ -181,11 +186,21 @@ async function largestGap(
 }
 
 async function settle(
-  { onFix, compactMS, endTimeMS, tiedScore, prepare, ...options }:
+  {
+    onFix,
+    compactMS,
+    endTimeMS,
+    tiedScore,
+    prepare,
+    onScheduled,
+    ...options
+  }:
     & ScenarioOptions
     & {
       /** Runs on the run before the training is scheduled. */
       prepare?: (neat: Neat) => void;
+      /** Runs once the task is with the worker, before it answers. */
+      onScheduled?: (incumbent: Creature) => void;
       onFix?: (neat: Neat, incumbent: Creature) => void;
       compactMS?: number;
       /** The run's end time on the fake clock. */
@@ -219,6 +234,7 @@ async function settle(
     const gap = await largestGap(clock, async () => {
       prepare?.(neat);
       scheduleTraining(neat, incumbent, 5);
+      onScheduled?.(incumbent);
       // Set after dispatch, so the task's own deadline is not on the fake clock.
       if (endTimeMS !== undefined) {
         Object.assign(neat, { endTimeTS: endTimeMS, runNow: () => clock.t });
@@ -228,7 +244,15 @@ async function settle(
     const regressions = neat.trainingRegressionTracker.entries.get(
       incumbent.uuid!,
     )?.consecutiveRegressions ?? 0;
-    return { neat, gap, fixes, starts, regressions, elapsed: clock.t };
+    return {
+      neat,
+      incumbent,
+      gap,
+      fixes,
+      starts,
+      regressions,
+      elapsed: clock.t,
+    };
   } finally {
     restore();
   }
@@ -299,6 +323,28 @@ Deno.test("training result: disposing the creature mid fine-tune keeps the resul
   assertEquals(neat.trainingComplete.length, 1);
   assert(neat.trainingComplete[0].train?.backtracked);
   assert(neat.trainingComplete[0].train?.forward);
+});
+
+Deno.test("training result: disposing the creature before the worker answers keeps the result (Issue #4524)", async () => {
+  const kept = await settle();
+  const { neat } = await settle({ onScheduled: (c) => c.dispose() });
+  assertEquals(neat.trainingComplete.length, 1);
+  const { backtracked, forward } = neat.trainingComplete[0].train!;
+  const expected = kept.neat.trainingComplete[0].train!;
+  assert(backtracked && forward);
+  assertEquals(backtracked, expected.backtracked);
+  assertEquals(forward, expected.forward);
+});
+
+Deno.test("training result: a failed training still records the creature that was disposed meanwhile (Issue #4524)", async () => {
+  const { neat, incumbent } = await settle({
+    failure: new Error("the worker failed"),
+    onScheduled: (c) => c.dispose(),
+  });
+  assertEquals(incumbent.neurons.length, 0);
+  assertEquals(neat.trainingComplete.length, 1);
+  const { creature } = neat.trainingComplete[0].train!;
+  assertEquals(creature.synapses.length, creatures().incumbent.synapses.length);
 });
 
 Deno.test("training result: the stuck-task watchdog leaves an answered task that is being fine-tuned (Issue #4316)", async () => {

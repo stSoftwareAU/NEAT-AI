@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Synapse } from "@architecture/Synapse.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Mutation } from "@neat/Mutation.ts";
@@ -57,6 +57,7 @@ Deno.test("AddConnection: forward-only throws if neuron.index fields are inconsi
   // Corrupt the index metadata (this should never happen in real creatures).
   creature.neurons[creature.input].index = creature.input + 1;
 
-  const add = new AddConnection(creature);
-  assertThrows(() => add.mutate());
+  assertThrows(() =>
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]).changed
+  );
 });
