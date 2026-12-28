@@ -1,0 +1,21 @@
+[workspace]
+members = ["neat-ai"]
+resolver = "2"
+
+# Fleet rule (NEAT-AI-Backpropagation#88): dev compiles as fast as practical.
+[profile.dev]
+debug = "line-tables-only"
+
+# Fully optimised artefact, as in the sibling crates.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+
+[workspace.lints.rust]
+missing_docs = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
