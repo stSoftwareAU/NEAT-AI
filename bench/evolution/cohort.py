@@ -110,7 +110,7 @@ def improvements(trajectory):
     return points
 
 
-def run_seed(command, flags, seed, core, wanted_generations):
+def run_seed(command, flags, seed, core):
     """One run on one core. A run that goes wrong is returned, never dropped."""
     with tempfile.TemporaryDirectory(prefix="cohort-") as scratch:
         out, log = Path(scratch, "result.json"), Path(scratch, "log")
@@ -138,8 +138,11 @@ def run_seed(command, flags, seed, core, wanted_generations):
                 raise ValueError(f"exit code {child.returncode}")
             result = json.loads(out.read_text())
             generations = len(result["scoreTrajectory"])
-            if generations < max(wanted_generations, 1):
+            if generations < max(flags["max-generations"], 1):
                 raise ValueError(f"stopped after {generations} generations")
+            # A run that gives up early would show a better rate than it has.
+            if result["totalElapsedMs"] < 0.99 * flags["time-budget-ms"]:
+                raise ValueError(f"stopped after {result['totalElapsedMs']:.0f} ms")
             run.update(
                 generations=generations,
                 elapsedMs=round(result["totalElapsedMs"]),
@@ -213,9 +216,7 @@ def run_cohort(options):
     def one(seed):
         core = cores.get()
         try:
-            return run_seed(
-                options.command, flags, seed, core, int(flags["max-generations"])
-            )
+            return run_seed(options.command, flags, seed, core)
         finally:
             cores.put(core)
 

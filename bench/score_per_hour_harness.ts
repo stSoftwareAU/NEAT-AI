@@ -44,7 +44,7 @@ import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
-import type { CostName } from "../src/Costs.ts";
+import type { CostName } from "@costs";
 import type { TrainingEvent } from "@config/TrainingEvent.ts";
 import {
   createSeededRng,
