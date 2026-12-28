@@ -476,15 +476,14 @@ creature below. It does **not** identify the code that spins.
   is a CPU-bound loop on the main thread that allocates nothing.
 - **Timers did not fire on the single-thread path during these measurements.**
   At the time, `threads: 1` used `MockWorker`s on the main thread and the native
-  trainer was called with `nonblocking: false`. Since Issue #4126,
-  native-enabled `evolveDir` uses a real worker even with `threads: 1`, and
-  awaits native training there. WASM-only single-thread runs can still use an
-  in-process mock and a synchronous training loop. The 5 s heartbeat logged
-  nothing during run A's 130 healthy seconds, and in run B it fired only after
-  `evolveDir` returned: `[  363.2s] [heartbeat] heap=1003MB lag=358192ms`.
-  During those measurements, `setInterval` polls — including the
-  first-generation bound's — could not run while synchronous training held the
-  main thread, whether or not GC was involved.
+  trainer was called with `nonblocking: false`. Since Issues #4126 and #4241,
+  `evolveDir` uses a real worker even with `threads: 1`, and awaits native
+  training there. The 5 s heartbeat logged nothing during run A's 130 healthy
+  seconds, and in run B it fired only after `evolveDir` returned:
+  `[  363.2s] [heartbeat] heap=1003MB lag=358192ms`. During those measurements,
+  `setInterval` polls — including the first-generation bound's — could not run
+  while synchronous training held the main thread, whether or not GC was
+  involved.
 - **No `[MemoryMonitor]` line is expected at this heap size.** The monitor logs
   only when heap pressure crosses its warning or critical threshold
   (`checkMemoryAndEvict` / `logMemoryUsage` in `src/NEAT/MemoryMonitor.ts`); a
