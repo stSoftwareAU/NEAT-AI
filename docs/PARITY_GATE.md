@@ -110,7 +110,10 @@ Runs the TypeScript-side tests that cross the native boundary:
 - `test/mutate/RustMutationParity.ts` — what the TypeScript mutation operators
   did to small random creatures, recorded with their random draws before they
   moved to `neat-core`. Asserts that the Rust makes the same creature from the
-  same draws (Issue #4453).
+  same draws (Issue #4453). The `SUB_SELF_CONN` answers are what TypeScript did.
+  The `SUB_BACK_CONN` creatures and draws are as recorded, but their answers
+  were changed on purpose, because the TypeScript operator removed forward
+  connections (Issue #4464).
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
