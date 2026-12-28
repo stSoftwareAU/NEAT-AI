@@ -388,14 +388,11 @@ Deno.bench({
 //   Tight numerical loop?  NO  — Set<string>.has() is hash-based string
 //                                comparison, not numerical
 //   Typed array data?      NO  — Set<string> of UUID wire keys
-//   >10 µs per call?       NO  — cache hits at ~70 ns, misses dominated by
-//                                creature construction (not the intersection)
-//   Caching layer?         YES — LRU distance cache (10K entries, Issue #1293)
+//   >10 µs per call?       NO  — 112–401 ns for the intersection itself
+//   Caching layer?         NO  — deleted in Issue #4477, with the TypeScript
 //
 // Verdict: NOT SIMD-viable. This is a string-based Set intersection, not a
-// numerical loop. Even the cache miss path is dominated by creature construction
-// and `getHiddenNeuronWireKeys()`, not by the intersection computation. SIMD
-// cannot accelerate hash table lookups or string comparisons.
+// numerical loop. SIMD cannot accelerate hash table lookups or string comparisons.
 
 // Simulate Set<string> intersection (the core operation)
 function createWireKeySet(size: number, seed: number): Set<string> {

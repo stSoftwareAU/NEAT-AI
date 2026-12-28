@@ -87,14 +87,14 @@ Deno.test("collectConstructedSymbols finds constructors only in TypeScript block
 Deno.test("collectRootImportedSymbols extracts named symbols and skips type-only ones", () => {
   const markdown = [
     '```ts\nimport { Creature, Selection } from "@stsoftware/neat-ai";\n```',
-    '> ```typescript\n> import { type NeatOptions, setDistanceCacheMaxSize } from "@stsoftware/neat-ai";\n> ```',
+    '> ```typescript\n> import { type NeatOptions, setMaxCachedWasmCreatureActivations } from "@stsoftware/neat-ai";\n> ```',
     '```ts\nimport { Foo } from "some-other-package";\n```',
   ].join("\n\n");
 
   assertEquals(collectRootImportedSymbols(markdown), [
     "Creature",
     "Selection",
-    "setDistanceCacheMaxSize",
+    "setMaxCachedWasmCreatureActivations",
   ]);
 });
 

@@ -676,25 +676,13 @@ export {
  * Issue #1616: Unified cache diagnostics API. Call {@link getCacheStats}
  * to retrieve hit/miss rates, eviction counts, and size metrics for all
  * instrumented caches. Use these metrics to tune cache configuration
- * (e.g. WasmCacheConfig, distance cache size) for your workload.
+ * (e.g. WasmCacheConfig) for your workload.
  *
  * @see {@link module:src/cache/CacheStats}
  * @see {@link module:src/cache/getCacheStats}
  */
 export type { CacheStats } from "@cache/CacheStats.ts";
 export { getCacheStats } from "@cache/getCacheStats.ts";
-
-/**
- * Distance Cache Tuning (Issue #1293)
- *
- * The distance cache stores pairwise genetic-compatibility scores keyed by
- * creature UUID pairs. Its size is not a `NeatOptions` / `NeatConfig` field;
- * it defaults to 10,000 entries and is tuned imperatively via
- * {@link setDistanceCacheMaxSize} — the distance-cache counterpart to
- * {@link setMaxCachedWasmCreatureActivations}. See
- * `docs/PERFORMANCE_TUNING.md` for sizing guidance.
- */
-export { setDistanceCacheMaxSize } from "@breed/DistanceCache.ts";
 
 /**
  * WASM preload for workers (Issue #1285, Issue #2545)

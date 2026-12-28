@@ -24,7 +24,7 @@ and what to do when one fails.
 flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
-    S2 --> S3["Step 3<br/>TS ↔ WASM parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity"]
+    S2 --> S3["Step 3<br/>TS ↔ WASM parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity"]
     S3 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -92,7 +92,8 @@ deno test --allow-read --allow-env --allow-ffi --config ./deno.json \
   test/score/WasmJsScoreParity.ts \
   test/costs/MSE.ts \
   test/creature/CreatureRustRoundTrip.ts \
-  test/mutate/RustMutationParity.ts
+  test/mutate/RustMutationParity.ts \
+  test/breed/RustDistanceParity.ts
 ```
 
 Runs the TypeScript-side tests that cross the native boundary:
@@ -114,6 +115,11 @@ Runs the TypeScript-side tests that cross the native boundary:
   The `SUB_BACK_CONN` creatures and draws are as recorded, but their answers
   were changed on purpose, because the TypeScript operator removed forward
   connections (Issue #4464).
+- `test/breed/RustDistanceParity.ts` — how alike the TypeScript found eleven
+  pairs of small parents, recorded before the code moved to `neat-core`. Asserts
+  that the Rust gives the same number whichever parent comes first (Issue
+  #4477). One difference is on purpose: a `legacy-neuron-…` name in both parents
+  no longer counts as a shared neuron.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
@@ -123,12 +129,12 @@ Runs the TypeScript-side tests that cross the native boundary:
 > [principle 7](ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path)
 > (Issues #2415, #2416), the parity gate compares the WASM scoring path
 > (`WasmJsScoreParity.ts`), the MSE cost surface (`MSE.ts`), the loading and
-> saving of a creature (`CreatureRustRoundTrip.ts`) and the mutation operators
-> (`RustMutationParity.ts`) — these are the only TS-side surfaces that cross the
-> native boundary in a way that could drift independently. The removed helpers
-> had no remaining TS implementation to compare against, so excluding them from
-> the gate is correct. The creature row goes when #4458 deletes the TypeScript
-> `Creature`.
+> saving of a creature (`CreatureRustRoundTrip.ts`), the mutation operators
+> (`RustMutationParity.ts`) and genetic distance (`RustDistanceParity.ts`) —
+> these are the only TS-side surfaces that cross the native boundary in a way
+> that could drift independently. The removed helpers had no remaining TS
+> implementation to compare against, so excluding them from the gate is correct.
+> The creature row goes when #4458 deletes the TypeScript `Creature`.
 
 ## Release checklist
 
