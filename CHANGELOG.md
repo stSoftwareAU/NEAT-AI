@@ -89,6 +89,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **NEAT-AI-core#1106:** the Semgrep pull request scan is NEAT-AI-core's shared
+  action, so the family keeps one Semgrep version. It scans the whole repository
+  with the same three rule packs.
+
 - **Issue #4453:** every mutation operator, and the repair after them, runs in
   NEAT-AI-core. `Mutator` gives a creature's whole turn to
   `mutate_creature_turn` in one call, with the random numbers from here, so a

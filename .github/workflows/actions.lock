@@ -66,7 +66,7 @@ workflows:
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
     '.github/workflows/semgrep.yml':
-        - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
+        - 'stsoftwareau/neat-ai-core@02b576d512f8c638f9839d4ab398fdd2267a1e5b'
     '.github/workflows/shellcheck.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
     '.github/workflows/spellcheck.yaml':
@@ -193,6 +193,13 @@ dependencies:
         commit: 'sha1-de2a73e963e7443969755b648a1008f77033c5b2'
         owner_id: 50543896
         repo_id: 243818802
+    'stsoftwareau/neat-ai-core@02b576d512f8c638f9839d4ab398fdd2267a1e5b':
+        ref: 'Develop'
+        commit: 'sha1-02b576d512f8c638f9839d4ab398fdd2267a1e5b'
+        owner_id: 6497122
+        repo_id: 1214098083
+        uses:
+            - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
     'stsoftwareau/neat-ai-core@b4f280d91b7d2df035295d7a8a76f8a8d2244bc2':
         ref: 'Develop'
         commit: 'sha1-b4f280d91b7d2df035295d7a8a76f8a8d2244bc2'
