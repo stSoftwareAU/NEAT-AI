@@ -1,8 +1,7 @@
 import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
-import { ModBias } from "@mutate/ModBias.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
@@ -60,11 +59,9 @@ Deno.test("Constants", () => {
   const creature = Creature.fromJSON(json);
   creature.validate();
 
-  const modBias = new ModBias(creature);
-  const addConnection = new AddConnection(creature);
   for (let i = 100; i--;) {
-    modBias.mutate();
-    addConnection.mutate();
+    takeMutationTurn(creature, [{ operator: "MOD_BIAS" }]);
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   }
 
   creature.validate();

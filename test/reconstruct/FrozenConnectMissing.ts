@@ -9,7 +9,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { randomConnectMissing } from "@reconstruct/ConnectMissing.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import {
   createSeededRng,
   setRandomNumberGenerator,
@@ -104,7 +104,10 @@ Deno.test("AddConnection reports a change whenever a non-frozen target is open",
 
   for (let run = 0; run < RUNS; run++) {
     const creature = Creature.fromJSON(json);
-    assert(new AddConnection(creature).mutate(), `run ${run}: no change`);
+    assert(
+      takeMutationTurn(creature, [{ operator: "ADD_CONN" }]).changed,
+      `run ${run}: no change`,
+    );
     assertEquals(frozenFingerprint(creature.exportJSON()), expected);
   }
 });

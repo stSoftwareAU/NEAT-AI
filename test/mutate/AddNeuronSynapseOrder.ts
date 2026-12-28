@@ -1,6 +1,6 @@
 import { assert, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { assertSynapsesSortedByFromTo } from "@architecture/SynapseOrderGuard.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
@@ -23,10 +23,9 @@ Deno.test("AddNeuron - synapses stay sorted by (from, to) after insertion", () =
   // Build a moderately dense creature and run many ADD_NODE mutations.
   // The monotonic index remap must preserve sort order with no re-sort.
   const creature = new Creature(6, 2);
-  const addNeuron = new AddNeuron(creature);
 
   for (let i = 0; i < 60; i++) {
-    addNeuron.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
     creatureValidate(creature);
     assert(
       isSorted(creature),

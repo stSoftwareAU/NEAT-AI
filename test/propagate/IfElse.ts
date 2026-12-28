@@ -1,8 +1,7 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
-import { SubConnection } from "@mutate/SubConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
@@ -126,18 +125,16 @@ Deno.test("if-fix", () => {
   };
   const creature = Creature.fromJSON(json);
 
-  const subConnection = new SubConnection(creature);
   for (let i = 0; i < 10; i++) {
-    subConnection.mutate();
+    takeMutationTurn(creature, [{ operator: "SUB_CONN" }]);
   }
 
-  const addConnection = new AddConnection(creature);
   for (let i = 0; i < 10; i++) {
-    addConnection.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   }
 
   for (let i = 0; i < 100; i++) {
-    subConnection.mutate();
+    takeMutationTurn(creature, [{ operator: "SUB_CONN" }]);
   }
   creature.fix();
   const creature2 = Creature.fromJSON(creature.exportJSON());

@@ -450,9 +450,9 @@ function earliestRunDeadlineTS(
 /**
  * Fine-tunes one training result, backtracked then forward, yielding to the
  * event loop before each sub-step (Issue #4316). The two pairings share one
- * compaction, whose core call runs in a pool worker when one can take it. The
- * creature is snapshotted before the first yield, because the run may dispose a
- * population creature while this is in progress. Sub-steps are reported as
+ * compaction, whose core call runs in a pool worker when one can take it.
+ * `source` must be the task's own copy, because the run may dispose a population
+ * creature while this is in progress. Sub-steps are reported as
  * `training-fine-tune-…` under whatever phase the run is in, and the run's own
  * operation is published again afterwards.
  * An abandoned run or the run's end time stops them, by the rule of the
@@ -461,13 +461,12 @@ function earliestRunDeadlineTS(
  */
 async function fineTuneTrainingResult(
   neat: Neat,
-  creature: Creature,
+  source: Creature,
   trainedCreature: Creature,
   scheduledEpoch: number,
 ): Promise<
   { backtracked: Creature[]; forward: Creature[]; cutShort: boolean }
 > {
-  const snapshot = creature.shallowClone();
   const base = fineTuneWork(neat, scheduledEpoch, neat.runNow, "background");
   let cutShort = false;
   const work: EvolutionWork = {
@@ -481,14 +480,14 @@ async function fineTuneTrainingResult(
       base.report(`training-${operation}`, subject, progress),
   };
   const compactOnce = createCompactOnce(
-    snapshot,
+    source,
     neat.config.feedbackLoop,
     compactOnWorkerPool(neat),
   );
   const tune = (backtrack: boolean) =>
     fineTuneImprovementCooperatively(
       work,
-      snapshot,
+      source,
       trainedCreature,
       neat.config.feedbackLoop,
       1,
@@ -718,6 +717,10 @@ export function scheduleTraining(
   // labels the task so a quarantine of this worker names it (Issue #4095).
   const { taskID, response } = w.trainTracked(creature, trainOptions, uuid);
 
+  // Issue #4524: the task's own copy. A generation that does not carry the
+  // creature forward disposes it, which may happen before the worker answers.
+  const source = creature.shallowClone();
+
   // Issue #4022 (GRQ #4490): while the capture is armed, the creature exactly
   // as dispatched is kept on disk until the task settles, so a task that never
   // comes back leaves the one creature that reproduces the hang.
@@ -749,7 +752,7 @@ export function scheduleTraining(
     if (isFailedTrainWorkerResponse(r)) {
       recordTrainingTaskFailure(
         neat,
-        creature,
+        source,
         uuid,
         scheduledEpoch,
         r.error ??
@@ -780,7 +783,7 @@ export function scheduleTraining(
     // skipped: the weights queue unscored and the next generation evaluates
     // them through the normal fitness path.
     if (!isUnmeasuredTimeout(r.train)) {
-      const errorTx = getTag(creature, "error");
+      const errorTx = getTag(source, "error");
       assert(errorTx, "No error tag found");
 
       let trainingImprovement = true;
@@ -808,7 +811,7 @@ export function scheduleTraining(
       neat.trainingDeadlines.set(uuid, Number.POSITIVE_INFINITY);
       const { backtracked, forward, cutShort } = await fineTuneTrainingResult(
         neat,
-        creature,
+        source,
         trainedCreature,
         scheduledEpoch,
       );
@@ -880,8 +883,9 @@ export function scheduleTraining(
       return;
     }
 
-    recordTrainingTaskFailure(neat, creature, uuid, scheduledEpoch, error);
+    recordTrainingTaskFailure(neat, source, uuid, scheduledEpoch, error);
   }).finally(() => {
+    source.dispose();
     // GRQ #4489: the handle is only useful while the request is in flight.
     // Guard on the task id so a later task for the same creature is not
     // dropped by an earlier one settling.

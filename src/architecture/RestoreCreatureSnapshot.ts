@@ -1,9 +1,8 @@
 /**
  * @module
  *
- * Restores a creature in place from a pre-mutation snapshot. Shared by the
- * `Mutator` revert path (Issue #2200) and the frozen-structure guard in
- * `AbstractMutationOperator` (Issue #4260), so there is one owner.
+ * Restores a creature in place from a pre-mutation snapshot, for the
+ * `Mutator` revert path (Issue #2200).
  */
 import type { TagInterface } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
