@@ -13,7 +13,7 @@ The measurements and recommendations below describe the investigated
 TypeScript-caller/WASM boundary and the implementations at measurement time.
 They are preserved as research history, including the negative results and
 estimated benefits. They do not decide permanent implementation ownership. The
-[full Rust migration roadmap](TS_RUST_MIGRATION.md#migration-roadmap) now
+[full Rust migration roadmap](TS_RUST_MIGRATION.md#-migration-roadmap) now
 includes the creature model, mutation, breeding, discovery, training and
 evolution orchestration. Rust callers operating on Rust-owned state avoid the
 TypeScript–WASM crossing that these experiments measured.

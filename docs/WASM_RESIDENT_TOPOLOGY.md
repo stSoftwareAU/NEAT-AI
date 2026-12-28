@@ -86,6 +86,11 @@ introducing significant architectural complexity.
 > This analysis is scoped to the current TypeScript/Rust architecture. If the
 > underlying topology representation changes (e.g., typed array topology per
 > Section 5.2), the trade-offs should be re-evaluated.
+>
+> It does not decide who owns the topology in the long run. The
+> [full Rust migration](TS_RUST_MIGRATION.md#-migration-roadmap) moves the
+> creature, mutation, breeding and the evolution loop to Rust. A Rust caller
+> that owns the topology has no TypeScript copy to keep in step.
 
 ---
 

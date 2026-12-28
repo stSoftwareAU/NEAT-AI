@@ -534,7 +534,7 @@ clamp over what core hands back, and the accept/reject decision.
 
 **Where the boundary stops.** Core owns the _single-neuron_ rewrite only. Two
 neighbouring paths currently run in TypeScript, pending the
-[discovery-cycle migration](TS_RUST_MIGRATION.md#migration-roadmap):
+[discovery-cycle migration](TS_RUST_MIGRATION.md#-migration-roadmap):
 
 - `applyCoordinatedStructuralCandidate` applies an ordered, all-or-nothing plan
   of dependent edits, of which `removeNeuron` is one op. Its intermediate states

@@ -206,9 +206,10 @@ Both routes are in use today, so no new mechanism is needed.
 - **One version.** The crate and the package carry the same version number and
   the same `v<version>` tag, so one pin names both.
 
-The order follows from this. The loop stays in TypeScript and calls the Rust
-steps until #4457. From then on `evolveDir` in TypeScript is one call into the
-crate, and #4458 deletes it.
+The order follows from this. The loop moves to Rust last, in #4457, once the
+steps that it calls are Rust. Before that, the TypeScript loop calls each step
+through the routes above as it moves. From #4457 on, `evolveDir` in TypeScript
+is one call into the crate, and #4458 deletes it.
 
 ## 📚 See also
 

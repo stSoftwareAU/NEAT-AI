@@ -593,7 +593,7 @@ called isolated WASM operations. Those results describe the measured boundary;
 they do not apply unchanged to Rust callers operating on Rust-owned state.
 
 Breeding and mutation scheduling currently run in TypeScript. The
-[full migration roadmap](./TS_RUST_MIGRATION.md#migration-roadmap) moves them
+[full migration roadmap](./TS_RUST_MIGRATION.md#-migration-roadmap) moves them
 and the evolution loop to Rust. For today's runtime, tune the
 [WASM cache](#wasm-cache-tuning) used by the operations already across.
 
