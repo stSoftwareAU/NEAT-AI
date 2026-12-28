@@ -770,6 +770,11 @@ actionable error pointing at `./build.sh`.
   and repairs the result, for a creature's whole turn in one call. The random
   numbers come from here. `Mutator` keeps which operators to use, the telemetry,
   the acceptance and the compile gate.
+- **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
+  checks and fills in the training options, works out neuron depths, layer
+  buckets and serial chains, picks the synthetic synapses to add and the ones
+  training left unused, and measures gradient depth. The random numbers come
+  from here, and the callers change the creature.
 
 If you add a new read-heavy or hot-path operation that lives in core, **do not
 re-implement a TypeScript fallback** — fail fast via `requireWasm(...)` instead.

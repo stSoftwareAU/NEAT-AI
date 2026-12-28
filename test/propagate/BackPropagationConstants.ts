@@ -1,30 +1,22 @@
-/**
- * Issue #2219: Verify that named constants for backpropagation magic numbers
- * are correctly exported and used as defaults in configuration creation.
- */
-import { assertAlmostEquals } from "@std/assert";
-import {
-  createBackPropagationConfig,
-  LEARNING_RATE_DECAY_FACTOR,
-} from "@propagate/BackPropagation.ts";
+/** What a training configuration defaults to, and what it refuses. */
+import { assertAlmostEquals, assertThrows } from "@std/assert";
+import { ConfigurationError } from "@errors/ConfigurationError.ts";
+import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 
-// ---------------------------------------------------------------------------
-// Verify constant values match documented defaults
-// ---------------------------------------------------------------------------
-
-Deno.test("BackPropConstants - LEARNING_RATE_DECAY_FACTOR is 0.95", () => {
-  assertAlmostEquals(LEARNING_RATE_DECAY_FACTOR, 0.95, 1e-10);
+Deno.test("createBackPropagationConfig - the learning rate decays by 0.95", () => {
+  const config = createBackPropagationConfig();
+  assertAlmostEquals(config.learningRateDecay, 0.95, 1e-10);
 });
 
-// ---------------------------------------------------------------------------
-// Verify config defaults use the named constants
-// ---------------------------------------------------------------------------
-
-Deno.test("BackPropConstants - default learningRateDecay uses LEARNING_RATE_DECAY_FACTOR", () => {
-  const config = createBackPropagationConfig();
-  assertAlmostEquals(
-    config.learningRateDecay,
-    LEARNING_RATE_DECAY_FACTOR,
-    1e-10,
-  );
+Deno.test("createBackPropagationConfig - refuses an option of the wrong type", () => {
+  for (const learningRate of ["0.1", NaN, {}]) {
+    assertThrows(
+      () =>
+        createBackPropagationConfig({
+          learningRate: learningRate as unknown as number,
+        }),
+      ConfigurationError,
+      "learningRate",
+    );
+  }
 });
