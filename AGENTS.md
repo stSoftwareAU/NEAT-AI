@@ -774,6 +774,11 @@ actionable error pointing at `./build.sh`.
   `geneticCompatibility` sends the two parents' hidden wire UUIDs to core's
   `genetic_compatibility`. A `legacy-neuron-…` name never counts as a shared
   neuron.
+- **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
+  checks and fills in the training options, works out neuron depths, layer
+  buckets and serial chains, picks the synthetic synapses to add and the ones
+  training left unused, and measures gradient depth. The random numbers come
+  from here, and the callers change the creature.
 
 If you add a new read-heavy or hot-path operation that lives in core, **do not
 re-implement a TypeScript fallback** — fail fast via `requireWasm(...)` instead.

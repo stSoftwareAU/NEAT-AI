@@ -276,6 +276,18 @@ let mutateCreatureFn: MutateCreatureFn | null = null;
 /** Each parent is a JSON array of hidden neurons' UUIDs. */
 export type GeneticCompatibilityFn = (mother: string, father: string) => number;
 let geneticCompatibilityFn: GeneticCompatibilityFn | null = null;
+/** Issue #4488 - what core sets a training run up with. */
+export type TrainingSupport = Pick<
+  WasmModule,
+  | "gradient_depth"
+  | "layer_bucket"
+  | "neuron_depths"
+  | "serial_chains"
+  | "synthetic_connections"
+  | "training_config"
+  | "untrained_connections"
+>;
+let trainingSupport: TrainingSupport | null = null;
 // Issue #4338 - the frozen structure rule and refit lever (JSON request in,
 // JSON response out). Core owns what "in place" means for frozen parts.
 let checkFrozenStructureFn: ((request: string) => string) | null = null;
@@ -416,6 +428,8 @@ function assignFunctionPointers(module: WasmModule): void {
   mutateCreatureFn = module.mutate_creature_turn;
   // Issue #4477 - how alike two parents are
   geneticCompatibilityFn = module.genetic_compatibility;
+  // Issue #4488 - what core sets a training run up with
+  trainingSupport = module;
   // Issue #4338 - the frozen structure rule and refit lever
   checkFrozenStructureFn = module.check_frozen_structure;
   refitFrozenFn = module.refit_frozen;
@@ -861,6 +875,11 @@ export function getMutateCreatureFn(): MutateCreatureFn | null {
 /** Issue #4477 - core's `genetic_compatibility`. `null` until the bundle loads. */
 export function getGeneticCompatibilityFn(): GeneticCompatibilityFn | null {
   return geneticCompatibilityFn;
+}
+
+/** Issue #4488 - what core sets a training run up with. `null` until the bundle loads. */
+export function getTrainingSupport(): TrainingSupport | null {
+  return trainingSupport;
 }
 
 /**

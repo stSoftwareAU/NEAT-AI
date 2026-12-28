@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
+export const __wbg_bredchild_free: (a: number, b: number) => void;
 export const __wbg_compilednetwork_free: (a: number, b: number) => void;
 export const __wbg_errorrecorder_free: (a: number, b: number) => void;
 export const accumulate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
@@ -12,6 +13,9 @@ export const accumulate_weight_batch_8way: (a: number, b: number, c: number, d: 
 export const accumulate_weight_persistent_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
 export const accumulate_weight_persistent_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
 export const apply_remove_neuron_compensation_rows: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
+export const bredchild_json: (a: number) => [number, number];
+export const bredchild_synapses: (a: number) => [number, number];
+export const breed: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: any) => number;
 export const calculate_bias: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
 export const calculate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
 export const calculate_error: (a: number, b: number, c: number, d: number) => number;

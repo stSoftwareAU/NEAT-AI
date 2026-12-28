@@ -2,6 +2,18 @@
 /* eslint-disable */
 
 /**
+ * What `breed` answers. JS reads `json` first: `synapses()` gives the numbers
+ * away, and this with them. A caller that does not want these calls `free()`.
+ */
+export class BredChild {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    synapses(): Float64Array;
+    readonly json: string;
+}
+
+/**
  * Compiled network data structure
  *
  * `Clone` is supported so native tools (for example the NEAT-AI scorer) can run
@@ -90,13 +102,6 @@ export class CompiledNetwork {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Activate the network with the given input values
-     * Returns the output values
-     * Issue #1175 - Uses typed structs for better cache locality
-     * Issue #1177 - Inlines common squash functions to avoid function call overhead
-     */
-    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
-    /**
      * Activate the network with tracing for backpropagation support
      * Issue #1121 - WASM Migration Phase 4: activateAndTrace
      * Issue #1173 - Pre-allocate `Vec<f32>` buffers in CompiledNetwork struct
@@ -138,6 +143,13 @@ export class CompiledNetwork {
      * [outputs..., activations..., hints..., trace_data...]
      */
     activate_and_trace_batch_4way(inputs: Float32Array | number[], input_size: number, num_outputs: number): Float32Array;
+    /**
+     * Activate the network with the given input values
+     * Returns the output values
+     * Issue #1175 - Uses typed structs for better cache locality
+     * Issue #1177 - Inlines common squash functions to avoid function call overhead
+     */
+    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
      * Issue #1171 - Avoids per-call Float32Array allocation overhead
@@ -372,6 +384,14 @@ export function accumulate_weight_persistent_8way(start_index: number, current_w
  * Numeric buffers preserve NaN, infinities and signed zero; JSON holds labels.
  */
 export function apply_remove_neuron_compensation_rows(descriptor_json: string, biases: Float64Array | number[], weights: Float64Array | number[], constant_deltas: Float64Array | number[], mean_activation: number, delta_weight: number): Float64Array;
+
+/**
+ * JS `breed(request: string, mother_synapses: Float64Array, father_synapses:
+ * Float64Array, random: () => number, uuid: () => string) -> BredChild`: the child
+ * of two parents (NEAT-AI#4479). The request, the numbers, the response and why it
+ * cannot panic are in `breed_json`.
+ */
+export function breed(request: string, mother_synapses: Float64Array | number[], father_synapses: Float64Array | number[], random: () => number, uuid: () => string): BredChild;
 
 /**
  * Issue #1518 - Calculate the finalised bias after accumulation.
@@ -1117,6 +1137,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_bredchild_free: (a: number, b: number) => void;
     readonly __wbg_compilednetwork_free: (a: number, b: number) => void;
     readonly __wbg_errorrecorder_free: (a: number, b: number) => void;
     readonly accumulate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
@@ -1128,6 +1149,9 @@ export interface InitOutput {
     readonly accumulate_weight_persistent_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly accumulate_weight_persistent_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly apply_remove_neuron_compensation_rows: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
+    readonly bredchild_json: (a: number) => [number, number];
+    readonly bredchild_synapses: (a: number) => [number, number];
+    readonly breed: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: any) => number;
     readonly calculate_bias: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly calculate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly calculate_error: (a: number, b: number, c: number, d: number) => number;
