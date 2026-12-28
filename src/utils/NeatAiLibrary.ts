@@ -80,7 +80,7 @@ export function openNeatAiLibrary(
     throw new DiscoveryError(
       `NEAT-AI needs its Rust library, ${fileName}, and it is in none of: ${
         searched.join(", ")
-      }. Build it with \`cargo build --release\` in the NEAT-AI repository, ` +
+      }. Install it with \`./scripts/runlib.sh\` in the NEAT-AI repository, ` +
         `or set NEAT_AI_LIB_PATH to where it is.`,
       "LIBRARY_NOT_FOUND",
     );
