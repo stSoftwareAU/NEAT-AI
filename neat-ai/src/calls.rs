@@ -1,7 +1,7 @@
 //! The calls that the TypeScript package makes, each a JSON object that names
 //! itself under `call`.
 //!
-//! `src/native/NeatAiLibrary.ts` is the other side of these. They go when the
+//! `src/utils/NeatAiLibrary.ts` is the other side of these. They go when the
 //! TypeScript package does (NEAT-AI#4458).
 
 use std::path::Path;
@@ -83,7 +83,7 @@ fn record_failure(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, E
     let key = entry.get("key").cloned().unwrap_or(JsonValue::Null);
     let mut answer = vec![("key", key)];
     if request.optional("trace").is_some_and(JsonValue::is_truthy) {
-        let lines = prediction_trace::lines(&entry)?;
+        let lines = prediction_trace::lines(&entry);
         let lines = lines.into_iter().map(JsonValue::String).collect();
         answer.push(("trace", JsonValue::Array(lines)));
     }

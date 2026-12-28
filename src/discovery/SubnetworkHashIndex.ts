@@ -23,7 +23,7 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
-import { extractExponent } from "@discovery/FailureCacheKey.ts";
+import { weightExponent } from "@utils/NeatAiLibrary.ts";
 
 /** Default maximum entries kept in the in-memory index (module-private). */
 const DEFAULT_SUBNETWORK_INDEX_SIZE = 50_000;
@@ -329,7 +329,7 @@ function neuronTuple(
 function formatBucket(value: number): string {
   if (value === 0) return "z";
   const sign = value < 0 ? "-" : "+";
-  const exp = extractExponent(value);
+  const exp = weightExponent(value);
   return `${sign}e${exp}`;
 }
 

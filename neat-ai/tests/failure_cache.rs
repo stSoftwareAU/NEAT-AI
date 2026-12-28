@@ -98,7 +98,7 @@ fn every_entry_has_the_same_bytes_and_is_found_again() {
         let found = is_cached(folder.path(), &failure.candidate).expect(name);
         assert_eq!(Some(&JsonValue::Bool(found)), case.get("cached"), "{name}");
 
-        let trace = entry.map(|entry| prediction_trace::lines(&entry).expect(name));
+        let trace = entry.as_ref().map(prediction_trace::lines);
         let trace = trace.unwrap_or_default();
         let trace: Vec<_> = trace.into_iter().map(JsonValue::String).collect();
         let expected = case.get("trace").and_then(JsonValue::as_array);

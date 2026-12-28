@@ -3,18 +3,16 @@
 
 use neat_core::{JsonObject, JsonValue};
 
-use crate::Error;
 use crate::js_text::{pretty, to_precision};
 
 /// The lines to log for `entry`, a cache entry written for a candidate that
 /// failed.
-pub fn lines(entry: &JsonObject) -> Result<Vec<String>, Error> {
+pub fn lines(entry: &JsonObject) -> Vec<String> {
     let rule = "=".repeat(80);
+    let number = |name: &str| entry.get(name).and_then(JsonValue::as_number);
+    // JSON has no infinity, which is the score of a creature that broke down.
     let score = |name: &str| {
-        entry
-            .get(name)
-            .and_then(JsonValue::as_number)
-            .ok_or_else(|| Error::invalid(format!("a failed candidate needs a {name}")))
+        number(name).map_or_else(|| "not finite".into(), |score| to_precision(score, 8))
     };
     let text = |name: &str| {
         entry
@@ -22,8 +20,8 @@ pub fn lines(entry: &JsonObject) -> Result<Vec<String>, Error> {
             .and_then(JsonValue::as_str)
             .unwrap_or("undefined")
     };
-    let delta = score("scoreDelta")?;
-    let verdict = if delta > 0.0 { "IMPROVED" } else { "DEGRADED" };
+    let improved = number("scoreDelta").is_some_and(|delta| delta > 0.0);
+    let verdict = if improved { "IMPROVED" } else { "DEGRADED" };
 
     let mut lines = vec![
         rule.clone(),
@@ -33,15 +31,9 @@ pub fn lines(entry: &JsonObject) -> Result<Vec<String>, Error> {
         format!("Description: {}", text("description")),
         String::new(),
         "--- Score Comparison ---".into(),
-        format!(
-            "Original Score:    {}",
-            to_precision(score("originalScore")?, 8)
-        ),
-        format!(
-            "Candidate Score:   {}",
-            to_precision(score("candidateScore")?, 8)
-        ),
-        format!("Score Delta:       {} ({verdict})", to_precision(delta, 8)),
+        format!("Original Score:    {}", score("originalScore")),
+        format!("Candidate Score:   {}", score("candidateScore")),
+        format!("Score Delta:       {} ({verdict})", score("scoreDelta")),
         String::new(),
     ];
     for (name, title) in [
@@ -53,5 +45,5 @@ pub fn lines(entry: &JsonObject) -> Result<Vec<String>, Error> {
         }
     }
     lines.push(rule);
-    Ok(lines)
+    lines
 }
