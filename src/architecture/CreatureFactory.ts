@@ -16,7 +16,7 @@
  *
  * - Output activation + loss coupling: ML Mastery
  *   <https://machinelearningmastery.com/choose-an-activation-function-for-deep-learning/>
- *   and the canonical CostDescriptor table.
+ *   and NEAT-AI-core's cost table.
  * - Weight initialisation: He vs Xavier
  *   <https://www.aryanupadhyay.com/post/why-weight-initialization-is-important-in-deep-learning-xavier-vs-he-explained>.
  * - Hidden-layer capacity: Heaton, "The Number of Hidden Layers"
@@ -43,7 +43,7 @@
 
 import { Creature } from "@creature";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
-import { pickOutputSquashForCost } from "@costs/CostOutputSquash.ts";
+import { wasmCostOutputSquash } from "@wasm/WasmStandaloneFunctions.ts";
 import { assignSeedSynapseRoles } from "@architecture/SeedSynapseRoles.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { coreCompactCreature } from "@wasm/WasmCompactCreature.ts";
@@ -373,7 +373,7 @@ const RANDOM_WEIGHT_STDDEV = Math.sqrt(1 / 12);
  *
  * The cost descriptor takes precedence (e.g. CROSS_ENTROPY → SOFTMAX).
  * Regression costs (which return `undefined` from
- * {@link pickOutputSquashForCost}) then look at `outputRange`:
+ * {@link wasmCostOutputSquash}) then look at `outputRange`:
  *
  * - Bounded symmetric ≈ `[-1, 1]` → `TANH`.
  * - Bounded ≥ 0 → `LOGISTIC` if `[0, 1]`, otherwise still TANH.
@@ -381,7 +381,7 @@ const RANDOM_WEIGHT_STDDEV = Math.sqrt(1 / 12);
  *   choice.
  */
 export function pickOutputSquashForProblem(spec: ProblemSpec): string {
-  const costPick = pickOutputSquashForCost(spec.cost, spec.outputs);
+  const costPick = wasmCostOutputSquash(spec.cost, spec.outputs);
   if (costPick) return costPick;
 
   const range = spec.outputRange;

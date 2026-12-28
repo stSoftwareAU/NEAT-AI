@@ -15,7 +15,8 @@
  */
 
 import { assertEquals } from "@std/assert";
-import { shouldEarlyStop } from "@costs/CostAwareEarlyStop.ts";
+import "@wasm/WasmAutoInit.ts";
+import { wasmCostShouldStopEarly } from "@wasm/WasmStandaloneFunctions.ts";
 
 Deno.test("evolveDir wiring - same targetError diverges between CROSS_ENTROPY and MSE", () => {
   // Imagine an evolveDir caller that supplied `targetError = 1.5`. For the
@@ -30,12 +31,16 @@ Deno.test("evolveDir wiring - same targetError diverges between CROSS_ENTROPY an
   const observedError = 0.5;
   const userTargetError = 1.5;
 
-  const crossEntropyStop = shouldEarlyStop(
+  const crossEntropyStop = wasmCostShouldStopEarly(
     observedError,
     userTargetError,
     "CROSS_ENTROPY",
   );
-  const mseStop = shouldEarlyStop(observedError, userTargetError, "MSE");
+  const mseStop = wasmCostShouldStopEarly(
+    observedError,
+    userTargetError,
+    "MSE",
+  );
 
   assertEquals(
     crossEntropyStop,
@@ -49,12 +54,12 @@ Deno.test("evolveDir wiring - both costs stop at their natural high-quality thre
   // Sanity check: at the realistic high-quality threshold each cost
   // typically targets, both stop.
   assertEquals(
-    shouldEarlyStop(0.05, 0.10, "CROSS_ENTROPY"),
+    wasmCostShouldStopEarly(0.05, 0.10, "CROSS_ENTROPY"),
     true,
     "CROSS_ENTROPY at 0.05 stops on 0.10 threshold",
   );
   assertEquals(
-    shouldEarlyStop(0.001, 0.01, "MSE"),
+    wasmCostShouldStopEarly(0.001, 0.01, "MSE"),
     true,
     "MSE at 0.001 stops on 0.01 threshold",
   );
@@ -64,13 +69,22 @@ Deno.test("evolveDir wiring - OTHER (custom cost) preserves legacy behaviour", (
   // Regression guard. With a custom JS cost the helper must behave as the
   // pre-#2787 `error <= targetError` comparator on every input, including
   // values that would have been clamped for a built-in unit-range cost.
-  assertEquals(shouldEarlyStop(0.5, 1.5, "MY_CUSTOM_REGRESSION_COST"), true);
-  assertEquals(shouldEarlyStop(0.05, 0.10, "MY_CUSTOM_REGRESSION_COST"), true);
-  assertEquals(shouldEarlyStop(0.15, 0.10, "MY_CUSTOM_REGRESSION_COST"), false);
+  assertEquals(
+    wasmCostShouldStopEarly(0.5, 1.5, "MY_CUSTOM_REGRESSION_COST"),
+    true,
+  );
+  assertEquals(
+    wasmCostShouldStopEarly(0.05, 0.10, "MY_CUSTOM_REGRESSION_COST"),
+    true,
+  );
+  assertEquals(
+    wasmCostShouldStopEarly(0.15, 0.10, "MY_CUSTOM_REGRESSION_COST"),
+    false,
+  );
   // Behaviour is independent of the unrecognised name — leakage guard
   // from the #2786 mapping helper.
   assertEquals(
-    shouldEarlyStop(0.5, 1.5, "DIFFERENT_CUSTOM"),
-    shouldEarlyStop(0.5, 1.5, "MY_CUSTOM_REGRESSION_COST"),
+    wasmCostShouldStopEarly(0.5, 1.5, "DIFFERENT_CUSTOM"),
+    wasmCostShouldStopEarly(0.5, 1.5, "MY_CUSTOM_REGRESSION_COST"),
   );
 });
