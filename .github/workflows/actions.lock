@@ -204,11 +204,4 @@ dependencies:
         repo_id: 1214098083
         uses:
             - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-    'stsoftwareau/neat-ai-core@925d6e7427fe8ea59a5459f4a9debf388b15ec46':
-        ref: 'Develop'
-        commit: 'sha1-925d6e7427fe8ea59a5459f4a9debf388b15ec46'
-        owner_id: 6497122
-        repo_id: 1214098083
-        uses:
-            - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
             - 'actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e'
