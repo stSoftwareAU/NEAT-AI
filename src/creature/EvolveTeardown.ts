@@ -30,7 +30,7 @@ import type { Creature } from "@creature";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { clearDistanceCache } from "@breed/DistanceCache.ts";
 import { clearWasmCompilationCache } from "@wasm/WasmCompilationCache.ts";
-import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
+import { clearSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
 import { getLogger } from "@utils/Logger.ts";
 import {
   type CheckpointSource,
@@ -278,5 +278,5 @@ export function disposeEvolvePopulation(
 export function releaseEvolveCaches(): void {
   clearDistanceCache();
   clearWasmCompilationCache();
-  getSharedSubnetworkIndex().clear();
+  clearSubnetworkIndex();
 }

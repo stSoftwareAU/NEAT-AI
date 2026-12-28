@@ -11,53 +11,22 @@ use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
 use neat_ai::Error;
+use neat_ai::discovery::cache_entry::Attempt;
 use neat_ai::discovery::cache_eviction::{CacheStatistics, prune_cache, prune_obsolete};
 use neat_ai::discovery::cache_key::{Candidate, build_cache_key, cache_file_path};
-use neat_ai::discovery::failure_cache::{Failure, is_cached, record};
+use neat_ai::discovery::failure_cache::{is_cached, record};
 use neat_ai::discovery::prediction_trace;
 use neat_ai::discovery::weight_exponent::weight_exponent;
 use neat_core::{JsonObject, JsonValue};
 use tempfile::TempDir;
 
-static CASES: LazyLock<JsonValue> = LazyLock::new(|| {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../test/fixtures/discovery/failure-cache/cases.json"
-    );
-    let text = fs::read_to_string(path).expect("the recorded cases are in the repository");
-    JsonValue::parse(&text).expect("the recorded cases are JSON")
-});
+mod common;
+use common::{attempt, candidate, fields, given, number, text};
+
+static CASES: LazyLock<JsonValue> = LazyLock::new(|| common::cases("failure-cache"));
 
 fn list(name: &str) -> &'static [JsonValue] {
-    let list = CASES.as_object().and_then(|cases| cases.get(name));
-    let list = list.and_then(JsonValue::as_array).unwrap_or_default();
-    assert!(!list.is_empty(), "there are no recorded {name}");
-    list
-}
-
-fn fields(value: &JsonValue) -> &JsonObject {
-    value.as_object().expect("an object")
-}
-
-fn text<'a>(case: &'a JsonObject, name: &str) -> &'a str {
-    let value = case.get(name).and_then(JsonValue::as_str);
-    value.unwrap_or_else(|| panic!("no text named {name}"))
-}
-
-fn number(value: Option<&JsonValue>) -> f64 {
-    value.and_then(JsonValue::as_number).expect("a number")
-}
-
-fn given<'a>(case: &'a JsonObject, name: &str) -> Option<&'a JsonValue> {
-    case.get(name)
-        .filter(|value| !matches!(value, JsonValue::Null))
-}
-
-fn candidate(case: &JsonObject) -> Candidate<'_> {
-    Candidate {
-        change: fields(case.get("change").expect("a change")),
-        creature: fields(case.get("creature").expect("a creature")),
-    }
+    common::list(&CASES, name)
 }
 
 #[test]
@@ -186,13 +155,7 @@ fn every_entry_has_the_same_bytes_and_is_found_again() {
     for case in list("entries").iter().map(fields) {
         let name = text(case, "name");
         let folder = TempDir::new().expect("a folder");
-        let failure = Failure {
-            candidate: candidate(case),
-            base: given(case, "base").map(fields),
-            metadata: fields(case.get("metadata").expect("metadata")),
-            discovery_version: given(case, "discoveryVersion").and_then(JsonValue::as_str),
-            rust_request: given(case, "rustRequest"),
-        };
+        let failure = attempt(case);
         assert!(!is_cached(folder.path(), &failure.candidate).expect(name));
 
         let entry = record(folder.path(), &failure, now).expect(name);
@@ -368,16 +331,6 @@ fn a_case() -> (&'static JsonObject, TempDir) {
     )
 }
 
-fn failure(case: &JsonObject) -> Failure<'_> {
-    Failure {
-        candidate: candidate(case),
-        base: None,
-        metadata: fields(case.get("metadata").expect("metadata")),
-        discovery_version: None,
-        rust_request: None,
-    }
-}
-
 /// The error, which must be about the file or folder at `path`.
 fn cause<T: std::fmt::Debug>(result: Result<T, Error>, path: &Path) -> String {
     match result {
@@ -394,7 +347,7 @@ fn cause<T: std::fmt::Debug>(result: Result<T, Error>, path: &Path) -> String {
 fn the_folders_of_an_entry_are_made_when_they_are_missing() {
     let (case, folder) = a_case();
     let cache = folder.path().join("nested/cache/folder");
-    record(&cache, &failure(case), Timestamp::UNIX_EPOCH).expect("written");
+    record(&cache, &attempt(case), Timestamp::UNIX_EPOCH).expect("written");
     assert!(is_cached(&cache, &candidate(case)).expect("a hit"));
 }
 
@@ -404,9 +357,9 @@ fn the_folders_of_an_entry_are_made_when_they_are_missing() {
 fn an_error_that_is_not_a_number_gives_no_reduction() {
     let (case, folder) = a_case();
     let metadata = JsonValue::parse(r#"{"error":null,"originalError":0.5}"#).expect("metadata");
-    let failure = Failure {
+    let failure = Attempt {
         metadata: fields(&metadata),
-        ..failure(case)
+        ..attempt(case)
     };
     let entry = record(folder.path(), &failure, Timestamp::UNIX_EPOCH).expect("written");
     let entry = entry.expect("an entry");
@@ -421,11 +374,8 @@ fn a_damaged_entry_is_an_error_and_not_a_miss() {
     let path = folder.path().join(text(case, "path"));
     fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
     for (content, expected) in [
-        ("", "the cached failure is not JSON"),
-        (
-            "{\"wireSchemaVersion\": 2",
-            "the cached failure is not JSON",
-        ),
+        ("", "the cache entry is not JSON"),
+        ("{\"wireSchemaVersion\": 2", "the cache entry is not JSON"),
         ("{\"wireSchemaVersion\": 1}", "expected 2, found 1"),
         ("{}", "expected 2, found none"),
         ("[]", "expected 2, found none"),
@@ -442,15 +392,12 @@ fn a_folder_in_place_of_an_entry_is_an_error() {
     let path = folder.path().join(text(case, "path"));
     fs::create_dir_all(&path).expect("a folder");
     let found = cause(is_cached(folder.path(), &candidate(case)), &path);
-    assert!(
-        found.starts_with("cannot read the cached failure"),
-        "{found}"
-    );
+    assert!(found.starts_with("cannot read the cache entry"), "{found}");
 
     let now = Timestamp::UNIX_EPOCH;
-    let written = cause(record(folder.path(), &failure(case), now), &path);
+    let written = cause(record(folder.path(), &attempt(case), now), &path);
     assert!(
-        written.starts_with("cannot write the cached failure"),
+        written.starts_with("cannot write the cache entry"),
         "{written}"
     );
 }
@@ -462,7 +409,7 @@ fn a_cache_that_is_not_a_folder_is_an_error() {
     fs::write(&cache, "a file").expect("a file");
     let path = cache.join(text(case, "path"));
     cause(is_cached(&cache, &candidate(case)), &path);
-    cause(record(&cache, &failure(case), Timestamp::UNIX_EPOCH), &path);
+    cause(record(&cache, &attempt(case), Timestamp::UNIX_EPOCH), &path);
     let now = SystemTime::now();
     cause(prune_cache(&cache, 1, Duration::ZERO, now), &cache);
     cause(prune_obsolete(&cache, Duration::ZERO, now), &cache);
@@ -524,7 +471,7 @@ fn others_can_read_an_entry() {
     use std::os::unix::fs::PermissionsExt;
 
     let (case, folder) = a_case();
-    record(folder.path(), &failure(case), Timestamp::UNIX_EPOCH).expect("written");
+    record(folder.path(), &attempt(case), Timestamp::UNIX_EPOCH).expect("written");
     let plain = folder.path().join("plain");
     fs::write(&plain, "").expect("a file");
     let mode = |path: &Path| fs::metadata(path).expect("a file").permissions().mode();

@@ -89,6 +89,23 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **BREAKING — Issue #4468:** the discovery success cache and its subnetwork
+  index run in Rust, in `libneat_ai`, beside the failure cache. Entries written
+  before still work, and new ones are the same bytes under the same names.
+  Update the library together with the package: `./scripts/runlib.sh`.
+
+  Four things differ:
+
+  - A success cache file that is damaged, or was written by another version, now
+    stops the run with a `CACHE_UNUSABLE` error that names it. Before, it was
+    left out of the list, and overwritten by the next success with its key. See
+    [troubleshooting](docs/troubleshooting/DISCOVERY.md#-a-cache-file-cannot-be-used).
+  - An index that is full forgets its oldest entries. Before, it never did, so
+    it grew past `subnetworkIndexSize` for as long as the run lasted.
+  - Entries are listed in the order of their names, not in the order that the
+    file system returns them.
+  - An entry that cannot be indexed is an error, not a warning.
+
 - **BREAKING — Issue #4467:** the discovery failure cache runs in Rust, and
   every machine that runs discovery needs this repository's own library,
   `libneat_ai`. Install it with `./scripts/runlib.sh`, or set

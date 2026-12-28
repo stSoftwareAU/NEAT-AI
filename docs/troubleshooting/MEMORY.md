@@ -103,8 +103,8 @@ process-global, the same responses also reach beyond the main-thread caches
   `WorkerHandler.configureCache`, so worker WASM caches shrink in step with the
   main thread rather than climbing unchecked.
 - **Critical level** additionally clears the process-global breed
-  `DistanceCache` and the shared discovery `SubnetworkHashIndex` — retainers
-  that otherwise survive across generations and repeated `evolveDir` calls.
+  `DistanceCache` and the discovery subnetwork index — retainers that otherwise
+  survive across generations and repeated `evolveDir` calls.
 
 The diagnostic snapshot line now appends `distanceCache=<n>/<max>`,
 `subnetworkIndex=<n>`, and `workers=<n>` fields, reporting these

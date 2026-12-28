@@ -36,7 +36,10 @@ import {
   getDistanceCacheSize,
   getDistanceCacheStats,
 } from "@breed/DistanceCache.ts";
-import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
+import {
+  clearSubnetworkIndex,
+  subnetworkIndexCount,
+} from "@discovery/SubnetworkHashIndex.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
 
@@ -351,9 +354,8 @@ function evictProcessGlobalRetainers(): {
   const distanceEntries = getDistanceCacheSize();
   clearDistanceCache();
 
-  const index = getSharedSubnetworkIndex();
-  const subnetworkEntries = index.count;
-  index.clear();
+  const subnetworkEntries = subnetworkIndexCount();
+  clearSubnetworkIndex();
 
   return { distanceEntries, subnetworkEntries };
 }
@@ -474,7 +476,7 @@ export function captureMemorySnapshot(
     // Issue #3431: previously-invisible process-global / worker retainers.
     distanceCacheEntries: distanceStats.currentSize,
     distanceCacheMax: distanceStats.maxSize,
-    subnetworkIndexEntries: getSharedSubnetworkIndex().count,
+    subnetworkIndexEntries: subnetworkIndexCount(),
     workerCount: sink?.workerCount?.() ?? 0,
   };
 }

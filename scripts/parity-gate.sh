@@ -41,7 +41,7 @@ Steps (default, all enabled):
   [2/4] Sync WASM package from pinned neatCore.rev (./build.sh)
   [3/4] Build and test the Rust library (neat-ai/)
   [4/4] TypeScript/Deno parity tests (scoring + MSE + creature JSON +
-        mutation + failure cache)
+        mutation + discovery caches)
 
 Exit codes:
   0   All enabled steps passed
@@ -142,7 +142,8 @@ if [ "$RUN_DENO" = true ]; then
     test/costs/MSE.ts \
     test/creature/CreatureRustRoundTrip.ts \
     test/mutate/RustMutationParity.ts \
-    test/discovery/FailureCacheParity.ts
+    test/discovery/FailureCacheParity.ts \
+    test/discovery/SuccessCacheParity.ts
 fi
 
 echo ""

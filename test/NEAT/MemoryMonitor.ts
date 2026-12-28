@@ -33,9 +33,13 @@ import {
   getDistanceCacheSize,
   setCachedDistance,
 } from "@breed/DistanceCache.ts";
-import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
+import {
+  clearSubnetworkIndex,
+  subnetworkIndexCount,
+} from "@discovery/SubnetworkHashIndex.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
+import { recordIndexedSuccess } from "../fixtures/discovery/IndexedSuccess.ts";
 
 /** A pressure sink that records the caps broadcast to workers. Issue #3431. */
 function recordingSink(
@@ -987,29 +991,20 @@ Deno.test(
       setCachedDistance("uuid-a", "uuid-c", 0.9);
       assertEquals(getDistanceCacheSize(), 2);
 
-      const index = getSharedSubnetworkIndex();
-      index.clear();
-      index.insert("hash-1", {
-        source: "success",
-        changeType: "add-synapses",
-        cacheKey: "k1",
-      });
-      index.insert("hash-2", {
-        source: "failure",
-        changeType: "remove-neuron",
-        cacheKey: "k2",
-      });
-      assertEquals(index.count, 2);
+      clearSubnetworkIndex();
+      recordIndexedSuccess();
+      recordIndexedSuccess();
+      assertEquals(subnetworkIndexCount(), 2);
 
       applyCriticalResponse(createTestLogger());
 
       assertEquals(getDistanceCacheSize(), 0);
-      assertEquals(getSharedSubnetworkIndex().count, 0);
+      assertEquals(subnetworkIndexCount(), 0);
     } finally {
       setMaxCachedWasmCreatureActivations(originalActivationCap);
       setWasmCompilationCacheSize(originalCompilationCap);
       clearDistanceCache();
-      getSharedSubnetworkIndex().clear();
+      clearSubnetworkIndex();
     }
   },
 );
@@ -1026,13 +1021,8 @@ Deno.test(
 
       clearDistanceCache();
       setCachedDistance("x", "y", 0.1);
-      const index = getSharedSubnetworkIndex();
-      index.clear();
-      index.insert("h", {
-        source: "success",
-        changeType: "change-squash",
-        cacheKey: "k",
-      });
+      clearSubnetworkIndex();
+      recordIndexedSuccess();
 
       const sink = recordingSink(6);
       const result = checkMemoryAndEvict(
@@ -1046,14 +1036,14 @@ Deno.test(
       assertStrictEquals(result.pressureLevel, "critical");
       assertStrictEquals(result.evicted, true);
       assertEquals(getDistanceCacheSize(), 0);
-      assertEquals(getSharedSubnetworkIndex().count, 0);
+      assertEquals(subnetworkIndexCount(), 0);
       assertEquals(sink.broadcasts.length, 1);
       assertEquals(sink.broadcasts[0].maxCachedActivations, 1);
     } finally {
       setMaxCachedWasmCreatureActivations(originalActivationCap);
       setWasmCompilationCacheSize(originalCompilationCap);
       clearDistanceCache();
-      getSharedSubnetworkIndex().clear();
+      clearSubnetworkIndex();
       resetMemoryPressureLogCountersForTests();
     }
   },
@@ -1069,13 +1059,8 @@ Deno.test(
 
       clearDistanceCache();
       setCachedDistance("p", "q", 0.7);
-      const index = getSharedSubnetworkIndex();
-      index.clear();
-      index.insert("hh", {
-        source: "success",
-        changeType: "add-neurons",
-        cacheKey: "kk",
-      });
+      clearSubnetworkIndex();
+      recordIndexedSuccess();
 
       const sink = recordingSink();
       const config: RequiredMemoryConfig = {
@@ -1093,13 +1078,13 @@ Deno.test(
       assertStrictEquals(result.evicted, false);
       // Nothing evicted or broadcast when monitoring is disabled.
       assertEquals(getDistanceCacheSize(), 1);
-      assertEquals(getSharedSubnetworkIndex().count, 1);
+      assertEquals(subnetworkIndexCount(), 1);
       assertEquals(sink.broadcasts.length, 0);
       assertEquals(getMaxCachedWasmCreatureActivations(), 100);
     } finally {
       setMaxCachedWasmCreatureActivations(originalActivationCap);
       clearDistanceCache();
-      getSharedSubnetworkIndex().clear();
+      clearSubnetworkIndex();
     }
   },
 );
@@ -1111,13 +1096,8 @@ Deno.test(
       clearDistanceCache();
       setCachedDistance("a", "b", 0.2);
       setCachedDistance("a", "c", 0.4);
-      const index = getSharedSubnetworkIndex();
-      index.clear();
-      index.insert("only", {
-        source: "failure",
-        changeType: "remove-synapse",
-        cacheKey: "ck",
-      });
+      clearSubnetworkIndex();
+      recordIndexedSuccess();
 
       const snapshot = captureMemorySnapshot(
         { heapUsed: 10, heapTotal: 20 },
@@ -1131,7 +1111,7 @@ Deno.test(
       assertEquals(snapshot.distanceCacheMax >= 1, true);
     } finally {
       clearDistanceCache();
-      getSharedSubnetworkIndex().clear();
+      clearSubnetworkIndex();
     }
   },
 );
