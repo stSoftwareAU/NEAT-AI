@@ -1,10 +1,5 @@
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
-import { ConfigurationError } from "@errors/ConfigurationError.ts";
-
-// Issue #2219: Named constants for backpropagation configuration defaults.
-
-/** Default decay factor for learning rate decay/warm_restart strategies. */
-export const LEARNING_RATE_DECAY_FACTOR = 0.95;
+import { coreTrainingConfig } from "@wasm/WasmTrainingSupport.ts";
 
 export type BackPropagationArguments = {
   disableRandomSamples: boolean;
@@ -92,107 +87,22 @@ export type BackPropagationOptions = Partial<BackPropagationArguments>;
 export type BackPropagationConfig = Readonly<BackPropagationArguments>;
 
 /**
- * Training options NEAT-AI no longer has (Issues #4240, #4241), with why. Only
- * the TypeScript trainer read them (removed in #4240), and the Rust trainer has
- * no such setting, so `trainDir` used to ignore them without a word. NEAT-AI
- * does not reject unknown option keys, so each is refused instead.
+ * Throws a `REMOVED_OPTION` `ConfigurationError` when an option that NEAT-AI no
+ * longer has is set (Issues #4240, #4241), and an `INVALID_TYPE` one when an
+ * option is not of its type. Core holds the list.
  */
-const REMOVED_OPTIONS: Readonly<Record<string, string>> = {
-  warmRestartPeriod:
-    "the Rust trainer's warm-restart cycle is fixed at 10 iterations",
-  biasWeightCoordinationFactor:
-    "the Rust trainer has no bias-weight coordination step",
-  generations: "the Rust trainer has no generational dampening",
-  trainingMutationRate: "the Rust trainer has no training mutation step",
-  limitBiasScale: "the Rust trainer has no bias magnitude limit option",
-  limitWeightScale: "the Rust trainer has no weight magnitude limit option",
-  disableBiasAdjustment: "the Rust trainer always adjusts biases",
-  disableWeightAdjustment: "the Rust trainer always adjusts weights",
-  batchSize: "the Rust trainer has no mini-batch size option",
-  initialLearningRate:
-    "the Rust trainer starts every learning-rate strategy from learningRate",
-  l1WeightDecay: "the Rust trainer has no L1 or L2 regularisation option",
-  l2WeightDecay: "the Rust trainer has no L1 or L2 regularisation option",
-  l1BiasDecay: "the Rust trainer has no L1 or L2 regularisation option",
-  l2BiasDecay: "the Rust trainer has no L1 or L2 regularisation option",
-  log: "the Rust trainer does not log per iteration",
-};
-
-/** Throws a `REMOVED_OPTION` {@link ConfigurationError} for a removed option that is set. */
-export function refuseRemovedOptions(
-  options: BackPropagationOptions | undefined,
-): void {
-  if (options === undefined) return;
-  const given = options as Record<string, unknown>;
-  for (const [option, why] of Object.entries(REMOVED_OPTIONS)) {
-    if (given[option] === undefined) continue;
-    throw new ConfigurationError(
-      `${option}: ${why}, so this option was removed from NEAT-AI (Issues #4240, #4241); ` +
-        "remove it from the training options",
-      "REMOVED_OPTION",
-    );
-  }
+export function refuseRemovedOptions(options: BackPropagationOptions): void {
+  coreTrainingConfig(options, () => 0);
 }
 
+/**
+ * The settings of a training run: core's defaults and limits applied to
+ * `options` (Issue #4488). With neither a learning rate nor a strategy, the
+ * strategy is drawn at random.
+ */
 export function createBackPropagationConfig(
-  options?: BackPropagationOptions,
+  options: BackPropagationOptions = {},
 ): BackPropagationConfig {
-  refuseRemovedOptions(options);
   const rng = getRandomNumberGenerator();
-  const config: BackPropagationArguments = {
-    disableRandomSamples: options?.disableRandomSamples ?? false,
-
-    maximumBiasAdjustmentScale: Math.max(
-      options?.maximumBiasAdjustmentScale ?? 1,
-      0,
-    ),
-
-    maximumWeightAdjustmentScale: Math.max(
-      options?.maximumWeightAdjustmentScale ?? 1,
-      0,
-    ),
-
-    // Issue #1437: Use a sensible fixed default (0.01) instead of random()^3
-    // which was heavily biased towards tiny values (mean ~0.05).
-    learningRate: Math.min(
-      Math.max(
-        options?.learningRate ?? 0.01,
-        0.001,
-      ),
-      1,
-    ),
-
-    plankConstant: options?.plankConstant ?? 0.000_000_1,
-
-    sparseRatio: options?.sparseRatio ?? 1,
-    learningRateStrategy: options?.learningRateStrategy ??
-      (options?.learningRate !== undefined
-        ? "fixed"
-        // Issue #1437: Randomise strategy selection including warm_restart
-        : (() => {
-          const rand = rng.random();
-          if (rand < 0.3) return "decay";
-          if (rand < 0.55) return "adaptive";
-          if (rand < 0.75) return "warm_restart";
-          return "fixed";
-        })()),
-    learningRateDecay: Math.min(
-      Math.max(
-        options?.learningRateDecay ?? LEARNING_RATE_DECAY_FACTOR,
-        0.1,
-      ),
-      1,
-    ),
-    dropoutRate: Math.min(
-      Math.max(options?.dropoutRate ?? 0, 0),
-      1,
-    ),
-    normaliseGradients: options?.normaliseGradients ?? false,
-    // Issue #2529: Default-off Muon-style orthogonalised gradient updates.
-    gradientOrthogonalisation: options?.gradientOrthogonalisation === "muon"
-      ? "muon"
-      : "none",
-  };
-
-  return Object.freeze(config);
+  return Object.freeze(coreTrainingConfig(options, () => rng.random()));
 }

@@ -43,7 +43,6 @@
 import { join, resolve } from "@std/path";
 import { blue } from "@std/fmt/colors";
 import type { CostInterface } from "@costs/CostInterface.ts";
-import { MSE } from "@costs/MSE.ts";
 import {
   assertOutputWeightsMatchOutputs,
   validateOutputWeights,
@@ -367,7 +366,7 @@ function assertLibraryKeepsFrozen(creature: Creature): void {
  */
 function assertLibraryTakesCost(cost: CostInterface): void {
   const name = cost.getName();
-  if (name === MSE.NAME) return;
+  if (name === "MSE") return;
   const advertised = nativeBackpropCostCapability();
   if (advertised.includes(name)) return;
   throw new RustTrainDirError(
@@ -670,7 +669,7 @@ export function __resetNativeDeadlineDiagnosticsForTests(): void {
  */
 function costRequestField(cost: CostInterface): { cost?: NativeTrainCost } {
   const name = cost.getName();
-  return name !== MSE.NAME && isNativeTrainCost(name) ? { cost: name } : {};
+  return name !== "MSE" && isNativeTrainCost(name) ? { cost: name } : {};
 }
 
 /** `outputWeights` when set; absent otherwise, so the request stays unweighted. */

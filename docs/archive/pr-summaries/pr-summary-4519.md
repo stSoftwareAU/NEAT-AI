@@ -158,8 +158,27 @@ CI on `ebc166ae`, before the explicit selections in the older tests, reported
 an earlier head is tracked in
 [#4539](https://github.com/stSoftwareAU/NEAT-AI/issues/4539).
 
-The full `./quality.sh` gate was not run for the test-selection changes; the
-affected files were run as listed above, and CI runs the full suite on the
-pushed head.
+The pushed head merges Develop again, including costs and training setup moving
+into NEAT-AI-core ([#4487](https://github.com/stSoftwareAU/NEAT-AI/issues/4487),
+[#4488](https://github.com/stSoftwareAU/NEAT-AI/issues/4488)). The only
+conflicts were the package version in `deno.json`, `neat-ai/Cargo.toml` and
+`Cargo.lock`; all three take Develop's 9.1.122. The native test counts in the
+Test Plan were measured before this merge.
+
+On the merged tree:
+
+- `deno fmt --check`, `deno lint src test bench mod.ts`, `deno check`,
+  `cargo fmt --check` and `cargo clippy` with warnings denied pass.
+- `test/ci/NativeBackpropWorkflow.ts`: **15 passed, 0 failed**.
+  `test/breed/RustCrossoverParity.ts`: **92 passed, 0 failed**.
+- Those two files run together with `RustTrainDirOrdinary.ts`,
+  `RustTrainDirFrozen.ts`, `NativeBackpropCapabilities.ts`, `TrainOptions.ts`,
+  `Checkpoint.ts`, `NativeEngineCache.ts`, `RustCrateVersion.ts` and
+  `FormatConsistency.ts`: **199 passed, 8 failed**. All eight failures are tests
+  that need `libneat_ai_backpropagation`, which was not available for this run.
+  CI runs them on the pushed head.
+
+The full `./quality.sh` gate was not run; CI runs the full suite on the pushed
+head.
 
 Skipped or unverified: GPU smoke testing and native Discovery availability.

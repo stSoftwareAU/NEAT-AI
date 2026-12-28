@@ -24,9 +24,9 @@ import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { GenerationPhaseTiming } from "@config/TrainingEvent.ts";
 import type { EvolveResult as GenerationEvolveResult } from "@neat/NeatEvolution.ts";
 import {
-  isBetterChampion,
-  shouldEarlyStop,
-} from "@costs/CostAwareEarlyStop.ts";
+  wasmCostShouldStopEarly,
+  wasmIsBetterChampion,
+} from "@wasm/WasmStandaloneFunctions.ts";
 import {
   type CheckpointSource,
   writeCreatures,
@@ -150,11 +150,8 @@ export async function finishGeneration(
   let bestCreature = ctx.bestCreature;
   let championImproved = false;
 
-  // Issue #2787: route champion comparison through the cost-aware helper.
-  // Today this remains a strict `score > bestScore` for every cost (NaN-safe)
-  // so existing runs do not regress; the seam is in place for future
-  // cost-specific tie-breaks.
-  if (isBetterChampion(fittestScore, bestScore, config.costName)) {
+  // Strictly better, and a NaN score never wins.
+  if (wasmIsBetterChampion(fittestScore, bestScore)) {
     const errorTmp = getTag(fittest, "error");
     assert(errorTmp, "No error tag found");
 
@@ -257,7 +254,11 @@ export async function finishGeneration(
   // clamped into the cost's natural range (e.g. unit-range CROSS_ENTROPY
   // clamped to [0, 1] vs unbounded MSE); custom JS costs fall back to the
   // legacy `error <= targetError` comparator as a regression guard.
-  const earlyStop = shouldEarlyStop(error, config.targetError, config.costName);
+  const earlyStop = wasmCostShouldStopEarly(
+    error,
+    config.targetError,
+    config.costName,
+  );
   const completed = ctx.interrupted || timedOut || earlyStop ||
     generation >= config.iterations;
 

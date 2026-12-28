@@ -90,8 +90,8 @@ export class SquashEffectivenessTracker {
 
   /**
    * Returns the role for a neuron at `index` within `creature`. The layer
-   * bucket is computed by `computeLayerBucket`, which runs
-   * `computeLayerAssignments` over the entire creature. Callers that mutate one
+   * bucket is computed by `computeLayerBucket`, which works out the depth of
+   * every neuron in the creature. Callers that mutate one
    * neuron at a time should accept the cost; ModSquash mutations are infrequent
    * compared with weight/bias mutations.
    */

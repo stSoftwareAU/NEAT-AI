@@ -1,13 +1,13 @@
 import { assertAlmostEquals, assertEquals } from "@std/assert";
-import { MAPE } from "@costs/MAPE.ts";
+import { BuiltInCost } from "@costs/BuiltInCost.ts";
 
 Deno.test("MAPE - getName returns MAPE", () => {
-  const mape = new MAPE();
+  const mape = new BuiltInCost("MAPE");
   assertEquals(mape.getName(), "MAPE");
 });
 
 Deno.test("MAPE - zero error when target equals output", () => {
-  const mape = new MAPE();
+  const mape = new BuiltInCost("MAPE");
   const target = new Float32Array([1.0, 2.0, 3.0]);
   const output = new Float32Array([1.0, 2.0, 3.0]);
   const error = mape.calculate(target, output);
@@ -15,7 +15,7 @@ Deno.test("MAPE - zero error when target equals output", () => {
 });
 
 Deno.test("MAPE - known calculation", () => {
-  const mape = new MAPE();
+  const mape = new BuiltInCost("MAPE");
   // MAPE = (1/3) * (|(0.9-1)/1| + |(2.1-2)/2| + |(2.85-3)/3|)
   // = (1/3) * (0.1 + 0.05 + 0.05) = 0.0666...
   const target = new Float32Array([1.0, 2.0, 3.0]);
@@ -25,7 +25,7 @@ Deno.test("MAPE - known calculation", () => {
 });
 
 Deno.test("MAPE - single element", () => {
-  const mape = new MAPE();
+  const mape = new BuiltInCost("MAPE");
   const target = new Float32Array([100.0]);
   const output = new Float32Array([90.0]);
   // MAPE = |(90-100)/100| = 0.1
@@ -34,7 +34,7 @@ Deno.test("MAPE - single element", () => {
 });
 
 Deno.test("MAPE - large values", () => {
-  const mape = new MAPE();
+  const mape = new BuiltInCost("MAPE");
   const target = new Float32Array([1000.0]);
   const output = new Float32Array([900.0]);
   // MAPE = |(900-1000)/1000| = 0.1 (same relative error)
@@ -43,7 +43,7 @@ Deno.test("MAPE - large values", () => {
 });
 
 Deno.test("MAPE - scale independence", () => {
-  const mape = new MAPE();
+  const mape = new BuiltInCost("MAPE");
   // Same relative error at different scales should give similar MAPE
   const error1 = mape.calculate(
     new Float32Array([10.0]),
