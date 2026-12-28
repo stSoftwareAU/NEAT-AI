@@ -1,8 +1,9 @@
 # 🧬 Breeding corpora
 
-What the TypeScript answers today when two creatures are compared and lined up
-for breeding, so the Rust in NEAT-AI-core can be checked against it (Issue
-#4474).
+What the TypeScript answered when two creatures were compared and lined up for
+breeding, so the Rust in NEAT-AI-core can be checked against it (Issue #4474).
+The Rust has compared them since Issue #4477. The TypeScript still lines them
+up.
 
 | File                   | Pins                                                                                      | Gate                                |
 | ---------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------- |
@@ -33,15 +34,16 @@ neurons and synapses in an aligned father is the father's own order.
   them by a hash of their UUIDs. No case here turns on that.
 - **Files older than UUIDs are left out.** Core names their neurons
   `legacy-neuron-at-N`, and a match on such a name must not count as shared
-  ancestry. The TypeScript counts it.
+  ancestry. The TypeScript counted it in distance and still does in alignment.
 - **The live path must agree.** Father selection calls
   `createCompatibleFatherFromCreatures`, which does the same on loaded
   creatures. The gate checks that it picks the same names.
 
 ## 🔁 Recording again
 
-Write a new case by hand without `expected`, or change the TypeScript on
-purpose, then:
+The distance answers are final: the TypeScript that gave them is gone. For
+alignment, write a new case by hand without `expected`, or change the TypeScript
+on purpose, then:
 
 ```bash
 deno run -A test/fixtures/breed/record.ts && deno fmt test/fixtures/breed
