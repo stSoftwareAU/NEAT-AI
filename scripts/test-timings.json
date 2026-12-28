@@ -516,7 +516,6 @@
     "test/costs/CostAggregation.ts": 0.001,
     "test/costs/CostAwareEarlyStop.ts": 0.001,
     "test/costs/CostAwareEarlyStopIntegration.ts": 0.001,
-    "test/costs/CostDescriptor.ts": 0.001,
     "test/costs/CostName.ts": 0.001,
     "test/costs/CostNameTypes.ts": 0,
     "test/costs/CostOutputSquash.ts": 0.001,

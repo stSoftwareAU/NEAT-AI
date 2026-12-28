@@ -21,8 +21,8 @@ import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { DEFAULT_SQUASH_EFFECTIVENESS_CONFIG } from "@config/SquashEffectivenessConfig.ts";
 import { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
-import { computeLayerAssignments } from "@propagate/LayerAssignment.ts";
 import { longestSerialChain } from "@propagate/SerialChains.ts";
+import { depthLayers } from "../propagate/_depthLayers.ts";
 
 Deno.test("Step 1 - the tracker's roles cannot distinguish a deep-chain neuron", async () => {
   const json = JSON.parse(
@@ -46,7 +46,7 @@ Deno.test("Step 1 - the tracker's roles cannot distinguish a deep-chain neuron",
   assertEquals(memberRole.layer, "mid", "the run sits in the mid bucket");
 
   // Find a neuron of the same depth band and fan-in that is *not* in the run.
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
   const outputStart = creature.neurons.length - creature.output;
   const memberFanIn = creature.inwardConnections(member.index).length;
   let twin = -1;

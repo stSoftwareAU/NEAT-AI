@@ -49,7 +49,7 @@ import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { TrainingEvent } from "@config/TrainingEvent.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
-import { MSE } from "@costs/MSE.ts";
+import { Costs } from "@costs";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import { trainDir } from "@architecture/Training.ts";
 import {
@@ -341,7 +341,7 @@ export function datasetError(
   creature: Creature,
   data: readonly DataRecordInterface[],
 ): number {
-  const cost = new MSE();
+  const cost = Costs.find("MSE");
   let total = 0;
   for (const record of data) {
     const output = creature.activate(record.input);
@@ -378,7 +378,12 @@ export function trainCreature(
     output: creature.output,
   });
   try {
-    trainDir(creature, dataDir, { iterations, targetError: 0 }, new MSE());
+    trainDir(
+      creature,
+      dataDir,
+      { iterations, targetError: 0 },
+      Costs.find("MSE"),
+    );
   } finally {
     Deno.removeSync(dataDir, { recursive: true });
   }

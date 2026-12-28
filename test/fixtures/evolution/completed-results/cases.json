@@ -1,0 +1,1357 @@
+{
+  "cases": [
+    {
+      "name": "nothing has finished",
+      "notes": "No work, no creatures.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [],
+      "discovery": [],
+      "replay": [],
+      "expected": {
+        "creatures": [],
+        "training": [],
+        "discoveryIDs": [],
+        "replayKeys": [],
+        "discoveryEvents": []
+      }
+    },
+    {
+      "name": "a trained creature",
+      "notes": "It is tagged as trained and with its task.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [
+        {
+          "id": "t1",
+          "durationMs": 10,
+          "error": 0.1,
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        }
+      ],
+      "discovery": [],
+      "replay": [],
+      "expected": {
+        "creatures": [
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "trained" },
+              { "name": "trainID", "value": "t1" },
+              { "name": "trained", "value": "YES" }
+            ]
+          }
+        ],
+        "training": [
+          { "id": "t1", "durationMs": 10 }
+        ],
+        "discoveryIDs": [],
+        "replayKeys": [],
+        "discoveryEvents": []
+      }
+    },
+    {
+      "name": "a trained creature with old tags and a memetic record",
+      "notes": "The tag saying that its approach was logged goes, and so does the memetic record. Other tags stay.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [
+        {
+          "id": "t1",
+          "durationMs": 10,
+          "error": 0.1,
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "fine" },
+              { "name": "approach-logged", "value": "fine" },
+              { "name": "trainID", "value": "t0" },
+              { "name": "error", "value": "0.2" }
+            ],
+            "memetic": {
+              "generation": 3,
+              "score": -0.5,
+              "biases": { "output-0": 0.25 },
+              "weights": [
+                { "fromUUID": "input-0", "toUUID": "output-0", "weight": 1.5 }
+              ]
+            }
+          }
+        }
+      ],
+      "discovery": [],
+      "replay": [],
+      "expected": {
+        "creatures": [
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "trained" },
+              { "name": "trainID", "value": "t1" },
+              { "name": "error", "value": "0.2" },
+              { "name": "trained", "value": "YES" }
+            ]
+          }
+        ],
+        "training": [
+          { "id": "t1", "durationMs": 10 }
+        ],
+        "discoveryIDs": [],
+        "replayKeys": [],
+        "discoveryEvents": []
+      }
+    },
+    {
+      "name": "every variant of one training task",
+      "notes": "In the order trained, backtracked, forward, compact. The backtracked and the forward creature keep the tags they came with.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [
+        {
+          "id": "t1",
+          "durationMs": 10,
+          "error": 0.1,
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              { "type": "hidden", "uuid": "h", "bias": 0.5, "squash": "TANH" },
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "h" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "h" },
+              { "weight": 2, "fromUUID": "h", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          },
+          "backtracked": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              { "type": "hidden", "uuid": "h", "bias": 0.5, "squash": "TANH" },
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.25, "fromUUID": "input-0", "toUUID": "h" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "h" },
+              { "weight": 2, "fromUUID": "h", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "backtracked" },
+              { "name": "trainID", "value": "t1" }
+            ]
+          },
+          "forward": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              { "type": "hidden", "uuid": "h", "bias": 0.5, "squash": "TANH" },
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.75, "fromUUID": "input-0", "toUUID": "h" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "h" },
+              { "weight": 2, "fromUUID": "h", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "forward" },
+              { "name": "trainID", "value": "t1" }
+            ]
+          },
+          "compact": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.625, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "old-neurons", "value": "4" },
+              { "name": "approach-logged", "value": "compact" }
+            ],
+            "memetic": {
+              "generation": 3,
+              "score": -0.5,
+              "biases": { "output-0": 0.25 },
+              "weights": [
+                { "fromUUID": "input-0", "toUUID": "output-0", "weight": 1.625 }
+              ]
+            }
+          }
+        }
+      ],
+      "discovery": [],
+      "replay": [],
+      "expected": {
+        "creatures": [
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              { "type": "hidden", "uuid": "h", "bias": 0.5, "squash": "TANH" },
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "h" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "h" },
+              { "weight": 2, "fromUUID": "h", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "trained" },
+              { "name": "trainID", "value": "t1" },
+              { "name": "trained", "value": "YES" }
+            ]
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              { "type": "hidden", "uuid": "h", "bias": 0.5, "squash": "TANH" },
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.25, "fromUUID": "input-0", "toUUID": "h" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "h" },
+              { "weight": 2, "fromUUID": "h", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "backtracked" },
+              { "name": "trainID", "value": "t1" }
+            ]
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              { "type": "hidden", "uuid": "h", "bias": 0.5, "squash": "TANH" },
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.75, "fromUUID": "input-0", "toUUID": "h" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "h" },
+              { "weight": 2, "fromUUID": "h", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "forward" },
+              { "name": "trainID", "value": "t1" }
+            ]
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.625, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "old-neurons", "value": "4" },
+              { "name": "approach", "value": "compact" },
+              { "name": "trainID", "value": "t1" },
+              { "name": "trained", "value": "YES" }
+            ]
+          }
+        ],
+        "training": [
+          { "id": "t1", "durationMs": 10 }
+        ],
+        "discoveryIDs": [],
+        "replayKeys": [],
+        "discoveryEvents": []
+      }
+    },
+    {
+      "name": "three training tasks",
+      "notes": "The last to finish is merged first.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [
+        {
+          "id": "t1",
+          "durationMs": 30,
+          "error": 0.1,
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        },
+        {
+          "id": "t2",
+          "durationMs": 20,
+          "error": 0.1,
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.25, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        },
+        {
+          "id": "t3",
+          "durationMs": 10,
+          "error": 0.1,
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.75, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        }
+      ],
+      "discovery": [],
+      "replay": [],
+      "expected": {
+        "creatures": [
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.75, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "trained" },
+              { "name": "trainID", "value": "t3" },
+              { "name": "trained", "value": "YES" }
+            ]
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.25, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "trained" },
+              { "name": "trainID", "value": "t2" },
+              { "name": "trained", "value": "YES" }
+            ]
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "trained" },
+              { "name": "trainID", "value": "t1" },
+              { "name": "trained", "value": "YES" }
+            ]
+          }
+        ],
+        "training": [
+          { "id": "t3", "durationMs": 10 },
+          { "id": "t2", "durationMs": 20 },
+          { "id": "t1", "durationMs": 30 }
+        ],
+        "discoveryIDs": [],
+        "replayKeys": [],
+        "discoveryEvents": []
+      }
+    },
+    {
+      "name": "training that ended without an error to measure",
+      "notes": "Its creatures are dropped, and it is not among the merged tasks.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [
+        {
+          "id": "t1",
+          "durationMs": 10,
+          "error": 0.1,
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        },
+        {
+          "id": "t2",
+          "durationMs": 10,
+          "error": null,
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.25, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          },
+          "compact": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.125, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        }
+      ],
+      "discovery": [],
+      "replay": [],
+      "expected": {
+        "creatures": [
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "trained" },
+              { "name": "trainID", "value": "t1" },
+              { "name": "trained", "value": "YES" }
+            ]
+          }
+        ],
+        "training": [
+          { "id": "t1", "durationMs": 10 }
+        ],
+        "discoveryIDs": [],
+        "replayKeys": [],
+        "discoveryEvents": []
+      }
+    },
+    {
+      "name": "a discovery that found an improvement",
+      "notes": "The creature joins with the tags it came with.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [],
+      "discovery": [
+        {
+          "id": "d1",
+          "durationMs": 40,
+          "improvedCreature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "discovery" }
+            ]
+          }
+        }
+      ],
+      "replay": [],
+      "expected": {
+        "creatures": [
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "discovery" }
+            ]
+          }
+        ],
+        "training": [],
+        "discoveryIDs": [
+          "d1"
+        ],
+        "replayKeys": [],
+        "discoveryEvents": [
+          { "outcome": "improved", "elapsedMs": 40 }
+        ]
+      }
+    },
+    {
+      "name": "discoveries that found nothing",
+      "notes": "Each is reported with why, the last to finish first, and nothing joins.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [],
+      "discovery": [
+        { "id": "d1", "durationMs": 40 },
+        { "id": "d2", "durationMs": 41, "analysisOutcome": "completed" },
+        { "id": "d3", "durationMs": 42, "analysisOutcome": "stalled" },
+        {
+          "id": "d4",
+          "durationMs": 43,
+          "analysisOutcome": "heap-aborted",
+          "heapAbortedAtExtensionBoundary": true
+        }
+      ],
+      "replay": [],
+      "expected": {
+        "creatures": [],
+        "training": [],
+        "discoveryIDs": [],
+        "replayKeys": [],
+        "discoveryEvents": [
+          { "outcome": "heap_critical_skip", "elapsedMs": 43 },
+          { "outcome": "analysis_incomplete", "elapsedMs": 42 },
+          { "outcome": "no_change", "elapsedMs": 41 },
+          { "outcome": "no_change", "elapsedMs": 40 }
+        ]
+      }
+    },
+    {
+      "name": "a discovery that runs backwards",
+      "notes": "The champion is forward only and the found creature is not, so the whole merge is refused.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [],
+      "discovery": [
+        {
+          "id": "d1",
+          "durationMs": 40,
+          "improvedCreature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": false,
+            "neurons": [
+              { "type": "hidden", "uuid": "h", "bias": 0.5, "squash": "TANH" },
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1, "fromUUID": "input-0", "toUUID": "h" },
+              { "weight": 1, "fromUUID": "output-0", "toUUID": "h" },
+              { "weight": 2, "fromUUID": "h", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        }
+      ],
+      "replay": [],
+      "expected": { "refused": "INVALID_CREATURE" }
+    },
+    {
+      "name": "replays",
+      "notes": "Merged in the order they finished, unlike the rest, and tagged as replayed. One without a key goes by `replay`, and one without an improvement adds nothing.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [],
+      "discovery": [],
+      "replay": [
+        {
+          "key": "r1",
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        },
+        {},
+        {
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.75, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        }
+      ],
+      "expected": {
+        "creatures": [
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "discovery-replay" }
+            ]
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.75, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "discovery-replay" }
+            ]
+          }
+        ],
+        "training": [],
+        "discoveryIDs": [],
+        "replayKeys": [
+          "r1",
+          "replay"
+        ],
+        "discoveryEvents": []
+      }
+    },
+    {
+      "name": "all three kinds of work",
+      "notes": "Training first, then discovery, then replays.",
+      "fittest": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0.25,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          { "weight": 1, "fromUUID": "input-0", "toUUID": "output-0" },
+          { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+        ],
+        "input": 2,
+        "output": 1
+      },
+      "training": [
+        {
+          "id": "t1",
+          "durationMs": 10,
+          "error": 0.1,
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        },
+        {
+          "id": "t2",
+          "durationMs": 10,
+          "error": 0.1,
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.25, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        }
+      ],
+      "discovery": [
+        {
+          "id": "d1",
+          "durationMs": 40,
+          "improvedCreature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.375, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        },
+        {
+          "id": "d2",
+          "durationMs": 41,
+          "improvedCreature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.875, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        }
+      ],
+      "replay": [
+        {
+          "key": "r1",
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.625, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        },
+        {
+          "key": "r2",
+          "creature": {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.125, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          }
+        }
+      ],
+      "expected": {
+        "creatures": [
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.25, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "trained" },
+              { "name": "trainID", "value": "t2" },
+              { "name": "trained", "value": "YES" }
+            ]
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.5, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "trained" },
+              { "name": "trainID", "value": "t1" },
+              { "name": "trained", "value": "YES" }
+            ]
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.875, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.375, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.625, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "discovery-replay" }
+            ]
+          },
+          {
+            "semanticVersion": "4.0.0",
+            "forwardOnly": true,
+            "neurons": [
+              {
+                "type": "output",
+                "uuid": "output-0",
+                "bias": 0.25,
+                "squash": "IDENTITY"
+              }
+            ],
+            "synapses": [
+              { "weight": 1.125, "fromUUID": "input-0", "toUUID": "output-0" },
+              { "weight": 1, "fromUUID": "input-1", "toUUID": "output-0" }
+            ],
+            "input": 2,
+            "output": 1,
+            "tags": [
+              { "name": "approach", "value": "discovery-replay" }
+            ]
+          }
+        ],
+        "training": [
+          { "id": "t2", "durationMs": 10 },
+          { "id": "t1", "durationMs": 10 }
+        ],
+        "discoveryIDs": [
+          "d2",
+          "d1"
+        ],
+        "replayKeys": [
+          "r1",
+          "r2"
+        ],
+        "discoveryEvents": [
+          { "outcome": "improved", "elapsedMs": 41 },
+          { "outcome": "improved", "elapsedMs": 40 }
+        ]
+      }
+    }
+  ]
+}
