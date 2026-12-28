@@ -27,7 +27,7 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { compileCreatureToWasm } from "@wasm/CompileToWasm.ts";
 import { WasmCreatureActivation } from "@wasm/WasmActivation.ts";
 import { initWasmActivation } from "@wasm/WasmModuleLoader.ts";
@@ -52,8 +52,7 @@ function buildGrq7Shape(): Creature {
     attempt < GRQ7_HIDDEN * 5 && added < GRQ7_HIDDEN;
     attempt++
   ) {
-    const op = new AddNeuron(creature);
-    if (op.mutate()) {
+    if (takeMutationTurn(creature, [{ operator: "ADD_NODE" }]).changed) {
       added++;
     }
   }
