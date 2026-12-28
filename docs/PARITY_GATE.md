@@ -38,7 +38,8 @@ flowchart LR
 - Any time `wasm_activation/pkg` is refreshed.
 - Before deleting TypeScript that has moved to the Rust library in `neat-ai/`.
 
-CI runs it on every PR (`.github/workflows/rust.yml`).
+CI runs it on every PR (`.github/workflows/rust.yml`), with `--skip-sync`
+because it has already checked the bundle against its pin.
 
 The full `./quality.sh` remains the release-wide quality gate; the parity gate
 is a focused alignment check.

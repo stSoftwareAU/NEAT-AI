@@ -54,5 +54,8 @@ jobs:
           cargo install -q --locked --version 0.20.2 cargo-deny
           cargo deny --locked check
 
+      # The setup step above has already checked the bundle against its pin.
+      # Without --skip-sync the gate would fetch NEAT-AI-core's newest bundle, so
+      # a change there could fail an unrelated PR here.
       - name: Run the parity gate
-        run: ./scripts/parity-gate.sh
+        run: ./scripts/parity-gate.sh --skip-sync
