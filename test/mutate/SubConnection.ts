@@ -195,29 +195,24 @@ Deno.test("SubConnection - focus list limits removable connections", () => {
 });
 
 Deno.test("SubConnection - focus list returns false when no focused connections are eligible", () => {
-  // Create a creature where the focused neuron has no removable forward
-  // connections, so the mutation should return false
+  // Input 2 feeds nothing, so nothing in focus can be removed.
   const creature = Creature.fromJSON({
     neurons: [
-      { type: "output", squash: "LOGISTIC", bias: 0.1, index: 2 },
+      { type: "output", squash: "LOGISTIC", bias: 0.1, index: 3 },
     ],
     synapses: [
-      { from: 0, to: 2, weight: 1.0 },
-      { from: 1, to: 2, weight: 0.8 },
+      { from: 0, to: 3, weight: 1.0 },
+      { from: 1, to: 3, weight: 0.8 },
     ],
-    input: 2,
+    input: 3,
     output: 1,
   });
 
   creatureValidate(creature);
 
-  // Focus on an input neuron (index 0) — its only connections are to the
-  // output which may not be removable in a minimal network
   const mutator = new SubConnection(creature);
-  // Use an invalid/nonexistent focus index to ensure no eligible connections
-  const changed = mutator.mutate([99]);
+  const changed = mutator.mutate([2]);
 
-  // With a focus index that doesn't match any neuron, nothing should be removed
   assertFalse(
     changed,
     "Should return false when focus list has no matching connections",

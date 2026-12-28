@@ -546,8 +546,8 @@ neighbouring paths currently run in TypeScript, pending the
   that _survive_ a removal, that diff must carry the survivor rewrite (type,
   bias, squash and existing-synapse weight), not membership alone.
 
-Forward-synapse mutation pruning already calls core through
-`src/mutate/SubConnection.ts`. Discovery
+The mutation operators already prune in core, through
+`src/mutate/MutationTurn.ts`. Discovery
 `src/architecture/ErrorGuidedStructuralEvolution/DiscoverySynapseOps.ts` still
 filters the nominated edge in TypeScript and calls core-backed orphan cleanup;
 its candidate application moves with the discovery cycle.

@@ -89,6 +89,18 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4453:** every mutation operator, and the repair after them, runs in
+  NEAT-AI-core. `Mutator` gives a creature's whole turn to
+  `mutate_creature_turn` in one call, with the random numbers from here, so a
+  seeded run stays repeatable but does not repeat what an earlier version made.
+  A turn on a creature of about 2,100 neurons takes 61 to 96 ms, where it took
+  71 to 148 ms. Two things differ in an ordinary run: an `IF` that cannot hear a
+  condition, a positive and a negative becomes an `IDENTITY`, where it was given
+  a random squash or had a connection moved from one role to another; and a
+  neuron is not given a squash that its connections cannot carry. Core's
+  `mutate` module lists every difference. Cancelling a generation takes effect
+  between two creatures' turns, no longer within one.
+
 - **Issue #4417:** discovery's error recording runs in NEAT-AI-core
   (`ErrorRecorder`, core #1083). `Creature.record()` and discovery's sample loop
   call it through `src/wasm/WasmErrorRecorder.ts`, and the TypeScript recorder,

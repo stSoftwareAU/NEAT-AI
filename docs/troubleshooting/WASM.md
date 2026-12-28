@@ -449,8 +449,8 @@ supported workaround.
 attempted to build a `CompiledNetwork` from a freshly bred or mutated creature
 and the WASM constructor trapped (typically `RuntimeError: unreachable`). Rather
 than letting the bad topology contaminate training, the producers drop the
-offspring (`Offspring.breed`) or revert the mutation
-(`Mutator.repairAfterMutation`) and write a diagnostic dump.
+offspring (`Offspring.breed`) or revert the creature's whole turn to mutate
+(`Mutator.mutate`) and write a diagnostic dump.
 
 **Where the dumps land:**
 
@@ -469,19 +469,19 @@ Each dump consists of several files sharing the same timestamp suffix:
 
 **Replay metadata** (`*-context-*.json`):
 
-| Field                                | Path      | Meaning                                                |
-| ------------------------------------ | --------- | ------------------------------------------------------ |
-| `motherUuid` / `fatherUuid`          | offspring | parent stable identifiers                              |
-| `offspringUuid`                      | offspring | child stable identifier                                |
-| `breedSeed`                          | offspring | active PRNG seed at the time of the breed, or `"n/a"`  |
-| `mutationName`                       | mutator   | the operator that was just applied (e.g. `ADD_NODE`)   |
-| `creatureUuid`                       | mutator   | creature stable identifier                             |
-| `prngSeed`                           | mutator   | active PRNG seed, or `"n/a"` when the RNG was unseeded |
-| `prngSeeded`                         | both      | whether the active RNG was deterministic               |
-| `trapMessage`                        | both      | the `WasmBinaryValidator` trap message                 |
-| `preFixOffspring` / `preFixCreature` | both      | post-splice/post-mutation export _before_ `fix()` ran  |
-| `preMutationCreature`                | mutator   | shallow clone of the creature _before_ `mutate()` ran  |
-| `neuronCount` etc.                   | both      | shape summary at the time of rejection                 |
+| Field                       | Path      | Meaning                                                        |
+| --------------------------- | --------- | -------------------------------------------------------------- |
+| `motherUuid` / `fatherUuid` | offspring | parent stable identifiers                                      |
+| `offspringUuid`             | offspring | child stable identifier                                        |
+| `breedSeed`                 | offspring | active PRNG seed at the time of the breed, or `"n/a"`          |
+| `mutationName`              | mutator   | the operator that was just applied (e.g. `ADD_NODE`)           |
+| `creatureUuid`              | mutator   | creature stable identifier                                     |
+| `prngSeed`                  | mutator   | active PRNG seed, or `"n/a"` when the RNG was unseeded         |
+| `prngSeeded`                | both      | whether the active RNG was deterministic                       |
+| `trapMessage`               | both      | the `WasmBinaryValidator` trap message                         |
+| `preFixOffspring`           | offspring | post-splice export _before_ `fix()` ran                        |
+| `preMutationCreature`       | mutator   | the creature as core was given it, _before_ its turn to mutate |
+| `neuronCount` etc.          | both      | shape summary at the time of rejection                         |
 
 **Replaying offline:**
 
@@ -492,9 +492,9 @@ Each dump consists of several files sharing the same timestamp suffix:
    `Offspring.breed(mother, father, …)`; the same combination of seed + parents
    reproduces the failure.
 4. For mutator: load `preMutationCreature` with `Creature.fromJSON`, call
-   `mutator.mutateCreature(creature, Mutation[mutationName])`, then
-   `mutator.repairAfterMutation(creature)` — the gate should reject again,
-   confirming the dump is replay-ready.
+   `mutator.mutateCreature(creature, Mutation[mutationName])`, which repairs it
+   too, then `mutator.repairAfterMutation(creature)` — the gate should reject
+   again, confirming the dump is replay-ready.
 
 > [!TIP]
 > The dump filename prefixes are intentionally greppable. To list every
