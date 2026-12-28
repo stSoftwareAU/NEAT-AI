@@ -8,6 +8,8 @@ import type { Synapse } from "@architecture/Synapse.ts";
 import { PruneConnectionOperator } from "@mutate/PruneConnectionOperator.ts";
 
 export class SubConnection extends PruneConnectionOperator {
+  protected readonly label = "SubConnection";
+
   /** A forward connection with either end in focus. */
   protected isCandidate(synapse: Synapse, focusList?: number[]): boolean {
     // Self and back connections belong to SubSelfCon / SubBackCon.

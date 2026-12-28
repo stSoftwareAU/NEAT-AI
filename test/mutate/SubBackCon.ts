@@ -6,6 +6,8 @@ import { assert, assertEquals, assertFalse } from "@std/assert";
 import { Creature } from "@creature";
 import { SubBackCon } from "@mutate/SubBackCon.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import { getLogger, setLogger } from "@utils/Logger.ts";
 import {
   getRandomNumberGenerator,
   setRandomNumberGenerator,
@@ -192,6 +194,20 @@ Deno.test("SubBackCon - focus list restricts which connections can be removed", 
   assertEquals(creature.getSynapse(3, 2), null);
 });
 
+Deno.test("SubBackCon - needs both ends of a connection in focus", () => {
+  // Neuron 2 feeds only the output, so 3 is not in its focus: only the target
+  // of 3->2 is.
+  const creature = build([
+    { from: 0, to: 2, weight: 1.0 },
+    { from: 1, to: 3, weight: 0.9 },
+    { from: 2, to: 4, weight: 0.8 },
+    { from: 3, to: 2, weight: 0.6 },
+    { from: 3, to: 4, weight: 0.4 },
+  ]);
+
+  assertLeftAlone(creature, [2]);
+});
+
 Deno.test("SubBackCon - removes one role of a backward connection into an IF", () => {
   const synapses: Synapse[] = [
     { from: 0, to: 2, weight: 1.0, type: "condition" },
@@ -223,8 +239,11 @@ Deno.test("SubBackCon - leaves a frozen backward connection in place", () => {
   const creature = build(
     bothWays().map((s) => s.from > s.to ? { ...s, frozen: true } : s),
   );
+  const memetic = { generation: 1, score: -0.5, biases: {}, weights: [] };
+  creature.memetic = memetic;
 
   assertLeftAlone(creature);
+  assertEquals(creature.memetic, memetic, "a refusal keeps the record");
 });
 
 Deno.test("SubBackCon - removes connection and reduces synapse count", () => {
@@ -278,4 +297,52 @@ Deno.test("SubBackCon - should delete memetic property after mutation", () => {
   creatureValidate(creature);
 
   assertEquals(creature.memetic, undefined, "Memetic should be deleted");
+});
+
+Deno.test("SubBackCon - drops the memetic record without a stale-file warning (#4062)", () => {
+  const creature = Creature.fromJSON({
+    input: 2,
+    output: 1,
+    neurons: [
+      { uuid: "h-1", type: "hidden", squash: "TANH", bias: 0 },
+      { uuid: "h-2", type: "hidden", squash: "TANH", bias: 0 },
+      { uuid: "output-0", type: "output", squash: "LOGISTIC", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "h-1", weight: 1 },
+      { fromUUID: "input-1", toUUID: "h-2", weight: 1 },
+      { fromUUID: "h-1", toUUID: "output-0", weight: 1 },
+      { fromUUID: "h-2", toUUID: "h-1", weight: 1 },
+      { fromUUID: "h-2", toUUID: "output-0", weight: 1 },
+    ],
+    memetic: {
+      generation: 3,
+      score: -0.5,
+      biases: {},
+      weights: [{ fromUUID: "h-2", toUUID: "output-0", weight: 1 }],
+      ancestry: [{
+        generation: 2,
+        score: -0.6,
+        biases: {},
+        weights: [{ fromUUID: "h-2", toUUID: "h-1", weight: 1 }],
+      }],
+    },
+  } as unknown as CreatureExport);
+  const warnings: string[] = [];
+  const previous = getLogger();
+  setLogger({
+    ...previous,
+    warn: (...args: unknown[]) => warnings.push(args.map(String).join(" ")),
+  });
+  try {
+    assert(new SubBackCon(creature).mutate());
+  } finally {
+    setLogger(previous);
+  }
+  creatureValidate(creature);
+  assertEquals(
+    warnings.filter((warning) => warning.includes("Issue #4062")),
+    [],
+  );
+  assertEquals(creature.memetic, undefined);
 });

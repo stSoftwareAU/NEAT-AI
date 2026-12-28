@@ -9,10 +9,13 @@
  * connections (Issue #4464). This can move back to `CoreMutationOperator` once
  * core picks backward ones.
  */
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { Synapse } from "@architecture/Synapse.ts";
 import { PruneConnectionOperator } from "@mutate/PruneConnectionOperator.ts";
 
 export class SubBackCon extends PruneConnectionOperator {
+  protected readonly label = "SubBackCon";
+
   /** A backward connection with both ends in focus. */
   protected isCandidate(synapse: Synapse, focusList?: number[]): boolean {
     if (synapse.from <= synapse.to) return false;
@@ -21,9 +24,10 @@ export class SubBackCon extends PruneConnectionOperator {
       this.creature.inFocus(synapse.from, focusList);
   }
 
-  protected override performMutation(focusList?: number[]): boolean {
-    const changed = super.performMutation(focusList);
-    if (changed) delete this.creature.memetic;
-    return changed;
+  protected override exportForPrune(): CreatureExport {
+    const exported = super.exportForPrune();
+    // The memetic record describes the creature before the change.
+    delete exported.memetic;
+    return exported;
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Rust makes the mutations TypeScript made, given the same draws (Issue #4453).
+ * Core makes the recorded change to a creature, given the same draws (Issue #4453).
  *
  * The SUB_SELF_CONN cases in `test/data/recorded-mutations.json` are what the
  * TypeScript operator did to small random creatures at 16ae08b, the last commit

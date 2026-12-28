@@ -31,6 +31,7 @@
 import type { Synapse } from "@architecture/Synapse.ts";
 import { neuronUuid } from "@neuron/NeuronSerialization.ts";
 import type { Creature } from "@creature";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { AbstractMutationOperator } from "@mutate/AbstractMutationOperator.ts";
@@ -50,11 +51,22 @@ function endpointUuid(creature: Creature, index: number): string {
 }
 
 export abstract class PruneConnectionOperator extends AbstractMutationOperator {
+  /**
+   * The operator's name in logs, and the source tag given to `loadFrom`. A
+   * literal, because a minified build renames classes.
+   */
+  protected abstract readonly label: string;
+
   /** Whether this operator may remove `synapse`. */
   protected abstract isCandidate(
     synapse: Synapse,
     focusList?: number[],
   ): boolean;
+
+  /** The creature as handed to core. */
+  protected exportForPrune(): CreatureExport {
+    return this.creature.exportJSON();
+  }
 
   /**
    * Subtract a connection from the network.
@@ -65,7 +77,6 @@ export abstract class PruneConnectionOperator extends AbstractMutationOperator {
   protected performMutation(focusList?: number[]): boolean {
     const creature = this.creature;
     const rng = getRandomNumberGenerator();
-    const label = this.constructor.name;
 
     const possible = creature.synapses.filter((synapse) =>
       this.isCandidate(synapse, focusList)
@@ -81,7 +92,7 @@ export abstract class PruneConnectionOperator extends AbstractMutationOperator {
     // Issue #3873: the identity of a synapse is the `(from, to, type)` triple,
     // not the ordered pair — an `IF` target may be fed once per branch by one
     // source, so naming the pair alone would remove a branch nobody chose.
-    const outcome = corePruneSynapse(creature.exportJSON(), {
+    const outcome = corePruneSynapse(this.exportForPrune(), {
       fromUUID: endpointUuid(creature, chosen.from),
       toUUID,
       type: chosen.type,
@@ -92,7 +103,7 @@ export abstract class PruneConnectionOperator extends AbstractMutationOperator {
       // unchanged — reported rather than swallowed, and never retried against
       // a superseded rewrite.
       getLogger().warn(
-        `[${label}] core refused to remove the synapse: ` +
+        `[${this.label}] core refused to remove the synapse: ` +
           `${outcome.reason} — ${outcome.message}`,
       );
       return false;
@@ -101,7 +112,7 @@ export abstract class PruneConnectionOperator extends AbstractMutationOperator {
     // The answer is already canonical and core-validated. `loadFrom` sheds the
     // content-derived creature uuid the edit invalidated, and carries the
     // memetic record core pruned entry by entry.
-    creature.loadFrom(outcome.creature, false, label);
+    creature.loadFrom(outcome.creature, false, this.label);
 
     // Issue #3971: the target of the removed synapse is the mutation site.
     // Resolve by wire UUID after loadFrom — prune can cascade-remove neurons
