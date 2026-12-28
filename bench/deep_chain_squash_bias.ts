@@ -45,8 +45,10 @@ import {
   computeSquashHistogram,
   type SquashHistogram,
 } from "@neat/SquashHistogram.ts";
-import type { ZeroGradientCause } from "@propagate/GradientDepthBuckets.ts";
-import { probeGradientDepth } from "@propagate/GradientDepthProbe.ts";
+import {
+  probeGradientDepth,
+  type ZeroGradientCause,
+} from "@propagate/GradientDepthProbe.ts";
 import { longestSerialChain } from "@propagate/SerialChains.ts";
 import {
   createSeededRng,

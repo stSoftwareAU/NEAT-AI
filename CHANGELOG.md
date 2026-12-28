@@ -26,6 +26,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4493:** what evolution does today is written down before a Rust loop
+  replaces it. `test/fixtures/evolution/` holds one whole generation and the
+  merging of finished training and discovery work. `bench/evolution/` holds the
+  frozen comparison: ten seeds on public data, the rule and the TypeScript
+  results. The score-per-hour harness takes `--creature` and `--cost`, and `0`
+  for no generation cap or no time budget.
+
 - **GRQ #5914:** a discovery round no longer skips analysis because the corpus
   is large. When the measured record rate cannot cover the whole shuffled file
   list, recording narrows to the prefix it can finish (`planRecordFileSetSize`,
@@ -88,6 +95,30 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   trainer.
 
 ### Changed
+
+- **Issue #4488:** the setup around training runs in NEAT-AI-core: the training
+  options, neuron depths, layer buckets, serial chains, synthetic synapses and
+  the gradient depth probe. The answers are the same, with one difference: a
+  training option of the wrong type, such as a text learning rate, is now
+  refused with a `ConfigurationError`.
+- **Issue #4487:** the built-in costs run in NEAT-AI-core. Each record's error,
+  the dataset figure, the task descriptors, the default output squash, early
+  stop, the champion rule and the list of costs that take output weights now
+  come from core, and the TypeScript copies are gone. Two behaviours differ: a
+  record with a different number of targets and outputs is refused by every
+  built-in cost, and `CROSS_ENTROPY` names the first output outside [0, 1].
+  Custom costs are unchanged.
+- **BREAKING — Issue #4467:** the discovery failure cache runs in Rust, and
+  every machine that runs discovery needs this repository's own library,
+  `libneat_ai`. Install it with `./scripts/runlib.sh`, or set
+  `NEAT_AI_LIB_PATH`. There is no fallback: without it a discovery run stops and
+  says so. Caches written before still work, because the files, their names and
+  the order of eviction are the same.
+
+  A cache file that is damaged, or that cannot be read or written, now stops the
+  run with a `CACHE_UNUSABLE` error that names it. Before, a damaged file
+  counted as a known failure, and a read error as a miss. See
+  [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 
 - **NEAT-AI-core#1106:** the Semgrep pull request scan is NEAT-AI-core's shared
   action, so the family keeps one Semgrep version. It scans the whole repository

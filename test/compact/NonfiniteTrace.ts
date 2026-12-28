@@ -45,7 +45,7 @@ function finalise(creature: Creature, plankConstant = 1e-7) {
       bestTraceJSON: creature.traceJSON(),
       timedOut: true,
     },
-    createBackPropagationConfig({ plankConstant }),
+    { ...createBackPropagationConfig(), plankConstant },
     1,
     false,
     undefined,

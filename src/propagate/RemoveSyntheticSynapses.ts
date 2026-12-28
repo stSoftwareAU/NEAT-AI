@@ -20,9 +20,7 @@ import {
   type CoreCompactProbeSynapse,
   finaliseExactZero,
 } from "@wasm/WasmCompactCreature.ts";
-
-/** Default threshold: same as the backpropagation plankConstant. */
-const DEFAULT_THRESHOLD = 0.000_000_1;
+import { coreUntrainedConnections } from "@wasm/WasmTrainingSupport.ts";
 
 /**
  * Wire endpoint for a runtime neuron index, matching `Creature.exportJSON()`:
@@ -49,12 +47,15 @@ export interface RemoveSyntheticSynapsesResult {
 function selectUntrainedProbes(
   creature: Creature,
   syntheticKeys: Set<string>,
-  threshold: number,
+  threshold: number | undefined,
 ): Synapse[] {
-  return creature.synapses.filter((synapse) =>
-    syntheticKeys.has(`${synapse.from}-${synapse.to}`) &&
-    !synapse.type &&
-    !(Math.abs(synapse.weight) > threshold)
+  const probes = creature.synapses.filter((synapse) =>
+    syntheticKeys.has(`${synapse.from}-${synapse.to}`) && !synapse.type
+  );
+  const weights = Float64Array.from(probes, ({ weight }) => weight);
+  return Array.from(
+    coreUntrainedConnections(weights, threshold),
+    (index) => probes[index],
   );
 }
 
@@ -62,7 +63,6 @@ function selectUntrainedProbes(
  * Disconnect the untrained synthetic synapses, for a run already past its
  * deadline (Issue #4394). It only undoes edges `generateSyntheticSynapses`
  * inserted, so every original edge remains and no orphan clean-up is needed.
- * No core call.
  *
  * @param creature The creature to prune (modified in place)
  * @param syntheticKeys Set of "from-to" keys identifying synthetic synapses
@@ -71,7 +71,7 @@ function selectUntrainedProbes(
 export function dropSyntheticProbes(
   creature: Creature,
   syntheticKeys: Set<string> | undefined,
-  threshold: number = DEFAULT_THRESHOLD,
+  threshold?: number,
 ): void {
   if (!syntheticKeys || syntheticKeys.size === 0) return;
   const doomed = selectUntrainedProbes(creature, syntheticKeys, threshold);
@@ -108,7 +108,7 @@ export function dropSyntheticProbes(
 export function removeSyntheticSynapses(
   creature: Creature,
   syntheticKeys: Set<string>,
-  threshold: number = DEFAULT_THRESHOLD,
+  threshold?: number,
 ): RemoveSyntheticSynapsesResult {
   if (syntheticKeys.size === 0) {
     return { removed: 0 };

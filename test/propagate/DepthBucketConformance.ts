@@ -1,19 +1,19 @@
 /**
- * Replays `test/fixtures/depth/` against `computeLayerAssignments`.
+ * Replays `test/fixtures/depth/` against `depthPerNeuron`.
  *
  * Issue #3972 — a per-depth gradient profile is only comparable across engines
  * if the engines agree on what "depth" means first. This corpus is the
- * executable definition NEAT-AI-core and NEAT-AI-Backpropagation port against;
- * this runner is the TypeScript half, so any drift in the reference
- * implementation fails on the offending case name rather than silently
- * invalidating a measured profile.
+ * executable definition NEAT-AI-core and NEAT-AI-Backpropagation follow; this
+ * runner holds NEAT-AI's own depths, which core works out, to it, so any drift
+ * fails on the offending case name rather than silently invalidating a measured
+ * profile.
  */
 
 import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { computeLayerAssignments } from "@propagate/LayerAssignment.ts";
 import { longestSerialChain } from "@propagate/SerialChains.ts";
+import { depthLayers } from "./_depthLayers.ts";
 
 interface TopologyCase {
   name: string;
@@ -25,7 +25,7 @@ interface TopologyCase {
 /** Depth per neuron, keyed the way the corpus keys it. */
 function depthByUuid(creature: Creature): Record<string, number> {
   const depth: Record<string, number> = {};
-  for (const [level, indexes] of computeLayerAssignments(creature)) {
+  for (const [level, indexes] of depthLayers(creature)) {
     for (const index of indexes) {
       const neuron = creature.neurons[index];
       const key = neuron.type === "input" ? `input-${index}` : neuron.uuid!;
@@ -35,7 +35,7 @@ function depthByUuid(creature: Creature): Record<string, number> {
   return depth;
 }
 
-Deno.test("DepthBucketConformance - topology cases match computeLayerAssignments", async () => {
+Deno.test("DepthBucketConformance - topology cases match depthPerNeuron", async () => {
   const corpus: { cases: TopologyCase[] } = JSON.parse(
     await Deno.readTextFile("test/fixtures/depth/topology.json"),
   );
@@ -43,7 +43,7 @@ Deno.test("DepthBucketConformance - topology cases match computeLayerAssignments
 
   for (const testCase of corpus.cases) {
     const creature = Creature.fromJSON(testCase.creature);
-    const layers = computeLayerAssignments(creature);
+    const layers = depthLayers(creature);
 
     assertEquals(
       depthByUuid(creature),
@@ -66,7 +66,7 @@ Deno.test("DepthBucketConformance - the GRQ creature bucket profile is frozen", 
     JSON.parse(await Deno.readTextFile(corpus.creatureFile)),
   );
 
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
   const maxDepth = Math.max(...layers.keys());
   assertEquals(maxDepth, corpus.expect.maxDepth);
   assertEquals(creature.neurons.length, corpus.expect.neurons);

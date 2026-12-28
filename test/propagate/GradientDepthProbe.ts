@@ -255,7 +255,7 @@ Deno.test("GradientDepthProbe - quantile truncation is reported, never silent", 
 
 Deno.test("GradientDepthProbe - a MINIMUM runner-up inside the window still carries gradient", async () => {
   await initWasmForTests();
-  // The engine leaks `RUNNER_UP_LEAK_FRACTION * proximity` of the error to a
+  // The engine leaks up to 15% of the error to a
   // loser within 20% of the winner's magnitude (Issue #1874); a probe that
   // ignored that would report a dead route the trainer still feeds.
   const creature = Creature.fromJSON({
