@@ -152,7 +152,7 @@ Deno.test("combo-successful failures are cached (phase 2 cache)", async () => {
   }
 });
 
-Deno.test("isCandidateCachedSync returns false when cache dir doesn't exist", async () => {
+Deno.test("isCandidateCachedSync returns false when cache dir doesn't exist", () => {
   const nonExistentDir = "/tmp/non-existent-discovery-cache-" + Date.now();
   const candidate = makeCandidate("add-synapses", "test", makeSimpleCreature());
 

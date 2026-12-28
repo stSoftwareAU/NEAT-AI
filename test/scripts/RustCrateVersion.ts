@@ -42,7 +42,9 @@ Deno.test("the version job gives the crate a raised version and nothing else", a
   const root = await Deno.makeTempDir({ prefix: "neat-crate-version-" });
   try {
     await Deno.mkdir(`${root}/neat-ai`);
-    for (const file of FILES) await Deno.copyFile(file, `${root}/${file}`);
+    await Promise.all(
+      FILES.map((file) => Deno.copyFile(file, `${root}/${file}`)),
+    );
     const [current] = await versions(root);
     const text = await Deno.readTextFile(`${root}/deno.json`);
     await Deno.writeTextFile(
@@ -58,13 +60,15 @@ Deno.test("the version job gives the crate a raised version and nothing else", a
     assertEquals(code, 0, new TextDecoder().decode(stderr));
     assertEquals(await versions(root), ["987.65.43", "987.65.43", "987.65.43"]);
 
-    for (const file of FILES.slice(1)) {
-      const before = (await Deno.readTextFile(file)).split("\n");
-      const after = (await Deno.readTextFile(`${root}/${file}`)).split("\n");
-      assertEquals(after.length, before.length, file);
-      const changed = after.filter((line, i) => line !== before[i]);
-      assertEquals(changed, ['version = "987.65.43"'], file);
-    }
+    await Promise.all(
+      FILES.slice(1).map(async (file) => {
+        const before = (await Deno.readTextFile(file)).split("\n");
+        const after = (await Deno.readTextFile(`${root}/${file}`)).split("\n");
+        assertEquals(after.length, before.length, file);
+        const changed = after.filter((line, i) => line !== before[i]);
+        assertEquals(changed, ['version = "987.65.43"'], file);
+      }),
+    );
   } finally {
     await Deno.remove(root, { recursive: true });
   }

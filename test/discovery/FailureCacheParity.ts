@@ -42,7 +42,7 @@ function timeless(entry: string): string {
 Deno.test("failure_cache_disk_compatibility", async () => {
   const folder = await Deno.makeTempDir();
   try {
-    for (const [index, sample] of recorded.entries.entries()) {
+    await Promise.all(recorded.entries.map(async (sample, index) => {
       const { name, change, creature, metadata, path, entry } = sample;
       const candidate = { change, creature };
       const { key } = callNeatAi<{ key: string }>(
@@ -82,7 +82,7 @@ Deno.test("failure_cache_disk_compatibility", async () => {
         const written = await Deno.readTextFile(join(cacheDir, path));
         assertEquals(timeless(written), timeless(entry), name);
       }
-    }
+    }));
   } finally {
     await Deno.remove(folder, { recursive: true });
     closeNeatAiLibrary();
@@ -155,7 +155,9 @@ Deno.test({
       const cacheDir = join(folder, "cache");
       await discover(cacheDir);
       const kind = join(cacheDir, "add-synapses");
-      const files = Array.from(Deno.readDirSync(kind), ({ name }) => name);
+      const files = (await Array.fromAsync(Deno.readDir(kind))).map((file) =>
+        file.name
+      );
       assertEquals(files.length, 1);
       const path = join(kind, files[0]);
 

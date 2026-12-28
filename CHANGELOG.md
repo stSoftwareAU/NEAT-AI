@@ -89,6 +89,18 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **BREAKING — Issue #4467:** the discovery failure cache runs in Rust, and
+  every machine that runs discovery needs this repository's own library,
+  `libneat_ai`. Install it with `./scripts/runlib.sh`, or set
+  `NEAT_AI_LIB_PATH`. There is no fallback: without it a discovery run stops and
+  says so. Caches written before still work, because the files, their names and
+  the order of eviction are the same.
+
+  A cache file that is damaged, or that cannot be read or written, now stops the
+  run with a `CACHE_UNUSABLE` error that names it. Before, a damaged file
+  counted as a known failure, and a read error as a miss. See
+  [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
+
 - **Issue #4453:** every mutation operator, and the repair after them, runs in
   NEAT-AI-core. `Mutator` gives a creature's whole turn to
   `mutate_creature_turn` in one call, with the random numbers from here, so a
