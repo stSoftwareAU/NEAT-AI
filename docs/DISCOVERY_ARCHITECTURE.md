@@ -668,6 +668,10 @@ exponent bucket (`-3`), producing the same cache key. This prevents cache
 explosion from incremental weight drift across training iterations while still
 distinguishing structurally different candidates.
 
+**Long keys:** a key is a file name of at most 200 characters. A longer one is
+cut and ends with a hash of the whole key, because two changes to the same large
+creature often start alike.
+
 ### 🧠 Cache-Informed Candidate Building
 
 Introduced in #1731, this feature proactively builds **multi-neuron removal

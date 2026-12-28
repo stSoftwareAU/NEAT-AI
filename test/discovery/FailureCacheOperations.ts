@@ -24,6 +24,58 @@ function makeCandidate(
   };
 }
 
+Deno.test("a failure on a large creature blocks only its own change", async () => {
+  // Issue #4518: the key was the start of the creature's description, which
+  // every change to the same large creature shares.
+  const withNewSynapse = (input: number) => {
+    const uuids = Array.from({ length: 20 }, (_, i) => `hidden-${i}`);
+    return makeCandidate(
+      "add-synapses",
+      `input-${input}`,
+      Creature.fromJSON({
+        input: 20,
+        output: 1,
+        neurons: [
+          ...uuids.map((uuid) => ({
+            type: "hidden" as const,
+            uuid,
+            squash: "TANH",
+            bias: 1,
+          })),
+          { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+        ],
+        synapses: [
+          ...uuids.flatMap((uuid) => [
+            { fromUUID: "input-0", toUUID: uuid, weight: 1 },
+            { fromUUID: uuid, toUUID: "output-0", weight: 1 },
+          ]),
+          {
+            fromUUID: `input-${input}`,
+            toUUID: `hidden-${input}`,
+            weight: 1,
+          },
+        ],
+      }),
+    );
+  };
+  const tempDir = await Deno.makeTempDir();
+  try {
+    recordFailureSync(tempDir, withNewSynapse(1), {
+      originalScore: 0.5,
+      candidateScore: 0.4,
+      scoreDelta: -0.1,
+      error: 0.6,
+    });
+    assertEquals(
+      [1, 7, 19].map((i) => isCandidateCachedSync(tempDir, withNewSynapse(i))),
+      [true, false, false],
+    );
+  } finally {
+    await Deno.remove(tempDir, { recursive: true });
+    closeRustLibrary();
+  }
+});
+
 Deno.test("recordFailureSync and isCandidateCachedSync work together", async () => {
   const tempDir = await Deno.makeTempDir();
 
