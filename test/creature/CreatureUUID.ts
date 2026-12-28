@@ -10,7 +10,7 @@ import { DeDuplicator } from "@architecture/DeDuplicator.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { Breed } from "@breed/Breed.ts";
 import { Genus } from "@neat/Genus.ts";
-import { ModBias } from "@mutate/ModBias.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -300,8 +300,7 @@ Deno.test("generateUUID", async () => {
   const uuid1 = n1.uuid;
   assert(n1.uuid, "deDuplicate should create UUIDs: " + n1.uuid);
 
-  const modBias = new ModBias(n1);
-  modBias.mutate();
+  takeMutationTurn(n1, [{ operator: "MOD_BIAS" }]);
   await deDuplicator.perform([n1]);
 
   assertNotEquals(

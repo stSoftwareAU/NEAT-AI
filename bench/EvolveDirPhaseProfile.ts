@@ -19,8 +19,7 @@
  */
 
 import { Creature } from "@creature";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import type {
   GenerationCompleteEvent,
   TrainingEvent,
@@ -79,8 +78,7 @@ function buildCreatureOfSize(
     attempts < hiddenNeuronTarget * 10
   ) {
     try {
-      const addNeuron = new AddNeuron(creature);
-      addNeuron.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
       creature.fix();
     } catch {
       // Some mutations may fail due to constraints — that's expected
@@ -96,8 +94,7 @@ function buildCreatureOfSize(
   attempts = 0;
   while (creature.synapses.length < targetSynapses && attempts < 5000) {
     try {
-      const addConn = new AddConnection(creature);
-      addConn.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
       creature.fix();
     } catch {
       // Connection already exists or otherwise invalid

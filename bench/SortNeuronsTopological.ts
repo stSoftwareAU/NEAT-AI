@@ -12,8 +12,7 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import type { ConnectionRef } from "@architecture/Offspring.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 /**
  * Build a creature of a specified size using mutation operators
@@ -33,8 +32,7 @@ function buildCreatureOfSize(
     attempts < hiddenNeuronTarget * 10
   ) {
     try {
-      const addNeuron = new AddNeuron(creature);
-      addNeuron.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
       creature.fix();
     } catch {
       // Some mutations may fail — expected
@@ -49,8 +47,7 @@ function buildCreatureOfSize(
   attempts = 0;
   while (creature.synapses.length < targetSynapses && attempts < 5000) {
     try {
-      const addConn = new AddConnection(creature);
-      addConn.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
       creature.fix();
     } catch {
       // Connection already exists or otherwise invalid

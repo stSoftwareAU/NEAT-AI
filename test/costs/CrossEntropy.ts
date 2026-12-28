@@ -1,13 +1,13 @@
 import { assertEquals, fail } from "@std/assert";
-import { CrossEntropy } from "@costs/CrossEntropy.ts";
+import { BuiltInCost } from "@costs/BuiltInCost.ts";
 
 Deno.test("CrossEntropy - getName returns CROSS_ENTROPY", () => {
-  const ce = new CrossEntropy();
+  const ce = new BuiltInCost("CROSS_ENTROPY");
   assertEquals(ce.getName(), "CROSS_ENTROPY");
 });
 
 Deno.test("CrossEntropy - low error for correct confident predictions", () => {
-  const ce = new CrossEntropy();
+  const ce = new BuiltInCost("CROSS_ENTROPY");
   const target = new Float32Array([1.0, 0.0, 1.0]);
   const output = new Float32Array([0.99, 0.01, 0.99]);
   const error = ce.calculate(target, output);
@@ -17,7 +17,7 @@ Deno.test("CrossEntropy - low error for correct confident predictions", () => {
 });
 
 Deno.test("CrossEntropy - higher error for wrong predictions", () => {
-  const ce = new CrossEntropy();
+  const ce = new BuiltInCost("CROSS_ENTROPY");
   const target = new Float32Array([1.0, 0.0]);
 
   const goodOutput = new Float32Array([0.9, 0.1]);
@@ -34,7 +34,7 @@ Deno.test("CrossEntropy - higher error for wrong predictions", () => {
 });
 
 Deno.test("CrossEntropy - single element perfect prediction", () => {
-  const ce = new CrossEntropy();
+  const ce = new BuiltInCost("CROSS_ENTROPY");
   const target = new Float32Array([1.0]);
   const output = new Float32Array([0.999]);
   const error = ce.calculate(target, output);
@@ -43,7 +43,7 @@ Deno.test("CrossEntropy - single element perfect prediction", () => {
 });
 
 Deno.test("CrossEntropy - rejects output outside 0-1 range", () => {
-  const ce = new CrossEntropy();
+  const ce = new BuiltInCost("CROSS_ENTROPY");
   const target = new Float32Array([1.0]);
   const output = new Float32Array([1.5]);
   try {
@@ -59,7 +59,7 @@ Deno.test("CrossEntropy - rejects output outside 0-1 range", () => {
 });
 
 Deno.test("CrossEntropy - rejects negative output", () => {
-  const ce = new CrossEntropy();
+  const ce = new BuiltInCost("CROSS_ENTROPY");
   const target = new Float32Array([0.0]);
   const output = new Float32Array([-0.1]);
   try {
@@ -75,7 +75,7 @@ Deno.test("CrossEntropy - rejects negative output", () => {
 });
 
 Deno.test("CrossEntropy - handles edge values near 0 and 1", () => {
-  const ce = new CrossEntropy();
+  const ce = new BuiltInCost("CROSS_ENTROPY");
   // Output very close to 0 and 1 should be clamped and not produce NaN
   const target = new Float32Array([0.0, 1.0]);
   const output = new Float32Array([0.0000001, 0.9999999]);

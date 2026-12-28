@@ -347,13 +347,13 @@ to a dedicated guide, the contrast with standard NEAT is documented there.
     ancestor.
 - ✅ **NEAT-AI-core Pinning and Parity Gate** _(NEAT-AI extension)_: Read-heavy
   and hot-path computations (topology validation/scanning, reverse topological
-  order, cycle detection, the topological backprop loop, and elastic weight
-  distribution) are owned by the external
-  [NEAT-AI-core](https://github.com/stSoftwareAU/NEAT-AI-core) repository,
-  pinned by full 40-character SHA in `deno.json`. A parity gate prevents drift
-  between the in-tree wrappers and the pinned core. There are no TypeScript
-  fallbacks for core-owned operations — failure to load the WASM bundle is
-  fail-fast with an actionable error.
+  order, cycle detection, and elastic weight distribution) are owned by the
+  external [NEAT-AI-core](https://github.com/stSoftwareAU/NEAT-AI-core)
+  repository, pinned by full 40-character SHA in `deno.json`. A parity gate
+  prevents drift between the in-tree wrappers and the pinned core. There are no
+  TypeScript fallbacks for core-owned operations — failure to load the WASM
+  bundle is fail-fast with an actionable error. Training runs outside the
+  bundle, in the native Rust trainer (`libneat_ai_backpropagation`).
   - **Prior art (🔧 engineering):** dependency pinning and cross-implementation
     conformance testing; no literature ancestor.
 

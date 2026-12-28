@@ -28,23 +28,16 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: Semgrep SAST scan
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    container:
-      # Pinned because a moved upstream tag would run unreviewed code in this
-      # job (Issue #2743). The release tag sits beside the digest so
-      # Renovate/Dependabot can resolve a bump and rewrite both; a bare digest
-      # is immutable but frozen forever (Issue #3960). Digest is the multi-arch
-      # index for 1.163.0.
-      # Quarantine policy: 24h (renovate.json minimumReleaseAge).
-      image: semgrep/semgrep:1.163.0@sha256:7cad2bc2d1e44f87f0bf4be6d1fa23aa90fb72015bebc89fb91385d813987a03
+    timeout-minutes: 20
     steps:
-      # actions/checkout@v6.0.2
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      # The scan and its one pinned Semgrep version are NEAT-AI-core's composite
+      # action, shared by the whole family (NEAT-AI-core#1106). It checks this
+      # repository out without persisted credentials (Issue #3356), runs without
+      # SEMGREP_APP_TOKEN (Issue #4403) and fails when Semgrep itself fails. It is
+      # pinned to a core commit SHA with the core release that SHA is in a
+      # trailing comment, so Dependabot moves both to each new core release.
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/semgrep@925d6e7427fe8ea59a5459f4a9debf388b15ec46 # v0.50.5
         with:
-          # Semgrep only reads the tree; it never pushes or fetches private
-          # submodules, so the GITHUB_TOKEN must not be persisted to .git/config
-          # where a compromised step could read it (Issue #3356).
-          persist-credentials: false
-      # No SEMGREP_APP_TOKEN here: `semgrep ci` refuses a token beside --config
-      # (Issue #4403). Propagate scanner errors instead of suppressing them.
-      - run: semgrep ci --no-suppress-errors --config p/default --config p/security-audit --config p/owasp-top-ten
+          # The two security packs come on top of the family's p/default
+          # (Issue #2698).
+          configs: p/default p/security-audit p/owasp-top-ten

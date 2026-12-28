@@ -35,9 +35,8 @@ This probe is what separates them.
 
 `probeGradientDepth(creature, samples)` in
 [`src/propagate/GradientDepthProbe.ts`](../src/propagate/GradientDepthProbe.ts)
-returns one bucket per depth, where depth is
-[`computeLayerAssignments`](../src/propagate/LayerAssignment.ts)'s longest path
-from an input:
+returns one bucket per depth, where depth is the longest path from an input
+(`depthPerNeuron` in the same file):
 
 | Metric                                                                     | Why                                                                                                                                                                           |
 | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -58,47 +57,42 @@ for a lost gradient to matter to.
 
 ```mermaid
 flowchart LR
-    C[caller's creature] -->|cloned| P[private copy]
-    S[input row] --> A[activateAndTrace]
-    P --> A
-    A --> L[local derivatives<br/>once per neuron per row]
-    L --> R[reverse sweep<br/>deepest depth first]
+    C[creature] --> P[probeGradientDepth]
+    S[input rows] --> P
+    P -->|one call| K[NEAT-AI-core<br/>gradient_depth]
+    K --> A[forward pass per row]
+    A --> R[reverse sweep<br/>deepest depth first]
     R --> B[per-depth buckets]
-    B --> M[magnitude / exactly-zero / sign-flip]
     R --> Z[zero-gradient attribution]
 ```
 
-It is a read-only reverse-mode sweep over the forward activations the engine
-produced, using the same derivative implementations the engine's backpropagation
-uses:
+NEAT-AI-core does the measurement in one call
+([`gradient_depth.rs`](https://github.com/stSoftwareAU/NEAT-AI-core/blob/Develop/neat-core/src/gradient_depth.rs),
+Issue #4488). It is a read-only reverse sweep over core's own forward pass,
+using the derivatives that backpropagation uses:
 
-- a scalar squash contributes `derivative(name, value) * weight` (from
-  `@wasm/ActivationMethods.ts`), where
-  `value = bias + Σ activation(from) * weight` over **every** inward synapse,
-  matching neat-core's forward pass. A squash that has no derivative raises an
-  `ActivationError` rather than being recorded as a zero slope;
+- a scalar squash carries back `slope × weight`, where the slope is taken at the
+  bias plus the sum of every inward synapse. A squash that has no derivative is
+  refused rather than recorded as a zero slope;
 - `MINIMUM` / `MAXIMUM` route the whole gradient to the winning inward synapse,
-  and `RUNNER_UP_LEAK_FRACTION × runnerUpProximity(...)` of it to a loser inside
-  the proximity window (Issue #1874) — the constant is exported from
-  [`RunnerUpProximity.ts`](../src/methods/activations/aggregate/RunnerUpProximity.ts)
-  so the engine and the probe cannot disagree;
+  and up to 15% of it to a loser within 20% of the winner's size (Issue #1874);
 - `IF` routes it to the branch the condition sum selected, and nothing to the
   condition synapses, whose threshold has no usable derivative.
+
+A gradient too large for a number stops the probe with an error.
 
 ## 🔒 Inertness
 
 A diagnostic that changes what it measures is worse than no diagnostic, so the
 probe is inert by construction, not by convention:
 
-- the creature is **cloned** before anything runs, so no weight, bias, trace or
-  cache belonging to the caller is touched;
-- every `createBackPropagationConfig` field that would otherwise draw from the
-  global random number generator (RNG) is **pinned**, and `sparseRatio: 1` makes
-  neuron selection deterministic — so a probe run cannot shift a later seeded
-  training run;
+- core works on a **copy** of the creature, so no weight, bias, trace or cache
+  belonging to the caller is touched;
+- it draws no random number, so a probe run cannot shift a later seeded training
+  run;
 - nothing in the training path calls it, so leaving it off costs nothing.
 
-Both halves are asserted in
+The first two are asserted in
 [`test/propagate/GradientDepthProbeInert.ts`](../test/propagate/GradientDepthProbeInert.ts):
 the profiled creature is byte-identical afterwards, and a seeded training run
 produces the same weights with the probe on or off.

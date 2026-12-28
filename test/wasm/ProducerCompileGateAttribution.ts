@@ -20,7 +20,8 @@
 
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { Creature } from "@creature";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
+import { Mutation } from "@neat/Mutation.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -98,8 +99,9 @@ function buildBreedingParent(seed: number): Creature {
   setRandomNumberGenerator(createSeededRng(seed));
   const c = new Creature(4, 2);
   c.fix();
-  const op = new AddNeuron(c);
-  for (let i = 0; i < 5; i++) op.mutate();
+  for (let i = 0; i < 5; i++) {
+    takeMutationTurn(c, [{ operator: "ADD_NODE" }]);
+  }
   c.fix();
   delete c.uuid;
   CreatureUtil.makeUUID(c);
@@ -332,21 +334,21 @@ Deno.test(
 );
 
 Deno.test(
-  "Issue #2685: Mutator.repairAfterMutation diagnostic dump includes producerStep in the context block",
+  "Issue #2685: Mutator diagnostic dump includes producerStep in the context block",
   async () => {
     await initWasmForTests();
     __resetProducerStepHistogramForTesting();
     const restore = __setProducerCompileGateProbeForTesting(REJECT_PROBE);
     // createNeatConfig() calls setLogger() with the default console logger,
     // so build the config first and install the capture logger after.
-    const mutator = new Mutator(createNeatConfig({ populationSize: 10 }));
+    const mutator = new Mutator(createNeatConfig({
+      mutationRate: 1,
+      mutationAmount: 1,
+      mutation: [Mutation.ADD_NODE],
+    }));
     const capture = captureLogs();
     try {
-      const healthy = buildHealthyCreature();
-      const ok = mutator.repairAfterMutation(healthy, {
-        mutationName: "ADD_NODE",
-      });
-      assertEquals(ok, false, "stub probe must surface as a Mutator revert");
+      mutator.mutate([buildHealthyCreature()]);
       const warn = capture.warnings.find((w) =>
         w.includes("[Mutator]") && w.includes("step=Mutator.ADD_NODE") &&
         w.includes("mutation=ADD_NODE")

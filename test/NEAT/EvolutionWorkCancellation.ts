@@ -38,39 +38,42 @@ function parents(): Genus {
   return genus;
 }
 
-Deno.test("mutation cancellation stops within a single creature's batch", async () => {
+Deno.test("mutation cancellation stops at the next step", async () => {
   const config = createNeatConfig({
     seed: 4219,
     mutationRate: 1,
     mutationAmount: 20,
     mutation: [Mutation.MOD_BIAS],
   });
-  const creature = parents().population[0].shallowClone();
-  const originalUUID = CreatureUtil.makeUUID(creature);
-  let abandoned = false;
-  let snapshot: ReturnType<Creature["exportJSON"]> | undefined;
-  const work: EvolutionWork = {
-    abandoned: () => abandoned,
-    yield: () => {
-      if (snapshot) abandoned = true;
-      return Promise.resolve();
-    },
-    report: (operation) => {
-      if (operation === "mutation-hash-after:MOD_BIAS") {
-        snapshot = creature.exportJSON();
-      }
-    },
-  };
-  const complete = await new Mutator(config).mutateAsync([creature], work);
-  assertEquals(complete, false);
-  assert(snapshot, "at least one mutation must complete before cancellation");
-  assertNotEquals(CreatureUtil.makeUUID(creature), originalUUID);
-  assertEquals(
-    creature.exportJSON(),
-    snapshot,
-    "no later operator or repair may run",
-  );
-  assertEquals(creature.semanticVersion, "4.2.0");
+  // `mutation-turn` is reported before the turn, and `mutation-compile` after.
+  for (const last of ["mutation-turn", "mutation-compile"]) {
+    // The last creature goes first.
+    const [waiting, creature] = parents().population.map((c) =>
+      c.shallowClone()
+    );
+    const before = [waiting, creature].map((c) => c.exportJSON());
+    let abandoned = false;
+    const work: EvolutionWork = {
+      abandoned: () => abandoned,
+      yield: () => Promise.resolve(),
+      report: (operation) => {
+        abandoned ||= operation === last;
+      },
+    };
+    // deno-lint-ignore no-await-in-loop
+    const complete = await new Mutator(config).mutateAsync(
+      [waiting, creature],
+      work,
+    );
+    assertEquals(complete, false);
+    assertEquals(waiting.exportJSON(), before[0], "its turn never came");
+    if (last === "mutation-turn") {
+      assertEquals(creature.exportJSON(), before[1]);
+    } else {
+      assertNotEquals(creature.exportJSON(), before[1]);
+    }
+    assertEquals(creature.semanticVersion, "4.2.0");
+  }
 });
 
 Deno.test("cooperative mutation preserves synchronous batch and MCMC results", async () => {
