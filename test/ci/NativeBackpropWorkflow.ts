@@ -336,6 +336,7 @@ exec "$@"
       { mode: 0o755 },
     );
     const result = await new Deno.Command("/bin/bash", {
+      // cspell:ignore noprofile norc
       args: ["--noprofile", "--norc", "-c", run],
       clearEnv: true,
       env: { PATH: `${dir}:/usr/bin:/bin`, RUNNER_ARGV: log },
