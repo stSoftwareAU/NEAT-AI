@@ -161,16 +161,16 @@ CI on `ebc166ae`, before the explicit selections in the older tests, reported
 an earlier head is tracked in
 [#4539](https://github.com/stSoftwareAU/NEAT-AI/issues/4539).
 
-The pushed head merges Develop again, including genetic distance moving into
-NEAT-AI-core ([#4477](https://github.com/stSoftwareAU/NEAT-AI/issues/4477)) and
-the recorded evolution fixtures
-([#4493](https://github.com/stSoftwareAU/NEAT-AI/issues/4493)). The conflicts
-were the package version in `deno.json`, `neat-ai/Cargo.toml` and `Cargo.lock`,
-which all take Develop's 9.1.128, and one comment in the crossover recorder,
-which takes Develop's wording. The native test counts in the Test Plan were
-measured before Develop was merged in.
+The current merge retains Develop's 9.1.130 package version across the Deno
+manifest, Rust manifest and Cargo lockfile. This preserves the base's release
+identity and discovery cache collision fix alongside this PR's explicit ordinary
+trainer selection. Neither originating issue supersedes the other.
 
-On the merged tree:
+The results below are historical, from the previous merged head; checks have not
+been rerun during this conflict resolution. The worker runs fast local checks
+after the resolutions are staged.
+
+On the previously checked merged tree:
 
 - `deno fmt --check`, `deno lint src test bench mod.ts`, `deno check`,
   `cargo fmt --check` and `cargo clippy` with warnings denied pass.

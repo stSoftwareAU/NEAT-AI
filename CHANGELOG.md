@@ -286,6 +286,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4518:** one failed discovery candidate no longer blocks every other
+  change of the same kind to a large creature. A cache key longer than 200
+  characters was cut, which left the same start for all of them. It now ends
+  with a hash of the whole key. Shorter keys are the same. Entries under the cut
+  names are not found again, and eviction removes them.
+
 - **Issue #4524:** a finished training is no longer thrown away when its
   creature left the population while the worker was still training. The task
   keeps its own copy from the moment it is sent.
