@@ -241,7 +241,6 @@ let pruneNeuronFn: ((request: string) => string) | null = null;
 // The synapse half of the same rewrite: core cuts the named
 // `(from, to, role)` triple, compensates the target, rewrites whatever `IF`
 // structure that made statically decidable, and validates what is left.
-let pruneSynapseFn: ((request: string) => string) | null = null;
 
 // Issue #4196 - whole-creature compaction (JSON request in, JSON response out).
 // Core's `compact_creature` is the one implementation of the compaction passes
@@ -379,7 +378,6 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #3975 - hidden-neuron pruning
   pruneNeuronFn = module.prune_neuron;
   // Issue #3976 - typed synapse pruning
-  pruneSynapseFn = module.prune_synapse;
   // Issue #4453 - one mutation of a whole creature
   mutateCreatureFn = module.mutate_creature_turn;
   // Issue #4338 - the frozen structure rule and refit lever
@@ -784,15 +782,6 @@ export function getCreatureValidatePackedFn(): typeof creatureValidatePackedFn {
  */
 export function getPruneNeuronFn(): typeof pruneNeuronFn {
   return pruneNeuronFn;
-}
-
-/**
- * Issue #3976 - core's `prune_synapse`, the shared typed synapse removal
- * rewrite. `null` until the bundle loads, which is what lets the bridge fail
- * loud rather than quietly fall back to a superseded TypeScript rewrite.
- */
-export function getPruneSynapseFn(): typeof pruneSynapseFn {
-  return pruneSynapseFn;
 }
 
 /** Issue #4453 - core's `mutate_creature_turn`. `null` until the bundle loads. */

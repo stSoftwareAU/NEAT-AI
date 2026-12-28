@@ -3,7 +3,7 @@
  *
  * Newborn grace period for structurally inserted neurons (Issue #3970).
  *
- * A neuron inserted by `AddNeuron` under a reduced `structuralWeightScale`
+ * A neuron that NEAT-AI-core's `ADD_NODE` inserts under a reduced `structuralWeightScale`
  * carries a near-identity outward weight, so its effect score in
  * {@link compactUnused} — `activation range × outward weight` — is close to
  * zero. That makes it the *first* neuron compaction removes, deleting the new
@@ -13,33 +13,13 @@
  * value threaded through the training path, so it survives export/import and
  * is honoured in worker processes that never see the `NeatConfig`. Tags are
  * excluded from `CreatureUtil.makeUUID`, so tagging a newborn cannot change a
- * creature's identity.
+ * creature's identity. Core writes the tag; this module reads it and spends it.
  */
 import { addTag, getTag, removeTag } from "@stsoftware/tags/mod";
 import type { TagsInterface } from "@stsoftware/tags/mod";
-import { ConfigurationError } from "@errors/ConfigurationError.ts";
 
 /** Tag holding the number of compaction passes a neuron is still exempt from. */
 export const NEWBORN_GRACE_TAG = "newborn-grace";
-
-/**
- * Marks a freshly inserted neuron as exempt from the next `rounds` compaction
- * passes. `rounds === 0` (the default) writes no tag at all, so behaviour is
- * bit-identical to a build without this feature.
- *
- * @param target - The newly inserted neuron.
- * @param rounds - Non-negative integer count of passes to protect it for.
- */
-export function tagNewbornGrace(target: TagsInterface, rounds: number): void {
-  if (!Number.isInteger(rounds) || rounds < 0) {
-    throw new ConfigurationError(
-      `Newborn grace rounds must be a non-negative integer, was ${rounds}`,
-      Number.isInteger(rounds) ? "OUT_OF_RANGE" : "NOT_INTEGER",
-    );
-  }
-  if (rounds === 0) return;
-  addTag(target, NEWBORN_GRACE_TAG, String(rounds));
-}
 
 /**
  * Reads a neuron's remaining grace, in compaction passes.
