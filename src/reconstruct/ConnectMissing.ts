@@ -1,7 +1,7 @@
 import { Creature } from "../../mod.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
 import type { SynapseExport } from "@architecture/SynapseInterfaces.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { validateOrDiagnose } from "@utils/Diagnostics.ts";
 
 /**
@@ -31,10 +31,11 @@ export function randomConnectMissing(creature: Creature): Creature {
   if (inputMissing.size === 0) return creature;
 
   const tmpCreature = Creature.fromJSON(exported);
-  const mutator = new AddConnection(tmpCreature);
-  for (const missing of inputMissing) {
-    mutator.mutate([missing], { weightScale: 0.1 });
-  }
+  const planned = [...inputMissing].map((missing) => ({
+    operator: "ADD_CONN" as const,
+    focus: [missing],
+  }));
+  takeMutationTurn(tmpCreature, planned, { structuralWeightScale: 0.1 });
 
   validateOrDiagnose(
     tmpCreature,

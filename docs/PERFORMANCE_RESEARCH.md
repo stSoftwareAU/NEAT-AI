@@ -451,6 +451,11 @@ hit, this is already 1.4–7x faster than WASM boundary crossing overhead
 
 ### Operation 4: Mutation — ModWeight / ModBias (4–10%)
 
+> [!NOTE]
+> The operators moved to `neat-core` in Issue #4453 for one implementation, not
+> for speed. One call carries a creature's whole turn and its repair, so the
+> copy this section warns of is made once a creature.
+
 | Criterion             | Result                                                                                                                |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | Tight numerical loop? | ✗ NO — O(1) scalar arithmetic per mutation                                                                            |

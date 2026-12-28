@@ -137,8 +137,8 @@ Deno.test("MagnitudeOutlierRepair #4306: ModWeight never repairs a frozen outlie
   withSeed(4308, () => {
     const creature = createWeightCreature(OUTLIER, true);
     const modWeight = new ModWeight(creature);
-    const others = creature.synapses.filter((s) => s.from !== INPUTS);
-    const othersBefore = others.map((s) => s.weight);
+    const others = () => creature.synapses.filter((s) => s.from !== INPUTS);
+    const othersBefore = others().map((s) => s.weight);
 
     for (let i = 0; i < 200; i++) modWeight.mutate();
 
@@ -147,7 +147,7 @@ Deno.test("MagnitudeOutlierRepair #4306: ModWeight never repairs a frozen outlie
       OUTLIER,
       "a frozen outlier must stay where it is",
     );
-    const othersChanged = others.some((s, i) => s.weight !== othersBefore[i]);
+    const othersChanged = others().some((s, i) => s.weight !== othersBefore[i]);
     assert(
       othersChanged,
       "control: unfrozen synapses must still mutate, proving mutation ran",

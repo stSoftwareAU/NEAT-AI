@@ -385,7 +385,7 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #3976 - typed synapse pruning
   pruneSynapseFn = module.prune_synapse;
   // Issue #4453 - one mutation of a whole creature
-  mutateCreatureFn = module.mutate_creature;
+  mutateCreatureFn = module.mutate_creature_turn;
   // Issue #4338 - the frozen structure rule and refit lever
   checkFrozenStructureFn = module.check_frozen_structure;
   refitFrozenFn = module.refit_frozen;
@@ -809,7 +809,7 @@ export function getPruneSynapseFn(): typeof pruneSynapseFn {
   return pruneSynapseFn;
 }
 
-/** Issue #4453 - core's `mutate_creature`. `null` until the bundle loads. */
+/** Issue #4453 - core's `mutate_creature_turn`. `null` until the bundle loads. */
 export function getMutateCreatureFn(): MutateCreatureFn | null {
   return mutateCreatureFn;
 }

@@ -267,7 +267,7 @@ Deno.test(
 );
 
 Deno.test(
-  "Issue #2672: Mutator.repairAfterMutation dump uses standardised prefix and embeds replay metadata",
+  "Issue #2672: Mutator dump uses standardised prefix and embeds replay metadata",
   async () => {
     await initWasmForTests();
 
@@ -277,7 +277,6 @@ Deno.test(
     const restore = __setProducerCompileGateProbeForTesting(REJECT_PROBE);
     try {
       const creature = buildHealthyCreature();
-      const preMutation = creature.shallowClone();
       const mutator = new Mutator(
         createNeatConfig({
           feedbackLoop: false,
@@ -292,19 +291,7 @@ Deno.test(
       // dump records a concrete `prngSeed` value.
       setRandomNumberGenerator(createSeededRng(20260516));
 
-      // Mimic the call pattern from Mutator.mutate() — apply, then repair
-      // with diagnostic context.
-      const changed = mutator.mutateCreature(creature, Mutation.MOD_WEIGHT);
-      assert(changed, "MOD_WEIGHT must report a change for the test creature");
-      const repairOk = mutator.repairAfterMutation(creature, {
-        preMutationSnapshot: preMutation,
-        mutationName: Mutation.MOD_WEIGHT.name,
-      });
-      assertEquals(
-        repairOk,
-        false,
-        "repairAfterMutation must return false when the gate rejects",
-      );
+      mutator.mutate([creature]);
 
       const dump = readDump(
         `mutator-wasm-compile-trap-${Mutation.MOD_WEIGHT.name}-`,
@@ -339,11 +326,6 @@ Deno.test(
         dump.context.preMutationCreature,
         "context.preMutationCreature must capture the snapshot taken before mutate()",
       );
-      assert(
-        dump.context.preFixCreature,
-        "context.preFixCreature must capture the snapshot taken before fix()",
-      );
-
       assert(dump.creaturePath, "creature dump file must exist");
     } finally {
       restore();

@@ -1,0 +1,89 @@
+/**
+ * @module
+ *
+ * A creature's turn to mutate, which NEAT-AI-core carries out (Issue #4453).
+ *
+ * Copying a large creature costs far more than changing it, so the whole turn,
+ * its repair included, is one call. This hands core the live creature and the
+ * random numbers, and puts the answer back on the same neurons.
+ */
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import type { Creature } from "@creature";
+import {
+  applyCoreGraph,
+  exportCoreGraph,
+  toCoreWire,
+} from "@compact/CoreGraphAdapter.ts";
+import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import {
+  coreMutateCreature,
+  type CoreMutation,
+  type CoreMutationName,
+  type CoreMutationOptions,
+} from "@wasm/WasmMutateCreature.ts";
+
+/** One mutation to make. */
+export interface PlannedMutation {
+  operator: CoreMutationName;
+  /**
+   * Indices of the neurons to stay near, less any the creature does not have.
+   * None is the whole creature.
+   */
+  focus?: number[];
+}
+
+export interface MutationTurn {
+  /** Whether the creature is no longer as it was. */
+  changed: boolean;
+  /** What became of each mutation, in order. */
+  mutations: (CoreMutation & {
+    /** Index of the neuron changed, or `-1` when it is gone or none was. */
+    siteIndex: number;
+  })[];
+  /** The creature as core was given it. */
+  before: CreatureExport;
+}
+
+/**
+ * Make `planned` in turn, and then the repair, if one is asked for.
+ *
+ * With nothing planned the repair is made anyway. The creature is as it was when
+ * this throws.
+ */
+export function takeMutationTurn(
+  creature: Creature,
+  planned: PlannedMutation[],
+  options?: CoreMutationOptions,
+  repair?: { forwardOnly: boolean },
+): MutationTurn {
+  const source = exportCoreGraph(creature);
+  // It describes the creature before the change, so core would drop it.
+  delete source.memetic;
+  const { wire, uuidOf, fromWire } = toCoreWire(source);
+  const turn = coreMutateCreature({
+    creature: wire,
+    mutations: planned.map(({ operator, focus }) => ({
+      operator,
+      focus: focus?.flatMap((index) => creature.neurons[index] ?? [])
+        .map((neuron) => uuidOf(neuron.id)),
+    })),
+    options,
+    repair,
+  }, () => getRandomNumberGenerator().random());
+
+  const places = new Map(
+    turn.creature?.neurons.map((n, i) => [n.uuid, creature.input + i]),
+  );
+  if (turn.creature) {
+    applyCoreGraph(creature, fromWire(turn.creature), { mayAdd: true });
+    delete creature.memetic;
+  }
+  return {
+    changed: turn.creature !== undefined,
+    mutations: turn.mutations.map((mutation) => ({
+      ...mutation,
+      siteIndex: places.get(mutation.site) ?? -1,
+    })),
+    before: wire,
+  };
+}

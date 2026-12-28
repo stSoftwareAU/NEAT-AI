@@ -440,6 +440,25 @@ export class Activations {
   }
 
   /**
+   * Issue #4453: the squashes {@link pickRandomSquash} draws from and how often
+   * it draws each against the others, or `null` for the default free mix.
+   */
+  public static squashDraws(): [name: string, weight: number][] | null {
+    if (Activations.weightedTotal > 0) {
+      return Activations.weightedNames.map((name, i) => [
+        name,
+        Activations.weightedWeights[i],
+      ]);
+    }
+    if (Activations.allowedSquashes === null) return null;
+    const draws = new Map<string, number>();
+    for (const name of Activations.restrictedPool) {
+      draws.set(name, (draws.get(name) ?? 0) + 1);
+    }
+    return [...draws];
+  }
+
+  /**
    * Issue #3263: the active squash allow-list of canonical names, or `null`
    * when no budget is set.
    */

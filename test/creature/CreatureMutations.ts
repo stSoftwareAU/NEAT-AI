@@ -28,6 +28,11 @@ function rngSeedForMutationTest(methodName: string): number {
 }
 
 /* Functions used in the testing process */
+function countBackwardSynapses(creature: Creature): number {
+  return creature.synapses.filter((synapse) => synapse.from > synapse.to)
+    .length;
+}
+
 function checkMutation(method: { name: string }) {
   const rngBefore = getRandomNumberGenerator();
   setRandomNumberGenerator(
@@ -88,12 +93,20 @@ function checkMutationBody(method: { name: string }) {
     }
   }
 
+  const backwardBefore = countBackwardSynapses(creature);
   const json1 = JSON.stringify(creature.exportJSON(), null, 1);
   for (let i = 12; i--;) {
     if (mutator.mutateCreature(creature, method)) break;
   }
   mutator.repairAfterMutation(creature);
   const json2 = JSON.stringify(creature.exportJSON(), null, 1);
+
+  if (method.name === Mutation.SUB_BACK_CONN.name) {
+    assert(
+      countBackwardSynapses(creature) < backwardBefore,
+      "SUB_BACK_CONN did not remove a backward connection",
+    );
+  }
 
   if (json1 === json2) {
     Deno.writeTextFileSync(

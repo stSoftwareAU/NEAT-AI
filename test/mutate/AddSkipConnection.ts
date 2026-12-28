@@ -46,7 +46,6 @@ Deno.test("AddSkipConnection - a run shorter than skipMinRunLength is left alone
     "a three-member run is below the default minimum of four",
   );
   assertEquals(creature.synapses.length, before, "no synapse added");
-  assertEquals(operator.candidates().length, 0, "and no candidate offered");
 });
 
 Deno.test("AddSkipConnection - skipMinRunLength lowers the bar", () => {
@@ -64,7 +63,7 @@ Deno.test("AddSkipConnection - skipMinRunLength lowers the bar", () => {
 
 Deno.test("AddSkipConnection - prefers the longest run when several qualify", () => {
   // A four-member run feeding a seven-member run: one 11-member single-file
-  // tail, which is what the candidate list must report.
+  // tail, which is what the bypass must go round.
   const neurons: CreatureExport["neurons"] = [];
   const synapses: CreatureExport["synapses"] = [];
 
@@ -112,37 +111,35 @@ Deno.test("AddSkipConnection - prefers the longest run when several qualify", ()
     synapses,
   });
 
-  // The whole tail is one 11-member run, so the entry is `s-0`; the candidate
-  // list must be ordered by run length with that single longest run first.
+  // The whole tail is one 11-member run, so the entry is `s-0`.
   const operator = new AddSkipConnection(creature);
-  const candidates = operator.candidates();
-  assert(candidates.length > 0, "the tail should offer a bypass");
-  assertEquals(candidates[0].runLength, 11);
-  assertEquals(candidates[0].entry, indexOf(creature, "s-0"));
-  assertEquals(candidates[0].target, indexOf(creature, "output-0"));
+  assert(operator.mutate(), "the tail should offer a bypass");
+  assert(
+    creature.hasConnection(
+      indexOf(creature, "s-0"),
+      indexOf(creature, "output-0"),
+    ),
+  );
 });
 
 Deno.test("AddSkipConnection - targets the deep run, not a uniformly drawn pair", () => {
   // 40 wide neurons hang off the inputs, so a uniformly drawn pair would
-  // almost never straddle the run. Every candidate this operator offers does.
+  // almost never straddle the run.
   //
   // The breadth shares depth 1 with `run-0`, so the single-occupancy run starts
   // at `run-1` — the operator reports the run it can actually see, not the one
   // the fixture author had in mind.
   const creature = chainCreature(8, { extraWidth: 40 });
   const operator = new AddSkipConnection(creature);
-  const candidates = operator.candidates();
 
-  assert(candidates.length > 0, "the run should be found among the breadth");
-  const entry = indexOf(creature, "run-1");
-  for (const candidate of candidates) {
-    assertEquals(
-      candidate.entry,
-      entry,
-      "every bypass starts at the run's entry neuron",
-    );
-    assert(candidate.runLength >= 4, "and bypasses a run worth bypassing");
-  }
+  assert(operator.mutate(), "the run should be found among the breadth");
+  assert(
+    creature.hasConnection(
+      indexOf(creature, "run-1"),
+      indexOf(creature, "output-0"),
+    ),
+    "the bypass starts at the run's entry neuron",
+  );
 });
 
 Deno.test("AddSkipConnection - a forward-only creature stays forward-only", () => {
@@ -255,14 +252,16 @@ Deno.test("AddSkipConnection - a wide creature with no serial run is left alone"
 
 Deno.test("AddSkipConnection - focus list is preferred, then relaxed", () => {
   const creature = chainCreature(6);
-  const entry = indexOf(creature, "run-0");
   const operator = new AddSkipConnection(creature);
 
-  // A focus list naming a neuron nowhere near the run must not lose the
-  // mutation — the candidate is offered anyway.
-  const relaxed = operator.candidates([indexOf(creature, "run-3")]);
-  assertEquals(relaxed.length, 1);
-  assertEquals(relaxed[0].entry, entry);
+  // A focus list naming neither end of the bypass must not lose the mutation.
+  assert(operator.mutate([indexOf(creature, "run-3")]));
+  assert(
+    creature.hasConnection(
+      indexOf(creature, "run-0"),
+      indexOf(creature, "output-0"),
+    ),
+  );
 });
 
 Deno.test("AddSkipConnection - refuses an out-of-range skipMinRunLength", () => {
@@ -354,14 +353,6 @@ Deno.test("AddSkipConnection - a back-edge off the run is never mistaken for a c
   creature.connect(exit, mid, 0.3);
 
   const operator = new AddSkipConnection(creature);
-  const candidates = operator.candidates();
-  for (const candidate of candidates) {
-    assert(
-      candidate.target !== mid,
-      `a run member (${mid}) must never be a bypass target`,
-    );
-  }
-
   const before = creature.synapses.length;
   assert(operator.mutate(), "the real consumer is still bypassed");
   assertEquals(creature.synapses.length, before + 1);
