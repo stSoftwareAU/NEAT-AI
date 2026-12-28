@@ -33,3 +33,11 @@
     '''ghp_(?:0123456789){3}abcdef''',
     '''^v2_(?:coordinated-structural|remove-neuron|remove-synapse)(?:_|$)''',
   ]
+
+# A species key is a hash of a creature's shape, recorded in
+# test/fixtures/evolution/first-generation/expected.json. It opens nothing.
+[[rules]]
+  id = "generic-api-key"
+  [[rules.allowlists]]
+    regexTarget = "match"
+    regexes = ['''"?speciesKey"?\s*:''']

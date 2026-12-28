@@ -14,6 +14,7 @@ import {
 } from "../../../breed/CrossoverCorpus.ts";
 import { initWasmActivation } from "@wasm/mod.ts";
 
+// The test shards load every file under `test/`, this one too.
 if (import.meta.main) {
   await initWasmActivation();
 

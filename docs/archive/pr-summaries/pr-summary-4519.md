@@ -4,10 +4,13 @@ Added `TrainOptions.trainer: "ordinary"`, negotiated through variational v1
 before training. Unset options still omit the wire field. Updated the native
 regressions, capability capture, documentation and CI engine pin.
 
-The crossover corpus recorder now records only when run directly, so test
-discovery no longer rewrites `cases.json`.
+Added a test that importing the crossover corpus recorder writes nothing. The
+guard that makes it pass is now on Develop as well
+([#4493](https://github.com/stSoftwareAU/NEAT-AI/issues/4493)), so this PR no
+longer changes the recorder
+([#4532](https://github.com/stSoftwareAU/NEAT-AI/issues/4532)).
 
-Closes #4519. Closes #4532.
+Closes #4519.
 
 ## Spec
 
@@ -49,8 +52,8 @@ Closes #4519. Closes #4532.
   ([#4532](https://github.com/stSoftwareAU/NEAT-AI/issues/4532)). Adding
   `RustTrainDirOrdinary.ts` moved the recorder from coverage shard 5 to shard 6,
   alongside `test/scripts/FormatConsistency.ts`, which then failed in CI. It now
-  uses the `import.meta.main` guard its sibling recorders already use. The
-  documented recording command still reproduces the committed corpus.
+  uses the `import.meta.main` guard its sibling recorders already use, which
+  Develop added too.
 
 ## Evidence
 
@@ -137,7 +140,7 @@ flowchart LR
   failed**. Targeted lint, type checking and formatting also pass.
 - `test/breed/RustCrossoverParity.ts`: new case imports the recorder with write
   permission denied. It failed with `NotCapable` before the guard and passes
-  after it. The existing corpus assertions are unchanged; the file reports **92
+  with it. The existing corpus assertions are unchanged; the file reports **92
   passed, 0 failed**.
 - Targeted run: **141 passed, 0 failed**, covering the native-training files
   above plus `test/architecture/training/NativeBackpropCapabilities.ts`,
@@ -158,25 +161,30 @@ CI on `ebc166ae`, before the explicit selections in the older tests, reported
 an earlier head is tracked in
 [#4539](https://github.com/stSoftwareAU/NEAT-AI/issues/4539).
 
-The pushed head merges Develop again, including costs and training setup moving
-into NEAT-AI-core ([#4487](https://github.com/stSoftwareAU/NEAT-AI/issues/4487),
-[#4488](https://github.com/stSoftwareAU/NEAT-AI/issues/4488)). The only
-conflicts were the package version in `deno.json`, `neat-ai/Cargo.toml` and
-`Cargo.lock`; all three take Develop's 9.1.122. The native test counts in the
-Test Plan were measured before this merge.
+The pushed head merges Develop again, including genetic distance moving into
+NEAT-AI-core ([#4477](https://github.com/stSoftwareAU/NEAT-AI/issues/4477)) and
+the recorded evolution fixtures
+([#4493](https://github.com/stSoftwareAU/NEAT-AI/issues/4493)). The conflicts
+were the package version in `deno.json`, `neat-ai/Cargo.toml` and `Cargo.lock`,
+which all take Develop's 9.1.128, and one comment in the crossover recorder,
+which takes Develop's wording. The native test counts in the Test Plan were
+measured before Develop was merged in.
 
 On the merged tree:
 
 - `deno fmt --check`, `deno lint src test bench mod.ts`, `deno check`,
   `cargo fmt --check` and `cargo clippy` with warnings denied pass.
-- `test/ci/NativeBackpropWorkflow.ts`: **15 passed, 0 failed**.
-  `test/breed/RustCrossoverParity.ts`: **92 passed, 0 failed**.
-- Those two files run together with `RustTrainDirOrdinary.ts`,
-  `RustTrainDirFrozen.ts`, `NativeBackpropCapabilities.ts`, `TrainOptions.ts`,
-  `Checkpoint.ts`, `NativeEngineCache.ts`, `RustCrateVersion.ts` and
-  `FormatConsistency.ts`: **199 passed, 8 failed**. All eight failures are tests
-  that need `libneat_ai_backpropagation`, which was not available for this run.
-  CI runs them on the pushed head.
+- `test/ci/NativeBackpropWorkflow.ts`, `test/breed/RustCrossoverParity.ts`,
+  `test/scripts/RecordersOnlyRecordWhenRun.ts`,
+  `test/scripts/RustCrateVersion.ts` and `test/scripts/FormatConsistency.ts`:
+  **112 passed, 0 failed**.
+- `NativeBackpropWorkflow.ts`, `RustCrossoverParity.ts`,
+  `RustTrainDirOrdinary.ts`, `RustTrainDirFrozen.ts`,
+  `NativeBackpropCapabilities.ts`, `TrainOptions.ts`, `Checkpoint.ts`,
+  `NativeEngineCache.ts`, `RustCrateVersion.ts` and `FormatConsistency.ts`:
+  **199 passed, 8 failed**. All eight failures are tests that need
+  `libneat_ai_backpropagation`, which was not available for this run. CI runs
+  them on the pushed head.
 
 The full `./quality.sh` gate was not run; CI runs the full suite on the pushed
 head.
