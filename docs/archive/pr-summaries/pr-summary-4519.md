@@ -130,8 +130,21 @@ flowchart LR
 ## Merge verification
 
 CI on `4a3f3d2f`, before the recorder fix, reported **9,947 passed, 1 failed, 95
-skipped**; the failure was `test/scripts/FormatConsistency.ts`. The full
-`./quality.sh` gate was not re-run after the fix; CI runs the full suite on the
-pushed head.
+skipped**; the failure was `test/scripts/FormatConsistency.ts`.
+
+CI on `366f83ce`, with the recorder fix, reported **9,948 passed, 1 failed, 95
+skipped**. The failure was
+`test/wasm/WasmEvolveDirCoverage.ts::WASM evolveDir coverage: breeding with different topologies`,
+a random test that this PR does not change, nor the breeding code it calls. It
+requires one child from ten `Offspring.breed` attempts. A local run of 20,000
+single attempts on that test's topologies produced no child 9,883 times (49.4%),
+so ten misses in a row are expected about once in 1,150 runs.
+
+Coverage shard 2 on `366f83ce`, which holds that test, was re-run locally with
+the workflow's `deno test` flags, `libneat_ai` and the pinned NEW engine:
+**1,750 passed, 0 failed**.
+
+The full `./quality.sh` gate was not re-run after the recorder fix; CI runs the
+full suite on the pushed head.
 
 Skipped or unverified: GPU smoke testing and native Discovery availability.
