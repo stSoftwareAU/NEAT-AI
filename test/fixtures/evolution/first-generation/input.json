@@ -1,0 +1,177 @@
+{
+  "seed": 4493,
+  "options": {
+    "iterations": 1,
+    "populationSize": 20,
+    "threads": 1,
+    "trainPerGen": 0,
+    "discoverySampleRate": -1,
+    "costName": "CROSS_ENTROPY",
+    "targetError": 0
+  },
+  "startingCreature": {
+    "semanticVersion": "4.0.0",
+    "forwardOnly": true,
+    "neurons": [
+      {
+        "type": "hidden",
+        "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+        "bias": -0.07346216154809858,
+        "squash": "TANH"
+      },
+      {
+        "type": "hidden",
+        "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+        "bias": 0.004331289003059596,
+        "squash": "TANH"
+      },
+      {
+        "type": "hidden",
+        "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+        "bias": -0.0621360507179555,
+        "squash": "TANH"
+      },
+      {
+        "type": "output",
+        "uuid": "output-0",
+        "bias": -0.08792759001763623,
+        "squash": "ELU"
+      },
+      {
+        "type": "output",
+        "uuid": "output-1",
+        "bias": -0.03241946625418905,
+        "squash": "GELU"
+      }
+    ],
+    "synapses": [
+      {
+        "weight": -0.47748989999999997,
+        "fromUUID": "input-0",
+        "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+      },
+      {
+        "weight": 0.045319,
+        "fromUUID": "input-0",
+        "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+      },
+      {
+        "weight": 0.4857876,
+        "fromUUID": "input-0",
+        "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+      },
+      {
+        "weight": 0.11356949999999999,
+        "fromUUID": "input-1",
+        "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+      },
+      {
+        "weight": -0.3483268,
+        "fromUUID": "input-1",
+        "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+      },
+      {
+        "weight": 0.3919301,
+        "fromUUID": "input-1",
+        "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+      },
+      {
+        "weight": -0.49376719999999996,
+        "fromUUID": "input-2",
+        "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+      },
+      {
+        "weight": -0.0012814999999999999,
+        "fromUUID": "input-2",
+        "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+      },
+      {
+        "weight": 0.43538279999999996,
+        "fromUUID": "input-2",
+        "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+      },
+      {
+        "weight": 0.34309049999999996,
+        "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+        "toUUID": "output-0"
+      },
+      {
+        "weight": 0.1898551,
+        "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+        "toUUID": "output-1"
+      },
+      {
+        "weight": -0.32294639999999997,
+        "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+        "toUUID": "output-0"
+      },
+      {
+        "weight": -0.3113128,
+        "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+        "toUUID": "output-1"
+      },
+      {
+        "weight": -0.3070109,
+        "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+        "toUUID": "output-0"
+      },
+      {
+        "weight": -0.1143854,
+        "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+        "toUUID": "output-1"
+      }
+    ],
+    "input": 3,
+    "output": 2
+  },
+  "records": [
+    { "input": [-0.75, -0.75, -0.5], "output": [1, 0] },
+    { "input": [-0.75, -0.75, 0], "output": [1, 0] },
+    { "input": [-0.75, -0.75, 0.5], "output": [1, 0] },
+    { "input": [-0.75, -0.25, -0.5], "output": [1, 0] },
+    { "input": [-0.75, -0.25, 0], "output": [1, 0] },
+    { "input": [-0.75, -0.25, 0.5], "output": [0, 1] },
+    { "input": [-0.75, 0.25, -0.5], "output": [1, 0] },
+    { "input": [-0.75, 0.25, 0], "output": [0, 1] },
+    { "input": [-0.75, 0.25, 0.5], "output": [0, 1] },
+    { "input": [-0.75, 0.75, -0.5], "output": [0, 1] },
+    { "input": [-0.75, 0.75, 0], "output": [0, 1] },
+    { "input": [-0.75, 0.75, 0.5], "output": [0, 1] },
+    { "input": [-0.25, -0.75, -0.5], "output": [1, 0] },
+    { "input": [-0.25, -0.75, 0], "output": [1, 0] },
+    { "input": [-0.25, -0.75, 0.5], "output": [0, 1] },
+    { "input": [-0.25, -0.25, -0.5], "output": [1, 0] },
+    { "input": [-0.25, -0.25, 0], "output": [1, 0] },
+    { "input": [-0.25, -0.25, 0.5], "output": [0, 1] },
+    { "input": [-0.25, 0.25, -0.5], "output": [1, 0] },
+    { "input": [-0.25, 0.25, 0], "output": [0, 1] },
+    { "input": [-0.25, 0.25, 0.5], "output": [0, 1] },
+    { "input": [-0.25, 0.75, -0.5], "output": [1, 0] },
+    { "input": [-0.25, 0.75, 0], "output": [0, 1] },
+    { "input": [-0.25, 0.75, 0.5], "output": [0, 1] },
+    { "input": [0.25, -0.75, -0.5], "output": [1, 0] },
+    { "input": [0.25, -0.75, 0], "output": [0, 1] },
+    { "input": [0.25, -0.75, 0.5], "output": [0, 1] },
+    { "input": [0.25, -0.25, -0.5], "output": [1, 0] },
+    { "input": [0.25, -0.25, 0], "output": [0, 1] },
+    { "input": [0.25, -0.25, 0.5], "output": [0, 1] },
+    { "input": [0.25, 0.25, -0.5], "output": [1, 0] },
+    { "input": [0.25, 0.25, 0], "output": [1, 0] },
+    { "input": [0.25, 0.25, 0.5], "output": [0, 1] },
+    { "input": [0.25, 0.75, -0.5], "output": [1, 0] },
+    { "input": [0.25, 0.75, 0], "output": [1, 0] },
+    { "input": [0.25, 0.75, 0.5], "output": [0, 1] },
+    { "input": [0.75, -0.75, -0.5], "output": [0, 1] },
+    { "input": [0.75, -0.75, 0], "output": [0, 1] },
+    { "input": [0.75, -0.75, 0.5], "output": [0, 1] },
+    { "input": [0.75, -0.25, -0.5], "output": [1, 0] },
+    { "input": [0.75, -0.25, 0], "output": [0, 1] },
+    { "input": [0.75, -0.25, 0.5], "output": [0, 1] },
+    { "input": [0.75, 0.25, -0.5], "output": [1, 0] },
+    { "input": [0.75, 0.25, 0], "output": [1, 0] },
+    { "input": [0.75, 0.25, 0.5], "output": [0, 1] },
+    { "input": [0.75, 0.75, -0.5], "output": [1, 0] },
+    { "input": [0.75, 0.75, 0], "output": [1, 0] },
+    { "input": [0.75, 0.75, 0.5], "output": [1, 0] }
+  ]
+}

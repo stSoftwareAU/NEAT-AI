@@ -1,6 +1,55 @@
 /* @ts-self-types="./wasm_activation.d.ts" */
 
 /**
+ * What `breed` answers. JS reads `json` first: `synapses()` gives the numbers
+ * away, and this with them. A caller that does not want these calls `free()`.
+ */
+export class BredChild {
+    static __wrap(ptr) {
+        const obj = Object.create(BredChild.prototype);
+        obj.__wbg_ptr = ptr;
+        BredChildFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        BredChildFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_bredchild_free(ptr, 0);
+    }
+    /**
+     * @returns {string}
+     */
+    get json() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.bredchild_json(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {Float64Array}
+     */
+    synapses() {
+        const ptr = this.__destroy_into_raw();
+        const ret = wasm.bredchild_synapses(ptr);
+        var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v1;
+    }
+}
+if (Symbol.dispose) BredChild.prototype[Symbol.dispose] = BredChild.prototype.free;
+
+/**
  * Compiled network data structure
  *
  * `Clone` is supported so native tools (for example the NEAT-AI scorer) can run
@@ -97,24 +146,6 @@ export class CompiledNetwork {
         wasm.__wbg_compilednetwork_free(ptr, 0);
     }
     /**
-     * Activate the network with the given input values
-     * Returns the output values
-     * Issue #1175 - Uses typed structs for better cache locality
-     * Issue #1177 - Inlines common squash functions to avoid function call overhead
-     * @param {Float32Array | number[]} input
-     * @param {number} num_outputs
-     * @returns {Float32Array}
-     */
-    activate(input, num_outputs) {
-        const val2 = +num_outputs;
-        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.compilednetwork_activate(this.__wbg_ptr, ptr0, len0, val2);
-        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v3;
-    }
-    /**
      * Activate the network with tracing for backpropagation support
      * Issue #1121 - WASM Migration Phase 4: activateAndTrace
      * Issue #1173 - Pre-allocate `Vec<f32>` buffers in CompiledNetwork struct
@@ -179,6 +210,24 @@ export class CompiledNetwork {
         var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v4;
+    }
+    /**
+     * Activate the network with the given input values
+     * Returns the output values
+     * Issue #1175 - Uses typed structs for better cache locality
+     * Issue #1177 - Inlines common squash functions to avoid function call overhead
+     * @param {Float32Array | number[]} input
+     * @param {number} num_outputs
+     * @returns {Float32Array}
+     */
+    activate(input, num_outputs) {
+        const val2 = +num_outputs;
+        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.compilednetwork_activate(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v3;
     }
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
@@ -847,6 +896,37 @@ export function apply_remove_neuron_compensation_rows(descriptor_json, biases, w
     var v7 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
     return v7;
+}
+
+/**
+ * JS `breed(request: string, mother_synapses: Float64Array, father_synapses:
+ * Float64Array, random: () => number, uuid: () => string) -> BredChild`: the child
+ * of two parents (NEAT-AI#4479). The request, the numbers, the response and why it
+ * cannot panic are in `breed_json`.
+ * @param {string} request
+ * @param {Float64Array | number[]} mother_synapses
+ * @param {Float64Array | number[]} father_synapses
+ * @param {() => number} random
+ * @param {() => string} uuid
+ * @returns {BredChild}
+ */
+export function breed(request, mother_synapses, father_synapses, random, uuid) {
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArrayF64ToWasm0(mother_synapses, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArrayF64ToWasm0(father_synapses, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 8, 8); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.breed(ptr0, len0, ptr1, len1, ptr2, len2, random, uuid);
+    return BredChild.__wrap(ret);
 }
 
 /**
@@ -1543,6 +1623,55 @@ export function distribute_elastic_error(error, activations, safe_zone_factors, 
 }
 
 /**
+ * JS `father_renames(mother: string, mother_synapses: Float64Array, father:
+ * string, father_synapses: Float64Array, location_threshold: number) -> string`,
+ * each parent as [`father_renames_indexed`] has it; throws when one cannot be
+ * read.
+ * @param {string} mother
+ * @param {Float64Array | number[]} mother_synapses
+ * @param {string} father
+ * @param {Float64Array | number[]} father_synapses
+ * @param {number} location_threshold
+ * @returns {string}
+ */
+export function father_renames(mother, mother_synapses, father, father_synapses, location_threshold) {
+    let deferred7_0;
+    let deferred7_1;
+    try {
+        const val5 = +location_threshold;
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+        try {
+            ptr0 = passStringToWasm0(mother, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF64ToWasm0(mother_synapses, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passStringToWasm0(father, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len2 = WASM_VECTOR_LEN;
+            ptr3 = passArrayF64ToWasm0(father_synapses, wasm.__wbindgen_malloc);
+            len3 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 8, 8); }
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 8, 8); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.father_renames(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, val5);
+        var ptr6 = ret[0];
+        var len6 = ret[1];
+        if (ret[3]) {
+            ptr6 = 0; len6 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred7_0 = ptr6;
+        deferred7_1 = len6;
+        return getStringFromWasm0(ptr6, len6);
+    } finally {
+        wasm.__wbindgen_free(deferred7_0, deferred7_1, 1);
+    }
+}
+
+/**
  * Fold observed constants through the canonical indexed batch implementation.
  * Arrays retain f64 values and avoid serialising a creature graph to JSON.
  * @param {number} input
@@ -1641,6 +1770,32 @@ export function fused_error_distribution(neuron_squash_type, neuron_activation, 
     var v9 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v9;
+}
+
+/**
+ * JS `genetic_compatibility(mother: string, father: string) -> number`, each a
+ * JSON array of hidden neurons' UUIDs; throws when one is not.
+ * @param {string} mother
+ * @param {string} father
+ * @returns {number}
+ */
+export function genetic_compatibility(mother, father) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passStringToWasm0(mother, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(father, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.genetic_compatibility(ptr0, len0, ptr1, len1);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0];
 }
 
 /**
@@ -2801,19 +2956,23 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_71e35ec18a949f92: function() { return handleError(function (arg0, arg1) {
+        __wbg_call_2174faf484c62d19: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.call(arg1);
             return ret;
         }, arguments); },
-        __wbg_call_d876452f4e66c3c8: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+        __wbg_call_40dfe4dbb766ab1d: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.call(arg1);
+            return ret;
+        }, arguments); },
+        __wbg_call_797a4252f3174902: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.call(arg1);
+            return ret;
+        }, arguments); },
+        __wbg_call_cf7f0e0c3d648f83: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
             return ret;
         }, arguments); },
-        __wbg_call_e0da5a48d3b0fea1: function() { return handleError(function (arg0, arg1) {
-            const ret = arg0.call(arg1);
-            return ret;
-        }, arguments); },
-        __wbg_message_d588b7591cfb5f61: function() { return handleError(function (arg0) {
+        __wbg_message_2f729f4c0453a1ae: function() { return handleError(function (arg0) {
             const ret = arg0.message;
             return ret;
         }, arguments); },
@@ -2837,6 +2996,9 @@ function __wbg_get_imports() {
     };
 }
 
+const BredChildFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_bredchild_free(ptr, 1));
 const CompiledNetworkFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_compilednetwork_free(ptr, 1));

@@ -102,14 +102,13 @@ process-global, the same responses also reach beyond the main-thread caches
 - **Both levels** broadcast the reduced caps to every live worker isolate via
   `WorkerHandler.configureCache`, so worker WASM caches shrink in step with the
   main thread rather than climbing unchecked.
-- **Critical level** additionally clears the process-global breed
-  `DistanceCache` and the shared discovery `SubnetworkHashIndex` — retainers
-  that otherwise survive across generations and repeated `evolveDir` calls.
+- **Critical level** additionally clears the shared discovery
+  `SubnetworkHashIndex`, which otherwise survives across generations and
+  repeated `evolveDir` calls.
 
-The diagnostic snapshot line now appends `distanceCache=<n>/<max>`,
-`subnetworkIndex=<n>`, and `workers=<n>` fields, reporting these
-previously-invisible retainers so backoff decisions can see the real memory
-holder.
+The diagnostic snapshot line appends `subnetworkIndex=<n>` and `workers=<n>`
+fields, reporting these previously-invisible retainers so backoff decisions can
+see the real memory holder.
 
 > **Thresholds are measured against the real V8 heap limit** (`heap_size_limit`,
 > i.e. `--max-old-space-size`), **not** the dynamically-committed `heapTotal`

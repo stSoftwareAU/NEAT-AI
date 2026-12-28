@@ -26,6 +26,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4493:** what evolution does today is written down before a Rust loop
+  replaces it. `test/fixtures/evolution/` holds one whole generation and the
+  merging of finished training and discovery work. `bench/evolution/` holds the
+  frozen comparison: ten seeds on public data, the rule and the TypeScript
+  results. The score-per-hour harness takes `--creature` and `--cost`, and `0`
+  for no generation cap or no time budget.
+
 - **GRQ #5914:** a discovery round no longer skips analysis because the corpus
   is large. When the measured record rate cannot cover the whole shuffled file
   list, recording narrows to the prefix it can finish (`planRecordFileSetSize`,
@@ -89,6 +96,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4488:** the setup around training runs in NEAT-AI-core: the training
+  options, neuron depths, layer buckets, serial chains, synthetic synapses and
+  the gradient depth probe. The answers are the same, with one difference: a
+  training option of the wrong type, such as a text learning rate, is now
+  refused with a `ConfigurationError`.
 - **Issue #4487:** the built-in costs run in NEAT-AI-core. Each record's error,
   the dataset figure, the task descriptors, the default output squash, early
   stop, the champion rule and the list of costs that take output weights now
@@ -274,6 +286,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4518:** one failed discovery candidate no longer blocks every other
+  change of the same kind to a large creature. A cache key longer than 200
+  characters was cut, which left the same start for all of them. It now ends
+  with a hash of the whole key. Shorter keys are the same. Entries under the cut
+  names are not found again, and eviction removes them.
+
 - **Issue #4524:** a finished training is no longer thrown away when its
   creature left the population while the worker was still training. The task
   keeps its own copy from the moment it is sent.
@@ -444,6 +462,17 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **Issue #4477 (breaking):** `geneticCompatibility` now runs in `neat-core`
+  (`genetic_compatibility`), and the TypeScript that compared two parents'
+  hidden neurons is deleted. The distance cache in front of it is gone too,
+  because comparing takes about 0.5% of the time it takes to breed a large
+  creature. Gone from the API: `setDistanceCacheMaxSize`, the "Distance Cache"
+  row of `getCacheStats()`, and `distanceCacheEntries` and `distanceCacheMax` in
+  the memory snapshot. Delete the call to `setDistanceCacheMaxSize`; nothing
+  replaces it. One answer changes on purpose: a `legacy-neuron-…` name, which
+  core gives a neuron from a file older than UUIDs, no longer counts as a neuron
+  the two parents share.
 
 - **Issue #4421:** the TypeScript squash maths and per-neuron compiled functions
   that nothing called. The first traced activation no longer builds a

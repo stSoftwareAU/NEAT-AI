@@ -11,6 +11,8 @@
  * 180 x 220 = 39,600 potential pairs), evenly-spaced sampling limits
  * each target neuron to a manageable number of synthetic connections.
  *
+ * Issue #4488 - Core chooses the connections; this adds them.
+ *
  * Synthetic synapses:
  * - Have zero weight (no initial effect on network output)
  * - Are tracked via returned keys for later cleanup
@@ -20,7 +22,7 @@
  */
 
 import type { Creature } from "@creature";
-import { computeLayerAssignments } from "@propagate/LayerAssignment.ts";
+import { coreSyntheticConnections } from "@wasm/WasmTrainingSupport.ts";
 
 /**
  * Maximum synthetic synapses per target neuron per layer pair.
@@ -80,89 +82,20 @@ export function generateSyntheticSynapses(
   creature: Creature,
   options?: SyntheticSynapsesOptions,
 ): SyntheticSynapsesResult {
-  const maxPerTarget = options?.maxPerTarget ??
-    DEFAULT_MAX_SYNTHETIC_PER_TARGET;
-
-  const layers = computeLayerAssignments(creature);
-  const syntheticKeys = new Set<string>();
-  let skippedCount = 0;
-
-  // Sort layer numbers so we can iterate adjacent pairs.
-  const layerNumbers = [...layers.keys()].sort((a, b) => a - b);
-
-  if (layerNumbers.length < 2) {
-    return { addedCount: 0, syntheticKeys, skippedCount: 0 };
-  }
-
-  // Pre-compute which neuron indices are invalid targets:
-  // constant neurons, input neurons, frozen neurons, and aggregate neurons.
-  // Aggregate neurons (IF, MAXIMUM, MINIMUM) have special structural
-  // requirements (typed connections) and training can disconnect their
-  // connections and change their squash types, so adding untyped
-  // synthetic connections to them is architecturally unsound.
-  const AGGREGATE_SQUASHES = new Set(["IF", "MAXIMUM", "MINIMUM"]);
-  const skipTargets = new Set<number>();
-  for (let i = 0; i < creature.neurons.length; i++) {
-    const neuron = creature.neurons[i];
-    if (neuron.type === "constant" || neuron.type === "input") {
-      skipTargets.add(i);
-    } else if (neuron.frozen) {
-      skipTargets.add(i);
-    } else if (neuron.squash && AGGREGATE_SQUASHES.has(neuron.squash)) {
-      skipTargets.add(i);
-    }
-  }
-
-  // Build the list of connections to add across all adjacent layer pairs.
-  const connections: Array<{
-    from: number;
-    to: number;
-    weight: number;
-  }> = [];
-
-  for (let i = 0; i < layerNumbers.length - 1; i++) {
-    const sourceLayer = layers.get(layerNumbers[i])!;
-    const targetLayer = layers.get(layerNumbers[i + 1])!;
-
-    for (const toIdx of targetLayer) {
-      // Skip invalid targets.
-      if (skipTargets.has(toIdx)) continue;
-
-      // Collect potential sources for this target neuron.
-      const potentialSources: number[] = [];
-      for (const fromIdx of sourceLayer) {
-        // Skip if the connection already exists.
-        if (creature.getSynapse(fromIdx, toIdx) !== null) continue;
-        potentialSources.push(fromIdx);
-      }
-
-      // Apply per-target cap: if too many potential sources, sample
-      // evenly across the source layer for good coverage. Issue #1924.
-      let selectedSources: number[];
-      if (
-        maxPerTarget > 0 && potentialSources.length > maxPerTarget
-      ) {
-        const step = potentialSources.length / maxPerTarget;
-        selectedSources = new Array(maxPerTarget);
-        for (let s = 0; s < maxPerTarget; s++) {
-          selectedSources[s] = potentialSources[Math.floor(s * step)];
-        }
-        skippedCount += potentialSources.length - maxPerTarget;
-      } else {
-        selectedSources = potentialSources;
-      }
-
-      for (const fromIdx of selectedSources) {
-        const key = `${fromIdx}-${toIdx}`;
-        syntheticKeys.add(key);
-        connections.push({ from: fromIdx, to: toIdx, weight: 0 });
-      }
-    }
-  }
+  const { connections, skipped } = coreSyntheticConnections(
+    creature,
+    options?.maxPerTarget ?? DEFAULT_MAX_SYNTHETIC_PER_TARGET,
+  );
 
   if (connections.length > 0) {
-    creature.connectBatch(connections);
+    creature.connectBatch(
+      connections.map(([from, to]) => ({ from, to, weight: 0 })),
+    );
   }
 
-  return { addedCount: connections.length, syntheticKeys, skippedCount };
+  return {
+    addedCount: connections.length,
+    syntheticKeys: new Set(connections.map(([from, to]) => `${from}-${to}`)),
+    skippedCount: skipped,
+  };
 }
