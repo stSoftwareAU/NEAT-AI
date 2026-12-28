@@ -190,6 +190,9 @@ Freezing a neuron or synapse (`setNeuronFrozen`, `setSynapseFrozen`,
   leave a frozen neuron (its type, bias, squash and set of inward synapses) and
   every frozen synapse in place. An operator whose edit would break that is
   rolled back and reports no change.
+- Population father selection preserves neuron and synapse `frozen` marks when
+  aligning the father with the mother, so crossover can enforce the inherited
+  frozen values and flags. Unfrozen elements omit the optional flag on export.
 - A new synapse may still land on an output neuron that is not frozen.
 - Training leaves each frozen bias and weight bit-identical and keeps the marks;
   call `unfreezeAll()` to let training move them.
