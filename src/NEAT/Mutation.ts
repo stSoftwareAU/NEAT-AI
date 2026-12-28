@@ -68,7 +68,8 @@ export const Mutation: MutationType = Object.freeze({
     name: "ADD_BACK_CONN",
   }),
   /**
-   * Mutation strategy to remove a back-connection between nodes.
+   * Mutation strategy to remove a back-connection (from a later neuron to an
+   * earlier one).
    */
   SUB_BACK_CONN: Object.freeze<MutationInterface>({
     name: "SUB_BACK_CONN",

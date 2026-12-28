@@ -1,10 +1,13 @@
 /**
  * Rust makes the mutations TypeScript made, given the same draws (Issue #4453).
  *
- * `test/data/recorded-mutations.json` is what the TypeScript operators did to
- * small random creatures at 16ae08b, the last commit that had them. Do not
- * edit a case to make this pass. The few deliberate differences are listed at
- * the top of core's `mutate.rs`, and no case here meets one.
+ * The SUB_SELF_CONN cases in `test/data/recorded-mutations.json` are what the
+ * TypeScript operator did to small random creatures at 16ae08b, the last commit
+ * that had it. The SUB_BACK_CONN inputs and draws are from there too, but their
+ * answers were changed on purpose for Issue #4464, because the old operator
+ * removed forward connections. Do not edit a case to make this pass. The few
+ * deliberate differences between core and the TypeScript are listed at the top
+ * of core's `mutate.rs`, and no SUB_SELF_CONN case here meets one.
  */
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
@@ -66,12 +69,28 @@ function replay({ operator, focus, draw, input }: Recorded) {
 
 const CASES = recorded as unknown as Recorded[];
 
+function hasForward({ input, neurons, synapses }: CreatureExport): boolean {
+  const names = [
+    ...Array.from({ length: input }, (_, index) => `input-${index}`),
+    ...neurons.map((neuron) => neuron.uuid),
+  ];
+  return synapses.some((s) =>
+    names.indexOf(s.fromUUID) < names.indexOf(s.toUUID)
+  );
+}
+
 Deno.test("the recorded cases change and leave alone creatures for both operators", () => {
   for (const operator of Object.keys(OPERATORS)) {
     const own = CASES.filter((c) => c.operator === operator);
     assert(own.some((c) => c.saved), `${operator} never changes one`);
     assert(own.some((c) => !c.saved), `${operator} never leaves one alone`);
   }
+  assert(
+    CASES.some((c) =>
+      c.operator === "SUB_BACK_CONN" && !c.saved && hasForward(c.input)
+    ),
+    "SUB_BACK_CONN never leaves a forward connection alone",
+  );
 });
 
 for (const [index, recording] of CASES.entries()) {
@@ -83,10 +102,13 @@ for (const [index, recording] of CASES.entries()) {
       JSON.parse(JSON.stringify(creature.exportJSONUnchecked())),
       recording.saved ?? recording.input,
     );
-    assert(
-      creature.neurons.every((neuron) => before.has(neuron)),
-      "a neuron that stayed was replaced",
-    );
+    // SubBackCon reloads the creature, so only core's graph keeps the objects.
+    if (recording.operator === "SUB_SELF_CONN") {
+      assert(
+        creature.neurons.every((neuron) => before.has(neuron)),
+        "a neuron that stayed was replaced",
+      );
+    }
     const site = creature.neurons[mutation.lastMutationSiteIndex];
     const survives = creature.neurons.some((n) => n.uuid === recording.site);
     assertEquals(site?.uuid, survives ? recording.site! : undefined);

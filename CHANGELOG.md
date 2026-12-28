@@ -239,6 +239,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4464:** `SUB_BACK_CONN` now removes only connections from a later
+  neuron to an earlier one. It used to remove forward ones, and no other
+  mutation was aimed at a backward connection. Evolution of recurrent creatures
+  (`Mutation.ALL`) changes, and a seeded run with these mutations takes a
+  different path. A creature with no backward connection is now left alone. The
+  default `Mutation.FFW` does not include the operator, so default runs are
+  unchanged. When a source feeds an earlier `IF` neuron in more than one role,
+  one role is removed at a time, as `SUB_CONN` does.
+
 - **Issue #4412:** `importCheckpoint` and `normaliseCreatureExport` no longer
   overflow the stack on a deeply nested `memetic.ancestry`. The walk now stops
   at the same three levels the load path keeps, so an imported checkpoint

@@ -1,434 +1,281 @@
+/**
+ * SubBackCon removes a connection from a later neuron to an earlier one
+ * (`from > to`), and only such a connection (Issue #4464).
+ */
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { Creature } from "@creature";
 import { SubBackCon } from "@mutate/SubBackCon.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
+import {
+  getRandomNumberGenerator,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
-Deno.test("SubBackCon - should return false when no eligible connections exist", () => {
-  // Create a minimal creature with only essential connections that can't be removed
-  // SubBackCon looks for connections where from < to (standard forward connections)
-  // But it won't remove connections if doing so would leave neurons invalid
+type Synapse = {
+  from: number;
+  to: number;
+  weight: number;
+  type?: "condition" | "positive" | "negative";
+  frozen?: boolean;
+};
+
+/** Two inputs, `hidden` neurons from index 2, then one output. */
+function build(synapses: Synapse[], squashes = ["LOGISTIC", "LOGISTIC"]) {
   const creature = Creature.fromJSON({
     neurons: [
+      ...squashes.map((squash, i) => ({
+        type: "hidden" as const,
+        squash,
+        bias: 0.5 - i * 0.2,
+        index: 2 + i,
+      })),
       {
-        type: "output",
+        type: "output" as const,
         squash: "LOGISTIC",
         bias: 0.1,
-        index: 2,
+        index: 2 + squashes.length,
       },
     ],
-    synapses: [
-      // Only self-connection on output (SubBackCon looks for from < to, not self-connections)
-      {
-        from: 2,
-        to: 2,
-        weight: 0.5,
-      },
-    ],
+    synapses,
     input: 2,
     output: 1,
   });
-
   creatureValidate(creature);
+  return creature;
+}
 
-  const mutator = new SubBackCon(creature);
-  const changed = mutator.mutate();
+/** Hidden 2 and 3 joined both ways; neither is stranded by losing either. */
+function bothWays(): Synapse[] {
+  return [
+    { from: 0, to: 2, weight: 1.0 },
+    { from: 1, to: 3, weight: 0.9 },
+    { from: 2, to: 3, weight: 0.7 },
+    { from: 2, to: 4, weight: 0.8 },
+    { from: 3, to: 2, weight: 0.6 },
+    { from: 3, to: 4, weight: 0.4 },
+  ];
+}
 
-  // Should return false as there are no eligible back connections to remove
-  // (self-connections are not back connections since from === to, not from < to)
-  assertFalse(
-    changed,
-    "Should return false when no eligible back connections exist",
+/** `from>to/role=weight` of every synapse. */
+function wiring(creature: Creature): string[] {
+  return creature.synapses.map((s) =>
+    `${s.from}>${s.to}/${s.type ?? ""}=${s.weight}`
   );
+}
 
+function backward(creature: Creature) {
+  return creature.synapses.filter((s) => s.from > s.to);
+}
+
+function withDraw<T>(draw: number, body: () => T): T {
+  const generator = getRandomNumberGenerator();
+  setRandomNumberGenerator({ ...generator, random: () => draw });
+  try {
+    return body();
+  } finally {
+    setRandomNumberGenerator(generator);
+  }
+}
+
+/** Nothing to remove: answers false and leaves the creature as it was. */
+function assertLeftAlone(creature: Creature, focusList?: number[]) {
+  const before = creature.exportJSON();
+  const mutator = new SubBackCon(creature);
+
+  assertFalse(mutator.mutate(focusList));
+  assertEquals(creature.exportJSON(), before);
+  assertEquals(mutator.lastMutationSiteIndex, -1);
   creatureValidate(creature);
+}
+
+Deno.test("SubBackCon - should return false when no eligible connections exist", () => {
+  // A self-connection (from === to) belongs to SubSelfCon, not here.
+  const creature = Creature.fromJSON({
+    neurons: [
+      { type: "output", squash: "LOGISTIC", bias: 0.1, index: 2 },
+    ],
+    synapses: [{ from: 2, to: 2, weight: 0.5 }],
+    input: 2,
+    output: 1,
+  });
+  creatureValidate(creature);
+
+  assertLeftAlone(creature);
+});
+
+Deno.test("SubBackCon - leaves forward connections alone", () => {
+  const creature = build([
+    { from: 0, to: 2, weight: 1.0 },
+    { from: 1, to: 3, weight: 1.0 },
+    { from: 2, to: 3, weight: 0.7 },
+    { from: 2, to: 4, weight: 0.8 },
+    { from: 3, to: 4, weight: 0.9 },
+  ]);
+
+  assertLeftAlone(creature);
+});
+
+Deno.test("SubBackCon - removes the backward connection, never the forward one", () => {
+  for (const draw of [0, 0.5, 0.999]) {
+    const creature = build(bothWays());
+    const expected = wiring(creature).filter((s) => !s.startsWith("3>2/"));
+    const mutator = new SubBackCon(creature);
+
+    assert(withDraw(draw, () => mutator.mutate()), `draw ${draw}`);
+    creatureValidate(creature);
+
+    assertEquals(wiring(creature), expected, `draw ${draw}`);
+    assertEquals(mutator.lastMutationSiteIndex, 2);
+  }
 });
 
 Deno.test("SubBackCon - should remove back connection successfully", () => {
-  // Create a creature with a back connection (connection where from < to)
-  const creature = Creature.fromJSON({
-    neurons: [
-      {
-        type: "hidden",
-        squash: "LOGISTIC",
-        bias: 0.5,
-        index: 2,
-      },
-      {
-        type: "hidden",
-        squash: "LOGISTIC",
-        bias: 0.3,
-        index: 3,
-      },
-      {
-        type: "output",
-        squash: "LOGISTIC",
-        bias: 0.1,
-        index: 4,
-      },
-    ],
-    synapses: [
-      { from: 0, to: 2, weight: 1.0 },
-      { from: 1, to: 3, weight: 1.0 },
-      { from: 2, to: 3, weight: 0.7 }, // This is a back connection (from=2 < to=3)
-      { from: 2, to: 4, weight: 0.8 },
-      { from: 3, to: 4, weight: 0.9 },
-    ],
-    input: 2,
-    output: 1,
-  });
+  const creature = build(bothWays());
 
+  assert(new SubBackCon(creature).mutate());
   creatureValidate(creature);
 
-  const synapsesBeforeCount = creature.synapses.length;
-
-  const mutator = new SubBackCon(creature);
-  const changed = mutator.mutate();
-
-  assert(changed, "Should successfully remove a back connection");
-  creatureValidate(creature);
-
-  // Should have fewer synapses (or same if neuron cleanup occurred)
-  assert(
-    creature.synapses.length <= synapsesBeforeCount,
-    "Should have same or fewer synapses after mutation",
-  );
+  assertEquals(creature.getSynapse(3, 2), null);
+  assertEquals(creature.synapses.length, bothWays().length - 1);
 });
 
 Deno.test("SubBackCon - should remove or convert disconnected hidden neuron after mutation", () => {
-  // Create a creature where the hidden neuron's only outward connection
-  // is the back connection. Removing it leaves hidden with no outward path,
-  // so fix() should remove or convert the neuron.
-  const creature = Creature.fromJSON({
-    neurons: [
-      {
-        type: "hidden",
-        squash: "LOGISTIC",
-        bias: 0.5,
-        index: 2,
-      },
-      {
-        type: "output",
-        squash: "LOGISTIC",
-        bias: 0.1,
-        index: 3,
-      },
-    ],
-    synapses: [
-      { from: 0, to: 2, weight: 1.0 },
-      { from: 2, to: 3, weight: 0.8 },
-      { from: 1, to: 3, weight: 0.9 },
-    ],
-    input: 2,
-    output: 1,
-  });
+  // Hidden 3's only outward connection is the backward one.
+  const creature = build([
+    { from: 0, to: 2, weight: 1.0 },
+    { from: 0, to: 4, weight: 0.9 },
+    { from: 1, to: 3, weight: 0.7 },
+    { from: 2, to: 4, weight: 0.8 },
+    { from: 3, to: 2, weight: 0.6 },
+  ]);
+  const stranded = creature.neurons[3].uuid;
 
+  assert(new SubBackCon(creature).mutate());
   creatureValidate(creature);
 
-  let neuronCleanedUp = false;
-
-  for (let attempts = 0; attempts < 100; attempts++) {
-    const testCreature = Creature.fromJSON(creature.exportJSON());
-    const hiddenCountBefore = testCreature.neurons.filter((n) =>
-      n.type === "hidden"
-    ).length;
-
-    const mutator = new SubBackCon(testCreature);
-    const changed = mutator.mutate();
-
-    creatureValidate(testCreature);
-
-    if (changed) {
-      const hiddenCountAfter =
-        testCreature.neurons.filter((n) => n.type === "hidden").length;
-      if (hiddenCountAfter < hiddenCountBefore) {
-        neuronCleanedUp = true;
-        break;
-      }
-    }
-  }
-
-  assert(
-    neuronCleanedUp,
-    "Disconnected hidden neuron should be removed or converted after back connection removal",
-  );
+  assertFalse(creature.neurons.some((n) => n.uuid === stranded));
+  assertEquals(backward(creature).length, 0);
 });
 
 Deno.test("SubBackCon - mutation always produces valid creature even when neuron loses inward connections", () => {
-  // Create a creature where removing the back connection leaves hidden2 with
-  // no inward connections. After fix(), the creature should still be valid —
-  // hidden2 may be converted to constant or removed entirely.
-  const creature = Creature.fromJSON({
-    neurons: [
-      {
-        type: "hidden",
-        squash: "LOGISTIC",
-        bias: 0.5,
-        index: 2,
-      },
-      {
-        type: "hidden",
-        squash: "LOGISTIC",
-        bias: 0.3,
-        index: 3,
-      },
-      {
-        type: "output",
-        squash: "LOGISTIC",
-        bias: 0.1,
-        index: 4,
-      },
-    ],
-    synapses: [
-      // Input to hidden1
-      { from: 0, to: 2, weight: 1.0 },
-      // Hidden1 to hidden2 (only inward to hidden2) - this is the back connection
-      { from: 2, to: 3, weight: 0.7 },
-      // Hidden1 to output
-      { from: 2, to: 4, weight: 0.8 },
-      // Hidden2 to output (outward from hidden2)
-      { from: 3, to: 4, weight: 0.9 },
-    ],
-    input: 2,
-    output: 1,
-  });
+  // Hidden 2's only inward connection is the backward one.
+  const creature = build([
+    { from: 0, to: 3, weight: 1.0 },
+    { from: 2, to: 4, weight: 0.8 },
+    { from: 3, to: 2, weight: 0.7 },
+    { from: 3, to: 4, weight: 0.9 },
+  ]);
+  const deaf = creature.neurons[2].uuid;
 
+  assert(new SubBackCon(creature).mutate());
   creatureValidate(creature);
 
-  let mutationSucceeded = false;
-  for (let i = 0; i < 50; i++) {
-    const testCreature = Creature.fromJSON(creature.exportJSON());
-    const mutator = new SubBackCon(testCreature);
-    const changed = mutator.mutate();
-
-    // Every mutation attempt must leave the creature valid
-    creatureValidate(testCreature);
-
-    if (changed) {
-      mutationSucceeded = true;
-      // After removing a back connection, the creature should still have
-      // at least one path from inputs to outputs
-      assert(
-        testCreature.synapses.length > 0,
-        "Creature should still have synapses after mutation",
-      );
-    }
-  }
-
-  assert(
-    mutationSucceeded,
-    "Should successfully mutate at least once in 50 attempts",
+  assertEquals(
+    creature.neurons.find((n) => n.uuid === deaf)?.type,
+    "constant",
+    "a neuron that hears nothing is a constant",
   );
+  assertEquals(backward(creature).length, 0);
+  assertEquals(creature.synapses.length, 3);
 });
 
 Deno.test("SubBackCon - focus list restricts which connections can be removed", () => {
-  const creature = Creature.fromJSON({
-    neurons: [
-      {
-        type: "hidden",
-        squash: "LOGISTIC",
-        bias: 0.5,
-        index: 2,
-      },
-      {
-        type: "hidden",
-        squash: "LOGISTIC",
-        bias: 0.3,
-        index: 3,
-      },
-      {
-        type: "output",
-        squash: "LOGISTIC",
-        bias: 0.1,
-        index: 4,
-      },
-    ],
-    synapses: [
-      { from: 0, to: 2, weight: 1.0 },
-      { from: 1, to: 3, weight: 1.0 },
-      { from: 2, to: 3, weight: 0.7 }, // Back connection between hidden neurons
-      { from: 2, to: 4, weight: 0.8 },
-      { from: 3, to: 4, weight: 0.9 },
-    ],
-    input: 2,
-    output: 1,
-  });
+  // The output feeds nothing, so neither end of 3->2 is in its focus.
+  assertLeftAlone(build(bothWays()), [4]);
 
+  // What neuron 3 feeds is in its focus, so both ends are.
+  const creature = build(bothWays());
+  assert(new SubBackCon(creature).mutate([3]));
   creatureValidate(creature);
+  assertEquals(creature.getSynapse(3, 2), null);
+});
 
-  const backConnectionBefore = creature.getSynapse(2, 3);
-  assert(
-    backConnectionBefore !== null,
-    "Back connection 2->3 should exist before mutation",
+Deno.test("SubBackCon - removes one role of a backward connection into an IF", () => {
+  const synapses: Synapse[] = [
+    { from: 0, to: 2, weight: 1.0, type: "condition" },
+    { from: 0, to: 3, weight: 0.9 },
+    { from: 1, to: 2, weight: 0.8, type: "negative" },
+    { from: 1, to: 2, weight: 0.7, type: "positive" },
+    { from: 2, to: 4, weight: 0.6 },
+    { from: 3, to: 2, weight: 0.5, type: "negative" },
+    { from: 3, to: 2, weight: 0.4, type: "positive" },
+    { from: 3, to: 4, weight: 0.3 },
+  ];
+  for (const draw of [0, 0.999]) {
+    const creature = build(synapses, ["IF", "LOGISTIC"]);
+    const before = wiring(creature);
+    const mutator = new SubBackCon(creature);
+
+    assert(withDraw(draw, () => mutator.mutate()), `draw ${draw}`);
+    creatureValidate(creature);
+
+    const after = wiring(creature);
+    const gone = before.filter((s) => !after.includes(s));
+    assertEquals(gone.length, 1, `draw ${draw}`);
+    assert(gone[0].startsWith("3>2/"), gone[0]);
+    assertEquals(after.length, before.length - 1);
+  }
+});
+
+Deno.test("SubBackCon - leaves a frozen backward connection in place", () => {
+  const creature = build(
+    bothWays().map((s) => s.from > s.to ? { ...s, frozen: true } : s),
   );
 
-  // Focus only on the output neuron (index 4), which is not involved in the
-  // back connection (2->3). The back connection should remain untouched.
-  const mutator = new SubBackCon(creature);
-  const changed = mutator.mutate([4]);
-
-  creatureValidate(creature);
-
-  if (!changed) {
-    // If mutation didn't happen, back connection should still exist
-    const backConnectionAfter = creature.getSynapse(2, 3);
-    assert(
-      backConnectionAfter !== null,
-      "Back connection should be preserved when focus list excludes it",
-    );
-  }
+  assertLeftAlone(creature);
 });
 
 Deno.test("SubBackCon - removes connection and reduces synapse count", () => {
-  // Test with a network that has multiple paths so removal is always possible
-  let mutationSucceeded = false;
+  const creature = build([
+    { from: 0, to: 2, weight: 1.0 },
+    { from: 0, to: 3, weight: 0.7 },
+    { from: 1, to: 2, weight: 0.8 },
+    { from: 2, to: 3, weight: 0.9 },
+    { from: 3, to: 2, weight: 0.5 },
+    { from: 3, to: 4, weight: 0.6 },
+  ], ["LOGISTIC", "LOGISTIC"]);
+  const before = creature.synapses.length;
 
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const creature = Creature.fromJSON({
-      neurons: [
-        {
-          type: "hidden",
-          squash: "LOGISTIC",
-          bias: 0.5,
-          index: 2,
-        },
-        {
-          type: "output",
-          squash: "LOGISTIC",
-          bias: 0.1,
-          index: 3,
-        },
-      ],
-      synapses: [
-        { from: 0, to: 2, weight: 1.0 },
-        { from: 1, to: 2, weight: 0.8 },
-        { from: 2, to: 3, weight: 0.9 },
-        { from: 0, to: 3, weight: 0.7 },
-        { from: 1, to: 3, weight: 0.6 },
-      ],
-      input: 2,
-      output: 1,
-    });
+  assert(new SubBackCon(creature).mutate());
+  creatureValidate(creature);
 
-    creatureValidate(creature);
-
-    const synapsesCountBefore = creature.synapses.length;
-
-    const mutator = new SubBackCon(creature);
-    const changed = mutator.mutate();
-
-    creatureValidate(creature);
-
-    if (changed) {
-      assert(
-        creature.synapses.length <= synapsesCountBefore,
-        "Should have same or fewer synapses after mutation",
-      );
-      mutationSucceeded = true;
-      break;
-    }
-  }
-
-  assert(
-    mutationSucceeded,
-    "SubBackCon should succeed at least once in 50 attempts",
-  );
+  assertEquals(creature.synapses.length, before - 1);
+  assertEquals(backward(creature).length, 0);
 });
 
 Deno.test("SubBackCon - stress test single mutation per creature", () => {
-  // Run many single mutations to ensure they don't create invalid creatures
-  // Note: Multiple sequential mutations can trigger edge cases - tested separately
+  const synapses: Synapse[] = [
+    { from: 0, to: 2, weight: 1.0 },
+    { from: 1, to: 3, weight: 0.6 },
+    { from: 2, to: 3, weight: 0.7 },
+    { from: 2, to: 4, weight: 0.9 },
+    { from: 3, to: 2, weight: 0.5 },
+    { from: 3, to: 4, weight: 0.4 },
+    { from: 4, to: 2, weight: 0.3 },
+    { from: 4, to: 3, weight: 0.2 },
+  ];
   for (let iteration = 0; iteration < 100; iteration++) {
-    const creature = Creature.fromJSON({
-      neurons: [
-        {
-          type: "hidden",
-          squash: "LOGISTIC",
-          bias: 0.5,
-          index: 2,
-        },
-        {
-          type: "hidden",
-          squash: "LOGISTIC",
-          bias: 0.3,
-          index: 3,
-        },
-        {
-          type: "output",
-          squash: "LOGISTIC",
-          bias: 0.1,
-          index: 4,
-        },
-      ],
-      synapses: [
-        { from: 0, to: 2, weight: 1.0 },
-        { from: 1, to: 2, weight: 0.8 },
-        { from: 2, to: 3, weight: 0.7 },
-        { from: 1, to: 3, weight: 0.6 },
-        { from: 3, to: 4, weight: 0.4 },
-        { from: 2, to: 4, weight: 0.9 },
-      ],
-      input: 2,
-      output: 1,
-    });
+    const creature = build(synapses);
+    const before = wiring(creature);
 
+    assert(new SubBackCon(creature).mutate());
     creatureValidate(creature);
 
-    // Single mutation per fresh creature
-    const mutator = new SubBackCon(creature);
-    mutator.mutate();
-
-    // Every mutation should result in a valid creature
-    creatureValidate(creature);
+    const after = wiring(creature);
+    assertEquals(after.length, before.length - 1);
+    assertEquals(backward(creature).length, 2);
+    assert(after.every((s) => before.includes(s)));
   }
 });
 
 Deno.test("SubBackCon - should delete memetic property after mutation", () => {
-  let mutationSucceeded = false;
+  const creature = build(bothWays());
+  creature.memetic = { test: true } as unknown as typeof creature.memetic;
 
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const creature = Creature.fromJSON({
-      neurons: [
-        {
-          type: "hidden",
-          squash: "LOGISTIC",
-          bias: 0.5,
-          index: 2,
-        },
-        {
-          type: "output",
-          squash: "LOGISTIC",
-          bias: 0.1,
-          index: 3,
-        },
-      ],
-      synapses: [
-        { from: 0, to: 2, weight: 1.0 },
-        { from: 1, to: 2, weight: 0.8 }, // Back connection
-        { from: 2, to: 3, weight: 0.9 },
-      ],
-      input: 2,
-      output: 1,
-    });
+  assert(new SubBackCon(creature).mutate());
+  creatureValidate(creature);
 
-    creature.memetic = { test: true } as unknown as typeof creature.memetic;
-    creatureValidate(creature);
-
-    const mutator = new SubBackCon(creature);
-    const changed = mutator.mutate();
-
-    creatureValidate(creature);
-
-    if (changed) {
-      assertEquals(creature.memetic, undefined, "Memetic should be deleted");
-      mutationSucceeded = true;
-      break;
-    }
-  }
-
-  assert(
-    mutationSucceeded,
-    "SubBackCon should succeed at least once in 50 attempts",
-  );
+  assertEquals(creature.memetic, undefined, "Memetic should be deleted");
 });

@@ -28,6 +28,29 @@ function rngSeedForMutationTest(methodName: string): number {
 }
 
 /* Functions used in the testing process */
+function countBackwardSynapses(creature: Creature): number {
+  return creature.synapses.filter((synapse) => synapse.from > synapse.to)
+    .length;
+}
+
+/** Connects a later hidden neuron to an earlier one that is not a constant. */
+function addBackwardConnection(creature: Creature) {
+  const hidden = creature.neurons.filter((neuron) =>
+    neuron.index >= creature.input &&
+    neuron.index < creature.neurons.length - creature.output
+  );
+  for (const target of hidden) {
+    if (target.type === "constant") continue;
+    for (const source of hidden) {
+      if (source.index <= target.index) continue;
+      if (creature.getSynapse(source.index, target.index)) continue;
+      creature.connect(source.index, target.index, 0.5);
+      return;
+    }
+  }
+  fail("No free pair of hidden neurons for a backward connection");
+}
+
 function checkMutation(method: { name: string }) {
   const rngBefore = getRandomNumberGenerator();
   setRandomNumberGenerator(
@@ -67,6 +90,10 @@ function checkMutationBody(method: { name: string }) {
   for (let i = 6; i--;) {
     mutator.mutateCreature(creature, Mutation.ADD_SELF_CONN);
   }
+  if (method.name === Mutation.SUB_BACK_CONN.name) {
+    // ADD_BACK_CONN does not add a backward connection yet (Issue #4466).
+    addBackwardConnection(creature);
+  }
   // Issue #1583: mutateCreature() no longer calls fix() internally.
   // Repair the creature before validating to ensure structural invariants
   // (e.g. IF neurons having all required connection types) are restored.
@@ -88,12 +115,20 @@ function checkMutationBody(method: { name: string }) {
     }
   }
 
+  const backwardBefore = countBackwardSynapses(creature);
   const json1 = JSON.stringify(creature.exportJSON(), null, 1);
   for (let i = 12; i--;) {
     if (mutator.mutateCreature(creature, method)) break;
   }
   mutator.repairAfterMutation(creature);
   const json2 = JSON.stringify(creature.exportJSON(), null, 1);
+
+  if (method.name === Mutation.SUB_BACK_CONN.name) {
+    assert(
+      countBackwardSynapses(creature) < backwardBefore,
+      "SUB_BACK_CONN did not remove a backward connection",
+    );
+  }
 
   if (json1 === json2) {
     Deno.writeTextFileSync(

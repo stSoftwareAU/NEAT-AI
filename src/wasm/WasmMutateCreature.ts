@@ -14,8 +14,11 @@ import {
 } from "@wasm/WasmModuleLoader.ts";
 import { asRecord, callRewrite, describe } from "@wasm/WasmPruneShared.ts";
 
-/** The operators core has, by their `Mutation` names. */
-export type CoreMutationName = "SUB_SELF_CONN" | "SUB_BACK_CONN";
+/**
+ * The core operators used here, by their `Mutation` names. Core also has a
+ * `SUB_BACK_CONN`, left out because it picks forward connections (Issue #4464).
+ */
+export type CoreMutationName = "SUB_SELF_CONN";
 
 export interface CoreMutationRequest {
   operator: CoreMutationName;
