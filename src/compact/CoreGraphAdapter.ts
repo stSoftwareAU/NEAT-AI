@@ -20,13 +20,20 @@ export function exportCoreGraph(creature: Creature): CreatureExport {
   return new CreatureExportBuilder(creature).build(true);
 }
 
-/** Legacy integer-only exports acquire transport UUIDs at the boundary. */
-export function runCoreGraphOperation(
-  source: CreatureExport,
-  options: Omit<CoreCompactRequest, "creature">,
-  selectedNeuronId?: number,
-): CoreCompactSuccess {
-  const wire = structuredClone(source);
+/** A creature as core reads it, and the way back to the ids it came with. */
+export interface CoreWire {
+  wire: CreatureExport;
+  /** The name `wire` gives the neuron with this runtime id. */
+  uuidOf(id: number): string;
+  /** Puts ids and original UUIDs back on what core made of `wire`. */
+  fromWire(result: CreatureExport): CreatureExport;
+}
+
+/**
+ * Legacy integer-only exports acquire transport UUIDs at the boundary. `wire`
+ * is rewritten in place, so hand over an export nothing else holds.
+ */
+export function toCoreWire(wire: CreatureExport): CoreWire {
   normaliseCreatureExport(wire);
   const ids = new Map<number, string>();
   const originalUUIDs = new Map<number, string>();
@@ -70,9 +77,42 @@ export function runCoreGraphOperation(
     delete synapse.fromId;
     delete synapse.toId;
   }
+  const reverse = new Map([...ids].map(([id, uuid]) => [uuid, id]));
+  return {
+    wire,
+    uuidOf: (id) => ids.get(id)!,
+    fromWire: (result) => ({
+      ...result,
+      neurons: result.neurons.map((neuron) => {
+        const id = reverse.get(neuron.uuid!);
+        return { ...neuron, id, uuid: originalUUIDs.get(id!) ?? neuron.uuid };
+      }),
+      synapses: result.synapses.map((synapse) => {
+        const fromId = reverse.get(synapse.fromUUID!);
+        const toId = reverse.get(synapse.toUUID!);
+        return {
+          ...synapse,
+          fromId,
+          toId,
+          fromUUID: originalUUIDs.get(fromId!) ?? synapse.fromUUID,
+          toUUID: originalUUIDs.get(toId!) ?? synapse.toUUID,
+        };
+      }),
+    }),
+  };
+}
+
+export function runCoreGraphOperation(
+  source: CreatureExport,
+  options: Omit<CoreCompactRequest, "creature">,
+  selectedNeuronId?: number,
+): CoreCompactSuccess {
+  const { wire, uuidOf, fromWire } = toCoreWire(
+    structuredClone(source),
+  );
   const request = { ...options, creature: wire };
   if (selectedNeuronId !== undefined) {
-    request.neuronUUID = ids.get(selectedNeuronId);
+    request.neuronUUID = uuidOf(selectedNeuronId);
   }
   const result = coreCompactCreature(request);
   if (!result.ok) {
@@ -81,17 +121,7 @@ export function runCoreGraphOperation(
       "INVALID_STATE",
     );
   }
-  const reverse = new Map([...ids].map(([id, uuid]) => [uuid, id]));
-  result.creature.neurons = result.creature.neurons.map((neuron) => {
-    const id = reverse.get(neuron.uuid!);
-    return { ...neuron, id, uuid: originalUUIDs.get(id!) ?? neuron.uuid };
-  });
-  for (const synapse of result.creature.synapses) {
-    synapse.fromId = reverse.get(synapse.fromUUID!);
-    synapse.toId = reverse.get(synapse.toUUID!);
-    synapse.fromUUID = originalUUIDs.get(synapse.fromId!) ?? synapse.fromUUID;
-    synapse.toUUID = originalUUIDs.get(synapse.toId!) ?? synapse.toUUID;
-  }
+  result.creature = fromWire(result.creature);
   return result;
 }
 

@@ -247,6 +247,10 @@ let pruneSynapseFn: ((request: string) => string) | null = null;
 // Core's `compact_creature` is the one implementation of the compaction passes
 // once they are switched over. `null` until a bundle that exports it loads.
 let compactCreatureFn: ((request: string) => string) | null = null;
+// Issue #4453 - one mutation of a whole creature (JSON request in, JSON response
+// out), with its random numbers from the callback.
+type MutateCreatureFn = (request: string, random: () => number) => string;
+let mutateCreatureFn: MutateCreatureFn | null = null;
 // Issue #4338 - the frozen structure rule and refit lever (JSON request in,
 // JSON response out). Core owns what "in place" means for frozen parts.
 let checkFrozenStructureFn: ((request: string) => string) | null = null;
@@ -380,6 +384,8 @@ function assignFunctionPointers(module: WasmModule): void {
   pruneNeuronFn = module.prune_neuron;
   // Issue #3976 - typed synapse pruning
   pruneSynapseFn = module.prune_synapse;
+  // Issue #4453 - one mutation of a whole creature
+  mutateCreatureFn = module.mutate_creature;
   // Issue #4338 - the frozen structure rule and refit lever
   checkFrozenStructureFn = module.check_frozen_structure;
   refitFrozenFn = module.refit_frozen;
@@ -801,6 +807,11 @@ export function getPruneNeuronFn(): typeof pruneNeuronFn {
  */
 export function getPruneSynapseFn(): typeof pruneSynapseFn {
   return pruneSynapseFn;
+}
+
+/** Issue #4453 - core's `mutate_creature`. `null` until the bundle loads. */
+export function getMutateCreatureFn(): MutateCreatureFn | null {
+  return mutateCreatureFn;
 }
 
 /**
