@@ -12,11 +12,14 @@
  * > name would imply structure Discovery cannot rely on, so unrecognised names
  * > are always reported as `OTHER`.
  *
- * This helper is intentionally free of wire/FFI concerns — sending the
- * descriptor is handled separately (Issue #2785).
+ * NEAT-AI-core's `cost_facts` holds the table (Issue #4487). The wire shape is
+ * in `TaskDescriptorRustWire.ts`.
  */
 
-import type { BuiltInCostName } from "@costs";
+import type { BuiltInCostName } from "@costs/BuiltInCost.ts";
+import type { RustWireTaskDescriptor } from "@costs/TaskDescriptorRustWire.ts";
+import "@wasm/WasmAutoInit.ts";
+import { wasmCostFacts } from "@wasm/WasmStandaloneFunctions.ts";
 
 /** Sentinel cost name emitted for any custom JS / unrecognised cost. */
 export const OTHER_COST_NAME = "OTHER";
@@ -101,67 +104,20 @@ export const OTHER_TASK_DESCRIPTOR: TaskDescriptor = Object.freeze({
   outputSquashFamily: "any",
 });
 
-/**
- * Canonical descriptors for every named built-in cost (the table in Issue
- * #2786). A `Map` is used rather than a plain object so arbitrary lookups (e.g.
- * `"toString"`) cannot resolve to inherited prototype members.
- */
-const BUILT_IN_DESCRIPTORS: ReadonlyMap<string, TaskDescriptor> = new Map(
-  ([
-    {
-      costName: "MSE",
-      topology: "independent",
-      range: "unbounded",
-      outputSquashFamily: "unbounded",
-    },
-    {
-      // RMSE is the square root of MSE — monotonic in it and reported in the
-      // same units — so it shares MSE's task characteristics.
-      costName: "RMSE",
-      topology: "independent",
-      range: "unbounded",
-      outputSquashFamily: "unbounded",
-    },
-    {
-      costName: "MAE",
-      topology: "independent",
-      range: "unbounded",
-      outputSquashFamily: "unbounded",
-    },
-    {
-      costName: "MAPE",
-      topology: "independent",
-      range: "positive",
-      outputSquashFamily: "positive",
-    },
-    {
-      costName: "MSLE",
-      topology: "independent",
-      range: "positive",
-      outputSquashFamily: "positive",
-    },
-    {
-      costName: "BINARY_CROSS_ENTROPY",
-      topology: "independent",
-      range: "unit",
-      outputSquashFamily: "bounded_unipolar",
-    },
-    {
-      costName: "CROSS_ENTROPY",
-      topology: "simplex",
-      range: "unit",
-      outputSquashFamily: "bounded_unipolar",
-    },
-    {
-      costName: "HINGE",
-      topology: "margin",
-      range: "signed_unit",
-      outputSquashFamily: "bounded_bipolar",
-    },
-  ] satisfies TaskDescriptor[]).map((
-    descriptor,
-  ) => [descriptor.costName, Object.freeze(descriptor)] as const),
-);
+/** What core knows about a cost. */
+export interface CostFacts extends TaskDescriptor {
+  /** The dataset's error is the root of the records' mean, not the mean. */
+  readonly rootOfMean: boolean;
+  /** The Rust engines can weight this cost per output. */
+  readonly acceptsOutputWeights: boolean;
+  /** The same descriptor in the words NEAT-AI-Discovery reads. */
+  readonly discovery: Omit<RustWireTaskDescriptor, "numOutputs">;
+}
+
+/** Core's facts about a cost; the neutral `OTHER` facts for an unknown name. */
+export function costFacts(costName: string): CostFacts {
+  return JSON.parse(wasmCostFacts(costName));
+}
 
 /**
  * Maps a configured cost name to its {@link TaskDescriptor}.
@@ -170,15 +126,18 @@ const BUILT_IN_DESCRIPTORS: ReadonlyMap<string, TaskDescriptor> = new Map(
  * unrecognised name returns {@link OTHER_TASK_DESCRIPTOR} — the input string is
  * never reflected back, so a custom cost's real name cannot leak to Discovery.
  *
- * The returned descriptor is frozen and safe to share without defensive copies.
+ * The returned descriptor is frozen.
  *
  * @param costName - The configured cost name (built-in or custom).
  * @returns The canonical descriptor, or the neutral `OTHER` descriptor.
  */
 export function costNameToTaskDescriptor(costName: string): TaskDescriptor {
-  if (typeof costName !== "string") {
-    return OTHER_TASK_DESCRIPTOR;
-  }
-
-  return BUILT_IN_DESCRIPTORS.get(costName) ?? OTHER_TASK_DESCRIPTOR;
+  if (typeof costName !== "string") return OTHER_TASK_DESCRIPTOR;
+  const facts = costFacts(costName);
+  return Object.freeze({
+    costName: facts.costName,
+    topology: facts.topology,
+    range: facts.range,
+    outputSquashFamily: facts.outputSquashFamily,
+  });
 }

@@ -22,19 +22,17 @@
  * engine that applies the weights fails loud rather than scoring or training
  * unweighted.
  *
- * NEAT-AI-core owns the numeric rule through WASM `validate_output_weights`.
- * This module checks configuration shape and cost policy, delegates numeric
- * validation at configuration time and wherever the output count is known,
- * and translates core's verdict into a ConfigurationError.
+ * NEAT-AI-core owns the numeric rule through WASM `validate_output_weights`, and
+ * says which costs take weights through `cost_facts`. This module checks
+ * configuration shape, delegates numeric validation at configuration time and
+ * wherever the output count is known, and translates core's verdict into a
+ * ConfigurationError.
  */
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
-import { MSE } from "@costs/MSE.ts";
-import { RMSE } from "@costs/RMSE.ts";
+import { BUILT_IN_COST_NAMES } from "@costs/BuiltInCost.ts";
+import { costFacts } from "@costs/CostTaskDescriptor.ts";
 import "@wasm/WasmAutoInit.ts";
 import { wasmValidateOutputWeights } from "@wasm/WasmStandaloneFunctions.ts";
-
-/** Costs the Rust engines can weight per output: MSE and RMSE. */
-export const OUTPUT_WEIGHT_COSTS: readonly string[] = [MSE.NAME, RMSE.NAME];
 
 /**
  * Validate configured output weights.
@@ -52,8 +50,10 @@ export function validateOutputWeights(
 ): readonly number[] | undefined {
   if (weights === undefined) return undefined;
   assertCoreOutputWeights(weights);
-  if (!OUTPUT_WEIGHT_COSTS.includes(costName)) {
-    const allowed = OUTPUT_WEIGHT_COSTS.join(" or ");
+  if (!costFacts(costName).acceptsOutputWeights) {
+    const allowed = BUILT_IN_COST_NAMES
+      .filter((name) => costFacts(name).acceptsOutputWeights)
+      .join(" or ");
     throw new ConfigurationError(
       `outputWeights needs cost ${allowed}; got cost ${costName}`,
       "CROSS_FIELD_VALIDATION",
