@@ -83,6 +83,17 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   owns the formula; the TypeScript gate exercises it through WASM. Changing the
   curve, the decade cap, or `MAGNITUDE_COST` means changing core and the shared
   corpus in the same change.
+- **Evolution fixtures** — one whole generation and the merging of finished
+  work, in language-neutral JSON
+  [`test/fixtures/evolution/README.md`](./test/fixtures/evolution/README.md);
+  gate tests
+  [`test/evolution/FirstGenerationReplay.ts`](./test/evolution/FirstGenerationReplay.ts)
+  and
+  [`test/evolution/CompletedResultsReplay.ts`](./test/evolution/CompletedResultsReplay.ts)
+  (Issue #4493). The Rust loop is ported against them, so changing what a
+  generation does means recording them again in the same change. The longer runs
+  it has to match are frozen in
+  [`bench/evolution/README.md`](./bench/evolution/README.md).
 - **Crossover corpus** — the language-neutral JSON cases
   [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
   gate test

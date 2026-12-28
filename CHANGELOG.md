@@ -26,6 +26,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4493:** what evolution does today is written down before a Rust loop
+  replaces it. `test/fixtures/evolution/` holds one whole generation and the
+  merging of finished training and discovery work. `bench/evolution/` holds the
+  frozen comparison: ten seeds on public data, the rule and the TypeScript
+  results. The score-per-hour harness takes `--creature` and `--cost`, and `0`
+  for no generation cap or no time budget.
+
 - **GRQ #5914:** a discovery round no longer skips analysis because the corpus
   is large. When the measured record rate cannot cover the whole shuffled file
   list, recording narrows to the prefix it can finish (`planRecordFileSetSize`,
