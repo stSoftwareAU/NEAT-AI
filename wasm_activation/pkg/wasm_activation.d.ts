@@ -90,22 +90,12 @@ export class CompiledNetwork {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Issue #1212 - Batch activate and trace for 4 records simultaneously.
-     *
-     * Processes 4 input records through the network in parallel, capturing trace
-     * data for backpropagation. Uses SIMD via
-     * [`weighted_sum_simd_4records_unchecked`] for standard squash functions.
-     *
-     * # Arguments
-     * * `inputs` - Packed input array: [input0..., input1..., input2..., input3...]
-     * * `input_size` - Number of input values per record
-     * * `num_outputs` - Number of output neurons
-     *
-     * # Returns
-     * Four `Vec<f32>` values, one per record. Each has the same format as `activate_and_trace`:
-     * [outputs..., activations..., hints..., trace_data...]
+     * Activate the network with the given input values
+     * Returns the output values
+     * Issue #1175 - Uses typed structs for better cache locality
+     * Issue #1177 - Inlines common squash functions to avoid function call overhead
      */
-    activate_and_trace_batch_4way(inputs: Float32Array | number[], input_size: number, num_outputs: number): Float32Array;
+    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
      * Activate the network with tracing for backpropagation support
      * Issue #1121 - WASM Migration Phase 4: activateAndTrace
@@ -132,12 +122,22 @@ export class CompiledNetwork {
      */
     activate_and_trace(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
-     * Activate the network with the given input values
-     * Returns the output values
-     * Issue #1175 - Uses typed structs for better cache locality
-     * Issue #1177 - Inlines common squash functions to avoid function call overhead
+     * Issue #1212 - Batch activate and trace for 4 records simultaneously.
+     *
+     * Processes 4 input records through the network in parallel, capturing trace
+     * data for backpropagation. Uses SIMD via
+     * [`weighted_sum_simd_4records_unchecked`] for standard squash functions.
+     *
+     * # Arguments
+     * * `inputs` - Packed input array: [input0..., input1..., input2..., input3...]
+     * * `input_size` - Number of input values per record
+     * * `num_outputs` - Number of output neurons
+     *
+     * # Returns
+     * Four `Vec<f32>` values, one per record. Each has the same format as `activate_and_trace`:
+     * [outputs..., activations..., hints..., trace_data...]
      */
-    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
+    activate_and_trace_batch_4way(inputs: Float32Array | number[], input_size: number, num_outputs: number): Float32Array;
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
      * Issue #1171 - Avoids per-call Float32Array allocation overhead
@@ -800,6 +800,11 @@ export function mse_sum_batch_packed(network: CompiledNetwork, records: Float32A
 export function msle_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
+ * JS `mutate_creature(request: string, random: () => number) -> string`.
+ */
+export function mutate_creature(request: string, random: () => number): string;
+
+/**
  * JS `pick_outlier(values: Float64Array, limit, draw) -> number`; throws on a refusal.
  */
 export function pick_outlier(values: Float64Array | number[], limit: number, draw: number): number;
@@ -1095,6 +1100,7 @@ export interface InitOutput {
     readonly mean_magnitude_penalty: (a: number, b: number) => number;
     readonly mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly mutate_creature: (a: number, b: number, c: any) => [number, number];
     readonly pick_outlier: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly prune_neuron: (a: number, b: number) => [number, number];
     readonly prune_synapse: (a: number, b: number) => [number, number];
