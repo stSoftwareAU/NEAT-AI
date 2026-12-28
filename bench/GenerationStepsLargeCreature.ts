@@ -16,10 +16,7 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { exportJSONUnchecked } from "@creature/CreatureSerialization.ts";
 import { runProducerCompileProbe } from "@wasm/ProducerCompileGuard.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
-import { SubConnection } from "@mutate/SubConnection.ts";
-import { ModWeight } from "@mutate/ModWeight.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { Neat } from "@neat/Neat.ts";
@@ -111,16 +108,16 @@ Deno.bench(
 );
 
 const operators = {
-  AddNeuron,
-  AddConnection,
-  SubConnection,
-  ModWeight,
-};
-for (const [name, Op] of Object.entries(operators)) {
+  AddNeuron: "ADD_NODE",
+  AddConnection: "ADD_CONN",
+  SubConnection: "SUB_CONN",
+  ModWeight: "MOD_WEIGHT",
+} as const;
+for (const [name, operator] of Object.entries(operators)) {
   Deno.bench(name, { ...options, group: name }, (b) => {
     const c = seed.shallowClone();
     b.start();
-    new Op(c).mutate();
+    takeMutationTurn(c, [{ operator }]);
     b.end();
   });
 }
@@ -130,8 +127,12 @@ for (const [name, Op] of Object.entries(operators)) {
 // about half the breeds still returned undefined, so the father carries many.
 // Built once, outside the timer.
 const dad = seed.shallowClone();
-for (let k = 0; k < 20; k++) new AddConnection(dad).mutate();
-for (let k = 0; k < 500; k++) new ModWeight(dad).mutate();
+for (let k = 0; k < 20; k++) {
+  takeMutationTurn(dad, [{ operator: "ADD_CONN" }]);
+}
+for (let k = 0; k < 500; k++) {
+  takeMutationTurn(dad, [{ operator: "MOD_WEIGHT" }]);
+}
 dad.fix({ forwardOnly: true });
 
 Deno.bench(
@@ -212,7 +213,7 @@ Deno.bench(
   { ...options, group: "Mutator.repairAfterMutation" },
   (b) => {
     const c = seed.shallowClone();
-    new AddNeuron(c).mutate();
+    takeMutationTurn(c, [{ operator: "ADD_NODE" }]);
     b.start();
     mutator.repairAfterMutation(c);
     b.end();

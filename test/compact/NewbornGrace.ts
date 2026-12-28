@@ -17,7 +17,7 @@ import { Creature, type CreatureTrace } from "../../mod.ts";
 import type { NeuronStateInterface } from "@architecture/CreatureState.ts";
 import type { TagInterface } from "@stsoftware/tags/mod";
 import { compactUnused } from "@compact/CompactUnused.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import {
   NEWBORN_GRACE_TAG,
   newbornGraceRemaining,
@@ -150,11 +150,11 @@ Deno.test("AddNeuron - tags the neuron it inserts with the configured grace", ()
   );
   const before = new Set(creature.neurons.map((n) => n.uuid));
 
-  const operator = new AddNeuron(creature, {
+  const { changed } = takeMutationTurn(creature, [{ operator: "ADD_NODE" }], {
     structuralWeightScale: 1e-4,
     structuralNewbornGraceRounds: 2,
   });
-  assert(operator.mutate(), "AddNeuron should have changed the creature");
+  assert(changed, "AddNeuron should have changed the creature");
 
   const added = creature.neurons.find((n) =>
     n.type === "hidden" && !before.has(n.uuid)
@@ -171,7 +171,10 @@ Deno.test("AddNeuron - tags the neuron it inserts with the configured grace", ()
     Creature.fromJSON(tracedCreature()).exportJSON(),
   );
   const plainBefore = new Set(plain.neurons.map((n) => n.uuid));
-  assert(new AddNeuron(plain).mutate(), "AddNeuron should have changed it");
+  assert(
+    takeMutationTurn(plain, [{ operator: "ADD_NODE" }]).changed,
+    "AddNeuron should have changed it",
+  );
   const plainAdded = plain.neurons.find((n) =>
     n.type === "hidden" && !plainBefore.has(n.uuid)
   );

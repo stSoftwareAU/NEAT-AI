@@ -16,7 +16,7 @@ import { writeCreatures } from "../../src/creature/CheckpointWriter.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { creatureValidate } from "../../src/architecture/CreatureValidate.ts";
 import { pruneDanglingMemeticFromExport } from "../../src/compact/MemeticCleanup.ts";
-import { SubConnection } from "../../src/mutate/SubConnection.ts";
+import { takeMutationTurn } from "../../src/mutate/MutationTurn.ts";
 import {
   getRandomNumberGenerator,
   setRandomNumberGenerator,
@@ -392,7 +392,10 @@ function removeEdgeWithSubConnection(
     seed: null,
   });
   try {
-    assert(new SubConnection(creature).mutate(), "the removal must apply");
+    assert(
+      takeMutationTurn(creature, [{ operator: "SUB_CONN" }]).changed,
+      "the removal must apply",
+    );
   } finally {
     setRandomNumberGenerator(previous);
   }

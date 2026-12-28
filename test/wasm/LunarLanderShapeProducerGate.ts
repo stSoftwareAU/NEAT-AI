@@ -45,7 +45,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
@@ -136,8 +136,7 @@ function buildLunarShape(): Creature {
   const need = LUNAR_SEED_NEURONS - creature.neurons.length;
   let added = 0;
   for (let attempt = 0; attempt < need * 5 && added < need; attempt++) {
-    const op = new AddNeuron(creature);
-    if (op.mutate()) {
+    if (takeMutationTurn(creature, [{ operator: "ADD_NODE" }]).changed) {
       added++;
     }
   }

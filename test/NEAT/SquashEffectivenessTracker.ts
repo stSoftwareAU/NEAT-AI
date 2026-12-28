@@ -12,7 +12,6 @@ import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { DEFAULT_SQUASH_EFFECTIVENESS_CONFIG } from "@config/SquashEffectivenessConfig.ts";
-import { ModActivation as ModSquash } from "@mutate/ModSquash.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import {
@@ -331,13 +330,6 @@ Deno.test("ModSquash: result is a registered activation name", () => {
       if (neuron.squash) Activations.find(neuron.squash);
     }
   }
-});
-
-Deno.test("ModSquash: ModActivation can be constructed without a tracker", () => {
-  const creature = makeCreature();
-  const op = new ModSquash(creature);
-  // Should not throw — the operator must work in standalone use.
-  op.mutate();
 });
 
 function totalSamples(tracker: SquashEffectivenessTracker): number {

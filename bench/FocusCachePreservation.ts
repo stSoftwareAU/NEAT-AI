@@ -12,7 +12,7 @@
  *   deno bench --allow-read --allow-write bench/FocusCachePreservation.ts
  */
 import { Creature } from "@creature";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 // Create test creatures of various sizes
 const smallCreature = new Creature(10, 5, { layers: [{ count: 10 }] });
@@ -204,7 +204,6 @@ Deno.bench({
   fn() {
     const creature = Creature.fromJSON(largeCreature.exportJSON());
     const focusList = [10, 50, 100];
-    const addNeuron = new AddNeuron(creature);
 
     // Pre-build focus cache (first mutation establishes it)
     for (let j = 0; j < creature.neurons.length; j++) {
@@ -213,7 +212,7 @@ Deno.bench({
 
     // Subsequent mutations use cached focus
     for (let i = 0; i < 3; i++) {
-      addNeuron.mutate(focusList);
+      takeMutationTurn(creature, [{ operator: "ADD_NODE", focus: focusList }]);
       // Note: clearCache() no longer clears focus cache
     }
   },
@@ -228,7 +227,6 @@ Deno.bench({
   fn() {
     const creature = Creature.fromJSON(largeCreature.exportJSON());
     const focusList = [10, 50, 100];
-    const addNeuron = new AddNeuron(creature);
 
     // Simulate old behaviour: focus cache cleared with each clearCache()
     for (let i = 0; i < 3; i++) {
@@ -236,7 +234,7 @@ Deno.bench({
       for (let j = 0; j < creature.neurons.length; j++) {
         creature.inFocus(j, focusList);
       }
-      addNeuron.mutate(focusList);
+      takeMutationTurn(creature, [{ operator: "ADD_NODE", focus: focusList }]);
     }
   },
 });
@@ -251,7 +249,6 @@ Deno.bench({
   fn() {
     const creature = Creature.fromJSON(veryLargeCreature.exportJSON());
     const focusList = [20, 100, 300];
-    const addNeuron = new AddNeuron(creature);
 
     // Pre-build focus cache
     for (let j = 0; j < creature.neurons.length; j++) {
@@ -260,7 +257,7 @@ Deno.bench({
 
     // Subsequent mutations use cached focus
     for (let i = 0; i < 3; i++) {
-      addNeuron.mutate(focusList);
+      takeMutationTurn(creature, [{ operator: "ADD_NODE", focus: focusList }]);
     }
   },
 });
@@ -274,7 +271,6 @@ Deno.bench({
   fn() {
     const creature = Creature.fromJSON(veryLargeCreature.exportJSON());
     const focusList = [20, 100, 300];
-    const addNeuron = new AddNeuron(creature);
 
     // Simulate old behaviour
     for (let i = 0; i < 3; i++) {
@@ -282,7 +278,7 @@ Deno.bench({
       for (let j = 0; j < creature.neurons.length; j++) {
         creature.inFocus(j, focusList);
       }
-      addNeuron.mutate(focusList);
+      takeMutationTurn(creature, [{ operator: "ADD_NODE", focus: focusList }]);
     }
   },
 });
