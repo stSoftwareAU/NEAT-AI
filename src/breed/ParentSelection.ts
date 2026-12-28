@@ -140,11 +140,13 @@ function resolveFatherPool(
 
 /**
  * What core makes of each candidate's score and species, by UUID (Issue #4480).
- * A candidate it has no answer for is left out.
+ * A candidate it has no answer for is left out, and one that is in `outside`
+ * goes in with no species.
  */
 function scoreBySpecies(
   { population, speciesMap, creatureToSpeciesMap }: Genus,
   ask: (scores: Float64Array, species: Int32Array) => Float64Array,
+  outside: ReadonlySet<string> = new Set(),
 ): Map<string, number> {
   const numbers = new Map([...speciesMap.keys()].map((key, i) => [key, i]));
   const answers = ask(
@@ -152,7 +154,9 @@ function scoreBySpecies(
     Int32Array.from(
       population,
       ({ uuid }) =>
-        numbers.get(creatureToSpeciesMap.get(uuid ?? "") ?? "") ?? -1,
+        !uuid || outside.has(uuid)
+          ? -1
+          : numbers.get(creatureToSpeciesMap.get(uuid) ?? "") ?? -1,
     ),
   );
   const byUuid = new Map<string, number>();
@@ -180,10 +184,20 @@ function scoreBySpecies(
 export function buildAdjustedFitnessMap(
   genus: Genus,
 ): Map<string, number> {
+  // A species is as large as it was when its statistics were taken. Children
+  // join it while others are still being bred, with no score to share yet.
+  const joinedSince = new Set<string>();
+  for (const { creatures, size } of genus.speciesMap.values()) {
+    if (size === 0) continue;
+    for (const { uuid } of creatures.slice(size)) {
+      if (uuid) joinedSince.add(uuid);
+    }
+  }
   return scoreBySpecies(
     genus,
     (scores, species) =>
       coreParentChoice((core) => core.shared_fitness(scores, species)),
+    joinedSince,
   );
 }
 
