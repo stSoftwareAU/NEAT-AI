@@ -220,14 +220,15 @@ six-minute kill.
 
 Before instrumented construction operations, `getLogger().debug()` receives an
 `[EvolutionWork]` line with the operation, generation, progress and topology
-size where available. Mutation operator names appear in labels such as
-`mutation-operator:SUB_NODE`; repair export, fix and compilation, parent
-selection, compatible-father construction, serialisation and hashing have
-separate labels. The latest detail is also stored in shared memory. The watchdog
-appends `activeOperation=` to its breach line, even if the main thread cannot
-deliver a message or finish its timing report. A phase without detail clears the
-operation to `untracked`. The detail is limited to 255 characters and control
-characters are replaced with spaces.
+size where available. A creature's whole turn to mutate, repair included, is one
+operation, labelled with its operators, such as
+`mutation-operator:SUB_NODE+MOD_BIAS`; compilation, parent selection,
+compatible-father construction, serialisation and hashing have separate labels.
+The latest detail is also stored in shared memory. The watchdog appends
+`activeOperation=` to its breach line, even if the main thread cannot deliver a
+message or finish its timing report. A phase without detail clears the operation
+to `untracked`. The detail is limited to 255 characters and control characters
+are replaced with spaces.
 
 For diagnosis, retain the breach line and debug operation lines, the seed
 creature, random seed and mutation configuration.

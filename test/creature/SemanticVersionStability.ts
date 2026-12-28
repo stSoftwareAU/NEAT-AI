@@ -199,6 +199,9 @@ Deno.test(
 
     const addConn = new AddConnection(father);
     addConn.mutate();
+    // A child must differ from both parents, so give it something to mix.
+    for (const neuron of father.neurons.slice(father.input)) neuron.bias += 0.5;
+    delete father.uuid;
 
     assertEquals(father.semanticVersion, EXPECTED_VERSION);
 

@@ -1,29 +1,20 @@
 import { continueEvolution, type EvolutionWork } from "@neat/EvolutionWork.ts";
 import { assert } from "@std/assert";
 import { removeTag } from "@stsoftware/tags/mod";
-import { type Creature, CreatureUtil, Mutation } from "../../mod.ts";
+import { type Creature, Mutation } from "../../mod.ts";
 import { restoreCreatureFromSnapshot } from "@architecture/RestoreCreatureSnapshot.ts";
 import { discover } from "@blackbox/Discover.ts";
 import { memeticUpdate } from "@blackbox/MemeticUpdate.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
-import { AddBackCon } from "@mutate/AddBackCon.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
-import { AddSelfCon } from "@mutate/AddSelfCon.ts";
-import { AddSkipConnection } from "@mutate/AddSkipConnection.ts";
-import { ModBias } from "@mutate/ModBias.ts";
-import { ModActivation as ModSquash } from "@mutate/ModSquash.ts";
-import { ModWeight } from "@mutate/ModWeight.ts";
-import type { RadioactiveInterface } from "@mutate/RadioactiveInterface.ts";
-import { SubBackCon } from "@mutate/SubBackCon.ts";
-import { SubConnection } from "@mutate/SubConnection.ts";
-import { SubNeuron } from "@mutate/SubNeuron.ts";
-import { SubSelfCon } from "@mutate/SubSelfCon.ts";
-import { SwapNeurons } from "@mutate/SwapNeurons.ts";
-import type { DeepChainSquashOptions } from "@mutate/DeepChainSquashOptions.ts";
-import type { SkipConnectionOptions } from "@mutate/SkipConnectionOptions.ts";
-import type { StructuralMutationOptions } from "@mutate/StructuralMutationOptions.ts";
+import { pruneOrphanMemeticReferences } from "@compact/MemeticCleanup.ts";
+import { coreMutationOptions } from "@mutate/CoreOptions.ts";
+import {
+  type MutationTurn,
+  type PlannedMutation,
+  takeMutationTurn,
+} from "@mutate/MutationTurn.ts";
+import type { CoreMutationName } from "@wasm/WasmMutateCreature.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import {
@@ -34,7 +25,6 @@ import {
 } from "@neat/MetropolisHastings.ts";
 import type { MCMCDiagnostics } from "@neat/MCMCDiagnostics.ts";
 import { computeLayerBucket } from "@neat/LayerBucket.ts";
-import type { MutationDepthBucket } from "@neat/MutationOperatorReport.ts";
 import { MutationOperatorTelemetry } from "@neat/MutationOperatorTelemetry.ts";
 import { RankShapingWindow } from "@neat/RankShaping.ts";
 import { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
@@ -57,43 +47,6 @@ interface MutationCacheEntry {
   weightBiasCount: number;
   /** Issue #2125: Pre-computed non-expansion candidates for large creature selection. */
   nonExpansionCandidates: ReadonlyArray<{ name: string }>;
-}
-
-/**
- * Issue #3970: reads the identity-initialised structural mutation knobs off
- * the run config for `AddNeuron` / `AddConnection`.
- */
-function structuralOptionsFrom(config: NeatConfig): StructuralMutationOptions {
-  return {
-    structuralWeightScale: config.structuralWeightScale,
-    structuralNewbornGraceRounds: config.structuralNewbornGraceRounds,
-  };
-}
-
-/**
- * Issue #3973: reads the targeted skip-connection knobs off the run config for
- * `AddSkipConnection`. The bypass weight is #3970's structural scale — a full
- * random bypass around a tuned run is the perturbation that issue describes.
- */
-function skipOptionsFrom(config: NeatConfig): SkipConnectionOptions {
-  return {
-    structuralWeightScale: config.structuralWeightScale,
-    skipMinRunLength: config.skipMinRunLength,
-  };
-}
-
-/**
- * Issue #3974: reads the depth-aware squash-bias knobs off the run config for
- * `ModSquash`. A bias of `0` — the default — leaves the operator drawing from
- * the historical pool.
- */
-function deepChainSquashOptionsFrom(
-  config: NeatConfig,
-): DeepChainSquashOptions {
-  return {
-    deepChainSquashBias: config.deepChainSquashBias,
-    deepChainMinLength: config.deepChainMinLength,
-  };
 }
 
 export class Mutator {
@@ -174,17 +127,6 @@ export class Mutator {
    * Issue #1028: Avoid repeated filtering in selectMutationMethod().
    */
   private mutationCache: Map<string, MutationCacheEntry> = new Map();
-
-  /**
-   * Issue #1103: WeakMap-based cache for mutation operator instances per creature.
-   * Issue #1396: Consolidated from 12 separate WeakMaps into a single cache.
-   * Using WeakMap allows garbage collection of unused creatures while caching
-   * their mutation instances. This reduces object allocations during evolution.
-   */
-  private operatorCache = new WeakMap<
-    Creature,
-    Map<string, RadioactiveInterface>
-  >();
 
   /**
    * @param config - The NEAT configuration
@@ -313,111 +255,6 @@ export class Mutator {
   }
 
   /**
-   * Issue #1103: Gets a cached mutator instance for a creature and mutation type.
-   * Issue #1396: Consolidated from 12 separate switch cases into a single
-   * cache lookup with a factory method.
-   *
-   * @param creature - The creature to get a mutator for.
-   * @param methodName - The name of the mutation method.
-   * @returns The cached (or newly created) mutator instance.
-   */
-  public getMutatorInstance(
-    creature: Creature,
-    methodName: string,
-  ): RadioactiveInterface {
-    let creatureOps = this.operatorCache.get(creature);
-    if (!creatureOps) {
-      creatureOps = new Map();
-      this.operatorCache.set(creature, creatureOps);
-    }
-
-    let instance = creatureOps.get(methodName);
-    if (!instance) {
-      instance = this.createOperator(creature, methodName);
-      creatureOps.set(methodName, instance);
-    }
-    return instance;
-  }
-
-  /**
-   * Issue #2220: Static factory map replacing the switch statement in createOperator().
-   * Maps mutation method names to factory functions that instantiate the correct operator.
-   * This follows the Open/Closed Principle — adding a new mutation type only requires
-   * a new map entry, not modifying a switch statement.
-   */
-  private static readonly operatorFactories = new Map<
-    string,
-    (creature: Creature, config: NeatConfig) => RadioactiveInterface
-  >([
-    // Issue #3970: structural operators receive the identity-initialisation
-    // knobs; the defaults reproduce the historical full random weight.
-    [
-      Mutation.ADD_NODE.name,
-      (c, cfg) => new AddNeuron(c, structuralOptionsFrom(cfg)),
-    ],
-    [Mutation.SUB_NODE.name, (c, _cfg) => new SubNeuron(c)],
-    [
-      Mutation.ADD_CONN.name,
-      (c, cfg) => new AddConnection(c, structuralOptionsFrom(cfg)),
-    ],
-    [Mutation.SUB_CONN.name, (c, _cfg) => new SubConnection(c)],
-    // Issue #1309: Pass weight regularisation config to ModWeight
-    [
-      Mutation.MOD_WEIGHT.name,
-      (c, cfg) => new ModWeight(c, cfg.weightRegularisation),
-    ],
-    // Issue #1416: Pass bias regularisation config to ModBias
-    [
-      Mutation.MOD_BIAS.name,
-      (c, cfg) => new ModBias(c, cfg.biasRegularisation),
-    ],
-    // Issue #2457: ModSquash is built by `createOperator`, which short-circuits
-    // before this map so the operator can receive the per-role tracker held on
-    // the instance. It deliberately has no entry here — a second construction
-    // would be a shadow path that silently dropped the tracker and, since
-    // #3974, the depth-aware bias with it.
-    [Mutation.ADD_SELF_CONN.name, (c, _cfg) => new AddSelfCon(c)],
-    [Mutation.SUB_SELF_CONN.name, (c, _cfg) => new SubSelfCon(c)],
-    [Mutation.ADD_BACK_CONN.name, (c, _cfg) => new AddBackCon(c)],
-    // Issue #3973: the targeted bypass operator, selected by
-    // `skipConnectionRate` rather than by membership of `config.mutation`.
-    [
-      Mutation.ADD_SKIP_CONN.name,
-      (c, cfg) => new AddSkipConnection(c, skipOptionsFrom(cfg)),
-    ],
-    [Mutation.SUB_BACK_CONN.name, (c, _cfg) => new SubBackCon(c)],
-    [Mutation.SWAP_NODES.name, (c, _cfg) => new SwapNeurons(c)],
-  ]);
-
-  /**
-   * Issue #2220: Factory method that creates the correct mutation operator
-   * for a given method name using the static factory map.
-   */
-  private createOperator(
-    creature: Creature,
-    methodName: string,
-  ): RadioactiveInterface {
-    // Issue #2457: ModSquash needs the per-role effectiveness tracker, which
-    // is held on the Mutator instance and therefore cannot live on the
-    // static factory map.
-    if (methodName === Mutation.MOD_SQUASH.name) {
-      return new ModSquash(
-        creature,
-        this.squashTracker,
-        deepChainSquashOptionsFrom(this.config),
-      );
-    }
-    const factory = Mutator.operatorFactories.get(methodName);
-    if (!factory) {
-      throw new ValidationError(
-        `Unknown mutation method: ${methodName}`,
-        "OTHER",
-      );
-    }
-    return factory(creature, this.config);
-  }
-
-  /**
    * Mutates the given (or current) population
    */
   mutate(creatures: Creature[]): void {
@@ -505,32 +342,14 @@ export class Mutator {
 
         let changed = false;
 
-        // Issue #2672 / #3472: Provide a pre-mutation snapshot for the
-        // producer-gate diagnostic dump *without* an extra clone on the happy
-        // path. Reuse whichever pre-mutation snapshot was already allocated
-        // (score/memetic → `original`; MCMC → `mcmcSnapshot`). Only clone
-        // specifically for diagnostics when none exists AND per-creature debug
-        // is enabled. For the common new-offspring case (no score, MCMC off,
-        // debug off) this makes no clone at all, removing an
-        // O(neurons+synapses) allocation per mutated creature per generation.
-        const diagnosticPreMutationSnapshot: Creature | undefined = original ??
-          mcmcSnapshot ??
-          (creature.DEBUG ? creature.shallowClone() : undefined);
-
         // Issue #2200: Track whether any topology mutations were applied.
         // Topology mutations are always accepted; M-H only applies to
         // weight/bias-only mutation batches.
         let hasTopologyMutation = false;
 
-        // Issue #2672: Record the last mutation method name applied during
-        // the batch so the diagnostic dump can attribute the WASM trap to a
-        // specific operator.
-        let lastAppliedMutationName: string | undefined;
-
-        // Issue #1100: Track focus list across mutations to preserve focus cache.
-        // Only clear focus cache when the focus list changes between mutations.
-        let lastFocusList: number[] | undefined;
-
+        // Issue #4453: the whole turn is chosen first and made in one call,
+        // because copying a large creature costs far more than changing it.
+        const planned: PlannedMutation[] = [];
         for (let j = this.config.mutationAmount; j--;) {
           yield {
             operation: "mutation-select",
@@ -539,50 +358,31 @@ export class Mutator {
               this.config.mutationAmount - j
             }/${this.config.mutationAmount}`,
           };
-          const mutationMethod = this.selectMutationMethod(creature);
-
-          const currentFocusList = rng.random() < this.config.focusRate
-            ? this.config.focusList
-            : undefined;
-
-          // Issue #1100: Clear focus cache only when focus list changes.
-          // This preserves focus cache across mutations with constant focus list,
-          // avoiding expensive recalculation of focus status.
-          if (!this.arrayEquals(currentFocusList, lastFocusList)) {
-            creature.clearFocusCache();
-            lastFocusList = currentFocusList;
-          }
-
-          const flag = this.mutateCreature(
-            creature,
-            mutationMethod,
-            currentFocusList,
-            work,
-          );
-          if (flag) {
-            changed = true;
-            lastAppliedMutationName = mutationMethod.name;
-            // Issue #2200: Track topology mutations for M-H gating
-            if (isTopologyMutation(mutationMethod.name)) {
-              hasTopologyMutation = true;
-            }
-          }
+          planned.push({
+            operator: this.selectMutationMethod(creature)
+              .name as CoreMutationName,
+            focus: rng.random() < this.config.focusRate
+              ? this.config.focusList
+              : undefined,
+          });
         }
 
-        // Issue #1583: Run fix() once after the entire mutation loop rather than
-        // per-mutation. Mutations must keep the creature valid; we do not run full
-        // structural validation on every batch (use Creature.DEBUG / validate() when
-        // diagnosing bugs).
-        // Issue #2636: repairAfterMutation now returns false when the post-repair
-        // creature still fails to compile to WASM. Revert to the pre-mutation
-        // snapshot so the bad topology does not propagate into evolution.
+        yield { operation: "mutation-turn", creature };
+        const { applied, before } = this.takeTurn(
+          creature,
+          planned,
+          work,
+        );
+        changed = applied.length > 0;
+        // Issue #2200: Track topology mutations for M-H gating
+        hasTopologyMutation = applied.some(isTopologyMutation);
+
+        // Issue #2636: when the repaired creature still fails to compile to WASM,
+        // revert to the pre-mutation snapshot so the bad topology does not
+        // propagate into evolution.
         if (changed) {
-          yield { operation: "mutation-repair", creature };
-          const repairOk = this.repairAfterMutation(creature, {
-            preMutationSnapshot: diagnosticPreMutationSnapshot,
-            mutationName: lastAppliedMutationName,
-          }, work);
-          if (!repairOk) {
+          yield { operation: "mutation-compile", creature };
+          if (!this.compiles(creature, before, applied.at(-1), work)) {
             const snapshot = mcmcSnapshot ?? original;
             if (snapshot) {
               this.revertCreature(creature, snapshot);
@@ -831,41 +631,6 @@ export class Mutator {
   }
 
   /**
-   * Compare two focus lists for equality.
-   *
-   * Issue #1100: Used to determine if focus cache should be cleared.
-   * Returns true if both arrays contain the same elements in the same order,
-   * or if both are undefined/empty.
-   *
-   * @param a - First focus list (or undefined)
-   * @param b - Second focus list (or undefined)
-   * @returns true if the lists are equal
-   */
-  private arrayEquals(
-    a: number[] | undefined,
-    b: number[] | undefined,
-  ): boolean {
-    // Both undefined or empty - equal
-    if (!a || a.length === 0) {
-      return !b || b.length === 0;
-    }
-    if (!b || b.length === 0) {
-      return false;
-    }
-    // Different lengths - not equal
-    if (a.length !== b.length) {
-      return false;
-    }
-    // Compare elements
-    for (let i = 0; i < a.length; i++) {
-      if (a[i] !== b[i]) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /**
    * Selects a random mutation method for a genome according to the parameters.
    * Issue #1028: Uses caching to avoid repeated filtering.
    * Issue #1037: Implements adaptive mutation rate based on creature size.
@@ -971,264 +736,160 @@ export class Mutator {
   }
 
   /**
-   * Repair a creature after mutation by running fix() and forward-only
-   * validation. Call this once after applying one or more mutations via
-   * mutateCreature().
+   * Give a creature its turn to mutate, repair included, in one call to core
+   * (Issue #4453), and record what became of each mutation.
    *
-   * Issue #1583: Extracted from mutateCreature() so that fix() can be batched —
-   * called once after the entire mutation loop rather than after every individual
-   * mutation. Structural validation is not run here; mutations must preserve a
-   * valid creature.
+   * @returns The names of the mutations that changed it, in order, and the
+   *   creature as it was.
    */
-  public repairAfterMutation(
+  private takeTurn(
     creature: Creature,
-    diagnosticContext?: {
-      /** Issue #2672: snapshot of the creature taken **before** mutate() ran. */
-      preMutationSnapshot?: Creature;
-      /** Issue #2672: name of the mutation operator that was just applied. */
-      mutationName?: string;
-    },
+    planned: PlannedMutation[],
     work?: EvolutionWork,
-  ): boolean {
-    const enforceForwardOnly = creature.forwardOnly === true ||
+  ): { applied: string[]; before: MutationTurn["before"] } {
+    const label = planned.map((one) => one.operator).join("+") || "repair";
+    // Issue #3971: every invocation is a proposal, whether or not it lands.
+    for (const { operator } of planned) {
+      this.mutationTelemetry.recordProposed(operator);
+    }
+    const forwardOnly = creature.forwardOnly === true ||
       (this.config.feedbackLoop !== true && creature.forwardOnly !== false);
 
-    // Issue #2672: Capture the post-mutation creature JSON *before* fix()
-    // runs so the diagnostic dump records the raw mutation output, not the
-    // repaired-but-still-broken intermediate.
-    let preFixCreatureExport: CreatureExport | string | undefined;
-    try {
-      work?.report("repair-export", creature);
-      preFixCreatureExport = exportJSONUnchecked(creature);
-    } catch {
-      preFixCreatureExport =
-        "(pre-fix export failed — creature too corrupted to serialise)";
+    work?.report(`mutation-operator:${label}`, creature);
+    const turn = takeMutationTurn(
+      creature,
+      planned,
+      coreMutationOptions(this.config, this.squashTracker),
+      { forwardOnly },
+    );
+    if (forwardOnly && (turn.changed || planned.length === 0)) {
+      creature.forwardOnly = true;
     }
 
-    // Issue #2685: Attribute any gate rejection arising from the fix() pass
-    // to the `Mutator.repairAfterMutation:fix` step. The `mutationName` (set
-    // by the caller in `mutate()`) is still recorded in the dump context.
-    work?.report("repair-fix", creature);
-    setProducerStep("Mutator.repairAfterMutation:fix");
-    try {
-      if (enforceForwardOnly) {
-        creature.fix({ forwardOnly: true });
-        creature.forwardOnly = true;
-      } else {
-        creature.fix();
+    const applied: string[] = [];
+    for (const [i, { operator }] of planned.entries()) {
+      const { changed, siteIndex, resquash } = turn.mutations[i];
+      if (!changed) {
+        // Issue #3971: an operator that changed nothing costs nothing — it is
+        // never a rejection, and counting it as one would flatter the baseline.
+        this.mutationTelemetry.recordNoChange(operator);
+        continue;
       }
-    } finally {
-      setProducerStep(undefined);
+      applied.push(operator);
+      this.squashTracker.recordResquash(creature, resquash);
+      this.mutationTelemetry.recordApplied(creature, operator, {
+        // Issue #3971: only structural mutations are bucketed, as
+        // `computeLayerBucket` walks the whole topology.
+        depthBucket: isTopologyMutation(operator) && siteIndex >= 0
+          ? computeLayerBucket(creature, siteIndex)
+          : "unknown",
+      });
     }
+    return { applied, before: turn.before };
+  }
 
-    // Issue #2636: WASM compile sanity gate. The mutation loop has historically
-    // emitted creatures that pass `fix()` but still trap inside the WASM
-    // constructor (GRQ-3 scorer logged this twice with neurons=2156, inputs=2054,
-    // outputs=3). The probe attempts a real compile and one fix-retry; on
-    // failure callers should revert the creature to its pre-mutation snapshot
-    // rather than letting the bad topology contaminate training.
-    //
-    // Issue #2685: Re-set the step around the probe itself so the rejection
-    // record names the gate sub-step rather than leaving `currentProducerStep`
-    // unset between the fix() pass and the probe.
+  /**
+   * Repair a creature, and check that it compiles to WASM. Evolution repairs a
+   * creature in the same call as its mutations.
+   *
+   * @returns Whether it compiles.
+   */
+  public repairAfterMutation(creature: Creature): boolean {
+    const { before } = this.takeTurn(creature, []);
+    // An unchanged creature keeps its record, whatever that names.
+    pruneOrphanMemeticReferences(creature);
+    return this.compiles(creature, before, undefined);
+  }
+
+  /**
+   * Issue #2636: WASM compile sanity gate. The mutation loop has historically
+   * emitted creatures that pass repair but still trap inside the WASM
+   * constructor (GRQ-3 scorer logged this twice with neurons=2156, inputs=2054,
+   * outputs=3). The probe attempts a real compile and one fix-retry; on failure
+   * callers should revert the creature to its pre-mutation snapshot rather than
+   * letting the bad topology contaminate training.
+   */
+  private compiles(
+    creature: Creature,
+    before: MutationTurn["before"],
+    operator: string | undefined,
+    work?: EvolutionWork,
+  ): boolean {
     work?.report("repair-compile", creature);
-    setProducerStep("Mutator.repairAfterMutation:gate");
+    // Issue #2685: name the step the gate is to blame, unless an operator is.
+    const mutationName = operator ?? "unknown";
+    const producerStep = operator
+      ? `Mutator.${operator}`
+      : "Mutator.repairAfterMutation:gate";
+    setProducerStep(producerStep);
     let compileResult: ReturnType<typeof runProducerCompileProbe>;
     try {
       compileResult = runProducerCompileProbe(creature);
     } finally {
       setProducerStep(undefined);
     }
-    if (!compileResult.ok) {
-      const trapMessage = compileResult.trapMessage ?? "unknown trap";
-      // Issue #2685: prefer the operator name supplied by the caller as the
-      // attributable step; fall back to whatever the gate captured.
-      const producerStep = diagnosticContext?.mutationName
-        ? `Mutator.${diagnosticContext.mutationName}`
-        : compileResult.producerStep ?? "Mutator.repairAfterMutation";
-      // Issue #2672: enrich diagnostic dump for replay-ready debugging.
-      const rng = getRandomNumberGenerator();
-      const mutationName = diagnosticContext?.mutationName ?? "unknown";
-      const creatureUuid = creature.uuid ?? "no-uuid";
-      let preMutationExport: CreatureExport | string | undefined;
-      if (diagnosticContext?.preMutationSnapshot) {
-        try {
-          preMutationExport = exportJSONUnchecked(
-            diagnosticContext.preMutationSnapshot,
-          );
-        } catch {
-          preMutationExport =
-            "(pre-mutation export failed — snapshot too corrupted to serialise)";
-        }
-      }
-      let postRepairExport: CreatureExport | string;
-      try {
-        postRepairExport = exportJSONUnchecked(creature);
-      } catch {
-        postRepairExport =
-          "(post-repair export failed — creature too corrupted to serialise)";
-      }
-      writeDiagnostics({
-        error: new Error(
-          `WASM compile failed after ${mutationName} mutation: ${trapMessage}`,
-        ),
-        // Standardised dump prefix so post-mortem tooling can grep
-        // `.diagnostics/` for `mutator-wasm-compile-trap-*` files.
-        prefix: `mutator-wasm-compile-trap-${mutationName}-${creatureUuid}`,
-        creature: typeof postRepairExport === "string"
-          ? undefined
-          : postRepairExport,
-        context: {
-          mutationName,
-          // Issue #2685: surface the attributable producer step in the
-          // diagnostic context block.
-          producerStep,
-          creatureUuid,
-          prngSeed: rng.seed ?? "n/a (unseeded RNG)",
-          prngSeeded: rng.seeded,
-          trapMessage,
-          preMutationCreature: preMutationExport,
-          preFixCreature: preFixCreatureExport,
-          postRepairSerialisationError: typeof postRepairExport === "string"
-            ? postRepairExport
-            : undefined,
-          neuronCount: creature.neurons.length,
-          synapseCount: creature.synapses.length,
-          inputCount: creature.input,
-          outputCount: creature.output,
-          forwardOnly: creature.forwardOnly,
-        },
-      });
-      getLogger().warn(
-        `[Mutator] reverting mutation from step=${producerStep} that fails WASM compile (` +
-          `mutation=${mutationName}, ` +
-          `neurons=${creature.neurons.length}, inputs=${creature.input}, ` +
-          `outputs=${creature.output}): ${trapMessage}`,
-      );
-      return false;
+    if (compileResult.ok) return true;
+
+    const trapMessage = compileResult.trapMessage ?? "unknown trap";
+    // Issue #2672: enrich diagnostic dump for replay-ready debugging.
+    const rng = getRandomNumberGenerator();
+    const creatureUuid = creature.uuid ?? "no-uuid";
+    let postRepairExport: CreatureExport | undefined;
+    let postRepairSerialisationError: string | undefined;
+    try {
+      postRepairExport = exportJSONUnchecked(creature);
+    } catch {
+      postRepairSerialisationError =
+        "(post-repair export failed — creature too corrupted to serialise)";
     }
-    return true;
+    writeDiagnostics({
+      error: new Error(
+        `WASM compile failed after ${mutationName} mutation: ${trapMessage}`,
+      ),
+      // Standardised dump prefix so post-mortem tooling can grep
+      // `.diagnostics/` for `mutator-wasm-compile-trap-*` files.
+      prefix: `mutator-wasm-compile-trap-${mutationName}-${creatureUuid}`,
+      creature: postRepairExport,
+      context: {
+        mutationName,
+        // Issue #2685: surface the attributable producer step in the
+        // diagnostic context block.
+        producerStep,
+        creatureUuid,
+        prngSeed: rng.seed ?? "n/a (unseeded RNG)",
+        prngSeeded: rng.seeded,
+        trapMessage,
+        preMutationCreature: before,
+        postRepairSerialisationError,
+        neuronCount: creature.neurons.length,
+        synapseCount: creature.synapses.length,
+        inputCount: creature.input,
+        outputCount: creature.output,
+        forwardOnly: creature.forwardOnly,
+      },
+    });
+    getLogger().warn(
+      `[Mutator] reverting mutation from step=${producerStep} that fails WASM compile (` +
+        `mutation=${mutationName}, ` +
+        `neurons=${creature.neurons.length}, inputs=${creature.input}, ` +
+        `outputs=${creature.output}): ${trapMessage}`,
+    );
+    return false;
   }
 
   /**
-   * Mutate the creature using a specific method.
+   * Make one mutation of a chosen kind, and the repair after it.
    *
-   * Issue #1583: No longer calls fix() internally. Callers must call
-   * repairAfterMutation() after one or more mutations to normalise topology.
-   *
-   * @param {Object} method - The mutation method.
-   * @param {string} method.name - The name of the mutation method.
-   * @param {number[]} [focusList] - The list of focus indices.
-   * @returns {boolean} true if the creature was changed by this mutation.
+   * @returns Whether it changed the creature.
    */
   public mutateCreature(
     creature: Creature,
     method: { name: string },
-    focusList?: number[],
-    work?: EvolutionWork,
+    focus?: number[],
   ): boolean {
     assert(method.name, "Mutate name is required");
-    // Issue #3971: every invocation is a proposal, whether or not it lands.
-    this.mutationTelemetry.recordProposed(method.name);
-    work?.report(`mutation-hash-before:${method.name}`, creature);
-    const startUUID = CreatureUtil.makeUUID(creature);
-
-    // Issue #1103: Use cached mutator instances via getMutatorInstance().
-    // This avoids recreating mutation class instances for each mutation call,
-    // significantly reducing object allocations during evolution.
-    const mutator = this.getMutatorInstance(creature, method.name);
-
-    // Issue #2685: Tag the mutate operator so the producer gate, on
-    // rejection, can attribute the bad topology to the specific operator
-    // (e.g. `AddNeuron`, `ModWeight`). Clear on success/failure so the
-    // surrounding repair phase reports its own step.
-    setProducerStep(`Mutator.${method.name}`);
-    let changed: boolean;
-    try {
-      work?.report(`mutation-operator:${method.name}`, creature);
-      changed = mutator.mutate(focusList);
-    } finally {
-      setProducerStep(undefined);
-    }
-
-    // Issue #2383: Demote the "didn't mutate" diagnostic. An unfocused
-    // mutation that cannot produce a change (e.g. every draw is clamped at
-    // the boundary for ModWeight) is not a warning-worthy event — it is a
-    // best-effort operator returning false. Only surface it when the
-    // creature is being debugged.
-    if (!changed && (!focusList || focusList.length === 0) && creature.DEBUG) {
-      getLogger().debug(
-        `${method.name} didn't mutate the creature. ${creature.input} observations, ${
-          creature.neurons.length - creature.input - creature.output
-        } neurons, ${creature.output} outputs, ${creature.synapses.length} synapses`,
-      );
-    }
-
-    if (changed) {
-      delete creature.uuid;
-    }
-
-    work?.report(`mutation-hash-after:${method.name}`, creature);
-    const endUUID = CreatureUtil.makeUUID(creature);
-    if (startUUID === endUUID) {
-      // Issue #2383: Only warn when the operator claimed a change but the
-      // UUID did not rotate — that indicates a real bug (a mutation that
-      // altered state without invalidating the UUID cache). When the
-      // operator returned false the UUID is expected to be stable, so no
-      // diagnostic is needed.
-      if (changed) {
-        getLogger().warn(
-          `UUID didn't change after ${method.name} mutation despite operator reporting a change`,
-        );
-      }
-      // Issue #3971: an operator that changed nothing costs nothing — it is
-      // never a rejection, and counting it as one would flatter the baseline.
-      this.mutationTelemetry.recordNoChange(method.name);
-      return false;
-    } else {
-      this.mutationTelemetry.recordApplied(creature, method.name, {
-        depthBucket: this.resolveDepthBucket(creature, method.name, mutator),
-      });
-      return true;
-    }
-  }
-
-  /**
-   * Issue #3971: depth bucket of the mutation site, for the per-operator
-   * telemetry.
-   *
-   * Only structural mutations are bucketed: `computeLayerBucket` walks the
-   * whole topology, which is per-synapse work that must not ride on every
-   * weight/bias mutation. Everything else reports `unknown`.
-   *
-   * @param creature - The freshly mutated creature.
-   * @param methodName - Name of the operator that was applied.
-   * @param operator - The operator instance, which names its own site.
-   * @returns The depth bucket, or `unknown` when there is no usable site.
-   */
-  private resolveDepthBucket(
-    creature: Creature,
-    methodName: string,
-    operator: RadioactiveInterface,
-  ): MutationDepthBucket {
-    if (!isTopologyMutation(methodName)) return "unknown";
-    const site = operator.lastMutationSiteIndex;
-    if (site === undefined || site < 0) return "unknown";
-    const lastIndex = creature.neurons.length - 1;
-    if (lastIndex < 0) return "unknown";
-    try {
-      return computeLayerBucket(creature, Math.min(site, lastIndex));
-    } catch (error) {
-      // A creature mid-batch has not been through `fix()` yet, so a stale
-      // synapse index can defeat the layer walk. Telemetry must not abort a
-      // mutation batch, so the site is reported as unknown — loudly, because a
-      // topology this broken is a real bug worth chasing.
-      getLogger().warn(
-        `[MutationTelemetry] depth bucket unavailable after ${methodName}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-      return "unknown";
-    }
+    const operator = method.name as CoreMutationName;
+    return this.takeTurn(creature, [{ operator, focus }])
+      .applied.length > 0;
   }
 }

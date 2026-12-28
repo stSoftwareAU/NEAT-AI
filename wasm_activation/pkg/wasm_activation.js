@@ -1829,7 +1829,8 @@ export function msle_sum_batch_packed(network, records, input_size, num_outputs,
 }
 
 /**
- * JS `mutate_creature(request: string, random: () => number) -> string`.
+ * JS `mutate_creature(request: string, random: () => number) -> string`, which
+ * `mutate_creature_turn` replaces. It goes for NEAT-AI#4453, once NEAT-AI calls that.
  * @param {string} request
  * @param {() => number} random
  * @returns {string}
@@ -1841,6 +1842,28 @@ export function mutate_creature(request, random) {
         const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.mutate_creature(ptr0, len0, random);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * JS `mutate_creature_turn(request: string, random: () => number) -> string`: every
+ * mutation of a creature's turn, and the repair after them, in one copy of it.
+ * @param {string} request
+ * @param {() => number} random
+ * @returns {string}
+ */
+export function mutate_creature_turn(request, random) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.mutate_creature_turn(ptr0, len0, random);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -2518,19 +2541,19 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_148ab09304c6d6c0: function() { return handleError(function (arg0, arg1) {
+        __wbg_call_919d0d392f0aaa7f: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.call(arg1);
             return ret;
         }, arguments); },
-        __wbg_call_ddf0bed745b0519d: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+        __wbg_call_9fdd43bbdcbd7c0b: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
             return ret;
         }, arguments); },
-        __wbg_call_ea78f4e381932bd4: function() { return handleError(function (arg0, arg1) {
+        __wbg_call_cffa7a1a774dbd79: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.call(arg1);
             return ret;
         }, arguments); },
-        __wbg_message_b35263a41364becd: function() { return handleError(function (arg0) {
+        __wbg_message_ba07a00288598deb: function() { return handleError(function (arg0) {
             const ret = arg0.message;
             return ret;
         }, arguments); },

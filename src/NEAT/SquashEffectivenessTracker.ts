@@ -16,6 +16,7 @@ import type { Creature } from "@creature";
 import type { RequiredSquashEffectivenessConfig } from "@config/SquashEffectivenessConfig.ts";
 import { computeLayerBucket, type LayerBucket } from "@neat/LayerBucket.ts";
 import type { RandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import type { CoreSquashEffect } from "@wasm/WasmMutateCreature.ts";
 
 /**
  * Coarse layer bucket. Re-exported from `@neat/LayerBucket.ts`, where the
@@ -48,6 +49,7 @@ interface PendingEntry {
 }
 
 interface RoleStats {
+  readonly role: NeuronRole;
   /**
    * Map of squash name → EMA of observed fitness delta for that squash in
    * this role. Larger values indicate the squash historically improved
@@ -208,6 +210,37 @@ export class SquashEffectivenessTracker {
     return true;
   }
 
+  /** {@link recordPending} for a squash core changed, when it did. */
+  recordResquash(
+    creature: Creature,
+    resquash: { role: NeuronRole; squash: string } | undefined,
+  ): void {
+    if (!resquash) return;
+    this.recordPending(
+      creature,
+      resquash.role,
+      resquash.squash,
+      creature.score,
+    );
+  }
+
+  /** What there is to go on so far, as core reads it (Issue #4453). */
+  record(): CoreSquashEffect {
+    const { config } = this;
+    return {
+      minSamples: config.minSamples,
+      explorationWeight: config.explorationWeight,
+      boltzmannBeta: config.boltzmannBeta,
+      fanInLowThreshold: config.fanInLowThreshold,
+      fanInHighThreshold: config.fanInHighThreshold,
+      roles: [...this.stats.values()].map(({ role, sampleCount, ema }) => ({
+        role,
+        sampleCount,
+        ema: Object.fromEntries(ema),
+      })),
+    };
+  }
+
   /**
    * Convenience helper used in tests and direct integrations to feed an
    * outcome without going through the pending mechanism.
@@ -249,7 +282,7 @@ export class SquashEffectivenessTracker {
     const key = roleKey(role);
     let stats = this.stats.get(key);
     if (!stats) {
-      stats = { ema: new Map(), sampleCount: 0 };
+      stats = { role, ema: new Map(), sampleCount: 0 };
       this.stats.set(key, stats);
     }
     const alpha = this.config.emaAlpha;

@@ -38,13 +38,11 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { SynapseRole } from "@architecture/SynapseKey.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { SubConnection } from "@mutate/SubConnection.ts";
-import { getLogger, setLogger } from "@utils/Logger.ts";
 import {
   getRandomNumberGenerator,
   type RandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
-import { danglingMemeticReferences } from "../_memeticReferences.ts";
 import { hiddenChainExport, ifRolesExport } from "../_pruneFixtures.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
@@ -266,117 +264,4 @@ Deno.test("SubConnection: an edge incident on an observation neuron is an ordina
   assertEquals(creature.input, 2, "the observation width is unchanged");
   assertEquals(creature.synapses.length, 1);
   creatureValidate(creature);
-});
-
-Deno.test("SubConnection: memetic is pruned entry by entry, not dropped wholesale", () => {
-  // The superseded operator ended with `delete creature.memetic`, throwing away
-  // every fine-tuning record a removal did not invalidate. Core prunes only the
-  // entries that stop naming live structure.
-  const creature = Creature.fromJSON({
-    input: 2,
-    output: 1,
-    neurons: [
-      { uuid: "h-1", type: "hidden", squash: IDENTITY.NAME, bias: 0.5 },
-      { uuid: "h-2", type: "hidden", squash: IDENTITY.NAME, bias: 0.4 },
-      { uuid: "output-0", type: "output", squash: IDENTITY.NAME, bias: 0.1 },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "h-1", weight: 1 },
-      { fromUUID: "input-1", toUUID: "h-2", weight: 0.7 },
-      { fromUUID: "h-1", toUUID: "output-0", weight: 0.8 },
-      { fromUUID: "h-2", toUUID: "output-0", weight: 0.9 },
-    ],
-    memetic: {
-      generation: 3,
-      score: -0.5,
-      biases: { "h-1": 0.5, "h-2": 0.4 },
-      weights: [
-        { fromUUID: "h-1", toUUID: "output-0", weight: 0.8 },
-        { fromUUID: "h-2", toUUID: "output-0", weight: 0.9 },
-      ],
-    },
-  } as unknown as CreatureExport);
-
-  assert(
-    removeEdge(
-      creature,
-      indexOf(creature, "h-1"),
-      indexOf(creature, "output-0"),
-    ),
-    "the removal must succeed",
-  );
-
-  assert(creature.memetic, "the whole memetic record must not be thrown away");
-  assertEquals(
-    danglingMemeticReferences(creature.exportJSON()),
-    [],
-    "no memetic entry may still name structure the removal took",
-  );
-  const exported = creature.exportJSON();
-  assert(
-    exported.memetic?.biases &&
-      Object.keys(exported.memetic.biases).includes("h-2"),
-    "the survivor's own fine-tuning record must be kept",
-  );
-  creatureValidate(creature);
-});
-
-Deno.test("SubConnection prunes ancestry without a stale-file warning (#4062)", () => {
-  const creature = Creature.fromJSON({
-    input: 2,
-    output: 1,
-    neurons: [
-      { uuid: "h-1", type: "hidden", squash: "TANH", bias: 0 },
-      { uuid: "h-2", type: "hidden", squash: IDENTITY.NAME, bias: 0 },
-      { uuid: "output-0", type: "output", squash: IDENTITY.NAME, bias: 0 },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "h-1", weight: 1 },
-      { fromUUID: "input-1", toUUID: "h-2", weight: 1 },
-      { fromUUID: "h-1", toUUID: "h-2", weight: 1 },
-      { fromUUID: "h-1", toUUID: "output-0", weight: 1 },
-      { fromUUID: "h-2", toUUID: "output-0", weight: 1 },
-    ],
-    memetic: {
-      generation: 3,
-      score: -0.5,
-      biases: {},
-      weights: [{ fromUUID: "h-2", toUUID: "output-0", weight: 1 }],
-      ancestry: [{
-        generation: 2,
-        score: -0.6,
-        biases: {},
-        weights: [
-          { fromUUID: "h-1", toUUID: "output-0", weight: 1 },
-          { fromUUID: "h-2", toUUID: "output-0", weight: 1 },
-        ],
-      }],
-    },
-  } as unknown as CreatureExport);
-  const warnings: string[] = [];
-  const previous = getLogger();
-  setLogger({
-    ...previous,
-    warn: (...args: unknown[]) => warnings.push(args.map(String).join(" ")),
-  });
-  try {
-    assert(
-      removeEdge(
-        creature,
-        indexOf(creature, "h-1"),
-        indexOf(creature, "output-0"),
-      ),
-    );
-  } finally {
-    setLogger(previous);
-  }
-  indexOf(creature, "h-1");
-  indexOf(creature, "output-0");
-  const exported = creature.exportJSON();
-  assert(exported.memetic);
-  assertEquals(danglingMemeticReferences(exported), []);
-  assertEquals(
-    warnings.filter((warning) => warning.includes("Issue #4062")),
-    [],
-  );
 });

@@ -89,6 +89,18 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4453:** every mutation operator, and the repair after them, runs in
+  NEAT-AI-core. `Mutator` gives a creature's whole turn to
+  `mutate_creature_turn` in one call, with the random numbers from here, so a
+  seeded run stays repeatable but does not repeat what an earlier version made.
+  A turn on a creature of about 2,100 neurons takes 61 to 96 ms, where it took
+  71 to 148 ms. Two things differ in an ordinary run: an `IF` that cannot hear a
+  condition, a positive and a negative becomes an `IDENTITY`, where it was given
+  a random squash or had a connection moved from one role to another; and a
+  neuron is not given a squash that its connections cannot carry. Core's
+  `mutate` module lists every difference. Cancelling a generation takes effect
+  between two creatures' turns, no longer within one.
+
 - **Issue #4417:** discovery's error recording runs in NEAT-AI-core
   (`ErrorRecorder`, core #1083). `Creature.record()` and discovery's sample loop
   call it through `src/wasm/WasmErrorRecorder.ts`, and the TypeScript recorder,
@@ -238,6 +250,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
+
+- **Issues #4464 and #4466:** `SUB_BACK_CONN` removes only connections from a
+  later neuron to an earlier one, and `ADD_BACK_CONN` adds only those. Both used
+  to work on forward connections, so no mutation was aimed at a backward one.
+  Evolution of recurrent creatures (`Mutation.ALL`) changes. The default
+  `Mutation.FFW` includes neither, so default runs are unchanged. When a source
+  feeds an earlier `IF` neuron in more than one role, one role is removed at a
+  time, as `SUB_CONN` does.
 
 - **Issue #4412:** `importCheckpoint` and `normaliseCreatureExport` no longer
   overflow the stack on a deeply nested `memetic.ancestry`. The walk now stops
