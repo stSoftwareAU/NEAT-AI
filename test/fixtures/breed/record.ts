@@ -1,5 +1,5 @@
 /**
- * Writes today's TypeScript answers into the breeding corpus (Issue #4474).
+ * Writes today's TypeScript answers into the alignment corpus (Issue #4474).
  *
  * A case is written by hand as its inputs; this fills in `expected`. Run it only
  * when the TypeScript was changed on purpose, and read the difference it makes:
@@ -10,9 +10,6 @@ import {
   alignedFather,
   ALIGNMENT,
   type AlignmentCase,
-  DISTANCE,
-  distance,
-  type DistanceCase,
   readCases,
 } from "../../breed/BreedCorpus.ts";
 import { initWasmActivation } from "@wasm/mod.ts";
@@ -30,6 +27,5 @@ function record<T extends { expected: unknown }>(
 
 if (import.meta.main) {
   await initWasmActivation();
-  record<DistanceCase>(DISTANCE, (c) => distance(c.father, c.mother));
   record<AlignmentCase>(ALIGNMENT, alignedFather);
 }
