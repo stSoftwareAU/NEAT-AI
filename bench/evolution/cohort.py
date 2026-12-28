@@ -100,6 +100,16 @@ def host():
     }
 
 
+def usable_cores(jobs):
+    """One core per job, or None for each where the system has no say in it."""
+    if not hasattr(os, "sched_getaffinity"):
+        return [None] * jobs
+    cores = sorted(os.sched_getaffinity(0))
+    if jobs > len(cores):
+        raise SystemExit(f"--jobs {jobs} needs more than the {len(cores)} cores here")
+    return cores[:jobs]
+
+
 def improvements(trajectory):
     """The points where the best score rose, which is the whole curve."""
     points, best = [], None
@@ -117,7 +127,7 @@ def run_seed(command, flags, seed, core):
         arguments = [f"--{k}={v}" for k, v in {**flags, "seed": seed, "out": out}.items()]
         started = time.monotonic()
         with log.open("wb") as sink:
-            if hasattr(os, "sched_setaffinity"):
+            if core is not None:
                 # This thread's, which the child and all its threads inherit.
                 os.sched_setaffinity(0, {core})
             child = subprocess.Popen(
@@ -199,7 +209,7 @@ def run_cohort(options):
     }
 
     cores = queue.SimpleQueue()
-    for core in range(options.jobs):
+    for core in usable_cores(options.jobs):
         cores.put(core)
     record = {
         "schemaVersion": 1,
@@ -224,7 +234,7 @@ def run_cohort(options):
         for run in pool.map(one, protocol["seeds"]):
             record["runs"].append(run)
             record["summary"] = summary(record["runs"])
-            options.out.write_text(json.dumps(record, indent=1) + "\n")
+            options.out.write_text(json.dumps(record, indent=2) + "\n")
             print(run["seed"], run["status"], run.get("finalScore", run.get("problem")))
     return 1 if record["summary"]["failed"] else 0
 

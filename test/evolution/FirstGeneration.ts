@@ -128,7 +128,7 @@ export async function runFirstGeneration(
   } finally {
     restoreBreeding();
     setRandomNumberGenerator(previous);
-    Deno.removeSync(dataDir, { recursive: true });
+    await Deno.remove(dataDir, { recursive: true });
   }
 
   assert(seen.scores?.length && seen.nextPopulation, "no generation ran");
