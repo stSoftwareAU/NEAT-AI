@@ -31,9 +31,11 @@ Part of #4514
   `src/architecture/Offspring.ts` or `INTENT.md`. `INTENT.md` is absent locally
   and returned HTTP 404 on Develop. The base is
   `aef1e3963dd09032338111050c35cf2fb98421c1`.
-- The executor instruction prohibits delegation; no independent reviewers were
-  dispatched. The assessments below are local assessments, not reviewer
-  verdicts.
+- Independent Spec and Standards reviewers were dispatched in this retry. The
+  Spec reviewer received only the branch diff and issue body; the Standards
+  reviewer received only the diff and the worker's `CODING-STANDARDS.md` at
+  `/home/vibe/auto-issue-work/VibeCoder/CODING-STANDARDS.md`, because this
+  repository has no file of that name.
 
 ## Evidence
 
@@ -44,10 +46,30 @@ Part of #4514
 - Updated the freezing guarantees in `docs/api/INTEROP.md`. Checked related
   frozen references in README, agent guidance, configuration, training, compute
   and migration documentation; no other statement needed changing.
-- `timeout 240 ./quality.sh < /dev/null` exited 1 before its stages:
-  `❌ Native rust_scorer is required (quality.sh default) but was not found.` No
-  installed executable was found; neither the scorer nor backpropagation
-  repository has a latest GitHub release available for binary download.
+- The initial gate retry still stopped at the missing `rust_scorer`. Built
+  scorer revision `6eb06eb8b7fc008203b58317f06e9acd579847ea` outside the
+  repository, then reran the full gate with its executable supplied through
+  `NEAT_AI_RUST_SCORER_BINARY_PATH`. Backpropagation revision
+  `1530e9ccc6e8be6e3ff3b8fc60c327304d82ddd5` was built by the gate.
+- `timeout 1800 env
+  NEAT_AI_RUST_SCORER_BINARY_PATH=/var/tmp/vibe-cargo-target/NEAT-AI-a155970c/release/rust_scorer
+  ./quality.sh < /dev/null`
+  exited 1: **9,884 passed (2 steps), 5 failed, 45 ignored**. Dependency checks,
+  formatting, linting, bash checks, type-checking, native prerequisite checks
+  and WASM verification completed. Optional Discovery verification was skipped
+  because its library and sibling repository are absent. Full output is in
+  `/tmp/4514-quality.log` in this run.
+- Gate failures:
+  - `test/architecture/training/NativeDeadlineIntegration.ts:298`: FFI
+    productive run did not report the expected deadline stop.
+  - `test/architecture/training/NativeDeadlineIntegration.ts:386`: real-worker
+    result did not carry the expected deadline stop.
+  - `test/architecture/training/NativeDeadlineIntegration.ts:439`: queued
+    training result did not carry the expected deadline stop.
+  - `test/architecture/training/RustTrainDirFrozen.ts:206`: the unfrozen bias
+    remained `0.1`, contrary to the expected learning assertion.
+  - `test/propagate/NormaliseGradients.ts:100`: sum mode produced no asserted
+    weight change.
 
 ## Reproduction
 
@@ -61,25 +83,39 @@ Part of #4514
 
 ## Acceptance Criteria
 
-Independent review was not run, as required by the executor's no-delegation
-instruction. These entries record observed local results.
+<!-- vibe-spec-review inputs="diff+issue-body" -->
 
-- **met** — The new test fails before the change and passes after it. —
+- **partial** — The new test fails before the change and passes after it. —
   evidence:
   `test/breed/ParentSelection.ts::findFather - offspring inherit the father's frozen values and flags`
+  — reviewer: partial — reason: the reviewer found a suitable behavioural
+  regression but could not independently confirm execution from its permitted
+  diff and issue-body inputs. The author's recorded red/green results remain
+  below; they do not replace the independent verdict.
 - **met** — A father with nothing frozen gives the same export as before. —
   evidence:
   `test/breed/ParentSelection.ts::compatible father - unfrozen export retains its shape and values`
-  compares against an independently specified literal and passed before and
-  after the fix.
-- **missing** — `./quality.sh` passes. — reason: the gate exits at its missing
-  native `rust_scorer` prerequisite; full-suite validation remains outstanding.
+  — reviewer: met — reason: both new assignments are conditional on a true
+  frozen flag; the literal export assertion checks unchanged values and shape.
+- **missing** — `./quality.sh` passes. — reviewer: missing — reason: the full
+  gate now runs with both native prerequisites but exits 1 with five failures
+  listed under Evidence.
 
 ## Standards Review
 
-Local review only: production changes retain the existing optional-flag policy,
-add no dependencies or external-input surfaces, and preserve existing tests. No
-independent standards-review verdict is claimed.
+<!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
+
+- **clean** — `src/breed/Father.ts`: six production lines preserve true optional
+  flags without new dependencies, abstractions, duplicated business rules or
+  unrelated changes.
+- **clean** — `test/breed/ParentSelection.ts`: the regression exercises
+  `findFather` through `Offspring.breed`, checks inherited values and marks,
+  uses distinct parental values, and requires children. The independent literal
+  checks unfrozen export values and flag omission; existing assertions remain.
+- **clean** — `docs/api/INTEROP.md`: the preservation and optional-field
+  statements agree with the visible production changes.
+- **clean** — the summary distinguishes failed or unverified validation from
+  targeted passes. The reviewer did not independently execute tests.
 
 ## Test Plan
 
@@ -102,10 +138,11 @@ independent standards-review verdict is claimed.
 
 ## Merge verification
 
-Full quality gate and CI remain unverified. No PR was created over the failed
-gate. Resume with an installed native scorer and backpropagation library, then
-run `timeout 900 ./quality.sh < /dev/null`.
+Full quality gate failed with the five errors listed under Evidence; CI remains
+unverified. This retry changes only the summary. No PR creation or push was
+assigned. Both independent reviews are recorded above.
 
-Skipped or not checked: full quality stages and independent review; no push was
-assigned. Remaining risk: interactions covered only by the full suite are
-unverified.
+Skipped or not checked: optional Discovery verification (library absent), GPU
+smoke lane (not requested), CI, independent execution by the reviewers.
+Remaining risk: the full suite is not green; the Spec reviewer retains a partial
+verdict on before/after execution despite the author's recorded reproduction.
