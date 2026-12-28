@@ -36,7 +36,7 @@ jobs:
       # SEMGREP_APP_TOKEN (Issue #4403) and fails when Semgrep itself fails. It is
       # pinned to a core commit SHA with the core release that SHA is in a
       # trailing comment, so Dependabot moves both to each new core release.
-      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/semgrep@02b576d512f8c638f9839d4ab398fdd2267a1e5b # v0.48.5
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/semgrep@925d6e7427fe8ea59a5459f4a9debf388b15ec46 # v0.50.5
         with:
           # The two security packs come on top of the family's p/default
           # (Issue #2698).
