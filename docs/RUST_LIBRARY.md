@@ -84,7 +84,7 @@ needs files, threads, a clock, a GPU, or a choice about how a run goes.
 
 | Issue                                                        | Moves                                          | Home                                          |
 | ------------------------------------------------------------ | ---------------------------------------------- | --------------------------------------------- |
-| [#4452](https://github.com/stSoftwareAU/NEAT-AI/issues/4452) | Creature type, validation and JSON             | NEAT-AI-core, on the type that it already has |
+| [#4452](https://github.com/stSoftwareAU/NEAT-AI/issues/4452) | Creature type, validation and JSON (done)      | NEAT-AI-core, on the type that it already has |
 | [#4453](https://github.com/stSoftwareAU/NEAT-AI/issues/4453) | Mutation operators                             | NEAT-AI-core                                  |
 | [#4454](https://github.com/stSoftwareAU/NEAT-AI/issues/4454) | Genetic distance, crossover, choice of parents | NEAT-AI-core                                  |
 | [#4455](https://github.com/stSoftwareAU/NEAT-AI/issues/4455) | Discovery cycle: caches, candidates, runner    | `neat-ai` crate                               |

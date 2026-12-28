@@ -258,6 +258,25 @@ removed rather than ported. Reinforcement learning (`evolveRL` and episode
 workers) needs the separate plan required by #4457 before package retirement can
 claim to replace its supported behaviour.
 
+### What the creature model (#4452) delivered
+
+NEAT-AI-core's `Creature` loads, checks, changes and saves a creature with
+nothing lost: tags, memetic data, frozen flags and trace data included. The
+[parity gate](PARITY_GATE.md#step-3--deno-parity-tests) holds it to the same
+bytes, and the same refusals, as [Creature](../src/Creature.ts) for every
+creature under `test/`. #4453 to #4457 build on it.
+
+No TypeScript is deleted by #4452. The steps still in TypeScript change the
+TypeScript `Creature` in place, so its loading and saving go with it in #4458.
+The folder rows above also place helpers under #4452 that are not part of the
+model. Each moves with the first step that calls it:
+
+| Helper                                                                                                                                                                   | Moves with                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| Topology repair in `src/neuron` and `src/methods/activations/aggregate`                                                                                                  | #4453, whose operators call it            |
+| Targeted repair, verification and audit in `src/repair`; validation, connection repair and upgrade in `src/reconstruct`                                                  | #4457, with CRISPR and the evolution loop |
+| Request packing and hydration in `src/compact`, `src/optimize` and `src/wasm`; squash metadata in `src/methods/activations`; checkpoint representation in `src/transfer` | Each caller, #4453 to #4457               |
+
 ### Historical boundary-cost evidence
 
 The earlier selective-WASM investigations measured roughly **100–500 ns per

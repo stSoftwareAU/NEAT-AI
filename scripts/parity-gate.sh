@@ -39,7 +39,7 @@ Options:
 Steps (default, all enabled):
   [1/3] Core dependency policy (test/scripts/CoreDependencyPolicy.ts)
   [2/3] Sync WASM package from pinned neatCore.rev (./build.sh)
-  [3/3] TypeScript/Deno parity tests (WasmJsScoreParity + MSE)
+  [3/3] TypeScript/Deno parity tests (scoring + MSE + creature JSON)
 
 Exit codes:
   0   All enabled steps passed
@@ -99,7 +99,7 @@ if [ "$DRY_RUN" = true ]; then
   echo ""
   [ "$RUN_POLICY" = true ] && progress "Core dependency policy check"
   [ "$RUN_SYNC" = true ] && progress "WASM package sync from NEAT-AI-core pin"
-  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE)"
+  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON)"
   echo ""
   echo "Total: $TOTAL step(s)"
   exit 0
@@ -120,13 +120,14 @@ if [ "$RUN_SYNC" = true ]; then
 fi
 
 if [ "$RUN_DENO" = true ]; then
-  progress "Deno parity tests (WASM score parity + MSE cost)..."
+  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON)..."
   deno test --config ./deno.json \
     --allow-read \
     --allow-env \
     --allow-ffi \
     test/score/WasmJsScoreParity.ts \
-    test/costs/MSE.ts
+    test/costs/MSE.ts \
+    test/creature/CreatureRustRoundTrip.ts
 fi
 
 echo ""
