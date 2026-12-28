@@ -1,13 +1,13 @@
 {
   "name": "@stsoftware/neat-ai",
   "exports": "./mod.ts",
-  "version": "9.1.120",
+  "version": "9.1.121",
   "license": "Apache-2.0",
   "neatCore": {
     "repo": "stSoftwareAU/NEAT-AI-core",
     "ref": "Develop",
-    "rev": "8bbc320fa8669dcc9e1301d4e30629ecb4048c43",
-    "assetSha256": "45fa6f676d23475ea8c58b3833f2bf383342bccd0e2aa5ad3427a9afe47a6556",
+    "rev": "925d6e7427fe8ea59a5459f4a9debf388b15ec46",
+    "assetSha256": "4d46d4cfdbe6b393017c165be615ae8d295da262ebb30e482564fa5028c908d0",
     "memoryModel": "wasm64"
   },
   "publish": {
