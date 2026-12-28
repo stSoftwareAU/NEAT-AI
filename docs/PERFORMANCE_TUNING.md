@@ -52,7 +52,6 @@ this guide assume you can observe the same metrics live.
 
 - [Key Concepts](#key-concepts)
 - [WASM Cache Tuning](#wasm-cache-tuning)
-- [Distance Cache Tuning](#distance-cache-tuning)
 - [Thread Pool Configuration](#thread-pool-configuration)
 - [Memory Management](#memory-management)
 - [Population Size and Selection Pressure](#population-size-and-selection-pressure)
@@ -77,15 +76,15 @@ throughout this guide.
 > pools and the island model are **general** techniques borrowed from mainstream
 > systems and evolutionary-computing literature — the definitions below are
 > deliberately generic. The _knobs_ in the rest of this guide (`wasmCache`,
-> `distanceCache`, `selectionPressure`, `discoverySampleRate`, the
-> serialisation-wall trade-offs) are **NEAT-AI-specific**: they exist because of
-> NEAT-AI's UUID-keyed graph topologies and TypeScript↔WASM boundary, and their
-> default values are tuned for this library, not for systems in general.
+> `selectionPressure`, `discoverySampleRate`, the serialisation-wall trade-offs)
+> are **NEAT-AI-specific**: they exist because of NEAT-AI's UUID-keyed graph
+> topologies and TypeScript↔WASM boundary, and their default values are tuned
+> for this library, not for systems in general.
 
 **LRU cache** — A "Least Recently Used" cache is a fixed-size store that
 automatically evicts the oldest unused entry when it runs out of room. NEAT-AI
-uses LRU caches for compiled WASM modules and genetic distance scores so that
-frequently accessed items stay fast while memory stays bounded.
+uses LRU caches for compiled WASM modules so that frequently accessed items stay
+fast while memory stays bounded.
 
 **Work-stealing thread pool** — A pool of worker threads where idle workers
 "steal" tasks from busy workers' queues. This keeps all CPU cores occupied even
@@ -172,71 +171,6 @@ const config = createNeatConfig({
   },
 });
 ```
-
----
-
-## 📏 Distance Cache Tuning
-
-The distance cache stores genetic compatibility scores between pairs of
-creatures. These scores determine which creatures belong to the same species.
-
-> [!IMPORTANT]
-> The distance-cache size is **not** a `NeatOptions` / `NeatConfig` field —
-> there is no `distanceCache.maxSize` config key. It is a process-wide LRU that
-> defaults to **10,000** entries and is tuned imperatively at runtime via
-> `setDistanceCacheMaxSize()` (the distance-cache counterpart to
-> `setMaxCachedWasmCreatureActivations()`):
->
-> ```typescript
-> import { setDistanceCacheMaxSize } from "@stsoftware/neat-ai";
->
-> // Size the cache to cover a population of N creatures without eviction.
-> setDistanceCacheMaxSize(50_000); // Default: 10_000
-> ```
-
-**How it works**: Computing the genetic distance between two creatures requires
-comparing their full genome structure. The LRU cache stores results keyed by
-creature UUID pairs so that repeated comparisons (which happen every generation
-during speciation) are nearly free.
-
-**Performance characteristics** (measured on Apple M4 Pro):
-
-| Operation                    | Time    | Notes                             |
-| ---------------------------- | ------- | --------------------------------- |
-| Cache hit                    | ~66 ns  | Below WASM boundary crossing cost |
-| Cache miss                   | ~521 ns | Full genome comparison            |
-| Warm pairwise (50 creatures) | ~119 µs | ~97 ns per pair                   |
-
-```mermaid
-xychart-beta
-    title "Distance lookup cost: hit vs miss (lower is better, ns)"
-    x-axis ["cache hit", "cache miss"]
-    y-axis "Nanoseconds per lookup" 0 --> 550
-    bar [66, 521]
-```
-
-A cache hit is ~7.9× cheaper than a full genome comparison, which is why sizing
-the distance cache (via `setDistanceCacheMaxSize()`) to cover your population
-matters at scale.
-
-**Recommendations**:
-
-- For a population of size `N`, each generation computes up to `N*(N-1)/2`
-  pairwise distances. The default of 10,000 covers populations up to ~140
-  creatures without eviction.
-- **For large populations** (500+), call `setDistanceCacheMaxSize(N * N / 2)` or
-  higher. Cache hits at 66 ns are dramatically faster than recomputation at 521
-  ns.
-- **With high population turnover** (many new creatures each generation), the
-  cache hit rate drops. Expect ~64% hit rate with 20% turnover versus ~100% for
-  stable populations.
-
-> [!NOTE]
-> The distance cache uses UUID pairs as keys. Creatures that are eliminated and
-> replaced each generation will never yield a cache hit for their pairings,
-> which is why high turnover reduces hit rates significantly. If your problem
-> involves aggressive culling, consider raising the distance-cache size with
-> `setDistanceCacheMaxSize()` beyond the default.
 
 ---
 

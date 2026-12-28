@@ -8,7 +8,6 @@
  */
 
 import type { CacheStats } from "@cache/CacheStats.ts";
-import { getDistanceCacheStats } from "@breed/DistanceCache.ts";
 import { getWasmActivationLruStats } from "@wasm/WasmCreatureActivationLRU.ts";
 import {
   getWasmCompilationCacheMaxSize,
@@ -23,8 +22,6 @@ import {
  *   creatures with identical topologies.
  * - **WASM Activation LRU** — bounds cached `CompiledNetwork` instances
  *   to prevent WASM heap overflow.
- * - **Distance Cache** — caches pairwise genetic compatibility distances
- *   used during speciation.
  *
  * @returns An array of {@link CacheStats}, one per instrumented cache.
  */
@@ -43,6 +40,5 @@ export function getCacheStats(): CacheStats[] {
   return [
     wasmCompilation,
     getWasmActivationLruStats(),
-    getDistanceCacheStats(),
   ];
 }

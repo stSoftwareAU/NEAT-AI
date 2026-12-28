@@ -26,7 +26,6 @@ import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
-import { clearDistanceCache } from "@breed/DistanceCache.ts";
 import { Costs } from "@costs";
 
 // ── Test fixtures ──────────────────────────────────────────────────────────
@@ -141,33 +140,22 @@ Deno.bench({
 // ═══════════════════════════════════════════════════════════════════════════
 // Operation 3: Genetic Compatibility (used during breeding / speciation)
 //
-// Decision framework:
-//   ✗ Tight numerical loop? NO — set intersection on UUID strings
-//   ✗ Typed array data? NO — Set<string> of neuron wire keys
-//   ✗ >10 µs per call? NO — cache hits at 66 ns, misses at ~521 ns
-//   ✓ Caching layer? YES — LRU distance cache (10K entries)
-//
-// Verdict: NOT a WASM candidate. Cache-dominated path. The LRU cache
-// already eliminates most redundant work at 66 ns per hit, well below
-// WASM boundary crossing cost.
+// Runs in NEAT-AI-core (Issue #4477), for one implementation and not for speed.
 // ═══════════════════════════════════════════════════════════════════════════
 
 Deno.bench({
-  name: "Op3 Compatibility: cache hit (same pair)",
+  name: "Op3 Compatibility: same pair",
   group: "genetic-compatibility",
   baseline: true,
   fn() {
-    // After the first call, subsequent calls hit the distance cache
     geneticCompatibility(smallMum, smallDad);
   },
 });
 
 Deno.bench({
-  name: "Op3 Compatibility: cache miss (fresh creatures)",
+  name: "Op3 Compatibility: fresh creatures",
   group: "genetic-compatibility",
   fn() {
-    // Force cache miss by clearing cache and using fresh creatures
-    clearDistanceCache();
     const a = createCreature(5, 3, [{ count: 8 }]);
     const b = createCreature(5, 3, [{ count: 6 }]);
     geneticCompatibility(a, b);
