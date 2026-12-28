@@ -171,6 +171,28 @@ let validateOutputWeightsFn:
   | ((weights: Float32Array, outputs: number) => string)
   | null = null;
 
+// Issue #4487 - core's cost contract
+let costFactsFn: ((costName: string) => string) | null = null;
+let costRecordErrorFn:
+  | ((
+    costName: string,
+    targets: Float32Array,
+    outputs: Float32Array,
+  ) => number)
+  | null = null;
+let costFinaliseMeanFn:
+  | ((costName: string, errorSum: number, recordCount: number) => number)
+  | null = null;
+let costOutputSquashFn:
+  | ((costName: string, outputs: number) => string | undefined)
+  | null = null;
+let costShouldStopEarlyFn:
+  | ((error: number, targetError: number, costName: string) => boolean)
+  | null = null;
+let isBetterChampionFn:
+  | ((candidateScore: number, bestScore: number) => boolean)
+  | null = null;
+
 // Issue #1959 - Selective WASM residency for read-heavy topology operations
 let validateTopologyFn:
   | ((fromIndices: Uint32Array, toIndices: Uint32Array) => Int32Array)
@@ -250,6 +272,18 @@ let compactCreatureFn: ((request: string) => string) | null = null;
 // out), with its random numbers from the callback.
 type MutateCreatureFn = (request: string, random: () => number) => string;
 let mutateCreatureFn: MutateCreatureFn | null = null;
+/** Issue #4488 - what core sets a training run up with. */
+export type TrainingSupport = Pick<
+  WasmModule,
+  | "gradient_depth"
+  | "layer_bucket"
+  | "neuron_depths"
+  | "serial_chains"
+  | "synthetic_connections"
+  | "training_config"
+  | "untrained_connections"
+>;
+let trainingSupport: TrainingSupport | null = null;
 // Issue #4338 - the frozen structure rule and refit lever (JSON request in,
 // JSON response out). Core owns what "in place" means for frozen parts.
 let checkFrozenStructureFn: ((request: string) => string) | null = null;
@@ -363,6 +397,13 @@ function assignFunctionPointers(module: WasmModule): void {
   limitRangeFn = module.limit_range;
   versionFn = module.version;
   validateOutputWeightsFn = module.validate_output_weights;
+  // Issue #4487 - core's cost contract
+  costFactsFn = module.cost_facts;
+  costRecordErrorFn = module.cost_record_error;
+  costFinaliseMeanFn = module.cost_finalise_mean;
+  costOutputSquashFn = module.cost_output_squash;
+  costShouldStopEarlyFn = module.cost_should_stop_early;
+  isBetterChampionFn = module.is_better_champion;
   // Issue #1959 - Selective WASM residency for read-heavy topology operations
   validateTopologyFn = module.validate_topology;
   validateTopologyTypedFn = module.validate_topology_typed;
@@ -380,6 +421,8 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #3976 - typed synapse pruning
   // Issue #4453 - one mutation of a whole creature
   mutateCreatureFn = module.mutate_creature_turn;
+  // Issue #4488 - what core sets a training run up with
+  trainingSupport = module;
   // Issue #4338 - the frozen structure rule and refit lever
   checkFrozenStructureFn = module.check_frozen_structure;
   refitFrozenFn = module.refit_frozen;
@@ -677,6 +720,30 @@ export function getValidateOutputWeightsFn(): typeof validateOutputWeightsFn {
   return validateOutputWeightsFn;
 }
 
+export function getCostFactsFn(): typeof costFactsFn {
+  return costFactsFn;
+}
+
+export function getCostRecordErrorFn(): typeof costRecordErrorFn {
+  return costRecordErrorFn;
+}
+
+export function getCostFinaliseMeanFn(): typeof costFinaliseMeanFn {
+  return costFinaliseMeanFn;
+}
+
+export function getCostOutputSquashFn(): typeof costOutputSquashFn {
+  return costOutputSquashFn;
+}
+
+export function getCostShouldStopEarlyFn(): typeof costShouldStopEarlyFn {
+  return costShouldStopEarlyFn;
+}
+
+export function getIsBetterChampionFn(): typeof isBetterChampionFn {
+  return isBetterChampionFn;
+}
+
 // Issue #1519 - Elastic error distribution getter
 export function getDistributeElasticErrorFn(): typeof distributeElasticErrorFn {
   return distributeElasticErrorFn;
@@ -787,6 +854,11 @@ export function getPruneNeuronFn(): typeof pruneNeuronFn {
 /** Issue #4453 - core's `mutate_creature_turn`. `null` until the bundle loads. */
 export function getMutateCreatureFn(): MutateCreatureFn | null {
   return mutateCreatureFn;
+}
+
+/** Issue #4488 - what core sets a training run up with. `null` until the bundle loads. */
+export function getTrainingSupport(): TrainingSupport | null {
+  return trainingSupport;
 }
 
 /**

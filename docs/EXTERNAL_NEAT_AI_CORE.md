@@ -1,6 +1,7 @@
 # External NEAT-AI-core Dependency — Cluster Overview
 
-NEAT-AI no longer carries native Rust source. All shared compute lives in the
+Shared compute does not live in this repository, whose own Rust is the
+[`neat-ai` crate](RUST_LIBRARY.md). It lives in the
 [NEAT-AI-core](https://github.com/stSoftwareAU/NEAT-AI-core) repository and is
 consumed here as a vendored WebAssembly (WASM) bundle pinned by commit SHA in
 [`deno.json`](../deno.json) and refreshed by [`./build.sh`](../build.sh). This

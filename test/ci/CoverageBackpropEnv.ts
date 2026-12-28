@@ -40,33 +40,51 @@ function needsOf(job: Job): string[] {
   return Array.isArray(job.needs) ? job.needs : [job.needs];
 }
 
-Deno.test("Issue #4241: coverage shards run with the trainDir library", async () => {
-  const wf = await readWorkflow();
-  const coverage = wf.jobs?.coverage;
-  assert(coverage, "coverage.yaml must define a `coverage` job");
-  assert(
-    needsOf(coverage).includes("backprop-lib"),
-    "coverage shards must wait for the `backprop-lib` build",
-  );
-  assert(
-    (coverage.if ?? "").includes("!cancelled()"),
-    "a failed library build must fail the required shards, not skip them",
-  );
+for (
+  const { title, artifact, variable } of [
+    {
+      title: "Issue #4241: coverage shards run with the trainDir library",
+      artifact: "backprop-lib",
+      variable: "NEAT_AI_BACKPROP_LIB_PATH",
+    },
+    {
+      title: "Issue #4467: coverage shards run with libneat_ai",
+      artifact: "neat-ai-lib",
+      variable: "NEAT_AI_LIB_PATH",
+    },
+  ]
+) {
+  Deno.test(title, async () => {
+    const wf = await readWorkflow();
+    const coverage = wf.jobs?.coverage;
+    assert(coverage, "coverage.yaml must define a `coverage` job");
+    assert(
+      needsOf(coverage).includes(artifact),
+      `coverage shards must wait for the \`${artifact}\` build`,
+    );
+    assert(
+      (coverage.if ?? "").includes("!cancelled()"),
+      "a failed library build must fail the required shards, not skip them",
+    );
 
-  const steps = coverage.steps ?? [];
-  const download = steps.findIndex((s) =>
-    (s.uses ?? "").startsWith("actions/download-artifact@") &&
-    s.with?.name === "backprop-lib"
-  );
-  const run = steps.findIndex((s) => s.name === "Run test shard");
-  assert(download >= 0, "each shard must download the backprop-lib artifact");
-  assert(run > download, "the library must be downloaded before the tests run");
-  assertEquals(
-    steps[run].env?.NEAT_AI_BACKPROP_LIB_PATH,
-    steps[download].with?.path,
-    "NEAT_AI_BACKPROP_LIB_PATH must point at the downloaded library",
-  );
-});
+    const steps = coverage.steps ?? [];
+    const download = steps.findIndex((s) =>
+      (s.uses ?? "").startsWith("actions/download-artifact@") &&
+      s.with?.name === artifact
+    );
+    const run = steps.findIndex((s) => s.name === "Run test shard");
+    assert(download >= 0, `each shard must download the ${artifact} artifact`);
+    assert(
+      run > download,
+      "the library must be downloaded before the tests run",
+    );
+    assertEquals(
+      steps[run].env?.[variable],
+      steps[download].with?.path,
+      `${variable} must point at the downloaded library`,
+    );
+  });
+}
 
 Deno.test("Issue #4241: the backprop-lib job builds a pinned engine", async () => {
   const wf = await readWorkflow();
