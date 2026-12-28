@@ -14,31 +14,33 @@ import {
 } from "../../../breed/CrossoverCorpus.ts";
 import { initWasmActivation } from "@wasm/mod.ts";
 
-await initWasmActivation();
+if (import.meta.main) {
+  await initWasmActivation();
 
-const cases = readCrossoverCases().map((crossover) => {
-  const draws: number[] = [];
-  const uuids: string[] = [];
-  const expected = breed(crossover, {
-    draw() {
-      const next = crossover.draws?.[draws.length] ?? Math.random();
-      draws.push(next);
-      return next;
-    },
-    uuid() {
-      const n = String(uuids.length + 1);
-      const next = crossover.uuids?.[uuids.length] ??
-        `00000000-0000-4000-8000-${n.padStart(12, "0")}`;
-      uuids.push(next);
-      return next;
-    },
+  const cases = readCrossoverCases().map((crossover) => {
+    const draws: number[] = [];
+    const uuids: string[] = [];
+    const expected = breed(crossover, {
+      draw() {
+        const next = crossover.draws?.[draws.length] ?? Math.random();
+        draws.push(next);
+        return next;
+      },
+      uuid() {
+        const n = String(uuids.length + 1);
+        const next = crossover.uuids?.[uuids.length] ??
+          `00000000-0000-4000-8000-${n.padStart(12, "0")}`;
+        uuids.push(next);
+        return next;
+      },
+    });
+    return { ...crossover, draws, uuids, expected };
   });
-  return { ...crossover, draws, uuids, expected };
-});
 
-// A neuron or a synapse to a line keeps the file readable.
-const json = JSON.stringify({ cases }, null, 2).replace(
-  /\{[^{}[\]]*\}/g,
-  (leaf) => leaf.replace(/\s*\n\s*/g, " "),
-);
-Deno.writeTextFileSync(CASES, `${json}\n`);
+  // A neuron or a synapse to a line keeps the file readable.
+  const json = JSON.stringify({ cases }, null, 2).replace(
+    /\{[^{}[\]]*\}/g,
+    (leaf) => leaf.replace(/\s*\n\s*/g, " "),
+  );
+  Deno.writeTextFileSync(CASES, `${json}\n`);
+}

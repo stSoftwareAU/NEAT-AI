@@ -4,7 +4,10 @@ Added `TrainOptions.trainer: "ordinary"`, negotiated through variational v1
 before training. Unset options still omit the wire field. Updated the native
 regressions, capability capture, documentation and CI engine pin.
 
-Closes #4519.
+The crossover corpus recorder now records only when run directly, so test
+discovery no longer rewrites `cases.json`.
+
+Closes #4519. Closes #4532.
 
 ## Spec
 
@@ -38,10 +41,13 @@ Closes #4519.
 - Built Backpropagation Develop `038b3a25625dfc0ef08e449fd8978603469f6820`
   (0.1.74) and legacy `f444bc4c1d73c088e8ec1188252df6da4501efca` (0.1.49), using
   host defaults on ARM Linux. CI retains its portable x86 CPU flags.
-- The full gate's sole failure is the existing corpus-recorder formatting fault
-  tracked by [#4532](https://github.com/stSoftwareAU/NEAT-AI/issues/4532). The
-  recorder changed formatting only; its generated change was restored and is
-  absent from the final diff.
+- `test/fixtures/breed/crossover/record.ts` recorded at module scope, and test
+  discovery imports every `test/**/*.ts` file
+  ([#4532](https://github.com/stSoftwareAU/NEAT-AI/issues/4532)). Adding
+  `RustTrainDirOrdinary.ts` moved the recorder from coverage shard 5 to shard 6,
+  alongside `test/scripts/FormatConsistency.ts`, which then failed in CI. It now
+  uses the `import.meta.main` guard its sibling recorders already use. The
+  documented recording command still reproduces the committed corpus.
 
 ## Evidence
 
@@ -103,30 +109,29 @@ flowchart LR
   an echo-only command (**0 passed, 1 failed**), then replaced the source
   substring checks with the execution checks above.
   `deno test -A test/ci/NativeBackpropWorkflow.ts < /dev/null`: **15 passed, 0
-  failed**. Targeted lint, type checking and formatting also pass. The worker
-  will re-run the full quality gate and pre-PR verifier.
-- Earlier targeted run: **138 passed, 0 failed**, covering the files above plus
-  `test/architecture/training/NativeBackpropCapabilities.ts`,
+  failed**. Targeted lint, type checking and formatting also pass.
+- `test/breed/RustCrossoverParity.ts`: new case imports the recorder with write
+  permission denied. It failed with `NotCapable` before the guard and passes
+  after it. The existing corpus assertions are unchanged; the file reports **92
+  passed, 0 failed**.
+- Targeted run: **141 passed, 0 failed**, covering the native-training files
+  above plus `test/architecture/training/NativeBackpropCapabilities.ts`,
   `test/architecture/training/RustTrainDirDeadline.ts`,
   `test/architecture/training/RustTrainDirOutputWeights.ts`,
   `test/architecture/training/NativeBackpropTrainNonBlocking.ts`,
   `test/config/TrainOptions.ts`, `test/ci/NativeEngineCache.ts` and
   `test/scripts/FormatConsistency.ts`, with both real native builds configured.
-- Targeted formatting, lint and type checks passed; the full gate also passed
-  repository-wide lint, shell syntax and type checking. No dependency manifest
-  or lockfile change was needed for this implementation.
-- `./quality.sh < /dev/null`: **10,077 passed, 1 failed, 44 ignored**. Failure:
-  `test/scripts/FormatConsistency.ts`, `Found 1 not formatted file`, naming
-  `test/fixtures/breed/crossover/cases.json` after recorder discovery. The first
-  gate attempt stopped at a missing scorer; a temporary scorer build supplied
-  that prerequisite for the completed run. No further full-suite retry was made
-  for the independently tracked recorder fault.
+- The native CI lane's `deno test` command: **85 passed, 0 failed**.
+- Coverage shard 6, with the workflow's `deno test` flags, `libneat_ai` and the
+  pinned NEW engine: **1,527 passed, 0 failed**, and `cases.json` unchanged.
+- Repository-wide `deno fmt --check` passes, as do lint and type checks on the
+  two recorder-fix files. No dependency manifest or lockfile change was needed.
 
 ## Merge verification
 
-CI has not been run on this branch. The full gate remains red on the existing
-#4532 fault; no PR was created or branch pushed in this pass.
+CI on `4a3f3d2f`, before the recorder fix, reported **9,947 passed, 1 failed, 95
+skipped**; the failure was `test/scripts/FormatConsistency.ts`. The full
+`./quality.sh` gate was not re-run after the fix; CI runs the full suite on the
+pushed head.
 
-Skipped or unverified: GPU smoke testing and native Discovery availability; the
-gate reported 44 ignored tests. Remaining limitation: #4532 prevents a green
-full gate. No known native-training failures remain in the exercised tests.
+Skipped or unverified: GPU smoke testing and native Discovery availability.
