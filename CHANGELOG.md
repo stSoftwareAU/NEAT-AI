@@ -26,6 +26,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Issue #4493:** what evolution does today is written down before a Rust loop
+  replaces it. `test/fixtures/evolution/` holds one whole generation and the
+  merging of finished training and discovery work. `bench/evolution/` holds the
+  frozen comparison: ten seeds on public data, the rule and the TypeScript
+  results. The score-per-hour harness takes `--creature` and `--cost`, and `0`
+  for no generation cap or no time budget.
+
 - **GRQ #5914:** a discovery round no longer skips analysis because the corpus
   is large. When the measured record rate cannot cover the whole shuffled file
   list, recording narrows to the prefix it can finish (`planRecordFileSetSize`,
@@ -106,6 +113,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
     file system returns them.
   - An entry that cannot be indexed is an error, not a warning.
 
+- **Issue #4488:** the setup around training runs in NEAT-AI-core: the training
+  options, neuron depths, layer buckets, serial chains, synthetic synapses and
+  the gradient depth probe. The answers are the same, with one difference: a
+  training option of the wrong type, such as a text learning rate, is now
+  refused with a `ConfigurationError`.
 - **Issue #4487:** the built-in costs run in NEAT-AI-core. Each record's error,
   the dataset figure, the task descriptors, the default output squash, early
   stop, the champion rule and the list of costs that take output weights now

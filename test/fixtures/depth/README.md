@@ -2,14 +2,14 @@
 
 > [!NOTE]
 > These bytes are a **description of current behaviour**, not a design. If a
-> case disagrees with `src/propagate/LayerAssignment.ts`, the case is wrong —
-> the implementation is the reference. Changing the depth rule means changing
-> the implementation and the corpus together, in a change that says so.
+> case disagrees with NEAT-AI-core's `neuron_depths`, the case is wrong — the
+> implementation is the reference. Changing the depth rule means changing the
+> implementation and the corpus together, in a change that says so.
 
 ## 📌 What this is
 
-A language-neutral corpus that freezes what `computeLayerAssignments` calls a
-neuron's **depth** (Issue #3972).
+A language-neutral corpus that freezes what NEAT-AI-core's `neuron_depths` calls
+a neuron's **depth** (Issue #3972).
 
 A per-depth gradient profile — the measurement
 [`src/propagate/GradientDepthProbe.ts`](../../../src/propagate/GradientDepthProbe.ts)
@@ -18,13 +18,13 @@ produces, and the one
 produces over its own epoch loop — is only comparable across engines if the
 engines bucket the same neuron at the same depth. That agreement has to be
 verified on a shared fixture _before_ any GRQ number is trusted, so it is frozen
-here rather than left to a reading of the TypeScript.
+here rather than left to a reading of the code.
 
 ```mermaid
 flowchart LR
     C[test/fixtures/depth/*.json] --> TS[TypeScript runner<br/>DepthBucketConformance.ts]
     C --> RS[Rust runner<br/>NEAT-AI-Backpropagation]
-    TS --> D1[computeLayerAssignments]
+    TS --> D1[core neuron_depths<br/>through WASM]
     RS --> D2[the port]
     D1 --> A{same depth per neuron,<br/>same histogram,<br/>same serial chain?}
     D2 --> A
