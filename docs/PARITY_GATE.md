@@ -95,7 +95,8 @@ deno test --allow-read --allow-env --allow-ffi --config ./deno.json \
   test/mutate/RustMutationParity.ts \
   test/breed/RustDistanceParity.ts \
   test/breed/RustAlignmentParity.ts \
-  test/breed/RustCrossoverParity.ts
+  test/breed/RustCrossoverParity.ts \
+  test/breed/RustParentChoiceParity.ts
 ```
 
 Runs the TypeScript-side tests that cross the native boundary:
@@ -131,6 +132,10 @@ Runs the TypeScript-side tests that cross the native boundary:
   the same draws and UUIDs, and uses no more and no fewer of them (Issue #4479).
   One difference is on purpose: a `legacy-neuron-…` name is neither shared nor
   given.
+- `test/breed/RustParentChoiceParity.ts` — the parents the TypeScript chose from
+  given scores, distances and random draws, recorded before the code moved to
+  `neat-core`. Asserts that the Rust chooses the same ones and uses no more and
+  no fewer draws (Issue #4480).
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 

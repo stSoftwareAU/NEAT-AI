@@ -3,18 +3,17 @@ import { getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import {
+  type CoreFitnessRanking,
+  coreParentChoice,
+  type Random,
+} from "@wasm/WasmParentChoice.ts";
 
 /**
- * Pre-computed fitness ranking data for a population.
+ * A population ranked once by score, to choose many parents from.
  *
- * This class computes and caches fitness metrics once per generation,
- * enabling O(1) or O(k) parent selection instead of O(n) per selection.
- *
- * Key optimizations:
- * - Sorted population computed once
- * - Total fitness computed once
- * - Min/max fitness computed once
- * - Score lookup via Map for O(1) access
+ * NEAT-AI-core ranks and chooses (Issue #4480). This class reads the scores and
+ * turns the positions it answers back into creatures.
  *
  * @example
  * ```ts
@@ -30,14 +29,18 @@ export class FitnessRanking {
   /** Sum of all fitness scores */
   readonly totalFitness: number;
 
-  /** Minimum fitness score in the population */
+  /** The lowest score, or 0 when none is negative */
   readonly minFitness: number;
 
   /** Total fitness adjusted for negative scores (all scores shifted to positive) */
   readonly adjustedTotalFitness: number;
 
   /** Map from creature UUID to fitness score for O(1) lookup */
-  private readonly scoreMap: Map<string, number>;
+  private readonly scoreMap = new Map<string, number>();
+
+  /** In the order that core's positions count. */
+  readonly #population: readonly Creature[];
+  readonly #ranking: CoreFitnessRanking;
 
   /**
    * Creates a new FitnessRanking from a population.
@@ -58,14 +61,8 @@ export class FitnessRanking {
       throw new ValidationError("Population cannot be empty", "OTHER");
     }
 
-    // Build score map and compute metrics in a single pass
-    this.scoreMap = new Map<string, number>();
-    let totalFitness = 0;
-    let minFitness = 0;
-    let lastScore = Number.POSITIVE_INFINITY;
-    let sorted = true;
-
-    for (const creature of population) {
+    const scores = new Float64Array(population.length);
+    for (const [position, creature] of population.entries()) {
       assert(creature.uuid, "Creature UUID is undefined");
 
       // Issue #2453: Prefer the supplied adjusted-fitness value when present.
@@ -74,34 +71,18 @@ export class FitnessRanking {
         ? adjusted
         : this.extractScore(creature);
       this.scoreMap.set(creature.uuid, score);
-
-      if (lastScore < score) {
-        sorted = false;
-      }
-      lastScore = score;
-
-      if (score < minFitness) {
-        minFitness = score;
-      }
-      totalFitness += score;
+      scores[position] = score;
     }
 
-    this.minFitness = minFitness;
-    this.totalFitness = totalFitness;
-
-    // Sort population if not already sorted (descending by score)
-    if (sorted) {
-      this.sortedPopulation = population;
-    } else {
-      this.sortedPopulation = population.slice().sort((a, b) => {
-        return this.scoreMap.get(b.uuid!)! - this.scoreMap.get(a.uuid!)!;
-      });
-    }
-
-    // Compute adjusted total fitness (shift all scores to be positive)
-    const adjustFitness = Math.abs(minFitness);
-    this.adjustedTotalFitness = totalFitness +
-      adjustFitness * population.length;
+    this.#population = population.slice();
+    this.#ranking = coreParentChoice((core) => new core.FitnessRanking(scores));
+    this.sortedPopulation = Array.from(
+      this.#ranking.order(),
+      (position) => population[position],
+    );
+    this.totalFitness = this.#ranking.total();
+    this.minFitness = this.#ranking.min();
+    this.adjustedTotalFitness = this.#ranking.adjusted_total();
   }
 
   /**
@@ -140,22 +121,25 @@ export class FitnessRanking {
     return score;
   }
 
+  /** The creature at the position `choose` answers. */
+  #select(
+    choose: (ranking: CoreFitnessRanking, random: Random) => number,
+  ): Creature {
+    const generator = getRandomNumberGenerator();
+    return this.#population[
+      coreParentChoice(() => choose(this.#ranking, () => generator.random()))
+    ];
+  }
+
   /**
-   * Selects a parent using power selection.
-   *
-   * Power selection biases towards better-ranked individuals
-   * by raising a random number to a power before using it as an index.
+   * Selects a parent using power selection, which is biased towards the better
+   * ranked.
    *
    * @param power - The power exponent (higher = more bias towards top)
    * @returns The selected creature
    */
   selectPower(power: number): Creature {
-    const rng = getRandomNumberGenerator();
-    const r = rng.random();
-    const index = Math.floor(
-      Math.pow(r, power) * this.sortedPopulation.length,
-    );
-    return this.sortedPopulation[index];
+    return this.#select((ranking, random) => ranking.power(power, random));
   }
 
   /**
@@ -167,22 +151,9 @@ export class FitnessRanking {
    * @returns The selected creature
    */
   selectFitnessProportionate(): Creature {
-    const rng = getRandomNumberGenerator();
-    const adjustFitness = Math.abs(this.minFitness);
-    const random = rng.random() * this.adjustedTotalFitness;
-    let value = 0;
-
-    for (const creature of this.sortedPopulation) {
-      value += this.scoreMap.get(creature.uuid!)! + adjustFitness;
-      if (random < value) {
-        return creature;
-      }
-    }
-
-    // If all scores equal, return random creature
-    return this.sortedPopulation[
-      Math.floor(rng.random() * this.sortedPopulation.length)
-    ];
+    return this.#select((ranking, random) =>
+      ranking.fitness_proportionate(random)
+    );
   }
 
   /**
@@ -195,33 +166,14 @@ export class FitnessRanking {
    * @param size - Number of individuals in the tournament
    * @param probability - Probability of selecting the best individual
    * @returns The selected creature
-   * @throws {Error} When no parent found in tournament
+   * @throws {Error} When the tournament has nobody in it
    */
   selectTournament(size: number, probability: number): Creature {
-    const rng = getRandomNumberGenerator();
-    const actualSize = Math.min(size, this.sortedPopulation.length);
-
-    // Create tournament participants
-    const participants = new Array<Creature>(actualSize);
-    for (let i = 0; i < actualSize; i++) {
-      const randomIdx = Math.floor(
-        rng.random() * this.sortedPopulation.length,
-      );
-      participants[i] = this.sortedPopulation[randomIdx];
+    if (size < 1) {
+      throw new ValidationError("No parent found in tournament", "OTHER");
     }
-
-    // Sort participants by score (descending)
-    participants.sort((a, b) => {
-      return this.scoreMap.get(b.uuid!)! - this.scoreMap.get(a.uuid!)!;
-    });
-
-    // Select with probability
-    for (let i = 0; i < actualSize; i++) {
-      if (rng.random() < probability || i === actualSize - 1) {
-        return participants[i];
-      }
-    }
-
-    throw new ValidationError("No parent found in tournament", "OTHER");
+    return this.#select((ranking, random) =>
+      ranking.tournament(size, probability, random)
+    );
   }
 }

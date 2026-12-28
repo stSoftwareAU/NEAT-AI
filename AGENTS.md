@@ -94,9 +94,9 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   [`test/fixtures/breed/parents/README.md`](./test/fixtures/breed/parents/README.md);
   gate test
   [`test/breed/RustParentChoiceParity.ts`](./test/breed/RustParentChoiceParity.ts)
-  (Issue #4476). It records which parent the TypeScript chooses for given scores
-  and draws so NEAT-AI-core can port against it — changing that means recording
-  the cases again in the same change.
+  (Issue #4476). It records which parent the TypeScript chose for given scores
+  and draws. NEAT-AI-core now chooses (Issue #4480) and has to choose the same
+  one, so the recorded answers are final.
 - **Repair contract** — [`docs/REPAIR_CONTRACT.md`](./docs/REPAIR_CONTRACT.md)
   (Issues #3845, #3848). A repair pass may never return a creature worse than
   the one it was given: repair the element the failing rule named, leave
