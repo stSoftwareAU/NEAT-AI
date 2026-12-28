@@ -94,10 +94,18 @@ flowchart LR
   and worker probes request ordinary; scheduler probe seeds its child process.
   Expired and legacy scenarios retain their previous mode inputs. All existing
   assertions remain.
-- `test/ci/NativeBackpropWorkflow.ts`: added positive and omission checks for
-  the ordinary and normalisation tests in the native CI lane. Existing checks
-  remain. The lane still builds both NEW and LEGACY engines.
-- Final targeted run: **138 passed, 0 failed**, covering the files above plus
+- `test/ci/NativeBackpropWorkflow.ts`: executes the native CI shell command
+  through controlled external `timeout` and `deno` boundaries and verifies both
+  regression files reach a `deno test` invocation. Negative cases reject an
+  echo-only command and either omitted regression. Existing checks remain; the
+  real CI lane still builds both NEW and LEGACY engines and runs the tests.
+- Pre-PR verifier item 1: reproduced the filename helper's false positive with
+  an echo-only command (**0 passed, 1 failed**), then replaced the source
+  substring checks with the execution checks above.
+  `deno test -A test/ci/NativeBackpropWorkflow.ts < /dev/null`: **15 passed, 0
+  failed**. Targeted lint, type checking and formatting also pass. The worker
+  will re-run the full quality gate and pre-PR verifier.
+- Earlier targeted run: **138 passed, 0 failed**, covering the files above plus
   `test/architecture/training/NativeBackpropCapabilities.ts`,
   `test/architecture/training/RustTrainDirDeadline.ts`,
   `test/architecture/training/RustTrainDirOutputWeights.ts`,

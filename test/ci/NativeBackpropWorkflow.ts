@@ -308,24 +308,77 @@ Deno.test("real-engine lane skips heavy steps only after a verified docs-only co
   }
 });
 
-/** The compatibility lane must exercise ordinary selection and normalisation. */
-function runsOrdinaryRegressions(run: string): boolean {
-  return [
-    "test/architecture/training/RustTrainDirOrdinary.ts",
-    "test/propagate/NormaliseGradients.ts",
-  ].every((file) => run.includes(file));
+const ORDINARY_REGRESSIONS = [
+  "test/architecture/training/RustTrainDirOrdinary.ts",
+  "test/propagate/NormaliseGradients.ts",
+];
+
+/** Execute the shell step and capture argv at the external test-runner boundary. */
+async function testRunnerInvocations(run: string): Promise<string[][]> {
+  const dir = await Deno.makeTempDir({ prefix: "native-workflow-" });
+  const log = `${dir}/argv`;
+  try {
+    await Deno.writeTextFile(log, "");
+    await Deno.writeTextFile(
+      `${dir}/deno`,
+      `#!/bin/bash
+printf '%s\\0' "$@" >> "$RUNNER_ARGV"
+printf '\\0' >> "$RUNNER_ARGV"
+`,
+      { mode: 0o755 },
+    );
+    await Deno.writeTextFile(
+      `${dir}/timeout`,
+      `#!/bin/bash
+shift
+exec "$@"
+`,
+      { mode: 0o755 },
+    );
+    const result = await new Deno.Command("/bin/bash", {
+      args: ["--noprofile", "--norc", "-c", run],
+      clearEnv: true,
+      env: { PATH: `${dir}:/usr/bin:/bin`, RUNNER_ARGV: log },
+      stdin: "null",
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    assertEquals(result.code, 0, new TextDecoder().decode(result.stderr));
+    const recorded = await Deno.readTextFile(log);
+    return recorded.split("\0\0").filter(Boolean).map((args) =>
+      args.split("\0")
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
 }
 
-Deno.test("native workflow runs ordinary trainer regressions and rejects either omission", async () => {
+async function runsOrdinaryRegressions(run: string): Promise<boolean> {
+  const invocations = await testRunnerInvocations(run);
+  return invocations.some((args) =>
+    args[0] === "test" &&
+    ORDINARY_REGRESSIONS.every((file) => args.includes(file))
+  );
+}
+
+Deno.test("native workflow passes ordinary trainer regressions to the test runner", async () => {
   const step = findStep(findJob(await loadWorkflow()), TEST_STEP);
-  const run = step.run ?? "";
-  assertEquals(runsOrdinaryRegressions(run), true);
-  for (
-    const file of [
-      "test/architecture/training/RustTrainDirOrdinary.ts",
-      "test/propagate/NormaliseGradients.ts",
-    ]
-  ) {
-    assertEquals(runsOrdinaryRegressions(run.replace(file, "")), false, file);
-  }
+  assertEquals(await runsOrdinaryRegressions(step.run ?? ""), true);
 });
+
+Deno.test("ordinary regression coverage rejects echo-only commands", async () => {
+  assertEquals(
+    await runsOrdinaryRegressions(`echo ${ORDINARY_REGRESSIONS.join(" ")}`),
+    false,
+  );
+});
+
+for (const omitted of ORDINARY_REGRESSIONS) {
+  Deno.test(`ordinary regression coverage rejects omission of ${omitted}`, async () => {
+    const step = findStep(findJob(await loadWorkflow()), TEST_STEP);
+    assertEquals(
+      await runsOrdinaryRegressions((step.run ?? "").replace(omitted, "")),
+      false,
+    );
+  });
+}
