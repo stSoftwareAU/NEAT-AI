@@ -12,6 +12,10 @@
  * `trainingSampleRate` maps to `maxRecords` (seeded random sample unless
  * `disableRandomSamples`). `traceStore` is forwarded to the ABI.
  *
+ * `trainer: "ordinary"` selects the ordinary trainer through variational v1.
+ * An unsupported explicit request is refused before setup; unset omits the
+ * wire field so the library retains mode selection.
+ *
  * Output weights: `outputWeights` goes to the trainer as the request's
  * `outputWeights` only when the library advertises the output-weights
  * capability for the cost; otherwise the request is refused with reason
@@ -84,6 +88,7 @@ import {
   nativeBackpropTrainAsync,
   type NativeBackpropTrainRequest,
   type NativeBackpropTrainResponse,
+  nativeBackpropVariationalCapability,
   type NativeTrainCost,
   unsupportedTrainCostMessage,
 } from "@architecture/training/NativeBackpropLibrary.ts";
@@ -300,6 +305,16 @@ export function assertRustTrainDirReady(
   assertNativeLibraryAvailable();
   assertLibraryKeepsFrozen(creature);
   assertLibraryTakesCost(cost);
+  if (
+    options.trainer !== undefined &&
+    (options.trainer !== "ordinary" ||
+      !nativeBackpropVariationalCapability().includes("ordinary"))
+  ) {
+    throw new RustTrainDirError(
+      "trainDir trainer must be ordinary and requires the variational capability listing ordinary; update NEAT-AI-Backpropagation.",
+      "VARIATIONAL",
+    );
+  }
   assertLibraryTakesOutputWeights(outputWeights, cost);
 }
 
@@ -751,6 +766,9 @@ function prepareFfiTrain(
     traceStore: fields.traceStore ?? null,
     ...deadlineRequestField(deadlineCapable, setup.timeoutTS),
     ...costRequestField(cost),
+    ...(options.trainer === "ordinary"
+      ? { variational: { mode: "ordinary" as const } }
+      : {}),
     ...outputWeightsRequestField(options.outputWeights),
     ...targetErrorRequestField(targetErrorCapable, setup.targetError),
   };

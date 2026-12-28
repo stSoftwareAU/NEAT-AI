@@ -57,12 +57,13 @@ interface BackPropagationOptions {
 
 `TrainOptions` extends `BackPropagationOptions` with these optional fields:
 
-| Field                | Type       | Default | Description                                                                               |
-| -------------------- | ---------- | ------- | ----------------------------------------------------------------------------------------- |
-| `syntheticSynapses`  | `boolean`  | `false` | Generate dense inter-layer synapses before backprop, then prune near-zero ones after.     |
-| `feedbackLoop`       | `boolean`  | `false` | Feed previous output back as input for time-series tasks.                                 |
-| `trainingSampleRate` | `number`   | `1`     | Fraction of the dataset each **backprop** iteration reads (0.0001–1). Not a fitness knob. |
-| `outputWeights`      | `number[]` | unset   | Per-output weights for a weighted MSE / RMSE, applied only by the Rust trainer.           |
+| Field                | Type         | Default | Description                                                                               |
+| -------------------- | ------------ | ------- | ----------------------------------------------------------------------------------------- |
+| `syntheticSynapses`  | `boolean`    | `false` | Generate dense inter-layer synapses before backprop, then prune near-zero ones after.     |
+| `feedbackLoop`       | `boolean`    | `false` | Feed previous output back as input for time-series tasks.                                 |
+| `trainingSampleRate` | `number`     | `1`     | Fraction of the dataset each **backprop** iteration reads (0.0001–1). Not a fitness knob. |
+| `trainer`            | `"ordinary"` | unset   | Select the ordinary native trainer; requires variational v1 support for ordinary.         |
+| `outputWeights`      | `number[]`   | unset   | Per-output weights for a weighted MSE / RMSE, applied only by the Rust trainer.           |
 
 > [!IMPORTANT]
 > **`trainingSampleRate` samples records for backpropagation only.** It resolves
@@ -159,9 +160,18 @@ exported from `mod.ts`. They are documented here for architectural reference.
 
 `trainDir(creature, dataDir, options, cost)` remains synchronous.
 `WorkerProcessor` awaits `trainDirAsync` with the same arguments and result
-contract. Its native FFI call or CLI subprocess is asynchronous, allowing a
-quarantined worker to terminate without waiting for training (Issue #4126).
-Neither entry point is exported from `mod.ts`.
+contract. Its native FFI call is asynchronous, allowing a quarantined worker to
+terminate without waiting for training (Issue #4126). Neither entry point is
+exported from `mod.ts`.
+
+Set `TrainOptions.trainer: "ordinary"` to request the ordinary native trainer,
+including bias updates. The bridge sends `variational: { "mode": "ordinary" }`
+only for that explicit setting, after checking variational capability v1 lists
+`ordinary`. An unsupported request throws `RustTrainDirError` with reason
+`VARIATIONAL` before training. Leave `trainer` unset to omit the wire field and
+retain the library's mode selection (current libraries draw a mode from the run
+seed). Tests comparing ordinary gradients or requiring a bias update should
+select the ordinary trainer explicitly.
 
 Native-enabled `evolveDir` uses a real worker even with `threads: 1` and refuses
 an in-process initialisation fallback, so quarantine can drop the isolate's

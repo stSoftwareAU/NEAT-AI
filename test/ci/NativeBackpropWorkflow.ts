@@ -307,3 +307,25 @@ Deno.test("real-engine lane skips heavy steps only after a verified docs-only co
     );
   }
 });
+
+/** The compatibility lane must exercise ordinary selection and normalisation. */
+function runsOrdinaryRegressions(run: string): boolean {
+  return [
+    "test/architecture/training/RustTrainDirOrdinary.ts",
+    "test/propagate/NormaliseGradients.ts",
+  ].every((file) => run.includes(file));
+}
+
+Deno.test("native workflow runs ordinary trainer regressions and rejects either omission", async () => {
+  const step = findStep(findJob(await loadWorkflow()), TEST_STEP);
+  const run = step.run ?? "";
+  assertEquals(runsOrdinaryRegressions(run), true);
+  for (
+    const file of [
+      "test/architecture/training/RustTrainDirOrdinary.ts",
+      "test/propagate/NormaliseGradients.ts",
+    ]
+  ) {
+    assertEquals(runsOrdinaryRegressions(run.replace(file, "")), false, file);
+  }
+});
