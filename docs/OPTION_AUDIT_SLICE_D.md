@@ -43,7 +43,7 @@ flowchart TD
     USE --> U1["predictiveCoding — worker/sampler.sh --predictiveCoding.enabled=true"]
     USE --> U2["outputRanges — src/fx/FXOutputRanges.ts"]
 
-    LIVE --> L1["ModWeight.ts / ModBias.ts — weight+bias regularisation (enabled: true)"]
+    LIVE --> L1["CoreOptions.ts — weight+bias regularisation (enabled: true)"]
     LIVE --> L2["SquashEffectivenessTracker.ts — squashEffectiveness (enabled: true)"]
     LIVE --> L3["FineTune.ts — quantumStep (no flag)"]
     LIVE --> L4["PlateauDetector.ts — plateauDetection (on via 3 presets)"]
@@ -178,8 +178,8 @@ itself, `src/config/NeatConfig.ts:690`. All ten fields — `enabled`,
 changes nothing.
 
 `find src -iname "*stability*"` returns only the config file. Every other
-slice-D config has a reader: `weightRegularisation` → `src/mutate/ModWeight.ts`,
-`biasRegularisation` → `src/mutate/ModBias.ts`, `squashEffectiveness` →
+slice-D config has a reader: `weightRegularisation` and `biasRegularisation` →
+`src/mutate/CoreOptions.ts`, `squashEffectiveness` →
 `src/NEAT/SquashEffectivenessTracker.ts`, `plateauDetection` →
 `src/NEAT/PlateauDetector.ts`.
 
@@ -259,8 +259,8 @@ GRQ enables the parent and then relies on their defaults.
 
 | Key                    | Fields | Default state             | What the default drives                                                                                                    |
 | ---------------------- | -----: | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `weightRegularisation` |      6 | `enabled: true`           | `src/mutate/ModWeight.ts:147-219`, wired at `Mutator.ts:266`. Clamps every weight mutation. **All 6 fields read.**         |
-| `biasRegularisation`   |      6 | `enabled: true`           | `src/mutate/ModBias.ts:89-161`, wired at `Mutator.ts:271`. Clamps every bias mutation. **All 6 fields read.**              |
+| `weightRegularisation` |      6 | `enabled: true`           | `coreWeightRegularisation` in `src/mutate/CoreOptions.ts`, for core. Clamps every weight mutation. **All 6 fields read.**  |
+| `biasRegularisation`   |      6 | `enabled: true`           | `coreBiasRegularisation` in `src/mutate/CoreOptions.ts`, for core. Clamps every bias mutation. **All 6 fields read.**      |
 | `squashEffectiveness`  |      7 | `enabled: true`           | `src/NEAT/SquashEffectivenessTracker.ts:83-279`, live via `Neat.ts:362` and `NeatEvolution.ts:203`. **All 7 fields read.** |
 | `quantumStep`          |      3 | no flag; all fields live  | `src/blackbox/FineTune.ts:73-75`, reached from `FineTunePopulation.ts` and `NeatScheduling.ts:421`. **All 3 fields read.** |
 | `plateauDetection`     |      6 | `enabled: false`, **but** | `src/NEAT/PlateauDetector.ts`, live via `Neat.ts:342` / `NeatEvolution.ts:349,540,679`. **Turned on by 3 presets.**        |

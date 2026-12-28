@@ -10,7 +10,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -43,10 +43,9 @@ function createTestCreature(
   hiddenNeurons: number,
 ): Creature {
   const creature = new Creature(inputCount, outputCount);
-  const addNeuron = new AddNeuron(creature);
 
   for (let i = 0; i < hiddenNeurons; i++) {
-    addNeuron.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
   }
 
   return creature;

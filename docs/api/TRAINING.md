@@ -216,28 +216,27 @@ been trained to non-trivial weights are retained as permanent connections.
 #### `dropSyntheticProbes(creature, syntheticKeys, threshold?)`
 
 Disconnects the same near-zero untyped synthetic synapses as
-`removeSyntheticSynapses()`, with no core call and no orphan clean-up. Used when
-the native trainer stopped the run at its deadline (Issue #4394).
+`removeSyntheticSynapses()`, without compacting or cleaning up orphans. Used
+when the native trainer stopped the run at its deadline (Issue #4394).
 
 **Returns:** nothing.
 
-#### `computeLayerAssignments(creature)`
+#### `depthPerNeuron(creature)`
 
-Computes topological layer assignments for all neurons using longest-path
-distance from input neurons.
+The depth of every neuron: its longest path from an input. It lives in
+`src/propagate/GradientDepthProbe.ts`, and NEAT-AI-core works it out.
 
 | Parameter  | Type       | Description                            |
 | ---------- | ---------- | -------------------------------------- |
 | `creature` | `Creature` | The creature whose topology to analyse |
 
-**Returns:** `Map<number, number[]>` — maps layer number to an array of neuron
-indices in that layer.
+**Returns:** `Int32Array` — the depth of each neuron, by neuron index.
 
-**Layer assignment rules:**
+**Rules:**
 
-- Input and constant neurons → layer 0.
-- Hidden neurons → layer based on longest path from inputs.
-- Output neurons → always placed in the final layer.
+- Input and constant neurons → depth 0.
+- Hidden neurons → the longest path from an input.
+- Output neurons → always the greatest depth.
 - Recurrent connections and self-loops are ignored.
 
 ---

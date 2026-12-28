@@ -31,14 +31,6 @@ export const RUNNER_UP_PROXIMITY_FLOOR = 0.000_000_1;
 export const RUNNER_UP_PROXIMITY_WINDOW = 0.2;
 
 /**
- * Fraction of the error a runner-up inside the window is modelled as receiving,
- * scaled by its proximity. Read only by Issue #3972's gradient-health probe
- * (`src/propagate/GradientDepthProbe.ts`); it is not a statement about what
- * the Rust trainer does for `MINIMUM` or `MAXIMUM`.
- */
-export const RUNNER_UP_LEAK_FRACTION = 0.15;
-
-/**
  * Proximity of a runner-up to the winner.
  *
  * @param winnerValue The winning connection's value; its magnitude sizes the

@@ -26,7 +26,7 @@ import {
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import type { Creature } from "@creature";
 import type { DiscoveryWireRequest } from "@discovery/DiscoveryWireFormat.ts";
-import { formatWeight } from "@discovery/FailureCache.ts";
+import { weightExponent } from "@utils/NeatAiLibrary.ts";
 import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
 import {
   parseSynapseTripleKey,
@@ -297,16 +297,16 @@ export function isAlreadyApplied(
       return false;
     }
 
-    const inExp = formatWeight(inW);
-    const outExp = formatWeight(outW);
-    const biasExp = formatWeight(bias);
+    const inExp = weightExponent(inW);
+    const outExp = weightExponent(outW);
+    const biasExp = weightExponent(bias);
 
     // Find a hidden neuron with matching squash + bias magnitude that links from->hidden->to
     const exported = exportJSONWithRuntimeIds(creature);
     for (const neuron of creature.neurons) {
       if (neuron.type !== "hidden") continue;
       if (neuron.squash !== squash) continue;
-      if (formatWeight(neuron.bias) !== biasExp) continue;
+      if (weightExponent(neuron.bias) !== biasExp) continue;
 
       const inSyn = exported.synapses.find((s) =>
         s.fromId === fromId && s.toId === neuron.id
@@ -315,8 +315,8 @@ export function isAlreadyApplied(
         s.fromId === neuron.id && s.toId === toId
       );
       if (!inSyn || !outSyn) continue;
-      if (formatWeight(inSyn.weight) !== inExp) continue;
-      if (formatWeight(outSyn.weight) !== outExp) continue;
+      if (weightExponent(inSyn.weight) !== inExp) continue;
+      if (weightExponent(outSyn.weight) !== outExp) continue;
       return true;
     }
     return false;

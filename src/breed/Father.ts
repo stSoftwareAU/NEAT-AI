@@ -702,6 +702,9 @@ export function createCompatibleFatherFromCreatures(
     if (neuron.squash) {
       exportNeuron.squash = neuron.squash;
     }
+    if (neuron.frozen) {
+      exportNeuron.frozen = true;
+    }
     // Copy tags if present
     if ((neuron as { tags?: unknown }).tags) {
       (exportNeuron as { tags?: unknown }).tags =
@@ -726,6 +729,9 @@ export function createCompatibleFatherFromCreatures(
     };
     if (synapse.type) {
       exportSynapse.type = synapse.type;
+    }
+    if (synapse.frozen) {
+      exportSynapse.frozen = true;
     }
     // Copy tags if present
     if (synapse.tags) {

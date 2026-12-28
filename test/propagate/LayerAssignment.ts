@@ -1,5 +1,5 @@
 /**
- * Tests for LayerAssignment.ts
+ * Tests for `depthPerNeuron`
  *
  * Issue #1920 - Verifies that layer/level assignments are correctly computed
  * from network topology for all neuron types and edge cases.
@@ -8,7 +8,7 @@
 import { assertEquals, assertNotEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { computeLayerAssignments } from "@propagate/LayerAssignment.ts";
+import { depthLayers } from "./_depthLayers.ts";
 
 Deno.test("LayerAssignment - simple chain assigns correct layers", () => {
   // Input → H1 → H2 → Output
@@ -27,7 +27,7 @@ Deno.test("LayerAssignment - simple chain assigns correct layers", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   // Should have 4 layers: input(0), h1(1), h2(2), output(3)
   assertEquals(layers.size, 4);
@@ -70,7 +70,7 @@ Deno.test("LayerAssignment - input neurons are always layer 0", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   const layer0 = layers.get(0)!;
   // All 3 input neurons should be in layer 0
@@ -96,7 +96,7 @@ Deno.test("LayerAssignment - output neurons are in the final layer", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   const maxLayer = Math.max(...layers.keys());
   const finalLayer = layers.get(maxLayer)!;
@@ -121,7 +121,7 @@ Deno.test("LayerAssignment - no hidden neurons", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   // Layer 0: inputs, Layer 1: output
   assertEquals(layers.size, 2);
@@ -151,7 +151,7 @@ Deno.test("LayerAssignment - skip connections assign longest path", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   // Output should be in the final layer (layer 3), not layer 1
   const maxLayer = Math.max(...layers.keys());
@@ -178,7 +178,7 @@ Deno.test("LayerAssignment - self-loops are ignored", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   assertEquals(layers.size, 3);
   const h1Idx = creature.neurons.findIndex((n) => n.id === 1003273);
@@ -203,7 +203,7 @@ Deno.test("LayerAssignment - recurrent connections are ignored for layering", ()
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   const h1Idx = creature.neurons.findIndex((n) => n.id === 1003273);
   const h2Idx = creature.neurons.findIndex((n) => n.id === 1003274);
@@ -234,7 +234,7 @@ Deno.test("LayerAssignment - constant neurons are in layer 0", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   const constIdx = creature.neurons.findIndex((n) => n.id === 952513159);
   const layer0 = layers.get(0)!;
@@ -264,7 +264,7 @@ Deno.test("LayerAssignment - diamond topology uses longest path", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   const h1Idx = creature.neurons.findIndex((n) => n.id === 1003273);
   const h2Idx = creature.neurons.findIndex((n) => n.id === 1003274);
@@ -299,7 +299,7 @@ Deno.test("LayerAssignment - asymmetric paths use longest path", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   const h2Idx = creature.neurons.findIndex((n) => n.id === 1003274);
   const h2Layer = findLayerForNeuron(layers, h2Idx);
@@ -322,7 +322,7 @@ Deno.test("LayerAssignment - single hidden layer", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   // 3 layers: input(0), hidden(1), output(2)
   assertEquals(layers.size, 3);
@@ -350,7 +350,7 @@ Deno.test("LayerAssignment - all neurons are assigned to exactly one layer", () 
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   // Collect all neuron indices from all layers
   const allIndices: number[] = [];
@@ -379,7 +379,7 @@ Deno.test("LayerAssignment - disconnected hidden neuron gets a valid layer", () 
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   // Disconnected neuron should still be assigned somewhere
   const disconnectedIdx = creature.neurons.findIndex(
@@ -463,7 +463,7 @@ Deno.test("LayerAssignment - production-sized topology is efficient", () => {
   };
 
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   // Verify all neurons are assigned
   let totalNeurons = 0;
@@ -513,7 +513,7 @@ Deno.test("LayerAssignment - forward-only creature with multiple inputs to same 
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   const h1Idx = creature.neurons.findIndex((n) => n.id === 1003273);
   const h2Idx = creature.neurons.findIndex((n) => n.id === 1003274);
@@ -539,7 +539,7 @@ Deno.test("LayerAssignment - layers are numbered consecutively from 0", () => {
     ],
   };
   const creature = Creature.fromJSON(json);
-  const layers = computeLayerAssignments(creature);
+  const layers = depthLayers(creature);
 
   const layerNumbers = [...layers.keys()].sort((a, b) => a - b);
   for (let i = 0; i < layerNumbers.length; i++) {

@@ -18,13 +18,9 @@ import { Mutator } from "@neat/Mutator.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
-import { ModWeight } from "@mutate/ModWeight.ts";
-import { ModBias } from "@mutate/ModBias.ts";
-import { ModActivation } from "@mutate/ModSquash.ts";
-import { SubConnection } from "@mutate/SubConnection.ts";
-import { SwapNeurons } from "@mutate/SwapNeurons.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
+import { coreSquashOptions } from "@mutate/CoreOptions.ts";
+import { resolveDeepChainSquashOptions } from "@mutate/DeepChainSquashOptions.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -65,8 +61,7 @@ Deno.test(
     const creature = buildCreature();
     const before = collectHiddenUuids(creature);
 
-    const addNeuron = new AddNeuron(creature);
-    addNeuron.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
 
     const after = collectHiddenUuids(creature);
     for (const [uuid] of before) {
@@ -84,8 +79,7 @@ Deno.test(
     const creature = buildCreature();
     const before = collectHiddenUuids(creature);
 
-    const addConn = new AddConnection(creature);
-    addConn.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
 
     const after = collectHiddenUuids(creature);
     for (const [uuid] of before) {
@@ -103,8 +97,7 @@ Deno.test(
     const creature = buildCreature();
     const before = collectHiddenUuids(creature);
 
-    const modWeight = new ModWeight(creature);
-    modWeight.mutate();
+    takeMutationTurn(creature, [{ operator: "MOD_WEIGHT" }]);
 
     const after = collectHiddenUuids(creature);
     for (const [uuid] of before) {
@@ -122,8 +115,7 @@ Deno.test(
     const creature = buildCreature();
     const before = collectHiddenUuids(creature);
 
-    const modBias = new ModBias(creature);
-    modBias.mutate();
+    takeMutationTurn(creature, [{ operator: "MOD_BIAS" }]);
 
     const after = collectHiddenUuids(creature);
     for (const [uuid] of before) {
@@ -141,8 +133,11 @@ Deno.test(
     const creature = buildCreature();
     const before = collectHiddenUuids(creature);
 
-    const modSquash = new ModActivation(creature);
-    modSquash.mutate();
+    const options = coreSquashOptions(
+      undefined,
+      resolveDeepChainSquashOptions(),
+    );
+    takeMutationTurn(creature, [{ operator: "MOD_SQUASH" }], options);
 
     const after = collectHiddenUuids(creature);
     for (const [uuid] of before) {
@@ -160,8 +155,7 @@ Deno.test(
     const creature = buildCreature();
     const before = collectHiddenUuids(creature);
 
-    const subConn = new SubConnection(creature);
-    subConn.mutate();
+    takeMutationTurn(creature, [{ operator: "SUB_CONN" }]);
 
     const after = collectHiddenUuids(creature);
     for (const [uuid] of after) {
@@ -180,8 +174,7 @@ Deno.test(
     const creature = buildCreature();
     const before = collectHiddenUuids(creature);
 
-    const swapNeurons = new SwapNeurons(creature);
-    swapNeurons.mutate();
+    takeMutationTurn(creature, [{ operator: "SWAP_NODES" }]);
 
     const after = collectHiddenUuids(creature);
     for (const [uuid] of before) {
@@ -350,23 +343,19 @@ Deno.test(
     machineB.forwardOnly = true;
 
     for (let i = 0; i < 3; i++) {
-      const addNeuronA = new AddNeuron(machineA);
-      addNeuronA.mutate();
+      takeMutationTurn(machineA, [{ operator: "ADD_NODE" }]);
       machineA.fix({ forwardOnly: true });
 
-      const addConnA = new AddConnection(machineA);
-      addConnA.mutate();
+      takeMutationTurn(machineA, [{ operator: "ADD_CONN" }]);
       machineA.fix({ forwardOnly: true });
     }
     machineA.score = -0.4;
 
     for (let i = 0; i < 3; i++) {
-      const addNeuronB = new AddNeuron(machineB);
-      addNeuronB.mutate();
+      takeMutationTurn(machineB, [{ operator: "ADD_NODE" }]);
       machineB.fix({ forwardOnly: true });
 
-      const modWeightB = new ModWeight(machineB);
-      modWeightB.mutate();
+      takeMutationTurn(machineB, [{ operator: "MOD_WEIGHT" }]);
     }
     machineB.score = -0.3;
 

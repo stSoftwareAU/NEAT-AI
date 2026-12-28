@@ -578,6 +578,7 @@
     "revertcheck",
     "reshared",
     "reseen",
+    "resquash",
     "retryable",
     "rethrew",
     "retr",
@@ -858,6 +859,13 @@
     "Hochberg",
     "commitish",
     "gpgsign",
-    "NOSYSTEM"
+    "NOSYSTEM",
+    "autobins",
+    "autodiscover",
+    "codesign",
+    "fixups",
+    "gsub",
+    "nodelete",
+    "userlands"
   ]
 }

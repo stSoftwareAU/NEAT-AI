@@ -67,6 +67,13 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   (Issue #3801). The corpus describes current behaviour so NEAT-AI-core can port
   validation against it — changing a validation rule means changing the rule and
   its case together.
+- **Breeding corpora** — the language-neutral JSON cases
+  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate tests
+  [`test/breed/RustDistanceParity.ts`](./test/breed/RustDistanceParity.ts) and
+  [`test/breed/RustAlignmentParity.ts`](./test/breed/RustAlignmentParity.ts)
+  (Issue #4474). They record what the TypeScript does so NEAT-AI-core can port
+  against it — changing that behaviour means recording the cases again in the
+  same change.
 - **Weight/bias magnitude penalty** — the language-neutral corpus
   [`test/fixtures/scoring/README.md`](./test/fixtures/scoring/README.md); gate
   test
@@ -76,6 +83,31 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   owns the formula; the TypeScript gate exercises it through WASM. Changing the
   curve, the decade cap, or `MAGNITUDE_COST` means changing core and the shared
   corpus in the same change.
+- **Evolution fixtures** — one whole generation and the merging of finished
+  work, in language-neutral JSON
+  [`test/fixtures/evolution/README.md`](./test/fixtures/evolution/README.md);
+  gate tests
+  [`test/evolution/FirstGenerationReplay.ts`](./test/evolution/FirstGenerationReplay.ts)
+  and
+  [`test/evolution/CompletedResultsReplay.ts`](./test/evolution/CompletedResultsReplay.ts)
+  (Issue #4493). The Rust loop is ported against them, so changing what a
+  generation does means recording them again in the same change. The longer runs
+  it has to match are frozen in
+  [`bench/evolution/README.md`](./bench/evolution/README.md).
+- **Crossover corpus** — the language-neutral JSON cases
+  [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
+  gate test
+  [`test/breed/RustCrossoverParity.ts`](./test/breed/RustCrossoverParity.ts)
+  (Issue #4475). It records the child `Offspring.breed` makes from given parents
+  and random answers so NEAT-AI-core can port against it — changing that means
+  recording the cases again in the same change.
+- **Parent choice corpus** — the language-neutral JSON cases
+  [`test/fixtures/breed/parents/README.md`](./test/fixtures/breed/parents/README.md);
+  gate test
+  [`test/breed/RustParentChoiceParity.ts`](./test/breed/RustParentChoiceParity.ts)
+  (Issue #4476). It records which parent the TypeScript chooses for given scores
+  and draws so NEAT-AI-core can port against it — changing that means recording
+  the cases again in the same change.
 - **Repair contract** — [`docs/REPAIR_CONTRACT.md`](./docs/REPAIR_CONTRACT.md)
   (Issues #3845, #3848). A repair pass may never return a creature worse than
   the one it was given: repair the element the failing rule named, leave
@@ -352,8 +384,8 @@ invalidate nothing. Regression test:
   ids into external contracts.
 
 - **Reference benchmarks** (evidence for keeping internal integer maps):
-  `bench/ParallelBreeding.ts`, `bench/GeneticCompatibilitySetIntersection.ts`,
-  and WASM activation/serialisation paths tied to Issue #1958.
+  `bench/ParallelBreeding.ts` and WASM activation/serialisation paths tied to
+  Issue #1958.
 
 - **Serialisation hot path:** `exportJSON` must not run full `creatureValidate`
   on every call in production — only when `creature.DEBUG` is true.
@@ -697,7 +729,12 @@ actionable error pointing at `./build.sh`.
 - **Output-weight numeric validation** (`src/costs/OutputWeights.ts`):
   `wasmValidateOutputWeights` calls core's `validate_output_weights` for the
   finite, positive and count rule (Issue #4339). TypeScript retains input-shape
-  and cost policy; it does not provide a numeric fallback.
+  checks; it does not provide a numeric fallback.
+- **Cost contract** (`src/costs/`, Issue #4487): `neat-core/src/cost.rs` owns
+  the built-in costs, the dataset figure, the task descriptors, the default
+  output squash, early stop, the champion rule and which costs take output
+  weights. TypeScript keeps the names, the types and custom costs. Add a cost to
+  core first, then its name to `BUILT_IN_COST_NAMES`.
 - **Score formula** (`src/architecture/Score.ts`): scalar penalties, mean and
   sum magnitude penalties, and final scoring delegate to
   `neat-core/src/score.rs` through WASM. Importing `Score.ts` never loads the
@@ -739,17 +776,20 @@ actionable error pointing at `./build.sh`.
   TypeScript rewrite was removed in Issue #3975. Scope is the single-neuron
   rewrite only: the ordered multi-op `applyCoordinatedStructuralCandidate` plan
   and the `applyRemoveNeuron` replay are still TypeScript.
-- **Synapse pruning** (`src/wasm/WasmPruneSynapse.ts`): `corePruneSynapse`
-  bridges the `SubConnection` mutation operator onto core's `prune_synapse`,
-  which owns the cut of the named `(from, to, type)` triple, the bias fold, the
-  `IF` rewrites, the orphan cascade, canonicalisation and validation. The
-  superseded TypeScript rewrite — including `#wouldBreakIfNeuron`, which used to
-  refuse any removal that would leave an `IF` short a role — was removed in
-  Issue #3976. Two things are deliberately still TypeScript: candidate
-  selection, which is the operator's own policy rather than a rewrite rule; and
-  the **recurrent** operators `SubSelfCon` / `SubBackCon`, which remove a
-  self-loop or a feedback edge — `SubConnection` owns forward synapses only, and
-  the recurrent pair keeps its in-place rewrite until it is migrated in turn.
+- **Mutation** (`src/mutate/MutationTurn.ts`, Issue #4453): core's
+  `mutate_creature_turn` chooses the place, makes the change, tidies up after it
+  and repairs the result, for a creature's whole turn in one call. The random
+  numbers come from here. `Mutator` keeps which operators to use, the telemetry,
+  the acceptance and the compile gate.
+- **Genetic distance** (`src/wasm/WasmGeneticCompatibility.ts`, Issue #4477):
+  `geneticCompatibility` sends the two parents' hidden wire UUIDs to core's
+  `genetic_compatibility`. A `legacy-neuron-…` name never counts as a shared
+  neuron.
+- **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
+  checks and fills in the training options, works out neuron depths, layer
+  buckets and serial chains, picks the synthetic synapses to add and the ones
+  training left unused, and measures gradient depth. The random numbers come
+  from here, and the callers change the creature.
 
 If you add a new read-heavy or hot-path operation that lives in core, **do not
 re-implement a TypeScript fallback** — fail fast via `requireWasm(...)` instead.
@@ -841,12 +881,11 @@ The two rules contributors most often trip over:
    documented exception), output-weight numeric validation
    (`validate_output_weights`, Issue #4339), hidden-neuron pruning
    (`prune_neuron`, Issue #3975), forward-synapse pruning (`prune_synapse`,
-   Issue #3976), and graduated magnitude outlier repair (`shrink_outlier` /
-   `pick_outlier`, Issue #4340). Their wrappers in `src/wasm/`,
-   `src/architecture/Score.ts` and `src/propagate/` call into WASM and fail fast
-   if the bundle is unavailable — do not reintroduce `*TS` fallbacks. Training
-   (back-propagation) has no NEAT-AI wrapper: it runs only in the Rust trainer
-   (Issue #4240).
+   Issue #3976), and mutation with its repair (`mutate_creature_turn`, Issue
+   #4453). Their wrappers in `src/wasm/`, `src/architecture/Score.ts` and
+   `src/propagate/` call into WASM and fail fast if the bundle is unavailable —
+   do not reintroduce `*TS` fallbacks. Training (back-propagation) has no
+   NEAT-AI wrapper: it runs only in the Rust trainer (Issue #4240).
 
 ## 🔄 Feed-forward vs Recurrent Connections
 

@@ -12,6 +12,7 @@ import { dirname } from "@std/path/dirname";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
+import { resolveNativeLibrary } from "@utils/NativeLibraryFile.ts";
 import { DiscoveryLibraryLifetime } from "./DiscoveryLibraryLifetime.ts";
 import {
   discoveryGpuDisabledReason,
@@ -515,30 +516,6 @@ function getLibraryExtension(): string {
   }
 }
 
-function resolveLibraryCandidate(
-  candidate: string,
-  libName: string,
-): string | null {
-  try {
-    const stat = Deno.statSync(candidate);
-    if (stat.isFile) {
-      return candidate;
-    }
-
-    if (stat.isDirectory) {
-      const nestedPath = join(candidate, libName);
-      const nestedStat = Deno.statSync(nestedPath);
-      if (nestedStat.isFile) {
-        return nestedPath;
-      }
-    }
-  } catch {
-    // Candidate path is not viable
-  }
-
-  return null;
-}
-
 function resolveOverridePath(libName: string): string | null {
   try {
     const override = Deno.env.get("NEAT_AI_DISCOVERY_LIB_PATH");
@@ -546,7 +523,7 @@ function resolveOverridePath(libName: string): string | null {
       return null;
     }
 
-    return resolveLibraryCandidate(override, libName);
+    return resolveNativeLibrary(override, libName);
   } catch {
     // --allow-env not granted, ignore override
     return null;
@@ -593,7 +570,7 @@ export function findRustLibraryFromOptions(
 
   const overridePath = options.overridePath?.trim();
   if (overridePath) {
-    const overrideResolved = resolveLibraryCandidate(overridePath, libName);
+    const overrideResolved = resolveNativeLibrary(overridePath, libName);
     if (overrideResolved) {
       return overrideResolved;
     }
@@ -601,7 +578,7 @@ export function findRustLibraryFromOptions(
 
   const homeDir = options.homeDir;
   if (homeDir) {
-    const cargoLibPath = resolveLibraryCandidate(
+    const cargoLibPath = resolveNativeLibrary(
       join(homeDir, ".cargo", "lib"),
       libName,
     );
@@ -611,7 +588,7 @@ export function findRustLibraryFromOptions(
   }
 
   const cwd = options.cwd ?? Deno.cwd();
-  const localTargetPath = resolveLibraryCandidate(
+  const localTargetPath = resolveNativeLibrary(
     join(cwd, "target", "release"),
     libName,
   );
@@ -623,7 +600,7 @@ export function findRustLibraryFromOptions(
     "../../../NEAT-AI-Discovery/target/release",
   );
   if (siblingDir) {
-    const siblingTargetPath = resolveLibraryCandidate(siblingDir, libName);
+    const siblingTargetPath = resolveNativeLibrary(siblingDir, libName);
     if (siblingTargetPath) {
       return siblingTargetPath;
     }

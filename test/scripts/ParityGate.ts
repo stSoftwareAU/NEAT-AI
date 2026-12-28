@@ -47,15 +47,16 @@ Deno.test("parity-gate.sh --help prints usage and exits 0", async () => {
   assertStringIncludes(stdout, "--dry-run");
 });
 
-Deno.test("parity-gate.sh --dry-run lists the three gate steps", async () => {
+Deno.test("parity-gate.sh --dry-run lists the four gate steps", async () => {
   const { code, stdout } = await runScript(["--dry-run"]);
   assertEquals(code, 0, "dry-run must exit cleanly");
   // Each step label is authoritative — tests break if a step is
   // silently dropped from the gate.
   assertStringIncludes(stdout, "Core dependency policy");
   assertStringIncludes(stdout, "WASM package sync");
+  assertStringIncludes(stdout, "Rust library build and tests");
   assertStringIncludes(stdout, "Deno parity tests");
-  assertStringIncludes(stdout, "Total: 3 step");
+  assertStringIncludes(stdout, "Total: 4 step");
 });
 
 Deno.test(
@@ -70,7 +71,7 @@ Deno.test(
     );
     assertStringIncludes(stdout, "Core dependency policy");
     assertStringIncludes(stdout, "Deno parity tests");
-    assertStringIncludes(stdout, "Total: 2 step");
+    assertStringIncludes(stdout, "Total: 3 step");
   },
 );
 
@@ -89,6 +90,11 @@ Deno.test(
       stdout.includes("Core dependency policy"),
       false,
       "policy step must be suppressed when --skip-deno is passed",
+    );
+    assertEquals(
+      stdout.includes("Rust library"),
+      false,
+      "the library is only built for the Deno tests",
     );
     assertStringIncludes(stdout, "WASM package sync");
     assertStringIncludes(stdout, "Total: 1 step");

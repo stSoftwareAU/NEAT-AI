@@ -4,7 +4,7 @@ import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { DiscoveryRunner } from "@discovery/DiscoveryRunner.ts";
-import { buildCacheKey } from "@discovery/FailureCacheKey.ts";
+import { buildCacheKey } from "@discovery/FailureCache.ts";
 import { HoldoutValidator } from "@discovery/HoldoutValidator.ts";
 import { DiscoveryReplayRunner } from "@discovery/DiscoveryReplayRunner.ts";
 import { makeBaseCreature } from "../fixtures/SimpleCreatures.ts";
