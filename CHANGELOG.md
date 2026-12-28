@@ -1522,10 +1522,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   in that operator is deleted — core owns the cut, the bias fold, the `IF`
   rewrites, the orphan cascade, canonicalisation and validation, with no runtime
   fallback. Candidate selection stays in TypeScript: which forward, in-focus
-  synapse to remove is the operator's own policy, not a rewrite rule. Scope is
-  the **forward** synapse: `SubSelfCon` and `SubBackCon`, which remove a
-  self-loop or a feedback edge, keep their in-place TypeScript rewrite until
-  they are migrated in turn.
+  synapse to remove is the operator's own policy, not a rewrite rule. This
+  bridge handles **forward** synapses; `SubSelfCon` and `SubBackCon`, which
+  remove a self-loop or a feedback edge, now use core's `mutate_creature`,
+  including candidate selection (Issue #4453).
 
   Two behavioural consequences are deliberate improvements. First, an `IF`
   neuron left short a role is now **rewritten** rather than the removal being

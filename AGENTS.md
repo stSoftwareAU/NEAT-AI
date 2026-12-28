@@ -745,8 +745,8 @@ actionable error pointing at `./build.sh`.
   `IF` rewrites, the orphan cascade, canonicalisation and validation. The
   superseded TypeScript rewrite — including `#wouldBreakIfNeuron`, which used to
   refuse any removal that would leave an `IF` short a role — was removed in
-  Issue #3976. Two things are deliberately still TypeScript: candidate
-  selection, which is the operator's own policy rather than a rewrite rule. The
+  Issue #3976. Candidate selection for `SubConnection` deliberately stays in
+  TypeScript: it is the operator's own policy rather than a rewrite rule. The
   recurrent operators `SubSelfCon` / `SubBackCon` use core's `mutate_creature`,
   including candidate selection (Issue #4453).
 
