@@ -83,6 +83,13 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   owns the formula; the TypeScript gate exercises it through WASM. Changing the
   curve, the decade cap, or `MAGNITUDE_COST` means changing core and the shared
   corpus in the same change.
+- **Crossover corpus** — the language-neutral JSON cases
+  [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
+  gate test
+  [`test/breed/RustCrossoverParity.ts`](./test/breed/RustCrossoverParity.ts)
+  (Issue #4475). It records the child `Offspring.breed` makes from given parents
+  and random answers so NEAT-AI-core can port against it — changing that means
+  recording the cases again in the same change.
 - **Parent choice corpus** — the language-neutral JSON cases
   [`test/fixtures/breed/parents/README.md`](./test/fixtures/breed/parents/README.md);
   gate test
