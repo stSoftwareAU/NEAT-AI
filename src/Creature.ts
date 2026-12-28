@@ -45,7 +45,7 @@ import type { CompactVariants } from "@compact/CompactVariants.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { CostInterface } from "@costs/CostInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
-import { pickOutputSquashForCost } from "@costs/CostOutputSquash.ts";
+import { wasmCostOutputSquash } from "@wasm/WasmStandaloneFunctions.ts";
 import type { SparseConfigLike } from "@propagate/sparse/SparseConfigLike.ts";
 import type { WasmCreatureActivation } from "@wasm/mod.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
@@ -430,7 +430,7 @@ export class Creature implements CreatureInternal {
     // below is preserved.
     const costDefaultOutputSquash = options.outputLayer?.squash
       ? undefined
-      : pickOutputSquashForCost(options.costName, this.output);
+      : wasmCostOutputSquash(options.costName, this.output);
     for (let i = this.input; i--;) {
       const type = "input";
       const neuron = new Neuron(
