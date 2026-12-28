@@ -47,11 +47,13 @@ regression).
 | `--inputs` / `--outputs`  | `2461` / `2` | Network I/O width.                                                         |
 | `--samples`               | `50`         | Number of synthetic training records.                                      |
 | `--population`            | `20`         | Population size (`learn.sh` production value).                             |
-| `--max-generations`       | `100`        | Hard generation cap.                                                       |
-| `--time-budget-ms`        | `2700000`    | Wall-clock budget (learn.sh ≈ 45 min).                                     |
+| `--max-generations`       | `100`        | Generation cap; `0` for none.                                              |
+| `--time-budget-ms`        | `2700000`    | Wall-clock budget (learn.sh ≈ 45 min); `0` for none, else whole minutes.   |
 | `--train-per-gen`         | `0`          | Backprop sessions/generation. `0` = byte-reproducible pure neuroevolution. |
 | `--discovery-sample-rate` | `-1`         | `-1` disables discovery (deterministic).                                   |
 | `--train-data`            | —            | Optional real `.trainData` JSON sample to sanity-check.                    |
+| `--creature`              | —            | Start from this exported creature instead of a generated topology.         |
+| `--cost`                  | the default  | Cost to score with, such as `CROSS_ENTROPY`.                               |
 | `--out`                   | stdout       | Write the JSON trajectory to a file.                                       |
 | `--baseline`              | —            | Compare against a checked-in baseline and gate on regressions.             |
 
@@ -68,6 +70,12 @@ Async backprop training (`--train-per-gen >= 1`) improves scores faster but
 completes on worker threads whose scheduling is wall-clock-dependent, so those
 runs are seeded-but-not-byte-identical. Use them for a production-faithful
 measurement, not for the determinism gate.
+
+## The frozen comparison with Rust
+
+[`bench/evolution/`](../bench/evolution/README.md) runs this harness ten times
+over on public data and keeps the results. They are what the Rust evolution loop
+has to match before it replaces this one (Issue #4493).
 
 ## Guardrails
 
