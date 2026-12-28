@@ -17,8 +17,7 @@
  *     cached WASM activation reachable until the next GC.
  *  2. After the run, `neat.population` members and the final champion clone
  *     were never disposed, and the process-global breed/discovery caches
- *     (DistanceCache, WASM compilation cache, shared subnetwork index) were
- *     left populated — so a second `evolve*` call in the same process started
+ *     (WASM compilation cache, shared subnetwork index) were left populated — so a second `evolve*` call in the same process started
  *     from a dirty baseline and RSS crept up across repeated runs.
  *
  * Per-generation dropout dispose (#1568) already runs inside `NeatEvolution`;
@@ -28,7 +27,6 @@
 
 import type { Creature } from "@creature";
 import { ValidationError } from "@errors/ValidationError.ts";
-import { clearDistanceCache } from "@breed/DistanceCache.ts";
 import { clearWasmCompilationCache } from "@wasm/WasmCompilationCache.ts";
 import { clearSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -265,7 +263,7 @@ export function disposeEvolvePopulation(
 
 /**
  * Release the process-global breed/discovery caches at the end of an `evolve*`
- * run (Issue #3434): the DistanceCache, the WASM compilation cache, and the
+ * run (Issue #3434): the WASM compilation cache and the
  * shared subnetwork hash index.
  *
  * Safe to call only once a run has finished producing its final creature and
@@ -276,7 +274,6 @@ export function disposeEvolvePopulation(
  * and breed/discovery indexes.
  */
 export function releaseEvolveCaches(): void {
-  clearDistanceCache();
   clearWasmCompilationCache();
   clearSubnetworkIndex();
 }

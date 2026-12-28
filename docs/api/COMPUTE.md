@@ -137,9 +137,9 @@ disposeAllCachedWasmActivations();
 ## 📊 Unified cache diagnostics
 
 Issue #1616: `getCacheStats()` returns a `CacheStats[]` — one entry per
-instrumented cache (WASM activation cache, distance cache, etc.) carrying that
-cache's hit/miss rates, eviction count, and size metrics. Use these metrics to
-tune cache configuration for your workload.
+instrumented cache (the WASM compilation cache and the WASM activation LRU)
+carrying that cache's hit/miss rates, eviction count, and size metrics. Use
+these metrics to tune cache configuration for your workload.
 
 ```typescript
 import { getCacheStats } from "@stsoftware/neat-ai";

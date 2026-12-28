@@ -164,23 +164,17 @@ more than the computation being migrated.
 > benchmark end-to-end (including serialisation), not just the isolated WASM
 > function call.
 
-### 🗄️ Cache-Dominated Paths
+### 🗄️ Genetic Distance
 
 **Investigation:** [#1633](https://github.com/stSoftwareAU/NEAT-AI/issues/1633)
 
-The LRU distance cache
-([#1293](https://github.com/stSoftwareAU/NEAT-AI/issues/1293)) already
-eliminates most redundant compatibility scoring work:
-
-| Metric             | Time/iter | Notes                        |
-| ------------------ | --------- | ---------------------------- |
-| Cache hit          | 66.3 ns   | Already below WASM overhead  |
-| Cache miss         | 521.2 ns  | 7.86x slower than hit        |
-| Full pairwise warm | 118.9 µs  | ~97 ns/pair for 50 creatures |
-
-Cache hit rates are high: 100% for stable populations, ~64% with 20% population
-turnover. At 66 ns per cache hit, migrating to WASM would actually be slower
-than the cached TypeScript path.
+An LRU cache of distances
+([#1293](https://github.com/stSoftwareAU/NEAT-AI/issues/1293)) stood in front of
+the TypeScript that compared two parents' hidden neurons. The comparison moved
+to `neat-core` in Issue #4477 for one implementation, not for speed, and the
+cache went with the TypeScript. On a creature of 5,000 hidden neurons one
+comparison takes about 0.75 ms and breeding one child about 400 ms, so a cache
+that never missed would save about 0.2% for each comparison.
 
 ### 🔗 Sequential Graph Traversal (Backpropagation Orchestration)
 
@@ -437,17 +431,9 @@ efficient for the real hot path.
 
 ### Operation 3: Genetic Compatibility (used across breeding & speciation)
 
-| Criterion             | Result                                                                           |
-| --------------------- | -------------------------------------------------------------------------------- |
-| Tight numerical loop? | ✗ NO — `Set<string>` intersection on neuron wire keys                            |
-| Typed array data?     | ✗ NO — `Set<string>` of UUID wire keys                                           |
-| >10 µs per call?      | ✗ NO — cache hits at ~70 ns, misses at ~277 µs (creature construction dominated) |
-| Caching layer?        | ✓ YES — LRU distance cache (10K entries, Issue #1293)                            |
-
-**Verdict: NOT a WASM candidate.** Cache-dominated path. At ~70 ns per cache
-hit, this is already 1.4–7x faster than WASM boundary crossing overhead
-(~100–500 ns). The cache miss path is dominated by creature construction and
-`getHiddenNeuronWireKeys()`, not by numerical computation.
+> [!NOTE]
+> Issue #4477 moved this to `neat-core` for one implementation, not for speed,
+> and deleted its cache. See [Genetic Distance](#️-genetic-distance).
 
 ### Operation 4: Mutation — ModWeight / ModBias (4–10%)
 
@@ -789,12 +775,11 @@ Set<string> intersection on hidden neuron wire keys.
 | Tight numerical loop? | ✗ NO — `Set<string>.has()` is hash-based string comparison |
 | Typed array data?     | ✗ NO — `Set<string>` of UUID wire keys                     |
 | >10 µs per call?      | ✗ NO — 112–401 ns for the intersection itself              |
-| Caching layer?        | ✓ YES — LRU distance cache (10K entries, Issue #1293)      |
+| Caching layer?        | ✗ NO — deleted in Issue #4477                              |
 
 **Verdict: NOT SIMD-viable.** This is a string-based Set intersection, not a
 numerical loop. Even the uncached intersection (401 ns for 80 neurons) is well
-below threshold. The LRU cache further reduces the effective cost with ~64% hit
-rate at typical population turnover.
+below threshold.
 
 ### Summary: No New SIMD Expansion Opportunities
 
@@ -837,7 +822,6 @@ The most relevant scripts are:
 | `evolveDir` WASM migration analysis | `bench/EvolveDirWasmMigrationAnalysis.ts`                           |
 | Production-scale evolveDir profile  | `bench/ProductionScaleEvolveDirProfile.ts`                          |
 | WASM activation                     | `bench/ActivateWasm.ts`, `bench/Activate.ts`                        |
-| Distance / compatibility cache      | `bench/DistanceCacheHitRate.ts`                                     |
 | Pace-lever head-to-head comparison  | `bench/EvolutionPaceLeverComparison.ts`                             |
 
 Run any benchmark with:

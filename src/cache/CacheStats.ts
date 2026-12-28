@@ -2,8 +2,7 @@
  * Cache Diagnostics Interface
  *
  * Issue #1616: Exposes hit/miss rates, eviction counts, and size metrics
- * for internal caches (WASM compilation cache, WASM activation LRU,
- * distance cache). Allows users to determine whether their cache
+ * for internal caches (WASM compilation cache, WASM activation LRU). Allows users to determine whether their cache
  * configuration is well-tuned for their workload.
  */
 

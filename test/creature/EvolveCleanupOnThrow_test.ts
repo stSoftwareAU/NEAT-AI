@@ -14,10 +14,7 @@ import {
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { EpisodeWorkerPool } from "@creature/EpisodeWorkerPool.ts";
-import {
-  getDistanceCacheSize,
-  setCachedDistance,
-} from "@breed/DistanceCache.ts";
+import { subnetworkIndexCount } from "@discovery/SubnetworkHashIndex.ts";
 import {
   getMaxCachedWasmCreatureActivations,
   setMaxCachedWasmCreatureActivations,
@@ -26,6 +23,7 @@ import {
   getWasmCompilationCacheMaxSize,
   setWasmCompilationCacheSize,
 } from "@wasm/WasmCompilationCache.ts";
+import { recordIndexedSuccess } from "../fixtures/discovery/IndexedSuccess.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { assertEvolveCallerUsable } from "@creature/EvolveTeardown.ts";
 import SeedRewardAdapterFixture from "./fixtures/SeedRewardAdapterFixture.ts";
@@ -397,12 +395,12 @@ function assertChampionDisposed(ledger: ChampionLedger): void {
 }
 
 /**
- * Seed one distance-cache entry and return the cache size straight after, so a
+ * Seed one subnetwork-index entry and return the index size straight after, so a
  * later assertion can prove the release actually emptied something (Issue #4072).
  */
-function seedDistanceCache(): number {
-  setCachedDistance("uuid-4072-a", "uuid-4072-b", 0.5);
-  return getDistanceCacheSize();
+function seedSubnetworkIndex(): number {
+  recordIndexedSuccess();
+  return subnetworkIndexCount();
 }
 
 /**
@@ -455,7 +453,7 @@ Deno.test({
     try {
       const workers: Neat["workers"] = [];
       let population: Creature[] = [];
-      let seededCacheSize = 0;
+      let seededIndexSize = 0;
       const counter = { calls: 0 };
       const deps: EvolveDirDeps = {
         startTimeMS: START_MS,
@@ -463,7 +461,7 @@ Deno.test({
         onNeatReady: (neat) => {
           workers.push(...neat.workers);
           population = [...neat.population];
-          seededCacheSize = seedDistanceCache();
+          seededIndexSize = seedSubnetworkIndex();
           rejectEvolve(neat, failure, counter);
         },
       };
@@ -495,14 +493,14 @@ Deno.test({
         );
       }
       assert(
-        seededCacheSize > 0,
-        "positive control: seeding must populate the distance cache",
+        seededIndexSize > 0,
+        "positive control: seeding must populate the subnetwork index",
       );
       assertPopulationDisposed(population, creature);
       assertEquals(
-        getDistanceCacheSize(),
+        subnetworkIndexCount(),
         0,
-        "the distance cache must be released after a rejected generation",
+        "the subnetwork index must be released after a rejected generation",
       );
       assert(
         sigterm.adds > 0,
@@ -640,14 +638,14 @@ Deno.test({
 
     try {
       let population: Creature[] = [];
-      let seededCacheSize = 0;
+      let seededIndexSize = 0;
       const counter = { calls: 0 };
       const deps: EvolveDirDeps = {
         startTimeMS: START_MS,
         now: () => START_MS,
         onNeatReady: (neat) => {
           population = [...neat.population];
-          seededCacheSize = seedDistanceCache();
+          seededIndexSize = seedSubnetworkIndex();
           rejectEvolve(neat, failure, counter);
         },
       };
@@ -670,14 +668,14 @@ Deno.test({
       assertEquals(counter.calls, 1, "generation 1 must be entered once");
       assertEquals(caught, failure, "the original rejection must be rethrown");
       assert(
-        seededCacheSize > 0,
-        "positive control: seeding must populate the distance cache",
+        seededIndexSize > 0,
+        "positive control: seeding must populate the subnetwork index",
       );
       assertPopulationDisposed(population, creature);
       assertEquals(
-        getDistanceCacheSize(),
+        subnetworkIndexCount(),
         0,
-        "the distance cache must be released after a rejected generation",
+        "the subnetwork index must be released after a rejected generation",
       );
       assert(
         sigterm.adds > 0,
