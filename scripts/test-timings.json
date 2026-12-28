@@ -403,7 +403,6 @@
     "test/ci/SbomPublishWorkflow.ts": 0.022,
     "test/ci/SbomStepLeastPrivilege.ts": 0.035,
     "test/ci/SemgrepMilestoneBranchFilter.ts": 0.008,
-    "test/ci/SemgrepRulePacks.ts": 0.001,
     "test/ci/SetupNeatCompositeAction.ts": 0.16,
     "test/ci/ShellcheckWorkflowPinning.ts": 0.004,
     "test/ci/VerifyProvenance.ts": 0.019,
