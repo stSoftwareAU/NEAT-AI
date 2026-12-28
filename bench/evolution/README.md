@@ -69,4 +69,17 @@ that is `deno run --allow-all bench/score_per_hour_harness.ts`.
 
 ## 📈 The TypeScript baseline
 
-RESULTS
+Each cohort is ten seeds, and none of the runs failed. The files in
+[`results/`](results) have every run.
+
+| Median (quartiles) | `fixedGenerations` | `equalTime` |
+| --- | --- | --- |
+| Final score | 0.6487 (0.6258 to 0.6628) | 0.8545 (0.8471 to 0.8827) |
+| Score per hour | 14.17 (12.77 to 14.68) | 0.72 (0.71 to 0.75) |
+| Generations | 100 (100 to 100) | 3,052 (2,986 to 3,073) |
+| Time | 84 s (83 s to 87 s) | 2,700 s (2,700 s to 2,701 s) |
+| Peak memory (MiB) | 595 (575 to 603) | 689 (654 to 705) |
+
+They were run two at a time on an Intel(R) Xeon(R) Processor @ 2.30GHz with 4 cores.
+Compare a candidate only with a baseline from the same kind of machine: the time
+and the score per hour are the machine's as much as the program's.
