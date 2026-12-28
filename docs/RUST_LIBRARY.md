@@ -61,10 +61,8 @@ from the other.
 
 ### What this choice costs
 
-- [CORE_DEPENDENCY_POLICY.md](CORE_DEPENDENCY_POLICY.md) and
-  [EXTERNAL_NEAT_AI_CORE.md](EXTERNAL_NEAT_AI_CORE.md) say that this repository
-  holds no Rust. The PR that adds the crate changes both. Shared numerical code
-  still belongs in NEAT-AI-core.
+- Building this repository needs a Rust toolchain, pinned in
+  `rust-toolchain.toml`. Shared numerical code still belongs in NEAT-AI-core.
 - Every engine must pin the same NEAT-AI-core release as the crate.
   NEAT-AI-Forests has the same need for its two pins, and its
   `scripts/check-neat-core-version.sh` is the check to reuse.
@@ -96,8 +94,9 @@ The choice of parents goes to core because it is arithmetic on scores and
 distances with draws from the caller. The species and budgets that feed it stay
 with the loop.
 
-The crate is created by the first step that needs it, #4455 or #4456. An empty
-crate made earlier would only be something to maintain.
+The crate is in [`neat-ai/`](../neat-ai). Its first piece is the discovery
+failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)),
+part of #4455.
 
 ## 🔌 The smallest public interface
 
@@ -181,16 +180,19 @@ The `neat-ai` crate re-exports these, so that a caller needs one dependency.
 
 ## 🌉 How TypeScript calls the Rust while both exist
 
-Both routes are in use today, so no new mechanism is needed.
+Both routes are in use today.
 
-| Route          | For                 | As today in                                                                                                          |
-| -------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| WASM bundle    | NEAT-AI-core pieces | `src/wasm/`, vendored by `build.sh` and pinned in `deno.json`                                                        |
-| Native library | `neat-ai` crate     | `src/architecture/training/NativeBackpropLibrary.ts`, which opens `libneat_ai_backpropagation` through `Deno.dlopen` |
+| Route          | For                 | As today in                                                                  |
+| -------------- | ------------------- | ---------------------------------------------------------------------------- |
+| WASM bundle    | NEAT-AI-core pieces | `src/wasm/`, vendored by `build.sh` and pinned in `deno.json`                |
+| Native library | `neat-ai` crate     | `src/utils/NeatAiLibrary.ts`, which opens `libneat_ai` through `Deno.dlopen` |
 
 - **One native library, not one per engine.** `libneat_ai` holds the crate and
   the engines that it calls. When a step moves to the crate, TypeScript stops
   opening that engine's own library.
+- **It is installed like the other engines.** `./scripts/runlib.sh` builds the
+  library and puts it in `~/.cargo/lib/`. `NEAT_AI_LIB_PATH` names another
+  place. The package on JSR does not carry it.
 - **Whole steps cross the boundary, not single operations.** A call passes
   creatures as JSON and data as directory paths, and gets JSON back. The crate
   does not call back into TypeScript in the middle of a step. Once the loop has

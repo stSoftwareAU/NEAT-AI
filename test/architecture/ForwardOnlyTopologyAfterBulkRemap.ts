@@ -9,7 +9,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { normaliseComputationalNeuronOrder } from "@architecture/NormaliseComputationalNeuronOrder.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
@@ -88,8 +88,7 @@ Deno.test(
   () => {
     const creature = makeForwardOnlyCreature();
 
-    const addNeuron = new AddNeuron(creature);
-    const changed = addNeuron.mutate();
+    const { changed } = takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
     assert(changed, "AddNeuron should succeed");
 
     assertAllSynapsesForwardOnly(creature);
@@ -103,8 +102,7 @@ Deno.test(
     const creature = makeLargerForwardOnlyCreature();
     const originalCount = creature.neurons.length;
 
-    const addNeuron = new AddNeuron(creature);
-    const changed = addNeuron.mutate();
+    const { changed } = takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
     assert(changed, "AddNeuron should succeed");
 
     assert(
@@ -248,8 +246,9 @@ Deno.test(
     const creature = makeForwardOnlyCreature();
 
     for (let i = 0; i < 5; i++) {
-      const addNeuron = new AddNeuron(creature);
-      const changed = addNeuron.mutate();
+      const { changed } = takeMutationTurn(creature, [{
+        operator: "ADD_NODE",
+      }]);
       if (changed) {
         assertAllSynapsesForwardOnly(creature);
       }

@@ -12,8 +12,7 @@
  */
 
 import { Creature } from "@creature";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import type {
   GenerationCompleteEvent,
   TrainingEvent,
@@ -54,19 +53,17 @@ function buildCreature(
   targetNeurons: number,
 ): Creature {
   const creature = new Creature(inputCount, outputCount);
-  const addNeuron = new AddNeuron(creature);
-  const addConnection = new AddConnection(creature);
 
   for (let i = 0; i < targetNeurons; i++) {
     try {
-      addNeuron.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
     } catch {
       break;
     }
   }
   for (let i = 0; i < targetNeurons * 2; i++) {
     try {
-      addConnection.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
     } catch {
       break;
     }

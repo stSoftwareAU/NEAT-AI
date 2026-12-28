@@ -12,20 +12,17 @@
  *   deno bench --allow-read --allow-write bench/AvailableConnectionsCache.ts
  */
 import { Creature } from "@creature";
-import { AddConnection } from "@mutate/AddConnection.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 // Create test creatures of various sizes
 const smallCreature = new Creature(10, 5);
-const addNeuronSmall = new AddNeuron(smallCreature);
 for (let i = 0; i < 20; i++) {
-  addNeuronSmall.mutate();
+  takeMutationTurn(smallCreature, [{ operator: "ADD_NODE" }]);
 }
 
 const mediumCreature = new Creature(20, 10);
-const addNeuronMedium = new AddNeuron(mediumCreature);
 for (let i = 0; i < 100; i++) {
-  addNeuronMedium.mutate();
+  takeMutationTurn(mediumCreature, [{ operator: "ADD_NODE" }]);
 }
 
 const largeCreature = new Creature(30, 10, {
@@ -61,8 +58,7 @@ Deno.bench({
   group: "Single mutation",
   fn() {
     const creature = Creature.fromJSON(smallCreature.exportJSON());
-    const addConnection = new AddConnection(creature);
-    addConnection.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   },
 });
 
@@ -74,8 +70,7 @@ Deno.bench({
   group: "Single mutation",
   fn() {
     const creature = Creature.fromJSON(mediumCreature.exportJSON());
-    const addConnection = new AddConnection(creature);
-    addConnection.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   },
 });
 
@@ -87,8 +82,7 @@ Deno.bench({
   group: "Single mutation",
   fn() {
     const creature = Creature.fromJSON(largeCreature.exportJSON());
-    const addConnection = new AddConnection(creature);
-    addConnection.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   },
 });
 
@@ -100,8 +94,7 @@ Deno.bench({
   group: "Single mutation",
   fn() {
     const creature = Creature.fromJSON(veryLargeCreature.exportJSON());
-    const addConnection = new AddConnection(creature);
-    addConnection.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   },
 });
 
@@ -117,9 +110,8 @@ Deno.bench({
   baseline: true,
   fn() {
     const creature = Creature.fromJSON(smallCreature.exportJSON());
-    const addConnection = new AddConnection(creature);
     for (let i = 0; i < 100; i++) {
-      addConnection.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
     }
   },
 });
@@ -132,9 +124,8 @@ Deno.bench({
   group: "Multiple mutations (cached)",
   fn() {
     const creature = Creature.fromJSON(mediumCreature.exportJSON());
-    const addConnection = new AddConnection(creature);
     for (let i = 0; i < 100; i++) {
-      addConnection.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
     }
   },
 });
@@ -147,9 +138,8 @@ Deno.bench({
   group: "Multiple mutations (cached)",
   fn() {
     const creature = Creature.fromJSON(largeCreature.exportJSON());
-    const addConnection = new AddConnection(creature);
     for (let i = 0; i < 100; i++) {
-      addConnection.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
     }
   },
 });
@@ -162,9 +152,8 @@ Deno.bench({
   group: "Multiple mutations (cached)",
   fn() {
     const creature = Creature.fromJSON(veryLargeCreature.exportJSON());
-    const addConnection = new AddConnection(creature);
     for (let i = 0; i < 100; i++) {
-      addConnection.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
     }
   },
 });
@@ -254,9 +243,8 @@ Deno.bench({
   group: "Production workload",
   fn() {
     const creature = Creature.fromJSON(veryLargeCreature.exportJSON());
-    const addConnection = new AddConnection(creature);
     for (let i = 0; i < 100; i++) {
-      addConnection.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
     }
   },
 });

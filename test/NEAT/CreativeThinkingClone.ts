@@ -6,7 +6,7 @@ import {
 } from "@std/assert";
 import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 /**
  * Test suite for creative thinking creature creation optimisation.
@@ -181,11 +181,12 @@ Deno.test("CreativeThinkingClone: adding connections to clone does not affect or
 
   // Create shallow clone and add connections (simulating creative thinking)
   const clone = original.shallowClone();
-  const addConnection = new AddConnection(clone);
 
   // Add multiple connections
   for (let i = 0; i < 5; i++) {
-    addConnection.mutate(undefined, { weightScale: 0.1 });
+    takeMutationTurn(clone, [{ operator: "ADD_CONN" }], {
+      structuralWeightScale: 0.1,
+    });
   }
 
   // Verify original is unchanged
@@ -241,12 +242,14 @@ Deno.test("CreativeThinkingClone: full creative thinking workflow preserves orig
   // (exportJSON doesn't export score, so fromJSON wouldn't have it)
   delete creativeThinking.score;
 
-  const weightScale = 1 / Math.max(creativeThinking.synapses.length, 1);
-  const addConnection = new AddConnection(creativeThinking);
+  const structuralWeightScale = 1 /
+    Math.max(creativeThinking.synapses.length, 1);
 
   // Add connections (simulating creativeThinkingConnectionCount iterations)
   for (let i = 0; i < 3; i++) {
-    addConnection.mutate(undefined, { weightScale: weightScale });
+    takeMutationTurn(creativeThinking, [{ operator: "ADD_CONN" }], {
+      structuralWeightScale,
+    });
   }
 
   // Verify the creative thinking creature is valid and has no memetic or score
@@ -334,8 +337,9 @@ Deno.test("CreativeThinkingClone: clone UUID changes after modification", () => 
   );
 
   // Modify clone (simulating adding connection)
-  const addConnection = new AddConnection(clone);
-  addConnection.mutate(undefined, { weightScale: 0.1 });
+  takeMutationTurn(clone, [{ operator: "ADD_CONN" }], {
+    structuralWeightScale: 0.1,
+  });
   clone.fix();
 
   // Clone UUID should change, original should not
@@ -375,8 +379,9 @@ Deno.test("CreativeThinkingClone: forwardOnly flag preserved through creative th
   );
 
   // Add connection and verify still valid
-  const addConnection = new AddConnection(creativeThinking);
-  addConnection.mutate(undefined, { weightScale: 0.1 });
+  takeMutationTurn(creativeThinking, [{ operator: "ADD_CONN" }], {
+    structuralWeightScale: 0.1,
+  });
   creatureValidate(creativeThinking);
 
   // Original should still be forwardOnly

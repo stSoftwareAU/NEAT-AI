@@ -68,6 +68,12 @@ async function writeFakeBackpropLib(dir: string): Promise<string> {
   return path;
 }
 
+/** Write a `cargo` that does nothing, for this repository's own library. */
+async function writeFakeCargo(binDir: string): Promise<void> {
+  await Deno.writeTextFile(`${binDir}/cargo`, "#!/usr/bin/env bash\nexit 0\n");
+  await Deno.chmod(`${binDir}/cargo`, 0o755);
+}
+
 /** Helper to run quality.sh with given args and return stdout + exit code. */
 async function runQuality(
   args: string[],
@@ -96,6 +102,7 @@ Deno.test({
     try {
       const binDir = `${home}/.deno/bin`;
       await Deno.mkdir(binDir, { recursive: true });
+      await writeFakeCargo(binDir);
       // Only preparation commands are stubbed. The test lane executes real
       // Deno with every argument supplied by the live quality.sh.
       await Deno.writeTextFile(
@@ -637,6 +644,7 @@ Deno.test({
     try {
       const binDir = `${home}/.deno/bin`;
       await Deno.mkdir(binDir, { recursive: true });
+      await writeFakeCargo(binDir);
       const callLog = `${home}/deno-calls.log`;
       await Deno.writeTextFile(
         `${binDir}/deno`,
@@ -715,6 +723,7 @@ async function runGpuScorerLane(
   try {
     const binDir = `${home}/.deno/bin`;
     await Deno.mkdir(binDir, { recursive: true });
+    await writeFakeCargo(binDir);
     const callLog = `${home}/deno-calls.log`;
     await Deno.writeTextFile(
       `${binDir}/deno`,
@@ -968,6 +977,7 @@ Deno.test({
     try {
       const binDir = `${home}/.deno/bin`;
       await Deno.mkdir(binDir, { recursive: true });
+      await writeFakeCargo(binDir);
       const callLog = `${home}/deno-calls.log`;
       await Deno.writeTextFile(
         `${binDir}/deno`,
@@ -1041,6 +1051,7 @@ Deno.test({
     try {
       const binDir = `${home}/.deno/bin`;
       await Deno.mkdir(binDir, { recursive: true });
+      await writeFakeCargo(binDir);
       await Deno.writeTextFile(
         `${binDir}/deno`,
         "#!/usr/bin/env bash\nexit 0\n",
@@ -1097,6 +1108,7 @@ Deno.test({
     try {
       const binDir = `${home}/.deno/bin`;
       await Deno.mkdir(binDir, { recursive: true });
+      await writeFakeCargo(binDir);
       const callLog = `${home}/deno-calls.log`;
       await Deno.writeTextFile(
         `${binDir}/deno`,
@@ -1208,6 +1220,7 @@ for (
       try {
         const binDir = `${home}/.deno/bin`;
         await Deno.mkdir(binDir, { recursive: true });
+        await writeFakeCargo(binDir);
         const callLog = `${home}/deno-calls.log`;
         const shim = `${binDir}/deno`;
         // Records each invocation's argv (one line) and always succeeds, so

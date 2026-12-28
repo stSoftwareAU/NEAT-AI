@@ -2,7 +2,7 @@ import { ensureDirSync } from "@std/fs";
 import type { CreatureExport } from "../../mod.ts";
 import { Creature } from "@creature";
 import { assertEquals, assertFalse } from "@std/assert";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 function makeCreature() {
   const json: CreatureExport = {
@@ -70,8 +70,7 @@ Deno.test("AddNeuron", () => {
   for (let i = 0; i < 100; i++) {
     const tmpCreature = Creature.fromJSON(creature.exportJSON());
 
-    const addNeuron = new AddNeuron(tmpCreature);
-    addNeuron.mutate();
+    takeMutationTurn(tmpCreature, [{ operator: "ADD_NODE" }]);
     tmpCreature.validate();
     assertEquals(tmpCreature.neurons[3].id, creature.neurons[3].id);
     assertEquals(tmpCreature.neurons[4].id, creature.neurons[4].id);
