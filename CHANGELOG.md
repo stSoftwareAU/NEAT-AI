@@ -286,6 +286,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4518:** one failed discovery candidate no longer blocks every other
+  change of the same kind to a large creature. A cache key longer than 200
+  characters was cut, which left the same start for all of them. It now ends
+  with a hash of the whole key. Shorter keys are the same. Entries under the cut
+  names are not found again, and eviction removes them.
+
 - **Issue #4524:** a finished training is no longer thrown away when its
   creature left the population while the worker was still training. The task
   keeps its own copy from the moment it is sent.
@@ -456,6 +462,17 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **Issue #4477 (breaking):** `geneticCompatibility` now runs in `neat-core`
+  (`genetic_compatibility`), and the TypeScript that compared two parents'
+  hidden neurons is deleted. The distance cache in front of it is gone too,
+  because comparing takes about 0.5% of the time it takes to breed a large
+  creature. Gone from the API: `setDistanceCacheMaxSize`, the "Distance Cache"
+  row of `getCacheStats()`, and `distanceCacheEntries` and `distanceCacheMax` in
+  the memory snapshot. Delete the call to `setDistanceCacheMaxSize`; nothing
+  replaces it. One answer changes on purpose: a `legacy-neuron-…` name, which
+  core gives a neuron from a file older than UUIDs, no longer counts as a neuron
+  the two parents share.
 
 - **Issue #4421:** the TypeScript squash maths and per-neuron compiled functions
   that nothing called. The first traced activation no longer builds a

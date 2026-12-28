@@ -2,6 +2,18 @@
 /* eslint-disable */
 
 /**
+ * What `breed` answers. JS reads `json` first: `synapses()` gives the numbers
+ * away, and this with them. A caller that does not want these calls `free()`.
+ */
+export class BredChild {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    synapses(): Float64Array;
+    readonly json: string;
+}
+
+/**
  * Compiled network data structure
  *
  * `Clone` is supported so native tools (for example the NEAT-AI scorer) can run
@@ -90,13 +102,6 @@ export class CompiledNetwork {
     free(): void;
     [Symbol.dispose](): void;
     /**
-     * Activate the network with the given input values
-     * Returns the output values
-     * Issue #1175 - Uses typed structs for better cache locality
-     * Issue #1177 - Inlines common squash functions to avoid function call overhead
-     */
-    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
-    /**
      * Activate the network with tracing for backpropagation support
      * Issue #1121 - WASM Migration Phase 4: activateAndTrace
      * Issue #1173 - Pre-allocate `Vec<f32>` buffers in CompiledNetwork struct
@@ -138,6 +143,13 @@ export class CompiledNetwork {
      * [outputs..., activations..., hints..., trace_data...]
      */
     activate_and_trace_batch_4way(inputs: Float32Array | number[], input_size: number, num_outputs: number): Float32Array;
+    /**
+     * Activate the network with the given input values
+     * Returns the output values
+     * Issue #1175 - Uses typed structs for better cache locality
+     * Issue #1177 - Inlines common squash functions to avoid function call overhead
+     */
+    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
      * Issue #1171 - Avoids per-call Float32Array allocation overhead
@@ -372,6 +384,14 @@ export function accumulate_weight_persistent_8way(start_index: number, current_w
  * Numeric buffers preserve NaN, infinities and signed zero; JSON holds labels.
  */
 export function apply_remove_neuron_compensation_rows(descriptor_json: string, biases: Float64Array | number[], weights: Float64Array | number[], constant_deltas: Float64Array | number[], mean_activation: number, delta_weight: number): Float64Array;
+
+/**
+ * JS `breed(request: string, mother_synapses: Float64Array, father_synapses:
+ * Float64Array, random: () => number, uuid: () => string) -> BredChild`: the child
+ * of two parents (NEAT-AI#4479). The request, the numbers, the response and why it
+ * cannot panic are in `breed_json`.
+ */
+export function breed(request: string, mother_synapses: Float64Array | number[], father_synapses: Float64Array | number[], random: () => number, uuid: () => string): BredChild;
 
 /**
  * Issue #1518 - Calculate the finalised bias after accumulation.
@@ -661,6 +681,14 @@ export function detect_cycles(from_indices: Uint32Array | number[], to_indices: 
 export function distribute_elastic_error(error: number, activations: Float32Array | number[], safe_zone_factors: Float32Array | number[], weights: Float32Array | number[], plank_constant: number): Float32Array;
 
 /**
+ * JS `father_renames(mother: string, mother_synapses: Float64Array, father:
+ * string, father_synapses: Float64Array, location_threshold: number) -> string`,
+ * each parent as [`father_renames_indexed`] has it; throws when one cannot be
+ * read.
+ */
+export function father_renames(mother: string, mother_synapses: Float64Array | number[], father: string, father_synapses: Float64Array | number[], location_threshold: number): string;
+
+/**
  * Fold observed constants through the canonical indexed batch implementation.
  * Arrays retain f64 values and avoid serialising a creature graph to JSON.
  */
@@ -677,6 +705,12 @@ export function free_training_state(): void;
  * JS `fused_error_distribution(...)`.
  */
 export function fused_error_distribution(neuron_squash_type: number, neuron_activation: number, neuron_target_activation: number, neuron_hint_value: number, upstream_squash_types: Uint8Array | number[], upstream_hint_values: Float32Array | number[], upstream_activations: Float32Array | number[], synapse_weights: Float32Array | number[]): Float32Array;
+
+/**
+ * JS `genetic_compatibility(mother: string, father: string) -> number`, each a
+ * JSON array of hidden neurons' UUIDs; throws when one is not.
+ */
+export function genetic_compatibility(mother: string, father: string): number;
 
 /**
  * JS `get_range(squash_type) -> Float32Array of [low, high]`.
@@ -1103,6 +1137,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_bredchild_free: (a: number, b: number) => void;
     readonly __wbg_compilednetwork_free: (a: number, b: number) => void;
     readonly __wbg_errorrecorder_free: (a: number, b: number) => void;
     readonly accumulate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
@@ -1114,6 +1149,9 @@ export interface InitOutput {
     readonly accumulate_weight_persistent_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly accumulate_weight_persistent_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly apply_remove_neuron_compensation_rows: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
+    readonly bredchild_json: (a: number) => [number, number];
+    readonly bredchild_synapses: (a: number) => [number, number];
+    readonly breed: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: any) => number;
     readonly calculate_bias: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly calculate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
     readonly calculate_error: (a: number, b: number, c: number, d: number) => number;
@@ -1151,9 +1189,11 @@ export interface InitOutput {
     readonly distribute_elastic_error: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly errorrecorder_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number];
     readonly errorrecorder_record: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly father_renames: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly fold_traced_constants_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number, number];
     readonly free_training_state: () => void;
     readonly fused_error_distribution: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
+    readonly genetic_compatibility: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly get_range: (a: number) => [number, number];
     readonly gradient_depth: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly has_duplicate_synapses_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];

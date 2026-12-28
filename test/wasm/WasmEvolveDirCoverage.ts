@@ -11,7 +11,7 @@
  *    (the fitness evaluation hot path)
  * 2. Breeding produces valid offspring (the dominant 50-60% time hotspot)
  * 3. Mutation produces valid creatures (the mutation phase)
- * 4. Genetic compatibility returns correct scores (the distance cache path)
+ * 4. Genetic compatibility returns correct scores
  * 5. WASM activation functions work for all standard squash types
  */
 
