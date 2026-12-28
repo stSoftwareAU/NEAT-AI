@@ -106,6 +106,8 @@ Native gates (fail loud, no silent WASM fallback):
   (Issue #4241): trainDir runs only on it, with no CLI or TypeScript
   fallback. The gate builds the sibling crate when present and fails if
   the library cannot be resolved or loaded.
+  libneat_ai comes from neat-ai/ in this repository (Issue #4467). Every
+  test run checks, builds and tests it, so cargo is required.
 
 Exit codes:
   0   All enabled steps passed
@@ -419,6 +421,8 @@ if [ "$RUN_TESTS" = true ]; then
   if native_train_dir_wanted; then
     TOTAL=$((TOTAL + 1))
   fi
+  # This repository's Rust library.
+  TOTAL=$((TOTAL + 1))
   # Opt-in GPU smoke lane: one backend pre-flight plus one extra test lane.
   if gpu_scorer_wanted; then
     TOTAL=$((TOTAL + 2))
@@ -454,6 +458,7 @@ if [ "$DRY_RUN" = true ]; then
         progress "Verifying native libneat_ai_backpropagation..."
       fi
     fi
+    progress "Checking the Rust library..."
     progress "Running tests (Rust scorer mode)..."
     echo "V8 heap ${TEST_HEAP_MB} MB × DENO_JOBS=${TEST_JOBS} (leak tracing: ${TRACE_LEAKS_STATE})"
     if gpu_scorer_wanted; then
@@ -726,6 +731,17 @@ if native_train_dir_wanted; then
   if [ "$native_train_check_exit" -ne 0 ]; then
     fail_missing_native_train_dir
   fi
+fi
+
+# This repository's own crate, which discovery runs on (Issue #4467).
+if [ "$RUN_TESTS" = true ]; then
+  progress "Checking the Rust library..."
+  cargo fmt --check
+  quality_rust_target .
+  cargo clippy --release --locked --all-targets --target-dir "$QUALITY_RUST_TARGET" -- -D warnings
+  cargo build --release --locked --target-dir "$QUALITY_RUST_TARGET"
+  cargo test --release --locked --target-dir "$QUALITY_RUST_TARGET"
+  export NEAT_AI_LIB_PATH="$QUALITY_RUST_TARGET/release"
 fi
 
 if [ "$RUN_WASM" = true ]; then

@@ -15,11 +15,7 @@ import { Offspring } from "@architecture/Offspring.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
-import { ModWeight } from "@mutate/ModWeight.ts";
-import { ModBias } from "@mutate/ModBias.ts";
-import { SubConnection } from "@mutate/SubConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -74,8 +70,7 @@ Deno.test(
     const creature = buildCreature();
     assertEquals(creature.semanticVersion, EXPECTED_VERSION);
 
-    const addNeuron = new AddNeuron(creature);
-    addNeuron.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
 
     assertEquals(
       creature.semanticVersion,
@@ -91,8 +86,7 @@ Deno.test(
     const creature = buildCreature();
     assertEquals(creature.semanticVersion, EXPECTED_VERSION);
 
-    const addConn = new AddConnection(creature);
-    addConn.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
 
     assertEquals(
       creature.semanticVersion,
@@ -108,8 +102,7 @@ Deno.test(
     const creature = buildCreature();
     assertEquals(creature.semanticVersion, EXPECTED_VERSION);
 
-    const modWeight = new ModWeight(creature);
-    modWeight.mutate();
+    takeMutationTurn(creature, [{ operator: "MOD_WEIGHT" }]);
 
     assertEquals(
       creature.semanticVersion,
@@ -125,8 +118,7 @@ Deno.test(
     const creature = buildCreature();
     assertEquals(creature.semanticVersion, EXPECTED_VERSION);
 
-    const modBias = new ModBias(creature);
-    modBias.mutate();
+    takeMutationTurn(creature, [{ operator: "MOD_BIAS" }]);
 
     assertEquals(
       creature.semanticVersion,
@@ -142,8 +134,7 @@ Deno.test(
     const creature = buildCreature();
     assertEquals(creature.semanticVersion, EXPECTED_VERSION);
 
-    const subConn = new SubConnection(creature);
-    subConn.mutate();
+    takeMutationTurn(creature, [{ operator: "SUB_CONN" }]);
 
     assertEquals(
       creature.semanticVersion,
@@ -194,11 +185,9 @@ Deno.test(
     const father = buildCreature();
     father.forwardOnly = true;
 
-    const addNeuron = new AddNeuron(father);
-    addNeuron.mutate();
+    takeMutationTurn(father, [{ operator: "ADD_NODE" }]);
 
-    const addConn = new AddConnection(father);
-    addConn.mutate();
+    takeMutationTurn(father, [{ operator: "ADD_CONN" }]);
     // A child must differ from both parents, so give it something to mix.
     for (const neuron of father.neurons.slice(father.input)) neuron.bias += 0.5;
     delete father.uuid;
@@ -256,8 +245,7 @@ Deno.test(
     creature.forwardOnly = true;
 
     for (let cycle = 0; cycle < 3; cycle++) {
-      const addNeuron = new AddNeuron(creature);
-      addNeuron.mutate();
+      takeMutationTurn(creature, [{ operator: "ADD_NODE" }]);
 
       const json = creature.exportJSON();
       assertEquals(

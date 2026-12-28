@@ -10,7 +10,9 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { Mutation } from "@neat/Mutation.ts";
-import { ModActivation } from "@mutate/ModSquash.ts";
+import { coreSquashOptions } from "@mutate/CoreOptions.ts";
+import { resolveDeepChainSquashOptions } from "@mutate/DeepChainSquashOptions.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 
 function createTestCreature(outputSquash = "TANH"): Creature {
@@ -42,15 +44,20 @@ function createTestCreature(outputSquash = "TANH"): Creature {
   return Creature.fromJSON(json);
 }
 
+function modSquash(creature: Creature): boolean {
+  const options = coreSquashOptions(undefined, resolveDeepChainSquashOptions());
+  return takeMutationTurn(creature, [{ operator: "MOD_SQUASH" }], options)
+    .changed;
+}
+
 Deno.test("fixed output squash: ModSquash never rewrites an output neuron", () => {
   try {
     Activations.setFixedOutputSquash("TANH");
     const creature = createTestCreature();
-    const modifier = new ModActivation(creature);
 
     let hiddenChanged = false;
     for (let i = 0; i < 500; i++) {
-      modifier.mutate();
+      modSquash(creature);
       for (const neuron of creature.neurons) {
         if (neuron.type === "output") {
           assertEquals(
@@ -92,11 +99,10 @@ Deno.test("fixed output squash: neuron.mutate(MOD_SQUASH) leaves outputs pinned"
 Deno.test("fixed output squash: mutation without a pin still rewrites outputs", () => {
   Activations.resetFixedOutputSquashForTesting();
   const creature = createTestCreature();
-  const modifier = new ModActivation(creature);
 
   let outputChanged = false;
   for (let i = 0; i < 500 && !outputChanged; i++) {
-    modifier.mutate();
+    modSquash(creature);
     for (const neuron of creature.neurons) {
       if (neuron.type === "output" && neuron.squash !== "TANH") {
         outputChanged = true;

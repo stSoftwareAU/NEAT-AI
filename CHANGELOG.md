@@ -96,6 +96,22 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **BREAKING — Issue #4467:** the discovery failure cache runs in Rust, and
+  every machine that runs discovery needs this repository's own library,
+  `libneat_ai`. Install it with `./scripts/runlib.sh`, or set
+  `NEAT_AI_LIB_PATH`. There is no fallback: without it a discovery run stops and
+  says so. Caches written before still work, because the files, their names and
+  the order of eviction are the same.
+
+  A cache file that is damaged, or that cannot be read or written, now stops the
+  run with a `CACHE_UNUSABLE` error that names it. Before, a damaged file
+  counted as a known failure, and a read error as a miss. See
+  [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
+
+- **NEAT-AI-core#1106:** the Semgrep pull request scan is NEAT-AI-core's shared
+  action, so the family keeps one Semgrep version. It scans the whole repository
+  with the same three rule packs.
+
 - **Issue #4453:** every mutation operator, and the repair after them, runs in
   NEAT-AI-core. `Mutator` gives a creature's whole turn to
   `mutate_creature_turn` in one call, with the random numbers from here, so a
@@ -257,6 +273,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
+
+- **Issue #4524:** a finished training is no longer thrown away when its
+  creature left the population while the worker was still training. The task
+  keeps its own copy from the moment it is sent.
 
 - **Issues #4464 and #4466:** `SUB_BACK_CONN` removes only connections from a
   later neuron to an earlier one, and `ADD_BACK_CONN` adds only those. Both used

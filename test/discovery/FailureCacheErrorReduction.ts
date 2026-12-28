@@ -1,9 +1,5 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import {
-  buildCacheKey,
-  extractTargetNeuronInfo,
-  recordFailure,
-} from "@discovery/FailureCache.ts";
+import { buildCacheKey, recordFailureSync } from "@discovery/FailureCache.ts";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -62,7 +58,7 @@ Deno.test({
       // Record failure with originalError provided
       // originalError = 0.6, candidateError = 0.58
       // actualErrorReduction = 0.6 - 0.58 = 0.02 (positive means improvement)
-      await recordFailure(tempDir, candidate, {
+      recordFailureSync(tempDir, candidate, {
         originalScore: 0.5,
         candidateScore: 0.48,
         scoreDelta: -0.02,
@@ -110,7 +106,7 @@ Deno.test("recordFailure omits actualErrorReduction when originalError is not pr
     };
 
     // Record failure WITHOUT originalError
-    await recordFailure(tempDir, candidate, {
+    recordFailureSync(tempDir, candidate, {
       originalScore: 0.5,
       candidateScore: 0.48,
       scoreDelta: -0.02,
@@ -158,7 +154,7 @@ Deno.test("recordFailure handles negative actualErrorReduction (error increased)
     // Record failure where error actually increased
     // originalError = 0.5, candidateError = 0.55
     // actualErrorReduction = 0.5 - 0.55 = -0.05 (negative means error increased)
-    await recordFailure(tempDir, candidate, {
+    recordFailureSync(tempDir, candidate, {
       originalScore: 0.5,
       candidateScore: 0.45,
       scoreDelta: -0.05,
@@ -206,7 +202,7 @@ Deno.test("recordFailure omits actualErrorReduction when candidateError is Infin
     // Record failure where candidate error is Infinity (worker evaluation failed)
     // This happens when workers return Number.POSITIVE_INFINITY on failure
     // Without proper validation, this would store -Infinity in the cache
-    await recordFailure(tempDir, candidate, {
+    recordFailureSync(tempDir, candidate, {
       originalScore: 0.5,
       candidateScore: -1, // Score is also bad when error is Infinity
       scoreDelta: -1.5,
@@ -243,7 +239,7 @@ Deno.test("recordFailure omits actualErrorReduction when candidateError is Infin
   }
 });
 
-Deno.test("extractTargetNeuronInfo finds neuron using UUID wire fields for add-synapses", () => {
+Deno.test("a recorded add-synapses failure names its target neuron by UUID", async () => {
   const fullTargetUUID = "3e979317-989f-4c5c-8272-02fd85be94a8";
 
   // Create a creature whose discovery payload addresses the target by wire UUID.
@@ -280,16 +276,25 @@ Deno.test("extractTargetNeuronInfo finds neuron using UUID wire fields for add-s
     },
   };
 
-  // Extract target neuron info via UUID wire fields
-  const result = extractTargetNeuronInfo(candidate, creature);
+  const tempDir = await Deno.makeTempDir();
+  try {
+    recordFailureSync(tempDir, candidate, {
+      originalScore: -0.5,
+      candidateScore: -0.6,
+      scoreDelta: -0.1,
+      error: 0.6,
+    }, creature);
 
-  assert(result !== undefined, "Should find target neuron using UUID");
-  assertEquals(
-    result!.uuid,
-    fullTargetUUID,
-    "Should return correct target neuron UUID",
-  );
-  assertEquals(result!.squash, "TANH", "Should return correct squash function");
+    const path = `${tempDir}/add-synapses/${buildCacheKey(candidate)}.json`;
+    const entry = JSON.parse(await Deno.readTextFile(path));
+    assertEquals(entry.targetNeuronInfo, {
+      uuid: fullTargetUUID,
+      squash: "TANH",
+    });
+  } finally {
+    await Deno.remove(tempDir, { recursive: true });
+    closeRustLibrary();
+  }
 });
 
 Deno.test({
@@ -337,7 +342,7 @@ Deno.test({
       const candidate = makeCandidate("add-synapses", "test synapse", creature);
 
       // Record the failure
-      await recordFailure(tempDir, candidate, {
+      recordFailureSync(tempDir, candidate, {
         originalScore: 0.5,
         candidateScore: 0.4,
         scoreDelta: -0.1,
@@ -397,7 +402,7 @@ Deno.test("recordFailure includes removalCandidate in rustRequest for remove-low
     };
 
     // Record the failure with metadata similar to what DiscoveryRunner provides
-    await recordFailure(tempDir, candidate, {
+    recordFailureSync(tempDir, candidate, {
       originalScore: 0.41707403281995525,
       candidateScore: 0.4170737892294639,
       scoreDelta: -2.435904913333786e-7,
@@ -493,7 +498,7 @@ Deno.test("recordFailure includes harmfulNeuronCandidate in rustRequest for remo
       },
     };
 
-    await recordFailure(tempDir, candidate, {
+    recordFailureSync(tempDir, candidate, {
       originalScore: 0.5,
       candidateScore: 0.48,
       scoreDelta: -0.02,
@@ -590,7 +595,7 @@ Deno.test("recordFailure includes harmfulSynapseCandidate in rustRequest for rem
       },
     };
 
-    await recordFailure(tempDir, candidate, {
+    recordFailureSync(tempDir, candidate, {
       originalScore: 0.5,
       candidateScore: 0.49,
       scoreDelta: -0.01,
