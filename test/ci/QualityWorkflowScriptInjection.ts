@@ -176,7 +176,7 @@ Deno.test("quality.yml hands an ordinary branch name to the push (Issue #2709)",
 for (
   const [branch, why] of [
     ["-f", "git would read it as an option"],
-    ["a;id", "it holds a shell metacharacter"],
+    ["a;id", "the shell would act on it"],
     ["$(id)", "it holds a command substitution"],
     ["Develop", "it is protected"],
     ["main", "it is protected"],
