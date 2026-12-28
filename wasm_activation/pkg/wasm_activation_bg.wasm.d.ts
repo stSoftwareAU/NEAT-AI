@@ -60,6 +60,7 @@ export const mean_magnitude_penalty: (a: number, b: number) => number;
 export const mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
 export const mutate_creature: (a: number, b: number, c: any) => [number, number];
+export const mutate_creature_turn: (a: number, b: number, c: any) => [number, number];
 export const pick_outlier: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const prune_neuron: (a: number, b: number) => [number, number];
 export const prune_synapse: (a: number, b: number) => [number, number];

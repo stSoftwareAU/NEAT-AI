@@ -1,22 +1,17 @@
 /**
  * @module
  *
- * A mutation operator that NEAT-AI-core carries out (Issue #4453). Core picks
- * the place, makes the change, tidies up what it stranded and leaves frozen
- * structure in place. This hands it the live creature and the random numbers,
- * and puts the answer back on the same neurons.
+ * A mutation operator that NEAT-AI-core carries out (Issue #4453), on its own:
+ * one change, and no repair after it. Evolution gives each creature a whole
+ * {@link takeMutationTurn} in one call instead.
  */
 import type { Creature } from "@creature";
-import {
-  applyCoreGraph,
-  exportCoreGraph,
-  toCoreWire,
-} from "@compact/CoreGraphAdapter.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import type { RadioactiveInterface } from "@mutate/RadioactiveInterface.ts";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
-import {
-  coreMutateCreature,
-  type CoreMutationName,
+import type {
+  CoreMutation,
+  CoreMutationName,
+  CoreMutationOptions,
 } from "@wasm/WasmMutateCreature.ts";
 
 export abstract class CoreMutationOperator implements RadioactiveInterface {
@@ -25,7 +20,12 @@ export abstract class CoreMutationOperator implements RadioactiveInterface {
 
   private siteIndex = -1;
 
-  constructor(private readonly creature: Creature) {}
+  constructor(protected readonly creature: Creature) {}
+
+  /** What tunes the operator. */
+  protected options(): CoreMutationOptions | undefined {
+    return undefined;
+  }
 
   /**
    * Index of the neuron the most recent {@link mutate} changed, or `-1` when it
@@ -37,27 +37,17 @@ export abstract class CoreMutationOperator implements RadioactiveInterface {
 
   /** Make one change, in `focusList` when it names any neurons. */
   public mutate(focusList?: number[]): boolean {
-    this.siteIndex = -1;
-    const { creature } = this;
-    const source = exportCoreGraph(creature);
-    // It describes the creature before the change, so core would drop it.
-    delete source.memetic;
-    const { wire, uuidOf, fromWire } = toCoreWire(source);
-    const mutation = coreMutateCreature({
-      operator: this.operator,
-      creature: wire,
-      focus: focusList?.length
-        ? focusList.map((index) => uuidOf(creature.neurons[index].id))
-        : undefined,
-    }, () => getRandomNumberGenerator().random());
-    if (!mutation) return false;
+    return this.makeOne(focusList, this.options()).changed;
+  }
 
-    const site = mutation.creature.neurons.findIndex((n) =>
-      n.uuid === mutation.site
-    );
-    applyCoreGraph(creature, fromWire(mutation.creature));
-    delete creature.memetic;
-    if (site >= 0) this.siteIndex = creature.input + site;
-    return true;
+  protected makeOne(
+    focus: number[] | undefined,
+    options: CoreMutationOptions | undefined,
+  ): CoreMutation {
+    this.siteIndex = -1;
+    const planned = [{ operator: this.operator, focus }];
+    const [made] = takeMutationTurn(this.creature, planned, options).mutations;
+    this.siteIndex = made.siteIndex;
+    return made;
   }
 }

@@ -800,9 +800,16 @@ export function mse_sum_batch_packed(network: CompiledNetwork, records: Float32A
 export function msle_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
- * JS `mutate_creature(request: string, random: () => number) -> string`.
+ * JS `mutate_creature(request: string, random: () => number) -> string`, which
+ * `mutate_creature_turn` replaces. It goes for NEAT-AI#4453, once NEAT-AI calls that.
  */
 export function mutate_creature(request: string, random: () => number): string;
+
+/**
+ * JS `mutate_creature_turn(request: string, random: () => number) -> string`: every
+ * mutation of a creature's turn, and the repair after them, in one copy of it.
+ */
+export function mutate_creature_turn(request: string, random: () => number): string;
 
 /**
  * JS `pick_outlier(values: Float64Array, limit, draw) -> number`; throws on a refusal.
@@ -1101,6 +1108,7 @@ export interface InitOutput {
     readonly mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly mutate_creature: (a: number, b: number, c: any) => [number, number];
+    readonly mutate_creature_turn: (a: number, b: number, c: any) => [number, number];
     readonly pick_outlier: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly prune_neuron: (a: number, b: number) => [number, number];
     readonly prune_synapse: (a: number, b: number) => [number, number];

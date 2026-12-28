@@ -5,20 +5,20 @@
 > low to pay for the dual-state synchronisation cost. NEAT-AI instead landed on
 > a hybrid: TypeScript holds the source-of-truth typed-array topology, while a
 > curated set of read-heavy, hot-path operations runs **only** in WASM
-> (validation, scanning, reverse topological order, cycle detection, the
-> topological backprop loop, and elastic error distribution — see `AGENTS.md` §
-> "WASM-only operations"). This document is the original feasibility analysis
-> kept for the record. Acronyms used here: **WASM** (WebAssembly), **TS**
-> (TypeScript), **JS** (JavaScript), **GC** (garbage collector), **FFI**
-> (Foreign Function Interface), **UUID** (Universally Unique Identifier),
-> **LRU** (least recently used).
+> (validation, scanning, reverse topological order, cycle detection, and elastic
+> error distribution — see `AGENTS.md` § "WASM-only operations"). Training is
+> not one of them: it runs in the native Rust trainer (Issue #4240). This
+> document is the original feasibility analysis kept for the record. Acronyms
+> used here: **WASM** (WebAssembly), **TS** (TypeScript), **JS** (JavaScript),
+> **GC** (garbage collector), **FFI** (Foreign Function Interface), **UUID**
+> (Universally Unique Identifier), **LRU** (least recently used).
 
 ## 🔗 Sibling docs in the **Compute / WASM** cluster
 
 - [ACTIVATION_FUNCTIONS.md](./ACTIVATION_FUNCTIONS.md) — squash catalogue
   applied during activation.
-- [BACKPROP_ELASTICITY.md](./BACKPROP_ELASTICITY.md) — the WASM-only topological
-  backprop and elastic distribution kernels that read this topology.
+- [BACKPROP_ELASTICITY.md](./BACKPROP_ELASTICITY.md) — how training, in the
+  native Rust trainer, distributes error across a neuron's inbound links.
 - [GPU_ACCELERATION.md](./GPU_ACCELERATION.md) — the same typed-array topology
   shape is shipped over the Discovery FFI to the Graphics Processing Unit (GPU)
   compute layer.
@@ -32,7 +32,7 @@ part of the WASM performance optimisation series (#1639).
 ## 🧭 TypeScript ↔ WASM Boundary
 
 The diagram below summarises what crosses the boundary today (after
-#1957/#1959/#2415/#2416) versus what stays inside each side.
+#1957/#1959/#2415/#2416/#4240) versus what stays inside each side.
 
 ```mermaid
 flowchart LR
@@ -47,7 +47,7 @@ flowchart LR
         Scan[scan_available_connections]
         Order[compute_reverse_topological_order]
         Cycles[detect_cycles]
-        Activate[propagate_topological<br/>forward + backward]
+        Activate[activate<br/>forward pass]
         Elastic[distribute_elastic_error]
     end
     Mutate --> Creature
@@ -67,8 +67,9 @@ What **crosses** the boundary: typed-array payloads (weights, biases,
 activations, connectivity indices, squash IDs, error vectors) — never UUID
 strings, never JS objects. What **stays inside TS**: UUID identity,
 mutation/breeding logic, compatibility caches, and lifecycle management. What
-**stays inside WASM**: the validation/scanning/ordering/cycle kernels and the
-topological forward+backward loops with their elastic distribution step.
+**stays inside WASM**: the validation/scanning/ordering/cycle kernels, the
+forward pass and the elastic distribution kernel. Backpropagation is not in this
+diagram: it runs in the native Rust trainer, outside WASM.
 
 ## 📋 Executive Summary
 
@@ -494,7 +495,9 @@ whole messages from core, and it had no other caller.
 - #2415 — Removal of `*TS` fallbacks for the read-heavy topology operations
   (WASM-only)
 - #2416 — Removal of TypeScript fallbacks for the topological backprop loop and
-  elastic distribution (WASM-only)
+  elastic distribution (WASM-only at the time)
+- #4240 — Training moved to the native Rust trainer; the WASM backprop loop is
+  no longer called
 - `AGENTS.md` § "WASM-only operations (no TS fallback)" — current canonical list
   of operations that fail fast without the WASM bundle
 - `docs/PERFORMANCE_RESEARCH.md` — Performance research with WASM migration

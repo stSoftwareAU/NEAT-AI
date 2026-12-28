@@ -2,66 +2,46 @@
 
 Part of #4464
 
-Restore `SUB_BACK_CONN` to its canonical core owner. `SubBackCon` is again a
-thin `CoreMutationOperator` subclass; `CoreMutationName` includes it. Remove the
-TypeScript candidate-selection detour and its shared pruning base, and restore
-`SubConnection` to its existing implementation.
+Develop has already delivered this change in #4511 (Issue #4453), which pins a
+NEAT-AI-core release whose back-connection operators run backward (Issues #4464
+and #4466). Merging Develop into this branch resolved every conflict in
+Develop's favour, so this PR now adds only this summary. It changes no code,
+tests, dependencies or behaviour.
 
-The intended direction correction changes evolution of recurrent creatures
-(`Mutation.ALL`); the default `Mutation.FFW` excludes this operator. That
-correction is not yet delivered by the pinned core bundle.
+What the branch carried and Develop replaced:
+
+- `SubBackCon` as a core operator: Develop has it, and `CoreMutationName` lists
+  every operator run through `mutate_creature_turn`.
+- The `addBackwardConnection` helper in `test/creature/CreatureMutations.ts`
+  worked around #4466. `ADD_BACK_CONN` now adds backward connections, so the
+  helper and its call are gone.
+- The `SubConnection` synapse-pruning note in `AGENTS.md` and the
+  `mutate_creature` wording in `CHANGELOG.md` described code Develop replaced.
+  Both files match Develop.
 
 ## Acceptance Criteria
 
-- **missing** — `SUB_BACK_CONN` removes connections from a later neuron to an
-  earlier one, and only those. — reason: blocked: stSoftwareAU/NEAT-AI-core#1109
-  — canonical fix is open; consume its released bundle after it lands.
-- **partial** — NEAT-AI's tests and recorded cases change the direction on
-  purpose, and the PR says evolution of recurrent creatures changes. — reason:
-  corrected fixtures remain, but must be verified against the released corrected
-  core.
+All three are delivered by Develop, not by this PR's remaining diff.
+
+- **met** — `SUB_BACK_CONN` removes connections from a later neuron to an
+  earlier one, and only those. — evidence: `test/mutate/SubBackCon.ts`.
+- **met** — NEAT-AI's tests and recorded cases change the direction on purpose,
+  and the change to evolution of recurrent creatures is stated. — evidence: the
+  Issues #4464 and #4466 entry in `CHANGELOG.md`, and the
+  `test/mutate/RustMutationParity.ts` entry in `docs/PARITY_GATE.md`.
 - **met** — a test with one backward and one forward connection, where only the
   backward one may go. — evidence:
   `test/mutate/SubBackCon.ts::SubBackCon - removes the backward connection, never the forward one`.
 
-## Evidence
-
-- #4464: SUB_BACK_CONN removes forward connections, so nothing removes a
-  backward one.
-- `gh pr view 1109 --repo stSoftwareAU/NEAT-AI-core` reports OPEN at
-  `8c8cb504515382c9f9bafe01b670c2ecde6244fa`. Its diff changes
-  `Graph::back_connections` to `from > to`, with both ends in focus, and routes
-  removal through core pruning. No duplicate dependency PR is needed.
-- The restored identity assertion first failed on this PR's TypeScript detour:
-  `test/mutate/RustMutationParity.ts`: 45 passed, 4 failed with
-  `a neuron that stayed was replaced`. This is evidence against the reviewed
-  implementation, not a red run on Develop.
-
 ## Test Plan
 
-- Preserve all direction, focus, frozen, IF-role and memetic regression tests in
-  `test/mutate/SubBackCon.ts`, and the Mutator coverage in
-  `test/creature/CreatureMutations.ts`.
-- Restore the unconditional surviving-neuron object identity assertion in
-  `test/mutate/RustMutationParity.ts` for both operators. No assertion is
-  skipped or weakened. Corrected recorded answers remain pending validation
-  against the upstream release; they are not regenerated from faulty core.
-- Final targeted run:
-  `deno test -A test/mutate/SubBackCon.ts test/mutate/RustMutationParity.ts`
-  failed: 20 passed, 43 failed. First failure: forward-only creature was
-  mutated. The pinned core still applies the wrong direction.
-- Changed-file `deno fmt`, `deno lint` and `deno check` passed.
-- `./quality.sh < /dev/null` failed before checks: native `rust_scorer` was not
-  found. Full gate did not pass.
+Run against the merged tree:
 
-## Documentation
+- `deno test -A test/mutate/SubBackCon.ts test/mutate/AddBackCon.ts
+  test/mutate/RustMutationParity.ts test/creature/CreatureMutations.ts`:
+  85 passed, 0 failed.
+- `deno fmt --check`, `deno lint` and `deno check` passed on the files that had
+  conflicts.
 
-Read the mutation ownership row in `docs/TS_RUST_MIGRATION.md` and synapse
-pruning sections in `AGENTS.md` and `docs/DISCOVERY_ARCHITECTURE.md`. Removed
-the detour descriptions and corrected AGENTS' stale claim that recurrent
-operators still rewrite in TypeScript. Removed the premature changelog entry.
-`docs/PARITY_GATE.md` continues to describe the intentionally corrected
-fixtures.
-
-Not checked: corrected released core bundle and full quality gate. Remaining
-risk: the direction regressions stay red until the upstream dependency lands.
+The full regression suite and `./quality.sh` were not run for this conflict
+repair.

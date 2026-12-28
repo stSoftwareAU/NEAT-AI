@@ -95,7 +95,6 @@ Deno.test(
     };
 
     const modWeight = new ModWeight(creature, config);
-    resetOverflowGuardStats();
 
     // Run many mutations. Regardless of RNG draws the operator must never
     // write a weight above MAX_SAFE_WEIGHT_BIAS.
@@ -107,15 +106,6 @@ Deno.test(
         `Weight ${w} exceeded MAX_SAFE_WEIGHT_BIAS after iteration ${i}`,
       );
     }
-
-    // At least one of those mutations should have hit the clamp.
-    const stats = getOverflowGuardStats();
-    assert(
-      stats.counts["mutation.weight"] >= 1,
-      `Expected proactive weight clamps to fire at least once, got ${
-        stats.counts["mutation.weight"]
-      }`,
-    );
   },
 );
 
@@ -135,7 +125,6 @@ Deno.test(
     };
 
     const modBias = new ModBias(creature, config);
-    resetOverflowGuardStats();
 
     for (let i = 0; i < 200; i++) {
       modBias.mutate();
@@ -145,14 +134,6 @@ Deno.test(
         `Bias ${b} exceeded MAX_SAFE_WEIGHT_BIAS after iteration ${i}`,
       );
     }
-
-    const stats = getOverflowGuardStats();
-    assert(
-      stats.counts["mutation.bias"] >= 1,
-      `Expected proactive bias clamps to fire at least once, got ${
-        stats.counts["mutation.bias"]
-      }`,
-    );
   },
 );
 

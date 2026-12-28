@@ -33,24 +33,6 @@ function countBackwardSynapses(creature: Creature): number {
     .length;
 }
 
-/** Connects a later hidden neuron to an earlier one that is not a constant. */
-function addBackwardConnection(creature: Creature) {
-  const hidden = creature.neurons.filter((neuron) =>
-    neuron.index >= creature.input &&
-    neuron.index < creature.neurons.length - creature.output
-  );
-  for (const target of hidden) {
-    if (target.type === "constant") continue;
-    for (const source of hidden) {
-      if (source.index <= target.index) continue;
-      if (creature.getSynapse(source.index, target.index)) continue;
-      creature.connect(source.index, target.index, 0.5);
-      return;
-    }
-  }
-  fail("No free pair of hidden neurons for a backward connection");
-}
-
 function checkMutation(method: { name: string }) {
   const rngBefore = getRandomNumberGenerator();
   setRandomNumberGenerator(
@@ -89,10 +71,6 @@ function checkMutationBody(method: { name: string }) {
   }
   for (let i = 6; i--;) {
     mutator.mutateCreature(creature, Mutation.ADD_SELF_CONN);
-  }
-  if (method.name === Mutation.SUB_BACK_CONN.name) {
-    // ADD_BACK_CONN does not add a backward connection yet (Issue #4466).
-    addBackwardConnection(creature);
   }
   // Issue #1583: mutateCreature() no longer calls fix() internally.
   // Repair the creature before validating to ensure structural invariants

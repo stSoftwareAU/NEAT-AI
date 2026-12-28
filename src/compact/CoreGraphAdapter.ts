@@ -4,6 +4,8 @@ import { assertNeuronRuntimeIndex } from "@architecture/CreatureValidate.ts";
 import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
 import type { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import { Neuron } from "@architecture/Neuron.ts";
+import { nextNeuronId } from "@architecture/NeuronId.ts";
 import { Synapse } from "@architecture/Synapse.ts";
 import { compareSynapses } from "@architecture/SynapseKey.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
@@ -25,7 +27,10 @@ export interface CoreWire {
   wire: CreatureExport;
   /** The name `wire` gives the neuron with this runtime id. */
   uuidOf(id: number): string;
-  /** Puts ids and original UUIDs back on what core made of `wire`. */
+  /**
+   * Puts ids and original UUIDs back on what core made of `wire`. A neuron that
+   * was not in `wire` is given a new id.
+   */
   fromWire(result: CreatureExport): CreatureExport;
 }
 
@@ -84,8 +89,12 @@ export function toCoreWire(wire: CreatureExport): CoreWire {
     fromWire: (result) => ({
       ...result,
       neurons: result.neurons.map((neuron) => {
-        const id = reverse.get(neuron.uuid!);
-        return { ...neuron, id, uuid: originalUUIDs.get(id!) ?? neuron.uuid };
+        let id = reverse.get(neuron.uuid!);
+        if (id === undefined) {
+          id = nextNeuronId();
+          reverse.set(neuron.uuid!, id);
+        }
+        return { ...neuron, id, uuid: originalUUIDs.get(id) ?? neuron.uuid };
       }),
       synapses: result.synapses.map((synapse) => {
         const fromId = reverse.get(synapse.fromUUID!);
@@ -125,21 +134,35 @@ export function runCoreGraphOperation(
   return result;
 }
 
-/** Apply returned topology without invoking load-time repair a second time. */
+/**
+ * Apply returned topology without invoking load-time repair a second time.
+ * `mayAdd` is for an operation that can answer with neurons it was not given.
+ */
 export function applyCoreGraph(
   creature: Creature,
   result: CreatureExport,
+  { mayAdd = false }: { mayAdd?: boolean } = {},
 ): void {
   const existing = new Map(
     creature.neurons.slice(creature.input).map((n) => [n.id, n]),
   );
   const neurons = [...creature.neurons.slice(0, creature.input)];
   for (const wire of result.neurons) {
-    const neuron = existing.get(wire.id!);
+    let neuron = existing.get(wire.id!);
     if (!neuron) {
-      throw new TopologyError(
-        "Core returned an unknown neuron",
-        "INVALID_STATE",
+      if (!mayAdd) {
+        throw new TopologyError(
+          "Core returned an unknown neuron",
+          "INVALID_STATE",
+        );
+      }
+      neuron = new Neuron(
+        wire.id!,
+        wire.type,
+        wire.bias,
+        creature,
+        wire.squash,
+        wire.uuid,
       );
     }
     neuron.type = wire.type;
@@ -169,4 +192,5 @@ export function applyCoreGraph(
   }).sort(compareSynapses);
   delete creature.uuid;
   creature.clearCache();
+  creature.disposeWasm();
 }

@@ -8,7 +8,7 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import { ValidationError } from "@errors/ValidationError.ts";
+import { WasmRequestError } from "@errors/WasmRequestError.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { Mutator } from "@neat/Mutator.ts";
 
@@ -146,7 +146,7 @@ Deno.test("MutatorMutateCreature: SWAP_NODES swaps neurons", () => {
   assertEquals(creature.output, 2);
 });
 
-Deno.test("MutatorMutateCreature: throws ValidationError on unknown mutation method", () => {
+Deno.test("MutatorMutateCreature: throws on an unknown mutation method", () => {
   const config = createConfig();
   const mutator = new Mutator(config);
 
@@ -155,8 +155,8 @@ Deno.test("MutatorMutateCreature: throws ValidationError on unknown mutation met
 
   assertThrows(
     () => mutator.mutateCreature(creature, { name: "UNKNOWN_MUTATION" }),
-    ValidationError,
-    "Unknown mutation method",
+    WasmRequestError,
+    "UNKNOWN_MUTATION",
   );
 });
 

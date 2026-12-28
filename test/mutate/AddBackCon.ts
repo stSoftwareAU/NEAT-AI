@@ -74,6 +74,33 @@ Deno.test("AddBackCon - should add a back connection between hidden neurons", ()
   );
 });
 
+Deno.test("AddBackCon - adds a connection from a later neuron to an earlier one (Issue #4466)", () => {
+  const creature = Creature.fromJSON({
+    neurons: [
+      { type: "hidden", squash: "LOGISTIC", bias: 0.5, index: 2 },
+      { type: "hidden", squash: "LOGISTIC", bias: 0.3, index: 3 },
+      { type: "output", squash: "LOGISTIC", bias: 0.1, index: 4 },
+    ],
+    synapses: [
+      { from: 0, to: 2, weight: 1.0 },
+      { from: 1, to: 3, weight: 1.0 },
+      { from: 2, to: 4, weight: 0.8 },
+      { from: 3, to: 4, weight: 0.9 },
+    ],
+    input: 2,
+    output: 1,
+  });
+
+  // 3 to 2 is the only free pair that runs back, as an output is never a source.
+  assert(new AddBackCon(creature).mutate());
+  creatureValidate(creature);
+  assert(creature.getSynapse(3, 2), "3 to 2 should be connected");
+  assertEquals(creature.synapses.length, 5);
+
+  assertFalse(new AddBackCon(creature).mutate(), "no free pair is left");
+  assertEquals(creature.synapses.length, 5);
+});
+
 Deno.test("AddBackCon - should delete memetic property after mutation", () => {
   let mutationSucceeded = false;
 

@@ -739,16 +739,11 @@ actionable error pointing at `./build.sh`.
   TypeScript rewrite was removed in Issue #3975. Scope is the single-neuron
   rewrite only: the ordered multi-op `applyCoordinatedStructuralCandidate` plan
   and the `applyRemoveNeuron` replay are still TypeScript.
-- **Synapse pruning** (`src/wasm/WasmPruneSynapse.ts`): `corePruneSynapse`
-  bridges the `SubConnection` mutation operator onto core's `prune_synapse`,
-  which owns the cut of the named `(from, to, type)` triple, the bias fold, the
-  `IF` rewrites, the orphan cascade, canonicalisation and validation. The
-  superseded TypeScript rewrite — including `#wouldBreakIfNeuron`, which used to
-  refuse any removal that would leave an `IF` short a role — was removed in
-  Issue #3976. Candidate selection for `SubConnection` deliberately stays in
-  TypeScript: it is the operator's own policy rather than a rewrite rule. The
-  recurrent operators `SubSelfCon` / `SubBackCon` use core's `mutate_creature`,
-  including candidate selection (Issue #4453).
+- **Mutation** (`src/mutate/MutationTurn.ts`, Issue #4453): core's
+  `mutate_creature_turn` chooses the place, makes the change, tidies up after it
+  and repairs the result, for a creature's whole turn in one call. The random
+  numbers come from here. `Mutator` keeps which operators to use, the telemetry,
+  the acceptance and the compile gate.
 
 If you add a new read-heavy or hot-path operation that lives in core, **do not
 re-implement a TypeScript fallback** — fail fast via `requireWasm(...)` instead.

@@ -85,9 +85,9 @@ Three rules make the numbers honest:
   carries `soleAttributed` / `coAttributed` and a plain-language
   `attribution.note` so a co-attributed operator is never mistaken for one
   credited alone.
-- **`noChange` is not `rejected`.** `AddNeuron` logs `"AddNeuron: No change."`
-  and returns `false`; that costs nothing. Booking it as a rejection would
-  flatter the baseline in the wrong direction.
+- **`noChange` is not `rejected`.** `ADD_NODE` can find nothing to change; that
+  costs nothing. Booking it as a rejection would flatter the baseline in the
+  wrong direction.
 - **Offspring that never reached evaluation are excluded.** A creature the
   `DeDuplicator` replaced never reaches `Fitness.calculate()`, so it appears in
   neither `evaluated` nor `evaluationMs`; after a generation of slack it is
