@@ -23,7 +23,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
@@ -49,8 +49,7 @@ function buildGrq3Shape(): Creature {
     attempt < GRQ_HIDDEN * 5 && added < GRQ_HIDDEN;
     attempt++
   ) {
-    const op = new AddNeuron(creature);
-    if (op.mutate()) {
+    if (takeMutationTurn(creature, [{ operator: "ADD_NODE" }]).changed) {
       added++;
     }
   }

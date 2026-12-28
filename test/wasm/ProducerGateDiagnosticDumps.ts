@@ -19,7 +19,7 @@ import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { Mutator } from "@neat/Mutator.ts";
 import { Mutation } from "@neat/Mutation.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
@@ -139,8 +139,9 @@ function buildBreedingParent(seed: number): Creature {
   setRandomNumberGenerator(createSeededRng(seed));
   const c = new Creature(4, 2);
   c.fix();
-  const op = new AddNeuron(c);
-  for (let i = 0; i < 5; i++) op.mutate();
+  for (let i = 0; i < 5; i++) {
+    takeMutationTurn(c, [{ operator: "ADD_NODE" }]);
+  }
   c.fix();
   delete c.uuid;
   CreatureUtil.makeUUID(c);

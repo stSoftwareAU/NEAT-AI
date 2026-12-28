@@ -6,8 +6,7 @@ import { Neat } from "@neat/Neat.ts";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Offspring } from "@architecture/Offspring.ts";
-import { AddNeuron } from "@mutate/AddNeuron.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -257,9 +256,8 @@ function check() {
     }
   });
 
-  const addNeuron = new AddNeuron(n2);
   for (let i = 0; i < 20; i++) {
-    addNeuron.mutate();
+    takeMutationTurn(n2, [{ operator: "ADD_NODE" }]);
   }
 
   const n3 = Offspring.breed(n1, n2, { forwardOnly: true });
@@ -412,11 +410,9 @@ Deno.test(
     const n2 = Creature.fromJSON(n1.exportJSON());
 
     n2.validate();
-    const addNeuron = new AddNeuron(n2);
-    const addConnection = new AddConnection(n2);
     for (let i = 0; i < 20; i++) {
-      addNeuron.mutate();
-      addConnection.mutate();
+      takeMutationTurn(n2, [{ operator: "ADD_NODE" }]);
+      takeMutationTurn(n2, [{ operator: "ADD_CONN" }]);
     }
 
     n2.validate();

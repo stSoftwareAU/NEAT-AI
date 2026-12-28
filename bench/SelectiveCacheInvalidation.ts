@@ -11,7 +11,7 @@
 
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 function createLargeCreature(): Creature {
   const creature = new Creature(50, 5, {
@@ -138,13 +138,12 @@ function benchmarkSelectiveCacheInvalidation() {
   freshCreature.getConnectionSet();
   freshCreature.prebuildInwardIndex();
 
-  const addConn = new AddConnection(freshCreature);
   const connTimes: number[] = [];
   let added = 0;
 
   for (let i = 0; i < 100; i++) {
     const start = performance.now();
-    if (addConn.mutate()) {
+    if (takeMutationTurn(freshCreature, [{ operator: "ADD_CONN" }]).changed) {
       added++;
     }
     connTimes.push(performance.now() - start);

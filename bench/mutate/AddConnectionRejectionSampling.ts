@@ -1,5 +1,5 @@
 import { Creature } from "@creature";
-import { AddConnection } from "@mutate/AddConnection.ts";
+import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 
 /**
  * Benchmark for Issue #1587: Rejection sampling optimisation for AddConnection.
@@ -19,8 +19,7 @@ Deno.bench(
   () => {
     const creature = new Creature(5, 3, { layers: [{ count: 5 }] });
     creature.forwardOnly = true;
-    const addConn = new AddConnection(creature);
-    addConn.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   },
 );
 
@@ -30,8 +29,7 @@ Deno.bench(
   () => {
     const creature = new Creature(10, 5, { layers: [{ count: 15 }] });
     creature.forwardOnly = true;
-    const addConn = new AddConnection(creature);
-    addConn.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   },
 );
 
@@ -41,8 +39,7 @@ Deno.bench(
   () => {
     const creature = new Creature(20, 10, { layers: [{ count: 30 }] });
     creature.forwardOnly = true;
-    const addConn = new AddConnection(creature);
-    addConn.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   },
 );
 
@@ -52,7 +49,6 @@ Deno.bench(
   () => {
     const creature = new Creature(50, 20, { layers: [{ count: 80 }] });
     creature.forwardOnly = true;
-    const addConn = new AddConnection(creature);
-    addConn.mutate();
+    takeMutationTurn(creature, [{ operator: "ADD_CONN" }]);
   },
 );
