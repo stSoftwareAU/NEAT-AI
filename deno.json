@@ -6,8 +6,8 @@
   "neatCore": {
     "repo": "stSoftwareAU/NEAT-AI-core",
     "ref": "Develop",
-    "rev": "2d30ce7eda3108583957976fddb1dbe84b46d2fc",
-    "assetSha256": "e37d9b871f3d4170f07210c42cf90ef9b6a95921e149adab32efc75d656e8d74",
+    "rev": "8bbc320fa8669dcc9e1301d4e30629ecb4048c43",
+    "assetSha256": "45fa6f676d23475ea8c58b3833f2bf383342bccd0e2aa5ad3427a9afe47a6556",
     "memoryModel": "wasm64"
   },
   "publish": {
