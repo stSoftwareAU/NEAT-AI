@@ -102,13 +102,10 @@ for (const [index, recording] of CASES.entries()) {
       JSON.parse(JSON.stringify(creature.exportJSONUnchecked())),
       recording.saved ?? recording.input,
     );
-    // SubBackCon reloads the creature, so only core's graph keeps the objects.
-    if (recording.operator === "SUB_SELF_CONN") {
-      assert(
-        creature.neurons.every((neuron) => before.has(neuron)),
-        "a neuron that stayed was replaced",
-      );
-    }
+    assert(
+      creature.neurons.every((neuron) => before.has(neuron)),
+      "a neuron that stayed was replaced",
+    );
     const site = creature.neurons[mutation.lastMutationSiteIndex];
     const survives = creature.neurons.some((n) => n.uuid === recording.site);
     assertEquals(site?.uuid, survives ? recording.site! : undefined);

@@ -740,16 +740,15 @@ actionable error pointing at `./build.sh`.
   rewrite only: the ordered multi-op `applyCoordinatedStructuralCandidate` plan
   and the `applyRemoveNeuron` replay are still TypeScript.
 - **Synapse pruning** (`src/wasm/WasmPruneSynapse.ts`): `corePruneSynapse`
-  bridges the `SubConnection` (forward synapses) and `SubBackCon` (backward
-  synapses, Issue #4464) mutation operators onto core's `prune_synapse`, which
-  owns the cut of the named `(from, to, type)` triple, the bias fold, the `IF`
-  rewrites, the orphan cascade, canonicalisation and validation. The superseded
-  TypeScript rewrite — including `#wouldBreakIfNeuron`, which used to refuse any
-  removal that would leave an `IF` short a role — was removed in Issue #3976.
-  Candidate selection is deliberately still TypeScript for both operators,
-  because it is the operator's own policy rather than a rewrite rule. The other
-  recurrent operator, `SubSelfCon`, which removes a self-loop, goes to core's
-  `mutate_creature` (Issue #4453).
+  bridges the `SubConnection` mutation operator onto core's `prune_synapse`,
+  which owns the cut of the named `(from, to, type)` triple, the bias fold, the
+  `IF` rewrites, the orphan cascade, canonicalisation and validation. The
+  superseded TypeScript rewrite — including `#wouldBreakIfNeuron`, which used to
+  refuse any removal that would leave an `IF` short a role — was removed in
+  Issue #3976. Two things are deliberately still TypeScript: candidate
+  selection, which is the operator's own policy rather than a rewrite rule. The
+  recurrent operators `SubSelfCon` / `SubBackCon` use core's `mutate_creature`,
+  including candidate selection (Issue #4453).
 
 If you add a new read-heavy or hot-path operation that lives in core, **do not
 re-implement a TypeScript fallback** — fail fast via `requireWasm(...)` instead.
@@ -840,13 +839,13 @@ The two rules contributors most often trip over:
    (Issue #4295; `StdInverse` squash and unSquash stay TypeScript f64 as a
    documented exception), output-weight numeric validation
    (`validate_output_weights`, Issue #4339), hidden-neuron pruning
-   (`prune_neuron`, Issue #3975), synapse pruning in both directions
-   (`prune_synapse`, Issues #3976 and #4464), and graduated magnitude outlier
-   repair (`shrink_outlier` / `pick_outlier`, Issue #4340). Their wrappers in
-   `src/wasm/`, `src/architecture/Score.ts` and `src/propagate/` call into WASM
-   and fail fast if the bundle is unavailable — do not reintroduce `*TS`
-   fallbacks. Training (back-propagation) has no NEAT-AI wrapper: it runs only
-   in the Rust trainer (Issue #4240).
+   (`prune_neuron`, Issue #3975), forward-synapse pruning (`prune_synapse`,
+   Issue #3976), and graduated magnitude outlier repair (`shrink_outlier` /
+   `pick_outlier`, Issue #4340). Their wrappers in `src/wasm/`,
+   `src/architecture/Score.ts` and `src/propagate/` call into WASM and fail fast
+   if the bundle is unavailable — do not reintroduce `*TS` fallbacks. Training
+   (back-propagation) has no NEAT-AI wrapper: it runs only in the Rust trainer
+   (Issue #4240).
 
 ## 🔄 Feed-forward vs Recurrent Connections
 

@@ -13,7 +13,7 @@
  *
  * ```mermaid
  * flowchart LR
- *   TS["SubConnection / SubBackCon"] --> A["corePruneSynapse<br/>(this bridge)"]
+ *   TS["SubConnection"] --> A["corePruneSynapse<br/>(this bridge)"]
  *   A -->|"JSON request"| W["WASM prune_synapse"]
  *   W --> R["core prune_synapse —<br/>cut, compensate, IF rewrite,<br/>cascade, validate"]
  *   R -->|"JSON response"| A
