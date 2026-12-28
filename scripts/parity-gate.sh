@@ -33,14 +33,15 @@ Runs a focused subset of the quality gate for WASM parity.
 Options:
   --help, -h      Show this message and exit
   --skip-sync     Skip the `./build.sh` WASM sync step
-  --skip-deno     Skip the Deno parity and policy tests
+  --skip-deno     Skip the Rust library, the Deno parity and policy tests
   --dry-run       Print the steps that would run without executing them
 
 Steps (default, all enabled):
-  [1/3] Core dependency policy (test/scripts/CoreDependencyPolicy.ts)
-  [2/3] Sync WASM package from pinned neatCore.rev (./build.sh)
-  [3/3] TypeScript/Deno parity tests (scoring + MSE + creature JSON
-        + mutation + distance)
+  [1/4] Core dependency policy (test/scripts/CoreDependencyPolicy.ts)
+  [2/4] Sync WASM package from pinned neatCore.rev (./build.sh)
+  [3/4] Build and test the Rust library (neat-ai/)
+  [4/4] TypeScript/Deno parity tests (scoring + MSE + creature JSON +
+        mutation + distance + failure cache)
 
 Exit codes:
   0   All enabled steps passed
@@ -73,6 +74,7 @@ done
 
 RUN_POLICY=true
 RUN_SYNC=true
+RUN_RUST=true
 RUN_DENO=true
 
 if [ "$SKIP_SYNC" = true ]; then
@@ -80,12 +82,14 @@ if [ "$SKIP_SYNC" = true ]; then
 fi
 if [ "$SKIP_DENO" = true ]; then
   RUN_POLICY=false
+  RUN_RUST=false
   RUN_DENO=false
 fi
 
 TOTAL=0
 [ "$RUN_POLICY" = true ] && TOTAL=$((TOTAL + 1))
 [ "$RUN_SYNC" = true ] && TOTAL=$((TOTAL + 1))
+[ "$RUN_RUST" = true ] && TOTAL=$((TOTAL + 1))
 [ "$RUN_DENO" = true ] && TOTAL=$((TOTAL + 1))
 
 STEP=0
@@ -100,7 +104,8 @@ if [ "$DRY_RUN" = true ]; then
   echo ""
   [ "$RUN_POLICY" = true ] && progress "Core dependency policy check"
   [ "$RUN_SYNC" = true ] && progress "WASM package sync from NEAT-AI-core pin"
-  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + distance)"
+  [ "$RUN_RUST" = true ] && progress "Rust library build and tests"
+  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + distance + failure cache)"
   echo ""
   echo "Total: $TOTAL step(s)"
   exit 0
@@ -120,17 +125,25 @@ if [ "$RUN_SYNC" = true ]; then
   ./build.sh
 fi
 
+if [ "$RUN_RUST" = true ]; then
+  progress "Rust library build and tests..."
+  cargo build --release --locked --target-dir "$REPO_ROOT/target"
+  cargo test --release --locked --target-dir "$REPO_ROOT/target"
+fi
+
 if [ "$RUN_DENO" = true ]; then
-  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + distance)..."
-  deno test --config ./deno.json \
+  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + distance + failure cache)..."
+  NEAT_AI_LIB_PATH="$REPO_ROOT/target/release" deno test --config ./deno.json \
     --allow-read \
+    --allow-write \
     --allow-env \
     --allow-ffi \
     test/score/WasmJsScoreParity.ts \
     test/costs/MSE.ts \
     test/creature/CreatureRustRoundTrip.ts \
     test/mutate/RustMutationParity.ts \
-    test/breed/RustDistanceParity.ts
+    test/breed/RustDistanceParity.ts \
+    test/discovery/FailureCacheParity.ts
 fi
 
 echo ""

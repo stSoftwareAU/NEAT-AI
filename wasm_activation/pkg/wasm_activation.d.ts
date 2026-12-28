@@ -558,6 +558,32 @@ export function compute_reverse_topological_order(from_indices: Uint32Array | nu
 export function compute_score_components(weights: Float64Array | number[], biases: Float64Array | number[]): Float64Array;
 
 /**
+ * JS `cost_facts(cost_name: string) -> string`: [`cost_facts_json`].
+ */
+export function cost_facts(cost_name: string): string;
+
+/**
+ * JS `cost_finalise_mean(cost_name, error_sum, record_count) -> number`.
+ */
+export function cost_finalise_mean(cost_name: string, error_sum: number, record_count: number): number;
+
+/**
+ * JS `cost_output_squash(cost_name, outputs) -> string | undefined`.
+ */
+export function cost_output_squash(cost_name: string, outputs: number): string | undefined;
+
+/**
+ * JS `cost_record_error(cost_name, targets: Float32Array, outputs: Float32Array)
+ * -> number`; throws when core cannot score the record.
+ */
+export function cost_record_error(cost_name: string, targets: Float32Array | number[], outputs: Float32Array | number[]): number;
+
+/**
+ * JS `cost_should_stop_early(error, target_error, cost_name) -> boolean`.
+ */
+export function cost_should_stop_early(error: number, target_error: number, cost_name: string): boolean;
+
+/**
  * JS `creature_round_trip(request: string) -> string`.
  */
 export function creature_round_trip(request: string): string;
@@ -575,7 +601,7 @@ export function creature_validate_packed(request: Uint8Array | number[], memetic
 /**
  * Fused activate + Cross Entropy calculation for batch scoring.
  *
- * Cross Entropy formula per record: -(1/n) * Σ(t * log(o) + (1-t) * log(1-o))
+ * Cross Entropy formula per record ([`cross_entropy_record`]): -(1/n) * Σ(t * log(o) + (1-t) * log(1-o))
  * Output values are clamped to [1e-15, 1-1e-15] to prevent log(0).
  *
  * # Arguments
@@ -635,6 +661,14 @@ export function detect_cycles(from_indices: Uint32Array | number[], to_indices: 
 export function distribute_elastic_error(error: number, activations: Float32Array | number[], safe_zone_factors: Float32Array | number[], weights: Float32Array | number[], plank_constant: number): Float32Array;
 
 /**
+ * JS `father_renames(mother: string, mother_synapses: Float64Array, father:
+ * string, father_synapses: Float64Array, location_threshold: number) -> string`,
+ * each parent as [`father_renames_indexed`] has it; throws when one cannot be
+ * read.
+ */
+export function father_renames(mother: string, mother_synapses: Float64Array | number[], father: string, father_synapses: Float64Array | number[], location_threshold: number): string;
+
+/**
  * Fold observed constants through the canonical indexed batch implementation.
  * Arrays retain f64 values and avoid serialising a creature graph to JSON.
  */
@@ -653,9 +687,20 @@ export function free_training_state(): void;
 export function fused_error_distribution(neuron_squash_type: number, neuron_activation: number, neuron_target_activation: number, neuron_hint_value: number, upstream_squash_types: Uint8Array | number[], upstream_hint_values: Float32Array | number[], upstream_activations: Float32Array | number[], synapse_weights: Float32Array | number[]): Float32Array;
 
 /**
+ * JS `genetic_compatibility(mother: string, father: string) -> number`, each a
+ * JSON array of hidden neurons' UUIDs; throws when one is not.
+ */
+export function genetic_compatibility(mother: string, father: string): number;
+
+/**
  * JS `get_range(squash_type) -> Float32Array of [low, high]`.
  */
 export function get_range(squash_type: number): Float32Array;
+
+/**
+ * JS `gradient_depth(creature: string, samples: Float32Array, limit?) -> string`.
+ */
+export function gradient_depth(creature: string, samples: Float32Array | number[], limit?: number | null): string;
 
 /**
  * Check duplicate endpoint keys with the canonical ingestion grouping policy.
@@ -666,7 +711,7 @@ export function has_duplicate_synapses_indexed(from: Uint32Array | number[], to:
 /**
  * Fused activate + Hinge Loss calculation for batch scoring.
  *
- * Hinge formula per record: Σmax(0, 1 - target * output)
+ * Hinge formula per record ([`hinge_record`]): Σmax(0, 1 - target * output)
  * Note: Unlike MSE/MAE, Hinge does NOT divide by number of outputs per record.
  *
  * # Arguments
@@ -702,6 +747,17 @@ export function hinge_sum_batch_packed(network: CompiledNetwork, records: Float3
 export function init_training_state(num_synapses: number, num_neurons: number): void;
 
 /**
+ * JS `is_better_champion(candidate_score, best_score) -> boolean`.
+ */
+export function is_better_champion(candidate_score: number, best_score: number): boolean;
+
+/**
+ * JS `layer_bucket(source_only: Uint8Array, outputs, from: Uint32Array,
+ * to: Uint32Array, index) -> string`; throws when there is no such neuron.
+ */
+export function layer_bucket(source_only: Uint8Array | number[], outputs: number, from: Uint32Array | number[], to: Uint32Array | number[], index: number): string;
+
+/**
  * JS `limit_range(squash_type, value) -> number`.
  */
 export function limit_range(squash_type: number, value: number): number;
@@ -712,7 +768,7 @@ export function limit_range(squash_type: number, value: number): number;
  * Like `mse_sum_batch_packed`, this processes a batch of `[inputs..., targets...]` records
  * in a single WASM call, returning the sum of per-record MAE errors.
  *
- * MAE formula per record: (1/n) * Σ|target - output|
+ * MAE formula per record ([`mae_record`]): (1/n) * Σ|target - output|
  *
  * # Arguments
  * * `network` - The compiled network to activate
@@ -741,7 +797,7 @@ export function magnitude_penalty(value: number): number;
 /**
  * Fused activate + MAPE (Mean Absolute Percentage Error) calculation for batch scoring.
  *
- * MAPE formula per record: (1/n) * Σ|(output - target) / max(target, ε)|
+ * MAPE formula per record ([`mape_record`]): (1/n) * Σ|(output - target) / max(target, ε)|
  *
  * # Arguments
  * * `network` - The compiled network to activate
@@ -784,7 +840,7 @@ export function mse_sum_batch_packed(network: CompiledNetwork, records: Float32A
 /**
  * Fused activate + MSLE (Mean Squared Logarithmic Error) calculation for batch scoring.
  *
- * MSLE formula per record: Σ(log(max(target, ε)) - log(max(output, ε)))
+ * MSLE formula per record ([`msle_record`]): Σ(log(max(target, ε)) - log(max(output, ε)))
  * Note: Unlike MSE/MAE, MSLE does NOT divide by number of outputs per record.
  *
  * # Arguments
@@ -800,21 +856,16 @@ export function mse_sum_batch_packed(network: CompiledNetwork, records: Float32A
 export function msle_sum_batch_packed(network: CompiledNetwork, records: Float32Array | number[], input_size: number, num_outputs: number, forward_only: boolean): number;
 
 /**
- * JS `mutate_creature(request: string, random: () => number) -> string`, which
- * `mutate_creature_turn` replaces. It goes for NEAT-AI#4453, once NEAT-AI calls that.
- */
-export function mutate_creature(request: string, random: () => number): string;
-
-/**
  * JS `mutate_creature_turn(request: string, random: () => number) -> string`: every
  * mutation of a creature's turn, and the repair after them, in one copy of it.
  */
 export function mutate_creature_turn(request: string, random: () => number): string;
 
 /**
- * JS `pick_outlier(values: Float64Array, limit, draw) -> number`; throws on a refusal.
+ * JS `neuron_depths(source_only: Uint8Array, outputs, from: Uint32Array,
+ * to: Uint32Array) -> Uint32Array`.
  */
-export function pick_outlier(values: Float64Array | number[], limit: number, draw: number): number;
+export function neuron_depths(source_only: Uint8Array | number[], outputs: number, from: Uint32Array | number[], to: Uint32Array | number[]): Uint32Array;
 
 /**
  * JS `prune_neuron(request: string) -> string`.
@@ -934,9 +985,11 @@ export function scan_max_weight(weights: Float64Array | number[], biases: Float6
 export function score_verified_prune(request: string, scorer: (creature: string) => string, expired: () => boolean): string;
 
 /**
- * JS `shrink_outlier(value, limit) -> number`; throws on a refusal.
+ * JS `serial_chains(source_only: Uint8Array, outputs, from: Uint32Array,
+ * to: Uint32Array) -> Uint32Array`: for each chain, its first depth, how many
+ * members it has, and those.
  */
-export function shrink_outlier(value: number, limit: number): number;
+export function serial_chains(source_only: Uint8Array | number[], outputs: number, from: Uint32Array | number[], to: Uint32Array | number[]): Uint32Array;
 
 /**
  * JS `squash(squash_type, value)` → `apply_squash(SquashType, f32)`.
@@ -950,9 +1003,24 @@ export function squash(squash_type: number, value: number): number;
 export function sum_magnitude_penalties(weights: Float64Array | number[], biases: Float64Array | number[]): number;
 
 /**
+ * JS `synthetic_connections(request: string) -> string`.
+ */
+export function synthetic_connections(request: string): string;
+
+/**
+ * JS `training_config(options: string, random: () => number) -> string`.
+ */
+export function training_config(options: string, random: () => number): string;
+
+/**
  * JS `unsquash(squash_type, activation, hint)`.
  */
 export function unsquash(squash_type: number, activation: number, hint: number): number;
+
+/**
+ * JS `untrained_connections(weights: Float64Array, threshold?) -> Uint32Array`.
+ */
+export function untrained_connections(weights: Float64Array | number[], threshold?: number | null): Uint32Array;
 
 /**
  * JS `validate_output_weights(weights: Float32Array, outputs: number) -> string`.
@@ -1083,6 +1151,11 @@ export interface InitOutput {
     readonly compilednetwork_to_topology_json: (a: number, b: number) => [number, number];
     readonly compute_reverse_topological_order: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly compute_score_components: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly cost_facts: (a: number, b: number) => [number, number];
+    readonly cost_finalise_mean: (a: number, b: number, c: number, d: number) => number;
+    readonly cost_output_squash: (a: number, b: number, c: number) => [number, number];
+    readonly cost_record_error: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+    readonly cost_should_stop_early: (a: number, b: number, c: number, d: number) => number;
     readonly creature_round_trip: (a: number, b: number) => [number, number];
     readonly creature_validate: (a: number, b: number) => [number, number];
     readonly creature_validate_packed: (a: number, b: number, c: number, d: number) => [number, number];
@@ -1092,13 +1165,18 @@ export interface InitOutput {
     readonly distribute_elastic_error: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly errorrecorder_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number];
     readonly errorrecorder_record: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly father_renames: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly fold_traced_constants_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number, number];
     readonly free_training_state: () => void;
     readonly fused_error_distribution: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
+    readonly genetic_compatibility: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly get_range: (a: number) => [number, number];
+    readonly gradient_depth: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly has_duplicate_synapses_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
     readonly hinge_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly init_training_state: (a: number, b: number) => void;
+    readonly is_better_champion: (a: number, b: number) => number;
+    readonly layer_bucket: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly limit_range: (a: number, b: number) => number;
     readonly mae_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly magnitude_cost: () => number;
@@ -1107,9 +1185,8 @@ export interface InitOutput {
     readonly mean_magnitude_penalty: (a: number, b: number) => number;
     readonly mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
-    readonly mutate_creature: (a: number, b: number, c: any) => [number, number];
     readonly mutate_creature_turn: (a: number, b: number, c: any) => [number, number];
-    readonly pick_outlier: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly neuron_depths: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly prune_neuron: (a: number, b: number) => [number, number];
     readonly prune_synapse: (a: number, b: number) => [number, number];
     readonly read_all_neuron_state: () => [number, number];
@@ -1124,10 +1201,13 @@ export interface InitOutput {
     readonly scan_max_bias: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly scan_max_weight: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly score_verified_prune: (a: number, b: number, c: any, d: any) => [number, number];
-    readonly shrink_outlier: (a: number, b: number) => [number, number, number];
+    readonly serial_chains: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly squash: (a: number, b: number) => number;
     readonly sum_magnitude_penalties: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly synthetic_connections: (a: number, b: number) => [number, number];
+    readonly training_config: (a: number, b: number, c: any) => [number, number];
     readonly unsquash: (a: number, b: number, c: number) => number;
+    readonly untrained_connections: (a: number, b: number, c: number, d: number) => [number, number];
     readonly validate_output_weights: (a: number, b: number, c: number) => [number, number];
     readonly validate_range: (a: number, b: number) => number;
     readonly validate_structural_integrity: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number];

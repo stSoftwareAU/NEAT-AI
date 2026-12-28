@@ -14,7 +14,8 @@ export type DiscoveryErrorReason =
   | "TIMEOUT"
   | "DATA_CORRUPTION"
   | "INVALID_CREATURE"
-  | "DISK_SPACE_CRITICAL";
+  | "DISK_SPACE_CRITICAL"
+  | "CACHE_UNUSABLE";
 
 export class DiscoveryError extends Error {
   override readonly name = "DiscoveryError";

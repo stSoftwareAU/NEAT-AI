@@ -9,11 +9,9 @@
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import { Costs } from "../../mod.ts";
 import type { CostInterface } from "@costs/CostInterface.ts";
-import {
-  accumulationCostFor,
-  finaliseCostMean,
-  isRootOfMeanCost,
-} from "@costs/CostAggregation.ts";
+import { accumulationCostFor } from "@costs/BuiltInCost.ts";
+import { costFacts } from "@costs/CostTaskDescriptor.ts";
+import { wasmCostFinaliseMean } from "@wasm/WasmStandaloneFunctions.ts";
 
 class CustomCost implements CostInterface {
   getName(): string {
@@ -24,15 +22,15 @@ class CustomCost implements CostInterface {
   }
 }
 
-Deno.test("isRootOfMeanCost - only RMSE is aggregated under a root", () => {
-  assertEquals(isRootOfMeanCost("RMSE"), true);
+Deno.test("cost facts - only RMSE is aggregated under a root", () => {
+  assertEquals(costFacts("RMSE").rootOfMean, true);
   for (
     const name of ["MSE", "MAE", "MAPE", "MSLE", "HINGE", "CROSS_ENTROPY"]
   ) {
-    assertEquals(isRootOfMeanCost(name), false, `${name} is a plain mean`);
+    assertEquals(costFacts(name).rootOfMean, false, `${name} is a plain mean`);
   }
-  assertEquals(isRootOfMeanCost("CUSTOM_TEST_COST"), false);
-  assertEquals(isRootOfMeanCost(""), false);
+  assertEquals(costFacts("CUSTOM_TEST_COST").rootOfMean, false);
+  assertEquals(costFacts("").rootOfMean, false);
 });
 
 Deno.test("accumulationCostFor - RMSE accumulates with MSE", () => {
@@ -54,16 +52,16 @@ Deno.test("accumulationCostFor - every other cost accumulates with itself", () =
   assertStrictEquals(accumulationCostFor(custom), custom);
 });
 
-Deno.test("finaliseCostMean - mean-style costs divide, RMSE roots the mean", () => {
-  assertEquals(finaliseCostMean("MSE", 8, 2), 4);
-  assertEquals(finaliseCostMean("RMSE", 8, 2), 2);
-  assertEquals(finaliseCostMean("MAE", 9, 3), 3);
-  assertEquals(finaliseCostMean("CUSTOM_TEST_COST", 9, 3), 3);
+Deno.test("dataset error - mean-style costs divide, RMSE roots the mean", () => {
+  assertEquals(wasmCostFinaliseMean("MSE", 8, 2), 4);
+  assertEquals(wasmCostFinaliseMean("RMSE", 8, 2), 2);
+  assertEquals(wasmCostFinaliseMean("MAE", 9, 3), 3);
+  assertEquals(wasmCostFinaliseMean("CUSTOM_TEST_COST", 9, 3), 3);
 });
 
-Deno.test("finaliseCostMean - edge cases: zero error and a single record", () => {
-  assertEquals(finaliseCostMean("RMSE", 0, 5), 0);
-  assertEquals(finaliseCostMean("MSE", 0, 5), 0);
-  assertEquals(finaliseCostMean("RMSE", 0.25, 1), 0.5);
-  assertEquals(finaliseCostMean("MSE", 0.25, 1), 0.25);
+Deno.test("dataset error - edge cases: zero error and a single record", () => {
+  assertEquals(wasmCostFinaliseMean("RMSE", 0, 5), 0);
+  assertEquals(wasmCostFinaliseMean("MSE", 0, 5), 0);
+  assertEquals(wasmCostFinaliseMean("RMSE", 0.25, 1), 0.5);
+  assertEquals(wasmCostFinaliseMean("MSE", 0.25, 1), 0.25);
 });

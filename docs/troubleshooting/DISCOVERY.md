@@ -13,6 +13,8 @@ diagnostic flow. See the index in
 ## Table of contents
 
 - [Building NEAT-AI-Discovery locally](#-building-neat-ai-discovery-locally)
+- [Installing libneat_ai](#-installing-libneat_ai)
+- [A cache file cannot be used](#-a-cache-file-cannot-be-used)
 - [Setting NEAT_AI_DISCOVERY_LIB_PATH](#-setting-neat_ai_discovery_lib_path)
 - [Architecture mismatch errors (arm64 vs x86)](#-architecture-mismatch-errors-arm64-vs-x86)
 - [Discovery is always optional](#-discovery-is-always-optional)
@@ -33,6 +35,34 @@ cargo build --release
 ```
 
 The build script installs the library to `~/.cargo/lib/`.
+
+## 🔧 Installing libneat_ai
+
+**Symptom:** a discovery run stops with "NEAT-AI needs its Rust library,
+libneat_ai.so, and it is in none of: …".
+
+Discovery's failure cache is part of NEAT-AI's own Rust library
+([RUST_LIBRARY.md](../RUST_LIBRARY.md)), which is separate from
+NEAT-AI-Discovery's. Every machine that runs discovery needs both. The package
+on JSR does not carry it, so install it from a checkout of this repository:
+
+```bash
+cd NEAT-AI
+./scripts/runlib.sh
+```
+
+The library goes to `~/.cargo/lib/`. To keep it somewhere else, set
+`NEAT_AI_LIB_PATH` to the file or to the folder that it is in. A process with
+restricted permissions needs `--allow-ffi` as well.
+
+## 🔧 A cache file cannot be used
+
+**Symptom:** a discovery run stops with a `CACHE_UNUSABLE` error that names a
+file in the failure cache.
+
+The file is damaged, was written by another version, or cannot be read or
+written. Check the disk and the permissions. If the file itself is damaged,
+delete that one file: the run then evaluates its candidate again.
 
 ## 🔧 Setting NEAT_AI_DISCOVERY_LIB_PATH
 

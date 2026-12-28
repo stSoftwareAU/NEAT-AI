@@ -5,35 +5,13 @@
 
 import type { CostInterface } from "@costs/CostInterface.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
-import { CrossEntropy } from "@costs/CrossEntropy.ts";
-import { HINGE } from "@costs/HINGE.ts";
-import { MAE } from "@costs/MAE.ts";
-import { MAPE } from "@costs/MAPE.ts";
-import { MSE } from "@costs/MSE.ts";
-import { MSLE } from "@costs/MSLE.ts";
-import { RMSE } from "@costs/RMSE.ts";
+import {
+  BUILT_IN_COST_NAMES,
+  BuiltInCost,
+  type BuiltInCostName,
+} from "@costs/BuiltInCost.ts";
 
-/**
- * Built-in cost names supported by this library.
- *
- * These are exposed as a `readonly` tuple so TypeScript can provide:
- * - IDE autocompletion for known values
- * - compile-time prevention of invalid values (eg. "XYZ")
- */
-export const BUILT_IN_COST_NAMES = [
-  CrossEntropy.NAME,
-  MSE.NAME,
-  // RMSE sits next to MSE: it reuses the MSE squared-error sum and only adds a
-  // host-side `sqrt`, mirroring the rust `CostKind` ordering (NEAT-AI-scorer#340).
-  RMSE.NAME,
-  MAE.NAME,
-  MAPE.NAME,
-  MSLE.NAME,
-  HINGE.NAME,
-] as const;
-
-/** Union of built-in cost name string literals. */
-export type BuiltInCostName = typeof BUILT_IN_COST_NAMES[number];
+export { BUILT_IN_COST_NAMES, type BuiltInCostName };
 
 /**
  * Cost name used throughout configuration.
@@ -65,14 +43,9 @@ export class Costs {
       return; // Already initialized
     }
 
-    // Register predefined cost functions using their getName() method
-    this.registerFromInstance(new CrossEntropy());
-    this.registerFromInstance(new MSE());
-    this.registerFromInstance(new RMSE());
-    this.registerFromInstance(new MAE());
-    this.registerFromInstance(new MAPE());
-    this.registerFromInstance(new MSLE());
-    this.registerFromInstance(new HINGE());
+    for (const name of BUILT_IN_COST_NAMES) {
+      this.costRegistry.set(name, () => new BuiltInCost(name));
+    }
   }
 
   /**
