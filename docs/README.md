@@ -317,6 +317,9 @@ Project-level policies, audits, and release plumbing.
   rationale, and how to add the line to new entry points.
 - **[TS_RUST_MIGRATION.md](TS_RUST_MIGRATION.md)** — TypeScript → Rust migration
   milestone roadmap.
+- **[RUST_LIBRARY.md](RUST_LIBRARY.md)** — where the Rust library lives, what it
+  offers first, and how TypeScript calls it while both exist (Issue #4451), with
+  the [use of every `mod.ts` export](evidence/mod-exports-4451.md).
 - **[RUST_EXTENSION_WRITE_PATH_AUDIT.md](RUST_EXTENSION_WRITE_PATH_AUDIT.md)** —
   per-extension verdict on which Rust extensions write creature JSON, pinned to
   commit SHAs so the greps can be re-run (Issue #3751).

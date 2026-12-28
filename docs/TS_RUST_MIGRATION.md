@@ -275,6 +275,8 @@ over, as its [cutover evidence](COMPACTION_RUST_CUTOVER.md) shows.
 
 - [ENGINEERING_PRINCIPLES.md](ENGINEERING_PRINCIPLES.md) — the canonical
   family-wide policy this ledger follows.
+- [RUST_LIBRARY.md](RUST_LIBRARY.md) — where the Rust library lives and which
+  repository each remaining step lands in (Issue #4451).
 - [`docs/README.md`](README.md) — topic index for all NEAT-AI docs.
 - [DISCOVERY_ARCHITECTURE.md](DISCOVERY_ARCHITECTURE.md) — TS ↔ Rust FFI flow
   diagram, two-phase pipeline, cache layer.

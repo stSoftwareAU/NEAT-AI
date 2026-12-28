@@ -1,0 +1,220 @@
+# 🦀 The Rust library: where it lives and what it offers
+
+NEAT-AI is moving from TypeScript to Rust
+([Issue #4449](https://github.com/stSoftwareAU/NEAT-AI/issues/4449)). At the end
+of that move a Rust program needs one crate (a Rust package) to depend on. This
+document says where that crate lives, what it offers first, and how the
+TypeScript package calls it while parts of both exist. The maintainer's decision
+is recorded on
+[Issue #4451](https://github.com/stSoftwareAU/NEAT-AI/issues/4451).
+
+The rules that every step follows are in
+[ENGINEERING_PRINCIPLES.md](ENGINEERING_PRINCIPLES.md). What has moved so far is
+in [TS_RUST_MIGRATION.md](TS_RUST_MIGRATION.md).
+
+## 🎯 The decision in short
+
+- **The evolution code lives in this repository**, as a Cargo workspace with one
+  crate, `neat-ai`.
+- **Code that works on creatures in memory goes to
+  [NEAT-AI-core](https://github.com/stSoftwareAU/NEAT-AI-core)**: the creature
+  type, its JSON, its validation, the mutation operators, genetic distance and
+  crossover.
+- **The TypeScript package calls both in the ways that it already uses**:
+  NEAT-AI-core through the WebAssembly (WASM) bundle, and the new crate as a
+  native library through Deno's Foreign Function Interface (FFI).
+
+```mermaid
+flowchart TD
+    App["Rust program"] --> Lib["neat-ai crate<br/>(this repository)"]
+    TS["TypeScript package<br/>(until it is retired)"] -- "native library, FFI" --> Lib
+    TS -- "WASM bundle" --> Core
+    Lib --> Disc["NEAT-AI-Discovery"]
+    Lib --> Back["NEAT-AI-Backpropagation"]
+    Lib --> Score["NEAT-AI-scorer"]
+    Lib --> Core["NEAT-AI-core"]
+    Disc --> Core
+    Back --> Core
+    Score --> Core
+```
+
+## 🏠 The three homes compared
+
+The evolution loop calls the scorer, NEAT-AI-Backpropagation and
+NEAT-AI-Discovery. Each of those already depends on a released version of
+NEAT-AI-core. So the crate that holds the loop has to sit above all four.
+
+| Question                       | Crate in NEAT-AI-core                                                                      | Workspace in this repository                                                                         | New repository                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Direction of dependencies      | A ring. Core would need a release of each engine, and each engine needs a release of core. | One way. The crate sits above the engines and nothing below it depends on it.                        | One way.                                                                   |
+| What core's other users build  | The GPU and Parquet libraries join the workspace, its lock file and its checks.            | No change for them.                                                                                  | No change for them.                                                        |
+| Moving one step                | The Rust lands in core, is released and pinned, and then the TypeScript is deleted here.   | One PR adds the Rust, runs the existing TypeScript tests against it and deletes the TypeScript.      | As for core: a release and a pin sit between the two halves of every step. |
+| Name, issues, history and tags | They split between two repositories.                                                       | They stay. Each release here already makes a `v<version>` tag, which is how the family pins a crate. | They split, and this repository ends as an archive.                        |
+| Continuous integration (CI)    | Core's checks also cover the evolution code.                                               | Two toolchains until the TypeScript is retired, then Rust only.                                      | One toolchain, but about a dozen workflows to copy and keep in step.       |
+| Verdict                        | Right for the in-memory code, wrong for the loop.                                          | **Chosen for the loop.**                                                                             | Costs more at every step, and gains only a clean start.                    |
+
+A ring of releases is the deciding fault of the first home. A core release
+starts an update in each engine, and each engine's release would then start an
+update in core. While the pins disagree, Cargo also locks two copies of
+`neat-core`, and a creature from one copy is not the same type as a creature
+from the other.
+
+### What this choice costs
+
+- [CORE_DEPENDENCY_POLICY.md](CORE_DEPENDENCY_POLICY.md) and
+  [EXTERNAL_NEAT_AI_CORE.md](EXTERNAL_NEAT_AI_CORE.md) say that this repository
+  holds no Rust. The PR that adds the crate changes both. Shared numerical code
+  still belongs in NEAT-AI-core.
+- Every engine must pin the same NEAT-AI-core release as the crate.
+  NEAT-AI-Forests has the same need for its two pins, and its
+  `scripts/check-neat-core-version.sh` is the check to reuse.
+- `scripts/family-pins.sh`, which moves the family's pins, accepts only
+  repository names that start with `NEAT-AI-`. Its one home is NEAT-AI-core, and
+  it needs a small change there to accept `NEAT-AI` too.
+- NEAT-AI-Discovery uses `wgpu` 30 and the scorer uses `wgpu` 31. One library
+  that holds both would carry the GPU code twice until they agree.
+- The four engines have not yet been linked into one library. The first step
+  that needs two of them has to prove it.
+
+## ✂️ Which side a piece belongs on
+
+Put a piece in **NEAT-AI-core** when it needs only creatures, numbers and the
+random draws that the caller hands in. Put it in the **`neat-ai` crate** when it
+needs files, threads, a clock, a GPU, or a choice about how a run goes.
+
+| Issue                                                        | Moves                                          | Home                                          |
+| ------------------------------------------------------------ | ---------------------------------------------- | --------------------------------------------- |
+| [#4452](https://github.com/stSoftwareAU/NEAT-AI/issues/4452) | Creature type, validation and JSON             | NEAT-AI-core, on the type that it already has |
+| [#4453](https://github.com/stSoftwareAU/NEAT-AI/issues/4453) | Mutation operators                             | NEAT-AI-core                                  |
+| [#4454](https://github.com/stSoftwareAU/NEAT-AI/issues/4454) | Genetic distance, crossover, choice of parents | NEAT-AI-core                                  |
+| [#4455](https://github.com/stSoftwareAU/NEAT-AI/issues/4455) | Discovery cycle: caches, candidates, runner    | `neat-ai` crate                               |
+| [#4456](https://github.com/stSoftwareAU/NEAT-AI/issues/4456) | Training, fine tuning and intelligent design   | `neat-ai` crate                               |
+| [#4457](https://github.com/stSoftwareAU/NEAT-AI/issues/4457) | Options, species, selection and the loop       | `neat-ai` crate                               |
+| [#4458](https://github.com/stSoftwareAU/NEAT-AI/issues/4458) | Retires the TypeScript package                 | This repository, which is then only Rust      |
+
+The choice of parents goes to core because it is arithmetic on scores and
+distances with draws from the caller. The species and budgets that feed it stay
+with the loop.
+
+The crate is created by the first step that needs it, #4455 or #4456. An empty
+crate made earlier would only be something to maintain.
+
+## 🔌 The smallest public interface
+
+`mod.ts` exports 252 names. Code in the other public repositories uses 20 of
+them, and all of that code is in NEAT-AI-Examples. The full list, with where
+each name is used, is in
+[evidence/mod-exports-4451.md](evidence/mod-exports-4451.md).
+
+| Status        | Exports | What happens to them                                             |
+| ------------- | ------- | ---------------------------------------------------------------- |
+| Used          | 20      | Covered by the interface below, or no longer needed, as listed   |
+| Own code only | 5       | Move with the code around them, and stay private                 |
+| Test only     | 76      | Stay private. Each test moves with the code that it checks       |
+| Unused        | 151     | Not offered in Rust. One is added when a real caller asks for it |
+
+Private programs were not read. Each one's imports are checked against the full
+list before the TypeScript package is retired.
+
+### From the `neat-ai` crate
+
+The names below are a proposal. The step that adds each one settles its exact
+form.
+
+| Rust                                          | Replaces                                                                  | First caller                       |
+| --------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------- |
+| `evolve_dir(seed, data_dir, &options)`        | `Creature.evolveDir`, `Creature.evolveDataSet`                            | Most examples                      |
+| `score_dir(creature, data_dir, &options)`     | `Creature.scoreDir`                                                       | Most examples, to check a champion |
+| `discovery_dir(creature, data_dir, &options)` | `Creature.discoveryDir`                                                   | `discovery_at_scale`               |
+| `improve_squashes(creature, …)`               | `scanForSquashImprovements`, `combineImprovements`, `alternativeSquashes` | `intelligent_design`               |
+| `EvolveOptions`                               | `NeatOptions`                                                             | Every caller of `evolve_dir`       |
+| `EvolveResult`                                | The result of `evolveDir`                                                 | Every caller of `evolve_dir`       |
+| `EvolveEvent`, given to a callback            | `TrainingEvent`, `onTrainingEvent`                                        | `mnist_classification`             |
+
+`evolve_dir` returns the champion in its result. The TypeScript method changes
+the creature that it was called on, which Rust callers would find surprising. A
+run also takes a stop signal, so that an interrupted run keeps its best
+creature.
+
+`EvolveOptions` starts with the options that the examples set. The names stay
+the same, in Rust's spelling:
+
+- **When to stop:** `targetError`, `iterations`, `timeoutMinutes`.
+- **The population:** `creatures`, `populationSize`, `elitism`, `mutationRate`,
+  `mutationAmount`, `costOfGrowth`, `costName`, `seed`, `threads`.
+- **Training:** `trainPerGen`, `trainingSampleRate`.
+- **Discovery:** `discoverySampleRate`, `discoveryBatchSize`,
+  `discoveryMaxNeurons`, `discoveryRecordTimeOutMinutes`,
+  `discoveryAnalysisTimeoutMinutes`.
+- **What it saves and reports:** `experimentStore`, `log`, `logLevel`,
+  `verbose`, `onTrainingEvent`.
+
+The other options come across with the code that reads them, because #4457 keeps
+their names, defaults and checks. An option that no caller sets is a candidate
+to drop there, with its reason.
+
+### From NEAT-AI-core
+
+The `neat-ai` crate re-exports these, so that a caller needs one dependency.
+
+| Rust                                              | Replaces                              |
+| ------------------------------------------------- | ------------------------------------- |
+| `Creature::new`, `Creature::for_dataset`          | `new Creature`, `Creature.forDataset` |
+| `Creature::from_json`, `to_json`                  | `Creature.fromJSON`, `exportJSON`     |
+| `activate`, `clear_state`, `validate`             | The methods of the same names         |
+| `connect`, `disconnect`                           | The methods of the same names         |
+| `uuid`                                            | `CreatureUtil.makeUUID`               |
+| `CreatureExport`, `NeuronExport`, `SynapseExport` | The types of the same names           |
+| `DatasetFactoryOptions`                           | The type of the same name             |
+| The traced constant fold that core already has    | `foldTracedConstantsIndexed`          |
+
+### Used today, and not carried over
+
+- `setMaxCachedWasmCreatureActivations`: there is no WASM cache in Rust.
+- `createSeededRng` and `setRandomNumberGenerator`: the `seed` option replaces a
+  random number generator that the whole process shares.
+- `safeWriteJson`: writing a file is not evolution. The examples keep their own
+  helper.
+- `EpisodeAdapter`, `StepResult`, `EvolveRLOptions` and `EvolveRLMilestone`:
+  these belong to `evolveRL`, which #4457 plans as its own issue. The seven
+  examples that call it wait for that issue.
+
+## 🌉 How TypeScript calls the Rust while both exist
+
+Both routes are in use today, so no new mechanism is needed.
+
+| Route          | For                 | As today in                                                                                                          |
+| -------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| WASM bundle    | NEAT-AI-core pieces | `src/wasm/`, vendored by `build.sh` and pinned in `deno.json`                                                        |
+| Native library | `neat-ai` crate     | `src/architecture/training/NativeBackpropLibrary.ts`, which opens `libneat_ai_backpropagation` through `Deno.dlopen` |
+
+- **One native library, not one per engine.** `libneat_ai` holds the crate and
+  the engines that it calls. When a step moves to the crate, TypeScript stops
+  opening that engine's own library.
+- **Whole steps cross the boundary, not single operations.** A call passes
+  creatures as JSON and data as directory paths, and gets JSON back. The crate
+  does not call back into TypeScript in the middle of a step. Once the loop has
+  moved, its events are the only thing that crosses the other way, also as JSON.
+- **Each step has one owner.** The PR that connects the Rust deletes the
+  TypeScript for that step
+  ([principle 6](ENGINEERING_PRINCIPLES.md#6-migrate-typescript--rust-incrementally-and-finish-each-step)).
+  If the library is missing, the call fails and says so. It never falls back
+  ([principle 7](ENGINEERING_PRINCIPLES.md#7-no-fallback-no-shadow-implementation-no-long-lived-dual-path)).
+- **The same tests judge both.** The existing TypeScript tests run against the
+  Rust in the same PR, and the [parity gate](PARITY_GATE.md) decides when the
+  TypeScript may go.
+- **One version.** The crate and the package carry the same version number and
+  the same `v<version>` tag, so one pin names both.
+
+The order follows from this. The loop stays in TypeScript and calls the Rust
+steps until #4457. From then on `evolveDir` in TypeScript is one call into the
+crate, and #4458 deletes it.
+
+## 📚 See also
+
+- [ENGINEERING_PRINCIPLES.md](ENGINEERING_PRINCIPLES.md): the rules for every
+  migration.
+- [TS_RUST_MIGRATION.md](TS_RUST_MIGRATION.md): what has moved and what is next.
+- [CORE_DEPENDENCY_POLICY.md](CORE_DEPENDENCY_POLICY.md): how the WASM bundle is
+  pinned and rolled back.
+- [GLOSSARY.md](GLOSSARY.md): the terms used here.
