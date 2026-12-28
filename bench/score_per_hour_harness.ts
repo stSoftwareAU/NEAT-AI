@@ -44,6 +44,7 @@ import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
+import type { CostName } from "../src/Costs.ts";
 import type { TrainingEvent } from "@config/TrainingEvent.ts";
 import {
   createSeededRng,
@@ -68,9 +69,9 @@ export interface HarnessConfig {
   readonly sampleCount: number;
   /** Population size (`worker/learn.sh` production value is 20). */
   readonly populationSize: number;
-  /** Hard generation cap — the run also stops at `timeBudgetMs`. */
+  /** Generation cap, `0` for none — the run also stops at `timeBudgetMs`. */
   readonly maxGenerations: number;
-  /** Wall-clock budget in milliseconds (learn.sh ≈ 45 min; sampler ≈ 1 h). */
+  /** Wall-clock budget in milliseconds, `0` for none (learn.sh ≈ 45 min; sampler ≈ 1 h). */
   readonly timeBudgetMs: number;
   /** Worker threads (1 keeps the harness deterministic and portable). */
   readonly threads: number;
@@ -98,6 +99,14 @@ export interface HarnessConfig {
    * data so the harness can sanity-check against real data where cheap.
    */
   readonly trainDataPath?: string;
+  /**
+   * Optional path to the creature to start from, as exported JSON (Issue
+   * #4493). When set it replaces the generated topology, so `scale`,
+   * `inputCount` and `outputCount` are not used.
+   */
+  readonly creaturePath?: string;
+  /** Cost to score with; the library's own default when omitted. */
+  readonly costName?: CostName;
   /**
    * Extra `NeatOptions` merged into the `evolveDataSet` call (Issue #3400).
    * Lets a config sweep vary the evolution-mode flags plus the
@@ -180,6 +189,8 @@ export function withConfigDefaults(
     trainPerGen: partial.trainPerGen ?? 0,
     discoverySampleRate: partial.discoverySampleRate ?? -1,
     trainDataPath: partial.trainDataPath,
+    creaturePath: partial.creaturePath,
+    costName: partial.costName,
     extraOptions: partial.extraOptions,
   };
 }
@@ -222,13 +233,18 @@ export async function runScorePerHourHarness(
 ): Promise<HarnessResult> {
   const now = options.now ?? (() => performance.now());
 
-  const creatureRng = createSeededRng(config.seed);
-  const creatureExport: CreatureExport = generateProductionCreature(
-    config.inputCount,
-    config.outputCount,
-    creatureRng,
-    { scale: config.scale },
-  );
+  if (config.maxGenerations === 0 && config.timeBudgetMs === 0) {
+    throw new Error("a run needs a generation cap or a time budget");
+  }
+
+  const creatureExport: CreatureExport = config.creaturePath
+    ? JSON.parse(await Deno.readTextFile(config.creaturePath))
+    : generateProductionCreature(
+      config.inputCount,
+      config.outputCount,
+      createSeededRng(config.seed),
+      { scale: config.scale },
+    );
 
   let trainingData: DataRecordInterface[];
   let usedRealTrainData = false;
@@ -251,7 +267,8 @@ export async function runScorePerHourHarness(
   const evolveOptions: NeatOptions = {
     // Sweep-supplied knobs first; harness-controlled fields below win.
     ...config.extraOptions,
-    iterations: config.maxGenerations,
+    ...(config.costName ? { costName: config.costName } : {}),
+    ...(config.maxGenerations ? { iterations: config.maxGenerations } : {}),
     timeoutMinutes: config.timeBudgetMs / 60_000,
     targetError: 0,
     populationSize: config.populationSize,
@@ -593,6 +610,8 @@ function parseArgs(args: string[]): {
     trainPerGen: num("train-per-gen"),
     discoverySampleRate: num("discovery-sample-rate"),
     trainDataPath: map.get("train-data"),
+    creaturePath: map.get("creature"),
+    costName: map.get("cost") as CostName | undefined,
   });
 
   return { config, out: map.get("out"), baseline: map.get("baseline") };
