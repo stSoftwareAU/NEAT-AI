@@ -102,6 +102,13 @@ export class CompiledNetwork {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Activate the network with the given input values
+     * Returns the output values
+     * Issue #1175 - Uses typed structs for better cache locality
+     * Issue #1177 - Inlines common squash functions to avoid function call overhead
+     */
+    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
+    /**
      * Activate the network with tracing for backpropagation support
      * Issue #1121 - WASM Migration Phase 4: activateAndTrace
      * Issue #1173 - Pre-allocate `Vec<f32>` buffers in CompiledNetwork struct
@@ -143,13 +150,6 @@ export class CompiledNetwork {
      * [outputs..., activations..., hints..., trace_data...]
      */
     activate_and_trace_batch_4way(inputs: Float32Array | number[], input_size: number, num_outputs: number): Float32Array;
-    /**
-     * Activate the network with the given input values
-     * Returns the output values
-     * Issue #1175 - Uses typed structs for better cache locality
-     * Issue #1177 - Inlines common squash functions to avoid function call overhead
-     */
-    activate(input: Float32Array | number[], num_outputs: number): Float32Array;
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
      * Issue #1171 - Avoids per-call Float32Array allocation overhead
@@ -246,6 +246,47 @@ export class ErrorRecorder {
      * Record one sample.
      */
     record(activations: Float32Array | number[], expected: Float32Array | number[]): Float64Array;
+}
+
+/**
+ * JS `new FitnessRanking(scores: Float64Array)`: candidates ranked once, to
+ * choose many parents from.
+ */
+export class FitnessRanking {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * See [`FitnessRanking::adjusted_total`].
+     */
+    adjusted_total(): number;
+    /**
+     * See [`FitnessRanking::fitness_proportionate`].
+     */
+    fitness_proportionate(random: () => number): number;
+    /**
+     * See [`FitnessRanking::min`].
+     */
+    min(): number;
+    /**
+     * Rank them; throws when there are none.
+     */
+    constructor(scores: Float64Array | number[]);
+    /**
+     * The candidates, best first.
+     */
+    order(): Uint32Array;
+    /**
+     * See [`FitnessRanking::power`].
+     */
+    power(power: number, random: () => number): number;
+    /**
+     * See [`FitnessRanking::total`].
+     */
+    total(): number;
+    /**
+     * See [`FitnessRanking::tournament`].
+     */
+    tournament(size: number, probability: number, random: () => number): number;
 }
 
 /**
@@ -723,6 +764,13 @@ export function get_range(squash_type: number): Float32Array;
 export function gradient_depth(creature: string, samples: Float32Array | number[], limit?: number | null): string;
 
 /**
+ * JS `group_relative_advantages(scores: Float64Array, species: Int32Array,
+ * centred_rank: boolean, min_cohort_size?, eps?, clip?) -> Float64Array`; throws
+ * when one array is longer. A centred rank has no `eps` or `clip`.
+ */
+export function group_relative_advantages(scores: Float64Array | number[], species: Int32Array | number[], centred_rank: boolean, min_cohort_size?: number | null, eps?: number | null, clip?: number | null): Float64Array;
+
+/**
  * Check duplicate endpoint keys with the canonical ingestion grouping policy.
  * The host may skip JSON coalescing only when this answers false.
  */
@@ -836,6 +884,11 @@ export function mape_sum_batch_packed(network: CompiledNetwork, records: Float32
  * values are skipped, and no finite value answers 0. Never throws.
  */
 export function mean_magnitude_penalty(values: Float64Array | number[]): number;
+
+/**
+ * JS `most_diverse(count, compatibility) -> number`.
+ */
+export function most_diverse(count: number, compatibility: (position: number) => number): number;
 
 /**
  * Fused activate + MSE (Mean Squared Error) calculation for batch scoring.
@@ -1012,6 +1065,18 @@ export function score_verified_prune(request: string, scorer: (creature: string)
 export function serial_chains(source_only: Uint8Array | number[], outputs: number, from: Uint32Array | number[], to: Uint32Array | number[]): Uint32Array;
 
 /**
+ * JS `shared_fitness(scores: Float64Array, species: Int32Array) -> Float64Array`;
+ * throws when one is longer.
+ */
+export function shared_fitness(scores: Float64Array | number[], species: Int32Array | number[]): Float64Array;
+
+/**
+ * JS `soft_compatibility_gate(count, power, max_draws, random, compatibility) ->
+ * number`.
+ */
+export function soft_compatibility_gate(count: number, power: number, max_draws: number, random: () => number, compatibility: (position: number) => number): number;
+
+/**
  * JS `squash(squash_type, value)` → `apply_squash(SquashType, f32)`.
  */
 export function squash(squash_type: number, value: number): number;
@@ -1026,6 +1091,11 @@ export function sum_magnitude_penalties(weights: Float64Array | number[], biases
  * JS `synthetic_connections(request: string) -> string`.
  */
 export function synthetic_connections(request: string): string;
+
+/**
+ * JS `tournament_size(population, min_size?, exponent?, cap_fraction?) -> number`.
+ */
+export function tournament_size(population: number, min_size?: number | null, exponent?: number | null, cap_fraction?: number | null): number;
 
 /**
  * JS `training_config(options: string, random: () => number) -> string`.
@@ -1140,6 +1210,7 @@ export interface InitOutput {
     readonly __wbg_bredchild_free: (a: number, b: number) => void;
     readonly __wbg_compilednetwork_free: (a: number, b: number) => void;
     readonly __wbg_errorrecorder_free: (a: number, b: number) => void;
+    readonly __wbg_fitnessranking_free: (a: number, b: number) => void;
     readonly accumulate_bias_batch_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly accumulate_bias_batch_8way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly accumulate_bias_persistent_4way: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
@@ -1190,12 +1261,21 @@ export interface InitOutput {
     readonly errorrecorder_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number) => [number, number, number];
     readonly errorrecorder_record: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly father_renames: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
+    readonly fitnessranking_adjusted_total: (a: number) => number;
+    readonly fitnessranking_fitness_proportionate: (a: number, b: any) => [number, number, number];
+    readonly fitnessranking_min: (a: number) => number;
+    readonly fitnessranking_new: (a: number, b: number) => [number, number, number];
+    readonly fitnessranking_order: (a: number) => [number, number];
+    readonly fitnessranking_power: (a: number, b: number, c: any) => [number, number, number];
+    readonly fitnessranking_total: (a: number) => number;
+    readonly fitnessranking_tournament: (a: number, b: number, c: number, d: any) => [number, number, number];
     readonly fold_traced_constants_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number) => [number, number, number, number];
     readonly free_training_state: () => void;
     readonly fused_error_distribution: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
     readonly genetic_compatibility: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly get_range: (a: number) => [number, number];
     readonly gradient_depth: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly group_relative_advantages: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
     readonly has_duplicate_synapses_indexed: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number];
     readonly hinge_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly init_training_state: (a: number, b: number) => void;
@@ -1207,6 +1287,7 @@ export interface InitOutput {
     readonly magnitude_penalty: (a: number) => [number, number, number];
     readonly mape_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly mean_magnitude_penalty: (a: number, b: number) => number;
+    readonly most_diverse: (a: number, b: any) => [number, number, number];
     readonly mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly mutate_creature_turn: (a: number, b: number, c: any) => [number, number];
@@ -1226,9 +1307,12 @@ export interface InitOutput {
     readonly scan_max_weight: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly score_verified_prune: (a: number, b: number, c: any, d: any) => [number, number];
     readonly serial_chains: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly shared_fitness: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly soft_compatibility_gate: (a: number, b: number, c: number, d: any, e: any) => [number, number, number];
     readonly squash: (a: number, b: number) => number;
     readonly sum_magnitude_penalties: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly synthetic_connections: (a: number, b: number) => [number, number];
+    readonly tournament_size: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly training_config: (a: number, b: number, c: any) => [number, number];
     readonly unsquash: (a: number, b: number, c: number) => number;
     readonly untrained_connections: (a: number, b: number, c: number, d: number) => [number, number];
