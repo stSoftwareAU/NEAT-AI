@@ -251,6 +251,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4524:** a finished training is no longer thrown away when its
+  creature left the population while the worker was still training. The task
+  keeps its own copy from the moment it is sent.
+
 - **Issues #4464 and #4466:** `SUB_BACK_CONN` removes only connections from a
   later neuron to an earlier one, and `ADD_BACK_CONN` adds only those. Both used
   to work on forward connections, so no mutation was aimed at a backward one.

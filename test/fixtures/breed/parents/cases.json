@@ -1,0 +1,1999 @@
+{
+  "power": [
+    {
+      "name": "draw-of-zero",
+      "notes": "The lowest draw takes the best.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "power": 1,
+      "draws": [
+        0
+      ],
+      "expected": 0
+    },
+    {
+      "name": "draw-just-below-the-first-boundary",
+      "notes": "Four candidates and a power of one, so each has a quarter.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "power": 1,
+      "draws": [
+        0.24999999999999997
+      ],
+      "expected": 0
+    },
+    {
+      "name": "draw-on-the-first-boundary",
+      "notes": "A boundary belongs to the candidate after it.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "power": 1,
+      "draws": [
+        0.25
+      ],
+      "expected": 1
+    },
+    {
+      "name": "draw-on-the-second-boundary",
+      "notes": "As above.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "power": 1,
+      "draws": [
+        0.5
+      ],
+      "expected": 2
+    },
+    {
+      "name": "draw-on-the-third-boundary",
+      "notes": "As above.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "power": 1,
+      "draws": [
+        0.75
+      ],
+      "expected": 3
+    },
+    {
+      "name": "draw-just-below-one",
+      "notes": "The highest draw takes the worst.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "power": 1,
+      "draws": [
+        0.9999999999999999
+      ],
+      "expected": 3
+    },
+    {
+      "name": "power-narrows-the-choice",
+      "notes": "0.5 to the fourth is a sixteenth, which is the boundary between the first two of sixteen.",
+      "scores": [
+        16,
+        15,
+        14,
+        13,
+        12,
+        11,
+        10,
+        9,
+        8,
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        1
+      ],
+      "power": 4,
+      "draws": [
+        0.5
+      ],
+      "expected": 1
+    },
+    {
+      "name": "power-just-below-its-boundary",
+      "notes": "A little under one half still takes the best.",
+      "scores": [
+        16,
+        15,
+        14,
+        13,
+        12,
+        11,
+        10,
+        9,
+        8,
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        1
+      ],
+      "power": 4,
+      "draws": [
+        0.4999
+      ],
+      "expected": 0
+    },
+    {
+      "name": "scores-out-of-order",
+      "notes": "The ranking is by score, highest first. The answer is a position in the list as it was given.",
+      "scores": [
+        1,
+        9,
+        -3,
+        5
+      ],
+      "power": 1,
+      "draws": [
+        0.3
+      ],
+      "expected": 3
+    },
+    {
+      "name": "scores-worst-first",
+      "notes": "The best is last in the list.",
+      "scores": [
+        1,
+        2,
+        3
+      ],
+      "power": 1,
+      "draws": [
+        0
+      ],
+      "expected": 2
+    },
+    {
+      "name": "equal-scores-keep-their-order",
+      "notes": "The three equal scores stay in the order they were given.",
+      "scores": [
+        2,
+        7,
+        7,
+        9,
+        7
+      ],
+      "power": 1,
+      "draws": [
+        0.5
+      ],
+      "expected": 2
+    },
+    {
+      "name": "no-score-ranks-last",
+      "notes": "A candidate with no score comes after every other.",
+      "scores": [
+        null,
+        -1000,
+        3
+      ],
+      "power": 1,
+      "draws": [
+        0.9999999999999999
+      ],
+      "expected": 0
+    },
+    {
+      "name": "population-of-one",
+      "notes": "Whatever is drawn.",
+      "scores": [
+        -5
+      ],
+      "power": 4,
+      "draws": [
+        0.9999999999999999
+      ],
+      "expected": 0
+    }
+  ],
+  "fitnessProportionate": [
+    {
+      "name": "draw-of-zero",
+      "notes": "The lowest draw takes the best.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "draws": [
+        0
+      ],
+      "expected": 0
+    },
+    {
+      "name": "draw-just-below-the-first-boundary",
+      "notes": "The scores add up to ten, so the best has four tenths.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "draws": [
+        0.39999999999999997
+      ],
+      "expected": 0
+    },
+    {
+      "name": "draw-on-the-first-boundary",
+      "notes": "A boundary belongs to the candidate after it.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "draws": [
+        0.4
+      ],
+      "expected": 1
+    },
+    {
+      "name": "draw-on-the-second-boundary",
+      "notes": "As above.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "draws": [
+        0.7
+      ],
+      "expected": 2
+    },
+    {
+      "name": "draw-on-the-third-boundary",
+      "notes": "As above.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "draws": [
+        0.9
+      ],
+      "expected": 3
+    },
+    {
+      "name": "draw-just-below-one",
+      "notes": "The highest draw takes the worst.",
+      "scores": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "draws": [
+        0.9999999999999999
+      ],
+      "expected": 3
+    },
+    {
+      "name": "negative-scores-are-shifted",
+      "notes": "Two is added to each, which gives 2, 0 and 6. The worst has no share.",
+      "scores": [
+        0,
+        -2,
+        4
+      ],
+      "draws": [
+        0.9999999999999999
+      ],
+      "expected": 0
+    },
+    {
+      "name": "negative-scores-boundary",
+      "notes": "The same candidates, with the draw on the boundary at six eighths.",
+      "scores": [
+        0,
+        -2,
+        4
+      ],
+      "draws": [
+        0.75
+      ],
+      "expected": 0
+    },
+    {
+      "name": "all-positive-scores-are-not-shifted",
+      "notes": "The shift is by the lowest score only when that is below zero.",
+      "scores": [
+        10,
+        30
+      ],
+      "draws": [
+        0.8
+      ],
+      "expected": 0
+    },
+    {
+      "name": "equal-positive-scores",
+      "notes": "Each has a third, and one draw is enough.",
+      "scores": [
+        1,
+        1,
+        1
+      ],
+      "draws": [
+        0.5
+      ],
+      "expected": 1
+    },
+    {
+      "name": "equal-scores-of-zero",
+      "notes": "Nobody has a share, so a second draw picks by position.",
+      "scores": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "draws": [
+        0.1,
+        0.5
+      ],
+      "expected": 2
+    },
+    {
+      "name": "equal-negative-scores",
+      "notes": "The shift leaves nobody a share, so there is a second draw too.",
+      "scores": [
+        -3,
+        -3,
+        -3
+      ],
+      "draws": [
+        0.9,
+        0.9999999999999999
+      ],
+      "expected": 2
+    },
+    {
+      "name": "population-of-one",
+      "notes": "One draw.",
+      "scores": [
+        2
+      ],
+      "draws": [
+        0.9999999999999999
+      ],
+      "expected": 0
+    },
+    {
+      "name": "population-of-one-with-a-negative-score",
+      "notes": "The shift leaves no share, so there is a second draw.",
+      "scores": [
+        -2
+      ],
+      "draws": [
+        0.5,
+        0.5
+      ],
+      "expected": 0
+    }
+  ],
+  "tournament": [
+    {
+      "name": "first-participant-wins",
+      "notes": "Three join by position. The best of them is taken when the next draw is below the probability.",
+      "scores": [
+        9,
+        7,
+        5,
+        3,
+        1
+      ],
+      "size": 3,
+      "probability": 0.5,
+      "draws": [
+        0.9,
+        0.3,
+        0.5,
+        0.49
+      ],
+      "expected": 1
+    },
+    {
+      "name": "draw-equal-to-the-probability-rejects",
+      "notes": "The best is passed over, and the second is taken.",
+      "scores": [
+        9,
+        7,
+        5,
+        3,
+        1
+      ],
+      "size": 3,
+      "probability": 0.5,
+      "draws": [
+        0.9,
+        0.3,
+        0.5,
+        0.5,
+        0.1
+      ],
+      "expected": 2
+    },
+    {
+      "name": "all-but-the-last-are-rejected",
+      "notes": "The last is taken whatever its draw is, but it is drawn.",
+      "scores": [
+        9,
+        7,
+        5,
+        3,
+        1
+      ],
+      "size": 3,
+      "probability": 0.5,
+      "draws": [
+        0.9,
+        0.3,
+        0.5,
+        0.8,
+        0.8,
+        0.8
+      ],
+      "expected": 4
+    },
+    {
+      "name": "probability-of-one",
+      "notes": "The best participant always wins.",
+      "scores": [
+        9,
+        7,
+        5,
+        3,
+        1
+      ],
+      "size": 4,
+      "probability": 1,
+      "draws": [
+        0.8,
+        0.6,
+        0.4,
+        0.6,
+        0.9999999999999999
+      ],
+      "expected": 2
+    },
+    {
+      "name": "probability-of-zero",
+      "notes": "The worst participant always wins.",
+      "scores": [
+        9,
+        7,
+        5,
+        3,
+        1
+      ],
+      "size": 2,
+      "probability": 0,
+      "draws": [
+        0.2,
+        0.6,
+        0,
+        0
+      ],
+      "expected": 3
+    },
+    {
+      "name": "size-above-the-population",
+      "notes": "As many join as there are candidates.",
+      "scores": [
+        4,
+        2
+      ],
+      "size": 10,
+      "probability": 0.5,
+      "draws": [
+        0.6,
+        0.1,
+        0.7,
+        0.2
+      ],
+      "expected": 1
+    },
+    {
+      "name": "the-same-candidate-twice",
+      "notes": "A candidate can join more than once. Passing it over once leaves it as the second.",
+      "scores": [
+        9,
+        7,
+        5
+      ],
+      "size": 3,
+      "probability": 0.5,
+      "draws": [
+        0.4,
+        0.4,
+        0.9,
+        0.6,
+        0.1
+      ],
+      "expected": 1
+    },
+    {
+      "name": "equal-scores-keep-their-order",
+      "notes": "Equal participants stay in the order they joined.",
+      "scores": [
+        5,
+        5,
+        5,
+        1
+      ],
+      "size": 3,
+      "probability": 0.5,
+      "draws": [
+        0.5,
+        0,
+        0.25,
+        0.1
+      ],
+      "expected": 2
+    },
+    {
+      "name": "scores-out-of-order",
+      "notes": "Participants join by rank. The answer is a position in the list as it was given.",
+      "scores": [
+        1,
+        9,
+        -3,
+        5
+      ],
+      "size": 2,
+      "probability": 0.5,
+      "draws": [
+        0.5,
+        0.3,
+        0.1
+      ],
+      "expected": 3
+    },
+    {
+      "name": "population-of-one",
+      "notes": "One participant and its draw.",
+      "scores": [
+        1
+      ],
+      "size": 3,
+      "probability": 0.5,
+      "draws": [
+        0.9999999999999999,
+        0.9999999999999999
+      ],
+      "expected": 0
+    }
+  ],
+  "tournamentSize": [
+    {
+      "name": "population-of-none",
+      "notes": "",
+      "population": 0,
+      "expected": 0
+    },
+    {
+      "name": "population-of-one",
+      "notes": "",
+      "population": 1,
+      "expected": 1
+    },
+    {
+      "name": "population-of-two",
+      "notes": "Two or fewer: everyone.",
+      "population": 2,
+      "expected": 2
+    },
+    {
+      "name": "lower-bound",
+      "notes": "Three is the least by default.",
+      "population": 3,
+      "expected": 3
+    },
+    {
+      "name": "still-the-lower-bound",
+      "notes": "A tenth of 39 is 3.",
+      "population": 39,
+      "expected": 3
+    },
+    {
+      "name": "a-tenth",
+      "notes": "Up to a hundred the tenth is the smaller.",
+      "population": 57,
+      "expected": 5
+    },
+    {
+      "name": "a-tenth-meets-the-root",
+      "notes": "Both are ten.",
+      "population": 100,
+      "expected": 10
+    },
+    {
+      "name": "the-root",
+      "notes": "Above a hundred the square root is the smaller.",
+      "population": 1000,
+      "expected": 31
+    },
+    {
+      "name": "just-below-a-square",
+      "notes": "The root is rounded down.",
+      "population": 9999,
+      "expected": 99
+    },
+    {
+      "name": "a-square",
+      "notes": "",
+      "population": 10000,
+      "expected": 100
+    },
+    {
+      "name": "own-lower-bound",
+      "notes": "It wins over both of the others.",
+      "population": 100,
+      "minSize": 20,
+      "expected": 20
+    },
+    {
+      "name": "own-lower-bound-above-the-population",
+      "notes": "Nothing holds it to the population. The tournament does that.",
+      "population": 5,
+      "minSize": 8,
+      "expected": 8
+    },
+    {
+      "name": "own-lower-bound-does-not-reach-two",
+      "notes": "Two or fewer: everyone, whatever the bounds.",
+      "population": 2,
+      "minSize": 5,
+      "expected": 2
+    },
+    {
+      "name": "own-fraction",
+      "notes": "Now the root is the smaller.",
+      "population": 64,
+      "capFraction": 0.5,
+      "expected": 8
+    },
+    {
+      "name": "fraction-of-zero",
+      "notes": "Only the lower bound is left.",
+      "population": 1000,
+      "capFraction": 0,
+      "expected": 3
+    },
+    {
+      "name": "own-exponent",
+      "notes": "An exponent of one leaves the fraction to decide.",
+      "population": 200,
+      "sqrtExponent": 1,
+      "expected": 20
+    },
+    {
+      "name": "exponent-of-a-quarter",
+      "notes": "The fourth root of 10,000 is 10.",
+      "population": 10000,
+      "sqrtExponent": 0.25,
+      "expected": 10
+    }
+  ],
+  "fitnessSharing": [
+    {
+      "name": "score-over-species-size",
+      "notes": "A lone member keeps its score. Three share theirs.",
+      "scores": [
+        9,
+        6,
+        9,
+        3
+      ],
+      "species": [
+        "a",
+        "a",
+        "b",
+        "a"
+      ],
+      "expected": [
+        3,
+        2,
+        9,
+        1
+      ]
+    },
+    {
+      "name": "negative-scores",
+      "notes": "A negative score is divided too, so a large species looks better, not worse.",
+      "scores": [
+        -6,
+        -6,
+        -6
+      ],
+      "species": [
+        "a",
+        "a",
+        "b"
+      ],
+      "expected": [
+        -3,
+        -3,
+        -6
+      ]
+    },
+    {
+      "name": "no-score",
+      "notes": "Counts in the size of its species, and gets no answer.",
+      "scores": [
+        8,
+        null
+      ],
+      "species": [
+        "a",
+        "a"
+      ],
+      "expected": [
+        4,
+        null
+      ]
+    },
+    {
+      "name": "no-species",
+      "notes": "Gets no answer.",
+      "scores": [
+        8,
+        4
+      ],
+      "species": [
+        "a",
+        null
+      ],
+      "expected": [
+        8,
+        null
+      ]
+    }
+  ],
+  "groupRelativeAdvantage": [
+    {
+      "name": "against-its-own-species",
+      "notes": "Four members are enough for a species to stand alone by default.",
+      "scores": [
+        1,
+        2,
+        3,
+        6,
+        100,
+        200,
+        300,
+        500
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "b",
+        "b",
+        "b",
+        "b"
+      ],
+      "expected": [
+        -1.0690449619354119,
+        -0.5345224809677059,
+        0,
+        1.603567442903118,
+        -1.1832159565399232,
+        -0.5070925528028242,
+        0.16903085093427475,
+        1.5212776584084726
+      ]
+    },
+    {
+      "name": "small-species-uses-everyone",
+      "notes": "Three members are too few, so they are measured against all the scores.",
+      "scores": [
+        1,
+        2,
+        3,
+        6,
+        40,
+        50,
+        90
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "b",
+        "b",
+        "b"
+      ],
+      "expected": [
+        -1.0690449619354119,
+        -0.5345224809677059,
+        0,
+        1.603567442903118,
+        0.39800673418023974,
+        0.7146030000054303,
+        1.980988063306193
+      ]
+    },
+    {
+      "name": "own-smallest-species",
+      "notes": "Two are enough here.",
+      "scores": [
+        1,
+        2,
+        30,
+        50
+      ],
+      "species": [
+        "a",
+        "a",
+        "b",
+        "b"
+      ],
+      "minCohortSize": 2,
+      "expected": [
+        -0.9999999800000003,
+        0.9999999800000003,
+        -0.9999999989999999,
+        0.9999999989999999
+      ]
+    },
+    {
+      "name": "equal-scores",
+      "notes": "No spread is no advantage.",
+      "scores": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "expected": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "alone",
+      "notes": "One score has nothing to be measured against.",
+      "scores": [
+        5
+      ],
+      "species": [
+        "a"
+      ],
+      "expected": [
+        0
+      ]
+    },
+    {
+      "name": "one-member-species-that-stands-alone",
+      "notes": "The same when a species of one may stand alone.",
+      "scores": [
+        5,
+        1,
+        9
+      ],
+      "species": [
+        "a",
+        "b",
+        "b"
+      ],
+      "minCohortSize": 1,
+      "expected": [
+        0,
+        -0.9999999975,
+        0.9999999975
+      ]
+    },
+    {
+      "name": "clipped",
+      "notes": "Ten standard deviations are the most by default, and one among 102 is further out.",
+      "scores": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1000
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "expected": [
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        10
+      ]
+    },
+    {
+      "name": "own-clip",
+      "notes": "One standard deviation here.",
+      "scores": [
+        1,
+        2,
+        3,
+        10
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "clip": 1,
+      "expected": [
+        -0.848528135023857,
+        -0.565685423349238,
+        -0.282842711674619,
+        1
+      ]
+    },
+    {
+      "name": "clip-of-zero-is-off",
+      "notes": "The same scores as `clipped`.",
+      "scores": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1000
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "clip": 0,
+      "expected": [
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        -0.09950371901089991,
+        10.049875620100892
+      ]
+    },
+    {
+      "name": "own-eps",
+      "notes": "It is added to the standard deviation, which is 1 here.",
+      "scores": [
+        1,
+        3,
+        1,
+        3
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "eps": 1,
+      "expected": [
+        -0.5,
+        0.5,
+        -0.5,
+        0.5
+      ]
+    },
+    {
+      "name": "no-score",
+      "notes": "Is left out of the cohort and gets no answer.",
+      "scores": [
+        1,
+        2,
+        null,
+        3,
+        6
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "expected": [
+        -1.0690449619354119,
+        -0.5345224809677059,
+        null,
+        0,
+        1.603567442903118
+      ]
+    },
+    {
+      "name": "no-score-makes-a-species-small",
+      "notes": "Three scores are left in the first species, so it is measured against everyone.",
+      "scores": [
+        1,
+        2,
+        null,
+        3,
+        60,
+        70,
+        80,
+        90
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "b",
+        "b",
+        "b",
+        "b"
+      ],
+      "expected": [
+        -1.151175616510187,
+        -1.1242250167925572,
+        null,
+        -1.0972744170749273,
+        -1.3416407852998737,
+        -0.4472135950999579,
+        0.4472135950999579,
+        1.3416407852998737
+      ]
+    },
+    {
+      "name": "no-species",
+      "notes": "Gets no answer, but its score counts when everyone is measured.",
+      "scores": [
+        1,
+        2,
+        30
+      ],
+      "species": [
+        "a",
+        "a",
+        null
+      ],
+      "expected": [
+        -0.7439795254116588,
+        -0.6695815728704929,
+        null
+      ]
+    },
+    {
+      "name": "centred-rank",
+      "notes": "Only the order counts, from -0.5 to 0.5.",
+      "scores": [
+        3,
+        1,
+        1000,
+        2,
+        2.5
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "shaping": "centredRank",
+      "expected": [
+        0.25,
+        -0.5,
+        0.5,
+        -0.25,
+        0
+      ]
+    },
+    {
+      "name": "centred-rank-with-ties",
+      "notes": "Equal scores share the average of their ranks.",
+      "scores": [
+        3,
+        1,
+        3,
+        3,
+        0
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "shaping": "centredRank",
+      "expected": [
+        0.25,
+        -0.25,
+        0.25,
+        0.25,
+        -0.5
+      ]
+    },
+    {
+      "name": "centred-rank-all-equal",
+      "notes": "Everyone is in the middle.",
+      "scores": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "shaping": "centredRank",
+      "expected": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "centred-rank-of-a-small-species",
+      "notes": "Ranked among everyone.",
+      "scores": [
+        5,
+        1,
+        2,
+        3,
+        4
+      ],
+      "species": [
+        "a",
+        "b",
+        "b",
+        "b",
+        "b"
+      ],
+      "shaping": "centredRank",
+      "expected": [
+        0.5,
+        -0.5,
+        -0.16666666666666669,
+        0.16666666666666663,
+        0.5
+      ]
+    },
+    {
+      "name": "centred-rank-ignores-eps-and-clip",
+      "notes": "",
+      "scores": [
+        3,
+        1,
+        1000,
+        2
+      ],
+      "species": [
+        "a",
+        "a",
+        "a",
+        "a"
+      ],
+      "shaping": "centredRank",
+      "eps": 5,
+      "clip": 0.1,
+      "expected": [
+        0.16666666666666663,
+        -0.5,
+        0.5,
+        -0.16666666666666669
+      ]
+    }
+  ],
+  "softGate": [
+    {
+      "name": "accepts-the-first",
+      "notes": "One draw picks the candidate and one decides.",
+      "compatibilities": [
+        0.5,
+        0.25,
+        1
+      ],
+      "power": 1,
+      "maxDraws": 5,
+      "draws": [
+        0.4,
+        0.2
+      ],
+      "expected": 1
+    },
+    {
+      "name": "draw-equal-to-the-chance-rejects",
+      "notes": "The chance is the compatibility here.",
+      "compatibilities": [
+        0.5,
+        0.25,
+        1
+      ],
+      "power": 1,
+      "maxDraws": 5,
+      "draws": [
+        0,
+        0.5,
+        0.7,
+        0.99
+      ],
+      "expected": 2
+    },
+    {
+      "name": "rejects-then-accepts",
+      "notes": "The power squares the compatibility, so 0.5 is a chance of a quarter.",
+      "compatibilities": [
+        0.5,
+        0.75,
+        1
+      ],
+      "power": 2,
+      "maxDraws": 5,
+      "draws": [
+        0,
+        0.3,
+        0.4,
+        0.5
+      ],
+      "expected": 1
+    },
+    {
+      "name": "no-compatibility-is-never-accepted",
+      "notes": "A chance of zero is not above a draw of zero.",
+      "compatibilities": [
+        0,
+        1
+      ],
+      "power": 1,
+      "maxDraws": 3,
+      "draws": [
+        0,
+        0,
+        0.5,
+        0.9999999999999999
+      ],
+      "expected": 1
+    },
+    {
+      "name": "rejects-every-time",
+      "notes": "After the last try the least compatible is taken, with no more draws.",
+      "compatibilities": [
+        0.5,
+        0.25,
+        0.75
+      ],
+      "power": 1,
+      "maxDraws": 3,
+      "draws": [
+        0,
+        0.9,
+        0.1,
+        0.9,
+        0.9,
+        0.9
+      ],
+      "expected": 1
+    },
+    {
+      "name": "no-tries",
+      "notes": "The least compatible at once.",
+      "compatibilities": [
+        0.5,
+        0.25,
+        0.75
+      ],
+      "power": 1,
+      "maxDraws": 0,
+      "draws": [],
+      "expected": 1
+    },
+    {
+      "name": "power-of-zero-accepts-anyone",
+      "notes": "Even one with nothing in common.",
+      "compatibilities": [
+        0,
+        0.5
+      ],
+      "power": 0,
+      "maxDraws": 3,
+      "draws": [
+        0,
+        0.9999999999999999
+      ],
+      "expected": 0
+    },
+    {
+      "name": "one-candidate",
+      "notes": "",
+      "compatibilities": [
+        0.5
+      ],
+      "power": 1,
+      "maxDraws": 1,
+      "draws": [
+        0.9999999999999999,
+        0.4
+      ],
+      "expected": 0
+    }
+  ],
+  "mostDiverse": [
+    {
+      "name": "least-compatible",
+      "notes": "No draw.",
+      "compatibilities": [
+        0.5,
+        0.25,
+        0.75
+      ],
+      "expected": 1
+    },
+    {
+      "name": "tie-goes-to-the-first",
+      "notes": "",
+      "compatibilities": [
+        0.5,
+        0.25,
+        0.75,
+        0.25
+      ],
+      "expected": 1
+    },
+    {
+      "name": "all-fully-compatible",
+      "notes": "The first.",
+      "compatibilities": [
+        1,
+        1,
+        1
+      ],
+      "expected": 0
+    },
+    {
+      "name": "nothing-in-common",
+      "notes": "",
+      "compatibilities": [
+        1,
+        0.05,
+        0
+      ],
+      "expected": 2
+    },
+    {
+      "name": "one-candidate",
+      "notes": "",
+      "compatibilities": [
+        1
+      ],
+      "expected": 0
+    }
+  ]
+}

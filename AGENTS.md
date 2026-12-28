@@ -67,6 +67,13 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   (Issue #3801). The corpus describes current behaviour so NEAT-AI-core can port
   validation against it — changing a validation rule means changing the rule and
   its case together.
+- **Breeding corpora** — the language-neutral JSON cases
+  [`test/fixtures/breed/README.md`](./test/fixtures/breed/README.md); gate tests
+  [`test/breed/RustDistanceParity.ts`](./test/breed/RustDistanceParity.ts) and
+  [`test/breed/RustAlignmentParity.ts`](./test/breed/RustAlignmentParity.ts)
+  (Issue #4474). They record what the TypeScript does so NEAT-AI-core can port
+  against it — changing that behaviour means recording the cases again in the
+  same change.
 - **Weight/bias magnitude penalty** — the language-neutral corpus
   [`test/fixtures/scoring/README.md`](./test/fixtures/scoring/README.md); gate
   test
@@ -83,6 +90,13 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   (Issue #4475). It records the child `Offspring.breed` makes from given parents
   and random answers so NEAT-AI-core can port against it — changing that means
   recording the cases again in the same change.
+- **Parent choice corpus** — the language-neutral JSON cases
+  [`test/fixtures/breed/parents/README.md`](./test/fixtures/breed/parents/README.md);
+  gate test
+  [`test/breed/RustParentChoiceParity.ts`](./test/breed/RustParentChoiceParity.ts)
+  (Issue #4476). It records which parent the TypeScript chooses for given scores
+  and draws so NEAT-AI-core can port against it — changing that means recording
+  the cases again in the same change.
 - **Repair contract** — [`docs/REPAIR_CONTRACT.md`](./docs/REPAIR_CONTRACT.md)
   (Issues #3845, #3848). A repair pass may never return a creature worse than
   the one it was given: repair the element the failing rule named, leave
