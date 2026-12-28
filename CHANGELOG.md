@@ -96,6 +96,18 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4488:** the setup around training runs in NEAT-AI-core: the training
+  options, neuron depths, layer buckets, serial chains, synthetic synapses and
+  the gradient depth probe. The answers are the same, with one difference: a
+  training option of the wrong type, such as a text learning rate, is now
+  refused with a `ConfigurationError`.
+- **Issue #4487:** the built-in costs run in NEAT-AI-core. Each record's error,
+  the dataset figure, the task descriptors, the default output squash, early
+  stop, the champion rule and the list of costs that take output weights now
+  come from core, and the TypeScript copies are gone. Two behaviours differ: a
+  record with a different number of targets and outputs is refused by every
+  built-in cost, and `CROSS_ENTROPY` names the first output outside [0, 1].
+  Custom costs are unchanged.
 - **BREAKING — Issue #4467:** the discovery failure cache runs in Rust, and
   every machine that runs discovery needs this repository's own library,
   `libneat_ai`. Install it with `./scripts/runlib.sh`, or set
