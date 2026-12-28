@@ -118,6 +118,21 @@ To refresh the pinned artifacts:
 ./build.sh
 ```
 
+### 🦀 The `neat-ai` Rust Library
+
+Parts of NEAT-AI are moving to Rust, in the crate at [`neat-ai/`](./neat-ai)
+([docs/RUST_LIBRARY.md](./docs/RUST_LIBRARY.md)). The discovery tests need its
+library, so [install Rust](https://rustup.rs/) and build it once, and again
+after changing it:
+
+```bash
+cargo build --release
+```
+
+The tests find it in `target/release/`, unless `~/.cargo/lib/` already has an
+installed one. Set `NEAT_AI_LIB_PATH=target/release` to choose the one that you
+built. `./quality.sh` does all of this itself.
+
 ### 🦀 Rust Discovery Library (Optional)
 
 The Rust FFI extension provides GPU-accelerated structural analysis. It is

@@ -8,7 +8,6 @@
 import { assertEquals, assertGreater } from "@std/assert";
 import { join } from "@std/path/join";
 import {
-  getCacheStatisticsSync,
   logCacheStatistics,
   pruneCacheSync,
   pruneObsoleteSync,
@@ -156,7 +155,7 @@ Deno.test("pruneObsoleteSync handles missing directory", () => {
   assertEquals(evicted, 0);
 });
 
-Deno.test("getCacheStatisticsSync returns accurate counts", async () => {
+Deno.test("pruneCacheSync counts what is left across change types", async () => {
   const cacheDir = await Deno.makeTempDir({
     prefix: "neat-ai-eviction-stats-",
   });
@@ -166,7 +165,7 @@ Deno.test("getCacheStatisticsSync returns accurate counts", async () => {
     writeCacheEntry(cacheDir, "type-a", "entry-2");
     writeCacheEntry(cacheDir, "type-b", "entry-3");
 
-    const stats = getCacheStatisticsSync(cacheDir);
+    const stats = pruneCacheSync(cacheDir, 10, 60_000);
 
     assertEquals(stats.entryCount, 3, "Should count 3 entries across subdirs");
     assertGreater(stats.totalBytes, 0, "Total bytes should be positive");

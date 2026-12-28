@@ -168,7 +168,8 @@ bits are never honoured.
 ## Why This Model
 
 - Release control happens at PR approval and merge timing.
-- No Rust toolchain required in NEAT-AI CI or local contributor setup.
+- No Rust toolchain is needed to consume NEAT-AI-core. This repository's own
+  crate, [`neat-ai/`](RUST_LIBRARY.md), does need one.
 - External API stays unchanged (`wasm_activation/pkg/**` is still published to
   the [JavaScript Registry (JSR)](https://jsr.io/) exactly as before), so GRQ (a
   downstream NEAT-AI-core consumer) and other downstream consumers do not change
@@ -293,7 +294,9 @@ at the expected release URL.
   already pinned in `deno.json` and the vendored `wasm_activation/pkg`.
 - `wasm_activation/pkg` may change whenever a maintainer (or worker) runs
   `./build.sh` and commits the result.
-- No Cargo, `rustc`, or `wasm-pack` steps run in this repo.
+- No `wasm-pack` step runs in this repo, and Cargo builds only its own
+  [`neat-ai` crate](RUST_LIBRARY.md), which pins `neat-core` by release tag in
+  `neat-ai/Cargo.toml`.
 
 ## Semver and Approvals
 

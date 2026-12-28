@@ -94,6 +94,17 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   the gradient depth probe. The answers are the same, with one difference: a
   training option of the wrong type, such as a text learning rate, is now
   refused with a `ConfigurationError`.
+- **BREAKING — Issue #4467:** the discovery failure cache runs in Rust, and
+  every machine that runs discovery needs this repository's own library,
+  `libneat_ai`. Install it with `./scripts/runlib.sh`, or set
+  `NEAT_AI_LIB_PATH`. There is no fallback: without it a discovery run stops and
+  says so. Caches written before still work, because the files, their names and
+  the order of eviction are the same.
+
+  A cache file that is damaged, or that cannot be read or written, now stops the
+  run with a `CACHE_UNUSABLE` error that names it. Before, a damaged file
+  counted as a known failure, and a read error as a miss. See
+  [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 
 - **NEAT-AI-core#1106:** the Semgrep pull request scan is NEAT-AI-core's shared
   action, so the family keeps one Semgrep version. It scans the whole repository
