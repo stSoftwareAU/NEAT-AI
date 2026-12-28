@@ -76,6 +76,13 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   owns the formula; the TypeScript gate exercises it through WASM. Changing the
   curve, the decade cap, or `MAGNITUDE_COST` means changing core and the shared
   corpus in the same change.
+- **Crossover corpus** — the language-neutral JSON cases
+  [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
+  gate test
+  [`test/breed/RustCrossoverParity.ts`](./test/breed/RustCrossoverParity.ts)
+  (Issue #4475). It records the child `Offspring.breed` makes from given parents
+  and random answers so NEAT-AI-core can port against it — changing that means
+  recording the cases again in the same change.
 - **Repair contract** — [`docs/REPAIR_CONTRACT.md`](./docs/REPAIR_CONTRACT.md)
   (Issues #3845, #3848). A repair pass may never return a creature worse than
   the one it was given: repair the element the failing rule named, leave
