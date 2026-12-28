@@ -100,7 +100,7 @@ if [ "$DRY_RUN" = true ]; then
   echo ""
   [ "$RUN_POLICY" = true ] && progress "Core dependency policy check"
   [ "$RUN_SYNC" = true ] && progress "WASM package sync from NEAT-AI-core pin"
-  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + distance)"
+  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + distance + alignment)"
   echo ""
   echo "Total: $TOTAL step(s)"
   exit 0
@@ -121,7 +121,7 @@ if [ "$RUN_SYNC" = true ]; then
 fi
 
 if [ "$RUN_DENO" = true ]; then
-  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + distance)..."
+  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + distance + alignment)..."
   deno test --config ./deno.json \
     --allow-read \
     --allow-env \
@@ -130,7 +130,8 @@ if [ "$RUN_DENO" = true ]; then
     test/costs/MSE.ts \
     test/creature/CreatureRustRoundTrip.ts \
     test/mutate/RustMutationParity.ts \
-    test/breed/RustDistanceParity.ts
+    test/breed/RustDistanceParity.ts \
+    test/breed/RustAlignmentParity.ts
 fi
 
 echo ""

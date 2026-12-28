@@ -364,7 +364,6 @@
     "test/breed/SubgraphTransplant.ts": 0.032,
     "test/breed/SyntheticLocationE2E.ts": 0.031,
     "test/breed/SyntheticLocationFatherAlignment.ts": 0.013,
-    "test/breed/SyntheticLocationUuid.ts": 0.005,
     "test/breed/WorkerBreedingSubPhaseTiming.ts": 0.312,
     "test/cache/CacheDiagnostics.ts": 0.012,
     "test/ci/ActionlintWorkflow.ts": 0.016,

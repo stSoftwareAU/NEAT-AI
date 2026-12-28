@@ -254,6 +254,18 @@ let mutateCreatureFn: MutateCreatureFn | null = null;
 /** Each parent is a JSON array of hidden neurons' UUIDs. */
 export type GeneticCompatibilityFn = (mother: string, father: string) => number;
 let geneticCompatibilityFn: GeneticCompatibilityFn | null = null;
+/**
+ * Each parent's names as JSON and its synapses as numbers in; a JSON array of
+ * `[his, hers]` name pairs out.
+ */
+export type FatherRenamesFn = (
+  mother: string,
+  motherSynapses: Float64Array,
+  father: string,
+  fatherSynapses: Float64Array,
+  locationThreshold: number,
+) => string;
+let fatherRenamesFn: FatherRenamesFn | null = null;
 // Issue #4338 - the frozen structure rule and refit lever (JSON request in,
 // JSON response out). Core owns what "in place" means for frozen parts.
 let checkFrozenStructureFn: ((request: string) => string) | null = null;
@@ -387,6 +399,8 @@ function assignFunctionPointers(module: WasmModule): void {
   mutateCreatureFn = module.mutate_creature_turn;
   // Issue #4477 - how alike two parents are
   geneticCompatibilityFn = module.genetic_compatibility;
+  // Issue #4478 - the names a father takes from his mother
+  fatherRenamesFn = module.father_renames;
   // Issue #4338 - the frozen structure rule and refit lever
   checkFrozenStructureFn = module.check_frozen_structure;
   refitFrozenFn = module.refit_frozen;
@@ -808,6 +822,11 @@ export function getMutateCreatureFn(): MutateCreatureFn | null {
 /** Issue #4477 - core's `genetic_compatibility`. `null` until the bundle loads. */
 export function getGeneticCompatibilityFn(): GeneticCompatibilityFn | null {
   return geneticCompatibilityFn;
+}
+
+/** Issue #4478 - core's `father_renames`. `null` until the bundle loads. */
+export function getFatherRenamesFn(): FatherRenamesFn | null {
+  return fatherRenamesFn;
 }
 
 /**

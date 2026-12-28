@@ -437,6 +437,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   core gives a neuron from a file older than UUIDs, no longer counts as a neuron
   the two parents share.
 
+- **Issue #4478:** a father takes his mother's neuron names in `neat-core`
+  (`father_renames`), and the TypeScript that matched the two parents' neurons
+  is deleted. Nothing exported from `mod.ts` changes. One answer changes on
+  purpose: a `legacy-neuron-…` name is neither treated as shared nor given to
+  the father.
+
 - **Issue #4421:** the TypeScript squash maths and per-neuron compiled functions
   that nothing called. The first traced activation no longer builds a
   `new Function()` for every neuron. Gone from the API: `Neuron.prepare()`,
