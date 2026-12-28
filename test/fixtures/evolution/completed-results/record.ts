@@ -10,16 +10,19 @@ import {
 } from "../../../evolution/CompletedResults.ts";
 import { initWasmActivation } from "@wasm/mod.ts";
 
-await initWasmActivation();
+// The test shards load every file under `test/`, this one too.
+if (import.meta.main) {
+  await initWasmActivation();
 
-const cases = readCompletedResults().map((given) => ({
-  ...given,
-  expected: mergeResults(given),
-}));
+  const cases = readCompletedResults().map((given) => ({
+    ...given,
+    expected: mergeResults(given),
+  }));
 
-// A neuron or a synapse to a line keeps the file readable.
-const json = JSON.stringify({ cases }, null, 2).replace(
-  /\{[^{}[\]]*\}/g,
-  (leaf) => leaf.replace(/\s*\n\s*/g, " "),
-);
-Deno.writeTextFileSync(CASES, `${json}\n`);
+  // A neuron or a synapse to a line keeps the file readable.
+  const json = JSON.stringify({ cases }, null, 2).replace(
+    /\{[^{}[\]]*\}/g,
+    (leaf) => leaf.replace(/\s*\n\s*/g, " "),
+  );
+  Deno.writeTextFileSync(CASES, `${json}\n`);
+}

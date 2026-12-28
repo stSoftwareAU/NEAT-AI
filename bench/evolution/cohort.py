@@ -75,6 +75,8 @@ def pooled_records(images, labels, count):
 
 def download(url):
     """`url` over HTTPS and nothing else: a file:// address would read this disk."""
+    if not url.startswith("https://"):
+        raise SystemExit(f"{url}: only https:// can be downloaded")
     opener = urllib.request.OpenerDirector()
     for handler in (
         urllib.request.ProxyHandler(),
@@ -83,10 +85,7 @@ def download(url):
         urllib.request.HTTPErrorProcessor(),
     ):
         opener.add_handler(handler)
-    response = opener.open(url, timeout=60)
-    if response is None:
-        raise SystemExit(f"{url}: only https:// can be downloaded")
-    with response:
+    with opener.open(url, timeout=60) as response:
         return response.read()
 
 
