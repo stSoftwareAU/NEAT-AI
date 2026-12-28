@@ -1,0 +1,941 @@
+{
+  "cases": [
+    {
+      "name": "identical-parents",
+      "notes": "The same creature twice is fully compatible.",
+      "mother": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "name": "same-neurons-different-values",
+      "notes": "Only the names of the hidden neurons count: weights, biases and synapses do not.",
+      "mother": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "b",
+            "weight": 0.9
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": -0.4
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "name": "no-shared-hidden-neuron",
+      "notes": "No name in common.",
+      "mother": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "c",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "d",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "c",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "c",
+            "toUUID": "d",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "d",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "expected": 0
+    },
+    {
+      "name": "mother-has-no-hidden-neuron",
+      "notes": "A parent with no hidden neurons is compatible with anything.",
+      "mother": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "name": "father-has-no-hidden-neuron",
+      "notes": "The same, with the parents the other way round.",
+      "mother": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "name": "neither-has-a-hidden-neuron",
+      "notes": "Nothing to compare is full compatibility.",
+      "mother": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "output-0",
+            "weight": 0.9
+          }
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "name": "partial-overlap",
+      "notes": "One shared name out of the two in the smaller parent.",
+      "mother": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "c",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "c",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "c",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "x",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "x",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "x",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "expected": 0.5
+    },
+    {
+      "name": "partial-overlap-of-equal-sizes",
+      "notes": "One shared name out of three on each side.",
+      "mother": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "c",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "c",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "c",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "x",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "y",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "x",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "x",
+            "toUUID": "y",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "y",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "expected": 0.3333333333333333
+    },
+    {
+      "name": "smaller-parent-is-contained",
+      "notes": "Every name in the smaller parent is shared, so the extra neurons of the larger do not count.",
+      "mother": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "c",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "d",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "c",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "c",
+            "toUUID": "d",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "d",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "d",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "d",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "d",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "expected": 1
+    },
+    {
+      "name": "shared-constant-does-not-count",
+      "notes": "Constant neurons are not hidden neurons, so sharing one is no overlap.",
+      "mother": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "constant",
+            "uuid": "k",
+            "bias": 1
+          },
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "k",
+            "toUUID": "a",
+            "weight": 0.3
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 1,
+        "output": 1,
+        "neurons": [
+          {
+            "type": "constant",
+            "uuid": "k",
+            "bias": 1
+          },
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "k",
+            "toUUID": "b",
+            "weight": 0.3
+          },
+          {
+            "fromUUID": "input-0",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "output-0",
+            "weight": 0.5
+          }
+        ]
+      },
+      "expected": 0
+    },
+    {
+      "name": "inputs-and-outputs-do-not-count",
+      "notes": "Parents share every input and output name and no hidden one.",
+      "mother": {
+        "input": 2,
+        "output": 2,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "a",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "a",
+            "toUUID": "output-1",
+            "weight": 0.5
+          }
+        ]
+      },
+      "father": {
+        "input": 2,
+        "output": 2,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "b",
+            "bias": 0,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": 0,
+            "squash": "IDENTITY"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": 0,
+            "squash": "IDENTITY"
+          }
+        ],
+        "synapses": [
+          {
+            "fromUUID": "input-0",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "input-1",
+            "toUUID": "b",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "output-0",
+            "weight": 0.5
+          },
+          {
+            "fromUUID": "b",
+            "toUUID": "output-1",
+            "weight": 0.5
+          }
+        ]
+      },
+      "expected": 0
+    }
+  ]
+}
