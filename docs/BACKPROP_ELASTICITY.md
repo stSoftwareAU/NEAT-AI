@@ -5,11 +5,13 @@
 > value for each neuron, (b) distributes the required change across inbound
 > weights using a minimum-change heuristic weighted by
 > `activationᵢ² × safeZoneFactorᵢ`, and (c) refuses to push neurons that are
-> already saturated further into saturation. The topological backprop loop and
-> the elastic distribution kernel both live in WebAssembly (WASM) — there is no
-> TypeScript fallback. Acronyms used here: **WASM** (WebAssembly), **ReLU**
-> (Rectified Linear Unit), **TANH** (hyperbolic tangent), **MCMC** (Markov-chain
-> Monte Carlo).
+> already saturated further into saturation. Training runs only in the native
+> Rust trainer (`libneat_ai_backpropagation`), which NEAT-AI calls through FFI.
+> The elastic distribution kernel can also be called on its own, in WebAssembly
+> (WASM). Neither has a TypeScript fallback. Acronyms used here: **FFI**
+> (Foreign Function Interface), **WASM** (WebAssembly), **ReLU** (Rectified
+> Linear Unit), **TANH** (hyperbolic tangent), **MCMC** (Markov-chain Monte
+> Carlo).
 
 <!-- -->
 
@@ -26,8 +28,8 @@
 
 - [ACTIVATION_FUNCTIONS.md](./ACTIVATION_FUNCTIONS.md) — squash catalogue and
   saturation behaviour referenced throughout this doc.
-- [WASM_RESIDENT_TOPOLOGY.md](./WASM_RESIDENT_TOPOLOGY.md) — what data the WASM
-  backprop kernel reads from the typed-array topology.
+- [WASM_RESIDENT_TOPOLOGY.md](./WASM_RESIDENT_TOPOLOGY.md) — which topology
+  operations run in WASM, and what they read from the typed-array topology.
 - [GPU_ACCELERATION.md](./GPU_ACCELERATION.md) — Discovery uses the same
   per-neuron error attribution, accelerated on Graphics Processing Unit (GPU)
   hardware.
@@ -55,27 +57,27 @@ immovable neurons.
 
 The diagram below traces a single training iteration: forward pass, error
 computation, elastic distribution of that error across inbound links, and the
-resulting weight/bias update. The two highlighted steps are the WASM-only
-kernels described in `AGENTS.md` § "WASM-only operations".
+resulting weight/bias update. All of it runs natively, inside the Rust trainer:
+TypeScript hands over the creature and the data directory, and gets the trained
+creature back.
 
 ```mermaid
 sequenceDiagram
     participant TS as TypeScript orchestrator
-    participant Topo as Typed-array topology
-    participant Wasm as WASM kernels (NEAT-AI-core)
-    participant Squash as Squash function
+    participant Rust as Rust trainer (libneat_ai_backpropagation)
+    participant Core as NEAT-AI-core (native)
 
-    TS->>Topo: prepare typed arrays (weights, biases, activations)
-    TS->>Wasm: propagate_topological(forward pass)
-    Wasm->>Squash: apply per-neuron squash
-    Squash-->>Wasm: activation a, safeZoneFactor
-    Wasm-->>TS: per-neuron activations
-    TS->>TS: compute output error vs expected
-    Note over TS,Wasm: WASM-only — no TS fallback
-    TS->>Wasm: distribute_elastic_error(error, links)
-    Wasm-->>TS: per-link share = error · aᵢ² · sZFᵢ / Σ
-    TS->>Topo: apply weight & bias updates (adjustedWeight, adjustedBias)
-    Topo-->>TS: next iteration ready
+    TS->>Rust: train (creature, data directory, options) over FFI
+    Note over Rust,Core: Native Rust — no WASM and no TypeScript fallback
+    loop each iteration
+        Rust->>Core: forward pass over the sampled records
+        Core-->>Rust: per-neuron activations
+        Rust->>Core: topological backprop loop (activations, expected outputs)
+        Core->>Core: per-link share = error · aᵢ² · sZFᵢ / Σ
+        Core-->>Rust: per-neuron and per-synapse adjustments
+        Rust->>Rust: apply weight & bias updates
+    end
+    Rust-->>TS: trained creature and error
 ```
 
 ### 🧪 Training vs Recording (Explorer / Discovery)
@@ -219,16 +221,18 @@ With elastic backprop + safe-zones:
 
 ### 🗂️ Where to Look in Code
 
-The TypeScript side is now a thin orchestration layer; the per-iteration
-topological loop and the elastic distribution kernel live exclusively in the
-NEAT-AI-core WASM bundle (Issue #2416). If the bundle cannot be loaded these
-operations fail fast with a `WasmError` — there is **no TypeScript fallback**.
+Training runs only in the Rust trainer (Issue #4240). The topological loop and
+the elastic distribution inside it are NEAT-AI-core code compiled into that
+native library. A request the trainer cannot take fails with a
+`RustTrainDirError`; there is **no WASM or TypeScript training loop** to fall
+back to.
 
-- Elastic distribution adapter (TS shim around the WASM kernel):
-  [`src/propagate/ElasticDistribution.ts`](../src/propagate/ElasticDistribution.ts)
-- Training bridge to the Rust trainer (the TypeScript backprop was removed in
-  Issue #4240):
+- Training bridge to the Rust trainer:
   [`src/architecture/training/RustTrainDirBridge.ts`](../src/architecture/training/RustTrainDirBridge.ts)
+- Elastic distribution adapter, a TypeScript shim around the WASM
+  `distribute_elastic_error` kernel, which fails with a `WasmError` when the
+  bundle cannot be loaded (Issue #2416):
+  [`src/propagate/ElasticDistribution.ts`](../src/propagate/ElasticDistribution.ts)
 - Example saturating squash:
   [`src/methods/activations/types/ArcTan.ts`](../src/methods/activations/types/ArcTan.ts)
 - WASM artefacts (vendored from the pinned NEAT-AI-core revision):
