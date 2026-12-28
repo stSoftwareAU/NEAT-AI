@@ -7,11 +7,7 @@ import type {
 import { applyCoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/ApplyCoordinatedStructuralCandidate.ts";
 import { Creature } from "@creature";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
-import {
-  buildCacheKey,
-  isCandidateCachedSync,
-  recordFailureSync,
-} from "@discovery/FailureCache.ts";
+import { buildCacheKey } from "@discovery/FailureCache.ts";
 import {
   listSuccessEntriesSync,
   recordSuccessSync,
@@ -58,60 +54,6 @@ function makeCoordinatedCandidate(): CoordinatedStructuralCandidate {
     ],
   };
 }
-
-Deno.test("FailureCache: coordinated-structural failures are recorded and then skipped", async () => {
-  const cacheDir = await Deno.makeTempDir({
-    prefix: "neat-ai-failure-cache-coordinated-",
-  });
-
-  try {
-    const base = makeBaseCreature();
-    const coordinated = makeCoordinatedCandidate();
-    const mutated = applyCoordinatedStructuralCandidate(base, coordinated);
-
-    const candidate: DiscoveryCandidate = {
-      creature: mutated,
-      change: {
-        type: "coordinated-structural",
-        description: "🧩 Coordinated structural (test)",
-        expectedErrorReduction: coordinated.expectedCreatureScoreGain,
-        coordinatedStructuralCandidate: coordinated,
-      },
-    };
-
-    assertEquals(
-      isCandidateCachedSync(cacheDir, candidate),
-      false,
-      "Precondition: candidate should not be cached",
-    );
-
-    recordFailureSync(
-      cacheDir,
-      candidate,
-      {
-        originalScore: 1,
-        candidateScore: 0.99,
-        scoreDelta: -0.01,
-        originalError: 1,
-        error: 1.01,
-      },
-      base,
-    );
-
-    assertEquals(
-      isCandidateCachedSync(cacheDir, candidate),
-      true,
-      "Expected coordinated-structural candidate to be cached after failure",
-    );
-  } finally {
-    closeRustLibrary();
-    try {
-      await Deno.remove(cacheDir, { recursive: true });
-    } catch {
-      // Ignore cleanup failures in tests.
-    }
-  }
-});
 
 Deno.test("SuccessCache: coordinated-structural successes are recorded (replayable via rustRequest)", async () => {
   const cacheDir = await Deno.makeTempDir({

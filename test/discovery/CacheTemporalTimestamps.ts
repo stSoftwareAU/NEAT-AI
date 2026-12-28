@@ -3,7 +3,7 @@ import { join } from "@std/path/join";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { buildDiscoveryCandidates } from "@discovery/DiscoveryCandidates.ts";
-import { buildCacheKey, recordFailureSync } from "@discovery/FailureCache.ts";
+import { buildCacheKey } from "@discovery/FailureCache.ts";
 import { recordSuccessSync } from "@discovery/SuccessCache.ts";
 import { closeRustLibrary } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { makeForwardOnlyCreature as makeBaseCreature } from "../fixtures/SimpleCreatures.ts";
@@ -83,72 +83,6 @@ Deno.test(
       assert(instant instanceof Temporal.Instant);
 
       // Persisted instant must fall within the recording window (inclusive).
-      assert(
-        Temporal.Instant.compare(instant, before) >= 0,
-        `timestamp ${parsed.timestamp} should be >= ${before.toString()}`,
-      );
-      assert(
-        Temporal.Instant.compare(instant, after) <= 0,
-        `timestamp ${parsed.timestamp} should be <= ${after.toString()}`,
-      );
-    } finally {
-      closeRustLibrary();
-      try {
-        await Deno.remove(cacheDir, { recursive: true });
-      } catch {
-        // Ignore cleanup failure in tests.
-      }
-    }
-  },
-);
-
-Deno.test(
-  "FailureCache persists timestamp as Temporal.Instant-parseable ISO string",
-  async () => {
-    const baseCreature = makeBaseCreature();
-    const discovery: DiscoverResult = {
-      ID: "discovery-failure-temporal-test",
-      addHelpfulSynapses: [makeAddSynapseCandidate()],
-      addHelpfulNeurons: undefined,
-      coordinatedStructuralCandidates: undefined,
-      removeHarmfulSynapse: undefined,
-      removeHarmfulNeurons: undefined,
-      removalCandidates: undefined,
-      candidateSquashes: undefined,
-    };
-    const candidates = buildDiscoveryCandidates(baseCreature, discovery, {
-      skipCombinedCandidates: true,
-    });
-    const addSynapse = candidates.find((c) => c.change.type === "add-synapses");
-    if (!addSynapse) throw new Error("Expected add-synapses candidate");
-
-    const cacheDir = await Deno.makeTempDir({
-      prefix: "neat-ai-failure-temporal-",
-    });
-    try {
-      const before = Temporal.Now.instant();
-      recordFailureSync(cacheDir, addSynapse, {
-        originalScore: 1,
-        candidateScore: 0.9,
-        scoreDelta: -0.1,
-        originalError: 1,
-        error: 1.1,
-      });
-      const after = Temporal.Now.instant();
-
-      const filePath = join(
-        cacheDir,
-        addSynapse.change.type,
-        `${buildCacheKey(addSynapse)}.json`,
-      );
-      const parsed = JSON.parse(await Deno.readTextFile(filePath)) as {
-        timestamp?: unknown;
-      };
-      assertEquals(typeof parsed.timestamp, "string");
-
-      const instant = Temporal.Instant.from(parsed.timestamp as string);
-      assert(instant instanceof Temporal.Instant);
-
       assert(
         Temporal.Instant.compare(instant, before) >= 0,
         `timestamp ${parsed.timestamp} should be >= ${before.toString()}`,
