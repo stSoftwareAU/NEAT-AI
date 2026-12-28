@@ -26,7 +26,13 @@ import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 import { Costs } from "@costs";
+import {
+  createSeededRng,
+  getRandomNumberGenerator,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
 import { initWasmActivation, isWasmActivationAvailable } from "@wasm/mod.ts";
+import { withRngTestLock } from "../_rngTestLock.ts";
 
 await initWasmActivation();
 
@@ -174,16 +180,24 @@ Deno.test(
 
 Deno.test(
   "WASM evolveDir coverage: breeding with different topologies",
-  () => {
-    // Breeding can occasionally return undefined when topologies are very
-    // different. Retry a few times to cover the successful path.
-    let offspring: Creature | undefined;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const mother = createTestCreature(3, 2, [{ count: 10 }]);
-      const father = createTestCreature(3, 2, [{ count: 6 }, { count: 3 }]);
-      offspring = Offspring.breed(mother, father);
-      if (offspring) break;
-    }
+  async () => {
+    // Breeding returns undefined about half the time when topologies are very
+    // different, so retry a few times to cover the successful path. The seed
+    // makes every run take the same attempts.
+    const offspring = await withRngTestLock(() => {
+      const previousRng = getRandomNumberGenerator();
+      setRandomNumberGenerator(createSeededRng(4539));
+      try {
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const mother = createTestCreature(3, 2, [{ count: 10 }]);
+          const father = createTestCreature(3, 2, [{ count: 6 }, { count: 3 }]);
+          const child = Offspring.breed(mother, father);
+          if (child) return child;
+        }
+      } finally {
+        setRandomNumberGenerator(previousRng);
+      }
+    });
 
     // At least one attempt should succeed
     assert(
