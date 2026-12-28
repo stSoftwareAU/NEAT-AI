@@ -98,7 +98,14 @@ export function mergeResults(
     replay.map(({ key, creature }) => ({
       original: { error: 0.5, score: 0.5 },
       improvement: creature &&
-        { key, creature, changeType: "x", error: 0.1, score: 0.9, scoreDelta: 0.4 },
+        {
+          key,
+          creature,
+          changeType: "x",
+          error: 0.1,
+          score: 0.9,
+          scoreDelta: 0.4,
+        },
       evaluatedSingles: 1,
       evaluatedCombos: 0,
     } as unknown as DiscoveryReplayDirResult));

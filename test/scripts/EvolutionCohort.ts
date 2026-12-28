@@ -177,6 +177,20 @@ Deno.test("evolution cohort: a run that stops early has failed", async () => {
   });
 });
 
+Deno.test("evolution cohort: small rises are left out, and never the last", async () => {
+  await withBench(async (bench) => {
+    // Three rises of 0.0006 each: only the second is 0.001 above the start.
+    const { record } = await bench.run("fixedGenerations", {
+      [SEEDS[0]]: { gain: 0.0018 },
+    });
+    const { improvements } = record.runs[0];
+    assertEquals(
+      improvements.map(([generation]: number[]) => generation),
+      [1, 3, 4],
+    );
+  });
+});
+
 Deno.test("evolution cohort: the median decides, with no tolerance", async () => {
   await withBench(async ({ run, compare }) => {
     const base = await run("fixedGenerations");

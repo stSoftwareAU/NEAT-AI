@@ -30,6 +30,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROTOCOL = HERE / "protocol.json"
+# How much the best score has to rise for a recorded run to show it.
+STEP = 0.001
 
 
 def sha256(data):
@@ -111,13 +113,18 @@ def usable_cores(jobs):
 
 
 def improvements(trajectory):
-    """The points where the best score rose, which is the whole curve."""
+    """The curve of the best score: each point that is STEP above the last one
+    kept, and the last rise of all."""
     points, best = [], None
     for sample in trajectory:
         if best is None or sample["bestFitness"] > best:
             best = sample["bestFitness"]
             points.append([sample["generation"], round(sample["elapsedMs"]), best])
-    return points
+    kept = points[:1]
+    for point in points[1:]:
+        if point[2] - kept[-1][2] >= STEP:
+            kept.append(point)
+    return kept if kept[-1:] == points[-1:] else [*kept, points[-1]]
 
 
 def run_seed(command, flags, seed, core):
