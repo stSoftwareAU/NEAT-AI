@@ -384,8 +384,8 @@ invalidate nothing. Regression test:
   ids into external contracts.
 
 - **Reference benchmarks** (evidence for keeping internal integer maps):
-  `bench/ParallelBreeding.ts`, `bench/GeneticCompatibilitySetIntersection.ts`,
-  and WASM activation/serialisation paths tied to Issue #1958.
+  `bench/ParallelBreeding.ts` and WASM activation/serialisation paths tied to
+  Issue #1958.
 
 - **Serialisation hot path:** `exportJSON` must not run full `creatureValidate`
   on every call in production — only when `creature.DEBUG` is true.
@@ -781,6 +781,10 @@ actionable error pointing at `./build.sh`.
   and repairs the result, for a creature's whole turn in one call. The random
   numbers come from here. `Mutator` keeps which operators to use, the telemetry,
   the acceptance and the compile gate.
+- **Genetic distance** (`src/wasm/WasmGeneticCompatibility.ts`, Issue #4477):
+  `geneticCompatibility` sends the two parents' hidden wire UUIDs to core's
+  `genetic_compatibility`. A `legacy-neuron-…` name never counts as a shared
+  neuron.
 - **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
   checks and fills in the training options, works out neuron depths, layer
   buckets and serial chains, picks the synthetic synapses to add and the ones

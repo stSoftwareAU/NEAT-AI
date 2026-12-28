@@ -323,7 +323,6 @@
     "test/breed/BreedingSubPhaseTiming.ts": 0.331,
     "test/breed/CompatibilityGating.ts": 0.06,
     "test/breed/ComputeNeuronDependencyIndex.ts": 0.006,
-    "test/breed/DistanceCache.ts": 0.018,
     "test/breed/DiversityBreeding.ts": 0.016,
     "test/breed/EditParentByIndex.ts": 0.018,
     "test/breed/EditParentByIndexSimilarity.ts": 0.012,
