@@ -251,6 +251,18 @@ let compactCreatureFn: ((request: string) => string) | null = null;
 // out), with its random numbers from the callback.
 type MutateCreatureFn = (request: string, random: () => number) => string;
 let mutateCreatureFn: MutateCreatureFn | null = null;
+/** Issue #4488 - what core sets a training run up with. */
+export type TrainingSupport = Pick<
+  WasmModule,
+  | "gradient_depth"
+  | "layer_bucket"
+  | "neuron_depths"
+  | "serial_chains"
+  | "synthetic_connections"
+  | "training_config"
+  | "untrained_connections"
+>;
+let trainingSupport: TrainingSupport | null = null;
 // Issue #4338 - the frozen structure rule and refit lever (JSON request in,
 // JSON response out). Core owns what "in place" means for frozen parts.
 let checkFrozenStructureFn: ((request: string) => string) | null = null;
@@ -386,6 +398,8 @@ function assignFunctionPointers(module: WasmModule): void {
   pruneSynapseFn = module.prune_synapse;
   // Issue #4453 - one mutation of a whole creature
   mutateCreatureFn = module.mutate_creature_turn;
+  // Issue #4488 - what core sets a training run up with
+  trainingSupport = module;
   // Issue #4338 - the frozen structure rule and refit lever
   checkFrozenStructureFn = module.check_frozen_structure;
   refitFrozenFn = module.refit_frozen;
@@ -812,6 +826,11 @@ export function getPruneSynapseFn(): typeof pruneSynapseFn {
 /** Issue #4453 - core's `mutate_creature_turn`. `null` until the bundle loads. */
 export function getMutateCreatureFn(): MutateCreatureFn | null {
   return mutateCreatureFn;
+}
+
+/** Issue #4488 - what core sets a training run up with. `null` until the bundle loads. */
+export function getTrainingSupport(): TrainingSupport | null {
+  return trainingSupport;
 }
 
 /**

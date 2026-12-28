@@ -89,6 +89,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4488:** the setup around training runs in NEAT-AI-core: the training
+  options, neuron depths, layer buckets, serial chains, synthetic synapses and
+  the gradient depth probe. The answers are the same, with one difference: a
+  training option of the wrong type, such as a text learning rate, is now
+  refused with a `ConfigurationError`.
+
 - **Issue #4453:** every mutation operator, and the repair after them, runs in
   NEAT-AI-core. `Mutator` gives a creature's whole turn to
   `mutate_creature_turn` in one call, with the random numbers from here, so a

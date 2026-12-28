@@ -16,10 +16,10 @@
 
 import { Creature } from "@creature";
 import {
+  type GradientDepthBucket,
   type GradientDepthProfile,
   probeGradientDepth,
 } from "@propagate/GradientDepthProbe.ts";
-import type { GradientDepthBucket } from "@propagate/GradientDepthBuckets.ts";
 import { createSeededRng } from "@utils/RandomNumberGenerator.ts";
 
 /** Build `count` seeded input rows of `width` values in [-1, 1). */
