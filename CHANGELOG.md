@@ -286,6 +286,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4523:** training a forward-only creature with synthetic synapses no
+  longer fails when its neurons are not listed in order of depth. Pairs that
+  would run backward are left out.
+
 - **Issue #4524:** a finished training is no longer thrown away when its
   creature left the population while the worker was still training. The task
   keeps its own copy from the moment it is sent.
