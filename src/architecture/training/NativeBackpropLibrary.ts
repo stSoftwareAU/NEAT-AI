@@ -46,6 +46,10 @@
 import { join } from "@std/path/join";
 import { getLogger } from "@utils/Logger.ts";
 import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
+import {
+  nativeLibraryFileName,
+  resolveNativeLibrary,
+} from "@utils/NativeLibraryFile.ts";
 import { retainNativeLibrary } from "./NativeLibraryLease.ts";
 import {
   allocNativeCopy,
@@ -832,31 +836,7 @@ export function parseNativeBackpropTrainResponse(
  * Platform-specific `libneat_ai_backpropagation` file name.
  */
 export function nativeBackpropLibFileName(): string {
-  switch (Deno.build.os) {
-    case "windows":
-      return "neat_ai_backpropagation.dll";
-    case "darwin":
-      return "libneat_ai_backpropagation.dylib";
-    default:
-      return "libneat_ai_backpropagation.so";
-  }
-}
-
-function resolveLibraryCandidate(
-  candidate: string,
-  libName: string,
-): string | null {
-  try {
-    const stat = Deno.statSync(candidate);
-    if (stat.isFile) return candidate;
-    if (stat.isDirectory) {
-      const nestedPath = join(candidate, libName);
-      if (Deno.statSync(nestedPath).isFile) return nestedPath;
-    }
-  } catch {
-    // Candidate path is not viable.
-  }
-  return null;
+  return nativeLibraryFileName("neat_ai_backpropagation");
 }
 
 /** Sibling-crate release dir beside a local checkout; null under JSR HTTPS. */
@@ -894,7 +874,7 @@ export function findNativeBackpropLibraryFromOptions(
 ): string | null {
   const libName = nativeBackpropLibFileName();
   for (const candidate of nativeBackpropSearchPaths(options)) {
-    const resolved = resolveLibraryCandidate(candidate, libName);
+    const resolved = resolveNativeLibrary(candidate, libName);
     if (resolved) return resolved;
   }
   return null;

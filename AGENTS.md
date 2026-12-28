@@ -83,6 +83,17 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   owns the formula; the TypeScript gate exercises it through WASM. Changing the
   curve, the decade cap, or `MAGNITUDE_COST` means changing core and the shared
   corpus in the same change.
+- **Evolution fixtures** — one whole generation and the merging of finished
+  work, in language-neutral JSON
+  [`test/fixtures/evolution/README.md`](./test/fixtures/evolution/README.md);
+  gate tests
+  [`test/evolution/FirstGenerationReplay.ts`](./test/evolution/FirstGenerationReplay.ts)
+  and
+  [`test/evolution/CompletedResultsReplay.ts`](./test/evolution/CompletedResultsReplay.ts)
+  (Issue #4493). The Rust loop is ported against them, so changing what a
+  generation does means recording them again in the same change. The longer runs
+  it has to match are frozen in
+  [`bench/evolution/README.md`](./bench/evolution/README.md).
 - **Crossover corpus** — the language-neutral JSON cases
   [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
   gate test
@@ -714,7 +725,12 @@ actionable error pointing at `./build.sh`.
 - **Output-weight numeric validation** (`src/costs/OutputWeights.ts`):
   `wasmValidateOutputWeights` calls core's `validate_output_weights` for the
   finite, positive and count rule (Issue #4339). TypeScript retains input-shape
-  and cost policy; it does not provide a numeric fallback.
+  checks; it does not provide a numeric fallback.
+- **Cost contract** (`src/costs/`, Issue #4487): `neat-core/src/cost.rs` owns
+  the built-in costs, the dataset figure, the task descriptors, the default
+  output squash, early stop, the champion rule and which costs take output
+  weights. TypeScript keeps the names, the types and custom costs. Add a cost to
+  core first, then its name to `BUILT_IN_COST_NAMES`.
 - **Score formula** (`src/architecture/Score.ts`): scalar penalties, mean and
   sum magnitude penalties, and final scoring delegate to
   `neat-core/src/score.rs` through WASM. Importing `Score.ts` never loads the
@@ -770,6 +786,11 @@ actionable error pointing at `./build.sh`.
   parents' names, and their synapses as numbers, to core's `father_renames`, and
   put the names it answers with on the father. A `legacy-neuron-…` name is
   neither shared nor given.
+- **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
+  checks and fills in the training options, works out neuron depths, layer
+  buckets and serial chains, picks the synthetic synapses to add and the ones
+  training left unused, and measures gradient depth. The random numbers come
+  from here, and the callers change the creature.
 
 If you add a new read-heavy or hot-path operation that lives in core, **do not
 re-implement a TypeScript fallback** — fail fast via `requireWasm(...)` instead.

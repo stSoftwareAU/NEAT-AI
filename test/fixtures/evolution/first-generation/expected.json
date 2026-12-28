@@ -1,0 +1,5907 @@
+{
+  "breeding": [
+    {
+      "seed": 1635188614,
+      "mother": "5feca339-87a1-596b-885b-ab2e2af7f1f6",
+      "father": "25df53de-648e-53bb-8a0c-3d88a5a36b68"
+    },
+    {
+      "seed": 4164521045,
+      "mother": "a180678a-09e5-5ddd-a228-f6499f439c16",
+      "father": "25df53de-648e-53bb-8a0c-3d88a5a36b68"
+    },
+    {
+      "seed": 1116597684,
+      "mother": "a180678a-09e5-5ddd-a228-f6499f439c16",
+      "father": "c4e43be9-35f8-52f7-82cf-da17b74c9d79"
+    },
+    {
+      "seed": 3050995023,
+      "mother": "0a07f8af-7867-55dd-a08b-46cb2ba402c6",
+      "father": "9411afb1-8da1-5cf4-bbe4-728626a57051"
+    },
+    {
+      "seed": 3030536808,
+      "mother": "445796cf-8ddb-5c05-b738-6804432f7654",
+      "father": "637099c8-d9ca-5854-92a5-2fad0d5d2101"
+    },
+    {
+      "seed": 434670993,
+      "mother": "c01428aa-f205-54da-9197-59e8efc22d50",
+      "father": "a180678a-09e5-5ddd-a228-f6499f439c16"
+    },
+    {
+      "seed": 1393118947,
+      "mother": "c9f4a49e-ccff-5707-965e-23b60e3bd1db",
+      "father": "5feca339-87a1-596b-885b-ab2e2af7f1f6"
+    },
+    {
+      "seed": 196152979,
+      "mother": "c9f4a49e-ccff-5707-965e-23b60e3bd1db",
+      "father": "25df53de-648e-53bb-8a0c-3d88a5a36b68"
+    },
+    {
+      "seed": 421563808,
+      "mother": "c9f4a49e-ccff-5707-965e-23b60e3bd1db",
+      "father": "8d3e6b23-d262-507c-9369-8210a27c2499"
+    },
+    {
+      "seed": 4273811919,
+      "mother": "c9f4a49e-ccff-5707-965e-23b60e3bd1db",
+      "father": "7e95294f-f705-5f66-a0e6-57ec33a2443a"
+    },
+    {
+      "seed": 2229203747,
+      "mother": "c9f4a49e-ccff-5707-965e-23b60e3bd1db",
+      "father": "420e2c12-59f7-5882-9576-d55d6038ae0e"
+    },
+    {
+      "seed": 1704829325,
+      "mother": "c9f4a49e-ccff-5707-965e-23b60e3bd1db",
+      "father": "a180678a-09e5-5ddd-a228-f6499f439c16"
+    }
+  ],
+  "population": [
+    {
+      "uuid": "fa1c87ed-c0b0-51fb-90e0-6b47c5ef5430",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "9411afb1-8da1-5cf4-bbe4-728626a57051",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "0a07f8af-7867-55dd-a08b-46cb2ba402c6",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.33889354958245,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "9715d90c-81ab-59b8-8c9f-1ec446bafd2e",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.20117268092965535,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "c01428aa-f205-54da-9197-59e8efc22d50",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1398919928083813,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "97f522d1-15f7-541a-bc0b-8753a3cbc85a",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.24400216310562267,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "8d3e6b23-d262-507c-9369-8210a27c2499",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.33889354958245,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.20117268092965535,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "a180678a-09e5-5ddd-a228-f6499f439c16",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.46886423331944904,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "420e2c12-59f7-5882-9576-d55d6038ae0e",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.1765739326638232,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "d2c983f3-feee-5219-b6c4-4e4fc498296d",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.24400216310562267,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.20117268092965535,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "7e95294f-f705-5f66-a0e6-57ec33a2443a",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.20117268092965535,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": -0.017263806036093343,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "25df53de-648e-53bb-8a0c-3d88a5a36b68",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.46886423331944904,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "ffdd72bf-a000-585f-8af5-b1b3062fff8e",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.46886423331944904,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.20117268092965535,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "c9f4a49e-ccff-5707-965e-23b60e3bd1db",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "SOFTSIGN"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "b4e07013-c74d-511b-b963-ac7c29344ffc",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": -0.017263806036093343,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "c4e43be9-35f8-52f7-82cf-da17b74c9d79",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": -0.017263806036093343,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "3e061793-f4de-5e46-a721-21722dcb39d3",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.14484129656192812,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "e8443f55-bb66-5311-bfe5-1f69df7708fd",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.33889354958245,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.20117268092965535,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": -0.017263806036093343,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "f6f62ed1-1058-5532-9ed5-1663f6634fa4",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.24400216310562267,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.20117268092965535,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "62203c5c-085a-5da4-8755-c62be9837c74",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.46886423331944904,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.33889354958245,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    }
+  ],
+  "scores": [
+    {
+      "uuid": "a180678a-09e5-5ddd-a228-f6499f439c16",
+      "error": 5.873235143931423,
+      "score": -4.873235593931423
+    },
+    {
+      "uuid": "9411afb1-8da1-5cf4-bbe4-728626a57051",
+      "error": 8.56715351730784,
+      "score": -7.56715396730784
+    },
+    {
+      "uuid": "c4e43be9-35f8-52f7-82cf-da17b74c9d79",
+      "error": 8.594400672034244,
+      "score": -7.594401122034244
+    },
+    {
+      "uuid": "f6f62ed1-1058-5532-9ed5-1663f6634fa4",
+      "error": 8.910218059405015,
+      "score": -7.910218509405015
+    },
+    {
+      "uuid": "25df53de-648e-53bb-8a0c-3d88a5a36b68",
+      "error": 8.93347014087099,
+      "score": -7.933470590870989
+    },
+    {
+      "uuid": "ffdd72bf-a000-585f-8af5-b1b3062fff8e",
+      "error": 8.943608808934057,
+      "score": -7.943609258934057
+    },
+    {
+      "uuid": "62203c5c-085a-5da4-8755-c62be9837c74",
+      "error": 8.975812315443013,
+      "score": -7.975812765443013
+    },
+    {
+      "uuid": "b4e07013-c74d-511b-b963-ac7c29344ffc",
+      "error": 10.99731186960726,
+      "score": -9.99731231960726
+    },
+    {
+      "uuid": "0a07f8af-7867-55dd-a08b-46cb2ba402c6",
+      "error": 11.023806601666942,
+      "score": -10.023807051666942
+    },
+    {
+      "uuid": "e8443f55-bb66-5311-bfe5-1f69df7708fd",
+      "error": 11.332270492630464,
+      "score": -10.332270942630464
+    },
+    {
+      "uuid": "7e95294f-f705-5f66-a0e6-57ec33a2443a",
+      "error": 11.342456901470314,
+      "score": -10.342457351470314
+    },
+    {
+      "uuid": "97f522d1-15f7-541a-bc0b-8753a3cbc85a",
+      "error": 11.42245205344465,
+      "score": -10.42245250344465
+    },
+    {
+      "uuid": "8d3e6b23-d262-507c-9369-8210a27c2499",
+      "error": 11.63802148018659,
+      "score": -10.63802193018659
+    },
+    {
+      "uuid": "fa1c87ed-c0b0-51fb-90e0-6b47c5ef5430",
+      "error": 11.944502758137075,
+      "score": -10.944503208137075
+    },
+    {
+      "uuid": "c9f4a49e-ccff-5707-965e-23b60e3bd1db",
+      "error": 11.953608879318113,
+      "score": -10.953609329318112
+    },
+    {
+      "uuid": "9715d90c-81ab-59b8-8c9f-1ec446bafd2e",
+      "error": 11.97181656263009,
+      "score": -10.97181701263009
+    },
+    {
+      "uuid": "420e2c12-59f7-5882-9576-d55d6038ae0e",
+      "error": 11.982153590717203,
+      "score": -10.982154040717203
+    },
+    {
+      "uuid": "3e061793-f4de-5e46-a721-21722dcb39d3",
+      "error": 11.98563863633972,
+      "score": -10.98563908633972
+    },
+    {
+      "uuid": "c01428aa-f205-54da-9197-59e8efc22d50",
+      "error": 12.010456591953314,
+      "score": -11.010457041953314
+    },
+    {
+      "uuid": "d2c983f3-feee-5219-b6c4-4e4fc498296d",
+      "error": 12.33075490836224,
+      "score": -11.33075535836224
+    }
+  ],
+  "species": [
+    {
+      "speciesKey": "0fc7fe4e-7f84-5cd1-982c-269efbf8abd9",
+      "size": 19,
+      "bestRawFitness": -4.873235593931423,
+      "meanRawFitness": -9.462081560793285,
+      "adjustedFitness": -0.25648608389112754,
+      "creatures": [
+        "a180678a-09e5-5ddd-a228-f6499f439c16",
+        "9411afb1-8da1-5cf4-bbe4-728626a57051",
+        "c4e43be9-35f8-52f7-82cf-da17b74c9d79",
+        "f6f62ed1-1058-5532-9ed5-1663f6634fa4",
+        "25df53de-648e-53bb-8a0c-3d88a5a36b68",
+        "ffdd72bf-a000-585f-8af5-b1b3062fff8e",
+        "62203c5c-085a-5da4-8755-c62be9837c74",
+        "b4e07013-c74d-511b-b963-ac7c29344ffc",
+        "0a07f8af-7867-55dd-a08b-46cb2ba402c6",
+        "e8443f55-bb66-5311-bfe5-1f69df7708fd",
+        "7e95294f-f705-5f66-a0e6-57ec33a2443a",
+        "97f522d1-15f7-541a-bc0b-8753a3cbc85a",
+        "8d3e6b23-d262-507c-9369-8210a27c2499",
+        "fa1c87ed-c0b0-51fb-90e0-6b47c5ef5430",
+        "9715d90c-81ab-59b8-8c9f-1ec446bafd2e",
+        "420e2c12-59f7-5882-9576-d55d6038ae0e",
+        "3e061793-f4de-5e46-a721-21722dcb39d3",
+        "c01428aa-f205-54da-9197-59e8efc22d50",
+        "d2c983f3-feee-5219-b6c4-4e4fc498296d",
+        "5feca339-87a1-596b-885b-ab2e2af7f1f6",
+        "637099c8-d9ca-5854-92a5-2fad0d5d2101",
+        "638986be-e28a-59ef-9580-f79901fbb975",
+        "445796cf-8ddb-5c05-b738-6804432f7654"
+      ]
+    },
+    {
+      "speciesKey": "a460757f-a8ee-5a91-9a6e-33bc22d36bda",
+      "size": 1,
+      "bestRawFitness": -10.953609329318112,
+      "meanRawFitness": -10.953609329318112,
+      "adjustedFitness": -10.953609329318112,
+      "creatures": [
+        "c9f4a49e-ccff-5707-965e-23b60e3bd1db"
+      ]
+    }
+  ],
+  "nextPopulation": [
+    {
+      "uuid": "a180678a-09e5-5ddd-a228-f6499f439c16",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.46886423331944904,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "tags": [
+          { "name": "error", "value": "5.873235143931423" },
+          { "name": "score", "value": "-4.873235593931423" }
+        ]
+      }
+    },
+    {
+      "uuid": "9411afb1-8da1-5cf4-bbe4-728626a57051",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "tags": [
+          { "name": "error", "value": "8.56715351730784" },
+          { "name": "score", "value": "-7.56715396730784" }
+        ]
+      }
+    },
+    {
+      "uuid": "5feca339-87a1-596b-885b-ab2e2af7f1f6",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.8607561163579218,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "tags": [
+          { "name": "error", "value": "5.873235143931423" },
+          { "name": "score", "value": "-4.873235593931423" },
+          { "name": "approach", "value": "fine" },
+          { "name": "adjusted", "value": "1 bias" }
+        ],
+        "memetic": {
+          "generation": 1,
+          "score": -7.56715396730784,
+          "biases": {
+            "085b889d-2fb4-4946-a510-3474a0421f31": -0.0621360507179555
+          },
+          "weights": []
+        }
+      }
+    },
+    {
+      "uuid": "637099c8-d9ca-5854-92a5-2fad0d5d2101",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.8181590753898202,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "tags": [
+          { "name": "error", "value": "5.873235143931423" },
+          { "name": "score", "value": "-4.873235593931423" },
+          { "name": "approach", "value": "fine" },
+          { "name": "adjusted", "value": "1 bias" }
+        ],
+        "memetic": {
+          "generation": 1,
+          "score": -7.56715396730784,
+          "biases": {
+            "085b889d-2fb4-4946-a510-3474a0421f31": -0.0621360507179555
+          },
+          "weights": []
+        }
+      }
+    },
+    {
+      "uuid": "638986be-e28a-59ef-9580-f79901fbb975",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.8732982190640225,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "tags": [
+          { "name": "error", "value": "5.873235143931423" },
+          { "name": "score", "value": "-4.873235593931423" },
+          { "name": "approach", "value": "fine" },
+          { "name": "adjusted", "value": "1 bias" }
+        ],
+        "memetic": {
+          "generation": 1,
+          "score": -7.56715396730784,
+          "biases": {
+            "085b889d-2fb4-4946-a510-3474a0421f31": -0.0621360507179555
+          },
+          "weights": []
+        }
+      }
+    },
+    {
+      "uuid": "445796cf-8ddb-5c05-b738-6804432f7654",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.5825402559700108,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.7486865919954212,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "tags": [
+          { "name": "error", "value": "5.873235143931423" },
+          { "name": "score", "value": "-4.873235593931423" },
+          { "name": "approach", "value": "fine" },
+          { "name": "adjusted", "value": "2 biases" }
+        ],
+        "memetic": {
+          "generation": 1,
+          "score": -10.944503208137075,
+          "biases": {
+            "a23fb832-e936-4369-bfd5-7f1720007d8d": -0.07346216154809858,
+            "085b889d-2fb4-4946-a510-3474a0421f31": -0.0621360507179555
+          },
+          "weights": []
+        }
+      }
+    },
+    {
+      "uuid": "c50a936f-9c1b-596e-9fa7-53be75f5f302",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.46886423331944904,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.17195500849618978,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.0272093,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "tags": [
+          { "name": "error", "value": "5.873235143931423" },
+          { "name": "score", "value": "-4.873235593931423" }
+        ]
+      }
+    },
+    {
+      "uuid": "61829889-99f0-537f-b6f8-45a8629cbb25",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": 0.27927948190953783,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": -0.2598775490145496,
+            "squash": "SOFTSIGN"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.8607561163579218,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "4e8f9145-7be0-5b37-95bd-ef609e5441d4",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.14484129656192812,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.8181590753898202,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "memetic": {
+          "generation": 1,
+          "score": -7.56715396730784,
+          "biases": {
+            "a23fb832-e936-4369-bfd5-7f1720007d8d": -0.14484129656192812,
+            "085b889d-2fb4-4946-a510-3474a0421f31": -0.0621360507179555
+          },
+          "weights": []
+        }
+      }
+    },
+    {
+      "uuid": "4043aca1-6a24-5f6f-a74c-9d06e3455c0b",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.14484129656192812,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.1765739326638232,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "memetic": {
+          "generation": 0,
+          "score": -10.982154040717203,
+          "biases": {
+            "a23fb832-e936-4369-bfd5-7f1720007d8d": -0.07346216154809858
+          },
+          "weights": []
+        }
+      }
+    },
+    {
+      "uuid": "0a07f8af-7867-55dd-a08b-46cb2ba402c6",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.33889354958245,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "tags": [
+          { "name": "error", "value": "11.023806601666942" },
+          { "name": "score", "value": "-10.023807051666942" }
+        ]
+      }
+    },
+    {
+      "uuid": "317951ac-79dd-50a4-91ad-1e50e5b3e272",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.14484129656192812,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.20117268092965535,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": -0.017263806036093343,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "memetic": {
+          "generation": 0,
+          "score": -10.332270942630464,
+          "biases": {
+            "a23fb832-e936-4369-bfd5-7f1720007d8d": -0.07346216154809858
+          },
+          "weights": [
+            {
+              "fromUUID": "input-1",
+              "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+              "weight": 0.33889354958245
+            }
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "3e061793-f4de-5e46-a721-21722dcb39d3",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.14484129656192812,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "memetic": {
+          "generation": 1,
+          "score": -7.56715396730784,
+          "biases": {
+            "a23fb832-e936-4369-bfd5-7f1720007d8d": -0.14484129656192812,
+            "085b889d-2fb4-4946-a510-3474a0421f31": -0.0621360507179555
+          },
+          "weights": []
+        }
+      }
+    },
+    {
+      "uuid": "90b591fc-ef6e-53fb-8f30-c2a644602658",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "SOFTSIGN"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.8607561163579218,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "memetic": {
+          "generation": 0,
+          "score": -10.953609329318112,
+          "biases": {
+            "085b889d-2fb4-4946-a510-3474a0421f31": -0.0621360507179555
+          },
+          "weights": []
+        }
+      }
+    },
+    {
+      "uuid": "7d69a388-1de5-5ef9-9220-7daec602e178",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": -0.2598775490145496,
+            "squash": "SOFTSIGN"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "tags": [
+          { "name": "error", "value": "11.953608879318113" },
+          { "name": "score", "value": "-10.953609329318112" }
+        ]
+      }
+    },
+    {
+      "uuid": "9715d90c-81ab-59b8-8c9f-1ec446bafd2e",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.20117268092965535,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2
+      }
+    },
+    {
+      "uuid": "25df53de-648e-53bb-8a0c-3d88a5a36b68",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.46886423331944904,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "memetic": {
+          "generation": 0,
+          "score": -7.943609258934057,
+          "biases": {},
+          "weights": [
+            {
+              "fromUUID": "input-1",
+              "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+              "weight": -0.20117268092965535
+            }
+          ]
+        }
+      }
+    },
+    {
+      "uuid": "c9f4a49e-ccff-5707-965e-23b60e3bd1db",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.07346216154809858,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "SOFTSIGN"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.0621360507179555,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "tags": [
+          { "name": "error", "value": "11.953608879318113" },
+          { "name": "score", "value": "-10.953609329318112" }
+        ]
+      }
+    },
+    {
+      "uuid": "66a157ab-05d3-5bcb-9fb4-c502e10542da",
+      "creature": {
+        "semanticVersion": "4.0.0",
+        "forwardOnly": true,
+        "neurons": [
+          {
+            "type": "hidden",
+            "uuid": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "bias": -0.14484129656192812,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "bias": 0.004331289003059596,
+            "squash": "TANH"
+          },
+          {
+            "type": "hidden",
+            "uuid": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "bias": -0.46886423331944904,
+            "squash": "TANH"
+          },
+          {
+            "type": "output",
+            "uuid": "output-0",
+            "bias": -0.08792759001763623,
+            "squash": "ELU"
+          },
+          {
+            "type": "output",
+            "uuid": "output-1",
+            "bias": -0.03241946625418905,
+            "squash": "GELU"
+          }
+        ],
+        "synapses": [
+          {
+            "weight": -0.47748989999999997,
+            "fromUUID": "input-0",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": 0.045319,
+            "fromUUID": "input-0",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.4857876,
+            "fromUUID": "input-0",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.11356949999999999,
+            "fromUUID": "input-1",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.3483268,
+            "fromUUID": "input-1",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.3919301,
+            "fromUUID": "input-1",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": -0.49376719999999996,
+            "fromUUID": "input-2",
+            "toUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d"
+          },
+          {
+            "weight": -0.0012814999999999999,
+            "fromUUID": "input-2",
+            "toUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f"
+          },
+          {
+            "weight": 0.43538279999999996,
+            "fromUUID": "input-2",
+            "toUUID": "085b889d-2fb4-4946-a510-3474a0421f31"
+          },
+          {
+            "weight": 0.34309049999999996,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": 0.1898551,
+            "fromUUID": "a23fb832-e936-4369-bfd5-7f1720007d8d",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.32294639999999997,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.3113128,
+            "fromUUID": "41d7dfaa-47ca-4d25-b09e-e886ab51d43f",
+            "toUUID": "output-1"
+          },
+          {
+            "weight": -0.3070109,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-0"
+          },
+          {
+            "weight": -0.1143854,
+            "fromUUID": "085b889d-2fb4-4946-a510-3474a0421f31",
+            "toUUID": "output-1"
+          }
+        ],
+        "input": 3,
+        "output": 2,
+        "memetic": {
+          "generation": 0,
+          "score": -7.933470590870989,
+          "biases": {
+            "a23fb832-e936-4369-bfd5-7f1720007d8d": -0.07346216154809858
+          },
+          "weights": []
+        }
+      }
+    }
+  ],
+  "champion": {
+    "uuid": "a180678a-09e5-5ddd-a228-f6499f439c16",
+    "error": 5.873235143931423,
+    "score": -4.873235593931423
+  },
+  "draws": [
+    0.13268919225950715,
+    0.521656445015298,
+    0.18931974641022253,
+    0.02251008961226275,
+    0.545318965534808,
+    0.9857875934382138,
+    0.6135694595179303,
+    0.15167320643567161,
+    0.891930071936549,
+    0.006232752543270603,
+    0.49871849425655823,
+    0.9353827956412555,
+    0.20903460542418473,
+    0.06036204991181893,
+    0.3331142281028916,
+    0.3379026687290547,
+    0.8430904517620252,
+    0.6898551297085528,
+    0.17705357888309914,
+    0.18868721016692813,
+    0.19298907929932363,
+    0.3856145568276448,
+    0.5222646872144646,
+    0.15632385667297655,
+    0.23649527171628681,
+    0.9533346341148771,
+    0.6407132665648744,
+    0.8001581537795993,
+    0.5279617433316908,
+    0.4506174442531383,
+    0.5143012159060854,
+    0.06141585351287815,
+    0.48468798093386256,
+    0.9197635391282413,
+    0.1299723090111352,
+    0.45767343486747447,
+    0.04773018423013198,
+    0.5063913585624371,
+    0.537236619736315,
+    0.48686158800218304,
+    0.1435104151990937,
+    0.26227532243381146,
+    0.2128102849970651,
+    0.2830524755135626,
+    0.36824882267599635,
+    0.047166772370838106,
+    0.4194628506071937,
+    0.9903639850618383,
+    0.9374154243749906,
+    0.35891109946415556,
+    0.4822213719060717,
+    0.3496047876762468,
+    0.25017959792567035,
+    0.1263210706586848,
+    0.16374509585564878,
+    0.07848615669472425,
+    0.7607024723325129,
+    0.11454607479443157,
+    0.6883077894445822,
+    0.26909700469109676,
+    0.4476205261458053,
+    0.1390711000857504,
+    0.7258021393616605,
+    0.9784902762662734,
+    0.4084402371717507,
+    0.6016858697478269,
+    0.12937048993140265,
+    0.8897326277178994,
+    0.2732908609663103,
+    0.5611947896855974,
+    0.2923781280077451,
+    0.4314309424128485,
+    0.873153229580402,
+    0.7659005624888839,
+    0.7793034213379176,
+    0.70358945679126,
+    0.7861944260602743,
+    0.3259042131035227,
+    0.12010907391030945,
+    0.5914242824672836,
+    0.3245569228852543,
+    0.7582402783434409,
+    0.17792945189227372,
+    0.9911604701138489,
+    0.9095804994056045,
+    0.6255853116308634,
+    0.39705743264336313,
+    0.07617789702410704,
+    0.5626588570016904,
+    0.07346302967616614,
+    0.46283082201176917,
+    0.5340783019539856,
+    0.8251421366621156,
+    0.24813508124311345,
+    0.20196984723308053,
+    0.05667502282233805,
+    0.42327595882895597,
+    0.24668769558220505,
+    0.75063819784656,
+    0.22041875631580188,
+    0.26450146375824457,
+    0.5676297272808191,
+    0.3599908375130748,
+    0.7602444065659303,
+    0.22933549600083425,
+    0.4300149181822497,
+    0.17892598609754207,
+    0.22174801673779065,
+    0.9899744210736735,
+    0.9018883281687845,
+    0.5661158757755989,
+    0.7757808911198977,
+    0.19921775415617426,
+    0.9448203561426028,
+    0.06863788441371432,
+    0.7954766869543514,
+    0.24479356416357478,
+    0.017567825744866705,
+    0.9296270402158251,
+    0.8849487258671381,
+    0.7817678717819841,
+    0.9739533490302559,
+    0.6517153708178941,
+    0.7845556818390698,
+    0.7528038377068219,
+    0.09668384847709388,
+    0.19718920642694682,
+    0.9456703520729854,
+    0.4761123262456779,
+    0.3344782250157329,
+    0.36626187918227904,
+    0.06507368412381964,
+    0.9460452452278061,
+    0.0919147244930626,
+    0.24152680390127856,
+    0.1504385426553735,
+    0.24637967620968904,
+    0.18636338772433048,
+    0.1161871017388868,
+    0.6311560153539694,
+    0.752008220810567,
+    0.05515949254082486,
+    0.4780575595517065,
+    0.4991862172862488,
+    0.40801772206596176,
+    0.31412774281390465,
+    0.662843071820487,
+    0.17091835365707397,
+    0.29074364737271563,
+    0.4974170064082729,
+    0.6871561927928217,
+    0.5711086401722112,
+    0.8709361826981038,
+    0.9017008417999529,
+    0.13112990871009067,
+    0.3610700483293082,
+    0.8914235090417384,
+    0.3623066103176209,
+    0.314106874666077,
+    0.8690719422723177,
+    0.6623979556241949,
+    0.7820299044206229,
+    0.44343838762463295,
+    0.6018339726893372,
+    0.22656027418642688,
+    0.4484737557008257,
+    0.9085492136756822,
+    0.6680684968485263,
+    0.32336741639729893,
+    0.4613858127949304,
+    0.03320458701382201,
+    0.8356824433354765,
+    0.592106099903087,
+    0.9720813930228637,
+    0.47520075750354185,
+    0.4334827448664129,
+    0.9023267658236698,
+    0.573461589543407,
+    0.3558561885200343,
+    0.4570243083718608,
+    0.027258648780044803,
+    0.7253956312559414,
+    0.5256192950298998,
+    0.7075052929180663,
+    0.4113642980899087,
+    0.731044070241792,
+    0.4285001662380282,
+    0.27652575806408686,
+    0.9208764267231779,
+    0.4009279321145024,
+    0.2117182936956552,
+    0.9607289245109941,
+    0.6576061470108537,
+    0.08309736603940598,
+    0.922216538330652,
+    0.9919127884019736,
+    0.3702823055782942,
+    0.43936322323890864,
+    0.6999363870963137,
+    0.033716878806755446,
+    0.2569777465648482,
+    0.11266414466328467,
+    0.580126338176391,
+    0.37680244675951946,
+    0.9001657288275552,
+    0.1362267270713926,
+    0.6140421359966515,
+    0.43034371857482967,
+    0.018000663025294683,
+    0.7216369921308254,
+    0.3850537349056825,
+    0.6891011882578026,
+    0.948999850376895,
+    0.7827644049547956,
+    0.9655219450636219,
+    0.9518249892525326,
+    0.4787985285429138,
+    0.7825636235196453,
+    0.5369227540992338,
+    0.991976183633497,
+    0.6753183704879453,
+    0.19132016503660454,
+    0.028265641732442393,
+    0.4525766772880082,
+    0.59755379501496,
+    0.5559940444946432,
+    0.6939621474656267,
+    0.7649184902529013,
+    0.8037163578833753,
+    0.4736350561606857,
+    0.6371158793975771,
+    0.8386030666803236,
+    0.48337929036652194,
+    0.9312533769532957,
+    0.5480133317420397,
+    0.23785292646630496,
+    0.6200781615850173,
+    0.027530063404920924,
+    0.30626493950657796,
+    0.6828362358912636,
+    0.3671753500116093,
+    0.7101695226951019,
+    0.6852700085226401,
+    0.41843917246732243,
+    0.2364122986956353,
+    0.09520838830937095,
+    0.9682520216725827,
+    0.7512358177834488,
+    0.21087242123251027,
+    0.24598463362980982,
+    0.7216112127706238,
+    0.387132360151322,
+    0.6365779041331767,
+    0.03669225328527126,
+    0.993715818973255,
+    0.21724655546777139,
+    0.6649554015443044,
+    0.461649679856855,
+    0.4194086709306225,
+    0.48030910180584563,
+    0.4744233317966008,
+    0.41573751915945223,
+    0.9764764876466171,
+    0.8506262061016939,
+    0.9597422120639938,
+    0.03260194676245576,
+    0.5502567599763382,
+    0.1439949282035694,
+    0.933256888775608,
+    0.5990031746000447,
+    0.17586847605769118,
+    0.09859308010406775,
+    0.1882983501642933,
+    0.3194485799912342,
+    0.40907960383446085,
+    0.6363934686911746,
+    0.31768973351142316,
+    0.71040366797028,
+    0.8319033483640075,
+    0.7263195804264128,
+    0.8744916187525255,
+    0.6340628303286956,
+    0.3767010925989831,
+    0.420927504783968,
+    0.23065038930796278,
+    0.5795397864387346,
+    0.10596591399985034,
+    0.8884185809894908,
+    0.8209024381502626,
+    0.14279335991645348,
+    0.5880164340370843,
+    0.8004639318678824,
+    0.29972861894930347,
+    0.858136400809905,
+    0.7462737757356005,
+    0.9915318036113951,
+    0.9312744939041055,
+    0.5765735479351503,
+    0.15727164746353195,
+    0.5846167234653191,
+    0.5428185253895308,
+    0.07134199236516792,
+    0.775236679788796,
+    0.021392381035291952,
+    0.8666838874717827,
+    0.9743454939234377,
+    0.41944066403480584,
+    0.9275254871609643,
+    0.7116848531012404,
+    0.9194349505703203,
+    0.4370143129893318,
+    0.611064624650942,
+    0.06762431125923218,
+    0.20100618423081296,
+    0.40508105063637145,
+    0.27334367195908105,
+    0.9562170851168587,
+    0.6251268359138606,
+    0.49009512707545067,
+    0.23069369769056258,
+    0.6739832981363189,
+    0.1388437092528153,
+    0.2066688096692706,
+    0.030477612917767183,
+    0.45265741034869533,
+    0.5885352662953696,
+    0.06040528803233303,
+    0.9897007110467979,
+    0.010642682911678358,
+    0.9272831524454791,
+    0.2650541768664345,
+    0.7731291490534243,
+    0.4833474748692933,
+    0.3480388439029628,
+    0.7404650017182166,
+    0.242458061514358,
+    0.05460234444340528,
+    0.4919060713677835,
+    0.22980972011204548,
+    0.0632993053419939,
+    0.8220947267983607,
+    0.8536982280690439,
+    0.207849834903587,
+    0.801975421050522,
+    0.6130165291465307,
+    0.7440748451306652,
+    0.4495107666827459,
+    0.8284817637973141,
+    0.4324345826514938,
+    0.18719838578836567,
+    0.7857758989956892,
+    0.5771311421679195,
+    0.6327852980418099,
+    0.7546045180819071,
+    0.7761855495437232,
+    0.7640031252318826,
+    0.6973490929500776,
+    0.8322989589761962,
+    0.6144127469192493,
+    0.4368424563389799,
+    0.4096308166486029,
+    0.17216573823012415,
+    0.544487925108729,
+    0.5164143806312936,
+    0.284431334094815,
+    0.37350882772203264,
+    0.1735102229108455,
+    0.4459510408349584,
+    0.21032654245406424,
+    0.09206870883260398,
+    0.8225951394686751,
+    0.9252792794093487,
+    0.24916353113847034,
+    0.4868813391289689,
+    0.5383954900762369,
+    0.6765979922877571,
+    0.2935428227934149,
+    0.3057817644844334,
+    0.2655497074345764,
+    0.8773806724526935,
+    0.28708656466366955,
+    0.5568742018621095,
+    0.6747078108642001,
+    0.8341441270357851,
+    0.5741539886794838,
+    0.8613672891404627,
+    0.8947394454696007,
+    0.34116297401558093,
+    0.644499737540868,
+    0.9962334231367369,
+    0.7872683236730428,
+    0.4018257093669585,
+    0.3496631763206769,
+    0.7172244542616515,
+    0.13481325696474822,
+    0.9020097288838086,
+    0.13976771691956635,
+    0.45774573695420007,
+    0.6922855817276926,
+    0.18189423501820468,
+    0.6850755490599454,
+    0.929761948103693,
+    0.2545755049986844,
+    0.4733358966814818,
+    0.17418131896787736,
+    0.6294275020313614,
+    0.947385524850156,
+    0.4811905149933797,
+    0.5103661347752784,
+    0.43205565414440994,
+    0.3028938311237567,
+    0.7025110595029047,
+    0.9866619209383919,
+    0.4737315623998072,
+    0.28212976101920273,
+    0.8858157064505855,
+    0.7817437281971258,
+    0.6917062866964194,
+    0.2594930145109987,
+    0.8292019972216712,
+    0.7644593950940924,
+    0.11224227818311183,
+    0.8657056985599374,
+    0.12318641428325294,
+    0.37411582520260833,
+    0.21836739747525635,
+    0.8052924499164673,
+    0.8041190454527886,
+    0.5704852848871078,
+    0.7383293757468518,
+    0.6918859777044846,
+    0.8654673535460721,
+    0.43655747255612787,
+    0.9135722290455429,
+    0.7578101308282881,
+    0.19150097177920522,
+    0.13679128970458354,
+    0.4814519363673756,
+    0.013101633287699088,
+    0.560766669236172,
+    0.4430275525033044,
+    0.6951950306617993,
+    0.0846874041809429,
+    0.16032540131726347,
+    0.7485606741392907,
+    0.1839994813454019,
+    0.01586714152702884,
+    0.8310973708838482,
+    0.7171737373877989,
+    0.5118809266806269,
+    0.09436235189876763,
+    0.4205258559143322,
+    0.20091249721100746,
+    0.9130565440241921,
+    0.44868550089736603,
+    0.5110109614275685,
+    0.6831588252042027,
+    0.2587067155995204,
+    0.8077595108792998,
+    0.41044671408892996,
+    0.7878513157802997,
+    0.9990361447740294,
+    0.9263041211061857,
+    0.9295222739785879,
+    0.5315778354346836,
+    0.8484864837881294,
+    0.56466770838673,
+    0.9990592970774446,
+    0.9694826713103705,
+    0.8960636957466638,
+    0.6355738865681844,
+    0.3355416629518807,
+    0.31496253971018084,
+    0.1520831306121101,
+    0.08959597283784126,
+    0.7576368245256584,
+    0.5902637416675287,
+    0.5464315619390572,
+    0.39095525735767767,
+    0.04633019548316686,
+    0.7598359817963707,
+    0.1121082294733855,
+    0.17706740476046723,
+    0.980186850041615,
+    0.7393267069100509,
+    0.6160823751592164,
+    0.6538932686412389,
+    0.9913390871835193,
+    0.544883788725116,
+    0.6557780661809229,
+    0.09966901824982377,
+    0.9164009148391337,
+    0.272463936642241,
+    0.5703165505601657,
+    0.8455945014738254,
+    0.27725211297092334,
+    0.6849313824887217,
+    0.7844601823985988,
+    0.41943529554174797,
+    0.5972913585127188,
+    0.45765044570386193,
+    0.7357312375151976,
+    0.32850041273799024,
+    0.9495161563794718,
+    0.050457947327965824,
+    0.9908477807225691,
+    0.28682664060706975,
+    0.44753169657499736,
+    0.6774061037090024,
+    0.39328733456121023,
+    0.003670728935685763,
+    0.7331887152856118,
+    0.585069128852582,
+    0.023216027918906423,
+    0.21406197445809616,
+    0.6220571213446464,
+    0.6323567006256593,
+    0.7991100707607716,
+    0.6454319897291397,
+    0.34896016390498885,
+    0.014033468579167208,
+    0.2938098415505549,
+    0.8727927444861563,
+    0.5431496875298265,
+    0.8958642166305324,
+    0.10696026501691769,
+    0.38465647830902083,
+    0.5213095539838443,
+    0.9271548614178191,
+    0.7007935368941683,
+    0.49050959434646624,
+    0.5556460728892616,
+    0.2943323671750706,
+    0.032337848193680796,
+    0.585450084191724,
+    0.6499054012933089,
+    0.3331559303966797,
+    0.47533208719514286,
+    0.9375463513806797,
+    0.3051507908677592,
+    0.9458481782206232,
+    0.5809544927658303,
+    0.7488429671352967,
+    0.20439210663417484,
+    0.7660337942317043,
+    0.27638214942619743,
+    0.0010994763806542185,
+    0.07679531360789782,
+    0.4647522462906015,
+    0.7091786483578456,
+    0.2165210030432686,
+    0.9424365111353179,
+    0.8154641894599955,
+    0.6693608850877567,
+    0.0864331439025341,
+    0.4883644681398138,
+    0.09226231181986055,
+    0.24198466641826422,
+    0.6769682432232396,
+    0.003080070669464585,
+    0.10531808396162501,
+    0.6333622946251309,
+    0.48441904883789333,
+    0.7339797228596783,
+    0.7120169723853198,
+    0.6497802451074542,
+    0.01944470466970638,
+    0.1944061103779371,
+    0.5843361090204673,
+    0.5349242524351304,
+    0.021291839312732486,
+    0.14943437316685737,
+    0.5137270259727068,
+    0.30802824689105657,
+    0.5444376401743535,
+    0.9489803049529519,
+    0.58773235380663,
+    0.8658243384338539,
+    0.41445815089178584,
+    0.09563022064372029,
+    0.8735254381961638,
+    0.3147090040629903,
+    0.664708585438887,
+    0.5318256295604171,
+    0.09002094878069311,
+    0.6311596517366147,
+    0.33899672826085037,
+    0.2705768881480013,
+    0.4746739063523513,
+    0.7746663587557067,
+    0.7368807178439594,
+    0.6990731134470285,
+    0.3638606993071738,
+    0.239546378253231,
+    0.4016635264977396,
+    0.2683915569871598,
+    0.06232006302111359,
+    0.08355042166891236,
+    0.7909432685387623,
+    0.17504962477604313,
+    0.7907706257887904,
+    0.2208119253327704,
+    0.34732567327279074,
+    0.49065203524450884,
+    0.27591491995392803,
+    0.893932475775352,
+    0.7371268040763594,
+    0.7743470620106524,
+    0.7454194783312456,
+    0.9229728100198112,
+    0.5728430821481516,
+    0.9353419237197576,
+    0.09186037846675632,
+    0.4817619044423952,
+    0.4293956450219405,
+    0.4971799971249441,
+    0.8813846551711119,
+    0.3439914006209376,
+    0.42986239670590043,
+    0.16317399306705804,
+    0.9394796025950682,
+    0.11253458554696882,
+    0.73926911859912,
+    0.38072201742079126,
+    0.10162836115442553,
+    0.03028577464285631,
+    0.7524298273941324,
+    0.9696281154732629,
+    0.0348395158283189,
+    0.25658137449637375,
+    0.6363449959027443,
+    0.25997815752649256,
+    0.8981248831000463,
+    0.3963618438898767,
+    0.5313443761496115,
+    0.710365135016789,
+    0.4250840270418277,
+    0.7486605501226555,
+    0.27653986400444786,
+    0.7056018356528859,
+    0.9975561956404089,
+    0.5475322275000634,
+    0.04524446712804309,
+    0.10120472687997595,
+    0.38661363500508805,
+    0.454624211843054,
+    0.9620815614511772,
+    0.1312081659725547,
+    0.32436078110665145,
+    0.8742272978886598,
+    0.6221039348462285,
+    0.2920694738768833,
+    0.7292501125621446,
+    0.04567042421913681,
+    0.40026444537644423,
+    0.9655251968568244,
+    0.8857186490828795,
+    0.9680716853353349,
+    0.09815297274702461,
+    0.32764605277030046,
+    0.5501777232630345,
+    0.6567459868825251,
+    0.9449350540177769,
+    0.9950743799840339,
+    0.5402460709829556,
+    0.2781294663807392,
+    0.21177172698001456,
+    0.9868492148541415,
+    0.5190269431914112,
+    0.7598434364576928,
+    0.29565901641096237,
+    0.6612979101403224,
+    0.01699700457264197,
+    0.39693650914424183,
+    0.34000197527452114,
+    0.5726813199708564,
+    0.7000216117135585,
+    0.6755278753908204,
+    0.24995848390410313,
+    0.1371262919105356,
+    0.5717210034191774,
+    0.7363463844390372,
+    0.25972618104027323,
+    0.20647469070631064,
+    0.8325386106376264,
+    0.9252288668627713,
+    0.7141158833295775,
+    0.34319705350799923,
+    0.8606639776229326,
+    0.486450527040063,
+    0.44497490229317027,
+    0.5608092983951596,
+    0.18543292605133366,
+    0.3149351634718299,
+    0.6083821026502297,
+    0.5537619544271047,
+    0.7516268669230408,
+    0.40575218935602964,
+    0.9048480697130248,
+    0.1819358886976573,
+    0.9595065508675226,
+    0.9094103184518987,
+    0.5068964080159492,
+    0.48325392077656804,
+    0.8436745881035413,
+    0.4343496186860286,
+    0.24892348804620845,
+    0.8098683790654831,
+    0.7988334653167892,
+    0.5820522755328812,
+    0.5221818365642794,
+    0.16148453734318424,
+    0.4871140151756512,
+    0.6950115141528259,
+    0.543725089356574,
+    0.1465590169962805,
+    0.9992848981739115,
+    0.5779482130254241,
+    0.613279176390213,
+    0.16624931901313778,
+    0.7211774589363601,
+    0.43505275651047404,
+    0.4304520745254331,
+    0.572178838945527,
+    0.6467231932721844,
+    0.323285986369675,
+    0.669358469381094,
+    0.14159265060908144,
+    0.947365618670849,
+    0.1479177618261639,
+    0.3466610020018349,
+    0.03933772557039483,
+    0.5369878959390053,
+    0.47511559608333165,
+    0.5877302350958382,
+    0.5287205145268523,
+    0.2535792104061787,
+    0.09146676838957757,
+    0.6226440460381942,
+    0.8856498937959272,
+    0.48355669030095405,
+    0.7165040036608002,
+    0.20291073842737695,
+    0.2315239392582764,
+    0.4088075416332754,
+    0.5392200355986273,
+    0.761820551980367,
+    0.5809420752343774,
+    0.5209417328637709,
+    0.6828162151154854,
+    0.3005804189351543,
+    0.5060600847124602,
+    0.8296783423484682,
+    0.5472397439835994,
+    0.011891564871892468,
+    0.7221788690219825,
+    0.19981280262957546,
+    0.1877606381652337,
+    0.8201812591735304,
+    0.7886741421412985,
+    0.7476847626310401,
+    0.4774291665546785,
+    0.825085156520809,
+    0.96733321026576,
+    0.5831129204167849,
+    0.8280502580952536,
+    0.13984138393840317,
+    0.7135573749565892,
+    0.9134894834317753,
+    0.6164251393861503,
+    0.2610359239861376,
+    0.1287146745468305,
+    0.06271244009848576,
+    0.48928117385730785,
+    0.17095217383988803,
+    0.23755082283698792,
+    0.7662624222260271,
+    0.4222616586729597,
+    0.7902054085948197,
+    0.04457274407315903,
+    0.9851486421840446,
+    0.5544152778088592,
+    0.5208220010903525,
+    0.8170309039850535,
+    0.3376704070961877,
+    0.8451311519797333,
+    0.6740991723521996,
+    0.13378001743051926,
+    0.6364077903549077,
+    0.06055068900172911,
+    0.8567982660294715,
+    0.6721808533798747,
+    0.7832547448146621,
+    0.6810853849932617,
+    0.559823020507736,
+    0.3203926949899477,
+    0.3666298172204947,
+    0.5001653674349352,
+    0.9580094040151111,
+    0.9273790030516359,
+    0.24799430846015924,
+    0.41895474319831194,
+    0.4186772786203553,
+    0.7674820652172766,
+    0.7702347714215388,
+    0.05326776746032147,
+    0.7346527948538367,
+    0.5280233276186429,
+    0.3610773659186308,
+    0.3869802514223689,
+    0.21440835976594574,
+    0.32444847008683686,
+    0.22657661035723564,
+    0.9969937574782619,
+    0.08668945339192746,
+    0.7495067225612874,
+    0.5912792960456418,
+    0.9266548640618935,
+    0.5359927751637454,
+    0.6010174160684415,
+    0.8092826869562845,
+    0.060756129286954286,
+    0.9196106387140263,
+    0.2573560419625939,
+    0.6877850411332859,
+    0.5895124071769581,
+    0.24933443409465228,
+    0.49619801486216364,
+    0.7060183556235181,
+    0.9960052911418938,
+    0.2794523614838862,
+    0.9742253798706904,
+    0.9342298757430683,
+    0.8880946541699875,
+    0.9578276254148494,
+    0.19204504780649534,
+    0.28629067425098886,
+    0.4900985902436755,
+    0.4020621155166141,
+    0.3087796199545122,
+    0.828046408543698,
+    0.10386965810344728,
+    0.2069760029733656,
+    0.008071718746000989,
+    0.05063811542825447,
+    0.16707700615268295,
+    0.48569521304238383,
+    0.25078098379697555,
+    0.16138948025232225,
+    0.996429458403231,
+    0.10230096653066689,
+    0.3154927510611326,
+    0.3940022569221997,
+    0.3521256328017919,
+    0.37815160503271283,
+    0.75744169097967,
+    0.9792157474590969,
+    0.8848709339898533,
+    0.5012374723152859,
+    0.6977975166977636,
+    0.6952897117753069,
+    0.056902244034774285,
+    0.644075753627605,
+    0.478826656762916,
+    0.07753027600483109,
+    0.8142829405647259,
+    0.6326777566363472,
+    0.5181963647285457,
+    0.7406719067720839,
+    0.58844241865631,
+    0.5247207553384996,
+    0.6418729507777127,
+    0.956834915896084,
+    0.9727386140645286,
+    0.6188348055198698,
+    0.12189353133023517,
+    0.36650838353721793,
+    0.37916650076582004,
+    0.985496086978896,
+    0.010947662563362326,
+    0.3823855511556111,
+    0.030722044715483898,
+    0.6403777285316136,
+    0.8197364236444696,
+    0.35531245205354944,
+    0.13389842697750354,
+    0.5325346896431584,
+    0.13805711288483147,
+    0.471304259539981,
+    0.7193922100589043,
+    0.9183625713311633,
+    0.09841606160993388,
+    0.5848060613347403,
+    0.25551798537169945,
+    0.6125251426808738,
+    0.010980871479966847,
+    0.5125051504619084,
+    0.8019219499650396,
+    0.9684979987561892,
+    0.6314519199993873,
+    0.49258976055194326,
+    0.27925849598184294,
+    0.6990155795240282,
+    0.15107770468564186,
+    0.29702788922451906,
+    0.021074525730689242,
+    0.9453458262890185,
+    0.5510625514937895,
+    0.966976183314031,
+    0.6574439633180345,
+    0.4175926580902989,
+    0.9525073843359898,
+    0.07488230746532121,
+    0.43861384271157267,
+    0.7651960878455774,
+    0.27393979505465116,
+    0.36833165720144456,
+    0.4022153669982651,
+    0.15460412771188037,
+    0.4552093654384366,
+    0.7098848751290842,
+    0.7552763557754558,
+    0.699061973440392,
+    0.9073636631746923,
+    0.3386890762366369,
+    0.47830639333259184,
+    0.5900626777112239,
+    0.2686546766717054,
+    0.43250364194291435,
+    0.5221805775521617
+  ]
+}

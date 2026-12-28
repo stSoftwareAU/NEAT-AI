@@ -1,9 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
-import {
-  buildCacheKey,
-  extractExponent,
-  formatWeight,
-} from "@discovery/FailureCache.ts";
+import { buildCacheKey } from "@discovery/FailureCache.ts";
+import { weightExponent } from "@utils/NeatAiLibrary.ts";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -24,45 +21,45 @@ function makeCandidate(
   };
 }
 
-Deno.test("extractExponent returns correct exponent for various numbers", () => {
+Deno.test("weightExponent returns correct exponent for various numbers", () => {
   // Large positive number
-  assertEquals(extractExponent(123456.789), 5);
+  assertEquals(weightExponent(123456.789), 5);
 
   // Small positive number
-  assertEquals(extractExponent(0.000123), -4);
+  assertEquals(weightExponent(0.000123), -4);
 
   // Negative number
-  assertEquals(extractExponent(-456.78), 2);
+  assertEquals(weightExponent(-456.78), 2);
 
   // Very small number (scientific notation)
-  assertEquals(extractExponent(1.23e-10), -10);
+  assertEquals(weightExponent(1.23e-10), -10);
 
   // Very large number
-  assertEquals(extractExponent(9.87e15), 15);
+  assertEquals(weightExponent(9.87e15), 15);
 
   // Number close to 1
-  assertEquals(extractExponent(1.5), 0);
+  assertEquals(weightExponent(1.5), 0);
 
   // Zero returns a sentinel value
-  assertEquals(extractExponent(0), -999);
+  assertEquals(weightExponent(0), -999);
 
   // Very small number close to zero
-  assertEquals(extractExponent(1e-300), -300);
+  assertEquals(weightExponent(1e-300), -300);
 });
 
-Deno.test("formatWeight formats weight using exponent only", () => {
+Deno.test("weightExponent files similar weights together", () => {
   // Tests that similar weights map to the same string
-  assertEquals(formatWeight(0.123), "e-1");
-  assertEquals(formatWeight(0.234), "e-1"); // Same exponent, same key
-  assertEquals(formatWeight(0.0123), "e-2");
-  assertEquals(formatWeight(-0.123), "e-1"); // Sign doesn't affect exponent
+  assertEquals(weightExponent(0.123), -1);
+  assertEquals(weightExponent(0.234), -1); // Same exponent, same key
+  assertEquals(weightExponent(0.0123), -2);
+  assertEquals(weightExponent(-0.123), -1); // Sign doesn't affect exponent
 
   // Large weights
-  assertEquals(formatWeight(1234.5), "e3");
-  assertEquals(formatWeight(9999.9), "e3");
+  assertEquals(weightExponent(1234.5), 3);
+  assertEquals(weightExponent(9999.9), 3);
 
   // Zero
-  assertEquals(formatWeight(0), "e-999");
+  assertEquals(weightExponent(0), -999);
 });
 
 Deno.test("buildCacheKey creates reproducible keys for add-synapses candidates", () => {
