@@ -47,6 +47,7 @@ Deno.test("bias-only backprop: error does not regress across training iterations
       iterations: 1,
       learningRate: 1,
       disableRandomSamples: true,
+      trainer: "ordinary",
       sparseRatio: 1,
     });
 

@@ -25,8 +25,11 @@ Closes #4519. Closes #4532.
 - The scheduler still omits mode selection. Its deadline probe fixes the child
   process seed to 3, observed to draw ordinary in the tested engine, rather than
   adding an evolution option.
-- Existing frozen-value, frozen-mark, training, normalisation and deadline
-  assertions are retained. Only their trainer inputs change.
+- Tests select `ordinary` when they check that a bias trains, or when they send
+  the fixed seed 1 to real training to check ordinary-gradient or
+  synthetic-synapse behaviour. Seed 1 draws the variational trainer. Contract
+  tests of the bridge and other random-seed tests keep native mode selection.
+- Existing assertions are retained. Only trainer inputs change.
 
 ### Undiscoverable Facts
 
@@ -65,6 +68,18 @@ and returned before the deadline. Explicit ordinary mode reached the deadline
 instead. The normalisation test now compares the ordinary accumulation algorithm
 rather than a drawn experiment.
 
+To find tests that depend on the draw, the pinned engine was rebuilt locally
+with every entry of `MODE_GRID` set to variational. Before the test changes,
+`test/propagate` and `test/optimization` reported **474 passed, 2 failed**: the
+`IF` bias-recovery test and `traceNode`. Other affected tests passed while no
+longer exercising the ordinary trainer, so they were identified by reading their
+seeds and assertions. After the changes, the same files plus
+`test/transfer/Checkpoint.ts` reported **501 passed, 1 failed** on that rebuilt
+engine. The failure is `traceNode`, which trains through `evolveDataSet` and so
+has no trainer option. One run of it made 88 native training calls; with the
+unmodified engine it fails only if none of them that records a bias draws
+ordinary, so it is unchanged.
+
 ```mermaid
 flowchart LR
     O[TrainOptions] --> B[Shared training bridge]
@@ -100,6 +115,16 @@ flowchart LR
   and worker probes request ordinary; scheduler probe seeds its child process.
   Expired and legacy scenarios retain their previous mode inputs. All existing
   assertions remain.
+- Explicit ordinary selection, with assertions unchanged, in
+  `test/transfer/Checkpoint.ts` and these files under `test/propagate/`: `IF.ts`
+  (bias recovery), `Identity.ts`, `bias/Simple.ts`, `biasIdentity/Simple.ts`,
+  `simple/Simple.ts`, `Minimum.ts`, `MinimumGradientFlow.ts`,
+  `MaximumGradientFlow.ts`, `IFWeightedDistribution.ts`, `large/Train.ts`,
+  `large/ProductionScale.ts` and the
+  `SyntheticSynapses{AggregateNeurons,Integration,ProductionScale,Validation}.ts`
+  files.
+- `test/propagate`, `test/optimization` and `test/transfer/Checkpoint.ts` with
+  the unmodified pinned NEW engine: **502 passed, 0 failed**.
 - `test/ci/NativeBackpropWorkflow.ts`: executes the native CI shell command
   through controlled external `timeout` and `deno` boundaries and verifies both
   regression files reach a `deno test` invocation. Negative cases reject an
@@ -122,29 +147,19 @@ flowchart LR
   `test/config/TrainOptions.ts`, `test/ci/NativeEngineCache.ts` and
   `test/scripts/FormatConsistency.ts`, with both real native builds configured.
 - The native CI lane's `deno test` command: **85 passed, 0 failed**.
-- Coverage shard 6, with the workflow's `deno test` flags, `libneat_ai` and the
-  pinned NEW engine: **1,527 passed, 0 failed**, and `cases.json` unchanged.
 - Repository-wide `deno fmt --check` passes, as do lint and type checks on the
-  two recorder-fix files. No dependency manifest or lockfile change was needed.
+  test files changed for explicit selection. The recorder fix needed no
+  dependency manifest or lockfile change.
 
 ## Merge verification
 
-CI on `4a3f3d2f`, before the recorder fix, reported **9,947 passed, 1 failed, 95
-skipped**; the failure was `test/scripts/FormatConsistency.ts`.
+CI on `ebc166ae`, before the explicit selections in the older tests, reported
+**9,949 passed, 0 failed, 95 skipped**. The random breeding test that failed on
+an earlier head is tracked in
+[#4539](https://github.com/stSoftwareAU/NEAT-AI/issues/4539).
 
-CI on `366f83ce`, with the recorder fix, reported **9,948 passed, 1 failed, 95
-skipped**. The failure was
-`test/wasm/WasmEvolveDirCoverage.ts::WASM evolveDir coverage: breeding with different topologies`,
-a random test that this PR does not change, nor the breeding code it calls. It
-requires one child from ten `Offspring.breed` attempts. A local run of 20,000
-single attempts on that test's topologies produced no child 9,883 times (49.4%),
-so ten misses in a row are expected about once in 1,150 runs.
-
-Coverage shard 2 on `366f83ce`, which holds that test, was re-run locally with
-the workflow's `deno test` flags, `libneat_ai` and the pinned NEW engine:
-**1,750 passed, 0 failed**.
-
-The full `./quality.sh` gate was not re-run after the recorder fix; CI runs the
-full suite on the pushed head.
+The full `./quality.sh` gate was not run for the test-selection changes; the
+affected files were run as listed above, and CI runs the full suite on the
+pushed head.
 
 Skipped or unverified: GPU smoke testing and native Discovery availability.
