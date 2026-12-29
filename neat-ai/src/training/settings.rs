@@ -86,6 +86,9 @@ mod tests {
             (Some(2.0), Some(10.0), 10.0),
             (Some(-1.0), None, 0.0),
             (Some(-1.0), Some(50_000.0), 50_000.0),
+            (Some(0.0), Some(50_000.0), 50_000.0),
+            (Some(0.0), None, 0.0),
+            (Some(0.0), Some(0.0), 0.0),
         ] {
             assert_eq!(
                 timeout_ts(1000.0, minutes, hard),

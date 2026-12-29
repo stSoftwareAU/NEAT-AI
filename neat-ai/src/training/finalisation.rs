@@ -61,7 +61,7 @@ pub fn compact_choice(
 
 #[cfg(test)]
 mod tests {
-    use super::next;
+    use super::{age_compact, compact_choice, next};
 
     #[test]
     fn full_and_empty_compaction_follow_the_reference_order() {
@@ -116,5 +116,62 @@ mod tests {
         );
         assert_eq!(next("unknown", false, false, false, false), None);
         assert_eq!(next("unknown", false, false, false, true), None);
+    }
+
+    #[test]
+    fn the_aggressive_copy_is_chosen_only_when_it_scores_higher() {
+        let safe = Some("s");
+        let other = Some("a");
+        for (safe, aggressive, safe_score, aggressive_score, expected) in [
+            (None, None, None, None, "none"),
+            (safe, None, None, None, "safe"),
+            (None, other, None, None, "aggressive"),
+            (safe, safe, Some(1.0), Some(1000.0), "safe"),
+            (safe, other, Some(1.0), Some(2.0), "aggressive"),
+            (safe, other, Some(2.0), Some(1.0), "safe"),
+            (safe, other, Some(1.0), Some(1.0), "safe"),
+            (safe, other, None, Some(2.0), "safe"),
+            (safe, other, Some(1.0), None, "safe"),
+            (safe, other, Some(f64::NAN), Some(2.0), "safe"),
+            (safe, other, Some(1.0), Some(f64::NAN), "safe"),
+            (safe, other, Some(f64::NEG_INFINITY), Some(2.0), "safe"),
+            (safe, other, Some(1.0), Some(f64::INFINITY), "safe"),
+        ] {
+            assert_eq!(
+                compact_choice(safe, aggressive, safe_score, aggressive_score),
+                expected,
+                "{safe:?} {aggressive:?} {safe_score:?} {aggressive_score:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_finished_compacted_lineage_that_has_not_aged_is_aged() {
+        for after in [
+            "prune",
+            "exactZero",
+            "compactUnused",
+            "compactVariants",
+            "validate",
+            "stopped",
+        ] {
+            for (compact, already_aged) in
+                [(false, false), (false, true), (true, false), (true, true)]
+            {
+                assert!(!age_compact(after, compact, already_aged), "{after}");
+            }
+        }
+        for (compact, already_aged, expected) in [
+            (false, false, false),
+            (false, true, false),
+            (true, false, true),
+            (true, true, false),
+        ] {
+            assert_eq!(
+                age_compact("finish", compact, already_aged),
+                expected,
+                "{compact} {already_aged}"
+            );
+        }
     }
 }
