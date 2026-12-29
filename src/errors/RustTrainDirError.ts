@@ -8,7 +8,8 @@
  * instead. {@link reason} names which one, so a caller can tell a request it
  * must change (`COST`, `DROPOUT`, …) from a host that lacks the library
  * (`LIBRARY_MISSING`). `evolveDir` throws `LIBRARY_MISSING` too, at start-up,
- * when it will train and the library cannot be loaded (Issue #4262). It also
+ * when it will train and the library cannot be loaded, or is too old to have
+ * the training calls (Issues #4262, #4489). It also
  * throws `COST` at start-up when it will train with a cost the Rust trainer
  * does not take, before any generation runs (Issue #4309).
  *
@@ -51,8 +52,10 @@ export type RustTrainDirErrorReason =
   /** Explicit trainer is invalid or the library cannot select ordinary mode. */
   | "VARIATIONAL"
   /**
-   * `libneat_ai_backpropagation` could not be resolved or opened. Also thrown
-   * by `evolveDir`'s start-up check when `trainPerGen > 0` (Issue #4262).
+   * `libneat_ai_backpropagation` could not be resolved or opened, or the
+   * `libneat_ai` that was found has no `training.*` calls and is older than
+   * this package. Both are thrown by `evolveDir`'s start-up check when
+   * `trainPerGen > 0` (Issues #4262, #4489).
    */
   | "LIBRARY_MISSING";
 

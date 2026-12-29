@@ -1,0 +1,657 @@
+//! The `training.*` calls: their JSON, over [`crate::training`].
+
+use std::path::{Path, PathBuf};
+
+use neat_core::{JsonObject, JsonValue};
+
+use super::{Request, no_such_call};
+use crate::Error;
+use crate::training::outcome::{self, BestMeasure, Finalisation, Outcome, Response, Run};
+use crate::training::refusal::{Candidacy, refusal};
+use crate::training::request::{self, Config, Library, Plan, TrainRequest};
+use crate::training::settings::{self, Settings, SettingsOptions};
+use crate::training::trace::{self, Rows, Synapse};
+use crate::training::{dataset, finalisation, library};
+
+type Answer = Vec<(&'static str, JsonValue)>;
+
+pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
+    match call {
+        "training.dataset" => survey(request),
+        "training.libraryRefusal" => {
+            let library = request.nested("library")?;
+            let cost = request.text("cost")?;
+            let list = |name| -> Result<Vec<&str>, Error> {
+                library
+                    .field(name, "a list of names", JsonValue::as_array)?
+                    .iter()
+                    .map(|v| {
+                        v.as_str()
+                            .ok_or_else(|| Error::invalid("capability names must be text"))
+                    })
+                    .collect()
+            };
+            let costs = list("costs")?;
+            let weighted = list("weightedCosts")?;
+            let refusal = library::refusal(
+                library::Request {
+                    cost,
+                    frozen: request.optional_text("frozen")?,
+                    frozen_min_version: request.text("frozenMinVersion")?,
+                    trainer: request.optional_text("trainer")?,
+                    output_weights: request.flag("outputWeights")?,
+                },
+                library::Capabilities {
+                    costs: &costs,
+                    weighted_costs: &weighted,
+                    frozen: library.flag("frozen")?,
+                    ordinary: library.flag("ordinary")?,
+                    output_weights: library.flag("outputWeights")?,
+                },
+            );
+            Ok(vec![(
+                "refusal",
+                refusal.map_or(JsonValue::Null, |(reason, message)| {
+                    object(vec![("reason", text(reason)), ("message", text(&message))])
+                }),
+            )])
+        }
+        "training.grace" => {
+            let tags = request.field("tags", "a list of tags", JsonValue::as_array)?;
+            let mut remaining = Vec::new();
+            let mut aged = Vec::new();
+            for tag in tags {
+                let tag = match tag {
+                    JsonValue::Null => None,
+                    JsonValue::String(value) => Some(value.as_str()),
+                    _ => return Err(Error::invalid("grace tags must be text or null")),
+                };
+                remaining.push(JsonValue::Number(
+                    crate::training::newborn_grace_remaining(tag) as f64,
+                ));
+                aged.push(match crate::training::age_newborn_grace(tag) {
+                    crate::training::NewbornGraceAgeing::Keep => {
+                        object(vec![("action", text("keep"))])
+                    }
+                    crate::training::NewbornGraceAgeing::Remove => {
+                        object(vec![("action", text("remove"))])
+                    }
+                    crate::training::NewbornGraceAgeing::Set(value) => {
+                        object(vec![("action", text("set")), ("value", text(&value))])
+                    }
+                });
+            }
+            Ok(vec![
+                ("remaining", JsonValue::Array(remaining)),
+                ("aged", JsonValue::Array(aged)),
+            ])
+        }
+        "training.compactChoice" => {
+            let safe = request.optional_text("safe")?;
+            let aggressive = request.optional_text("aggressive")?;
+            let choice = finalisation::compact_choice(
+                safe,
+                aggressive,
+                request.optional_signed("safeScore")?,
+                request.optional_signed("aggressiveScore")?,
+            );
+            Ok(vec![("choice", text(choice))])
+        }
+        "training.finalisationStep" => {
+            let next = finalisation::next(
+                request.text("after")?,
+                request.flag("expired")?,
+                request.flag("synthetic")?,
+                request.flag("compact")?,
+                request.flag("refused")?,
+            )
+            .ok_or_else(|| Error::invalid("unknown finalisation stage"))?;
+            let age_compact = finalisation::age_compact(
+                next,
+                request.flag("compact")?,
+                request.flag("compactWasAged")?,
+            );
+            Ok(vec![
+                ("next", text(next)),
+                ("ageCompact", JsonValue::Bool(age_compact)),
+            ])
+        }
+        "training.refusal" => refuse(request),
+        "training.timeout" => {
+            let timeout_ts = settings::timeout_ts(
+                request.signed("now")?,
+                request.optional_signed("trainingTimeOutMinutes")?,
+                request.optional_signed("hardDeadlineTS")?,
+            );
+            Ok(vec![("timeoutTS", JsonValue::Number(timeout_ts))])
+        }
+        "training.expired" => {
+            let expired = settings::is_past(request.signed("now")?, request.signed("timeoutTS")?);
+            Ok(vec![("expired", JsonValue::Bool(expired))])
+        }
+        "training.settings" => resolve_settings(request),
+        "training.request" => {
+            let built = request::build(plan(request)?);
+            Ok(vec![("request", train_request(built))])
+        }
+        "training.outcome" => judge(request),
+        "training.alignTrace" => align_trace(request),
+        other => Err(no_such_call(other)),
+    }
+}
+
+fn survey(request: &Request) -> Result<Answer, Error> {
+    let found = dataset::survey(
+        request.path("dataDir")?,
+        request.number("recordBytes")? as u64,
+    )?;
+    Ok(match found {
+        dataset::Survey::Found(size) => vec![
+            ("files", JsonValue::Number(size.files as f64)),
+            ("records", JsonValue::Number(size.records as f64)),
+            (
+                "draws",
+                JsonValue::Number(
+                    size.order_draws(request.optional_flag("disableRandomSamples")?) as f64,
+                ),
+            ),
+        ],
+        dataset::Survey::DirectoryMissing => missing(None),
+        dataset::Survey::FileMissing(path) => missing(Some(&path)),
+    })
+}
+
+/// `{"missing":"directory"}`, or `{"missing":"file","path":...}` for a `.bin`
+/// file that vanished.
+fn missing(file: Option<&Path>) -> Answer {
+    match file {
+        None => vec![("missing", text("directory"))],
+        Some(path) => vec![
+            ("missing", text("file")),
+            ("path", text(&path.to_string_lossy())),
+        ],
+    }
+}
+
+fn refuse(request: &Request) -> Result<Answer, Error> {
+    let options = request.nested("options")?;
+    let found = refusal(&Candidacy {
+        forward_only: request.optional_flag("forwardOnly")?,
+        dropout_rate: options.optional_signed("dropoutRate")?,
+        gradient_orthogonalisation: options.optional_text("gradientOrthogonalisation")?,
+        feedback_loop: options.optional_flag("feedbackLoop")?,
+        sparse_ratio: options.optional_signed("sparseRatio")?,
+    });
+    let found = found.map_or(JsonValue::Null, |found| {
+        object(vec![
+            ("reason", text(found.reason())),
+            ("message", JsonValue::String(found.message())),
+        ])
+    });
+    Ok(vec![("refusal", found)])
+}
+
+fn resolve_settings(request: &Request) -> Result<Answer, Error> {
+    let options = request.nested("options")?;
+    let settings = settings::resolve(
+        request.signed("now")?,
+        &SettingsOptions {
+            iterations: options.optional_signed("iterations")?,
+            target_error: options.optional_signed("targetError")?,
+            training_sample_rate: options.optional_signed("trainingSampleRate")?,
+            training_time_out_minutes: options.optional_signed("trainingTimeOutMinutes")?,
+            hard_deadline_ts: options.optional_signed("hardDeadlineTS")?,
+        },
+    );
+    Ok(vec![
+        (
+            "syntheticSynapses",
+            JsonValue::Bool(options.optional_flag("syntheticSynapses")?),
+        ),
+        (
+            "feedbackLoop",
+            JsonValue::Bool(options.optional_flag("feedbackLoop")?),
+        ),
+        ("iterations", JsonValue::Number(settings.iterations)),
+        ("targetError", JsonValue::Number(settings.target_error)),
+        (
+            "trainingSampleRate",
+            JsonValue::Number(settings.training_sample_rate),
+        ),
+        ("timeoutTS", JsonValue::Number(settings.timeout_ts)),
+    ])
+}
+
+fn plan<'a>(request: &Request<'a>) -> Result<Plan<'a>, Error> {
+    let settings = request.nested("settings")?;
+    let config = request.nested("config")?;
+    let library = request.nested("library")?;
+    let output_weights = request.optional_field("outputWeights", "a list of numbers", |value| {
+        value.as_array()?.iter().map(JsonValue::as_number).collect()
+    })?;
+    Ok(Plan {
+        records: request.number("records")?,
+        settings: Settings {
+            iterations: settings.signed("iterations")?,
+            target_error: settings.signed("targetError")?,
+            training_sample_rate: settings.signed("trainingSampleRate")?,
+            timeout_ts: settings.signed("timeoutTS")?,
+        },
+        config: Config {
+            disable_random_samples: config.optional_flag("disableRandomSamples")?,
+            learning_rate: config.signed("learningRate")?,
+            learning_rate_strategy: config.text("learningRateStrategy")?,
+            learning_rate_decay: config.signed("learningRateDecay")?,
+            normalise_gradients: config.flag("normaliseGradients")?,
+            maximum_bias_adjustment_scale: config.signed("maximumBiasAdjustmentScale")?,
+            maximum_weight_adjustment_scale: config.signed("maximumWeightAdjustmentScale")?,
+        },
+        training_data: request.text("trainingData")?,
+        output_dir: request.text("outputDir")?,
+        trace_store: request.optional_text("traceStore")?,
+        cost: request.text("cost")?,
+        trainer: request.optional_text("trainer")?,
+        output_weights,
+        drawn_seed: request.signed("drawnSeed")?,
+        seed_override: request.optional_signed("seedOverride")?,
+        step_scale_override: request.optional_signed("stepScaleOverride")?,
+        library: Library {
+            deadline: library.flag("deadline")?,
+            target_error: library.flag("targetError")?,
+        },
+    })
+}
+
+/// The request as the trainer reads it. The extras are left out when unset, as
+/// a trainer that lacks one refuses it even when null.
+fn train_request(request: TrainRequest) -> JsonValue {
+    let number = JsonValue::Number;
+    let mut fields = vec![
+        ("trainingData", text(request.training_data)),
+        ("outputDir", text(request.output_dir)),
+        ("epochs", number(request.epochs)),
+        (
+            "maxRecords",
+            request.max_records.map_or(JsonValue::Null, number),
+        ),
+        ("seed", number(request.seed)),
+        (
+            "disableRandomSamples",
+            JsonValue::Bool(request.disable_random_samples),
+        ),
+        ("learningRate", number(request.learning_rate)),
+        ("learningRateStrategy", text(request.learning_rate_strategy)),
+        ("learningRateDecay", number(request.learning_rate_decay)),
+        (
+            "normaliseGradients",
+            JsonValue::Bool(request.normalise_gradients),
+        ),
+        (
+            "maximumBiasAdjustmentScale",
+            number(request.maximum_bias_adjustment_scale),
+        ),
+        (
+            "maximumWeightAdjustmentScale",
+            number(request.maximum_weight_adjustment_scale),
+        ),
+        ("stepScale", number(request.step_scale)),
+        (
+            "traceStore",
+            request.trace_store.map_or(JsonValue::Null, text),
+        ),
+    ];
+    if let Some(deadline) = request.deadline_epoch_ms {
+        fields.push(("deadlineEpochMs", number(deadline)));
+    }
+    if let Some(cost) = request.cost {
+        fields.push(("cost", text(cost)));
+    }
+    if request.ordinary {
+        fields.push(("variational", object(vec![("mode", text("ordinary"))])));
+    }
+    if let Some(weights) = request.output_weights {
+        let weights = weights.into_iter().map(number).collect();
+        fields.push(("outputWeights", JsonValue::Array(weights)));
+    }
+    if let Some(target_error) = request.target_error {
+        fields.push(("targetError", number(target_error)));
+    }
+    object(fields)
+}
+
+fn judge(request: &Request) -> Result<Answer, Error> {
+    let response = request.nested("response")?;
+    let response = if request.flag("deadlineCapable")? {
+        deadline_response(&response)?
+    } else {
+        Response::Legacy {
+            best_mse: response.optional_signed("bestMse")?,
+            epochs: response.signed("epochs")?,
+            journal_path: response.optional_text("journalPath")?.map(PathBuf::from),
+        }
+    };
+    let outcome = outcome::judge(&Run {
+        carried_error: outcome::carried_error(
+            request.optional_text("errorTag")?,
+            request.optional_text("untrainedErrorTag")?,
+        ),
+        now: request.signed("now")?,
+        timeout_ts: request.signed("timeoutTS")?,
+        response,
+    });
+    Ok(outcome_fields(outcome))
+}
+
+fn deadline_response(response: &Request) -> Result<Response, Error> {
+    let present = ["bestMeasure", "completedEpochs", "timedOut"];
+    if present.iter().any(|name| response.optional(name).is_none()) {
+        return Err(Error::invalid(
+            "native trainer response is missing a deadline field (bestMeasure, completedEpochs or timedOut)",
+        ));
+    }
+    let measure = response.nested("bestMeasure")?;
+    let best_measure = match measure.text("kind")? {
+        "full" => BestMeasure::Full(measure.signed("mse")?),
+        "partial" => BestMeasure::Partial,
+        "unmeasured" => BestMeasure::Unmeasured,
+        other => {
+            return Err(Error::invalid(format!(
+                "there is no 'kind' of measure called '{other}'"
+            )));
+        }
+    };
+    // Only a run that was stopped has a `timeout`.
+    let stopped = response.optional_field("timeout", "an object", JsonValue::as_object)?;
+    let stopped = stopped.map(Request);
+    let (mut weights_changed, mut phase) = (false, None);
+    if let Some(stopped) = stopped {
+        weights_changed = stopped.optional_flag("weightsChanged")?;
+        phase = stopped.optional_text("phase")?.map(str::to_string);
+    }
+    Ok(Response::Deadline {
+        best_measure,
+        completed_epochs: response.signed("completedEpochs")?,
+        timed_out: response.flag("timedOut")?,
+        weights_changed,
+        phase,
+    })
+}
+
+fn outcome_fields(outcome: Outcome) -> Answer {
+    let finalisation = match outcome.finalisation {
+        Finalisation::Input => "input",
+        Finalisation::Stopped => "stopped",
+        Finalisation::Full => "full",
+    };
+    let mut fields = vec![
+        ("iteration", JsonValue::Number(outcome.iteration)),
+        (
+            "error",
+            outcome.error.map_or(JsonValue::Null, JsonValue::Number),
+        ),
+        ("timedOut", JsonValue::Bool(outcome.timed_out)),
+        ("finalisation", text(finalisation)),
+    ];
+    if let Some(measure) = outcome.best_measure {
+        fields.push(("bestMeasure", text(measure.kind())));
+    }
+    if let Some(note) = outcome.note {
+        fields.push(("note", JsonValue::String(note)));
+    }
+    fields
+}
+
+fn align_trace(request: &Request) -> Result<Answer, Error> {
+    let kept = trace::align(&rows(request, "creature")?, &rows(request, "trace")?);
+    let neurons = kept.neurons.into_iter().map(|kept| {
+        object(vec![
+            ("row", JsonValue::Number(kept.row as f64)),
+            ("creatureRow", JsonValue::Number(kept.creature_row as f64)),
+        ])
+    });
+    let synapses = kept.synapses.into_iter().map(|kept| {
+        object(vec![
+            ("row", JsonValue::Number(kept.row as f64)),
+            ("creatureRow", JsonValue::Number(kept.creature_row as f64)),
+            ("untyped", JsonValue::Bool(kept.untyped)),
+        ])
+    });
+    Ok(vec![
+        ("neurons", JsonValue::Array(neurons.collect())),
+        ("synapses", JsonValue::Array(synapses.collect())),
+    ])
+}
+
+/// The rows of the creature or trace named `name`.
+fn rows<'a>(request: &Request<'a>, name: &str) -> Result<Rows<'a>, Error> {
+    let rows = request.nested(name)?;
+    let list = |name: &str| rows.field(name, "a list", JsonValue::as_array);
+    let neurons = list("neurons")?.iter().map(|uuid| match uuid {
+        JsonValue::Null => Ok(None),
+        JsonValue::String(uuid) => Ok(Some(uuid.as_str())),
+        _ => Err(Error::invalid(
+            "the request needs text or null in 'neurons'",
+        )),
+    });
+    let synapses = list("synapses")?.iter().map(|synapse| {
+        let synapse = synapse
+            .as_object()
+            .map(Request)
+            .ok_or_else(|| Error::invalid("the request needs objects in 'synapses'"))?;
+        Ok(Synapse {
+            from: synapse.optional_text("fromUUID")?,
+            to: synapse.optional_text("toUUID")?,
+            role: synapse.optional_text("type")?,
+        })
+    });
+    Ok(Rows {
+        neurons: neurons.collect::<Result<_, Error>>()?,
+        synapses: synapses.collect::<Result<_, Error>>()?,
+    })
+}
+
+fn text(value: &str) -> JsonValue {
+    JsonValue::String(value.to_string())
+}
+
+fn object(fields: Vec<(&str, JsonValue)>) -> JsonValue {
+    let fields = fields
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value));
+    JsonValue::Object(JsonObject::from_pairs(fields))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::super::answer;
+    use super::{missing, object};
+    use crate::js_text::compact;
+
+    fn check(request: &str, expected: &str) {
+        assert_eq!(answer(request).as_deref(), Ok(expected), "{request}");
+    }
+
+    fn refused(request: &str, expected: &str) {
+        let error = answer(request).expect_err(request);
+        assert_eq!(error.to_string(), expected, "{request}");
+    }
+
+    #[test]
+    fn dataset_counts_or_says_it_is_missing() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        std::fs::write(folder.path().join("a.bin"), [0; 17]).expect("a file");
+        let dir = folder.path().to_str().expect("UTF-8");
+        check(
+            &format!(r#"{{"call":"training.dataset","dataDir":"{dir}","recordBytes":8}}"#),
+            r#"{"files":1,"records":2,"draws":1}"#,
+        );
+        check(
+            &format!(
+                r#"{{"call":"training.dataset","dataDir":"{dir}","recordBytes":8,"disableRandomSamples":true}}"#
+            ),
+            r#"{"files":1,"records":2,"draws":0}"#,
+        );
+        check(
+            &format!(r#"{{"call":"training.dataset","dataDir":"{dir}/none","recordBytes":8}}"#),
+            r#"{"missing":"directory"}"#,
+        );
+    }
+
+    #[test]
+    fn a_vanished_file_is_missing_with_its_path() {
+        assert_eq!(
+            compact(&object(missing(Some(Path::new("B-2026.bin"))))),
+            r#"{"missing":"file","path":"B-2026.bin"}"#
+        );
+    }
+
+    #[test]
+    fn refusal_names_the_reason_or_null() {
+        check(
+            r#"{"call":"training.refusal","forwardOnly":true,"options":{"dropoutRate":null}}"#,
+            r#"{"refusal":null}"#,
+        );
+        check(
+            r#"{"call":"training.refusal","forwardOnly":true,"options":{"dropoutRate":0.5}}"#,
+            r#"{"refusal":{"reason":"DROPOUT","message":"dropout (dropoutRate 0.5) is not supported"}}"#,
+        );
+    }
+
+    #[test]
+    fn timeout_and_settings_answer_in_milliseconds() {
+        check(
+            r#"{"call":"training.timeout","now":1000,"trainingTimeOutMinutes":1,"hardDeadlineTS":null}"#,
+            r#"{"timeoutTS":61000}"#,
+        );
+        check(
+            r#"{"call":"training.settings","now":1000,"options":{"trainingTimeOutMinutes":-1}}"#,
+            r#"{"syntheticSynapses":false,"feedbackLoop":false,"iterations":2,"targetError":0.05,"trainingSampleRate":1,"timeoutTS":0}"#,
+        );
+    }
+
+    #[test]
+    fn finalisation_ages_only_a_compacted_lineage_that_has_not_spent_its_round() {
+        for (compact, already_aged, age) in [
+            (true, false, true),
+            (true, true, false),
+            (false, false, false),
+        ] {
+            check(
+                &format!(
+                    r#"{{"call":"training.finalisationStep","after":"validate","expired":false,"synthetic":false,"compact":{compact},"refused":false,"compactWasAged":{already_aged}}}"#
+                ),
+                &format!(r#"{{"next":"finish","ageCompact":{age}}}"#),
+            );
+        }
+    }
+
+    #[test]
+    fn setup_preserves_explicit_structural_options() {
+        check(
+            r#"{"call":"training.settings","now":1000,"options":{"syntheticSynapses":true,"feedbackLoop":true}}"#,
+            r#"{"syntheticSynapses":true,"feedbackLoop":true,"iterations":2,"targetError":0.05,"trainingSampleRate":1,"timeoutTS":0}"#,
+        );
+    }
+
+    #[test]
+    fn expired_only_after_the_timeout() {
+        for (now, timeout_ts, expired) in
+            [(1000, 0, false), (1000, 1000, false), (1001, 1000, true)]
+        {
+            check(
+                &format!(r#"{{"call":"training.expired","now":{now},"timeoutTS":{timeout_ts}}}"#),
+                &format!(r#"{{"expired":{expired}}}"#),
+            );
+        }
+    }
+
+    const PLAN: &str = r#""call":"training.request","records":10,"settings":{"iterations":2,"targetError":0.05,"trainingSampleRate":1,"timeoutTS":9000.5},"config":{"disableRandomSamples":true,"learningRate":0.1,"learningRateStrategy":"warm_restart","learningRateDecay":0.9,"normaliseGradients":false,"maximumBiasAdjustmentScale":2,"maximumWeightAdjustmentScale":3},"trainingData":"/d","outputDir":"/o","drawnSeed":5"#;
+
+    const SENT: &str = r#""trainingData":"/d","outputDir":"/o","epochs":2,"maxRecords":null,"seed":1,"disableRandomSamples":true,"learningRate":0.1,"learningRateStrategy":"warmRestart","learningRateDecay":0.9,"normaliseGradients":false,"maximumBiasAdjustmentScale":2,"maximumWeightAdjustmentScale":3,"stepScale":0.01,"traceStore":null"#;
+
+    #[test]
+    fn request_leaves_the_extras_out_or_puts_them_in() {
+        check(
+            &format!(
+                r#"{{{PLAN},"cost":"MSE","library":{{"deadline":false,"targetError":false}}}}"#
+            ),
+            &format!(r#"{{"request":{{{SENT}}}}}"#),
+        );
+        check(
+            &format!(
+                r#"{{{PLAN},"cost":"MAE","trainer":"ordinary","outputWeights":[1,0.5],"library":{{"deadline":true,"targetError":true}}}}"#
+            ),
+            &format!(
+                r#"{{"request":{{{SENT},"deadlineEpochMs":9000,"cost":"MAE","variational":{{"mode":"ordinary"}},"outputWeights":[1,0.5],"targetError":0.05}}}}"#
+            ),
+        );
+    }
+
+    const OUTCOME: &str = r#""call":"training.outcome","errorTag":"0.5","now":10,"timeoutTS":0"#;
+
+    #[test]
+    fn outcome_reads_both_kinds_of_answer() {
+        check(
+            &format!(
+                r#"{{{OUTCOME},"deadlineCapable":true,"response":{{"bestMeasure":{{"kind":"unmeasured"}},"completedEpochs":0,"timedOut":true,"timeout":{{"phase":"load","weightsChanged":false}}}}}}"#
+            ),
+            r#"{"iteration":1,"error":0.5,"timedOut":true,"finalisation":"input","bestMeasure":"unmeasured","note":"stopped by the native deadline (phase load, 0 epoch(s), weights changed: false, best measure: unmeasured); error carried from the pre-training error (0.5, the error or untrained-error tag); returning the input creature"}"#,
+        );
+        check(
+            &format!(
+                r#"{{{OUTCOME},"deadlineCapable":false,"response":{{"bestMse":null,"epochs":0}}}}"#
+            ),
+            r#"{"iteration":1,"error":null,"timedOut":false,"finalisation":"full"}"#,
+        );
+    }
+
+    #[test]
+    fn outcome_refuses_a_missing_deadline_field() {
+        let fields = [
+            r#""bestMeasure":{"kind":"partial"}"#,
+            r#""completedEpochs":1"#,
+            r#""timedOut":false"#,
+        ];
+        for missing in 0..fields.len() {
+            let mut kept = fields.to_vec();
+            kept.remove(missing);
+            refused(
+                &format!(
+                    r#"{{{OUTCOME},"deadlineCapable":true,"response":{{{}}}}}"#,
+                    kept.join(",")
+                ),
+                "native trainer response is missing a deadline field (bestMeasure, completedEpochs or timedOut)",
+            );
+        }
+    }
+
+    #[test]
+    fn align_trace_answers_with_rows() {
+        check(
+            r#"{"call":"training.alignTrace","creature":{"neurons":["a"],"synapses":[{"fromUUID":"a","toUUID":"b"}]},"trace":{"neurons":[null,"a"],"synapses":[{"fromUUID":"a","toUUID":"b","type":"positive"}]}}"#,
+            r#"{"neurons":[{"row":1,"creatureRow":0}],"synapses":[{"row":0,"creatureRow":0,"untyped":true}]}"#,
+        );
+    }
+
+    #[test]
+    fn a_field_of_the_wrong_kind_is_named() {
+        refused(
+            r#"{"call":"training.refusal","forwardOnly":true,"options":{"sparseRatio":"1"}}"#,
+            "the request needs a number named 'sparseRatio'",
+        );
+        refused(
+            r#"{"call":"training.refusal","forwardOnly":1,"options":{}}"#,
+            "the request needs true or false named 'forwardOnly'",
+        );
+        refused(
+            r#"{"call":"training.timeout"}"#,
+            "the request needs a number named 'now'",
+        );
+        refused(
+            r#"{"call":"training.nothing"}"#,
+            "there is no call named 'training.nothing'",
+        );
+    }
+}

@@ -12,8 +12,10 @@ import type { CostInterface } from "@costs/CostInterface.ts";
 import type { Creature } from "@creature";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { datasetMissingError } from "@architecture/DatasetIO.ts";
+import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import { trainingDataset } from "@architecture/training/RustTrainingPolicy.ts";
 import {
-  dataFiles,
   prepareTraining,
   type TrainingSetupState,
 } from "@architecture/training/TrainingSetup.ts";
@@ -24,7 +26,7 @@ import {
 } from "@architecture/training/RustTrainDirBridge.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 
-export { dataFiles } from "@architecture/training/TrainingSetup.ts";
+export { dataFiles } from "@architecture/DatasetIO.ts";
 export type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 
 /**
@@ -57,8 +59,8 @@ export function trainDir(
   options: TrainOptions,
   cost: CostInterface,
 ): TrainingResult {
-  const setup = prepareTrainDir(creature, dataDir, options, cost);
-  return runRustTrainDir(creature, dataDir, options, setup, cost);
+  const { setup, records } = prepareTrainDir(creature, dataDir, options, cost);
+  return runRustTrainDir(creature, dataDir, options, setup, cost, records);
 }
 
 /**
@@ -72,8 +74,15 @@ export async function trainDirAsync(
   options: TrainOptions,
   cost: CostInterface,
 ): Promise<TrainingResult> {
-  const setup = prepareTrainDir(creature, dataDir, options, cost);
-  return await runRustTrainDirAsync(creature, dataDir, options, setup, cost);
+  const { setup, records } = prepareTrainDir(creature, dataDir, options, cost);
+  return await runRustTrainDirAsync(
+    creature,
+    dataDir,
+    options,
+    setup,
+    cost,
+    records,
+  );
 }
 
 /**
@@ -86,14 +95,25 @@ function prepareTrainDir(
   dataDir: string,
   options: TrainOptions,
   cost: CostInterface,
-): TrainingSetupState {
-  const dataResult = dataFiles(dataDir, options);
-  assert(
-    dataResult.files.length > 0,
-    "No binary files found in the data directory",
+): { setup: TrainingSetupState; records: number } {
+  const dataset = trainingDataset(
+    dataDir,
+    (creature.input + creature.output) * 4,
+    options.disableRandomSamples,
   );
+  if ("missing" in dataset) throw datasetMissingError(dataset, dataDir);
+  assert(dataset.files > 0, "No binary files found in the data directory");
+  // The shuffled file order was never used; its draws, one per file, are kept
+  // so a seeded run repeats.
+  if (dataset.draws > 0) {
+    const rng = getRandomNumberGenerator();
+    for (let i = 0; i < dataset.draws; i++) rng.random();
+  }
   assertRustTrainDirReady(creature, options, cost);
   const uuid = CreatureUtil.makeUUID(creature);
   const ID = uuid.substring(Math.max(0, uuid.length - 8));
-  return prepareTraining(creature, options, ID);
+  return {
+    setup: prepareTraining(creature, options, ID),
+    records: dataset.records,
+  };
 }

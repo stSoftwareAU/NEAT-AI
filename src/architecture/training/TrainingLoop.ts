@@ -6,10 +6,7 @@
  * result as a {@link TrainingLoopResult}.
  */
 
-import type {
-  CreatureExport,
-  CreatureTrace,
-} from "@architecture/CreatureInterfaces.ts";
+import type { CreatureTrace } from "@architecture/CreatureInterfaces.ts";
 
 /**
  * Outcome of the training run, ready to be handed to the teardown phase.
@@ -17,8 +14,6 @@ import type {
 export interface TrainingLoopResult {
   iteration: number;
   bestError: number;
-  bestCreatureJSON: CreatureExport;
   /** The Rust trainer's trace: only the genes it accumulated. */
   bestTraceJSON: CreatureTrace;
-  timedOut: boolean;
 }

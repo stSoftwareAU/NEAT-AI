@@ -67,11 +67,11 @@ interface BackPropagationOptions {
 
 > [!IMPORTANT]
 > **`trainingSampleRate` samples records for backpropagation only.** It resolves
-> in `resolveTrainingSampleRate()`
-> (`src/architecture/training/TrainingSetup.ts`) and lands as `maxRecords` on
-> the training path — it never reaches `src/architecture/Fitness.ts`, so
-> lowering it leaves the cost of **scoring** untouched. Scoring is made cheaper
-> by pointing the run at a smaller corpus; see
+> in the `neat-ai` crate (`neat-ai/src/training/`, call `training.settings`) and
+> lands as `maxRecords` on the training path — it never reaches
+> `src/architecture/Fitness.ts`, so lowering it leaves the cost of **scoring**
+> untouched. Scoring is made cheaper by pointing the run at a smaller corpus;
+> see
 > [Fitness corpus fidelity](../config/TRAINING.md#-fitness-corpus-fidelity--not-trainingsamplerate)
 > (Issue #3926).
 
@@ -119,10 +119,11 @@ The synthetic synapse lifecycle has three phases, all handled automatically when
    any synthetic synapse whose absolute weight remains below a threshold
    (default: `plankConstant`, 1e-7). Synthetic synapses trained to meaningful
    weights are retained as permanent connections. Orphaned neurons are cleaned
-   up automatically. When the native trainer stops the run at its deadline,
-   near-zero synthetic synapses are disconnected directly, without the
-   compaction pass (with no completed epoch and unchanged weights all of them
-   are removed, so the input creature comes back).
+   up automatically. When the native trainer stops the run at its deadline, or
+   the deadline has passed before finalisation starts, near-zero synthetic
+   synapses are disconnected directly, without the compaction pass (when the
+   trainer stops with no completed epoch and unchanged weights all of them are
+   removed, so the input creature comes back).
 
 ### Enabling synthetic synapses
 
@@ -227,7 +228,8 @@ been trained to non-trivial weights are retained as permanent connections.
 
 Disconnects the same near-zero untyped synthetic synapses as
 `removeSyntheticSynapses()`, without compacting or cleaning up orphans. Used
-when the native trainer stopped the run at its deadline (Issue #4394).
+when the native trainer stopped the run at its deadline, or the deadline has
+passed before finalisation starts (Issues #4394, #4489).
 
 **Returns:** nothing.
 

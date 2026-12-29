@@ -8,6 +8,7 @@
 
 pub mod discovery;
 pub mod ffi;
+pub mod training;
 
 mod calls;
 mod error;

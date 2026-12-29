@@ -8,7 +8,6 @@ import {
 import { Creature } from "@creature";
 import { compactUnused } from "@compact/CompactUnused.ts";
 import { finaliseTraining } from "@architecture/training/TrainingTeardown.ts";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
 import {
   coreCompactCreature,
@@ -41,15 +40,13 @@ function finalise(creature: Creature, plankConstant = 1e-7) {
     {
       iteration: 1,
       bestError: 0.125,
-      bestCreatureJSON: exportJSONWithRuntimeIds(creature),
       bestTraceJSON: creature.traceJSON(),
-      timedOut: true,
     },
     { ...createBackPropagationConfig(), plankConstant },
-    1,
     false,
     undefined,
     "sentinel-task",
+    () => false,
   );
 }
 

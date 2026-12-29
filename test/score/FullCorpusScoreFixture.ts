@@ -23,7 +23,7 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import { readFitnessCorpusProvenance } from "@architecture/FitnessCorpusProvenance.ts";
-import { dataFiles } from "@architecture/training/TrainingSetup.ts";
+import { dataFiles } from "@architecture/DatasetIO.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import {
   liveScorerConfig,

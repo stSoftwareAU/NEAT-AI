@@ -37,6 +37,6 @@ ignore = []
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# neat-core is a released git tag of its own repository; every other git source
-# stays denied.
+# neat-core is pinned by commit (`rev`) in neat-ai/Cargo.toml, at a released
+# version of its own repository; every other git source stays denied.
 allow-git = ["https://github.com/stSoftwareAU/NEAT-AI-core"]

@@ -18,7 +18,12 @@
  * failure the caller counts — never a quietly finished piece of work.
  */
 
-import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import {
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import { clearForGc } from "@utils/ReleasableRef.ts";
 import { Creature } from "@creature";
 import { Costs } from "@costs";
@@ -55,6 +60,25 @@ Deno.test("trainDir names the dataset directory that vanished under it", async (
     assertEquals(error.path, dataDir);
   } finally {
     creature.dispose();
+  }
+});
+
+Deno.test("trainDir reports a dataDir it cannot read as UNREADABLE", async () => {
+  await initWasmForTests();
+  const creature = new Creature(1, 1);
+  const dataDir = await Deno.makeTempFile({ prefix: "issue-4489-train-" });
+
+  try {
+    const error = assertThrows(
+      () => trainDir(creature, dataDir, {}, Costs.find("MSE")),
+      DatasetError,
+    );
+    assertEquals(error.reason, "UNREADABLE");
+    assertEquals(error.path, dataDir);
+    assertStringIncludes(error.message, "Not a directory");
+  } finally {
+    creature.dispose();
+    await Deno.remove(dataDir);
   }
 });
 

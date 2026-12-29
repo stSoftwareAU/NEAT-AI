@@ -1,8 +1,9 @@
 /**
  * Tests for the training timeout computation (Issue #2899).
  *
- * `computeTimeoutTS` is pure and `now`-injectable, so these tests assert on
- * computed timestamps with injected clock values — no elapsed-time
+ * `computeTimeoutTS` takes `now` as an argument and calls Rust's
+ * `training.timeout` (libneat_ai), so these tests assert on computed
+ * timestamps with injected clock values — no elapsed-time
  * measurement (#2888 policy).
  */
 

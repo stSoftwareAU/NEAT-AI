@@ -47,6 +47,8 @@ type NeatAiLibrary = Deno.DynamicLibrary<typeof SYMBOLS>;
 interface Failure {
   kind: "invalid" | "file" | "panic";
   message: string;
+  /** The file or folder a `file` failure is about. */
+  path?: string;
 }
 
 let library: NeatAiLibrary | undefined;
@@ -115,12 +117,17 @@ export function closeNeatAiLibrary(): void {
 /**
  * Makes one of the calls in `neat-ai/src/calls.rs` and returns its answer.
  *
+ * @param fileError - The error for a file Rust could not use; by default the
+ *   file is taken to be a cache.
  * @throws TopologyError when the request makes no sense, and DiscoveryError
- *   when a file cannot be used, the library fails or there is none.
+ *   when a file cannot be used (unless `fileError` says otherwise), the library
+ *   fails or there is none.
  */
 export function callNeatAi<Answer>(
   call: string,
   fields: Record<string, unknown>,
+  fileError: (message: string, path: string) => Error = (message) =>
+    new DiscoveryError(message, "CACHE_UNUSABLE"),
 ): Answer {
   const { neat_ai_call, neat_ai_buffer_free } = neatAi();
   const request = new TextEncoder().encode(JSON.stringify({ call, ...fields }));
@@ -134,12 +141,12 @@ export function callNeatAi<Answer>(
   }
   if (status === OK) return JSON.parse(answer) as Answer;
 
-  const { kind, message } = JSON.parse(answer) as Failure;
+  const { kind, message, path } = JSON.parse(answer) as Failure;
   switch (kind) {
     case "invalid":
       throw new TopologyError(message, "INVALID_STATE");
     case "file":
-      throw new DiscoveryError(message, "CACHE_UNUSABLE");
+      throw fileError(message, path ?? "");
     default:
       throw new DiscoveryError(`${call} failed: ${message}`, "FFI_CRASH");
   }

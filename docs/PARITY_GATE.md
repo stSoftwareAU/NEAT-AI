@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity<br/>+ TrainingLifecycleParity"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -115,7 +115,8 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/breed/RustParentChoiceParity.ts \
   test/discovery/FailureCacheParity.ts \
   test/discovery/SuccessCacheParity.ts \
-  test/discovery/CandidateSelectionParity.ts
+  test/discovery/CandidateSelectionParity.ts \
+  test/architecture/training/TrainingLifecycleParity.ts
 ```
 
 Runs the TypeScript-side tests that cross the native boundary:
@@ -174,6 +175,15 @@ Runs the TypeScript-side tests that cross the native boundary:
   lines. `candidate_filter_cache_errors` asserts that a damaged cache file stops
   the run and is named.
 
+- `test/architecture/training/TrainingLifecycleParity.ts` — the training
+  orchestration as the TypeScript did it, recorded before it moved to the
+  `neat-ai` crate (Issue #4489). The cases in
+  `test/fixtures/training/cases.json` are replayed exactly, through a double of
+  the engine. When `NEAT_AI_BACKPROP_DEADLINE_NEW` is set, the test also runs
+  them against the real pinned engine: the error to within 1e-6, and each bias
+  and weight to within 1e-5. The seeded-draw case is replay only. The gate does
+  not set it.
+
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
 > [!NOTE]
@@ -187,12 +197,13 @@ Runs the TypeScript-side tests that cross the native boundary:
 > alignment of two parents (`RustAlignmentParity.ts`), the making of a child
 > (`RustCrossoverParity.ts`), the choice of parents
 > (`RustParentChoiceParity.ts`), the files of the discovery caches
-> (`FailureCacheParity.ts`, `SuccessCacheParity.ts`), and the choice of
-> discovery candidates (`CandidateSelectionParity.ts`) — these are the only
-> TS-side surfaces that cross the native boundary in a way that could drift
-> independently. The removed helpers had no remaining TS implementation to
-> compare against, so excluding them from the gate is correct. The creature row
-> goes when #4458 deletes the TypeScript `Creature`.
+> (`FailureCacheParity.ts`, `SuccessCacheParity.ts`), the choice of discovery
+> candidates (`CandidateSelectionParity.ts`) and the training orchestration
+> (`TrainingLifecycleParity.ts`) — these are the only TS-side surfaces that
+> cross the native boundary in a way that could drift independently. The removed
+> helpers had no remaining TS implementation to compare against, so excluding
+> them from the gate is correct. The creature row goes when #4458 deletes the
+> TypeScript `Creature`.
 
 ## Release checklist
 

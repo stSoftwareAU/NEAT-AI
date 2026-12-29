@@ -78,3 +78,11 @@ Deno.test("newborn grace - the budget survives export and re-import", () => {
   const reloadedHidden = reloaded.neurons.find((n) => n.type === "hidden")!;
   assertEquals(newbornGraceRemaining(reloadedHidden), 2);
 });
+
+Deno.test("newborn grace - core bounds corrupted oversized budgets", () => {
+  const creature = { neurons: [tagged("4294967296"), tagged("2")] };
+  assertEquals(newbornGraceRemaining(creature.neurons[0]), 4294967295);
+  ageNewbornGrace(creature);
+  assertEquals(getTag(creature.neurons[0], NEWBORN_GRACE_TAG), "4294967294");
+  assertEquals(getTag(creature.neurons[1], NEWBORN_GRACE_TAG), "1");
+});
