@@ -479,6 +479,37 @@ Deno.test("SyntheticSynapses - frozen output gets no synthetic connections from 
   assertEquals(synapsesToFrozen.length, 1); // Only the original h1→output-0
 });
 
+Deno.test("SyntheticSynapses - a forward-only creature only gains forward connections", () => {
+  // Issue #4523: `late` is at depth 1 and `b` at depth 2, but `late` is listed
+  // after `b`, so a connection from it to `b` would run backward.
+  const creature = Creature.fromJSON({
+    input: 2,
+    output: 1,
+    forwardOnly: true,
+    neurons: [
+      { type: "hidden", uuid: "a", squash: "TANH", bias: 0 },
+      { type: "hidden", uuid: "b", squash: "TANH", bias: 0 },
+      { type: "hidden", uuid: "late", squash: "TANH", bias: 0 },
+      { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
+    ],
+    synapses: [
+      { fromUUID: "input-0", toUUID: "a", weight: 1 },
+      { fromUUID: "a", toUUID: "b", weight: 1 },
+      { fromUUID: "b", toUUID: "output-0", weight: 1 },
+      { fromUUID: "input-1", toUUID: "late", weight: 1 },
+      { fromUUID: "late", toUUID: "output-0", weight: 1 },
+    ],
+  });
+
+  const result = generateSyntheticSynapses(creature);
+
+  assertEquals(result.addedCount, 2);
+  assertEquals(
+    creature.synapses.filter((s) => s.weight === 0).map((s) => [s.from, s.to]),
+    [[0, 4], [1, 2]],
+  );
+});
+
 Deno.test("SyntheticSynapses - empty creature with no hidden neurons", () => {
   const json: CreatureExport = {
     input: 1,

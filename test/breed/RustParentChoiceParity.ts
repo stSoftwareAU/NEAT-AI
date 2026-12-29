@@ -1,5 +1,5 @@
 /**
- * The parents that the Rust has to choose too (Issue #4476).
+ * NEAT-AI-core chooses the parents the TypeScript chose (Issues #4476, #4480).
  * See `test/fixtures/breed/parents/README.md`. Do not edit a case to make this
  * pass.
  */

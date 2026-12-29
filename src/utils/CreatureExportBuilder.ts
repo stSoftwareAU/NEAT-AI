@@ -43,9 +43,7 @@ export class CreatureExportBuilder {
     const json: CreatureExport = {
       semanticVersion: version,
       forwardOnly: creature.forwardOnly ? true : undefined,
-      neurons: new Array<NeuronExport>(
-        neuronsLength - input,
-      ),
+      neurons: [],
       synapses: new Array<SynapseExport>(synapsesLength),
       input: input,
       output: output,
@@ -54,11 +52,11 @@ export class CreatureExportBuilder {
 
     const idMap = new Map<number, number>();
     const uuidMap = new Map<number, string>();
-    for (let i = neuronsLength; i--;) {
+    for (let i = 0; i < neuronsLength; i++) {
       const neuron = neurons[i];
       idMap.set(i, neuron.id);
       if (neuron.type === "input") {
-        uuidMap.set(i, `input-${i}`);
+        uuidMap.set(i, `input-${neuron.id}`);
         continue;
       }
 
@@ -69,7 +67,7 @@ export class CreatureExportBuilder {
         markLiveNeuronHandle(tojson);
       }
 
-      json.neurons[i - input] = tojson;
+      json.neurons.push(tojson);
     }
 
     for (let i = synapsesLength; i--;) {
