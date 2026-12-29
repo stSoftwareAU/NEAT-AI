@@ -156,7 +156,8 @@ Runs the TypeScript-side tests that cross the native boundary:
   (Issue #4469). `candidate_filter_recorded_draw_parity` asserts that the same
   random numbers choose the same candidates, in the same order, and log the same
   lines. `candidate_filter_cache_errors` asserts that a damaged cache file stops
-  the run and is named.
+  the run and is named, and `candidate_filter_reads_both_caches` that what
+  failed before is left out and what worked before comes last.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 

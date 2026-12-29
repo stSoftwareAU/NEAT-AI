@@ -17,14 +17,8 @@ import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 export interface FilterCandidatesForEvaluationDeps {
   /** Candidates that this failure cache holds are left out. */
   failureCacheDir?: string;
-  /** Says whether the failure cache holds a candidate. Tests replace it. */
-  isCandidateCached?: (dir: string, candidate: DiscoveryCandidate) => boolean;
-  /** Answers a number from 0 up to 1. Called once for each candidate. */
-  random?: () => number;
   /** Removals that this success cache holds are tried last. */
   successCacheDir?: string;
-  /** The neurons that the success cache holds. Tests replace it. */
-  getSuccessfulRemovalIds?: (dir: string) => Set<string>;
   /**
    * Discovery reports a drought: nothing new has helped for a while. With
    * `discoveryFailureCacheBypassOnDrought`, the best of the candidates that
@@ -46,10 +40,7 @@ export function filterCandidatesForEvaluation(
   config: NeatConfig,
   {
     failureCacheDir,
-    isCandidateCached = isCandidateCachedSync,
-    random = Math.random,
     successCacheDir,
-    getSuccessfulRemovalIds = getSuccessfulRemovalNeuronIds,
     droughtEscalationActive = false,
   }: FilterCandidatesForEvaluationDeps = {},
 ): {
@@ -63,16 +54,16 @@ export function filterCandidatesForEvaluation(
     candidates: candidates.map((candidate) => ({
       change: candidate.change,
       cached: !!failureCacheDir &&
-        isCandidateCached(failureCacheDir, candidate),
+        isCandidateCachedSync(failureCacheDir, candidate),
     })),
     threadCount,
     minimums: config.discoveryMinCandidatesPerCategory,
     retryFailures: droughtEscalationActive &&
       config.discoveryFailureCacheBypassOnDrought,
     successfulRemovals: successCacheDir
-      ? [...getSuccessfulRemovalIds(successCacheDir)]
+      ? [...getSuccessfulRemovalNeuronIds(successCacheDir)]
       : undefined,
-    draws: candidates.map(() => random()),
+    draws: candidates.map(() => Math.random()),
   });
   return {
     filtered: selected.map((index) => candidates[index]),
