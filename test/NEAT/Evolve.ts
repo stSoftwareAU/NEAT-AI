@@ -1,8 +1,6 @@
 import { assert, fail } from "@std/assert";
 import { Creature } from "@creature";
 import { Mutation } from "@neat/Mutation.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
@@ -166,15 +164,8 @@ Deno.test("booleanXOR", async () => {
         creature = new Creature(2, 1);
       }
       assert(results.error <= 0.04, "Error rate was: " + results.error);
-      const sparseConfig = new SparseConfig(
-        creature.exportJSON(),
-        createBackPropagationConfig({}),
-      );
-      const value = creature.activateAndTrace(
-        new Float32Array([1, 0]),
-        false,
-        sparseConfig,
-      )[0];
+      const value =
+        creature.activateAndTrace(new Float32Array([1, 0]), false)[0];
 
       assert(value > 0.65, "Should be more than 0.65 was: " + value);
     } finally {

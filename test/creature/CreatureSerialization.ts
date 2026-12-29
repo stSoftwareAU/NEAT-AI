@@ -14,8 +14,6 @@ import {
   shallowClone,
   traceJSON,
 } from "@creature/CreatureSerialization.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
@@ -48,15 +46,7 @@ Deno.test("traceJSON - includes trace data after activation", async () => {
     layers: [{ count: 2 }],
   });
 
-  const json = creature.exportJSON();
-  const bpConfig = createBackPropagationConfig({});
-  const sparseConfig = new SparseConfig(json, bpConfig);
-
-  creature.activateAndTrace(
-    new Float32Array([0.5, 0.5]),
-    false,
-    sparseConfig,
-  );
+  creature.activateAndTrace(new Float32Array([0.5, 0.5]), false);
 
   const trace = traceJSON(creature);
   assertEquals(trace.input, 2);

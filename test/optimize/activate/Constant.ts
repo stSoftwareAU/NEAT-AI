@@ -1,8 +1,6 @@
 import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test("activate - constant neuron contributes correct value to IDENTITY output", () => {
   const directory = ".test/optimize/activate/Constant";
@@ -30,11 +28,6 @@ Deno.test("activate - constant neuron contributes correct value to IDENTITY outp
     JSON.stringify(exportCreature, null, 1),
   );
 
-  const sparseConfig = new SparseConfig(
-    exportCreature,
-    createBackPropagationConfig({}),
-  );
-
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
     const b = Math.random() * 4 - 2;
@@ -43,8 +36,8 @@ Deno.test("activate - constant neuron contributes correct value to IDENTITY outp
     const data = new Float32Array([a, b, c]);
     const actual0 = creature.activate(data, false)[0];
 
-    const actual1 = creature.activateAndTrace(data, false, sparseConfig)[0];
-    const actual2 = creature.activateAndTrace(data, false, sparseConfig)[0];
+    const actual1 = creature.activateAndTrace(data, false)[0];
+    const actual2 = creature.activateAndTrace(data, false)[0];
 
     assertAlmostEquals(actual0, actual1, 0.000_002);
     assertAlmostEquals(actual1, actual2, 0.000_002);
@@ -85,11 +78,6 @@ Deno.test("activate - constant neuron contributes correct value to MAXIMUM outpu
     JSON.stringify(exportCreature, null, 1),
   );
 
-  const sparseConfig = new SparseConfig(
-    exportCreature,
-    createBackPropagationConfig({}),
-  );
-
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
     const b = Math.random() * 4 - 2;
@@ -98,8 +86,8 @@ Deno.test("activate - constant neuron contributes correct value to MAXIMUM outpu
     const data = new Float32Array([a, b, c]);
     const actual0 = creature.activate(data, false)[0];
 
-    const actual1 = creature.activateAndTrace(data, false, sparseConfig)[0];
-    const actual2 = creature.activateAndTrace(data, false, sparseConfig)[0];
+    const actual1 = creature.activateAndTrace(data, false)[0];
+    const actual2 = creature.activateAndTrace(data, false)[0];
 
     assertAlmostEquals(actual0, actual1, 0.000_001);
     assertAlmostEquals(actual1, actual2);

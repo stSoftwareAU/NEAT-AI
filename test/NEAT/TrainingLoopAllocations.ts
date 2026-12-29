@@ -2,7 +2,7 @@
  * Issue #1540 - Tests for reduced per-iteration allocations in training loop.
  *
  * Verifies that the optimised training loop (mutable config, scratch buffer
- * reuse, SparseConfig skip guard) produces correct results.
+ * reuse) produces correct results.
  */
 
 import { assert, assertLess } from "@std/assert";
@@ -93,7 +93,7 @@ Deno.test(
 );
 
 Deno.test(
-  "Issue #1540: SparseConfig skips rebuild when sparseRatio is 1",
+  "Issue #1540: training with sparseRatio 1 gives a finite error",
   () => {
     const creature = new Creature(2, 1, {
       layers: [{ count: 3 }],

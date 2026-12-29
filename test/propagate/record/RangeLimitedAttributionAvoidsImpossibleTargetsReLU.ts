@@ -4,8 +4,6 @@ import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { ReLU } from "@methods/activations/types/ReLU.ts";
 import { ReLU6 } from "@methods/activations/types/ReLU6.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test(
   "Creature.record: record attribution avoids impossible negative targets for ReLU",
@@ -52,15 +50,7 @@ Deno.test(
 
     const creature = Creature.fromJSON(creatureJSON);
 
-    const config = createBackPropagationConfig({
-      sparseRatio: 1,
-      disableRandomSamples: true,
-    });
-    const sparseConfig = new SparseConfig(
-      creature.exportJSON(),
-      config,
-    );
-    creature.activateAndTrace(new Float32Array([1]), false, sparseConfig);
+    creature.activateAndTrace(new Float32Array([1]), false);
 
     // Current output is ~2. Request a *far* negative target so the value-space
     // error is large enough that naive attribution would imply a negative
@@ -142,15 +132,7 @@ Deno.test(
 
     const creature = Creature.fromJSON(creatureJSON);
 
-    const config = createBackPropagationConfig({
-      sparseRatio: 1,
-      disableRandomSamples: true,
-    });
-    const sparseConfig = new SparseConfig(
-      creature.exportJSON(),
-      config,
-    );
-    creature.activateAndTrace(new Float32Array([1]), false, sparseConfig);
+    creature.activateAndTrace(new Float32Array([1]), false);
 
     // Same idea for ReLU6: force a large negative target so naive attribution
     // would try to request a negative ReLU6 activation (impossible).
