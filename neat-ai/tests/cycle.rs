@@ -16,6 +16,7 @@ use neat_ai::Error;
 use neat_ai::discovery::cycle::{Cycle, Evaluate, Limits, Minimums, Outcome};
 use neat_ai::discovery::search::Control;
 use neat_ai::discovery::subnetwork_index::SharedIndex;
+use neat_ai_discovery::get_library_version_internal;
 use neat_core::{Creature, JsonObject, JsonValue};
 use tempfile::TempDir;
 
@@ -63,6 +64,10 @@ fn recorded() -> Vec<JsonObject> {
         "/../test/fixtures/discovery/cycle/cycles.jsonl"
     );
     let text = fs::read_to_string(path).expect("the recorded cycles are in the repository");
+    let about = get_library_version_internal().expect("NEAT-AI-Discovery is linked");
+    let about = JsonValue::parse(&about).expect("its answer is JSON");
+    let version = fields(&about).get("version").and_then(JsonValue::as_str);
+    let text = text.replace("<discovery>", version.expect("a version"));
     text.lines()
         .map(|line| fields(&JsonValue::parse(line).expect("a line is JSON")).clone())
         .collect()
