@@ -168,6 +168,7 @@ Deno.test("IF activation: training reduces error and recovers bias after perturb
     creatureC.forwardOnly = true;
     const resultC = train(creatureC, ts, {
       iterations: 1000,
+      trainer: "ordinary",
       targetError: errorB - 0.01,
     });
 

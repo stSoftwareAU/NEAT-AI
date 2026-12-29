@@ -21,10 +21,10 @@ run with secrets beyond the default `GITHUB_TOKEN`:
 PR-controlled code (Issue #3607): the `quality` job executes `build.sh` and the
 Deno checks with only the read-scoped default `GITHUB_TOKEN` and hands its
 fmt/lint fixes on as a patch artefact, while the separate `push-fixes` job
-checks out fresh, applies that patch as data, and is the only place
-`secrets.ACTIONS_PUSH` is in scope. Secret scanning runs in `quality` through
-`scripts/gitleaks-scan.sh`, without a licence secret, for non-draft PRs and
-manual runs.
+checks out fresh, hands that patch to NEAT-AI-core's shared push as data, and is
+the only place `secrets.ACTIONS_PUSH` is in scope. Secret scanning runs in
+`quality` through `scripts/gitleaks-scan.sh`, without a licence secret, for
+non-draft PRs and manual runs.
 
 Without a code-owner rule covering `.github/workflows/`, a single careless or
 compromised account could open a pull request that quietly edits one of these
@@ -43,22 +43,20 @@ flowchart TD
     E -- Yes --> G[Trusted change merges]
 ```
 
-### Quality push authentication
+### Bot push authentication
 
-The `Push Changes` step supplies `secrets.ACTIONS_PUSH` as step-level `GH_PAT`
-and authenticates `git push` through a credential helper set with `git -c` for
-that one command (Issue #4400). The helper expands `GH_PAT` itself and hands it
-to git over a pipe, so the script does not encode or print the PAT, and the PAT
-is neither in git's arguments nor in `.git/config`. An empty
-`credential.helper=` first drops any configured helper, so none can store the
-PAT, and the helper is scoped to `https://github.com`.
+`quality.yml` and `update-package-version.yml` commit and push through one
+action, NEAT-AI-core's `.github/actions/bot-push` (NEAT-AI-core#1105), pinned by
+commit SHA. They give it `secrets.ACTIONS_PUSH`. The action hands the PAT to git
+through a credential helper for that one command (Issues #4400 and #4401), so
+the PAT is neither in git's arguments nor in `.git/config` nor in the log. The
+helper is scoped to `https://github.com`, and any helper already configured is
+dropped, so none can store the PAT. A refused push, or a GitHub that cannot be
+reached, fails the job.
 
-`test/ci/QualityWorkflowPushCredentials.ts` executes that run block with a
-synthetic PAT, asks real git which credential it would use, performs a local
-push and checks captured output, git's arguments, git configuration and
-credential store, Actions output/environment files and the diff patch for
-credential values. Its negative controls deliberately emit or persist synthetic
-credentials to check that the validator detects them.
+Core's `tests/scripts/bot_push_action.bats` runs the action against real
+repositories and holds it to that. `test/ci/BotPushWorkflows.ts` holds the two
+workflows to calling it, and to passing it the right branch, files and patch.
 
 No exposure was confirmed in this code-path review; historical Actions logs and
 downloaded artefacts were not inspected. No credential rotation was performed.

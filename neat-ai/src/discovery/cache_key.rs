@@ -112,7 +112,7 @@ fn coordinated_hash(operations: &[JsonValue]) -> Result<String, Error> {
 }
 
 /// The SHA-1 of `text` in hexadecimal.
-fn hash(text: &str) -> String {
+pub(super) fn hash(text: &str) -> String {
     let mut hash = String::with_capacity(HASH_LENGTH);
     for byte in Sha1::digest(text.as_bytes()) {
         write!(hash, "{byte:02x}").expect("a String takes any text");
@@ -234,7 +234,7 @@ fn file_name(value: &str) -> String {
     format!("{start}_{}", hash(value))
 }
 
-fn exponent(fields: &JsonObject, name: &str) -> Result<String, Error> {
+pub(super) fn exponent(fields: &JsonObject, name: &str) -> Result<String, Error> {
     match fields.get(name).and_then(JsonValue::as_number) {
         Some(value) if value.is_finite() => Ok(format!("e{}", weight_exponent(value))),
         _ => Err(Error::invalid(format!(
@@ -249,7 +249,7 @@ fn exponent_or_unknown(fields: &JsonObject, name: &str) -> String {
 }
 
 /// The field `name`, unless it is missing or null.
-fn present<'a>(fields: &'a JsonObject, name: &str) -> Option<&'a JsonValue> {
+pub(super) fn present<'a>(fields: &'a JsonObject, name: &str) -> Option<&'a JsonValue> {
     fields
         .get(name)
         .filter(|value| !matches!(value, JsonValue::Null))
@@ -259,7 +259,10 @@ fn object<'a>(fields: &'a JsonObject, name: &str) -> Option<&'a JsonObject> {
     fields.get(name)?.as_object()
 }
 
-fn objects<'a>(fields: &'a JsonObject, name: &str) -> Result<Vec<&'a JsonObject>, Error> {
+pub(super) fn objects<'a>(
+    fields: &'a JsonObject,
+    name: &str,
+) -> Result<Vec<&'a JsonObject>, Error> {
     fields
         .get(name)
         .and_then(JsonValue::as_array)
@@ -267,7 +270,7 @@ fn objects<'a>(fields: &'a JsonObject, name: &str) -> Result<Vec<&'a JsonObject>
         .ok_or_else(|| Error::invalid(format!("a creature needs a list of {name}")))
 }
 
-fn text(value: &JsonValue) -> String {
+pub(super) fn text(value: &JsonValue) -> String {
     match value {
         JsonValue::String(text) => text.clone(),
         other => compact(other),
