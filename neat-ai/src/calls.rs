@@ -21,6 +21,7 @@ use crate::discovery::subnetwork_index::{SubnetworkIndex, Wiring, focal_neuron};
 use crate::discovery::success_cache::{self, Removal};
 use crate::discovery::{failure_cache, prediction_trace};
 use crate::js_text::compact;
+use crate::random::{self, SeededRandom};
 
 mod construction;
 
@@ -308,6 +309,27 @@ impl<'a> Request<'a> {
     fn milliseconds(&self, name: &str) -> Result<Duration, Error> {
         Duration::try_from_secs_f64(self.number(name)? / 1000.0)
             .map_err(|cause| Error::invalid(format!("'{name}' is not a time span: {cause}")))
+    }
+
+    /// Random numbers. `draws` are those to use first. After those they follow
+    /// from `seed`, or come from the operating system when there is none.
+    fn draws(&self) -> impl FnMut() -> f64 {
+        let draws = self.optional("draws").and_then(JsonValue::as_array);
+        let draws = draws.unwrap_or_default().iter();
+        let mut draws = draws.filter_map(JsonValue::as_number);
+        let mut seeded = self.seeded(0);
+        let mut draw = move || match &mut seeded {
+            Some(random) => random.next(),
+            None => random::number(),
+        };
+        move || draws.next().unwrap_or_else(&mut draw)
+    }
+
+    /// The random numbers that follow from `seed`, if the caller gives one. Each
+    /// `stream` has other numbers.
+    fn seeded(&self, stream: u32) -> Option<SeededRandom> {
+        let seed = self.optional("seed").and_then(JsonValue::as_number)?;
+        Some(SeededRandom::new(seed as u32 ^ stream))
     }
 
     fn candidate(&self) -> Result<Candidate<'a>, Error> {

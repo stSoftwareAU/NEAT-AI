@@ -28,6 +28,7 @@ import { subnetworkIndexSize } from "@discovery/SubnetworkHashIndex.ts";
 import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { callNeatAi } from "@utils/NeatAiLibrary.ts";
+import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 export type DiscoveryChangeType =
   | "add-synapses"
@@ -137,7 +138,11 @@ function construct<Answer extends Lines>(
   creature: Creature,
   fields: Record<string, unknown>,
 ): Answer {
-  const request = { creature: exportJSON(creature), ...fields };
+  const request = {
+    creature: exportJSON(creature),
+    seed: seedForElsewhere(),
+    ...fields,
+  };
   const answer = callNeatAi<Answer>(call, request);
   for (const { level, text } of answer.lines) getLogger()[level](text);
   return answer;
