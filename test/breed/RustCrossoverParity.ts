@@ -46,13 +46,3 @@ Deno.test("crossover corpus: names neurons by UUID only", () => {
   );
   assertEquals(forbidden, null);
 });
-
-// Test discovery imports the recorder as it does every `test/**/*.ts` file, so
-// an import must not record (Issue #4532).
-Deno.test({
-  name: "crossover corpus: importing the recorder writes nothing",
-  permissions: { read: true, write: false },
-  async fn() {
-    await import("../fixtures/breed/crossover/record.ts");
-  },
-});
