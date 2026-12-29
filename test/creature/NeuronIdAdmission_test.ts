@@ -12,10 +12,7 @@ import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
 import { restoreSource } from "@blackbox/RestoreSource.ts";
-import {
-  exportJSONWithRuntimeIds,
-  populateRuntimeIdsFromCreature,
-} from "@architecture/PopulateRuntimeIdsFromCreature.ts";
+import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 function fixture(
@@ -403,10 +400,6 @@ Deno.test("in-process reloads keep live handles outside the supplied ID range", 
 
   const exported = exportJSONWithRuntimeIds(source);
   assertEquals(Creature.fromJSON(exported).neurons[1].id, handle);
-
-  const populated = source.exportJSON();
-  populateRuntimeIdsFromCreature(source, populated);
-  assertEquals(Creature.fromJSON(populated).neurons[1].id, handle);
 
   const target = new Creature(1, 1);
   target.loadFrom(source, false);

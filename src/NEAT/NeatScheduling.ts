@@ -15,7 +15,7 @@ import { addTag, getTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { isSeedWarmupStructuralLockActive } from "@architecture/CreatureFactory.ts";
-import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import { addDiscoveredSynapses } from "@discovery/DiscoveryCandidates.ts";
 import {
   exportJSONWithRuntimeIds,
   exportJSONWithRuntimeIdsUnchecked,
@@ -387,10 +387,10 @@ export function scheduleDiscovery(
     }
 
     // Issue #1020: Build the improved creature from the original creature.
-    const improvedCreature = DiscoverStructure.addHelpfulSynapses(
-      uuid,
+    const improvedCreature = addDiscoveredSynapses(
       creature,
-      r.discover.addHelpfulSynapses,
+      uuid,
+      r.discover.addHelpfulSynapses ?? [],
       neat.config.discoveryFailureCacheDir,
     );
 
