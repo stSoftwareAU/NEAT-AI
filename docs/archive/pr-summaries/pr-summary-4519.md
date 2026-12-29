@@ -106,6 +106,9 @@ flowchart LR
 
 ## Test Plan
 
+The counts in this section were measured while the change was built, before the
+latest Develop merge. Current results are under Merge verification.
+
 - `test/architecture/training/RustTrainDirOrdinary.ts`: sync/async forwarding,
   omission for current and older libraries, unsupported versions/modes, absent
   capability symbols, malformed capability fields and direct request rejection.
@@ -156,35 +159,34 @@ flowchart LR
 
 ## Merge verification
 
-CI on `ebc166ae`, before the explicit selections in the older tests, reported
-**9,949 passed, 0 failed, 95 skipped**. The random breeding test that failed on
-an earlier head is tracked in
-[#4539](https://github.com/stSoftwareAU/NEAT-AI/issues/4539).
+The branch now includes Develop up to `5b1f16b9`: the repeatable breeding test
+([#4539](https://github.com/stSoftwareAU/NEAT-AI/issues/4539)) and the removal
+of helpers only the TypeScript operators used
+([#4453](https://github.com/stSoftwareAU/NEAT-AI/issues/4453)). The only
+conflicts were the package version in `deno.json`, `neat-ai/Cargo.toml` and
+`Cargo.lock`; all three take Develop's 9.1.133. The merged tree type-checks with
+the helpers removed.
 
-The current merge retains Develop's 9.1.130 package version across the Deno
-manifest, Rust manifest and Cargo lockfile. This preserves the base's release
-identity and discovery cache collision fix alongside this PR's explicit ordinary
-trainer selection. Neither originating issue supersedes the other.
-
-The results below are historical, from the previous merged head; checks have not
-been rerun during this conflict resolution. The worker runs fast local checks
-after the resolutions are staged.
-
-On the previously checked merged tree:
+Run on the merged tree:
 
 - `deno fmt --check`, `deno lint src test bench mod.ts`, `deno check`,
   `cargo fmt --check` and `cargo clippy` with warnings denied pass.
-- `test/ci/NativeBackpropWorkflow.ts`, `test/breed/RustCrossoverParity.ts`,
+- `test/wasm/WasmEvolveDirCoverage.ts`,
+  `test/NEAT/SquashEffectivenessTracker.ts`,
+  `test/architecture/NewbornGrace.ts`,
+  `test/architecture/training/FinalisationWindow.ts`,
+  `test/mutate/AddNeuronSynapseOrder.ts`, `test/ci/NativeBackpropWorkflow.ts`,
+  `test/breed/RustCrossoverParity.ts`,
   `test/scripts/RecordersOnlyRecordWhenRun.ts`,
-  `test/scripts/RustCrateVersion.ts` and `test/scripts/FormatConsistency.ts`:
-  **112 passed, 0 failed**.
-- `NativeBackpropWorkflow.ts`, `RustCrossoverParity.ts`,
-  `RustTrainDirOrdinary.ts`, `RustTrainDirFrozen.ts`,
-  `NativeBackpropCapabilities.ts`, `TrainOptions.ts`, `Checkpoint.ts`,
-  `NativeEngineCache.ts`, `RustCrateVersion.ts` and `FormatConsistency.ts`:
-  **199 passed, 8 failed**. All eight failures are tests that need
-  `libneat_ai_backpropagation`, which was not available for this run. CI runs
-  them on the pushed head.
+  `test/scripts/RustCrateVersion.ts`, `test/scripts/FormatConsistency.ts`,
+  `test/architecture/training/RustTrainDirOrdinary.ts` and
+  `test/ci/NativeEngineCache.ts`: **173 passed, 0 failed**.
+- `test/architecture/training/RustTrainDirFrozen.ts`,
+  `test/architecture/training/NativeBackpropCapabilities.ts`,
+  `test/config/TrainOptions.ts` and `test/transfer/Checkpoint.ts`: **55 passed,
+  8 failed**. All eight failures are tests that need
+  `libneat_ai_backpropagation`, which is not available in this container. CI
+  runs them on the pushed head.
 
 The full `./quality.sh` gate was not run; CI runs the full suite on the pushed
 head.
