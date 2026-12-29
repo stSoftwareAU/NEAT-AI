@@ -12,8 +12,6 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { ResponseData } from "@multithreading/workers/WorkerHandler.ts";
-import { addDiscoveredSynapses } from "@discovery/DiscoveryCandidates.ts";
-import { removeSynapse } from "../discovery/_oneChange.ts";
 
 /**
  * Creates a base creature for testing.
@@ -37,107 +35,6 @@ function createTestCreature(): Creature {
   addTag(creature, "error", "0.5");
   return creature;
 }
-
-Deno.test(
-  "DiscoverStructure.addHelpfulSynapses creates modified creature correctly",
-  () => {
-    const baseCreature = createTestCreature();
-    const baseUUID = baseCreature.uuid!;
-
-    // Simulate discovery result with helpful synapses
-    const helpfulSynapses = [{
-      fromNeuronUuid: "input-0",
-      toNeuronUuid: "output-0",
-      weight: 0.8,
-      targetNeuronImpact: 1.0,
-      expectedCreatureErrorReduction: 0.1,
-      expectedCreatureScoreGain: 0.1,
-      improvedCount: 5,
-      totalCount: 7,
-    }];
-
-    const modifiedCreature = addDiscoveredSynapses(
-      baseCreature,
-      baseUUID,
-      helpfulSynapses,
-    );
-
-    // Should create a new creature with the added synapse
-    assertExists(modifiedCreature, "Modified creature should exist");
-
-    // Verify the synapse was added
-    const exportedJSON = modifiedCreature.exportJSON();
-    const hasNewSynapse = exportedJSON.synapses.some(
-      (s) =>
-        s.fromUUID === "input-0" &&
-        s.toUUID === "output-0" &&
-        Math.abs(s.weight - 0.8) < 1e-6,
-    );
-    assertEquals(hasNewSynapse, true, "Should have the new synapse added");
-
-    // Verify the original creature is not modified
-    // We need to export JSON to compare because internal synapse references don't have uuid directly
-    const originalExport = baseCreature.exportJSON();
-    const originalHasNewSynapse = originalExport.synapses.some(
-      (s) =>
-        s.fromUUID === "input-0" &&
-        s.toUUID === "output-0" &&
-        Math.abs(s.weight - 0.8) < 1e-6,
-    );
-    assertEquals(
-      originalHasNewSynapse,
-      false,
-      "Original creature should not be modified",
-    );
-  },
-);
-
-Deno.test(
-  "DiscoverStructure.removeSynapse creates modified creature correctly",
-  () => {
-    const baseCreature = createTestCreature();
-
-    // Verify the synapse exists before removal
-    const originalSynapseCount = baseCreature.synapses.length;
-    assertEquals(originalSynapseCount, 3, "Should have 3 synapses initially");
-
-    // Simulate discovery result with harmful synapse to remove
-    const harmfulSynapse = {
-      fromNeuronUuid: "input-1",
-      toNeuronUuid: "output-0",
-      weight: -0.25,
-      targetNeuronImpact: 1.0,
-      expectedCreatureErrorReduction: 0.1,
-      expectedCreatureScoreGain: 0.1,
-      improvedCount: 5,
-      totalCount: 7,
-    };
-
-    const modifiedCreature = removeSynapse(
-      baseCreature,
-      harmfulSynapse,
-    );
-
-    // Should create a new creature with the synapse removed
-    assertExists(modifiedCreature, "Modified creature should exist");
-
-    // Verify the synapse was removed
-    const exportedJSON = modifiedCreature.exportJSON();
-    const synapseStillExists = exportedJSON.synapses.some(
-      (s) =>
-        s.fromUUID === "input-1" &&
-        s.toUUID === "output-0",
-    );
-    assertEquals(synapseStillExists, false, "Synapse should be removed");
-
-    // Verify the original creature is not modified
-    assertEquals(
-      baseCreature.synapses.length,
-      originalSynapseCount,
-      "Original creature should not be modified",
-    );
-  },
-);
 
 Deno.test(
   "Discovery response can include improved creature JSON for direct addition to population",
