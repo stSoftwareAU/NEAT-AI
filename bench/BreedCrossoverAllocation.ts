@@ -6,9 +6,7 @@
  *
  * Measures the full breeding pipeline including:
  * - Gene alignment (Father.ts UUID remapping)
- * - Offspring.breed() crossover
- * - cloneConnections allocation
- * - sortNeurons topology reconstruction
+ * - Offspring.breed() crossover, which NEAT-AI-core does
  *
  * Run with:
  *   deno bench --allow-read --allow-write bench/BreedCrossoverAllocation.ts

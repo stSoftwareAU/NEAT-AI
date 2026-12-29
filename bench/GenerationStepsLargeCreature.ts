@@ -155,10 +155,7 @@ Deno.bench(
 const BREED_STAGES = [
   "crossover-start",
   "crossover-prepare",
-  "crossover-compatibility",
-  "crossover-alignment",
-  "crossover-sort",
-  "crossover-connections",
+  "crossover-core",
   "crossover-repair",
 ] as const;
 
