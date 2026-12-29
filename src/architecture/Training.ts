@@ -99,14 +99,15 @@ function prepareTrainDir(
   const dataset = trainingDataset(
     dataDir,
     (creature.input + creature.output) * 4,
+    options.disableRandomSamples,
   );
   if ("missing" in dataset) throw datasetDirectoryMissingError(dataDir);
   assert(dataset.files > 0, "No binary files found in the data directory");
   // The shuffled file order was never used; its draws, one per file, are kept
   // so a seeded run repeats.
-  if (!options.disableRandomSamples) {
+  if (dataset.draws > 0) {
     const rng = getRandomNumberGenerator();
-    for (let i = 0; i < dataset.files; i++) rng.random();
+    for (let i = 0; i < dataset.draws; i++) rng.random();
   }
   assertRustTrainDirReady(creature, options, cost);
   const uuid = CreatureUtil.makeUUID(creature);

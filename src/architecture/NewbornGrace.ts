@@ -13,8 +13,9 @@
  * value threaded through the training path, so it survives export/import and
  * is honoured in worker processes that never see the `NeatConfig`. Tags are
  * excluded from `CreatureUtil.makeUUID`, so tagging a newborn cannot change a
- * creature's identity. Core writes the tag; this module reads it and spends it.
+ * creature's identity. Core writes the tag and owns its ageing arithmetic; this module applies the edits.
  */
+import { trainingGrace } from "@architecture/training/RustTrainingPolicy.ts";
 import { addTag, getTag, removeTag } from "@stsoftware/tags/mod";
 import type { TagsInterface } from "@stsoftware/tags/mod";
 
@@ -31,11 +32,8 @@ export const NEWBORN_GRACE_TAG = "newborn-grace";
  * @returns Remaining protected passes, never negative.
  */
 export function newbornGraceRemaining(target: TagsInterface): number {
-  const raw = getTag(target, NEWBORN_GRACE_TAG);
-  if (!raw) return 0;
-  const remaining = Number.parseInt(raw, 10);
-  if (!Number.isFinite(remaining) || remaining <= 0) return 0;
-  return remaining;
+  return trainingGrace([getTag(target, NEWBORN_GRACE_TAG) ?? null])
+    .remaining[0];
 }
 
 /**
@@ -51,19 +49,15 @@ export function newbornGraceRemaining(target: TagsInterface): number {
 export function ageNewbornGrace(
   creature: { neurons: readonly TagsInterface[] },
 ): void {
-  for (const neuron of creature.neurons) {
-    const remaining = newbornGraceRemaining(neuron);
-    if (remaining === 0) {
-      // Strip a spent or malformed tag so it cannot accumulate.
-      if (getTag(neuron, NEWBORN_GRACE_TAG)) {
-        removeTag(neuron, NEWBORN_GRACE_TAG);
-      }
-      continue;
-    }
-    if (remaining === 1) {
-      removeTag(neuron, NEWBORN_GRACE_TAG);
-    } else {
-      addTag(neuron, NEWBORN_GRACE_TAG, String(remaining - 1));
+  const { aged } = trainingGrace(
+    creature.neurons.map((n) => getTag(n, NEWBORN_GRACE_TAG) ?? null),
+  );
+  for (let row = 0; row < aged.length; row++) {
+    const edit = aged[row];
+    if (edit.action === "remove") {
+      removeTag(creature.neurons[row], NEWBORN_GRACE_TAG);
+    } else if (edit.action === "set") {
+      addTag(creature.neurons[row], NEWBORN_GRACE_TAG, edit.value);
     }
   }
 }

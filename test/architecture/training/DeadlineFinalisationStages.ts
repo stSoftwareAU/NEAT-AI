@@ -418,3 +418,46 @@ Deno.test("Issue #4489: a deadline passing in a compaction that finds nothing st
     run.messages.join("\n"),
   );
 });
+
+Deno.test("Issue #4489: expiry after successful compaction returns the measured creature without starting validation", async () => {
+  const compacted = Creature.fromJSON({
+    input: 1,
+    output: 1,
+    semanticVersion: "4.0.0",
+    forwardOnly: true,
+    neurons: [{
+      uuid: "output-0",
+      type: "output",
+      squash: "IDENTITY",
+      bias: 0,
+    }],
+    synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 1 }],
+  });
+  compacted.validate();
+  const compactStage: typeof compactUnused = () => compacted;
+  const early = await runStaged(
+    Creature.fromJSON(chainJson()),
+    response(COMPLETED_RESPONSE, chainJson()),
+    false,
+    RETURNED_EARLY_MS,
+    compactStage,
+  );
+  assertEquals(early.result.compact?.synapses.map((s) => s.weight), [1]);
+  const creature = Creature.fromJSON(chainJson());
+  const run = await runStaged(
+    creature,
+    response(COMPLETED_RESPONSE, chainJson()),
+    false,
+    EXPIRES_IN_SECOND_STAGE_MS,
+    compactStage,
+  );
+
+  assertEquals(run.result.compact, undefined);
+  assertEquals(
+    run.result.error,
+    JSON.parse(COMPLETED_RESPONSE).bestMeasure.mse,
+  );
+  assertEquals(run.result.bestMeasure, "full");
+  assertEquals(creature.exportJSON().synapses.map((s) => s.weight), [1, 1, 1]);
+  creature.validate();
+});

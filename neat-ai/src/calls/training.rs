@@ -6,18 +6,150 @@ use neat_core::{JsonObject, JsonValue};
 
 use super::{Request, no_such_call};
 use crate::Error;
-use crate::training::dataset;
 use crate::training::outcome::{self, BestMeasure, Finalisation, Outcome, Response, Run};
 use crate::training::refusal::{Candidacy, refusal};
 use crate::training::request::{self, Config, Library, Plan, TrainRequest};
 use crate::training::settings::{self, Settings, SettingsOptions};
 use crate::training::trace::{self, Rows, Synapse};
+use crate::training::{dataset, finalisation};
 
 type Answer = Vec<(&'static str, JsonValue)>;
 
 pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
     match call {
         "training.dataset" => survey(request),
+        "training.libraryRefusal" => {
+            let library = request.nested("library")?;
+            let cost = request.text("cost")?;
+            let list = |name| -> Result<Vec<&str>, Error> {
+                library
+                    .field(name, "a list of names", JsonValue::as_array)?
+                    .iter()
+                    .map(|v| {
+                        v.as_str()
+                            .ok_or_else(|| Error::invalid("capability names must be text"))
+                    })
+                    .collect()
+            };
+            let costs = list("costs")?;
+            let weighted = list("weightedCosts")?;
+            let frozen_supported = library.flag("frozen")?;
+            let ordinary = library.flag("ordinary")?;
+            let frozen = request.optional_text("frozen")?;
+            let refusal = if let Some(part) = frozen.filter(|_| !frozen_supported) {
+                Some((
+                    "FROZEN",
+                    format!(
+                        "trainDir runs only on the Rust trainer (libneat_ai_backpropagation), and the loaded library would move the values of a frozen {part}. Update NEAT-AI-Backpropagation to {} or later.",
+                        request.text("frozenMinVersion")?
+                    ),
+                ))
+            } else if cost != "MSE" && !costs.contains(&cost) {
+                let advertised = if costs.is_empty() {
+                    "no cost capability".to_string()
+                } else {
+                    costs.join(", ")
+                };
+                Some((
+                    "COST",
+                    format!(
+                        "trainDir runs only on the Rust trainer (libneat_ai_backpropagation), and the loaded library cannot measure cost {cost} (it advertises {advertised}). Update NEAT-AI-Backpropagation to a release with the cost capability."
+                    ),
+                ))
+            } else if request
+                .optional_text("trainer")?
+                .is_some_and(|t| t != "ordinary" || !ordinary)
+            {
+                Some(("VARIATIONAL", "trainDir trainer must be ordinary and requires the variational capability listing ordinary; update NEAT-AI-Backpropagation.".to_string()))
+            } else if request.flag("outputWeights")? && !weighted.contains(&cost) {
+                let advertised = if !library.flag("outputWeights")? {
+                    "it advertises no outputWeights capability".to_string()
+                } else {
+                    format!(
+                        "it weights only {}",
+                        if weighted.is_empty() {
+                            "no cost".to_string()
+                        } else {
+                            weighted.join(", ")
+                        }
+                    )
+                };
+                Some((
+                    "OUTPUT_WEIGHTS",
+                    format!(
+                        "trainDir runs only on the Rust trainer (libneat_ai_backpropagation), and the loaded library cannot apply outputWeights with cost {cost} ({advertised}). Update NEAT-AI-Backpropagation to a release with the outputWeights capability."
+                    ),
+                ))
+            } else {
+                None
+            };
+            Ok(vec![(
+                "refusal",
+                refusal.map_or(JsonValue::Null, |(reason, message)| {
+                    object(vec![("reason", text(reason)), ("message", text(&message))])
+                }),
+            )])
+        }
+        "training.grace" => {
+            let tags = request.field("tags", "a list of tags", JsonValue::as_array)?;
+            let mut remaining = Vec::new();
+            let mut aged = Vec::new();
+            for tag in tags {
+                let tag = match tag {
+                    JsonValue::Null => None,
+                    JsonValue::String(value) => Some(value.as_str()),
+                    _ => return Err(Error::invalid("grace tags must be text or null")),
+                };
+                remaining.push(JsonValue::Number(
+                    neat_core::newborn_grace_remaining(tag) as f64
+                ));
+                aged.push(match neat_core::age_newborn_grace(tag) {
+                    neat_core::NewbornGraceAgeing::Keep => object(vec![("action", text("keep"))]),
+                    neat_core::NewbornGraceAgeing::Remove => {
+                        object(vec![("action", text("remove"))])
+                    }
+                    neat_core::NewbornGraceAgeing::Set(value) => {
+                        object(vec![("action", text("set")), ("value", text(&value))])
+                    }
+                });
+            }
+            Ok(vec![
+                ("remaining", JsonValue::Array(remaining)),
+                ("aged", JsonValue::Array(aged)),
+            ])
+        }
+        "training.compactChoice" => {
+            let safe = request.optional_text("safe")?;
+            let aggressive = request.optional_text("aggressive")?;
+            let choice = match (safe, aggressive) {
+                (None, None) => "none",
+                (_, None) => "safe",
+                (None, _) => "aggressive",
+                (Some(safe), Some(aggressive)) => {
+                    let scores = (
+                        request.optional_signed("safeScore")?,
+                        request.optional_signed("aggressiveScore")?,
+                    );
+                    if safe != aggressive && matches!(scores, (Some(s), Some(a)) if a > s) {
+                        "aggressive"
+                    } else {
+                        "safe"
+                    }
+                }
+            };
+            Ok(vec![("choice", text(choice))])
+        }
+        "training.finalisationStep" => {
+            let next = finalisation::next(
+                request.text("after")?,
+                request.flag("expired")?,
+                request.flag("synthetic")?,
+                request.flag("compact")?,
+                request.flag("refused")?,
+            )
+            .ok_or_else(|| Error::invalid("unknown finalisation stage"))?;
+            Ok(vec![("next", text(next))])
+        }
         "training.refusal" => refuse(request),
         "training.timeout" => {
             let timeout_ts = settings::timeout_ts(
@@ -51,6 +183,14 @@ fn survey(request: &Request) -> Result<Answer, Error> {
         Some(size) => vec![
             ("files", JsonValue::Number(size.files as f64)),
             ("records", JsonValue::Number(size.records as f64)),
+            (
+                "draws",
+                JsonValue::Number(if request.optional_flag("disableRandomSamples")? {
+                    0.0
+                } else {
+                    size.files as f64
+                }),
+            ),
         ],
         None => vec![("missing", JsonValue::Bool(true))],
     })
@@ -87,6 +227,14 @@ fn resolve_settings(request: &Request) -> Result<Answer, Error> {
         },
     );
     Ok(vec![
+        (
+            "syntheticSynapses",
+            JsonValue::Bool(options.optional_flag("syntheticSynapses")?),
+        ),
+        (
+            "feedbackLoop",
+            JsonValue::Bool(options.optional_flag("feedbackLoop")?),
+        ),
         ("iterations", JsonValue::Number(settings.iterations)),
         ("targetError", JsonValue::Number(settings.target_error)),
         (
@@ -356,7 +504,13 @@ mod tests {
         let dir = folder.path().to_str().expect("UTF-8");
         check(
             &format!(r#"{{"call":"training.dataset","dataDir":"{dir}","recordBytes":8}}"#),
-            r#"{"files":1,"records":2}"#,
+            r#"{"files":1,"records":2,"draws":1}"#,
+        );
+        check(
+            &format!(
+                r#"{{"call":"training.dataset","dataDir":"{dir}","recordBytes":8,"disableRandomSamples":true}}"#
+            ),
+            r#"{"files":1,"records":2,"draws":0}"#,
         );
         check(
             &format!(r#"{{"call":"training.dataset","dataDir":"{dir}/none","recordBytes":8}}"#),
@@ -384,7 +538,15 @@ mod tests {
         );
         check(
             r#"{"call":"training.settings","now":1000,"options":{"trainingTimeOutMinutes":-1}}"#,
-            r#"{"iterations":2,"targetError":0.05,"trainingSampleRate":1,"timeoutTS":0}"#,
+            r#"{"syntheticSynapses":false,"feedbackLoop":false,"iterations":2,"targetError":0.05,"trainingSampleRate":1,"timeoutTS":0}"#,
+        );
+    }
+
+    #[test]
+    fn setup_preserves_explicit_structural_options() {
+        check(
+            r#"{"call":"training.settings","now":1000,"options":{"syntheticSynapses":true,"feedbackLoop":true}}"#,
+            r#"{"syntheticSynapses":true,"feedbackLoop":true,"iterations":2,"targetError":0.05,"trainingSampleRate":1,"timeoutTS":0}"#,
         );
     }
 

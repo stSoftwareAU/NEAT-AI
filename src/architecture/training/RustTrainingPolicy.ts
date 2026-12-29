@@ -31,10 +31,11 @@ import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 export function trainingDataset(
   dataDir: string,
   recordBytes: number,
-): { files: number; records: number } | { missing: true } {
+  disableRandomSamples?: boolean,
+): { files: number; records: number; draws: number } | { missing: true } {
   return callNeatAi(
     "training.dataset",
-    { dataDir, recordBytes },
+    { dataDir, recordBytes, disableRandomSamples },
     (message, path) =>
       new DatasetError(
         `training data could not be read: ${message}`,
@@ -106,13 +107,15 @@ export interface TrainingSettings {
 export function trainingSettings(
   now: number,
   options: TrainOptions,
-): TrainingSettings {
+): TrainingSettings & { syntheticSynapses: boolean; feedbackLoop: boolean } {
   const {
     iterations,
     targetError,
     trainingSampleRate,
     trainingTimeOutMinutes,
     hardDeadlineTS,
+    syntheticSynapses,
+    feedbackLoop,
   } = options;
   // JSON would send Infinity as absent, which means the default.
   if (iterations !== undefined && Math.abs(iterations) === Infinity) {
@@ -121,7 +124,9 @@ export function trainingSettings(
       "NOT_FINITE",
     );
   }
-  return callNeatAi<TrainingSettings>("training.settings", {
+  return callNeatAi<
+    TrainingSettings & { syntheticSynapses: boolean; feedbackLoop: boolean }
+  >("training.settings", {
     now,
     options: {
       iterations,
@@ -129,6 +134,8 @@ export function trainingSettings(
       trainingSampleRate,
       trainingTimeOutMinutes,
       hardDeadlineTS,
+      syntheticSynapses,
+      feedbackLoop,
     },
   });
 }
@@ -217,4 +224,74 @@ export function trainingAlignTrace(
     creature: rows(creature),
     trace: rows(trace),
   });
+}
+
+/** Stages executed by the live-creature adapter, in Rust's order. */
+export type FinalisationStage =
+  | "start"
+  | "prune"
+  | "exactZero"
+  | "compactUnused"
+  | "compactVariants"
+  | "validate";
+
+/** Rust selects the next stage, including whether there is time to start it. */
+export function trainingFinalisationStep(
+  after: FinalisationStage,
+  expired: boolean,
+  synthetic: boolean,
+  compact: boolean,
+  refused: boolean,
+): FinalisationStage | "stopped" | "finish" {
+  return callNeatAi<{ next: FinalisationStage | "stopped" | "finish" }>(
+    "training.finalisationStep",
+    {
+      after,
+      expired,
+      synthetic,
+      compact,
+      refused,
+    },
+  ).next;
+}
+
+/** Core owns the tag arithmetic; the adapter applies edits to live objects. */
+export function trainingGrace(tags: (string | null)[]): {
+  remaining: number[];
+  aged: ({ action: "keep" | "remove" } | { action: "set"; value: string })[];
+} {
+  return callNeatAi("training.grace", { tags });
+}
+
+/** Select a single compacted lineage, retaining the safe floor on ties. */
+export function trainingCompactChoice(input: {
+  safe?: string;
+  aggressive?: string;
+  safeScore?: number;
+  aggressiveScore?: number;
+}): "safe" | "aggressive" | "none" {
+  return callNeatAi<{ choice: "safe" | "aggressive" | "none" }>(
+    "training.compactChoice",
+    input,
+  ).choice;
+}
+
+/** Loaded-engine capability negotiation; loading remains with Deno FFI. */
+export function trainingLibraryRefusal(input: {
+  cost: string;
+  frozen?: "neuron" | "synapse";
+  frozenMinVersion: string;
+  trainer?: string;
+  outputWeights: boolean;
+  library: {
+    costs: readonly string[];
+    weightedCosts: readonly string[];
+    frozen: boolean;
+    ordinary: boolean;
+    outputWeights: boolean;
+  };
+}): { reason: RustTrainDirErrorReason; message: string } | null {
+  return callNeatAi<
+    { refusal: { reason: RustTrainDirErrorReason; message: string } | null }
+  >("training.libraryRefusal", input).refusal;
 }

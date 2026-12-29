@@ -46,15 +46,20 @@ export function prepareTraining(
   shortId: string,
 ): TrainingSetupState {
   const backPropConfig = createBackPropagationConfig(options);
-  const feedbackLoop = options.feedbackLoop ?? false;
   // Issue #4119: the one timeout for this run. Resolved here, once, and read
   // by every backend, so backend selection or fallback cannot restart it.
-  const { iterations, targetError, trainingSampleRate, timeoutTS } =
-    trainingSettings(Date.now(), options);
+  const {
+    iterations,
+    targetError,
+    trainingSampleRate,
+    timeoutTS,
+    feedbackLoop,
+    syntheticSynapses,
+  } = trainingSettings(Date.now(), options);
 
   // Issue #1923: Generate synthetic synapses before backpropagation.
   let syntheticKeys: Set<string> | undefined;
-  if (options.syntheticSynapses) {
+  if (syntheticSynapses) {
     const synResult = generateSyntheticSynapses(creature);
     syntheticKeys = synResult.syntheticKeys;
     // Invalidate WASM/state caches after structural change.

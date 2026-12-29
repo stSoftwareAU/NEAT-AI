@@ -1,3 +1,4 @@
+import { trainingCompactChoice } from "@architecture/training/RustTrainingPolicy.ts";
 import type { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 
@@ -33,22 +34,11 @@ export function selectCompactVariant(
   variants: CompactVariants,
 ): Creature | undefined {
   const { safe, aggressive } = variants;
-  if (!aggressive) return safe;
-  if (!safe) return aggressive;
-
-  // Identical variants dedupe: keep the safe floor, never score the duplicate.
-  if (CreatureUtil.makeUUID(safe) === CreatureUtil.makeUUID(aggressive)) {
-    return safe;
-  }
-
-  const safeScore = safe.score;
-  const aggressiveScore = aggressive.score;
-  if (
-    Number.isFinite(aggressiveScore) && Number.isFinite(safeScore) &&
-    (aggressiveScore as number) > (safeScore as number)
-  ) {
-    return aggressive;
-  }
-
-  return safe;
+  const choice = trainingCompactChoice({
+    safe: safe && CreatureUtil.makeUUID(safe),
+    aggressive: aggressive && CreatureUtil.makeUUID(aggressive),
+    safeScore: safe?.score,
+    aggressiveScore: aggressive?.score,
+  });
+  return choice === "none" ? undefined : variants[choice];
 }

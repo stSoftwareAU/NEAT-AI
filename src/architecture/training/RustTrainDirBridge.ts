@@ -76,6 +76,7 @@ import { msFromDeadline } from "@architecture/training/TrainDirBackendReport.ts"
 import {
   trainingAlignTrace,
   trainingExpired,
+  trainingLibraryRefusal,
   trainingOutcome,
   trainingRefusal,
   trainingRequest,
@@ -181,80 +182,26 @@ export function assertRustTrainDirReady(
   );
   assertOutputWeightsMatchOutputs(outputWeights, creature.output);
   assertNativeLibraryAvailable();
-  assertLibraryKeepsFrozen(creature);
-  assertLibraryTakesCost(cost);
-  if (
-    options.trainer !== undefined &&
-    (options.trainer !== "ordinary" ||
-      !nativeBackpropVariationalCapability().includes("ordinary"))
-  ) {
-    throw new RustTrainDirError(
-      "trainDir trainer must be ordinary and requires the variational capability listing ordinary; update NEAT-AI-Backpropagation.",
-      "VARIATIONAL",
-    );
-  }
-  assertLibraryTakesOutputWeights(outputWeights, cost);
-}
-
-/**
- * Output weights need a library that advertises them for the cost; any other
- * library would train unweighted, so the request is refused instead.
- */
-function assertLibraryTakesOutputWeights(
-  outputWeights: readonly number[] | undefined,
-  cost: CostInterface,
-): void {
-  if (outputWeights === undefined) return;
-  const name = cost.getName();
-  const capability = nativeBackpropOutputWeightsCapability();
-  if (capability?.costs.includes(name)) return;
-  const advertised = capability === undefined
-    ? "it advertises no outputWeights capability"
-    : `it weights only ${capability.costs.join(", ") || "no cost"}`;
-  throw new RustTrainDirError(
-    `trainDir runs only on the Rust trainer (libneat_ai_backpropagation), ` +
-      `and the loaded library cannot apply outputWeights with cost ${name} ` +
-      `(${advertised}). Update NEAT-AI-Backpropagation to a release with the ` +
-      "outputWeights capability.",
-    "OUTPUT_WEIGHTS",
-  );
-}
-
-/**
- * A creature with a frozen neuron or synapse needs a library that leaves the
- * frozen values in place (Issue #4240); an older library would move them.
- */
-function assertLibraryKeepsFrozen(creature: Creature): void {
-  const part = creature.neurons.some((neuron) => neuron.frozen)
-    ? "neuron"
-    : creature.synapses.some((synapse) => synapse.frozen)
-    ? "synapse"
-    : undefined;
-  if (part === undefined || nativeBackpropFrozenCapability()) return;
-  throw new RustTrainDirError(
-    `trainDir runs only on the Rust trainer (libneat_ai_backpropagation), ` +
-      `and the loaded library would move the values of a frozen ${part}. ` +
-      `Update NEAT-AI-Backpropagation to ${FROZEN_MIN_VERSION} or later.`,
-    "FROZEN",
-  );
-}
-
-/**
- * A cost other than MSE needs a library that advertises it (Issue #4241); an
- * older library measures MSE only and must not be sent `cost`.
- */
-function assertLibraryTakesCost(cost: CostInterface): void {
-  const name = cost.getName();
-  if (name === "MSE") return;
-  const advertised = nativeBackpropCostCapability();
-  if (advertised.includes(name)) return;
-  throw new RustTrainDirError(
-    `trainDir runs only on the Rust trainer (libneat_ai_backpropagation), ` +
-      `and the loaded library cannot measure cost ${name} (it advertises ${
-        advertised.length === 0 ? "no cost capability" : advertised.join(", ")
-      }). Update NEAT-AI-Backpropagation to a release with the cost capability.`,
-    "COST",
-  );
+  const weighted = nativeBackpropOutputWeightsCapability();
+  const refusal = trainingLibraryRefusal({
+    cost: cost.getName(),
+    frozen: creature.neurons.some((n) => n.frozen)
+      ? "neuron"
+      : creature.synapses.some((s) => s.frozen)
+      ? "synapse"
+      : undefined,
+    frozenMinVersion: FROZEN_MIN_VERSION,
+    trainer: options.trainer,
+    outputWeights: outputWeights !== undefined,
+    library: {
+      costs: nativeBackpropCostCapability(),
+      weightedCosts: weighted?.costs ?? [],
+      frozen: nativeBackpropFrozenCapability(),
+      ordinary: nativeBackpropVariationalCapability().includes("ordinary"),
+      outputWeights: weighted !== undefined,
+    },
+  });
+  if (refusal) throw new RustTrainDirError(refusal.message, refusal.reason);
 }
 
 /**

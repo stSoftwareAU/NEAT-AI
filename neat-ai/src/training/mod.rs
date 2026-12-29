@@ -5,6 +5,7 @@
 //! milliseconds since the Unix epoch.
 
 pub mod dataset;
+pub mod finalisation;
 pub mod outcome;
 pub mod refusal;
 pub mod request;

@@ -25,7 +25,11 @@ import type {
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import type { TrainingLoopResult } from "@architecture/training/TrainingLoop.ts";
-import { trainingAlignTrace } from "@architecture/training/RustTrainingPolicy.ts";
+import {
+  type FinalisationStage,
+  trainingAlignTrace,
+  trainingFinalisationStep,
+} from "@architecture/training/RustTrainingPolicy.ts";
 
 /** The unbounded synchronous stages of finalisation; production always uses the real ones. */
 const realStages = {
@@ -163,7 +167,7 @@ export function returnInputCreature(
  * result. The creature already holds the trainer's best weights.
  *
  * `expired` says whether the task's deadline has passed. It is asked before
- * each unbounded stage after the first (Issue #4489): once it has, no further
+ * each unbounded stage (Issue #4489): once it has, no further
  * stage starts and the trained creature is returned as it stands.
  */
 export function finaliseTraining(
@@ -175,75 +179,83 @@ export function finaliseTraining(
   ID: string,
   expired: () => boolean,
 ): TrainingResult {
-  const bestTraceJSON = pruneSyntheticSynapses(
-    creature,
-    loop.bestTraceJSON,
-    syntheticKeys,
-    backPropConfig.plankConstant,
-  );
-
-  const pastDeadline = (): TrainingResult => {
-    getLogger().info(
-      `Training ${
-        blue(ID)
-      } deadline passed during finalisation; returning the trained weights without a compacted copy`,
-    );
-    return withoutCompactedCopy(creature, loop, bestTraceJSON, ID);
-  };
-  // The synthetic prune, when there was one, was the first stage.
-  if (syntheticKeys?.size && expired()) return pastDeadline();
-
-  // Issue #4268: the Rust trainer's weight update is committed by now, and an
-  // update can leave an edge arithmetically at exact zero (or at zero due to f32
-  // underflow). Finalise the trained creature once through core's narrow
-  // `exactZero` mode, which owns the zero prune, its role/aggregate/
-  // last-inbound guards, and the fixed-point orphan cleanup. It runs after
-  // the synthetic prune because `syntheticKeys` is keyed by runtime indices,
-  // which a structural finalisation can shift; the synthetic prune itself
-  // marks its zeroed edges as probes. A refusal throws `TopologyError`; there
-  // is no TS fallback.
-  stages.finaliseExactZero(creature);
-
+  let bestTraceJSON = loop.bestTraceJSON;
   let compact: Creature | undefined;
   let compactWasAged = false;
-  try {
-    if (expired()) return pastDeadline();
-    compact = stages.compactUnused(
-      bestTraceJSON,
-      backPropConfig.plankConstant,
+  let after: FinalisationStage = "start";
+  let refused = false;
+  for (;;) {
+    const next = trainingFinalisationStep(
+      after,
+      expired(),
+      !!syntheticKeys?.size,
+      !!compact,
+      refused,
     );
-    // Issue #3970: `compactUnused` spends a grace round on the copy it returns.
-    // The `compactVariants` fallback below does not, so record which lineage
-    // produced `compact` and spend the round explicitly when it did not.
-    compactWasAged = compact !== undefined;
-    if (!compact) {
-      if (expired()) return pastDeadline();
-      // Issue #3037: select the best of the safe + aggressive compaction
-      // candidates (the safe variant is the floor; identical variants dedupe).
-      compact = selectCompactVariant(
-        Creature.fromJSON(bestTraceJSON).compactVariants(feedbackLoop),
-      );
+    switch (next) {
+      case "stopped":
+        getLogger().info(
+          `Training ${
+            blue(ID)
+          } deadline passed during finalisation; returning the trained weights without a compacted copy`,
+        );
+        return after === "start"
+          ? finaliseDeadlineStopped(
+            creature,
+            { ...loop, bestTraceJSON },
+            backPropConfig.plankConstant,
+            syntheticKeys,
+            ID,
+          )
+          : withoutCompactedCopy(creature, loop, bestTraceJSON, ID);
+      case "finish":
+        break;
+      case "prune":
+        bestTraceJSON = pruneSyntheticSynapses(
+          creature,
+          bestTraceJSON,
+          syntheticKeys,
+          backPropConfig.plankConstant,
+        );
+        after = next;
+        continue;
+      case "exactZero":
+        stages.finaliseExactZero(creature);
+        after = next;
+        continue;
+      case "validate":
+        compact = validateAndRepairCompact(compact);
+        after = next;
+        continue;
+      case "compactUnused":
+      case "compactVariants":
+        try {
+          if (next === "compactUnused") {
+            compact = stages.compactUnused(
+              bestTraceJSON,
+              backPropConfig.plankConstant,
+            );
+            compactWasAged = compact !== undefined;
+          } else {
+            compact = selectCompactVariant(
+              Creature.fromJSON(bestTraceJSON).compactVariants(feedbackLoop),
+            );
+          }
+        } catch (error) {
+          if (!(error instanceof WasmRequestError)) throw error;
+          getLogger().warn(
+            `[training-compaction] task=${ID} request refused; retaining trained result without compacted copy: ${error.message}`,
+          );
+          compact = undefined;
+          refused = true;
+        }
+        after = next;
+        continue;
+      default:
+        throw new Error(`Unknown training finalisation stage: ${next}`);
     }
-  } catch (error) {
-    // Optional compaction must not discard completed training on a rejected
-    // request. This retains the trained result; it runs no replacement graph
-    // algorithm. Missing WASM, malformed responses and other faults propagate.
-    if (!(error instanceof WasmRequestError)) throw error;
-    getLogger().warn(
-      `[training-compaction] task=${ID} request refused; retaining trained result without compacted copy: ${error.message}`,
-    );
-    return withoutCompactedCopy(creature, loop, bestTraceJSON, ID);
+    break;
   }
-
-  // Issue #3383: validate (and repair) the compact creature before it is
-  // serialised into the worker result. `compactUnused` already guards its own
-  // output, but the `compactVariants` fallback above loads its result with
-  // validation disabled, so a constant neuron stranded with no outward
-  // connection could otherwise reach `Creature.fromJSON` in
-  // `processCompletedResults` and throw `NO_OUTWARD_CONNECTIONS`
-  // non-deterministically on load. Repair it — or fail loudly at the producer —
-  // rather than letting the fault surface downstream on deserialisation.
-  compact = validateAndRepairCompact(compact);
 
   // Issue #3970: one training round has completed, so every protected newborn
   // spends one round of its grace budget on the two lineages that leave here.
