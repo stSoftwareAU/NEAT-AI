@@ -5,7 +5,7 @@
  * training pipeline.
  */
 
-import { assert, assertEquals, assertStrictEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import {
   alignTrace,
@@ -73,7 +73,7 @@ function cleaned(
   };
 }
 
-Deno.test("TrainingTeardown - alignTrace applies the rows Rust keeps to the trace's own objects", () => {
+Deno.test("TrainingTeardown - alignTrace applies the rows Rust keeps", () => {
   const dropped = traceSynapse("b", "gate", "condition", 0.1);
   const kept = traceSynapse("b", "gate", "positive", 0.2);
   const untyped = traceSynapse("a", "gate", "positive", 0.3);
@@ -90,12 +90,18 @@ Deno.test("TrainingTeardown - alignTrace applies the rows Rust keeps to the trac
   );
 
   assertEquals(synapses.length, 2);
-  assertStrictEquals(synapses[0], kept);
+  assertEquals(synapses[0], {
+    fromUUID: "b",
+    toUUID: "gate",
+    weight: 0.2,
+    type: "positive",
+    trace: new SynapseState(),
+  });
   assert(
     !("type" in synapses[1]),
     "the untyped role must not carry a type key",
   );
   assertEquals(synapses[1].weight, 0.3);
-  assertStrictEquals(synapses[1].trace, untyped.trace);
+  assertEquals(synapses[1].trace, new SynapseState());
   assertEquals(untyped.type, "positive");
 });

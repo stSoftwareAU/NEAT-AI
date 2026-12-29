@@ -608,6 +608,19 @@ mod tests {
     }
 
     #[test]
+    fn a_partial_measures_figure_is_never_the_error() {
+        const ANSWERED: &str = r#""deadlineCapable":true,"response":{"bestMeasure":{"kind":"partial","mse":123.456,"records":40},"completedEpochs":0,"timedOut":true,"timeout":{"phase":"baselineEvaluation","weightsChanged":false}}"#;
+        check(
+            &format!(r#"{{{OUTCOME},{ANSWERED}}}"#),
+            r#"{"iteration":1,"error":0.5,"timedOut":true,"finalisation":"input","bestMeasure":"partial","note":"stopped by the native deadline (phase baselineEvaluation, 0 epoch(s), weights changed: false, best measure: partial); error carried from the pre-training error (0.5, the error or untrained-error tag); returning the input creature"}"#,
+        );
+        check(
+            &format!(r#"{{"call":"training.outcome","now":10,"timeoutTS":0,{ANSWERED}}}"#),
+            r#"{"iteration":1,"error":null,"timedOut":true,"finalisation":"input","bestMeasure":"partial","note":"stopped by the native deadline (phase baselineEvaluation, 0 epoch(s), weights changed: false, best measure: partial); error is NaN (no finite pre-training error tag or untrained-error tag); returning the input creature"}"#,
+        );
+    }
+
+    #[test]
     fn outcome_refuses_a_missing_deadline_field() {
         let fields = [
             r#""bestMeasure":{"kind":"partial"}"#,

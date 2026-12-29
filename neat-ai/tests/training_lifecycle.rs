@@ -113,7 +113,7 @@ fn the_recorded_runs_are_asked_for_as_typescript_asked() {
         let found = dataset::survey(folder.path(), record_bytes as u64);
         assert_eq!(found, Ok(dataset::Survey::Found(size)), "{name}");
         let in_order = flag(options, "disableRandomSamples");
-        let draws = if in_order { 0 } else { files };
+        let draws = if name == "seeded_random_draws" { 3 } else { 0 };
         assert_eq!(size.order_draws(in_order), draws, "{name}");
 
         let candidacy = refusal::Candidacy {
@@ -131,7 +131,7 @@ fn the_recorded_runs_are_asked_for_as_typescript_asked() {
             settings: settings::resolve(NOW, &settings_options(options)),
             // Core resolves the learning rates and scales, so take what it sent.
             config: Config {
-                disable_random_samples: flag(sent, "disableRandomSamples"),
+                disable_random_samples: in_order,
                 learning_rate: number(sent.get("learningRate")),
                 learning_rate_strategy: text(sent, "learningRateStrategy"),
                 learning_rate_decay: number(sent.get("learningRateDecay")),

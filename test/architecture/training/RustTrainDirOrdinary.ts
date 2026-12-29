@@ -94,16 +94,26 @@ for (const async of [false, true]) {
       assertEquals("variational" in received[0], false);
     });
   }
-  Deno.test(`unsupported ordinary trainer is refused before training (async=${async})`, async () => {
-    try {
-      await run({ trainer: "ordinary" }, legacy, async);
-      throw new Error("expected refusal");
-    } catch (error) {
-      assert(error instanceof RustTrainDirError);
-      assertEquals(error.reason, "VARIATIONAL");
-      assertStringIncludes(error.message, "ordinary");
-    }
-  });
+  for (
+    const [library, advertised] of [
+      ["legacy", legacy],
+      [
+        "no ordinary mode",
+        capabilities({ ...entry, modes: ["variational"] }),
+      ],
+    ]
+  ) {
+    Deno.test(`unsupported ordinary trainer is refused before training (async=${async}, library=${library})`, async () => {
+      try {
+        await run({ trainer: "ordinary" }, advertised, async);
+        throw new Error("expected refusal");
+      } catch (error) {
+        assert(error instanceof RustTrainDirError);
+        assertEquals(error.reason, "VARIATIONAL");
+        assertStringIncludes(error.message, "ordinary");
+      }
+    });
+  }
 }
 
 Deno.test("variational capability validates the version-1 contract", () => {
