@@ -7,8 +7,8 @@ import { assertEquals } from "@std/assert";
 import { join } from "@std/path/join";
 import {
   logCacheStatistics,
+  pruneArchiveSync,
   pruneCacheSync,
-  pruneObsoleteSync,
 } from "@discovery/DiscoveryCacheEviction.ts";
 
 /** Helper to write a fake cache entry file. */
@@ -36,10 +36,12 @@ function setFileAge(filePath: string, ageMs: number): void {
   Deno.utimeSync(filePath, now, past);
 }
 
-Deno.test("pruneObsoleteSync removes old archived entries", () => {
-  const obsoleteDir = Deno.makeTempDirSync({
+Deno.test("pruneArchiveSync removes old archived entries", () => {
+  const folder = Deno.makeTempDirSync({
     prefix: "neat-ai-eviction-obsolete-",
   });
+  const successCacheDir = join(folder, "success-cache");
+  const obsoleteDir = join(folder, "obsolete");
 
   try {
     const old = writeCacheEntry(obsoleteDir, "add-synapses", "archived-old");
@@ -53,7 +55,7 @@ Deno.test("pruneObsoleteSync removes old archived entries", () => {
     setFileAge(old, fiveDaysMs);
 
     const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
-    const evicted = pruneObsoleteSync(obsoleteDir, threeDaysMs);
+    const evicted = pruneArchiveSync(successCacheDir, threeDaysMs);
 
     assertEquals(evicted, 1, "Should evict 1 old archived entry");
 
@@ -63,7 +65,7 @@ Deno.test("pruneObsoleteSync removes old archived entries", () => {
     ).filter((e) => e.isFile && e.name.endsWith(".json"));
     assertEquals(remaining.length, 1, "Should retain 1 recent archived entry");
   } finally {
-    Deno.removeSync(obsoleteDir, { recursive: true });
+    Deno.removeSync(folder, { recursive: true });
   }
 });
 

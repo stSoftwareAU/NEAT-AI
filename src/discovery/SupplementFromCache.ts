@@ -36,56 +36,10 @@ import {
   listSuccessEntriesSync,
   type SuccessCacheEntry,
 } from "@discovery/SuccessCache.ts";
-import {
-  buildSubnetworkAdjacency,
-  computeSubnetworkHash,
-  getSharedSubnetworkIndex,
-  type IndexedCacheReference,
-} from "@discovery/SubnetworkHashIndex.ts";
-import { exportJSON } from "@creature/CreatureSerialization.ts";
+import { indexedCacheKeys } from "@discovery/SubnetworkHashIndex.ts";
 
 /** Maximum number of cache entries to supplement with by default. */
 const DEFAULT_MAX_SUPPLEMENTS = 5;
-
-/**
- * Walks every hidden / output neuron in the base creature, computes the
- * subnetwork hash for that focal point, and returns the cache keys of any
- * entries previously indexed under matching hashes.
- *
- * Returns an empty Set when the index is disabled or when no hits are found.
- * Lookup is O(N) in the number of focal neurons, with each lookup an O(1)
- * hashmap probe — there is no linear scan of cache entries here.
- */
-function collectHashIndexHits(baseCreature: Creature): Set<string> {
-  const hits = new Set<string>();
-  const idx = getSharedSubnetworkIndex();
-  if (!idx.isEnabled() || idx.count === 0) return hits;
-
-  let exported;
-  try {
-    exported = exportJSON(baseCreature);
-  } catch {
-    return hits;
-  }
-
-  // Issue #3475: build the topology-invariant adjacency once, then reuse it for
-  // every focal neuron so each hash is O(1) lookups instead of an O(synapses)
-  // rescan per neuron.
-  const adjacency = buildSubnetworkAdjacency(exported);
-
-  for (const neuron of exported.neurons) {
-    const uuid = neuron.uuid;
-    if (!uuid) continue;
-    if (neuron.type !== "hidden" && neuron.type !== "output") continue;
-    const hash = computeSubnetworkHash(exported, uuid, adjacency);
-    if (!hash) continue;
-    const refs = idx.lookup(hash) as IndexedCacheReference[];
-    for (const ref of refs) {
-      hits.add(ref.cacheKey);
-    }
-  }
-  return hits;
-}
 
 /**
  * Checks whether a success cache entry references neurons/synapses
@@ -241,12 +195,7 @@ export function supplementFromCache(
 ): DiscoveryCandidate[] {
   if (!successCacheDir) return [];
 
-  let entries: SuccessCacheEntry[];
-  try {
-    entries = listSuccessEntriesSync(successCacheDir);
-  } catch {
-    return [];
-  }
+  const entries = listSuccessEntriesSync(successCacheDir);
   if (entries.length === 0) return [];
 
   // Filter out combo entries and coordinated-structural (already multi-op).
@@ -261,7 +210,7 @@ export function supplementFromCache(
   // to apply, so we promote them ahead of the rest. This is a pure ordering
   // hint — every entry is still verified by the existing exact-match path
   // before being returned.
-  const hashHitKeys = collectHashIndexHits(baseCreature);
+  const hashHitKeys = indexedCacheKeys(baseCreature);
 
   // Sort: hash-index hits first (best-historical-performers within), then the
   // rest by scoreDelta descending.

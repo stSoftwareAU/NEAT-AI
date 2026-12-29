@@ -4,34 +4,14 @@
 //! its name (see [`super::cache_key`]). Everything inside it is for people who
 //! want to know why the candidate failed.
 
-use std::fs;
-use std::io::{ErrorKind, Write as _};
 use std::path::Path;
 
 use jiff::Timestamp;
 use neat_core::{JsonObject, JsonValue};
 
-use super::cache_key::{Candidate, WIRE_SCHEMA_VERSION, build_cache_key, cache_file_path};
+use super::cache_entry::{Attempt, copy, number, read_current, string, write};
+use super::cache_key::{Candidate, cache_file_path};
 use crate::Error;
-use crate::js_text::pretty;
-
-/// How the name of a file ends while it is still being written.
-pub(super) const UNFINISHED: &str = ".tmp";
-
-/// A candidate that failed, with what is worth writing down about it.
-#[derive(Debug, Clone, Copy)]
-pub struct Failure<'a> {
-    /// The candidate.
-    pub candidate: Candidate<'a>,
-    /// The creature it started from, in the export format.
-    pub base: Option<&'a JsonObject>,
-    /// The scores and errors. Fields added here are written as they are.
-    pub metadata: &'a JsonObject,
-    /// The version of the NEAT-AI-Discovery library that proposed it.
-    pub discovery_version: Option<&'a str>,
-    /// The candidate as that library is told about it.
-    pub rust_request: Option<&'a JsonValue>,
-}
 
 /// Whether `candidate` failed before.
 ///
@@ -41,26 +21,7 @@ pub fn is_cached(cache_dir: &Path, candidate: &Candidate) -> Result<bool, Error>
     if !is_kept(candidate)? {
         return Ok(false);
     }
-    let path = cache_file_path(cache_dir, candidate)?;
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(cause) if cause.kind() == ErrorKind::NotFound => return Ok(false),
-        Err(cause) => return Err(Error::file(&path, "cannot read the cached failure", cause)),
-    };
-    let entry = JsonValue::parse(&text)
-        .map_err(|cause| Error::file(&path, "the cached failure is not JSON", cause))?;
-    let version = entry
-        .as_object()
-        .and_then(|fields| fields.get("wireSchemaVersion"));
-    if version.and_then(JsonValue::as_number) != Some(f64::from(WIRE_SCHEMA_VERSION)) {
-        let found = version.map_or_else(|| "none".into(), crate::js_text::compact);
-        return Err(Error::file(
-            &path,
-            "the cached failure has the wrong wireSchemaVersion",
-            format!("expected {WIRE_SCHEMA_VERSION}, found {found}"),
-        ));
-    }
-    Ok(true)
+    Ok(read_current(&cache_file_path(cache_dir, candidate)?)?.is_some())
 }
 
 /// Writes `failure` to the cache and returns what the file holds, or nothing
@@ -70,7 +31,7 @@ pub fn is_cached(cache_dir: &Path, candidate: &Candidate) -> Result<bool, Error>
 /// once.
 pub fn record(
     cache_dir: &Path,
-    failure: &Failure,
+    failure: &Attempt,
     now: Timestamp,
 ) -> Result<Option<JsonObject>, Error> {
     if !is_kept(&failure.candidate)? {
@@ -78,7 +39,7 @@ pub fn record(
     }
     let path = cache_file_path(cache_dir, &failure.candidate)?;
     let entry = entry(failure, now)?;
-    write_whole(&path, &pretty(&JsonValue::Object(entry.clone())))?;
+    write(&path, &entry)?;
     Ok(Some(entry))
 }
 
@@ -93,25 +54,11 @@ fn is_kept(candidate: &Candidate) -> Result<bool, Error> {
     Ok(!change_type.starts_with("combo-") || change_type == "combo-successful")
 }
 
-fn entry(failure: &Failure, now: Timestamp) -> Result<JsonObject, Error> {
+fn entry(failure: &Attempt, now: Timestamp) -> Result<JsonObject, Error> {
     let change = failure.candidate.change;
-    let mut entry = JsonObject::default();
-    entry.insert("wireSchemaVersion", number(f64::from(WIRE_SCHEMA_VERSION)));
-    entry.insert("key", string(&build_cache_key(&failure.candidate)?));
-    copy(change, "type", &mut entry, "changeType");
-    copy(change, "description", &mut entry, "description");
-    for (name, value) in failure.metadata.iter() {
-        entry.insert(name, value.clone());
-    }
-    entry.insert("timestamp", string(&now.to_string()));
-    if let Some(version) = failure.discovery_version.filter(|text| !text.is_empty()) {
-        entry.insert("discoveryVersion", string(version));
-    }
-    if let Some(request) = failure.rust_request {
-        entry.insert("rustRequest", request.clone());
-        if let Some(fields) = request.as_object() {
-            copy(fields, "synapseDetails", &mut entry, "synapseDetails");
-        }
+    let mut entry = failure.entry(&now.to_string())?;
+    if let Some(fields) = failure.rust_request.and_then(JsonValue::as_object) {
+        copy(fields, "synapseDetails", &mut entry, "synapseDetails");
     }
     copy(
         change,
@@ -184,37 +131,4 @@ fn neuron_squash<'a>(creature: &'a JsonObject, uuid: &str) -> Option<&'a str> {
     let inputs = creature.get("input").and_then(JsonValue::as_number)?;
     let index: u32 = uuid.strip_prefix("input-")?.parse().ok()?;
     (f64::from(index) < inputs && uuid == format!("input-{index}")).then_some(UNCHANGED)
-}
-
-/// Writes `text` beside `path` under another name, then gives it its own.
-fn write_whole(path: &Path, text: &str) -> Result<(), Error> {
-    let fail = |cause| Error::file(path, "cannot write the cached failure", cause);
-    let folder = path.parent().expect("a cache file is in a folder");
-    fs::create_dir_all(folder).map_err(fail)?;
-
-    let mut builder = tempfile::Builder::new();
-    builder.prefix(".").suffix(UNFINISHED);
-    // The other processes that share the cache have to be able to read it. The
-    // umask still applies.
-    #[cfg(unix)]
-    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
-    let mut file = builder.tempfile_in(folder).map_err(fail)?;
-    file.write_all(text.as_bytes()).map_err(fail)?;
-    file.persist(path)
-        .map_err(|unfinished| fail(unfinished.error))?;
-    Ok(())
-}
-
-fn copy(from: &JsonObject, name: &str, to: &mut JsonObject, new_name: &str) {
-    if let Some(value) = from.get(name) {
-        to.insert(new_name, value.clone());
-    }
-}
-
-fn number(value: f64) -> JsonValue {
-    JsonValue::Number(value)
-}
-
-fn string(value: &str) -> JsonValue {
-    JsonValue::String(value.to_string())
 }
