@@ -886,6 +886,12 @@ export function mape_sum_batch_packed(network: CompiledNetwork, records: Float32
 export function mean_magnitude_penalty(values: Float64Array | number[]): number;
 
 /**
+ * JS `memetic_history(record: string) -> string`: where a record's biases and
+ * weights have been heading, and the ancestry of the generation after it.
+ */
+export function memetic_history(record: string): string;
+
+/**
  * JS `most_diverse(count, compatibility) -> number`.
  */
 export function most_diverse(count: number, compatibility: (position: number) => number): number;
@@ -996,6 +1002,12 @@ export function refit_frozen(request: string): string;
  * hasn't changed — avoids reallocation.
  */
 export function reset_training_state(): void;
+
+/**
+ * JS `restore_memetic(request: string) -> string`: the creature a memetic record
+ * describes.
+ */
+export function restore_memetic(request: string): string;
 
 /**
  * JS `safe_zone_adjustment(squash_type, raw_input, error, weight)`.
@@ -1287,6 +1299,7 @@ export interface InitOutput {
     readonly magnitude_penalty: (a: number) => [number, number, number];
     readonly mape_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly mean_magnitude_penalty: (a: number, b: number) => number;
+    readonly memetic_history: (a: number, b: number) => [number, number];
     readonly most_diverse: (a: number, b: any) => [number, number, number];
     readonly mse_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly msle_sum_batch_packed: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
@@ -1300,6 +1313,7 @@ export interface InitOutput {
     readonly read_synapse_state: (a: number) => [number, number];
     readonly refit_frozen: (a: number, b: number) => [number, number];
     readonly reset_training_state: () => void;
+    readonly restore_memetic: (a: number, b: number) => [number, number];
     readonly safe_zone_adjustment: (a: number, b: number, c: number, d: number) => number;
     readonly safe_zone_adjustment_batch: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly scan_available_connections: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];

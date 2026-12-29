@@ -23,9 +23,9 @@ export type BackPropagationArguments = {
   plankConstant: number;
 
   /**
-   * Fraction of neurons the TypeScript sparse helpers (`src/propagate/sparse/`)
-   * select. The Rust trainer updates every neuron, so `trainDir` refuses a
-   * value below 1 (`RustTrainDirError`, `SPARSE`, Issue #4240).
+   * Fraction of neurons to update. The Rust trainer updates every neuron, so
+   * `trainDir` refuses a value below 1 (`RustTrainDirError`, `SPARSE`,
+   * Issue #4240).
    */
   sparseRatio: number;
 

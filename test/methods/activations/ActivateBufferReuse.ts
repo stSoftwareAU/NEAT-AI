@@ -10,8 +10,6 @@ import {
   assertNotStrictEquals,
 } from "@std/assert";
 import { Creature } from "@creature";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -66,15 +64,10 @@ Deno.test("activateAndTrace(): returns new array by default", () => {
     ],
   });
 
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
-
   const input = new Float32Array([0.5, 0.7]);
 
-  const output1 = creature.activateAndTrace(input, false, sparseConfig);
-  const output2 = creature.activateAndTrace(input, false, sparseConfig);
+  const output1 = creature.activateAndTrace(input, false);
+  const output2 = creature.activateAndTrace(input, false);
 
   // By default, each call should return a NEW array
   assertNotStrictEquals(

@@ -2,9 +2,7 @@ import { assertAlmostEquals, fail } from "@std/assert";
 import { ensureDirSync } from "@std/fs";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { compactUnused } from "@compact/CompactUnused.ts";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { recordTrace } from "../_recordTrace.ts";
 
 function makeCreature() {
@@ -85,16 +83,8 @@ Deno.test("compactUnused - behaviour preserved when IF-type neuron is compacted"
   }
 
   const config = createBackPropagationConfig();
-  const sparseConfig = new SparseConfig(
-    exportJSONWithRuntimeIds(creature),
-    config,
-  );
   for (let i = data.length; i--;) {
-    const actual = creature.activateAndTrace(
-      new Float32Array(data[i]),
-      false,
-      sparseConfig,
-    );
+    const actual = creature.activateAndTrace(new Float32Array(data[i]), false);
     recordTrace(creature);
     assertAlmostEquals(
       actual[0],

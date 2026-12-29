@@ -11,8 +11,6 @@
 import { assertEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import type { SynapseState } from "@propagate/SynapseState.ts";
 
 const WINNER_INDEX = 0;
@@ -45,12 +43,8 @@ function traceViaCreature(
   input: number[],
 ): { winner: SynapseState; runnerUp: SynapseState; creature: Creature } {
   const creature = twoInputExtremum(squashName);
-  const config = createBackPropagationConfig({
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
 
-  creature.activateAndTrace(new Float32Array(input), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array(input), false);
 
   return {
     winner: creature.state.connection(WINNER_INDEX, OUTPUT_INDEX),
