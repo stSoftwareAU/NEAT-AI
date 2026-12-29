@@ -217,7 +217,9 @@ Deno.test("findFather - offspring inherit the father's frozen values and flags",
 Deno.test("compatible father - unfrozen export retains its shape and values", () => {
   const mother = inheritanceParent(-0.2, -0.4);
   const father = inheritanceParent(0.3, 0.7);
-  assertEquals(createCompatibleFatherFromCreatures(mother, father), {
+  const compatible = createCompatibleFatherFromCreatures(mother, father);
+  // As JSON, which leaves out a field that is not set.
+  assertEquals(JSON.parse(JSON.stringify(compatible)), {
     semanticVersion: "4.0.0",
     input: 1,
     output: 2,

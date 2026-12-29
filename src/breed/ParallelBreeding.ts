@@ -410,10 +410,7 @@ export class ParallelBreeding {
             // Issue #2324: Aggregate sub-phase timing from worker response
             if (response.breed.subPhaseTiming) {
               const t = response.breed.subPhaseTiming;
-              acc.geneticCompatibilityMs += t.geneticCompatibilityMs;
               acc.alignmentCrossoverMs += t.alignmentCrossoverMs;
-              acc.sortNeuronsMs += t.sortNeuronsMs;
-              acc.batchConnectionMs += t.batchConnectionMs;
               acc.postBreedingRepairMs += t.postBreedingRepairMs;
               acc.offspringCount += t.offspringCount;
             }

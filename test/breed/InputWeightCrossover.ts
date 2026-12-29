@@ -11,7 +11,7 @@ import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { inputWeightCrossover } from "@breed/InputWeightCrossover.ts";
+import { inputWeightCrossover } from "./BetweenSpecies.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
@@ -237,7 +237,7 @@ Deno.test(
     CreatureUtil.makeUUID(mother);
     CreatureUtil.makeUUID(father);
 
-    // Standard breed with geneticCompatibilityThreshold triggers editParentByIndex
+    // geneticCompatibilityThreshold alone grafts the father onto the mother.
     // Adding interSpeciesCrossoverThreshold should trigger input-weight crossover instead
     let offspring: Creature | undefined;
     for (let i = 0; i < 20; i++) {

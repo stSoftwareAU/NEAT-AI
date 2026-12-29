@@ -18,10 +18,7 @@ import type { BreedingSubPhaseTiming } from "@config/TrainingEvent.ts";
  */
 export class BreedingSubPhaseAccumulator {
   parentSelectionMs = 0;
-  geneticCompatibilityMs = 0;
   alignmentCrossoverMs = 0;
-  sortNeuronsMs = 0;
-  batchConnectionMs = 0;
   postBreedingRepairMs = 0;
   offspringCount = 0;
 
@@ -31,10 +28,7 @@ export class BreedingSubPhaseAccumulator {
   toTiming(): BreedingSubPhaseTiming {
     return Object.freeze({
       parentSelectionMs: this.parentSelectionMs,
-      geneticCompatibilityMs: this.geneticCompatibilityMs,
       alignmentCrossoverMs: this.alignmentCrossoverMs,
-      sortNeuronsMs: this.sortNeuronsMs,
-      batchConnectionMs: this.batchConnectionMs,
       postBreedingRepairMs: this.postBreedingRepairMs,
       offspringCount: this.offspringCount,
     });
