@@ -1,3 +1,4 @@
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -12,7 +13,6 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import { DEFAULT_COST_OF_GROWTH } from "@config/NeatConfig.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
 import { initWasmActivation } from "@wasm/mod.ts";
 
@@ -214,7 +214,7 @@ Deno.test({
     const selectedNeurons = await discoverStructure
       .selectNeuronsWeightedByError(
         10,
-        DEFAULT_COST_OF_GROWTH,
+        usualConfig().costOfGrowth,
       );
 
     assertExists(selectedNeurons, "Should return selected neurons");
@@ -355,7 +355,7 @@ Deno.test({
     const selectedNeurons = await discoverStructure
       .selectNeuronsWeightedByError(
         5,
-        DEFAULT_COST_OF_GROWTH,
+        usualConfig().costOfGrowth,
       );
 
     assertExists(selectedNeurons, "Should handle zero-error selection");
@@ -404,15 +404,15 @@ Deno.test({
     // wall-clock budget (Issue #2888).
     const analysisResult = await discoverStructure.analyze(
       5,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
     const removalResult = await discoverStructure.analyzeSynapsesForRemoval(
       5,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
     const squashResult = await discoverStructure.analyzeNeuronsSquashes(
       5,
-      DEFAULT_COST_OF_GROWTH,
+      usualConfig().costOfGrowth,
     );
 
     // Results may be undefined due to timeout, which is correct behaviour

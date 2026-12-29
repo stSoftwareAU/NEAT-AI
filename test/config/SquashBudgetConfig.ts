@@ -1,7 +1,7 @@
 /**
  * Tests for the opt-in squash budget configuration (Issue #3263):
- * `parseSquashBudget` validation and the `createNeatConfig` wiring that applies
- * the allow-list to the global activation registry.
+ * its validation and the `createNeatConfig` wiring that applies the allow-list to
+ * the global activation registry.
  *
  * `createNeatConfig` mutates the global squash budget, so tests reset it in a
  * `finally` block for isolation.
@@ -9,13 +9,23 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import { parseSquashBudget } from "@config/parsers/MutationParsers.ts";
+import type { SquashBudgetConfig } from "@config/SquashBudgetConfig.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { ActivationError } from "@errors/ActivationError.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 
-Deno.test("parseSquashBudget: defaults to an empty allow-list (free mix)", () => {
+function parseSquashBudget(given: Record<string, unknown> | undefined) {
+  try {
+    return createNeatConfig({ squashBudget: given as SquashBudgetConfig })
+      .squashBudget;
+  } finally {
+    Activations.resetAllowedSquashesForTesting();
+    Activations.resetFixedOutputSquashForTesting();
+  }
+}
+
+Deno.test("squashBudget: defaults to an empty allow-list (free mix)", () => {
   assertEquals(parseSquashBudget(undefined), {
     allowedSquashes: [],
     squashWeights: {},
@@ -28,14 +38,14 @@ Deno.test("parseSquashBudget: defaults to an empty allow-list (free mix)", () =>
   });
 });
 
-Deno.test("parseSquashBudget: passes through and de-duplicates names", () => {
+Deno.test("squashBudget: passes through and de-duplicates names", () => {
   const parsed = parseSquashBudget({
     allowedSquashes: ["TANH", "ReLU", "TANH", " TANH "],
   });
   assertEquals(parsed.allowedSquashes, ["TANH", "ReLU"]);
 });
 
-Deno.test("parseSquashBudget: trims fixedOutputSquash, blank means no pin", () => {
+Deno.test("squashBudget: trims fixedOutputSquash, blank means no pin", () => {
   assertEquals(
     parseSquashBudget({ fixedOutputSquash: " TANH " }).fixedOutputSquash,
     "TANH",
@@ -52,14 +62,14 @@ Deno.test("parseSquashBudget: trims fixedOutputSquash, blank means no pin", () =
   );
 });
 
-Deno.test("parseSquashBudget: normalises the squashWeights map", () => {
+Deno.test("squashBudget: normalises the squashWeights map", () => {
   const parsed = parseSquashBudget({
     squashWeights: { " IF ": 10, MINIMUM: "10", "*": 1 },
   });
   assertEquals(parsed.squashWeights, { IF: 10, MINIMUM: 10, "*": 1 });
 });
 
-Deno.test("parseSquashBudget: rejects a non-object squashWeights", () => {
+Deno.test("squashBudget: rejects a non-object squashWeights", () => {
   assertThrows(
     () => parseSquashBudget({ squashWeights: ["TANH"] }),
     ValidationError,
@@ -70,7 +80,7 @@ Deno.test("parseSquashBudget: rejects a non-object squashWeights", () => {
   );
 });
 
-Deno.test("parseSquashBudget: rejects blank keys and invalid weights", () => {
+Deno.test("squashBudget: rejects blank keys and invalid weights", () => {
   assertThrows(
     () => parseSquashBudget({ squashWeights: { "  ": 1 } }),
     ValidationError,
@@ -85,14 +95,14 @@ Deno.test("parseSquashBudget: rejects blank keys and invalid weights", () => {
   );
 });
 
-Deno.test("parseSquashBudget: rejects a non-array allowedSquashes", () => {
+Deno.test("squashBudget: rejects a non-array allowedSquashes", () => {
   assertThrows(
     () => parseSquashBudget({ allowedSquashes: "TANH" }),
     ValidationError,
   );
 });
 
-Deno.test("parseSquashBudget: rejects non-string / empty entries", () => {
+Deno.test("squashBudget: rejects non-string / empty entries", () => {
   assertThrows(
     () => parseSquashBudget({ allowedSquashes: ["TANH", 3] }),
     ValidationError,

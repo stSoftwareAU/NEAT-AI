@@ -14,8 +14,7 @@ import {
 } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { DEFAULT_MCMC_CONFIG } from "@config/MCMCConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import { Genus } from "@neat/Genus.ts";
 import { MCMCState } from "@neat/MCMCState.ts";
 import { Mutator } from "@neat/Mutator.ts";
@@ -33,7 +32,7 @@ Deno.test("rankShaped - config accepts the new advantage mode", () => {
 });
 
 Deno.test("rankShaped - remains opt-in", () => {
-  assertEquals(DEFAULT_MCMC_CONFIG.mcmcAdvantageMode, "absolute");
+  assertEquals(usualConfig().mcmc.mcmcAdvantageMode, "absolute");
   assertEquals(createNeatConfig({}).mcmc.mcmcAdvantageMode, "absolute");
 });
 

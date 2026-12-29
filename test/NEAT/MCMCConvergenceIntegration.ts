@@ -12,9 +12,8 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature, CreatureUtil } from "../../mod.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { MCMCState } from "@neat/MCMCState.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import type { RequiredMCMCConfig } from "@config/MCMCConfig.ts";
-import { DEFAULT_MCMC_CONFIG } from "@config/MCMCConfig.ts";
 import {
   computeCreatureWeightBiasPenalty,
   metropolisHastingsAccept,
@@ -34,7 +33,7 @@ Deno.test("MCMC integration: acceptance rate converges toward target with adapti
 
   try {
     const config: RequiredMCMCConfig = {
-      ...DEFAULT_MCMC_CONFIG,
+      ...usualConfig().mcmc,
       enabled: true,
       initialTemperature: 1.0,
       minTemperature: 0.001,
@@ -90,7 +89,7 @@ Deno.test("MCMC integration: temperature decreases monotonically with exponentia
   // No M-H decisions are recorded, so the diagnostics window stays empty and
   // adaptTemperature returns the temperature unchanged.
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: true,
     initialTemperature: 2.0,
     minTemperature: 0.05,
@@ -310,7 +309,7 @@ Deno.test("MCMC integration: rejected mutation reverts creature to exact pre-mut
     // 2. Weight/bias penalty stays close to the original (reverted mutations
     //    restore the snapshot, so only improving mutations stick)
     const mcmcConfig: RequiredMCMCConfig = {
-      ...DEFAULT_MCMC_CONFIG,
+      ...usualConfig().mcmc,
       enabled: true,
       initialTemperature: 1e-15,
       minTemperature: 1e-15,
@@ -383,7 +382,7 @@ Deno.test("MCMC integration: mutation pipeline records acceptance decisions in d
 
   try {
     const mcmcConfig: RequiredMCMCConfig = {
-      ...DEFAULT_MCMC_CONFIG,
+      ...usualConfig().mcmc,
       enabled: true,
       initialTemperature: 0.5,
       minTemperature: 0.001,
@@ -450,7 +449,7 @@ Deno.test("MCMC integration: full lifecycle with cooling and adaptive tuning", (
 
   try {
     const mcmcConfig: RequiredMCMCConfig = {
-      ...DEFAULT_MCMC_CONFIG,
+      ...usualConfig().mcmc,
       enabled: true,
       initialTemperature: 1.0,
       minTemperature: 0.01,

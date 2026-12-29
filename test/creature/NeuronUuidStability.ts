@@ -20,7 +20,7 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { coreSquashOptions } from "@mutate/CoreOptions.ts";
-import { resolveDeepChainSquashOptions } from "@mutate/DeepChainSquashOptions.ts";
+import { usualConfig } from "@config/NeatConfig.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -135,7 +135,7 @@ Deno.test(
 
     const options = coreSquashOptions(
       undefined,
-      resolveDeepChainSquashOptions(),
+      usualConfig(),
     );
     takeMutationTurn(creature, [{ operator: "MOD_SQUASH" }], options);
 
