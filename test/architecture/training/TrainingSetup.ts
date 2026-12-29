@@ -2,7 +2,8 @@
  * Tests for the pre-training setup phase (Issue #2399).
  *
  * These tests exercise the setup module directly without driving the
- * whole training pipeline.
+ * whole training pipeline. The option defaults and limits are tested in
+ * `neat-ai/src/training/settings.rs`.
  */
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
@@ -22,25 +23,6 @@ function resolved(options: Partial<TrainOptions>) {
   );
 }
 
-Deno.test("TrainingSetup - targetError clamps tiny/absent values", () => {
-  assertEquals(resolved({}).targetError, 0.05);
-  assertEquals(resolved({ targetError: 0.001 }).targetError, 0.001);
-  // Clamped to a tiny positive floor
-  assertEquals(resolved({ targetError: 0 }).targetError, 0.000_000_1);
-  // Non-finite falls back to default
-  assertEquals(resolved({ targetError: NaN }).targetError, 0.05);
-});
-
-Deno.test("TrainingSetup - iterations guarantees at least one pass", () => {
-  // Default (undefined) uses 2 passes.
-  assertEquals(resolved({}).iterations, 2);
-  assertEquals(resolved({ iterations: 10 }).iterations, 10);
-  // Falsy iterations (0) trigger the default branch → 2.
-  assertEquals(resolved({ iterations: 0 }).iterations, 2);
-  // Negative values are clamped up to 1.
-  assertEquals(resolved({ iterations: -5 }).iterations, 1);
-});
-
 Deno.test("TrainingSetup - an infinite iterations is refused", () => {
   for (const iterations of [Infinity, -Infinity]) {
     const error = assertThrows(
@@ -50,23 +32,23 @@ Deno.test("TrainingSetup - an infinite iterations is refused", () => {
     );
     assertEquals(error.reason, "NOT_FINITE");
   }
-  // Allowed controls: a large finite count passes through, and NaN takes the
-  // default.
+  // Allowed control: a large finite count passes through.
   assertEquals(
     resolved({ iterations: Number.MAX_SAFE_INTEGER }).iterations,
     Number.MAX_SAFE_INTEGER,
   );
-  assertEquals(resolved({ iterations: NaN }).iterations, 2);
 });
 
-Deno.test("TrainingSetup - trainingSampleRate clamps to (0,1]", () => {
-  assertEquals(resolved({}).trainingSampleRate, 1);
-  assertEquals(resolved({ trainingSampleRate: 0.5 }).trainingSampleRate, 0.5);
-  assertEquals(resolved({ trainingSampleRate: 5 }).trainingSampleRate, 1);
-  assertEquals(
-    resolved({ trainingSampleRate: 0 }).trainingSampleRate,
-    0.0001,
-  );
+Deno.test("TrainingSetup - a NaN option takes its default, as JSON has no NaN", () => {
+  const setup = resolved({
+    iterations: NaN,
+    targetError: NaN,
+    trainingSampleRate: NaN,
+  });
+
+  assertEquals(setup.iterations, 2);
+  assertEquals(setup.targetError, 0.05);
+  assertEquals(setup.trainingSampleRate, 1);
 });
 
 Deno.test("TrainingSetup - dataFiles returns an empty list for empty dir", () => {

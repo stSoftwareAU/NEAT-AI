@@ -608,6 +608,19 @@ mod tests {
     }
 
     #[test]
+    fn a_partial_measures_figure_is_never_the_error() {
+        const ANSWERED: &str = r#""deadlineCapable":true,"response":{"bestMeasure":{"kind":"partial","mse":123.456,"records":40},"completedEpochs":0,"timedOut":true,"timeout":{"phase":"baselineEvaluation","weightsChanged":false}}"#;
+        check(
+            &format!(r#"{{{OUTCOME},{ANSWERED}}}"#),
+            r#"{"iteration":1,"error":0.5,"timedOut":true,"finalisation":"input","bestMeasure":"partial","note":"stopped by the native deadline (phase baselineEvaluation, 0 epoch(s), weights changed: false, best measure: partial); error carried from the pre-training error (0.5, the error or untrained-error tag); returning the input creature"}"#,
+        );
+        check(
+            &format!(r#"{{"call":"training.outcome","now":10,"timeoutTS":0,{ANSWERED}}}"#),
+            r#"{"iteration":1,"error":null,"timedOut":true,"finalisation":"input","bestMeasure":"partial","note":"stopped by the native deadline (phase baselineEvaluation, 0 epoch(s), weights changed: false, best measure: partial); error is NaN (no finite pre-training error tag or untrained-error tag); returning the input creature"}"#,
+        );
+    }
+
+    #[test]
     fn outcome_refuses_a_missing_deadline_field() {
         let fields = [
             r#""bestMeasure":{"kind":"partial"}"#,
@@ -652,6 +665,60 @@ mod tests {
         refused(
             r#"{"call":"training.nothing"}"#,
             "there is no call named 'training.nothing'",
+        );
+    }
+
+    #[test]
+    fn grace_answers_for_each_tag_in_turn() {
+        check(
+            r#"{"call":"training.grace","tags":[null,"","abc","-4","1","2","4294967296"]}"#,
+            r#"{"remaining":[0,0,0,0,1,2,4294967295],"aged":[{"action":"keep"},{"action":"keep"},{"action":"remove"},{"action":"remove"},{"action":"remove"},{"action":"set","value":"1"},{"action":"set","value":"4294967294"}]}"#,
+        );
+        refused(
+            r#"{"call":"training.grace","tags":["1",2]}"#,
+            "grace tags must be text or null",
+        );
+    }
+
+    #[test]
+    fn compact_choice_reads_each_score_under_its_own_name() {
+        for (scores, choice) in [
+            (r#""safeScore":1,"aggressiveScore":2"#, "aggressive"),
+            (r#""safeScore":2,"aggressiveScore":1"#, "safe"),
+            (r#""safeScore":null,"aggressiveScore":null"#, "safe"),
+        ] {
+            check(
+                &format!(
+                    r#"{{"call":"training.compactChoice","safe":"a","aggressive":"b",{scores}}}"#
+                ),
+                &format!(r#"{{"choice":"{choice}"}}"#),
+            );
+        }
+        check(
+            r#"{"call":"training.compactChoice","safe":null,"aggressive":null,"safeScore":null,"aggressiveScore":null}"#,
+            r#"{"choice":"none"}"#,
+        );
+    }
+
+    #[test]
+    fn library_refusal_names_the_reason_or_null() {
+        const ASKED: &str = r#""call":"training.libraryRefusal","cost":"MAE","frozen":null,"frozenMinVersion":"0.1.70","trainer":null,"outputWeights":true"#;
+        const FLAGS: &str = r#""frozen":false,"ordinary":false,"outputWeights":true"#;
+        check(
+            &format!(
+                r#"{{{ASKED},"library":{{"costs":["MSE","MAE"],"weightedCosts":["MAE"],{FLAGS}}}}}"#
+            ),
+            r#"{"refusal":null}"#,
+        );
+        check(
+            &format!(
+                r#"{{{ASKED},"library":{{"costs":["MSE","MAE"],"weightedCosts":["RMSE"],{FLAGS}}}}}"#
+            ),
+            r#"{"refusal":{"reason":"OUTPUT_WEIGHTS","message":"trainDir runs only on the Rust trainer (libneat_ai_backpropagation), and the loaded library cannot apply outputWeights with cost MAE (it weights only RMSE). Update NEAT-AI-Backpropagation to a release with the outputWeights capability."}}"#,
+        );
+        refused(
+            &format!(r#"{{{ASKED},"library":{{"costs":[1],"weightedCosts":[],{FLAGS}}}}}"#),
+            "capability names must be text",
         );
     }
 }

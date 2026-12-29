@@ -164,7 +164,15 @@ for (const c of REFUSED) {
     });
     assertEquals(JSON.stringify(creature.exportJSON()), before);
   });
+}
 
+// Both entries share one refusal check, so the async one needs only a
+// TypeScript refusal (cost) and a Rust one (sparse).
+for (
+  const c of REFUSED.filter((c) =>
+    c.needle === "cost HINGE" || c.reason === "SPARSE"
+  )
+) {
   Deno.test(`Issue #4241: trainDirAsync refuses ${c.reason} (${c.needle})`, async () => {
     const creature = c.creature();
     const dir = makeDataDir(DATA, DATA.length, {
@@ -182,29 +190,6 @@ for (const c of REFUSED) {
     }
   });
 }
-
-Deno.test("Issue #4241: the options production trains with are all taken by the Rust trainer", () => {
-  const creature = new Creature(2, 1);
-  const eligible: TrainOptions[] = [
-    { iterations: 1 },
-    { iterations: 1, disableRandomSamples: true, trainingSampleRate: 0.5 },
-    // Backpropagation#77: random sampling is native too.
-    { iterations: 1, disableRandomSamples: false, trainingSampleRate: 0.5 },
-    { iterations: 1, dropoutRate: 0, gradientOrthogonalisation: "none" },
-    { iterations: 1, feedbackLoop: false },
-    // A deadline, passed or not, is sent to the trainer, not refused.
-    { iterations: 1, hardDeadlineTS: 1 },
-    // Issue #4240: a ratio of 1 is every neuron, which is what Rust updates.
-    { iterations: 1, sparseRatio: 1 },
-  ];
-  for (const options of eligible) {
-    assertEquals(
-      rustTrainDirUnsupportedReason(creature, options, MSE),
-      undefined,
-      JSON.stringify(options),
-    );
-  }
-});
 
 Deno.test("Issue #4241: the costs the Rust trainer measures with are not refused", () => {
   const creature = new Creature(2, 1);

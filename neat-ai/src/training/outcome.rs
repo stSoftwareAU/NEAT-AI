@@ -304,6 +304,8 @@ mod tests {
         assert_eq!(carried_error(Some("undefined"), Some("0.7")), Some(0.7));
         assert_eq!(carried_error(None, Some("0.7 or so")), Some(0.7));
         assert_eq!(carried_error(Some("Infinity"), None), None);
+        assert_eq!(carried_error(None, Some("undefined")), None);
+        assert_eq!(carried_error(None, None), None);
     }
 
     #[test]

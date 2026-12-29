@@ -146,14 +146,6 @@ Deno.test("Issue #4241: trainDir sends targetError to a library that advertises 
   assertEquals(warnings.filter((w) => w.includes(NOT_HONOURED)), []);
 });
 
-Deno.test("Issue #4241: an unset targetError sends the documented default, 0.05", () => {
-  const { request } = trainWith(TARGET_ERROR_CAPABILITIES, {
-    iterations: 3,
-    disableRandomSamples: true,
-  });
-  assertEquals(request.targetError, 0.05);
-});
-
 Deno.test("Issue #4241: a library without the capability gets no targetError and the run warns once", () => {
   const { request, warnings } = trainWith(NO_TARGET_ERROR_CAPABILITIES, {
     iterations: 3,

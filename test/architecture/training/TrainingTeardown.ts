@@ -52,9 +52,10 @@ Deno.test("TrainingTeardown - pruneSyntheticSynapses is a no-op when there are n
 function traceSynapse(
   fromUUID: string,
   toUUID: string,
-  type?: SynapseTrace["type"],
+  type: SynapseTrace["type"],
+  weight: number,
 ): SynapseTrace {
-  return { fromUUID, toUUID, weight: 0.5, type, trace: new SynapseState() };
+  return { fromUUID, toUUID, weight, type, trace: new SynapseState() };
 }
 
 /** A cleaned creature holding the given synapses, for `alignTrace`. */
@@ -72,71 +73,35 @@ function cleaned(
   };
 }
 
-/** The trace synapses `alignTrace` keeps. */
-function alignedSynapses(
-  synapses: SynapseTrace[],
-  creature: CreatureExport,
-): SynapseTrace[] {
+Deno.test("TrainingTeardown - alignTrace applies the rows Rust keeps", () => {
+  const dropped = traceSynapse("b", "gate", "condition", 0.1);
+  const kept = traceSynapse("b", "gate", "positive", 0.2);
+  const untyped = traceSynapse("a", "gate", "positive", 0.3);
   const trace: CreatureTrace = {
     input: 0,
     output: 0,
     neurons: [],
-    synapses,
+    synapses: [dropped, kept, untyped],
   };
-  return alignTrace(creature, trace).synapses;
-}
 
-Deno.test("TrainingTeardown - alignTrace keeps a role the cleaned creature still carries", () => {
-  const kept = alignedSynapses(
-    [traceSynapse("a", "gate", "positive")],
-    cleaned(["a->gate", "positive"], ["a->gate", "negative"]),
+  const { synapses } = alignTrace(
+    cleaned(["a->gate"], ["b->gate", "positive"], ["b->gate", "negative"]),
+    trace,
   );
 
-  assertEquals(kept.length, 1);
-  assertEquals(kept[0].type, "positive");
-});
-
-Deno.test("TrainingTeardown - alignTrace syncs a role that changed rather than dropping it", () => {
-  // An `IF` downgraded to `IDENTITY` strips the branch roles from the
-  // creature, but the trace was captured before that and still names them.
-  // Dropping the row would leave its source neuron with no outward synapse.
-  const kept = alignedSynapses(
-    [traceSynapse("a", "gate", "positive")],
-    cleaned(["a->gate"]),
+  assertEquals(synapses.length, 2);
+  assertEquals(synapses[0], {
+    fromUUID: "b",
+    toUUID: "gate",
+    weight: 0.2,
+    type: "positive",
+    trace: new SynapseState(),
+  });
+  assert(
+    !("type" in synapses[1]),
+    "the untyped role must not carry a type key",
   );
-
-  assertEquals(kept.length, 1);
-  assertEquals(kept[0].type, undefined);
-  assert(!("type" in kept[0]), "the untyped role must not carry a type key");
-});
-
-Deno.test("TrainingTeardown - alignTrace coalesces rows the role strip merged", () => {
-  // Both roles fed one `IF`; the downgrade sums them into a single synapse,
-  // so the trace must not end up with a duplicate pair.
-  const kept = alignedSynapses(
-    [
-      traceSynapse("a", "gate", "positive"),
-      traceSynapse("a", "gate", "negative"),
-    ],
-    cleaned(["a->gate"]),
-  );
-
-  assertEquals(kept.length, 1);
-  assertEquals(kept[0].type, undefined);
-});
-
-Deno.test("TrainingTeardown - alignTrace drops synapses the clean-up removed", () => {
-  const kept = alignedSynapses(
-    [
-      // The pair is gone entirely.
-      traceSynapse("a", "gate", "positive"),
-      // The pair survives with several roles, but not this one.
-      traceSynapse("b", "gate", "condition"),
-      // No wire endpoints — nothing to match on.
-      { weight: 0.5, trace: new SynapseState() },
-    ],
-    cleaned(["b->gate", "positive"], ["b->gate", "negative"]),
-  );
-
-  assertEquals(kept.length, 0);
+  assertEquals(synapses[1].weight, 0.3);
+  assertEquals(synapses[1].trace, new SynapseState());
+  assertEquals(untyped.type, "positive");
 });

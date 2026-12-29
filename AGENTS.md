@@ -98,8 +98,10 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   [`test/fixtures/training/README.md`](./test/fixtures/training/README.md); gate
   test
   [`test/architecture/training/TrainingLifecycleParity.ts`](./test/architecture/training/TrainingLifecycleParity.ts)
-  (Issue #4489). They record what `trainDir` did before its lifecycle logic
-  moved to Rust, so change an answer only when training is meant to behave
+  (Issue #4489).
+  [`neat-ai/tests/training_lifecycle.rs`](./neat-ai/tests/training_lifecycle.rs)
+  reads the same cases. They record what `trainDir` did before its lifecycle
+  logic moved to Rust, so change an answer only when training is meant to behave
   differently.
 - **Crossover corpus** — the language-neutral JSON cases
   [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);

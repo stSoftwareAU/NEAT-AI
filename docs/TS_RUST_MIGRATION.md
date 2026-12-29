@@ -170,6 +170,13 @@ that a folder containing a Rust bridge has itself migrated completely.
     continue to use the production WASM core; they were not moved to the older
     native core. The adapter supplies the current clock and applies returned
     edits.
+- **Tests:** the rules are tested in Rust, in unit tests beside each module in
+  [`neat-ai/src/training/`](../neat-ai/src/training/) and in
+  [`training_lifecycle.rs`](../neat-ai/tests/training_lifecycle.rs). Until the
+  runtime retires (#4458), TypeScript keeps tests of the wire calls, the engine
+  library's loading, capabilities and response parsing, the live-creature
+  adapter, the deadline through `trainDir`, and the recorded-case
+  [parity test](../test/architecture/training/TrainingLifecycleParity.ts).
 
 Magnitude outlier repair is part of core's `MOD_WEIGHT` and `MOD_BIAS`. Its
 numerical tests live in core's `neat-core/tests/magnitude_outlier_repair.rs`

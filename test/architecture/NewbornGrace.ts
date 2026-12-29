@@ -22,13 +22,6 @@ function tagged(value?: string) {
   return target;
 }
 
-Deno.test("newbornGraceRemaining - a malformed tag reads as no protection", () => {
-  assertEquals(newbornGraceRemaining(tagged("not-a-number")), 0);
-  assertEquals(newbornGraceRemaining(tagged("-4")), 0);
-  assertEquals(newbornGraceRemaining(tagged("")), 0);
-  assertEquals(newbornGraceRemaining(tagged()), 0);
-});
-
 Deno.test("ageNewbornGrace - spends one round and clears a spent budget", () => {
   const creature = {
     neurons: [tagged("2"), tagged("1"), tagged(), tagged("rubbish")],
@@ -77,12 +70,4 @@ Deno.test("newborn grace - the budget survives export and re-import", () => {
   const reloaded = Creature.fromJSON(creature.exportJSON());
   const reloadedHidden = reloaded.neurons.find((n) => n.type === "hidden")!;
   assertEquals(newbornGraceRemaining(reloadedHidden), 2);
-});
-
-Deno.test("newborn grace - core bounds corrupted oversized budgets", () => {
-  const creature = { neurons: [tagged("4294967296"), tagged("2")] };
-  assertEquals(newbornGraceRemaining(creature.neurons[0]), 4294967295);
-  ageNewbornGrace(creature);
-  assertEquals(getTag(creature.neurons[0], NEWBORN_GRACE_TAG), "4294967294");
-  assertEquals(getTag(creature.neurons[1], NEWBORN_GRACE_TAG), "1");
 });

@@ -182,7 +182,9 @@ Runs the TypeScript-side tests that cross the native boundary:
   the engine. When `NEAT_AI_BACKPROP_DEADLINE_NEW` is set, the test also runs
   them against the real pinned engine: the error to within 1e-6, and each bias
   and weight to within 1e-5. The seeded-draw case is replay only. The gate does
-  not set it.
+  not set it. Step 3 replays the same cases through the Rust alone
+  (`neat-ai/tests/training_lifecycle.rs`) and runs the deadline and refusal
+  cases.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
