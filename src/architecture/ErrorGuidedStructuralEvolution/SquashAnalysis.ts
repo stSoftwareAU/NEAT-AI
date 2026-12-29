@@ -5,6 +5,7 @@ import type {
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { callNeatAiAsync } from "@utils/NeatAiLibrary.ts";
+import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 /** What `neat-ai/src/discovery/squash_analysis.rs` found. */
 export interface SquashFindings {
@@ -37,5 +38,6 @@ export function analyseSquashes(
     recording,
     neurons,
     deadline,
+    seed: seedForElsewhere(),
   });
 }
