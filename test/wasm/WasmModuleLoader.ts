@@ -15,7 +15,6 @@ import {
   getCalculateErrorFn,
   getCompiledNetworkClass,
   getDerivativeFn,
-  getDistributeElasticErrorFn,
   getGetRangeFn,
   getLimitRangeFn,
   getSquashFn,
@@ -68,10 +67,6 @@ Deno.test("WasmModuleLoader: all function getters return non-null after init", (
     { name: "getValidateRangeFn", fn: getValidateRangeFn },
     { name: "getLimitRangeFn", fn: getLimitRangeFn },
     { name: "getVersionFn", fn: getVersionFn },
-    {
-      name: "getDistributeElasticErrorFn",
-      fn: getDistributeElasticErrorFn,
-    },
   ];
 
   for (const { name, fn } of getters) {
