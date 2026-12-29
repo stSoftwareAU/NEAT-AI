@@ -110,4 +110,6 @@ jobs:
             test/architecture/training/NativeBackpropCapabilities.ts \
             test/architecture/training/RustTrainDirDeadline.ts \
             test/architecture/training/RustTrainDirFrozen.ts \
+            test/architecture/training/RustTrainDirOrdinary.ts \
+            test/propagate/NormaliseGradients.ts \
             < /dev/null

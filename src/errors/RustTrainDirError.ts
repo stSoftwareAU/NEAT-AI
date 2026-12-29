@@ -48,6 +48,8 @@ export type RustTrainDirErrorReason =
    * unweighted.
    */
   | "OUTPUT_WEIGHTS"
+  /** Explicit trainer is invalid or the library cannot select ordinary mode. */
+  | "VARIATIONAL"
   /**
    * `libneat_ai_backpropagation` could not be resolved or opened. Also thrown
    * by `evolveDir`'s start-up check when `trainPerGen > 0` (Issue #4262).
