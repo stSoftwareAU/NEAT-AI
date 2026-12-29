@@ -10,16 +10,23 @@
  * could be introduced if the renumbering ever pointed a synapse at a
  * lower-indexed neuron. This test pins the invariant: for a forward-only
  * creature, no synapse leaves `normaliseCreatureExport` violating
- * `from < to` when measured against the canonical neuron index built by
- * `buildIdToIndexMap` (input neurons first, then `neurons` array order).
+ * `from < to` when measured against the canonical neuron index (input
+ * neurons first, then `neurons` array order).
  */
 
 import { assert } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
-import { buildIdToIndexMap } from "@discovery/CandidateApplication.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+
+/** Where each neuron stands: the inputs first, then the neurons in order. */
+function buildIdToIndexMap(json: CreatureExport): Map<number, number> {
+  const index = new Map<number, number>();
+  for (let i = 0; i < json.input; i++) index.set(i, i);
+  json.neurons.forEach((n, i) => index.set(n.id!, json.input + i));
+  return index;
+}
 
 function assertSynapsesForwardOnly(
   json: CreatureExport,

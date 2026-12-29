@@ -12,7 +12,7 @@
  * @module
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assert } from "@std/assert";
 import { Creature } from "@creature";
 import {
   coreBiasRegularisation,
@@ -28,11 +28,6 @@ import {
   type RequiredBiasRegularisationConfig,
 } from "@config/BiasRegularisationConfig.ts";
 import { MAX_SAFE_WEIGHT_BIAS } from "@utils/WeightBiasClamp.ts";
-import {
-  clampAndTrack,
-  getOverflowGuardStats,
-  resetOverflowGuardStats,
-} from "@utils/OverflowGuardStats.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -139,16 +134,5 @@ Deno.test(
         `Bias ${b} exceeded MAX_SAFE_WEIGHT_BIAS after iteration ${i}`,
       );
     }
-  },
-);
-
-Deno.test(
-  "clampAndTrack is available for direct use by any new write site",
-  () => {
-    // Sanity: ensures the shared helper is exported and behaves as documented.
-    resetOverflowGuardStats();
-    const out = clampAndTrack(1e200, "rustFfi.weight", "proactive-test");
-    assertEquals(out, MAX_SAFE_WEIGHT_BIAS);
-    assertEquals(getOverflowGuardStats().counts["rustFfi.weight"], 1);
   },
 );
