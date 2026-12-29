@@ -134,11 +134,13 @@ fi
 
 if [ "$RUN_DENO" = true ]; then
   progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + discovery caches + candidate selection + candidate construction + discovery search + discovery cycle)..."
+  # Discovery asks `df` how much disk space is left.
   NEAT_AI_LIB_PATH="$REPO_ROOT/target/release" deno test --config ./deno.json \
     --allow-read \
     --allow-write \
     --allow-env \
     --allow-ffi \
+    --allow-run=df \
     test/score/WasmJsScoreParity.ts \
     test/costs/MSE.ts \
     test/creature/CreatureRustRoundTrip.ts \
