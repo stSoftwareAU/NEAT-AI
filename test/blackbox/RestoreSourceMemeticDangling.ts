@@ -10,8 +10,8 @@
  *
  * The top-level snapshot is safe by construction: the bias and weight loops
  * bail out (`return undefined`) the moment a key fails to resolve. `ancestry[]`
- * gets no such check, and `memeticUpdate` propagates that subtree to offspring
- * **by reference, never touched** (`MemeticUpdate.ts`), so an ancestor snapshot
+ * gets no such check, and a child was given that subtree **by reference, never
+ * touched** (at the time), so an ancestor snapshot
  * routinely outlives the neurons it was keyed to.
  *
  * A stale *runtime integer* key then survives every hop: `convertMapKeys`

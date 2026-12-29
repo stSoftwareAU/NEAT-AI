@@ -291,8 +291,8 @@ Deno.test(
 
     const offspring = breedWithRetries(mother, father);
 
-    // Father memetic fallback path in Offspring.ts: if mother has no memetic,
-    // tries memeticUpdate(father, child). Result depends on topology compatibility.
+    // With no record on the mother, the child takes up the father's. Whether it
+    // can depends on topology compatibility.
     if (offspring.memetic) {
       assert(
         typeof offspring.memetic.generation === "number",

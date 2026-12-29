@@ -96,6 +96,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4490:** NEAT-AI-core keeps a creature's memetic record: what a child
+  or a mutated creature takes up from its parent, putting a creature back to
+  what its record says, and which way its biases and weights have been heading.
+  The TypeScript that did is deleted. The same creatures and records give the
+  same answers. One thing changes: when a turn's mutations change nothing but
+  its repair does, the creature keeps what still fits of its record.
+
 - **Issue #4470:** Rust, in `libneat_ai`, builds discovery's candidates: added
   synapses and neurons, changed squashes, removals, coordinated plans, combined
   candidates, and those that the caches supply. It also applies a cached entry
