@@ -94,6 +94,13 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   generation does means recording them again in the same change. The longer runs
   it has to match are frozen in
   [`bench/evolution/README.md`](./bench/evolution/README.md).
+- **Training lifecycle fixtures** — recorded `trainDir` runs in JSON
+  [`test/fixtures/training/README.md`](./test/fixtures/training/README.md); gate
+  test
+  [`test/architecture/training/TrainingLifecycleParity.ts`](./test/architecture/training/TrainingLifecycleParity.ts)
+  (Issue #4489). They record what `trainDir` did before its lifecycle logic
+  moved to Rust, so change an answer only when training is meant to behave
+  differently.
 - **Crossover corpus** — the language-neutral JSON cases
   [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
   gate test
