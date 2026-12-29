@@ -10,12 +10,9 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
-import {
-  extractSubgraphs,
-  subgraphTransplant,
-} from "@breed/SubgraphTransplant.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { getTag } from "@stsoftware/tags/mod";
+import { subgraphTransplant } from "./BetweenSpecies.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -100,44 +97,6 @@ function createRecipient(): Creature {
     ],
   );
 }
-
-Deno.test(
-  "extractSubgraphs finds connected hidden neuron clusters",
-  () => {
-    const donor = createDonorWithSubgraph();
-    const donorExport = donor.exportJSON();
-
-    const subgraphs = extractSubgraphs(donorExport);
-    assert(subgraphs.length > 0, "Should find at least one subgraph");
-
-    // Each subgraph should have between 2 and 5 neurons
-    for (const sg of subgraphs) {
-      assert(
-        sg.neuronUuids.length >= 2 && sg.neuronUuids.length <= 5,
-        `Subgraph should have 2-5 neurons, got ${sg.neuronUuids.length}`,
-      );
-    }
-  },
-);
-
-Deno.test(
-  "extractSubgraphs returns subgraphs with internal connections",
-  () => {
-    const donor = createDonorWithSubgraph();
-    const donorExport = donor.exportJSON();
-
-    const subgraphs = extractSubgraphs(donorExport);
-    assert(subgraphs.length > 0, "Should find at least one subgraph");
-
-    // Each subgraph should have at least one internal synapse
-    for (const sg of subgraphs) {
-      assert(
-        sg.internalSynapses.length > 0,
-        "Each subgraph must have at least one internal connection",
-      );
-    }
-  },
-);
 
 Deno.test(
   "subgraphTransplant produces valid offspring",
@@ -320,7 +279,7 @@ Deno.test(
 );
 
 Deno.test(
-  "subgraphTransplant with single hidden neuron donor returns undefined",
+  "a donor with a single hidden neuron has nothing to transplant",
   () => {
     // Donor with only 1 hidden neuron — can't form a 2+ subgraph
     const father = buildCreature(
@@ -334,12 +293,17 @@ Deno.test(
     );
     const mother = createRecipient();
 
-    const offspring = subgraphTransplant(mother, father);
-    assertEquals(
-      offspring,
-      undefined,
-      "Should return undefined when donor has no viable subgraph",
-    );
+    // Another way of crossing makes the child, though not every time.
+    let children = 0;
+    for (let i = 0; i < 50; i++) {
+      const offspring = subgraphTransplant(mother, father);
+      if (!offspring) continue;
+      children++;
+      for (const neuron of offspring.exportJSON().neurons) {
+        assert(getTag(neuron, "approach") !== "transplant", neuron.uuid);
+      }
+    }
+    assert(children > 0, "Another way of crossing should make a child");
   },
 );
 

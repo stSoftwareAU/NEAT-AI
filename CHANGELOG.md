@@ -308,6 +308,9 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4523:** training a forward-only creature with synthetic synapses no
+  longer fails when its neurons are not listed in order of depth. Pairs that
+  would run backward are left out.
 - **Issue #4518:** one failed discovery candidate no longer blocks every other
   change of the same kind to a large creature. A cache key longer than 200
   characters was cut, which left the same start for all of them. It now ends
@@ -514,6 +517,26 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   replaces it. One answer changes on purpose: a `legacy-neuron-…` name, which
   core gives a neuron from a file older than UUIDs, no longer counts as a neuron
   the two parents share.
+
+- **Issue #4478:** a father takes his mother's neuron names in `neat-core`
+  (`father_renames`), and the TypeScript that matched the two parents' neurons
+  is deleted. Nothing exported from `mod.ts` changes. One answer changes on
+  purpose: a `legacy-neuron-…` name is neither treated as shared nor given to
+  the father.
+
+- **Issue #4479:** `neat-core` makes the child of two parents (`breed`), and the
+  TypeScript crossover, grafting, transplant and input-weight blend are deleted.
+  Gone from the API: `geneticCompatibilityMs`, `sortNeuronsMs` and
+  `batchConnectionMs` in the breeding times of a `generation_complete` event,
+  whose work is now in `alignmentCrossoverMs`. The breeding stages
+  `crossover-compatibility`, `-alignment`, `-sort` and `-connections` are one,
+  `crossover-core`. Two parents from files older than UUIDs no longer count as
+  sharing a neuron because both have the same `legacy-neuron-…` name.
+
+- **Issue #4480:** `neat-core` chooses the parents: power, fitness proportionate
+  and tournament selection, fitness sharing, group-relative advantage, the soft
+  compatibility gate and the most diverse father. The TypeScript arithmetic is
+  deleted. The same scores and random draws give the same parents.
 
 - **Issue #4421:** the TypeScript squash maths and per-neuron compiled functions
   that nothing called. The first traced activation no longer builds a

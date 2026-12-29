@@ -158,10 +158,7 @@ function printResultsTable(
   // Issue #2284: Collect breeding sub-phase data
   const breedingSubPhases: Record<string, number[]> = {
     parentSelection: [],
-    geneticCompatibility: [],
     alignmentCrossover: [],
-    sortNeurons: [],
-    batchConnection: [],
     postBreedingRepair: [],
   };
   const offspringCounts: number[] = [];
@@ -186,10 +183,7 @@ function printResultsTable(
     if (t.breedingSubPhases) {
       const bp = t.breedingSubPhases;
       breedingSubPhases.parentSelection.push(bp.parentSelectionMs);
-      breedingSubPhases.geneticCompatibility.push(bp.geneticCompatibilityMs);
       breedingSubPhases.alignmentCrossover.push(bp.alignmentCrossoverMs);
-      breedingSubPhases.sortNeurons.push(bp.sortNeuronsMs);
-      breedingSubPhases.batchConnection.push(bp.batchConnectionMs);
       breedingSubPhases.postBreedingRepair.push(bp.postBreedingRepairMs);
       offspringCounts.push(bp.offspringCount);
     }
