@@ -199,9 +199,11 @@ fn check(name: &str, found: &Found, expected: &JsonObject) {
             (found.current_error, "currentError"),
         ] {
             let expected = number(expected.get(field));
+            // The activations are of single precision, and their last figure is
+            // up to the maths library of the system.
             let difference = (found - expected).abs();
             assert!(
-                difference <= 1e-9 * expected.abs(),
+                difference <= 1e-6 * expected.abs(),
                 "{name}: {field} is {found}, not {expected}"
             );
         }
