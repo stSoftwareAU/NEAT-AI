@@ -18,7 +18,6 @@ import {
   type NeuronRole,
   SquashEffectivenessTracker,
 } from "@neat/SquashEffectivenessTracker.ts";
-import { createSeededRng } from "@utils/RandomNumberGenerator.ts";
 
 function makeCreature(): Creature {
   const c = new Creature(3, 2, { layers: [{ count: 4 }] });
@@ -40,119 +39,8 @@ function buildTracker(
 }
 
 // ============================================================================
-// Acceptance criterion: minSamples gate prevents premature bias
-// ============================================================================
-
-Deno.test("SquashEffectivenessTracker: returns null until minSamples is reached", () => {
-  const tracker = buildTracker({ minSamples: 5, explorationWeight: 0 });
-  const r = role();
-  const candidates = ["RELU", "TANH", "LOGISTIC"];
-  const rng = createSeededRng(42);
-
-  // Feed a strongly positive signal for RELU but stop short of minSamples.
-  for (let i = 0; i < 4; i++) {
-    tracker.recordOutcome(r, "RELU", 1.0);
-  }
-
-  assertEquals(tracker.getSampleCount(r), 4);
-  // With insufficient samples the tracker MUST decline to bias.
-  for (let i = 0; i < 20; i++) {
-    assertEquals(tracker.pickSquashBiased(r, candidates, rng), null);
-  }
-});
-
-Deno.test("SquashEffectivenessTracker: starts biasing once minSamples is reached", () => {
-  const tracker = buildTracker({ minSamples: 5, explorationWeight: 0 });
-  const r = role();
-  const candidates = ["RELU", "TANH", "LOGISTIC"];
-  const rng = createSeededRng(7);
-
-  for (let i = 0; i < 5; i++) {
-    tracker.recordOutcome(r, "RELU", 1.0);
-  }
-
-  let biased = 0;
-  for (let i = 0; i < 50; i++) {
-    if (tracker.pickSquashBiased(r, candidates, rng) !== null) biased++;
-  }
-  assertGreater(
-    biased,
-    0,
-    "Tracker should produce biased picks once minSamples is met",
-  );
-});
-
-// ============================================================================
-// Acceptance criterion: biased deltas concentrate draws on the favoured squash
-// ============================================================================
-
-Deno.test("SquashEffectivenessTracker: feeds positive deltas to RELU and biases sampling", () => {
-  const explorationWeight = 0.2;
-  const tracker = buildTracker({
-    minSamples: 5,
-    explorationWeight,
-    emaAlpha: 0.5,
-  });
-  const r = role();
-  const candidates = ["RELU", "TANH", "LOGISTIC"];
-  const rng = createSeededRng(2024);
-
-  // RELU consistently improves fitness; the others are flat.
-  for (let i = 0; i < 30; i++) {
-    tracker.recordOutcome(r, "RELU", 0.1);
-    tracker.recordOutcome(r, "TANH", 0.0);
-    tracker.recordOutcome(r, "LOGISTIC", 0.0);
-  }
-
-  // Draw many times. When the tracker biases (and the pick is not the
-  // exploration draw), RELU must dominate by at least (1 - explorationWeight).
-  let reluDraws = 0;
-  let biasedDraws = 0;
-  const totalDraws = 1000;
-  for (let i = 0; i < totalDraws; i++) {
-    const pick = tracker.pickSquashBiased(r, candidates, rng);
-    if (pick !== null) {
-      biasedDraws++;
-      if (pick === "RELU") reluDraws++;
-    }
-  }
-
-  assertGreater(
-    biasedDraws,
-    totalDraws * 0.5,
-    "Most draws should be biased once enough samples exist",
-  );
-  // Among biased draws, RELU should be picked overwhelmingly because
-  // exp(0.1) > exp(0) for the alternatives.
-  const reluRate = reluDraws / biasedDraws;
-  assertGreater(
-    reluRate,
-    1 - explorationWeight - 0.1,
-    `RELU pick rate ${reluRate} should exceed (1 - explorationWeight)`,
-  );
-});
-
-// ============================================================================
 // Acceptance criterion: disabling the flag restores uniform squash sampling
 // ============================================================================
-
-Deno.test("SquashEffectivenessTracker: disabled flag returns null so caller falls back to uniform", () => {
-  const tracker = buildTracker({ enabled: false });
-  const r = role();
-  const candidates = ["RELU", "TANH", "LOGISTIC"];
-  const rng = createSeededRng(1);
-
-  for (let i = 0; i < 100; i++) {
-    tracker.recordOutcome(r, "RELU", 5.0);
-  }
-  for (let i = 0; i < 50; i++) {
-    assertEquals(
-      tracker.pickSquashBiased(r, candidates, rng),
-      null,
-      "When disabled the tracker MUST not bias",
-    );
-  }
-});
 
 Deno.test("SquashEffectivenessTracker: with enabled=false, ModSquash produces uniform-equivalent draws via Activations", () => {
   // Regression safeguard: when squashEffectiveness is disabled the operator

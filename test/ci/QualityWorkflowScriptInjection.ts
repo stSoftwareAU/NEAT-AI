@@ -14,6 +14,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
+import { parse } from "@std/yaml";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
 const WORKFLOW = join(REPO_ROOT, ".github/workflows/quality.yml");
@@ -135,27 +136,53 @@ Deno.test(
   },
 );
 
-Deno.test(
-  "quality.yml git checkout uses '--' end-of-options sentinel for branch names (Issue #2709)",
-  async () => {
-    const source = await Deno.readTextFile(WORKFLOW);
-    // A branch name starting with '-' would otherwise be parsed as an
-    // option. The suggested fix appends `--` to both checkout commands.
-    // We require that any `git checkout … "$BRANCH_NAME"` in this
-    // workflow ends with `--` (either before or after the argument as
-    // appropriate for the form).
-    const checkoutLines = source.split("\n").filter((l) =>
-      /git checkout\b/.test(l) && /\$BRANCH_NAME/.test(l)
-    );
-    assert(
-      checkoutLines.length > 0,
-      'expected at least one `git checkout "$BRANCH_NAME"` invocation in quality.yml',
-    );
-    for (const line of checkoutLines) {
-      assert(
-        /--/.test(line),
-        `git checkout with $BRANCH_NAME must use '--' end-of-options sentinel: ${line.trim()}`,
-      );
-    }
-  },
-);
+/** Runs quality.yml's branch guard; gives its exit code and its outputs. */
+async function branchGuard(
+  branch: string,
+): Promise<{ code: number; output: string }> {
+  const workflow = parse(await Deno.readTextFile(WORKFLOW)) as {
+    jobs: Record<string, { steps: { id?: string; run?: string }[] }>;
+  };
+  const script = workflow.jobs["push-fixes"].steps.find((step) =>
+    step.id === "branch_setup"
+  )?.run;
+  assert(script, "quality.yml must check the branch name before the push");
+  const outputFile = await Deno.makeTempFile({ prefix: "branch-guard-" });
+  try {
+    const { code } = await new Deno.Command("bash", {
+      args: ["-eo", "pipefail", "-c", script],
+      env: {
+        EVENT_NAME: "pull_request",
+        PR_HEAD_REF: branch,
+        GITHUB_REF_NAME: "1/merge",
+        GITHUB_OUTPUT: outputFile,
+      },
+      stdout: "null",
+      stderr: "null",
+    }).output();
+    return { code, output: await Deno.readTextFile(outputFile) };
+  } finally {
+    await Deno.remove(outputFile);
+  }
+}
+
+Deno.test("quality.yml hands an ordinary branch name to the push (Issue #2709)", async () => {
+  assertEquals(await branchGuard("claude/issue-2709_a.b"), {
+    code: 0,
+    output: "branch_name=claude/issue-2709_a.b\n",
+  });
+});
+
+for (
+  const [branch, why] of [
+    ["-f", "git would read it as an option"],
+    ["a;id", "the shell would act on it"],
+    ["$(id)", "it holds a command substitution"],
+    ["Develop", "it is protected"],
+    ["main", "it is protected"],
+  ]
+) {
+  Deno.test(`quality.yml refuses to push to ${branch}: ${why} (Issue #2709)`, async () => {
+    assertEquals(await branchGuard(branch), { code: 1, output: "" });
+  });
+}

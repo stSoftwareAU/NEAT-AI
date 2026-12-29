@@ -28,10 +28,9 @@
  *
  * Configuration comes from `NeatOptions.rustScorer` layered over the
  * `NEAT_AI_RUST_SCORER_*` environment variables, both read in Rust
- * (`neat-ai/src/options/scorer.rs`). The `__`-prefixed
- * exports are test seams: under `deno test --parallel` every test file shares
- * one OS environment, so tests must override module state rather than
- * `Deno.env` (Issue #3234).
+ * (`neat-ai/src/options/scorer.rs`). The `__`-prefixed exports are test seams:
+ * under `deno test --parallel` every test file shares one OS environment, so
+ * tests must override module state rather than `Deno.env` (Issue #3234).
  */
 import { join, resolve } from "@std/path";
 import type { Creature } from "@creature";

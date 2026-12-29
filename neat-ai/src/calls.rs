@@ -4,6 +4,7 @@
 //! `src/utils/NeatAiLibrary.ts` is the other side of these. They go when the
 //! TypeScript package does (NEAT-AI#4458).
 
+use std::cell::RefCell;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -11,12 +12,19 @@ use jiff::Timestamp;
 use neat_core::{JsonObject, JsonValue};
 
 use crate::Error;
+use crate::discovery::cache_entry::Attempt;
 use crate::discovery::cache_eviction::{prune_cache, prune_obsolete};
 use crate::discovery::cache_key::{Candidate, build_cache_key};
-use crate::discovery::failure_cache::{self, Failure};
-use crate::discovery::prediction_trace;
+use crate::discovery::subnetwork_index::{SubnetworkIndex, Wiring, focal_neuron};
+use crate::discovery::success_cache::{self, Removal};
+use crate::discovery::{failure_cache, prediction_trace};
 use crate::js_text::compact;
 use crate::options::{self, Environment, Host, RustScorer, Value};
+
+thread_local! {
+    /// What this JavaScript thread tried so far. Each worker has its own.
+    static INDEX: RefCell<SubnetworkIndex> = RefCell::default();
+}
 
 /// Answers `request` with JSON text.
 pub fn answer(request: &str) -> Result<String, Error> {
@@ -51,6 +59,8 @@ pub fn answer(request: &str) -> Result<String, Error> {
                 ("evictedCount", JsonValue::Number(left.evicted_count as f64)),
             ]
         }
+        // Only packages before Issue #4468 make this call. It goes with version 1 of
+        // the contract.
         "discovery.pruneObsolete" => {
             let evicted = prune_obsolete(
                 request.path("cacheDir")?,
@@ -67,6 +77,49 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "options.rustScorer" => {
             let scorer = RustScorer::resolve(&Value::Undefined, &request.environment()?)?;
             vec![("config", scorer.to_json())]
+        }
+        "discovery.recordSuccess" => record_success(&request)?,
+        "discovery.listSuccesses" => {
+            let entries = success_cache::list(request.path("cacheDir")?)?;
+            let entries = entries.into_iter().map(JsonValue::Object).collect();
+            vec![("entries", JsonValue::Array(entries))]
+        }
+        "discovery.successfulRemovals" => {
+            let removals = success_cache::successful_removals(request.path("cacheDir")?)?;
+            let removals = removals.into_iter().map(removal).collect();
+            vec![("removals", JsonValue::Array(removals))]
+        }
+        "discovery.archiveSuccess" => {
+            success_cache::archive(
+                request.path("cacheDir")?,
+                request.text("changeType")?,
+                request.text("key")?,
+            )?;
+            vec![]
+        }
+        "discovery.pruneArchive" => {
+            let evicted = success_cache::prune_archive(
+                request.path("cacheDir")?,
+                request.milliseconds("ttlMs")?,
+                SystemTime::now(),
+            )?;
+            vec![("evictedCount", JsonValue::Number(evicted as f64))]
+        }
+        "discovery.indexedKeys" => {
+            let patterns = Wiring::new(request.object("creature")?)?.patterns()?;
+            let keys = INDEX.with_borrow_mut(|index| {
+                let keys = patterns.iter().flat_map(|pattern| index.look_up(pattern));
+                keys.map(JsonValue::String).collect()
+            });
+            vec![("keys", JsonValue::Array(keys))]
+        }
+        "discovery.indexCount" => {
+            let count = INDEX.with_borrow(SubnetworkIndex::count);
+            vec![("count", JsonValue::Number(count as f64))]
+        }
+        "discovery.clearIndex" => {
+            INDEX.take();
+            vec![]
         }
         other => return Err(Error::invalid(format!("there is no call named '{other}'"))),
     };
@@ -102,27 +155,62 @@ fn resolve_options(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, 
 }
 
 fn record_failure(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
-    let failure = Failure {
-        candidate: request.candidate()?,
-        base: request.optional("base").and_then(JsonValue::as_object),
-        metadata: request.object("metadata")?,
-        discovery_version: request
-            .optional("discoveryVersion")
-            .and_then(JsonValue::as_str),
-        rust_request: request.optional("rustRequest"),
-    };
-    let Some(entry) = failure_cache::record(request.path("cacheDir")?, &failure, Timestamp::now())?
-    else {
-        return Ok(vec![("key", JsonValue::Null)]);
-    };
-    let key = entry.get("key").cloned().unwrap_or(JsonValue::Null);
-    let mut answer = vec![("key", key)];
-    if request.optional("trace").is_some_and(JsonValue::is_truthy) {
+    let failure = request.attempt()?;
+    let entry = failure_cache::record(request.path("cacheDir")?, &failure, Timestamp::now())?;
+    let mut answer = recorded(request, &failure, entry.as_ref())?;
+    if let Some(entry) = entry
+        && request.optional("trace").is_some_and(JsonValue::is_truthy)
+    {
         let lines = prediction_trace::lines(&entry);
         let lines = lines.into_iter().map(JsonValue::String).collect();
         answer.push(("trace", JsonValue::Array(lines)));
     }
     Ok(answer)
+}
+
+fn record_success(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+    let success = request.attempt()?;
+    let entry = success_cache::record(request.path("cacheDir")?, &success, Timestamp::now())?;
+    recorded(request, &success, entry.as_ref())
+}
+
+/// Files a new `entry` in the index and answers with its key, or with null when
+/// nothing was written. `indexSize` is how many entries the index may hold.
+/// Without it there is no index: packages before Issue #4468 kept their own.
+fn recorded(
+    request: &Request,
+    attempt: &Attempt,
+    entry: Option<&JsonObject>,
+) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+    let Some(key) = entry.and_then(|entry| entry.get("key")?.as_str()) else {
+        return Ok(vec![("key", JsonValue::Null)]);
+    };
+    if request.optional("indexSize").is_some()
+        && let Some(base) = attempt.base
+        && let Some(uuid) = focal_neuron(attempt.candidate.change)
+        && let Some(pattern) = Wiring::new(base)?.pattern(uuid)?
+    {
+        let limit = request.count("indexSize")?;
+        INDEX.with_borrow_mut(|index| {
+            if index.limit() != limit {
+                *index = SubnetworkIndex::new(limit);
+            }
+            index.insert(&pattern, key);
+        });
+    }
+    Ok(vec![("key", JsonValue::String(key.to_string()))])
+}
+
+fn removal(removal: Removal) -> JsonValue {
+    let fields = [
+        ("neuronUuid", JsonValue::String(removal.neuron_uuid)),
+        ("scoreDelta", JsonValue::Number(removal.score_delta)),
+        ("candidateScore", JsonValue::Number(removal.candidate_score)),
+        ("originalScore", JsonValue::Number(removal.original_score)),
+        ("timestamp", JsonValue::String(removal.timestamp)),
+    ];
+    let fields = fields.map(|(name, value)| (name.to_string(), value));
+    JsonValue::Object(JsonObject::from_pairs(fields))
 }
 
 /// A request, read field by field. A field that is missing or of the wrong kind
@@ -194,6 +282,18 @@ impl<'a> Request<'a> {
         Ok(Candidate {
             change: self.object("change")?,
             creature: self.object("creature")?,
+        })
+    }
+
+    fn attempt(&self) -> Result<Attempt<'a>, Error> {
+        Ok(Attempt {
+            candidate: self.candidate()?,
+            base: self.optional("base").and_then(JsonValue::as_object),
+            metadata: self.object("metadata")?,
+            discovery_version: self
+                .optional("discoveryVersion")
+                .and_then(JsonValue::as_str),
+            rust_request: self.optional("rustRequest"),
         })
     }
 }

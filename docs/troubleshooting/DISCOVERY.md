@@ -38,13 +38,14 @@ The build script installs the library to `~/.cargo/lib/`.
 
 ## 🔧 Installing libneat_ai
 
-**Symptom:** a discovery run stops with "NEAT-AI needs its Rust library,
-libneat_ai.so, and it is in none of: …".
+**Symptom:** a run stops with "NEAT-AI needs its Rust library, libneat_ai.so,
+and it is in none of: …".
 
-Discovery's failure cache is part of NEAT-AI's own Rust library
-([RUST_LIBRARY.md](../RUST_LIBRARY.md)), which is separate from
-NEAT-AI-Discovery's. Every machine that runs discovery needs both. The package
-on JSR does not carry it, so install it from a checkout of this repository:
+The options of evolution and discovery's caches are read in NEAT-AI's own Rust
+library ([RUST_LIBRARY.md](../RUST_LIBRARY.md)). Every machine that evolves,
+scores a folder or runs discovery needs it. NEAT-AI-Discovery's library is a
+separate one, which only discovery needs. The package on JSR does not carry it,
+so install it from a checkout of this repository:
 
 ```bash
 cd NEAT-AI
@@ -58,11 +59,13 @@ restricted permissions needs `--allow-ffi` as well.
 ## 🔧 A cache file cannot be used
 
 **Symptom:** a discovery run stops with a `CACHE_UNUSABLE` error that names a
-file in the failure cache.
+file in the failure or success cache.
 
 The file is damaged, was written by another version, or cannot be read or
 written. Check the disk and the permissions. If the file itself is damaged,
-delete that one file: the run then evaluates its candidate again.
+delete that one file. In the failure cache, the run then evaluates its candidate
+again. In the success cache, that one success is not tried again on later
+creatures.
 
 ## 🔧 Setting NEAT_AI_DISCOVERY_LIB_PATH
 

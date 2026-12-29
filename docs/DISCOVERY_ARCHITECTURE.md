@@ -625,6 +625,15 @@ candidate.
 - `getSuccessfulRemovalDetails()` — Returns structured details including score
   delta and timing for better prioritisation (#1733).
 
+**Archive:** an entry that no longer helps is moved to `obsolete/`, beside the
+success cache's own folder, and removed from there once it is old enough.
+
+**Index:** recording a success or failure also files its key under the wiring
+around the neuron that it changed: that neuron, its synapses and its neighbours,
+without their names. Supplementation tries the entries filed under the wiring of
+the current creature first (#2531). `subnetworkIndexSize` limits the index. Past
+that, the wiring that was used the longest time ago is forgotten.
+
 ### ❌ Failure Cache
 
 The failure cache prevents re-evaluation of candidates known to produce no
@@ -639,11 +648,12 @@ failures never waste worker time.
 - Exception: `combo-successful` **is** cached because it is keyed by the
   resulting creature structure, not the combination recipe.
 
-The cache, its keys and its eviction are Rust, in this repository's `neat-ai`
-crate ([RUST_LIBRARY.md](RUST_LIBRARY.md)). `FailureCache.ts` and
-`DiscoveryCacheEviction.ts` only call it. An entry is written to a temporary
-file and renamed into place, so a reader never sees half of one. A cache file
-that cannot be read stops the run with a `CACHE_UNUSABLE` error that names it.
+Both caches, their keys, index and eviction are Rust, in this repository's
+`neat-ai` crate ([RUST_LIBRARY.md](RUST_LIBRARY.md)). `SuccessCache.ts`,
+`FailureCache.ts`, `SubnetworkHashIndex.ts` and `DiscoveryCacheEviction.ts` only
+call it. An entry is written to a temporary file and renamed into place, so a
+reader never sees half of one. A cache file that cannot be read stops the run
+with a `CACHE_UNUSABLE` error that names it.
 
 > [!NOTE]
 > **Entry metadata** includes prediction diagnostics — comparing expected vs

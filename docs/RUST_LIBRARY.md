@@ -94,9 +94,10 @@ The choice of parents goes to core because it is arithmetic on scores and
 distances with draws from the caller. The species and budgets that feed it stay
 with the loop.
 
-The crate is in [`neat-ai/`](../neat-ai). Its first piece is the discovery
-failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)),
-part of #4455. The options of evolution
+The crate is in [`neat-ai/`](../neat-ai). Its first pieces are the discovery
+failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)) and
+success cache ([#4468](https://github.com/stSoftwareAU/NEAT-AI/issues/4468)),
+parts of #4455. The options of evolution
 ([#4494](https://github.com/stSoftwareAU/NEAT-AI/issues/4494)) came next from
 #4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them.
 
