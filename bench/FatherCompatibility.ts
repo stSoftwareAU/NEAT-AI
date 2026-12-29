@@ -1,14 +1,9 @@
 /**
- * Benchmark for createCompatibleFather performance optimisation.
- *
- * Issue #1034: Avoid JSON exports in parent selection compatibility check.
- *
- * This benchmark compares:
- * 1. Original approach: Export both parents to JSON, then run compatibility check
- * 2. Optimised approach: Work directly with Creature objects, avoiding double export
+ * How long a father takes to get his mother's names (Issues #1034, #4478), from
+ * two exports and from two loaded creatures.
  *
  * Run with:
- *   deno bench --allow-read --allow-write bench/FatherCompatibility.ts
+ *   deno bench --allow-read --allow-env --allow-ffi bench/FatherCompatibility.ts
  */
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
@@ -16,6 +11,9 @@ import {
   createCompatibleFather,
   createCompatibleFatherFromCreatures,
 } from "@breed/Father.ts";
+import { initWasmActivation } from "@wasm/mod.ts";
+
+await initWasmActivation();
 
 /**
  * Creates a creature with many neurons and synapses to simulate a large creature.
@@ -131,9 +129,9 @@ console.log(
   `Synapses: Mother=${motherJson.synapses.length}, Father=${fatherJson.synapses.length}`,
 );
 
-// Benchmark the complete compatibility check including the final Creature.fromJSON
+// With loading the answer, as breeding does.
 Deno.bench({
-  name: "Original (with exportJSON)",
+  name: "Exports made, aligned and loaded",
   fn() {
     const motherExport = mother.exportJSON();
     const fatherExport = father.exportJSON();
@@ -143,25 +141,24 @@ Deno.bench({
 });
 
 Deno.bench({
-  name: "Optimised (direct Creature access)",
+  name: "Loaded creatures aligned and loaded",
   fn() {
     const result = createCompatibleFatherFromCreatures(mother, father);
     Creature.fromJSON(result);
   },
 });
 
-// Also benchmark just the export overhead to show where time is saved
 Deno.bench({
-  name: "Export overhead only (mother + father)",
+  name: "The two exports alone",
   fn() {
     mother.exportJSON();
     father.exportJSON();
   },
 });
 
-// Benchmark just the compatibility check logic (no Creature.fromJSON)
+// Without loading the answer.
 Deno.bench({
-  name: "Original compatibility only",
+  name: "Exports made and aligned",
   fn() {
     const motherExport = mother.exportJSON();
     const fatherExport = father.exportJSON();
@@ -170,22 +167,18 @@ Deno.bench({
 });
 
 Deno.bench({
-  name: "Optimised compatibility only",
+  name: "Loaded creatures aligned",
   fn() {
     createCompatibleFatherFromCreatures(mother, father);
   },
 });
 
-// Issue #1444: Benchmark key generation with pre-exported data
-// This isolates the createCompatibleFather logic (including key map generation)
-// from the exportJSON overhead, showing the improvement from consolidating
-// the spread-and-sort into buildSynapseMaps.
-const preExportedMother = mother.exportJSON();
-const preExportedFather = father.exportJSON();
+const exportedMother = mother.exportJSON();
+const exportedFather = father.exportJSON();
 
 Deno.bench({
-  name: "createCompatibleFather (pre-exported, key gen only)",
+  name: "From two exports, already made",
   fn() {
-    createCompatibleFather(preExportedMother, preExportedFather);
+    createCompatibleFather(exportedMother, exportedFather);
   },
 });

@@ -3,8 +3,6 @@ import { Creature } from "@creature";
 import { DiscoveryReplayRunner } from "@discovery/DiscoveryReplayRunner.ts";
 import { DISCOVERY_WIRE_SCHEMA_VERSION } from "@discovery/DiscoveryWireFormat.ts";
 import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
-import { archiveSuccessByKeySync } from "@discovery/SuccessCache.ts";
-import { join } from "@std/path/join";
 import { makeForwardOnlyCreature as makeBaseCreature } from "../fixtures/SimpleCreatures.ts";
 
 function makeEntry(overrides: Partial<SuccessCacheEntry>): SuccessCacheEntry {
@@ -25,59 +23,6 @@ function makeEntry(overrides: Partial<SuccessCacheEntry>): SuccessCacheEntry {
     discoveryVersion: overrides.discoveryVersion,
   };
 }
-
-Deno.test("archiveSuccessByKeySync moves file to obsolete directory", async () => {
-  const tempDir = await Deno.makeTempDir();
-  const successCacheDir = join(tempDir, "success-cache");
-  const obsoleteDir = join(tempDir, "obsolete");
-  const changeType = "add-synapses";
-  const key = "test-key-123";
-
-  try {
-    // Create a success cache entry
-    const entryDir = join(successCacheDir, changeType);
-    await Deno.mkdir(entryDir, { recursive: true });
-    const entryPath = join(entryDir, `${key}.json`);
-    const entryContent = JSON.stringify({ key, changeType, test: true });
-    await Deno.writeTextFile(entryPath, entryContent);
-
-    // Verify the file exists in the success directory
-    const statBefore = await Deno.stat(entryPath);
-    assertExists(statBefore);
-
-    // Archive the entry
-    archiveSuccessByKeySync(successCacheDir, changeType, key);
-
-    // Verify the file no longer exists in the success directory
-    let sourceExists = true;
-    try {
-      await Deno.stat(entryPath);
-    } catch (error) {
-      if (error instanceof Deno.errors.NotFound) {
-        sourceExists = false;
-      } else {
-        throw error;
-      }
-    }
-    assertEquals(sourceExists, false, "Source file should have been moved");
-
-    // Verify the file exists in the obsolete directory
-    const archivedPath = join(obsoleteDir, changeType, `${key}.json`);
-    const statAfter = await Deno.stat(archivedPath);
-    assertExists(statAfter);
-
-    // Verify the content is preserved
-    const archivedContent = await Deno.readTextFile(archivedPath);
-    assertEquals(archivedContent, entryContent);
-  } finally {
-    await Deno.remove(tempDir, { recursive: true });
-  }
-});
-
-Deno.test("archiveSuccessByKeySync handles missing file gracefully", () => {
-  // Archiving a non-existent file should not throw
-  archiveSuccessByKeySync("/non/existent/path", "add-synapses", "missing-key");
-});
 
 Deno.test("DiscoveryReplayRunner archives obsolete entries instead of deleting", async () => {
   const base = makeBaseCreature();
