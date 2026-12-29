@@ -1,21 +1,14 @@
 /**
- * Tests for the GRPO-style group-relative advantage helpers exposed
- * from `ParentSelection.ts` (Issue #2527).
- *
- * Verifies that `buildGroupRelativeAdvantageMap` and
- * `buildCohortStdContext` produce sensible outputs over a synthetic
- * genus with multiple species — including the small-species fallback
- * behaviour mandated by the issue.
+ * Tests for `buildCohortStdContext` (Issue #2527): how far a genus's scores
+ * spread, over everyone and within each species. The advantage map built on
+ * the scores is NEAT-AI-core's to test (`neat-core/tests/parent_choice.rs`).
  */
 
-import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { Genus } from "@neat/Genus.ts";
-import {
-  buildCohortStdContext,
-  buildGroupRelativeAdvantageMap,
-} from "@breed/ParentSelection.ts";
+import { buildCohortStdContext } from "@breed/ParentSelection.ts";
 
 function makeCreature(
   hiddenUuid: string,
@@ -41,78 +34,6 @@ function makeCreature(
   addTag(creature, "score", score.toString());
   return creature;
 }
-
-Deno.test(
-  "buildGroupRelativeAdvantageMap: large species use within-species advantage",
-  () => {
-    // Five-creature species — above the default minCohortSize of 4 —
-    // so the per-species advantage should be the active signal.
-    const creatures = [
-      makeCreature("h-1", 0.1, "LOGISTIC"),
-      makeCreature("h-2", 0.3, "LOGISTIC"),
-      makeCreature("h-3", 0.5, "LOGISTIC"),
-      makeCreature("h-4", 0.7, "LOGISTIC"),
-      makeCreature("h-5", 0.9, "LOGISTIC"),
-    ];
-    const genus = new Genus();
-    for (const c of creatures) genus.addCreature(c);
-
-    const map = buildGroupRelativeAdvantageMap(genus, { minCohortSize: 4 });
-    assertEquals(map.size, 5);
-
-    // The middle (mean) entry has ~zero advantage; below-mean entries
-    // are negative, above-mean positive.
-    assert(map.get(creatures[0].uuid!)! < 0);
-    assert(map.get(creatures[1].uuid!)! < 0);
-    assertAlmostEquals(map.get(creatures[2].uuid!)!, 0, 1e-6);
-    assert(map.get(creatures[3].uuid!)! > 0);
-    assert(map.get(creatures[4].uuid!)! > 0);
-  },
-);
-
-Deno.test(
-  "buildGroupRelativeAdvantageMap: small species fall back to generation cohort",
-  () => {
-    // Create three "species" of 1 creature each (all hidden uuids
-    // differ → distinct species keys). Each species is below the
-    // default `minCohortSize: 4`, so the helper must fall back to the
-    // generation-wide cohort.
-    const creatures = [
-      makeCreature("h-1", 1.0, "LOGISTIC"),
-      makeCreature("h-2", 2.0, "TANH"),
-      makeCreature("h-3", 3.0, "RELU"),
-    ];
-    const genus = new Genus();
-    for (const c of creatures) genus.addCreature(c);
-
-    const map = buildGroupRelativeAdvantageMap(genus, { minCohortSize: 4 });
-    assertEquals(map.size, 3);
-
-    // Generation mean = 2; advantages must straddle zero.
-    assert(map.get(creatures[0].uuid!)! < 0);
-    assertAlmostEquals(map.get(creatures[1].uuid!)!, 0, 1e-6);
-    assert(map.get(creatures[2].uuid!)! > 0);
-  },
-);
-
-Deno.test(
-  "buildGroupRelativeAdvantageMap: skips creatures with non-finite scores",
-  () => {
-    const creatures = [
-      makeCreature("h-1", 1.0, "LOGISTIC"),
-      makeCreature("h-2", 2.0, "TANH"),
-      makeCreature("h-3", 3.0, "RELU"),
-    ];
-    creatures[1].score = NaN;
-    const genus = new Genus();
-    for (const c of creatures) genus.addCreature(c);
-
-    const map = buildGroupRelativeAdvantageMap(genus, { minCohortSize: 4 });
-    assert(!map.has(creatures[1].uuid!));
-    assert(map.has(creatures[0].uuid!));
-    assert(map.has(creatures[2].uuid!));
-  },
-);
 
 Deno.test(
   "buildCohortStdContext: returns finite fallback std and per-species std",

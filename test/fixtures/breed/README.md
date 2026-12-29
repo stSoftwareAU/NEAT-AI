@@ -5,10 +5,10 @@ breeding, so the Rust in NEAT-AI-core can be checked against it (Issue #4474).
 The Rust has compared them since Issue #4477 and lined them up since Issue
 #4478.
 
-| File                   | Pins                                                          | Gate                                |
-| ---------------------- | ------------------------------------------------------------- | ----------------------------------- |
-| `distance/cases.json`  | `geneticCompatibility` in `src/breed/GeneticCompatibility.ts` | `test/breed/RustDistanceParity.ts`  |
-| `alignment/cases.json` | `createCompatibleFather` in `src/breed/Father.ts`             | `test/breed/RustAlignmentParity.ts` |
+| File                   | Pins                                                           | Gate                                |
+| ---------------------- | -------------------------------------------------------------- | ----------------------------------- |
+| `distance/cases.json`  | `geneticCompatibility` in `src/breed/GeneticCompatibility.ts`  | `test/breed/RustDistanceParity.ts`  |
+| `alignment/cases.json` | `createCompatibleFatherFromCreatures` in `src/breed/Father.ts` | `test/breed/RustAlignmentParity.ts` |
 
 ## 📌 A case
 
@@ -34,10 +34,7 @@ neurons and synapses in an aligned father is the father's own order.
   them by a hash of their UUIDs. No case here turns on that.
 - **Files older than UUIDs are left out.** Core names their neurons
   `legacy-neuron-at-N`, and a match on such a name must not count as shared
-  ancestry. The TypeScript counted it in distance and still does in alignment.
-- **The live path must agree.** Father selection calls
-  `createCompatibleFatherFromCreatures`, which does the same on loaded
-  creatures. The gate checks that it picks the same names.
+  ancestry. The TypeScript counted it in both.
 
 ## 🔁 Recording again
 
