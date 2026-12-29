@@ -6,8 +6,12 @@
 
 pub mod dataset;
 pub mod finalisation;
+pub mod library;
 pub mod outcome;
 pub mod refusal;
 pub mod request;
 pub mod settings;
 pub mod trace;
+
+// Core owns the shared tag arithmetic; native callers and the FFI use it alike.
+pub use neat_core::{NewbornGraceAgeing, age_newborn_grace, newborn_grace_remaining};

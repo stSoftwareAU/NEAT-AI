@@ -30,6 +30,35 @@ pub fn next(
     })
 }
 
+/// Whether a selected compacted lineage still needs to spend its grace round.
+pub fn age_compact(next: &str, compact: bool, already_aged: bool) -> bool {
+    next == "finish" && compact && !already_aged
+}
+
+/// Chooses "safe", "aggressive" or "none"; safe wins ties and duplicate identities.
+pub fn compact_choice(
+    safe: Option<&str>,
+    aggressive: Option<&str>,
+    safe_score: Option<f64>,
+    aggressive_score: Option<f64>,
+) -> &'static str {
+    match (safe, aggressive) {
+        (None, None) => "none",
+        (_, None) => "safe",
+        (None, _) => "aggressive",
+        (Some(safe), Some(aggressive)) => {
+            if safe != aggressive
+                && matches!((safe_score, aggressive_score),
+                (Some(s), Some(a)) if s.is_finite() && a.is_finite() && a > s)
+            {
+                "aggressive"
+            } else {
+                "safe"
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::next;

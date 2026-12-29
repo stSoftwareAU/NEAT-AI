@@ -11,7 +11,7 @@ use crate::training::refusal::{Candidacy, refusal};
 use crate::training::request::{self, Config, Library, Plan, TrainRequest};
 use crate::training::settings::{self, Settings, SettingsOptions};
 use crate::training::trace::{self, Rows, Synapse};
-use crate::training::{dataset, finalisation};
+use crate::training::{dataset, finalisation, library};
 
 type Answer = Vec<(&'static str, JsonValue)>;
 
@@ -33,56 +33,22 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
             };
             let costs = list("costs")?;
             let weighted = list("weightedCosts")?;
-            let frozen_supported = library.flag("frozen")?;
-            let ordinary = library.flag("ordinary")?;
-            let frozen = request.optional_text("frozen")?;
-            let refusal = if let Some(part) = frozen.filter(|_| !frozen_supported) {
-                Some((
-                    "FROZEN",
-                    format!(
-                        "trainDir runs only on the Rust trainer (libneat_ai_backpropagation), and the loaded library would move the values of a frozen {part}. Update NEAT-AI-Backpropagation to {} or later.",
-                        request.text("frozenMinVersion")?
-                    ),
-                ))
-            } else if cost != "MSE" && !costs.contains(&cost) {
-                let advertised = if costs.is_empty() {
-                    "no cost capability".to_string()
-                } else {
-                    costs.join(", ")
-                };
-                Some((
-                    "COST",
-                    format!(
-                        "trainDir runs only on the Rust trainer (libneat_ai_backpropagation), and the loaded library cannot measure cost {cost} (it advertises {advertised}). Update NEAT-AI-Backpropagation to a release with the cost capability."
-                    ),
-                ))
-            } else if request
-                .optional_text("trainer")?
-                .is_some_and(|t| t != "ordinary" || !ordinary)
-            {
-                Some(("VARIATIONAL", "trainDir trainer must be ordinary and requires the variational capability listing ordinary; update NEAT-AI-Backpropagation.".to_string()))
-            } else if request.flag("outputWeights")? && !weighted.contains(&cost) {
-                let advertised = if !library.flag("outputWeights")? {
-                    "it advertises no outputWeights capability".to_string()
-                } else {
-                    format!(
-                        "it weights only {}",
-                        if weighted.is_empty() {
-                            "no cost".to_string()
-                        } else {
-                            weighted.join(", ")
-                        }
-                    )
-                };
-                Some((
-                    "OUTPUT_WEIGHTS",
-                    format!(
-                        "trainDir runs only on the Rust trainer (libneat_ai_backpropagation), and the loaded library cannot apply outputWeights with cost {cost} ({advertised}). Update NEAT-AI-Backpropagation to a release with the outputWeights capability."
-                    ),
-                ))
-            } else {
-                None
-            };
+            let refusal = library::refusal(
+                library::Request {
+                    cost,
+                    frozen: request.optional_text("frozen")?,
+                    frozen_min_version: request.text("frozenMinVersion")?,
+                    trainer: request.optional_text("trainer")?,
+                    output_weights: request.flag("outputWeights")?,
+                },
+                library::Capabilities {
+                    costs: &costs,
+                    weighted_costs: &weighted,
+                    frozen: library.flag("frozen")?,
+                    ordinary: library.flag("ordinary")?,
+                    output_weights: library.flag("outputWeights")?,
+                },
+            );
             Ok(vec![(
                 "refusal",
                 refusal.map_or(JsonValue::Null, |(reason, message)| {
@@ -101,14 +67,16 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
                     _ => return Err(Error::invalid("grace tags must be text or null")),
                 };
                 remaining.push(JsonValue::Number(
-                    neat_core::newborn_grace_remaining(tag) as f64
+                    crate::training::newborn_grace_remaining(tag) as f64,
                 ));
-                aged.push(match neat_core::age_newborn_grace(tag) {
-                    neat_core::NewbornGraceAgeing::Keep => object(vec![("action", text("keep"))]),
-                    neat_core::NewbornGraceAgeing::Remove => {
+                aged.push(match crate::training::age_newborn_grace(tag) {
+                    crate::training::NewbornGraceAgeing::Keep => {
+                        object(vec![("action", text("keep"))])
+                    }
+                    crate::training::NewbornGraceAgeing::Remove => {
                         object(vec![("action", text("remove"))])
                     }
-                    neat_core::NewbornGraceAgeing::Set(value) => {
+                    crate::training::NewbornGraceAgeing::Set(value) => {
                         object(vec![("action", text("set")), ("value", text(&value))])
                     }
                 });
@@ -121,22 +89,12 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
         "training.compactChoice" => {
             let safe = request.optional_text("safe")?;
             let aggressive = request.optional_text("aggressive")?;
-            let choice = match (safe, aggressive) {
-                (None, None) => "none",
-                (_, None) => "safe",
-                (None, _) => "aggressive",
-                (Some(safe), Some(aggressive)) => {
-                    let scores = (
-                        request.optional_signed("safeScore")?,
-                        request.optional_signed("aggressiveScore")?,
-                    );
-                    if safe != aggressive && matches!(scores, (Some(s), Some(a)) if a > s) {
-                        "aggressive"
-                    } else {
-                        "safe"
-                    }
-                }
-            };
+            let choice = finalisation::compact_choice(
+                safe,
+                aggressive,
+                request.optional_signed("safeScore")?,
+                request.optional_signed("aggressiveScore")?,
+            );
             Ok(vec![("choice", text(choice))])
         }
         "training.finalisationStep" => {
@@ -148,8 +106,11 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
                 request.flag("refused")?,
             )
             .ok_or_else(|| Error::invalid("unknown finalisation stage"))?;
-            let age_compact =
-                next == "finish" && request.flag("compact")? && !request.flag("compactWasAged")?;
+            let age_compact = finalisation::age_compact(
+                next,
+                request.flag("compact")?,
+                request.flag("compactWasAged")?,
+            );
             Ok(vec![
                 ("next", text(next)),
                 ("ageCompact", JsonValue::Bool(age_compact)),
@@ -190,11 +151,9 @@ fn survey(request: &Request) -> Result<Answer, Error> {
             ("records", JsonValue::Number(size.records as f64)),
             (
                 "draws",
-                JsonValue::Number(if request.optional_flag("disableRandomSamples")? {
-                    0.0
-                } else {
-                    size.files as f64
-                }),
+                JsonValue::Number(
+                    size.order_draws(request.optional_flag("disableRandomSamples")?) as f64,
+                ),
             ),
         ],
         None => vec![("missing", JsonValue::Bool(true))],

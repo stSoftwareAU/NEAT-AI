@@ -9,7 +9,7 @@ name: Native backprop deadline
 # restored from the Actions cache, or built on a miss, by
 # .github/actions/native-engine, which owns their pins (Issue #4407):
 #
-#   NEW    - advertises the `deadline`, `cost` and `targetError` capabilities (v0.1.59)
+#   NEW    - advertises the `deadline`, `cost` and `targetError` capabilities (v0.1.74)
 #   LEGACY - predates it (v0.1.49), proving older engines keep working
 #
 # The export step sets NEAT_AI_BACKPROP_DEADLINE_NEW and

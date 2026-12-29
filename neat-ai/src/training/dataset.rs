@@ -15,6 +15,17 @@ pub struct DatasetSize {
     pub records: u64,
 }
 
+impl DatasetSize {
+    /// Draws consumed by the historical file shuffle, before native sampling.
+    pub fn order_draws(self, disable_random_samples: bool) -> u64 {
+        if disable_random_samples {
+            0
+        } else {
+            self.files
+        }
+    }
+}
+
 /// Counts the `.bin` files directly in `data_dir` and their records of
 /// `record_bytes` bytes. A symbolic link is not a file here. `None` when the
 /// folder is not there.

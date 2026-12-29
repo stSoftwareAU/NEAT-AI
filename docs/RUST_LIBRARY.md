@@ -101,6 +101,12 @@ parts of #4455. It also holds the training orchestration
 ([#4489](https://github.com/stSoftwareAU/NEAT-AI/issues/4489)), part of
 [#4456](https://github.com/stSoftwareAU/NEAT-AI/issues/4456).
 
+Native Rust callers use the public `training` modules for dataset policy,
+settings, requests, outcomes, finalisation, capability negotiation and trace
+alignment. The JSON handlers call those same functions. The host still supplies
+the engine and live-creature adapters; shared newborn-grace arithmetic is
+re-exported from core rather than copied.
+
 ## 🔌 The smallest public interface
 
 `mod.ts` exports 252 names. Code in the other public repositories uses 20 of
