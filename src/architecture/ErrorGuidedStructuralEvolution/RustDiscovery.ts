@@ -25,8 +25,6 @@ export type {
   RustCoordinatedStructuralCandidate,
   RustCoordinatedStructuralOperation,
   RustGetVersionResult,
-  RustMergeParquetInput,
-  RustMergeParquetResult,
   RustNeuronDiagnostic,
   RustNeuronDiagnosticDetail,
   RustNeuronDiagnosticReason,
@@ -34,11 +32,6 @@ export type {
   RustParallelAnalysisResult,
   RustReadInput,
   RustReadResult,
-  RustRecordBatchStats,
-  RustRecordErrorDetails,
-  RustRecordFailureStage,
-  RustRecordInput,
-  RustRecordResult,
   RustStructuralCandidate,
   RustSynapseDiagnostic,
   RustSynapseDiagnosticDetail,
@@ -53,10 +46,7 @@ export {
 export type { RustDiscoveryErrorKind } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts";
 
 // Input conversion
-export {
-  computeRustRecordStats,
-  creatureToRustFormat,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryInput.ts";
+export { creatureToRustFormat } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryInput.ts";
 
 // Library management and availability
 export {
@@ -80,7 +70,5 @@ export type { GpuBackendInfo } from "@architecture/ErrorGuidedStructuralEvolutio
 // FFI operations
 export {
   analyzeParallel,
-  mergeDiscoveryParquet,
   readDiscoveryRecords,
-  recordDiscovery,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts";

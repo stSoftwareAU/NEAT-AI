@@ -449,25 +449,23 @@ export interface NeatArguments {
    */
   discoveryHardDeadlineTS?: number;
 
-  /** The number of observations per promise */
+  /** How many samples recording reads before it looks at the size of the chunk. */
   discoveryBatchSize: number;
 
-  /** The read buffer size, default 128k */
+  /** Has no effect since recording moved to Rust. */
   discoveryBufferSize: number;
 
   /**
-   * Maximum number of discovery samples to keep in memory before forcing a flush
-   * to the Rust recorder. Lower values reduce peak memory usage at the cost of
-   * more frequent I/O.
+   * Maximum number of discovery samples to keep in memory before they are
+   * written to disk. Lower values reduce peak memory usage at the cost of more
+   * frequent I/O.
    */
   discoveryRustFlushRecords: number;
 
   /**
-   * Estimated payload size threshold (in bytes) before flushing a Rust discovery
-   * chunk.
-   *
-   * This prevents V8 hitting JSON.stringify() maximum string length limits when
-   * recording for long periods with large creatures. Defaults to ~50 MiB.
+   * How much memory (in bytes) the discovery samples may take before they are
+   * written to disk. It bounds the memory for large creatures. Defaults to
+   * ~50 MiB.
    */
   discoveryRustFlushBytes: number;
 
@@ -501,7 +499,7 @@ export interface NeatArguments {
    */
   discoveryAnalysisPerChunkMaxMs: number;
 
-  /** Drain promise chains every N batches during discovery recording to prevent memory buildup. Default: 10 */
+  /** Has no effect since recording moved to Rust. */
   discoveryDrainEveryNBatches: number;
 
   /**

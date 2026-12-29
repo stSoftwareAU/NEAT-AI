@@ -1,3 +1,5 @@
+import { recordSamples } from "../ErrorGuidedStructuralEvolution/_recordSamples.ts";
+import { stubRecording } from "../ErrorGuidedStructuralEvolution/_stubRecording.ts";
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { CandidateHarmfulNeuron } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
@@ -5,7 +7,6 @@ import {
   adoptDiscoveryTeardownLatch,
   DiscoveryTeardownLatch,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
-import { recordDiscovery } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts";
 import { analyseSquashes } from "@architecture/ErrorGuidedStructuralEvolution/SquashAnalysis.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Creature } from "@creature";
@@ -55,31 +56,24 @@ interface Recording {
 
 /**
  * Records {@link pair} while it is asked for `ideal` of the first input, and
- * gives the recording to `look`. The first neuron has `error` in every sample,
- * if that is given.
+ * gives the recording to `look`, or `recording` if that is given.
  */
 async function withRecording(
   ideal: (input: number) => number,
   look: (recording: Recording) => Promise<void>,
-  { verbose = true, error }: { verbose?: boolean; error?: number } = {},
+  { verbose = true, recording }: { verbose?: boolean; recording?: string } = {},
 ): Promise<void> {
   await initWasmForTests();
   const creature = pair();
   CreatureUtil.makeUUID(creature);
   const folder = await Deno.makeTempDir();
-  const structure = new DiscoverStructure(creature, 600, 1000, {
-    recordDiscovery: (input) => {
-      const neurons = input.training_data.flatMap((one) =>
-        one.neuron_data ?? []
-      );
-      for (const neuron of neurons) {
-        if (error !== undefined && neuron.neuron_uuid === "hidden-a") {
-          neuron.errors = [error];
-        }
-      }
-      return recordDiscovery(input);
-    },
-  }, { baseDirectory: folder });
+  const structure = new DiscoverStructure(
+    creature,
+    600,
+    1000,
+    recording ? { recordTrainingData: stubRecording({ recording }) } : {},
+    { baseDirectory: folder },
+  );
   const logger = getLogger();
   const said: string[] = [];
   let cleaned = false;
@@ -87,8 +81,7 @@ async function withRecording(
   setLogger({ debug: log, info: log, warn: log, error: log });
   try {
     structure.configureLogging({ verbose, discoveryID: "squash" });
-    const pending = new Map<number, Promise<void>>();
-    structure.initialize(pending);
+    structure.initialize();
     const samples = Array.from({ length: 200 }, (_, at) => {
       const input = at / 25 - 4;
       return {
@@ -96,9 +89,8 @@ async function withRecording(
         output: Float32Array.of(ideal(input), input),
       };
     });
-    assert(structure.record(samples, pending));
-    await Promise.all(pending.values());
-    assert(await structure.flushRustRecording());
+    const { complete } = await recordSamples(structure, samples);
+    assert(complete);
     await look({
       creature,
       structure,
@@ -164,7 +156,10 @@ Deno.test(
       const without = removeHarmfulNeuron(creature, harmful[0]);
       assert(without);
       assert(!without.neurons.some((neuron) => neuron.uuid === "hidden-a"));
-    }, { error: 1e16 }),
+    }, {
+      // The first neuron has an error of 1e16 in every sample.
+      recording: "test/fixtures/discovery/huge-error.parquet",
+    }),
 );
 
 Deno.test(

@@ -278,11 +278,10 @@ the LRU eviction logic, these tests will fail because:
 
 For discovery workloads, tune these options to control peak memory:
 
-| Option                        | Default | Effect                             |
-| ----------------------------- | ------- | ---------------------------------- |
-| `discoveryRustFlushRecords`   | 4,096   | Samples buffered before Rust flush |
-| `discoveryRustFlushBytes`     | ~50 MiB | Byte threshold before flush        |
-| `discoveryDrainEveryNBatches` | 10      | Drain frequency for promise chains |
+| Option                      | Default | Effect                              |
+| --------------------------- | ------- | ----------------------------------- |
+| `discoveryRustFlushRecords` | 4,096   | Samples held before they go to disk |
+| `discoveryRustFlushBytes`   | ~50 MiB | Memory for them before they go      |
 
 Lower values reduce peak memory at the cost of more I/O.
 
@@ -318,24 +317,11 @@ raising the V8 heap (Step 5) or lowering `criticalThreshold` (Step 2) changes
 when they fire. A graceful abort means analysis produced no (or partial)
 structural candidates for that cycle — evolution continues; it does not crash.
 
-#### Releasing record-phase retainers before the boundary (Issue #3026)
+#### Nothing of the recording is left on the heap
 
-Before the extension-boundary guard samples the heap, `DataRecorder` now calls
-`DiscoverStructure.releaseRecordingRetainers()`. By the time recording finishes
-it has already persisted everything analysis reads — the merged
-`discovery_data.parquet` and the `selected_indices.json` written during
-recording — yet the in-memory sample accumulators (`rustAccumulatedData`,
-`rustAccumulatedNeuronData`) and the per-file sampled-index map
-(`selectedIndices`) are still alive on the small default worker heap. On their
-own they push the sampled heap fraction artificially toward CRITICAL.
-
-Dropping those in-memory copies at the record→analysis handoff lowers the
-sampled `heapUsed` so the guard reads the heap analysis actually needs, not the
-record-phase leftovers — the per-chunk cache release of #2642 applied to the
-boundary. State analysis still consumes is preserved
-(`recordedNeuronTotalAbsError` for focus ranking, `parquetFilePath`,
-`combinedRustAnalysis`, `creature`), so there is no use-after-free and no change
-to recorded output.
+Recording runs in the `neat-ai` crate (Rust). The samples are never on the V8
+heap, and they are freed when recording ends, so the boundary guard measures the
+heap that analysis starts with.
 
 #### Off-heap (RSS / native budget) awareness (Issue #3025)
 
@@ -363,8 +349,7 @@ preserves the legacy V8-only behaviour.
 flowchart TD
     classDef ok fill:#1e8449,stroke:#196f3d,color:#fff
     classDef warn fill:#d68910,stroke:#b7770d,color:#fff
-    R[Recording phase done] --> RR[Release record-phase\nretainers #3026]:::ok
-    RR --> B{Heap CRITICAL at\nextension boundary?}
+    R[Recording phase done] --> B{Heap CRITICAL at\nextension boundary?}
     B -- no --> L[Analysis loop]:::ok
     B -- yes --> N{nativeBudgetBytes &gt; 0\nand RSS within budget?}
     N -- yes --> L

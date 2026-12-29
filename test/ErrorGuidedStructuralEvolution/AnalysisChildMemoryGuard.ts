@@ -7,6 +7,7 @@
  * budget and host-plus-child RSS above it, and assert the outcome: the pass is
  * cancelled and contributes no candidates. A healthy run is left alone.
  */
+import { stubRecording } from "./_stubRecording.ts";
 import { assert, assertEquals } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Creature } from "@creature";
@@ -95,11 +96,7 @@ function makeRun(endsOnCancel: boolean) {
   const deps: DiscoverStructureDeps = {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: "merged.parquet",
-    }),
+    recordTrainingData: stubRecording(),
     analyzeParallel: async (_input: RustParallelAnalysisInput) => {
       if (endsOnCancel) await cancelled;
       return withCandidates;

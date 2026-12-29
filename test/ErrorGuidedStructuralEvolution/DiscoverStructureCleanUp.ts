@@ -57,8 +57,7 @@ Deno.test({
       },
     );
 
-    const neuronPromises = new Map<number, Promise<void>>();
-    discovery.initialize(neuronPromises);
+    discovery.initialize();
 
     const internals = discovery as unknown as {
       initialized: boolean;

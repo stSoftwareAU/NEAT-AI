@@ -9,12 +9,8 @@ import {
   isRustGpuAvailable,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import {
-  mergeDiscoveryParquet,
   readDiscoveryRecords,
-  recordDiscovery,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts";
-import { creatureToRustFormat } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryInput.ts";
-import { Creature } from "@creature";
 import type { RequestData } from "@multithreading/workers/WorkerHandler.ts";
 
 if (import.meta.main) {
@@ -40,40 +36,18 @@ if (import.meta.main) {
         // This continuation runs before trainDirAsync's result reaches postMessage.
         const symbol = Deno.env.get("NEAT_TEST_DISCOVERY_SYMBOL");
         if (symbol !== "check_gpu_available_in_lifecycle") {
-          const creature = Creature.fromJSON(data.discover.creature);
-          try {
-            let result;
-            switch (symbol) {
-              case "read_discovery_records_ffi":
-                result = await readDiscoveryRecords({
-                  parquet_file: "fixture.parquet",
-                  neuron_uuid: "output-0",
-                });
-                break;
-              case "merge_discovery_parquet":
-                result = await mergeDiscoveryParquet({
-                  outputFile: "combined.parquet",
-                  inputFiles: ["fixture.parquet"],
-                });
-                break;
-              case "record_discovery":
-                result = await recordDiscovery({
-                  creature: creatureToRustFormat(creature.exportJSON()),
-                  training_data: [],
-                  temp_dir: ".",
-                });
-                break;
-              default:
-                throw new Error(`Unknown fixture symbol ${symbol}`);
-            }
-            return {
-              taskID: data.taskID,
-              duration: 0,
-              discover: { ID: String(result?.success ?? false) },
-            };
-          } finally {
-            creature.dispose();
+          if (symbol !== "read_discovery_records_ffi") {
+            throw new Error(`Unknown fixture symbol ${symbol}`);
           }
+          const result = await readDiscoveryRecords({
+            parquet_file: "fixture.parquet",
+            neuron_uuid: "output-0",
+          });
+          return {
+            taskID: data.taskID,
+            duration: 0,
+            discover: { ID: String(result?.success ?? false) },
+          };
         }
         const available = await isRustGpuAvailable();
         return {

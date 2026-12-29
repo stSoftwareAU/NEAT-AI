@@ -10,6 +10,7 @@
  * cannot silently drift back.
  */
 
+import { stubRecording } from "../ErrorGuidedStructuralEvolution/_stubRecording.ts";
 import { assert, assertEquals } from "@std/assert";
 import { createNeatConfig, getGpuBackendInfo } from "../../mod.ts";
 import {
@@ -90,11 +91,7 @@ Deno.test(
       {
         isRustDiscoveryEnabled: () => true,
         isRustLibraryAvailable: () => true,
-        recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-        mergeDiscoveryParquet: () => ({
-          success: true,
-          outputFile: "merged.parquet",
-        }),
+        recordTrainingData: stubRecording(),
         // Exactly what the shipped GPU guard returns on a GPU-less host.
         analyzeParallel: ((_input: RustParallelAnalysisInput) => ({
           success: false,

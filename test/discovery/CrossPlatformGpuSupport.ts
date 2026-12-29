@@ -4,6 +4,7 @@
  * Issue #1864: Verify GPU backend detection, graceful degradation,
  * and cross-platform requireGpu logic.
  */
+import { stubRecording } from "../ErrorGuidedStructuralEvolution/_stubRecording.ts";
 import { assertEquals, assertExists, assertThrows } from "@std/assert";
 import {
   buildCombinedAnalysisKey,
@@ -61,11 +62,7 @@ Deno.test("requireGpu is omitted in ensureRustCombinedAnalysis so GPU guard is a
     {
       isRustDiscoveryEnabled: () => true,
       isRustLibraryAvailable: () => true,
-      recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
+      recordTrainingData: stubRecording(),
       analyzeParallel: (input: RustParallelAnalysisInput) => {
         capturedInput = input;
         return {
@@ -272,11 +269,7 @@ Deno.test("discovery enabled: analysis called with requireGpu omitted (Issue #21
     {
       isRustDiscoveryEnabled: () => true,
       isRustLibraryAvailable: () => true,
-      recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
+      recordTrainingData: stubRecording(),
       analyzeParallel: (input: RustParallelAnalysisInput) => {
         analysisCalled = true;
         capturedRequireGpu = input.requireGpu;
@@ -319,11 +312,7 @@ Deno.test("ensureRustCombinedAnalysis skips unresolved focus neurons", async () 
     {
       isRustDiscoveryEnabled: () => true,
       isRustLibraryAvailable: () => true,
-      recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
+      recordTrainingData: stubRecording(),
       analyzeParallel: () => {
         analysisCalled = true;
         return { success: true };
@@ -363,8 +352,7 @@ Deno.test("discovery disabled when library unavailable", async () => {
     {
       isRustDiscoveryEnabled: () => false,
       isRustLibraryAvailable: () => false,
-      recordDiscovery: () => ({ success: false }),
-      mergeDiscoveryParquet: () => ({ success: false }),
+      recordTrainingData: stubRecording({ complete: false, recording: null }),
       analyzeParallel: () => {
         analysisCalled = true;
         return { success: false };

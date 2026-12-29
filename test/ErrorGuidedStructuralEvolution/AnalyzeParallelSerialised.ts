@@ -9,6 +9,8 @@
  * awaited analysis produced, and a concurrent fan-out must reach the double one
  * call at a time, with later calls served from the cache the first populated.
  */
+import { stubRecording } from "./_stubRecording.ts";
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -102,11 +104,7 @@ function makeDeps(
   return {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: "merged.parquet",
-    }),
+    recordTrainingData: stubRecording(),
     analyzeParallel,
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
@@ -125,9 +123,8 @@ async function withStructure(
     100,
     makeDeps(analyzeParallel),
   );
-  const neuronPromises = new Map<number, Promise<void>>();
   try {
-    structure.initialize(neuronPromises);
+    structure.initialize();
     const trainingRecords: DataRecordInterface[] = [];
     for (let i = 0; i < 10; i++) {
       trainingRecords.push({
@@ -135,8 +132,7 @@ async function withStructure(
         output: Float32Array.from([i / 5]),
       });
     }
-    structure.record(trainingRecords, neuronPromises);
-    await structure.flushRustRecording();
+    await recordSamples(structure, trainingRecords);
     await body(structure);
   } finally {
     await structure.cleanUp();
@@ -291,13 +287,11 @@ Deno.test("cleanup preserves the discovery directory until queued analyses settl
       await Deno.remove(dir, { recursive: true });
     },
   });
-  const neuronPromises = new Map<number, Promise<void>>();
-  structure.initialize(neuronPromises);
-  structure.record([{
+  structure.initialize();
+  await recordSamples(structure, [{
     input: Float32Array.from([0.1, 0.2]),
     output: Float32Array.from([0.3]),
-  }], neuronPromises);
-  await structure.flushRustRecording();
+  }]);
   const analysis = structure.analyzeSelectedNeurons([hiddenId]);
   await entered;
   const cleanup = structure.cleanUp();
@@ -341,14 +335,12 @@ Deno.test("cleanup defers shared library close until another discovery finishes 
   const b = new DiscoverStructure(creatureB, 60, 100, deps, {
     baseDirectory: baseB,
   });
-  const promises = new Map<number, Promise<void>>();
-  a.initialize(promises);
-  b.initialize(promises);
-  b.record([{
+  a.initialize();
+  b.initialize();
+  await recordSamples(b, [{
     input: Float32Array.from([0.1, 0.2]),
     output: Float32Array.from([0.3]),
-  }], promises);
-  await b.flushRustRecording();
+  }]);
   const analysis = b.analyzeSelectedNeurons([
     runtimeIdForUuid(creatureB, "hidden-1"),
   ]);
@@ -411,13 +403,11 @@ Deno.test("cleanup waits for a choice of neurons that is under way (Issue #4216)
       };
     },
   }, { baseDirectory: base });
-  const promises = new Map<number, Promise<void>>();
-  structure.initialize(promises);
-  structure.record([{
+  structure.initialize();
+  await recordSamples(structure, [{
     input: Float32Array.from([0.1, 0.2]),
     output: Float32Array.from([0.3]),
-  }], promises);
-  await structure.flushRustRecording();
+  }]);
   const choice = structure.selectNeuronsWeightedByError(1, 0);
   await choiceEntered.promise;
   const cleanup = structure.cleanUp();

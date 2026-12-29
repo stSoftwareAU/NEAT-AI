@@ -32,12 +32,12 @@ const config = createNeatConfig({
 | `discoveryRecordTimeOutMinutes`     | `number`  | `5`       | Maximum minutes for the recording phase                             |
 | `discoveryMinRecordCoverage`        | `number`  | `0.5`     | Minimum recorded coverage (0–1) before analysis runs on a timeout   |
 | `discoveryAnalysisTimeoutMinutes`   | `number`  | `10`      | Maximum minutes for the analysis phase (0.05–60)                    |
-| `discoveryBatchSize`                | `integer` | `128`     | Observations per discovery promise                                  |
-| `discoveryBufferSize`               | `number`  | `0`       | Read buffer size in bytes (0 = default)                             |
-| `discoveryRustFlushRecords`         | `integer` | `4096`    | Records accumulated before flushing to Rust                         |
-| `discoveryRustFlushBytes`           | `number`  | `~50 MiB` | Payload size threshold before flushing                              |
+| `discoveryBatchSize`                | `integer` | `128`     | Samples read between two looks at the chunk's size                  |
+| `discoveryBufferSize`               | `number`  | `0`       | No effect since recording moved to Rust                             |
+| `discoveryRustFlushRecords`         | `integer` | `4096`    | Samples held in memory before they are written to disk              |
+| `discoveryRustFlushBytes`           | `number`  | `~50 MiB` | Memory for those samples before they are written to disk            |
 | `discoveryMaxNeurons`               | `integer` | `6`       | Maximum neurons analysed per discovery iteration                    |
-| `discoveryDrainEveryNBatches`       | `integer` | `10`      | Drain promise chains every N batches                                |
+| `discoveryDrainEveryNBatches`       | `integer` | `10`      | No effect since recording moved to Rust                             |
 | `maxConcurrentDiscoveries`          | `integer` | `1`       | Maximum concurrent discovery operations                             |
 | `discoveryMinCandidatesPerCategory` | `object`  | see below | Minimum candidates to evaluate per discovery category               |
 
@@ -117,28 +117,30 @@ thoroughness with speed. Set to `0` to skip neuron analysis.
 
 **Default: 128** | Type: integer | Min: 1
 
-Number of observations per discovery promise batch.
+Number of samples that recording reads before it looks at whether the chunk has
+to go to disk, by `discoveryRustFlushRecords` and `discoveryRustFlushBytes`.
 
 ### `discoveryRustFlushRecords`
 
 **Default: 4096** | Type: integer | Min: 1
 
-Number of records accumulated in memory before flushing to the Rust recorder.
-Lower values reduce peak memory at the cost of more frequent I/O.
+Number of samples held in memory before they are written to disk as a chunk of
+the recording. Lower values reduce peak memory at the cost of more frequent I/O.
 
 ### `discoveryRustFlushBytes`
 
 **Default: ~50 MiB (52,428,800 bytes)** | Type: number | Min: 1
 
-Estimated payload size threshold before flushing a Rust discovery chunk.
-Prevents V8 from hitting `JSON.stringify()` maximum string length limits.
+Memory that the samples may take before they are written to disk, however few
+they are. It bounds the memory for large creatures.
 
 ### `discoveryDrainEveryNBatches`
 
 **Default: 10** | Type: integer | Min: 1
 
-Drain promise chains every N batches during discovery recording to prevent
-memory buildup.
+Has no effect since recording moved to Rust, where there are no promises to
+drain. It is still accepted, so that existing configurations keep working. The
+same goes for `discoveryBufferSize`.
 
 ### `maxConcurrentDiscoveries`
 

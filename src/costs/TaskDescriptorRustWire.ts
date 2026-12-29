@@ -1,7 +1,7 @@
 /**
  * Wire/FFI mapper that converts the internal snake_case {@link TaskDescriptor}
  * (Issue #2786) into the PascalCase shape NEAT-AI-Discovery expects on the
- * `recordDiscovery` / `analyzeParallel` FFI boundary (Issue #3012).
+ * `analyzeParallel` FFI boundary (Issue #3012).
  *
  * NEAT-AI-Discovery deserialises a Rust `TaskDescriptor` with camelCase field
  * names (`targetTopology`, `targetRange`, `outputSquashFamily`, `numOutputs`)

@@ -4,6 +4,7 @@
  * pending forever. Cleanup drains in-flight reads before it releases anything,
  * so an unbounded wait on it meant the request never answered.
  */
+import { stubRecording } from "./_stubRecording.ts";
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path/join";
 import { Creature } from "@creature";
@@ -12,11 +13,7 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type {
-  RustMergeParquetInput,
-  RustMergeParquetResult,
   RustReadResult,
-  RustRecordInput,
-  RustRecordResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { awaitDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
@@ -129,17 +126,7 @@ Deno.test("recordDirectory answers when an awaited cleanup is draining a read th
     env: awaitCleanupEnv,
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: (input: RustRecordInput): RustRecordResult => {
-      const file = `chunk-${crypto.randomUUID()}.parquet`;
-      Deno.writeTextFileSync(join(input.temp_dir, file), "placeholder");
-      return { success: true, temp_dir: input.temp_dir, file };
-    },
-    mergeDiscoveryParquet: (
-      input: RustMergeParquetInput,
-    ): RustMergeParquetResult => {
-      Deno.writeTextFileSync(input.outputFile, "merged");
-      return { success: true, outputFile: input.outputFile };
-    },
+    recordTrainingData: stubRecording(),
     // Native analysis unavailable.
     analyzeParallel: () => null,
     analyseSquashes: async () => {
@@ -250,17 +237,7 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
     env: awaitCleanupEnv,
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: (input: RustRecordInput): RustRecordResult => {
-      const file = `chunk-${crypto.randomUUID()}.parquet`;
-      Deno.writeTextFileSync(join(input.temp_dir, file), "placeholder");
-      return { success: true, temp_dir: input.temp_dir, file };
-    },
-    mergeDiscoveryParquet: (
-      input: RustMergeParquetInput,
-    ): RustMergeParquetResult => {
-      Deno.writeTextFileSync(input.outputFile, "merged");
-      return { success: true, outputFile: input.outputFile };
-    },
+    recordTrainingData: stubRecording(),
     analyzeParallel: async () => {
       // The first is the combined analysis, which is unavailable.
       if (++nativeCalls === 1) return null;
@@ -356,17 +333,7 @@ Deno.test("recordDirectory answers when native focus ranking never settles past 
     env: awaitCleanupEnv,
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: (input: RustRecordInput): RustRecordResult => {
-      const file = `chunk-${crypto.randomUUID()}.parquet`;
-      Deno.writeTextFileSync(join(input.temp_dir, file), "placeholder");
-      return { success: true, temp_dir: input.temp_dir, file };
-    },
-    mergeDiscoveryParquet: (
-      input: RustMergeParquetInput,
-    ): RustMergeParquetResult => {
-      Deno.writeTextFileSync(input.outputFile, "merged");
-      return { success: true, outputFile: input.outputFile };
-    },
+    recordTrainingData: stubRecording(),
     analyseSquashes: noSquashes,
     analyzeParallel: () => null,
     readDiscoveryRecords: (): RustReadResult => ({

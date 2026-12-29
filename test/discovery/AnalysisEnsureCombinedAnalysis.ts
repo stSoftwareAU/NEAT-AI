@@ -6,6 +6,8 @@
  * Issue: The fallback to runRustNeuronAnalysis and runRustSynapseAnalysis was
  * removed, but the cache population via ensureRustCombinedAnalysis was not added.
  */
+import { stubRecording } from "../ErrorGuidedStructuralEvolution/_stubRecording.ts";
+import { recordSamples } from "../ErrorGuidedStructuralEvolution/_recordSamples.ts";
 import { assert } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -68,14 +70,7 @@ Deno.test("analyzeSelectedNeurons calls analyzeParallel to populate cache", asyn
     {
       isRustDiscoveryEnabled: () => true,
       isRustLibraryAvailable: () => true,
-      recordDiscovery: () => ({
-        success: true,
-        file: "chunk.parquet",
-      }),
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
+      recordTrainingData: stubRecording(),
       analyzeParallel: () => {
         analyzeParallelCalled = true;
         return {
@@ -92,10 +87,8 @@ Deno.test("analyzeSelectedNeurons calls analyzeParallel to populate cache", asyn
     },
   );
 
-  const neuronPromises = new Map<number, Promise<void>>();
-
   try {
-    structure.initialize(neuronPromises);
+    structure.initialize();
 
     // Record some data to set up parquetFilePath
     const trainingRecords: DataRecordInterface[] = [];
@@ -105,8 +98,7 @@ Deno.test("analyzeSelectedNeurons calls analyzeParallel to populate cache", asyn
         output: Float32Array.from([i / 5]),
       });
     }
-    structure.record(trainingRecords, neuronPromises);
-    await structure.flushRustRecording();
+    await recordSamples(structure, trainingRecords);
 
     // Call analyzeSelectedNeurons directly
     await structure.analyzeSelectedNeurons([hidden1Id]);
@@ -147,14 +139,7 @@ Deno.test("analyzeMissingNeurons calls analyzeParallel to populate cache", async
     {
       isRustDiscoveryEnabled: () => true,
       isRustLibraryAvailable: () => true,
-      recordDiscovery: () => ({
-        success: true,
-        file: "chunk.parquet",
-      }),
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
+      recordTrainingData: stubRecording(),
       analyzeParallel: () => {
         analyzeParallelCalled = true;
         return {
@@ -171,10 +156,8 @@ Deno.test("analyzeMissingNeurons calls analyzeParallel to populate cache", async
     },
   );
 
-  const neuronPromises = new Map<number, Promise<void>>();
-
   try {
-    structure.initialize(neuronPromises);
+    structure.initialize();
 
     // Record some data to set up parquetFilePath
     const trainingRecords: DataRecordInterface[] = [];
@@ -184,8 +167,7 @@ Deno.test("analyzeMissingNeurons calls analyzeParallel to populate cache", async
         output: Float32Array.from([i / 5]),
       });
     }
-    structure.record(trainingRecords, neuronPromises);
-    await structure.flushRustRecording();
+    await recordSamples(structure, trainingRecords);
 
     // Call analyzeMissingNeurons directly
     await structure.analyzeMissingNeurons([output0Id]);
@@ -223,14 +205,7 @@ Deno.test("analyzeSelectedNeuronsForRemoval calls analyzeParallel to populate ca
     {
       isRustDiscoveryEnabled: () => true,
       isRustLibraryAvailable: () => true,
-      recordDiscovery: () => ({
-        success: true,
-        file: "chunk.parquet",
-      }),
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
+      recordTrainingData: stubRecording(),
       analyzeParallel: () => {
         analyzeParallelCalled = true;
         return {
@@ -247,10 +222,8 @@ Deno.test("analyzeSelectedNeuronsForRemoval calls analyzeParallel to populate ca
     },
   );
 
-  const neuronPromises = new Map<number, Promise<void>>();
-
   try {
-    structure.initialize(neuronPromises);
+    structure.initialize();
 
     // Record some data to set up parquetFilePath
     const trainingRecords: DataRecordInterface[] = [];
@@ -260,8 +233,7 @@ Deno.test("analyzeSelectedNeuronsForRemoval calls analyzeParallel to populate ca
         output: Float32Array.from([i / 5]),
       });
     }
-    structure.record(trainingRecords, neuronPromises);
-    await structure.flushRustRecording();
+    await recordSamples(structure, trainingRecords);
 
     // Call analyzeSelectedNeuronsForRemoval directly
     await structure.analyzeSelectedNeuronsForRemoval([output0Id]);

@@ -249,10 +249,9 @@ adapt:
 ## 💾 Memory Management
 
 - Tune `discoveryRustFlushRecords` to control how many discovery samples are
-  buffered in memory before the Rust recorder is flushed. Lowering the value
-  (for example `--discoveryRustFlushRecords=2048`) reduces V8 heap growth at the
-  cost of more frequent, smaller Parquet chunks and extra merge work at the end
-  of the run.
+  buffered in memory before they are written to disk. Lowering the value (for
+  example `--discoveryRustFlushRecords=2048`) reduces memory at the cost of more
+  frequent, smaller Parquet chunks and extra merge work at the end of the run.
 - The default chunk size (4,096 samples) balances throughput and peak memory for
   most workloads, but busy datasets or constrained workers may benefit from
   smaller chunks coupled with increased batch timeout settings.

@@ -13,6 +13,8 @@
  *    prevents further chunks even when a chunk-sized stall is barely
  *    under the per-chunk budget on each individual call.
  */
+import { stubRecording } from "./_stubRecording.ts";
+import { recordSamples } from "./_recordSamples.ts";
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
@@ -106,11 +108,7 @@ async function runAnalysisLoopWithStub(
   const deps: Partial<DiscoverStructureDeps> = {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: () => ({ success: true, file: tempParquetPath }),
-    mergeDiscoveryParquet: () => ({
-      success: true,
-      outputFile: tempParquetPath,
-    }),
+    recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseSquashes: options.analyseSquashes ?? noSquashes,
     analyzeParallel: options.analyzeParallel ?? (() => null),
     readDiscoveryRecords: () => ({ success: true, records: [] }),
@@ -125,10 +123,8 @@ async function runAnalysisLoopWithStub(
   const structure = new DiscoverStructure(creature, 600, 100, deps, {
     baseDirectory,
   });
-  const neuronPromises = new Map<number, Promise<void>>();
-  structure.initialize(neuronPromises);
-  structure.record(makeTrainingData(), neuronPromises);
-  await structure.flushRustRecording();
+  structure.initialize();
+  await recordSamples(structure, makeTrainingData());
 
   const config = createNeatConfig({
     discoveryAnalysisTimeoutMinutes: 10,

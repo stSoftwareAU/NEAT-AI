@@ -10,6 +10,7 @@
  * 3. Wide creatures - many inputs/neurons
  * 4. Production method (collectRustAnalysisCandidates)
  */
+import { recordSamples } from "./_recordSamples.ts";
 import { assert } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -296,16 +297,10 @@ Deno.test({
       DEFAULT_RUST_FLUSH_RECORDS,
     );
 
-    const neuronPromises = new Map<number, Promise<void>>();
-
     try {
-      discoverStructure.initialize(neuronPromises);
-      const recorded = discoverStructure.record(trainingData, neuronPromises);
-      assert(recorded, "Recording should succeed");
-      await Promise.all([...neuronPromises.values()]);
-
-      const flushSuccess = await discoverStructure.flushRustRecording();
-      assert(flushSuccess, "Flush should succeed");
+      discoverStructure.initialize();
+      const recorded = await recordSamples(discoverStructure, trainingData);
+      assert(recorded.complete, "Recording should succeed");
 
       discoverStructure.extendTimeoutForAnalysis(5);
       const output0Id = runtimeIdForUuid(crippledCreature, "output-0");
@@ -345,13 +340,9 @@ Deno.test({
       DEFAULT_RUST_FLUSH_RECORDS,
     );
 
-    const neuronPromises = new Map<number, Promise<void>>();
-
     try {
-      discoverStructure.initialize(neuronPromises);
-      discoverStructure.record(trainingData, neuronPromises);
-      await Promise.all([...neuronPromises.values()]);
-      await discoverStructure.flushRustRecording();
+      discoverStructure.initialize();
+      await recordSamples(discoverStructure, trainingData);
 
       for (const outputUUID of ["output-0", "output-1"]) {
         discoverStructure.extendTimeoutForAnalysis(5);
@@ -399,13 +390,9 @@ Deno.test({
       DEFAULT_RUST_FLUSH_RECORDS,
     );
 
-    const neuronPromises = new Map<number, Promise<void>>();
-
     try {
-      discoverStructure.initialize(neuronPromises);
-      discoverStructure.record(trainingData, neuronPromises);
-      await Promise.all([...neuronPromises.values()]);
-      await discoverStructure.flushRustRecording();
+      discoverStructure.initialize();
+      await recordSamples(discoverStructure, trainingData);
 
       discoverStructure.extendTimeoutForAnalysis(10);
 
@@ -435,13 +422,9 @@ Deno.test({
       DEFAULT_RUST_FLUSH_RECORDS,
     );
 
-    const neuronPromises = new Map<number, Promise<void>>();
-
     try {
-      discoverStructure.initialize(neuronPromises);
-      discoverStructure.record(trainingData, neuronPromises);
-      await Promise.all([...neuronPromises.values()]);
-      await discoverStructure.flushRustRecording();
+      discoverStructure.initialize();
+      await recordSamples(discoverStructure, trainingData);
 
       discoverStructure.extendTimeoutForAnalysis(10);
       const output0Id = runtimeIdForUuid(crippledCreature, "output-0");

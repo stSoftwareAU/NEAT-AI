@@ -3,7 +3,9 @@
  * (the discovery analysis outcome carried to `discoveryDir` callers). These tests pin the labels for the record-phase
  * early exits, so a caller can tell a skipped pass from a genuine empty search.
  */
-import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { recordTrainingData } from "@architecture/ErrorGuidedStructuralEvolution/Recording.ts";
+import { stubRecording } from "./_stubRecording.ts";
+import { assertEquals } from "@std/assert";
 import { join } from "@std/path/join";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -12,12 +14,8 @@ import type { NeatOptions } from "@config/NeatOptions.ts";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import type { DiscoverStructureDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type {
-  RustMergeParquetInput,
-  RustMergeParquetResult,
   RustParallelAnalysisResult,
   RustReadResult,
-  RustRecordInput,
-  RustRecordResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { buildDiscoverResponsePayload } from "@multithreading/workers/WorkerProcessor.ts";
 import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
@@ -78,17 +76,7 @@ function makeDeps(
     env: awaitCleanupEnv,
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
-    recordDiscovery: (input: RustRecordInput): RustRecordResult => {
-      const file = `chunk-${crypto.randomUUID()}.parquet`;
-      Deno.writeTextFileSync(join(input.temp_dir, file), "placeholder");
-      return { success: true, temp_dir: input.temp_dir, file };
-    },
-    mergeDiscoveryParquet: (
-      input: RustMergeParquetInput,
-    ): RustMergeParquetResult => {
-      Deno.writeTextFileSync(input.outputFile, "merged");
-      return { success: true, outputFile: input.outputFile };
-    },
+    recordTrainingData: stubRecording(),
     analyseSquashes: noSquashes,
     analyzeParallel: (): RustParallelAnalysisResult => ({
       success: true,
@@ -128,7 +116,18 @@ async function runRecordDirectory(
       discoveryBaseDirectory: join(tempDir, "discovery"),
       ...options,
     });
-    return await recordDirectory(makeCreature(), tempDir, config, deps);
+    const result = await recordDirectory(
+      makeCreature(),
+      tempDir,
+      config,
+      deps,
+    );
+    // However it ends, it tidies up after itself.
+    const left = await Array.fromAsync(
+      Deno.readDir(config.discoveryBaseDirectory!),
+    );
+    assertEquals(left.map(({ name }) => name), []);
+    return result;
   } finally {
     try {
       // deno-lint-ignore no-sync-fn-in-async-fn
@@ -148,10 +147,7 @@ Deno.test("recordDirectory labels a failed recording flush as skipped-recording-
       discoveryAnalysisTimeoutMinutes: 1,
     },
     makeDeps({
-      mergeDiscoveryParquet: () => ({
-        success: false,
-        error: "merge refused",
-      }),
+      recordTrainingData: stubRecording({ complete: false, recording: null }),
     }),
   );
 
@@ -174,15 +170,12 @@ Deno.test("recordDirectory labels a record timeout with too little coverage as s
       discoveryMinRecordCoverage: 0.5,
     },
     makeDeps({
+      recordTrainingData, // the real one
       isRustDiscoveryEnabled: () => {
         if (blocked) return true;
         blocked = true;
-        // The recorder fixes its record deadline when it is constructed and
-        // consults this before it builds the discovery structure, which starts
-        // its own clock afterwards. Blocking here past the budget means the
-        // recorder's deadline has passed by the first read while the
-        // structure's has not: one grace record, then recording stops with one
-        // of the three files read.
+        // The time to record in runs from the start, before this is asked for.
+        // So it is up by the first sample, of which one is recorded still.
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 650);
         return true;
       },
@@ -192,7 +185,7 @@ Deno.test("recordDirectory labels a record timeout with too little coverage as s
   assertEquals(result.analysisOutcome, "skipped-record-coverage");
   // GRQ #5914: the skip carries what recording achieved, across the worker
   // payload too.
-  assertEquals(result.recordCoverage?.filesProcessed, 1);
+  assertEquals(result.recordCoverage?.recordsProcessed, 1);
   assertEquals(result.recordCoverage?.totalFiles, 3);
   assertEquals(result.recordCoverage?.fileSetSize, 3);
   assertEquals(
@@ -223,98 +216,58 @@ Deno.test("recordDirectory labels a pass that searched to the end as completed",
   );
 });
 
-/**
- * Run `recordDirectory` against a fake clock. `Date.now` is moved forward by
- * the fake `recordDiscovery`, which is called once per one-record file, so the
- * Nth file takes `msForFile(N)` of fake time. Tests run in their own isolate
- * and this one runs the clock to completion before restoring it.
- */
-async function runWithFileClock(
-  fileCount: number,
-  recordTimeOutMinutes: number,
-  msForFile: (fileNumber: number) => number,
-) {
-  const realNow = Date.now.bind(Date);
-  let offset = 0;
-  let filesRecorded = 0;
-  Date.now = () => realNow() + offset;
-  try {
-    const result = await runRecordDirectory(
-      fileCount,
-      1,
-      {
-        discoveryRecordTimeOutMinutes: recordTimeOutMinutes,
-        discoveryAnalysisTimeoutMinutes: 1,
-        discoveryMinRecordCoverage: 0.5,
-        // One chunk flush (one recordDiscovery call) per file.
-        discoveryRustFlushRecords: 1,
-      },
-      makeDeps({
-        recordDiscovery: (input: RustRecordInput): RustRecordResult => {
-          filesRecorded++;
-          offset += msForFile(filesRecorded);
-          const file = `chunk-${crypto.randomUUID()}.parquet`;
-          Deno.writeTextFileSync(join(input.temp_dir, file), "placeholder");
-          return { success: true, temp_dir: input.temp_dir, file };
-        },
-      }),
-    );
-    return { result, filesRecorded };
-  } finally {
-    Date.now = realNow;
-  }
-}
+/** What came of 200 files when the time was enough for only 81 of them. */
+const NARROWED = {
+  records: 81,
+  files: 81,
+  fileSet: 81,
+  projectedCoverage: 0.45,
+  elapsed: 3_240_000,
+};
 
-Deno.test("recordDirectory narrows a corpus its rate cannot cover and still reaches analysis (#5914)", async () => {
-  // 200 files at 40 s each in a 60-minute budget: after 5 files (200 s) the
-  // whole list projects to (5 + 85) / 200 = 45% < the 50% floor, which the
-  // base code answered by aborting with skipped-record-coverage. Narrowed to
-  // the 81 files the rate can finish (3 240 s), the set is recorded in full.
-  const { result, filesRecorded } = await runWithFileClock(
+const TIMES = {
+  discoveryRecordTimeOutMinutes: 60,
+  discoveryAnalysisTimeoutMinutes: 1,
+};
+
+Deno.test("recordDirectory analyses a recording that settled for fewer files (#5914)", async () => {
+  const result = await runRecordDirectory(
     200,
-    60,
-    () => 40_000,
+    1,
+    TIMES,
+    makeDeps({ recordTrainingData: stubRecording(NARROWED) }),
   );
 
-  assertEquals(filesRecorded, 81);
   assertEquals(result.analysisOutcome, "completed");
   assertEquals(result.recordCoverage, undefined);
 });
 
-Deno.test("recordDirectory skips a narrowed set whose rate collapses after planning (#5914)", async () => {
-  // Same plan (81 of 200 files), but files after the fifth take 200 s each, so
-  // the 60-minute budget fires with 22 of the 81 planned files recorded.
-  const { result, filesRecorded } = await runWithFileClock(
+Deno.test("recordDirectory reports how far a recording with too little in it got (#5914)", async () => {
+  const result = await runRecordDirectory(
     200,
-    60,
-    (n) => n <= 5 ? 40_000 : 200_000,
+    1,
+    TIMES,
+    makeDeps({
+      recordTrainingData: stubRecording({
+        ...NARROWED,
+        records: 22,
+        files: 22,
+        timedOut: true,
+        coverage: 22 / 81,
+        elapsed: 3_600_000,
+        tooLittle: "too few files",
+      }),
+    }),
   );
 
-  assertEquals(filesRecorded, 22);
   assertEquals(result.analysisOutcome, "skipped-record-coverage");
-  const report = result.recordCoverage;
-  assert(report !== undefined);
-  assertEquals(report.filesProcessed, 22);
-  assertEquals(report.fileSetSize, 81);
-  assertEquals(report.totalFiles, 200);
-  assertEquals(report.recordsProcessed, 22);
-  assertAlmostEquals(report.coverageFraction, 22 / 81, 1e-9);
-  // Full-list projection at the fifth file: (5 + 0.025 * 3400) / 200.
-  assertAlmostEquals(report.projectedCoverageFraction ?? NaN, 0.45, 0.01);
-  // 22 records over 200 s + 17 * 200 s of fake time.
-  assertAlmostEquals(report.recordsPerSec ?? NaN, 22 / 3600, 22 / 3600 * 0.02);
-});
-
-Deno.test("recordDirectory skips a narrowed set that times out below the minimum sample (#5914)", async () => {
-  // 30 files at 60 s each in a 5-minute budget: the fifth file ends at the
-  // deadline, the plan is raised to the 10-file minimum, and 5 of 10 would
-  // clear the 50% floor. A 5-file sample must not pass as complete.
-  const { result, filesRecorded } = await runWithFileClock(30, 5, () => 60_000);
-
-  assertEquals(filesRecorded, 5);
-  assertEquals(result.analysisOutcome, "skipped-record-coverage");
-  assertEquals(result.recordCoverage?.filesProcessed, 5);
-  assertEquals(result.recordCoverage?.fileSetSize, 10);
-  assertEquals(result.recordCoverage?.totalFiles, 30);
-  assertEquals(result.recordCoverage?.coverageFraction, 0.5);
+  assertEquals(result.recordCoverage, {
+    filesProcessed: 22,
+    fileSetSize: 81,
+    totalFiles: 200,
+    recordsProcessed: 22,
+    coverageFraction: 22 / 81,
+    projectedCoverageFraction: 0.45,
+    recordsPerSec: 22 / 3600,
+  });
 });

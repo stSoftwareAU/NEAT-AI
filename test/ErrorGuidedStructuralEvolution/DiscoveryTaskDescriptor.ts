@@ -7,6 +7,8 @@
  * their canonical name, and that custom/unknown costs collapse to the neutral
  * `OTHER` descriptor so the real custom name never leaves the process.
  */
+import { recordSamples } from "./_recordSamples.ts";
+import { stubRecording } from "./_stubRecording.ts";
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -15,7 +17,6 @@ import { ensureRustCombinedAnalysis } from "@architecture/ErrorGuidedStructuralE
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type {
   RustParallelAnalysisInput,
-  RustRecordInput,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import {
   costNameToTaskDescriptor,
@@ -43,156 +44,16 @@ function makeCreature(): Creature {
   return creature;
 }
 
-function makeTrainingRecords(count: number): {
-  trainingRecords: DataRecordInterface[];
-  rawIndices: number[];
-} {
-  const trainingRecords: DataRecordInterface[] = [];
-  const rawIndices: number[] = [];
-  for (let i = 0; i < count; i++) {
-    trainingRecords.push({
-      input: Float32Array.from([i / 10, (i + 1) / 10]),
-      output: Float32Array.from([i / 5]),
-    });
-    rawIndices.push(i);
-  }
-  return { trainingRecords, rawIndices };
+function makeTrainingRecords(count: number): DataRecordInterface[] {
+  return Array.from({ length: count }, (_, i) => ({
+    input: Float32Array.from([i / 10, (i + 1) / 10]),
+    output: Float32Array.from([i / 5]),
+  }));
 }
-
-Deno.test("recordDiscovery carries the configured cost task descriptor (Issue #2785)", async () => {
-  await initWasmForTests();
-  const creature = makeCreature();
-  const recordedInputs: RustRecordInput[] = [];
-  const crossEntropyDescriptor = costNameToTaskDescriptor("CROSS_ENTROPY");
-
-  const structure = new DiscoverStructure(
-    creature,
-    60,
-    100,
-    {
-      isRustDiscoveryEnabled: () => true,
-      isRustLibraryAvailable: () => true,
-      recordDiscovery: (input) => {
-        recordedInputs.push(input);
-        return { success: true, file: "chunk.parquet" };
-      },
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
-      analyzeParallel: () => ({ success: true }),
-      readDiscoveryRecords: () => ({ success: true, records: [] }),
-    },
-    { taskDescriptor: crossEntropyDescriptor },
-  );
-
-  const neuronPromises = new Map<number, Promise<void>>();
-  try {
-    structure.initialize(neuronPromises);
-    const { trainingRecords, rawIndices } = makeTrainingRecords(5);
-    assert(
-      structure.record(
-        trainingRecords,
-        neuronPromises,
-        "/tmp/fake.bin",
-        rawIndices,
-      ),
-      "record call should succeed",
-    );
-    assertEquals(
-      await structure.flushRustChunk(),
-      true,
-      "flush should succeed",
-    );
-
-    assertEquals(
-      recordedInputs.length,
-      1,
-      "recordDiscovery should be invoked once",
-    );
-    // Assert the serialised FFI wire shape (Issue #3012), not the internal
-    // object reference — Discovery deserialises PascalCase field names/variants.
-    const wire: RustWireTaskDescriptor =
-      JSON.parse(JSON.stringify(recordedInputs[0])).taskDescriptor;
-    assertEquals(
-      wire,
-      {
-        targetTopology: "Simplex",
-        targetRange: "Unit",
-        outputSquashFamily: "BoundedUnipolar",
-        numOutputs: 1,
-      },
-      "recordDiscovery should send the PascalCase wire descriptor for CROSS_ENTROPY",
-    );
-    // Internal-only fields must never appear on the wire.
-    assert(!("costName" in wire), "wire must not include internal costName");
-    assert(!("topology" in wire), "wire must not include internal topology");
-    assert(!("range" in wire), "wire must not include internal range");
-  } finally {
-    await structure.cleanUp();
-  }
-});
-
-Deno.test("recordDiscovery defaults to the neutral OTHER descriptor when no cost is configured (Issue #2785)", async () => {
-  await initWasmForTests();
-  const creature = makeCreature();
-  const recordedInputs: RustRecordInput[] = [];
-
-  const structure = new DiscoverStructure(
-    creature,
-    60,
-    100,
-    {
-      isRustDiscoveryEnabled: () => true,
-      isRustLibraryAvailable: () => true,
-      recordDiscovery: (input) => {
-        recordedInputs.push(input);
-        return { success: true, file: "chunk.parquet" };
-      },
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
-      analyzeParallel: () => ({ success: true }),
-      readDiscoveryRecords: () => ({ success: true, records: [] }),
-    },
-    // No taskDescriptor option supplied.
-  );
-
-  const neuronPromises = new Map<number, Promise<void>>();
-  try {
-    structure.initialize(neuronPromises);
-    const { trainingRecords, rawIndices } = makeTrainingRecords(3);
-    assert(
-      structure.record(
-        trainingRecords,
-        neuronPromises,
-        "/tmp/fake.bin",
-        rawIndices,
-      ),
-      "record call should succeed",
-    );
-    assertEquals(await structure.flushRustChunk(), true);
-
-    // Missing cost defaults to the neutral OTHER descriptor, mapped to its
-    // PascalCase wire form (Issue #3012).
-    const wire: RustWireTaskDescriptor =
-      JSON.parse(JSON.stringify(recordedInputs[0])).taskDescriptor;
-    assertEquals(wire, {
-      targetTopology: "Unknown",
-      targetRange: "Unbounded",
-      outputSquashFamily: "Any",
-      numOutputs: 1,
-    });
-  } finally {
-    await structure.cleanUp();
-  }
-});
 
 Deno.test("analyzeParallel carries the configured cost task descriptor (Issue #2785)", async () => {
   await initWasmForTests();
   const creature = makeCreature();
-  const recordedInputs: RustRecordInput[] = [];
   const analyzeInputs: RustParallelAnalysisInput[] = [];
   const mseDescriptor = costNameToTaskDescriptor("MSE");
 
@@ -203,14 +64,7 @@ Deno.test("analyzeParallel carries the configured cost task descriptor (Issue #2
     {
       isRustDiscoveryEnabled: () => true,
       isRustLibraryAvailable: () => true,
-      recordDiscovery: (input) => {
-        recordedInputs.push(input);
-        return { success: true, file: "chunk.parquet" };
-      },
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
+      recordTrainingData: stubRecording(),
       analyzeParallel: (input) => {
         analyzeInputs.push(input);
         return { success: true, helpfulNeurons: [], helpfulSynapses: [] };
@@ -220,23 +74,9 @@ Deno.test("analyzeParallel carries the configured cost task descriptor (Issue #2
     { taskDescriptor: mseDescriptor },
   );
 
-  const neuronPromises = new Map<number, Promise<void>>();
   try {
-    structure.initialize(neuronPromises);
-    const { trainingRecords, rawIndices } = makeTrainingRecords(5);
-    assert(
-      structure.record(
-        trainingRecords,
-        neuronPromises,
-        "/tmp/fake.bin",
-        rawIndices,
-      ),
-    );
-    assertEquals(
-      await structure.flushRustRecording(),
-      true,
-      "recording should merge",
-    );
+    structure.initialize();
+    await recordSamples(structure, makeTrainingRecords(5));
 
     const outputNeuron = creature.neurons.find((n) => n.type === "output");
     assert(outputNeuron, "creature should have an output neuron");

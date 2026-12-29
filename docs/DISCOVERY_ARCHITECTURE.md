@@ -53,7 +53,7 @@ flowchart LR
     subgraph host["TS host (Deno)"]
         H1["Creature.discoveryDir()"]:::ts
         H2["RustDiscoveryInput<br/>creatureToRustFormat()<br/><b>UUID-only payload</b>"]:::ts
-        H3["RustDiscoveryOperations<br/>recordDiscovery() / analyzeParallel()"]:::ts
+        H3["Recording · RustDiscoveryOperations<br/>recordTrainingData() / analyzeParallel()"]:::ts
     end
 
     subgraph bridge["Deno FFI bridge"]
@@ -131,8 +131,9 @@ engine. Each candidate represents a single atomic modification to the creature.
 
 **Data flow:**
 
-1. **Rust FFI recording** — Training data is recorded to Parquet via the Rust
-   library (`recordDiscovery()`), capturing neuron activations and errors.
+1. **Recording** — The `neat-ai` crate (Rust) reads the training data, runs the
+   creature over a random part of it and writes each neuron's activations and
+   errors to Parquet. `recordTrainingData()` calls it.
 2. **Rust FFI analysis** — GPU-accelerated parallel analysis
    (`analyzeParallel()`) produces a `DiscoverResult` containing:
    - Synapse addition suggestions with expected score gains
@@ -367,7 +368,10 @@ graph TD
         DDR["DiscoverDirectory.ts\nDirectory management"]:::recording
         DDL["DiscoverDataLoading.ts\nData loading"]:::recording
 
+        REC["Recording.ts\nCall to record the training data (Rust)"]:::recording
+
         DRC --> DRR & DRA & DDR & DDL
+        DRR --> REC
     end
 
     subgraph focusSel["Focus Selection"]
@@ -376,8 +380,6 @@ graph TD
 
     subgraph perfCache["Performance & Caching"]
         RAC["RustAnalysisCache.ts\nAnalysis result caching"]:::perf
-        RFD["RustFlushDiagnostics.ts\nFlush operation diagnostics"]:::perf
-        SDB["SubmitDiscoveryRecordBatch.ts\nBatch recording submission"]:::perf
         DP["DiscoveryPerformance.ts\nPerformance metrics"]:::perf
     end
 
@@ -393,7 +395,7 @@ graph TD
 
     DS --> CSC & DRS
     DS --> DRC & FS
-    DS --> RAC & RFD & SDB & DP
+    DS --> RAC & DP
     DS --> DDF & DLG & PD & CON
 ```
 
@@ -407,11 +409,14 @@ flowchart TD
     classDef data fill:#f39c12,stroke:#e67e22,color:#fff
 
     subgraph archDir["src/architecture/ErrorGuidedStructuralEvolution/"]
+        REC["Recording.ts"]:::arch
         RDO["RustDiscoveryOperations.ts"]:::arch
-        PQ["recordDiscovery() &rarr; Parquet files on disk"]:::data
+        PQ["recordTrainingData() &rarr; Parquet file on disk"]:::data
         AP["analyzeParallel() &rarr; DiscoverResult (suggestions)"]:::data
 
-        RDO --> PQ & AP
+        REC --> PQ
+        RDO --> AP
+        PQ --> AP
     end
 
     subgraph discDir["src/discovery/"]
@@ -731,17 +736,15 @@ GPU-accelerated structural analysis. The crate is part of NEAT-AI's own library,
 
 ### 🖥️ FFI Operations
 
-| Function                  | Purpose                                        |
-| ------------------------- | ---------------------------------------------- |
-| `recordDiscovery()`       | Record training data to Parquet via Rust       |
-| `analyzeParallel()`       | Run GPU/CPU parallel analysis on recorded data |
-| `readDiscoveryRecords()`  | Read Parquet data for a specific neuron        |
-| `mergeDiscoveryParquet()` | Merge multiple Parquet files                   |
+| Function                 | Purpose                                        |
+| ------------------------ | ---------------------------------------------- |
+| `analyzeParallel()`      | Run GPU/CPU parallel analysis on recorded data |
+| `readDiscoveryRecords()` | Read Parquet data for a specific neuron        |
 
-All four operations return promises and must be awaited. Their native calls run
-off the isolate's event loop, so a parked discovery call cannot prevent delivery
-of training that has already finalised. The input buffer and library handle
-remain owned through native completion, result decoding and freeing.
+Both operations return promises and must be awaited. Their native calls run off
+the isolate's event loop, so a parked discovery call cannot prevent delivery of
+training that has already finalised. The input buffer and library handle remain
+owned through native completion, result decoding and freeing.
 
 Two further exports cover analysis memory (see
 [Analysis memory controls](#-analysis-memory-controls)):

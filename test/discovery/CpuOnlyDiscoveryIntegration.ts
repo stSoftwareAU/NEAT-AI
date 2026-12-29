@@ -8,6 +8,7 @@
  * These tests work on machines both with and without GPU by stubbing the
  * dependency injection layer (DiscoverStructureDeps) to simulate GPU absence.
  */
+import { stubRecording } from "../ErrorGuidedStructuralEvolution/_stubRecording.ts";
 import { assertEquals, assertExists } from "@std/assert";
 import { ensureRustCombinedAnalysis } from "@architecture/ErrorGuidedStructuralEvolution/RustAnalysisCache.ts";
 import type { RustParallelAnalysisInput } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
@@ -79,11 +80,7 @@ Deno.test("CPU-only integration: ensureRustCombinedAnalysis returns undefined re
     {
       isRustDiscoveryEnabled: () => true,
       isRustLibraryAvailable: () => true,
-      recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
+      recordTrainingData: stubRecording(),
       analyzeParallel: noGpuAnalyzeParallel as Parameters<
         typeof ensureRustCombinedAnalysis
       >[2]["analyzeParallel"],
@@ -134,11 +131,7 @@ Deno.test("CPU-only integration: both synapse and neuron scopes log unavailabili
     {
       isRustDiscoveryEnabled: () => true,
       isRustLibraryAvailable: () => true,
-      recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
+      recordTrainingData: stubRecording(),
       analyzeParallel: noGpuAnalyzeParallel as Parameters<
         typeof ensureRustCombinedAnalysis
       >[2]["analyzeParallel"],
@@ -187,11 +180,7 @@ Deno.test("CPU-only integration: no exceptions thrown during GPU-unavailable flo
       {
         isRustDiscoveryEnabled: () => true,
         isRustLibraryAvailable: () => true,
-        recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-        mergeDiscoveryParquet: () => ({
-          success: true,
-          outputFile: "merged.parquet",
-        }),
+        recordTrainingData: stubRecording(),
         analyzeParallel: noGpuAnalyzeParallel as Parameters<
           typeof ensureRustCombinedAnalysis
         >[2]["analyzeParallel"],
@@ -228,11 +217,7 @@ Deno.test("CPU-only integration: analyzeParallel receives requireGpu omitted, en
     {
       isRustDiscoveryEnabled: () => true,
       isRustLibraryAvailable: () => true,
-      recordDiscovery: () => ({ success: true, file: "chunk.parquet" }),
-      mergeDiscoveryParquet: () => ({
-        success: true,
-        outputFile: "merged.parquet",
-      }),
+      recordTrainingData: stubRecording(),
       analyzeParallel: (input: RustParallelAnalysisInput) => {
         capturedInput = input;
         // Simulate GPU guard rejection
@@ -273,8 +258,7 @@ Deno.test("CPU-only integration: discovery disabled returns undefined without ca
     {
       isRustDiscoveryEnabled: () => false,
       isRustLibraryAvailable: () => false,
-      recordDiscovery: () => ({ success: false }),
-      mergeDiscoveryParquet: () => ({ success: false }),
+      recordTrainingData: stubRecording({ complete: false, recording: null }),
       analyzeParallel: () => {
         analysisCalled = true;
         return { success: false };

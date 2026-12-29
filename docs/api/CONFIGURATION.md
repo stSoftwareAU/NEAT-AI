@@ -130,7 +130,7 @@ skips so a recovered population can reopen it. Every skip is reported as a
 | `discoveryRecordTimeOutMinutes`   | `number` | `5`     | Minutes for discovery recording phase              |
 | `discoveryMinRecordCoverage`      | `number` | `0.5`   | Min recorded coverage before analysis on a timeout |
 | `discoveryAnalysisTimeoutMinutes` | `number` | `10`    | Minutes for discovery analysis                     |
-| `discoveryBatchSize`              | `number` | `128`   | Samples per discovery analysis batch               |
+| `discoveryBatchSize`              | `number` | `128`   | Samples read between looks at the chunk's size     |
 | `discoveryMaxNeurons`             | `number` | `6`     | Max neurons analysed per discovery iteration       |
 
 ### 🧬 Evolution fields

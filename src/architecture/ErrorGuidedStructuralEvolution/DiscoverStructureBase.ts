@@ -10,15 +10,11 @@ import { assert } from "@std/assert";
 import type { Creature } from "@creature";
 import type { EnvReader } from "@workers/WorkerHeapBudget.ts";
 import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
-import { isWasmActivationAvailable } from "@wasm/mod.ts";
-import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import {
   analyzeParallel,
   isRustDiscoveryEnabled,
   isRustLibraryAvailable,
-  mergeDiscoveryParquet,
   readDiscoveryRecords,
-  recordDiscovery,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import {
   DEFAULT_RUST_FLUSH_BYTES,
@@ -33,14 +29,10 @@ import {
 } from "@discovery/DiscoveryCleanup.ts";
 import { removeDiscoveryTempDir } from "@discovery/DiscoveryTempDirRemoval.ts";
 import type {
-  BinaryRecordIndices,
   DiscoverRecord,
   DiscoverStructureOptions,
   FocusSelectionSummary,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import {
-  truncateForLogValue as truncateForLogValueImpl,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustFlushDiagnostics.ts";
 import { resolveForcedFocusReferences } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { clearForGc } from "@utils/ReleasableRef.ts";
@@ -62,6 +54,7 @@ import {
   type TaskDescriptor,
 } from "@costs/CostTaskDescriptor.ts";
 import type { selectFocusNeurons } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelection.ts";
+import type { recordTrainingData } from "@architecture/ErrorGuidedStructuralEvolution/Recording.ts";
 import type { analyseSquashes } from "@architecture/ErrorGuidedStructuralEvolution/SquashAnalysis.ts";
 
 /** Data operations are asynchronous in production; synchronous injected operations remain valid. */
@@ -72,8 +65,6 @@ type DiscoveryOperation<F extends (...args: never[]) => unknown> = (
 export interface DiscoverStructureDeps {
   isRustDiscoveryEnabled: typeof isRustDiscoveryEnabled;
   isRustLibraryAvailable: typeof isRustLibraryAvailable;
-  recordDiscovery: DiscoveryOperation<typeof recordDiscovery>;
-  mergeDiscoveryParquet: DiscoveryOperation<typeof mergeDiscoveryParquet>;
   /**
    * Issue #4126: `analyze_parallel` is a non-blocking FFI call, so the
    * production implementation returns a promise. Synchronous test doubles
@@ -86,6 +77,7 @@ export interface DiscoverStructureDeps {
     | null
     | Promise<RustParallelAnalysisResult | null>;
   readDiscoveryRecords: DiscoveryOperation<typeof readDiscoveryRecords>;
+  recordTrainingData?: typeof recordTrainingData;
   selectFocusNeurons?: typeof selectFocusNeurons;
   analyseSquashes?: typeof analyseSquashes;
   /**
@@ -106,8 +98,6 @@ export interface DiscoverStructureDeps {
 const DEFAULT_DISCOVER_STRUCTURE_DEPS: DiscoverStructureDeps = {
   isRustDiscoveryEnabled,
   isRustLibraryAvailable,
-  recordDiscovery,
-  mergeDiscoveryParquet,
   analyzeParallel,
   readDiscoveryRecords,
 };
@@ -130,23 +120,11 @@ export class DiscoverStructureBase {
   protected initialized = false;
   protected recorded = false;
 
-  protected selectedIndices: BinaryRecordIndices = {};
   protected indicesFilePath: string;
 
-  // Rust recording state
-  protected rustAccumulatedData: DataRecordInterface[] = [];
-  protected rustAccumulatedNeuronData: Array<Map<number, DiscoverRecord>> = [];
-  protected rustAccumulatedEstimatedBytes = 0;
-  protected rustEstimatedBytesPerSample = 0;
-  protected rustBinaryFilePath: string | null = null;
-  protected rustBinaryFilePaths: Set<string> = new Set();
-  protected usingRustDualWrite = false;
   protected parquetFilePath: string | null = null;
   protected rustFlushRecords: number;
   protected rustFlushBytesThreshold: number;
-  protected rustChunkFiles: string[] = [];
-  protected rustChunkCounter = 0;
-  protected syntheticBinaryMode = false;
   protected deps: DiscoverStructureDeps;
   protected forcedFocusNeurons: number[] | null = null;
   protected forcedFocusIndex = 0;
@@ -174,15 +152,16 @@ export class DiscoverStructureBase {
     return pending;
   }
 
-  protected recordedNeuronTotalAbsError = new Map<number, number>();
+  /** The absolute error of each neuron over the recording, by UUID. */
+  protected recordedErrors: Record<string, number> = {};
   protected analysisTimeoutGuardEnabled = true;
   protected disableCleanup = false;
   protected skipRecordPhase = false;
 
   /**
    * Structural descriptor of the configured cost (Issue #2785), forwarded to
-   * Discovery on both `recordDiscovery` and `analyzeParallel`. Defaults to the
-   * neutral `OTHER` descriptor when no cost is supplied.
+   * Discovery on `analyzeParallel`. Defaults to the neutral `OTHER` descriptor
+   * when no cost is supplied.
    */
   protected taskDescriptor: TaskDescriptor = OTHER_TASK_DESCRIPTOR;
 
@@ -257,12 +236,6 @@ export class DiscoverStructureBase {
 
     this.memoryConfig = options.memoryConfig;
 
-    const nonInputNeuronCount =
-      creature.neurons.filter((n) => n.type !== "input")
-        .length;
-    this.rustEstimatedBytesPerSample = (200 * nonInputNeuronCount) +
-      (4 * (creature.input + creature.output));
-
     // Clean up orphaned directories from previous crashed processes
     // before creating our own temp directory.
     try {
@@ -328,30 +301,6 @@ export class DiscoverStructureBase {
       }
     } catch {
       // File doesn't exist, proceed with recording
-    }
-
-    const chunksDir = `${this.tempDir}/chunks`;
-    try {
-      const stat = Deno.statSync(chunksDir);
-      if (stat.isDirectory) {
-        const entries = Array.from(Deno.readDirSync(chunksDir));
-        const parquetChunks = entries.filter((e) =>
-          e.isFile && e.name.endsWith(".parquet")
-        );
-        if (parquetChunks.length > 0) {
-          if (this.loggingEnabled) {
-            getLogger().info(
-              `[Discovery ${this.discoveryID}] Skipping record phase - found ${parquetChunks.length} existing chunk files in: ${chunksDir}`,
-            );
-          }
-          this.rustChunkFiles = parquetChunks.map((e) =>
-            `${chunksDir}/${e.name}`
-          );
-          return true;
-        }
-      }
-    } catch {
-      // Chunks directory doesn't exist, proceed with recording
     }
 
     if (this.loggingEnabled) {
@@ -490,7 +439,7 @@ export class DiscoverStructureBase {
     }
   }
 
-  public initialize(neuronPromisesMap: Map<number, Promise<void>>) {
+  public initialize() {
     assert(!this.initialized, "Already initialized");
     this.initialized = true;
 
@@ -498,11 +447,6 @@ export class DiscoverStructureBase {
       this.deps.isRustDiscoveryEnabled(),
       "Rust discovery must be enabled (library present + permissions granted).",
     );
-    this.usingRustDualWrite = true;
-
-    this.creature.neurons.forEach((neuron) => {
-      neuronPromisesMap.set(neuron.id, Promise.resolve());
-    });
 
     try {
       Deno.writeTextFileSync(this.indicesFilePath, "{}", { createNew: true });
@@ -545,8 +489,6 @@ export class DiscoverStructureBase {
     this.discoveries = [];
     this.neuronDiscoveries = [];
     this.combinedRustAnalysis = undefined;
-
-    this.selectedIndices = {};
 
     clearForGc(this, "creature");
     clearForGc(this, "discoveries");
@@ -612,10 +554,6 @@ export class DiscoverStructureBase {
     );
   }
 
-  protected truncateForLog(value: string, max = 120): string {
-    return truncateForLogValueImpl(value, max);
-  }
-
   // ── Data loading (delegates) ────────────────────────────────────────
 
   protected loadNeuronRecords(
@@ -628,15 +566,6 @@ export class DiscoverStructureBase {
       this.creature.input,
       this.creature.output,
       this.deps,
-    );
-  }
-
-  // ── Wasm activation check (used by recording) ──────────────────────
-
-  protected assertWasmActivation(): void {
-    assert(
-      isWasmActivationAvailable(),
-      "WASM activation must be initialised before discovery recording",
     );
   }
 }
