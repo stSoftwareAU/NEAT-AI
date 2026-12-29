@@ -11,10 +11,7 @@ import { Creature, CreatureUtil } from "../../mod.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 import { Offspring } from "@architecture/Offspring.ts";
-import { inputWeightCrossover } from "@breed/InputWeightCrossover.ts";
-import { subgraphTransplant } from "@breed/SubgraphTransplant.ts";
-import { editParentByIndex } from "@breed/EditParentByIndex.ts";
-import { getTag } from "@stsoftware/tags/mod";
+import { inputWeightCrossover } from "./BetweenSpecies.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -62,35 +59,22 @@ Deno.test(
   },
 );
 
-// ─── 2. Neuron alignment via editParentByIndex ──────────────────────────
+// ─── 2. The father grafted onto the mother ──────────────────────────────
 
-Deno.test(
-  "editParentByIndex produces a valid mapped father for incompatible pair",
-  () => {
-    const grq = loadSampleCreature("grq-25-1");
-    const europa = loadSampleCreature("europa");
-
-    // Align Europa (father) to GRQ-25-1 (mother)
-    const mappedFather = editParentByIndex(grq, europa);
-
-    assert(mappedFather, "editParentByIndex should return a mapped creature");
-    creatureValidate(mappedFather);
-  },
-);
-
-Deno.test(
-  "editParentByIndex produces a valid mapped father (reversed direction)",
-  () => {
-    const grq = loadSampleCreature("grq-25-1");
-    const europa = loadSampleCreature("europa");
-
-    // Align GRQ-25-1 (father) to Europa (mother)
-    const mappedFather = editParentByIndex(europa, grq);
-
-    assert(mappedFather, "editParentByIndex should return a mapped creature");
-    creatureValidate(mappedFather);
-  },
-);
+for (const [mum, dad] of [["grq-25-1", "europa"], ["europa", "grq-25-1"]]) {
+  Deno.test(`grafting ${dad} onto ${mum} produces valid offspring`, () => {
+    const mother = loadSampleCreature(mum);
+    const father = loadSampleCreature(dad);
+    let offspring: Creature | undefined;
+    for (let i = 0; i < 30 && !offspring; i++) {
+      offspring = Offspring.breed(mother, father, {
+        geneticCompatibilityThreshold: 0.3,
+      });
+    }
+    assert(offspring, "grafting should produce offspring");
+    creatureValidate(offspring);
+  });
+}
 
 // ─── 3. Full Offspring.breed pipeline ───────────────────────────────────
 
@@ -229,93 +213,7 @@ Deno.test(
   },
 );
 
-// ─── 5. Subgraph transplantation (#2177) ────────────────────────────────
-
-Deno.test(
-  "subgraphTransplant produces valid offspring (GRQ-25-1 mother, Europa father)",
-  () => {
-    const mother = loadSampleCreature("grq-25-1");
-    const father = loadSampleCreature("europa");
-
-    const offspring = subgraphTransplant(mother, father);
-    assert(offspring, "subgraphTransplant should produce offspring");
-    creatureValidate(offspring);
-
-    // Transplanted neurons should be tagged
-    const exported = offspring.exportJSON();
-    const motherUuids = new Set(
-      mother.exportJSON().neurons.map((n) => n.uuid),
-    );
-    let hasTransplantTag = false;
-    for (const n of exported.neurons) {
-      if (n.uuid && !motherUuids.has(n.uuid)) {
-        const approach = getTag(n, "approach");
-        if (approach === "transplant") {
-          hasTransplantTag = true;
-        }
-      }
-    }
-    assert(
-      hasTransplantTag,
-      "At least one transplanted neuron should have approach: transplant tag",
-    );
-
-    // Offspring should have more hidden neurons than the mother
-    const motherHidden = mother.exportJSON().neurons.filter(
-      (n) => n.type === "hidden",
-    ).length;
-    const offspringHidden = exported.neurons.filter(
-      (n) => n.type === "hidden",
-    ).length;
-    assert(
-      offspringHidden > motherHidden,
-      `Offspring should have more hidden neurons (${offspringHidden}) than mother (${motherHidden})`,
-    );
-  },
-);
-
-Deno.test(
-  "subgraphTransplant produces valid offspring (Europa mother, GRQ-25-1 father)",
-  () => {
-    const mother = loadSampleCreature("europa");
-    const father = loadSampleCreature("grq-25-1");
-
-    const offspring = subgraphTransplant(mother, father);
-    assert(offspring, "subgraphTransplant should produce offspring");
-    creatureValidate(offspring);
-
-    const exported = offspring.exportJSON();
-    const motherUuids = new Set(
-      mother.exportJSON().neurons.map((n) => n.uuid),
-    );
-    let hasTransplantTag = false;
-    for (const n of exported.neurons) {
-      if (n.uuid && !motherUuids.has(n.uuid)) {
-        const approach = getTag(n, "approach");
-        if (approach === "transplant") {
-          hasTransplantTag = true;
-        }
-      }
-    }
-    assert(
-      hasTransplantTag,
-      "At least one transplanted neuron should have approach: transplant tag",
-    );
-
-    const motherHidden = mother.exportJSON().neurons.filter(
-      (n) => n.type === "hidden",
-    ).length;
-    const offspringHidden = exported.neurons.filter(
-      (n) => n.type === "hidden",
-    ).length;
-    assert(
-      offspringHidden > motherHidden,
-      `Offspring should have more hidden neurons (${offspringHidden}) than mother (${motherHidden})`,
-    );
-  },
-);
-
-// ─── 6. Both breeding directions via full pipeline ──────────────────────
+// ─── 5. Both breeding directions via full pipeline ──────────────────────
 
 Deno.test(
   "Both breeding directions produce valid offspring via Offspring.breed",

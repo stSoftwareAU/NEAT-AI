@@ -2,13 +2,13 @@
 
 What the TypeScript answered when two creatures were compared and lined up for
 breeding, so the Rust in NEAT-AI-core can be checked against it (Issue #4474).
-The Rust has compared them since Issue #4477. The TypeScript still lines them
-up.
+The Rust has compared them since Issue #4477 and lined them up since Issue
+#4478.
 
-| File                   | Pins                                                                                      | Gate                                |
-| ---------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------- |
-| `distance/cases.json`  | `geneticCompatibility` in `src/breed/GeneticCompatibility.ts`                             | `test/breed/RustDistanceParity.ts`  |
-| `alignment/cases.json` | `createCompatibleFather` in `src/breed/Father.ts`, and `SyntheticLocationUuid.ts` with it | `test/breed/RustAlignmentParity.ts` |
+| File                   | Pins                                                          | Gate                                |
+| ---------------------- | ------------------------------------------------------------- | ----------------------------------- |
+| `distance/cases.json`  | `geneticCompatibility` in `src/breed/GeneticCompatibility.ts` | `test/breed/RustDistanceParity.ts`  |
+| `alignment/cases.json` | `createCompatibleFather` in `src/breed/Father.ts`             | `test/breed/RustAlignmentParity.ts` |
 
 ## 📌 A case
 
@@ -41,13 +41,5 @@ neurons and synapses in an aligned father is the father's own order.
 
 ## 🔁 Recording again
 
-The distance answers are final: the TypeScript that gave them is gone. For
-alignment, write a new case by hand without `expected`, or change the TypeScript
-on purpose, then:
-
-```bash
-deno run -A test/fixtures/breed/record.ts && deno fmt test/fixtures/breed
-```
-
-Read the difference before you commit it. Never edit an `expected` to make a
-test pass.
+The answers are final: the TypeScript that gave them is gone. Never edit an
+`expected` to make a test pass. A new rule belongs in NEAT-AI-core's own tests.

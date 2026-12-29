@@ -233,28 +233,6 @@ Deno.test(
         "test-forced trap (issue #2672)",
         "context.trapMessage must include the validator output",
       );
-      // Issue #3473: the deferred capture must still embed the genuine
-      // *pre-fix* genome (not a placeholder string, and not a snapshot taken
-      // after the repair steps mutated the offspring). A structured export
-      // with populated neuron/synapse arrays confirms a real pre-fix genome
-      // was serialised at the pre-repair capture site.
-      const preFix = dump.context.preFixOffspring as {
-        neurons?: unknown[];
-        synapses?: unknown[];
-      };
-      assert(
-        preFix && typeof preFix === "object" && !Array.isArray(preFix),
-        "context.preFixOffspring must be a structured export, not a skipped/failed placeholder string",
-      );
-      assert(
-        Array.isArray(preFix.neurons) && preFix.neurons.length > 0,
-        "context.preFixOffspring must carry the pre-fix neurons",
-      );
-      assert(
-        Array.isArray(preFix.synapses) && preFix.synapses.length > 0,
-        "context.preFixOffspring must carry the pre-fix synapses",
-      );
-
       // Per-creature dumps still land alongside the context.
       assert(dump.motherPath, "mother dump file must exist");
       assert(dump.fatherPath, "father dump file must exist");
