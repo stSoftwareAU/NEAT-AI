@@ -336,7 +336,7 @@ Deno.test("buildDiscoveryCandidates creates removal candidate with undefined exp
  * This test verifies that removal candidates with expectedErrorReduction set to costOfGrowth
  * would be filtered out during evaluation. The fix is to leave expectedErrorReduction as undefined.
  *
- * The filter logic in DiscoveryRunner.#filterCandidatesForEvaluation uses:
+ * The filter logic (`neat-ai/src/discovery/candidate_selection.rs`) uses:
  * - minExpectedImprovement = costOfGrowth * multiplier (default multiplier = 2.0)
  * - Candidates pass if: expected === undefined OR expected >= minExpectedImprovement
  *

@@ -1,9 +1,10 @@
-//! Discovery: what is remembered between runs that search for structural
-//! improvements.
+//! Discovery: the search for structural improvements. Here are the choice of
+//! what to try, and what is remembered between runs.
 
 pub mod cache_entry;
 pub mod cache_eviction;
 pub mod cache_key;
+pub mod candidate_selection;
 pub mod failure_cache;
 pub mod prediction_trace;
 pub mod subnetwork_index;
