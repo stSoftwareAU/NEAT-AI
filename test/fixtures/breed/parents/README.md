@@ -1,8 +1,8 @@
 # 🎲 Parent choice corpus
 
-Which parent the TypeScript chooses today, given scores, distances and random
-draws, so the Rust in NEAT-AI-core can be checked against it (Issue #4476). The
-gate is `test/breed/RustParentChoiceParity.ts`.
+Which parent the TypeScript chose, given scores, distances and random draws, so
+the Rust in NEAT-AI-core can be checked against it (Issue #4476). The Rust has
+chosen since Issue #4480. The gate is `test/breed/RustParentChoiceParity.ts`.
 
 `cases.json` holds a list of cases for each function:
 
@@ -40,15 +40,10 @@ not, so no draw sits on a boundary that depends on how a power is rounded.
   the evolution loop.
 - **How a distance is measured.** The cases carry the number. The test builds
   creatures that share enough neurons to have it.
+- **A power of zero or less.** The TypeScript could choose nobody. The Rust
+  takes the last candidate. The configuration refuses such a power.
 
 ## 🔁 Recording again
 
-Write a new case by hand without `expected`, or change the TypeScript on
-purpose, then:
-
-```bash
-deno run -A test/fixtures/breed/parents/record.ts && deno fmt test/fixtures/breed/parents
-```
-
-Read the difference before you commit it. Never edit an `expected` to make a
-test pass.
+The answers are final: the TypeScript that gave them is gone. Never edit an
+`expected` to make a test pass. A new rule belongs in NEAT-AI-core's own tests.
