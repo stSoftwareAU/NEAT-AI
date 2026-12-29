@@ -146,6 +146,24 @@ export class CompiledNetwork {
         wasm.__wbg_compilednetwork_free(ptr, 0);
     }
     /**
+     * Activate the network with the given input values
+     * Returns the output values
+     * Issue #1175 - Uses typed structs for better cache locality
+     * Issue #1177 - Inlines common squash functions to avoid function call overhead
+     * @param {Float32Array | number[]} input
+     * @param {number} num_outputs
+     * @returns {Float32Array}
+     */
+    activate(input, num_outputs) {
+        const val2 = +num_outputs;
+        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.compilednetwork_activate(this.__wbg_ptr, ptr0, len0, val2);
+        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v3;
+    }
+    /**
      * Activate the network with tracing for backpropagation support
      * Issue #1121 - WASM Migration Phase 4: activateAndTrace
      * Issue #1173 - Pre-allocate `Vec<f32>` buffers in CompiledNetwork struct
@@ -210,24 +228,6 @@ export class CompiledNetwork {
         var v4 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v4;
-    }
-    /**
-     * Activate the network with the given input values
-     * Returns the output values
-     * Issue #1175 - Uses typed structs for better cache locality
-     * Issue #1177 - Inlines common squash functions to avoid function call overhead
-     * @param {Float32Array | number[]} input
-     * @param {number} num_outputs
-     * @returns {Float32Array}
-     */
-    activate(input, num_outputs) {
-        const val2 = +num_outputs;
-        const ptr0 = passArrayF32ToWasm0(input, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.compilednetwork_activate(this.__wbg_ptr, ptr0, len0, val2);
-        var v3 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
-        return v3;
     }
     /**
      * Activate the network with the given input values, writing to a pre-allocated output buffer
@@ -486,6 +486,112 @@ export class ErrorRecorder {
     }
 }
 if (Symbol.dispose) ErrorRecorder.prototype[Symbol.dispose] = ErrorRecorder.prototype.free;
+
+/**
+ * JS `new FitnessRanking(scores: Float64Array)`: candidates ranked once, to
+ * choose many parents from.
+ */
+export class FitnessRanking {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        FitnessRankingFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_fitnessranking_free(ptr, 0);
+    }
+    /**
+     * See [`FitnessRanking::adjusted_total`].
+     * @returns {number}
+     */
+    adjusted_total() {
+        const ret = wasm.fitnessranking_adjusted_total(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * See [`FitnessRanking::fitness_proportionate`].
+     * @param {() => number} random
+     * @returns {number}
+     */
+    fitness_proportionate(random) {
+        const ret = wasm.fitnessranking_fitness_proportionate(this.__wbg_ptr, random);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] >>> 0;
+    }
+    /**
+     * See [`FitnessRanking::min`].
+     * @returns {number}
+     */
+    min() {
+        const ret = wasm.fitnessranking_min(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * Rank them; throws when there are none.
+     * @param {Float64Array | number[]} scores
+     */
+    constructor(scores) {
+        const ptr0 = passArrayF64ToWasm0(scores, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.fitnessranking_new(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        this.__wbg_ptr = ret[0];
+        FitnessRankingFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * The candidates, best first.
+     * @returns {Uint32Array}
+     */
+    order() {
+        const ret = wasm.fitnessranking_order(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * See [`FitnessRanking::power`].
+     * @param {number} power
+     * @param {() => number} random
+     * @returns {number}
+     */
+    power(power, random) {
+        const ret = wasm.fitnessranking_power(this.__wbg_ptr, power, random);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] >>> 0;
+    }
+    /**
+     * See [`FitnessRanking::total`].
+     * @returns {number}
+     */
+    total() {
+        const ret = wasm.fitnessranking_total(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * See [`FitnessRanking::tournament`].
+     * @param {number} size
+     * @param {number} probability
+     * @param {() => number} random
+     * @returns {number}
+     */
+    tournament(size, probability, random) {
+        const ret = wasm.fitnessranking_tournament(this.__wbg_ptr, size, probability, random);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] >>> 0;
+    }
+}
+if (Symbol.dispose) FitnessRanking.prototype[Symbol.dispose] = FitnessRanking.prototype.free;
 
 /**
  * Issue #1518 - Batch bias accumulation for 4 neurons.
@@ -1843,6 +1949,43 @@ export function gradient_depth(creature, samples, limit) {
 }
 
 /**
+ * JS `group_relative_advantages(scores: Float64Array, species: Int32Array,
+ * centred_rank: boolean, min_cohort_size?, eps?, clip?) -> Float64Array`; throws
+ * when one array is longer. A centred rank has no `eps` or `clip`.
+ * @param {Float64Array | number[]} scores
+ * @param {Int32Array | number[]} species
+ * @param {boolean} centred_rank
+ * @param {number | null} [min_cohort_size]
+ * @param {number | null} [eps]
+ * @param {number | null} [clip]
+ * @returns {Float64Array}
+ */
+export function group_relative_advantages(scores, species, centred_rank, min_cohort_size, eps, clip) {
+    const val3 = +centred_rank;
+    const val4 = +(isLikeNone(min_cohort_size) ? Number.MAX_SAFE_INTEGER : (min_cohort_size) >>> 0);
+    const val5 = +(isLikeNone(eps) ? 0 : eps);
+    const val6 = +(isLikeNone(clip) ? 0 : clip);
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArrayF64ToWasm0(scores, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(species, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.group_relative_advantages(ptr0, len0, ptr1, len1, val3, val4, !isLikeNone(eps), val5, !isLikeNone(clip), val6);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v7 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v7;
+}
+
+/**
  * Check duplicate endpoint keys with the canonical ingestion grouping policy.
  * The host may skip JSON coalescing only when this answers false.
  * @param {Uint32Array | number[]} from
@@ -2102,6 +2245,20 @@ export function mean_magnitude_penalty(values) {
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.mean_magnitude_penalty(ptr0, len0);
     return ret;
+}
+
+/**
+ * JS `most_diverse(count, compatibility) -> number`.
+ * @param {number} count
+ * @param {(position: number) => number} compatibility
+ * @returns {number}
+ */
+export function most_diverse(count, compatibility) {
+    const ret = wasm.most_diverse(count, compatibility);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0] >>> 0;
 }
 
 /**
@@ -2577,6 +2734,52 @@ export function serial_chains(source_only, outputs, from, to) {
 }
 
 /**
+ * JS `shared_fitness(scores: Float64Array, species: Int32Array) -> Float64Array`;
+ * throws when one is longer.
+ * @param {Float64Array | number[]} scores
+ * @param {Int32Array | number[]} species
+ * @returns {Float64Array}
+ */
+export function shared_fitness(scores, species) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArrayF64ToWasm0(scores, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray32ToWasm0(species, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 8, 8); }
+        throw e;
+    }
+    const ret = wasm.shared_fitness(ptr0, len0, ptr1, len1);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v3 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v3;
+}
+
+/**
+ * JS `soft_compatibility_gate(count, power, max_draws, random, compatibility) ->
+ * number`.
+ * @param {number} count
+ * @param {number} power
+ * @param {number} max_draws
+ * @param {() => number} random
+ * @param {(position: number) => number} compatibility
+ * @returns {number}
+ */
+export function soft_compatibility_gate(count, power, max_draws, random, compatibility) {
+    const ret = wasm.soft_compatibility_gate(count, power, max_draws, random, compatibility);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0] >>> 0;
+}
+
+/**
  * JS `squash(squash_type, value)` → `apply_squash(SquashType, f32)`.
  * @param {number} squash_type
  * @param {number} value
@@ -2631,6 +2834,19 @@ export function synthetic_connections(request) {
     } finally {
         wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
+}
+
+/**
+ * JS `tournament_size(population, min_size?, exponent?, cap_fraction?) -> number`.
+ * @param {number} population
+ * @param {number | null} [min_size]
+ * @param {number | null} [exponent]
+ * @param {number | null} [cap_fraction]
+ * @returns {number}
+ */
+export function tournament_size(population, min_size, exponent, cap_fraction) {
+    const ret = wasm.tournament_size(population, isLikeNone(min_size) ? Number.MAX_SAFE_INTEGER : (min_size) >>> 0, !isLikeNone(exponent), isLikeNone(exponent) ? 0 : exponent, !isLikeNone(cap_fraction), isLikeNone(cap_fraction) ? 0 : cap_fraction);
+    return ret >>> 0;
 }
 
 /**
@@ -2956,23 +3172,27 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_2174faf484c62d19: function() { return handleError(function (arg0, arg1) {
-            const ret = arg0.call(arg1);
-            return ret;
-        }, arguments); },
-        __wbg_call_40dfe4dbb766ab1d: function() { return handleError(function (arg0, arg1) {
-            const ret = arg0.call(arg1);
-            return ret;
-        }, arguments); },
-        __wbg_call_797a4252f3174902: function() { return handleError(function (arg0, arg1) {
-            const ret = arg0.call(arg1);
-            return ret;
-        }, arguments); },
-        __wbg_call_cf7f0e0c3d648f83: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+        __wbg_call_01e9a4e26d80fd3c: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
             return ret;
         }, arguments); },
-        __wbg_message_2f729f4c0453a1ae: function() { return handleError(function (arg0) {
+        __wbg_call_662369c132fee3f5: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.call(arg1);
+            return ret;
+        }, arguments); },
+        __wbg_call_9953862daeaf14a4: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.call(arg1);
+            return ret;
+        }, arguments); },
+        __wbg_call_a326dc71ac9bd4cd: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = arg0.call(arg1, arg2 >>> 0);
+            return ret;
+        }, arguments); },
+        __wbg_call_d2fd0d03a51f6c90: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.call(arg1);
+            return ret;
+        }, arguments); },
+        __wbg_message_325c364f32294f87: function() { return handleError(function (arg0) {
             const ret = arg0.message;
             return ret;
         }, arguments); },
@@ -3005,6 +3225,9 @@ const CompiledNetworkFinalization = (typeof FinalizationRegistry === 'undefined'
 const ErrorRecorderFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_errorrecorder_free(ptr, 1));
+const FitnessRankingFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_fitnessranking_free(ptr, 1));
 
 function addToExternrefTable0(obj) {
     const idx = wasm.__externref_table_alloc();

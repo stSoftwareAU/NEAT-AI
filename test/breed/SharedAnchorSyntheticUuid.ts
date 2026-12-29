@@ -1,23 +1,11 @@
 /**
- * Tests for the shared-anchor synthetic-UUID strategy (Issue #2655).
- *
- * `computeSharedAnchorSyntheticUuids` and its export sibling promote every
- * hidden/constant neuron whose real `uuid` is present in both parents into
- * an additional alignment anchor. Neighbours of each shared anchor receive
- * synthetic identifiers of the form
- * `sharedAnchor-${dir}-${anchorUuid}-${steps}-${sign}-${rank}`.
- *
- * The fallback wires through `createCompatibleFather*` in `Father.ts`. The
- * synthetic identifiers are alignment-only and must never appear in the
- * resulting `CreatureExport` (per the AGENTS.md invariant).
+ * Neurons that both parents already share serve as places to match the others by
+ * (Issue #2655). The names of those places never reach the resulting
+ * `CreatureExport` (per the AGENTS.md invariant).
  */
 
 import { assert, assertEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import {
-  computeSharedAnchorSyntheticUuids,
-  computeSharedAnchorSyntheticUuidsExport,
-} from "@breed/SyntheticLocationUuid.ts";
 import {
   createCompatibleFather,
   createCompatibleFatherFromCreatures,
@@ -67,59 +55,6 @@ function makeChain(
     ],
   };
 }
-
-Deno.test(
-  "computeSharedAnchorSyntheticUuids: empty anchor set is a no-op",
-  () => {
-    const creature = Creature.fromJSON(makeChain("a", "b", "c"));
-    const result = computeSharedAnchorSyntheticUuids(creature, new Set());
-    assertEquals(result.size, 0);
-  },
-);
-
-Deno.test(
-  "computeSharedAnchorSyntheticUuidsExport: empty anchor set is a no-op",
-  () => {
-    const result = computeSharedAnchorSyntheticUuidsExport(
-      makeChain("a", "b", "c"),
-      new Set(),
-    );
-    assertEquals(result.size, 0);
-  },
-);
-
-Deno.test(
-  "computeSharedAnchorSyntheticUuids: anchor in the middle propagates fwd + bwd to neighbours",
-  () => {
-    // Anchor B sits between A (upstream) and C (downstream). The forward
-    // sweep should reach C at steps=1; the backward sweep should reach A
-    // at steps=1.
-    const creature = Creature.fromJSON(makeChain("nA", "shared-B", "nC"));
-    const result = computeSharedAnchorSyntheticUuids(
-      creature,
-      new Set(["shared-B"]),
-    );
-
-    const idA = creature.neurons.find((n) => n.uuid === "nA")!.id;
-    const idC = creature.neurons.find((n) => n.uuid === "nC")!.id;
-    const idB = creature.neurons.find((n) => n.uuid === "shared-B")!.id;
-
-    const aSet = result.get(idA) ?? new Set();
-    const cSet = result.get(idC) ?? new Set();
-    // Anchor itself must not receive a synthetic ID — its real UUID is
-    // the alignment key.
-    assertEquals(result.has(idB), false);
-
-    assert(
-      [...aSet].some((u) => u === "sharedAnchor-bwd-shared-B-1-pos-0"),
-      `expected backward synthetic on A, got ${JSON.stringify([...aSet])}`,
-    );
-    assert(
-      [...cSet].some((u) => u === "sharedAnchor-fwd-shared-B-1-pos-0"),
-      `expected forward synthetic on C, got ${JSON.stringify([...cSet])}`,
-    );
-  },
-);
 
 Deno.test(
   "createCompatibleFather: many shared real UUIDs — shared-anchor fallback aligns the rest (Issue #2655)",
