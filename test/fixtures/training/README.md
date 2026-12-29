@@ -13,8 +13,9 @@ logic moved to Rust
 - A throwaway script ran the real `trainDir` on each case, wrapping the FFI
   train symbol to keep the request, the response, the journal's epoch lines and
   the best trace.
-- Each run used `createSeededRng(seed)` and `disableRandomSamples: true` (engine
-  seed 1), with `NEAT_AI_BACKPROP_SEED` and `NEAT_AI_BACKPROP_STEP_SCALE` unset.
+- Each run used `createSeededRng(seed)`, with `NEAT_AI_BACKPROP_SEED` and
+  `NEAT_AI_BACKPROP_STEP_SCALE` unset. Every run but `seeded_random_draws` also
+  used `disableRandomSamples: true` (engine seed 1).
 
 Change an answer here only when training is meant to behave differently, and say
 why in the pull request.

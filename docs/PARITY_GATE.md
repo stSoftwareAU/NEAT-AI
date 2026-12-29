@@ -157,7 +157,9 @@ Runs the TypeScript-side tests that cross the native boundary:
   `neat-ai` crate (Issue #4489). The cases in
   `test/fixtures/training/cases.json` are replayed exactly, through a double of
   the engine. When `NEAT_AI_BACKPROP_DEADLINE_NEW` is set, the test also runs
-  them against the real pinned engine, to within 1e-6. The gate does not set it.
+  them against the real pinned engine: the error to within 1e-6, and each bias
+  and weight to within 1e-5. The seeded-draw case is replay only. The gate does
+  not set it.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
