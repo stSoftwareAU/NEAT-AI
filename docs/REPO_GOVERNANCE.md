@@ -23,7 +23,7 @@ Deno checks with only the read-scoped default `GITHUB_TOKEN` and hands its
 fmt/lint fixes on as a patch artefact, while the separate `push-fixes` job
 checks out fresh, hands that patch to NEAT-AI-core's shared push as data, and is
 the only place `secrets.ACTIONS_PUSH` is in scope. Secret scanning runs in
-`quality` through `scripts/gitleaks-scan.sh`, without a licence secret, for
+`quality` through NEAT-AI-core's shared action, without a licence secret, for
 non-draft PRs and manual runs.
 
 Without a code-owner rule covering `.github/workflows/`, a single careless or
