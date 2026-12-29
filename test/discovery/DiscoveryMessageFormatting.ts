@@ -150,7 +150,7 @@ Deno.test(
 Deno.test(
   "Discovery improvement message does not duplicate change type after descriptive text",
   async () => {
-    const neuronUUID = "abc12345-def6-7890-ghij-klmnopqrstuv";
+    const neuronUUID = "abc12345-def6-7890-abcd-ef0123456789";
     const baseCreature = makeCreatureWithRemovableNeuron(neuronUUID);
     const baseNeuronCount = baseCreature.exportJSON().neurons.length;
 
@@ -198,7 +198,7 @@ Deno.test(
 Deno.test(
   "Discovery improvement message does not include creature short ID at end",
   async () => {
-    const neuronUUID = "test1234-5678-90ab-cdef-ghijklmnopqr";
+    const neuronUUID = "test1234-5678-90ab-cdef-0123456789ab";
     const baseCreature = makeCreatureWithRemovableNeuron(neuronUUID);
     const baseNeuronCount = baseCreature.exportJSON().neurons.length;
 
