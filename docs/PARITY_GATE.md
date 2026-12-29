@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -112,6 +112,7 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/breed/RustDistanceParity.ts \
   test/breed/RustAlignmentParity.ts \
   test/breed/RustCrossoverParity.ts \
+  test/breed/RustParentChoiceParity.ts \
   test/discovery/FailureCacheParity.ts \
   test/discovery/SuccessCacheParity.ts
 ```
@@ -149,6 +150,10 @@ Runs the TypeScript-side tests that cross the native boundary:
   pairs of small parents, recorded with their random draws and new UUIDs before
   the code moved to `neat-core`. Asserts that the Rust makes the same child from
   the same draws and UUIDs, and uses no more and no fewer of them (Issue #4479).
+- `test/breed/RustParentChoiceParity.ts` — the parents the TypeScript chose from
+  given scores, distances and random draws, recorded before the code moved to
+  `neat-core`. Asserts that the Rust chooses the same ones and uses no more and
+  no fewer draws (Issue #4480).
 - `test/discovery/FailureCacheParity.ts` — the files that the TypeScript
   discovery failure cache wrote, recorded before it moved to the `neat-ai` crate
   (Issue #4467). `failure_cache_disk_compatibility` asserts that the Rust writes
@@ -173,7 +178,8 @@ Runs the TypeScript-side tests that cross the native boundary:
 > saving of a creature (`CreatureRustRoundTrip.ts`), the mutation operators
 > (`RustMutationParity.ts`), genetic distance (`RustDistanceParity.ts`), the
 > alignment of two parents (`RustAlignmentParity.ts`), the making of a child
-> (`RustCrossoverParity.ts`), and the files of the discovery caches
+> (`RustCrossoverParity.ts`), the choice of parents
+> (`RustParentChoiceParity.ts`), and the files of the discovery caches
 > (`FailureCacheParity.ts`, `SuccessCacheParity.ts`) — these are the only
 > TS-side surfaces that cross the native boundary in a way that could drift
 > independently. The removed helpers had no remaining TS implementation to
