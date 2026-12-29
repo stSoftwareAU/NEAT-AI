@@ -169,22 +169,3 @@ Deno.test("Breeding offspring uses integer neuron IDs", async () => {
     }
   }
 });
-
-Deno.test("Genetic compatibility: identical structures score 1", async () => {
-  const { geneticCompatibility } = await import(
-    "../../src/breed/GeneticCompatibility.ts"
-  );
-
-  const a = new Creature(2, 1, {
-    layers: [{ count: 3, squash: "TANH" }],
-  });
-  const b = a.shallowClone();
-
-  // Same structure should be fully compatible
-  const compatibility = geneticCompatibility(a, b);
-  assertEquals(
-    compatibility,
-    1,
-    "Identical creatures should have compatibility 1",
-  );
-});

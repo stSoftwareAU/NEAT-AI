@@ -26,15 +26,15 @@ opening a PR (see the secure-coding principles section of
   `.github/workflows/semgrep.yml`, through NEAT-AI-core's shared action. A
   scanner failure (such as an invalid rule or a rule pack that cannot be
   downloaded) fails the check rather than appearing clean.
-- **Secret scanning** — `.github/workflows/quality.yml` runs
-  [`scripts/gitleaks-scan.sh`](./scripts/gitleaks-scan.sh) in the quality job
-  for non-draft PRs and manual runs. This sole scanner needs no organisation
-  licence or Actions secret. It fetches the free CLI at a pinned version,
-  verifies its published SHA-256 checksum, and scans the full PR `base..head`
-  commit range, including each merge commit against its first parent. There is
-  no PR-commit API pagination limit. Manual runs and unreachable ranges scan the
-  whole working tree instead. Rules and allowlists live in `.gitleaks.toml` at
-  the repository root, which extends the built-in ruleset via `useDefault`.
+- **Secret scanning** — `.github/workflows/quality.yml` runs gitleaks in the
+  quality job for non-draft PRs and manual runs, through NEAT-AI-core's shared
+  action. That action holds the family's one gitleaks version and verifies its
+  download. It needs no organisation licence or Actions secret. It scans the
+  full PR `base..head` commit range, including each merge commit against its
+  first parent, and fails when it cannot see those commits. Manual runs scan
+  what the branch adds to `Develop`. Rules and allowlists live in
+  `.gitleaks.toml` at the repository root, which extends the built-in ruleset
+  via `useDefault`.
 - **Dependency bumps** — the weekly `deno outdated` job in
   `.github/workflows/deno-outdated.yml` raises automated _freshness_ bump PRs
   (whatever is newest, honouring the 24h quarantine).
