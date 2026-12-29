@@ -19,6 +19,9 @@ Behaviour that changed:
   start-up when either is missing.
 - A dataset folder that is there but cannot be read is a `DatasetError` with the
   new reason `UNREADABLE`.
+- An infinite `iterations` is a `ConfigurationError` (`NOT_FINITE`) that names
+  the option. Before, `Infinity` reached the engine as `null`, which its
+  `epochs` field cannot hold.
 
 Part of #4489
 
@@ -52,8 +55,8 @@ Rust, comes after it.
 ### Undiscoverable Facts
 
 - Intent revalidation: review — reviewed Develop@9d3d60fa1a5e,
-  milestone/4456-move-the-training-and-tuning-steps-to-rust@8cc49f06f3f7 — since
-  2026-12-28T07:09:25Z (issue opened) — 13 overlapping, 0 cited by an owner, 0
+  milestone/4456-move-the-training-and-tuning-steps-to-rust@06a47a66aba0 — since
+  2026-12-28T07:09:25Z (issue opened) — 14 overlapping, 0 cited by an owner, 0
   delivered by this issue — INCOMPLETE: seven files are named without a
   directory, so they were not checked.
 - Classification: **actionable**. The listed commits add other capabilities'
@@ -86,13 +89,15 @@ flowchart LR
 
 | Check                                                             | Result                             |
 | ----------------------------------------------------------------- | ---------------------------------- |
-| `./quality.sh`, with both engines and `rust_scorer`               | 9,984 passed, 0 failed, 43 ignored |
+| `./quality.sh`, with the current engine and `rust_scorer`         | 9,973 passed, 0 failed, 55 ignored |
 | Crate tests (`cargo test --release --locked`)                     | 79 passed, 0 failed                |
 | `./scripts/parity-gate.sh --skip-sync`, TypeScript step           | 314 passed, 0 failed, 12 ignored   |
 | The test list of `native-backprop.yml`, against both real engines | 118 passed, 0 failed, 1 ignored    |
 
 The parity gate replays the training fixtures exactly. Its 12 ignored cases are
-the live ones, which need the engine; the workflow runs all but the seeded one.
+the live ones, which need the engine; the workflow's list runs all but the
+seeded one. Both engines were built from their pinned public commits with
+`scripts/native_engine.sh`.
 
 ## Acceptance Criteria
 
@@ -103,9 +108,7 @@ the live ones, which need the engine; the workflow runs all but the seeded one.
   tolerance and preserves the selected best creature and trace. Capture
   reference fixtures before deleting remaining TS logic." — evidence:
   `test/architecture/training/TrainingLifecycleParity.ts` and
-  `test/fixtures/training/README.md` — reviewer: met — reason: first judged
-  partial, for shifted random draws and live runs that compared only the error;
-  both are fixed
+  `test/fixtures/training/README.md` — reviewer: met
 - **met** — "Deterministic clock/deadline tests cover already-expired input,
   expiry during productive training and expiry during finalisation. The call
   stops and saves/returns the best valid creature; if no measurement completed,
@@ -118,9 +121,7 @@ the live ones, which need the engine; the workflow runs all but the seeded one.
   neurons, output weights, target error, trace data and metadata survive." —
   evidence: the cases `worst_epoch_last_keeps_everything` and
   `target_error_stops_early` in `test/fixtures/training/cases.json`, and
-  `test/architecture/training/RustTrainDirTagsAndDraws.ts` — reviewer: met —
-  reason: first judged partial, for lost synapse tags and no combined case; both
-  are fixed
+  `test/architecture/training/RustTrainDirTagsAndDraws.ts` — reviewer: met
 - **met** — "Existing `test/architecture/training/` tests and
   `test/NEAT/PerTaskTrainingTimeout.ts`, `TrainingTaskDeadlineImmutable.ts`,
   `StuckTrainingTaskCancelled.ts`, plus worker timeout-result tests pass against
@@ -154,21 +155,24 @@ the live ones, which need the engine; the workflow runs all but the seeded one.
   run cannot open a PR there. The two gaps belong to NEAT-AI-Backpropagation:
   returning synapse tags, and pinning the crate's NEAT-AI-core. The first is
   worked around here.
-- **unrequested** — a run that returns after its deadline skips exact-zero
-  finalisation and compaction, with a legacy engine too — reviewer: unrequested
-  — reason: the reviewer called it a plausible extension. Otherwise a run
-  already late would do all the work that a run becoming late now skips.
 - **unrequested** — `DatasetError` reason `UNREADABLE` — reviewer: unrequested —
   reason: Rust reads the folder now, and its fault would otherwise have been
   reported as a discovery cache error.
 - **unrequested** — `evolveDir` stops at start-up without `libneat_ai` —
   reviewer: unrequested — reason: otherwise every training task would fail in
   turn, as in #4262.
+- **unrequested** — `docs/api/ERRORS.md` now lists `CORRUPT_DATA` and
+  `CORRUPT_PROVENANCE` — reviewer: unrequested — reason: the list gained
+  `UNREADABLE` here and reads as complete, and these two were missing from it.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
+- **violation** — "Fail fast on configuration errors": `iterations: Infinity`
+  trained the default two epochs without a word — evidence:
+  `src/architecture/training/RustTrainingPolicy.ts:118` — reason: fixed in this
+  diff; it is refused, with a test that failed first
 - **violation** — "Adding a member owes a docs change too": the new
   `DatasetError` reason was not in the documented list — evidence:
   `docs/api/ERRORS.md:75` — reason: fixed in this diff; `CORRUPT_DATA` and
@@ -185,6 +189,9 @@ the live ones, which need the engine; the workflow runs all but the seeded one.
 
 Optional points:
 
+- Fixed: wording the change made stale in `CONTRIBUTING.md`, `docs/TIMEOUTS.md`,
+  `src/config/TrainOptions.ts` and
+  `test/architecture/training/TrainingTimeout.ts`.
 - Fixed: the deadline rule was held in Rust and TypeScript, a comment named the
   wrong owner of `trainingSampleRate`, and three workflow invariants had no
   negative test.
@@ -216,6 +223,9 @@ Written for this change:
   per file. Three of its four cases failed before the fix.
 - `test/architecture/training/NativeBackpropPreflight.ts`: a `libneat_ai` that
   cannot be opened stops the run at start-up.
+- `test/architecture/training/TrainingSetup.ts`: an infinite `iterations` is
+  refused with `NOT_FINITE`, while the largest safe integer and `NaN` behave as
+  before. It failed before the fix.
 - `test/multithreading/TrainDirVanishedDataset.ts`: `UNREADABLE`.
 - `test/ci/NativeBackpropWorkflow.ts` and `test/scripts/ParityGate.ts`: the new
   workflow step, with a negative case for each invariant, and the gate's dry
@@ -246,6 +256,7 @@ Existing tests edited:
 - `test/architecture/training/ExactZeroFinalisation.ts`,
   `test/compact/NonfiniteTrace.ts` and `test/score/FullCorpusScoreFixture.ts`:
   signatures and an import path only.
+- `test/architecture/training/TrainingTimeout.ts`: its header comment only.
 - `test/architecture/training/NativeDeadlineIntegration.ts`: its child processes
   are told where `libneat_ai` is.
 
