@@ -97,7 +97,8 @@ with the loop.
 The crate is in [`neat-ai/`](../neat-ai). Its first pieces are the discovery
 failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)) and
 success cache ([#4468](https://github.com/stSoftwareAU/NEAT-AI/issues/4468)),
-parts of #4455.
+and the choice of which candidates to try
+([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)), parts of #4455.
 
 ## 🔌 The smallest public interface
 
