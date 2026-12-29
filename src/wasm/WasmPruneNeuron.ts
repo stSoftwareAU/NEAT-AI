@@ -26,7 +26,7 @@
  *
  * The wire machinery — the envelope, the strict field readers, and the
  * `tags` / `frozen` metadata core parses and drops — is shared with
- * `WasmPruneSynapse` in {@link module:src/wasm/WasmPruneShared}; this module
+ * the other rewrites in {@link module:src/wasm/WasmPruneShared}; this module
  * adds only what is specific to removing a neuron. What it must **not** add is
  * a second opinion on core's rules: core decides what may be removed, how a
  * target is compensated and which survivors cascade away.

@@ -1,14 +1,12 @@
 /**
  * Issue #4096 — Benchmark: one `SUB_CONN` mutation at production scale.
  *
- * `SubConnection` (the `SUB_CONN` mutation) picks a random forward synapse and
- * hands the whole creature to NEAT-AI-core's `prune_synapse` through
- * `corePruneSynapse`, which runs a cleanup pass including
- * `splice_identity_neurons`. That step costs O(identity neurons × synapses), so
+ * NEAT-AI-core's `SUB_CONN` picks a random forward synapse and prunes it, which
+ * runs a cleanup pass including `splice_identity_neurons`. That step costs O(identity neurons × synapses), so
  * one mutation is quadratic in creature size and runs synchronously on the main
  * thread. This bench drives the real operator through
  * `Mutator.mutateCreature` on a seeded creature at two sizes, so its cost is
- * the `corePruneSynapse` call:
+ * core's prune:
  *
  * - 4,107 neurons / ~27k synapses
  * - 6,157 neurons / ~39k synapses
