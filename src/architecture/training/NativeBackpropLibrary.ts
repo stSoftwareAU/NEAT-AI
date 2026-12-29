@@ -36,6 +36,10 @@
  * {@link nativeBackpropTrainAsync} uses. The synchronous declaration stays for
  * the synchronous `trainDir` entry point.
  *
+ * Variational capability v1 lists supported trainer modes. Explicit ordinary
+ * requests require that list to include ordinary; omitted requests leave the
+ * library's mode selection intact.
+ *
  * Output-weights capability (ABI version stays 1): a library that advertises
  * `capabilities.outputWeights` at version 1 accepts the request's
  * `outputWeights` for the costs it lists and echoes it in the response. Any
@@ -233,6 +237,8 @@ export interface NativeBackpropCapabilities {
    * this must not be sent `targetError`.
    */
   targetError: boolean;
+  /** Modes advertised by variational v1; empty when absent or unsupported. */
+  variational: readonly string[];
   /**
    * True when the library leaves a frozen neuron's bias and a frozen
    * synapse's weight bit-identical and keeps their marks (Issue #4240,
@@ -290,6 +296,8 @@ export interface NativeBackpropTrainRequest {
    * capability; {@link nativeBackpropTrain} refuses it otherwise.
    */
   targetError?: number;
+  /** Explicit ordinary trainer; omit to retain native mode selection. */
+  variational?: { mode: "ordinary" };
 }
 
 /** A measure of MSE over the selection (`baselineMeasure` / `bestMeasure`). */
@@ -468,6 +476,7 @@ export function parseNativeBackpropCapabilities(
     outputWeights: parseOutputWeightsCapability(capabilities.outputWeights),
     targetError: parseTargetErrorCapability(capabilities.targetError),
     frozen: keepsFrozenValues(version),
+    variational: parseVariationalCapability(capabilities.variational),
   };
 }
 
@@ -655,6 +664,32 @@ function parseOutputWeightsCapability(
     ...OUTPUT_WEIGHTS_CONTRACT_V1,
     costs: readCostNames(entry, "outputWeights", "costs"),
   };
+}
+
+/** Modes offered by the version-1 variational contract. */
+function parseVariationalCapability(raw: unknown): readonly string[] {
+  const entry = readVersionOneEntry(raw, "variational", {
+    requestField: "variational",
+    cliFlag: "--variational-mode",
+    resultFile: "variational-run.json",
+  });
+  if (entry === undefined) return [];
+  if (
+    !Array.isArray(entry.modes) ||
+    !entry.modes.every((mode) => typeof mode === "string")
+  ) {
+    throw fieldError(
+      CAPABILITIES_SCOPE,
+      "capabilities.variational.modes",
+      "must be an array of mode names",
+    );
+  }
+  return entry.modes;
+}
+
+/** Modes supported by the loaded library's variational v1 capability. */
+export function nativeBackpropVariationalCapability(): readonly string[] {
+  return probeCapabilities().variational;
 }
 
 function parseMeasure(
@@ -1102,6 +1137,7 @@ function probeCapabilities(): ProbedCapabilities {
     costs: [],
     outputWeights: undefined,
     targetError: false,
+    variational: [],
     frozen: false,
   };
   if (probe !== null) {
@@ -1112,9 +1148,16 @@ function probeCapabilities(): ProbedCapabilities {
       );
     }
     const raw = new Deno.UnsafePointerView(ptr).getCString();
-    const { deadline, costs, outputWeights, targetError, frozen } =
+    const { deadline, costs, outputWeights, targetError, frozen, variational } =
       parseNativeBackpropCapabilities(raw);
-    parsed = { deadline, costs, outputWeights, targetError, frozen };
+    parsed = {
+      deadline,
+      costs,
+      outputWeights,
+      targetError,
+      frozen,
+      variational,
+    };
   }
   capabilitiesCache = parsed;
   return parsed;
@@ -1204,6 +1247,20 @@ function prepareTrain(
         `request sets outputWeights with cost ${cost} but the loaded libneat_ai_backpropagation does not advertise ` +
           `output weights for that cost (advertised: ${advertised}); ` +
           "update NEAT-AI-Backpropagation to a release with the outputWeights capability",
+      );
+    }
+  }
+  if (request.variational !== undefined) {
+    if (
+      !isRecord(request.variational) ||
+      request.variational.mode !== "ordinary" ||
+      Object.keys(request.variational).some((key) => key !== "mode")
+    ) {
+      throw new Error('variational must be { mode: "ordinary" }');
+    }
+    if (!nativeBackpropVariationalCapability().includes("ordinary")) {
+      throw new Error(
+        "ordinary trainer requires the variational capability; update NEAT-AI-Backpropagation",
       );
     }
   }

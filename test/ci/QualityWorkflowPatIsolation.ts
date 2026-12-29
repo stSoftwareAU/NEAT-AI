@@ -11,8 +11,8 @@
  *
  * The fix splits the workflow: a first job runs the PR-controlled checks with
  * only the default `GITHUB_TOKEN` and uploads the fmt/lint diff as an
- * artefact; a second job checks out fresh, applies that patch as data, and is
- * the only place `secrets.ACTIONS_PUSH` appears.
+ * artefact; a second job checks out fresh, hands that patch to NEAT-AI-core's
+ * shared push as data, and is the only place `secrets.ACTIONS_PUSH` appears.
  *
  * These are "what" tests: they parse the committed workflow YAML and assert on
  * the resulting job/credential topology.
@@ -132,8 +132,8 @@ Deno.test(
         !/secrets\.ACTIONS_PUSH/.test(token),
         `${WORKFLOW_PATH} job "${id}" step "${step.name ?? "<unnamed>"}" ` +
           "fetches with secrets.ACTIONS_PUSH. The fetch only needs read " +
-          "access, which the default GITHUB_TOKEN already provides; the push " +
-          "supplies the PAT via a per-command auth header instead.",
+          "access, which the default GITHUB_TOKEN already provides; only the " +
+          "push step takes the PAT.",
       );
     }
   },
@@ -150,11 +150,11 @@ Deno.test(
         `found ${patJobs.length}`,
     );
 
-    // The PAT job may only check out and collect the patch artefact. Any other
-    // action runs third-party code beside the PAT.
+    // The PAT job may only check out and call core's push, which collects the
+    // patch artefact. Any other action runs third-party code beside the PAT.
     const ALLOWED_ACTIONS = [
       "actions/checkout@",
-      "actions/download-artifact@",
+      "stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@",
     ];
 
     const [id, job] = patJobs[0];
@@ -185,11 +185,12 @@ Deno.test(
     // to `$GITHUB_OUTPUT`. Anything the push job feeds to git must therefore
     // come from the github context and be re-validated locally.
     for (const step of job.steps ?? []) {
-      for (const [key, value] of Object.entries(step.env ?? {})) {
+      const inputs = { ...step.env, ...step.with };
+      for (const [key, value] of Object.entries(inputs)) {
         assert(
           !/needs\./.test(String(value)),
           `${WORKFLOW_PATH} job "${id}" step "${step.name ?? "<unnamed>"}" ` +
-            `env "${key}" is taken from another job's outputs. That job runs ` +
+            `value "${key}" is taken from another job's outputs. That job runs ` +
             "PR-controlled code and can write arbitrary values to " +
             "$GITHUB_OUTPUT — derive the value from the github context and " +
             "re-validate it here instead.",

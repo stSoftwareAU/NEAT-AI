@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 import { join } from "@std/path/join";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import type {
@@ -9,11 +9,11 @@ import { buildDiscoveryCandidates } from "@discovery/DiscoveryCandidates.ts";
 import { buildCacheKey } from "@discovery/FailureCache.ts";
 import { closeRustLibrary } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import {
-  deleteSuccessSync,
   getSuccessfulRemovalNeuronIds,
   listSuccessEntriesSync,
   recordSuccessSync,
 } from "@discovery/SuccessCache.ts";
+import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { makeForwardOnlyCreature as makeBaseCreature } from "../fixtures/SimpleCreatures.ts";
 
 function makeAddSynapseCandidate(): CandidateSynapse {
@@ -66,7 +66,7 @@ function makeAddNeuronCandidatesWithKeyCollision(): CandidateNeuron[] {
   ];
 }
 
-Deno.test("SuccessCache records, lists, and deletes entries (sync)", async () => {
+Deno.test("SuccessCache records and lists entries (sync)", async () => {
   const baseCreature = makeBaseCreature();
   const discovery: DiscoverResult = {
     ID: "discovery-success-cache-test",
@@ -121,10 +121,6 @@ Deno.test("SuccessCache records, lists, and deletes entries (sync)", async () =>
     assertEquals(listed.length, 1);
     assertEquals(listed[0].key, buildCacheKey(addSynapse));
     assertEquals(listed[0].changeType, addSynapse.change.type);
-
-    deleteSuccessSync(cacheDir, addSynapse);
-    const listedAfterDelete = listSuccessEntriesSync(cacheDir);
-    assertEquals(listedAfterDelete.length, 0);
   } finally {
     closeRustLibrary();
     try {
@@ -292,7 +288,7 @@ Deno.test("SuccessCache retains the existing entry when the new one is worse", a
   }
 });
 
-Deno.test("SuccessCache overwrites corrupt entries (best-effort)", async () => {
+Deno.test("SuccessCache leaves a corrupt entry alone and names it", async () => {
   const baseCreature = makeBaseCreature();
   const discovery: DiscoverResult = {
     ID: "discovery-success-cache-corrupt-test",
@@ -326,24 +322,28 @@ Deno.test("SuccessCache overwrites corrupt entries (best-effort)", async () => {
     });
     await Deno.writeTextFile(expectedFilePath, "{ this is not valid json");
 
-    recordSuccessSync(
-      cacheDir,
-      addSynapse,
-      {
-        originalScore: 1,
-        candidateScore: 1.05,
-        scoreDelta: 0.05,
-        originalError: 1,
-        error: 0.95,
-      },
-      baseCreature,
+    assertThrows(
+      () =>
+        recordSuccessSync(
+          cacheDir,
+          addSynapse,
+          {
+            originalScore: 1,
+            candidateScore: 1.05,
+            scoreDelta: 0.05,
+            originalError: 1,
+            error: 0.95,
+          },
+          baseCreature,
+        ),
+      DiscoveryError,
+      expectedFilePath,
     );
 
-    const parsed = JSON.parse(
+    assertEquals(
       await Deno.readTextFile(expectedFilePath),
-    ) as { scoreDelta?: number; candidateScore?: number };
-    assertEquals(parsed.scoreDelta, 0.05);
-    assertEquals(parsed.candidateScore, 1.05);
+      "{ this is not valid json",
+    );
   } finally {
     closeRustLibrary();
     try {
@@ -469,7 +469,7 @@ Deno.test("getSuccessfulRemovalNeuronIds ignores non-removal entries", async () 
   }
 });
 
-Deno.test("getSuccessfulRemovalNeuronIds skips corrupt entries gracefully", async () => {
+Deno.test("getSuccessfulRemovalNeuronIds names a corrupt entry", async () => {
   const cacheDir = await Deno.makeTempDir({
     prefix: "neat-ai-removal-ids-corrupt-",
   });
@@ -496,9 +496,11 @@ Deno.test("getSuccessfulRemovalNeuronIds skips corrupt entries gracefully", asyn
       }),
     );
 
-    const result = getSuccessfulRemovalNeuronIds(cacheDir);
-    assertEquals(result.size, 1);
-    assertEquals(result.has("hidden-444"), true);
+    assertThrows(
+      () => getSuccessfulRemovalNeuronIds(cacheDir),
+      DiscoveryError,
+      join(removeLowImpactDir, "corrupt.json"),
+    );
   } finally {
     await Deno.remove(cacheDir, { recursive: true });
   }
@@ -542,80 +544,5 @@ Deno.test("getSuccessfulRemovalNeuronIds deduplicates same neuron ID across dire
     assertEquals(result.has("hidden-999"), true);
   } finally {
     await Deno.remove(cacheDir, { recursive: true });
-  }
-});
-
-Deno.test("SuccessCache falls back to direct write when rename fails", () => {
-  const baseCreature = makeBaseCreature();
-  const discovery: DiscoverResult = {
-    ID: "discovery-success-cache-rename-fail-test",
-    addHelpfulSynapses: [makeAddSynapseCandidate()],
-    addHelpfulNeurons: undefined,
-    coordinatedStructuralCandidates: undefined,
-    removeHarmfulSynapse: undefined,
-    removeHarmfulNeurons: undefined,
-    removalCandidates: undefined,
-    candidateSquashes: undefined,
-  };
-
-  const candidates = buildDiscoveryCandidates(baseCreature, discovery, {
-    skipCombinedCandidates: true,
-  });
-  const addSynapse = candidates.find((c) => c.change.type === "add-synapses");
-  if (!addSynapse) throw new Error("Expected add-synapses candidate");
-
-  const cacheDir = Deno.makeTempDirSync({
-    prefix: "neat-ai-success-cache-rename-fail-",
-  });
-
-  const originalRename = Deno.renameSync;
-  try {
-    // Force the atomic rename path to fail so we execute the fallback.
-    (Deno as unknown as { renameSync: typeof Deno.renameSync }).renameSync =
-      () => {
-        throw new Error("forced rename failure");
-      };
-
-    recordSuccessSync(
-      cacheDir,
-      addSynapse,
-      {
-        originalScore: 1,
-        candidateScore: 1.01,
-        scoreDelta: 0.01,
-        originalError: 1,
-        error: 0.99,
-      },
-      baseCreature,
-    );
-
-    const expectedDir = join(cacheDir, addSynapse.change.type);
-    const expectedFilePath = join(
-      expectedDir,
-      `${buildCacheKey(addSynapse)}.json`,
-    );
-    const parsed = JSON.parse(
-      Deno.readTextFileSync(expectedFilePath),
-    ) as { scoreDelta?: number };
-    assertEquals(parsed.scoreDelta, 0.01);
-
-    const tmpFiles = Array.from(Deno.readDirSync(expectedDir))
-      .filter((e) => e.isFile)
-      .map((e) => e.name)
-      .filter((name) => name.includes(".tmp-"));
-    assertEquals(
-      tmpFiles.length,
-      0,
-      "Expected temp files to be cleaned up after rename fallback",
-    );
-  } finally {
-    (Deno as unknown as { renameSync: typeof Deno.renameSync }).renameSync =
-      originalRename;
-    closeRustLibrary();
-    try {
-      Deno.removeSync(cacheDir, { recursive: true });
-    } catch {
-      // Ignore cleanup failure in tests.
-    }
   }
 });

@@ -33,6 +33,7 @@ Deno.test("NormaliseGradients - default false preserves summing behaviour", () =
 
 const ONE_STEP_OPTIONS = {
   iterations: 1,
+  trainer: "ordinary" as const,
   targetError: 0,
   learningRate: 0.1,
   plankConstant: 1e-12,

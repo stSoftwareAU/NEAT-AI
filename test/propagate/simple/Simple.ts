@@ -64,6 +64,7 @@ Deno.test("simple backpropagation converges after bias and weight perturbation",
       iterations: 1,
       learningRate: 1,
       disableRandomSamples: true,
+      trainer: "ordinary",
     });
 
     console.log(i, results.error);
