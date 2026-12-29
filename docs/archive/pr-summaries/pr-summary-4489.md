@@ -20,9 +20,7 @@ Behaviour that changed:
 - A dataset folder that is there but cannot be read is a `DatasetError` with the
   new reason `UNREADABLE`.
 
-Version 9.1.137.
-
-Part of #4489.
+Part of #4489
 
 This is the issue's implementation PR. Its second PR, which moves the tests to
 Rust, comes after it.
@@ -31,8 +29,8 @@ Rust, comes after it.
 
 ### Intent and Rationale
 
-- One owner for each training rule, in Rust, so the loop that calls it can move
-  next (#4457) without taking TypeScript with it.
+- One owner for each training rule, in Rust, so the evolution loop that calls it
+  can move later without taking TypeScript with it.
 - The same creature, data, options and seed must train to the same result as
   before; the reference runs were recorded before any TypeScript was removed.
 - A caller waiting on a deadline gets its trained creature near that deadline,
@@ -53,19 +51,20 @@ Rust, comes after it.
 
 ### Undiscoverable Facts
 
-- Intent revalidation: review — reviewed Develop@7bc0b31188c5,
-  milestone/4456-move-the-training-and-tuning-steps-to-rust@321286007738 — since
-  2026-12-28T07:09:25Z (issue opened) — 8 overlapping, 0 cited by an owner, 0
+- Intent revalidation: review — reviewed Develop@9d3d60fa1a5e,
+  milestone/4456-move-the-training-and-tuning-steps-to-rust@8cc49f06f3f7 — since
+  2026-12-28T07:09:25Z (issue opened) — 13 overlapping, 0 cited by an owner, 0
   delivered by this issue — INCOMPLETE: seven files are named without a
   directory, so they were not checked.
-- Classification: **actionable**. The 8 commits only add other capabilities'
+- Classification: **actionable**. The listed commits add other capabilities'
   steps to `docs/PARITY_GATE.md`. I checked the seven files by full path on both
   branches: only #4519 and #4487 touched them, and both are in this branch's
-  base. No `INTENT.md` is tracked.
+  base. No `INTENT.md` is tracked. The milestone is merged up to `06a47a66`.
 - Reused: NEAT-AI-Backpropagation v0.1.74
   (`038b3a25625dfc0ef08e449fd8978603469f6820`), legacy v0.1.49
   (`f444bc4c1d73c088e8ec1188252df6da4501efca`), NEAT-AI-core v0.48.4 in the
-  crate and v0.50.11 in WASM. No pin changed.
+  crate and v0.50.13 in WASM. This change moves no pin; the fixtures were
+  recorded on WASM v0.50.11.
 - Tests ran on ARM Linux; CI builds the engines for x86. The live fixture checks
   allow 1e-6 on the error and 1e-5 on each weight and bias.
 
@@ -85,15 +84,15 @@ flowchart LR
     F --> R[Trained creature and compacted copy]
 ```
 
-| Check                                                             | Result                              |
-| ----------------------------------------------------------------- | ----------------------------------- |
-| `./quality.sh`, with both engines and `rust_scorer`               | 10,040 passed, 0 failed, 43 ignored |
-| Crate tests (`cargo test --release --locked`)                     | 79 passed, 0 failed                 |
-| `./scripts/parity-gate.sh --skip-sync`, TypeScript step           | 98 passed, 0 failed, 12 ignored     |
-| The test list of `native-backprop.yml`, against both real engines | 118 passed, 0 failed, 1 ignored     |
+| Check                                                             | Result                             |
+| ----------------------------------------------------------------- | ---------------------------------- |
+| `./quality.sh`, with both engines and `rust_scorer`               | 9,984 passed, 0 failed, 43 ignored |
+| Crate tests (`cargo test --release --locked`)                     | 79 passed, 0 failed                |
+| `./scripts/parity-gate.sh --skip-sync`, TypeScript step           | 314 passed, 0 failed, 12 ignored   |
+| The test list of `native-backprop.yml`, against both real engines | 118 passed, 0 failed, 1 ignored    |
 
 The parity gate replays the training fixtures exactly. Its 12 ignored cases are
-the live ones, which need the engine; the workflow runs them.
+the live ones, which need the engine; the workflow runs all but the seeded one.
 
 ## Acceptance Criteria
 
@@ -104,8 +103,9 @@ the live ones, which need the engine; the workflow runs them.
   tolerance and preserves the selected best creature and trace. Capture
   reference fixtures before deleting remaining TS logic." — evidence:
   `test/architecture/training/TrainingLifecycleParity.ts` and
-  `test/fixtures/training/README.md` — reviewer: met; first judged partial, for
-  shifted random draws and live runs that compared only the error, both fixed
+  `test/fixtures/training/README.md` — reviewer: met — reason: first judged
+  partial, for shifted random draws and live runs that compared only the error;
+  both are fixed
 - **met** — "Deterministic clock/deadline tests cover already-expired input,
   expiry during productive training and expiry during finalisation. The call
   stops and saves/returns the best valid creature; if no measurement completed,
@@ -118,60 +118,70 @@ the live ones, which need the engine; the workflow runs them.
   neurons, output weights, target error, trace data and metadata survive." —
   evidence: the cases `worst_epoch_last_keeps_everything` and
   `target_error_stops_early` in `test/fixtures/training/cases.json`, and
-  `test/architecture/training/RustTrainDirTagsAndDraws.ts` — reviewer: met;
-  first judged partial, for lost synapse tags and no combined case, both fixed
+  `test/architecture/training/RustTrainDirTagsAndDraws.ts` — reviewer: met —
+  reason: first judged partial, for lost synapse tags and no combined case; both
+  are fixed
 - **met** — "Existing `test/architecture/training/` tests and
   `test/NEAT/PerTaskTrainingTimeout.ts`, `TrainingTaskDeadlineImmutable.ts`,
   `StuckTrainingTaskCancelled.ts`, plus worker timeout-result tests pass against
   Rust." — evidence: all pass in the `./quality.sh` run above, with
   `test/workers/TrainTimeoutFieldsCrossWorkerBoundary.ts` and
   `test/NEAT/UnmeasuredTimeoutNotScored.ts`; the edited ones are listed in the
-  Test Plan — reviewer: met on wiring, as it runs nothing
-- **met** — "Extend the parity gate to include deterministic training fixtures;
-  `native-backprop.yml` and the native deadline probe pass. Use an
+  Test Plan — reviewer: met — reason: judged on wiring, as the reviewer runs
+  nothing; the runs are above
+- **partial** — "Extend the parity gate to include deterministic training
+  fixtures; `native-backprop.yml` and the native deadline probe pass. Use an
   integration/probe for wall-clock responsiveness, not timing assertions in unit
-  tests." — evidence: `scripts/parity-gate.sh`; the workflow's test list, probe
-  included, passes here on both real engines, and the workflow itself runs on
-  this PR — reviewer: met on wiring, as it runs nothing
+  tests." — evidence: `scripts/parity-gate.sh` and
+  `.github/workflows/native-backprop.yml`, whose test list, probe included,
+  passes here on both real engines — reviewer: met — reason: CI not yet verified
+  — remaining: merge-verification-only
 - **partial** — "Move remaining preparation, sample/file-order policy, option
   resolution, deadline calculation, result interpretation and finalisation out
-  of TypeScript" (Scope) — evidence: `neat-ai/src/training/` — reviewer:
-  partial; the order of the compaction stages, the fallback between them and
+  of TypeScript" (Scope) — evidence: `neat-ai/src/training/` — reviewer: partial
+  — reason: the order of the compaction stages, the fallback between them and
   newborn grace are still in `src/architecture/training/TrainingTeardown.ts`,
   core's synthetic synapses are applied in
   `src/architecture/training/TrainingSetup.ts`, and refusals that depend on the
-  loaded engine are in `src/architecture/training/RustTrainDirBridge.ts` —
-  reason: these act on the live TypeScript creature or on the engine TypeScript
-  opens. Running the stages in the crate would use NEAT-AI-core v0.48.4 where
-  production uses v0.50.11.
+  loaded engine are in `src/architecture/training/RustTrainDirBridge.ts`. These
+  act on the live TypeScript creature or on the engine TypeScript opens. Running
+  the stages in the crate would use NEAT-AI-core v0.48.4 where production uses
+  v0.50.13.
 - **partial** — "Record the Rust API/revision reused and missing capabilities
   addressed upstream." (Delivery) — evidence: `docs/TS_RUST_MIGRATION.md` —
-  reviewer: partial; both are recorded, but nothing has changed upstream —
-  reason: the engine is not a declared dependency of this repository, so this
+  reviewer: partial — reason: both are recorded, but nothing has changed
+  upstream. The engine is not a declared dependency of this repository, so this
   run cannot open a PR there. The two gaps belong to NEAT-AI-Backpropagation:
   returning synapse tags, and pinning the crate's NEAT-AI-core. The first is
   worked around here.
 - **unrequested** — a run that returns after its deadline skips exact-zero
-  finalisation and compaction, with a legacy engine too — reviewer: plausible
-  extension — reason: otherwise a run already late would do all the work that a
-  run becoming late now skips.
-- **unrequested** — `DatasetError` reason `UNREADABLE` — reason: Rust reads the
-  folder now, and its fault would otherwise have been reported as a discovery
-  cache error.
-- **unrequested** — `evolveDir` stops at start-up without `libneat_ai` — reason:
-  otherwise every training task would fail in turn, as in #4262.
+  finalisation and compaction, with a legacy engine too — reviewer: unrequested
+  — reason: the reviewer called it a plausible extension. Otherwise a run
+  already late would do all the work that a run becoming late now skips.
+- **unrequested** — `DatasetError` reason `UNREADABLE` — reviewer: unrequested —
+  reason: Rust reads the folder now, and its fault would otherwise have been
+  reported as a discovery cache error.
+- **unrequested** — `evolveDir` stops at start-up without `libneat_ai` —
+  reviewer: unrequested — reason: otherwise every training task would fail in
+  turn, as in #4262.
 
 ## Standards Review
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-Two violations were found and both are fixed:
-
-- `docs/api/ERRORS.md` did not list `UNREADABLE`. It now does, with
-  `CORRUPT_DATA` and `CORRUPT_PROVENANCE`, which were already missing.
-- The live tolerance's comment in
-  `test/architecture/training/TrainingLifecycleParity.ts` cited a trainer check
-  that does not exist. It now says where the figure is used.
+- **violation** — "Adding a member owes a docs change too": the new
+  `DatasetError` reason was not in the documented list — evidence:
+  `docs/api/ERRORS.md:75` — reason: fixed in this diff; `CORRUPT_DATA` and
+  `CORRUPT_PROVENANCE`, already missing, were added with it
+- **violation** — a comment must match the head code: the live tolerance cited a
+  trainer check that does not exist — evidence:
+  `test/architecture/training/TrainingLifecycleParity.ts:64` — reason: fixed in
+  this diff; it now says where the figure is used
+- **clean** — dummy and "how" tests, lost test protection, exports only a test
+  uses, doc comments at insertion points, Australian English, fail loud and no
+  fallback, deadline handling, UUID and semantic version rules, test isolation,
+  pins and versions, security. The reviewer found no rule marked as enforced by
+  review for this diff's languages.
 
 Optional points:
 
@@ -182,6 +192,11 @@ Optional points:
   serves scoring, the other training.
 - Left: `test/scripts/ParityGate.ts` checks the dry run's label, not the real
   command, as `AGENTS.md` rules out tests that read a script's source.
+
+## Merge verification
+
+- Pending: `native-backprop.yml` and the other required checks on this PR's
+  head. The workflow builds its engines for x86; the runs above were on ARM.
 
 ## Test Plan
 
