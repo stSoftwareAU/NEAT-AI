@@ -121,12 +121,18 @@ pub(super) fn already_applied(request: &Request) -> Answer {
 
 /// Lets `make` work for the run `id`, and adds what it had to say to its answer.
 ///
-/// `uuids` and `draws` are the UUIDs and random numbers to use first, for a
-/// caller that needs the same answer each time.
+/// `uuids` are the UUIDs to use first. After those they follow from `seed`, or
+/// come from the operating system when there is none.
 fn in_workshop(request: &Request, id: &str, make: impl FnOnce(&mut Workshop) -> Answer) -> Answer {
     let uuids = request.optional("uuids").and_then(JsonValue::as_array);
     let uuids = uuids.unwrap_or_default().iter();
-    let mut uuids = uuids.filter_map(JsonValue::as_str);
+    let mut uuids = uuids.filter_map(JsonValue::as_str).map(str::to_string);
+    // Apart from the other numbers, as in the TypeScript.
+    let mut seeded = request.seeded(0x9E37_79B9);
+    let mut new_uuid = || match &mut seeded {
+        Some(random) => random.uuid(),
+        None => random::uuid(),
+    };
     let issues = match request.optional("failureCacheDir") {
         Some(_) => Some(request.path("failureCacheDir")?),
         None => None,
@@ -134,7 +140,7 @@ fn in_workshop(request: &Request, id: &str, make: impl FnOnce(&mut Workshop) -> 
     let mut shop = Workshop {
         id,
         issues,
-        new_uuid: &mut || uuids.next().map_or_else(random::uuid, str::to_string),
+        new_uuid: &mut || uuids.next().unwrap_or_else(&mut new_uuid),
         random: &mut request.draws(),
         log: Log::default(),
     };

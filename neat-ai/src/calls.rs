@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 use neat_core::{Creature, JsonObject, JsonValue};
 
+use crate::Error;
 use crate::discovery::cache_entry::Attempt;
 use crate::discovery::cache_eviction::{prune_cache, prune_obsolete};
 use crate::discovery::cache_key::{Candidate, build_cache_key};
@@ -21,7 +22,7 @@ use crate::discovery::subnetwork_index::{SubnetworkIndex, Wiring, focal_neuron};
 use crate::discovery::success_cache::{self, Removal};
 use crate::discovery::{failure_cache, prediction_trace};
 use crate::js_text::compact;
-use crate::{Error, random};
+use crate::random::{self, SeededRandom};
 
 mod analysis;
 mod construction;
@@ -341,13 +342,25 @@ impl<'a> Request<'a> {
             .map_err(|cause| Error::invalid(format!("the creature cannot be read: {cause}")))
     }
 
-    /// Random numbers. `draws` are those to use first, for a caller that needs
-    /// the same answer each time.
+    /// Random numbers. `draws` are those to use first. After those they follow
+    /// from `seed`, or come from the operating system when there is none.
     fn draws(&self) -> impl FnMut() -> f64 {
         let draws = self.optional("draws").and_then(JsonValue::as_array);
         let draws = draws.unwrap_or_default().iter();
         let mut draws = draws.filter_map(JsonValue::as_number);
-        move || draws.next().unwrap_or_else(random::number)
+        let mut seeded = self.seeded(0);
+        let mut draw = move || match &mut seeded {
+            Some(random) => random.next(),
+            None => random::number(),
+        };
+        move || draws.next().unwrap_or_else(&mut draw)
+    }
+
+    /// The random numbers that follow from `seed`, if the caller gives one. Each
+    /// `stream` has other numbers.
+    fn seeded(&self, stream: u32) -> Option<SeededRandom> {
+        let seed = self.optional("seed").and_then(JsonValue::as_number)?;
+        Some(SeededRandom::new(seed as u32 ^ stream))
     }
 
     fn candidate(&self) -> Result<Candidate<'a>, Error> {

@@ -2,6 +2,7 @@ import type { Creature } from "@creature";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { discoveryTeardownReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { callNeatAi, callNeatAiAsync } from "@utils/NeatAiLibrary.ts";
+import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 /** How often to look whether this worker's end has begun, in milliseconds. */
 const LOOK_EVERY = 250;
@@ -70,6 +71,7 @@ export async function recordTrainingData(
   try {
     return await callNeatAiAsync("discovery.record", {
       creature: exportJSON(creature),
+      seed: seedForElsewhere(),
       ...request,
     });
   } finally {
