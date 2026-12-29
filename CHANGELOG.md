@@ -525,6 +525,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `crossover-core`. Two parents from files older than UUIDs no longer count as
   sharing a neuron because both have the same `legacy-neuron-…` name.
 
+- **Issue #4480:** `neat-core` chooses the parents: power, fitness proportionate
+  and tournament selection, fitness sharing, group-relative advantage, the soft
+  compatibility gate and the most diverse father. The TypeScript arithmetic is
+  deleted. The same scores and random draws give the same parents.
+
 - **Issue #4421:** the TypeScript squash maths and per-neuron compiled functions
   that nothing called. The first traced activation no longer builds a
   `new Function()` for every neuron. Gone from the API: `Neuron.prepare()`,

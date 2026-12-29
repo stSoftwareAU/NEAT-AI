@@ -18,6 +18,11 @@
  * @see https://en.wikipedia.org/wiki/Selection_(genetic_algorithm)#Tournament_Selection
  */
 
+// This honours the workers' skip flag, so a worker still takes the bundle from its
+// parent's payload.
+import "@wasm/WasmAutoInit.ts";
+import { coreParentChoice } from "@wasm/WasmParentChoice.ts";
+
 /**
  * Tunable bounds for {@link calculateAdaptiveTournamentSize} (Issue #2929).
  *
@@ -35,10 +40,6 @@ export interface AdaptiveTournamentBounds {
   /** Cap as a fraction of population: `floor(population * fraction)` (default: 0.1). */
   capFraction?: number;
 }
-
-const DEFAULT_MIN_SIZE = 3;
-const DEFAULT_SQRT_EXPONENT = 0.5;
-const DEFAULT_CAP_FRACTION = 0.1;
 
 /**
  * Calculates the adaptive tournament size based on population size.
@@ -71,28 +72,12 @@ export function calculateAdaptiveTournamentSize(
   populationSize: number,
   bounds?: AdaptiveTournamentBounds,
 ): number {
-  // Handle edge cases for very small populations
-  if (populationSize <= 2) {
-    return populationSize;
-  }
-
-  const minSize = bounds?.minSize ?? DEFAULT_MIN_SIZE;
-  const sqrtExponent = bounds?.sqrtExponent ?? DEFAULT_SQRT_EXPONENT;
-  const capFraction = bounds?.capFraction ?? DEFAULT_CAP_FRACTION;
-
-  // Calculate size using exponent scaling capped at a population fraction.
-  // Formula: max(minSize, min(floor(pop ^ exponent), floor(pop * fraction)))
-  // Use Math.sqrt for the default exponent so results are bit-for-bit
-  // identical to the prior implementation (Math.pow may differ by 1 ULP).
-  const scaledRaw = sqrtExponent === DEFAULT_SQRT_EXPONENT
-    ? Math.sqrt(populationSize)
-    : Math.pow(populationSize, sqrtExponent);
-  const sqrtSize = Math.floor(scaledRaw);
-  const percentSize = Math.floor(populationSize * capFraction);
-
-  // Take the minimum of exponent-scaled and fraction-capped sizes
-  const scaledSize = Math.min(sqrtSize, percentSize);
-
-  // Ensure the configured minimum tournament size for meaningful selection
-  return Math.max(minSize, scaledSize);
+  return coreParentChoice((core) =>
+    core.tournament_size(
+      populationSize,
+      bounds?.minSize,
+      bounds?.sqrtExponent,
+      bounds?.capFraction,
+    )
+  );
 }

@@ -13,6 +13,7 @@
 import { getLogger } from "@utils/Logger.ts";
 import type { WasmCompiledNetworkConstructor } from "@wasm/WasmCompiledNetwork.ts";
 import type { WasmErrorRecorderConstructor } from "@wasm/WasmErrorRecorder.ts";
+import type { ParentChoiceFns } from "@wasm/WasmParentChoice.ts";
 import { loadWasmBundleBytesWithDiagnostics } from "@wasm/WasmBundleCache.ts";
 import {
   recordWasmActivationInitDiagnostics,
@@ -297,6 +298,7 @@ export type BreedFn = (
   // `synapses` frees the answer, so read `json` first.
 ) => { readonly json: string; synapses(): Float64Array };
 let breedFn: BreedFn | null = null;
+let parentChoiceFns: ParentChoiceFns | null = null;
 /** Issue #4488 - what core sets a training run up with. */
 export type TrainingSupport = Pick<
   WasmModule,
@@ -452,6 +454,8 @@ function assignFunctionPointers(module: WasmModule): void {
   fatherRenamesFn = module.father_renames;
   // Issue #4479 - the child of two parents
   breedFn = module.breed;
+  // Issue #4480 - who becomes a parent
+  parentChoiceFns = module;
   // Issue #4488 - what core sets a training run up with
   trainingSupport = module;
   // Issue #4338 - the frozen structure rule and refit lever
@@ -900,6 +904,11 @@ export function getFatherRenamesFn(): FatherRenamesFn | null {
 /** Issue #4479 - core's `breed`. `null` until the bundle loads. */
 export function getBreedFn(): BreedFn | null {
   return breedFn;
+}
+
+/** Issue #4480 - core's choice of parents. `null` until the bundle loads. */
+export function getParentChoiceFns(): ParentChoiceFns | null {
+  return parentChoiceFns;
 }
 
 /** Issue #4488 - what core sets a training run up with. `null` until the bundle loads. */
