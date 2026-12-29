@@ -45,7 +45,7 @@ flowchart TD
 
     LIVE --> L1["CoreOptions.ts — weight+bias regularisation (enabled: true)"]
     LIVE --> L2["SquashEffectivenessTracker.ts — squashEffectiveness (enabled: true)"]
-    LIVE --> L3["FineTune.ts — quantumStep (no flag)"]
+    LIVE --> L3["neat-ai crate, tuning/step.rs — quantumStep (no flag)"]
     LIVE --> L4["PlateauDetector.ts — plateauDetection (on via 3 presets)"]
 
     OFF --> O1["crossValidation / dataFuzzing / dataQuantisation (#1943)"]
@@ -257,14 +257,14 @@ Each row records the implementation file that reads the resolved config. The 4
 non-`enabled` `predictiveCoding` fields are included in the field count because
 GRQ enables the parent and then relies on their defaults.
 
-| Key                    | Fields | Default state             | What the default drives                                                                                                    |
-| ---------------------- | -----: | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `weightRegularisation` |      6 | `enabled: true`           | `coreWeightRegularisation` in `src/mutate/CoreOptions.ts`, for core. Clamps every weight mutation. **All 6 fields read.**  |
-| `biasRegularisation`   |      6 | `enabled: true`           | `coreBiasRegularisation` in `src/mutate/CoreOptions.ts`, for core. Clamps every bias mutation. **All 6 fields read.**      |
-| `squashEffectiveness`  |      7 | `enabled: true`           | `src/NEAT/SquashEffectivenessTracker.ts:83-279`, live via `Neat.ts:362` and `NeatEvolution.ts:203`. **All 7 fields read.** |
-| `quantumStep`          |      3 | no flag; all fields live  | `src/blackbox/FineTune.ts:73-75`, reached from `FineTunePopulation.ts` and `NeatScheduling.ts:421`. **All 3 fields read.** |
-| `plateauDetection`     |      6 | `enabled: false`, **but** | `src/NEAT/PlateauDetector.ts`, live via `Neat.ts:342` / `NeatEvolution.ts:349,540,679`. **Turned on by 3 presets.**        |
-| `predictiveCoding` (4) |      4 | parent enabled by GRQ     | `AdaptiveScaling.ts:73-84`, `PredictiveCodingInference.ts:142/146/240`, `PredictiveCodingTrainer.ts:109`.                  |
+| Key                    | Fields | Default state             | What the default drives                                                                                                                      |
+| ---------------------- | -----: | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `weightRegularisation` |      6 | `enabled: true`           | `coreWeightRegularisation` in `src/mutate/CoreOptions.ts`, for core. Clamps every weight mutation. **All 6 fields read.**                    |
+| `biasRegularisation`   |      6 | `enabled: true`           | `coreBiasRegularisation` in `src/mutate/CoreOptions.ts`, for core. Clamps every bias mutation. **All 6 fields read.**                        |
+| `squashEffectiveness`  |      7 | `enabled: true`           | `src/NEAT/SquashEffectivenessTracker.ts:83-279`, live via `Neat.ts:362` and `NeatEvolution.ts:203`. **All 7 fields read.**                   |
+| `quantumStep`          |      3 | no flag; all fields live  | `neat-ai/src/tuning/step.rs`, sent by `src/blackbox/FineTune.ts` for `FineTunePopulation.ts` and `NeatScheduling.ts`. **All 3 fields read.** |
+| `plateauDetection`     |      6 | `enabled: false`, **but** | `src/NEAT/PlateauDetector.ts`, live via `Neat.ts:342` / `NeatEvolution.ts:349,540,679`. **Turned on by 3 presets.**                          |
+| `predictiveCoding` (4) |      4 | parent enabled by GRQ     | `AdaptiveScaling.ts:73-84`, `PredictiveCodingInference.ts:142/146/240`, `PredictiveCodingTrainer.ts:109`.                                    |
 
 ### `plateauDetection` is the borderline call
 

@@ -22,13 +22,20 @@ export interface LongCallNews {
   usage?: () => object;
   /** Stops the call. It also stops when this worker is about to end. */
   signal?: AbortSignal;
+  /** Looked at every so often. It stops the call once it gives a reason. */
+  stop?: () => string | undefined;
 }
 
 /** Makes `call`, which goes on for a while. */
 export async function longCall<Answer>(
-  call: "discovery.discover" | "discovery.run" | "discovery.replay",
+  call:
+    | "discovery.discover"
+    | "discovery.run"
+    | "discovery.replay"
+    | "tuning.result"
+    | "tuning.tune",
   fields: Record<string, unknown>,
-  { usage, signal }: LongCallNews = {},
+  { usage, signal, stop }: LongCallNews = {},
 ): Promise<Answer> {
   const run = crypto.randomUUID();
   const look = (end: boolean) => {
@@ -36,7 +43,7 @@ export async function longCall<Answer>(
       run,
       usage: usage?.(),
       stop: discoveryTeardownReason() ??
-        (signal?.aborted ? "the caller asked to" : undefined),
+        (signal?.aborted ? "the caller asked to" : stop?.()),
       end,
     });
     for (const { level, text } of lines) getLogger()[level](text);

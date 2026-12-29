@@ -8,6 +8,8 @@
 
 pub mod discovery;
 pub mod ffi;
+pub mod identity;
+pub mod tuning;
 
 mod calls;
 mod error;

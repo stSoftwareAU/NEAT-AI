@@ -9,8 +9,6 @@ import {
   type CoreCompactRequest,
   type CoreCompactSuccess,
   coreCompactVariants,
-  type CoreCompactVariantsRequest,
-  type CoreCompactVariantsSuccess,
 } from "@wasm/WasmCompactCreature.ts";
 
 function requestFor(
@@ -52,17 +50,14 @@ function candidate(
     throwOnRecurrent: "never",
   });
 }
-/**
- * The main-thread half of a variants compaction that comes before the core call:
- * the request, which may be sent to a worker isolate (Issue #4316).
- */
-export function compactVariantsRequest(
+/** Both compaction variants of a creature, from one call to core. */
+export function compactCreatureVariants(
   creature: Creature,
   feedbackLoop: boolean,
   mcmcTemperature?: number,
-): CoreCompactVariantsRequest {
+): CompactVariants {
   const request = requestFor(creature, feedbackLoop, mcmcTemperature);
-  return {
+  const answer = coreCompactVariants({
     ...request,
     mode: "variants",
     frozenSynapses: request.creature.synapses.filter((synapse) =>
@@ -72,35 +67,13 @@ export function compactVariantsRequest(
       toUUID: synapse.toUUID!,
       type: synapse.type,
     })),
-  };
-}
-
-/**
- * The half after the core call: turns core's answer to `request` into
- * Creatures. Tags the answer's creatures in place, so use an answer once.
- */
-export function compactVariantsFromAnswer(
-  request: CoreCompactVariantsRequest,
-  answer: CoreCompactVariantsSuccess | CoreCompactRefusal,
-): CompactVariants {
+  });
   if (!answer.ok) return {};
   const safe = candidate(request, answer.safe);
   if (!safe) return {};
   return { safe, aggressive: candidate(request, answer.aggressive) ?? safe };
 }
 
-export function compactCreatureVariants(
-  creature: Creature,
-  feedbackLoop: boolean,
-  mcmcTemperature?: number,
-): CompactVariants {
-  const request = compactVariantsRequest(
-    creature,
-    feedbackLoop,
-    mcmcTemperature,
-  );
-  return compactVariantsFromAnswer(request, coreCompactVariants(request));
-}
 export function compactCreature(
   creature: Creature,
   feedbackLoop: boolean,

@@ -56,7 +56,6 @@ import type {
 import { getLogger } from "@utils/Logger.ts";
 import { clearForGc } from "@utils/ReleasableRef.ts";
 import { DatasetFileListCache } from "@architecture/DatasetFileListCache.ts";
-import { coreCompactVariants } from "@wasm/WasmCompactCreature.ts";
 
 type DiscoverResponsePayload = NonNullable<ResponseData["discover"]>;
 
@@ -615,16 +614,6 @@ export class WorkerProcessor {
         if (father) father.dispose();
         if (offspring) offspring.dispose();
       }
-    } else if (data.compactVariants) {
-      // Issue #4316: read before any await, because a direct caller releases
-      // the message's request as soon as `postMessage` returns.
-      const { request } = data.compactVariants;
-      const answer = coreCompactVariants(request);
-      return {
-        taskID: data.taskID,
-        duration: Date.now() - start,
-        compactVariants: { answer },
-      };
     } else {
       throw new Error("unknown message");
     }

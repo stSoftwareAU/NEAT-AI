@@ -1,6 +1,6 @@
 import { assertAlmostEquals, assertEquals, fail } from "@std/assert";
 import { Creature } from "@creature";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
+import { tune } from "./tune.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -172,12 +172,7 @@ Deno.test("tune", async () => {
 
   previousFittest.score = -0.5;
 
-  const fineTuned = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previousFittest,
-    false,
-  );
+  const fineTuned = await tune(fittest, previousFittest);
 
   fineTuned.forEach((n) => {
     const en = n.exportJSON();

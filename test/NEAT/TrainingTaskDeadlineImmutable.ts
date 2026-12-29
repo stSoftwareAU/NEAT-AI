@@ -71,7 +71,6 @@ function createStubNeat(
 ): Neat {
   const pool = {
     selectWorker: () => worker,
-    selectShortTaskWorker: () => undefined,
     getIdleWorkers: () => [],
   };
   return {

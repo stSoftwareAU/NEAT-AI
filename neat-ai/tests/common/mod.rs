@@ -14,8 +14,13 @@ use neat_core::{JsonObject, JsonValue};
 
 /// The recorded cases of one cache. The candidates have the same names in both.
 pub fn cases(cache: &str) -> JsonValue {
-    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../test/fixtures/discovery");
-    let text = fs::read_to_string(format!("{folder}/{cache}/cases.json"));
+    fixture(&format!("discovery/{cache}/cases.json"))
+}
+
+/// A file of recorded cases.
+pub fn fixture(file: &str) -> JsonValue {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../test/fixtures");
+    let text = fs::read_to_string(format!("{folder}/{file}"));
     let text = text.expect("the recorded cases are in the repository");
     JsonValue::parse(&text).expect("the recorded cases are JSON")
 }

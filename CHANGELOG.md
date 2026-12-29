@@ -103,6 +103,27 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   same answers. One thing changes: when a turn's mutations change nothing but
   its repair does, the creature keeps what still fits of its record.
 
+- **Issue #4491:** Rust, in `libneat_ai`, makes the fine-tuned candidates: of a
+  whole generation, and of a creature that was trained. The TypeScript that did
+  is deleted. The same creatures and random numbers give the same candidates.
+  The work is on another thread, so it no longer holds the main one, and no pool
+  worker compacts for it. Update the library together with the package:
+  `./scripts/runlib.sh`.
+
+  Five things differ:
+
+  - A generation takes one number from the main random source for all of its
+    fine tuning. So a run with a `seed` goes another way than it did before.
+  - A creature with a score of 0 can be tuned again from its record, like any
+    other. One whose score is not finite can't.
+  - A record that names a neuron the creature does not have is used without that
+    part. Before, it stopped the generation.
+  - A creature in the population that has no score, or a higher one than the
+    fittest, stops the run with a `TopologyError` in place of a
+    `ValidationError`. The message is the same.
+  - The watchdog's operations are `fine-tune-start`, `fineTuneImprovement`,
+    `retry` and `training-fine-tune`. There are none for steps within these.
+
 - **Issue #4470:** Rust, in `libneat_ai`, builds discovery's candidates: added
   synapses and neurons, changed squashes, removals, coordinated plans, combined
   candidates, and those that the caches supply. It also applies a cached entry

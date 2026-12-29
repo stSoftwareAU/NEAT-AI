@@ -15,19 +15,14 @@ import {
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import type { Logger } from "@utils/Logger.ts";
-import {
-  getRandomNumberGenerator,
-  type RandomNumberGenerator,
-  setRandomNumberGenerator,
-} from "@utils/RandomNumberGenerator.ts";
 import { buildLargeCreatureJSON } from "../fixtures/LargeCreatureFixture.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 const START_MS = 4_000_000_000_000;
-const DRAW_MS = 300;
+/** What each pairing is modelled as costing. */
+const PAIRING_MS = 1_500;
 const HEARTBEAT_INTERVAL_MS = 100;
 const STALL_REPORT_MS = 500;
-const HEARTBEAT_GAP_BOUND_MS = 2_000;
 
 const QUIET_LOGGER: Logger = {
   debug(): void {},
@@ -48,9 +43,6 @@ function tinyDataSet(): DataRecordInterface[] {
 /** Generations per run. Later ones have a previous fittest, so fine-tune has work. */
 const ITERATIONS = 6;
 
-/** Modelled grace past the run's end time, which one candidate step fits inside. */
-const GRACE_MS = 2_000;
-
 /** How far into the fake clock the capped run's end time falls. */
 const END_OFFSET_MS = 5_000;
 
@@ -61,8 +53,8 @@ interface RunResult {
   stalls: string[];
   /** Fake time when the last fine-tune phase ended. */
   lastFineTuneEndMS: number;
-  /** Fake time at the end of the run. */
-  endMS: number;
+  /** How many creatures the fittest was tuned beside. */
+  pairings: number;
   /** The Neat's end time on the fake clock (0 if none). */
   runEndTimeMS: number;
   generation: number;
@@ -74,31 +66,15 @@ interface RunResult {
  * END_OFFSET_MS into the fake clock; otherwise the end time is far away.
  */
 async function runEvolveDir(
-  { holdThread, capped }: { holdThread: boolean; capped: boolean },
+  { capped }: { capped: boolean },
 ): Promise<RunResult> {
   await initWasmForTests();
   let t = START_MS;
   let phase: EventLoopWatchdogPhase = "untracked";
   let lastFineTuneEndMS = -1;
+  let pairings = 0;
   let runEndTimeMS = 0;
   const stalls: string[] = [];
-
-  // `evolveDir` installs its seeded RNG through `createNeatConfig`, so the
-  // generator to wrap can only be read inside `onNeatReady`. Keep the one in
-  // place before the run to restore afterwards.
-  const before = getRandomNumberGenerator();
-  const charge = () => {
-    if (phase === "fine-tune") t += DRAW_MS;
-  };
-  const chargeAround = (
-    inner: RandomNumberGenerator,
-  ): RandomNumberGenerator => ({
-    random: () => (charge(), inner.random()),
-    randomInt: (min, max) => (charge(), inner.randomInt(min, max)),
-    choice: <T>(array: readonly T[]): T => (charge(), inner.choice(array)),
-    seeded: inner.seeded,
-    seed: inner.seed,
-  });
 
   const beat = createHeartbeatBeat({
     now: () => t,
@@ -132,11 +108,15 @@ async function runEvolveDir(
     return {
       disarm(): void {},
       setGeneration(): void {},
-      setPhase(next: EventLoopWatchdogPhase): void {
+      setPhase(next: EventLoopWatchdogPhase, operation?: string): void {
         if (phase === "fine-tune" && next !== "fine-tune") {
           lastFineTuneEndMS = t;
         }
         phase = next;
+        if (operation?.match(/^operation=(fineTuneImprovement|retry) /)) {
+          pairings++;
+          t += PAIRING_MS;
+        }
       },
     };
   };
@@ -172,14 +152,6 @@ async function runEvolveDir(
       armWatchdog,
       onNeatReady: (neat: Neat) => {
         runEndTimeMS = neat.endTimeTS;
-        setRandomNumberGenerator(chargeAround(getRandomNumberGenerator()));
-        if (holdThread) {
-          const original = neat.evolutionWork.bind(neat);
-          neat.evolutionWork = (source, epoch) => ({
-            ...original(source, epoch),
-            yield: () => Promise.resolve(),
-          });
-        }
       },
     });
     generation = result.generation;
@@ -188,7 +160,6 @@ async function runEvolveDir(
   } finally {
     running = false;
     if (handle !== undefined) clearTimeout(handle);
-    setRandomNumberGenerator(before);
     await Deno.remove(dataSetDir, { recursive: true });
     await Deno.remove(creatureStore, { recursive: true });
   }
@@ -197,7 +168,7 @@ async function runEvolveDir(
     maxGapMS,
     stalls,
     lastFineTuneEndMS,
-    endMS: t,
+    pairings,
     runEndTimeMS,
     generation,
   };
@@ -205,74 +176,29 @@ async function runEvolveDir(
 
 Deno.test({
   name:
-    "evolveDir: fine-tune never gaps the heartbeat by more than the bound while each candidate step's work is slow",
+    "evolveDir: fine-tune starts no pairing after the run's end time, and the heartbeat beats between any two",
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
-    const held = await runEvolveDir({ holdThread: true, capped: false });
+    const whole = await runEvolveDir({ capped: false });
+    assertEquals(whole.generation, ITERATIONS);
     assert(
-      held.maxGapMS > HEARTBEAT_GAP_BOUND_MS,
-      `a run that holds the thread gapped only ${held.maxGapMS}ms, so it must breach the ${HEARTBEAT_GAP_BOUND_MS}ms bound; otherwise the modelled cost is too small for the bound to mean anything`,
+      whole.pairings * PAIRING_MS > END_OFFSET_MS + PAIRING_MS,
+      `only ${whole.pairings} pairings, so the end time would come too late`,
     );
+    assert(whole.maxGapMS <= PAIRING_MS, `a gap of ${whole.maxGapMS}ms`);
 
-    const run = await runEvolveDir({ holdThread: false, capped: false });
-    assert(
-      run.maxGapMS <= HEARTBEAT_GAP_BOUND_MS,
-      `the heartbeat gapped ${run.maxGapMS}ms, over the ${HEARTBEAT_GAP_BOUND_MS}ms bound`,
-    );
-    assertEquals(
-      run.generation,
-      ITERATIONS,
-      "the run must still complete every generation",
-    );
-  },
-});
-
-Deno.test({
-  name:
-    "evolveDir: fine-tune ends within the run's end time plus grace, and every stall line names fine-tune",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    const held = await runEvolveDir({ holdThread: true, capped: false });
-    assert(
-      held.endMS > START_MS + END_OFFSET_MS + GRACE_MS,
-      `the uncapped run must outlast the end time plus grace, modelled ${
-        held.endMS - START_MS
-      }ms`,
-    );
-
-    const run = await runEvolveDir({ holdThread: false, capped: true });
+    const run = await runEvolveDir({ capped: true });
 
     // The injected clock reached the Neat: its end time is on the fake clock.
     assertEquals(run.runEndTimeMS, START_MS + END_OFFSET_MS);
-
-    // (b) Fine-tune stops within the end time plus grace.
-    assert(
-      run.lastFineTuneEndMS >= run.runEndTimeMS,
-      `fine-tune stopped at ${
-        run.lastFineTuneEndMS - START_MS
-      }ms, before the end time`,
-    );
-    assert(
-      run.lastFineTuneEndMS <= run.runEndTimeMS + GRACE_MS,
-      `fine-tune ended ${
-        run.lastFineTuneEndMS - run.runEndTimeMS
-      }ms past the end time, over the ${GRACE_MS}ms grace`,
-    );
+    const over = run.lastFineTuneEndMS - run.runEndTimeMS;
+    assert(over >= 0, `fine-tune ended ${-over}ms before the end time`);
+    assert(over <= PAIRING_MS, `fine-tune ended ${over}ms past the end time`);
     assert(run.generation >= 1, "the run must complete a generation");
+    assert(run.maxGapMS <= PAIRING_MS, `a gap of ${run.maxGapMS}ms`);
 
-    // (a) The heartbeat never gaps by more than the bound.
-    assert(
-      run.maxGapMS <= HEARTBEAT_GAP_BOUND_MS,
-      `the heartbeat gapped ${run.maxGapMS}ms, over the ${HEARTBEAT_GAP_BOUND_MS}ms bound`,
-    );
-
-    // (c) Every stall line names fine-tune.
-    assert(
-      run.stalls.length > 0,
-      "a step slower than the stall threshold must be reported",
-    );
+    assert(run.stalls.length > 0, "a slow pairing must be reported");
     for (const line of run.stalls) {
       assert(
         /phase (at last heartbeat|now): fine-tune\b/.test(line),

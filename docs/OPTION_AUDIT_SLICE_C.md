@@ -49,7 +49,7 @@ flowchart TD
     LIVE --> L1["ParentSelection.ts — selectionPressure, compatibilityGating"]
     LIVE --> L2["NeatEvolution.ts / Breed.ts — fitnessSharing, speciesStagnation"]
     LIVE --> L3["Mutator.ts — adaptiveMutationThresholds"]
-    LIVE --> L4["AdaptiveFineTuneTracker.ts — fineTunePopulation"]
+    LIVE --> L4["neat-ai crate, tuning/outcomes.rs — fineTunePopulation"]
     LIVE --> L5["AdaptivePopulationSizer.ts — adaptivePopulation<br/>(on via FAST_CONVERGENCE_PRESET)"]
 
     OFF --> O1["NoveltySearch.ts (#3559)"]
@@ -204,7 +204,7 @@ Each row records the implementation file that reads the resolved config.
 | `speciesStagnation`          |      3 | `enabled: true`           | `NeatEvolution.ts:650` → `SpeciesPlateauDetector.ts:107-108` — halt/extinction windows.             |
 | `compatibilityGating`        |      3 | `enabled: true`           | `ParentSelection.ts:538` — `gate.enabled && gate.power > 0` soft gate, else legacy pick.            |
 | `adaptiveMutationThresholds` |      3 | no flag; all fields live  | `Mutator.ts:766-786` — destructures all 3 to scale topology mutation by creature size.              |
-| `fineTunePopulation`         |      4 | no flag; all fields live  | `AdaptiveFineTuneTracker.ts:28-80`, live via `NeatEvolution.ts:356/525` — all 4 fields read.        |
+| `fineTunePopulation`         |      4 | no flag; all fields live  | `neat-ai/src/tuning/outcomes.rs`, sent by `FineTunePopulation.ts` — all 4 fields read.              |
 | `adaptivePopulation`         |      7 | `enabled: false`, **but** | `AdaptivePopulationSizer.ts:32-62` — all 7 fields read; **turned on by `FAST_CONVERGENCE_PRESET`**. |
 
 ### `adaptivePopulation` is the borderline call

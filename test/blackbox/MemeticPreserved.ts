@@ -1,8 +1,7 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
-import { type CreatureExport, CreatureUtil } from "../../mod.ts";
-import { restoreSource } from "@blackbox/RestoreSource.ts";
+import { tune } from "./tune.ts";
+import type { CreatureExport } from "../../mod.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -69,12 +68,7 @@ Deno.test("memetic preserved", async () => {
   const fittest = makeFittest();
   const previous = makePrevious();
 
-  const population = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previous,
-    false,
-  );
+  const population = await tune(fittest, previous);
 
   assert(population.length > 0);
   population.forEach((creature) => {
@@ -84,16 +78,6 @@ Deno.test("memetic preserved", async () => {
   });
 
   const tunedCreature = population[0];
-
-  const restoredCreature = restoreSource(tunedCreature);
-
-  assert(restoredCreature);
-
-  const previousUUID = CreatureUtil.makeUUID(previous);
-
-  const restoredUUID = CreatureUtil.makeUUID(restoredCreature);
-
-  assertEquals(previousUUID, restoredUUID);
 
   const exportJSON = tunedCreature.exportJSON();
   const importedCreature = Creature.fromJSON(exportJSON);

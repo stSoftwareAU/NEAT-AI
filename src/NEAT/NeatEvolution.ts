@@ -614,7 +614,11 @@ export async function evolve(
     const approach = getTag(tmpFittest, "approach");
     const fineTuneImproved = approach === "fine" &&
       tmpFittest.uuid !== previousFittest.uuid;
-    neat.fineTuneTracker.recordOutcome(fineTuneImproved);
+    neat.fineTuneOutcomes.push(fineTuneImproved);
+    const { successRateWindow } = neat.config.fineTunePopulation;
+    if (neat.fineTuneOutcomes.length > successRateWindow) {
+      neat.fineTuneOutcomes.shift();
+    }
   }
 
   addTag(fittest, "score", fittest.score.toString());
@@ -792,7 +796,7 @@ export async function evolve(
   // admitting work at abandonment or the run's end time.
   neat.markPhase("fine-tune");
   const fineTuneStartMs = monotonicMs();
-  const ftp = new FindTunePopulation(neat, neat.fineTuneTracker);
+  const ftp = new FindTunePopulation(neat);
   const fineTuneAdmission = fineTuneWork(neat, scheduledEpoch);
   const fineTunedPopulation = await ftp.make(
     fittest,

@@ -1,6 +1,6 @@
 import { assert } from "@std/assert";
 import { Creature } from "@creature";
-import { fineTuneImprovementCooperatively } from "@blackbox/FineTune.ts";
+import { tune } from "./tune.ts";
 
 /**
  * Regression test for issue #2295:
@@ -35,13 +35,7 @@ Deno.test("fineTuneImprovement accepts zero score", async () => {
   fittest.neurons[fittest.input].bias = 0.6;
 
   // This must NOT throw an AssertionError
-  const fineTuned = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previousFittest,
-    false,
-    5,
-  );
+  const fineTuned = await tune(fittest, previousFittest, 5);
 
   // We should get fine-tuned candidates since scores differ
   assert(
@@ -78,13 +72,7 @@ Deno.test("fineTuneImprovement returns empty for non-finite score", async () => 
   fittest.score = NaN;
   previousFittest.score = -0.5;
 
-  const fineTuned = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previousFittest,
-    false,
-    5,
-  );
+  const fineTuned = await tune(fittest, previousFittest, 5);
 
   assert(
     fineTuned.length === 0,
@@ -120,13 +108,7 @@ Deno.test("fineTuneImprovement returns empty when both scores are zero", async (
   fittest.score = 0;
   previousFittest.score = 0;
 
-  const fineTuned = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previousFittest,
-    false,
-    5,
-  );
+  const fineTuned = await tune(fittest, previousFittest, 5);
 
   assert(
     fineTuned.length === 0,
@@ -164,13 +146,7 @@ Deno.test("fineTuneImprovement handles negative zero score", async () => {
   fittest.neurons[fittest.input].bias = 0.6;
 
   // Should not throw — -0 is a valid finite number
-  const fineTuned = await fineTuneImprovementCooperatively(
-    undefined,
-    fittest,
-    previousFittest,
-    false,
-    5,
-  );
+  const fineTuned = await tune(fittest, previousFittest, 5);
 
   assert(
     fineTuned.length > 0,

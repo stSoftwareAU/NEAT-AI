@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "../../src/Creature.ts";
-import { fineTuneImprovementCooperatively } from "../../src/blackbox/FineTune.ts";
+import { tune } from "./tune.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
@@ -28,13 +28,7 @@ Deno.test("fine tuning: shared weights remain tunable after the target activatio
 
   try {
     setRandomNumberGenerator(createSeededRng(4099));
-    const candidates = await fineTuneImprovementCooperatively(
-      undefined,
-      current,
-      previous,
-      false,
-      3,
-    );
+    const candidates = await tune(current, previous, 3);
 
     assert(
       candidates.length > 0,

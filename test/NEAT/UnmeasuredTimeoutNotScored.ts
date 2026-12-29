@@ -98,7 +98,6 @@ async function run(measure: Measure) {
   };
   const pool = {
     selectWorker: () => worker,
-    selectShortTaskWorker: () => undefined,
     getIdleWorkers: () => [],
   };
   const neat = {
