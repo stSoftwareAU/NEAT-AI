@@ -323,7 +323,7 @@ type Sample = { input: Float32Array; output: Float32Array };
 /** Trains a creature in place with the Rust trainer. */
 function trainOn(creature: Creature, data: Sample[], iterations = 10): void {
   creature.forwardOnly = true;
-  train(creature, data, { iterations, targetError: 0 });
+  train(creature, data, { iterations, targetError: 0, trainer: "ordinary" });
 }
 
 const ONE_SAMPLE: Sample[] = [

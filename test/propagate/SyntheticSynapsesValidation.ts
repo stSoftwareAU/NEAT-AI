@@ -99,6 +99,7 @@ function trainCreature(
     iterations,
     syntheticSynapses,
     disableRandomSamples: true,
+    trainer: "ordinary",
     targetError: 0.001,
   };
 
@@ -279,6 +280,7 @@ Deno.test(
       const options: TrainOptions = {
         iterations: 5,
         disableRandomSamples: true,
+        trainer: "ordinary",
       };
       creature.forwardOnly = true;
       trainDir(creature, dataSetDir, options, cost);
@@ -363,6 +365,7 @@ Deno.test(
           iterations,
           syntheticSynapses: false,
           disableRandomSamples: true,
+          trainer: "ordinary",
         },
         cost,
       );
@@ -378,6 +381,7 @@ Deno.test(
           iterations,
           syntheticSynapses: true,
           disableRandomSamples: true,
+          trainer: "ordinary",
         },
         cost,
       );
@@ -453,6 +457,7 @@ Deno.test(
           iterations: 10,
           syntheticSynapses: true,
           disableRandomSamples: true,
+          trainer: "ordinary",
         },
         cost,
       );

@@ -54,7 +54,7 @@ import {
   isPastTrainingDeadline,
   TRAINING_TASK_WATCHDOG_GRACE_MS,
 } from "@neat/PerTaskTrainingTimeout.ts";
-import { configureSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
+import { configureSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
 import {
   isSeedWarmupStructuralLockActive,
   readCurrentGenerationFromCreature,
@@ -412,7 +412,7 @@ export class Neat {
     // Issue #2531: size the in-process subnetwork hash index according to the
     // configured limit (default 50,000; 0 disables indexing). This is a
     // process-global secondary cache, so the most recent constructor wins.
-    configureSharedSubnetworkIndex(this.config.subnetworkIndexSize);
+    configureSubnetworkIndex(this.config.subnetworkIndexSize);
 
     const fastHandlers = fastWorkers ?? this.workers;
     this.fastWorkerHandlers = fastHandlers;

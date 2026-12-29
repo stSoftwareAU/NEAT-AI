@@ -3,10 +3,7 @@ import { Creature } from "@creature";
 import { DiscoveryReplayRunner } from "@discovery/DiscoveryReplayRunner.ts";
 import { DISCOVERY_WIRE_SCHEMA_VERSION } from "@discovery/DiscoveryWireFormat.ts";
 import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
-import {
-  archiveSuccessByKeySync,
-  getObsoleteDir,
-} from "@discovery/SuccessCache.ts";
+import { archiveSuccessByKeySync } from "@discovery/SuccessCache.ts";
 import { join } from "@std/path/join";
 import { makeForwardOnlyCreature as makeBaseCreature } from "../fixtures/SimpleCreatures.ts";
 
@@ -28,15 +25,6 @@ function makeEntry(overrides: Partial<SuccessCacheEntry>): SuccessCacheEntry {
     discoveryVersion: overrides.discoveryVersion,
   };
 }
-
-Deno.test("getObsoleteDir returns correct sibling directory", () => {
-  assertEquals(getObsoleteDir("/path/to/success-cache"), "/path/to/obsolete");
-  assertEquals(getObsoleteDir("discovery/success"), "discovery/obsolete");
-  assertEquals(
-    getObsoleteDir(".discovery/success-cache"),
-    ".discovery/obsolete",
-  );
-});
 
 Deno.test("archiveSuccessByKeySync moves file to obsolete directory", async () => {
   const tempDir = await Deno.makeTempDir();

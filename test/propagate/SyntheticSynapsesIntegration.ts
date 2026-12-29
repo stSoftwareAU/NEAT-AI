@@ -87,6 +87,7 @@ Deno.test(
         iterations: 2,
         syntheticSynapses: true,
         disableRandomSamples: true,
+        trainer: "ordinary",
       };
 
       creature.forwardOnly = true;
@@ -118,6 +119,7 @@ Deno.test(
         iterations: 1,
         syntheticSynapses: false,
         disableRandomSamples: true,
+        trainer: "ordinary",
       };
 
       creature.forwardOnly = true;
@@ -153,6 +155,7 @@ Deno.test(
         iterations: 2,
         syntheticSynapses: true,
         disableRandomSamples: true,
+        trainer: "ordinary",
       };
 
       creature.forwardOnly = true;
@@ -189,6 +192,7 @@ Deno.test(
       const options: TrainOptions = {
         iterations: 1,
         disableRandomSamples: true,
+        trainer: "ordinary",
       };
 
       creature.forwardOnly = true;
@@ -220,6 +224,7 @@ Deno.test(
         iterations: 5,
         syntheticSynapses: true,
         disableRandomSamples: true,
+        trainer: "ordinary",
       };
 
       creature.forwardOnly = true;
@@ -254,6 +259,7 @@ Deno.test(
         iterations: 2,
         syntheticSynapses: true,
         disableRandomSamples: true,
+        trainer: "ordinary",
       };
 
       creature.forwardOnly = true;
@@ -287,6 +293,7 @@ Deno.test(
         iterations: 1,
         syntheticSynapses: true,
         disableRandomSamples: true,
+        trainer: "ordinary",
       };
 
       creature.forwardOnly = true;
@@ -321,7 +328,12 @@ Deno.test(
       const resultA = trainDir(
         creatureA,
         dataSetDir,
-        { iterations: 3, syntheticSynapses: false, disableRandomSamples: true },
+        {
+          iterations: 3,
+          syntheticSynapses: false,
+          disableRandomSamples: true,
+          trainer: "ordinary",
+        },
         cost,
       );
 
@@ -331,7 +343,12 @@ Deno.test(
       const resultB = trainDir(
         creatureB,
         dataSetDir,
-        { iterations: 3, syntheticSynapses: true, disableRandomSamples: true },
+        {
+          iterations: 3,
+          syntheticSynapses: true,
+          disableRandomSamples: true,
+          trainer: "ordinary",
+        },
         cost,
       );
 

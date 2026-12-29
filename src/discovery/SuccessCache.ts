@@ -1,46 +1,37 @@
 /**
- * Discovery Success Cache Module
+ * The candidates that made a creature better, one small file each, so that
+ * later runs can try them on the creature of the day.
  *
- * Persists discovery candidates that previously improved a creature's score.
- * This lets long-running workflows quickly re-apply known wins to the current
- * fittest creature, even if evolution has progressed since the discovery run.
+ * The cache itself is in Rust: `neat-ai/src/discovery/success_cache.rs`. A file
+ * that cannot be read or is damaged stops every call here, with its path.
  *
- * The cache is intended for stable datasets. If the dataset changes materially,
- * delete the cache directory to avoid replaying stale signals.
+ * Delete the cache folder when the dataset changes a lot.
  *
- * Notes:
- * - Keys reuse the same `buildCacheKey()` logic as the failure cache so behaviour
- *   stays consistent across both caches.
+ * @module SuccessCache
  */
 
-import { dirname } from "@std/path/dirname";
-import { join } from "@std/path/join";
-import { getDiscoveryVersion } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
-import { getLogger } from "@utils/Logger.ts";
 import type { Creature } from "@creature";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
-import { buildCacheKey } from "@discovery/FailureCache.ts";
-import {
-  buildDiscoveryWireRequest,
-  DISCOVERY_WIRE_SCHEMA_VERSION,
-  type DiscoveryWireRequest,
-} from "@discovery/DiscoveryWireFormat.ts";
-import { indexCandidateForCache } from "@discovery/SubnetworkHashIndex.ts";
+import { attemptFields } from "@discovery/DiscoveryCacheRequest.ts";
+import type { DiscoveryWireRequest } from "@discovery/DiscoveryWireFormat.ts";
+import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
-/** Metadata stored alongside cached successes for debugging/analysis */
+/** What is written down about a success, beside the candidate. */
 export interface SuccessMetadata {
   originalScore: number;
   candidateScore: number;
   scoreDelta: number;
-  /** Re-scored error of the original creature (without candidate changes applied) */
+  /** The original creature's error, scored again with the candidate's. */
   originalError?: number;
-  /** Re-scored error of the candidate creature (with changes applied) */
+  /** The candidate's error. */
   error: number;
+  /** When it was found. Now, when left out. */
   timestamp?: string;
-  /** NEAT-AI-Discovery library version that generated the candidate */
+  /** The version of the NEAT-AI-Discovery library that proposed it. */
   discoveryVersion?: string;
 }
 
+/** What the file of a success holds. */
 export interface SuccessCacheEntry extends SuccessMetadata {
   wireSchemaVersion: number;
   key: string;
@@ -50,42 +41,23 @@ export interface SuccessCacheEntry extends SuccessMetadata {
   actualCreatureChange?: unknown;
 }
 
-/**
- * Converts a string to a safe filename by replacing invalid characters.
- *
- * Kept consistent with the failure cache to avoid platform-specific surprises.
- */
-function sanitiseForFilename(value: string): string {
-  return value
-    .replace(/[^a-zA-Z0-9_\-.]/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_|_$/g, "")
-    .slice(0, 200);
-}
-
-function getCacheFilePath(
-  cacheDir: string,
-  candidate: DiscoveryCandidate,
-): string {
-  const key = sanitiseForFilename(buildCacheKey(candidate));
-  const typeDir = sanitiseForFilename(candidate.change.type);
-  return join(cacheDir, typeDir, `${key}.json`);
-}
-
-function buildRustRequest(
-  baseCreature: Creature,
-  candidate: DiscoveryCandidate,
-): DiscoveryWireRequest {
-  return buildDiscoveryWireRequest(baseCreature, candidate);
+/** A neuron that a creature did better without. */
+export interface SuccessfulRemovalDetail {
+  neuronUuid: string;
+  /** By how much the score went up. */
+  scoreDelta: number;
+  /** The score without the neuron. */
+  candidateScore: number;
+  /** The score with the neuron. */
+  originalScore: number;
+  /** When that was found, or "" for an entry that does not say. */
+  timestamp: string;
 }
 
 /**
- * Records a discovery candidate as a success in the cache.
- *
- * @param cacheDir - Cache directory path
- * @param candidate - Candidate that improved score
- * @param metadata - Additional metadata about the success
- * @param baseCreature - Base creature for extracting the actual changes
+ * Remembers that `candidate` helped. An earlier success of the same name stays
+ * when it raised the score as much or more. `baseCreature` is the creature it
+ * started from.
  */
 export function recordSuccessSync(
   cacheDir: string,
@@ -93,408 +65,46 @@ export function recordSuccessSync(
   metadata: SuccessMetadata,
   baseCreature?: Creature,
 ): void {
-  const filePath = getCacheFilePath(cacheDir, candidate);
-  const dir = dirname(filePath);
-
-  Deno.mkdirSync(dir, { recursive: true });
-
-  // De-duplicate by coarse key (exponent-bucketing) so parallel discovery across
-  // machines doesn't explode the replay workload. When we see a collision,
-  // keep the best-scoring entry.
-  try {
-    const existingRaw = Deno.readTextFileSync(filePath);
-    const existing = JSON.parse(existingRaw) as SuccessCacheEntry;
-    const existingDelta = typeof existing?.scoreDelta === "number"
-      ? existing.scoreDelta
-      : Number.NEGATIVE_INFINITY;
-    const existingScore = typeof existing?.candidateScore === "number"
-      ? existing.candidateScore
-      : Number.NEGATIVE_INFINITY;
-
-    const shouldReplace = metadata.scoreDelta > existingDelta ||
-      (metadata.scoreDelta === existingDelta &&
-        metadata.candidateScore > existingScore);
-    if (!shouldReplace) {
-      return;
-    }
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) {
-      // No existing entry: proceed with write.
-    } else {
-      // Corrupt/unreadable entry: overwrite best-effort.
-    }
-  }
-
-  const discoveryVersion = getDiscoveryVersion();
-  const cacheEntry: SuccessCacheEntry = {
-    wireSchemaVersion: DISCOVERY_WIRE_SCHEMA_VERSION,
-    key: buildCacheKey(candidate),
-    changeType: candidate.change.type,
-    description: candidate.change.description,
-    ...metadata,
-    timestamp: metadata.timestamp ?? Temporal.Now.instant().toString(),
-    ...(discoveryVersion ? { discoveryVersion } : {}),
-    rustRequest: baseCreature
-      ? buildRustRequest(baseCreature, candidate)
-      : undefined,
-  };
-
-  // Best-effort atomic replace: write to a temp file then rename.
-  const tmpPath = join(
-    dir,
-    `${sanitiseForFilename(cacheEntry.key)}.tmp-${Date.now()}.json`,
+  callNeatAi(
+    "discovery.recordSuccess",
+    attemptFields(cacheDir, candidate, metadata, baseCreature),
   );
-  Deno.writeTextFileSync(tmpPath, JSON.stringify(cacheEntry, null, 2));
-  try {
-    Deno.renameSync(tmpPath, filePath);
-  } catch {
-    Deno.writeTextFileSync(filePath, JSON.stringify(cacheEntry, null, 2));
-    try {
-      Deno.removeSync(tmpPath);
-    } catch {
-      // Ignore cleanup failure.
-    }
-  }
-
-  // Issue #2531: also index this entry by subnetwork hash so the
-  // discovery cache lookup path can short-circuit to O(1) when the same
-  // local wire pattern reappears in the population.
-  indexCandidateForCache(baseCreature, candidate, {
-    source: "success",
-    changeType: candidate.change.type,
-    cacheKey: cacheEntry.key,
-  });
 }
 
-/**
- * Deletes a cached success entry for the provided candidate.
- */
-export function deleteSuccessSync(
-  cacheDir: string,
-  candidate: DiscoveryCandidate,
-): void {
-  const filePath = getCacheFilePath(cacheDir, candidate);
-  try {
-    Deno.removeSync(filePath);
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) {
-      return;
-    }
-    throw error;
-  }
-}
-
-/**
- * Deletes a cached success entry by changeType + key.
- *
- * This is used by the replay runner, which operates on persisted cache entries
- * rather than in-memory `DiscoveryCandidate` instances.
- */
-export function deleteSuccessByKeySync(
-  cacheDir: string,
-  changeType: string,
-  key: string,
-): void {
-  const filePath = join(
-    cacheDir,
-    sanitiseForFilename(changeType),
-    `${sanitiseForFilename(key)}.json`,
+/** Every success in the cache, by kind of change and then by key. */
+export function listSuccessEntriesSync(cacheDir: string): SuccessCacheEntry[] {
+  const { entries } = callNeatAi<{ entries: SuccessCacheEntry[] }>(
+    "discovery.listSuccesses",
+    { cacheDir },
   );
-  try {
-    Deno.removeSync(filePath);
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) {
-      return;
-    }
-    throw error;
-  }
+  return entries;
 }
 
 /**
- * Computes the obsolete directory path for a given success cache directory.
- *
- * If the success cache is at `discovery/success-cache`, the obsolete directory
- * will be at `discovery/obsolete`.
- */
-export function getObsoleteDir(successCacheDir: string): string {
-  const parent = dirname(successCacheDir);
-  return join(parent, "obsolete");
-}
-
-/**
- * Archives a cached success entry by moving it to the obsolete directory.
- *
- * This preserves the history of candidates that once resulted in improvements
- * but no longer do (e.g., due to training data drift).
- *
- * The obsolete directory structure mirrors the success directory structure:
- * - Success:  `discovery/success-cache/{changeType}/{key}.json`
- * - Obsolete: `discovery/obsolete/{changeType}/{key}.json`
- *
- * @param cacheDir - The success cache directory path
- * @param changeType - The type of change (e.g., "add-synapses", "remove-neuron")
- * @param key - The cache key for the entry
+ * Moves a success that no longer helps out of the cache, to the folder
+ * `obsolete` beside it. Nothing happens when it is no longer there.
  */
 export function archiveSuccessByKeySync(
   cacheDir: string,
   changeType: string,
   key: string,
 ): void {
-  const sanitisedType = sanitiseForFilename(changeType);
-  const sanitisedKey = sanitiseForFilename(key);
-  const fileName = `${sanitisedKey}.json`;
-
-  const sourcePath = join(cacheDir, sanitisedType, fileName);
-  const obsoleteDir = getObsoleteDir(cacheDir);
-  const targetDir = join(obsoleteDir, sanitisedType);
-  const targetPath = join(targetDir, fileName);
-
-  try {
-    // Check if source file exists
-    Deno.statSync(sourcePath);
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) {
-      // Source file doesn't exist; nothing to archive
-      return;
-    }
-    throw error;
-  }
-
-  // Create the obsolete directory structure if it doesn't exist
-  Deno.mkdirSync(targetDir, { recursive: true });
-
-  try {
-    // Move the file using rename (atomic on same filesystem)
-    Deno.renameSync(sourcePath, targetPath);
-  } catch {
-    // Fallback: copy then delete (for cross-filesystem moves)
-    Deno.copyFileSync(sourcePath, targetPath);
-    try {
-      Deno.removeSync(sourcePath);
-    } catch {
-      // Ignore cleanup failure; the file has been archived
-    }
-  }
+  callNeatAi("discovery.archiveSuccess", { cacheDir, changeType, key });
 }
 
-/** Structured detail for a successful neuron removal, used for combination building. */
-export interface SuccessfulRemovalDetail {
-  /** Stable uuid of the neuron that was successfully removed */
-  neuronUuid: string;
-  /** How much the removal improved the score */
-  scoreDelta: number;
-  /** Score of the candidate creature after removal */
-  candidateScore: number;
-  /** Score of the original creature before removal */
-  originalScore: number;
-  /** ISO timestamp of when the success was recorded */
-  timestamp: string;
-}
-
-/** Subdirectory names for removal-type candidates. */
-const REMOVAL_SUBDIRS = ["remove-low-impact", "remove-neuron"] as const;
-
-/**
- * Queries the success cache for neuron UUIDs that have already been proven
- * successful for removal.
- *
- * Scans the `remove-low-impact` and `remove-neuron` subdirectories and extracts
- * the neuron UUID from each cached entry. This provides the foundation for
- * deprioritising redundant removal candidates that have already succeeded.
- *
- * Best-effort: corrupt or unreadable entries are skipped with a warning.
- *
- * @param successCacheDir - Root success cache directory path
- * @returns A `Set<string>` of neuron UUIDs that have already succeeded
- */
-export function getSuccessfulRemovalNeuronIds(
-  successCacheDir: string,
-): Set<string> {
-  const ids = new Set<string>();
-
-  for (const subdir of REMOVAL_SUBDIRS) {
-    const dirPath = join(successCacheDir, subdir);
-    let entries: Iterable<Deno.DirEntry>;
-    try {
-      entries = Deno.readDirSync(dirPath);
-    } catch (error) {
-      if (error instanceof Deno.errors.NotFound) {
-        continue;
-      }
-      throw error;
-    }
-
-    for (const entry of entries) {
-      if (!entry.isFile || !entry.name.endsWith(".json")) continue;
-      const filePath = join(dirPath, entry.name);
-      try {
-        const raw = Deno.readTextFileSync(filePath);
-        const parsed = JSON.parse(raw) as SuccessCacheEntry;
-        if (parsed?.wireSchemaVersion !== DISCOVERY_WIRE_SCHEMA_VERSION) {
-          continue;
-        }
-        const rustRequest = parsed?.rustRequest;
-        if (!rustRequest) continue;
-
-        const removalUuid =
-          (rustRequest.removalCandidate as { neuronUuid?: string })
-            ?.neuronUuid;
-        const harmfulUuid =
-          (rustRequest.harmfulNeuronCandidate as { neuronUuid?: string })
-            ?.neuronUuid;
-
-        const uuid = removalUuid ?? harmfulUuid;
-        if (typeof uuid === "string" && uuid.length > 0) {
-          ids.add(uuid);
-        }
-      } catch (error) {
-        getLogger().warn(
-          `[SuccessCache] Failed to parse removal entry '${filePath}':`,
-          error,
-        );
-      }
-    }
-  }
-
-  return ids;
-}
-
-/**
- * Queries the success cache for structured details about successful neuron
- * removals, including score deltas and timestamps for recency weighting.
- *
- * This provides richer data than `getSuccessfulRemovalNeuronIds()` so that
- * cache-informed combination builders can prioritise high-impact removals.
- *
- * When multiple entries exist for the same neuron UUID, the entry with the
- * highest `scoreDelta` is kept (ties broken by `candidateScore`).
- *
- * Best-effort: corrupt or incomplete entries are skipped with a warning.
- *
- * @param successCacheDir - Root success cache directory path
- * @returns An array of `SuccessfulRemovalDetail` records, one per unique neuron
- */
+/** The neurons whose removal helped, each with its best result. */
 export function getSuccessfulRemovalDetails(
-  successCacheDir: string,
+  cacheDir: string,
 ): SuccessfulRemovalDetail[] {
-  const bestByUuid = new Map<string, SuccessfulRemovalDetail>();
-
-  for (const subdir of REMOVAL_SUBDIRS) {
-    const dirPath = join(successCacheDir, subdir);
-    let entries: Iterable<Deno.DirEntry>;
-    try {
-      entries = Deno.readDirSync(dirPath);
-    } catch (error) {
-      if (error instanceof Deno.errors.NotFound) {
-        continue;
-      }
-      throw error;
-    }
-
-    for (const entry of entries) {
-      if (!entry.isFile || !entry.name.endsWith(".json")) continue;
-      const filePath = join(dirPath, entry.name);
-      try {
-        const raw = Deno.readTextFileSync(filePath);
-        const parsed = JSON.parse(raw) as SuccessCacheEntry;
-        if (parsed?.wireSchemaVersion !== DISCOVERY_WIRE_SCHEMA_VERSION) {
-          continue;
-        }
-        const rustRequest = parsed?.rustRequest;
-        if (!rustRequest) continue;
-
-        const removalUuid =
-          (rustRequest.removalCandidate as { neuronUuid?: string })
-            ?.neuronUuid;
-        const harmfulUuid =
-          (rustRequest.harmfulNeuronCandidate as { neuronUuid?: string })
-            ?.neuronUuid;
-
-        const uuid = removalUuid ?? harmfulUuid;
-        if (typeof uuid !== "string" || uuid.length === 0) continue;
-
-        const scoreDelta = typeof parsed.scoreDelta === "number"
-          ? parsed.scoreDelta
-          : 0;
-        const candidateScore = typeof parsed.candidateScore === "number"
-          ? parsed.candidateScore
-          : 0;
-        const originalScore = typeof parsed.originalScore === "number"
-          ? parsed.originalScore
-          : 0;
-        const timestamp = typeof parsed.timestamp === "string"
-          ? parsed.timestamp
-          : "";
-
-        const detail: SuccessfulRemovalDetail = {
-          neuronUuid: uuid,
-          scoreDelta,
-          candidateScore,
-          originalScore,
-          timestamp,
-        };
-
-        const existing = bestByUuid.get(uuid);
-        if (!existing) {
-          bestByUuid.set(uuid, detail);
-        } else {
-          const isBetter = scoreDelta > existing.scoreDelta ||
-            (scoreDelta === existing.scoreDelta &&
-              candidateScore > existing.candidateScore);
-          if (isBetter) {
-            bestByUuid.set(uuid, detail);
-          }
-        }
-      } catch (error) {
-        getLogger().warn(
-          `[SuccessCache] Failed to parse removal entry '${filePath}':`,
-          error,
-        );
-      }
-    }
-  }
-
-  return Array.from(bestByUuid.values());
+  const { removals } = callNeatAi<{ removals: SuccessfulRemovalDetail[] }>(
+    "discovery.successfulRemovals",
+    { cacheDir },
+  );
+  return removals;
 }
 
-/**
- * Lists all cached success entries under a cache directory.
- *
- * Best-effort: corrupt files are skipped with a warning.
- */
-export function listSuccessEntriesSync(cacheDir: string): SuccessCacheEntry[] {
-  const results: SuccessCacheEntry[] = [];
-  try {
-    for (const typeDir of Deno.readDirSync(cacheDir)) {
-      if (!typeDir.isDirectory) continue;
-      const typePath = join(cacheDir, typeDir.name);
-      for (const entry of Deno.readDirSync(typePath)) {
-        if (!entry.isFile || !entry.name.endsWith(".json")) continue;
-        const filePath = join(typePath, entry.name);
-        try {
-          const parsed = JSON.parse(
-            Deno.readTextFileSync(filePath),
-          ) as SuccessCacheEntry;
-          if (
-            parsed?.wireSchemaVersion === DISCOVERY_WIRE_SCHEMA_VERSION &&
-            typeof parsed?.key === "string" &&
-            typeof parsed?.changeType === "string"
-          ) {
-            results.push(parsed);
-          }
-        } catch (error) {
-          getLogger().warn(
-            `[SuccessCache] Failed to parse success cache entry '${filePath}':`,
-            error,
-          );
-        }
-      }
-    }
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) {
-      return [];
-    }
-    throw error;
-  }
-  return results;
+/** The names of the neurons whose removal helped. */
+export function getSuccessfulRemovalNeuronIds(cacheDir: string): Set<string> {
+  const removals = getSuccessfulRemovalDetails(cacheDir);
+  return new Set(removals.map(({ neuronUuid }) => neuronUuid));
 }
