@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use neat_ai::Error;
 use neat_ai::discovery::scoring::Evaluate;
+use neat_ai_discovery::get_library_version_internal;
 use neat_core::{Creature, JsonObject, JsonValue};
 
 use super::{fields, given, number, sorted};
@@ -51,6 +52,10 @@ pub fn lines_of(file: &str) -> Vec<JsonObject> {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../test/fixtures/discovery");
     let text = fs::read_to_string(format!("{folder}/{file}"));
     let text = text.expect("the recorded cases are in the repository");
+    let about = get_library_version_internal().expect("NEAT-AI-Discovery is linked");
+    let about = JsonValue::parse(&about).expect("its answer is JSON");
+    let version = fields(&about).get("version").and_then(JsonValue::as_str);
+    let text = text.replace("<discovery>", version.expect("a version"));
     text.lines()
         .map(|line| fields(&JsonValue::parse(line).expect("a line is JSON")).clone())
         .collect()

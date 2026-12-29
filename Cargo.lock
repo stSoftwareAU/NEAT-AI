@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "neat-ai"
-version = "9.1.165"
+version = "9.1.168"
 dependencies = [
  "getrandom",
  "icu_collator",
@@ -1326,8 +1326,8 @@ dependencies = [
 
 [[package]]
 name = "neat_ai_discovery"
-version = "0.74.413"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-Discovery?rev=93902a066796ef1bcf8ed6ebbcbfeec1b7b03a29#93902a066796ef1bcf8ed6ebbcbfeec1b7b03a29"
+version = "0.74.414"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-Discovery?rev=b535c8083f588e61463de876eefd031c011d3b39#b535c8083f588e61463de876eefd031c011d3b39"
 dependencies = [
  "anyhow",
  "arrow",
