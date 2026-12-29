@@ -59,7 +59,6 @@ function loopFor(creature: Creature) {
     bestError: 0.5,
     bestCreatureJSON: exportJSONWithRuntimeIds(creature),
     bestTraceJSON: creature.traceJSON(),
-    sparseConfig: { traceNeeded: () => true } as never,
     timedOut: false,
   };
 }

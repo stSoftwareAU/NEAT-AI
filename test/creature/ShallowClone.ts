@@ -7,8 +7,6 @@ import {
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -313,15 +311,6 @@ Deno.test("shallowClone - activateAndTrace equivalence", () => {
   const clone = original.shallowClone();
   creatureValidate(clone);
 
-  const sparseConfigOriginal = new SparseConfig(
-    original.exportJSON(),
-    createBackPropagationConfig({}),
-  );
-  const sparseConfigClone = new SparseConfig(
-    clone.exportJSON(),
-    createBackPropagationConfig({}),
-  );
-
   for (let i = 0; i < 10; i++) {
     const input = new Float32Array([
       Math.random(),
@@ -332,12 +321,8 @@ Deno.test("shallowClone - activateAndTrace equivalence", () => {
     original.clearState();
     clone.clearState();
 
-    const originalOutput = original.activateAndTrace(
-      input,
-      false,
-      sparseConfigOriginal,
-    );
-    const cloneOutput = clone.activateAndTrace(input, false, sparseConfigClone);
+    const originalOutput = original.activateAndTrace(input, false);
+    const cloneOutput = clone.activateAndTrace(input, false);
 
     for (let j = 0; j < originalOutput.length; j++) {
       assertAlmostEquals(
