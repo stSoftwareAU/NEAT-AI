@@ -1,13 +1,13 @@
 {
   "name": "@stsoftware/neat-ai",
   "exports": "./mod.ts",
-  "version": "9.1.137",
+  "version": "9.1.138",
   "license": "Apache-2.0",
   "neatCore": {
     "repo": "stSoftwareAU/NEAT-AI-core",
     "ref": "Develop",
-    "rev": "684b07b6d43909deb731c9cae5c179fcd8a0fa7f",
-    "assetSha256": "a1cbb2c48fd5234e452db97f423d204e9fd488ea2783e4b777c120d551adf75b",
+    "rev": "f6ac8e954e66f5efd280c44905bca17dd665a518",
+    "assetSha256": "fd577d84f156b651138a8ca22ded326acbe5aa80aa71280b94a47c9be6d0dec2",
     "memoryModel": "wasm64"
   },
   "publish": {
@@ -104,7 +104,6 @@
       "bench/deep_chain_squash_bias_test.ts",
       "bench/ActivateAndTraceApp.ts",
       "bench/ActivateApp.ts",
-      "bench/BreedPreFixExportAllocation.ts",
       "bench/CheckpointWritePeakHeap.ts",
       "bench/CreatureStateNodeMap.ts",
       "bench/DiscoveryAnalysisCacheRelease.ts",

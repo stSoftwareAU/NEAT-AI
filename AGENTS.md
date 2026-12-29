@@ -98,9 +98,9 @@ For deep dives on a single topic, follow the dedicated docs (full index in
   [`test/fixtures/breed/crossover/README.md`](./test/fixtures/breed/crossover/README.md);
   gate test
   [`test/breed/RustCrossoverParity.ts`](./test/breed/RustCrossoverParity.ts)
-  (Issue #4475). It records the child `Offspring.breed` makes from given parents
-  and random answers so NEAT-AI-core can port against it — changing that means
-  recording the cases again in the same change.
+  (Issue #4475). It records the child the TypeScript made from given parents and
+  random answers. NEAT-AI-core's `breed` now makes the child (Issue #4479) and
+  has to give the same one, so the recorded answers are final.
 - **Parent choice corpus** — the language-neutral JSON cases
   [`test/fixtures/breed/parents/README.md`](./test/fixtures/breed/parents/README.md);
   gate test
@@ -403,9 +403,10 @@ invalidate nothing. Regression test:
   and answers with the renames alone, so the resulting `CreatureExport` only
   ever carries UUIDs that one of the parents had. **Cross-machine**: the same
   saved genome should carry the same uuids; alignment does not depend on neuron
-  array position. When genetic compatibility is below threshold,
-  `editParentByIndex` may still reassign ids by **scan order** — that path is a
-  deliberate fallback for badly mismatched topologies.
+  array position. When genetic compatibility is below threshold, core's
+  crossover (`breed`, Issue #4479) may still graft the father onto the mother by
+  **scan order** — that path is a deliberate fallback for badly mismatched
+  topologies.
 
 ### 🔢 Semantic version is immutable after upgrade (CRITICAL INVARIANT)
 

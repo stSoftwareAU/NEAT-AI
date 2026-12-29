@@ -287,6 +287,16 @@ export type FatherRenamesFn = (
   locationThreshold: number,
 ) => string;
 let fatherRenamesFn: FatherRenamesFn | null = null;
+/** Two parents in, their child out: each as JSON, with synapses beside it. */
+export type BreedFn = (
+  request: string,
+  motherSynapses: Float64Array,
+  fatherSynapses: Float64Array,
+  random: () => number,
+  uuid: () => string,
+  // `synapses` frees the answer, so read `json` first.
+) => { readonly json: string; synapses(): Float64Array };
+let breedFn: BreedFn | null = null;
 /** Issue #4488 - what core sets a training run up with. */
 export type TrainingSupport = Pick<
   WasmModule,
@@ -440,6 +450,8 @@ function assignFunctionPointers(module: WasmModule): void {
   geneticCompatibilityFn = module.genetic_compatibility;
   // Issue #4478 - the names a father takes from his mother
   fatherRenamesFn = module.father_renames;
+  // Issue #4479 - the child of two parents
+  breedFn = module.breed;
   // Issue #4488 - what core sets a training run up with
   trainingSupport = module;
   // Issue #4338 - the frozen structure rule and refit lever
@@ -883,6 +895,11 @@ export function getGeneticCompatibilityFn(): GeneticCompatibilityFn | null {
 /** Issue #4478 - core's `father_renames`. `null` until the bundle loads. */
 export function getFatherRenamesFn(): FatherRenamesFn | null {
   return fatherRenamesFn;
+}
+
+/** Issue #4479 - core's `breed`. `null` until the bundle loads. */
+export function getBreedFn(): BreedFn | null {
+  return breedFn;
 }
 
 /** Issue #4488 - what core sets a training run up with. `null` until the bundle loads. */
