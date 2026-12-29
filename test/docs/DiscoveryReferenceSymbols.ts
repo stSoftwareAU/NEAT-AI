@@ -23,7 +23,7 @@
  * assertions fail if the corrected prose is reverted.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertMatch } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Creature } from "../../mod.ts";
 import {
@@ -33,7 +33,9 @@ import {
   preFlightDiskSpaceCheck,
 } from "../../mod.ts";
 import { getSuccessfulRemovalNeuronIds } from "@discovery/SuccessCache.ts";
-import { selectFocusNeurons } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelection.ts";
+import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
+import { makeDataDir } from "@architecture/DataSet.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
 import { closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 
 const REPO_ROOT = fromFileUrl(new URL("../../", import.meta.url));
@@ -91,34 +93,42 @@ Deno.test("DISCOVERY_DIR.md: creature samples cite the real export API", async (
 
 Deno.test("DISCOVERY_DIR.md: focus-selection traces are documented where they are written", async () => {
   const tempDir = await Deno.makeTempDir({ prefix: "focus-trace-doc-" });
+  const samples = Array.from({ length: 40 }, (_, i) => ({
+    input: new Float32Array([i / 40, 1 - i / 40]),
+    output: new Float32Array([(i % 4) / 4]),
+  }));
+  const dataDir = makeDataDir(samples, samples.length);
   try {
-    // Behaviour anchor: the first trace and a retry trace, both unprefixed.
+    // Behaviour anchor: a search that keeps its files leaves the trace there.
+    // The crate's tests cover the names of the traces of later passes.
     const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
-    const choose = (retry?: number) =>
-      selectFocusNeurons({
-        creature,
-        recording: join(tempDir, "discovery_data.parquet"),
-        recordedErrors: { "output-0": 1 },
-        count: 1,
-        costOfGrowth: 1e-7,
-        folder: tempDir,
-        discoveryID: "discovery-id",
-        retry,
-      });
-    await choose();
-    await choose(2);
-
-    const written: string[] = [];
-    for await (const entry of Deno.readDir(tempDir)) written.push(entry.name);
-    written.sort();
-    assertEquals(
-      written,
-      ["focus-selection-retry-2.json", "focus-selection.json"],
-      "trace filenames carry no timestamp prefix",
+    const { ID } = await recordDirectory(
+      creature,
+      dataDir,
+      createNeatConfig({
+        discoveryBaseDirectory: tempDir,
+        discoveryDisableCleanup: true,
+        discoverySampleRate: 1,
+        discoveryRecordTimeOutMinutes: 0.5,
+        discoveryAnalysisTimeoutMinutes: 0.05,
+        log: 0,
+      }),
     );
+    const written: string[] = [];
+    for await (const entry of Deno.readDir(join(tempDir, ID))) {
+      if (entry.name.includes("focus")) written.push(entry.name);
+    }
+    assert(
+      written.includes("focus-selection.json"),
+      `the trace is in the folder of the search, found: ${written}`,
+    );
+    for (const name of written) {
+      assertMatch(name, /^focus-selection(-retry-\d+)?\.json$/);
+    }
   } finally {
     closeNeatAiLibrary();
     await Deno.remove(tempDir, { recursive: true });
+    await Deno.remove(dataDir, { recursive: true });
   }
 
   const dirDoc = await Deno.readTextFile(DIR_DOC);

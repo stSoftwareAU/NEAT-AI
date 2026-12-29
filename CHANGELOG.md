@@ -199,6 +199,25 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - When a discovery fails, the log names the phase it was in, no longer the
     analyses that ran side by side.
 
+- **Issue #4472:** Rust, in `libneat_ai`, makes a whole discovery search with
+  one call: it records, chooses the neurons, analyses them pass by pass until
+  the time is up, and deletes its folder. It also watches the memory, the
+  deadlines and the steps that do not end. The TypeScript that did is deleted.
+  The same answers from NEAT-AI-Discovery give the same suggestions and the same
+  outcome. Update the library together with the package: `./scripts/runlib.sh`.
+
+  Six things differ:
+
+  - The lines of the log have no colours, and come up to a quarter of a second
+    late. They name a neuron by its UUID.
+  - The folder is gone before the search answers. `NEAT_DISCOVERY_AWAIT_CLEANUP`
+    is no longer read. A folder whose last step does not end waits for that step
+    in the background, as before.
+  - The analysis time is no longer rounded down to whole seconds.
+  - The heap that the search goes by can be a quarter of a second old.
+  - A step that was given up is not mentioned again when it fails later.
+  - The text of an error no longer begins with the name of the call.
+
 - **BREAKING — Issue #4471:** `Creature.record()` is gone. It shared the error
   of one sample out over a creature's neurons, for discovery to write down. Rust
   has done both since discovery's recording moved to `libneat_ai`, and nothing

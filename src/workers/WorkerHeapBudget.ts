@@ -5,7 +5,7 @@
  * spawn without the parent's V8 heap budget. On GRQ-23 the parent runs with a
  * large heap (~7852 MB) while the spawned discovery worker is left on the
  * default isolate heap (~269 MB observed), so the recording phase alone fills
- * it to CRITICAL and `AnalysisHeapGuard` aborts analysis even though the host
+ * it to CRITICAL and the search aborts its analysis even though the host
  * has plenty of headroom.
  *
  * ## Deno mechanism + caveats (the result of the #3024 investigation)

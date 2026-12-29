@@ -4,9 +4,9 @@
 > Processing Unit (GPU), via the cross-platform `wgpu` abstraction. `wgpu`
 > selects Metal on macOS, Vulkan on Linux, and DirectX 12 (DX12) on Windows.
 > **There is no Central Processing Unit (CPU) fallback for analysis:** on a host
-> with no compatible GPU adapter, `analyseNeurons()` fails and discovery
-> produces no proposals — evolution itself carries on unaffected. The analysis
-> is part of the **Discovery Foreign Function Interface (FFI)** surface — see
+> with no compatible GPU adapter, the analysis fails and discovery produces no
+> proposals — evolution itself carries on unaffected. The analysis is part of
+> the **Discovery Foreign Function Interface (FFI)** surface — see
 > [DISCOVERY_GUIDE.md](./DISCOVERY_GUIDE.md) for the end-to-end workflow.
 > Acronyms used here: **GPU** (Graphics Processing Unit), **CPU** (Central
 > Processing Unit), **FFI** (Foreign Function Interface), **WGSL** (WebGPU
@@ -39,10 +39,10 @@ selects the best available GPU backend for the current platform:
 > [!IMPORTANT]
 > **A GPU adapter is required for discovery analysis.** The Rust crate
 > hard-requires a GPU for synapse/neuron analysis; it has no CPU implementation
-> of those kernels. On a host with no compatible adapter, `analyseNeurons()`
-> refuses the call with `GPU adapter not available` and discovery contributes
-> **no proposals** for that pass. Evolution — mutation, breeding, training,
-> scoring — is unaffected and continues normally.
+> of those kernels. On a host with no compatible adapter, it refuses to run with
+> `GPU adapter not available` and discovery contributes **no proposals** for
+> that pass. Evolution — mutation, breeding, training, scoring — is unaffected
+> and continues normally.
 
 ### 🧭 Backend Compatibility Matrix
 
@@ -75,7 +75,7 @@ and the `getGpuBackendInfo()` runtime probe.
 ```mermaid
 flowchart LR
     NEAT[NEAT-AI<br/>TypeScript] --> Guard{GPU adapter<br/>available?}
-    Guard -->|no| Skip[analyseNeurons fails<br/>no proposals this pass]
+    Guard -->|no| Skip[Analysis fails<br/>no proposals this pass]
     Guard -->|yes| Rust[NEAT-AI-Discovery<br/>Rust library]
     Rust -->|wgpu adapter| Pick{wgpu backend<br/>selection}
     Pick -->|macOS| Metal[Metal compute shaders]
@@ -130,16 +130,13 @@ When discovery runs with logging enabled, you'll see messages like:
 
 ```
 ✅ GPU acceleration enabled via Metal (Apple M1 Pro).
-Rust synapse analysis using GPU (X helpful, Y harmful candidates)
-Rust neuron analysis using GPU (Z candidates)
 ```
 
-On a host with no adapter you instead get a warning naming the refusal, once per
-analysis scope, and that pass yields no candidates:
+On a host with no adapter you instead get a warning naming the refusal, and that
+pass yields no candidates:
 
 ```
-Rust synapse analysis unavailable (Rust synapse/neuron analysis unavailable (GPU adapter not available)) for focus neuron(s): …
-Rust neuron analysis unavailable (Rust synapse/neuron analysis unavailable (GPU adapter not available)) for focus neuron(s): …
+Rust synapse/neuron analysis unavailable (GPU adapter not available) for focus neuron(s): …
 ```
 
 ### Method 2: Query Backend Info
@@ -162,20 +159,10 @@ const info: GpuBackendInfo = await getGpuBackendInfo();
 
 ### Method 3: Check Return Values
 
-`analyseNeurons()` (`NeuronAnalysis.ts`) is the analysis entry point. It is
-asynchronous and returns a Promise. It reports GPU usage on the **nested**
-synapse and neuron branches of its answer, not at the top level:
-
-```typescript
-const findings = await analyseNeurons(request);
-console.info(
-  `synapse GPU: ${findings.synapses?.gpuUsed}, neuron GPU: ${findings.neurons?.gpuUsed}`,
-);
-```
-
-It is internal to `src/architecture/ErrorGuidedStructuralEvolution/` — library
-consumers observe the same outcome through discovery's own logging (Method 1)
-and the backend probe (Method 2).
+The answer of `Creature.discoveryDir()` has a summary of the search,
+`discovery`. Its `analysisOutcome` is `native-analysis-unavailable` when no
+analysis could run, which is what happens without a GPU, and
+`native-analysis-partial` when only some did.
 
 ## 📊 Performance Considerations
 

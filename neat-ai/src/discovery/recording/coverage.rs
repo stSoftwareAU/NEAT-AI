@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-use crate::js_text::to_fixed;
+use crate::js_text::{grouped, to_fixed};
 
 /// How many files it takes to know how fast the recording goes.
 const FILES_FOR_A_PACE: usize = 5;
@@ -153,17 +153,4 @@ impl fmt::Display for Projection {
             to_fixed(self.minutes_needed, 0)
         )
     }
-}
-
-/// `number` with a comma between the thousands.
-fn grouped(number: usize) -> String {
-    let digits = number.to_string();
-    let mut out = String::with_capacity(digits.len() * 4 / 3);
-    for (at, digit) in digits.char_indices() {
-        if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
 }

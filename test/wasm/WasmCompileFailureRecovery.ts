@@ -9,7 +9,7 @@
  * returns `trainingStopped=true` instead of crashing the worker.
  *
  * Taking out the neurons whose error is beyond reason, the other defence, is
- * tested in `test/discovery/SquashAnalysisParity.ts`.
+ * tested in `neat-ai/tests/squash_analysis.rs`.
  */
 
 import { assert, assertEquals, assertThrows } from "@std/assert";

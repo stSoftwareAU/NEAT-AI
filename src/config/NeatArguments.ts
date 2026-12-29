@@ -506,10 +506,8 @@ export interface NeatArguments {
    * Optional ordered list of neuron identifiers to prioritise during discovery
    * analysis. Each entry is either a stable wire UUID string (for example
    * `input-2460`, or a hidden/output neuron's UUID) or a numeric runtime neuron
-   * id. String UUIDs are resolved to runtime ids against the creature before
-   * selection, so callers may focus by the documented UUID rather than the
-   * internal numeric id. When provided, discovery focuses on these neurons
-   * before performing weighted selection.
+   * id. When provided, discovery focuses on these neurons before performing
+   * weighted selection.
    */
   discoveryFocusNeuronUUIDs: Array<number | string>;
 

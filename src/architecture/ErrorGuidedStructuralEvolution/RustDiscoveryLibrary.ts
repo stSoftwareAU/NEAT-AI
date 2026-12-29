@@ -86,29 +86,6 @@ export const RUST_DISCOVERY_SYMBOLS: RustDiscoverySymbols = {
 };
 
 /**
- * Analysis-memory FFI symbols (Issue #3432).
- *
- * These live on a **separate** `Deno.dlopen` handle deliberately: `dlopen`
- * fails the whole call when any requested symbol is missing, so folding them
- * into {@link RustDiscoverySymbols} would make an older library
- * disable discovery entirely. Loading them separately lets the core
- * symbols keep working while the memory controls report themselves as
- * unavailable (loudly, via a one-time warning) rather than silently.
- */
-type RustMemorySymbols = {
-  "discovery_memory_usage_bytes": {
-    parameters: [];
-    result: "u64";
-    nonblocking: false;
-  };
-  "cancel_analysis_memory_pressure": {
-    parameters: [];
-    result: "void";
-    nonblocking: false;
-  };
-};
-
-/**
  * Loaded Rust library instance.
  */
 let rustLib: Deno.DynamicLibrary<RustDiscoverySymbols> | null = null;
@@ -117,7 +94,6 @@ let rustLibPath: string | undefined;
 // A separate handle preserves the non-GPU recording API on older libraries.
 const GPU_LIFECYCLE_SYMBOLS = {
   open_gpu_process_lifecycle: { parameters: ["pointer"], result: "u64" },
-  discovery_gpu_child_memory_usage_bytes: { parameters: [], result: "u64" },
   // Synchronous state transition only; does not wait for native GPU work.
   close_gpu_lifecycle: { parameters: ["u64"], result: "u8" },
   // Non-blocking: the call runs on Deno's thread pool, so waiting for admitted
@@ -167,35 +143,6 @@ export interface WorkerDiscoveryGpuLifecycle {
 const retainedGpuLifecycleHandles = new Set<NativeLifecycleHandle>();
 const activeGpuLifecycleHandles = new Set<NativeLifecycleHandle>();
 
-/** Estimated resident memory of isolated GPU children, outside host RSS. */
-export function getDiscoveryGpuChildMemoryUsageBytes(): number {
-  // All leases reference the same library registry; read it only once.
-  const handle = activeGpuLifecycleHandles.values().next().value ??
-    retainedGpuLifecycleHandles.values().next().value;
-  if (handle !== undefined) {
-    return Number(handle.symbols.discovery_gpu_child_memory_usage_bytes());
-  }
-  // Worker isolates adopt a lifecycle ID, not its parent's JS handle set.
-  // The native registry is shared by the mapped library across isolates.
-  // Resolve its telemetry symbol against the already-loaded library, without
-  // making an older recording-only build require the process-lifecycle ABI.
-  if (
-    rustLib === null || rustLibPath === undefined ||
-    discoveryTeardownReason() !== undefined ||
-    discoveryGpuDisabledReason() !== undefined
-  ) {
-    return 0;
-  }
-  const telemetry = openTracedDiscoveryLibrary(rustLibPath, {
-    discovery_gpu_child_memory_usage_bytes:
-      GPU_LIFECYCLE_SYMBOLS.discovery_gpu_child_memory_usage_bytes,
-  });
-  try {
-    return Number(telemetry.symbols.discovery_gpu_child_memory_usage_bytes());
-  } finally {
-    telemetry.close();
-  }
-}
 let lifecycleWarningEmitted = false;
 
 /**
@@ -351,15 +298,6 @@ async function checkGpuForCurrentLifecycle(): Promise<Deno.PointerValue> {
   }
 }
 
-/** Optional analysis-memory handle (Issue #3432); null until probed/loaded. */
-let rustMemoryLib: Deno.DynamicLibrary<RustMemorySymbols> | null = null;
-
-/** True once the optional memory-symbol load has been attempted. */
-let rustMemoryLibProbed = false;
-
-/** One-time warning latch for a missing analysis-memory FFI surface. */
-let rustMemoryWarningEmitted = false;
-
 let rustGpuWarningEmitted = false;
 
 /** Cached NEAT-AI-Discovery library version (null = not yet fetched, undefined = fetch failed) */
@@ -473,142 +411,8 @@ function closeHandles(): void {
     cachedDiscoveryVersion = null;
     cachedGpuBackendInfo = null;
   }
-  if (rustMemoryLib !== null) {
-    rustMemoryLib.close();
-    rustMemoryLib = null;
-  }
-  rustMemoryLibProbed = false;
-  rustMemoryWarningEmitted = false;
   // Reset cached discovery state so it will be re-checked on next call
   rustDiscoveryEnabledState = "unknown";
-}
-
-/**
- * Loads (once) the optional analysis-memory FFI symbols (Issue #3432).
- *
- * Returns `null` when the library cannot be resolved or the build predates the
- * memory API. The first failure emits a single warning so a stale library is
- * visible in the log rather than degrading silently.
- */
-function getRustMemorySymbols(
-  loadIfNeeded: boolean,
-):
-  | Deno.DynamicLibrary<RustMemorySymbols>["symbols"]
-  | null {
-  if (rustMemoryLib !== null) {
-    return rustMemoryLib.symbols;
-  }
-  if (rustMemoryLibProbed) {
-    return null;
-  }
-  // Passive callers (diagnostics) must not force a library load; they only
-  // report what an already-loaded library says.
-  if (!loadIfNeeded && rustLib === null) {
-    return null;
-  }
-  // Issue #4200: no fresh library load once this worker's teardown has begun.
-  if (discoveryTeardownReason() !== undefined) {
-    return null;
-  }
-  rustMemoryLibProbed = true;
-
-  // Use the exact mapped library whose process registry the worker reads.
-  const libPath = rustLibPath ?? findNeatAiLibrary();
-  if (!libPath) {
-    return null;
-  }
-
-  try {
-    rustMemoryLib = openTracedDiscoveryLibrary(
-      libPath,
-      {
-        "discovery_memory_usage_bytes": {
-          parameters: [],
-          result: "u64",
-          nonblocking: false,
-        },
-        "cancel_analysis_memory_pressure": {
-          parameters: [],
-          result: "void",
-          nonblocking: false,
-        },
-      } as const satisfies RustMemorySymbols,
-    );
-    return rustMemoryLib.symbols;
-  } catch (error) {
-    if (!rustMemoryWarningEmitted) {
-      rustMemoryWarningEmitted = true;
-      getLogger().warn(
-        "[RustDiscovery] Analysis-memory FFI symbols " +
-          "(discovery_memory_usage_bytes / cancel_analysis_memory_pressure) " +
-          `are unavailable in ${libPath}. Analysis memory usage cannot be ` +
-          "observed and in-flight analysis cannot be cancelled under memory " +
-          "pressure. " + INSTALL_NEAT_AI,
-        error,
-      );
-    }
-    return null;
-  }
-}
-
-/**
- * Returns the Rust-side allocator footprint of NEAT-AI-Discovery in bytes
- * (Discovery #1027), or `undefined` when the FFI surface is unavailable.
- *
- * The value covers memory allocated through Rust's global allocator only — it
- * does **not** include the V8 heap. Combine it with `Deno.memoryUsage()` for a
- * whole-process view.
- *
- * This is a **passive** read: it never loads the discovery library, so calling
- * it from a diagnostic path cannot open an FFI handle as a side effect. When
- * the library is not loaded in this isolate the answer is `undefined`.
- */
-export function getDiscoveryMemoryUsageBytes(): number | undefined {
-  const symbols = getRustMemorySymbols(false);
-  if (symbols === null) {
-    return undefined;
-  }
-  try {
-    return Number(symbols["discovery_memory_usage_bytes"]());
-  } catch (error) {
-    getLogger().warn(
-      "[RustDiscovery] discovery_memory_usage_bytes threw:",
-      error,
-    );
-    return undefined;
-  }
-}
-
-/**
- * Asks NEAT-AI-Discovery to abort an in-flight analysis because the host is
- * under CRITICAL memory pressure (Discovery #1099).
- *
- * Discovery's cancellation flag is process-wide, so a host isolate can use this
- * to stop an analysis running on another thread of the same process (JS cannot
- * cancel the native work itself). For that reason — unlike
- * {@link getDiscoveryMemoryUsageBytes} — this call *will* load the library if
- * it is not yet open in this isolate; it only ever runs under genuine memory
- * pressure, so the one-off load is a fair price for being able to stop the
- * analysis at all.
- *
- * @returns true when the cancellation was signalled, false when the FFI
- *          surface is unavailable or the call failed.
- */
-export function cancelAnalysisMemoryPressure(): boolean {
-  const symbols = getRustMemorySymbols(true);
-  if (symbols === null) {
-    return false;
-  }
-  try {
-    symbols["cancel_analysis_memory_pressure"]();
-    return true;
-  } catch (error) {
-    getLogger().warn(
-      "[RustDiscovery] cancel_analysis_memory_pressure threw:",
-      error,
-    );
-    return false;
-  }
 }
 
 /**

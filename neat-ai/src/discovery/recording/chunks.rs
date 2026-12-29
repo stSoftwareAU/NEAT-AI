@@ -12,8 +12,8 @@ use neat_ai_discovery::{
 use neat_core::training_data::TrainingRecord;
 use neat_core::{Creature, JsonObject, JsonValue};
 
-use super::ChunkSize;
 use super::recorder::Recorded;
+use super::{ChunkSize, RECORDING};
 use crate::Error;
 use crate::discovery::engine;
 use crate::js_text::{compact, to_fixed};
@@ -142,7 +142,7 @@ impl<'a> Chunks<'a> {
             return Ok(Ok(None));
         }
         self.write_sources()?;
-        let recording = self.folder.join("discovery_data.parquet");
+        let recording = self.folder.join(RECORDING);
         if let Err(cause) = self.merge(&recording) {
             return Ok(Err(cause));
         }

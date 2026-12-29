@@ -1,12 +1,10 @@
 /**
  * Types and interfaces for the Error-Guided Structural Evolution discovery system.
  *
- * This module contains all type definitions shared across the discovery pipeline:
- * recording, analysis, focus selection, and application phases.
+ * These are the candidates that the analysis finds.
  */
 
 import type { RemoveNeuronCompensationData } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
-import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 
 /**
  * Represents a potential new synapse and the associated metrics calculated during discovery.
@@ -132,77 +130,4 @@ export interface CandidateHarmfulNeuron {
    * back to the mean-only fold unchanged.
    */
   compensation?: RemoveNeuronCompensationData;
-}
-
-export type FocusSelectionMode =
-  | "weighted"
-  | "forced"
-  | "all"
-  | "random";
-
-export interface FocusSelectionSummaryEntry {
-  id: number;
-  weight?: number;
-}
-
-export interface FocusSelectionSummary {
-  key: string;
-  mode: FocusSelectionMode;
-  reason: string;
-  neurons: FocusSelectionSummaryEntry[];
-  totalWeight?: number;
-  /**
-   * Share of the (diversity-floored) roulette weight held by the single
-   * heaviest neuron, in `[0, 1]` (Issue #3074). A value near 1 means one
-   * neuron dominates the wheel and the nominally-distinct focus neurons
-   * collapse onto one target; the diversity floor keeps this well below 1 on
-   * plateaued networks.
-   */
-  weightConcentrationRatio?: number;
-}
-
-/**
- * Options for configuring DiscoverStructure behaviour (primarily for debugging/testing).
- */
-export interface DiscoverStructureOptions {
-  /**
-   * Base directory for discovery temporary files.
-   * Defaults to `.discovery` in the current working directory.
-   */
-  baseDirectory?: string;
-
-  /**
-   * When true, skips cleanup of temporary files after discovery.
-   * Useful for debugging to examine parquet files.
-   */
-  disableCleanup?: boolean;
-
-  /**
-   * When true, skips the record phase if parquet files already exist.
-   * Useful for debugging to re-run analysis on existing data.
-   */
-  skipRecordPhase?: boolean;
-
-  /**
-   * Estimated payload size threshold (in bytes) before forcing a Rust flush.
-   *
-   * Primarily for testing and production tuning; defaults to ~50 MiB.
-   */
-  rustFlushBytesThreshold?: number;
-
-  /** The name of the cost. Omitted, no particular cost is assumed. */
-  costName?: string;
-
-  /**
-   * How much memory, in megabytes, an analysis may use (Issue #3432). Omitted
-   * or `<= 0` means that there is no limit.
-   */
-  maxAnalysisMemoryMb?: number;
-
-  /**
-   * Memory configuration for the live analysis guard: while a pass runs, host
-   * RSS plus isolated GPU child RSS is sampled and a breach cancels the pass.
-   * Omitted ⇒ the pass runs unguarded.
-   */
-  memoryConfig?: RequiredMemoryConfig;
 }

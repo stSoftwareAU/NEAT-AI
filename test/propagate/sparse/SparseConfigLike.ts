@@ -2,7 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { SparseConfigLike } from "@propagate/sparse/SparseConfigLike.ts";
 
 Deno.test("Duck-typed SparseConfigLike trace-all object", () => {
-  // This is the pattern used by DiscoverStructure - a trace-all stub
+  // This is the pattern that discovery used - a trace-all stub
   const traceAll: SparseConfigLike = {
     traceNeeded: (_id: number) => true,
     propagateNeeded: (_id: number) => true,

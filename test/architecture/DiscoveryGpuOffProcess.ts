@@ -35,24 +35,24 @@ interface ChildReport {
   info: { available: boolean; reason?: string };
   /**
    * Why an analysis of neurons failed in the child, or null when the child was
-   * started with `runAnalysis` false.
+   * not started with `boundaryOnly`.
    */
   failure: string | null;
   /**
    * One full `recordDirectory` discovery pass in the child (Issue #4200
    * criterion 1), or null when the child was started with `runAnalysis` false.
    */
-  discoveryPass: { completed: boolean; structuralProposals: number } | null;
+  discoveryPass: {
+    completed: boolean;
+    structuralProposals: number;
+    lines: string[];
+  } | null;
   /** GPU driver libraries mapped into the child, after every call (Linux only). */
   gpuLibs: string[];
 }
 
 const LIBRARY_URL = new URL(
   "../../src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts",
-  import.meta.url,
-).href;
-const ANALYSIS_URL = new URL(
-  "../../src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts",
   import.meta.url,
 ).href;
 const NEAT_AI_URL =
@@ -64,7 +64,7 @@ const CONFIG_PATH = fromFileUrl(new URL("../../deno.json", import.meta.url));
  * Run the probe in a child process with only the given environment, plus
  * PATH, HOME and the module cache and library override when they are set in
  * the parent. The native analysis runs in the child only when `runAnalysis`
- * is true; otherwise the child reports `failure: null` and never calls the
+ * is true; otherwise the child reports nothing of one and never calls the
  * analysis, so an input that is not meant to reach the native pass cannot abort
  * the child.
  */
@@ -89,8 +89,6 @@ async function runChild(
         costName: "MSE",
         gpuLifecycle: lib.openWorkerDiscoveryGpuLifecycle().id,
       }))`
-    : runAnalysis
-    ? `await failureOf(analyseNeurons({ neurons: ["output-0"] }))`
     : "null";
   const discoveryPassCode = runAnalysis && !boundaryOnly
     ? "await runDiscoveryPass()"
@@ -98,7 +96,6 @@ async function runChild(
   const code = `
 (async () => {
   const lib = await import(${JSON.stringify(LIBRARY_URL)});
-  const { analyseNeurons } = await import(${JSON.stringify(ANALYSIS_URL)});
   const { callNeatAiAsync } = await import(${JSON.stringify(NEAT_AI_URL)});
   const failureOf = (analysis) =>
     analysis.then(() => null, (error) => error.message);
@@ -122,6 +119,8 @@ async function runChild(
     }
     const dataDir = makeDataDir(records, 25);
     const baseDirectory = await Deno.makeTempDir({ prefix: "gpu-off-pass-" });
+    const lines = [];
+    const add = (...words) => lines.push(words.join(" "));
     try {
       const result = await recordDirectory(
         creature,
@@ -133,7 +132,8 @@ async function runChild(
           discoveryMaxNeurons: 3,
           discoveryRecordTimeOutMinutes: 0.05,
           discoveryAnalysisTimeoutMinutes: 0.05,
-          log: 0,
+          log: 1,
+          logger: { debug: add, info: add, warn: add, error: add },
         }),
       );
       // Count only what the GPU analysis produces. Squash candidates and
@@ -145,7 +145,7 @@ async function runChild(
         (result.coordinatedStructuralCandidates?.length ?? 0) +
         (result.removalCandidates?.length ?? 0) +
         (result.removeHarmfulSynapse ? 1 : 0);
-      return { completed: true, structuralProposals };
+      return { completed: true, structuralProposals, lines };
     } finally {
       await Deno.remove(dataDir, { recursive: true });
       await Deno.remove(baseDirectory, { recursive: true });
@@ -235,7 +235,12 @@ Deno.test("DiscoveryGpuOff: the probe reports the GPU unavailable and names the 
 });
 
 Deno.test("DiscoveryGpuOff: an analysis of neurons is refused and names the variable", () => {
-  assertStringIncludes(gpuOff.failure ?? "", DISCOVERY_GPU_ENV);
+  const refused =
+    gpuOff.discoveryPass?.lines.filter((line) =>
+      line.includes("analysis unavailable")
+    ) ?? [];
+  assert(refused.length > 0, "the search says that it analysed no neurons");
+  for (const line of refused) assertStringIncludes(line, DISCOVERY_GPU_ENV);
 });
 
 Deno.test("DiscoveryGpuOff: a full discovery pass completes with no structural proposal", () => {

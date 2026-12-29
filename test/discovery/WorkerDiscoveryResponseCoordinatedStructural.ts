@@ -11,7 +11,7 @@ import type {
   CandidateNeuron,
   CandidateSquash,
   CandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import {
   buildDiscoverResponsePayload,
   clearDiscoverResultForGC,

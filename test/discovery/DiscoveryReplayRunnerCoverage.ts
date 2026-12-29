@@ -4,7 +4,7 @@ import type {
   CandidateNeuron,
   CandidateSquash,
   CandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import type { RemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import type { CoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";

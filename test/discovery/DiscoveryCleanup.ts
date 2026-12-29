@@ -11,10 +11,8 @@ import { assertEquals, assertGreater } from "@std/assert";
 import { ensureDirSync } from "@std/fs";
 import {
   cleanOrphanedDiscoveryDirs,
-  createDiscoveryLockFile,
   forceCleanAllDiscoveryDirs,
   isDirectoryOrphaned,
-  removeDiscoveryLockFile,
 } from "@discovery/DiscoveryCleanup.ts";
 
 /** Helper to create a temporary base directory for tests. */
@@ -39,53 +37,14 @@ function createFakeDiscoveryDir(
   return dir;
 }
 
-// ── Lock file tests ──────────────────────────────────────────────────
-
-Deno.test("createDiscoveryLockFile writes a lock file with PID", () => {
-  const baseDir = makeTempBase();
-  const dir = `${baseDir}/creature-abc`;
-  ensureDirSync(dir);
-  try {
-    createDiscoveryLockFile(dir);
-    const lockPath = `${dir}/.discovery.lock`;
-    const content = JSON.parse(Deno.readTextFileSync(lockPath));
-    assertEquals(content.pid, Deno.pid);
-    assertEquals(typeof content.startedAt, "string");
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-Deno.test("removeDiscoveryLockFile removes the lock file", () => {
-  const baseDir = makeTempBase();
-  const dir = `${baseDir}/creature-def`;
-  ensureDirSync(dir);
-  try {
-    createDiscoveryLockFile(dir);
-    removeDiscoveryLockFile(dir);
-    let exists = true;
-    try {
-      Deno.statSync(`${dir}/.discovery.lock`);
-    } catch {
-      exists = false;
-    }
-    assertEquals(exists, false);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
-
-Deno.test("removeDiscoveryLockFile does not throw if lock file missing", () => {
-  const baseDir = makeTempBase();
-  const dir = `${baseDir}/creature-ghi`;
-  ensureDirSync(dir);
-  try {
-    // Should not throw
-    removeDiscoveryLockFile(dir);
-  } finally {
-    Deno.removeSync(baseDir, { recursive: true });
-  }
-});
+/** Marks `dir` as in use by this process, as a search does. */
+function lock(dir: string): void {
+  const startedAt = Temporal.Now.instant().toString();
+  Deno.writeTextFileSync(
+    `${dir}/.discovery.lock`,
+    JSON.stringify({ pid: Deno.pid, startedAt }),
+  );
+}
 
 // ── Orphan detection tests ───────────────────────────────────────────
 
@@ -104,7 +63,7 @@ Deno.test("isDirectoryOrphaned returns false for directory with lock from curren
   const baseDir = makeTempBase();
   const dir = createFakeDiscoveryDir(baseDir, "current-pid");
   try {
-    createDiscoveryLockFile(dir);
+    lock(dir);
     const result = isDirectoryOrphaned(dir);
     assertEquals(result, false);
   } finally {
@@ -188,7 +147,7 @@ Deno.test("cleanOrphanedDiscoveryDirs preserves directories with active lock fil
       "active-old",
       48 * 60 * 60 * 1000,
     );
-    createDiscoveryLockFile(dir);
+    lock(dir);
 
     const removed = cleanOrphanedDiscoveryDirs(baseDir, {
       maxAgeMs: 24 * 60 * 60 * 1000,
@@ -256,7 +215,7 @@ Deno.test("forceCleanAllDiscoveryDirs removes all subdirectories", () => {
     createFakeDiscoveryDir(baseDir, "dir-2");
     const dir3 = createFakeDiscoveryDir(baseDir, "dir-3");
     // Even directories with lock files are removed in force mode
-    createDiscoveryLockFile(dir3);
+    lock(dir3);
 
     const removed = forceCleanAllDiscoveryDirs(baseDir);
     assertGreater(removed.length, 0);

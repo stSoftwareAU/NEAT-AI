@@ -7,7 +7,7 @@ use neat_ai_discovery::RemovalCandidateJson;
 use neat_core::JsonValue;
 
 use super::{Answer, Request, lines, object};
-use crate::discovery::focus::{Focus, FocusSelection, Method};
+use crate::discovery::focus::{Focus, FocusSelection};
 use crate::discovery::focus_trace::Trace;
 
 /// Chooses `count` of the neurons in a recording, and writes down how in
@@ -37,35 +37,20 @@ pub(super) fn select_focus_neurons(request: &Request) -> Answer {
     }
     .run()?;
 
-    let trace = Trace {
+    Trace {
         folder: request.path("folder")?,
         discovery_id: request.text("discoveryID")?,
         cost_of_growth,
         retry,
         now: Timestamp::now(),
-    };
-    match trace.write(&focus) {
-        Ok(Some(path)) => focus.log.info(format!(
-            "Wrote focus selection analysis to {}",
-            path.display()
-        )),
-        Ok(None) => {}
-        // Discovery can do without it.
-        Err(cause) => focus
-            .log
-            .warn(format!("Failed to write focus selection analysis: {cause}")),
     }
+    .note(&mut focus);
     Ok(answer(focus))
 }
 
 fn answer(focus: Focus) -> Vec<(&'static str, JsonValue)> {
-    let (mode, reason) = match focus.method {
-        Method::NoneViable => ("all", "no viable neurons for add mode"),
-        Method::All => ("all", "all viable neurons selected"),
-        Method::Weighted => ("weighted", "error x impact weighting"),
-        Method::Random => ("random", "random selection due to zero total weight"),
-    };
-    let weighed = matches!(focus.method, Method::All | Method::Weighted);
+    let method = focus.method;
+    let weighed = method.is_weighed();
     let neurons = focus.chosen.iter().map(|&at| {
         let uuid = focus.viable[at].neuron_uuid.clone();
         let mut fields = vec![("uuid", JsonValue::String(uuid))];
@@ -76,8 +61,8 @@ fn answer(focus: Focus) -> Vec<(&'static str, JsonValue)> {
     });
     let neurons = JsonValue::Array(neurons.collect());
     let mut answer = vec![
-        ("mode", JsonValue::String(mode.to_string())),
-        ("reason", JsonValue::String(reason.to_string())),
+        ("mode", JsonValue::String(method.mode().to_string())),
+        ("reason", JsonValue::String(method.reason().to_string())),
         ("neurons", neurons),
     ];
     if weighed {
@@ -97,7 +82,7 @@ fn answer(focus: Focus) -> Vec<(&'static str, JsonValue)> {
     answer
 }
 
-fn removal(removal: RemovalCandidateJson) -> JsonValue {
+pub(super) fn removal(removal: RemovalCandidateJson) -> JsonValue {
     object([
         ("neuronUuid", JsonValue::String(removal.neuron_uuid)),
         (

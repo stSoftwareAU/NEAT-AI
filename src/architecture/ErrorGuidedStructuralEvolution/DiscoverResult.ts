@@ -3,7 +3,7 @@ import type {
   CandidateNeuron,
   CandidateSquash,
   CandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import type { RecordCoverageReport } from "@architecture/ErrorGuidedStructuralEvolution/RecordCoverage.ts";
 import type {
   CoordinatedStructuralCandidate,
@@ -69,24 +69,22 @@ export interface DiscoverResult {
    * `skipped-record-coverage` result (GRQ #5914).
    */
   recordCoverage?: RecordCoverageReport;
-  addHelpfulSynapses: CandidateSynapse[] | undefined;
-  addHelpfulNeurons: CandidateNeuron[] | undefined;
+  addHelpfulSynapses?: CandidateSynapse[];
+  addHelpfulNeurons?: CandidateNeuron[];
   /** Grouped candidates with an ordered `operations[]` list. */
-  coordinatedStructuralCandidates?:
-    | CoordinatedStructuralCandidate[]
-    | undefined;
-  removeHarmfulSynapse: CandidateSynapse | undefined;
-  removeHarmfulNeurons: CandidateHarmfulNeuron[] | undefined;
+  coordinatedStructuralCandidates?: CoordinatedStructuralCandidate[];
+  removeHarmfulSynapse?: CandidateSynapse;
+  removeHarmfulNeurons?: CandidateHarmfulNeuron[];
   /** Low-impact neurons flagged for removal (from Rust focus ranking). */
-  removalCandidates: RemovalCandidate[] | undefined;
+  removalCandidates?: RemovalCandidate[];
 
-  candidateSquashes: CandidateSquash[] | undefined;
+  candidateSquashes?: CandidateSquash[];
   reScoringTime?: number; // Time spent re-scoring candidates (ms)
 
   /**
-   * Issue #2737: Set to `true` when `DataRecorder.recordFiles()` aborted at the
-   * analysis-extension boundary because the V8 heap was at MemoryMonitor
-   * CRITICAL pressure. When `true`, every candidate field above is `undefined`
+   * Issue #2737: `true` says that memory pressure kept the analysis from
+   * starting. No search says so since Issue #3296: it makes one small pass
+   * instead. When `true`, every candidate field above is `undefined`
    * — the analysis loop never ran — but the empty result still carries this
    * structured signal so the upstream training event pipeline can surface a
    * `"heap_critical_skip"` outcome instead of silently reporting

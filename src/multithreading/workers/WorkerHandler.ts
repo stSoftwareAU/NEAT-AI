@@ -38,7 +38,7 @@ import type {
   CandidateNeuron,
   CandidateSquash,
   CandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import type { BreedingSubPhaseTiming } from "@config/TrainingEvent.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";

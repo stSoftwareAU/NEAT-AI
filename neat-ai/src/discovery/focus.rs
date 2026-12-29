@@ -55,6 +55,32 @@ pub enum Method {
     Random,
 }
 
+impl Method {
+    /// Its name in the answer and in the log.
+    pub(crate) const fn mode(self) -> &'static str {
+        match self {
+            Self::NoneViable | Self::All => "all",
+            Self::Weighted => "weighted",
+            Self::Random => "random",
+        }
+    }
+
+    /// Why it was this one.
+    pub(crate) const fn reason(self) -> &'static str {
+        match self {
+            Self::NoneViable => "no viable neurons for add mode",
+            Self::All => "all viable neurons selected",
+            Self::Weighted => "error x impact weighting",
+            Self::Random => "random selection due to zero total weight",
+        }
+    }
+
+    /// Whether the neurons have weights that mean something.
+    pub(crate) const fn is_weighed(self) -> bool {
+        matches!(self, Self::All | Self::Weighted)
+    }
+}
+
 /// The neurons to look at.
 #[derive(Debug)]
 pub struct Focus {
