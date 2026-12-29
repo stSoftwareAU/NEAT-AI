@@ -98,11 +98,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 - **BREAKING — Issue #4489:** the training orchestration around the
   NEAT-AI-Backpropagation engine moved from TypeScript to the `neat-ai` crate,
-  as eight `training.*` calls of `libneat_ai`. Training now needs `libneat_ai`
-  as well as `libneat_ai_backpropagation`, and `evolveDir` with `trainPerGen`
-  above 0 stops at start-up when it cannot be loaded. When a run's deadline
-  passes during finalisation, or the run returns after it, no further unbounded
-  stage starts and the trained creature is returned without a compacted copy.
+  through `training.*` calls of `libneat_ai`. Training now needs `libneat_ai` as
+  well as `libneat_ai_backpropagation`, and `evolveDir` with `trainPerGen` above
+  0 stops at start-up when it cannot be loaded. When a run's deadline passes
+  during finalisation, or the run returns after it, no further unbounded stage
+  starts and the trained creature is returned without a compacted copy.
   `timedOut` still means that the engine itself stopped the run. Synapse tags,
   which the engine leaves out, now survive training. Update the library together
   with the package: `./scripts/runlib.sh`.

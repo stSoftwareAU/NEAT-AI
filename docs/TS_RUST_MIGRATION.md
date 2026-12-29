@@ -138,13 +138,18 @@ that a folder containing a Rust bridge has itself migrated completely.
   `trainingSampleRate`, and sets the run's one absolute deadline (also used by
   the scheduler). It builds the engine request, reads the engine's response and
   the legacy engine's journal, chooses how a run is finalised and matches the
-  trace's rows to the cleaned creature.
+  trace's rows to the cleaned creature. It orders finalisation stages, checks
+  admission before each unbounded stage (including compact validation), selects
+  the compacted lineage and negotiates loaded-engine capabilities. Newborn grace
+  uses core's tag arithmetic through the crate.
 - **Rust API:** the libneat_ai calls `training.dataset`, `training.refusal`,
   `training.timeout`, `training.expired`, `training.settings`,
-  `training.request`, `training.outcome` and `training.alignTrace`.
+  `training.request`, `training.outcome`, `training.alignTrace`,
+  `training.finalisationStep`, `training.libraryRefusal`,
+  `training.compactChoice` and `training.grace`.
 - **Engine revision reused:** NEAT-AI-Backpropagation v0.1.74
   (`038b3a25625dfc0ef08e449fd8978603469f6820`). The crate uses NEAT-AI-core
-  v0.48.4.
+  v0.48.4, pinned at `38b42af23956cc8f68bd9362502752336d3ca876`.
 - **Missing capabilities upstream:** the engine leaves synapse tags out of its
   best creature and trace (NEAT-AI puts them back). It also pins another
   NEAT-AI-core than the crate, so it is not linked into `libneat_ai` yet.
@@ -153,13 +158,15 @@ that a folder containing a Rust bridge has itself migrated completely.
     the wire shape of the calls.
   - [RustTrainDirBridge](../src/architecture/training/RustTrainDirBridge.ts) and
     [NativeBackpropLibrary](../src/architecture/training/NativeBackpropLibrary.ts):
-    loading the engine, its capabilities and which costs it takes, the sync and
-    async FFI call, the work directory and logging.
+    loading the engine and reading its capabilities, the sync and async FFI
+    call, the work directory and logging.
   - [TrainingSetup](../src/architecture/training/TrainingSetup.ts): core's
     config and synthetic synapses applied to the live creature.
   - [TrainingTeardown](../src/architecture/training/TrainingTeardown.ts): runs
-    core's exact-zero and compaction stages on the live creature, and checks the
-    deadline between them.
+    the stages selected by Rust on the live creature. Structural operations
+    continue to use the production WASM core; they were not moved to the older
+    native core. The adapter supplies the current clock and applies returned
+    edits.
 
 Magnitude outlier repair is part of core's `MOD_WEIGHT` and `MOD_BIAS`. Its
 numerical tests live in core's `neat-core/tests/magnitude_outlier_repair.rs`

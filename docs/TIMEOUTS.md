@@ -573,7 +573,8 @@ What happens next depends on the probe:
      `; returning the trained weights without a compacted copy`.
 
    A run that finishes in time is finalised in full while its deadline has not
-   passed. If the deadline passes during finalisation, no further unbounded
+   passed. Rust admits each unbounded stage, including validation of a compacted
+   candidate. If the deadline passes during finalisation, no further unbounded
    stage starts, and the trained creature is returned without a compacted copy
    (Issue #4489). A stage that has already started is not interrupted, so it can
    still overrun. A run that returns after its deadline is treated the same way,

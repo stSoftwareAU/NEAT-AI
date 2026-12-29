@@ -1,8 +1,8 @@
 /**
  * TrainingTeardown.ts — Post-training teardown phase.
  *
- * Issue #2399: Extracted from Training.ts. Prunes synthetic synapses, aligns
- * the trace to the pruned topology, and compacts the final creature.
+ * Live-creature adapter for Rust's finalisation plan. Applies core operations
+ * through the production WASM bundle and returns the selected result.
  */
 
 import { blue } from "@std/fmt/colors";

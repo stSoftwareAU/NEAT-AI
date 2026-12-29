@@ -47,7 +47,7 @@ export function prepareTraining(
 ): TrainingSetupState {
   const backPropConfig = createBackPropagationConfig(options);
   // Issue #4119: the one timeout for this run. Resolved here, once, and read
-  // by every backend, so backend selection or fallback cannot restart it.
+  // by the native adapter, so transport cannot restart it.
   const {
     iterations,
     targetError,

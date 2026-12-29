@@ -29,6 +29,8 @@ export const NEWBORN_GRACE_TAG = "newborn-grace";
  * damaged tag can never freeze a neuron in the creature permanently.
  *
  * @param target - Any tagged neuron shape (live neuron, export, or trace).
+ * Core caps oversized budgets at 4,294,967,295 rounds.
+ *
  * @returns Remaining protected passes, never negative.
  */
 export function newbornGraceRemaining(target: TagsInterface): number {
