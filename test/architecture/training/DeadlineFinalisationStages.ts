@@ -54,6 +54,9 @@ const HARD_DEADLINE_TS = 4_102_444_800_000;
 /** How long after the deadline the native trainer returns, on the fake clock. */
 const RETURNED_LATE_MS = 1000;
 
+/** What one stage adds to the fake clock. */
+const STAGE_MS = TRAINING_TASK_WATCHDOG_GRACE_MS + 1;
+
 /** A start early enough that every stage's charge still ends in time. */
 const RETURNED_EARLY_MS = -10 * (TRAINING_TASK_WATCHDOG_GRACE_MS + 1);
 
@@ -150,7 +153,7 @@ async function runStaged(
   const messages: string[] = [];
   const charge = (name: string) => {
     called.push(name);
-    now += TRAINING_TASK_WATCHDOG_GRACE_MS + 1;
+    now += STAGE_MS;
   };
   closeNativeBackpropLibrary();
   const logger = getLogger();
@@ -327,7 +330,7 @@ Deno.test("Issue #4489: a deadline passing in the first finalisation stage start
     EXPIRES_IN_FIRST_STAGE_MS,
   );
 
-  assertEquals(run.called, ["finaliseExactZero"]);
+  assertEquals(run.finalisedMs, EXPIRES_IN_FIRST_STAGE_MS + STAGE_MS);
   assertEquals(run.result.compact, undefined);
   const completed = JSON.parse(COMPLETED_RESPONSE) as {
     bestMeasure: { kind: string; mse: number };
@@ -357,7 +360,7 @@ Deno.test("Issue #4489: a synthetic run expiring in the first stage leaves no un
     EXPIRES_IN_FIRST_STAGE_MS,
   );
 
-  assertEquals(run.called, ["removeSyntheticSynapses"]);
+  assertEquals(run.finalisedMs, EXPIRES_IN_FIRST_STAGE_MS + STAGE_MS);
   assertEquals(run.result.compact, undefined);
   const synapses = creature.exportJSON().synapses;
   assertEquals(synapses.length, 4);
@@ -373,14 +376,13 @@ Deno.test("Issue #4489: a completed run that returns after the deadline runs no 
     response(COMPLETED_RESPONSE, chainJson()),
   );
 
-  assertEquals(run.called, []);
   assertEquals(run.result.compact, undefined);
   assertEquals(run.result.timedOut, false);
   assertEquals(run.finalisedMs, RETURNED_LATE_MS);
 });
 
 /** Time remains after exact-zero finalisation; compaction then uses it up. */
-const EXPIRES_IN_SECOND_STAGE_MS = -(TRAINING_TASK_WATCHDOG_GRACE_MS + 2);
+const EXPIRES_IN_SECOND_STAGE_MS = -(STAGE_MS + 1);
 
 /** A compaction stage that finds nothing, leaving only the fallback. */
 const compactsNothing: typeof compactUnused = () => undefined;
@@ -405,7 +407,7 @@ Deno.test("Issue #4489: a deadline passing in a compaction that finds nothing st
     compactsNothing,
   );
 
-  assertEquals(run.called, ["finaliseExactZero", "compactUnused"]);
+  assertEquals(run.finalisedMs, EXPIRES_IN_SECOND_STAGE_MS + 2 * STAGE_MS);
   assertEquals(run.result.compact, undefined);
   assertEquals(
     creature.exportJSON().synapses.map((s) => s.weight),

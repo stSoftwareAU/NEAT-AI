@@ -159,7 +159,10 @@ that a folder containing a Rust bridge has itself migrated completely.
   - [RustTrainDirBridge](../src/architecture/training/RustTrainDirBridge.ts) and
     [NativeBackpropLibrary](../src/architecture/training/NativeBackpropLibrary.ts):
     loading the engine and reading its capabilities, the sync and async FFI
-    call, the work directory and logging.
+    call, the work directory and logging. The list of costs the engine takes
+    (`NATIVE_TRAIN_COSTS`: MSE, MAE, RMSE) and its refusal of other costs also
+    stay in NativeBackpropLibrary, because a run is refused for its cost before
+    any library is looked for (Issue #4309).
   - [TrainingSetup](../src/architecture/training/TrainingSetup.ts): core's
     config and synthetic synapses applied to the live creature.
   - [TrainingTeardown](../src/architecture/training/TrainingTeardown.ts): runs

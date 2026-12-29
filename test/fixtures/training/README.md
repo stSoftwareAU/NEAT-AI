@@ -30,7 +30,8 @@ why in the pull request.
   parsed as `creature`;
 - `response`: the engine's answer, with its work directory written as
   `<workDir>` and the trace path as `<bestTrace>`;
-- `journal`, and `bestTrace` for the trace store case;
+- `journal`, and `bestTrace` for the two trace store cases (`trace_store` and
+  `worst_epoch_last_keeps_everything`);
 - `outcome`: what the caller got back, and the creature afterwards.
 
 `best_epoch_is_not_last`, `worst_epoch_last_keeps_everything` and `mae_cost`
