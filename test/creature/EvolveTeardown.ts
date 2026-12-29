@@ -9,7 +9,7 @@
  * cross-file test that shares these process-global singletons.
  */
 
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertNotEquals } from "@std/assert";
 import { Creature } from "@creature";
 import {
   adoptChampionClone,
@@ -20,8 +20,9 @@ import {
   ensureWasmTemplate,
   hasWasmTemplate,
 } from "@wasm/WasmCompilationCache.ts";
-import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
+import { subnetworkIndexCount } from "@discovery/SubnetworkHashIndex.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { recordIndexedSuccess } from "../fixtures/discovery/IndexedSuccess.ts";
 
 function makeCreature(uuid: string): Creature {
   const c = new Creature(3, 2, { layers: [{ count: 4, squash: "LOGISTIC" }] });
@@ -127,23 +128,13 @@ Deno.test(
 Deno.test(
   "releaseEvolveCaches clears the shared subnetwork index",
   () => {
-    const hash = "teardown-subnetwork-hash-3434";
-    const index = getSharedSubnetworkIndex();
-    index.insert(hash, {
-      source: "success",
-      changeType: "teardown-test",
-      cacheKey: "teardown-key",
-    });
-    assertEquals(
-      getSharedSubnetworkIndex().lookup(hash).length,
-      1,
-      "subnetwork entry not seeded",
-    );
+    recordIndexedSuccess();
+    assertNotEquals(subnetworkIndexCount(), 0, "subnetwork entry not seeded");
 
     releaseEvolveCaches();
 
     assertEquals(
-      getSharedSubnetworkIndex().lookup(hash).length,
+      subnetworkIndexCount(),
       0,
       "shared subnetwork index should be cleared",
     );

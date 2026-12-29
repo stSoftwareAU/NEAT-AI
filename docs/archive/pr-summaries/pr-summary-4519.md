@@ -159,13 +159,13 @@ latest Develop merge. Current results are under Merge verification.
 
 ## Merge verification
 
-The branch now includes Develop up to `5b1f16b9`: the repeatable breeding test
-([#4539](https://github.com/stSoftwareAU/NEAT-AI/issues/4539)) and the removal
-of helpers only the TypeScript operators used
-([#4453](https://github.com/stSoftwareAU/NEAT-AI/issues/4453)). The only
-conflicts were the package version in `deno.json`, `neat-ai/Cargo.toml` and
-`Cargo.lock`; all three take Develop's 9.1.133. The merged tree type-checks with
-the helpers removed.
+The branch now includes Develop up to `4b1f2da8`: the move of the discovery
+success cache to Rust
+([#4468](https://github.com/stSoftwareAU/NEAT-AI/issues/4468)) and the shared
+bot commit-and-push step
+([NEAT-AI-core#1105](https://github.com/stSoftwareAU/NEAT-AI-core/issues/1105)).
+The only conflicts were the package version in `deno.json`, `neat-ai/Cargo.toml`
+and `Cargo.lock`; all three take Develop's 9.1.135.
 
 Run on the merged tree:
 
