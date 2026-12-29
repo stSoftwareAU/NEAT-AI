@@ -45,7 +45,6 @@ import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { CostInterface } from "@costs/CostInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { wasmCostOutputSquash } from "@wasm/WasmStandaloneFunctions.ts";
-import type { SparseConfigLike } from "@propagate/sparse/SparseConfigLike.ts";
 import type { WasmCreatureActivation } from "@wasm/mod.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { ActivationError } from "@errors/ActivationError.ts";
@@ -560,7 +559,6 @@ export class Creature implements CreatureInternal {
   activateAndTrace(
     input: Float32Array,
     feedbackLoop: boolean,
-    sparseConfig: SparseConfigLike,
   ): Float32Array {
     for (let i = 0; i < input.length; i++) {
       if (!Number.isFinite(input[i])) {
@@ -582,7 +580,6 @@ export class Creature implements CreatureInternal {
       this,
       input,
       effectiveFeedbackLoop,
-      sparseConfig,
     );
   }
 

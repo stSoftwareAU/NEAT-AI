@@ -30,9 +30,6 @@ import {
   Selection,
   Upgrade,
 } from "../../mod.ts";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { recordTrace } from "../_recordTrace.ts";
 
@@ -70,16 +67,7 @@ Deno.test("mod.ts banner — CreatureTrace adds trace state only after activatio
     "an un-activated creature has no trace state to report",
   );
 
-  const config = createBackPropagationConfig();
-  const sparseConfig = new SparseConfig(
-    exportJSONWithRuntimeIds(creature),
-    config,
-  );
-  creature.activateAndTrace(
-    Float32Array.from([0.5, 0.25]),
-    false,
-    sparseConfig,
-  );
+  creature.activateAndTrace(Float32Array.from([0.5, 0.25]), false);
   // Record a forward-activation trace fixture.
   recordTrace(creature);
   for (const synapse of creature.synapses) {

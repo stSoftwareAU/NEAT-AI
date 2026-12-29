@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "neat-ai"
-version = "9.1.163"
+version = "9.1.166"
 dependencies = [
  "getrandom",
  "icu_collator",
@@ -1304,20 +1304,20 @@ dependencies = [
 
 [[package]]
 name = "neat-compact-f32"
-version = "0.50.13"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.13#f6ac8e954e66f5efd280c44905bca17dd665a518"
-
-[[package]]
-name = "neat-compact-f32"
 version = "0.50.14"
 source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.14#b5dda65a4b072547b12a7beb50cd154adf21f489"
 
 [[package]]
+name = "neat-compact-f32"
+version = "0.50.21"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.21#9bc248371b85c8cc89014d1d6385545cbc2757a7"
+
+[[package]]
 name = "neat-core"
-version = "0.50.13"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.13#f6ac8e954e66f5efd280c44905bca17dd665a518"
+version = "0.50.21"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.21#9bc248371b85c8cc89014d1d6385545cbc2757a7"
 dependencies = [
- "neat-compact-f32 0.50.13",
+ "neat-compact-f32 0.50.21",
  "serde",
  "serde_json",
  "sha2",
@@ -1760,8 +1760,8 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "rust_scorer"
-version = "1.1.139"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-scorer?rev=92641e16fdc5887f6eb3dc61db279f7706ffbd42#92641e16fdc5887f6eb3dc61db279f7706ffbd42"
+version = "1.1.142"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-scorer?rev=218ac986af97401f161476ba1d31e09e31bd739a#218ac986af97401f161476ba1d31e09e31bd739a"
 dependencies = [
  "neat-core",
 ]

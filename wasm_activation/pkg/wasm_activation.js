@@ -2248,6 +2248,27 @@ export function mean_magnitude_penalty(values) {
 }
 
 /**
+ * JS `memetic_history(record: string) -> string`: where a record's biases and
+ * weights have been heading, and the ancestry of the generation after it.
+ * @param {string} record
+ * @returns {string}
+ */
+export function memetic_history(record) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(record, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.memetic_history(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * JS `most_diverse(count, compatibility) -> number`.
  * @param {number} count
  * @param {(position: number) => number} compatibility
@@ -2513,6 +2534,27 @@ export function refit_frozen(request) {
  */
 export function reset_training_state() {
     wasm.reset_training_state();
+}
+
+/**
+ * JS `restore_memetic(request: string) -> string`: the creature a memetic record
+ * describes.
+ * @param {string} request
+ * @returns {string}
+ */
+export function restore_memetic(request) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.restore_memetic(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
 }
 
 /**
@@ -3172,27 +3214,27 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_call_1ea987555ea1988c: function() { return handleError(function (arg0, arg1) {
+        __wbg_call_034554b107d2d38d: function() { return handleError(function (arg0, arg1) {
             const ret = arg0.call(arg1);
             return ret;
         }, arguments); },
-        __wbg_call_47ce93466eeb8288: function() { return handleError(function (arg0, arg1) {
-            const ret = arg0.call(arg1);
-            return ret;
-        }, arguments); },
-        __wbg_call_b51a1c7f745e08a9: function() { return handleError(function (arg0, arg1, arg2) {
-            const ret = arg0.call(arg1, arg2 >>> 0);
-            return ret;
-        }, arguments); },
-        __wbg_call_bdce2f61c96c4a88: function() { return handleError(function (arg0, arg1) {
-            const ret = arg0.call(arg1);
-            return ret;
-        }, arguments); },
-        __wbg_call_e35ef524529c760f: function() { return handleError(function (arg0, arg1, arg2, arg3) {
+        __wbg_call_6984a39992998d00: function() { return handleError(function (arg0, arg1, arg2, arg3) {
             const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
             return ret;
         }, arguments); },
-        __wbg_message_20492c76c7eefad4: function() { return handleError(function (arg0) {
+        __wbg_call_7ea4d13bf364ace7: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.call(arg1);
+            return ret;
+        }, arguments); },
+        __wbg_call_b92153966dbaeffc: function() { return handleError(function (arg0, arg1) {
+            const ret = arg0.call(arg1);
+            return ret;
+        }, arguments); },
+        __wbg_call_f63a0a99d6421576: function() { return handleError(function (arg0, arg1, arg2) {
+            const ret = arg0.call(arg1, arg2 >>> 0);
+            return ret;
+        }, arguments); },
+        __wbg_message_ea723e1d738696d3: function() { return handleError(function (arg0) {
             const ret = arg0.message;
             return ret;
         }, arguments); },

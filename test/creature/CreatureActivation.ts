@@ -12,8 +12,6 @@ import {
   isWasmEligible,
   requireWasmOrThrow,
 } from "@creature/CreatureActivation.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
@@ -144,14 +142,7 @@ Deno.test("activateAndTrace - resolves an alias squash to its canonical name", a
     const neuron = creature.neurons[1];
     neuron.squash = alias;
 
-    creature.activateAndTrace(
-      new Float32Array([0.4]),
-      false,
-      new SparseConfig(
-        creature.exportJSON(),
-        createBackPropagationConfig({ disableRandomSamples: true }),
-      ),
-    );
+    creature.activateAndTrace(new Float32Array([0.4]), false);
     assertEquals(neuron.squash, canonical, alias);
   }
 });
