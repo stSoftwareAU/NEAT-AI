@@ -140,12 +140,14 @@ that a folder containing a Rust bridge has itself migrated completely.
   the legacy engine's journal, chooses how a run is finalised and matches the
   trace's rows to the cleaned creature.
 - **Rust API:** the libneat_ai calls `training.dataset`, `training.refusal`,
-  `training.timeout`, `training.settings`, `training.request`,
-  `training.outcome` and `training.alignTrace`.
+  `training.timeout`, `training.expired`, `training.settings`,
+  `training.request`, `training.outcome` and `training.alignTrace`.
 - **Engine revision reused:** NEAT-AI-Backpropagation v0.1.74
   (`038b3a25625dfc0ef08e449fd8978603469f6820`). The crate uses NEAT-AI-core
   v0.48.4.
-- **Missing capabilities upstream:** none needed.
+- **Missing capabilities upstream:** the engine leaves synapse tags out of its
+  best creature and trace (NEAT-AI puts them back). It also pins another
+  NEAT-AI-core than the crate, so it is not linked into `libneat_ai` yet.
 - **Remaining TypeScript adapters:**
   - [RustTrainingPolicy](../src/architecture/training/RustTrainingPolicy.ts):
     the wire shape of the calls.

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use neat_core::{JsonObject, JsonValue};
 
 use crate::js_text::{number, parse_float, trim};
+use crate::training::settings::is_past;
 
 /// The trainer's error measurement of the best weights.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -108,7 +109,7 @@ pub fn carried_error(error_tag: Option<&str>, untrained_error_tag: Option<&str>)
 
 /// Settles what `run` amounts to.
 pub fn judge(run: &Run) -> Outcome {
-    let late = run.timeout_ts > 0.0 && run.now > run.timeout_ts;
+    let late = is_past(run.now, run.timeout_ts);
     let late_note = || {
         late.then(|| {
             "reached its deadline before finalisation; returning the trained weights without a compacted copy"

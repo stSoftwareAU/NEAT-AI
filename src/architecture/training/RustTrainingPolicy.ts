@@ -14,6 +14,10 @@ import { DatasetError } from "@errors/DatasetError.ts";
 import type { RustTrainDirErrorReason } from "@errors/RustTrainDirError.ts";
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 import type {
+  CreatureExport,
+  CreatureTrace,
+} from "@architecture/CreatureInterfaces.ts";
+import type {
   NativeBackpropMeasure,
   NativeBackpropTrainRequest,
   NativeBackpropTrainResponse,
@@ -73,6 +77,14 @@ export function trainingTimeout(
     trainingTimeOutMinutes,
     hardDeadlineTS,
   }).timeoutTS;
+}
+
+/** `training.expired`: whether a run is out of time at `now`. */
+export function trainingExpired(now: number, timeoutTS: number): boolean {
+  return callNeatAi<{ expired: boolean }>("training.expired", {
+    now,
+    timeoutTS,
+  }).expired;
 }
 
 /** The resolved settings of a run. */
@@ -168,26 +180,27 @@ export function trainingOutcome(input: TrainingOutcomeInput): TrainingOutcome {
   return callNeatAi<TrainingOutcome>("training.outcome", { ...input });
 }
 
-/** A synapse row as alignment sees it. */
-export interface TrainingAlignSynapse {
-  fromUUID?: string;
-  toUUID?: string;
-  type?: string;
-}
-
-/** The identity rows of a creature or a trace; no weights or trace state. */
-export interface TrainingAlignRows {
-  neurons: (string | null)[];
-  synapses: TrainingAlignSynapse[];
-}
-
-/** `training.alignTrace`: which trace rows the creature still has. */
+/**
+ * `training.alignTrace`: which rows of `trace` the creature still has, and the
+ * creature row each one matches. Only the names of the rows cross the boundary.
+ */
 export function trainingAlignTrace(
-  creature: TrainingAlignRows,
-  trace: TrainingAlignRows,
+  creature: CreatureExport,
+  trace: CreatureExport | CreatureTrace,
 ): {
   neurons: { row: number; creatureRow: number }[];
-  synapses: { row: number; untyped: boolean }[];
+  synapses: { row: number; creatureRow: number; untyped: boolean }[];
 } {
-  return callNeatAi("training.alignTrace", { creature, trace });
+  const rows = ({ neurons, synapses }: CreatureExport | CreatureTrace) => ({
+    neurons: neurons.map((n) => n.uuid ?? null),
+    synapses: synapses.map(({ fromUUID, toUUID, type }) => ({
+      fromUUID,
+      toUUID,
+      type,
+    })),
+  });
+  return callNeatAi("training.alignTrace", {
+    creature: rows(creature),
+    trace: rows(trace),
+  });
 }

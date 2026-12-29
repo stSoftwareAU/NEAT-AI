@@ -27,6 +27,10 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
             );
             Ok(vec![("timeoutTS", JsonValue::Number(timeout_ts))])
         }
+        "training.expired" => {
+            let expired = settings::is_past(request.signed("now")?, request.signed("timeoutTS")?);
+            Ok(vec![("expired", JsonValue::Bool(expired))])
+        }
         "training.settings" => resolve_settings(request),
         "training.request" => {
             let built = request::build(plan(request)?);
@@ -283,6 +287,7 @@ fn align_trace(request: &Request) -> Result<Answer, Error> {
     let synapses = kept.synapses.into_iter().map(|kept| {
         object(vec![
             ("row", JsonValue::Number(kept.row as f64)),
+            ("creatureRow", JsonValue::Number(kept.creature_row as f64)),
             ("untyped", JsonValue::Bool(kept.untyped)),
         ])
     });
@@ -383,6 +388,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn expired_only_after_the_timeout() {
+        for (now, timeout_ts, expired) in
+            [(1000, 0, false), (1000, 1000, false), (1001, 1000, true)]
+        {
+            check(
+                &format!(r#"{{"call":"training.expired","now":{now},"timeoutTS":{timeout_ts}}}"#),
+                &format!(r#"{{"expired":{expired}}}"#),
+            );
+        }
+    }
+
     const PLAN: &str = r#""call":"training.request","records":10,"settings":{"iterations":2,"targetError":0.05,"trainingSampleRate":1,"timeoutTS":9000.5},"config":{"disableRandomSamples":true,"learningRate":0.1,"learningRateStrategy":"warm_restart","learningRateDecay":0.9,"normaliseGradients":false,"maximumBiasAdjustmentScale":2,"maximumWeightAdjustmentScale":3},"trainingData":"/d","outputDir":"/o","drawnSeed":5"#;
 
     const SENT: &str = r#""trainingData":"/d","outputDir":"/o","epochs":2,"maxRecords":null,"seed":1,"disableRandomSamples":true,"learningRate":0.1,"learningRateStrategy":"warmRestart","learningRateDecay":0.9,"normaliseGradients":false,"maximumBiasAdjustmentScale":2,"maximumWeightAdjustmentScale":3,"stepScale":0.01,"traceStore":null"#;
@@ -447,7 +464,7 @@ mod tests {
     fn align_trace_answers_with_rows() {
         check(
             r#"{"call":"training.alignTrace","creature":{"neurons":["a"],"synapses":[{"fromUUID":"a","toUUID":"b"}]},"trace":{"neurons":[null,"a"],"synapses":[{"fromUUID":"a","toUUID":"b","type":"positive"}]}}"#,
-            r#"{"neurons":[{"row":1,"creatureRow":0}],"synapses":[{"row":0,"untyped":true}]}"#,
+            r#"{"neurons":[{"row":1,"creatureRow":0}],"synapses":[{"row":0,"creatureRow":0,"untyped":true}]}"#,
         );
     }
 

@@ -25,10 +25,7 @@ import type {
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import type { TrainingLoopResult } from "@architecture/training/TrainingLoop.ts";
-import {
-  type TrainingAlignSynapse,
-  trainingAlignTrace,
-} from "@architecture/training/RustTrainingPolicy.ts";
+import { trainingAlignTrace } from "@architecture/training/RustTrainingPolicy.ts";
 
 /** The unbounded synchronous stages of finalisation; production always uses the real ones. */
 const realStages = {
@@ -57,19 +54,7 @@ export function alignTrace(
   creatureExport: CreatureExport,
   trace: CreatureTrace,
 ): CreatureTrace {
-  const identity = (
-    { fromUUID, toUUID, type }: TrainingAlignSynapse,
-  ): TrainingAlignSynapse => ({ fromUUID, toUUID, type });
-  const rows = trainingAlignTrace(
-    {
-      neurons: creatureExport.neurons.map((n) => n.uuid ?? null),
-      synapses: creatureExport.synapses.map(identity),
-    },
-    {
-      neurons: trace.neurons.map((n) => n.uuid ?? null),
-      synapses: trace.synapses.map(identity),
-    },
-  );
+  const rows = trainingAlignTrace(creatureExport, trace);
 
   return {
     ...trace,

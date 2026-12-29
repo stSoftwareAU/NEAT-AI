@@ -441,6 +441,22 @@ Deno.test("Issue #4489: a libneat_ai build that exports no path is rejected", as
   ]);
 });
 
+Deno.test("Issue #4489: a libneat_ai build that misses a command is rejected", async () => {
+  const job = findJob(await loadWorkflow());
+  for (
+    const line of [
+      "set -euo pipefail",
+      "rustup toolchain install",
+      "cargo build --release --locked",
+    ]
+  ) {
+    const broken = structuredClone(job);
+    const step = findStep(broken, LIB_STEP);
+    step.run = (step.run ?? "").replace(line, "");
+    assertEquals(neatAiLibProblems(broken), [`build step must run ${line}`]);
+  }
+});
+
 const LIFECYCLE_TESTS = [
   "test/architecture/training/TrainingLifecycleParity.ts",
   "test/architecture/training/DeadlineFinalisationStages.ts",

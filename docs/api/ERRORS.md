@@ -65,23 +65,28 @@ try {
 }
 ```
 
-Thrown when a binary training dataset vanishes mid-run — the directory or a
-`.bin` file is deleted out from under a running discovery (e.g. a background
-disk-cleanup sweep `rm -rf`s `.trainData-binary/` while an iteration holds
-hundreds of files open). Rather than letting the missing data propagate into
-scoring and surface as a misleading
-`AssertionError: Error is not finite:
-Infinity`, the dataset I/O boundaries fail
+Thrown when a dataset cannot be used: it vanishes mid-run, cannot be read or is
+malformed. The typical case is a directory or a `.bin` file deleted out from
+under a running discovery (e.g. a background disk-cleanup sweep `rm -rf`s
+`.trainData-binary/` while an iteration holds hundreds of files open). Rather
+than letting the missing data propagate into scoring and surface as a misleading
+`AssertionError: Error is not finite: Infinity`, the dataset I/O boundaries fail
 loud with a `DatasetError` that names the offending path. `DatasetError.reason`
 is one of the `DatasetErrorReason` values:
 
 - `"DIRECTORY_MISSING"` — the dataset directory itself is gone.
 - `"FILE_MISSING"` — a `.bin` file disappeared between listing and reading it.
+- `"UNREADABLE"` — the dataset directory is there but cannot be read (e.g.
+  permission denied); thrown by training.
 - `"NO_DATA_FILES"` — the directory exists but holds no `.bin` training files.
+- `"CORRUPT_DATA"` — the data is there but malformed, e.g. a `.bin` file that is
+  not a whole number of records. No other scoring backend is tried.
+- `"CORRUPT_PROVENANCE"` — the corpus `manifest.json` cannot be read as a
+  provenance record, or its record counts contradict its stated sample rate.
 
 `DatasetError.path` carries the file or directory path that could not be read,
-so operators debug the real fault (the dataset disappeared) rather than a
-numeric-stability assertion.
+so operators debug the real fault (the dataset) rather than a numeric-stability
+assertion.
 
 ## ⚙️ WasmError
 

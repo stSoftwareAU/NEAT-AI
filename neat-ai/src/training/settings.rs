@@ -42,6 +42,11 @@ pub fn timeout_ts(now: f64, minutes: Option<f64>, hard_deadline_ts: Option<f64>)
     }
 }
 
+/// Whether a run is out of time at `now`. A `timeout_ts` of zero is never.
+pub fn is_past(now: f64, timeout_ts: f64) -> bool {
+    timeout_ts > 0.0 && now > timeout_ts
+}
+
 /// Fills in `options` for a run that is set up at `now`.
 pub fn resolve(now: f64, options: &SettingsOptions) -> Settings {
     Settings {
@@ -87,6 +92,18 @@ mod tests {
                 expected,
                 "{minutes:?} {hard:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_run_is_past_its_time_only_after_it() {
+        for (now, timeout_ts, expected) in [
+            (1000.0, 0.0, false),
+            (999.0, 1000.0, false),
+            (1000.0, 1000.0, false),
+            (1001.0, 1000.0, true),
+        ] {
+            assert_eq!(is_past(now, timeout_ts), expected, "{now} {timeout_ts}");
         }
     }
 

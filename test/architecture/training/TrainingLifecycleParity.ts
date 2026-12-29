@@ -7,7 +7,7 @@
  * engine response. Live cases run the real engine in
  * `NEAT_AI_BACKPROP_DEADLINE_NEW`, and are ignored when it is unset.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { Creature } from "@creature";
 import { Costs } from "@costs";
@@ -39,13 +39,15 @@ interface RecordedCase {
   seed: number;
   cost: string;
   traceStore?: boolean;
+  /** Records per `.bin` file; all in one file when unset. */
+  partition?: number;
   options: TrainOptions;
   creature: CreatureExport;
   dataset: { input: number[]; output: number[] }[];
   request: Record<string, unknown>;
   response: Record<string, unknown>;
   journal: { epoch: number; afterMse: number; accepted: boolean }[];
-  bestTrace?: unknown;
+  bestTrace?: CreatureExport;
   outcome: {
     error: number;
     iteration: number;
@@ -61,8 +63,10 @@ const recorded: { capabilities: string; cases: RecordedCase[] } = JSON.parse(
   Deno.readTextFileSync("test/fixtures/training/cases.json"),
 );
 
-/** Matches the tolerance of the trainer parity check in `test/costs/MSE.ts`. */
-const LIVE_TOLERANCE = 1e-6;
+/** The figure the MSE cost tests in `test/costs/MSE.ts` use. */
+const ERROR_TOLERANCE = 1e-6;
+/** Weights are f32 and an engine may be built for another CPU. */
+const WEIGHT_TOLERANCE = 1e-5;
 
 /** The symbols `trainDir` calls, for loading the engine under test. */
 const ENGINE_SYMBOLS: NativeBackpropSymbols = {
@@ -126,7 +130,7 @@ async function train(
     input: new Float32Array(r.input),
     output: new Float32Array(r.output),
   }));
-  const dataDir = makeDataDir(records, records.length, {
+  const dataDir = makeDataDir(records, sample.partition ?? records.length, {
     input: creature.input,
     output: creature.output,
   });
@@ -153,35 +157,95 @@ async function train(
   }
 }
 
+/** The last epoch was rejected as worse, and the best one is what is kept. */
+function assertBestKept(sample: RecordedCase, error: number): void {
+  const accepted = sample.journal.filter((e) => e.accepted);
+  const last = sample.journal[sample.journal.length - 1];
+  assertEquals(last.accepted, false, "the last epoch was rejected");
+  assert(accepted.length < sample.journal.length);
+  assertEquals(error, Math.min(...accepted.map((e) => e.afterMse)));
+  assert(last.afterMse > error, "the last epoch is worse than the best");
+}
+
+/** Each `[from, to, tag]` edge carries its `edge` tag. */
+function assertEdgeTags(
+  creature: unknown,
+  edges: [string, string, string][],
+): void {
+  const { synapses } = creature as CreatureExport;
+  for (const [from, to, value] of edges) {
+    const edge = synapses.find((s) => s.fromUUID === from && s.toUUID === to);
+    assertEquals(edge?.tags, [{ name: "edge", value }], `${from} -> ${to}`);
+  }
+}
+
+/** A frozen neuron and synapse kept to the bit, with the metadata around them. */
+function assertFrozenAndMetadata(
+  { creature, result }: Run,
+  frozenNeuron: string,
+  neuronTags: [string, string][],
+  edgeTags: [string, string, string][],
+): void {
+  const exported = creature.exportJSON();
+  const hidden = exported.neurons.find((n) => n.uuid === frozenNeuron);
+  assertEquals(hidden?.bias, 0.25);
+  assertEquals(hidden?.frozen, true);
+  const edge = exported.synapses.find((s) =>
+    s.fromUUID === frozenNeuron && s.toUUID === "output-0"
+  );
+  assertEquals(edge?.weight, 0.3);
+  assertEquals(edge?.frozen, true);
+  for (const [uuid, value] of neuronTags) {
+    const neuron = exported.neurons.find((n) => n.uuid === uuid);
+    assertEquals(neuron?.tags, [{ name: "role", value }], uuid);
+  }
+  assertEdgeTags(exported, edgeTags);
+  assertEdgeTags(result.trace, edgeTags);
+  assertEquals(
+    exported.tags?.find((t) => t.name === "lineage")?.value,
+    "fixture",
+  );
+  assertEquals(exported.semanticVersion, "4.0.0");
+}
+
+/** A trace without what `trainDir` adds to the engine's: output ids and tags. */
+function engineView(trace: unknown) {
+  const { neurons, synapses } = json(trace) as CreatureExport;
+  return {
+    neurons: neurons.map(({ id: _id, ...neuron }) => neuron),
+    synapses: synapses.map(({ tags: _tags, ...synapse }) => synapse),
+  };
+}
+
 /** Literal checks for the behaviour a case was recorded to show. */
 type Expectation = (sample: RecordedCase, run: Run) => void;
 const EXPECTATIONS = new Map<string, Expectation>([
   ["best_epoch_is_not_last", (sample, { result }) => {
-    const accepted = sample.journal.filter((e) => e.accepted);
-    const last = sample.journal[sample.journal.length - 1];
-    assertEquals(last.accepted, false, "the last epoch was rejected");
-    assert(accepted.length < sample.journal.length);
-    assertEquals(result.error, Math.min(...accepted.map((e) => e.afterMse)));
-    assert(last.afterMse > result.error, "the last epoch is worse than best");
+    assertBestKept(sample, result.error);
   }],
-  ["frozen_parts_and_metadata", (_sample, { creature }) => {
-    const exported = creature.exportJSON();
-    const h1 = exported.neurons.find((n) => n.uuid === "h1");
-    assertEquals(h1?.bias, 0.25);
-    assertEquals(h1?.frozen, true);
-    assertEquals(h1?.tags, [{ name: "role", value: "anchor" }]);
-    const edge = exported.synapses.find((s) =>
-      s.fromUUID === "h1" && s.toUUID === "output-0"
-    );
-    assertEquals(edge?.weight, 0.3);
-    assertEquals(edge?.frozen, true);
-    // The engine's best creature omits synapse tags, so they are lost today.
-    assertEquals(edge?.tags, undefined);
+  ["frozen_parts_and_metadata", (_sample, run) => {
+    assertFrozenAndMetadata(run, "h1", [["h1", "anchor"], ["h2", "free"]], [
+      ["h1", "output-0", "kept"],
+      ["h2", "output-0", "free"],
+    ]);
+  }],
+  ["worst_epoch_last_keeps_everything", (sample, run) => {
+    // The journal's `afterMse` is the output-weighted figure, as the error is.
+    assertBestKept(sample, run.result.error);
+    assertFrozenAndMetadata(run, "h-frozen", [
+      ["h-free", "free"],
+      ["h-frozen", "anchor"],
+      ["output-0", "first"],
+    ], [
+      ["input-0", "h-free", "in-free"],
+      ["h-free", "output-0", "out-free"],
+      ["h-frozen", "output-0", "kept"],
+    ]);
     assertEquals(
-      exported.tags?.find((t) => t.name === "lineage")?.value,
-      "fixture",
+      engineView(run.result.trace),
+      engineView(sample.bestTrace),
+      "the returned trace is the engine's best trace",
     );
-    assertEquals(exported.semanticVersion, "4.0.0");
   }],
   ["expired_deadline", (sample, { creature, result }) => {
     assertEquals(result.error, 0.4321);
@@ -224,6 +288,12 @@ async function replay(
     assertEquals(typeof trainingData, "string");
     assertEquals(typeof outputDir, "string");
     assertEquals(traceStore, run.traceDir);
+    if (sample.options.disableRandomSamples !== true) {
+      // The engine seed is a fresh random draw each run.
+      const seed = sent.seed as number;
+      assert(Number.isInteger(seed) && seed >= 0 && seed <= 0xffff_ffff);
+      delete sent.seed;
+    }
     assertEquals(
       { ...sent, creature: JSON.parse(creatureJson as string) },
       sample.request,
@@ -255,35 +325,65 @@ for (const sample of recorded.cases) {
   });
 }
 
+/** Same neurons and synapses in order, every bias and weight close. */
+function assertSameNetwork(actual: unknown, expected: unknown): void {
+  const a = json(actual) as CreatureExport;
+  const b = expected as CreatureExport;
+  const shape = (c: CreatureExport) => ({
+    neurons: c.neurons.map((n) => [n.uuid, n.squash]),
+    synapses: c.synapses.map((s) => [s.fromUUID, s.toUUID, s.type ?? null]),
+  });
+  assertEquals(shape(a), shape(b));
+  const values = (c: CreatureExport) => [
+    ...c.neurons.map((n) => n.bias),
+    ...c.synapses.map((s) => s.weight),
+  ];
+  const recordedValues = values(b);
+  values(a).forEach((value, i) =>
+    assertAlmostEquals(value, recordedValues[i], WEIGHT_TOLERANCE)
+  );
+}
+
 function engineDir(): string | undefined {
   return Deno.env.get("NEAT_AI_BACKPROP_DEADLINE_NEW")?.trim() || undefined;
 }
 
 const liveDir = engineDir();
 
+/** Why a case cannot run live, or `undefined` when it can. */
+function liveSkipReason(sample: RecordedCase): string | undefined {
+  if (sample.options.disableRandomSamples !== true) {
+    return "SKIPPED: the engine seed is a random draw";
+  }
+  return liveDir === undefined
+    ? "REQUIRES NEAT_AI_BACKPROP_DEADLINE_NEW"
+    : undefined;
+}
+
 for (const sample of recorded.cases) {
   const name = `training_lifecycle_parity: ${sample.name} (real engine)`;
+  const reason = liveSkipReason(sample);
   Deno.test({
-    name: liveDir === undefined
-      ? `[REQUIRES NEAT_AI_BACKPROP_DEADLINE_NEW] ${name}`
-      : name,
-    ignore: liveDir === undefined,
+    name: reason === undefined ? name : `[${reason}] ${name}`,
+    ignore: reason !== undefined,
     fn: async () => {
       await withRngTestLock(async () => {
         closeNativeBackpropLibrary();
         try {
-          const { result } = await train(sample, trainDir, () => {
+          const { result, creature } = await train(sample, trainDir, () => {
             const engine = Deno.dlopen(
               join(liveDir!, nativeBackpropLibFileName()),
               ENGINE_SYMBOLS,
             );
             assert(__installNativeBackpropLibraryForTests(engine));
           });
-          const difference = Math.abs(result.error - sample.outcome.error);
-          assert(
-            difference <= LIVE_TOLERANCE,
-            `error ${result.error}, recorded ${sample.outcome.error}`,
+          assertAlmostEquals(
+            result.error,
+            sample.outcome.error,
+            ERROR_TOLERANCE,
           );
+          assertSameNetwork(creature.exportJSON(), sample.outcome.creature);
+          assertSameNetwork(result.trace, sample.outcome.trace);
         } finally {
           closeNativeBackpropLibrary();
           closeNeatAiLibrary();

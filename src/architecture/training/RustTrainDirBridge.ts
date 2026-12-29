@@ -74,6 +74,8 @@ import type { TrainingLoopResult } from "@architecture/training/TrainingLoop.ts"
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import { msFromDeadline } from "@architecture/training/TrainDirBackendReport.ts";
 import {
+  trainingAlignTrace,
+  trainingExpired,
   trainingOutcome,
   trainingRefusal,
   trainingRequest,
@@ -287,6 +289,24 @@ function msFromDeadlineNow(setup: TrainingSetupState): number | undefined {
 }
 
 /**
+ * The engine leaves synapse tags out of its best creature and trace, and
+ * `src/reconstruct/CRISPR.ts` reads them to know a creature was already
+ * processed: put the input's tags on the matching synapses of `trained`. Tags
+ * the engine did return are kept.
+ */
+function carrySynapseTags(
+  input: CreatureExport,
+  trained: CreatureExport | CreatureTrace,
+): void {
+  for (
+    const { row, creatureRow } of trainingAlignTrace(input, trained).synapses
+  ) {
+    const { tags } = input.synapses[creatureRow];
+    if (tags) trained.synapses[row].tags ??= tags.slice();
+  }
+}
+
+/**
  * Load the trainer's best creature and finalise it as Rust's
  * `training.outcome` says.
  */
@@ -299,6 +319,11 @@ function packageTrainingResult(
   const { bestCreatureJson, ...rest } = response;
   const bestJson = JSON.parse(bestCreatureJson) as CreatureExport;
   const nativeTrace = readNativeBestTrace(response.bestTracePath);
+  if (creature.synapses.some((synapse) => synapse.tags?.length)) {
+    const input = creature.exportJSON();
+    carrySynapseTags(input, bestJson);
+    if (nativeTrace) carrySynapseTags(input, nativeTrace);
+  }
   // The tags are read before `loadFrom`, while the creature still carries its
   // pre-training ones.
   const outcome = trainingOutcome({
@@ -351,7 +376,7 @@ function packageTrainingResult(
         setup.syntheticKeys,
         setup.ID,
         // Issue #4489: the deadline itself, without the watchdog grace.
-        () => isPastTrainingDeadline(setup.timeoutTS, finalisationNow(), 0),
+        () => trainingExpired(finalisationNow(), setup.timeoutTS),
       );
   };
   const finalised = finalise();

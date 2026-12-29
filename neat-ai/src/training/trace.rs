@@ -37,6 +37,9 @@ pub struct KeptNeuron {
 pub struct KeptSynapse {
     /// Its row in the trace.
     pub row: usize,
+    /// The row of the matching synapse in the creature: the same role, or the
+    /// pair's row without one when `untyped`.
+    pub creature_row: usize,
     /// Whether it must lose its role.
     pub untyped: bool,
 }
@@ -66,12 +69,12 @@ pub fn align(creature: &Rows, trace: &Rows) -> Alignment {
         })
         .collect();
 
-    // The roles each pair still has. No role is "".
-    let mut roles: HashMap<(&str, &str), HashSet<&str>> = HashMap::new();
-    for synapse in &creature.synapses {
+    // The roles each pair still has, and the row of each. No role is "".
+    let mut roles: HashMap<(&str, &str), HashMap<&str, usize>> = HashMap::new();
+    for (row, synapse) in creature.synapses.iter().enumerate() {
         if let (Some(from), Some(to)) = (synapse.from, synapse.to) {
             let role = synapse.role.unwrap_or("");
-            roles.entry((from, to)).or_default().insert(role);
+            roles.entry((from, to)).or_default().insert(role, row);
         }
     }
     let mut stripped = HashSet::new();
@@ -80,16 +83,21 @@ pub fn align(creature: &Rows, trace: &Rows) -> Alignment {
         .filter_map(|(row, synapse)| {
             let pair = (synapse.from?, synapse.to?);
             let roles = roles.get(&pair)?;
-            if roles.contains(synapse.role.unwrap_or("")) {
+            if let Some(&creature_row) = roles.get(synapse.role.unwrap_or("")) {
                 return Some(KeptSynapse {
                     row,
+                    creature_row,
                     untyped: false,
                 });
             }
             // An `IF` that became another squash loses its roles, and must not
             // lose its sources with them: the first row of the pair stays.
-            (roles.contains("") && stripped.insert(pair))
-                .then_some(KeptSynapse { row, untyped: true })
+            let &creature_row = roles.get("")?;
+            stripped.insert(pair).then_some(KeptSynapse {
+                row,
+                creature_row,
+                untyped: true,
+            })
         })
         .collect();
     Alignment { neurons, synapses }
@@ -111,33 +119,38 @@ mod tests {
         }
     }
 
-    fn synapses(creature: &[Synapse<'static>], trace: &[Synapse<'static>]) -> Vec<(usize, bool)> {
+    fn synapses(
+        creature: &[Synapse<'static>],
+        trace: &[Synapse<'static>],
+    ) -> Vec<(usize, usize, bool)> {
         let rows = |synapses: &[Synapse<'static>]| Rows {
             neurons: Vec::new(),
             synapses: synapses.to_vec(),
         };
         let kept = align(&rows(creature), &rows(trace)).synapses;
-        kept.iter().map(|kept| (kept.row, kept.untyped)).collect()
+        kept.iter()
+            .map(|kept| (kept.row, kept.creature_row, kept.untyped))
+            .collect()
     }
 
     #[test]
     fn a_role_that_is_still_there_is_kept() {
         let creature = [synapse("a", "b", Some("positive")), synapse("a", "c", None)];
         let trace = [synapse("a", "c", None), synapse("a", "b", Some("positive"))];
-        assert_eq!(synapses(&creature, &trace), [(0, false), (1, false)]);
+        assert_eq!(synapses(&creature, &trace), [(0, 1, false), (1, 0, false)]);
     }
 
     #[test]
     fn a_pair_that_lost_its_roles_keeps_its_first_row() {
         let creature = [synapse("a", "b", None)];
         let one = [synapse("a", "b", Some("condition"))];
-        assert_eq!(synapses(&creature, &one), [(0, true)]);
+        assert_eq!(synapses(&creature, &one), [(0, 0, true)]);
 
         let two = [
             synapse("a", "b", Some("positive")),
             synapse("a", "b", Some("negative")),
         ];
-        assert_eq!(synapses(&creature, &two), [(0, true)]);
+        assert_eq!(synapses(&creature, &two), [(0, 0, true)]);
     }
 
     #[test]

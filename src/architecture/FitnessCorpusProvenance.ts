@@ -30,8 +30,9 @@
  *    class Issue #3234 forbids.
  *
  * This is **not** `trainingSampleRate`. That option
- * (applied by `src/architecture/training/RustTrainDirBridge.ts`) samples records
- * for **backpropagation** and never reaches the scoring path. See
+ * (resolved and applied in `neat-ai/src/training/`, `settings.rs` and
+ * `request.rs`) samples records for **backpropagation** and never reaches the
+ * scoring path. See
  * [`docs/config/TRAINING.md`](../../docs/config/TRAINING.md).
  *
  * @module FitnessCorpusProvenance
