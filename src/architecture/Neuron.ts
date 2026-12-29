@@ -264,11 +264,6 @@ export class Neuron implements TagsInterface, NeuronInternal {
     return topology.mutate(this, method);
   }
 
-  isProjectingTo(node: Neuron): boolean {
-    const c = this.creature.getSynapse(this.index, node.index);
-    return c !== null;
-  }
-
   exportJSON(): NeuronExport {
     return serialisation.exportJSON(this);
   }

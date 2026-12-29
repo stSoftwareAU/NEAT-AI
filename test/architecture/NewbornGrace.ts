@@ -1,54 +1,26 @@
 /**
  * Issue #3970: the newborn grace budget carried on a neuron's tags.
  *
- * The budget is written by `AddNeuron`, read by `compactUnused`, and spent one
+ * The budget is written by NEAT-AI-core's `ADD_NODE`, read by `compactUnused`, and spent one
  * round at a time — by `compactUnused` on the compacted copy, and by the
  * training teardown on the trained (uncompacted) lineage, so a newborn cannot
  * end up exempt from compaction for the rest of the run.
  */
-import { assertEquals, assertThrows } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import {
   ageNewbornGrace,
   NEWBORN_GRACE_TAG,
   newbornGraceRemaining,
-  tagNewbornGrace,
 } from "@architecture/NewbornGrace.ts";
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { ConfigurationError } from "@errors/ConfigurationError.ts";
 
 function tagged(value?: string) {
   const target: { tags?: { name: string; value: string }[] } = {};
   if (value !== undefined) addTag(target, NEWBORN_GRACE_TAG, value);
   return target;
 }
-
-Deno.test("tagNewbornGrace - zero rounds writes no tag at all", () => {
-  const target = tagged();
-  tagNewbornGrace(target, 0);
-  assertEquals(target.tags, undefined);
-  assertEquals(newbornGraceRemaining(target), 0);
-});
-
-Deno.test("tagNewbornGrace - a positive budget is readable back", () => {
-  const target = tagged();
-  tagNewbornGrace(target, 3);
-  assertEquals(newbornGraceRemaining(target), 3);
-});
-
-Deno.test("tagNewbornGrace - rejects a negative or fractional budget", () => {
-  assertThrows(
-    () => tagNewbornGrace(tagged(), -1),
-    ConfigurationError,
-    "non-negative integer",
-  );
-  assertThrows(
-    () => tagNewbornGrace(tagged(), 1.5),
-    ConfigurationError,
-    "non-negative integer",
-  );
-});
 
 Deno.test("newbornGraceRemaining - a malformed tag reads as no protection", () => {
   assertEquals(newbornGraceRemaining(tagged("not-a-number")), 0);
@@ -96,7 +68,7 @@ Deno.test("newborn grace - the budget survives export and re-import", () => {
   // `creature.uuid` undefined, so reading the field would compare undefined
   // with undefined and prove nothing.
   const uuidBefore = CreatureUtil.makeUUID(creature);
-  tagNewbornGrace(hidden, 2);
+  addTag(hidden, NEWBORN_GRACE_TAG, "2");
 
   // Tags are excluded from makeUUID, so tagging cannot shift identity.
   delete creature.uuid;
