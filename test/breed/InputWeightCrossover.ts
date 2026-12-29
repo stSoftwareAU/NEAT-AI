@@ -93,21 +93,6 @@ function createIncompatiblePair(): { mother: Creature; father: Creature } {
 }
 
 Deno.test(
-  "incompatible parents have zero genetic compatibility",
-  () => {
-    const { mother, father } = createIncompatiblePair();
-    CreatureUtil.makeUUID(mother);
-    CreatureUtil.makeUUID(father);
-    const compat = geneticCompatibility(mother, father);
-    assertEquals(
-      compat,
-      0,
-      "Parents with no shared hidden UUIDs should have 0 compatibility",
-    );
-  },
-);
-
-Deno.test(
   "inputWeightCrossover preserves mother's topology",
   () => {
     const { mother, father } = createIncompatiblePair();

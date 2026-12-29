@@ -1,7 +1,7 @@
 /**
  * The compatibility arithmetic is tested in NEAT-AI-core. This checks that
  * TypeScript sends core the wire UUIDs and not the runtime ids (Issues #1958,
- * #4481).
+ * #4481). No recorded case in core varies the bias, so that is checked here.
  */
 import { assertEquals } from "@std/assert";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
@@ -12,6 +12,7 @@ import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
  */
 function createCreatureWithHiddenNeurons(
   hiddenUUIDs: string[],
+  bias = 0.1,
 ): Creature {
   const neurons: CreatureExport["neurons"] = [];
   const synapses: CreatureExport["synapses"] = [];
@@ -21,7 +22,7 @@ function createCreatureWithHiddenNeurons(
       type: "hidden",
       uuid: uuid,
       squash: "LOGISTIC",
-      bias: 0.1,
+      bias,
     });
     synapses.push({
       fromUUID: "input-0",
@@ -70,5 +71,19 @@ Deno.test(
     b.clearCache(-1, -1);
 
     assertEquals(geneticCompatibility(a, b), 1);
+  },
+);
+
+Deno.test(
+  "GeneticCompatibility: same topology with different biases yields 1.0",
+  () => {
+    const a = createCreatureWithHiddenNeurons(["h1", "h2"], 0.1);
+    const b = createCreatureWithHiddenNeurons(["h1", "h2"], 10.1);
+
+    assertEquals(
+      geneticCompatibility(a, b),
+      1,
+      "Bias differences should not affect compatibility",
+    );
   },
 );

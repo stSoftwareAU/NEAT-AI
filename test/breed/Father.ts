@@ -16,7 +16,7 @@ function hiddenUuidsOf(adjusted: CreatureExport): string[] {
 }
 
 /**
- * Build a small two-hidden-layer creature export with controllable hidden
+ * Build a creature export with a chain of three hidden neurons and controllable
  * UUIDs. Layout:
  *   input-0 → A → B → C → output-0
  * where the test passes the three hidden UUIDs.
@@ -96,6 +96,7 @@ Deno.test("Consistent key generation with shuffled synapses", () => {
 
   // Reversed synapse order should produce the same UUID mapping
   const result2 = createCompatibleFather(motherReversed, fatherReversed);
+  assertEquals(hiddenUuidsOf(result1), ["mother-a", "mother-b"]);
 
   // Both results should have the same neuron ids (the mapping should be identical)
   assertEquals(result1.neurons.length, result2.neurons.length);
@@ -147,13 +148,13 @@ Deno.test(
     );
 
     assertEquals(
-      hiddenUuidsOf(a).sort(),
-      ["mid", "uA", "uC"],
+      hiddenUuidsOf(a),
+      ["uA", "mid", "uC"],
       "shared-anchor alignment must be position-independent",
     );
     assertEquals(
-      hiddenUuidsOf(b).sort(),
-      ["mid", "uA", "uC"],
+      hiddenUuidsOf(b),
+      ["uC", "mid", "uA"],
       "shared-anchor alignment must be position-independent",
     );
   },
