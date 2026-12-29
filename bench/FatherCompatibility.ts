@@ -1,16 +1,12 @@
 /**
- * How long a father takes to get his mother's names (Issues #1034, #4478), from
- * two exports and from two loaded creatures.
+ * How long a father takes to get his mother's names (Issues #1034, #4478).
  *
  * Run with:
  *   deno bench --allow-read --allow-env --allow-ffi bench/FatherCompatibility.ts
  */
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import {
-  createCompatibleFather,
-  createCompatibleFatherFromCreatures,
-} from "@breed/Father.ts";
+import { createCompatibleFatherFromCreatures } from "@breed/Father.ts";
 import { initWasmActivation } from "@wasm/mod.ts";
 
 await initWasmActivation();
@@ -129,56 +125,17 @@ console.log(
   `Synapses: Mother=${motherJson.synapses.length}, Father=${fatherJson.synapses.length}`,
 );
 
-// With loading the answer, as breeding does.
 Deno.bench({
-  name: "Exports made, aligned and loaded",
-  fn() {
-    const motherExport = mother.exportJSON();
-    const fatherExport = father.exportJSON();
-    const result = createCompatibleFather(motherExport, fatherExport);
-    Creature.fromJSON(result);
-  },
-});
-
-Deno.bench({
-  name: "Loaded creatures aligned and loaded",
-  fn() {
-    const result = createCompatibleFatherFromCreatures(mother, father);
-    Creature.fromJSON(result);
-  },
-});
-
-Deno.bench({
-  name: "The two exports alone",
-  fn() {
-    mother.exportJSON();
-    father.exportJSON();
-  },
-});
-
-// Without loading the answer.
-Deno.bench({
-  name: "Exports made and aligned",
-  fn() {
-    const motherExport = mother.exportJSON();
-    const fatherExport = father.exportJSON();
-    createCompatibleFather(motherExport, fatherExport);
-  },
-});
-
-Deno.bench({
-  name: "Loaded creatures aligned",
+  name: "Aligned",
   fn() {
     createCompatibleFatherFromCreatures(mother, father);
   },
 });
 
-const exportedMother = mother.exportJSON();
-const exportedFather = father.exportJSON();
-
+// As breeding does.
 Deno.bench({
-  name: "From two exports, already made",
+  name: "Aligned and loaded",
   fn() {
-    createCompatibleFather(exportedMother, exportedFather);
+    Creature.fromJSON(createCompatibleFatherFromCreatures(mother, father));
   },
 });
