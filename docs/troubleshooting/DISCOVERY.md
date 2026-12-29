@@ -58,11 +58,13 @@ restricted permissions needs `--allow-ffi` as well.
 ## 🔧 A cache file cannot be used
 
 **Symptom:** a discovery run stops with a `CACHE_UNUSABLE` error that names a
-file in the failure cache.
+file in the failure or success cache.
 
 The file is damaged, was written by another version, or cannot be read or
 written. Check the disk and the permissions. If the file itself is damaged,
-delete that one file: the run then evaluates its candidate again.
+delete that one file. In the failure cache, the run then evaluates its candidate
+again. In the success cache, that one success is not tried again on later
+creatures.
 
 ## 🔧 Setting NEAT_AI_DISCOVERY_LIB_PATH
 

@@ -1,4 +1,5 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
+import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { join } from "@std/path/join";
 import {
   getSuccessfulRemovalDetails,
@@ -194,7 +195,7 @@ Deno.test("getSuccessfulRemovalDetails deduplicates same neuron, keeping best sc
   }
 });
 
-Deno.test("getSuccessfulRemovalDetails skips corrupt entries gracefully", async () => {
+Deno.test("getSuccessfulRemovalDetails names a corrupt entry", async () => {
   const cacheDir = await Deno.makeTempDir({
     prefix: "neat-ai-removal-details-corrupt-",
   });
@@ -226,10 +227,11 @@ Deno.test("getSuccessfulRemovalDetails skips corrupt entries gracefully", async 
       }),
     );
 
-    const result = getSuccessfulRemovalDetails(cacheDir);
-    assertEquals(result.length, 1);
-    assertEquals(result[0].neuronUuid, "hidden-444");
-    assertEquals(result[0].scoreDelta, 0.3);
+    assertThrows(
+      () => getSuccessfulRemovalDetails(cacheDir),
+      DiscoveryError,
+      join(removeLowImpactDir, "corrupt.json"),
+    );
   } finally {
     await Deno.remove(cacheDir, { recursive: true });
   }

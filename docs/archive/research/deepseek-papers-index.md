@@ -58,10 +58,10 @@ configuration so the production path is unchanged when defaults are in effect.
 
 Each row links to the merged PR; full benchmark scripts live under `bench/`
 (`MCMCAdvantageConvergence.ts`, `OnPolicyDistillationBreed.ts`,
-`MuonVsBaseline.ts`, `SpecialistVsMixed.ts`, `SubnetworkHashLookup.ts`) and unit
-tests under `test/` (`NEAT/GroupRelativeAdvantage.ts`,
-`breed/OnPolicyDistillationBreed.ts`, `propagate/MuonOrthogonalisation.ts`,
-`NEAT/SpecialistPipeline.ts`, `discovery/SubnetworkHashIndex.ts`).
+`MuonVsBaseline.ts`, `SpecialistVsMixed.ts`) and unit tests under `test/`
+(`NEAT/GroupRelativeAdvantage.ts`, `breed/OnPolicyDistillationBreed.ts`,
+`propagate/MuonOrthogonalisation.ts`, `NEAT/SpecialistPipeline.ts`,
+`discovery/SubnetworkHashIndex.ts`).
 
 The remaining HIGH-rated entries (R1, MoE, V3, Math, Prover) and the MEDIUM
 Coder note are research-only at this point — no operator was promoted from those
@@ -374,9 +374,9 @@ flowchart LR
     Engram-inspired hash-based subnetwork lookup augmenting the discovery cache.
     **Landed** via PR
     [#2551](https://github.com/stSoftwareAU/NEAT-AI/pull/2551); opt in with
-    `subnetworkIndexSize` (default 50 000; `0` disables). Benchmark
-    (`bench/SubnetworkHashLookup.ts`): ~0.5 µs lookup at 50 k entries, ~10 µs
-    end-to-end per creature.
+    `subnetworkIndexSize` (default 50 000; `0` disables). Benchmark: ~0.5 µs
+    lookup at 50 k entries, ~10 µs end-to-end per creature, measured on the
+    TypeScript index. The index is Rust since #4468, in the `neat-ai` crate.
 - **Linked research-note issue**:
   [#2526](https://github.com/stSoftwareAU/NEAT-AI/issues/2526).
 
