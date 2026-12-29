@@ -1,9 +1,7 @@
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
-import {
-  DEFAULT_PARALLEL_EVALUATION_CONFIG,
-  type RequiredParallelEvaluationConfig,
-} from "@config/ParallelEvaluationConfig.ts";
+import { usualConfig } from "@config/NeatConfig.ts";
+import type { RequiredParallelEvaluationConfig } from "@config/ParallelEvaluationConfig.ts";
 import { DatasetError } from "@errors/DatasetError.ts";
 import { toScorerStrictError } from "@errors/ScorerStrictError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
@@ -24,10 +22,7 @@ import {
   nativeDatasetScoringEligibility,
 } from "../score/NativeDatasetScoringEligibility.ts";
 import { resolveRecurrentDirectorySupport } from "../score/RecurrentDirectoryProbe.ts";
-import {
-  DEFAULT_RACING_CONFIG,
-  type RequiredRacingConfig,
-} from "@config/RacingConfig.ts";
+import type { RequiredRacingConfig } from "@config/RacingConfig.ts";
 import { RacingPolicy, type RacingSummary } from "../score/RacingPolicy.ts";
 import {
   type AbandonedScore,
@@ -228,13 +223,13 @@ export class Fitness {
     this.workers = workers;
     this.feedbackLoop = feedbackLoop;
     this.growth = growth;
-    this.evalConfig = evalConfig ?? DEFAULT_PARALLEL_EVALUATION_CONFIG;
+    this.evalConfig = evalConfig ?? usualConfig().parallelEvaluation;
     this.dataDir = dataDir;
     this.configuredCostName = costName ?? "MSE";
     this.costName = toBuiltInCostName(this.configuredCostName);
     this.outputRangeCount = outputRanges?.length ?? 0;
     this.rustScorer = rustScorer;
-    this.racing = racing ?? DEFAULT_RACING_CONFIG;
+    this.racing = racing ?? usualConfig().racing;
     // `NeatEvolution` never picks fewer than 2 elites, so 2 is the floor here
     // regardless of what a caller configured.
     this.elitism = Math.max(2, Math.floor(elitism ?? 2));

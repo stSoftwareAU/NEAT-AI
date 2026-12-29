@@ -1,22 +1,19 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import {
-  DEFAULT_ADAPTIVE_MUTATION_THRESHOLDS,
-} from "@config/AdaptiveMutationThresholds.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 
 Deno.test("AdaptiveMutationThresholds - defaults are applied", () => {
   const config = createNeatConfig({});
   assertEquals(
     config.adaptiveMutationThresholds.medium,
-    DEFAULT_ADAPTIVE_MUTATION_THRESHOLDS.medium,
+    usualConfig().adaptiveMutationThresholds.medium,
   );
   assertEquals(
     config.adaptiveMutationThresholds.large,
-    DEFAULT_ADAPTIVE_MUTATION_THRESHOLDS.large,
+    usualConfig().adaptiveMutationThresholds.large,
   );
   assertEquals(
     config.adaptiveMutationThresholds.largeTopologyWeight,
-    DEFAULT_ADAPTIVE_MUTATION_THRESHOLDS.largeTopologyWeight,
+    usualConfig().adaptiveMutationThresholds.largeTopologyWeight,
   );
 });
 
@@ -44,7 +41,7 @@ Deno.test("AdaptiveMutationThresholds - partial overrides keep other defaults", 
   assertEquals(config.adaptiveMutationThresholds.large, 200);
   assertEquals(
     config.adaptiveMutationThresholds.largeTopologyWeight,
-    DEFAULT_ADAPTIVE_MUTATION_THRESHOLDS.largeTopologyWeight,
+    usualConfig().adaptiveMutationThresholds.largeTopologyWeight,
   );
 });
 

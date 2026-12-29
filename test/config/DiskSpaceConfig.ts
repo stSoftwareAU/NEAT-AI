@@ -8,7 +8,6 @@
 
 import { assertEquals, assertThrows } from "@std/assert";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import { parseDiskSpaceConfig } from "@config/NeatConfigParsers.ts";
 
 // ── Default values ──────────────────────────────────────────────────
 
@@ -80,27 +79,21 @@ Deno.test("DiskSpaceConfig allows equal thresholds", () => {
   assertEquals(config.discoveryDiskSpace.criticalFreeDiskMB, 300);
 });
 
-// ── Parser unit tests ───────────────────────────────────────────────
-
-Deno.test("parseDiskSpaceConfig applies defaults when no overrides", () => {
-  const result = parseDiskSpaceConfig(undefined);
-  assertEquals(result.minFreeDiskMB, 500);
-  assertEquals(result.criticalFreeDiskMB, 100);
-  assertEquals(result.enabled, true);
-});
-
-Deno.test("parseDiskSpaceConfig merges partial overrides", () => {
-  const result = parseDiskSpaceConfig({ minFreeDiskMB: 800 });
-  assertEquals(result.minFreeDiskMB, 800);
-  assertEquals(result.criticalFreeDiskMB, 100);
-  assertEquals(result.enabled, true);
-});
-
-Deno.test("parseDiskSpaceConfig allows zero thresholds", () => {
-  const result = parseDiskSpaceConfig({
-    minFreeDiskMB: 0,
-    criticalFreeDiskMB: 0,
+Deno.test("DiskSpaceConfig merges partial overrides with the defaults", () => {
+  const config = createNeatConfig({
+    discoveryDiskSpace: { minFreeDiskMB: 800 },
   });
-  assertEquals(result.minFreeDiskMB, 0);
-  assertEquals(result.criticalFreeDiskMB, 0);
+  assertEquals(config.discoveryDiskSpace, {
+    enabled: true,
+    minFreeDiskMB: 800,
+    criticalFreeDiskMB: 100,
+  });
+});
+
+Deno.test("DiskSpaceConfig allows zero thresholds", () => {
+  const config = createNeatConfig({
+    discoveryDiskSpace: { minFreeDiskMB: 0, criticalFreeDiskMB: 0 },
+  });
+  assertEquals(config.discoveryDiskSpace.minFreeDiskMB, 0);
+  assertEquals(config.discoveryDiskSpace.criticalFreeDiskMB, 0);
 });

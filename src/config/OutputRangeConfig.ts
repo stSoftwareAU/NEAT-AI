@@ -25,6 +25,3 @@ export interface OutputRange {
  * Used internally after defaults have been applied.
  */
 export type RequiredOutputRange = Required<OutputRange>;
-
-/** Default penalty weight applied when not specified per range. */
-export const DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT = 1.0;

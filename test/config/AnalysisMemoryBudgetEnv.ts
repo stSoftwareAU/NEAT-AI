@@ -1,24 +1,14 @@
 /**
- * Tests for the Discovery analysis memory-budget env resolver (Issue #3565).
- *
- * These exercise the pure env → override mapping with an injected reader, so
- * they are hermetic and never touch the real process environment.
+ * Tests for the Discovery analysis memory budget read from the environment
+ * (Issue #3565), with an injected reader so that they never touch the real
+ * process environment.
  */
+import { createNeatConfig } from "@config/NeatConfig.ts";
+import type { MemoryConfig } from "@config/MemoryConfig.ts";
 import { assert, assertEquals } from "@std/assert";
-import {
-  ANALYSIS_MEMORY_BUDGET_ENV,
-  mergeAnalysisMemoryBudgetDefault,
-  resolveAnalysisMemoryBudgetEnvMb,
-} from "@config/AnalysisMemoryBudgetEnv.ts";
-import { parseMemoryConfig } from "@config/parsers/RuntimeParsers.ts";
-import type { Logger } from "@utils/Logger.ts";
+import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 
-/** Build an env getter from a plain record for hermetic tests. */
-function envFrom(
-  map: Record<string, string>,
-): { get(key: string): string | undefined } {
-  return { get: (k) => (k in map ? map[k] : undefined) };
-}
+const ANALYSIS_MEMORY_BUDGET_ENV = "DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB";
 
 /** Minimal recording logger capturing warnings. */
 function makeRecordingLogger(): { logger: Logger; warnings: string[] } {
@@ -32,30 +22,38 @@ function makeRecordingLogger(): { logger: Logger; warnings: string[] } {
   return { logger, warnings };
 }
 
-Deno.test("resolveAnalysisMemoryBudgetEnvMb: unset env yields no budget", () => {
-  assertEquals(resolveAnalysisMemoryBudgetEnvMb(envFrom({})), undefined);
-});
+/** The memory settings for `memory`, with `raw` exported by the runner. */
+function resolved(raw?: string, memory?: MemoryConfig) {
+  const { logger, warnings } = makeRecordingLogger();
+  const prior = getLogger();
+  setLogger(logger);
+  try {
+    const config = createNeatConfig({ memory, logger }, {
+      get: (name) => name === ANALYSIS_MEMORY_BUDGET_ENV ? raw : undefined,
+    });
+    return { memory: config.memory, warnings };
+  } finally {
+    setLogger(prior);
+  }
+}
 
-Deno.test("resolveAnalysisMemoryBudgetEnvMb: positive integer is the budget", () => {
+Deno.test("analysis memory budget: unset env yields no budget", () => {
+  assertEquals(resolved().memory.maxAnalysisMemoryMb, 0);
   assertEquals(
-    resolveAnalysisMemoryBudgetEnvMb(
-      envFrom({ [ANALYSIS_MEMORY_BUDGET_ENV]: " 2048 " }),
-    ),
-    2048,
+    resolved(undefined, { maxAnalysisMemoryMb: 128 }).memory
+      .maxAnalysisMemoryMb,
+    128,
   );
 });
 
-Deno.test("resolveAnalysisMemoryBudgetEnvMb: invalid values warn and fall back", () => {
+Deno.test("analysis memory budget: positive integer is the budget", () => {
+  assertEquals(resolved(" 2048 ").memory.maxAnalysisMemoryMb, 2048);
+});
+
+Deno.test("analysis memory budget: invalid values warn and fall back", () => {
   for (const raw of ["0", "-512", "abc", "1024.5", "Infinity"]) {
-    const { logger, warnings } = makeRecordingLogger();
-    assertEquals(
-      resolveAnalysisMemoryBudgetEnvMb(
-        envFrom({ [ANALYSIS_MEMORY_BUDGET_ENV]: raw }),
-        logger,
-      ),
-      undefined,
-      `${raw} must not activate a budget`,
-    );
+    const { memory, warnings } = resolved(raw);
+    assertEquals(memory.maxAnalysisMemoryMb, 0, `${raw} must not set a budget`);
     assertEquals(warnings.length, 1, `${raw} must warn loudly`);
     assert(
       warnings[0].includes(ANALYSIS_MEMORY_BUDGET_ENV),
@@ -64,46 +62,27 @@ Deno.test("resolveAnalysisMemoryBudgetEnvMb: invalid values warn and fall back",
   }
 });
 
-Deno.test("resolveAnalysisMemoryBudgetEnvMb: empty value is unconfigured, not invalid", () => {
-  const { logger, warnings } = makeRecordingLogger();
-  assertEquals(
-    resolveAnalysisMemoryBudgetEnvMb(
-      envFrom({ [ANALYSIS_MEMORY_BUDGET_ENV]: "   " }),
-      logger,
-    ),
-    undefined,
-  );
+Deno.test("analysis memory budget: empty value is unconfigured, not invalid", () => {
+  const { memory, warnings } = resolved("   ");
+  assertEquals(memory.maxAnalysisMemoryMb, 0);
   assertEquals(warnings, []);
 });
 
-Deno.test("mergeAnalysisMemoryBudgetDefault: no env budget leaves overrides untouched", () => {
-  assertEquals(
-    mergeAnalysisMemoryBudgetDefault(undefined, undefined),
-    undefined,
-  );
-  const user = { maxAnalysisMemoryMb: 128 };
-  assertEquals(mergeAnalysisMemoryBudgetDefault(user, undefined), user);
+Deno.test("analysis memory budget: env joins the other memory options", () => {
+  const { memory } = resolved("4096", { enabled: false });
+  assertEquals(memory.maxAnalysisMemoryMb, 4096);
+  assertEquals(memory.enabled, false);
 });
 
-Deno.test("mergeAnalysisMemoryBudgetDefault: env seeds the budget when unset", () => {
-  assertEquals(mergeAnalysisMemoryBudgetDefault(undefined, 4096), {
-    maxAnalysisMemoryMb: 4096,
-  });
+Deno.test("analysis memory budget: explicit option wins over env", () => {
   assertEquals(
-    mergeAnalysisMemoryBudgetDefault({ enabled: false }, 4096),
-    { maxAnalysisMemoryMb: 4096, enabled: false },
-  );
-});
-
-Deno.test("mergeAnalysisMemoryBudgetDefault: explicit option wins over env", () => {
-  assertEquals(
-    mergeAnalysisMemoryBudgetDefault({ maxAnalysisMemoryMb: 512 }, 4096),
-    { maxAnalysisMemoryMb: 512 },
+    resolved("4096", { maxAnalysisMemoryMb: 512 }).memory.maxAnalysisMemoryMb,
+    512,
   );
   // An explicit 0 is a deliberate "no budget" and must not be re-seeded.
   assertEquals(
-    mergeAnalysisMemoryBudgetDefault({ maxAnalysisMemoryMb: 0 }, 4096),
-    { maxAnalysisMemoryMb: 0 },
+    resolved("4096", { maxAnalysisMemoryMb: 0 }).memory.maxAnalysisMemoryMb,
+    0,
   );
 });
 
@@ -124,10 +103,12 @@ console.log(JSON.stringify([${
       `createNeatConfig(${o}).memory.maxAnalysisMemoryMb`
     ).join(",")
   }]));`;
-  // A cleared environment (plus the few variables Deno needs to find its cache)
+  // A cleared environment (plus the few variables that find Deno's cache and the Rust library)
   // guarantees the "unset" case really is unset, whatever the parent carries.
   const passThrough: Record<string, string> = {};
-  for (const key of ["PATH", "HOME", "DENO_DIR", "TMPDIR"]) {
+  for (
+    const key of ["PATH", "HOME", "DENO_DIR", "TMPDIR", "NEAT_AI_LIB_PATH"]
+  ) {
     const value = Deno.env.get(key);
     if (value !== undefined) passThrough[key] = value;
   }
@@ -160,16 +141,4 @@ Deno.test("createNeatConfig: runner-exported budget seeds memory.maxAnalysisMemo
 Deno.test("createNeatConfig: budget stays off when the runner exports nothing", async () => {
   const [unset] = await budgetsFromChild({}, ["{}"]);
   assertEquals(unset, 0, "behaviour is unchanged without the env variable");
-});
-
-Deno.test("env budget flows through parseMemoryConfig to the parsed config", () => {
-  const parsed = parseMemoryConfig(
-    mergeAnalysisMemoryBudgetDefault(
-      undefined,
-      resolveAnalysisMemoryBudgetEnvMb(
-        envFrom({ [ANALYSIS_MEMORY_BUDGET_ENV]: "3072" }),
-      ),
-    ),
-  );
-  assertEquals(parsed.maxAnalysisMemoryMb, 3072);
 });
