@@ -40,11 +40,21 @@ pub struct Candidate<'a> {
 impl<'a> Candidate<'a> {
     /// The kind of change, such as `add-neurons`.
     pub fn change_type(&self) -> Result<&'a str, Error> {
-        self.change
-            .get("type")
-            .and_then(JsonValue::as_str)
-            .ok_or_else(|| Error::invalid("a discovery candidate needs a change type"))
+        change_type(self.change)
     }
+}
+
+/// The kind of `change`, such as `add-neurons`.
+pub(super) fn change_type(change: &JsonObject) -> Result<&str, Error> {
+    let change_type = change.get("type").and_then(JsonValue::as_str);
+    change_type.ok_or_else(|| Error::invalid("a discovery candidate needs a change type"))
+}
+
+/// The neuron that `change` removes, if it removes one.
+pub(super) fn removed_neuron(change: &JsonObject) -> Option<&JsonValue> {
+    ["removalCandidate", "harmfulNeuronCandidate"]
+        .iter()
+        .find_map(|name| present(object(change, name)?, "neuronUuid"))
 }
 
 /// The name of the cache file for `candidate`, without `.json`.
@@ -60,15 +70,10 @@ pub fn build_cache_key(candidate: &Candidate) -> Result<String, Error> {
             Some(details) => added_neuron(details)?,
             None => structure(candidate)?,
         },
-        "remove-low-impact" | "remove-neuron" => {
-            let removed = ["removalCandidate", "harmfulNeuronCandidate"]
-                .iter()
-                .find_map(|&name| present(object(change, name)?, "neuronUuid"));
-            match removed {
-                Some(uuid) => text(uuid),
-                None => structure(candidate)?,
-            }
-        }
+        "remove-low-impact" | "remove-neuron" => match removed_neuron(change) {
+            Some(uuid) => text(uuid),
+            None => structure(candidate)?,
+        },
         "remove-synapse" => {
             let details = object(change, "synapseDetails").ok_or_else(|| {
                 Error::invalid(
