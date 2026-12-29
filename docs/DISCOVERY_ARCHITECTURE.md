@@ -235,7 +235,7 @@ graph TD
     end
 
     subgraph filtering["Candidate Filtering & Scoring"]
-        CF["CandidateFiltering.ts\nSlot allocation, diversity, weighted sampling"]:::filtering
+        CF["CandidateFiltering.ts\nFailure-cache lookups, then the choice in Rust"]:::filtering
         CS["CandidateScoring.ts\nExpected improvement calculations"]:::filtering
         CD["CandidateDescriptions.ts\nHuman-readable descriptions"]:::filtering
     end
@@ -244,10 +244,12 @@ graph TD
         SC["SuccessCache.ts\nSuccessful candidate storage"]:::cache
         FC["FailureCache.ts\nFailed candidate lookup & storage"]:::cache
         DCE["DiscoveryCacheEviction.ts\nCache pruning & retention"]:::cache
-        NA["neat-ai crate (Rust)\nCache keys, entries & eviction"]:::cache
+        NA["neat-ai crate (Rust)\nCache keys, entries & eviction,\nchoice of candidates"]:::cache
 
         SC & FC & DCE --> NA
     end
+
+    CF --> NA
 
     subgraph diag["Diagnostics & Validation"]
         DD["DiscoveryDiagnostics.ts\nPer-changeType success/failure rates"]:::diagnostics
@@ -442,7 +444,7 @@ flowchart TD
 
     subgraph discDir["src/discovery/"]
         DCB["DiscoveryCandidates.ts\nbuildDiscoveryCandidates(creature, discoveryResult)"]:::disc
-        CFL["CandidateFiltering.ts\nfilterCandidatesForEvaluation(candidates, failureCache)"]:::disc
+        CFL["CandidateFiltering.ts\nfilterCandidatesForEvaluation(candidates, threadCount, config, deps)"]:::disc
         DRE["DiscoveryRunnerEvaluation.ts\nevaluateDiscoveryTasks(candidates, workers)"]:::disc
         CER["SuccessCache.ts / FailureCache.ts\ncacheEvaluationResults(results)"]:::cache
     end
@@ -712,8 +714,10 @@ without waiting for Phase 2 combination building.
 
 ## 🎛️ Candidate Filtering Detail
 
-`CandidateFiltering.ts` implements a multi-stage slot allocation strategy that
-balances **evaluation budget** against **exploration breadth**.
+The choice is Rust, in the `neat-ai` crate's `candidate_selection.rs`. It
+allocates slots in stages that balance **evaluation budget** against
+**exploration breadth**. `CandidateFiltering.ts` looks the candidates up in the
+failure cache, draws the random numbers and calls it.
 
 **Stage 1 — Failure cache pre-filter:** Remove candidates matching cached
 failure keys before any slot allocation. This ensures failed candidates never
@@ -726,9 +730,8 @@ guarantees each type gets evaluation time regardless of expected improvement
 scores.
 
 **Stage 3 — Weighted sampling:** Fill remaining slots via roulette-wheel
-selection (`weightedSampleWithoutReplacement()`), weighted by expected
-creature-level improvement. Candidates with higher predicted gains are more
-likely to be selected.
+selection without replacement, weighted by expected creature-level improvement.
+Candidates with higher predicted gains are more likely to be selected.
 
 **Stage 4 — Removal candidate selection:** Removal candidates use a separate
 slot pool. The filter prefers **novel** removal candidates over those already
