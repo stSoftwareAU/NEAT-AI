@@ -1,6 +1,4 @@
 import { Creature } from "@creature";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 /**
  * v0.121.5
@@ -46,14 +44,9 @@ creature.clearState();
 const inputs = makeInputs(creature);
 
 export function perform() {
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
-
   for (let i = 0; i < 100; i++) {
     const input = inputs[i % inputs.length];
-    creature.activateAndTrace(input, false, sparseConfig);
+    creature.activateAndTrace(input, false);
   }
 }
 
