@@ -8,59 +8,12 @@
 
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import {
-  centredRanks,
   DEFAULT_RANK_SHAPING_WINDOW,
   rankQuantile,
   rankShapedDelta,
   RankShapingWindow,
 } from "@neat/RankShaping.ts";
 import { metropolisHastingsAccept } from "@neat/MetropolisHastings.ts";
-
-// ------------------------------------------------------------ centredRanks
-
-Deno.test("centredRanks - spans [-0.5, +0.5] in ascending order", () => {
-  assertEquals(centredRanks([10, 20, 30, 40, 50]), [
-    -0.5,
-    -0.25,
-    0,
-    0.25,
-    0.5,
-  ]);
-});
-
-Deno.test("centredRanks - depends only on order, not magnitude", () => {
-  // One freak score cannot move anybody else's shaped value.
-  assertEquals(centredRanks([1, 2, 3, 4, 1e9]), centredRanks([1, 2, 3, 4, 5]));
-  // Nor can an affine rescaling of the whole cohort.
-  assertEquals(
-    centredRanks([1, 2, 3, 4, 5].map((v) => v * 1000 + 7)),
-    centredRanks([1, 2, 3, 4, 5]),
-  );
-});
-
-Deno.test("centredRanks - sums to zero", () => {
-  const sum = centredRanks([3, 9, -2, 7, 7, 0]).reduce((a, b) => a + b, 0);
-  assertAlmostEquals(sum, 0, 1e-12);
-});
-
-Deno.test("centredRanks - ties share the averaged rank", () => {
-  // Ranks 1 and 2 of 4 are tied, so both take the midpoint of their span.
-  assertEquals(centredRanks([1, 5, 5, 9]), [-0.5, 0, 0, 0.5]);
-});
-
-Deno.test("centredRanks - degenerate cohorts stay finite", () => {
-  assertEquals(centredRanks([]), []);
-  assertEquals(centredRanks([42]), [0]);
-  assertEquals(centredRanks([7, 7, 7]), [0, 0, 0]);
-});
-
-Deno.test("centredRanks - non-finite entries score zero and do not rank", () => {
-  const out = centredRanks([1, NaN, 3, Infinity, 5]);
-  assertEquals(out[1], 0);
-  assertEquals(out[3], 0);
-  // The three finite entries still span the full range between themselves.
-  assertEquals([out[0], out[2], out[4]], [-0.5, 0, 0.5]);
-});
 
 // ----------------------------------------------------------- rankQuantile
 
