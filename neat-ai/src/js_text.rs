@@ -101,12 +101,41 @@ fn end_line(depth: usize, out: &mut String) {
     out.push_str(&"  ".repeat(depth));
 }
 
+/// `value.toExponential(places)`, for a finite `value`.
+pub fn to_exponential(value: f64, places: usize) -> String {
+    let sign = if value < 0.0 { "-" } else { "" };
+    let (digits, exponent) = rounded(value, places + 1);
+    format!("{sign}{}", exponential(&digits, exponent))
+}
+
+fn exponential(digits: &str, exponent: i32) -> String {
+    let point = if digits.len() > 1 { "." } else { "" };
+    format!("{}{point}{}e{exponent:+}", &digits[..1], &digits[1..])
+}
+
 /// `value.toPrecision(figures)`, for a finite `value`.
+pub fn to_precision(value: f64, figures: usize) -> String {
+    let sign = if value < 0.0 { "-" } else { "" };
+    let (kept, exponent) = rounded(value, figures);
+    if exponent < -6 || exponent >= figures as i32 {
+        return format!("{sign}{}", exponential(&kept, exponent));
+    }
+    if exponent < 0 {
+        let zeros = "0".repeat((-exponent - 1) as usize);
+        return format!("{sign}0.{zeros}{kept}");
+    }
+    let whole = exponent as usize + 1;
+    if whole == figures {
+        return format!("{sign}{kept}");
+    }
+    format!("{sign}{}.{}", &kept[..whole], &kept[whole..])
+}
+
+/// The first `figures` digits of `value`, and the power of ten of the first.
 ///
 /// Rust rounds a tie to the even digit and JavaScript rounds it up, so the
 /// digits are rounded here, from the number written out in full.
-pub fn to_precision(value: f64, figures: usize) -> String {
-    let sign = if value < 0.0 { "-" } else { "" };
+fn rounded(value: f64, figures: usize) -> (String, i32) {
     // No f64 has more significant digits than this, so nothing is rounded yet.
     let text = format!("{:.770e}", value.abs());
     let (digits, exponent) = text.split_once('e').expect("{:e} writes an exponent");
@@ -129,20 +158,7 @@ pub fn to_precision(value: f64, figures: usize) -> String {
         }
     }
     let kept = String::from_utf8(kept).expect("the digits are ASCII");
-
-    if exponent < -6 || exponent >= figures as i32 {
-        let point = if figures > 1 { "." } else { "" };
-        return format!("{sign}{}{point}{}e{exponent:+}", &kept[..1], &kept[1..]);
-    }
-    if exponent < 0 {
-        let zeros = "0".repeat((-exponent - 1) as usize);
-        return format!("{sign}0.{zeros}{kept}");
-    }
-    let whole = exponent as usize + 1;
-    if whole == figures {
-        return format!("{sign}{kept}");
-    }
-    format!("{sign}{}.{}", &kept[..whole], &kept[whole..])
+    (kept, exponent)
 }
 
 #[cfg(test)]
@@ -194,6 +210,20 @@ mod tests {
         ] {
             assert_eq!(parse_float(text), expected, "{text:?}");
         }
+    }
+
+    #[test]
+    fn to_exponential_reads_as_javascript_writes_it() {
+        for (value, expected) in [
+            (0.0, "0.00e+0"),
+            (1.125, "1.13e+0"),
+            (-0.001, "-1.00e-3"),
+            (99950.0, "1.00e+5"),
+            (1e-10, "1.00e-10"),
+        ] {
+            assert_eq!(to_exponential(value, 2), expected, "{value}");
+        }
+        assert_eq!(to_exponential(25.0, 0), "3e+1");
     }
 
     #[test]

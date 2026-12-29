@@ -97,7 +97,9 @@ with the loop.
 The crate is in [`neat-ai/`](../neat-ai). Its first pieces are the discovery
 failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)) and
 success cache ([#4468](https://github.com/stSoftwareAU/NEAT-AI/issues/4468)),
-parts of #4455. It also holds the training orchestration
+and the choice of which candidates to try
+([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)), parts of #4455.
+It also holds the training orchestration
 ([#4489](https://github.com/stSoftwareAU/NEAT-AI/issues/4489)), part of
 [#4456](https://github.com/stSoftwareAU/NEAT-AI/issues/4456).
 

@@ -107,6 +107,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   which the engine leaves out, now survive training. Update the library together
   with the package: `./scripts/runlib.sh`.
 
+- **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
+  try, and the TypeScript that did is deleted. The same random numbers choose
+  the same candidates and log the same lines, with one difference: a description
+  that gives no usable impact, such as `impact: e`, counts as an unknown one.
+  Discovery never writes such a description. Update the library together with
+  the package: `./scripts/runlib.sh`.
 - **BREAKING — Issue #4468:** the discovery success cache and its subnetwork
   index run in Rust, in `libneat_ai`, beside the failure cache. Entries written
   before still work, and new ones are the same bytes under the same names.
