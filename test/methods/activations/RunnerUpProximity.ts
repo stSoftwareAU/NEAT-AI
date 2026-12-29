@@ -1,7 +1,6 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import {
   RUNNER_UP_PROXIMITY_FLOOR,
   RUNNER_UP_PROXIMITY_WINDOW,
@@ -96,12 +95,7 @@ function traceExtremum(squash: "MAXIMUM" | "MINIMUM"): Creature {
   });
   creature.validate();
 
-  const config = createBackPropagationConfig({ disableRandomSamples: true });
-  creature.activateAndTrace(
-    new Float32Array([1, 1, 1]),
-    false,
-    new SparseConfig(creature.exportJSON(), config),
-  );
+  creature.activateAndTrace(new Float32Array([1, 1, 1]), false);
   return creature;
 }
 

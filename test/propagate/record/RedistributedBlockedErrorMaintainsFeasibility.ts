@@ -3,8 +3,6 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
 import { ABSOLUTE } from "@methods/activations/types/ABSOLUTE.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test(
   "Creature.record: redistributed blocked error must not make a previously-feasible parent target infeasible (ABSOLUTE)",
@@ -70,15 +68,7 @@ Deno.test(
 
     const creature = Creature.fromJSON(creatureJSON);
 
-    const config = createBackPropagationConfig({
-      sparseRatio: 1,
-      disableRandomSamples: true,
-    });
-    const sparseConfig = new SparseConfig(
-      creature.exportJSON(),
-      config,
-    );
-    creature.activateAndTrace(new Float32Array([1]), false, sparseConfig);
+    creature.activateAndTrace(new Float32Array([1]), false);
 
     // Current output is ~1.101. Request 0 so record-time error is negative.
     const expected = new Float32Array([0]);

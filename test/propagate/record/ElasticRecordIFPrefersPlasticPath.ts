@@ -4,8 +4,6 @@ import { Creature } from "@creature";
 import { ArcTan } from "@methods/activations/types/ArcTan.ts";
 import { IF } from "@methods/activations/aggregate/IF.ts";
 import { ReLU } from "@methods/activations/types/ReLU.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test("record(IF): prefers plastic positive-branch paths over saturated ArcTan parents", () => {
   // IF output chooses positive branch when condition > 0.
@@ -52,12 +50,7 @@ Deno.test("record(IF): prefers plastic positive-branch paths over saturated ArcT
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.activateAndTrace(new Float32Array([1, 1]), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array([1, 1]), false);
 
   const discoverMap = creature.record(new Float32Array([0]));
   // Neuron IDs are deterministic integers derived from UUID strings:
