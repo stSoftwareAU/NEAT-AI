@@ -55,8 +55,9 @@ trainer takes only `MSE`, `MAE` and `RMSE` (Issue #4309). `CROSS_ENTROPY`,
 `libneat_ai_backpropagation` loads before the first generation and throws
 `RustTrainDirError` (`LIBRARY_MISSING`) naming the paths searched if it does not
 (Issue #4262). Training also needs NEAT-AI's own `libneat_ai`, and the run stops
-at start-up when that cannot be loaded (Issue #4489). Set `trainPerGen: 0` to
-evolve without backprop; training then needs neither library.
+at start-up when that cannot be loaded or is too old to have the training calls
+(Issue #4489). Set `trainPerGen: 0` to evolve without backprop; training then
+needs neither library.
 
 **How the default is chosen**
 

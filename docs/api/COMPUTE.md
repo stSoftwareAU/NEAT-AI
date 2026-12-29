@@ -96,8 +96,9 @@ in-process native work could not be released if its worker were quarantined
 than `MSE`, `MAE` or `RMSE` with `RustTrainDirError` (`COST`) (Issue #4309),
 then loads the library once before starting workers and throws
 `RustTrainDirError` (`LIBRARY_MISSING`) naming the searched paths when it cannot
-(Issue #4262). It also stops at start-up when `libneat_ai` cannot be loaded,
-because training needs both libraries (Issue #4489). See
+(Issue #4262). It also stops at start-up when `libneat_ai` cannot be loaded or
+is too old to have the training calls, because training needs both libraries
+(Issue #4489). See
 [Exiting when a worker cannot be stopped](../config/WORKERS.md#-exiting-when-a-worker-cannot-be-stopped).
 
 ## 🗃️ WASM cache control

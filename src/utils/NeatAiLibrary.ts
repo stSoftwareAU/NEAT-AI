@@ -108,15 +108,6 @@ function neatAi(): NeatAiLibrary["symbols"] {
   return library.symbols;
 }
 
-/**
- * Opens the library now, so that a run which needs it fails at start-up.
- *
- * @throws DiscoveryError as {@link openNeatAiLibrary} does.
- */
-export function ensureNeatAiLibrary(): void {
-  neatAi();
-}
-
 /** Closes the library if it is open. The next call opens it again. */
 export function closeNeatAiLibrary(): void {
   library?.close();
