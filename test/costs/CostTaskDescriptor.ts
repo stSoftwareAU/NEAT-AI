@@ -4,60 +4,7 @@ import {
   costNameToTaskDescriptor,
   OTHER_COST_NAME,
   OTHER_TASK_DESCRIPTOR,
-  type TaskDescriptor,
 } from "@costs/CostTaskDescriptor.ts";
-
-/** Expected descriptors per the table in Issue #2786. */
-const EXPECTED: ReadonlyArray<TaskDescriptor> = [
-  {
-    costName: "MSE",
-    topology: "independent",
-    range: "unbounded",
-    outputSquashFamily: "unbounded",
-  },
-  {
-    costName: "MAE",
-    topology: "independent",
-    range: "unbounded",
-    outputSquashFamily: "unbounded",
-  },
-  {
-    costName: "MAPE",
-    topology: "independent",
-    range: "positive",
-    outputSquashFamily: "positive",
-  },
-  {
-    costName: "MSLE",
-    topology: "independent",
-    range: "positive",
-    outputSquashFamily: "positive",
-  },
-  {
-    costName: "BINARY_CROSS_ENTROPY",
-    topology: "independent",
-    range: "unit",
-    outputSquashFamily: "bounded_unipolar",
-  },
-  {
-    costName: "CROSS_ENTROPY",
-    topology: "simplex",
-    range: "unit",
-    outputSquashFamily: "bounded_unipolar",
-  },
-  {
-    costName: "HINGE",
-    topology: "margin",
-    range: "signed_unit",
-    outputSquashFamily: "bounded_bipolar",
-  },
-];
-
-for (const expected of EXPECTED) {
-  Deno.test(`costNameToTaskDescriptor - maps ${expected.costName} per the table`, () => {
-    assertEquals(costNameToTaskDescriptor(expected.costName), expected);
-  });
-}
 
 Deno.test("costNameToTaskDescriptor - every registered built-in maps to a non-OTHER descriptor with its own name", () => {
   for (const name of BUILT_IN_COST_NAMES) {

@@ -21,7 +21,6 @@ import { accumulationCostFor } from "@costs/BuiltInCost.ts";
 import type { Creature } from "@creature";
 import { WasmError } from "@errors/WasmError.ts";
 import { runnerUpProximity } from "@methods/activations/aggregate/RunnerUpProximity.ts";
-import type { SparseConfigLike } from "@propagate/sparse/SparseConfigLike.ts";
 import { getLogger } from "@utils/Logger.ts";
 import {
   clearWasmCompilationCache,
@@ -244,7 +243,6 @@ export function activateAndTraceWasm(
   creature: Creature,
   input: Float32Array,
   feedbackLoop: boolean,
-  sparseConfig: SparseConfigLike,
 ): Float32Array {
   if (!creature.cachedWasmActivation) {
     creature.cachedWasmActivation = getOrCompileWasmModule(creature) ??
@@ -295,17 +293,15 @@ export function activateAndTraceWasm(
       }
     }
 
-    applyWasmTraceData(creature, wasmResult.traceEntries, sparseConfig);
+    applyWasmTraceData(creature, wasmResult.traceEntries);
 
     for (let i = creature.input; i < neurons.length; i++) {
       const n = neurons[i];
       // Resolve an alias such as RELU to its canonical name, so what follows a
       // trace (training, compaction, export) sees one name per squash.
       if (n.squash) n.findSquash();
-      if (sparseConfig.propagateNeeded(n.id)) {
-        creature.state.node(n.index).hintValue =
-          wasmResult.hintValues[i - creature.input];
-      }
+      creature.state.node(n.index).hintValue =
+        wasmResult.hintValues[i - creature.input];
     }
 
     return wasmResult.outputs;
@@ -328,7 +324,6 @@ export function activateAndTraceWasm(
 function applyWasmTraceData(
   creature: Creature,
   traceEntries: Array<{ neuronRelativeIndex: number; traceInfo: number }>,
-  sparseConfig: SparseConfigLike,
 ): void {
   const neurons = creature.neurons;
 
@@ -337,7 +332,6 @@ function applyWasmTraceData(
     if (neuronIdx >= neurons.length) continue;
 
     const neuron = neurons[neuronIdx];
-    if (!sparseConfig.traceNeeded(neuron.id)) continue;
 
     const inwardList = creature.inwardConnections(neuronIdx);
     if (inwardList.length === 0) continue;
@@ -402,10 +396,9 @@ function applyWasmTraceData(
     }
   }
 
-  // For non-aggregate neurons that need tracing, mark all synapses as used
+  // Every synapse into a non-aggregate neuron is used
   for (let i = creature.input; i < neurons.length; i++) {
     const n = neurons[i];
-    if (!sparseConfig.traceNeeded(n.id)) continue;
 
     const squash = n.squash ?? "IDENTITY";
     if (squash === "MINIMUM" || squash === "MAXIMUM" || squash === "IF") {

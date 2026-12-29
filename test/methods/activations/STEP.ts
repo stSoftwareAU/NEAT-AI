@@ -3,8 +3,6 @@ import { derivative, squash, unSquash } from "@wasm/ActivationMethods.ts";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { STEP } from "@methods/activations/types/STEP.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -20,15 +18,11 @@ Deno.test("STEP - creature activation matches JS squash", () => {
     output: 1,
   };
   const creature = Creature.fromJSON(json);
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
     const data = new Float32Array([a]);
-    const actual = creature.activateAndTrace(data, false, sparseConfig)[0];
-    const actual2 = creature.activateAndTrace(data, false, sparseConfig)[0];
+    const actual = creature.activateAndTrace(data, false)[0];
+    const actual2 = creature.activateAndTrace(data, false)[0];
 
     assert(
       Math.abs(actual - actual2) < 0.00000001,
