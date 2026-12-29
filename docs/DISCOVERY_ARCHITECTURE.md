@@ -601,8 +601,9 @@ allocates slots in stages that balance **evaluation budget** against
 first, and draws the random numbers from the `seed` option.
 
 **Stage 1 — Failure cache pre-filter:** Remove candidates matching cached
-failure keys before any slot allocation. This ensures failed candidates never
-consume evaluation capacity.
+failure keys before any slot allocation, so that they take nothing away from new
+ones. When every candidate failed before, the best are tried again, one for each
+thread (`discoveryFailureCacheBypassOnDrought`).
 
 **Stage 2 — Category diversity:** Reserve minimum slots per change type
 (configurable via `discoveryMinCandidatesPerCategory`). Categories include

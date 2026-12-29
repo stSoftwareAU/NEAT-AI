@@ -176,7 +176,7 @@ Nobody sets these, but the default drives live behaviour, so the knob stays.
 | `discoveryRustFlushBytes`              | `50 MiB`                   | `rustFlushBytesThreshold` — the real payload-size flush trigger.                                                      |
 | `discoveryAnalysisChunkSize`           | `2`                        | Chunk size forwarded to the Rust analysis call; `0` would mean unchunked.                                             |
 | `discoveryAnalysisPerChunkMaxMs`       | `120_000`                  | Live per-chunk deadline that stops one slow Rust call eating the whole budget.                                        |
-| `discoveryFailureCacheBypassOnDrought` | `true`                     | The #3072 drought bypass is **on** by default.                                                                        |
+| `discoveryFailureCacheBypassOnDrought` | `true`                     | The #3072 drought bypass is **on** by default (#4591).                                                                |
 | `discoveryReplayMaxSingles`            | `max(2 × threads, 10)`     | Real cap on single-candidate replays.                                                                                 |
 | `discoveryReplayMaxPairwise`           | `10`                       | No effect: replay does not try pairs (found with #4473).                                                              |
 | `discoveryReplayMaxTriples`            | `8`                        | No effect: replay does not try triples (found with #4473).                                                            |

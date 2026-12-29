@@ -71,7 +71,7 @@ pub struct Rules<'a> {
     /// How many removals to try, on top of the other slots.
     pub removals: usize,
     /// Whether to try the best of the changes that failed before again, one for
-    /// each thread. For a creature that nothing new has improved for a while.
+    /// each thread. For a creature that there is nothing new to try for.
     pub retry_failures: bool,
     /// The neurons whose removal worked before, if that is known. The others
     /// are tried first.

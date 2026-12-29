@@ -585,12 +585,10 @@ export interface NeatArguments {
   discoverySuccessCacheDir?: string;
 
   /**
-   * Meant to try the best of the changes that failed before once more, while a
-   * creature has not got better for a long time (Issue #3072).
-   *
-   * It has no effect at present: nothing tells the choice of candidates that a
-   * creature is in such a drought. A change in the failure cache is never tried
-   * again until it expires.
+   * Whether to try the best of the changes that failed before once more, one
+   * for each thread, when all that discovery finds for a creature has failed
+   * before (Issues #3072, #4591). The creature may have changed since then. With
+   * `false` nothing is tried until the entries in the failure cache expire.
    *
    * Defaults to true.
    */

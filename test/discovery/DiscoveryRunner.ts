@@ -7,7 +7,7 @@ import type { DiscoveryDirResult } from "@discovery/DiscoveryRunner.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { Costs } from "../../src/Costs.ts";
-import { HOW, names, withData } from "./_withData.ts";
+import { HOW, makeCreature, names, withData } from "./_withData.ts";
 
 /**
  * A whole discovery cycle through the Rust library: the options that reach it,
@@ -82,6 +82,43 @@ Deno.test(
       assertEquals(second.original, first.original);
       assertEquals(squashes(second, false), []);
       assert(squashes(second, true).length > 0);
+    }),
+);
+
+Deno.test(
+  "discoveryDir tries the best failures again when nothing else is left to try",
+  HOW,
+  () =>
+    withData(async ({ lines, discover }) => {
+      // Every change that the search finds for this creature makes it worse.
+      const weights = [1.2, 1.6, 1, 0.8, 1.9];
+      const squashes = ["TANH", "IDENTITY", "TANH"];
+      const { neurons, synapses, ...rest } = exportJSON(makeCreature());
+      const stuck = Creature.fromJSON({
+        ...rest,
+        neurons: neurons.map((each, at) => ({ ...each, squash: squashes[at] })),
+        synapses: synapses.map((each, at) => ({
+          ...each,
+          weight: weights[at],
+        })),
+      });
+      const tried = async (options: NeatOptions) => {
+        const { evaluations } = await discover(options, stuck);
+        const [, ...changes] = evaluations ?? [];
+        assert(changes.every(({ improved }) => !improved));
+        return changes.length;
+      };
+      const retried = () =>
+        lines.splice(0).some((line) => line.includes("failure-cache bypass"));
+
+      assertEquals(await tried({}), 3);
+      assertEquals(retried(), false);
+      // All three are in the failure cache now. One is tried for each thread.
+      assertEquals(await tried({ threads: 2 }), 2);
+      assertEquals(retried(), true);
+      const never = { discoveryFailureCacheBypassOnDrought: false };
+      assertEquals(await tried(never), 0);
+      assertEquals(retried(), false);
     }),
 );
 

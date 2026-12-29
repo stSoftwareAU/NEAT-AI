@@ -159,6 +159,7 @@ function cycleFields(config: NeatConfig) {
     minimums: config.discoveryMinCandidatesPerCategory,
     successCache: config.discoverySuccessCacheDir || undefined,
     failureCache: config.discoveryFailureCacheDir || undefined,
+    retryFailures: config.discoveryFailureCacheBypassOnDrought,
     cacheLimits: {
       successes: limits.successMaxEntries,
       failures: limits.failureMaxEntries,

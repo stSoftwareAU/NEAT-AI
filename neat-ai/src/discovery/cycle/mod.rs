@@ -55,6 +55,9 @@ pub struct Cycle {
     pub success_cache: Option<PathBuf>,
     /// Where the changes that did not help are kept, when anywhere.
     pub failure_cache: Option<PathBuf>,
+    /// Whether to try the best of the changes that failed before again when the
+    /// search found nothing else.
+    pub retry_failures: bool,
     /// How much both caches may hold. Without it nothing is removed.
     pub cache_limits: Option<Limits>,
     /// How many neurons the index may know of. With 0 it stays empty.
@@ -224,7 +227,7 @@ impl Run<'_> {
         self.log_proposals();
         let from = Instant::now();
         let singles = self.build_singles()?;
-        let (singles, skipped) = self.choose(singles)?;
+        let (singles, skipped) = self.choose(singles, self.cycle.retry_failures)?;
         self.log_skipped(&skipped);
         self.log_time("Candidate synthesis (Phase 1)", from);
 
@@ -354,8 +357,13 @@ impl Run<'_> {
     }
 
     /// Splits `proposed` into those to score now, in order, and those that there
-    /// is no slot for.
-    fn choose(&self, proposed: Vec<Proposed>) -> Result<(Vec<Proposed>, Vec<Proposed>), Error> {
+    /// is no slot for. With `retry_failures` the best of them are tried even when
+    /// all failed before. The creature may have changed since then.
+    fn choose(
+        &self,
+        proposed: Vec<Proposed>,
+        retry_failures: bool,
+    ) -> Result<(Vec<Proposed>, Vec<Proposed>), Error> {
         let Cycle {
             threads,
             minimums,
@@ -386,7 +394,7 @@ impl Run<'_> {
             add_synapses: minimums.add_synapses,
             change_squash: minimums.change_squash,
             removals: minimums.removals,
-            retry_failures: false,
+            retry_failures: retry_failures && proposals.iter().all(|one| one.failed_before),
             successful_removals: removals.as_ref(),
         };
         // All of them are drawn, so that what follows does not depend on how many
@@ -467,7 +475,7 @@ impl Run<'_> {
             better.len(),
             if better.len() == 1 { "" } else { "es" },
         ));
-        Ok(self.choose(proposed(combos)?)?.0)
+        Ok(self.choose(proposed(combos)?, false)?.0)
     }
 
     /// Changes that helped before, other than `known`. Those for neurons that
