@@ -77,6 +77,9 @@ fn moved(before: &CreatureExport, after: &CreatureExport) -> Option<Moved> {
     let (mut worst, mut total, mut largest_answer) = (0.0_f64, 0.0, 0.0_f64);
     let mut comparisons = 0;
     for question in questions(before.input) {
+        // A creature with loops would carry one question over to the next.
+        old.reset_state();
+        new.reset_state();
         let old = old.activate(&question, before.output);
         let new = new.activate(&question, after.output);
         for (old, new) in old.into_iter().zip(new) {
@@ -118,4 +121,40 @@ fn questions(inputs: usize) -> Vec<Vec<f32>> {
             (0..inputs).map(number).collect()
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A creature whose hidden neuron hears itself with `weight`.
+    fn with_loop(weight: f64) -> Creature {
+        let json = format!(
+            r#"{{
+                "input": 1, "output": 1, "forwardOnly": false,
+                "neurons": [
+                    {{"type": "hidden", "uuid": "hidden-1", "squash": "IDENTITY", "bias": 0}},
+                    {{"type": "output", "uuid": "output-0", "squash": "IDENTITY", "bias": 0}}
+                ],
+                "synapses": [
+                    {{"fromUUID": "input-0", "toUUID": "hidden-1", "weight": 1}},
+                    {{"fromUUID": "hidden-1", "toUUID": "hidden-1", "weight": {weight}}},
+                    {{"fromUUID": "hidden-1", "toUUID": "output-0", "weight": 1}}
+                ]
+            }}"#
+        );
+        Creature::from_json(&json).expect("a creature")
+    }
+
+    #[test]
+    fn each_question_starts_from_nothing() {
+        let mut log = Log::default();
+        // On its first question a neuron has nothing of its own to hear yet.
+        assert!(stays_close(
+            &mut log,
+            &with_loop(1.0),
+            &with_loop(0.5),
+            "test"
+        ));
+    }
 }

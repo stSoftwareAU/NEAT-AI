@@ -189,6 +189,13 @@ impl Workshop<'_> {
         let squash = text(proposal, "squash");
         let numbers = ["bias", "incomingWeight", "outgoingWeight"];
         let [bias, incoming, outgoing] = numbers.map(|name| number(proposal, name));
+        if ![bias, incoming, outgoing].iter().all(|n| n.is_finite()) {
+            self.log.warn(format!(
+                "[Discovery {id}] addHelpfulNeurons: Skipping candidate {from} -> {to}: \
+                 its bias and weights must be finite"
+            ));
+            return false;
+        }
 
         let structure = creature.structure();
         let mut uuid = (self.new_uuid)();
@@ -367,16 +374,20 @@ mod tests {
     use super::*;
     use crate::discovery::construction::log::Log;
 
-    #[test]
-    fn a_squash_that_no_creature_can_run_is_left_out() {
-        let base = Creature::from_json(
+    fn base() -> Creature {
+        Creature::from_json(
             r#"{"input":1,"output":1,
             "neurons":[{"uuid":"a","type":"hidden","bias":0.1,"squash":"IDENTITY"},
                 {"uuid":"output-0","type":"output","bias":0,"squash":"IDENTITY"}],
             "synapses":[{"fromUUID":"input-0","toUUID":"a","weight":0.2},
                 {"fromUUID":"a","toUUID":"output-0","weight":0.3}]}"#,
         )
-        .expect("a creature");
+        .expect("a creature")
+    }
+
+    #[test]
+    fn a_squash_that_no_creature_can_run_is_left_out() {
+        let base = base();
         let mut shop = Workshop {
             id: "test",
             issues: None,
@@ -392,6 +403,35 @@ mod tests {
             ("squash", string("")),
         ]);
         assert!(shop.add_neurons(&base, &[&add]).is_none());
+        assert_ne!(shop.log, Log::default());
+    }
+
+    #[test]
+    fn a_neuron_with_a_number_that_is_not_finite_does_not_stop_the_others() {
+        let base = base();
+        let mut shop = Workshop {
+            id: "test",
+            issues: None,
+            new_uuid: &mut || "new".to_string(),
+            random: &mut || unreachable!("nothing is repaired"),
+            log: Log::default(),
+        };
+        let add = |from: &str, to: &str, bias: f64| {
+            pairs([
+                ("fromNeuronUuid", string(from)),
+                ("toNeuronUuid", string(to)),
+                ("squash", string("TANH")),
+                ("bias", JsonValue::Number(bias)),
+                ("incomingWeight", JsonValue::Number(0.5)),
+                ("outgoingWeight", JsonValue::Number(0.5)),
+            ])
+        };
+        let bad = add("input-0", "output-0", f64::INFINITY);
+        let good = add("a", "output-0", 0.5);
+        let grown = shop.add_neurons(&base, &[&bad, &good]).expect("a neuron");
+        let neurons = &grown.structure().neurons;
+        assert_eq!(neurons.len(), 3);
+        assert!(neurons.iter().any(|n| n.uuid == "new" && n.bias == 0.5));
         assert_ne!(shop.log, Log::default());
     }
 }
