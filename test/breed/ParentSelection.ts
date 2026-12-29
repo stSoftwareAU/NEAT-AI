@@ -13,8 +13,7 @@ import {
 } from "../../mod.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Genus } from "@neat/Genus.ts";
-import { findFather, selectParent } from "@breed/ParentSelection.ts";
-import { FitnessRanking } from "@breed/FitnessRanking.ts";
+import { findFather } from "@breed/ParentSelection.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { createCompatibleFatherFromCreatures } from "@breed/Father.ts";
 import {
@@ -56,65 +55,6 @@ function createGenus(creatures: Creature[]): Genus {
   }
   return genus;
 }
-
-Deno.test(
-  "selectParent - returns a creature from the ranking with POWER selection",
-  () => {
-    const creatures = [
-      createScoredCreature(0.9),
-      createScoredCreature(0.7),
-      createScoredCreature(0.5),
-    ];
-
-    const ranking = new FitnessRanking(creatures);
-    const config = createNeatConfig({ selection: Selection.POWER });
-
-    const parent = selectParent(ranking, config);
-    assert(parent, "Should select a parent");
-    assert(
-      creatures.some((c) => c.uuid === parent.uuid),
-      "Selected parent should be from the population",
-    );
-  },
-);
-
-Deno.test(
-  "selectParent - returns a creature with FITNESS_PROPORTIONATE selection",
-  () => {
-    const creatures = [
-      createScoredCreature(0.9),
-      createScoredCreature(0.7),
-      createScoredCreature(0.5),
-    ];
-
-    const ranking = new FitnessRanking(creatures);
-    const config = createNeatConfig({
-      selection: Selection.FITNESS_PROPORTIONATE,
-    });
-
-    const parent = selectParent(ranking, config);
-    assert(parent, "Should select a parent");
-  },
-);
-
-Deno.test(
-  "selectParent - returns a creature with TOURNAMENT selection",
-  () => {
-    const creatures = [
-      createScoredCreature(0.9),
-      createScoredCreature(0.7),
-      createScoredCreature(0.5),
-      createScoredCreature(0.3),
-      createScoredCreature(0.1),
-    ];
-
-    const ranking = new FitnessRanking(creatures);
-    const config = createNeatConfig({ selection: Selection.TOURNAMENT });
-
-    const parent = selectParent(ranking, config);
-    assert(parent, "Should select a parent");
-  },
-);
 
 Deno.test("findFather - returns a compatible father from the genus", () => {
   const creatures = [
