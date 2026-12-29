@@ -418,9 +418,9 @@ stateDiagram-v2
 | `combo-best-of-category` | Phase 2         | Best candidate from each category                 |
 
 > [!NOTE]
-> A cycle builds single changes only in Phase 1. So it never proposes
-> `cache-informed-removal`, `combo-add-remove`, `combo-add-change` or
-> `combo-best-of-category` at present. The crate can build them.
+> A cycle combines only changes that helped by themselves. So it never proposes
+> `combo-add-remove`, `combo-add-change` or `combo-best-of-category` at present.
+> The crate can build them.
 
 ### ✂️ Hidden-neuron removal is NEAT-AI-core's (Issue #3975)
 
@@ -582,8 +582,6 @@ creature often start alike.
 
 Introduced in #1731, this feature proactively builds **multi-neuron removal
 candidates** during Phase 1 by consulting historical success cache data.
-
-A cycle does not ask for them at present (see [Change Types](#-change-types)).
 
 **Process:**
 
