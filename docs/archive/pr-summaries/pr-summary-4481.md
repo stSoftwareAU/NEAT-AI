@@ -43,8 +43,11 @@ Tests only, so there is nothing to see in a user interface.
   5 passed and 9 passed, 0 failed.
 - **Same cases.** The 11 distance and 32 alignment cases in core's
   `neat-core/tests/golden/` equal the ones in `test/fixtures/breed/`.
-- **`scripts/parity-gate.sh`**, nothing skipped: exit 0, 302 Deno tests passed,
-  0 failed.
+- **`scripts/parity-gate.sh`**, all four steps, with `NEAT_CORE_REV` set to the
+  pinned revision: exit 0, 302 Deno tests passed, 0 failed. Without it, step 2
+  follows the head of core's `Develop`. That moved during the run, and the
+  download of its new bundle was refused with HTTP 403. This change needs no
+  newer core, so the pin stays.
 - **`./quality.sh`**: exit 0, 9,902 passed, 0 failed, 43 ignored. `rust_scorer`
   and `libneat_ai_backpropagation` were built for the run. The gate skipped its
   check of the optional discovery library, which is not installed here.
@@ -143,10 +146,10 @@ are not listed: they are about crossover (#4482) or the choice of parents
 None to delete: each function that #4477 and #4478 left in TypeScript still has
 a caller that stays.
 
-| Function                                                      | Callers left                                                                                                                                            |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `geneticCompatibility`, `createCompatibleFatherFromCreatures` | father selection in `src/breed/ParentSelection.ts`                                                                                                      |
-| `createCompatibleFather`                                      | no production code. The alignment replay, `test/breed/Father.ts`, `test/breed/FatherPerformance.ts`, `test/breed/Samples.ts` and two benchmarks call it |
+| Function                                                      | Callers left                                                                                                                                                                                                                |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `geneticCompatibility`, `createCompatibleFatherFromCreatures` | father selection in `src/breed/ParentSelection.ts`                                                                                                                                                                          |
+| `createCompatibleFather`                                      | no production code. The alignment replay, `test/breed/Father.ts`, `test/breed/FatherPerformance.ts`, `test/breed/Samples.ts` and two benchmarks call it, and `test/deadcode/RedundantExports.ts` checks that it is exported |
 
 ## Acceptance Criteria
 
@@ -177,7 +180,8 @@ a caller that stays.
 
 - **violation** — a test must be able to fail on the wrong result: the array
   position test sorted the names, so two swapped names would pass — evidence:
-  `test/breed/Father.ts:151` — reason: fixed in this diff
+  `test/breed/Father.ts:151` — reason: fixed in this diff. A second review of
+  the final diff found no violation
 - **clean** — this repository has no `CODING-STANDARDS.md`, so the reviewer read
   `AGENTS.md`, `docs/ENGINEERING_PRINCIPLES.md`, `CONTRIBUTING.md` and
   `docs/DOC_STYLE.md`. No rule there is marked as by review only. It checked for
