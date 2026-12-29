@@ -1,7 +1,6 @@
 /**
- * Reads `test/fixtures/breed/parents/cases.json` and asks the TypeScript for its
- * answers (Issue #4476). The replay test compares them with the recorded ones;
- * `test/fixtures/breed/parents/record.ts` writes them down.
+ * Reads `test/fixtures/breed/parents/cases.json` and has each parent chosen the
+ * way the evolution loop does it (Issues #4476, #4480).
  */
 import { assert, assertEquals } from "@std/assert";
 import {
@@ -24,7 +23,7 @@ import {
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
 
-export const PARENTS = new URL(
+const PARENTS = new URL(
   "../fixtures/breed/parents/cases.json",
   import.meta.url,
 );
@@ -172,8 +171,8 @@ function comparedChoice(
   );
 }
 
-/** What the TypeScript answers, for each kind of case. */
-export const ANSWERS: {
+/** What is answered now, for each kind of case. */
+const ANSWERS: {
   [Kind in keyof ParentCases]: (
     recorded: ParentCases[Kind][number],
   ) => ParentCases[Kind][number]["expected"];
@@ -200,7 +199,7 @@ export const ANSWERS: {
     comparedChoice({ ...c, draws: [] }, selectMostDiverseFather),
 };
 
-/** Calls `visit` with every case, its name and the TypeScript's answer to it. */
+/** Calls `visit` with every case, its name and the answer to it now. */
 export function forEachCase(
   cases: ParentCases,
   visit: (

@@ -144,20 +144,14 @@ function createTestPopulation(
 Deno.test("BreedingSubPhaseAccumulator - toTiming returns all fields", () => {
   const acc = new BreedingSubPhaseAccumulator();
   acc.parentSelectionMs = 10;
-  acc.geneticCompatibilityMs = 20;
   acc.alignmentCrossoverMs = 30;
-  acc.sortNeuronsMs = 15;
-  acc.batchConnectionMs = 5;
   acc.postBreedingRepairMs = 8;
   acc.offspringCount = 3;
 
   const timing = acc.toTiming();
 
   assertEquals(timing.parentSelectionMs, 10);
-  assertEquals(timing.geneticCompatibilityMs, 20);
   assertEquals(timing.alignmentCrossoverMs, 30);
-  assertEquals(timing.sortNeuronsMs, 15);
-  assertEquals(timing.batchConnectionMs, 5);
   assertEquals(timing.postBreedingRepairMs, 8);
   assertEquals(timing.offspringCount, 3);
 });
@@ -174,25 +168,16 @@ Deno.test("BreedingSubPhaseAccumulator - accumulates across multiple calls", () 
   const acc = new BreedingSubPhaseAccumulator();
 
   // Simulate two offspring contributions
-  acc.geneticCompatibilityMs += 5;
   acc.alignmentCrossoverMs += 10;
-  acc.sortNeuronsMs += 3;
-  acc.batchConnectionMs += 2;
   acc.postBreedingRepairMs += 1;
   acc.offspringCount++;
 
-  acc.geneticCompatibilityMs += 7;
   acc.alignmentCrossoverMs += 12;
-  acc.sortNeuronsMs += 4;
-  acc.batchConnectionMs += 3;
   acc.postBreedingRepairMs += 2;
   acc.offspringCount++;
 
   const timing = acc.toTiming();
-  assertEquals(timing.geneticCompatibilityMs, 12);
   assertEquals(timing.alignmentCrossoverMs, 22);
-  assertEquals(timing.sortNeuronsMs, 7);
-  assertEquals(timing.batchConnectionMs, 5);
   assertEquals(timing.postBreedingRepairMs, 3);
   assertEquals(timing.offspringCount, 2);
 });
@@ -213,15 +198,9 @@ Deno.test("Offspring.breed - populates sub-phase accumulator when provided", () 
 
     // All sub-phase fields should be non-negative numbers
     assert(
-      acc.geneticCompatibilityMs >= 0,
-      "geneticCompatibilityMs should be >= 0",
-    );
-    assert(
       acc.alignmentCrossoverMs >= 0,
       "alignmentCrossoverMs should be >= 0",
     );
-    assert(acc.sortNeuronsMs >= 0, "sortNeuronsMs should be >= 0");
-    assert(acc.batchConnectionMs >= 0, "batchConnectionMs should be >= 0");
     assert(
       acc.postBreedingRepairMs >= 0,
       "postBreedingRepairMs should be >= 0",
@@ -299,20 +278,8 @@ Deno.test("ParallelBreeding - breedBatch populates lastBreedingSubPhases", async
     "parentSelectionMs should be a number",
   );
   assert(
-    typeof subPhases.geneticCompatibilityMs === "number",
-    "geneticCompatibilityMs should be a number",
-  );
-  assert(
     typeof subPhases.alignmentCrossoverMs === "number",
     "alignmentCrossoverMs should be a number",
-  );
-  assert(
-    typeof subPhases.sortNeuronsMs === "number",
-    "sortNeuronsMs should be a number",
-  );
-  assert(
-    typeof subPhases.batchConnectionMs === "number",
-    "batchConnectionMs should be a number",
   );
   assert(
     typeof subPhases.postBreedingRepairMs === "number",
@@ -332,10 +299,7 @@ Deno.test("ParallelBreeding - breedBatch populates lastBreedingSubPhases", async
 
   // All timing values should be non-negative
   assert(subPhases.parentSelectionMs >= 0, "parentSelectionMs >= 0");
-  assert(subPhases.geneticCompatibilityMs >= 0, "geneticCompatibilityMs >= 0");
   assert(subPhases.alignmentCrossoverMs >= 0, "alignmentCrossoverMs >= 0");
-  assert(subPhases.sortNeuronsMs >= 0, "sortNeuronsMs >= 0");
-  assert(subPhases.batchConnectionMs >= 0, "batchConnectionMs >= 0");
   assert(subPhases.postBreedingRepairMs >= 0, "postBreedingRepairMs >= 0");
   assert(subPhases.offspringCount >= 0, "offspringCount >= 0");
 });
@@ -389,10 +353,7 @@ Deno.test("BreedingSubPhaseTiming - included in GenerationPhaseTiming via evolve
   // Verify all fields are present and are numbers
   const fields: (keyof BreedingSubPhaseTiming)[] = [
     "parentSelectionMs",
-    "geneticCompatibilityMs",
     "alignmentCrossoverMs",
-    "sortNeuronsMs",
-    "batchConnectionMs",
     "postBreedingRepairMs",
     "offspringCount",
   ];

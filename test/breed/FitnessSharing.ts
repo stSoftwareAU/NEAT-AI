@@ -331,3 +331,17 @@ Deno.test(
     assertEquals(config.fitnessSharing.minSpeciesSlots, 3);
   },
 );
+
+Deno.test("Issue #4480 — children that join while others are bred leave the shares alone", () => {
+  const { genus, smallUUIDs } = buildTwoSpeciesGenus(9, 1, 0.5);
+  const shares = buildAdjustedFitnessMap(genus);
+  assertEquals(shares.get([...smallUUIDs][0]), 0.5);
+
+  for (const hidden of [1, 11, 11]) {
+    const child = makeCreature(0, hidden);
+    child.score = undefined;
+    genus.addCreature(child);
+  }
+
+  assertEquals(buildAdjustedFitnessMap(genus), shares);
+});

@@ -1,8 +1,7 @@
 /**
  * Reads the crossover corpus under `test/fixtures/breed/crossover/` and breeds
  * its parents with the random answers a case lists (Issue #4475).
- * `RustCrossoverParity.ts` compares the child with the recorded one;
- * `test/fixtures/breed/crossover/record.ts` writes it down.
+ * `RustCrossoverParity.ts` compares the child with the recorded one.
  */
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Offspring } from "@architecture/Offspring.ts";
