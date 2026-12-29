@@ -1,13 +1,13 @@
 /**
- * Verifies that addHelpfulNeurons() enforces forward-only synapse constraints
+ * Verifies that addNeurons() enforces forward-only synapse constraints
  * when adding new neurons to forward-only creatures (Issue #2152).
  */
 import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CandidateNeuron } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import { addHelpfulNeurons } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryNeuronAddition.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
+import { addNeurons } from "../discovery/_oneChange.ts";
 
 /**
  * Build a minimal forward-only creature:
@@ -71,7 +71,7 @@ Deno.test(
 
     // Add a neuron between input-0 and hidden-2 (forward direction)
     const candidate = makeCandidateNeuron("input-0", "hidden-2");
-    const result = addHelpfulNeurons("TEST-FORWARD", creature, [candidate]);
+    const result = addNeurons(creature, [candidate]);
 
     if (result) {
       const exported = result.exportJSON();
@@ -114,7 +114,7 @@ Deno.test(
 
     // Attempt to add a neuron from hidden-2 to hidden-1 (backward direction)
     const backward = makeCandidateNeuron("hidden-2", "hidden-1");
-    const result = addHelpfulNeurons("TEST-BACKWARD", creature, [backward]);
+    const result = addNeurons(creature, [backward]);
 
     assertEquals(
       result,
@@ -131,7 +131,7 @@ Deno.test(
 
     // Add a neuron between hidden-1 and output-0 (forward direction)
     const candidate = makeCandidateNeuron("hidden-1", "output-0");
-    const result = addHelpfulNeurons("TEST-OUTPUT", creature, [candidate]);
+    const result = addNeurons(creature, [candidate]);
 
     if (result) {
       const exported = result.exportJSON();
@@ -176,7 +176,7 @@ Deno.test(
       makeCandidateNeuron("hidden-2", "hidden-1"),
     ];
 
-    const result = addHelpfulNeurons("TEST-MIXED", creature, candidates);
+    const result = addNeurons(creature, candidates);
 
     if (result) {
       const exported = result.exportJSON();
@@ -214,7 +214,7 @@ Deno.test(
 
     // Self-reference: hidden-1 -> hidden-1
     const selfRef = makeCandidateNeuron("hidden-1", "hidden-1");
-    const result = addHelpfulNeurons("TEST-SELF", creature, [selfRef]);
+    const result = addNeurons(creature, [selfRef]);
 
     assertEquals(
       result,

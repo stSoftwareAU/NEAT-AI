@@ -1,10 +1,10 @@
 import { assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { CoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
-import { applyCoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/ApplyCoordinatedStructuralCandidate.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
+import { coordinate } from "./_oneChange.ts";
 
 // Integer IDs for neurons used in these tests (from UUID hashing):
 // hidden-0 = 1775329651, output-0 = -1
@@ -73,7 +73,7 @@ Deno.test("applyCoordinatedStructuralCandidate: remove/remove/add updates synaps
     ],
   };
 
-  const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+  const mutated = coordinate(creature, candidate);
   const exported = mutated.exportJSON();
   normaliseCreatureExport(exported);
 
@@ -121,8 +121,8 @@ Deno.test("applyCoordinatedStructuralCandidate: applying twice is safe (idempote
     ],
   };
 
-  const once = applyCoordinatedStructuralCandidate(creature, candidate);
-  const twice = applyCoordinatedStructuralCandidate(once, candidate);
+  const once = coordinate(creature, candidate);
+  const twice = coordinate(once, candidate);
   const onceExport = once.exportJSON();
   normaliseCreatureExport(onceExport);
   const twiceExport = twice.exportJSON();
@@ -174,7 +174,7 @@ Deno.test("applyCoordinatedStructuralCandidate: removeSynapse deletes memetic wh
     ],
   };
 
-  const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+  const mutated = coordinate(creature, candidate);
   const after = mutated.exportJSON();
   normaliseCreatureExport(after);
   assertEquals(after.memetic, undefined);
@@ -198,7 +198,7 @@ Deno.test("applyCoordinatedStructuralCandidate: forward-only rejects back-connec
     ],
   };
 
-  const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+  const mutated = coordinate(creature, candidate);
   const exported = mutated.exportJSON();
   normaliseCreatureExport(exported);
   assertEquals(
@@ -226,7 +226,7 @@ Deno.test("applyCoordinatedStructuralCandidate: empty operations is a no-op retu
     operations: [],
   };
 
-  const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+  const mutated = coordinate(creature, candidate);
   assertEquals(mutated, creature);
 });
 
@@ -276,7 +276,7 @@ Deno.test("applyCoordinatedStructuralCandidate: addNeuron can insert before a ta
     ],
   };
 
-  const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+  const mutated = coordinate(creature, candidate);
   const exported = mutated.exportJSON();
   normaliseCreatureExport(exported);
 
@@ -325,7 +325,7 @@ Deno.test("applyCoordinatedStructuralCandidate: removeNeuron deletes neuron and 
     ],
   };
 
-  const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+  const mutated = coordinate(creature, candidate);
   const exported = mutated.exportJSON();
   normaliseCreatureExport(exported);
 
@@ -371,7 +371,7 @@ Deno.test("applyCoordinatedStructuralCandidate: setWeight updates existing synap
     comment: "Adjust synapse weight: old=-0.001, new=0.006, delta=0.007",
   };
 
-  const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+  const mutated = coordinate(creature, candidate);
   const exported = mutated.exportJSON();
   normaliseCreatureExport(exported);
 
@@ -406,8 +406,8 @@ Deno.test("applyCoordinatedStructuralCandidate: setWeight is idempotent (applyin
     ],
   };
 
-  const once = applyCoordinatedStructuralCandidate(creature, candidate);
-  const twice = applyCoordinatedStructuralCandidate(once, candidate);
+  const once = coordinate(creature, candidate);
+  const twice = coordinate(once, candidate);
   const onceExport = once.exportJSON();
   normaliseCreatureExport(onceExport);
   const twiceExport = twice.exportJSON();
@@ -443,7 +443,7 @@ Deno.test("applyCoordinatedStructuralCandidate: setWeight is no-op if synapse do
     ],
   };
 
-  const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+  const mutated = coordinate(creature, candidate);
   const exported = mutated.exportJSON();
   normaliseCreatureExport(exported);
 
@@ -503,7 +503,7 @@ Deno.test("applyCoordinatedStructuralCandidate: setWeight preserves synapse meta
     ],
   };
 
-  const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+  const mutated = coordinate(creature, candidate);
   const exported = mutated.exportJSON();
   normaliseCreatureExport(exported);
 

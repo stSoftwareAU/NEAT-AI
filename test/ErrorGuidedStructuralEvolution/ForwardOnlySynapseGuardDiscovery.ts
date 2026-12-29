@@ -6,8 +6,8 @@ import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import { addHelpfulSynapses } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverySynapseOps.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
+import { addDiscoveredSynapses } from "@discovery/DiscoveryCandidates.ts";
 
 /**
  * Build a minimal forward-only creature:
@@ -65,9 +65,9 @@ Deno.test(
 
     // Attempt to add output-0 -> output-0 (self-loop)
     const selfLoop = makeCandidateSynapse("output-0", "output-0", 0.1);
-    const result = addHelpfulSynapses(
-      "TEST-SELF-LOOP",
+    const result = addDiscoveredSynapses(
       creature,
+      "TEST-SELF-LOOP",
       [selfLoop],
     );
 
@@ -86,9 +86,9 @@ Deno.test(
 
     // Attempt to add output-0 -> hidden-1 (backward: index 3 -> index 2)
     const backward = makeCandidateSynapse("output-0", "hidden-1", 0.2);
-    const result = addHelpfulSynapses(
-      "TEST-BACKWARD",
+    const result = addDiscoveredSynapses(
       creature,
+      "TEST-BACKWARD",
       [backward],
     );
 
@@ -107,9 +107,9 @@ Deno.test(
 
     // input-1 -> hidden-1 is forward (index 1 -> index 2), and doesn't exist yet
     const forward = makeCandidateSynapse("input-1", "hidden-1", 0.4);
-    const result = addHelpfulSynapses(
-      "TEST-FORWARD",
+    const result = addDiscoveredSynapses(
       creature,
+      "TEST-FORWARD",
       [forward],
     );
 
@@ -140,9 +140,9 @@ Deno.test(
       makeCandidateSynapse("hidden-1", "hidden-1", 0.05),
     ];
 
-    const result = addHelpfulSynapses(
-      "TEST-MIXED",
+    const result = addDiscoveredSynapses(
       creature,
+      "TEST-MIXED",
       candidates,
     );
 

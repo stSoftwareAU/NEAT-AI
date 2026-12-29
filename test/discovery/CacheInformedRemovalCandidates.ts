@@ -1,21 +1,17 @@
 /**
- * Unit tests for CacheInformedRemovalCandidates.
- *
- * Issue #1731: Tests for building multi-neuron removal candidates
- * from the success cache data.
- *
- * Covers:
- * - buildCacheInformedRemovalCandidates
- * - Edge cases: empty cache, no matching neurons, single match
- * - Combination building: pairs and triples
- * - Seeded RNG for reproducible sampling
+ * Neurons that other creatures did better without, as the success cache tells,
+ * are removed two or three together (Issue #1731).
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path/join";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { buildCacheInformedRemovalCandidates } from "@discovery/CacheInformedRemovalCandidates.ts";
+import {
+  buildDiscoveryCandidates,
+  type DiscoveryCandidate,
+} from "@discovery/DiscoveryCandidates.ts";
+import { NOTHING } from "./_oneChange.ts";
 import { DISCOVERY_WIRE_SCHEMA_VERSION } from "@discovery/DiscoveryWireFormat.ts";
 
 const HIDDEN_1_UUID = "hidden-1";
@@ -62,6 +58,16 @@ function makeBaseCreature(): Creature {
   return creature;
 }
 
+/** The candidates made of what `successCacheDir` holds, and of nothing else. */
+function buildCacheInformedRemovalCandidates(
+  base: Creature,
+  successCacheDir: string | undefined,
+): DiscoveryCandidate[] {
+  return buildDiscoveryCandidates(base, NOTHING, {
+    discoverySuccessCacheDir: successCacheDir,
+  });
+}
+
 /**
  * Creates a success cache directory with removal entries for the given neuron UUIDs.
  */
@@ -100,13 +106,13 @@ async function createSuccessCache(
 
 // --- Empty / missing cache ---
 
-Deno.test("buildCacheInformedRemovalCandidates - returns empty for undefined successCacheDir", () => {
+Deno.test("removing what others did better without: returns empty for undefined successCacheDir", () => {
   const base = makeBaseCreature();
   const result = buildCacheInformedRemovalCandidates(base, undefined);
   assertEquals(result.length, 0);
 });
 
-Deno.test("buildCacheInformedRemovalCandidates - returns empty for non-existent cache directory", () => {
+Deno.test("removing what others did better without: returns empty for non-existent cache directory", () => {
   const base = makeBaseCreature();
   const result = buildCacheInformedRemovalCandidates(
     base,
@@ -115,7 +121,7 @@ Deno.test("buildCacheInformedRemovalCandidates - returns empty for non-existent 
   assertEquals(result.length, 0);
 });
 
-Deno.test("buildCacheInformedRemovalCandidates - returns empty for empty cache directory", async () => {
+Deno.test("removing what others did better without: returns empty for empty cache directory", async () => {
   const cacheDir = await Deno.makeTempDir({
     prefix: "neat-ai-cache-informed-empty-",
   });
@@ -130,7 +136,7 @@ Deno.test("buildCacheInformedRemovalCandidates - returns empty for empty cache d
 
 // --- Single neuron in cache (need at least 2 for combinations) ---
 
-Deno.test("buildCacheInformedRemovalCandidates - returns empty when only one neuron in cache", async () => {
+Deno.test("removing what others did better without: returns empty when only one neuron in cache", async () => {
   const cacheDir = await createSuccessCache([HIDDEN_1_UUID]);
   try {
     const base = makeBaseCreature();
@@ -143,7 +149,7 @@ Deno.test("buildCacheInformedRemovalCandidates - returns empty when only one neu
 
 // --- Neurons not in creature ---
 
-Deno.test("buildCacheInformedRemovalCandidates - returns empty when cached neurons not in creature", async () => {
+Deno.test("removing what others did better without: returns empty when cached neurons not in creature", async () => {
   const cacheDir = await createSuccessCache([
     NONEXISTENT_1_UUID,
     NONEXISTENT_2_UUID,
@@ -159,7 +165,7 @@ Deno.test("buildCacheInformedRemovalCandidates - returns empty when cached neuro
 
 // --- Two neurons in cache (pair combination) ---
 
-Deno.test("buildCacheInformedRemovalCandidates - builds pair candidate from two cached neurons", async () => {
+Deno.test("removing what others did better without: builds pair candidate from two cached neurons", async () => {
   const cacheDir = await createSuccessCache([HIDDEN_1_UUID, HIDDEN_2_UUID]);
   try {
     const base = makeBaseCreature();
@@ -192,7 +198,7 @@ Deno.test("buildCacheInformedRemovalCandidates - builds pair candidate from two 
 
 // --- Three neurons in cache (pair + triple combinations) ---
 
-Deno.test("buildCacheInformedRemovalCandidates - builds pair and triple candidates from three cached neurons", async () => {
+Deno.test("removing what others did better without: builds pair and triple candidates from three cached neurons", async () => {
   const cacheDir = await createSuccessCache([
     HIDDEN_1_UUID,
     HIDDEN_2_UUID,
@@ -227,7 +233,7 @@ Deno.test("buildCacheInformedRemovalCandidates - builds pair and triple candidat
 
 // --- Only matching neurons are used ---
 
-Deno.test("buildCacheInformedRemovalCandidates - filters to neurons existing in creature", async () => {
+Deno.test("removing what others did better without: filters to neurons existing in creature", async () => {
   const cacheDir = await createSuccessCache([
     HIDDEN_1_UUID,
     NONEXISTENT_99_UUID,
@@ -247,9 +253,9 @@ Deno.test("buildCacheInformedRemovalCandidates - filters to neurons existing in 
   }
 });
 
-// --- Seeded RNG reproducibility ---
+// --- The same choices each time ---
 
-Deno.test("buildCacheInformedRemovalCandidates - produces reproducible results with same seed", async () => {
+Deno.test("removing what others did better without: produces reproducible results each time", async () => {
   const cacheDir = await createSuccessCache([
     HIDDEN_1_UUID,
     HIDDEN_2_UUID,
@@ -258,19 +264,19 @@ Deno.test("buildCacheInformedRemovalCandidates - produces reproducible results w
   ]);
   try {
     const base = makeBaseCreature();
-    const result1 = buildCacheInformedRemovalCandidates(base, cacheDir, 42);
-    const result2 = buildCacheInformedRemovalCandidates(base, cacheDir, 42);
+    const result1 = buildCacheInformedRemovalCandidates(base, cacheDir);
+    const result2 = buildCacheInformedRemovalCandidates(base, cacheDir);
 
     assertEquals(
       result1.length,
       result2.length,
-      "same seed should produce same count",
+      "the same cache should produce same count",
     );
     for (let i = 0; i < result1.length; i++) {
       assertEquals(
         result1[i].change.description,
         result2[i].change.description,
-        `candidate ${i} should have same description with same seed`,
+        `candidate ${i} should have same description each time`,
       );
     }
   } finally {
@@ -280,7 +286,7 @@ Deno.test("buildCacheInformedRemovalCandidates - produces reproducible results w
 
 // --- Change type is correct ---
 
-Deno.test("buildCacheInformedRemovalCandidates - all candidates have cache-informed-removal type", async () => {
+Deno.test("removing what others did better without: all candidates have cache-informed-removal type", async () => {
   const cacheDir = await createSuccessCache([
     HIDDEN_1_UUID,
     HIDDEN_2_UUID,

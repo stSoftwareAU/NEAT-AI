@@ -12,5 +12,6 @@ pub mod ffi;
 mod calls;
 mod error;
 mod js_text;
+mod random;
 
 pub use error::Error;

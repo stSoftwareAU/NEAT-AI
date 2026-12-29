@@ -3,10 +3,9 @@ import { dirname } from "@std/path/dirname";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Creature } from "@creature";
 import { filterCandidatesForEvaluation } from "@discovery/CandidateFiltering.ts";
-import type {
-  DiscoveryCandidate,
-  DiscoveryChangeType,
-} from "@discovery/DiscoveryCandidates.ts";
+import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
+import { recordFailureSync } from "@discovery/FailureCache.ts";
+import { recordSuccessSync } from "@discovery/SuccessCache.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { callNeatAi, closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 
@@ -31,6 +30,23 @@ const recorded: Recorded[] = JSON.parse(
     "test/fixtures/discovery/candidate-selection/cases.json",
   ),
 );
+
+/** Takes `neuronUuid` out. */
+function removal(neuronUuid: string): DiscoveryCandidate {
+  return {
+    creature: new Creature(2, 1),
+    change: {
+      type: "remove-low-impact",
+      description: "",
+      removalCandidate: {
+        neuronUuid,
+        totalError: 1,
+        impact: 0,
+        reason: "low-impact",
+      },
+    },
+  };
+}
 
 Deno.test("candidate_filter_recorded_draw_parity", () => {
   assert(recorded.length > 80);
@@ -59,20 +75,7 @@ Deno.test("candidate_filter_recorded_draw_parity", () => {
 Deno.test("candidate_filter_cache_errors", () => {
   const folder = Deno.makeTempDirSync();
   try {
-    const candidate = (type: DiscoveryChangeType): DiscoveryCandidate => ({
-      creature: new Creature(2, 1),
-      change: {
-        type,
-        description: "",
-        removalCandidate: {
-          neuronUuid: "hidden-1",
-          totalError: 1,
-          impact: 0,
-          reason: "low-impact",
-        },
-      },
-    });
-    const candidates = [candidate("remove-low-impact")];
+    const candidates = [removal("hidden-1")];
     const damaged = `${folder}/remove-low-impact/` +
       "v2_remove-low-impact_hidden-1.json";
     Deno.mkdirSync(dirname(damaged));
@@ -90,6 +93,39 @@ Deno.test("candidate_filter_cache_errors", () => {
       // The cause: what is wrong with the file.
       assert(/line 1 column \d/.test(error.message), error.message);
     }
+  } finally {
+    Deno.removeSync(folder, { recursive: true });
+    closeNeatAiLibrary();
+  }
+});
+
+Deno.test("candidate_filter_reads_both_caches", () => {
+  const folder = Deno.makeTempDirSync();
+  try {
+    const [failed, worked, untried] = ["hidden-1", "hidden-2", "hidden-3"]
+      .map(removal);
+    const failureCacheDir = `${folder}/failures`;
+    const successCacheDir = `${folder}/successes`;
+    const result = {
+      originalScore: 0,
+      candidateScore: 0,
+      scoreDelta: 0,
+      error: 1,
+    };
+    recordFailureSync(failureCacheDir, failed, result);
+    // It only remembers which neuron when it is told what it started from.
+    recordSuccessSync(successCacheDir, worked, result, new Creature(2, 1));
+
+    const { filtered, skipped } = filterCandidatesForEvaluation(
+      [failed, worked, untried],
+      1,
+      createNeatConfig({
+        discoveryMinCandidatesPerCategory: { removeLowImpact: 1 },
+      }),
+      { failureCacheDir, successCacheDir },
+    );
+    assertEquals(filtered, [untried]);
+    assertEquals(skipped, [worked]);
   } finally {
     Deno.removeSync(folder, { recursive: true });
     closeNeatAiLibrary();

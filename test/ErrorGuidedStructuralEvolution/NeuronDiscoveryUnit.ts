@@ -16,13 +16,11 @@ import { assert, assertEquals, assertExists } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import {
-  DiscoverStructure,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import {
   shouldSkipRustDiscoveryTests,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
+import { addNeurons } from "../discovery/_oneChange.ts";
 
 /**
  * Regression test: discovered neuron must be inserted before a hidden target.
@@ -69,8 +67,7 @@ Deno.test({
       totalCount: 100,
     }];
 
-    const improved = DiscoverStructure.addHelpfulNeurons(
-      "test",
+    const improved = addNeurons(
       creature,
       candidates,
     );
@@ -135,8 +132,7 @@ Deno.test({
       totalCount: 100,
     }];
 
-    const improved = DiscoverStructure.addHelpfulNeurons(
-      "test",
+    const improved = addNeurons(
       creature,
       candidates,
     );
@@ -198,8 +194,7 @@ Deno.test({
       totalCount: 100,
     }];
 
-    const improved = DiscoverStructure.addHelpfulNeurons(
-      "test",
+    const improved = addNeurons(
       creature,
       candidates,
     );

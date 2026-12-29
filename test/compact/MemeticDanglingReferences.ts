@@ -25,9 +25,9 @@ import { mergeDuplicateSynapses } from "@compact/SynapsePruning.ts";
 import { coreCompactCreature } from "@wasm/WasmCompactCreature.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
 import { simplify } from "@optimize/Simplify.ts";
-import { removeLowImpactNeuron } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryNeuronRemoval.ts";
 import { restoreSource } from "@blackbox/RestoreSource.ts";
 import { danglingMemeticReferences } from "../_memeticReferences.ts";
+import { removeLowImpactNeuron } from "../discovery/_oneChange.ts";
 
 /**
  * One fixture carrying every shape a pass might act on: an orphan hidden
@@ -197,7 +197,7 @@ Deno.test(
       [
         "removeLowImpactNeuron",
         () =>
-          removeLowImpactNeuron("issue-3844", fixtureCreature(), {
+          removeLowImpactNeuron(fixtureCreature(), {
             neuronUuid: "hidden-0",
             totalError: 1,
             impact: 0.001,

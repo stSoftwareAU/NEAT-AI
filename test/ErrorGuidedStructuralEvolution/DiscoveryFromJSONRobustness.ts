@@ -1,9 +1,7 @@
 /**
  * Issue #2017: Discovery operations must produce structurally valid creatures.
  *
- * Pre-validation via assertValidSynapseReferences() catches dangling synapse
- * references before Creature.fromJSON() is called, so invalid JSON is never
- * silently swallowed. These tests verify:
+ * These tests verify:
  * 1. Operations correctly skip invalid candidates (non-existent neurons).
  * 2. Operations produce valid creatures when given valid input.
  * 3. Creature.fromJSON still provides diagnostics for invalid JSON.
@@ -11,28 +9,28 @@
 
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { assertValidSynapseReferences } from "@architecture/AssertValidSynapseReferences.ts";
+import { assertValidSynapseReferences } from "../_synapseReferences.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import {
-  addHelpfulNeurons,
-  addHelpfulSynapses,
-  changeSquash,
-  removeHarmfulNeuron,
-  removeLowImpactNeuron,
-  removeSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryApplication.ts";
 import type {
   CandidateHarmfulNeuron,
   CandidateNeuron,
   CandidateSquash,
   CandidateSynapse,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import {
-  buildSingleNeuronCandidates,
-  buildSingleSynapseCandidates,
-} from "@discovery/CandidateCreation.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import {
+  addDiscoveredSynapses,
+  buildDiscoveryCandidates,
+} from "@discovery/DiscoveryCandidates.ts";
+import {
+  addNeurons,
+  changeSquash,
+  NOTHING,
+  removeHarmfulNeuron,
+  removeLowImpactNeuron,
+  removeSynapse,
+} from "../discovery/_oneChange.ts";
 
 /**
  * Creates a minimal valid creature for testing.
@@ -104,7 +102,7 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = addHelpfulSynapses("test-id", creature, [candidate]);
+    const result = addDiscoveredSynapses(creature, "test-id", [candidate]);
     assertEquals(
       result,
       undefined,
@@ -130,7 +128,7 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = addHelpfulSynapses("test-id", creature, [candidate]);
+    const result = addDiscoveredSynapses(creature, "test-id", [candidate]);
     assertEquals(
       result,
       undefined,
@@ -159,7 +157,7 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = addHelpfulNeurons("test-id", creature, [candidate]);
+    const result = addNeurons(creature, [candidate]);
     assertEquals(
       result,
       undefined,
@@ -169,7 +167,7 @@ Deno.test(
 );
 
 Deno.test(
-  "removeSynapse returns null for non-existent source neuron",
+  "removeSynapse returns undefined for non-existent source neuron",
   async () => {
     await initWasmForTests();
     const creature = makeTestCreature();
@@ -185,11 +183,11 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = removeSynapse("test-id", creature, candidate);
+    const result = removeSynapse(creature, candidate);
     assertEquals(
       result,
-      null,
-      "Should return null for non-existent neuron",
+      undefined,
+      "Should return undefined for non-existent neuron",
     );
   },
 );
@@ -208,7 +206,7 @@ Deno.test(
       expectedCreatureScoreGain: 0.01,
     };
 
-    const result = removeHarmfulNeuron("test-id", creature, candidate);
+    const result = removeHarmfulNeuron(creature, candidate);
     assertEquals(
       result,
       undefined,
@@ -232,7 +230,7 @@ Deno.test(
       currentError: 0.01,
     };
 
-    const result = changeSquash("test-id", creature, [candidate]);
+    const result = changeSquash(creature, [candidate]);
     assertEquals(
       result,
       undefined,
@@ -255,7 +253,7 @@ Deno.test(
       meanActivation: 0.0,
     };
 
-    const result = removeLowImpactNeuron("test-id", creature, candidate);
+    const result = removeLowImpactNeuron(creature, candidate);
     assertEquals(
       result,
       undefined,
@@ -318,7 +316,7 @@ Deno.test(
 // ===== Candidate builder tests =====
 
 Deno.test(
-  "buildSingleSynapseCandidates gracefully skips invalid candidates",
+  "synapse proposals that cannot be made are skipped",
   async () => {
     await initWasmForTests();
     const creature = makeTestCreature();
@@ -346,17 +344,16 @@ Deno.test(
       },
     ];
 
-    const results = buildSingleSynapseCandidates(
-      "test-id",
-      creature,
-      candidates,
-    );
+    const results = buildDiscoveryCandidates(creature, {
+      ...NOTHING,
+      addHelpfulSynapses: candidates,
+    });
     assertEquals(results.length, 0, "All invalid candidates should be skipped");
   },
 );
 
 Deno.test(
-  "buildSingleNeuronCandidates gracefully skips invalid candidates",
+  "neuron proposals that cannot be made are skipped",
   async () => {
     await initWasmForTests();
     const creature = makeTestCreature();
@@ -377,11 +374,10 @@ Deno.test(
       },
     ];
 
-    const results = buildSingleNeuronCandidates(
-      "test-id",
-      creature,
-      candidates,
-    );
+    const results = buildDiscoveryCandidates(creature, {
+      ...NOTHING,
+      addHelpfulNeurons: candidates,
+    });
     assertEquals(results.length, 0, "All invalid candidates should be skipped");
   },
 );
@@ -406,9 +402,9 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = removeSynapse("test-valid", creature, candidate);
+    const result = removeSynapse(creature, candidate);
 
-    if (result !== null) {
+    if (result) {
       assertCreatureIntegrity(result, "removeSynapse valid output");
 
       // The removed synapse should no longer exist
@@ -439,7 +435,7 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = addHelpfulSynapses("test-valid", creature, [candidate]);
+    const result = addDiscoveredSynapses(creature, "test-valid", [candidate]);
 
     assert(result !== undefined, "Should produce a creature for valid input");
     assertCreatureIntegrity(result, "addHelpfulSynapses valid output");
@@ -467,7 +463,7 @@ Deno.test(
       expectedCreatureScoreGain: 0.05,
     };
 
-    const result = removeHarmfulNeuron("test-valid", creature, candidate);
+    const result = removeHarmfulNeuron(creature, candidate);
 
     if (result !== undefined) {
       assertCreatureIntegrity(result, "removeHarmfulNeuron valid output");
@@ -514,7 +510,7 @@ Deno.test(
       meanActivation: 0.2,
     };
 
-    const result = removeLowImpactNeuron("test-valid", creature, candidate);
+    const result = removeLowImpactNeuron(creature, candidate);
 
     if (result !== undefined) {
       assertCreatureIntegrity(result, "removeLowImpactNeuron valid output");
@@ -552,7 +548,7 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = addHelpfulNeurons("test-valid", creature, [candidate]);
+    const result = addNeurons(creature, [candidate]);
 
     assert(result !== undefined, "Should produce a creature for valid input");
     assertCreatureIntegrity(result, "addHelpfulNeurons valid output");
@@ -582,7 +578,7 @@ Deno.test(
       currentError: 0.01,
     };
 
-    const result = changeSquash("test-valid", creature, [candidate]);
+    const result = changeSquash(creature, [candidate]);
 
     assert(result !== undefined, "Should produce a creature for valid input");
     assertCreatureIntegrity(result, "changeSquash valid output");

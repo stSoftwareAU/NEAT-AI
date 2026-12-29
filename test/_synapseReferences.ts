@@ -4,8 +4,6 @@
  *
  * This is a debugging and integrity tool for catching dangling neuron
  * references introduced by compact, discovery, or mutation operations.
- *
- * @module AssertValidSynapseReferences
  */
 
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";

@@ -1,10 +1,10 @@
 import { assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { CoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
-import { applyCoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/ApplyCoordinatedStructuralCandidate.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
+import { coordinate } from "./_oneChange.ts";
 
 Deno.test(
   "applyCoordinatedStructuralCandidate: remove+add preserves synapse type/tags when adjusting weight",
@@ -46,7 +46,7 @@ Deno.test(
       ],
     };
 
-    const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+    const mutated = coordinate(creature, candidate);
     const exported = mutated.exportJSON();
     normaliseCreatureExport(exported);
     const synapse = exported.synapses.find((s) =>

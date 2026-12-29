@@ -1,9 +1,9 @@
 import { assertEquals } from "@std/assert";
 import type { CoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
-import { applyCoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/ApplyCoordinatedStructuralCandidate.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
+import { coordinate } from "./_oneChange.ts";
 
 // Integer ID for hidden-0 (explicit id in fixture).
 const HIDDEN_0_ID = 5000; // "hidden-0"
@@ -56,7 +56,7 @@ Deno.test(
       ],
     };
 
-    const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+    const mutated = coordinate(creature, candidate);
     const exported = mutated.exportJSON();
     normaliseCreatureExport(exported);
 

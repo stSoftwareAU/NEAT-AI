@@ -14,10 +14,10 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { buildDiscoveryCandidates } from "@discovery/DiscoveryCandidates.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
+import { addDiscoveredSynapses } from "@discovery/DiscoveryCandidates.ts";
 
 /**
  * Creates a valid creature with a specific structure where we can test
@@ -93,19 +93,15 @@ function makeValidCreatureWithGap(): {
 Deno.test({
   name:
     "addHelpfulSynapses applies synapse when source and target exist - no fix() corruption",
-  permissions: {
-    read: true,
-    write: true,
-  },
   fn() {
     const { creature, missingSynapse } = makeValidCreatureWithGap();
     const originalUUID = CreatureUtil.makeUUID(creature);
     const originalSynapseCount = creature.exportJSON().synapses.length;
 
     // Apply the synapse candidate
-    const result = DiscoverStructure.addHelpfulSynapses(
-      "TEST-SYNAPSE-001",
+    const result = addDiscoveredSynapses(
       creature,
+      "TEST-SYNAPSE-001",
       [missingSynapse],
     );
 
@@ -150,10 +146,6 @@ Deno.test({
 Deno.test({
   name:
     "addHelpfulSynapses does not call fix() which could add random connections",
-  permissions: {
-    read: true,
-    write: true,
-  },
   fn() {
     // This test creates a creature and adds a synapse multiple times
     // to verify that the synapse count is deterministic (no random fix() behaviour)
@@ -161,9 +153,9 @@ Deno.test({
 
     for (let i = 0; i < 10; i++) {
       const { creature, missingSynapse } = makeValidCreatureWithGap();
-      const result = DiscoverStructure.addHelpfulSynapses(
-        `TEST-DETERMINISM-${i}`,
+      const result = addDiscoveredSynapses(
         creature,
+        `TEST-DETERMINISM-${i}`,
         [missingSynapse],
       );
 
@@ -191,10 +183,6 @@ Deno.test({
 Deno.test({
   name:
     "synapse candidates appear in evaluation output via buildDiscoveryCandidates",
-  permissions: {
-    read: true,
-    write: true,
-  },
   fn() {
     const { creature, missingSynapse } = makeValidCreatureWithGap();
 
@@ -236,10 +224,6 @@ Deno.test({
 
 Deno.test({
   name: "addHelpfulSynapses skips synapse that already exists (with warning)",
-  permissions: {
-    read: true,
-    write: true,
-  },
   fn() {
     const { creature } = makeValidCreatureWithGap();
     const originalSynapseCount = creature.exportJSON().synapses.length;
@@ -256,9 +240,9 @@ Deno.test({
       totalCount: 6,
     };
 
-    const result = DiscoverStructure.addHelpfulSynapses(
-      "TEST-DUPLICATE",
+    const result = addDiscoveredSynapses(
       creature,
+      "TEST-DUPLICATE",
       [duplicateSynapse],
     );
 
@@ -281,10 +265,6 @@ Deno.test({
 
 Deno.test({
   name: "addHelpfulSynapses handles mix of valid and invalid synapses",
-  permissions: {
-    read: true,
-    write: true,
-  },
   fn() {
     const { creature, missingSynapse } = makeValidCreatureWithGap();
     const originalSynapseCount = creature.exportJSON().synapses.length;
@@ -314,9 +294,9 @@ Deno.test({
       },
     ];
 
-    const result = DiscoverStructure.addHelpfulSynapses(
-      "TEST-MIXED",
+    const result = addDiscoveredSynapses(
       creature,
+      "TEST-MIXED",
       mixedSynapses,
     );
 
@@ -347,17 +327,13 @@ Deno.test({
 Deno.test({
   name:
     "fix() does not revert valid synapse additions - creature structure preserved",
-  permissions: {
-    read: true,
-    write: true,
-  },
   fn() {
     const { creature, missingSynapse } = makeValidCreatureWithGap();
 
     // Add synapse using the fixed method
-    const result = DiscoverStructure.addHelpfulSynapses(
-      "TEST-FIX-PRESERVES",
+    const result = addDiscoveredSynapses(
       creature,
+      "TEST-FIX-PRESERVES",
       [missingSynapse],
     );
     assertExists(result, "Should return creature with synapse");
@@ -386,17 +362,13 @@ Deno.test({
 Deno.test({
   name:
     "validate-first approach: fix() not called when creature remains valid after synapse addition",
-  permissions: {
-    read: true,
-    write: true,
-  },
   fn() {
     const { creature, missingSynapse } = makeValidCreatureWithGap();
 
     // Apply the synapse candidate
-    const result = DiscoverStructure.addHelpfulSynapses(
-      "TEST-VALIDATE-FIRST",
+    const result = addDiscoveredSynapses(
       creature,
+      "TEST-VALIDATE-FIRST",
       [missingSynapse],
     );
 
