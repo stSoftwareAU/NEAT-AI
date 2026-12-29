@@ -152,7 +152,24 @@ a caller that stays.
 
 <!-- vibe-spec-review inputs="diff+issue-body" -->
 
-@@AC@@
+- **met** — The PR table covers every such test file, and no row is "dropped" or
+  "kept" without a reason — evidence: the tables under **Decisions** in
+  `docs/archive/pr-summaries/pr-summary-4481.md` — reviewer: met
+- **met** — Every deleted test names a Rust test present at the pinned
+  `neatCore.rev` — evidence: `gives_the_recorded_answers` in core's
+  `neat-core/tests/genetic_distance.rs` and
+  `neat-core/tests/father_alignment.rs`, run at that revision — reviewer: met
+- **met** — No thin entry point remains that only a deleted test called —
+  evidence: `src/breed/ParentSelection.ts` and
+  `test/breed/RustAlignmentParity.ts` call the ones that remain — reviewer: met
+- **met** — The corpus replay tests and `scripts/parity-gate.sh` still pass, and
+  `./quality.sh` passes — evidence: `test/breed/RustDistanceParity.ts`,
+  `test/breed/RustAlignmentParity.ts` and both gate runs under **Evidence** —
+  reviewer: met
+- **unrequested** — the two order tests in `test/breed/Father.ts` now name the
+  UUIDs they expect — reviewer: unrequested — reason: they passed when no neuron
+  was renamed, and the tests beside them that would have caught that are deleted
+  here
 
 ## Standards Review
 
