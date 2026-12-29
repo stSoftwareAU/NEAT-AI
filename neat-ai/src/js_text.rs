@@ -10,13 +10,6 @@ pub fn compact(value: &JsonValue) -> String {
     out
 }
 
-/// A number as JavaScript prints it in a message, for a finite `value`.
-pub fn number(value: f64) -> String {
-    let mut out = String::new();
-    write_number(value, &mut out);
-    out
-}
-
 /// `text.trim()`.
 pub fn trim(text: &str) -> &str {
     text.trim_matches(is_space)
@@ -101,8 +94,40 @@ fn end_line(depth: usize, out: &mut String) {
     out.push_str(&"  ".repeat(depth));
 }
 
-/// `value.toExponential(places)`, for a finite `value`.
+/// `String(value)`.
+pub fn number(value: f64) -> String {
+    if value.is_nan() {
+        return "NaN".to_string();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
+    }
+    let mut text = String::new();
+    write_number(value, &mut text);
+    text
+}
+
+/// `value.toFixed(places)`.
+pub fn to_fixed(value: f64, places: usize) -> String {
+    if !value.is_finite() || value.abs() >= 1e21 {
+        return number(value);
+    }
+    let sign = if value < 0.0 { "-" } else { "" };
+    // No f64 has more decimals than this, so nothing is rounded yet.
+    let text = format!("0{:.1074}", value.abs());
+    let whole = text.len() - 1075;
+    let digits = text.replace('.', "").into_bytes();
+    let kept = round(&digits, whole + places);
+    let from = usize::from(kept.starts_with('0') && whole > 1);
+    let point = if places > 0 { "." } else { "" };
+    format!("{sign}{}{point}{}", &kept[from..whole], &kept[whole..])
+}
+
+/// `value.toExponential(places)`.
 pub fn to_exponential(value: f64, places: usize) -> String {
+    if !value.is_finite() {
+        return number(value);
+    }
     let sign = if value < 0.0 { "-" } else { "" };
     let (digits, exponent) = rounded(value, places + 1);
     format!("{sign}{}", exponential(&digits, exponent))
@@ -132,33 +157,34 @@ pub fn to_precision(value: f64, figures: usize) -> String {
 }
 
 /// The first `figures` digits of `value`, and the power of ten of the first.
-///
-/// Rust rounds a tie to the even digit and JavaScript rounds it up, so the
-/// digits are rounded here, from the number written out in full.
 fn rounded(value: f64, figures: usize) -> (String, i32) {
     // No f64 has more significant digits than this, so nothing is rounded yet.
     let text = format!("{:.770e}", value.abs());
     let (digits, exponent) = text.split_once('e').expect("{:e} writes an exponent");
-    let mut exponent: i32 = exponent.parse().expect("{:e} writes a whole exponent");
-    let digits = digits.replace('.', "").into_bytes();
-    let mut kept = digits[..figures].to_vec();
-    if digits[figures] >= b'5' {
-        let nines = kept
-            .iter()
-            .rev()
-            .take_while(|&&digit| digit == b'9')
-            .count();
-        let zeros_from = figures - nines;
-        kept[zeros_from..].fill(b'0');
-        if zeros_from == 0 {
-            kept[0] = b'1';
-            exponent += 1;
-        } else {
-            kept[zeros_from - 1] += 1;
-        }
+    let exponent: i32 = exponent.parse().expect("{:e} writes a whole exponent");
+    let digits = format!("0{}", digits.replace('.', ""));
+    let mut kept = round(digits.as_bytes(), figures + 1);
+    if kept.starts_with('0') {
+        (kept.split_off(1), exponent)
+    } else {
+        kept.truncate(figures);
+        (kept, exponent + 1)
     }
-    let kept = String::from_utf8(kept).expect("the digits are ASCII");
-    (kept, exponent)
+}
+
+/// The first `keep` of `digits`, which start with a zero for what is carried.
+///
+/// Rust rounds a tie to the even digit and JavaScript rounds it up, so digits
+/// are rounded here, from the number written out in full.
+fn round(digits: &[u8], keep: usize) -> String {
+    let mut kept = digits[..keep].to_vec();
+    if digits[keep] >= b'5' {
+        let last = kept.iter().rposition(|&digit| digit != b'9');
+        let last = last.expect("the first digit is a zero");
+        kept[last] += 1;
+        kept[last + 1..].fill(b'0');
+    }
+    String::from_utf8(kept).expect("the digits are ASCII")
 }
 
 #[cfg(test)]
@@ -224,6 +250,25 @@ mod tests {
             assert_eq!(to_exponential(value, 2), expected, "{value}");
         }
         assert_eq!(to_exponential(25.0, 0), "3e+1");
+    }
+
+    #[test]
+    fn to_fixed_reads_as_javascript_writes_it() {
+        for (value, places, expected) in [
+            (0.0, 2, "0.00"),
+            (0.125, 2, "0.13"),
+            (1.005, 2, "1.00"),
+            (-0.001, 2, "-0.00"),
+            (99.95, 1, "100.0"),
+            (9.5, 0, "10"),
+            (0.5, 0, "1"),
+            (1234.5678, 4, "1234.5678"),
+            (1e21, 2, "1e+21"),
+            (f64::NAN, 2, "NaN"),
+            (f64::NEG_INFINITY, 2, "-Infinity"),
+        ] {
+            assert_eq!(to_fixed(value, places), expected, "{value}");
+        }
     }
 
     #[test]

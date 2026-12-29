@@ -48,7 +48,9 @@
 
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { describe, mannWhitneyU } from "@utils/Statistics.ts";
-import { createCompatibleFather } from "@breed/Father.ts";
+import { createCompatibleFatherFromCreatures } from "@breed/Father.ts";
+import { Creature } from "@creature";
+import { initWasmActivation } from "@wasm/mod.ts";
 
 const DEFAULT_N = 200;
 const DEFAULT_SHARED = 4;
@@ -195,6 +197,7 @@ export function buildPartialOverlapVariants(
 }
 
 if (import.meta.main) {
+  await initWasmActivation();
   const n = Number(flag("n") ?? DEFAULT_N);
   const k = Number(flag("shared") ?? DEFAULT_SHARED);
   const motherPath = flag("mother") ?? DEFAULT_MOTHER;
@@ -223,21 +226,15 @@ if (import.meta.main) {
 
   const beforeValues: number[] = [];
   const afterValues: number[] = [];
+  const mother = Creature.fromJSON(motherExport);
   for (const v of variants) {
+    const father = Creature.fromJSON(v);
     // Before: threshold = 0 disables the synthetic-UUID pass entirely.
-    const before = createCompatibleFather(
-      structuredClone(motherExport),
-      structuredClone(v),
-      0,
-    );
+    const before = createCompatibleFatherFromCreatures(mother, father, 0);
     beforeValues.push(alignedHiddenProportion(before, motherHiddenUuids));
     // After: threshold = 1.0 always fires the synthetic-UUID pass (which
     // now includes the shared-anchor anchors from Issue #2655).
-    const after = createCompatibleFather(
-      structuredClone(motherExport),
-      structuredClone(v),
-      1.0,
-    );
+    const after = createCompatibleFatherFromCreatures(mother, father, 1.0);
     afterValues.push(alignedHiddenProportion(after, motherHiddenUuids));
   }
 

@@ -10,7 +10,7 @@
  * shift behaviour for existing callers.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 
 Deno.test("inter-island knobs - defaults unchanged after retiring the preset", () => {
@@ -49,4 +49,16 @@ Deno.test("inter-island knobs - a non-boolean gating enabled falls back to the d
     compatibilityGating: { enabled: "yes" as unknown as boolean },
   });
   assertEquals(config.compatibilityGating.enabled, true);
+});
+
+Deno.test("inter-island knobs - parents are grafted before they are of two species", () => {
+  assertThrows(
+    () =>
+      createNeatConfig({
+        interSpeciesCrossoverThreshold: 0.5,
+        geneticCompatibilityThreshold: 0.3,
+      }),
+    Error,
+    "interSpeciesCrossoverThreshold must be <= geneticCompatibilityThreshold",
+  );
 });

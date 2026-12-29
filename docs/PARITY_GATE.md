@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity<br/>+ TrainingLifecycleParity"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity<br/>+ CandidateConstructionParity<br/>+ TrainingLifecycleParity"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -116,6 +116,7 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/discovery/FailureCacheParity.ts \
   test/discovery/SuccessCacheParity.ts \
   test/discovery/CandidateSelectionParity.ts \
+  test/discovery/CandidateConstructionParity.ts \
   test/architecture/training/TrainingLifecycleParity.ts
 ```
 
@@ -173,7 +174,15 @@ Runs the TypeScript-side tests that cross the native boundary:
   (Issue #4469). `candidate_filter_recorded_draw_parity` asserts that the same
   random numbers choose the same candidates, in the same order, and log the same
   lines. `candidate_filter_cache_errors` asserts that a damaged cache file stops
-  the run and is named.
+  the run and is named, and `candidate_filter_reads_both_caches` that what
+  failed before is left out and what worked before comes last.
+- `test/discovery/CandidateConstructionParity.ts` — the creatures that the
+  TypeScript made from discovery's proposals, recorded before the making moved
+  to the `neat-ai` crate (Issue #4470).
+  `candidate_construction_application_parity` asserts the same creatures and
+  changes, in the same order, for every type of change, for combinations and for
+  entries of the success cache. `candidate_build_then_filter_parity` asserts
+  that the same ones are then chosen to try.
 
 - `test/architecture/training/TrainingLifecycleParity.ts` — the training
   orchestration as the TypeScript did it, recorded before it moved to the
