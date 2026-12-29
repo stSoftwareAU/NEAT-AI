@@ -15,7 +15,6 @@ import type {
   CandidateHarmfulNeuron,
   CandidateNeuron,
   CandidateSquash,
-  CandidateSynapse,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import {
   buildDiscoveryCandidates,
@@ -23,7 +22,7 @@ import {
 } from "@discovery/DiscoveryCandidates.ts";
 
 /** What discovery found when it found nothing. */
-export const NOTHING: DiscoverResult = {
+const NOTHING: DiscoverResult = {
   ID: "test",
   addHelpfulSynapses: undefined,
   addHelpfulNeurons: undefined,
@@ -60,37 +59,25 @@ export function addNeurons(
 export function changeSquash(
   creature: Creature,
   candidateSquashes: CandidateSquash[],
-  failureCacheDir?: string,
 ): Creature | undefined {
   const found = { candidateSquashes };
-  return change(creature, "change-squash", found, failureCacheDir);
-}
-
-export function removeSynapse(
-  creature: Creature,
-  removeHarmfulSynapse: CandidateSynapse,
-  failureCacheDir?: string,
-): Creature | undefined {
-  const found = { removeHarmfulSynapse };
-  return change(creature, "remove-synapse", found, failureCacheDir);
+  return change(creature, "change-squash", found);
 }
 
 export function removeHarmfulNeuron(
   creature: Creature,
   harmful: CandidateHarmfulNeuron,
-  failureCacheDir?: string,
 ): Creature | undefined {
   const found = { removeHarmfulNeurons: [harmful] };
-  return change(creature, "remove-neuron", found, failureCacheDir);
+  return change(creature, "remove-neuron", found);
 }
 
 export function removeLowImpactNeuron(
   creature: Creature,
   removal: RemovalCandidate,
-  failureCacheDir?: string,
 ): Creature | undefined {
   const found = { removalCandidates: [removal] };
-  return change(creature, "remove-low-impact", found, failureCacheDir);
+  return change(creature, "remove-low-impact", found);
 }
 
 /** Follows a plan. The creature stays as it is when nothing can be done. */
