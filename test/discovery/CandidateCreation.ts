@@ -1,37 +1,15 @@
 /**
- * Unit tests for CandidateCreation.
- *
- * Issue #1727: Tests for the candidate builder functions that create
- * individual discovery candidates from discovery results.
- *
- * Covers:
- * - buildSingleSynapseCandidates
- * - buildSingleNeuronCandidates
- * - buildSingleSquashCandidates
- * - buildLowImpactRemovalCandidates
- * - buildCoordinatedStructuralCandidates
- * - buildHarmfulNeuronRemovalCandidate
- * - buildHarmfulSynapseRemovalCandidates
+ * What each of discovery's proposals becomes: one candidate, with its type, its
+ * description and what it should gain.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals, assertMatch, assertNotEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import type {
-  CandidateHarmfulNeuron,
-  CandidateNeuron,
-  CandidateSquash,
-  CandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
-import {
-  buildHarmfulNeuronRemovalCandidate,
-  buildHarmfulSynapseRemovalCandidates,
-  buildLowImpactRemovalCandidates,
-  buildSingleNeuronCandidates,
-  buildSingleSquashCandidates,
-  buildSingleSynapseCandidates,
-} from "@discovery/CandidateCreation.ts";
+import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import { buildDiscoveryCandidates } from "@discovery/DiscoveryCandidates.ts";
+import { NOTHING } from "./_oneChange.ts";
 
 /**
  * Creates a baseline creature for candidate creation tests.
@@ -71,378 +49,146 @@ function makeBaseCreature(): Creature {
   return creature;
 }
 
-// --- buildSingleSynapseCandidates ---
-
-Deno.test("buildSingleSynapseCandidates - returns empty for undefined synapses", () => {
-  const base = makeBaseCreature();
-  const result = buildSingleSynapseCandidates("test-id", base, undefined);
-  assertEquals(result.length, 0);
-});
-
-Deno.test("buildSingleSynapseCandidates - returns empty for empty array", () => {
-  const base = makeBaseCreature();
-  const result = buildSingleSynapseCandidates("test-id", base, []);
-  assertEquals(result.length, 0);
-});
-
-Deno.test("buildSingleSynapseCandidates - builds candidate for valid synapse", () => {
-  const base = makeBaseCreature();
-  const synapse: CandidateSynapse = {
-    fromNeuronUuid: "input-0",
-    toNeuronUuid: "hidden-2",
-    weight: 0.4,
+function synapse(from: string, to: string, weight: number): CandidateSynapse {
+  return {
+    fromNeuronUuid: from,
+    toNeuronUuid: to,
+    weight,
     targetNeuronImpact: 0.1,
     expectedCreatureErrorReduction: 0.05,
     expectedCreatureScoreGain: 0.03,
     improvedCount: 5,
     totalCount: 10,
   };
+}
 
-  const result = buildSingleSynapseCandidates("test-id", base, [synapse]);
+/** Each kind of proposal, and what its candidate says of itself. */
+const PROPOSALS: {
+  found: Partial<DiscoverResult>;
+  type: string;
+  description: RegExp;
+  gain?: number;
+  samples?: number;
+}[] = [
+  {
+    found: { addHelpfulSynapses: [synapse("input-0", "hidden-2", 0.4)] },
+    type: "add-synapses",
+    description: /Added helpful synapse/,
+    gain: 0.03,
+    samples: 10,
+  },
+  {
+    found: {
+      addHelpfulNeurons: [{
+        ...synapse("input-0", "output-0", 0),
+        incomingWeight: 0.5,
+        outgoingWeight: 0.3,
+        squash: "TANH",
+        bias: 0.1,
+      }],
+    },
+    type: "add-neurons",
+    description: /Added neuron/,
+    gain: 0.03,
+    samples: 10,
+  },
+  {
+    found: {
+      candidateSquashes: [{
+        neuronUuid: "hidden-1",
+        previousSquash: "IDENTITY",
+        squash: "TANH",
+        expectedCreatureScoreGain: 0.05,
+        improvedError: 0.02,
+        currentError: 0.1,
+      }],
+    },
+    type: "change-squash",
+    description: /Changed activation function/,
+    gain: 0.05,
+  },
+  {
+    found: {
+      removalCandidates: [{
+        neuronUuid: "hidden-2",
+        totalError: 0.01,
+        impact: 0.0001,
+        reason: "low-impact",
+      }],
+    },
+    type: "remove-low-impact",
+    description: /Removed neuron/,
+  },
+  {
+    found: {
+      removeHarmfulNeurons: [{
+        neuronUuid: "hidden-1",
+        errorMagnitude: 0.5,
+        expectedCreatureScoreGain: 0.1,
+        sampleCount: 20,
+        averageActivation: 0.3,
+      }],
+    },
+    type: "remove-neuron",
+    description: /Removed harmful neuron/,
+    gain: 0.1,
+    samples: 20,
+  },
+  {
+    found: { removeHarmfulSynapse: synapse("hidden-2", "output-0", -0.3) },
+    type: "remove-synapse",
+    description: /Removed harmful synapse/,
+    gain: 0.03,
+    samples: 10,
+  },
+];
 
-  // Should produce a candidate (or skip if structure change fails)
-  // Either way, no error should be thrown
-  for (const candidate of result) {
-    assertEquals(candidate.change.type, "add-synapses");
-    assert(candidate.creature, "candidate should have a creature");
-    assert(
-      candidate.change.description?.includes("Added helpful synapse"),
-      "description should mention adding synapse",
+for (const { found, type, description, gain, samples } of PROPOSALS) {
+  Deno.test(`a proposal becomes one ${type} candidate`, () => {
+    const base = makeBaseCreature();
+    const candidates = buildDiscoveryCandidates(
+      base,
+      { ...NOTHING, ...found },
+      { skipCombinedCandidates: true },
     );
-  }
-});
 
-Deno.test("buildSingleSynapseCandidates - includes expectedErrorReduction from getExpected", () => {
+    assertEquals(candidates.length, 1);
+    const { change, creature } = candidates[0];
+    assertEquals(change.type, type);
+    assertMatch(change.description ?? "", description);
+    assertEquals(change.expectedErrorReduction, gain);
+    assertEquals(change.sampleSize, samples);
+    creature.validate();
+    assertNotEquals(CreatureUtil.makeUUID(creature), base.uuid);
+  });
+}
+
+Deno.test("no proposals become no candidates", () => {
   const base = makeBaseCreature();
-  const synapse: CandidateSynapse = {
-    fromNeuronUuid: "input-0",
-    toNeuronUuid: "hidden-2",
-    weight: 0.4,
-    targetNeuronImpact: 0.1,
-    expectedCreatureErrorReduction: 0.05,
-    expectedCreatureScoreGain: 0.03,
-    improvedCount: 5,
-    totalCount: 10,
-  };
-
-  const getExpected = (_s: CandidateSynapse) => 0.42;
-  const result = buildSingleSynapseCandidates(
-    "test-id",
-    base,
-    [synapse],
-    getExpected,
-  );
-
-  for (const candidate of result) {
-    assertEquals(candidate.change.expectedErrorReduction, 0.42);
-  }
-});
-
-// --- buildSingleNeuronCandidates ---
-
-Deno.test("buildSingleNeuronCandidates - returns empty for undefined neurons", () => {
-  const base = makeBaseCreature();
-  const result = buildSingleNeuronCandidates("test-id", base, undefined);
-  assertEquals(result.length, 0);
-});
-
-Deno.test("buildSingleNeuronCandidates - returns empty for empty array", () => {
-  const base = makeBaseCreature();
-  const result = buildSingleNeuronCandidates("test-id", base, []);
-  assertEquals(result.length, 0);
-});
-
-Deno.test("buildSingleNeuronCandidates - builds candidate for valid neuron", () => {
-  const base = makeBaseCreature();
-  const neuron: CandidateNeuron = {
-    fromNeuronUuid: "input-0",
-    toNeuronUuid: "output-0",
-    incomingWeight: 0.5,
-    outgoingWeight: 0.3,
-    squash: "TANH",
-    bias: 0.1,
-    targetNeuronImpact: 0.2,
-    expectedCreatureErrorReduction: 0.1,
-    expectedCreatureScoreGain: 0.05,
-    improvedCount: 8,
-    totalCount: 15,
-  };
-
-  const result = buildSingleNeuronCandidates("test-id", base, [neuron]);
-
-  for (const candidate of result) {
-    assertEquals(candidate.change.type, "add-neurons");
-    assert(candidate.creature, "candidate should have a creature");
-    assert(
-      candidate.change.description?.includes("Added neuron"),
-      "description should mention adding neuron",
-    );
-  }
-});
-
-// --- buildSingleSquashCandidates ---
-
-Deno.test("buildSingleSquashCandidates - returns empty for undefined squashes", () => {
-  const base = makeBaseCreature();
-  const result = buildSingleSquashCandidates("test-id", base, undefined);
-  assertEquals(result.length, 0);
-});
-
-Deno.test("buildSingleSquashCandidates - returns empty for empty array", () => {
-  const base = makeBaseCreature();
-  const result = buildSingleSquashCandidates("test-id", base, []);
-  assertEquals(result.length, 0);
-});
-
-Deno.test("buildSingleSquashCandidates - builds candidate for valid squash change", () => {
-  const base = makeBaseCreature();
-  // hidden-1 explicit ID from fixture
-  const squash: CandidateSquash = {
-    neuronUuid: "hidden-1",
-    previousSquash: "IDENTITY",
-    squash: "TANH",
-    expectedCreatureScoreGain: 0.05,
-    improvedError: 0.02,
-    currentError: 0.1,
-  };
-
-  const result = buildSingleSquashCandidates("test-id", base, [squash]);
-
-  // Should produce a candidate since the squash change is valid
-  assert(result.length > 0, "should produce at least one candidate");
-  const candidate = result[0];
-  assertEquals(candidate.change.type, "change-squash");
-  assert(
-    candidate.change.description?.includes("Changed activation function"),
-    "description should mention squash change",
-  );
-});
-
-Deno.test("buildSingleSquashCandidates - includes expected from getExpected", () => {
-  const base = makeBaseCreature();
-  // hidden-1 explicit ID from fixture
-  const squash: CandidateSquash = {
-    neuronUuid: "hidden-1",
-    previousSquash: "IDENTITY",
-    squash: "TANH",
-    expectedCreatureScoreGain: 0.05,
-    improvedError: 0.02,
-    currentError: 0.1,
-  };
-
-  const getExpected = (_s: CandidateSquash) => 0.99;
-  const result = buildSingleSquashCandidates(
-    "test-id",
-    base,
-    [squash],
-    getExpected,
-  );
-
-  for (const candidate of result) {
-    assertEquals(candidate.change.expectedErrorReduction, 0.99);
-  }
-});
-
-// --- buildLowImpactRemovalCandidates ---
-
-Deno.test("buildLowImpactRemovalCandidates - returns empty when no removalCandidates", () => {
-  const base = makeBaseCreature();
-  const discovery: DiscoverResult = {
-    ID: "test-id",
-    addHelpfulSynapses: undefined,
-    addHelpfulNeurons: undefined,
+  const empty: DiscoverResult = {
+    ID: "test",
+    addHelpfulSynapses: [],
+    addHelpfulNeurons: [],
     removeHarmfulSynapse: undefined,
-    removeHarmfulNeurons: undefined,
-    removalCandidates: undefined,
-    candidateSquashes: undefined,
-  };
-
-  const result = buildLowImpactRemovalCandidates(discovery, base);
-  assertEquals(result.length, 0);
-});
-
-Deno.test("buildLowImpactRemovalCandidates - returns empty for empty removalCandidates", () => {
-  const base = makeBaseCreature();
-  const discovery: DiscoverResult = {
-    ID: "test-id",
-    addHelpfulSynapses: undefined,
-    addHelpfulNeurons: undefined,
-    removeHarmfulSynapse: undefined,
-    removeHarmfulNeurons: undefined,
+    removeHarmfulNeurons: [],
     removalCandidates: [],
-    candidateSquashes: undefined,
+    candidateSquashes: [],
   };
 
-  const result = buildLowImpactRemovalCandidates(discovery, base);
-  assertEquals(result.length, 0);
+  assertEquals(buildDiscoveryCandidates(base, NOTHING), []);
+  assertEquals(buildDiscoveryCandidates(base, empty), []);
 });
 
-Deno.test("buildLowImpactRemovalCandidates - skips non-existent neuron", () => {
-  const base = makeBaseCreature();
-  const discovery: DiscoverResult = {
-    ID: "test-id",
-    addHelpfulSynapses: undefined,
-    addHelpfulNeurons: undefined,
-    removeHarmfulSynapse: undefined,
-    removeHarmfulNeurons: undefined,
+Deno.test("removing a neuron that is not there is no candidate", () => {
+  const found = {
+    ...NOTHING,
     removalCandidates: [{
       neuronUuid: "hidden-7000",
       totalError: 0.01,
       impact: 0.001,
-      reason: "low-impact",
+      reason: "low-impact" as const,
     }],
-    candidateSquashes: undefined,
   };
 
-  const result = buildLowImpactRemovalCandidates(discovery, base);
-  assertEquals(result.length, 0);
-});
-
-Deno.test("buildLowImpactRemovalCandidates - builds candidate for existing hidden neuron", () => {
-  const base = makeBaseCreature();
-  const discovery: DiscoverResult = {
-    ID: "test-id",
-    addHelpfulSynapses: undefined,
-    addHelpfulNeurons: undefined,
-    removeHarmfulSynapse: undefined,
-    removeHarmfulNeurons: undefined,
-    removalCandidates: [{
-      // hidden-2 explicit ID from fixture
-      neuronUuid: "hidden-2",
-      totalError: 0.01,
-      impact: 0.0001,
-      reason: "low-impact",
-    }],
-    candidateSquashes: undefined,
-  };
-
-  const result = buildLowImpactRemovalCandidates(discovery, base);
-
-  // Should produce a candidate (or skip if removal fails)
-  for (const candidate of result) {
-    assertEquals(candidate.change.type, "remove-low-impact");
-    assert(
-      candidate.change.description?.includes("Removed neuron"),
-      "description should mention removal",
-    );
-  }
-});
-
-// --- buildHarmfulNeuronRemovalCandidate ---
-
-Deno.test("buildHarmfulNeuronRemovalCandidate - returns undefined for empty array", () => {
-  const base = makeBaseCreature();
-  const result = buildHarmfulNeuronRemovalCandidate("test-id", base, []);
-  assertEquals(result, undefined);
-});
-
-Deno.test("buildHarmfulNeuronRemovalCandidate - returns undefined for undefined", () => {
-  const base = makeBaseCreature();
-  const result = buildHarmfulNeuronRemovalCandidate(
-    "test-id",
-    base,
-    undefined,
-  );
-  assertEquals(result, undefined);
-});
-
-Deno.test("buildHarmfulNeuronRemovalCandidate - builds candidate for valid harmful neuron", () => {
-  const base = makeBaseCreature();
-  // hidden-1 explicit ID from fixture
-  const harmful: CandidateHarmfulNeuron = {
-    neuronUuid: "hidden-1",
-    errorMagnitude: 0.5,
-    expectedCreatureScoreGain: 0.1,
-    sampleCount: 20,
-    averageActivation: 0.3,
-  };
-
-  const result = buildHarmfulNeuronRemovalCandidate("test-id", base, [
-    harmful,
-  ]);
-
-  // Should produce a candidate (or undefined if removal fails)
-  if (result) {
-    assertEquals(result.change.type, "remove-neuron");
-    assert(
-      result.change.description?.includes("Removed harmful neuron"),
-      "description should mention harmful neuron removal",
-    );
-    assertEquals(result.change.sampleSize, 20);
-  }
-});
-
-// --- buildHarmfulSynapseRemovalCandidates ---
-
-Deno.test("buildHarmfulSynapseRemovalCandidates - returns empty when no harmful synapse", () => {
-  const base = makeBaseCreature();
-  const discovery: DiscoverResult = {
-    ID: "test-id",
-    addHelpfulSynapses: undefined,
-    addHelpfulNeurons: undefined,
-    removeHarmfulSynapse: undefined,
-    removeHarmfulNeurons: undefined,
-    removalCandidates: undefined,
-    candidateSquashes: undefined,
-  };
-
-  const { removedSynapseCreature, candidates } =
-    buildHarmfulSynapseRemovalCandidates(
-      discovery,
-      base,
-      undefined, // removeHarmfulSynapse
-      undefined, // addHelpfulSynapses
-      undefined, // addedSynapseCreature
-      false, // skipCombos
-      () => undefined, // getExpectedRemoval
-    );
-
-  assertEquals(removedSynapseCreature, undefined);
-  assertEquals(candidates.length, 0);
-});
-
-Deno.test("buildHarmfulSynapseRemovalCandidates - builds candidate for valid synapse removal", () => {
-  const base = makeBaseCreature();
-  const discovery: DiscoverResult = {
-    ID: "test-id",
-    addHelpfulSynapses: undefined,
-    addHelpfulNeurons: undefined,
-    removeHarmfulSynapse: undefined,
-    removeHarmfulNeurons: undefined,
-    removalCandidates: undefined,
-    candidateSquashes: undefined,
-  };
-
-  // hidden-2 explicit ID from fixture
-  const harmfulSynapse: CandidateSynapse = {
-    fromNeuronUuid: "hidden-2",
-    toNeuronUuid: "output-0",
-    weight: -0.3,
-    targetNeuronImpact: 0.1,
-    expectedCreatureErrorReduction: 0.05,
-    expectedCreatureScoreGain: 0.03,
-    improvedCount: 5,
-    totalCount: 10,
-  };
-
-  const { removedSynapseCreature, candidates } =
-    buildHarmfulSynapseRemovalCandidates(
-      discovery,
-      base,
-      harmfulSynapse,
-      undefined, // addHelpfulSynapses
-      undefined, // addedSynapseCreature
-      true, // skipCombos
-      () => 0.05, // getExpectedRemoval
-    );
-
-  if (removedSynapseCreature) {
-    assert(candidates.length > 0, "should have at least one candidate");
-    const candidate = candidates[0];
-    assertEquals(candidate.change.type, "remove-synapse");
-    assert(
-      candidate.change.description?.includes("Removed harmful synapse"),
-      "description should mention synapse removal",
-    );
-  }
+  assertEquals(buildDiscoveryCandidates(makeBaseCreature(), found), []);
 });

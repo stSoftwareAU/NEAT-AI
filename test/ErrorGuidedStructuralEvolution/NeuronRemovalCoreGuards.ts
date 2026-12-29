@@ -27,7 +27,7 @@ import { MAX_SAFE_WEIGHT_BIAS } from "@utils/WeightBiasClamp.ts";
 import {
   removeHarmfulNeuron,
   removeLowImpactNeuron,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryNeuronRemoval.ts";
+} from "../discovery/_oneChange.ts";
 
 /**
  * Removing `feeder` strands `stranded`, which core then canonicalises to a
@@ -76,7 +76,7 @@ function plainFixture(): Creature {
 }
 
 Deno.test("the overflow guard covers weights core authored, not just biases", () => {
-  const removed = removeLowImpactNeuron("guard-test", overflowFixture(), {
+  const removed = removeLowImpactNeuron(overflowFixture(), {
     neuronUuid: "feeder",
     totalError: 0.001,
     impact: 0.0001,
@@ -116,7 +116,7 @@ Deno.test("the overflow guard covers weights core authored, not just biases", ()
 
 Deno.test("removeHarmfulNeuron refuses a non-finite mean rather than folding it", () => {
   for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
-    const result = removeHarmfulNeuron("guard-test", plainFixture(), {
+    const result = removeHarmfulNeuron(plainFixture(), {
       neuronUuid: "hidden-0",
       errorMagnitude: 0.5,
       averageActivation: bad,
@@ -134,7 +134,7 @@ Deno.test("removeHarmfulNeuron refuses a non-finite mean rather than folding it"
 Deno.test("removeHarmfulNeuron still removes on a finite mean", () => {
   // Guards the test above: the refusal must be about the measurement, not
   // about this fixture being unremovable.
-  const removed = removeHarmfulNeuron("guard-test", plainFixture(), {
+  const removed = removeHarmfulNeuron(plainFixture(), {
     neuronUuid: "hidden-0",
     errorMagnitude: 0.5,
     averageActivation: 0.5,
@@ -150,7 +150,7 @@ Deno.test("removeHarmfulNeuron still removes on a finite mean", () => {
 Deno.test("removeLowImpactNeuron proceeds when it has no usable mean", () => {
   // Not symmetrical with removeHarmfulNeuron by design: a low-impact neuron
   // has negligible downstream effect, so an absent mean is not a fault.
-  const removed = removeLowImpactNeuron("guard-test", plainFixture(), {
+  const removed = removeLowImpactNeuron(plainFixture(), {
     neuronUuid: "hidden-0",
     totalError: 0.001,
     impact: 0.0001,
@@ -171,7 +171,7 @@ Deno.test("removeLowImpactNeuron proceeds when it has no usable mean", () => {
 });
 
 Deno.test("a removal core cannot fully compensate still returns a valid creature", () => {
-  const removed = removeLowImpactNeuron("guard-test", overflowFixture(), {
+  const removed = removeLowImpactNeuron(overflowFixture(), {
     neuronUuid: "feeder",
     totalError: 0.001,
     impact: 0.0001,
@@ -193,7 +193,7 @@ Deno.test("a Discovery remedy is folded once, not once here and again in core", 
   // that measured remedy is applied in TypeScript before the rewrite and core
   // is then given no mean — otherwise the same contribution lands twice. The
   // survivor's bumped edge is the visible half of the remedy.
-  const removed = removeHarmfulNeuron("guard-test", plainFixture(), {
+  const removed = removeHarmfulNeuron(plainFixture(), {
     neuronUuid: "hidden-0",
     errorMagnitude: 0.5,
     averageActivation: 0.5,
@@ -236,7 +236,7 @@ Deno.test("an uncompensated removal we did not measure is still reported", () =>
   // The suppression above is narrow: it silences core's NO_STATISTICS only
   // when the TypeScript remedy already compensated. Without a remedy the
   // creature really is uncompensated, and that must still reach the log.
-  const removed = removeLowImpactNeuron("guard-test", plainFixture(), {
+  const removed = removeLowImpactNeuron(plainFixture(), {
     neuronUuid: "hidden-0",
     totalError: 0.001,
     impact: 0.0001,

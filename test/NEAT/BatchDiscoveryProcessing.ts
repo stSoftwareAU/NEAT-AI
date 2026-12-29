@@ -12,7 +12,8 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { ResponseData } from "@multithreading/workers/WorkerHandler.ts";
-import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import { addDiscoveredSynapses } from "@discovery/DiscoveryCandidates.ts";
+import { removeSynapse } from "../discovery/_oneChange.ts";
 
 /**
  * Creates a base creature for testing.
@@ -55,9 +56,9 @@ Deno.test(
       totalCount: 7,
     }];
 
-    const modifiedCreature = DiscoverStructure.addHelpfulSynapses(
-      baseUUID,
+    const modifiedCreature = addDiscoveredSynapses(
       baseCreature,
+      baseUUID,
       helpfulSynapses,
     );
 
@@ -95,7 +96,6 @@ Deno.test(
   "DiscoverStructure.removeSynapse creates modified creature correctly",
   () => {
     const baseCreature = createTestCreature();
-    const baseUUID = baseCreature.uuid!;
 
     // Verify the synapse exists before removal
     const originalSynapseCount = baseCreature.synapses.length;
@@ -113,8 +113,7 @@ Deno.test(
       totalCount: 7,
     };
 
-    const modifiedCreature = DiscoverStructure.removeSynapse(
-      baseUUID,
+    const modifiedCreature = removeSynapse(
       baseCreature,
       harmfulSynapse,
     );

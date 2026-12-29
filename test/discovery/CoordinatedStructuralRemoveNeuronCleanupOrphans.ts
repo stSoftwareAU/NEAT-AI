@@ -1,9 +1,9 @@
 import { assertEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { CoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
-import { applyCoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/ApplyCoordinatedStructuralCandidate.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
+import { coordinate } from "./_oneChange.ts";
 
 Deno.test(
   "applyCoordinatedStructuralCandidate: removeNeuron cleans up orphaned neurons to avoid forward-only fix() bumping semanticVersion (7-Jan-2026)",
@@ -40,7 +40,7 @@ Deno.test(
       ],
     };
 
-    const mutated = applyCoordinatedStructuralCandidate(creature, candidate);
+    const mutated = coordinate(creature, candidate);
 
     // Regression: without orphan cleanup, validate() throws NO_OUTWARD_CONNECTIONS for hidden-a,
     // triggering fix({ forwardOnly: true }) which bumps semanticVersion 3.x.x -> 4.0.0.

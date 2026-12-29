@@ -1,0 +1,51 @@
+//! Random numbers from the operating system.
+
+fn bytes<const COUNT: usize>() -> [u8; COUNT] {
+    let mut bytes = [0; COUNT];
+    getrandom::fill(&mut bytes).expect("the operating system has random numbers");
+    bytes
+}
+
+/// A number from 0 up to 1, as finely spread as `Math.random()`.
+pub fn number() -> f64 {
+    (u64::from_ne_bytes(bytes()) >> 11) as f64 / (1_u64 << 53) as f64
+}
+
+/// A new UUID, of version 4.
+pub fn uuid() -> String {
+    let mut bytes: [u8; 16] = bytes();
+    bytes[6] = bytes[6] & 0x0F | 0x40;
+    bytes[8] = bytes[8] & 0x3F | 0x80;
+    let digits = format!("{:032x}", u128::from_be_bytes(bytes));
+    let [a, b, c, d, e] = [0..8, 8..12, 12..16, 16..20, 20..32].map(|part| &digits[part]);
+    format!("{a}-{b}-{c}-{d}-{e}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_are_from_0_up_to_1_and_differ() {
+        let drawn: Vec<_> = (0..100).map(|_| number()).collect();
+        assert!(drawn.iter().all(|drawn| (0.0..1.0).contains(drawn)));
+        assert!(drawn.iter().any(|&drawn| drawn < 0.5) && drawn.iter().any(|&drawn| drawn >= 0.5));
+    }
+
+    #[test]
+    fn a_uuid_is_of_version_4() {
+        let uuid = uuid();
+        let parts: Vec<_> = uuid.split('-').collect();
+        let lengths: Vec<_> = parts.iter().map(|part| part.len()).collect();
+        assert_eq!(lengths, [8, 4, 4, 4, 12]);
+        assert!(
+            uuid.bytes()
+                .all(|digit| b"0123456789abcdef-".contains(&digit))
+        );
+        assert!(
+            parts[2].starts_with('4') && parts[3].starts_with(['8', '9', 'a', 'b']),
+            "{uuid}"
+        );
+        assert_ne!(uuid, super::uuid());
+    }
+}

@@ -10,14 +10,19 @@
 import { assert, assertEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import {
-  type CandidateSynapse,
-  DiscoverStructure,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { RemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { join } from "@std/path";
+import { addDiscoveredSynapses } from "@discovery/DiscoveryCandidates.ts";
+import {
+  addNeurons,
+  changeSquash,
+  removeHarmfulNeuron,
+  removeLowImpactNeuron,
+  removeSynapse,
+} from "../discovery/_oneChange.ts";
 
 function makeTestCreature(): Creature {
   const exportJSON: CreatureExport = {
@@ -61,11 +66,6 @@ function makeTestCreature(): Creature {
 
 Deno.test({
   name: "removeSynapse calls validate before fix",
-  permissions: {
-    read: true,
-    write: true,
-    ffi: false,
-  },
   sanitizeOps: false,
   sanitizeResources: false,
   fn: () => {
@@ -83,14 +83,13 @@ Deno.test({
       totalCount: 20,
     };
 
-    const result = DiscoverStructure.removeSynapse(
-      "test-id",
+    const result = removeSynapse(
       creature,
       synapseToRemove,
     );
 
-    // The result should be a valid creature (or null if UUID didn't change)
-    if (result !== null) {
+    // The result should be a valid creature (or undefined if UUID didn't change)
+    if (result) {
       result.validate();
       const newUUID = CreatureUtil.makeUUID(result);
       // UUID should have changed since we removed a synapse
@@ -101,11 +100,6 @@ Deno.test({
 
 Deno.test({
   name: "addHelpfulSynapses calls validate before fix",
-  permissions: {
-    read: true,
-    write: true,
-    ffi: false,
-  },
   sanitizeOps: false,
   sanitizeResources: false,
   fn: () => {
@@ -122,9 +116,9 @@ Deno.test({
       totalCount: 20,
     };
 
-    const result = DiscoverStructure.addHelpfulSynapses(
-      "test-id",
+    const result = addDiscoveredSynapses(
       creature,
+      "test-id",
       [synapseToAdd],
     );
 
@@ -137,11 +131,6 @@ Deno.test({
 
 Deno.test({
   name: "removeLowImpactNeuron calls validate before fix",
-  permissions: {
-    read: true,
-    write: true,
-    ffi: false,
-  },
   sanitizeOps: false,
   sanitizeResources: false,
   fn: () => {
@@ -154,8 +143,7 @@ Deno.test({
       reason: "low-impact",
     };
 
-    const result = DiscoverStructure.removeLowImpactNeuron(
-      "test-id",
+    const result = removeLowImpactNeuron(
       creature,
       removalCandidate,
     );
@@ -169,11 +157,6 @@ Deno.test({
 
 Deno.test({
   name: "validation issues are recorded when discoveryFailureCacheDir is set",
-  permissions: {
-    read: true,
-    write: true,
-    ffi: false,
-  },
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
@@ -198,9 +181,9 @@ Deno.test({
       };
 
       // This should succeed without creating any issues
-      DiscoverStructure.addHelpfulSynapses(
-        "test-validation-id",
+      addDiscoveredSynapses(
         creature,
+        "test-validation-id",
         [synapseToAdd],
         tempDir,
       );
@@ -224,11 +207,6 @@ Deno.test({
 Deno.test({
   name:
     "addHelpfulNeurons records an issue when from neuron is after target neuron",
-  permissions: {
-    read: true,
-    write: true,
-    ffi: false,
-  },
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
@@ -240,8 +218,7 @@ Deno.test({
 
       // validate-fix-h1 (second) appears after validate-fix-h0 (first) in the neuron list.
       // Source endpoint must be before target in evaluation order — this pairing is invalid.
-      const result = DiscoverStructure.addHelpfulNeurons(
-        "test-ordering-id",
+      const result = addNeurons(
         creature,
         [{
           // This ordering is invalid for our forward-pass evaluation because
@@ -300,11 +277,6 @@ Deno.test({
 Deno.test({
   name:
     "discoveryFailureCacheDir parameter is passed through all DiscoverStructure methods",
-  permissions: {
-    read: true,
-    write: true,
-    ffi: false,
-  },
   sanitizeOps: false,
   sanitizeResources: false,
   fn: async () => {
@@ -317,8 +289,7 @@ Deno.test({
       // Test each method accepts discoveryFailureCacheDir without error
 
       // 1. removeSynapse
-      DiscoverStructure.removeSynapse(
-        "test-1",
+      removeSynapse(
         creature,
         {
           fromNeuronUuid: "validate-fix-h0",
@@ -334,9 +305,9 @@ Deno.test({
       );
 
       // 2. addHelpfulSynapses
-      DiscoverStructure.addHelpfulSynapses(
-        "test-2",
+      addDiscoveredSynapses(
         creature,
+        "test-2",
         [{
           fromNeuronUuid: "input-1",
           toNeuronUuid: "validate-fix-h0",
@@ -351,8 +322,7 @@ Deno.test({
       );
 
       // 3. addHelpfulNeurons
-      DiscoverStructure.addHelpfulNeurons(
-        "test-3",
+      addNeurons(
         creature,
         [{
           fromNeuronUuid: "input-0",
@@ -371,8 +341,7 @@ Deno.test({
       );
 
       // 4. changeSquash
-      DiscoverStructure.changeSquash(
-        "test-4",
+      changeSquash(
         creature,
         [{
           neuronUuid: "validate-fix-h0",
@@ -386,8 +355,7 @@ Deno.test({
       );
 
       // 5. removeHarmfulNeuron
-      DiscoverStructure.removeHarmfulNeuron(
-        "test-5",
+      removeHarmfulNeuron(
         creature,
         {
           neuronUuid: "validate-fix-h1",
@@ -400,8 +368,7 @@ Deno.test({
       );
 
       // 6. removeLowImpactNeuron
-      DiscoverStructure.removeLowImpactNeuron(
-        "test-6",
+      removeLowImpactNeuron(
         creature,
         {
           neuronUuid: "validate-fix-h1",

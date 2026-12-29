@@ -1,9 +1,5 @@
 /**
- * Tests for the extracted DiscoveryApplication module.
- *
- * Verifies that the standalone application functions (removeSynapse,
- * addHelpfulSynapses, addHelpfulNeurons, changeSquash, removeHarmfulNeuron,
- * removeLowImpactNeuron, validateAndFixIfNeeded) correctly modify creatures.
+ * Tests that each of discovery's changes modifies a creature correctly.
  */
 
 import { assert, assertEquals } from "@std/assert";
@@ -12,17 +8,6 @@ import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { LOGISTIC } from "@methods/activations/types/LOGISTIC.ts";
 import { creatureToRustFormat } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
-import {
-  addHelpfulNeurons,
-  addHelpfulSynapses,
-  changeSquash,
-  getRemovalSameUUIDCount,
-  recordDiscoveryIssue,
-  removeHarmfulNeuron,
-  removeSynapse,
-  resetRemovalDiagnostics,
-  validateAndFixIfNeeded,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryApplication.ts";
 import type {
   CandidateHarmfulNeuron,
   CandidateNeuron,
@@ -30,6 +15,13 @@ import type {
   CandidateSynapse,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { addDiscoveredSynapses } from "@discovery/DiscoveryCandidates.ts";
+import {
+  addNeurons,
+  changeSquash,
+  removeHarmfulNeuron,
+  removeSynapse,
+} from "../discovery/_oneChange.ts";
 
 function makeTestCreature(): Creature {
   const exportJSON: CreatureExport = {
@@ -66,30 +58,6 @@ function makeTestCreature(): Creature {
   return Creature.fromJSON(exportJSON);
 }
 
-Deno.test("validateAndFixIfNeeded succeeds for valid creature", async () => {
-  await initWasmForTests();
-  const creature = makeTestCreature();
-  const original = makeTestCreature();
-
-  const result = validateAndFixIfNeeded(
-    creature,
-    original,
-    "test-id",
-    "test-op",
-    {},
-  );
-
-  assertEquals(result.success, true);
-  assertEquals(result.fixWasCalled, false);
-});
-
-Deno.test("removeSynapse returns null for undefined candidate", async () => {
-  await initWasmForTests();
-  const creature = makeTestCreature();
-  const result = removeSynapse("test-id", creature, undefined);
-  assertEquals(result, null);
-});
-
 Deno.test("removeSynapse removes an existing synapse", async () => {
   await initWasmForTests();
   const creature = makeTestCreature();
@@ -106,8 +74,8 @@ Deno.test("removeSynapse removes an existing synapse", async () => {
     totalCount: 10,
   };
 
-  const result = removeSynapse("test-id", creature, candidate);
-  assert(result !== null, "should return a modified creature");
+  const result = removeSynapse(creature, candidate);
+  assert(result, "should return a modified creature");
   // The modified creature should have fewer synapses
   assert(
     result!.synapses.length < creature.synapses.length,
@@ -115,7 +83,7 @@ Deno.test("removeSynapse removes an existing synapse", async () => {
   );
 });
 
-Deno.test("removeSynapse returns null for non-existent synapse", async () => {
+Deno.test("removeSynapse returns undefined for non-existent synapse", async () => {
   await initWasmForTests();
   const creature = makeTestCreature();
 
@@ -131,15 +99,14 @@ Deno.test("removeSynapse returns null for non-existent synapse", async () => {
     totalCount: 10,
   };
 
-  const result = removeSynapse("test-id", creature, candidate);
-  assertEquals(result, null);
+  const result = removeSynapse(creature, candidate);
+  assertEquals(result, undefined);
 });
 
 Deno.test("addHelpfulSynapses returns undefined for empty candidates", async () => {
   await initWasmForTests();
   const creature = makeTestCreature();
-  assertEquals(addHelpfulSynapses("test-id", creature, []), undefined);
-  assertEquals(addHelpfulSynapses("test-id", creature, undefined), undefined);
+  assertEquals(addDiscoveredSynapses(creature, "test-id", []), undefined);
 });
 
 Deno.test("addHelpfulSynapses adds a new synapse", async () => {
@@ -158,7 +125,7 @@ Deno.test("addHelpfulSynapses adds a new synapse", async () => {
     totalCount: 10,
   };
 
-  const result = addHelpfulSynapses("test-id", creature, [candidate]);
+  const result = addDiscoveredSynapses(creature, "test-id", [candidate]);
   assert(result !== undefined, "should return a modified creature");
   assert(
     result!.synapses.length > creature.synapses.length,
@@ -182,22 +149,20 @@ Deno.test("addHelpfulSynapses skips already existing synapse", async () => {
     totalCount: 10,
   };
 
-  const result = addHelpfulSynapses("test-id", creature, [candidate]);
+  const result = addDiscoveredSynapses(creature, "test-id", [candidate]);
   assertEquals(result, undefined);
 });
 
 Deno.test("changeSquash returns undefined for empty candidates", async () => {
   await initWasmForTests();
   const creature = makeTestCreature();
-  assertEquals(changeSquash("test-id", creature, []), undefined);
-  assertEquals(changeSquash("test-id", creature, undefined), undefined);
+  assertEquals(changeSquash(creature, []), undefined);
 });
 
 Deno.test("changeSquash modifies neuron squash function", async () => {
   await initWasmForTests();
   const creature = makeTestCreature();
 
-  const firstHiddenId = creature.neurons.find((n) => n.type === "hidden")!.id;
   const candidate: CandidateSquash = {
     neuronUuid: "hidden-0",
     previousSquash: IDENTITY.NAME,
@@ -207,9 +172,9 @@ Deno.test("changeSquash modifies neuron squash function", async () => {
     currentError: 0.05,
   };
 
-  const result = changeSquash("test-id", creature, [candidate]);
+  const result = changeSquash(creature, [candidate]);
   assert(result !== undefined, "should return a modified creature");
-  const modifiedNeuron = result!.neurons.find((n) => n.id === firstHiddenId);
+  const modifiedNeuron = result!.neurons.find((n) => n.uuid === "hidden-0");
   assert(modifiedNeuron !== undefined, "hidden-0 should exist");
   assertEquals(modifiedNeuron!.squash, LOGISTIC.NAME);
 });
@@ -217,8 +182,7 @@ Deno.test("changeSquash modifies neuron squash function", async () => {
 Deno.test("addHelpfulNeurons returns undefined for empty candidates", async () => {
   await initWasmForTests();
   const creature = makeTestCreature();
-  assertEquals(addHelpfulNeurons("test-id", creature, []), undefined);
-  assertEquals(addHelpfulNeurons("test-id", creature, undefined), undefined);
+  assertEquals(addNeurons(creature, []), undefined);
 });
 
 Deno.test("addHelpfulNeurons adds a new neuron with synapses", async () => {
@@ -240,7 +204,7 @@ Deno.test("addHelpfulNeurons adds a new neuron with synapses", async () => {
     totalCount: 10,
   };
 
-  const result = addHelpfulNeurons("test-id", creature, [candidate]);
+  const result = addNeurons(creature, [candidate]);
   assert(result !== undefined, "should return a modified creature");
   assert(
     result!.neurons.length > originalNeuronCount,
@@ -266,7 +230,7 @@ Deno.test("addHelpfulNeurons assigns stable uuid endpoints for Rust export", asy
     totalCount: 10,
   };
 
-  const result = addHelpfulNeurons("test-id", creature, [candidate]);
+  const result = addNeurons(creature, [candidate]);
   assert(result !== undefined, "should return a modified creature");
 
   const exported = result.exportJSON();
@@ -305,19 +269,11 @@ Deno.test("addHelpfulNeurons assigns stable uuid endpoints for Rust export", asy
   );
 });
 
-Deno.test("removeHarmfulNeuron returns undefined for undefined candidate", async () => {
-  await initWasmForTests();
-  const creature = makeTestCreature();
-  assertEquals(removeHarmfulNeuron("test-id", creature, undefined), undefined);
-});
-
 Deno.test("removeHarmfulNeuron removes a hidden neuron", async () => {
   await initWasmForTests();
   const creature = makeTestCreature();
   const originalNeuronCount = creature.neurons.length;
 
-  const secondHiddenId =
-    creature.neurons.filter((n) => n.type === "hidden")[1].id;
   const candidate: CandidateHarmfulNeuron = {
     neuronUuid: "hidden-1",
     errorMagnitude: 0.5,
@@ -326,14 +282,14 @@ Deno.test("removeHarmfulNeuron removes a hidden neuron", async () => {
     averageActivation: 0.3,
   };
 
-  const result = removeHarmfulNeuron("test-id", creature, candidate);
+  const result = removeHarmfulNeuron(creature, candidate);
   assert(result !== undefined, "should return a modified creature");
   assert(
     result!.neurons.length < originalNeuronCount,
     "should have fewer neurons",
   );
   assertEquals(
-    result!.neurons.find((n) => n.id === secondHiddenId),
+    result!.neurons.find((n) => n.uuid === "hidden-1"),
     undefined,
   );
 });
@@ -350,54 +306,6 @@ Deno.test("removeHarmfulNeuron refuses to remove output neurons", async () => {
     averageActivation: 0.3,
   };
 
-  const result = removeHarmfulNeuron("test-id", creature, candidate);
+  const result = removeHarmfulNeuron(creature, candidate);
   assertEquals(result, undefined);
-});
-
-Deno.test("resetRemovalDiagnostics and getRemovalSameUUIDCount work together", () => {
-  resetRemovalDiagnostics();
-  assertEquals(getRemovalSameUUIDCount(), 0);
-});
-
-Deno.test("recordDiscoveryIssue writes diagnostic files", async () => {
-  await initWasmForTests();
-  const creature = makeTestCreature();
-  const tempDir = await Deno.makeTempDir({
-    prefix: "discovery-issue-test-",
-  });
-
-  try {
-    recordDiscoveryIssue(
-      creature,
-      "test-id",
-      "add-neurons",
-      "ordering",
-      { message: "test issue" },
-      tempDir,
-    );
-
-    // Verify the issues directory was created
-    let foundIssueDir = false;
-    for await (const entry of Deno.readDir(`${tempDir}/issues`)) {
-      if (entry.isDirectory) {
-        foundIssueDir = true;
-        // Verify files were created
-        const files = [];
-        for await (
-          const file of Deno.readDir(`${tempDir}/issues/${entry.name}`)
-        ) {
-          files.push(file.name);
-        }
-        assert(files.includes("candidate.json"), "should have candidate.json");
-        assert(
-          files.includes("original-creature.json"),
-          "should have original-creature.json",
-        );
-        assert(files.includes("error.txt"), "should have error.txt");
-      }
-    }
-    assert(foundIssueDir, "should have created an issue directory");
-  } finally {
-    await Deno.remove(tempDir, { recursive: true });
-  }
 });

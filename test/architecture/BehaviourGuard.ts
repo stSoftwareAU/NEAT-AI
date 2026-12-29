@@ -5,7 +5,6 @@ import {
   BehaviourCheckpoints,
   buildProbeInputs,
   isExactBehaviourPreserved,
-  isWithinBehaviourAllowance,
   measureBehaviourDeviation,
 } from "@architecture/BehaviourGuard.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -108,24 +107,6 @@ Deno.test("behaviour guard: float32 rounding stays inside the exact contract", a
   );
 });
 
-Deno.test("behaviour guard: allowance bounds a deliberately lossy change", async () => {
-  await initWasmForTests();
-
-  const original = Creature.fromJSON(chain(0.25, 2), false);
-  const drifted = Creature.fromJSON(chain(0.3, 2), false);
-
-  const deviation = measureBehaviourDeviation(original, drifted);
-
-  assert(
-    isWithinBehaviourAllowance(deviation, 0.5),
-    "a 0.05 shift is inside a 50% allowance",
-  );
-  assert(
-    !isWithinBehaviourAllowance(deviation, 0.000_1),
-    "a 0.05 shift is outside a 0.01% allowance",
-  );
-});
-
 Deno.test("behaviour guard: a different output count is a violation", async () => {
   await initWasmForTests();
 
@@ -149,10 +130,6 @@ Deno.test("behaviour guard: a different output count is a violation", async () =
   assert(
     !isExactBehaviourPreserved(deviation),
     "a shape change is a violation",
-  );
-  assert(
-    !isWithinBehaviourAllowance(deviation, 1),
-    "a shape change exceeds every allowance",
   );
 });
 

@@ -10,7 +10,7 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { buildRuntimeIdToWireMap } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
-import { supplementFromCache } from "@discovery/SupplementFromCache.ts";
+import { supplementFromCache } from "@discovery/DiscoveryCandidates.ts";
 import { recordSuccessSync } from "@discovery/SuccessCache.ts";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
 import { makeBaseCreature } from "../fixtures/SimpleCreatures.ts";
@@ -93,12 +93,6 @@ function makeAddSynapseCandidate(
     },
   };
 }
-
-Deno.test("supplementFromCache returns empty when no cache dir", () => {
-  const creature = makeBaseCreature();
-  const result = supplementFromCache(creature, undefined, []);
-  assertEquals(result.length, 0);
-});
 
 Deno.test("supplementFromCache returns empty when cache is empty", () => {
   const tmpDir = Deno.makeTempDirSync();

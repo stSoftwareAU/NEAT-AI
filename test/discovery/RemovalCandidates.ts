@@ -9,7 +9,6 @@
 import { assertAlmostEquals, assertEquals, assertExists } from "@std/assert";
 import { Creature } from "@creature";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
-import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import type { RemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import {
   buildCombinedFromSuccessful,
@@ -17,6 +16,7 @@ import {
 } from "@discovery/DiscoveryCandidates.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { danglingMemeticReferences } from "../_memeticReferences.ts";
+import { removeLowImpactNeuron } from "./_oneChange.ts";
 
 Deno.test("removeLowImpactNeuron applies bias compensation for outgoing synapses", () => {
   // X -> T removes average contribution of (w * meanActivation(X)) from T's pre-activation sum,
@@ -49,8 +49,7 @@ Deno.test("removeLowImpactNeuron applies bias compensation for outgoing synapses
     meanActivation: 0.4,
   };
 
-  const result = DiscoverStructure.removeLowImpactNeuron(
-    "test-discovery",
+  const result = removeLowImpactNeuron(
     creature,
     candidate,
   );
@@ -126,8 +125,7 @@ Deno.test("removeLowImpactNeuron makes no bias changes when removed neuron has n
     meanActivation: 123.456, // Should be ignored because there are no outgoing synapses
   };
 
-  const result = DiscoverStructure.removeLowImpactNeuron(
-    "test-discovery",
+  const result = removeLowImpactNeuron(
     creature,
     candidate,
   );
@@ -171,8 +169,7 @@ Deno.test("removeLowImpactNeuron returns undefined for non-existent neuron", () 
     reason: "Test",
   };
 
-  const result = DiscoverStructure.removeLowImpactNeuron(
-    "test-discovery",
+  const result = removeLowImpactNeuron(
     creature,
     candidate,
   );
@@ -199,8 +196,7 @@ Deno.test("removeLowImpactNeuron returns undefined for output neurons", () => {
     reason: "Test",
   };
 
-  const result = DiscoverStructure.removeLowImpactNeuron(
-    "test-discovery",
+  const result = removeLowImpactNeuron(
     creature,
     candidate,
   );
@@ -683,8 +679,7 @@ Deno.test("removeLowImpactNeuron cleans up memetic data for removed neuron", () 
   };
 
   // This should NOT throw a MEMETIC validation error
-  const result = DiscoverStructure.removeLowImpactNeuron(
-    "test-memetic-cleanup",
+  const result = removeLowImpactNeuron(
     creature,
     candidate,
   );

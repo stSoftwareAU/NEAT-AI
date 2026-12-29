@@ -5,9 +5,9 @@ import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolutio
 import type {
   CandidateSynapse,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { buildDiscoveryCandidates } from "@discovery/DiscoveryCandidates.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
+import { removeSynapse } from "./_oneChange.ts";
 
 function makeBaselineCreature(): Creature {
   const json: Parameters<typeof normaliseCreatureExport>[0] = {
@@ -123,8 +123,7 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = DiscoverStructure.removeSynapse(
-      "TEST-REMOVE",
+    const result = removeSynapse(
       base,
       existingSynapse,
     );
@@ -152,7 +151,7 @@ Deno.test(
 );
 
 Deno.test(
-  "removeSynapse returns null and logs warning when synapse doesn't exist",
+  "removeSynapse returns undefined and logs warning when synapse doesn't exist",
   () => {
     const base = makeBaselineCreature();
     // Target a non-existent synapse (input-3 → output-1)
@@ -175,17 +174,16 @@ Deno.test(
     );
     assertEquals(exists, false, "Precondition: synapse should not exist");
 
-    // removeSynapse should return null (and log a warning)
-    const result = DiscoverStructure.removeSynapse(
-      "TEST-NON-EXISTENT",
+    // removeSynapse should return undefined (and log a warning)
+    const result = removeSynapse(
       base,
       nonExistentSynapse,
     );
 
     assertEquals(
       result,
-      null,
-      "removeSynapse should return null when synapse doesn't exist",
+      undefined,
+      "removeSynapse should return undefined when synapse doesn't exist",
     );
   },
 );

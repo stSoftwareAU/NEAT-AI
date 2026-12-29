@@ -10,7 +10,6 @@ import type {
   CandidateSquash,
   CandidateSynapse,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import {
   buildDiscoveryCandidates,
   type DiscoveryCandidate,
@@ -18,6 +17,7 @@ import {
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { Mish } from "@methods/activations/types/Mish.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
+import { removeHarmfulNeuron } from "./_oneChange.ts";
 
 function makeBaselineCreature(): Creature {
   const creature = Creature.fromJSON({
@@ -312,8 +312,7 @@ Deno.test(
     };
 
     // Test with single synapse to establish baseline
-    const result = DiscoverStructure.removeHarmfulNeuron(
-      "TEST-ID",
+    const result = removeHarmfulNeuron(
       testCreature,
       harmfulNeuron,
     );

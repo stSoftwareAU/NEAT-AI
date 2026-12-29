@@ -7,9 +7,6 @@
  * @module test/discovery/DiscoveryMessageFormatting
  */
 
-/* cspell:disable-next-line */
-// cspell:ignore ghij klmnopqrstuv ghijklmnopqr
-
 import { assert, assertEquals } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
@@ -17,7 +14,6 @@ import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Creature } from "@creature";
 import type { DiscoveryRunnerWorker } from "@discovery/DiscoveryRunner.ts";
 import { DiscoveryRunner } from "@discovery/DiscoveryRunner.ts";
-import { shortID } from "@discovery/DiscoveryCandidates.ts";
 
 function makeOptions(overrides: Partial<NeatOptions> = {}): NeatOptions {
   return {
@@ -100,7 +96,7 @@ Deno.test(
   "Discovery message uses shortID for remove-low-impact neuron UUID",
   async () => {
     const neuronUUID = "3e979317-989f-4c5c-8272-02fd85be94a8";
-    const expectedShortID = shortID(neuronUUID);
+    const expectedShortID = "85be94a8";
     const baseCreature = makeCreatureWithRemovableNeuron(neuronUUID);
     const baseNeuronCount = baseCreature.exportJSON().neurons.length;
 
@@ -249,25 +245,3 @@ Deno.test(
     }
   },
 );
-
-Deno.test("shortID function returns last 8 chars of UUID", () => {
-  const fullUUID = "3e979317-989f-4c5c-8272-02fd85be94a8";
-  const result = shortID(fullUUID);
-  assertEquals(result, "85be94a8", "shortID should return last 8 characters");
-});
-
-Deno.test("shortID function returns full ID if too short", () => {
-  const shortStr = "abc123";
-  const result = shortID(shortStr);
-  assertEquals(result, shortStr, "shortID should return full ID if short");
-});
-
-Deno.test("shortID function returns full ID if no dashes", () => {
-  const noDashes = "abcdefghijklmnopqrstuvwxyz";
-  const result = shortID(noDashes);
-  assertEquals(
-    result,
-    noDashes,
-    "shortID should return full ID if no dashes (not a UUID)",
-  );
-});

@@ -2,7 +2,7 @@
  * Issue #3844 — removing a neuron in discovery must not leave `memetic`
  * pointing at it.
  *
- * `DiscoveryNeuronRemoval` is the pass whose tag shows up on live fleet
+ * This removal is the pass whose tag shows up on live fleet
  * creatures (`🪶 Removed low-impact neuron … (impact: 0.00%)`), so it is the
  * removal that matters most in production. Since Issue #3975 both entry points
  * hand the creature to NEAT-AI-core's `prune_neuron`, which prunes the memetic
@@ -24,10 +24,7 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import {
-  removeHarmfulNeuron,
-  removeLowImpactNeuron,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryNeuronRemoval.ts";
+import { removeHarmfulNeuron, removeLowImpactNeuron } from "./_oneChange.ts";
 import { danglingMemeticReferences } from "../_memeticReferences.ts";
 
 /** `hidden-0` is the neuron every case here removes. */
@@ -105,7 +102,7 @@ function assertRemoved(creature: Creature): void {
 Deno.test(
   "Issue #3844: removeLowImpactNeuron leaves no memetic key naming the removed neuron",
   () => {
-    const removed = removeLowImpactNeuron("issue-3844", fixture(false), {
+    const removed = removeLowImpactNeuron(fixture(false), {
       neuronUuid: "hidden-0",
       totalError: 1,
       impact: 0.001,
@@ -120,7 +117,7 @@ Deno.test(
 Deno.test(
   "Issue #3844: removeHarmfulNeuron leaves no memetic key naming the removed neuron",
   () => {
-    const removed = removeHarmfulNeuron("issue-3844", fixture(false), {
+    const removed = removeHarmfulNeuron(fixture(false), {
       neuronUuid: "hidden-0",
       errorMagnitude: 1e11,
       averageActivation: 0.1,
@@ -135,7 +132,7 @@ Deno.test(
 Deno.test(
   "Issue #3844: discovery removal leaves no ancestry snapshot naming the removed neuron",
   () => {
-    const removed = removeLowImpactNeuron("issue-3844", fixture(true), {
+    const removed = removeLowImpactNeuron(fixture(true), {
       neuronUuid: "hidden-0",
       totalError: 1,
       impact: 0.001,

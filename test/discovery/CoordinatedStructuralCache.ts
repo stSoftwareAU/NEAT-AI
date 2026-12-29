@@ -4,7 +4,6 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type {
   CoordinatedStructuralCandidate,
 } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
-import { applyCoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/ApplyCoordinatedStructuralCandidate.ts";
 import { Creature } from "@creature";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
 import { buildCacheKey } from "@discovery/FailureCache.ts";
@@ -13,6 +12,7 @@ import {
   recordSuccessSync,
 } from "@discovery/SuccessCache.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
+import { coordinate } from "./_oneChange.ts";
 import { closeRustLibrary } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 
 function makeBaseCreature(): Creature {
@@ -63,7 +63,7 @@ Deno.test("SuccessCache: coordinated-structural successes are recorded (replayab
   try {
     const base = makeBaseCreature();
     const coordinated = makeCoordinatedCandidate();
-    const mutated = applyCoordinatedStructuralCandidate(base, coordinated);
+    const mutated = coordinate(base, coordinated);
 
     const candidate: DiscoveryCandidate = {
       creature: mutated,

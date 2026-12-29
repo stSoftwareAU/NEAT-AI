@@ -1,11 +1,9 @@
 import { assert, assertEquals } from "@std/assert";
 import { getTag } from "@stsoftware/tags/mod";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import {
-  type CandidateSynapse,
-  DiscoverStructure,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { Creature } from "@creature";
+import { addDiscoveredSynapses } from "@discovery/DiscoveryCandidates.ts";
 
 Deno.test("Discovery addHelpfulSynapses tags new synapses and tags survive export/import", () => {
   const base: CreatureExport = {
@@ -34,9 +32,9 @@ Deno.test("Discovery addHelpfulSynapses tags new synapses and tags survive expor
     comment: "test-candidate",
   };
 
-  const updated = DiscoverStructure.addHelpfulSynapses(
-    discoveryID,
+  const updated = addDiscoveredSynapses(
     creature,
+    discoveryID,
     [candidate],
   );
   assert(updated);

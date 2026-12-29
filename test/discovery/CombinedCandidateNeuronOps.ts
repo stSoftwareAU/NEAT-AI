@@ -10,7 +10,7 @@
  * - New neurons incorrectly identified as "removed" because they're not in candidate
  */
 
-import { assert, assertEquals, assertExists } from "@std/assert";
+import { assert, assertEquals, assertExists, assertThrows } from "@std/assert";
 import { Synapse } from "@architecture/Synapse.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Creature } from "@creature";
@@ -19,6 +19,7 @@ import {
   type DiscoveryCandidate,
 } from "@discovery/DiscoveryCandidates.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
 
 // Integer IDs for neurons used in these tests (from UUID hashing):
 // hidden-A = 1775329634, hidden-B = 1775329633, hidden-C = 1775329632
@@ -291,7 +292,7 @@ Deno.test(
 );
 
 Deno.test(
-  "buildCombinedFromSuccessful: forward-only (4.x) combinations must not introduce recurrent synapses",
+  "buildCombinedFromSuccessful: a forward-only (4.x) candidate with a recurrent synapse is refused",
   () => {
     // Arrange: a forward-only (feed-forward) base creature.
     const base = makeTestCreature();
@@ -324,7 +325,7 @@ Deno.test(
       change: {
         type: "add-synapses",
         description:
-          "Adds back connection hidden-C -> hidden-A (should be rejected in forward-only)",
+          "Adds back connection hidden-C -> hidden-A (refused in forward-only)",
       },
     };
 
@@ -355,17 +356,18 @@ Deno.test(
       },
     };
 
-    // Act: combine successful candidates.
-    const combined = buildCombinedFromSuccessful(
-      base,
-      "TEST_DISCOVERY",
-      [addBackSynapseCandidate, removeSynapseCandidate],
+    // Act and assert: the broken candidate is refused loudly on its way to Rust,
+    // so no combination can carry its back connection.
+    assertThrows(
+      () =>
+        buildCombinedFromSuccessful(
+          base,
+          "TEST_DISCOVERY",
+          [addBackSynapseCandidate, removeSynapseCandidate],
+        ),
+      TopologyError,
+      "has recurrent synapse",
     );
-    // Assert: either no combination is produced (because the illegal synapse is rejected),
-    // or any produced combination must still be forward-only valid.
-    for (const candidate of combined) {
-      candidate.creature.validate({ forwardOnly: true });
-    }
   },
 );
 

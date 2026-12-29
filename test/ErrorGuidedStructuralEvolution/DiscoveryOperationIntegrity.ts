@@ -11,17 +11,9 @@ import { assertNotEquals } from "@std/assert";
 import { assertEquals } from "@std/assert";
 import { assert } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { assertValidSynapseReferences } from "@architecture/AssertValidSynapseReferences.ts";
+import { assertValidSynapseReferences } from "../_synapseReferences.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import {
-  addHelpfulNeurons,
-  removeSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryApplication.ts";
-import {
-  removeHarmfulNeuron,
-  removeLowImpactNeuron,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryNeuronRemoval.ts";
 import type {
   CandidateHarmfulNeuron,
   CandidateNeuron,
@@ -29,6 +21,12 @@ import type {
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import type { RemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import {
+  addNeurons,
+  removeHarmfulNeuron,
+  removeLowImpactNeuron,
+  removeSynapse,
+} from "../discovery/_oneChange.ts";
 
 /**
  * Helper: asserts the creature export has no dangling synapse references.
@@ -97,9 +95,9 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = removeSynapse("test-cascade", creature, candidate);
+    const result = removeSynapse(creature, candidate);
 
-    if (result !== null) {
+    if (result) {
       assertIntegrity(result, "removeSynapse deep cascade");
 
       // Verify no dangling references in exported JSON
@@ -109,7 +107,7 @@ Deno.test(
         "removeSynapse deep cascade export",
       );
     }
-    // result being null is also acceptable if the operation decides
+    // result being undefined is also acceptable if the operation decides
     // the change produces an identical creature
   },
 );
@@ -179,7 +177,7 @@ Deno.test(
       expectedCreatureScoreGain: 0.05,
     };
 
-    const result = removeHarmfulNeuron("test-hub", creature, candidate);
+    const result = removeHarmfulNeuron(creature, candidate);
 
     if (result !== undefined) {
       assertIntegrity(result, "removeHarmfulNeuron hub");
@@ -263,7 +261,6 @@ Deno.test(
     };
 
     const result = removeLowImpactNeuron(
-      "test-const-downstream",
       creature,
       candidate,
     );
@@ -345,7 +342,7 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = addHelpfulNeurons("test-output-contiguity", creature, [
+    const result = addNeurons(creature, [
       candidate,
     ]);
 
@@ -431,9 +428,9 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = removeSynapse("test-self-loop", creature, candidate);
+    const result = removeSynapse(creature, candidate);
 
-    if (result !== null) {
+    if (result) {
       assertIntegrity(result, "removeSynapse self-loop");
 
       const exported = result.exportJSON();
@@ -501,7 +498,6 @@ Deno.test(
     };
 
     const result1 = removeHarmfulNeuron(
-      "test-chain-1",
       creature,
       candidateH1,
     );
@@ -532,7 +528,6 @@ Deno.test(
       };
 
       const result2 = removeHarmfulNeuron(
-        "test-chain-2",
         result1,
         candidateH2,
       );
@@ -610,9 +605,9 @@ Deno.test(
       totalCount: 10,
     };
 
-    const result = removeSynapse("test-3-deep", creature, candidate);
+    const result = removeSynapse(creature, candidate);
 
-    if (result !== null) {
+    if (result) {
       assertIntegrity(result, "removeSynapse 3-deep cascade");
 
       const exported = result.exportJSON();

@@ -1,8 +1,8 @@
 /**
  * Issue #2671 — Regression tests for the producer-side WASM compile gate
- * wired into the remaining producer paths: DeDuplicator, Discovery's
- * coordinated structural candidate apply, transfer-learning import
- * (PopulationSeeding + Checkpoint), and CRISPR injection.
+ * wired into the remaining producer paths: DeDuplicator,
+ * transfer-learning import (PopulationSeeding + Checkpoint), and CRISPR
+ * injection.
  *
  * The gate already covered `Mutator.repairAfterMutation` and `Offspring.breed`
  * before this change. Each test below installs a stub probe that
@@ -26,8 +26,6 @@ import {
   passesProducerCompileGate,
 } from "@wasm/ProducerCompileGuard.ts";
 import { CRISPR } from "@reconstruct/CRISPR.ts";
-import { applyCoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/ApplyCoordinatedStructuralCandidate.ts";
-import type { CoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { createSeededPopulation } from "@transfer/PopulationSeeding.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
@@ -114,49 +112,6 @@ Deno.test(
     assertEquals(accepted, true, "healthy creature must pass the real probe");
     const realProbe = ensureProducerOutputCompiles(healthy);
     assertEquals(realProbe.ok, true);
-  },
-);
-
-Deno.test(
-  "Issue #2671: applyCoordinatedStructuralCandidate reverts when the gate rejects the post-apply creature",
-  async () => {
-    await initWasmForTests();
-    const restore = __setProducerCompileGateProbeForTesting(REJECT_PROBE);
-    const capture = captureWarnLogs();
-    try {
-      const original = buildHealthyCreature();
-      original.forwardOnly = false;
-      const candidate: CoordinatedStructuralCandidate = {
-        type: "coordinated_structural",
-        expectedCreatureScoreGain: 0,
-        operations: [
-          {
-            type: "setBias",
-            neuronUuid: "output-0",
-            bias: 0.123,
-          },
-        ],
-      };
-
-      const result = applyCoordinatedStructuralCandidate(original, candidate);
-      assertEquals(
-        result,
-        original,
-        "Discovery apply path must return the pre-application creature on gate failure",
-      );
-      const matched = capture.warnings.find((w) =>
-        w.includes("Discovery/applyCoordinatedStructural")
-      );
-      assert(
-        matched !== undefined,
-        `expected Discovery gate warn line, got: ${
-          capture.warnings.join("\n")
-        }`,
-      );
-    } finally {
-      capture.dispose();
-      restore();
-    }
   },
 );
 

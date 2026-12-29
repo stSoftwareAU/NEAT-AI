@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity<br/>+ CandidateConstructionParity"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -112,7 +112,8 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/breed/RustDistanceParity.ts \
   test/discovery/FailureCacheParity.ts \
   test/discovery/SuccessCacheParity.ts \
-  test/discovery/CandidateSelectionParity.ts
+  test/discovery/CandidateSelectionParity.ts \
+  test/discovery/CandidateConstructionParity.ts
 ```
 
 Runs the TypeScript-side tests that cross the native boundary:
@@ -158,6 +159,13 @@ Runs the TypeScript-side tests that cross the native boundary:
   lines. `candidate_filter_cache_errors` asserts that a damaged cache file stops
   the run and is named, and `candidate_filter_reads_both_caches` that what
   failed before is left out and what worked before comes last.
+- `test/discovery/CandidateConstructionParity.ts` — the creatures that the
+  TypeScript made from discovery's proposals, recorded before the making moved
+  to the `neat-ai` crate (Issue #4470).
+  `candidate_construction_application_parity` asserts the same creatures and
+  changes, in the same order, for every type of change, for combinations and for
+  entries of the success cache. `candidate_build_then_filter_parity` asserts
+  that the same ones are then chosen to try.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
@@ -170,8 +178,9 @@ Runs the TypeScript-side tests that cross the native boundary:
 > saving of a creature (`CreatureRustRoundTrip.ts`), the mutation operators
 > (`RustMutationParity.ts`), genetic distance (`RustDistanceParity.ts`), the
 > files of the discovery caches (`FailureCacheParity.ts`,
-> `SuccessCacheParity.ts`) and the choice of discovery candidates
-> (`CandidateSelectionParity.ts`) — these are the only TS-side surfaces that
+> `SuccessCacheParity.ts`), the choice of discovery candidates
+> (`CandidateSelectionParity.ts`) and the making of them
+> (`CandidateConstructionParity.ts`) — these are the only TS-side surfaces that
 > cross the native boundary in a way that could drift independently. The removed
 > helpers had no remaining TS implementation to compare against, so excluding
 > them from the gate is correct. The creature row goes when #4458 deletes the

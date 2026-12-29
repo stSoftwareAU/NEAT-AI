@@ -2,15 +2,13 @@
  * Issue #3751 — Discovery-derived candidates must inherit their parent's pedigree.
  *
  * The NEAT-AI-Discovery Rust extension is candidate-*generating* but never
- * writes creature JSON: it returns candidate descriptors over FFI and the
- * derived creature is built here, in TypeScript, from the parent creature
- * (`src/discovery/CandidateCreation.ts`). That makes this the durable detection
- * point for the parent issue's failure mode — a derived candidate silently
- * losing the parent's per-neuron or per-synapse tags.
+ * writes creature JSON: it returns candidate descriptors, and the NEAT-AI
+ * library builds the derived creature from the parent creature. That makes this
+ * the durable detection point for the parent issue's failure mode — a derived
+ * candidate silently losing the parent's per-neuron or per-synapse tags.
  *
- * `memetic` is different: `memeticUpdate` (`src/blackbox/MemeticUpdate.ts`)
- * returns `undefined` whenever the child's topology diverges from the parent's,
- * so a topology-changing candidate resets the fine-tuning record by design. The
+ * `memetic` is different: a topology-changing candidate resets the fine-tuning
+ * record by design, because the record belongs to the parent's topology. The
  * final test pins that contract so a change of intent is visible, rather than
  * being mistaken for the silent strip this milestone is fixing.
  *
@@ -26,10 +24,8 @@ import type {
   CandidateSquash,
   CandidateSynapse,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
-import {
-  buildSingleSquashCandidates,
-  buildSingleSynapseCandidates,
-} from "@discovery/CandidateCreation.ts";
+import { buildDiscoveryCandidates } from "@discovery/DiscoveryCandidates.ts";
+import { NOTHING } from "./_oneChange.ts";
 
 /** Explicit runtime id so the memetic fixture can key its bias entry. */
 const HIDDEN_ID = 5000;
@@ -150,9 +146,10 @@ const HELPFUL_SYNAPSE: CandidateSynapse = {
 Deno.test("Discovery add-synapse candidate inherits the parent's tags", () => {
   const parent = makeParentCreature();
 
-  const candidates = buildSingleSynapseCandidates("issue-3751", parent, [
-    HELPFUL_SYNAPSE,
-  ]);
+  const candidates = buildDiscoveryCandidates(parent, {
+    ...NOTHING,
+    addHelpfulSynapses: [HELPFUL_SYNAPSE],
+  }, { skipCombinedCandidates: true });
 
   assertEquals(candidates.length, 1, "expected one add-synapse candidate");
   assertTagsInherited(candidates[0].creature, "add-synapse");
@@ -169,9 +166,10 @@ Deno.test("Discovery change-squash candidate inherits the parent's tags", () => 
     currentError: 0.03,
   };
 
-  const candidates = buildSingleSquashCandidates("issue-3751", parent, [
-    squash,
-  ]);
+  const candidates = buildDiscoveryCandidates(parent, {
+    ...NOTHING,
+    candidateSquashes: [squash],
+  }, { skipCombinedCandidates: true });
 
   assertEquals(candidates.length, 1, "expected one change-squash candidate");
   assertTagsInherited(candidates[0].creature, "change-squash");
@@ -181,7 +179,10 @@ Deno.test("Discovery candidate generation leaves the parent creature untouched",
   const parent = makeParentCreature();
   const before = JSON.stringify(parent.exportJSON());
 
-  buildSingleSynapseCandidates("issue-3751", parent, [HELPFUL_SYNAPSE]);
+  buildDiscoveryCandidates(parent, {
+    ...NOTHING,
+    addHelpfulSynapses: [HELPFUL_SYNAPSE],
+  }, { skipCombinedCandidates: true });
 
   assertEquals(
     JSON.stringify(parent.exportJSON()),
@@ -194,14 +195,14 @@ Deno.test("Discovery add-synapse candidate resets memetic by contract", () => {
   const parent = makeParentCreature();
   assert(parent.memetic, "fixture must start with a memetic record");
 
-  const candidates = buildSingleSynapseCandidates("issue-3751", parent, [
-    HELPFUL_SYNAPSE,
-  ]);
+  const candidates = buildDiscoveryCandidates(parent, {
+    ...NOTHING,
+    addHelpfulSynapses: [HELPFUL_SYNAPSE],
+  }, { skipCombinedCandidates: true });
 
   assertEquals(candidates.length, 1, "expected one add-synapse candidate");
-  // The child gains a synapse the parent lacks, so `memeticUpdate` returns
-  // `undefined` and the caller falls back to re-discovering the fine-tuning
-  // record. Fine-tuning state is bound to a topology; tags are not.
+  // The child gains a synapse the parent lacks, so its
+  // fine-tuning record is cleared and discovered anew. Fine-tuning state is bound to a topology; tags are not.
   assertEquals(
     candidates[0].creature.exportJSON().memetic,
     undefined,
