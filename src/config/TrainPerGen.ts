@@ -13,10 +13,7 @@
  * evolution-only tasks see no change in behaviour.
  */
 
-import {
-  costNameToTaskDescriptor,
-  OTHER_COST_NAME,
-} from "@costs/CostTaskDescriptor.ts";
+import { BUILT_IN_COST_NAMES } from "@costs/BuiltInCost.ts";
 
 /**
  * Fraction of the population trained per generation for supervised costs.
@@ -25,6 +22,16 @@ import {
  * a 10× lift in gradient coverage over the historical default of one creature.
  */
 export const SUPERVISED_TRAIN_PER_GEN_FRACTION = 0.2;
+
+/**
+ * The costs that NEAT-AI-core knows. A list, and not a question to core,
+ * because options are also read before the WebAssembly is there, or without it
+ * (Issue #4549).
+ */
+const SUPERVISED_COST_NAMES: ReadonlySet<string> = new Set([
+  ...BUILT_IN_COST_NAMES,
+  "BINARY_CROSS_ENTROPY",
+]);
 
 /** Conservative default used for evolution-only / unrecognised-cost tasks. */
 export const EVOLUTION_ONLY_TRAIN_PER_GEN = 1;
@@ -46,8 +53,7 @@ export function resolveDefaultTrainPerGen(
   populationSize: number,
   costName: string,
 ): number {
-  const descriptor = costNameToTaskDescriptor(costName);
-  if (descriptor.costName === OTHER_COST_NAME) {
+  if (!SUPERVISED_COST_NAMES.has(costName)) {
     return EVOLUTION_ONLY_TRAIN_PER_GEN;
   }
 
