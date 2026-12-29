@@ -13,7 +13,8 @@
  * value threaded through the training path, so it survives export/import and
  * is honoured in worker processes that never see the `NeatConfig`. Tags are
  * excluded from `CreatureUtil.makeUUID`, so tagging a newborn cannot change a
- * creature's identity. Core writes the tag and owns its ageing arithmetic; this module applies the edits.
+ * creature's identity. Core writes the tag and owns its ageing arithmetic; this
+ * module applies the edits.
  */
 import { trainingGrace } from "@architecture/training/RustTrainingPolicy.ts";
 import { addTag, getTag, removeTag } from "@stsoftware/tags/mod";
@@ -26,10 +27,10 @@ export const NEWBORN_GRACE_TAG = "newborn-grace";
  * Reads a neuron's remaining grace, in compaction passes.
  *
  * An absent, unparseable or negative tag reads as `0` — no protection — so a
- * damaged tag can never freeze a neuron in the creature permanently.
+ * damaged tag can never freeze a neuron in the creature permanently. Core caps
+ * oversized budgets at 4,294,967,295 rounds.
  *
  * @param target - Any tagged neuron shape (live neuron, export, or trace).
- * Core caps oversized budgets at 4,294,967,295 rounds.
  *
  * @returns Remaining protected passes, never negative.
  */
