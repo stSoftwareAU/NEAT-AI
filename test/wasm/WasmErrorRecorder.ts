@@ -7,12 +7,6 @@ import { Creature, type CreatureExport } from "../../mod.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { ErrorRecorder } from "@wasm/WasmErrorRecorder.ts";
 
-const TRACE_ALL = {
-  traceNeeded: () => true,
-  propagateNeeded: () => true,
-  updateNeeded: () => true,
-};
-
 /** input -> hidden (x2) -> output (x4), all IDENTITY, plus an unread output. */
 function makeCreature(): Creature {
   const json: CreatureExport = {
@@ -35,7 +29,7 @@ function makeCreature(): Creature {
 }
 
 function activate(creature: Creature, input: number) {
-  creature.activateAndTrace(new Float32Array([input]), false, TRACE_ALL);
+  creature.activateAndTrace(new Float32Array([input]), false);
 }
 
 Deno.test("ErrorRecorder: names each neuron with its activation, value and error", () => {

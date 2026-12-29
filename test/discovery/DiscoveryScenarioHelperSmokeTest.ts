@@ -13,7 +13,6 @@ import {
   assertRecordingCaptured,
   discoverySkipReason,
   runDiscoveryScenario,
-  traceAllConfig,
 } from "./DiscoveryScenarioHelper.ts";
 import { Creature } from "@creature";
 
@@ -137,12 +136,6 @@ Deno.test("DiscoveryScenarioHelper: tracing captures error records", () => {
 
   // Should not throw — tracing should have captured errors
   assertRecordingCaptured(result.recordMaps);
-});
-
-Deno.test("DiscoveryScenarioHelper: traceAllConfig creates valid sparse config", () => {
-  const creature = Creature.fromJSON(WHOLE_CREATURE);
-  const config = traceAllConfig(creature);
-  assert(config, "traceAllConfig should return a SparseConfig");
 });
 
 Deno.test("DiscoveryScenarioHelper: discoverySkipReason formats correctly", () => {

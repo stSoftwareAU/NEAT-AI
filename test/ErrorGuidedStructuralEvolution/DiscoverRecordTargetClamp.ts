@@ -18,8 +18,6 @@ import {
 } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { calculateError } from "@wasm/ActivationMethods.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -42,12 +40,7 @@ function recordedError(
   input: number,
   requested: number,
 ): number {
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.activateAndTrace(new Float32Array([input]), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array([input]), false);
   const discoverMap = creature.record(new Float32Array([requested]));
   const output = creature.neurons[creature.neurons.length - 1];
   const record = discoverMap.get(output.id);
