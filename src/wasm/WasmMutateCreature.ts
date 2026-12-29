@@ -77,6 +77,11 @@ export interface CoreMutationRequest {
   options?: CoreMutationOptions;
   /** The repair to finish with, unless no mutation was made. Absent is none. */
   repair?: { forwardOnly: boolean };
+  /**
+   * Keep a memetic record: the creature's own, or one started from it if it has
+   * a score. Absent is no record.
+   */
+  remember?: { score?: number };
 }
 
 /** What became of one of the request's mutations. */

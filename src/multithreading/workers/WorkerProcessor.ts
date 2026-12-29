@@ -585,6 +585,7 @@ export class WorkerProcessor {
           geneticCompatibilityThreshold:
             data.breed.geneticCompatibilityThreshold,
           forwardOnly: data.breed.forwardOnly,
+          motherScore: data.breed.motherScore,
           subPhaseAccumulator: acc,
         });
 

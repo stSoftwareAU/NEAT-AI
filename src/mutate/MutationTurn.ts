@@ -5,10 +5,15 @@
  *
  * Copying a large creature costs far more than changing it, so the whole turn,
  * its repair included, is one call. This hands core the live creature and the
- * random numbers, and puts the answer back on the same neurons.
+ * random numbers, and puts the answer back on the same neurons. Core also says
+ * what the changed creature remembers of what it was (Issue #4490).
  */
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import type { MemeticInterface } from "@blackbox/MemeticInterface.ts";
+import type { MemeticWireData } from "@blackbox/MemeticWireData.ts";
 import type { Creature } from "@creature";
+import { convertMemeticToIntIds } from "@creature/CreatureSerialization.ts";
+import { convertMemeticExportToWireJson } from "@creature/MemeticWireExport.ts";
 import {
   applyCoreGraph,
   exportCoreGraph,
@@ -49,26 +54,37 @@ export interface MutationTurn {
  *
  * With nothing planned the repair is made anyway. The creature is as it was when
  * this throws.
+ *
+ * @param remember Whether a changed creature keeps a memetic record. Without
+ *   one of its own, it is given one from what it was, if that had a score.
  */
 export function takeMutationTurn(
   creature: Creature,
   planned: PlannedMutation[],
   options?: CoreMutationOptions,
   repair?: { forwardOnly: boolean },
+  remember = false,
 ): MutationTurn {
   const source = exportCoreGraph(creature);
-  // It describes the creature before the change, so core would drop it.
   delete source.memetic;
-  const { wire, uuidOf, fromWire } = toCoreWire(source);
+  const { wire, uuids, ids, fromWire } = toCoreWire(source);
+  if (remember && creature.memetic) {
+    wire.memetic = convertMemeticExportToWireJson(
+      creature,
+      creature.memetic,
+      uuids,
+    );
+  }
   const turn = coreMutateCreature({
     creature: wire,
     mutations: planned.map(({ operator, focus }) => ({
       operator,
       focus: focus?.flatMap((index) => creature.neurons[index] ?? [])
-        .map((neuron) => uuidOf(neuron.id)),
+        .map((neuron) => uuids.get(neuron.id)!),
     })),
     options,
     repair,
+    remember: remember ? { score: creature.score } : undefined,
   }, () => getRandomNumberGenerator().random());
 
   const places = new Map(
@@ -76,7 +92,9 @@ export function takeMutationTurn(
   );
   if (turn.creature) {
     applyCoreGraph(creature, fromWire(turn.creature), { mayAdd: true });
-    delete creature.memetic;
+    const memetic = turn.creature.memetic as MemeticWireData | undefined;
+    creature.memetic = memetic &&
+      convertMemeticToIntIds(memetic, ids).memetic as MemeticInterface;
   }
   return {
     changed: turn.creature !== undefined,

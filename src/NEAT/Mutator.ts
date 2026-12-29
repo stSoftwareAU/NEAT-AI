@@ -3,8 +3,6 @@ import { assert } from "@std/assert";
 import { removeTag } from "@stsoftware/tags/mod";
 import { type Creature, Mutation } from "../../mod.ts";
 import { restoreCreatureFromSnapshot } from "@architecture/RestoreCreatureSnapshot.ts";
-import { discover } from "@blackbox/Discover.ts";
-import { memeticUpdate } from "@blackbox/MemeticUpdate.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
 import { pruneOrphanMemeticReferences } from "@compact/MemeticCleanup.ts";
@@ -490,24 +488,8 @@ export class Mutator {
           removeTag(creature, "trained");
 
           creature.clearState();
-          delete creature.memetic;
           delete creature.uuid;
           this.repairedByLastBatch.add(creature);
-          if (original) {
-            // Issue #2322: Only call memeticUpdate when original has a memetic.
-            // shallowClone() (Issue #2308) copies score onto the clone, which
-            // causes `original` to be set even when there is no memetic. Calling
-            // memeticUpdate with an undefined memetic violates its precondition
-            // (assert(parent.memetic)) and throws an AssertionError.
-            const memetic = original.memetic
-              ? memeticUpdate(original, creature)
-              : undefined;
-            if (memetic) {
-              creature.memetic = memetic;
-            } else {
-              discover(original, creature);
-            }
-          }
         }
       }
     }
@@ -761,6 +743,7 @@ export class Mutator {
       planned,
       coreMutationOptions(this.config, this.squashTracker),
       { forwardOnly },
+      planned.length > 0,
     );
     if (forwardOnly && (turn.changed || planned.length === 0)) {
       creature.forwardOnly = true;
