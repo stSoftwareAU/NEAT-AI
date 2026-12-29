@@ -98,9 +98,10 @@ The crate is in [`neat-ai/`](../neat-ai). Its first pieces are the discovery
 failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)) and
 success cache ([#4468](https://github.com/stSoftwareAU/NEAT-AI/issues/4468)),
 the choice of which candidates to try
-([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)) and the making of
-them ([#4470](https://github.com/stSoftwareAU/NEAT-AI/issues/4470)), parts of
-#4455.
+([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)), the making of
+them ([#4470](https://github.com/stSoftwareAU/NEAT-AI/issues/4470)) and the
+search for better activation functions
+([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)), parts of #4455.
 
 ## 🔌 The smallest public interface
 

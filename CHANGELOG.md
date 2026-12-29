@@ -125,6 +125,25 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   library's place. `./quality.sh --skip-discovery` is gone, because every test
   run builds the library. See
   [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
+- **Issue #4471:** Rust, in `libneat_ai`, looks for better activation functions
+  in what discovery recorded, and for neurons whose error is beyond reason. The
+  TypeScript that did is deleted. The same recordings give the same suggestions.
+  Update the library together with the package: `./scripts/runlib.sh`.
+
+  Five things differ:
+
+  - `SOFTMAX` is no longer suggested, because for one neuron it is `LOGISTIC`.
+  - ReLU is suggested as `RELU`, the name that core writes. It loads as before.
+    A ReLU that the failure cache holds from earlier can be tried once more.
+  - One pass gives both the suggestions and the neurons to remove, so each
+    neuron's records are read once. Its lines in the log come when the pass has
+    finished, one for each neuron, and the separate time for harmful neurons is
+    gone from the performance summary.
+  - Functions are scored within core's limits. Only `Swish` had other ones: its
+    expected gain changes in the fourth digit.
+  - The impact of a neuron in a creature with synapses that go back is exact. It
+    used to depend on where the search began.
+
 - **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
   try, and the TypeScript that did is deleted. The same random numbers choose
   the same candidates and log the same lines, with one difference: a description

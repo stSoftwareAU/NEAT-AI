@@ -41,6 +41,7 @@ import type {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { readRustCombinedAnalysis } from "@architecture/ErrorGuidedStructuralEvolution/RustAnalysisCache.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { noSquashes } from "./_noSquashes.ts";
 
 function makeTestCreature(): Creature {
   const json: CreatureExport = {
@@ -107,6 +108,7 @@ async function buildStructure(
       success: true,
       outputFile: tempParquetPath,
     }),
+    analyseSquashes: noSquashes,
     analyzeParallel,
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };

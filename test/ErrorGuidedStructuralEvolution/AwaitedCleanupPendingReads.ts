@@ -21,6 +21,7 @@ import type {
 import { awaitDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { noSquashes } from "./_noSquashes.ts";
 
 /** Injected rather than set on the process (Issue #4034). */
 const awaitCleanupEnv = {
@@ -141,10 +142,10 @@ Deno.test("recordDirectory answers when an awaited cleanup is draining a read th
     },
     // Native analysis unavailable.
     analyzeParallel: () => null,
-    readDiscoveryRecords: async (): Promise<RustReadResult> => {
+    analyseSquashes: async () => {
       armedReads++;
       await gate;
-      return { success: true, records: [] };
+      return noSquashes();
     },
   };
 
@@ -239,18 +240,11 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
   const gate = new Promise<void>((resolve) => {
     openGate = resolve;
   });
-  // Two focus neurons in one chunk. Both the squash and the harmful-neuron
-  // analysis read each of them, in an order that is not fixed. Every read of
-  // `hidden-1` fails, so the squash analysis always rejects with the original
-  // error whichever read comes first (the harmful-neuron analysis catches its
-  // own). Every read of `hidden-2` is held open, so the harmful-neuron
-  // analysis is still pending when the error reaches cleanup. The failure
-  // waits until both `hidden-2` reads are held, so that is always true.
-  let heldReads = 0;
-  let bothHeld!: () => void;
-  const readsHeld = new Promise<void>((resolve) => {
-    bothHeld = resolve;
-  });
+  // The squash analysis fails with the original error while another analysis
+  // of the same chunk is still held open, so that one is still pending when
+  // the error reaches cleanup.
+  let nativeCalls = 0;
+  const held = Promise.withResolvers<void>();
 
   const deps: Partial<DiscoverStructureDeps> = {
     env: awaitCleanupEnv,
@@ -267,15 +261,16 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
       Deno.writeTextFileSync(input.outputFile, "merged");
       return { success: true, outputFile: input.outputFile };
     },
-    analyzeParallel: () => null,
-    readDiscoveryRecords: async (input): Promise<RustReadResult> => {
-      if (input.neuron_uuid === "hidden-1") {
-        await readsHeld;
-        throw new Error("record read failed");
-      }
-      if (++heldReads >= 2) bothHeld();
+    analyzeParallel: async () => {
+      // The first is the combined analysis, which is unavailable.
+      if (++nativeCalls === 1) return null;
+      held.resolve();
       await gate;
-      return { success: true, records: [] };
+      return null;
+    },
+    analyseSquashes: async () => {
+      await held.promise;
+      throw new Error("record read failed");
     },
   };
 
@@ -325,8 +320,12 @@ Deno.test("recordDirectory rejects with the original error when the error-path c
       `expected the original error, got: ${String(outcome.error)}`,
     );
     assert(
-      heldReads >= 2,
-      "the harmful-neuron read was not left pending, so cleanup had nothing to wait on",
+      nativeCalls >= 2,
+      "no analysis was left pending, so cleanup had nothing to wait on",
+    );
+    assert(
+      capture.messages.some((m) => m.includes("still draining in-flight data")),
+      `cleanup had nothing to wait on: ${JSON.stringify(capture.messages)}`,
     );
   } finally {
     clearTimeout(watchdog);
@@ -368,6 +367,7 @@ Deno.test("recordDirectory answers when native focus ranking never settles past 
       Deno.writeTextFileSync(input.outputFile, "merged");
       return { success: true, outputFile: input.outputFile };
     },
+    analyseSquashes: noSquashes,
     analyzeParallel: () => null,
     readDiscoveryRecords: (): RustReadResult => ({
       success: true,

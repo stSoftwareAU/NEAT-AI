@@ -13,7 +13,6 @@ import { ABSOLUTE } from "@methods/activations/types/ABSOLUTE.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { LeakyReLU } from "@methods/activations/types/LeakyReLU.ts";
 import { Mish } from "@methods/activations/types/Mish.ts";
-import { ReLU } from "@methods/activations/types/ReLU.ts";
 import { ReLU6 } from "@methods/activations/types/ReLU6.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -179,11 +178,8 @@ Deno.test({
     )!
       .squash;
 
-    if (
-      adjustedSquash !== ReLU.NAME &&
-      adjustedSquash !== LeakyReLU.NAME &&
-      adjustedSquash !== ReLU6.NAME
-    ) {
+    // Core writes ReLU as "RELU".
+    if (!["RELU", LeakyReLU.NAME, ReLU6.NAME].includes(adjustedSquash!)) {
       fail(
         `Should have discovered RELU, ReLU6 or LeakyReLU as the best squash was ${adjustedSquash}`,
       );

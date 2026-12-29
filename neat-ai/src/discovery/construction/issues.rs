@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use jiff::Timestamp;
 use neat_core::{Creature, JsonValue, ValidationFailure};
 
-use super::log::Level;
 use super::workshop::Workshop;
+use crate::discovery::log::Level;
 use crate::js_text::pretty;
 
 type Files = Vec<(&'static str, String)>;

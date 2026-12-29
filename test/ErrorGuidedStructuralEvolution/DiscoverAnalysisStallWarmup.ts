@@ -35,6 +35,7 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { RustParallelAnalysisInput } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { noSquashes } from "./_noSquashes.ts";
 
 function makeTestCreature(): Creature {
   const json: CreatureExport = {
@@ -108,6 +109,7 @@ async function runWith(
       success: true,
       outputFile: tempParquetPath,
     }),
+    analyseSquashes: noSquashes,
     analyzeParallel: (input) => {
       capturedFocusSizes.push(input.focusNeurons.length);
       return options.analyzeParallel(input);

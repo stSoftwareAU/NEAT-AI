@@ -901,7 +901,6 @@ export async function runAnalysisLoop(
         const squashPromise = discoverStructure.analyzeSelectedNeuronsSquashes(
           chunk,
           squashHarmfulSink,
-          undefined,
           analysisDeadlineFor(undefined, ctx.getTimeoutTS()),
           () => {
             squashDeadlineCut = true;
@@ -962,8 +961,8 @@ export async function runAnalysisLoop(
         // per-chunk cap when set, and the analysis deadline in every case. This
         // gives up on the in-flight Promise but does not cancel any native Rust
         // work already executing — JS cannot interrupt it, though the event loop
-        // stays free (Issue #4126). Abandoned squash and harmful-neuron work
-        // stops at its next neuron through the deadline forwarded in
+        // stays free (Issue #4126). Abandoned squash work
+        // stops through the deadline forwarded in
         // runParallelAnalysis. The race is a structural defence for async
         // drivers (and for tests) and ensures we stop submitting further chunks
         // even when the stall guard below can't observe the chunk (Issue #2420).
@@ -1371,8 +1370,8 @@ async function runParallelAnalysis(
   CandidateHarmfulNeuron[] | undefined,
 ]> {
   const { config, ID } = ctx;
-  // Issue #4280: bound the squash and harmful-neuron analyses by the same
-  // deadline as the race, so abandoned work stops at its next neuron.
+  // Issue #4280: bound the squash analysis by the same deadline as the
+  // race, so abandoned work stops.
   const analysisDeadlineMs = analysisDeadlineFor(
     chunkDeadlineMs,
     ctx.getTimeoutTS(),
@@ -1453,6 +1452,7 @@ async function runParallelAnalysis(
     },
   );
 
+  const harmfulNeurons: CandidateHarmfulNeuron[] = [];
   const squashPromise = runAnalysisPhase(
     "analyze_squash",
     async () => {
@@ -1460,8 +1460,7 @@ async function runParallelAnalysis(
       const squashes = await discoverStructure
         .analyzeSelectedNeuronsSquashes(
           newFocusList,
-          undefined,
-          undefined,
+          harmfulNeurons,
           analysisDeadlineMs,
         );
       ctx.refreshAnalysisTimeout(discoverStructure);
@@ -1474,47 +1473,20 @@ async function runParallelAnalysis(
     },
   );
 
-  const harmfulNeuronPromise = runAnalysisPhase(
-    "analyze_harmful_neurons",
-    async () => {
-      const harmfulNeuronStartTime = Date.now();
-      const harmfulNeurons = await discoverStructure
-        .analyzeSelectedNeuronsForHarmfulRemoval(
-          newFocusList,
-          undefined,
-          analysisDeadlineMs,
-        );
-      ctx.refreshAnalysisTimeout(discoverStructure);
-      const harmfulNeuronTime = Date.now() - harmfulNeuronStartTime;
-      perfStats.harmfulNeuronAnalysisTime += harmfulNeuronTime;
-      if (shouldLogDiscovery(config)) {
-        const harmfulNeuronCount = harmfulNeurons ? harmfulNeurons.length : 0;
-        getLogger().info(
-          `Discovery ${blue(ID)} analyze harmful neurons time ${
-            yellow(format(harmfulNeuronTime, { ignoreZero: true }))
-          } found ${harmfulNeuronCount} candidate${
-            harmfulNeuronCount === 1 ? "" : "s"
-          }`,
-        );
-      }
-      return harmfulNeurons;
-    },
-  );
-
-  const analysisPromises: [
-    Promise<CandidateNeuron[] | undefined>,
-    Promise<CandidateSynapse[] | undefined>,
-    Promise<CandidateSynapse | undefined>,
-    Promise<CandidateSquash[] | undefined>,
-    Promise<CandidateHarmfulNeuron[] | undefined>,
-  ] = [
-    neuronPromise,
-    synapsePromise,
-    harmfulPromise,
-    squashPromise,
-    harmfulNeuronPromise,
+  const [missingNeurons, helpfulSynapses, harmfulSynapse, squashes] =
+    await Promise.all([
+      neuronPromise,
+      synapsePromise,
+      harmfulPromise,
+      squashPromise,
+    ]);
+  return [
+    missingNeurons,
+    helpfulSynapses,
+    harmfulSynapse,
+    squashes,
+    harmfulNeurons,
   ];
-  return await Promise.all(analysisPromises);
 }
 
 function accumulateResults(

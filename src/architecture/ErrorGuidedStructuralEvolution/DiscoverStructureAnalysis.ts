@@ -6,13 +6,13 @@
  * integration.
  */
 
+import { analyseSquashes } from "@architecture/ErrorGuidedStructuralEvolution/SquashAnalysis.ts";
 import type {
   CandidateAnalysisBundle,
   CandidateHarmfulNeuron,
   CandidateNeuron,
   CandidateSquash,
   CandidateSynapse,
-  DiscoverRecord,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import type {
   RustAnalyzeAllResult,
@@ -34,12 +34,6 @@ import {
   ensureRustCombinedAnalysis as ensureRustCombinedAnalysisImpl,
   readRustCombinedAnalysis as readRustCombinedAnalysisImpl,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustAnalysisCache.ts";
-import {
-  analyzeSelectedNeuronsForHarmfulRemoval as analyzeHarmfulNeuronsImpl,
-  findCandidateSquash as findCandidateSquashImpl,
-  type RemoveNeuronGainEstimator,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts";
-import { runTracedNeuronAnalysis } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysisTrace.ts";
 import { assert } from "@std/assert";
 import type { NeuronErrorInfo } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import {
@@ -639,65 +633,35 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     return this.analyzeSelectedNeuronsSquashes(focusList);
   }
 
+  /**
+   * Looks for better activation functions for the neurons in `focusList`.
+   *
+   * @param harmfulSink - Given the neurons whose error is beyond reason, for
+   *   which only removal helps.
+   * @param chunkDeadlineMs - When to stop (epoch ms), if that is before the
+   *   analysis timeout.
+   * @param onDeadlineCut - Called when the time ran out before every neuron was
+   *   done, so the answer lacks some candidates.
+   */
   public analyzeSelectedNeuronsSquashes(
     focusList: number[],
-    /**
-     * Issue #2483: Optional sink for neurons whose error magnitude exceeds
-     * `MAX_REASONABLE_SQUASH_ERROR`. When supplied, the squash analyser will
-     * push a `CandidateHarmfulNeuron` for each over-threshold neuron, so the
-     * surrounding pipeline routes them through `removeHarmfulNeuron`
-     * instead of merely logging "this neuron should be removed".
-     */
     harmfulSink?: CandidateHarmfulNeuron[],
-    /**
-     * Issue #1520: injected Discovery estimator forwarded to
-     * {@link findCandidateSquashImpl} so the over-threshold remove-neuron gain
-     * comes from the propagation-aware Discovery estimate rather than the old
-     * synthetic placeholder.
-     */
-    estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
-    /**
-     * Issue #4280: optional per-chunk deadline (epoch ms). Checked before each
-     * neuron's record load, again before its compute, and during its compute,
-     * so a squash chunk that overruns its budget stops rather than running on.
-     */
     chunkDeadlineMs?: number,
-    /**
-     * Issue #4280: called when a deadline stops any part of this analysis —
-     * the whole call at entry, or one neuron before its load, after it, or
-     * during its compute. The returned list then lacks the cut neurons'
-     * candidates, so a caller must not report the pass as run to its end.
-     */
     onDeadlineCut?: () => void,
   ): Promise<CandidateSquash[] | undefined> {
     return this.withDataResources(() =>
       this.analyzeSelectedNeuronsSquashesWithResources(
         focusList,
         harmfulSink,
-        estimateRemoveNeuronGain,
         chunkDeadlineMs,
         onDeadlineCut,
       )
     );
   }
 
-  /**
-   * Issue #4280: build the deadline predicate for one analysis call. Past
-   * deadline when the analysis timeout guard has expired, or when the optional
-   * per-chunk deadline has passed.
-   */
-  private isPastAnalysisDeadline(chunkDeadlineMs?: number): () => boolean {
-    return () => {
-      const now = Date.now();
-      return (this.analysisTimeoutGuardEnabled && now > this.timeoutTS) ||
-        (chunkDeadlineMs !== undefined && now > chunkDeadlineMs);
-    };
-  }
-
   private async analyzeSelectedNeuronsSquashesWithResources(
     focusList: number[],
     harmfulSink?: CandidateHarmfulNeuron[],
-    estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
     chunkDeadlineMs?: number,
     onDeadlineCut?: () => void,
   ): Promise<CandidateSquash[] | undefined> {
@@ -739,114 +703,35 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     }
 
     const idToWire = buildRuntimeIdToWireMap(this.creature);
-    const isPastDeadline = this.isPastAnalysisDeadline(chunkDeadlineMs);
-    const candidatePromises = focusList.map(async (neuronId) => {
-      const wireUuid = resolveRuntimeIdToWireUuid(idToWire, neuronId);
-      if (!wireUuid) {
-        if (this.loggingEnabled) {
-          this.log(
-            "warn",
-            `Skipping squash analysis for neuron ${neuronId}: missing stable wire uuid`,
-          );
-        }
-        return undefined;
+    const neurons: string[] = [];
+    for (const neuronId of focusList) {
+      const uuid = resolveRuntimeIdToWireUuid(idToWire, neuronId);
+      if (uuid) {
+        neurons.push(uuid);
+      } else if (this.loggingEnabled) {
+        this.log(
+          "warn",
+          `Skipping squash analysis for neuron ${neuronId}: missing stable wire uuid`,
+        );
       }
-      return await runTracedNeuronAnalysis<DiscoverRecord[], CandidateSquash>({
-        kind: "squash",
-        neuronUuid: wireUuid,
-        isPastDeadline,
-        onDeadlineSkip: onDeadlineCut,
-        // Gated like the harmful-neuron trace, so default runs stay quiet
-        // (Issue #4280).
-        log: (level, message) => {
-          if (this.loggingEnabled) this.log(level, message);
-        },
-        load: () => this.loadNeuronRecords(`${this.tempDir}/${wireUuid}`),
-        compute: (records, computeIsPastDeadline) =>
-          findCandidateSquashImpl(
-            this.creature,
-            neuronId,
-            records,
-            (id, derivativeMap) =>
-              this.calculateNeuronImpact(id, derivativeMap),
-            this.loggingEnabled,
-            (level, message, details) => this.log(level, message, details),
-            harmfulSink,
-            estimateRemoveNeuronGain,
-            computeIsPastDeadline,
-          ),
-      });
-    });
-
-    return await Promise.all(candidatePromises).then((candidates) => {
-      return candidates.filter((candidate) => candidate !== undefined);
-    });
-  }
-
-  // ── Harmful neuron analysis (delegates) ─────────────────────────────
-
-  public analyzeSelectedNeuronsForHarmfulRemoval(
-    focusList: number[],
-    /**
-     * Issue #1520: injected Discovery estimator forwarded to the squash
-     * analyser so the remove-neuron gain is consumed from the propagation-aware
-     * Discovery estimate rather than fabricated locally.
-     */
-    estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
-    /**
-     * Issue #4280: optional per-chunk deadline (epoch ms). Checked before each
-     * neuron's record load, again before its compute, and during its compute.
-     */
-    chunkDeadlineMs?: number,
-  ): Promise<CandidateHarmfulNeuron[] | undefined> {
-    return this.withDataResources(() =>
-      this.analyzeSelectedNeuronsForHarmfulRemovalWithResources(
-        focusList,
-        estimateRemoveNeuronGain,
-        chunkDeadlineMs,
-      )
-    );
-  }
-
-  private async analyzeSelectedNeuronsForHarmfulRemovalWithResources(
-    focusList: number[],
-    estimateRemoveNeuronGain?: RemoveNeuronGainEstimator,
-    chunkDeadlineMs?: number,
-  ): Promise<CandidateHarmfulNeuron[] | undefined> {
-    if (focusList.length === 0) return undefined;
-
-    if (this.analysisTimeoutGuardEnabled && Date.now() > this.timeoutTS) {
-      this.log(
-        "warn",
-        "Discovery timeout reached in analyzeSelectedNeuronsForHarmfulRemoval",
-      );
-      logAnalysisSkipped(
-        this.loggingEnabled,
-        this.discoveryID,
-        "neuron",
-        this.lastNeuronScanStats,
-      );
-      logFocusSelectionDetailsImpl(
-        this.loggingEnabled,
-        this.discoveryID,
-        "neuron",
-        focusList,
-        this.lastFocusSelection,
-        focusSelectionKey,
-      );
-      return undefined;
     }
 
-    return await analyzeHarmfulNeuronsImpl(
+    const analyse = this.deps.analyseSquashes ?? analyseSquashes;
+    const { candidates, harmful, cutShort, lines } = await analyse(
       this.creature,
-      focusList,
-      (neuronIdentifier) => this.loadNeuronRecords(neuronIdentifier),
-      this.tempDir,
-      this.loggingEnabled,
-      (level, message, details) => this.log(level, message, details),
-      estimateRemoveNeuronGain,
-      this.isPastAnalysisDeadline(chunkDeadlineMs),
+      this.parquetFilePath,
+      neurons,
+      Math.min(
+        this.analysisTimeoutGuardEnabled ? this.timeoutTS : Infinity,
+        chunkDeadlineMs ?? Infinity,
+      ),
     );
+    if (this.loggingEnabled) {
+      for (const { level, text } of lines) this.log(level, text);
+    }
+    harmfulSink?.push(...harmful);
+    if (cutShort) onDeadlineCut?.();
+    return candidates;
   }
 
   // ── Private delegates for backward-compatible instance access ───────
@@ -861,19 +746,5 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     candidate: RustCandidateNeuron,
   ): CandidateNeuron {
     return mapRustNeuronCandidateImpl(candidate);
-  }
-
-  private findCandidateSquash(
-    neuronId: number,
-    records: DiscoverRecord[],
-  ): CandidateSquash | undefined {
-    return findCandidateSquashImpl(
-      this.creature,
-      neuronId,
-      records,
-      (id, derivativeMap) => this.calculateNeuronImpact(id, derivativeMap),
-      this.loggingEnabled,
-      (level, message, details) => this.log(level, message, details),
-    );
   }
 }

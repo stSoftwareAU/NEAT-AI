@@ -14,6 +14,7 @@ import type {
   RustRecordResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { noSquashes } from "./_noSquashes.ts";
 
 /**
  * Await the recorder's cleanup so no temp-dir removal outlives the test.
@@ -102,6 +103,7 @@ Deno.test("Discovery flushes Rust recording in configured chunks", async () => {
           outputFile: input.outputFile,
         };
       },
+      analyseSquashes: noSquashes,
       analyzeParallel: (): RustParallelAnalysisResult => ({
         success: true,
         helpfulNeurons: [],
@@ -207,6 +209,7 @@ Deno.test("Discovery flushes Rust recording based on estimated payload size", as
           outputFile: input.outputFile,
         };
       },
+      analyseSquashes: noSquashes,
       analyzeParallel: (): RustParallelAnalysisResult => ({
         success: true,
         helpfulNeurons: [],

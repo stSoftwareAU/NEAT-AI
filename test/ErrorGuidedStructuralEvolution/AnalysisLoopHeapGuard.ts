@@ -31,6 +31,7 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import type { MemoryUsageSample } from "@neat/MemoryMonitor.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { noSquashes } from "./_noSquashes.ts";
 
 function makeTestCreature(): Creature {
   const json: CreatureExport = {
@@ -109,6 +110,7 @@ async function runWith(
       success: true,
       outputFile: tempParquetPath,
     }),
+    analyseSquashes: noSquashes,
     analyzeParallel: (input) => {
       chunkCalls += input.focusNeurons.length > 0 ? 1 : 0;
       return {

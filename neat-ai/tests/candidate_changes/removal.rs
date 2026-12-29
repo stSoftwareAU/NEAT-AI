@@ -1,6 +1,6 @@
 //! Taking a synapse or a neuron away.
 
-use neat_ai::discovery::construction::{Reason, log::LIMIT};
+use neat_ai::discovery::construction::{LIMIT, Reason};
 use neat_core::Creature;
 
 use super::*;

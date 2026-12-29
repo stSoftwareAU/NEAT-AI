@@ -10,19 +10,23 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
-use neat_core::{JsonObject, JsonValue};
+use neat_core::{Creature, JsonObject, JsonValue};
 
-use crate::Error;
 use crate::discovery::cache_entry::Attempt;
 use crate::discovery::cache_eviction::{prune_cache, prune_obsolete};
 use crate::discovery::cache_key::{Candidate, build_cache_key};
 use crate::discovery::candidate_selection::{Proposal, Rules, select};
+use crate::discovery::log::{Line, Log};
 use crate::discovery::subnetwork_index::{SubnetworkIndex, Wiring, focal_neuron};
 use crate::discovery::success_cache::{self, Removal};
 use crate::discovery::{failure_cache, prediction_trace};
 use crate::js_text::compact;
+use crate::{Error, random};
 
+mod analysis;
 mod construction;
+
+type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 
 thread_local! {
     /// What this JavaScript thread tried so far. Each worker has its own.
@@ -99,6 +103,7 @@ pub fn answer(request: &str) -> Result<String, Error> {
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
+        "discovery.analyseSquashes" => analysis::analyse_squashes(&request)?,
         "discovery.addSynapses" => construction::add_synapses(&request)?,
         "discovery.buildCandidates" => construction::build_candidates(&request)?,
         "discovery.selectCandidates" => select_candidates(&request)?,
@@ -128,7 +133,7 @@ pub fn answer(request: &str) -> Result<String, Error> {
     Ok(compact(&object(answer)))
 }
 
-fn record_failure(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+fn record_failure(request: &Request) -> Answer {
     let failure = request.attempt()?;
     let entry = failure_cache::record(request.path("cacheDir")?, &failure, Timestamp::now())?;
     let mut answer = recorded(request, &failure, entry.as_ref())?;
@@ -142,7 +147,7 @@ fn record_failure(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, E
     Ok(answer)
 }
 
-fn record_success(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+fn record_success(request: &Request) -> Answer {
     let success = request.attempt()?;
     let entry = success_cache::record(request.path("cacheDir")?, &success, Timestamp::now())?;
     recorded(request, &success, entry.as_ref())
@@ -151,11 +156,7 @@ fn record_success(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, E
 /// Files a new `entry` in the index and answers with its key, or with null when
 /// nothing was written. `indexSize` is how many entries the index may hold.
 /// Without it there is no index: packages before Issue #4468 kept their own.
-fn recorded(
-    request: &Request,
-    attempt: &Attempt,
-    entry: Option<&JsonObject>,
-) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+fn recorded(request: &Request, attempt: &Attempt, entry: Option<&JsonObject>) -> Answer {
     let Some(key) = entry.and_then(|entry| entry.get("key")?.as_str()) else {
         return Ok(vec![("key", JsonValue::Null)]);
     };
@@ -177,7 +178,7 @@ fn recorded(
 
 /// `draws` are the random numbers to use, at least one for each candidate. How
 /// many are needed is only known at the end, so the answer says.
-fn select_candidates(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+fn select_candidates(request: &Request) -> Answer {
     let proposals = request.array("candidates")?.iter().map(|candidate| {
         let fields = candidate.as_object();
         let fields = fields.ok_or_else(|| Error::invalid("a candidate is not an object"))?;
@@ -252,6 +253,16 @@ fn object(fields: impl IntoIterator<Item = (&'static str, JsonValue)>) -> JsonVa
     JsonValue::Object(JsonObject::from_pairs(fields))
 }
 
+fn lines(log: Log) -> JsonValue {
+    let lines = log.lines.into_iter().map(|Line { level, text }| {
+        object([
+            ("level", JsonValue::String(level.as_str().to_string())),
+            ("text", JsonValue::String(text)),
+        ])
+    });
+    JsonValue::Array(lines.collect())
+}
+
 /// A request, read field by field. A field that is missing or of the wrong kind
 /// is an error that names it.
 struct Request<'a>(&'a JsonObject);
@@ -308,6 +319,21 @@ impl<'a> Request<'a> {
     fn milliseconds(&self, name: &str) -> Result<Duration, Error> {
         Duration::try_from_secs_f64(self.number(name)? / 1000.0)
             .map_err(|cause| Error::invalid(format!("'{name}' is not a time span: {cause}")))
+    }
+
+    fn creature(&self) -> Result<Creature, Error> {
+        let file = JsonValue::Object(self.object("creature")?.clone());
+        Creature::from_json(&file.to_string())
+            .map_err(|cause| Error::invalid(format!("the creature cannot be read: {cause}")))
+    }
+
+    /// Random numbers. `draws` are those to use first, for a caller that needs
+    /// the same answer each time.
+    fn draws(&self) -> impl FnMut() -> f64 {
+        let draws = self.optional("draws").and_then(JsonValue::as_array);
+        let draws = draws.unwrap_or_default().iter();
+        let mut draws = draws.filter_map(JsonValue::as_number);
+        move || draws.next().unwrap_or_else(random::number)
     }
 
     fn candidate(&self) -> Result<Candidate<'a>, Error> {

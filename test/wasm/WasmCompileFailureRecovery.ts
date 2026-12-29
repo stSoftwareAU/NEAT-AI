@@ -1,23 +1,15 @@
 /**
- * Issue #2483 — Recovery for `WasmCreatureActivation.create` traps and
- * pruning of neurons whose error magnitude exceeds the harmful threshold.
+ * Issue #2483 — Recovery for `WasmCreatureActivation.create` traps.
  *
- * Two layers of defence are exercised here:
+ * `WasmCreatureActivation.create` swallows the `RuntimeError: unreachable`
+ * trap and returns `null`. The compilation cache emits one structured warning
+ * per offending creature uuid (no 40-line spam). `activateWasm` /
+ * `activateAndTraceWasm` surface a typed `WasmError` so the training loop can
+ * drop the creature gracefully — `runSingleEpoch` catches the typed error and
+ * returns `trainingStopped=true` instead of crashing the worker.
  *
- *   1. **Call-site recovery.** `WasmCreatureActivation.create` swallows the
- *      `RuntimeError: unreachable` trap and returns `null`. The compilation
- *      cache emits one structured warning per offending creature uuid (no
- *      40-line spam). `activateWasm` / `activateAndTraceWasm` surface a
- *      typed `WasmError` so the training loop can drop the creature
- *      gracefully — `runSingleEpoch` catches the typed error and returns
- *      `trainingStopped=true` instead of crashing the worker.
- *
- *   2. **Pre-compile pruning.** When the squash analyser detects a neuron
- *      whose error magnitude exceeds `MAX_REASONABLE_SQUASH_ERROR` (1e10),
- *      it now pushes a `CandidateHarmfulNeuron` to the supplied sink. The
- *      surrounding pipeline routes those candidates through the existing
- *      `removeHarmfulNeuron` helper rather than only logging "this neuron
- *      should be removed".
+ * Taking out the neurons whose error is beyond reason, the other defence, is
+ * tested in `test/discovery/SquashAnalysisParity.ts`.
  */
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
@@ -32,13 +24,6 @@ import {
   WasmCreatureActivation,
 } from "@wasm/mod.ts";
 import { SquashType } from "@wasm/SquashType.ts";
-import {
-  analyzeSelectedNeuronsForHarmfulRemoval,
-  findCandidateSquash,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts";
-import { buildWireToRuntimeIdMap } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
-import type { CandidateHarmfulNeuron } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import { removeHarmfulNeuron } from "../discovery/_oneChange.ts";
 
 await initWasmActivation();
 
@@ -214,110 +199,5 @@ Deno.test(
     });
     assert(baseline !== null, "valid binary should produce an activation");
     baseline!.free();
-  },
-);
-
-Deno.test(
-  "Issue #2483: findCandidateSquash promotes over-threshold neurons to harmful sink",
-  () => {
-    const creature = Creature.fromJSON({
-      input: 1,
-      output: 1,
-      neurons: [
-        { type: "hidden", uuid: "hidden-1", squash: "IDENTITY", bias: 0 },
-        { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
-      ],
-      synapses: [
-        { fromUUID: "input-0", toUUID: "hidden-1", weight: 0.5 },
-        { fromUUID: "hidden-1", toUUID: "output-0", weight: 0.5 },
-      ],
-    });
-    const hiddenId = buildWireToRuntimeIdMap(creature).get("hidden-1")!;
-
-    // Records whose `value + avgError` are massive — this drives
-    // baselineActivationError above MAX_REASONABLE_SQUASH_ERROR (1e10).
-    const records = [
-      { value: 1, activation: 0, errors: [1e16] },
-      { value: 1, activation: 0, errors: [1e16] },
-    ];
-    const harmfulSink: CandidateHarmfulNeuron[] = [];
-
-    const candidate = findCandidateSquash(
-      creature,
-      hiddenId,
-      records,
-      () => 1,
-      false,
-      () => {},
-      harmfulSink,
-    );
-
-    assertEquals(
-      candidate,
-      undefined,
-      "no squash candidate should be returned when error magnitude exceeds the threshold",
-    );
-    assertEquals(
-      harmfulSink.length,
-      1,
-      "exactly one harmful candidate should be pushed",
-    );
-    assertEquals(harmfulSink[0].neuronUuid, "hidden-1");
-    assert(
-      harmfulSink[0].errorMagnitude > 1e10,
-      `errorMagnitude should exceed 1e10, got ${harmfulSink[0].errorMagnitude}`,
-    );
-  },
-);
-
-Deno.test(
-  "Issue #2483: harmful candidate from squash sink is removable via removeHarmfulNeuron",
-  async () => {
-    const creature = Creature.fromJSON({
-      input: 1,
-      output: 1,
-      neurons: [
-        {
-          type: "hidden",
-          uuid: "harmful-target",
-          squash: "IDENTITY",
-          bias: 0,
-        },
-        { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
-      ],
-      synapses: [
-        { fromUUID: "input-0", toUUID: "harmful-target", weight: 0.5 },
-        { fromUUID: "harmful-target", toUUID: "output-0", weight: 0.5 },
-        // Backup synapse so the output remains reachable after pruning.
-        { fromUUID: "input-0", toUUID: "output-0", weight: 0.5 },
-      ],
-    });
-    const harmfulCandidates = await analyzeSelectedNeuronsForHarmfulRemoval(
-      creature,
-      [buildWireToRuntimeIdMap(creature).get("harmful-target")!],
-      () =>
-        Promise.resolve([
-          { value: 1, activation: 0, errors: [1e16] },
-          { value: 1, activation: 0, errors: [1e16] },
-        ]),
-      "/tmp/discovery-2483",
-      false,
-      () => {},
-    );
-    assert(
-      harmfulCandidates && harmfulCandidates.length === 1,
-      "expected one harmful candidate from the analyser",
-    );
-
-    const repaired = removeHarmfulNeuron(
-      creature,
-      harmfulCandidates[0],
-    );
-    assert(repaired, "removeHarmfulNeuron should return a repaired creature");
-    assertEquals(
-      repaired.neurons.find((n) => n.uuid === "harmful-target"),
-      undefined,
-      "harmful neuron should no longer be present after removal",
-    );
   },
 );

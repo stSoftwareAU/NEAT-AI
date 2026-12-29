@@ -30,6 +30,7 @@ import {
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { noSquashes } from "./_noSquashes.ts";
 
 function makeTestCreature(): Creature {
   const json: CreatureExport = {
@@ -80,8 +81,8 @@ interface RunOptions {
   readonly now?: () => number;
   /** Analysis deadline the loop reads. Defaults to `now + 10 minutes`. */
   readonly getTimeoutTS?: () => number;
-  /** Stub Parquet reader. Defaults to an immediate empty successful read. */
-  readonly readDiscoveryRecords?: DiscoverStructureDeps["readDiscoveryRecords"];
+  /** Stub squash analysis. Defaults to one that finds nothing at once. */
+  readonly analyseSquashes?: DiscoverStructureDeps["analyseSquashes"];
   /** Runs in the `finally`, after the loop returns and before `cleanUp()`. */
   readonly beforeCleanUp?: () => void;
 }
@@ -110,9 +111,9 @@ async function runAnalysisLoopWithStub(
       success: true,
       outputFile: tempParquetPath,
     }),
+    analyseSquashes: options.analyseSquashes ?? noSquashes,
     analyzeParallel: options.analyzeParallel ?? (() => null),
-    readDiscoveryRecords: options.readDiscoveryRecords ??
-      (() => ({ success: true, records: [] })),
+    readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
 
   // Issue #4369: this file and its sibling build the same creature, so a
@@ -322,48 +323,30 @@ Deno.test("runAnalysisLoop never re-runs a failed chunk's native analysis withou
   );
 });
 
-Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis is unavailable and a neuron's squash/harmful analysis outlasts it (Issue #4280)", async () => {
+Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis is unavailable and the squash analysis outlasts it (Issue #4280)", async () => {
   // Native analysis is unavailable, so the real fallback driver runs. The
-  // Parquet read stands in for one slow squash/harmful analysis of a neuron: it
-  // stays unresolved until beforeCleanUp, after the loop has returned.
-  const gate = Promise.withResolvers<{ success: true; records: [] }>();
-  // The injected clock sits at a far-future epoch with a 200 ms remaining budget.
-  // The per-neuron squash/harmful deadline check reads the real Date.now()
-  // against the deadline it is handed, so an injected epoch near 0 would already
-  // be past and skip every neuron before its read. A far-future epoch keeps that
-  // check open while the race still sees 200 ms remaining. The wider window
-  // (with a 50 ms grace) keeps the read reachable before the race fires.
-  const farFutureMs = 4_000_000_000_000;
-  // Focus selection also reads Parquet (measureMaxOutputError) before the chunk
-  // loop, outside the race, so the gate arms only once the chunk's native
-  // analysis has been attempted. Reads before that return immediately.
-  let gateArmed = false;
-  let readCalls = 0;
-  let readCallsAtLoopReturn = -1;
+  // squash analysis stays unresolved until beforeCleanUp, after the loop has
+  // returned, and the injected clock leaves it 200 ms.
+  const gate = Promise.withResolvers<void>();
+  let calls = 0;
+  let callsAtLoopReturn = -1;
 
   const { perfStats } = await runAnalysisLoopWithStub({
     analysisChunkSize: 1,
     perChunkMaxMs: 0, // stall guard disabled: only the analysis deadline bounds it
     perChunkGraceMs: 50,
     discoveryMaxNeurons: 1,
-    now: () => farFutureMs,
-    getTimeoutTS: () => farFutureMs + 200,
-    analyzeParallel: () => {
-      gateArmed = true;
-      return null;
-    },
-    readDiscoveryRecords: () => {
-      if (!gateArmed) return { success: true, records: [] };
-      readCalls++;
-      return gate.promise;
+    now: () => 1_000,
+    getTimeoutTS: () => 1_200,
+    analyseSquashes: async () => {
+      calls++;
+      await gate.promise;
+      return noSquashes();
     },
     beforeCleanUp: () => {
-      // Runs in the finally right after the loop returned, so these capture
-      // the state at the moment the loop answered.
-      readCallsAtLoopReturn = readCalls;
-      // Releasing the gate here lets the harness's cleanUp() settle; that
-      // clean termination is the check that the released read finishes.
-      gate.resolve({ success: true, records: [] });
+      callsAtLoopReturn = calls;
+      // The harness's cleanUp() waits for the analysis, so let it end.
+      gate.resolve();
     },
   });
 
@@ -371,36 +354,21 @@ Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis
     perfStats.analysisStalled,
     "analysisStalled must be set when the analysis outlasts the analysis deadline",
   );
-  // Positive control: the analysis really reached the slow neuron's read before
-  // the loop answered, so the deadline (not a skipped analysis) ended the wait.
+  // Positive control: the analysis really had begun before the loop answered.
   assert(
-    readCallsAtLoopReturn >= 1,
-    `expected the gated read to be reached before the loop returned, got ${readCallsAtLoopReturn}`,
+    callsAtLoopReturn >= 1,
+    "expected the squash analysis to begin before the loop returned",
   );
 });
 
-Deno.test("runAnalysisLoop forwards the analysis deadline to the fallback squash and harmful-neuron analyses so a neuron past it is skipped before its read (Issue #4280)", async () => {
-  // Native analysis is unavailable, so the real fallback driver runs (no stub).
-  // The loop's injected clock reads 1_000 with a 2_000 analysis deadline, so the
-  // race sees 1 s remaining and does not fire. That deadline is an epoch in the
-  // real past, so once it is forwarded to the squash and harmful-neuron analyses
-  // their per-neuron check, which reads the real Date.now(), finds it past and
-  // skips each neuron before its Parquet read. The sibling far-future test is the
-  // positive control where those reads are reached.
-  let armed = false;
-  let armedReads = 0;
-
+Deno.test("runAnalysisLoop forwards the analysis deadline to the squash analysis (Issue #4280)", async () => {
+  // The library stops by itself at the deadline that it is given, so abandoned
+  // work does not go on.
+  const deadlines: number[] = [];
   const { perfStats } = await runAnalysisLoopWithStub({
-    analyzeParallel: () => {
-      armed = true;
-      return null;
-    },
-    readDiscoveryRecords: () => {
-      // Focus selection also reads Parquet before the chunk loop, so only count
-      // reads once the chunk's native analysis has been attempted.
-      if (!armed) return { success: true, records: [] };
-      armedReads++;
-      return { success: true, records: [] };
+    analyseSquashes: (_creature, _recording, _neurons, deadline) => {
+      deadlines.push(deadline);
+      return noSquashes();
     },
     analysisChunkSize: 1,
     perChunkMaxMs: 0, // stall guard disabled: only the analysis deadline bounds it
@@ -410,19 +378,11 @@ Deno.test("runAnalysisLoop forwards the analysis deadline to the fallback squash
     getTimeoutTS: () => 2_000,
   });
 
-  // Guard against a vacuous pass: the fallback driver must have been reached.
-  assert(
-    armed,
-    "expected the native analysis to be attempted before the fallback",
-  );
-  assertEquals(
-    armedReads,
-    0,
-    "every neuron past the forwarded analysis deadline must be skipped before its Parquet read",
-  );
+  assert(deadlines.length > 0, "expected the squash analysis to be reached");
+  assertEquals(new Set(deadlines), new Set([2_000]));
   assertFalse(
     perfStats.analysisStalled,
-    "analysisStalled must stay false when the analysis finishes by skipping past its deadline",
+    "analysisStalled must stay false when the analysis finishes in time",
   );
 });
 

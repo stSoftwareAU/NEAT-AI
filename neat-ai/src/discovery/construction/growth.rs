@@ -365,7 +365,7 @@ fn refuse_synapse(creature: &Creature, from: &str, to: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::discovery::construction::log::Log;
+    use crate::discovery::log::Log;
 
     #[test]
     fn a_squash_that_no_creature_can_run_is_left_out() {

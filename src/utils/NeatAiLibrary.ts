@@ -16,6 +16,7 @@
  */
 
 import { join } from "@std/path/join";
+import { enterDiscoveryNativeCall } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -37,6 +38,12 @@ const BUFFER_BYTES = 24;
 const SYMBOLS = {
   neat_ai_abi_version: { parameters: [], result: "u32" },
   neat_ai_call: { parameters: ["buffer", "usize", "buffer"], result: "i32" },
+  neat_ai_call_async: {
+    name: "neat_ai_call",
+    parameters: ["buffer", "usize", "buffer"],
+    result: "i32",
+    nonblocking: true,
+  },
   neat_ai_buffer_free: { parameters: ["buffer"], result: "void" },
   neat_ai_weight_exponent: { parameters: ["f64"], result: "i32" },
 } as const;
@@ -149,15 +156,67 @@ export function callNeatAi<Answer>(
   call: string,
   fields: Record<string, unknown>,
 ): Answer {
-  const { neat_ai_call, neat_ai_buffer_free } = neatAi();
-  const request = new TextEncoder().encode(JSON.stringify({ call, ...fields }));
+  const native = neatAi();
+  const request = encode(call, fields);
   const buffer = new Uint8Array(BUFFER_BYTES);
-  const status = neat_ai_call(request, BigInt(request.byteLength), buffer);
+  const status = native.neat_ai_call(
+    request,
+    BigInt(request.byteLength),
+    buffer,
+  );
+  return readAnswer(call, status, buffer, native);
+}
+
+/**
+ * The same as {@link callNeatAi} for a call that takes a while: it runs on
+ * another thread, and this one goes on in the meantime.
+ *
+ * A worker whose end has begun is refused, because its memory would go while
+ * the library still reads and writes it.
+ */
+export async function callNeatAiAsync<Answer>(
+  call: string,
+  fields: Record<string, unknown>,
+): Promise<Answer> {
+  const native = neatAi();
+  const release = enterDiscoveryNativeCall();
+  if (release === undefined) {
+    throw new DiscoveryError(
+      `${call} refused: worker teardown has begun`,
+      "FFI_CRASH",
+    );
+  }
+  const request = encode(call, fields);
+  const buffer = new Uint8Array(BUFFER_BYTES);
+  try {
+    const status = await native.neat_ai_call_async(
+      request,
+      BigInt(request.byteLength),
+      buffer,
+    );
+    return readAnswer(call, status, buffer, native);
+  } finally {
+    // The other thread has only the address, which does not keep it in memory.
+    void request.byteLength;
+    release();
+  }
+}
+
+function encode(call: string, fields: Record<string, unknown>) {
+  return new TextEncoder().encode(JSON.stringify({ call, ...fields }));
+}
+
+function readAnswer<Answer>(
+  call: string,
+  status: number,
+  buffer: Uint8Array<ArrayBuffer>,
+  native: NeatAiLibrary["symbols"],
+): Answer {
   let answer: string;
   try {
     answer = readText(buffer);
   } finally {
-    neat_ai_buffer_free(buffer);
+    native.neat_ai_buffer_free(buffer);
   }
   if (status === OK) return JSON.parse(answer) as Answer;
 
