@@ -39,9 +39,10 @@ ignore = [
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# neat-core and NEAT-AI-Discovery are released git tags of their own
-# repositories; every other git source stays denied.
+# neat-core, NEAT-AI-Discovery and rust_scorer come from their own repositories
+# of this family; every other git source stays denied.
 allow-git = [
     "https://github.com/stSoftwareAU/NEAT-AI-core",
     "https://github.com/stSoftwareAU/NEAT-AI-Discovery",
+    "https://github.com/stSoftwareAU/NEAT-AI-scorer",
 ]
