@@ -145,7 +145,7 @@ if [ "$RUN_DENO" = true ]; then
     test/mutate/RustMutationParity.ts \
     test/breed/RustDistanceParity.ts \
     test/discovery/FailureCacheParity.ts \
-    test/discovery/SuccessCacheParity.ts
+    test/discovery/SuccessCacheParity.ts \
     test/discovery/CandidateSelectionParity.ts
 fi
 
