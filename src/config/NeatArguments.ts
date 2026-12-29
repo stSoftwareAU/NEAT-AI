@@ -391,7 +391,7 @@ export interface NeatArguments {
    * When a father's neurons are also matched to the mother's by where they sit
    * in the network (Issues #2609, #2613, #2614).
    *
-   * `createCompatibleFather*` does so when the share of hidden neurons the two
+   * `createCompatibleFatherFromCreatures` does so when the share of hidden neurons the two
    * parents have in common is **below** this value. It gives structurally
    * similar but genetically incompatible parents real crossover anchor points.
    * At or above the value, neurons match by UUID and by having the same

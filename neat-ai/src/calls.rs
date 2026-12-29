@@ -22,6 +22,9 @@ use crate::discovery::success_cache::{self, Removal};
 use crate::discovery::{failure_cache, prediction_trace};
 use crate::js_text::compact;
 use crate::options::{self, Environment, Host, RustScorer, Value};
+use crate::random::{self, SeededRandom};
+
+mod construction;
 
 thread_local! {
     /// What this JavaScript thread tried so far. Each worker has its own.
@@ -107,7 +110,14 @@ pub fn answer(request: &str) -> Result<String, Error> {
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
+        "discovery.addSynapses" => construction::add_synapses(&request)?,
+        "discovery.buildCandidates" => construction::build_candidates(&request)?,
         "discovery.selectCandidates" => select_candidates(&request)?,
+        "discovery.pruneSuccesses" => construction::prune(&request)?,
+        "discovery.supplementFromCache" => construction::supplement(&request)?,
+        "discovery.combineSuccesses" => construction::combine(&request)?,
+        "discovery.applyEntry" => construction::apply_entry(&request)?,
+        "discovery.isAlreadyApplied" => construction::already_applied(&request)?,
         "discovery.indexedKeys" => {
             let patterns = Wiring::new(request.object("creature")?)?.patterns()?;
             let keys = INDEX.with_borrow_mut(|index| {
@@ -126,10 +136,7 @@ pub fn answer(request: &str) -> Result<String, Error> {
         }
         other => return Err(Error::invalid(format!("there is no call named '{other}'"))),
     };
-    let fields = answer
-        .into_iter()
-        .map(|(name, value)| (name.to_string(), value));
-    Ok(compact(&JsonValue::Object(JsonObject::from_pairs(fields))))
+    Ok(compact(&object(answer)))
 }
 
 fn resolve_options(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
@@ -266,13 +273,17 @@ fn select_candidates(request: &Request) -> Result<Vec<(&'static str, JsonValue)>
 }
 
 fn removal(removal: Removal) -> JsonValue {
-    let fields = [
+    object([
         ("neuronUuid", JsonValue::String(removal.neuron_uuid)),
         ("scoreDelta", JsonValue::Number(removal.score_delta)),
         ("candidateScore", JsonValue::Number(removal.candidate_score)),
         ("originalScore", JsonValue::Number(removal.original_score)),
         ("timestamp", JsonValue::String(removal.timestamp)),
-    ];
+    ])
+}
+
+fn object(fields: impl IntoIterator<Item = (&'static str, JsonValue)>) -> JsonValue {
+    let fields = fields.into_iter();
     let fields = fields.map(|(name, value)| (name.to_string(), value));
     JsonValue::Object(JsonObject::from_pairs(fields))
 }
@@ -349,6 +360,27 @@ impl<'a> Request<'a> {
             Ok((name.to_string(), value.to_string()))
         });
         variables.collect()
+    }
+
+    /// Random numbers. `draws` are those to use first. After those they follow
+    /// from `seed`, or come from the operating system when there is none.
+    fn draws(&self) -> impl FnMut() -> f64 {
+        let draws = self.optional("draws").and_then(JsonValue::as_array);
+        let draws = draws.unwrap_or_default().iter();
+        let mut draws = draws.filter_map(JsonValue::as_number);
+        let mut seeded = self.seeded(0);
+        let mut draw = move || match &mut seeded {
+            Some(random) => random.next(),
+            None => random::number(),
+        };
+        move || draws.next().unwrap_or_else(&mut draw)
+    }
+
+    /// The random numbers that follow from `seed`, if the caller gives one. Each
+    /// `stream` has other numbers.
+    fn seeded(&self, stream: u32) -> Option<SeededRandom> {
+        let seed = self.optional("seed").and_then(JsonValue::as_number)?;
+        Some(SeededRandom::new(seed as u32 ^ stream))
     }
 
     fn candidate(&self) -> Result<Candidate<'a>, Error> {

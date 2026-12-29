@@ -8,7 +8,12 @@
  * rather than fails.
  */
 
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import { Creature } from "@creature";
 import { fromJSON, loadFrom } from "@creature/CreatureSerialization.ts";
 import { MAX_NEURON_COUNT } from "@creature/CreatureShapeValidation.ts";
@@ -95,4 +100,17 @@ Deno.test("fromJSON - a valid creature still round-trips", () => {
   assertEquals(loaded.output, 2);
   assertEquals(loaded.neurons.length, original.neurons.length);
   assertEquals(loaded.synapses.length, original.synapses.length);
+});
+
+Deno.test("fromJSON - names the neuron that a synapse is missing", () => {
+  const error = assertThrows(() =>
+    Creature.fromJSON({
+      input: 1,
+      output: 1,
+      neurons: [{ type: "output", id: -1, squash: "IDENTITY", bias: 0 }],
+      synapses: [{ fromId: 9999999, toId: -1, weight: 0.5 }],
+    })
+  );
+  assert(error instanceof Error);
+  assertStringIncludes(error.message, "FROM is undefined: fromId 9999999");
 });

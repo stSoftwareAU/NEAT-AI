@@ -15,15 +15,6 @@
  * bad identifier fails loudly instead of silently degrading a candidate.
  */
 import type { Creature } from "@creature";
-import type {
-  CandidateNeuron,
-  CandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import type {
-  CoordinatedAddSynapseOperation,
-  CoordinatedRemoveSynapseOperation,
-  CoordinatedSetWeightOperation,
-} from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
 import { neuronUuid } from "@neuron/NeuronSerialization.ts";
 
 export function buildWireToRuntimeIdMap(
@@ -52,13 +43,6 @@ export function buildRuntimeIdToWireMap(
     idToWire.set(neuron.id, neuronUuid(neuron));
   }
   return idToWire;
-}
-
-export function resolveWireToRuntimeId(
-  wireToId: Map<string, number>,
-  wireUuid: string,
-): number | undefined {
-  return wireToId.get(wireUuid);
 }
 
 /**
@@ -117,70 +101,4 @@ export function resolveRuntimeIdToWireUuid(
     return undefined;
   }
   return idToWire.get(runtimeId);
-}
-
-export function resolveSingleNeuronReference(
-  wireToId: Map<string, number>,
-  neuronUuid: string,
-): number | undefined {
-  return resolveWireToRuntimeId(wireToId, neuronUuid);
-}
-
-export function resolveCandidateSynapseEndpoints(
-  wireToId: Map<string, number>,
-  candidate: CandidateSynapse,
-): { fromId: number; toId: number } | undefined {
-  const fromId = resolveWireToRuntimeId(
-    wireToId,
-    candidate.fromNeuronUuid,
-  );
-  const toId = resolveWireToRuntimeId(
-    wireToId,
-    candidate.toNeuronUuid,
-  );
-  if (fromId === undefined || toId === undefined) {
-    return undefined;
-  }
-  return { fromId, toId };
-}
-
-export function resolveCandidateNeuronEndpoints(
-  wireToId: Map<string, number>,
-  candidate: CandidateNeuron,
-): { fromId: number; toId: number } | undefined {
-  const fromId = resolveWireToRuntimeId(
-    wireToId,
-    candidate.fromNeuronUuid,
-  );
-  const toId = resolveWireToRuntimeId(
-    wireToId,
-    candidate.toNeuronUuid,
-  );
-  if (fromId === undefined || toId === undefined) {
-    return undefined;
-  }
-  return { fromId, toId };
-}
-
-type EdgeOp =
-  | CoordinatedRemoveSynapseOperation
-  | CoordinatedAddSynapseOperation
-  | CoordinatedSetWeightOperation;
-
-export function resolveCoordinatedEdgeEndpoints(
-  wireToId: Map<string, number>,
-  op: EdgeOp,
-): { fromId: number; toId: number } | undefined {
-  const fromId = resolveWireToRuntimeId(
-    wireToId,
-    op.fromNeuronUuid,
-  );
-  const toId = resolveWireToRuntimeId(
-    wireToId,
-    op.toNeuronUuid,
-  );
-  if (fromId === undefined || toId === undefined) {
-    return undefined;
-  }
-  return { fromId, toId };
 }
