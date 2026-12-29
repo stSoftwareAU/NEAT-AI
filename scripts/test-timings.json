@@ -303,8 +303,6 @@
     "test/blackbox/RestoreSourceMemeticDangling.ts": 0.009,
     "test/blackbox/Retry.ts": 0.024,
     "test/blackbox/WeightedRandomSelect.ts": 0.006,
-    "test/breed/AdaptiveTournamentSelection.ts": 0.146,
-    "test/breed/AdaptiveTournamentSize.ts": 0.017,
     "test/breed/Breed.ts": 0.203,
     "test/breed/BreedBehavioural.ts": 0.149,
     "test/breed/BreedCaching.ts": 0.099,
