@@ -16,7 +16,6 @@ import {
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Genus } from "@neat/Genus.ts";
 import { findFather, selectMostDiverseFather } from "@breed/ParentSelection.ts";
-import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 
 /**
  * Creates a scored creature with a unique hidden neuron UUID.
@@ -265,39 +264,6 @@ Deno.test(
       config.diversityBreedingRate,
       0,
       "diversityBreedingRate should default to 0",
-    );
-  },
-);
-
-Deno.test(
-  "geneticCompatibility confirms Europa creatures are genetically distant",
-  () => {
-    // Document that Europa creatures (unique architecture) have low
-    // compatibility with the general population
-    const sharedHidden = crypto.randomUUID();
-    const generalPop = createScoredCreature(0.9, sharedHidden);
-
-    const europaUUIDs = [
-      crypto.randomUUID(),
-      crypto.randomUUID(),
-      crypto.randomUUID(),
-    ];
-    const europa = createDiverseCreature(-0.5, europaUUIDs);
-
-    const compat = geneticCompatibility(generalPop, europa);
-    assertEquals(
-      compat,
-      0,
-      "Europa creatures with unique architecture should have zero genetic compatibility",
-    );
-
-    // Same-architecture creatures should have full compatibility
-    const sameArch = createScoredCreature(0.5, sharedHidden);
-    const sameCompat = geneticCompatibility(generalPop, sameArch);
-    assertEquals(
-      sameCompat,
-      1,
-      "Same-architecture creatures should have full genetic compatibility",
     );
   },
 );
