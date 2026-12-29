@@ -8,9 +8,9 @@
  * by score descending.
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals, assertExists } from "@std/assert";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
-import { DEFAULT_COST_OF_GROWTH } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { Creature } from "@creature";
 import type { DiscoveryRunnerWorker } from "@discovery/DiscoveryRunner.ts";
@@ -65,7 +65,7 @@ function makeOptions(overrides: NeatOptions = {}): NeatOptions {
     discoveryRecordTimeOutMinutes: 0.05,
     discoveryAnalysisTimeoutMinutes: 0.05,
     threads: 1,
-    costOfGrowth: DEFAULT_COST_OF_GROWTH,
+    costOfGrowth: usualConfig().costOfGrowth,
     costName: "MSE",
     ...overrides,
   };

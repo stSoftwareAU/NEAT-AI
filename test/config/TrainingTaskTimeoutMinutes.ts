@@ -3,16 +3,13 @@
  */
 
 import { assertEquals, assertThrows } from "@std/assert";
-import {
-  createNeatConfig,
-  DEFAULT_TRAINING_TASK_TIMEOUT_MINUTES,
-} from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 
 Deno.test("trainingTaskTimeoutMinutes - defaults to the engine cap", () => {
   const config = createNeatConfig({});
   assertEquals(
     config.trainingTaskTimeoutMinutes,
-    DEFAULT_TRAINING_TASK_TIMEOUT_MINUTES,
+    usualConfig().trainingTaskTimeoutMinutes,
   );
 });
 

@@ -4,8 +4,7 @@ import {
   assertLessOrEqual,
   assertThrows,
 } from "@std/assert";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { DEFAULT_FINE_TUNE_POPULATION_CONFIG } from "@config/FineTunePopulationConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 
 Deno.test(
   "FineTunePopulationConfig - defaults applied when not specified",
@@ -13,19 +12,19 @@ Deno.test(
     const config = createNeatConfig({});
     assertEquals(
       config.fineTunePopulation.minPopulationFraction,
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG.minPopulationFraction,
+      usualConfig().fineTunePopulation.minPopulationFraction,
     );
     assertEquals(
       config.fineTunePopulation.maxPopulationFraction,
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG.maxPopulationFraction,
+      usualConfig().fineTunePopulation.maxPopulationFraction,
     );
     assertEquals(
       config.fineTunePopulation.basePopulationFraction,
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG.basePopulationFraction,
+      usualConfig().fineTunePopulation.basePopulationFraction,
     );
     assertEquals(
       config.fineTunePopulation.successRateWindow,
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG.successRateWindow,
+      usualConfig().fineTunePopulation.successRateWindow,
     );
   },
 );
@@ -58,15 +57,15 @@ Deno.test(
     });
     assertEquals(
       config.fineTunePopulation.minPopulationFraction,
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG.minPopulationFraction,
+      usualConfig().fineTunePopulation.minPopulationFraction,
     );
     assertEquals(
       config.fineTunePopulation.maxPopulationFraction,
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG.maxPopulationFraction,
+      usualConfig().fineTunePopulation.maxPopulationFraction,
     );
     assertEquals(
       config.fineTunePopulation.basePopulationFraction,
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG.basePopulationFraction,
+      usualConfig().fineTunePopulation.basePopulationFraction,
     );
     assertEquals(config.fineTunePopulation.successRateWindow, 5);
   },
@@ -142,7 +141,7 @@ Deno.test(
 );
 
 Deno.test("FineTunePopulationConfig - default values are sensible", () => {
-  const d = DEFAULT_FINE_TUNE_POPULATION_CONFIG;
+  const d = usualConfig().fineTunePopulation;
   assertGreater(d.minPopulationFraction, 0);
   assertLessOrEqual(d.minPopulationFraction, 1);
   assertGreater(d.maxPopulationFraction, 0);

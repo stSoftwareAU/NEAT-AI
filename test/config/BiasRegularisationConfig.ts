@@ -1,34 +1,31 @@
 import { assertEquals } from "@std/assert";
-import {
-  DEFAULT_BIAS_REGULARISATION_CONFIG,
-} from "@config/BiasRegularisationConfig.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 
 Deno.test("BiasRegularisationConfig - defaults are applied", () => {
   const config = createNeatConfig({});
   assertEquals(
     config.biasRegularisation.enabled,
-    DEFAULT_BIAS_REGULARISATION_CONFIG.enabled,
+    usualConfig().biasRegularisation.enabled,
   );
   assertEquals(
     config.biasRegularisation.maxAbsoluteBias,
-    DEFAULT_BIAS_REGULARISATION_CONFIG.maxAbsoluteBias,
+    usualConfig().biasRegularisation.maxAbsoluteBias,
   );
   assertEquals(
     config.biasRegularisation.maxBiasChange,
-    DEFAULT_BIAS_REGULARISATION_CONFIG.maxBiasChange,
+    usualConfig().biasRegularisation.maxBiasChange,
   );
   assertEquals(
     config.biasRegularisation.l2Strength,
-    DEFAULT_BIAS_REGULARISATION_CONFIG.l2Strength,
+    usualConfig().biasRegularisation.l2Strength,
   );
   assertEquals(
     config.biasRegularisation.preferSmallChanges,
-    DEFAULT_BIAS_REGULARISATION_CONFIG.preferSmallChanges,
+    usualConfig().biasRegularisation.preferSmallChanges,
   );
   assertEquals(
     config.biasRegularisation.smallChangeScale,
-    DEFAULT_BIAS_REGULARISATION_CONFIG.smallChangeScale,
+    usualConfig().biasRegularisation.smallChangeScale,
   );
 });
 
@@ -48,7 +45,7 @@ Deno.test("BiasRegularisationConfig - custom values override defaults", () => {
   // Non-overridden fields keep defaults
   assertEquals(
     config.biasRegularisation.preferSmallChanges,
-    DEFAULT_BIAS_REGULARISATION_CONFIG.preferSmallChanges,
+    usualConfig().biasRegularisation.preferSmallChanges,
   );
 });
 
@@ -61,15 +58,15 @@ Deno.test("BiasRegularisationConfig - partial overrides keep other defaults", ()
   assertEquals(config.biasRegularisation.l2Strength, 0.3);
   assertEquals(
     config.biasRegularisation.enabled,
-    DEFAULT_BIAS_REGULARISATION_CONFIG.enabled,
+    usualConfig().biasRegularisation.enabled,
   );
   assertEquals(
     config.biasRegularisation.maxAbsoluteBias,
-    DEFAULT_BIAS_REGULARISATION_CONFIG.maxAbsoluteBias,
+    usualConfig().biasRegularisation.maxAbsoluteBias,
   );
   assertEquals(
     config.biasRegularisation.maxBiasChange,
-    DEFAULT_BIAS_REGULARISATION_CONFIG.maxBiasChange,
+    usualConfig().biasRegularisation.maxBiasChange,
   );
 });
 

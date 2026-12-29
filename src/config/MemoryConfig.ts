@@ -146,19 +146,3 @@ export interface MemoryConfig {
  * Required version of MemoryConfig with all fields populated.
  */
 export type RequiredMemoryConfig = Required<MemoryConfig>;
-
-/**
- * Default values for memory monitoring configuration.
- */
-export const DEFAULT_MEMORY_CONFIG: RequiredMemoryConfig = {
-  enabled: true,
-  warningThreshold: 0.70,
-  criticalThreshold: 0.85,
-  snapshotThreshold: 0.90,
-  snapshotIntervalMs: 10_000,
-  criticalBackoffBurst: 5,
-  criticalBackoffWindowMs: 10_000,
-  criticalBackoffCooldownMs: 60_000,
-  nativeBudgetBytes: 0,
-  maxAnalysisMemoryMb: 0,
-};

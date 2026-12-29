@@ -1,51 +1,25 @@
-import { assertIsError, assertThrows } from "@std/assert";
+import { createNeatConfig } from "@config/NeatConfig.ts";
+import type { NeatOptions } from "@config/NeatOptions.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
-import { parseDiscoverySampleRate, parseNumber } from "@config/ParseOptions.ts";
+import { assertEquals, assertThrows } from "@std/assert";
 
-Deno.test("parseNumber throws ConfigurationError for non-numeric string", () => {
-  const error = assertThrows(
-    () => parseNumber("Threads", "abc", 1),
-    ConfigurationError,
-  );
-  assertIsError(error, ConfigurationError);
-});
+/** What each unusable option is refused for. */
+const REFUSED: [string, Record<string, unknown>, string][] = [
+  ["text that is no number", { threads: "abc" }, "NOT_FINITE"],
+  ["an infinite number", { threads: Infinity }, "NOT_FINITE"],
+  ["the wrong type", { threads: true }, "INVALID_TYPE"],
+  ["a part number", { threads: 3.5 }, "NOT_INTEGER"],
+  ["a number out of range", { populationSize: 0 }, "OUT_OF_RANGE"],
+  ["a sample rate below 0", { discoverySampleRate: -0.5 }, "OUT_OF_RANGE"],
+];
 
-Deno.test("parseNumber throws ConfigurationError for non-finite number", () => {
-  const error = assertThrows(
-    () => parseNumber("Threads", Infinity, 1),
-    ConfigurationError,
-  );
-  assertIsError(error, ConfigurationError);
-});
-
-Deno.test("parseNumber throws ConfigurationError for wrong type", () => {
-  const error = assertThrows(
-    () => parseNumber("Threads", true, 1),
-    ConfigurationError,
-  );
-  assertIsError(error, ConfigurationError);
-});
-
-Deno.test("parseNumber throws ConfigurationError for non-integer", () => {
-  const error = assertThrows(
-    () => parseNumber("Threads", 3.5, 1, { integer: true }),
-    ConfigurationError,
-  );
-  assertIsError(error, ConfigurationError);
-});
-
-Deno.test("parseNumber throws ConfigurationError for out of range", () => {
-  const error = assertThrows(
-    () => parseNumber("Population Size", 0, 50, { min: 2 }),
-    ConfigurationError,
-  );
-  assertIsError(error, ConfigurationError);
-});
-
-Deno.test("parseDiscoverySampleRate throws ConfigurationError for invalid value", () => {
-  const error = assertThrows(
-    () => parseDiscoverySampleRate(-0.5, 0.2),
-    ConfigurationError,
-  );
-  assertIsError(error, ConfigurationError);
-});
+for (const [what, options, reason] of REFUSED) {
+  Deno.test(`createNeatConfig throws ConfigurationError for ${what}`, () => {
+    const error = assertThrows(
+      () => createNeatConfig(options as NeatOptions),
+      ConfigurationError,
+    );
+    assertEquals(error.name, "ConfigurationError");
+    assertEquals(error.reason, reason);
+  });
+}

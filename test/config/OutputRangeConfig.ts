@@ -3,9 +3,6 @@
  */
 import { assertEquals, assertThrows } from "@std/assert";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import {
-  DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT,
-} from "@config/OutputRangeConfig.ts";
 
 Deno.test("OutputRangeConfig - defaults to empty array when not specified", () => {
   const config = createNeatConfig({});
@@ -24,7 +21,7 @@ Deno.test("OutputRangeConfig - accepts valid output ranges", () => {
   assertEquals(config.outputRanges[0].max, 0.35);
   assertEquals(
     config.outputRanges[0].penaltyWeight,
-    DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT,
+    1,
   );
   assertEquals(config.outputRanges[1].min, -0.50);
   assertEquals(config.outputRanges[1].max, 0.50);
@@ -47,7 +44,7 @@ Deno.test("OutputRangeConfig - default penalty weight applied when omitted", () 
   });
   assertEquals(
     config.outputRanges[0].penaltyWeight,
-    DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT,
+    1,
   );
 });
 

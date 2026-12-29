@@ -4,7 +4,7 @@
  *
  * The bug: the "Production-Tuned Defaults" block reproduced pre-#1386 values and
  * carried an inline `// Default: candidates must reduce error > 0.001 per
- * synapse` comment that is ~10,000× off the real `DEFAULT_COST_OF_GROWTH`
+ * synapse` comment that is ~10,000× off the real default
  * (0.0000001). It also quoted `discoverySampleRate: 0.05` as a default when the
  * real default is 0.2, directly contradicting docs/troubleshooting/DISCOVERY.md
  * and docs/config/DISCOVERY.md.
@@ -16,19 +16,16 @@
  * @module
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, resolve } from "@std/path";
-import {
-  DEFAULT_COST_OF_GROWTH,
-  DEFAULT_DISCOVERY_SAMPLE_RATE,
-} from "@config/NeatConfig.ts";
 
 const REPO_ROOT = resolve(fromFileUrl(import.meta.url), "..", "..", "..");
 const GUIDE = `${REPO_ROOT}/docs/DISCOVERY_GUIDE.md`;
 
 Deno.test("Discovery defaults in source are the authoritative values", () => {
-  assertEquals(DEFAULT_COST_OF_GROWTH, 0.000_000_1);
-  assertEquals(DEFAULT_DISCOVERY_SAMPLE_RATE, 0.2);
+  assertEquals(usualConfig().costOfGrowth, 0.000_000_1);
+  assertEquals(usualConfig().discoverySampleRate, 0.2);
 });
 
 Deno.test("DISCOVERY_GUIDE.md never restates the wrong costOfGrowth default", async () => {
@@ -55,7 +52,7 @@ Deno.test("DISCOVERY_GUIDE.md quotes the correct costOfGrowth default", async ()
   assert(
     content.includes("0.0000001"),
     "DISCOVERY_GUIDE.md must quote the real costOfGrowth default 0.0000001 " +
-      "(matches DEFAULT_COST_OF_GROWTH and docs/troubleshooting/DISCOVERY.md)",
+      "(matches usualConfig().costOfGrowth and docs/troubleshooting/DISCOVERY.md)",
   );
 });
 

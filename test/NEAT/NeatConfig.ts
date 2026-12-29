@@ -1,12 +1,11 @@
 import { assertEquals, fail } from "@std/assert";
-import {
-  createNeatConfig,
-  DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY,
-  MAX_ANALYSIS_TIMEOUT_MINUTES,
-  MIN_ANALYSIS_TIMEOUT_MINUTES,
-} from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import { DEFAULT_RUST_FLUSH_BYTES } from "@architecture/ErrorGuidedStructuralEvolution/constants.ts";
 import { Selection } from "../../mod.ts";
+
+/** The shortest (3 seconds) and longest (1 hour) that discovery may analyse. */
+const MIN_ANALYSIS_TIMEOUT_MINUTES = 0.05;
+const MAX_ANALYSIS_TIMEOUT_MINUTES = 60;
 
 Deno.test("NeatConfig debug", () => {
   const config = createNeatConfig({ debug: true });
@@ -40,19 +39,19 @@ Deno.test("NeatConfig discoveryMinCandidatesPerCategory defaults", () => {
   const config = createNeatConfig({});
   assertEquals(
     config.discoveryMinCandidatesPerCategory.addNeurons,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.addNeurons,
+    usualConfig().discoveryMinCandidatesPerCategory.addNeurons,
   );
   assertEquals(
     config.discoveryMinCandidatesPerCategory.addSynapses,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.addSynapses,
+    usualConfig().discoveryMinCandidatesPerCategory.addSynapses,
   );
   assertEquals(
     config.discoveryMinCandidatesPerCategory.changeSquash,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.changeSquash,
+    usualConfig().discoveryMinCandidatesPerCategory.changeSquash,
   );
   assertEquals(
     config.discoveryMinCandidatesPerCategory.removeLowImpact,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.removeLowImpact,
+    usualConfig().discoveryMinCandidatesPerCategory.removeLowImpact,
   );
 });
 
@@ -88,15 +87,15 @@ Deno.test("NeatConfig discoveryMinCandidatesPerCategory partial override", () =>
   // Other values should use defaults
   assertEquals(
     config.discoveryMinCandidatesPerCategory.addNeurons,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.addNeurons,
+    usualConfig().discoveryMinCandidatesPerCategory.addNeurons,
   );
   assertEquals(
     config.discoveryMinCandidatesPerCategory.addSynapses,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.addSynapses,
+    usualConfig().discoveryMinCandidatesPerCategory.addSynapses,
   );
   assertEquals(
     config.discoveryMinCandidatesPerCategory.changeSquash,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.changeSquash,
+    usualConfig().discoveryMinCandidatesPerCategory.changeSquash,
   );
 });
 

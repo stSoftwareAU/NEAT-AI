@@ -9,11 +9,10 @@
  * worker-pool split already reserves workers for training and discovery.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { DEFAULT_PARALLEL_EVALUATION_CONFIG } from "@config/ParallelEvaluationConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 
 Deno.test("ParallelEvaluationConfig - default values are sensible", () => {
-  assertEquals(DEFAULT_PARALLEL_EVALUATION_CONFIG.topologyGrouping, true);
+  assertEquals(usualConfig().parallelEvaluation.topologyGrouping, true);
 });
 
 Deno.test("ParallelEvaluationConfig - defaults applied when not set", () => {
@@ -32,7 +31,7 @@ Deno.test("ParallelEvaluationConfig - partial overrides merge with defaults", ()
   const config = createNeatConfig({ parallelEvaluation: {} });
   assertEquals(
     config.parallelEvaluation.topologyGrouping,
-    DEFAULT_PARALLEL_EVALUATION_CONFIG.topologyGrouping,
+    usualConfig().parallelEvaluation.topologyGrouping,
   );
 });
 
@@ -58,7 +57,7 @@ Deno.test("ParallelEvaluationConfig - topology grouping can be disabled", () => 
 
 Deno.test("ParallelEvaluationConfig - maxConcurrentEvaluations is gone (Issue #3566)", () => {
   assert(
-    !("maxConcurrentEvaluations" in DEFAULT_PARALLEL_EVALUATION_CONFIG),
+    !("maxConcurrentEvaluations" in usualConfig().parallelEvaluation),
     "the removed option must not reappear in the defaults",
   );
   const config = createNeatConfig({
