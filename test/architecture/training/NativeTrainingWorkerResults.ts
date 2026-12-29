@@ -151,7 +151,6 @@ Deno.test({
 for (
   const symbol of [
     "check_gpu_available_in_lifecycle",
-    "rank_focus_neurons",
     "read_discovery_records_ffi",
     "merge_discovery_parquet",
     "record_discovery",

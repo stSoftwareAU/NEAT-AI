@@ -29,18 +29,12 @@ export type {
   DiscoverRecord,
   DiscoverStructureOptions,
   FocusSelectionSummaryEntry,
-  LowImpactNeuron,
-  NeuronErrorInfo,
-  NeuronImpactInfo,
-  NeuronScanStats,
   NeuronStats,
   RustFlushAggregation,
   RustFlushDiagnostics,
   RustFlushMetrics,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 export type {
-  FocusNeuronCandidate,
-  FocusSelectionAnalysis,
   FocusSelectionMode,
   FocusSelectionSummary,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";

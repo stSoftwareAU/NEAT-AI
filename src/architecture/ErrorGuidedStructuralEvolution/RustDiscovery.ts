@@ -24,7 +24,6 @@ export type {
   RustCoordinatedSetWeightOperation,
   RustCoordinatedStructuralCandidate,
   RustCoordinatedStructuralOperation,
-  RustFocusNeuronScore,
   RustGetVersionResult,
   RustMergeParquetInput,
   RustMergeParquetResult,
@@ -33,8 +32,6 @@ export type {
   RustNeuronDiagnosticReason,
   RustParallelAnalysisInput,
   RustParallelAnalysisResult,
-  RustRankFocusInput,
-  RustRankFocusResult,
   RustReadInput,
   RustReadResult,
   RustRecordBatchStats,
@@ -42,7 +39,6 @@ export type {
   RustRecordFailureStage,
   RustRecordInput,
   RustRecordResult,
-  RustRemovalCandidate,
   RustStructuralCandidate,
   RustSynapseDiagnostic,
   RustSynapseDiagnosticDetail,
@@ -85,7 +81,6 @@ export type { GpuBackendInfo } from "@architecture/ErrorGuidedStructuralEvolutio
 export {
   analyzeParallel,
   mergeDiscoveryParquet,
-  rankFocusNeurons,
   readDiscoveryRecords,
   recordDiscovery,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts";

@@ -234,7 +234,6 @@ for (
     "record_discovery",
     "read_discovery_records_ffi",
     "merge_discovery_parquet",
-    "rank_focus_neurons",
   ]
 ) {
   Deno.test({

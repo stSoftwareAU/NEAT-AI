@@ -144,6 +144,24 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - The impact of a neuron in a creature with synapses that go back is exact. It
     used to depend on where the search began.
 
+- **Issue #4471:** Rust, in `libneat_ai`, chooses the neurons that discovery
+  looks at, and writes down how. The TypeScript that did is deleted. The same
+  random numbers choose the same neurons. Update the library together with the
+  package: `./scripts/runlib.sh`.
+
+  Four things differ:
+
+  - `focus-selection.json` names each neuron by its UUID, as the documentation
+    has always said. It held a number.
+  - `totalWeightedSum` is no longer scaled to the largest output error. The
+    scale was the same for every neuron, so it changed no choice, and it cost a
+    read of all the records of every output.
+  - When the neurons cannot be ranked, the run stops with the reason. It used to
+    rank them itself, by other rules.
+  - `selectionMethod` is never `"round-robin-drought"` or
+    `"random-fallback-nan"`. Nothing outside the tests could ask for the first,
+    and an error that is no number counts as none.
+
 - **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
   try, and the TypeScript that did is deleted. The same random numbers choose
   the same candidates and log the same lines, with one difference: a description

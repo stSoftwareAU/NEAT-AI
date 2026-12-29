@@ -7,8 +7,8 @@
 import { getLogger } from "@utils/Logger.ts";
 import type {
   FocusSelectionSummary,
-  NeuronScanStats,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
+import { focusSelectionKey } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelection.ts";
 import type {
   RustNeuronDiagnostic,
   RustSynapseDiagnostic,
@@ -55,10 +55,9 @@ export function logFocusSelectionDetails(
   scope: "synapse" | "neuron",
   focusList: number[],
   lastFocusSelection: FocusSelectionSummary | undefined,
-  focusSelectionKeyFn: (list: readonly number[]) => string,
 ): void {
   const summary = lastFocusSelection;
-  const focusKey = focusSelectionKeyFn(focusList);
+  const focusKey = focusSelectionKey(focusList);
   if (!summary || summary.key !== focusKey) {
     logDiscovery(
       loggingEnabled,
@@ -101,7 +100,6 @@ export function logRustNoImprovement(
   scope: "synapse" | "neuron",
   focusList: number[],
   lastFocusSelection: FocusSelectionSummary | undefined,
-  focusSelectionKeyFn: (list: readonly number[]) => string,
   diagnostics?: RustSynapseDiagnostic[] | RustNeuronDiagnostic[],
 ): void {
   const preview = focusList.length > 10
@@ -119,7 +117,6 @@ export function logRustNoImprovement(
     scope,
     focusList,
     lastFocusSelection,
-    focusSelectionKeyFn,
   );
   logRustDiagnostics(loggingEnabled, discoveryID, scope, diagnostics);
 }
@@ -134,7 +131,6 @@ export function logRustAnalysisUnavailable(
   focusList: number[],
   reason: string,
   lastFocusSelection: FocusSelectionSummary | undefined,
-  focusSelectionKeyFn: (list: readonly number[]) => string,
 ): void {
   if (focusList.length === 0) {
     return;
@@ -154,30 +150,6 @@ export function logRustAnalysisUnavailable(
     scope,
     focusList,
     lastFocusSelection,
-    focusSelectionKeyFn,
-  );
-}
-
-/**
- * Logs when analysis was skipped due to timeout.
- */
-export function logAnalysisSkipped(
-  loggingEnabled: boolean,
-  discoveryID: string,
-  scope: "synapse" | "neuron",
-  lastNeuronScanStats: NeuronScanStats | undefined,
-): void {
-  const stats = lastNeuronScanStats;
-  if (!stats?.timedOut) {
-    return;
-  }
-  logDiscovery(
-    loggingEnabled,
-    discoveryID,
-    "warn",
-    `Skipping Rust ${scope} analysis because neuron scanning consumed ${
-      formatMillis(stats.durationMs)
-    } (${stats.processed}/${stats.total} neurons processed).`,
   );
 }
 
@@ -191,18 +163,6 @@ export function isSynapseDiagnostic(
     diagnostic,
     "evaluatedCandidates",
   );
-}
-
-/**
- * Formats milliseconds as "Xs YYYms".
- */
-export function formatMillis(duration: number): string {
-  const seconds = Math.floor(duration / 1000);
-  const milliseconds = duration % 1000;
-  if (seconds <= 0) {
-    return `${milliseconds}ms`;
-  }
-  return `${seconds}s ${milliseconds.toString().padStart(3, "0")}ms`;
 }
 
 // Forward declaration - imported dynamically to avoid circular deps

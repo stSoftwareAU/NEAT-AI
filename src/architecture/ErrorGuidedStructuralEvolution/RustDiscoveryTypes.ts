@@ -236,17 +236,6 @@ export interface RustConstantNeuronBiasFold {
 }
 
 /**
- * Optional compensation payload emitted by NEAT-AI-Discovery on a remove-neuron
- * candidate: either the variance-aware weight redistribution or the
- * constant-neuron bias fold (never both). Wire mirror of
- * `RemoveNeuronCompensationData` (Issue #1691).
- */
-export interface RustRemoveNeuronCompensationData {
-  removeNeuronCompensation?: RustRemoveNeuronCompensation;
-  constantNeuronBiasFold?: RustConstantNeuronBiasFold;
-}
-
-/**
  * Ordered grouped structural candidate emitted by Rust.
  */
 export interface RustCoordinatedStructuralCandidate {
@@ -413,72 +402,6 @@ export interface RustParallelAnalysisResult {
    * (Discovery #1099, Issue #3432) — the host was at CRITICAL memory pressure.
    */
   memoryPressureCancelled?: boolean;
-}
-
-/**
- * Input specification for `rank_focus_neurons`, nominating the relevant
- * discovery dataset and optional ranking limits.
- */
-export interface RustRankFocusInput {
-  parquetFile: string;
-  creature: RustRecordInput["creature"];
-  maxResults?: number;
-}
-
-/**
- * Summarises a ranked neuron, pairing the UUID with total error and estimated
- * impact on the creature's behaviour.
- */
-export interface RustFocusNeuronScore {
-  neuronUuid: string;
-  totalError: number;
-  impact: number;
-}
-
-/**
- * A neuron flagged for potential removal due to high error but very low impact.
- * These neurons consume compute but don't meaningfully contribute to outputs.
- *
- * Criteria:
- * - Impact < 0.01 (less than 1% contribution to outputs)
- * - Error > average error across all neurons
- */
-export interface RustRemovalCandidate {
-  neuronUuid: string;
-  totalError: number;
-  impact: number;
-  reason: string; // e.g., "High error (5.0000) but very low impact (0.000100) - far from outputs"
-  /**
-   * Mean activation of the removed neuron across the full discovery dataset.
-   * Used for bias compensation during ablation so downstream neurons preserve
-   * their average pre-activation value.
-   */
-  meanActivation?: number;
-  /**
-   * Optional diagnostic comment emitted by the Rust discovery engine.
-   * This must not affect ranking/selection logic.
-   */
-  comment?: string;
-  /**
-   * Optional variance-aware compensation emitted by NEAT-AI-Discovery
-   * (#1559/#1623). Omitted by older library versions (Issue #1691).
-   */
-  compensation?: RustRemoveNeuronCompensationData;
-}
-
-/**
- * Response structure for focus neuron ranking runs, including winning scores,
- * removal candidates, and execution diagnostics.
- */
-export interface RustRankFocusResult {
-  success: boolean;
-  neurons?: RustFocusNeuronScore[];
-  removalCandidates?: RustRemovalCandidate[];
-  maxOutputError?: number;
-  processedNeurons?: number;
-  totalNeurons?: number;
-  durationMs?: number;
-  error?: string;
 }
 
 /**

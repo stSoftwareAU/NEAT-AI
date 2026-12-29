@@ -1,4 +1,4 @@
-import { assert, assertExists } from "@std/assert";
+import { assert, assertEquals, assertExists } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import {
@@ -59,7 +59,7 @@ function makeSimpleCreature(): Creature {
 }
 
 Deno.test({
-  name: "Discovery validates all neurons have finite error values",
+  name: "Discovery gives every chosen neuron a finite weight",
   ignore: shouldSkipRustDiscoveryTests(),
   sanitizeResources: false, // Disable leak detection - Rust FFI library load/unload is expected
   sanitizeOps: false, // Disable ops sanitization for FFI operations
@@ -101,30 +101,19 @@ Deno.test({
       throw new Error("Rust recording flush failed");
     }
 
-    const viableNeurons = await discoverStructure.listViableNeurons();
+    const selected = await discoverStructure.selectNeuronsWeightedByError(
+      3,
+      DEFAULT_COST_OF_GROWTH,
+    );
+    assertEquals(selected.length, 3);
 
-    assertExists(viableNeurons, "Should return viable neurons");
-
-    // All neurons should have finite error values
-    for (const neuron of viableNeurons) {
+    const { neurons } = discoverStructure.getLastFocusSelection() ?? {};
+    assertExists(neurons, "Should remember how the neurons were chosen");
+    for (const { id, weight } of neurons) {
       assert(
-        Number.isFinite(neuron.totalError),
-        `Neuron ${neuron.id} has non-finite error: ${neuron.totalError}`,
+        weight !== undefined && Number.isFinite(weight) && weight >= 0,
+        `Neuron ${id} has an unusable weight: ${weight}`,
       );
-      assert(
-        neuron.totalError >= 0,
-        `Neuron ${neuron.id} has negative error: ${neuron.totalError}`,
-      );
-    }
-
-    // Selection should work without warnings
-    if (viableNeurons.length > 0) {
-      const selected = await discoverStructure.selectNeuronsWeightedByError(
-        Math.min(3, viableNeurons.length),
-        DEFAULT_COST_OF_GROWTH,
-      );
-      assertExists(selected, "Should select neurons");
-      assert(selected.length > 0, "Should select at least one neuron");
     }
 
     await discoverStructure.cleanUp();
@@ -172,13 +161,6 @@ Deno.test({
     if (recorded && !flushSuccess) {
       throw new Error("Rust recording flush failed");
     }
-
-    // The normal flow should handle valid data correctly
-    const viableNeurons = await discoverStructure.listViableNeurons();
-
-    // Should have neurons with non-zero errors
-    assertExists(viableNeurons, "Should return viable neurons");
-    assert(viableNeurons.length > 0, "Should have some viable neurons");
 
     // Selection should work without warnings on valid data
     const selected = await discoverStructure.selectNeuronsWeightedByError(

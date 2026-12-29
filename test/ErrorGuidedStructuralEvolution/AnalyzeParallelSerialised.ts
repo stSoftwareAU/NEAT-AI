@@ -391,27 +391,23 @@ Deno.test("a requested library close waits for all analyses, including failures"
   assertEquals(closed, 1);
 });
 
-Deno.test("cleanup waits for combined analysis queued after an awaited focus ranking (Issue #4216)", async () => {
+Deno.test("cleanup waits for a choice of neurons that is under way (Issue #4216)", async () => {
   await initWasmForTests();
   const creature = makeCreature();
-  const rankingEntered = Promise.withResolvers<void>();
-  const rankingRelease = Promise.withResolvers<void>();
-  const analysisEntered = Promise.withResolvers<void>();
-  const analysisRelease = Promise.withResolvers<void>();
+  const choiceEntered = Promise.withResolvers<void>();
+  const choiceRelease = Promise.withResolvers<void>();
   const base = await Deno.makeTempDir();
   const structure = new DiscoverStructure(creature, 60, 100, {
-    ...makeDeps(async () => {
-      analysisEntered.resolve();
-      await analysisRelease.promise;
-      return SUCCESS;
-    }),
-    rankFocusNeurons: async () => {
-      rankingEntered.resolve();
-      await rankingRelease.promise;
+    ...makeDeps(() => Promise.resolve(SUCCESS)),
+    selectFocusNeurons: async () => {
+      choiceEntered.resolve();
+      await choiceRelease.promise;
       return {
-        success: true,
-        maxOutputError: 1,
-        neurons: [{ neuronUuid: "hidden-1", totalError: 1, impact: 1 }],
+        mode: "weighted",
+        reason: "the only one",
+        neurons: [{ uuid: "hidden-1", weight: 1 }],
+        removals: [],
+        lines: [],
       };
     },
   }, { baseDirectory: base });
@@ -422,20 +418,17 @@ Deno.test("cleanup waits for combined analysis queued after an awaited focus ran
     output: Float32Array.from([0.3]),
   }], promises);
   await structure.flushRustRecording();
-  const analysis = structure.analyze(1, 0);
-  const outcome = analysis.then((value) => ({ value }), (error) => ({ error }));
-  await rankingEntered.promise;
+  const choice = structure.selectNeuronsWeightedByError(1, 0);
+  await choiceEntered.promise;
   const cleanup = structure.cleanUp();
-  rankingRelease.resolve();
-  await analysisEntered.promise;
   try {
     await yieldToEventLoop();
     assertEquals((await Deno.stat(structure.getTempDir())).isDirectory, true);
     assertEquals(creature.neurons.length, 4);
   } finally {
-    analysisRelease.resolve();
+    choiceRelease.resolve();
     await cleanup;
     await Deno.remove(base, { recursive: true });
   }
-  assert("value" in await outcome);
+  assertEquals((await choice).length, 1);
 });

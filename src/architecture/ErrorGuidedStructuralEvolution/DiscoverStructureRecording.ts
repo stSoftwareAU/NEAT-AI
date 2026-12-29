@@ -57,7 +57,6 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
     assert(this.initialized, "Not initialized");
     const timedOut = Date.now() > this.timeoutTS;
     this.recorded = true;
-    this.cachedMaxOutputError = undefined;
 
     assert(
       this.usingRustDualWrite,

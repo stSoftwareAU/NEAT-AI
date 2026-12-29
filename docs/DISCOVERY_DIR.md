@@ -283,23 +283,14 @@ refreshed sample or extended timeout.
 
 ### Error impact estimation
 
-Discovery candidates report an `expectedErrorReduction` field which is now
-normalised to the creature's total error before being logged or ranked. The
-estimator walks backwards from each output neuron, distributing error share
-across inbound synapses proportional to their absolute weights (falling back to
-equal splits when weights sum to ~0). A neuron that feeds an output via 100
-equally weighted synapses therefore receives at most `1 / 100` of that output's
-error share, and upstream neurons inherit the product of shares along the path.
-Shares from every path are summed, computed in one reverse pass over neuron
-indices whose cost is linear in synapses (Issue #4280). A recurrent synapse
-credits its source once without propagating further.
+A candidate's `expectedErrorReduction` is the gain that NEAT-AI-Discovery found
+in the recording. NEAT-AI passes it on as it comes, and leaves it out where
+nobody estimated one.
 
-This normalisation prevents large hidden layers from exaggerating their impact
-and keeps the "expected vs actual" comparison realistic even for huge
-creatures—particularly those similar to the `GRQ-3-1` sample with hundreds of
-synapses terminating at each output. Consumers of `expectedErrorReduction`
-should rely on the normalised value; no additional scaling is required in
-controllers or dashboards.
+It takes into account how much of the creature's output goes through the neuron.
+[Neuron impact calculation](https://github.com/stSoftwareAU/NEAT-AI-Discovery/blob/Develop/docs/IMPACT_CALCULATION.md)
+explains how that is worked out from the synapses. The choice of the neurons to
+look at uses the same impact. It is worked out in Discovery only.
 
 ## 🛠️ Troubleshooting Checklist
 
@@ -343,7 +334,7 @@ Each focus selection produces a JSON file with the following structure:
       "impact": 0.95,
       "potentialErrorReduction": 0.95,
       "activationAffectPct": 95.0,
-      "weightedScore": 0.950095,
+      "weightedScore": 0.9025,
       "selected": true
     },
     ...
@@ -369,39 +360,35 @@ Each focus selection produces a JSON file with the following structure:
   chars of creature UUID)
 - **timestamp** – ISO 8601 timestamp when neurons were selected
 - **costOfGrowth** – Structural penalty threshold used for growth decisions
-- **selectionMethod** – Selection strategy: `"weighted"`, `"all"`,
-  `"random-fallback-nan"`, `"random-fallback-zero"`, or `"round-robin-drought"`.
-  `"round-robin-drought"` is the plateau fallback (#3074) — see
-  `weightConcentrationRatio` below.
-- **totalCandidates** – Total number of neurons evaluated (hidden + output
-  neurons)
+- **selectionMethod** – How they were chosen: `"weighted"` (drawn by weight),
+  `"all"` (there were no more than asked for) or `"random-fallback-zero"` (none
+  had a weight, so all had the same chance)
+- **totalCandidates** – Number of neurons that could take away at least the cost
+  of growth
 - **selectedCount** – Number of neurons chosen for analysis this round
-- **totalWeightedSum** – Sum of weighted scores (may be scaled to respect output
-  error caps)
+- **totalWeightedSum** – Sum of the weights in the draw, after the diversity
+  floor
 - **weightConcentrationRatio** – The heaviest candidate's share of the total
   roulette weight after the diversity floor, in `[0, 1]` (#3074). The
   **water-fill cap** clips each weight to at most a `1/N` share, so on a healthy
-  distribution this stays near `1/N`. A value **≥ 0.5** means one neuron still
-  dominates the wheel despite the floor — it is logged with a **⚠️** marker and
-  signals a plateaued network where focus selection may repeat the same target.
-  Persistent high values are what trigger the `"round-robin-drought"` fallback.
-  See the diversity-floor section of
+  distribution this stays near `1/N`. A value **≥ 0.5** means that one neuron
+  has at least half of the wheel, as when there are only one or two candidates.
+  It is logged with a **⚠️** marker. See the diversity-floor section of
   [`DISCOVERY_ARCHITECTURE.md`](DISCOVERY_ARCHITECTURE.md) for the mechanism.
 - **retryNumber** – Present only on retry attempts (1, 2, 3, etc.)
 
 #### Candidate Neuron Metrics
 
 - **neuronUuid** – Unique identifier for the neuron
-- **totalError** – Average absolute error for this neuron (capped by max output
-  error)
+- **totalError** – Absolute error of this neuron, added up over the recording
 - **impact** – Measure of how much the neuron affects outputs through outgoing
   synapse weights (0.0 to 1.0)
 - **potentialErrorReduction** – `totalError × impact` – the creature-level error
   reduction if this neuron's error dropped to zero
 - **activationAffectPct** – `impact × 100` – percentage of outputs affected by
   this neuron
-- **weightedScore** – `totalError × (impact + ε)` – actual weight used in
-  roulette-wheel selection
+- **weightedScore** – `potentialErrorReduction` squared. The weight in the draw
+  is made from this, less the cost of growth and under the diversity floor
 - **selected** – `true` if this neuron was chosen for analysis, `false`
   otherwise
 
@@ -411,20 +398,20 @@ the list.
 
 #### Low-Impact Neurons
 
-Neurons where `impact < costOfGrowth` are flagged as low-impact candidates. In
-production these neurons contribute little to outputs and may be candidates for
-removal if spare re-score workers are available. Each entry includes:
+Those of the `candidates` whose `impact` is below `costOfGrowth`, the lowest
+first. They have a large error of their own, and the outputs hardly hear them.
+Each entry includes:
 
 - **neuronUuid** – The neuron identifier
 - **impact** / **activationAffectPct** – The neuron's influence metrics
-- **totalError** – Average error magnitude
+- **totalError** – Absolute error, added up over the recording
 - **reason** – Human-readable explanation of why it's flagged
 
 ### 🧠 Interpreting the Analysis
 
-1. **Verify weighted selection is working** – Compare the `weightedScore` values
-   to the `selected` flags. Neurons with higher weighted scores should be
-   selected more frequently across multiple runs.
+1. **Check which neurons take part** – Only those in `candidates` can be chosen.
+   The diversity floor makes their chances much the same, so do not expect a
+   high `weightedScore` to be selected far more often.
 
 2. **Identify high-potential neurons** – Look at the top candidates sorted by
    `potentialErrorReduction`. These represent the best opportunities for error
@@ -432,11 +419,9 @@ removal if spare re-score workers are available. Each entry includes:
 
 3. **Check for selection bias** – If the same neurons are always selected,
    verify that error values are being updated correctly and that different
-   neurons have varying error levels. Inspect `weightConcentrationRatio`: a
-   value **≥ 0.5** (flagged with ⚠️ in the logs) means one neuron dominates the
-   wheel even after the diversity floor, so nominally-distinct focus neurons
-   collapse onto one target — expect `selectionMethod` to switch to
-   `"round-robin-drought"` once the plateau persists past the drought threshold.
+   neurons have varying error levels. A `totalCandidates` that is hardly above
+   `selectedCount` means that few neurons are worth more than the cost of
+   growth.
 
 4. **Monitor low-impact neurons** – If many neurons have
    `impact < costOfGrowth`, the network might benefit from pruning. These

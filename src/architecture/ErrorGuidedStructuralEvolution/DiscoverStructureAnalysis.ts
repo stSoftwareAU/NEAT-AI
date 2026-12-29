@@ -35,17 +35,13 @@ import {
   readRustCombinedAnalysis as readRustCombinedAnalysisImpl,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustAnalysisCache.ts";
 import { assert } from "@std/assert";
-import type { NeuronErrorInfo } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
+import { getLogger } from "@utils/Logger.ts";
 import {
   focusSelectionKey,
-  listViableNeurons,
-  selectNeuronsWeightedByError as selectNeuronsWeightedByErrorImpl,
-  updateFocusSelectionSummary,
+  selectFocusNeurons,
 } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelection.ts";
-import type { FocusDiversityOptions } from "@architecture/ErrorGuidedStructuralEvolution/FocusSelection.ts";
 import {
-  formatMillis,
-  logAnalysisSkipped,
   logFocusSelectionDetails as logFocusSelectionDetailsImpl,
   logHarmfulSynapse,
   logHelpfulNeuron,
@@ -56,6 +52,7 @@ import {
 import { DiscoverStructureRecording } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureRecording.ts";
 import {
   buildRuntimeIdToWireMap,
+  buildWireToRuntimeIdMap,
   resolveRuntimeIdToWireUuid,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 
@@ -69,55 +66,24 @@ import {
 export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
   // ── Focus selection (delegates) ─────────────────────────────────────
 
-  public listViableNeurons(
-    targetCount?: number,
-  ): Promise<NeuronErrorInfo[]> {
-    return this.withDataResources(() =>
-      this.listViableNeuronsWithResources(targetCount)
-    );
-  }
-
-  private async listViableNeuronsWithResources(
-    targetCount?: number,
-  ): Promise<NeuronErrorInfo[]> {
-    const result = await listViableNeurons(
-      this.creature,
-      this.recorded,
-      this.parquetFilePath,
-      this.deps,
-      this.loggingEnabled,
-      this.discoveryID,
-      this.recordedNeuronTotalAbsError,
-      (uuid) => this.calculateNeuronImpact(uuid),
-      (level, message, details) => this.log(level, message, details),
-      targetCount,
-    );
-    if (result.scanStats) {
-      this.lastNeuronScanStats = result.scanStats;
-    }
-    if (result.cachedMaxOutputError) {
-      this.cachedMaxOutputError = result.cachedMaxOutputError;
-    }
-    if (result.removalCandidates) {
-      this.cachedRemovalCandidates = result.removalCandidates;
-    }
-    return result.neurons;
-  }
-
+  /**
+   * Chooses up to `count` neurons for an analysis to look at, and finds the
+   * neurons that may be removed.
+   *
+   * @param retryNumber - How many choices were made before, if this is not the
+   *   first.
+   * @returns The runtime ids, none when no neuron is worth it.
+   */
   public selectNeuronsWeightedByError(
     count: number,
     costOfGrowth: number,
     retryNumber?: number,
-    mode: "add" | "remove" = "add",
-    diversity: FocusDiversityOptions = {},
   ): Promise<number[]> {
     return this.withDataResources(() =>
       this.selectNeuronsWeightedByErrorWithResources(
         count,
         costOfGrowth,
         retryNumber,
-        mode,
-        diversity,
       )
     );
   }
@@ -126,89 +92,99 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     count: number,
     costOfGrowth: number,
     retryNumber?: number,
-    mode: "add" | "remove" = "add",
-    diversity: FocusDiversityOptions = {},
   ): Promise<number[]> {
     assert(count > 0, "Count must be greater than 0");
     this.lastFocusSelection = undefined;
 
-    if (
-      this.forcedFocusNeurons && this.forcedFocusIndex <
-        this.forcedFocusNeurons.length
-    ) {
-      const nextIndex = Math.min(
-        this.forcedFocusIndex + count,
-        this.forcedFocusNeurons.length,
+    const forced = this.nextForcedFocusNeurons(count);
+    if (forced.length > 0) {
+      this.lastFocusSelection = {
+        key: focusSelectionKey(forced),
+        mode: "forced",
+        reason: "forced focus override",
+        neurons: forced.map((id) => ({ id })),
+      };
+      return forced;
+    }
+
+    if (!this.recorded) {
+      getLogger().warn("No recorded data to choose neurons from.");
+      return [];
+    }
+    if (!this.parquetFilePath || !this.deps.isRustDiscoveryEnabled()) {
+      getLogger().error(
+        "Discovery cannot choose neurons to look at without its Rust library.",
       );
-      const trimmed = this.forcedFocusNeurons.slice(
-        this.forcedFocusIndex,
-        nextIndex,
+      return [];
+    }
+
+    const idToWire = buildRuntimeIdToWireMap(this.creature);
+    const recordedErrors: Record<string, number> = {};
+    for (const [id, error] of this.recordedNeuronTotalAbsError) {
+      const uuid = idToWire.get(id);
+      if (uuid) recordedErrors[uuid] = error;
+    }
+    const select = this.deps.selectFocusNeurons ?? selectFocusNeurons;
+    const { removals, lines, neurons, ...chosen } = await select({
+      creature: this.creature,
+      recording: this.parquetFilePath,
+      recordedErrors,
+      count,
+      costOfGrowth,
+      folder: this.tempDir,
+      discoveryID: this.discoveryID,
+      retry: retryNumber,
+    });
+    if (this.loggingEnabled) {
+      for (const { level, text } of lines) this.log(level, text);
+    }
+    if (removals.length > 0) this.cachedRemovalCandidates = removals;
+
+    const wireToId = buildWireToRuntimeIdMap(this.creature);
+    const entries = neurons.map(({ uuid, weight }) => {
+      const id = wireToId.get(uuid);
+      if (id === undefined) {
+        throw new TopologyError(
+          `The creature has no neuron ${uuid} to look at`,
+          "MISSING_NEURON_UUID",
+        );
+      }
+      return { id, weight };
+    });
+    const ids = entries.map(({ id }) => id);
+    this.lastFocusSelection = {
+      key: focusSelectionKey(ids),
+      neurons: entries,
+      ...chosen,
+    };
+    return ids;
+  }
+
+  /** The next `count` of the neurons that the caller named, until none is left. */
+  private nextForcedFocusNeurons(count: number): number[] {
+    if (!this.forcedFocusNeurons) return [];
+    const total = this.forcedFocusNeurons.length;
+    const next = this.forcedFocusNeurons.slice(
+      this.forcedFocusIndex,
+      this.forcedFocusIndex + count,
+    );
+    this.forcedFocusIndex += next.length;
+    if (this.loggingEnabled) {
+      this.log(
+        "info",
+        `Serving ${next.length} forced focus neuron(s) (${this.forcedFocusIndex}/${total} consumed).`,
       );
-      this.forcedFocusIndex = nextIndex;
+    }
+    if (this.forcedFocusIndex >= total) {
       if (this.loggingEnabled) {
         this.log(
           "info",
-          `Serving ${trimmed.length} forced focus neuron(s) (${this.forcedFocusIndex}/${this.forcedFocusNeurons.length} consumed).`,
+          "All forced focus neurons evaluated; falling back to weighted selection.",
         );
       }
-      if (this.forcedFocusIndex >= this.forcedFocusNeurons.length) {
-        if (this.loggingEnabled) {
-          this.log(
-            "info",
-            "All forced focus neurons evaluated; falling back to weighted selection.",
-          );
-        }
-        this.forcedFocusNeurons = null;
-      }
-      if (trimmed.length > 0) {
-        this.lastFocusSelection = updateFocusSelectionSummary(
-          this.loggingEnabled,
-          this.discoveryID,
-          "forced",
-          trimmed,
-          (level, message, details) => this.log(level, message, details),
-          undefined,
-          undefined,
-          "forced focus override",
-        );
-        return trimmed;
-      }
+      this.forcedFocusNeurons = null;
     }
-
-    const listViableStart = Date.now();
-    const allNeuronErrors = await this.listViableNeurons(count);
-    const listViableTime = Date.now() - listViableStart;
-    if (allNeuronErrors.length === 0) return [];
-
-    const maxErrorStart = Date.now();
-    const result = await selectNeuronsWeightedByErrorImpl(
-      count,
-      costOfGrowth,
-      allNeuronErrors,
-      () => this.getMaxOutputError(),
-      this.loggingEnabled,
-      this.discoveryID,
-      this.tempDir,
-      (level, message, details) => this.log(level, message, details),
-      retryNumber,
-      mode,
-      diversity,
-    );
-    const maxErrorTime = Date.now() - maxErrorStart;
-
-    this.lastFocusSelection = result.focusSelection;
-
-    // Log timing breakdown if either phase took significant time
-    if (this.loggingEnabled && (listViableTime > 100 || maxErrorTime > 100)) {
-      this.log(
-        "debug",
-        `Focus selection breakdown: listViableNeurons=${
-          formatMillis(listViableTime)
-        }, weightedSelection=${formatMillis(maxErrorTime)}`,
-      );
-    }
-
-    return result.selected;
+    return next;
   }
 
   // ── Rust analysis cache (delegates) ─────────────────────────────────
@@ -307,7 +283,6 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
       focusList,
       reason,
       this.lastFocusSelection,
-      focusSelectionKey,
     );
   }
 
@@ -324,7 +299,6 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
       scope,
       focusList,
       this.lastFocusSelection,
-      focusSelectionKey,
       diagnostics,
     );
   }
@@ -344,19 +318,12 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
 
     if (this.analysisTimeoutGuardEnabled && Date.now() > this.timeoutTS) {
       this.log("warn", "Discovery timeout reached in analyzeSelectedNeurons");
-      logAnalysisSkipped(
-        this.loggingEnabled,
-        this.discoveryID,
-        "synapse",
-        this.lastNeuronScanStats,
-      );
       logFocusSelectionDetailsImpl(
         this.loggingEnabled,
         this.discoveryID,
         "synapse",
         focusList,
         this.lastFocusSelection,
-        focusSelectionKey,
       );
       return Promise.resolve(undefined);
     }
@@ -422,19 +389,12 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
 
     if (this.analysisTimeoutGuardEnabled && Date.now() > this.timeoutTS) {
       this.log("warn", "Discovery timeout reached in analyzeMissingNeurons");
-      logAnalysisSkipped(
-        this.loggingEnabled,
-        this.discoveryID,
-        "neuron",
-        this.lastNeuronScanStats,
-      );
       logFocusSelectionDetailsImpl(
         this.loggingEnabled,
         this.discoveryID,
         "neuron",
         focusList,
         this.lastFocusSelection,
-        focusSelectionKey,
       );
       return Promise.resolve(undefined);
     }
@@ -516,21 +476,6 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     return this.mapRustAnalysisCandidates(combinedResult, focusList);
   }
 
-  public async analyze(
-    discoveryMaxNeurons: number,
-    costOfGrowth: number,
-  ): Promise<CandidateSynapse[] | undefined> {
-    if (this.recorded === false) {
-      this.log("warn", "No recorded data to analyze.");
-      return undefined;
-    }
-    const focusList = await this.selectNeuronsWeightedByError(
-      discoveryMaxNeurons,
-      costOfGrowth,
-    );
-    return this.analyzeSelectedNeurons(focusList);
-  }
-
   // ── Synapse removal (delegates) ─────────────────────────────────────
 
   public async analyzeSelectedNeuronsForRemoval(
@@ -549,19 +494,12 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
         "warn",
         "Discovery timeout reached in analyzeSelectedNeuronsForRemoval",
       );
-      logAnalysisSkipped(
-        this.loggingEnabled,
-        this.discoveryID,
-        "synapse",
-        this.lastNeuronScanStats,
-      );
       logFocusSelectionDetailsImpl(
         this.loggingEnabled,
         this.discoveryID,
         "synapse",
         focusList,
         this.lastFocusSelection,
-        focusSelectionKey,
       );
       return Promise.resolve(undefined);
     }
@@ -607,31 +545,7 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
     return Promise.resolve(worstCandidate);
   }
 
-  async analyzeSynapsesForRemoval(
-    discoveryMaxNeurons: number,
-    costOfGrowth: number,
-  ): Promise<CandidateSynapse | undefined> {
-    const focusList = await this.selectNeuronsWeightedByError(
-      discoveryMaxNeurons,
-      costOfGrowth,
-      undefined,
-      "remove",
-    );
-    return this.analyzeSelectedNeuronsForRemoval(focusList);
-  }
-
   // ── Squash analysis (delegates) ─────────────────────────────────────
-
-  async analyzeNeuronsSquashes(
-    discoveryMaxNeurons: number,
-    costOfGrowth: number,
-  ): Promise<CandidateSquash[] | undefined> {
-    const focusList = await this.selectNeuronsWeightedByError(
-      discoveryMaxNeurons,
-      costOfGrowth,
-    );
-    return this.analyzeSelectedNeuronsSquashes(focusList);
-  }
 
   /**
    * Looks for better activation functions for the neurons in `focusList`.
@@ -673,19 +587,12 @@ export class DiscoverStructureAnalysis extends DiscoverStructureRecording {
         "warn",
         "Discovery timeout reached in analyzeSelectedNeuronsSquashes",
       );
-      logAnalysisSkipped(
-        this.loggingEnabled,
-        this.discoveryID,
-        "neuron",
-        this.lastNeuronScanStats,
-      );
       logFocusSelectionDetailsImpl(
         this.loggingEnabled,
         this.discoveryID,
         "neuron",
         focusList,
         this.lastFocusSelection,
-        focusSelectionKey,
       );
       return undefined;
     }

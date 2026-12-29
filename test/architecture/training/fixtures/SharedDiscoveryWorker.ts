@@ -10,7 +10,6 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import {
   mergeDiscoveryParquet,
-  rankFocusNeurons,
   readDiscoveryRecords,
   recordDiscovery,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts";
@@ -45,12 +44,6 @@ if (import.meta.main) {
           try {
             let result;
             switch (symbol) {
-              case "rank_focus_neurons":
-                result = await rankFocusNeurons({
-                  parquetFile: "fixture.parquet",
-                  creature: creatureToRustFormat(creature.exportJSON()),
-                });
-                break;
               case "read_discovery_records_ffi":
                 result = await readDiscoveryRecords({
                   parquet_file: "fixture.parquet",
