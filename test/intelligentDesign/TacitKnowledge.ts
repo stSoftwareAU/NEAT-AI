@@ -5,10 +5,17 @@
  * public identifier, not runtime integer id.
  */
 
-import { assertEquals, assertExists } from "@std/assert";
+import {
+  assertAlmostEquals,
+  assertEquals,
+  assertExists,
+  assertThrows,
+} from "@std/assert";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
+import { TopologyError } from "@errors/TopologyError.ts";
 import {
+  applyNeuronChanges,
   cleanKnowledge,
   combineKnowledge,
   getNeuronsToTest,
@@ -16,6 +23,7 @@ import {
   makeModifiedCreature,
 } from "@intelligentDesign/TacitKnowledge.ts";
 import type { TacitKnowledgeMap } from "@intelligentDesign/TacitKnowledge.ts";
+import { twoHidden, withGeluData } from "./fixtures/GeluData.ts";
 
 // Test creature with hidden neurons
 const testCreatureJson: CreatureInternal = {
@@ -167,3 +175,41 @@ Deno.test("makeModifiedCreature accepts UUID string and changes neuron squash", 
   assertExists(tag);
   assertEquals(tag.value, `TANH -> ${newSquash}`);
 });
+
+Deno.test("makeModifiedCreature refuses a squash that the neuron has", () => {
+  assertThrows(
+    () =>
+      makeModifiedCreature(
+        "neuron-hidden-1",
+        Creature.fromJSON(testCreatureJson).exportJSON(),
+        "TANH",
+      ),
+    TopologyError,
+    "neuron-hidden-1",
+  );
+});
+
+Deno.test("applyNeuronChanges gives each neuron its squash and scores the outcome", () =>
+  withGeluData(async (dataDir) => {
+    const { creature, score, error } = await applyNeuronChanges(
+      twoHidden("TANH"),
+      new Map([
+        ["hidden-0", { squash: "Swish" }],
+        ["hidden-1", { squash: "GELU" }], // It has that already
+      ]),
+      dataDir,
+      {},
+    );
+    assertEquals(creature.neurons.map(({ squash, tags }) => [squash, tags]), [
+      ["Swish", [{ name: "intelligentDesign", value: "TANH -> Swish" }]],
+      ["GELU", undefined],
+      ["IDENTITY", undefined],
+    ]);
+    assertEquals(creature.tags, [
+      { name: "score", value: `${score}` },
+      { name: "error", value: `${error}` },
+    ]);
+    const again = await Creature.fromJSON(creature).scoreDir(dataDir, {});
+    assertAlmostEquals(score, again.score, 1e-6);
+    assertAlmostEquals(error, again.error, 1e-6);
+  }));

@@ -162,7 +162,7 @@ fn objects<'a>(
 
 /// The creature as the text of its file, which is what takes a large one across
 /// fastest.
-fn file(creature: &Creature) -> Result<JsonValue, Error> {
+pub(super) fn file(creature: &Creature) -> Result<JsonValue, Error> {
     let text = creature.to_json();
     text.map(JsonValue::String)
         .map_err(|cause| Error::invalid(format!("the creature cannot be written: {cause}")))

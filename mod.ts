@@ -604,7 +604,7 @@ export {
   // The Issue #3827 structural gate, reachable from the package root. A
   // downstream application that applies its own squash substitution — keyed by
   // neuron uuid, because the integer id is not stable across generations —
-  // cannot call the copy of the gate applied inside `makeModifiedCreature*`,
+  // cannot call the copy of the gate applied inside `makeModifiedCreature`,
   // and so rebuilds the very `IF` neurons this library's validator refuses.
   // One rule, exported once.
   canAdoptSquash,
@@ -614,14 +614,11 @@ export {
   getNeuronsToTest,
   getValidNeuronSquashes,
   makeModifiedCreature,
-  makeModifiedCreatureWithPrevious,
   safeWriteJson,
   safeWriteJsonSync,
   scanForSquashImprovements,
-  shuffle,
   squashSubstitutionBlockedReason,
   STRUCTURALLY_CONSTRAINED_SQUASHES,
-  WorkerHandler as IntelligentDesignWorkerHandler,
 } from "@intelligentDesign/mod.ts";
 export type {
   BestNeuronSquash,

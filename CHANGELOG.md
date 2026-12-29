@@ -103,6 +103,31 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   same answers. One thing changes: when a turn's mutations change nothing but
   its repair does, the creature keeps what still fits of its record.
 
+- **Issue #4492:** Rust, in `libneat_ai`, does Intelligent Design:
+  `scanForSquashImprovements`, `combineImprovements`, `applyNeuronChanges`,
+  `makeModifiedCreature`, `cleanKnowledge` and `getNeuronsToTest`. The
+  TypeScript that did is deleted, and so are the workers that scored for it. The
+  same creature, data and random numbers give the same improvements and files.
+  Update the library together with the package: `./scripts/runlib.sh`.
+
+  These are no longer exported: `IntelligentDesignWorkerHandler`,
+  `makeModifiedCreatureWithPrevious` and `shuffle`. A scan takes no
+  `createWorker`, `writeText`, `writeTextSync` or `remove`.
+
+  Seven things differ:
+
+  - A frozen neuron keeps its squash, and so does an `IF` neuron when leaving
+    `IF` would change a frozen synapse.
+  - `makeModifiedCreature` refuses a squash that the neuron already has.
+  - A folder without training data and a squash that does not exist stop the
+    work before it starts.
+  - A scan tries one neuron per thread, and its alternatives right after it on
+    the same thread. So no alternative is left out because many were waiting.
+  - `onProgress` is told at most every 250 ms.
+  - A failure in `errors` has no `name`.
+  - NEAT-AI-scorer gives all scores, which can differ from `Creature.scoreDir()`
+    after the sixth digit.
+
 - **Issue #4491:** Rust, in `libneat_ai`, makes the fine-tuned candidates: of a
   whole generation, and of a creature that was trained. The TypeScript that did
   is deleted. The same creatures and random numbers give the same candidates.

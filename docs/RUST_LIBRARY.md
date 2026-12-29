@@ -106,7 +106,8 @@ around them ([#4472](https://github.com/stSoftwareAU/NEAT-AI/issues/4472)), and
 the replay of what helped before
 ([#4473](https://github.com/stSoftwareAU/NEAT-AI/issues/4473)), parts of #4455.
 From #4456 it has fine tuning
-([#4491](https://github.com/stSoftwareAU/NEAT-AI/issues/4491)).
+([#4491](https://github.com/stSoftwareAU/NEAT-AI/issues/4491)) and Intelligent
+Design ([#4492](https://github.com/stSoftwareAU/NEAT-AI/issues/4492)).
 
 ## 🔌 The smallest public interface
 

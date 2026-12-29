@@ -9,14 +9,14 @@
  * cannot create either.
  *
  * Handing `IF` to a neuron that does not already satisfy that rule therefore
- * produces a creature the library's own validator refuses. Issue #3827: an ID
- * worker was handed the same 5,050-neuron creature twice, three minutes apart,
- * and died both times before scoring a thing:
+ * produces a creature the library's own validator refuses. Issue #3827: a scan
+ * was handed the same 5,050-neuron creature twice, three minutes apart, and died
+ * both times before scoring a thing:
  *
  *     ValidationError: -1) 'IF' should have at least 3 inward connections was: 2
- *         at CreatureValidate.ts:165:15
- *         at validateOrDiagnose (…/utils/Diagnostics.ts:161:14)
- *         at WorkerProcessor.process (…/intelligentDesign/workers/WorkerProcessor.ts:50:7)
+ *
+ * A scan has this rule from `neat-core`. This is the one for an application that
+ * substitutes squashes itself.
  *
  * `IF` reached the substitution table deliberately (added with
  * `MINIMUM` / `MAXIMUM`, for the tree/branching teams), so the answer is not to

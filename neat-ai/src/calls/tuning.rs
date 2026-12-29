@@ -67,21 +67,21 @@ pub(super) fn start(request: &Request) -> Answer {
     let fittest = scored(request, "fittest", "score")?;
     let previous = request.optional("previous").and_then(JsonValue::as_object);
     let species = match request.optional("species") {
-        Some(_) => Some(names(request, "species")?),
+        Some(_) => Some(request.names("species")?),
         None => None,
     };
     let peers = Peers {
         previous: previous
             .map(|previous| member(&Request(previous)))
             .transpose()?,
-        population: list(request, "population", member)?,
+        population: request.list("population", member)?,
         species,
-        closest_species: names(request, "closestSpecies")?,
-        remembering: list(request, "remembering", |creature| {
+        closest_species: request.names("closestSpecies")?,
+        remembering: request.list("remembering", |creature| {
             Ok(Remembering {
                 uuid: creature.text("uuid")?.to_string(),
-                score: score(creature, "score")?,
-                score_before: score(creature, "scoreBefore")?,
+                score: creature.score("score")?,
+                score_before: creature.score("scoreBefore")?,
             })
         })?,
     };
@@ -155,7 +155,7 @@ pub(super) fn result(request: &Request) -> Answer {
         stopped.set(control.is_stopped());
         stopped.get()
     };
-    let found = list(request, "rounds", |round| {
+    let found = request.list("rounds", |round| {
         let (count, backtrack) = (round.count("count")?, round.flag("backtrack"));
         tuner.improve(&trained, count, backtrack, &mut || random.next(), &stop)
     })?;
@@ -211,51 +211,17 @@ fn partner(partner: &Partner) -> JsonValue {
     ])
 }
 
-fn list<T>(
-    request: &Request,
-    name: &str,
-    mut read: impl FnMut(&Request) -> Result<T, Error>,
-) -> Result<Vec<T>, Error> {
-    let items = request.array(name)?.iter();
-    items
-        .map(|item| {
-            let item = item.as_object();
-            let item = item
-                .ok_or_else(|| Error::invalid(format!("an item of '{name}' is not an object")))?;
-            read(&Request(item))
-        })
-        .collect()
-}
-
-fn names(request: &Request, name: &str) -> Result<Vec<String>, Error> {
-    let names = request.array(name)?.iter();
-    let names = names.map(|name| name.as_str().map(str::to_string));
-    let names: Option<_> = names.collect();
-    names.ok_or_else(|| Error::invalid(format!("an item of '{name}' is not text")))
-}
-
 fn member(creature: &Request) -> Result<Member, Error> {
     Ok(Member {
         uuid: creature.text("uuid")?.to_string(),
-        score: score(creature, "score")?,
+        score: creature.score("score")?,
     })
 }
 
 fn scored(request: &Request, creature: &str, name: &str) -> Result<Scored, Error> {
     Ok(Scored {
         creature: request.creature_at(creature)?,
-        score: score(request, name)?,
-    })
-}
-
-/// A score. One that is missing is not a number.
-fn score(request: &Request, name: &str) -> Result<f64, Error> {
-    if request.optional(name).is_none() {
-        return Ok(f64::NAN);
-    }
-    request.field(name, "a score", |score| match score {
-        JsonValue::String(score) => score.parse().ok(),
-        score => score.as_number(),
+        score: request.score(name)?,
     })
 }
 

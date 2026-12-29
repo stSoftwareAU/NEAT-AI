@@ -52,8 +52,7 @@ Every surface below must survive a read/write cycle unchanged:
 | Synapse `tags`  | the `11111111-…` → `22222222-…` synapse                  | `SynapseCommon.tags`                   |
 
 The `intelligentDesign` neuron tag is the exact pedigree stamp written by
-`src/intelligentDesign/ImproveSquash.ts` — the tag whose loss opened Issue
-#3746.
+`neat-ai/src/design/` — the tag whose loss opened Issue #3746.
 
 ## 🧠 The canonical memetic wire shape (Issues #3814, #3816)
 

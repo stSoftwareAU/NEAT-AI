@@ -2,10 +2,6 @@
  * Issue #4185: an Intelligent Design squash substitution that takes an `IF`
  * neuron to another squash must clear the roles on that neuron's inward
  * synapses, through every entry point that writes a squash.
- *
- * `combineImprovements` and `applyNeuronChanges` are driven with combined
- * substitutions. `Creature.prototype.scoreDir` is stubbed so no dataset is
- * needed, following `TacitKnowledgeApplyNeuronChanges.ts`.
  */
 
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
@@ -14,17 +10,14 @@ import type {
   CreatureInternal,
 } from "@architecture/CreatureInterfaces.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
+import { makeDataDir } from "@architecture/DataSet.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { Creature } from "@creature";
 import {
   applyNeuronChanges,
   makeModifiedCreature,
 } from "@intelligentDesign/TacitKnowledge.ts";
-import {
-  combineImprovements,
-  makeModifiedCreatureWithPrevious,
-} from "@intelligentDesign/ImproveSquash.ts";
-import type { BestNeuronSquash } from "@intelligentDesign/BestNeuronSquash.ts";
+import { combineImprovements } from "@intelligentDesign/ImproveSquash.ts";
 
 /**
  * Hidden `IF` neurons `if-a` (3) and `if-b` (4), plus a hidden `TANH` neuron
@@ -132,149 +125,42 @@ Deno.test("makeModifiedCreature: IF -> RELU clears inward roles (Issue #4185)", 
   creatureValidate(Creature.fromJSON(exported));
 });
 
-Deno.test("makeModifiedCreatureWithPrevious: IF -> RELU clears inward roles (Issue #4185)", () => {
-  const { creature, previousSquash } = makeModifiedCreatureWithPrevious(
-    "if-a",
-    exportOf(),
-    "RELU",
-  );
-  assertEquals(previousSquash, "IF");
-  creatureValidate(creature);
-
-  const exported = creature.exportJSON();
-  assertEquals(inwardRoles(exported, "if-a"), IF_A_FLATTENED);
-  assertEquals(inwardRoles(exported, "if-b"), IF_B_ROLES);
-  creatureValidate(Creature.fromJSON(exported));
-});
-
-Deno.test("applyNeuronChanges: IF -> RELU with a change that leaves if-b IF (Issue #4185)", async () => {
-  const originalScoreDir = Creature.prototype.scoreDir;
+/** What both ways to change several neurons at once make of the fixture. */
+async function changed(squashes: [uuid: string, squash: string][]) {
+  const record = { input: new Float32Array(3), output: new Float32Array(1) };
+  const dataDir = makeDataDir([record], 1);
   try {
-    Creature.prototype.scoreDir = function () {
-      return Promise.resolve({ score: 9.9, error: 0.01 } as const);
-    };
-
-    const neuronSquashMap = new Map<
-      string,
-      { squash: string; score: number; error: number }
-    >();
-    neuronSquashMap.set("if-a", { squash: "RELU", score: 2, error: 1 });
-    neuronSquashMap.set("tanh-c", { squash: "RELU", score: 2, error: 1 });
-
-    const result = await applyNeuronChanges(
+    const { creature: applied } = await applyNeuronChanges(
       exportOf(),
-      neuronSquashMap,
-      ".",
+      new Map(squashes.map(([uuid, squash]) => [uuid, { squash }])),
+      dataDir,
       {},
     );
-    assertIfAFlattenedAndIfBKept(result.creature);
-    creatureValidate(Creature.fromJSON(result.creature));
-  } finally {
-    Creature.prototype.scoreDir = originalScoreDir;
-  }
-});
-
-Deno.test("applyNeuronChanges: IF -> RELU and IF -> TANH clear both targets (Issue #4185)", async () => {
-  const originalScoreDir = Creature.prototype.scoreDir;
-  try {
-    Creature.prototype.scoreDir = function () {
-      return Promise.resolve({ score: 9.9, error: 0.01 } as const);
-    };
-
-    const neuronSquashMap = new Map<
-      string,
-      { squash: string; score: number; error: number }
-    >();
-    neuronSquashMap.set("if-a", { squash: "RELU", score: 2, error: 1 });
-    neuronSquashMap.set("if-b", { squash: "TANH", score: 2, error: 1 });
-
-    const result = await applyNeuronChanges(
+    // The combined creature is returned because no score is this low.
+    const alone = { score: -Infinity, path: "unused.json", message: "unused" };
+    const { creature: combined } = await combineImprovements(
       exportOf(),
-      neuronSquashMap,
-      ".",
-      {},
-    );
-    assertEquals(inwardRoles(result.creature, "if-a"), IF_A_FLATTENED);
-    assertEquals(inwardRoles(result.creature, "if-b"), [
-      "if-a:untyped",
-      "input-0:untyped",
-      "input-1:untyped",
-    ]);
-    const ab = result.creature.synapses.find((s) =>
-      s.fromUUID === "if-a" && s.toUUID === "if-b"
-    );
-    assertEquals(ab?.type, undefined);
-    creatureValidate(Creature.fromJSON(result.creature));
-  } finally {
-    Creature.prototype.scoreDir = originalScoreDir;
-  }
-});
-
-Deno.test("combineImprovements: IF -> RELU with a change that leaves if-b IF (Issue #4185)", async () => {
-  const originalScoreDir = Creature.prototype.scoreDir;
-  try {
-    // The combined score must beat every individual improvement so the
-    // combined export is the one returned.
-    Creature.prototype.scoreDir = function () {
-      return Promise.resolve({ score: 5, error: 0.01 } as const);
-    };
-
-    const improvements = new Map<string, BestNeuronSquash>([
-      ["if-a", {
-        squash: "RELU",
-        score: 1,
-        path: "unused-if-a.json",
-        message: "if-a",
-      }],
-      ["tanh-c", {
-        squash: "RELU",
-        score: 1.1,
-        path: "unused-tanh-c.json",
-        message: "tanh-c",
-      }],
-    ]);
-
-    const { creature } = await combineImprovements(
-      exportOf(),
-      improvements,
-      ".",
+      new Map(squashes.map(([uuid, squash]) => [uuid, { ...alone, squash }])),
+      dataDir,
       1,
     );
+    return [applied, combined];
+  } finally {
+    await Deno.remove(dataDir, { recursive: true });
+  }
+}
+
+Deno.test("Several changes: IF -> RELU with a change that leaves if-b IF (Issue #4185)", async () => {
+  for (
+    const creature of await changed([["if-a", "RELU"], ["tanh-c", "RELU"]])
+  ) {
     assertIfAFlattenedAndIfBKept(creature);
     creatureValidate(Creature.fromJSON(creature));
-  } finally {
-    Creature.prototype.scoreDir = originalScoreDir;
   }
 });
 
-Deno.test("combineImprovements: IF -> RELU and IF -> TANH clear both targets (Issue #4185)", async () => {
-  const originalScoreDir = Creature.prototype.scoreDir;
-  try {
-    Creature.prototype.scoreDir = function () {
-      return Promise.resolve({ score: 5, error: 0.01 } as const);
-    };
-
-    const improvements = new Map<string, BestNeuronSquash>([
-      ["if-a", {
-        squash: "RELU",
-        score: 1,
-        path: "unused-if-a.json",
-        message: "if-a",
-      }],
-      ["if-b", {
-        squash: "TANH",
-        score: 1.1,
-        path: "unused-if-b.json",
-        message: "if-b",
-      }],
-    ]);
-
-    const { creature } = await combineImprovements(
-      exportOf(),
-      improvements,
-      ".",
-      1,
-    );
+Deno.test("Several changes: IF -> RELU and IF -> TANH clear both targets (Issue #4185)", async () => {
+  for (const creature of await changed([["if-a", "RELU"], ["if-b", "TANH"]])) {
     assertEquals(inwardRoles(creature, "if-a"), IF_A_FLATTENED);
     assertEquals(inwardRoles(creature, "if-b"), [
       "if-a:untyped",
@@ -282,7 +168,5 @@ Deno.test("combineImprovements: IF -> RELU and IF -> TANH clear both targets (Is
       "input-1:untyped",
     ]);
     creatureValidate(Creature.fromJSON(creature));
-  } finally {
-    Creature.prototype.scoreDir = originalScoreDir;
   }
 });

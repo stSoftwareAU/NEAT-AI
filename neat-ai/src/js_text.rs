@@ -136,8 +136,11 @@ fn exponential(digits: &str, exponent: i32) -> String {
     format!("{}{point}{}e{exponent:+}", &digits[..1], &digits[1..])
 }
 
-/// `value.toPrecision(figures)`, for a finite `value`.
+/// `value.toPrecision(figures)`.
 pub fn to_precision(value: f64, figures: usize) -> String {
+    if !value.is_finite() {
+        return number(value);
+    }
     let sign = if value < 0.0 { "-" } else { "" };
     let (kept, exponent) = rounded(value, figures);
     if exponent < -6 || exponent >= figures as i32 {

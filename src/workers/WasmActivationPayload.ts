@@ -1,7 +1,7 @@
 /**
  * Shared WASM activation payload types and loading utilities.
  *
- * Both the multithreading and intelligentDesign worker systems need to
+ * Both the training and the episode worker systems need to
  * bootstrap WASM activation in workers. This module provides the shared
  * payload type and loading functions as a single source of truth.
  *

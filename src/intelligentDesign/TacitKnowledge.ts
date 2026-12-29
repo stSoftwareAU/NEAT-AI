@@ -1,22 +1,20 @@
 /**
  * Tacit Knowledge management for Intelligent Design.
  *
- * Tacit knowledge captures neuron-to-squash mappings that have been discovered
- * to work well. This module provides utilities to apply and update this knowledge.
+ * Tacit knowledge says which squash suits a neuron, by the neuron's UUID. The
+ * rules are in Rust, in `neat-ai/src/design/`.
  *
  * @module
  */
 
-import { assert } from "@std/assert";
-import { addTag } from "@stsoftware/tags/mod";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
 import type { NeuronExport } from "@architecture/NeuronInterfaces.ts";
+import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Creature } from "@creature";
-import { validateOrDiagnose } from "@utils/Diagnostics.ts";
+import { longCall } from "@discovery/LongCall.ts";
+import { scoringFields } from "@intelligentDesign/ScoringFields.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { squashSubstitutionBlockedReason } from "@intelligentDesign/SquashSubstitutionEligibility.ts";
-import { clearStaleSynapseRoles } from "@architecture/StaleSynapseRoles.ts";
+import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
 /**
  * Tacit knowledge is a mapping from neuron UUID to squash function name.
@@ -24,132 +22,47 @@ import { clearStaleSynapseRoles } from "@architecture/StaleSynapseRoles.ts";
 export type TacitKnowledgeMap = Record<string, string>;
 
 /**
- * Result from applying tacit knowledge to a creature.
- */
-export interface TacitKnowledgeResult {
-  /** The modified creature export (null if no improvements found) */
-  improvedCreature: CreatureExport | null;
-  /** The improved score (or original score if no improvement) */
-  score: number;
-  /** The error value */
-  error: number;
-  /** Human-readable message describing the result */
-  message: string;
-  /** Number of neurons that were adjusted */
-  adjustedNeurons: number;
-  /** Updated local knowledge (after removing failed substitutions) */
-  localKnowledge: TacitKnowledgeMap;
-  /** Updated combined knowledge (after removing failed substitutions) */
-  combinedKnowledge: TacitKnowledgeMap;
-}
-
-/**
- * Options for applying tacit knowledge.
- */
-export interface ApplyTacitKnowledgeOptions {
-  /** The creature export to modify */
-  creature: CreatureExport;
-  /** The current best score of the creature */
-  bestScore: number;
-  /** The current error of the creature */
-  bestError: number;
-  /** Directory containing scoring data */
-  dataDir: string;
-  /** Local knowledge (machine-specific, takes precedence) */
-  localKnowledge: TacitKnowledgeMap;
-  /** Hive knowledge (shared across machines) */
-  hiveKnowledge: TacitKnowledgeMap;
-  /** NEAT options for scoring */
-  options?: object;
-  /** Epsilon for score comparison (default: 1e-8) */
-  epsilon?: number;
-}
-
-/**
- * Creates a modified creature with a neuron's squash function changed.
+ * Creates a modified creature with a neuron's squash function changed. A tag on
+ * the neuron says so.
  *
  * @param neuronUuid - The UUID of the neuron to modify
- * @param creatureExport - The creature export to modify
+ * @param creatureExport - The creature export to modify, which stays as it is
  * @param nextSquash - The new squash function to apply
  * @returns The modified creature
+ * @throws TopologyError when the neuron may not have that squash, or has it
  */
 export function makeModifiedCreature(
   neuronUuid: string,
   creatureExport: CreatureExport,
   nextSquash: string,
 ): Creature {
-  const tmpJson = typeof structuredClone === "function"
-    ? structuredClone(creatureExport)
-    : JSON.parse(JSON.stringify(creatureExport));
-  normaliseCreatureExport(tmpJson);
-  const neuronData = tmpJson.neurons.find((n: NeuronExport) =>
-    n.uuid === neuronUuid
-  );
-  assert(
-    neuronData,
-    `Neuron with UUID ${neuronUuid} not found in the creature JSON`,
-  );
-  const previousSquash = neuronData.squash;
-  assert(previousSquash, "Previous squash should be defined");
-
-  if (neuronData.squash === nextSquash) {
-    getLogger().warn(
-      `${neuronUuid} Squash already set to ${nextSquash}`,
-    );
-  }
-
-  // Issue #3827: refuse a substitution the validator would reject rather than
-  // handing an invalid creature to a scoring worker, which dies on it before
-  // scoring anything. `improveSquash` filters these pairs out before it gets
-  // here; this is the backstop for every other caller.
-  const blocked = squashSubstitutionBlockedReason(
-    tmpJson,
-    neuronUuid,
-    nextSquash,
-  );
-  if (blocked) {
-    throw new Error(
-      `Cannot substitute squash on neuron ${neuronUuid}: ${blocked}`,
-    );
-  }
-
-  neuronData.squash = nextSquash;
-  // Issue #4185: leaving IF must clear the roles on the inward synapses.
-  clearStaleSynapseRoles(tmpJson, neuronUuid);
-  addTag(
-    neuronData,
-    "intelligentDesign",
-    `${previousSquash} -> ${nextSquash}`,
-  );
-
-  return Creature.fromJSON(tmpJson);
+  const { creature } = callNeatAi<{ creature: string }>("design.giveSquash", {
+    creature: creatureExport,
+    uuid: neuronUuid,
+    squash: nextSquash,
+  });
+  return Creature.fromJSON(JSON.parse(creature));
 }
 
 /**
- * Validates neuron UUIDs against the creature and returns a map of valid neurons.
+ * The hidden neurons of a creature, by UUID, with the squash that each has now.
  *
- * @param creatureExport - The creature export to validate against
+ * @param creatureExport - The creature export to look at
  * @returns Map of neuron UUID to current squash function
  */
 export function getValidNeuronSquashes(
   creatureExport: CreatureExport,
 ): Map<string, string> {
-  const tmpJson = typeof structuredClone === "function"
-    ? structuredClone(creatureExport)
-    : JSON.parse(JSON.stringify(creatureExport));
-  normaliseCreatureExport(tmpJson);
-  const validNeuronUUIDs = new Map<string, string>();
-  tmpJson.neurons.forEach((n: NeuronExport) => {
-    if (n.type === "hidden" && n.uuid && n.squash) {
-      validNeuronUUIDs.set(n.uuid, n.squash);
-    }
-  });
-  return validNeuronUUIDs;
+  const squashes = new Map<string, string>();
+  for (const { type, uuid, squash } of creatureExport.neurons) {
+    if (type === "hidden" && uuid && squash) squashes.set(uuid, squash);
+  }
+  return squashes;
 }
 
 /**
  * Cleans knowledge maps by removing entries for neurons that don't exist
- * in the creature.
+ * in the creature. What the hive does not know of a neuron is added.
  *
  * @param validNeuronUUIDs - Map of valid neuron UUIDs
  * @param localKnowledge - Local knowledge to clean
@@ -161,38 +74,17 @@ export function cleanKnowledge(
   localKnowledge: TacitKnowledgeMap,
   hiveKnowledge: TacitKnowledgeMap,
 ): { localKnowledge: TacitKnowledgeMap; hiveKnowledge: TacitKnowledgeMap } {
-  const cleanedLocal = { ...localKnowledge };
-  const cleanedHive = { ...hiveKnowledge };
-
-  // Remove invalid entries from local knowledge
-  for (const key of Object.keys(cleanedLocal)) {
-    if (!validNeuronUUIDs.has(key)) {
-      delete cleanedLocal[key];
-    }
-  }
-
-  // Remove invalid entries from hive knowledge
-  for (const key of Object.keys(cleanedHive)) {
-    const creatureSquash = validNeuronUUIDs.get(key);
-    if (!creatureSquash) {
-      getLogger().warn(
-        `Removing invalid hive knowledge for ${key}: not found in the creature.`,
-      );
-      delete cleanedHive[key];
-    }
-  }
-
-  // Add missing neurons to hive knowledge
-  validNeuronUUIDs.forEach((squash, uuid) => {
-    if (!cleanedHive[uuid]) {
-      getLogger().warn(
-        `No hive knowledge for ${uuid} with squash ${squash}, adding.`,
-      );
-      cleanedHive[uuid] = squash;
-    }
+  const { local, hive, lines } = callNeatAi<{
+    local: TacitKnowledgeMap;
+    hive: TacitKnowledgeMap;
+    lines: { level: "warn"; text: string }[];
+  }>("design.cleanKnowledge", {
+    neurons: Object.fromEntries(validNeuronUUIDs),
+    local: localKnowledge,
+    hive: hiveKnowledge,
   });
-
-  return { localKnowledge: cleanedLocal, hiveKnowledge: cleanedHive };
+  for (const { level, text } of lines) getLogger()[level](text);
+  return { localKnowledge: local, hiveKnowledge: hive };
 }
 
 /**
@@ -206,10 +98,7 @@ export function combineKnowledge(
   localKnowledge: TacitKnowledgeMap,
   hiveKnowledge: TacitKnowledgeMap,
 ): TacitKnowledgeMap {
-  return {
-    ...hiveKnowledge,
-    ...localKnowledge,
-  };
+  return { ...hiveKnowledge, ...localKnowledge };
 }
 
 /**
@@ -226,16 +115,13 @@ export function getNeuronsToTest(
   creatureExport: CreatureExport,
   combinedKnowledge: TacitKnowledgeMap,
 ): NeuronExport[] {
-  const tmpJson = typeof structuredClone === "function"
-    ? structuredClone(creatureExport)
-    : JSON.parse(JSON.stringify(creatureExport));
-  normaliseCreatureExport(tmpJson);
-  return tmpJson.neurons.filter(
-    (n: NeuronExport) =>
-      n.type === "hidden" &&
-      n.uuid &&
-      combinedKnowledge[n.uuid] &&
-      n.squash !== combinedKnowledge[n.uuid],
+  const neurons = getValidNeuronSquashes(creatureExport);
+  const { squashes } = callNeatAi<{ squashes: TacitKnowledgeMap }>(
+    "design.neuronsToTest",
+    { neurons: Object.fromEntries(neurons), known: combinedKnowledge },
+  );
+  return creatureExport.neurons.filter(({ uuid }) =>
+    uuid && Object.hasOwn(squashes, uuid)
   );
 }
 
@@ -250,53 +136,24 @@ export function getNeuronsToTest(
  */
 export async function applyNeuronChanges(
   creatureExport: CreatureExport,
-  neuronSquashMap: Map<
-    string,
-    { squash: string; score: number; error: number }
-  >,
+  neuronSquashMap: Map<string, { squash: string }>,
   dataDir: string,
-  options: object,
+  options: NeatOptions,
 ): Promise<{ creature: CreatureExport; score: number; error: number }> {
-  const finalJson = typeof structuredClone === "function"
-    ? structuredClone(creatureExport)
-    : JSON.parse(JSON.stringify(creatureExport));
-  normaliseCreatureExport(finalJson);
-
-  for (const uuid of neuronSquashMap.keys()) {
-    const neuron = finalJson.neurons.find((n: NeuronExport) => n.uuid === uuid);
-    assert(neuron, `Neuron with UUID ${uuid} not found in the final JSON`);
-    const { squash } = neuronSquashMap.get(uuid)!;
-
-    if (neuron.squash === squash) {
-      continue;
-    }
-
-    const previousSquash = neuron.squash;
-    neuron.squash = squash;
-    // Issue #4185: leaving IF must clear the roles on the inward synapses.
-    clearStaleSynapseRoles(finalJson, uuid);
-    addTag(
-      neuron,
-      "intelligentDesign",
-      `${previousSquash} -> ${squash}`,
-    );
-  }
-
-  const finalCreature = Creature.fromJSON(finalJson);
-  validateOrDiagnose(
-    finalCreature,
-    "intelligentDesign-tacitKnowledge",
-    finalCreature.forwardOnly ? { forwardOnly: true } : undefined,
+  const squashes = Array.from(
+    neuronSquashMap,
+    ([uuid, { squash }]) => [uuid, squash],
   );
-  const result = await finalCreature.scoreDir(dataDir, options);
-
-  const exported = finalCreature.exportJSON();
-  addTag(exported, "score", `${result.score}`);
-  addTag(exported, "error", `${result.error}`);
-
+  const { creature, score, error } = await longCall<
+    { creature: string; score: string; error: string }
+  >("design.change", {
+    ...scoringFields(dataDir, options),
+    creature: creatureExport,
+    squashes: Object.fromEntries(squashes),
+  });
   return {
-    creature: exported,
-    score: result.score,
-    error: result.error,
+    creature: JSON.parse(creature),
+    score: Number(score),
+    error: Number(error),
   };
 }
