@@ -172,11 +172,11 @@ fn record_case(case: &JsonObject) -> (Place, Recorded) {
     (place, recorded.expect("a recording"))
 }
 
-/// The TypeScript ran the creature in WebAssembly, where the last digit of a
-/// number can come out differently.
+/// The activations are in single precision, and processors differ in how they
+/// round an exponential. After a few neurons that shows in the sixth digit.
 #[track_caller]
 fn assert_near(what: &str, made: f64, was: f64) {
-    let near = (made - was).abs() <= was.abs().max(1.0) * 1e-6;
+    let near = (made - was).abs() <= was.abs().max(1.0) * 1e-5;
     assert!(near, "{what}: {made}, and it was {was}");
 }
 
