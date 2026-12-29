@@ -4,7 +4,7 @@
  * Establishes the shared baseline for the cross-species breeding
  * improvement track (#2653). Loads a low-compatibility parent pair
  * (defaults vendored under `test/fixtures/cross-species/`) and runs
- * the standard breeding pipeline through `createCompatibleFather`
+ * the standard breeding pipeline through `createCompatibleFatherFromCreatures`
  * via `Offspring.breed()` N times, recording shared-neuron
  * proportions of each offspring vs each parent. Each downstream
  * strategy sub-issue (anchor-derived pseudo-UUIDs #2614, structural
@@ -121,7 +121,7 @@ export function sharedNeuronProportion(
  *
  * Uses the standard `Offspring.breed()` entry point with
  * `interSpeciesCrossoverThreshold = 0`, which keeps breeding on the
- * default crossover path through `createCompatibleFather` — the path
+ * default crossover path through `createCompatibleFatherFromCreatures` — the path
  * the downstream strategies want to compare against.
  */
 export function runBaseline(
