@@ -1,7 +1,7 @@
 # Recorded failure-cache files
 
 `cases.json` holds what the TypeScript discovery failure cache did, for
-`test/discovery/FailureCacheParity.ts` and `neat-ai/tests/failure_cache.rs`: the
+`neat-ai/tests/failure_cache.rs` and `neat-ai/src/calls/tests.rs`: the
 candidates it was given, the keys and file bytes it wrote, and the entries it
 evicted.
 

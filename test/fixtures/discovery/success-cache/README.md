@@ -1,8 +1,8 @@
 # Recorded success-cache files
 
 `cases.json` holds what the TypeScript discovery success cache and its
-subnetwork index did, for `test/discovery/SuccessCacheParity.ts` and
-`neat-ai/tests/success_cache.rs`. The candidates have the names they have in
+subnetwork index did, for `neat-ai/tests/success_cache.rs` and
+`neat-ai/src/calls/tests.rs`. The candidates have the names they have in
 [`../failure-cache/cases.json`](../failure-cache/README.md), which holds what
 goes into each. No NEAT-AI-Discovery library was installed, so the files name no
 version of it but the one `metadata` gives.

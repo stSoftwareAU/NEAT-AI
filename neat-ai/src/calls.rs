@@ -31,6 +31,8 @@ mod index;
 mod recording;
 mod replay;
 mod search;
+#[cfg(test)]
+mod tests;
 
 type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 
@@ -58,8 +60,8 @@ pub fn answer(request: &str) -> Result<String, Error> {
             vec![("count", JsonValue::Number(count as f64))]
         }
         // The TypeScript package stopped making the calls below with Issue #4473 or
-        // before. Older packages and the tests still do. They go with version 1 of
-        // the contract.
+        // before. Older packages still do, and `tests.rs` keeps them working. They go
+        // with version 1 of the contract.
         "discovery.cacheKey" => {
             let key = build_cache_key(&request.candidate()?)?;
             vec![("key", JsonValue::String(key))]
