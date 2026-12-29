@@ -300,6 +300,15 @@ export function getRandomNumberGenerator(): RandomNumberGenerator {
 }
 
 /**
+ * A seed for work that draws its own random numbers, in a worker or in NEAT-AI's
+ * Rust library. Undefined when this run has no seed, so that such work draws
+ * numbers that nobody can know.
+ */
+export function seedForElsewhere(): number | undefined {
+  return globalRng.seeded ? globalRng.randomInt(1, 0xFFFF_FFFF) : undefined;
+}
+
+/**
  * Replaces the global random number generator.
  *
  * Called by `createNeatConfig()` when a seed is provided.

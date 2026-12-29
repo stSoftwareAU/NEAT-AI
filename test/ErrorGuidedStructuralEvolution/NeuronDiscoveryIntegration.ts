@@ -28,6 +28,7 @@ import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
 import { LeakyReLU } from "@methods/activations/types/LeakyReLU.ts";
 import { Mish } from "@methods/activations/types/Mish.ts";
+import { addNeurons } from "../discovery/_oneChange.ts";
 
 function runtimeIdForUuid(creature: Creature, uuid: string): number {
   const id = buildWireToRuntimeIdMap(creature).get(uuid);
@@ -314,8 +315,7 @@ Deno.test({
       ]);
 
       if (candidates && candidates.length > 0) {
-        const improved = DiscoverStructure.addHelpfulNeurons(
-          "test",
+        const improved = addNeurons(
           crippledCreature,
           candidates.slice(0, 1),
         );
@@ -370,8 +370,7 @@ Deno.test({
       ]);
 
       if (allCandidates && allCandidates.length > 0) {
-        const improved = DiscoverStructure.addHelpfulNeurons(
-          "test",
+        const improved = addNeurons(
           crippledCreature,
           allCandidates,
         );
