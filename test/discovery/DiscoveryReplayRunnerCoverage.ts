@@ -82,7 +82,7 @@ Deno.test("DiscoveryReplayRunner: default applyEntry replays singles, then all-s
   const runner = new DiscoveryReplayRunner({
     listEntries: () => [eAdd, eSquash],
     archiveEntry: (_dir, entry) => archived.push(entry.key),
-    // Use the default applyEntryUsingRustRequest by not overriding applyEntry.
+    // Apply the entries in Rust, by not overriding applyEntry.
     evaluateError: (c) => {
       const exported = c.exportJSON();
       const hasDirect = exported.synapses.some((s) =>

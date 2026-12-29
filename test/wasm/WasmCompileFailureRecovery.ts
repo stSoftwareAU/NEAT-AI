@@ -38,7 +38,7 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts";
 import { buildWireToRuntimeIdMap } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 import type { CandidateHarmfulNeuron } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import { removeHarmfulNeuron } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryNeuronRemoval.ts";
+import { removeHarmfulNeuron } from "../discovery/_oneChange.ts";
 
 await initWasmActivation();
 
@@ -310,7 +310,6 @@ Deno.test(
     );
 
     const repaired = removeHarmfulNeuron(
-      "issue-2483-test",
       creature,
       harmfulCandidates[0],
     );

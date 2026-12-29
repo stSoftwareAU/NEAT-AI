@@ -5,6 +5,7 @@ pub mod cache_entry;
 pub mod cache_eviction;
 pub mod cache_key;
 pub mod candidate_selection;
+pub mod construction;
 pub mod failure_cache;
 pub mod prediction_trace;
 pub mod subnetwork_index;

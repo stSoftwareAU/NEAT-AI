@@ -1,31 +1,11 @@
 /**
- * Discovery Candidates Coordinator
+ * The creatures that discovery tries: what each one changed, and the calls that
+ * make them.
  *
- * This module coordinates the building of discovery candidates from discovery results.
- * It delegates to focused modules for specific concerns:
+ * They are made in Rust, in `neat-ai/src/discovery/construction/`. The
+ * functions here hand creatures over and read the new ones back.
  *
- * - **CandidateCreation.ts** — building individual candidate types (add neuron, add synapse, change squash)
- * - **CombinedCandidates.ts** — multi-step combination strategies and phase-2 scoring
- * - **CandidateApplication.ts** — validation and applying candidates to creatures
- * - **CandidateScoring.ts** — expected improvement calculations
- * - **CandidateDescriptions.ts** — emoji selection and human-readable descriptions
- *
- * **Validation Strategy:**
- *
- * We follow a strict validation-first approach to avoid creating broken creatures:
- *
- * 1. **Always validate first**: Every creature modification should call `validate()` before
- *    considering `fix()`. If validation passes, no fix is needed - this is the preferred path.
- *
- * 2. **Reuse battle-hardened logic**: The `src/mutate` classes contain well-tested logic
- *    for modifying creatures without breaking them. Where possible, we should reuse this
- *    logic (DRY principle) rather than reimplementing modification logic here.
- *
- * 3. **Fix() is a bug indicator**: If `validate()` fails and we must call `fix()`, this
- *    indicates a bug in our modification logic that should be addressed.
- *
- * **Goal**: Minimise `fix()` calls by improving modification logic to create valid
- * creatures from the start, following patterns from `src/mutate` classes.
+ * @module DiscoveryCandidates
  */
 
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -42,34 +22,13 @@ import type {
 import type {
   CoordinatedStructuralCandidate,
 } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
-import type { Creature } from "@creature";
-import { appendAll } from "@utils/ArrayAppend.ts";
-
-// Re-export from focused modules for backwards compatibility
-export { shortID } from "@discovery/CandidateDescriptions.ts";
-export {
-  buildCombinedFromSuccessful,
-  pruneSuccessfulCandidatesForCombos,
-} from "@discovery/CombinedCandidates.ts";
-
-import {
-  buildCoordinatedStructuralCandidates,
-  buildHarmfulNeuronRemovalCandidate,
-  buildHarmfulSynapseRemovalCandidates,
-  buildLowImpactRemovalCandidates,
-  buildSingleNeuronCandidates,
-  buildSingleSquashCandidates,
-  buildSingleSynapseCandidates,
-} from "@discovery/CandidateCreation.ts";
-import { buildCacheInformedRemovalCandidates } from "@discovery/CacheInformedRemovalCandidates.ts";
-import {
-  buildBestOfCategoryCandidate,
-  buildCombinedCandidate,
-  buildCombinedNeuronCandidate,
-  buildCombinedSquashCandidates,
-  buildCombinedSynapseCandidate,
-  persistentlyRemoveHarmfulSynapse,
-} from "@discovery/CombinedCandidates.ts";
+import { Creature } from "@creature";
+import { exportJSON } from "@creature/CreatureSerialization.ts";
+import { subnetworkIndexSize } from "@discovery/SubnetworkHashIndex.ts";
+import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
+import { getLogger } from "@utils/Logger.ts";
+import { callNeatAi } from "@utils/NeatAiLibrary.ts";
+import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 export type DiscoveryChangeType =
   | "add-synapses"
@@ -150,267 +109,190 @@ export interface ScoredDiscoveryCandidate {
 
 export interface BuildDiscoveryCandidatesOptions {
   /**
-   * If true, skip building combined candidates.
-   * Used for two-phase scoring where combos are built after evaluating singles.
-   * @default false
+   * Whether to make only candidates with one change, because those that do well
+   * are combined later.
    */
   skipCombinedCandidates?: boolean;
 
-  /**
-   * Directory path to cache discovery failures and log validation issues.
-   * When provided, validation issues are recorded to an "issues" subdirectory.
-   */
+  /** A creature that came out broken is reported here, under `issues/`. */
   discoveryFailureCacheDir?: string;
 
   /**
-   * Root directory for the success cache.
-   * When provided, cache-informed multi-neuron removal candidates are built
-   * from historically successful single-neuron removals.
+   * The removals in this success cache are tried several at a time.
    */
   discoverySuccessCacheDir?: string;
 }
 
+interface Lines {
+  lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
+}
+
+/** A creature comes back as the text of its file. */
+interface Candidates extends Lines {
+  candidates: { creature: string; change: DiscoveryCandidateChange }[];
+}
+
+/** Makes a call and logs what it had to say. */
+function construct<Answer extends Lines>(
+  call: string,
+  creature: Creature,
+  fields: Record<string, unknown>,
+): Answer {
+  const request = {
+    creature: exportJSON(creature),
+    seed: seedForElsewhere(),
+    ...fields,
+  };
+  const answer = callNeatAi<Answer>(call, request);
+  for (const { level, text } of answer.lines) getLogger()[level](text);
+  return answer;
+}
+
+function read(file: string): Creature {
+  const creature = Creature.fromJSON(JSON.parse(file));
+  CreatureUtil.makeUUID(creature);
+  return creature;
+}
+
+function readAll({ candidates }: Candidates): DiscoveryCandidate[] {
+  return candidates.map(({ creature, change }) => ({
+    creature: read(creature),
+    change,
+  }));
+}
+
+function change(
+  call: string,
+  creature: Creature,
+  fields: Record<string, unknown>,
+): Creature | undefined {
+  const answer = construct<Lines & { creature: string | null }>(
+    call,
+    creature,
+    fields,
+  );
+  return answer.creature ? read(answer.creature) : undefined;
+}
+
+function write({ creature, change }: DiscoveryCandidate) {
+  return { creature: exportJSON(creature), change };
+}
+
 /**
- * Build a list of possible improved creatures based on discovery suggestions.
+ * Makes candidates of `baseCreature` from what discovery proposed: one for each
+ * proposal and, unless they are to be skipped, some with several at once. A
+ * proposal that the creature cannot take is left out and logged.
  *
- * This is the main coordinator function. It delegates to focused modules for
- * candidate creation, combination, scoring, and application.
- *
- * @param baseCreature The creature to apply discovery changes to
- * @param discovery The discovery result containing candidate changes
- * @param options Options controlling candidate building
+ * @throws when a file of the success cache cannot be read or is damaged.
  */
 export function buildDiscoveryCandidates(
   baseCreature: Creature,
   discovery: DiscoverResult,
-  options?: BuildDiscoveryCandidatesOptions,
+  {
+    skipCombinedCandidates,
+    discoveryFailureCacheDir,
+    discoverySuccessCacheDir,
+  }: BuildDiscoveryCandidatesOptions = {},
 ): DiscoveryCandidate[] {
-  const skipCombos = options?.skipCombinedCandidates ?? false;
-  const discoveryFailureCacheDir = options?.discoveryFailureCacheDir;
   CreatureUtil.makeUUID(baseCreature);
-
-  // Score-gain extractors — Rust v0.2.0+ returns creature-level values directly
-  const getExpectedNeuron = (candidate: CandidateNeuron) =>
-    candidate.expectedCreatureScoreGain;
-  const getExpectedSynapse = (candidate: CandidateSynapse) =>
-    candidate.expectedCreatureScoreGain;
-  const getExpectedSquash = (candidate: CandidateSquash) =>
-    candidate.expectedCreatureScoreGain;
-  const getExpectedCoordinated = (
-    candidate: CoordinatedStructuralCandidate,
-  ) => candidate.expectedCreatureScoreGain;
-  const getExpectedRemoval = (candidate?: CandidateSynapse) => {
-    if (!candidate) return undefined;
-    const value = candidate.expectedCreatureScoreGain;
-    return value !== undefined ? Math.abs(value) : undefined;
-  };
-
-  const candidates: DiscoveryCandidate[] = [];
-
-  const {
-    addHelpfulSynapses,
-    removeHarmfulSynapse,
-    removeHarmfulNeurons,
-    candidateSquashes,
-  } = discovery;
-
-  // --- Combined neurons (all at once) ---
-  let addedNeuronCreature: Creature | undefined;
-  const helpfulNeuronCandidates = discovery.addHelpfulNeurons;
-  if (!skipCombos) {
-    const neuronResult = buildCombinedNeuronCandidate(
-      discovery.ID,
-      baseCreature,
-      helpfulNeuronCandidates,
-      getExpectedNeuron,
-      discoveryFailureCacheDir,
-    );
-    addedNeuronCreature = neuronResult.creature;
-    if (neuronResult.candidate) {
-      candidates.push(neuronResult.candidate);
-    }
-  }
-
-  // --- Single neurons ---
-  // Issue #2900: stack-safe appends throughout — each builder returns a list
-  // that scales with the discovery's neuron/synapse count, so spreading into
-  // push/splice arguments risks RangeError on large networks.
-  appendAll(
-    candidates,
-    buildSingleNeuronCandidates(
-      discovery.ID,
-      baseCreature,
-      helpfulNeuronCandidates,
-      getExpectedNeuron,
-      discoveryFailureCacheDir,
-    ),
-  );
-
-  // --- Coordinated structural ---
-  appendAll(
-    candidates,
-    buildCoordinatedStructuralCandidates(
+  return readAll(
+    construct("discovery.buildCandidates", baseCreature, {
       discovery,
-      baseCreature,
-      getExpectedCoordinated,
-    ),
+      singlesOnly: skipCombinedCandidates,
+      failureCacheDir: discoveryFailureCacheDir || undefined,
+      successCacheDir: discoverySuccessCacheDir || undefined,
+    }),
   );
+}
 
-  // --- Combined synapses (all at once) ---
-  let addedSynapseCreature: Creature | undefined;
-  if (!skipCombos) {
-    const synapseResult = buildCombinedSynapseCandidate(
-      discovery.ID,
-      baseCreature,
-      addHelpfulSynapses,
-      getExpectedSynapse,
-      discoveryFailureCacheDir,
-    );
-    addedSynapseCreature = synapseResult.creature;
-    if (synapseResult.candidate) {
-      candidates.push(synapseResult.candidate);
-    }
-  }
+/**
+ * The candidates worth combining, the best first. Of those that change the same
+ * thing, only the best is.
+ */
+export function pruneSuccessfulCandidatesForCombos(
+  scored: ScoredDiscoveryCandidate[],
+): DiscoveryCandidate[] {
+  const { kept } = callNeatAi<{ kept: number[] }>("discovery.pruneSuccesses", {
+    successes: scored.map(({ candidate: { change }, scoreDelta }) => ({
+      change,
+      scoreDelta,
+    })),
+  });
+  return kept.map((at) => scored[at].candidate);
+}
 
-  // --- Single synapses ---
-  appendAll(
-    candidates,
-    buildSingleSynapseCandidates(
-      discovery.ID,
-      baseCreature,
-      addHelpfulSynapses,
-      getExpectedSynapse,
-      discoveryFailureCacheDir,
-    ),
+/** Makes candidates that combine `successful` ones of the same creature. */
+export function buildCombinedFromSuccessful(
+  baseCreature: Creature,
+  discoveryID: string,
+  successful: DiscoveryCandidate[],
+): DiscoveryCandidate[] {
+  if (successful.length < 2) return [];
+  return readAll(
+    construct("discovery.combineSuccesses", baseCreature, {
+      discoveryID,
+      candidates: successful.map(write),
+    }),
   );
+}
 
-  // --- Harmful synapse removal ---
-  const synapseRemovalResult = buildHarmfulSynapseRemovalCandidates(
-    discovery,
-    baseCreature,
-    removeHarmfulSynapse,
-    addHelpfulSynapses,
-    addedSynapseCreature,
-    skipCombos,
-    getExpectedRemoval,
-    discoveryFailureCacheDir,
+/**
+ * Makes candidates of changes in the success cache that `existing` doesn't
+ * have, starting with those about neurons wired up like one of `baseCreature`.
+ *
+ * @throws when a file of the cache cannot be read or is damaged.
+ */
+export function supplementFromCache(
+  baseCreature: Creature,
+  successCacheDir: string,
+  existing: DiscoveryCandidate[],
+  most = 5,
+): DiscoveryCandidate[] {
+  return readAll(
+    construct("discovery.supplementFromCache", baseCreature, {
+      cacheDir: successCacheDir,
+      candidates: existing.map(write),
+      indexSize: subnetworkIndexSize() || undefined,
+      most,
+    }),
   );
-  appendAll(candidates, synapseRemovalResult.candidates);
+}
 
-  // --- Combined squash changes ---
-  let changedSquashCreature: Creature | undefined;
-  if (!skipCombos) {
-    const squashResult = buildCombinedSquashCandidates(
-      discovery.ID,
-      baseCreature,
-      candidateSquashes,
-      addHelpfulSynapses,
-      addedSynapseCreature,
-      getExpectedSquash,
-      discoveryFailureCacheDir,
-    );
-    changedSquashCreature = squashResult.creature;
-    appendAll(candidates, squashResult.candidates);
-  }
+/**
+ * `baseCreature` with all of `synapses` that it can take, or undefined when it
+ * can take none.
+ */
+export function addDiscoveredSynapses(
+  baseCreature: Creature,
+  discoveryID: string,
+  synapses: CandidateSynapse[],
+  failureCacheDir?: string,
+): Creature | undefined {
+  return change("discovery.addSynapses", baseCreature, {
+    discoveryID,
+    synapses,
+    failureCacheDir: failureCacheDir || undefined,
+  });
+}
 
-  // --- Single squash changes ---
-  appendAll(
-    candidates,
-    buildSingleSquashCandidates(
-      discovery.ID,
-      baseCreature,
-      candidateSquashes,
-      getExpectedSquash,
-      discoveryFailureCacheDir,
-    ),
-  );
+/**
+ * `baseCreature` with the change of a success cache entry, or undefined when it
+ * cannot be made or changes nothing.
+ */
+export function applySuccessEntry(
+  baseCreature: Creature,
+  entry: SuccessCacheEntry,
+): Creature | undefined {
+  return change("discovery.applyEntry", baseCreature, { entry });
+}
 
-  // --- Harmful neuron removal ---
-  const harmfulNeuronCandidate = buildHarmfulNeuronRemovalCandidate(
-    discovery.ID,
-    baseCreature,
-    removeHarmfulNeurons,
-    discoveryFailureCacheDir,
-  );
-  if (harmfulNeuronCandidate) {
-    candidates.push(harmfulNeuronCandidate);
-  }
-
-  // --- Low-impact removal candidates ---
-  appendAll(
-    candidates,
-    buildLowImpactRemovalCandidates(
-      discovery,
-      baseCreature,
-      discoveryFailureCacheDir,
-    ),
-  );
-
-  // --- Cache-informed multi-neuron removal candidates ---
-  appendAll(
-    candidates,
-    buildCacheInformedRemovalCandidates(
-      baseCreature,
-      options?.discoverySuccessCacheDir,
-      undefined, // Use default seed
-      discoveryFailureCacheDir,
-    ),
-  );
-
-  // --- Combined candidates ---
-  if (!skipCombos) {
-    const removedSynapseExists = candidates.some(
-      (c) => c.change.type === "remove-synapse",
-    );
-
-    const combinedCandidate = buildCombinedCandidate({
-      baseCreature,
-      discoveryID: discovery.ID,
-      selection: {
-        addHelpfulNeurons: addedNeuronCreature
-          ? helpfulNeuronCandidates
-          : undefined,
-        addHelpfulSynapses: addedSynapseCreature
-          ? addHelpfulSynapses
-          : undefined,
-        removeHarmfulSynapse: removedSynapseExists
-          ? removeHarmfulSynapse
-          : undefined,
-        removeHarmfulNeurons: harmfulNeuronCandidate
-          ? removeHarmfulNeurons
-          : undefined,
-        candidateSquashes: changedSquashCreature
-          ? candidateSquashes
-          : undefined,
-      },
-      changeType: "combo-all",
-      description: "🏗️ Combined all discovery changes",
-      discoveryFailureCacheDir,
-    });
-    if (combinedCandidate) {
-      candidates.push(combinedCandidate);
-    }
-
-    const bestOfCategoryCandidate = buildBestOfCategoryCandidate(
-      baseCreature,
-      discovery,
-      {
-        synapse: getExpectedSynapse,
-        neuron: getExpectedNeuron,
-        squash: getExpectedSquash,
-      },
-      discoveryFailureCacheDir,
-    );
-    if (bestOfCategoryCandidate) {
-      if (discovery.removeHarmfulSynapse) {
-        bestOfCategoryCandidate.creature = persistentlyRemoveHarmfulSynapse(
-          bestOfCategoryCandidate.creature,
-          discovery.removeHarmfulSynapse,
-        );
-      }
-      candidates.push(bestOfCategoryCandidate);
-    }
-  }
-
-  return candidates;
+/** Whether `creature` already is as a success cache entry makes it. */
+export function isAlreadyApplied(
+  creature: Creature,
+  entry: SuccessCacheEntry,
+): boolean {
+  return callNeatAi<{ applied: boolean }>("discovery.isAlreadyApplied", {
+    creature: exportJSON(creature),
+    entry,
+  }).applied;
 }
