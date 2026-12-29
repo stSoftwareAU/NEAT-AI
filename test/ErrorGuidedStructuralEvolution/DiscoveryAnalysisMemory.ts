@@ -4,6 +4,7 @@
  * All FFI access goes through injectable dependencies, so these tests run
  * without a built NEAT-AI-Discovery library and without a GPU.
  */
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
   type DiscoveryAnalysisMemoryDeps,
@@ -13,10 +14,7 @@ import {
   signalDiscoveryMemoryPressure,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts";
 import type { HeapGuardSample } from "@architecture/ErrorGuidedStructuralEvolution/AnalysisHeapGuard.ts";
-import {
-  DEFAULT_MEMORY_CONFIG,
-  type RequiredMemoryConfig,
-} from "@config/MemoryConfig.ts";
+import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
 import type { MemoryUsageSample } from "@neat/MemoryMonitor.ts";
 
@@ -72,7 +70,7 @@ function sample(overrides: Partial<HeapGuardSample> = {}): HeapGuardSample {
 function config(
   overrides: Partial<RequiredMemoryConfig> = {},
 ): RequiredMemoryConfig {
-  return { ...DEFAULT_MEMORY_CONFIG, ...overrides };
+  return { ...usualConfig().memory, ...overrides };
 }
 
 function fixedProvider(s: MemoryUsageSample): () => MemoryUsageSample {
@@ -82,7 +80,7 @@ function fixedProvider(s: MemoryUsageSample): () => MemoryUsageSample {
 // ── resolveAnalysisMemoryBudgetMb ────────────────────────────────────────
 
 Deno.test("resolveAnalysisMemoryBudgetMb: unconfigured budget is omitted", () => {
-  assertEquals(resolveAnalysisMemoryBudgetMb(DEFAULT_MEMORY_CONFIG), undefined);
+  assertEquals(resolveAnalysisMemoryBudgetMb(usualConfig().memory), undefined);
 });
 
 Deno.test("resolveAnalysisMemoryBudgetMb: zero and negatives are omitted", () => {

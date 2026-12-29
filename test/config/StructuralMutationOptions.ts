@@ -10,8 +10,6 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { Creature, type CreatureExport, Mutation } from "../../mod.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Mutator } from "@neat/Mutator.ts";
-import { resolveStructuralMutationOptions } from "@mutate/StructuralMutationOptions.ts";
-import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import {
   getRandomNumberGenerator,
   setRandomNumberGenerator,
@@ -50,36 +48,6 @@ Deno.test("structural mutation options - reject values that cannot produce a wei
   assertThrows(
     () => createNeatConfig({ structuralNewbornGraceRounds: -1 }),
     Error,
-  );
-});
-
-Deno.test("resolveStructuralMutationOptions - fills defaults and validates input", () => {
-  assertEquals(resolveStructuralMutationOptions(undefined), {
-    structuralWeightScale: 1,
-    structuralNewbornGraceRounds: 0,
-  });
-  assertEquals(resolveStructuralMutationOptions({}), {
-    structuralWeightScale: 1,
-    structuralNewbornGraceRounds: 0,
-  });
-  assertEquals(
-    resolveStructuralMutationOptions({ structuralWeightScale: 0.5 }),
-    { structuralWeightScale: 0.5, structuralNewbornGraceRounds: 0 },
-  );
-
-  assertThrows(
-    () =>
-      resolveStructuralMutationOptions({
-        structuralWeightScale: Number.NaN,
-      }),
-    ConfigurationError,
-  );
-  assertThrows(
-    () =>
-      resolveStructuralMutationOptions({
-        structuralNewbornGraceRounds: -2,
-      }),
-    ConfigurationError,
   );
 });
 

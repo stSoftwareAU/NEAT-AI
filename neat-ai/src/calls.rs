@@ -21,6 +21,7 @@ use crate::discovery::subnetwork_index::{SubnetworkIndex, Wiring, focal_neuron};
 use crate::discovery::success_cache::{self, Removal};
 use crate::discovery::{failure_cache, prediction_trace};
 use crate::js_text::compact;
+use crate::options::{self, Environment, Host, RustScorer, Value};
 use crate::random::{self, SeededRandom};
 
 mod construction;
@@ -72,6 +73,15 @@ pub fn answer(request: &str) -> Result<String, Error> {
                 SystemTime::now(),
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
+        }
+        "options.seed" => {
+            let seed = options::seed(&request.options())?;
+            vec![("seed", seed.map_or(JsonValue::Null, JsonValue::Number))]
+        }
+        "options.resolve" => resolve_options(&request)?,
+        "options.rustScorer" => {
+            let scorer = RustScorer::resolve(&Value::Undefined, &request.environment()?)?;
+            vec![("config", scorer.to_json())]
         }
         "discovery.recordSuccess" => record_success(&request)?,
         "discovery.listSuccesses" => {
@@ -127,6 +137,31 @@ pub fn answer(request: &str) -> Result<String, Error> {
         other => return Err(Error::invalid(format!("there is no call named '{other}'"))),
     };
     Ok(compact(&object(answer)))
+}
+
+fn resolve_options(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+    let host = Host {
+        cores: request.number("cores")? as u64,
+        env: request.environment()?,
+        debug: request.optional("debug").is_some_and(JsonValue::is_truthy),
+    };
+    let draws = request.field("draws", "a list", JsonValue::as_array)?;
+    let mut draws = draws.iter().map(JsonValue::as_number);
+    let mut ran_out = false;
+    let resolved = options::resolve(&request.options(), &host, &mut || {
+        let draw = draws.next().flatten();
+        ran_out |= draw.is_none();
+        draw.unwrap_or(0.0)
+    });
+    if ran_out {
+        return Err(Error::invalid("the request has too few numbers in 'draws'"));
+    }
+    let resolved = resolved?;
+    let warnings = resolved.warnings.into_iter().map(JsonValue::String);
+    Ok(vec![
+        ("config", resolved.config.to_json()),
+        ("warnings", JsonValue::Array(warnings.collect())),
+    ])
 }
 
 fn record_failure(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
@@ -309,6 +344,22 @@ impl<'a> Request<'a> {
     fn milliseconds(&self, name: &str) -> Result<Duration, Error> {
         Duration::try_from_secs_f64(self.number(name)? / 1000.0)
             .map_err(|cause| Error::invalid(format!("'{name}' is not a time span: {cause}")))
+    }
+
+    fn options(&self) -> Value {
+        self.optional("options")
+            .map_or(Value::Undefined, Value::from_json)
+    }
+
+    fn environment(&self) -> Result<Environment, Error> {
+        let variables = self.object("env")?.iter();
+        let variables = variables.map(|(name, value)| {
+            let value = value.as_str().ok_or_else(|| {
+                Error::invalid(format!("the environment variable '{name}' is not text"))
+            })?;
+            Ok((name.to_string(), value.to_string()))
+        });
+        variables.collect()
     }
 
     /// Random numbers. `draws` are those to use first. After those they follow

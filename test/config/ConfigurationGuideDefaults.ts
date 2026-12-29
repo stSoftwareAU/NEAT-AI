@@ -9,25 +9,12 @@
  */
 
 import { assertEquals } from "@std/assert";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import {
-  DEFAULT_COST_OF_GROWTH,
-  DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY,
-  DEFAULT_DISCOVERY_MIN_RECORD_COVERAGE,
-  DEFAULT_DISCOVERY_RECORD_TIMEOUT_MINUTES,
-  DEFAULT_DISCOVERY_SAMPLE_RATE,
-} from "@config/NeatConfig.ts";
-import { DEFAULT_ADAPTIVE_MUTATION_THRESHOLDS } from "@config/AdaptiveMutationThresholds.ts";
-import { DEFAULT_QUANTUM_STEP_CONFIG } from "@config/QuantumStepConfig.ts";
-import { DEFAULT_WEIGHT_REGULARISATION_CONFIG } from "@config/WeightRegularisationConfig.ts";
-import { DEFAULT_BIAS_REGULARISATION_CONFIG } from "@config/BiasRegularisationConfig.ts";
-import { DEFAULT_FINE_TUNE_POPULATION_CONFIG } from "@config/FineTunePopulationConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import { DEFAULT_PLATEAU_DETECTION } from "@neat/PlateauDetector.ts";
 import {
   DEFAULT_RUST_FLUSH_BYTES,
   DEFAULT_RUST_FLUSH_RECORDS,
 } from "@architecture/ErrorGuidedStructuralEvolution/constants.ts";
-import { DEFAULT_MCMC_CONFIG } from "@config/MCMCConfig.ts";
 
 Deno.test("Configuration guide - core evolution defaults match code", () => {
   const config = createNeatConfig({});
@@ -51,28 +38,28 @@ Deno.test("Configuration guide - core evolution defaults match code", () => {
   assertEquals(config.debug, false);
   assertEquals(config.verbose, false);
   assertEquals(config.timeoutMinutes, 0);
-  assertEquals(config.costOfGrowth, DEFAULT_COST_OF_GROWTH);
-  assertEquals(DEFAULT_COST_OF_GROWTH, 0.000_000_1);
+  assertEquals(config.costOfGrowth, usualConfig().costOfGrowth);
+  assertEquals(usualConfig().costOfGrowth, 0.000_000_1);
 });
 
 Deno.test("Configuration guide - discovery defaults match code", () => {
   const config = createNeatConfig({});
 
-  assertEquals(config.discoverySampleRate, DEFAULT_DISCOVERY_SAMPLE_RATE);
-  assertEquals(DEFAULT_DISCOVERY_SAMPLE_RATE, 0.2);
+  assertEquals(config.discoverySampleRate, usualConfig().discoverySampleRate);
+  assertEquals(usualConfig().discoverySampleRate, 0.2);
 
   assertEquals(
     config.discoveryRecordTimeOutMinutes,
-    DEFAULT_DISCOVERY_RECORD_TIMEOUT_MINUTES,
+    usualConfig().discoveryRecordTimeOutMinutes,
   );
-  assertEquals(DEFAULT_DISCOVERY_RECORD_TIMEOUT_MINUTES, 5);
+  assertEquals(usualConfig().discoveryRecordTimeOutMinutes, 5);
 
   // Issue #3073: record-coverage guard threshold.
   assertEquals(
     config.discoveryMinRecordCoverage,
-    DEFAULT_DISCOVERY_MIN_RECORD_COVERAGE,
+    usualConfig().discoveryMinRecordCoverage,
   );
-  assertEquals(DEFAULT_DISCOVERY_MIN_RECORD_COVERAGE, 0.5);
+  assertEquals(usualConfig().discoveryMinRecordCoverage, 0.5);
 
   assertEquals(config.discoveryAnalysisTimeoutMinutes, 10);
   assertEquals(config.discoveryBatchSize, 128);
@@ -84,7 +71,7 @@ Deno.test("Configuration guide - discovery defaults match code", () => {
   assertEquals(DEFAULT_RUST_FLUSH_BYTES, 50 * 1024 * 1024);
 
   // Discovery min candidates per category
-  const minCandidates = DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY;
+  const minCandidates = usualConfig().discoveryMinCandidatesPerCategory;
   assertEquals(minCandidates.addNeurons, 1);
   assertEquals(minCandidates.addSynapses, 1);
   assertEquals(minCandidates.changeSquash, 1);
@@ -92,7 +79,7 @@ Deno.test("Configuration guide - discovery defaults match code", () => {
 });
 
 Deno.test("Configuration guide - adaptive mutation defaults match code", () => {
-  const defaults = DEFAULT_ADAPTIVE_MUTATION_THRESHOLDS;
+  const defaults = usualConfig().adaptiveMutationThresholds;
   assertEquals(defaults.medium, 100);
   assertEquals(defaults.large, 300);
   assertEquals(defaults.largeTopologyWeight, 0.1);
@@ -109,7 +96,7 @@ Deno.test("Configuration guide - plateau detection defaults match code", () => {
 });
 
 Deno.test("Configuration guide - weight regularisation defaults match code", () => {
-  const defaults = DEFAULT_WEIGHT_REGULARISATION_CONFIG;
+  const defaults = usualConfig().weightRegularisation;
   assertEquals(defaults.enabled, true);
   assertEquals(defaults.maxAbsoluteWeight, 100);
   assertEquals(defaults.maxWeightChange, 10);
@@ -119,7 +106,7 @@ Deno.test("Configuration guide - weight regularisation defaults match code", () 
 });
 
 Deno.test("Configuration guide - bias regularisation defaults match code", () => {
-  const defaults = DEFAULT_BIAS_REGULARISATION_CONFIG;
+  const defaults = usualConfig().biasRegularisation;
   assertEquals(defaults.enabled, true);
   assertEquals(defaults.maxAbsoluteBias, 100);
   assertEquals(defaults.maxBiasChange, 10);
@@ -129,14 +116,14 @@ Deno.test("Configuration guide - bias regularisation defaults match code", () =>
 });
 
 Deno.test("Configuration guide - quantum step defaults match code", () => {
-  const defaults = DEFAULT_QUANTUM_STEP_CONFIG;
+  const defaults = usualConfig().quantumStep;
   assertEquals(defaults.minStep, 0.000_000_1);
   assertEquals(defaults.maxStep, 0.001);
   assertEquals(defaults.errorScale, 10);
 });
 
 Deno.test("Configuration guide - fine-tune population defaults match code", () => {
-  const defaults = DEFAULT_FINE_TUNE_POPULATION_CONFIG;
+  const defaults = usualConfig().fineTunePopulation;
   assertEquals(defaults.minPopulationFraction, 0.1);
   assertEquals(defaults.maxPopulationFraction, 0.4);
   assertEquals(defaults.basePopulationFraction, 0.2);
@@ -144,7 +131,7 @@ Deno.test("Configuration guide - fine-tune population defaults match code", () =
 });
 
 Deno.test("Configuration guide - MCMC defaults match code", () => {
-  const defaults = DEFAULT_MCMC_CONFIG;
+  const defaults = usualConfig().mcmc;
   assertEquals(defaults.enabled, false);
   assertEquals(defaults.initialTemperature, 1.0);
   assertEquals(defaults.minTemperature, 0.01);

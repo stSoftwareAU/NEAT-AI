@@ -20,7 +20,7 @@ neurons/synapses to add.
 - `checkDiskSpace`, `estimateRequiredDiskSpaceMB`, `getAvailableDiskSpaceMB`,
   `logDiscoveryDiskUsage`, `measureDirectorySize`, `preFlightDiskSpaceCheck`
 - `DirectorySizeResult`, `DiskSpaceCheckResult`
-- `DiskSpaceConfig`, `RequiredDiskSpaceConfig`, `DEFAULT_DISK_SPACE_CONFIG`
+- `DiskSpaceConfig`, `RequiredDiskSpaceConfig`
 
 ```typescript
 import {
@@ -126,8 +126,6 @@ import type {
   DiskSpaceConfig,
   RequiredDiskSpaceConfig,
 } from "@stsoftware/neat-ai";
-
-import { DEFAULT_DISK_SPACE_CONFIG } from "@stsoftware/neat-ai";
 ```
 
 | Function                                                                                 | Purpose                                                                                      |
@@ -141,8 +139,8 @@ import { DEFAULT_DISK_SPACE_CONFIG } from "@stsoftware/neat-ai";
 
 Every threshold is a **plain number of megabytes** — these functions take
 scalars, not a config object. `DiskSpaceConfig` is the shape used by
-`NeatOptions` to carry those thresholds, and its defaults are exposed as
-`DEFAULT_DISK_SPACE_CONFIG`.
+`NeatOptions` to carry those thresholds, and its defaults are in
+[EVOLVE_OPTIONS.md](../EVOLVE_OPTIONS.md#discoverydiskspace).
 
 For a full guide, see [`docs/DISCOVERY_GUIDE.md`](../DISCOVERY_GUIDE.md) and
 [`docs/GPU_ACCELERATION.md`](../GPU_ACCELERATION.md).

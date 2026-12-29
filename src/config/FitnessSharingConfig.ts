@@ -36,15 +36,3 @@ export interface FitnessSharingConfig {
  * applied.
  */
 export type RequiredFitnessSharingConfig = Required<FitnessSharingConfig>;
-
-/**
- * Default values for fitness sharing.
- *
- * Issue #2453: enabled by default — the standard NEAT behaviour
- * documented in Stanley & Miikkulainen (2002). Set `enabled: false`
- * to restore the previous raw-fitness-only behaviour.
- */
-export const DEFAULT_FITNESS_SHARING_CONFIG: RequiredFitnessSharingConfig = {
-  enabled: true,
-  minSpeciesSlots: 1,
-};

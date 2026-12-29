@@ -241,6 +241,8 @@ async function runProbe(probe: ProbeCase): Promise<ProbeResult> {
       HOME: home,
       ...denoCacheEnv(),
       NEAT_AI_BACKPROP_LIB_PATH: probe.engine.lib,
+      NEAT_AI_LIB_PATH: readEnv("NEAT_AI_LIB_PATH") ??
+        join(readEnv("HOME") ?? "", ".cargo", "lib"),
       // The scheduler deliberately leaves mode selection to Rust. Seed 3
       // draws ordinary in the pinned engine, keeping this a deadline probe.
       ...(probe.scenario === "scheduler-productive"

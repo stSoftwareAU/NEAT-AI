@@ -4,16 +4,15 @@ import {
   assertLessOrEqual,
   assertThrows,
 } from "@std/assert";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { DEFAULT_QUANTUM_STEP_CONFIG } from "@config/QuantumStepConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 
 Deno.test("QuantumStepConfig - defaults applied when not specified", () => {
   const config = createNeatConfig({});
-  assertEquals(config.quantumStep.minStep, DEFAULT_QUANTUM_STEP_CONFIG.minStep);
-  assertEquals(config.quantumStep.maxStep, DEFAULT_QUANTUM_STEP_CONFIG.maxStep);
+  assertEquals(config.quantumStep.minStep, usualConfig().quantumStep.minStep);
+  assertEquals(config.quantumStep.maxStep, usualConfig().quantumStep.maxStep);
   assertEquals(
     config.quantumStep.errorScale,
-    DEFAULT_QUANTUM_STEP_CONFIG.errorScale,
+    usualConfig().quantumStep.errorScale,
   );
 });
 
@@ -36,8 +35,8 @@ Deno.test("QuantumStepConfig - partial overrides merge with defaults", () => {
       errorScale: 20,
     },
   });
-  assertEquals(config.quantumStep.minStep, DEFAULT_QUANTUM_STEP_CONFIG.minStep);
-  assertEquals(config.quantumStep.maxStep, DEFAULT_QUANTUM_STEP_CONFIG.maxStep);
+  assertEquals(config.quantumStep.minStep, usualConfig().quantumStep.minStep);
+  assertEquals(config.quantumStep.maxStep, usualConfig().quantumStep.maxStep);
   assertEquals(config.quantumStep.errorScale, 20);
 });
 
@@ -69,13 +68,13 @@ Deno.test("QuantumStepConfig - maxStep less than minStep throws", () => {
 });
 
 Deno.test("QuantumStepConfig - default values are sensible", () => {
-  assertGreater(DEFAULT_QUANTUM_STEP_CONFIG.minStep, 0);
-  assertGreater(DEFAULT_QUANTUM_STEP_CONFIG.maxStep, 0);
+  assertGreater(usualConfig().quantumStep.minStep, 0);
+  assertGreater(usualConfig().quantumStep.maxStep, 0);
   assertGreater(
-    DEFAULT_QUANTUM_STEP_CONFIG.maxStep,
-    DEFAULT_QUANTUM_STEP_CONFIG.minStep,
+    usualConfig().quantumStep.maxStep,
+    usualConfig().quantumStep.minStep,
   );
-  assertLessOrEqual(DEFAULT_QUANTUM_STEP_CONFIG.errorScale, 100);
+  assertLessOrEqual(usualConfig().quantumStep.errorScale, 100);
 });
 
 Deno.test("QuantumStepConfig - errorScale zero disables adaptation", () => {

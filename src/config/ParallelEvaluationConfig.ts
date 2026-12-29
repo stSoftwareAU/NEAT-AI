@@ -46,13 +46,3 @@ export interface ParallelEvaluationConfig {
 export type RequiredParallelEvaluationConfig = Required<
   ParallelEvaluationConfig
 >;
-
-/**
- * Default values for parallel evaluation configuration.
- *
- * `topologyGrouping` defaults to true for optimal WASM cache utilisation.
- */
-export const DEFAULT_PARALLEL_EVALUATION_CONFIG:
-  RequiredParallelEvaluationConfig = {
-    topologyGrouping: true,
-  };
