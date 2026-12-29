@@ -66,17 +66,3 @@ export interface SquashEffectivenessConfig {
 export type RequiredSquashEffectivenessConfig = Required<
   SquashEffectivenessConfig
 >;
-
-/**
- * Default values for the squash effectiveness tracker.
- */
-export const DEFAULT_SQUASH_EFFECTIVENESS_CONFIG:
-  RequiredSquashEffectivenessConfig = {
-    enabled: true,
-    minSamples: 20,
-    explorationWeight: 0.2,
-    emaAlpha: 0.2,
-    boltzmannBeta: 25,
-    fanInLowThreshold: 3,
-    fanInHighThreshold: 8,
-  };

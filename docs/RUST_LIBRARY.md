@@ -100,7 +100,9 @@ success cache ([#4468](https://github.com/stSoftwareAU/NEAT-AI/issues/4468)),
 the choice of which candidates to try
 ([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)) and the making of
 them ([#4470](https://github.com/stSoftwareAU/NEAT-AI/issues/4470)), parts of
-#4455.
+#4455. The options of evolution
+([#4494](https://github.com/stSoftwareAU/NEAT-AI/issues/4494)) came next from
+#4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them.
 
 ## 🔌 The smallest public interface
 

@@ -16,10 +16,10 @@
  * 0.8–3.4% of the samples those roles ever see.
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { DEFAULT_SQUASH_EFFECTIVENESS_CONFIG } from "@config/SquashEffectivenessConfig.ts";
 import { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
 import { longestSerialChain } from "@propagate/SerialChains.ts";
 import { depthLayers } from "../propagate/_depthLayers.ts";
@@ -35,7 +35,7 @@ Deno.test("Step 1 - the tracker's roles cannot distinguish a deep-chain neuron",
   const chainIndexes = new Set(chain.members.map((m) => m.index));
 
   const tracker = new SquashEffectivenessTracker(
-    DEFAULT_SQUASH_EFFECTIVENESS_CONFIG,
+    usualConfig().squashEffectiveness,
   );
 
   // A member well inside the run: deep, hidden, and the structure #3972 says

@@ -48,16 +48,3 @@ export interface SpeciesStagnationConfig {
  * applied.
  */
 export type RequiredSpeciesStagnationConfig = Required<SpeciesStagnationConfig>;
-
-/**
- * Default values for species stagnation detection.
- *
- * Issue #2454: enabled by default so a stagnant species' breeding budget
- * is naturally reclaimed by species that are still progressing.
- */
-export const DEFAULT_SPECIES_STAGNATION_CONFIG:
-  RequiredSpeciesStagnationConfig = {
-    enabled: true,
-    haltWindow: 15,
-    extinctionWindow: 25,
-  };

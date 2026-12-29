@@ -161,7 +161,13 @@ async function runChild(
 
   const passThrough: Record<string, string> = { ...env };
   for (
-    const key of ["PATH", "HOME", "DENO_DIR", "NEAT_AI_DISCOVERY_LIB_PATH"]
+    const key of [
+      "PATH",
+      "HOME",
+      "DENO_DIR",
+      "NEAT_AI_DISCOVERY_LIB_PATH",
+      "NEAT_AI_LIB_PATH",
+    ]
   ) {
     const value = Deno.env.get(key);
     if (value !== undefined && passThrough[key] === undefined) {

@@ -69,16 +69,3 @@ export interface WeightRegularisationConfig {
 export type RequiredWeightRegularisationConfig = Required<
   WeightRegularisationConfig
 >;
-
-/**
- * Default values for weight regularisation configuration.
- */
-export const DEFAULT_WEIGHT_REGULARISATION_CONFIG:
-  RequiredWeightRegularisationConfig = {
-    enabled: true,
-    maxAbsoluteWeight: 100,
-    maxWeightChange: 10,
-    l2Strength: 0.1,
-    preferSmallChanges: true,
-    smallChangeScale: 0.5,
-  };

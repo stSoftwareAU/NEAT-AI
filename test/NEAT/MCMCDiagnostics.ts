@@ -4,6 +4,7 @@
  * Issue #2201: Add MCMC acceptance rate tracking and adaptive temperature tuning.
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import {
   assertAlmostEquals,
   assertEquals,
@@ -12,7 +13,6 @@ import {
   assertLessOrEqual,
 } from "@std/assert";
 import { MCMCDiagnostics } from "@neat/MCMCDiagnostics.ts";
-import { DEFAULT_MCMC_CONFIG } from "@config/MCMCConfig.ts";
 import type { RequiredMCMCConfig } from "@config/MCMCConfig.ts";
 
 /** Helper to create diagnostics with custom config. */
@@ -20,7 +20,7 @@ function createDiagnostics(
   overrides: Partial<RequiredMCMCConfig> = {},
 ): MCMCDiagnostics {
   return new MCMCDiagnostics({
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: true,
     ...overrides,
   });
@@ -141,7 +141,7 @@ Deno.test("MCMCDiagnostics: smoothed rate only uses recent window", () => {
 
 Deno.test("MCMCDiagnostics: temperature decreases when acceptance rate too high", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: true,
     initialTemperature: 1.0,
     minTemperature: 0.01,
@@ -161,7 +161,7 @@ Deno.test("MCMCDiagnostics: temperature decreases when acceptance rate too high"
 
 Deno.test("MCMCDiagnostics: temperature increases when acceptance rate too low", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: true,
     initialTemperature: 1.0,
     minTemperature: 0.01,
@@ -181,7 +181,7 @@ Deno.test("MCMCDiagnostics: temperature increases when acceptance rate too low",
 
 Deno.test("MCMCDiagnostics: temperature unchanged when acceptance rate within tolerance", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: true,
     initialTemperature: 1.0,
     minTemperature: 0.01,
@@ -203,7 +203,7 @@ Deno.test("MCMCDiagnostics: temperature unchanged when acceptance rate within to
 
 Deno.test("MCMCDiagnostics: temperature clamped at minTemperature", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: true,
     initialTemperature: 1.0,
     minTemperature: 0.05,
@@ -223,7 +223,7 @@ Deno.test("MCMCDiagnostics: temperature clamped at minTemperature", () => {
 
 Deno.test("MCMCDiagnostics: temperature clamped at initialTemperature", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: true,
     initialTemperature: 1.0,
     minTemperature: 0.01,
@@ -245,7 +245,7 @@ Deno.test("MCMCDiagnostics: temperature clamped at initialTemperature", () => {
 
 Deno.test("MCMCDiagnostics: no-op when mcmc.enabled is false", () => {
   const diag = new MCMCDiagnostics({
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: false,
   });
 
@@ -308,7 +308,7 @@ Deno.test("MCMCDiagnostics: reset clears all state", () => {
 
 Deno.test("MCMCDiagnostics: repeated adaptive tuning converges temperature", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: true,
     initialTemperature: 2.0,
     minTemperature: 0.01,

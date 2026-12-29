@@ -16,8 +16,13 @@
  */
 
 import { join } from "@std/path/join";
+import {
+  ConfigurationError,
+  type ConfigurationErrorReason,
+} from "@errors/ConfigurationError.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
+import { ValidationError } from "@errors/ValidationError.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
 import {
@@ -45,8 +50,10 @@ type NeatAiLibrary = Deno.DynamicLibrary<typeof SYMBOLS>;
 
 /** What `neat_ai_call` answers when it fails. */
 interface Failure {
-  kind: "invalid" | "file" | "panic";
+  kind: "invalid" | "file" | "option" | "panic";
   message: string;
+  /** With `option`: why it was refused. */
+  why?: ConfigurationErrorReason | "OTHER";
 }
 
 let library: NeatAiLibrary | undefined;
@@ -115,7 +122,8 @@ export function closeNeatAiLibrary(): void {
 /**
  * Makes one of the calls in `neat-ai/src/calls.rs` and returns its answer.
  *
- * @throws TopologyError when the request makes no sense, and DiscoveryError
+ * @throws TopologyError when the request makes no sense, ConfigurationError or
+ *   ValidationError when an option of evolution is refused, and DiscoveryError
  *   when a file cannot be used, the library fails or there is none.
  */
 export function callNeatAi<Answer>(
@@ -134,12 +142,16 @@ export function callNeatAi<Answer>(
   }
   if (status === OK) return JSON.parse(answer) as Answer;
 
-  const { kind, message } = JSON.parse(answer) as Failure;
+  const { kind, message, why } = JSON.parse(answer) as Failure;
   switch (kind) {
     case "invalid":
       throw new TopologyError(message, "INVALID_STATE");
     case "file":
       throw new DiscoveryError(message, "CACHE_UNUSABLE");
+    case "option":
+      throw why === undefined || why === "OTHER"
+        ? new ValidationError(message, "OTHER")
+        : new ConfigurationError(message, why);
     default:
       throw new DiscoveryError(`${call} failed: ${message}`, "FFI_CRASH");
   }

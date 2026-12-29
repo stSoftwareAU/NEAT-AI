@@ -6,12 +6,7 @@
  * - Missing option → default used
  */
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
-import {
-  createNeatConfig,
-  DEFAULT_COST_OF_GROWTH,
-  DEFAULT_DISCOVERY_RECORD_TIMEOUT_MINUTES,
-  DEFAULT_DISCOVERY_SAMPLE_RATE,
-} from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 
 Deno.test("NeatConfigParseOptions - trainingSampleRate accepts number", () => {
   const config = createNeatConfig({ trainingSampleRate: 0.5 });
@@ -68,7 +63,7 @@ Deno.test("NeatConfigParseOptions - costOfGrowth 0 is valid (not the default)", 
 
 Deno.test("NeatConfigParseOptions - costOfGrowth missing uses default", () => {
   const config = createNeatConfig({});
-  assertEquals(config.costOfGrowth, DEFAULT_COST_OF_GROWTH);
+  assertEquals(config.costOfGrowth, usualConfig().costOfGrowth);
 });
 
 Deno.test("NeatConfigParseOptions - timeoutMinutes accepts string", () => {
@@ -130,14 +125,14 @@ Deno.test("NeatConfigParseOptions - discoverySampleRate other negative (e.g. -0.
 Deno.test("NeatConfigParseOptions - discoverySampleRate missing uses default", () => {
   assertEquals(
     createNeatConfig({}).discoverySampleRate,
-    DEFAULT_DISCOVERY_SAMPLE_RATE,
+    usualConfig().discoverySampleRate,
   );
 });
 
 Deno.test("NeatConfigParseOptions - discoveryRecordTimeOutMinutes missing uses default", () => {
   assertEquals(
     createNeatConfig({}).discoveryRecordTimeOutMinutes,
-    DEFAULT_DISCOVERY_RECORD_TIMEOUT_MINUTES,
+    usualConfig().discoveryRecordTimeOutMinutes,
   );
 });
 

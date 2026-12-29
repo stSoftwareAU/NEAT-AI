@@ -20,6 +20,7 @@
  *    release measurably lowers `heapUsed` so the sample drops from CRITICAL
  *    to below the threshold, independent of the guard's abort decision.
  */
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
@@ -33,7 +34,6 @@ import {
   checkAnalysisHeapAbort,
   sampleHeapPressure,
 } from "@architecture/ErrorGuidedStructuralEvolution/AnalysisHeapGuard.ts";
-import { DEFAULT_MEMORY_CONFIG } from "@config/MemoryConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
 import type { MemoryUsageSample } from "@neat/MemoryMonitor.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -238,9 +238,9 @@ Deno.test("releaseRecordingRetainers lowers the boundary heap sample below CRITI
     }));
 
     // Before release: the record-phase retainers push the sample to CRITICAL.
-    const before = sampleHeapPressure(DEFAULT_MEMORY_CONFIG);
+    const before = sampleHeapPressure(usualConfig().memory);
     assert(
-      before.usageFraction >= DEFAULT_MEMORY_CONFIG.criticalThreshold,
+      before.usageFraction >= usualConfig().memory.criticalThreshold,
       `expected CRITICAL before release, got fraction ${before.usageFraction}`,
     );
     assertEquals(before.pressureLevel, "critical");
@@ -248,7 +248,7 @@ Deno.test("releaseRecordingRetainers lowers the boundary heap sample below CRITI
     const { logger } = makeLogger();
     const abortBefore = checkAnalysisHeapAbort(
       "release-3026",
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
     );
     assertEquals(abortBefore.abort, true);
@@ -258,13 +258,13 @@ Deno.test("releaseRecordingRetainers lowers the boundary heap sample below CRITI
     assertEquals(report.releasedIndexEntries, REPRESENTATIVE_ENTRIES);
 
     // After release: heapUsed measurably lower and below the threshold.
-    const after = sampleHeapPressure(DEFAULT_MEMORY_CONFIG);
+    const after = sampleHeapPressure(usualConfig().memory);
     assert(
       after.heapUsed < before.heapUsed,
       `cleanup must lower heapUsed (before ${before.heapUsed}, after ${after.heapUsed})`,
     );
     assert(
-      after.usageFraction < DEFAULT_MEMORY_CONFIG.criticalThreshold,
+      after.usageFraction < usualConfig().memory.criticalThreshold,
       `expected below CRITICAL after release, got fraction ${after.usageFraction}`,
     );
     assert(
@@ -274,7 +274,7 @@ Deno.test("releaseRecordingRetainers lowers the boundary heap sample below CRITI
 
     const abortAfter = checkAnalysisHeapAbort(
       "release-3026",
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
     );
     assertEquals(abortAfter.abort, false);
