@@ -21,11 +21,8 @@ import { createCompatibleFatherFromCreatures } from "@breed/Father.ts";
 import type { FatherSelectionCache } from "@breed/FatherSelectionCache.ts";
 import { FitnessRanking } from "@breed/FitnessRanking.ts";
 import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
-import {
-  computeAdvantageStats,
-  computeGroupRelativeAdvantages,
-} from "@neat/GroupRelativeAdvantage.ts";
-import { centredRanks } from "@neat/RankShaping.ts";
+import { computeAdvantageStats } from "@neat/GroupRelativeAdvantage.ts";
+import { coreParentChoice } from "@wasm/WasmParentChoice.ts";
 
 /**
  * Issue #3909: How {@link buildGroupRelativeAdvantageMap} shapes raw fitness
@@ -142,6 +139,36 @@ function resolveFatherPool(
 }
 
 /**
+ * What core makes of each candidate's score and species, by UUID (Issue #4480).
+ * A candidate it has no answer for is left out, and one that is in `outside`
+ * goes in with no species.
+ */
+function scoreBySpecies(
+  { population, speciesMap, creatureToSpeciesMap }: Genus,
+  ask: (scores: Float64Array, species: Int32Array) => Float64Array,
+  outside: ReadonlySet<string> = new Set(),
+): Map<string, number> {
+  const numbers = new Map([...speciesMap.keys()].map((key, i) => [key, i]));
+  const answers = ask(
+    Float64Array.from(population, ({ score }) => score ?? NaN),
+    Int32Array.from(
+      population,
+      ({ uuid }) =>
+        !uuid || outside.has(uuid)
+          ? -1
+          : numbers.get(creatureToSpeciesMap.get(uuid) ?? "") ?? -1,
+    ),
+  );
+  const byUuid = new Map<string, number>();
+  for (const [position, { uuid }] of population.entries()) {
+    if (uuid && !Number.isNaN(answers[position])) {
+      byUuid.set(uuid, answers[position]);
+    }
+  }
+  return byUuid;
+}
+
+/**
  * Issue #2453: Compute per-creature adjusted fitness for NEAT fitness
  * sharing. Each creature's adjusted fitness is `rawScore / speciesSize`,
  * so a lone member of a small species ranks higher than one of nine in
@@ -157,24 +184,21 @@ function resolveFatherPool(
 export function buildAdjustedFitnessMap(
   genus: Genus,
 ): Map<string, number> {
-  const map = new Map<string, number>();
-  for (const creature of genus.population) {
-    if (!creature.uuid) continue;
-    const score = creature.score;
-    if (score === undefined || score === null || !Number.isFinite(score)) {
-      continue;
+  // A species is as large as it was when its statistics were taken. Children
+  // join it while others are still being bred, with no score to share yet.
+  const joinedSince = new Set<string>();
+  for (const { creatures, size } of genus.speciesMap.values()) {
+    if (size === 0) continue;
+    for (const { uuid } of creatures.slice(size)) {
+      if (uuid) joinedSince.add(uuid);
     }
-    const speciesKey = genus.creatureToSpeciesMap.get(creature.uuid);
-    if (!speciesKey) continue;
-    const species = genus.speciesMap.get(speciesKey);
-    if (!species) continue;
-    // Prefer the cached size populated by Species.computeStatistics; fall
-    // back to the live creatures array if statistics have not run yet.
-    const size = species.size > 0 ? species.size : species.creatures.length;
-    if (size <= 0) continue;
-    map.set(creature.uuid, score / size);
   }
-  return map;
+  return scoreBySpecies(
+    genus,
+    (scores, species) =>
+      coreParentChoice((core) => core.shared_fitness(scores, species)),
+    joinedSince,
+  );
 }
 
 /**
@@ -212,64 +236,20 @@ export function buildGroupRelativeAdvantageMap(
     shaping?: AdvantageShaping;
   } = {},
 ): Map<string, number> {
-  const minCohortSize = options.minCohortSize ?? 4;
-  const shape = (scores: readonly number[]): number[] =>
-    options.shaping === "centredRank"
-      ? centredRanks(scores)
-      : computeGroupRelativeAdvantages(scores, {
-        eps: options.eps,
-        clip: options.clip,
-      });
-
-  // Pre-compute the generation-wide cohort once for the small-species
-  // fallback. Creatures with non-finite scores are skipped.
-  const generationScores: number[] = [];
-  const generationOrder: string[] = [];
-  for (const c of genus.population) {
-    if (!c.uuid) continue;
-    const score = c.score;
-    if (score === undefined || score === null || !Number.isFinite(score)) {
-      continue;
-    }
-    generationOrder.push(c.uuid);
-    generationScores.push(score);
-  }
-  const generationAdvantages = shape(generationScores);
-  const generationAdvantageByUuid = new Map<string, number>();
-  for (let i = 0; i < generationOrder.length; i++) {
-    generationAdvantageByUuid.set(generationOrder[i], generationAdvantages[i]);
-  }
-
-  const out = new Map<string, number>();
-  for (const species of genus.speciesMap.values()) {
-    const speciesUuids: string[] = [];
-    const speciesScores: number[] = [];
-    for (const c of species.creatures) {
-      if (!c.uuid) continue;
-      const score = c.score;
-      if (score === undefined || score === null || !Number.isFinite(score)) {
-        continue;
-      }
-      speciesUuids.push(c.uuid);
-      speciesScores.push(score);
-    }
-
-    if (speciesScores.length < minCohortSize) {
-      // Small cohort: borrow the generation-wide advantage so the
-      // single-species curve does not flatten the signal to zero.
-      for (const uuid of speciesUuids) {
-        const adv = generationAdvantageByUuid.get(uuid);
-        if (adv !== undefined) out.set(uuid, adv);
-      }
-      continue;
-    }
-
-    const advantages = shape(speciesScores);
-    for (let i = 0; i < speciesUuids.length; i++) {
-      out.set(speciesUuids[i], advantages[i]);
-    }
-  }
-  return out;
+  return scoreBySpecies(
+    genus,
+    (scores, species) =>
+      coreParentChoice((core) =>
+        core.group_relative_advantages(
+          scores,
+          species,
+          options.shaping === "centredRank",
+          options.minCohortSize,
+          options.eps,
+          options.clip,
+        )
+      ),
+  );
 }
 
 /**
@@ -597,20 +577,18 @@ export function softCompatibilityGate(
   power: number,
   maxDraws: number,
 ): Creature {
-  const rng = getRandomNumberGenerator();
-  for (let i = 0; i < maxDraws; i++) {
-    const idx = Math.floor(rng.random() * candidates.length);
-    const candidate = candidates[idx];
-    const compatibility = geneticCompatibility(mum, candidate);
-    const acceptance = Math.pow(compatibility, power);
-    if (rng.random() < acceptance) {
-      return candidate;
-    }
-  }
-  // Bounded fallback: return the lowest-compatibility (most diverse)
-  // candidate. This preserves the historical exploratory pick while
-  // ensuring the loop always terminates.
-  return selectMostDiverseFather(mum, candidates);
+  const generator = getRandomNumberGenerator();
+  return candidates[
+    coreParentChoice((core) =>
+      core.soft_compatibility_gate(
+        candidates.length,
+        power,
+        maxDraws,
+        () => generator.random(),
+        (position) => geneticCompatibility(mum, candidates[position]),
+      )
+    )
+  ];
 }
 
 /**
@@ -628,16 +606,12 @@ export function selectMostDiverseFather(
   mum: Creature,
   candidates: Creature[],
 ): Creature {
-  let mostDiverse = candidates[0];
-  let lowestCompatibility = 1;
-
-  for (const candidate of candidates) {
-    const compatibility = geneticCompatibility(mum, candidate);
-    if (compatibility < lowestCompatibility) {
-      lowestCompatibility = compatibility;
-      mostDiverse = candidate;
-    }
-  }
-
-  return mostDiverse;
+  return candidates[
+    coreParentChoice((core) =>
+      core.most_diverse(
+        candidates.length,
+        (position) => geneticCompatibility(mum, candidates[position]),
+      )
+    )
+  ];
 }
