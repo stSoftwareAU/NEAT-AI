@@ -72,6 +72,82 @@ fn every_kind_of_change_is_filed_under_the_same_name() {
     }
 }
 
+/// The name of `change` when it makes a creature with these neurons, given as
+/// name, squash and bias, and a synapse of `weight` into the first.
+fn name_of(change: &str, neurons: &[(&str, &str, f64)], weight: f64) -> Result<String, Error> {
+    let first = neurons[0].0;
+    let neurons: Vec<_> = neurons
+        .iter()
+        .map(|(uuid, squash, bias)| {
+            let kind = uuid.split('-').next().expect("a kind");
+            format!(r#"{{"type":"{kind}","uuid":"{uuid}","squash":"{squash}","bias":{bias}}}"#)
+        })
+        .collect();
+    let creature = format!(
+        r#"{{"neurons":[{}],"synapses":[{{"fromUUID":"input-0","toUUID":"{first}","weight":{weight}}}]}}"#,
+        neurons.join(",")
+    );
+    let change = JsonValue::parse(change).expect("a change");
+    let creature = JsonValue::parse(&creature).expect("a creature");
+    let (change, creature) = (fields(&change), fields(&creature));
+    build_cache_key(&Candidate { change, creature })
+}
+
+#[test]
+fn a_name_tells_structures_apart_but_not_small_changes_in_weight() {
+    let output = ("output-0", "IDENTITY", 0.1);
+    let hidden = ("hidden-a", "TANH", 0.5);
+    let other = ("hidden-b", "RELU", 0.3);
+    // The kinds that name one neuron fall back to the structure without it.
+    for kind in ["add-synapses", "remove-low-impact", "remove-neuron"] {
+        let change = format!(r#"{{"type":"{kind}","description":"the same"}}"#);
+        let name = |neurons: &[_], weight| name_of(&change, neurons, weight).expect("a name");
+        let first = name(&[hidden, output], 0.123);
+        assert_eq!(name(&[hidden, output], -0.234), first, "within ten times");
+        assert_ne!(name(&[hidden, output], 0.001), first, "a smaller weight");
+        assert_ne!(name(&[hidden, output], 10.0), first, "a larger weight");
+        let biased = ("hidden-a", "TANH", 50.0);
+        assert_ne!(name(&[biased, output], 0.123), first, "another bias");
+        let squashed = ("output-0", "TANH", 0.1);
+        assert_ne!(name(&[hidden, squashed], 0.123), first, "another output");
+        assert_ne!(name(&[other, output], 0.123), first, "another neuron");
+        assert_ne!(name(&[hidden, other, output], 0.123), first, "one more");
+    }
+    let change = |kind| format!(r#"{{"type":"{kind}"}}"#);
+    let names = ["add-synapses", "add-neurons", "change-squash"]
+        .map(|kind| name_of(&change(kind), &[output], 1.0).expect("a name"));
+    assert!(names[0] != names[1] && names[1] != names[2] && names[0] != names[2]);
+}
+
+#[test]
+fn a_coordinated_change_is_told_apart_by_the_order_of_its_steps() {
+    let remove = r#"{"type":"removeSynapse","fromNeuronUuid":"a","toNeuronUuid":"b"}"#;
+    let add = |weight| {
+        format!(
+            r#"{{"type":"addSynapse","fromNeuronUuid":"a","toNeuronUuid":"b","weight":{weight}}}"#
+        )
+    };
+    let name = |steps: [&str; 2]| {
+        let change = format!(
+            r#"{{"type":"coordinated-structural","coordinatedStructuralCandidate":{{"operations":[{}]}}}}"#,
+            steps.join(",")
+        );
+        name_of(&change, &[("output-0", "IDENTITY", 0.0)], 1.0).expect("a name")
+    };
+    let first = name([remove, &add(0.0745)]);
+    assert_eq!(name([remove, &add(0.0999)]), first);
+    assert_ne!(name([remove, &add(0.1001)]), first);
+    assert_ne!(name([&add(0.0745), remove]), first);
+}
+
+#[test]
+fn a_removed_synapse_that_is_not_named_is_an_error() {
+    let change = r#"{"type":"remove-synapse"}"#;
+    let error = name_of(change, &[("output-0", "IDENTITY", 0.0)], 1.0).expect_err("no synapse");
+    assert!(matches!(error, Error::Invalid(_)), "{error:?}");
+    assert!(error.to_string().contains("synapseDetails"), "{error}");
+}
+
 /// Twenty hidden neurons, and a synapse from `input` to a neuron.
 fn new_synapse(input: usize) -> String {
     let neurons: Vec<_> = (0..20)
@@ -311,6 +387,32 @@ fn cause<T: std::fmt::Debug>(result: Result<T, Error>, path: &Path) -> String {
         }
         other => panic!("expected an error about {}, got {other:?}", path.display()),
     }
+}
+
+/// The first `record` of a run has nowhere to write yet.
+#[test]
+fn the_folders_of_an_entry_are_made_when_they_are_missing() {
+    let (case, folder) = a_case();
+    let cache = folder.path().join("nested/cache/folder");
+    record(&cache, &failure(case), Timestamp::UNIX_EPOCH).expect("written");
+    assert!(is_cached(&cache, &candidate(case)).expect("a hit"));
+}
+
+/// A worker that could not evaluate a candidate answers an infinite error,
+/// which is `null` in JSON.
+#[test]
+fn an_error_that_is_not_a_number_gives_no_reduction() {
+    let (case, folder) = a_case();
+    let metadata = JsonValue::parse(r#"{"error":null,"originalError":0.5}"#).expect("metadata");
+    let failure = Failure {
+        metadata: fields(&metadata),
+        ..failure(case)
+    };
+    let entry = record(folder.path(), &failure, Timestamp::UNIX_EPOCH).expect("written");
+    let entry = entry.expect("an entry");
+    assert_eq!(entry.get("error"), Some(&JsonValue::Null));
+    assert_eq!(entry.get("originalError"), Some(&JsonValue::Number(0.5)));
+    assert_eq!(entry.get("actualErrorReduction"), None);
 }
 
 #[test]
