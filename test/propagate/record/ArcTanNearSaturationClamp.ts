@@ -2,8 +2,6 @@ import { assert } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
 import { ArcTan } from "@methods/activations/types/ArcTan.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test("Creature.record: ArcTan near-saturation target does not explode value-space errors", () => {
   const creatureJSON: CreatureExport = {
@@ -27,12 +25,7 @@ Deno.test("Creature.record: ArcTan near-saturation target does not explode value
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.activateAndTrace(new Float32Array([1]), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array([1]), false);
 
   // Ask for a target *inside* the valid ArcTan range, but extremely close to +π/2.
   // Without additional guarding, tan(target) can be astronomically large even though the

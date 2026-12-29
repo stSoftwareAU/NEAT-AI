@@ -2,8 +2,6 @@ import { assert } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test("record: avoids attributing error to tiny-weight links", () => {
   // If record attribution pushes value-space error into a link with an extremely
@@ -36,12 +34,7 @@ Deno.test("record: avoids attributing error to tiny-weight links", () => {
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.activateAndTrace(new Float32Array([1, 1]), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array([1, 1]), false);
 
   // Current output ≈ (1000 * 1e-6) + (1 * 1) = 1.001. Target 0 => error ~ -1.001.
   const discoverMap = creature.record(new Float32Array([0]));

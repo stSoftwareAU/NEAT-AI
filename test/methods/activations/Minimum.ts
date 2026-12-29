@@ -1,8 +1,6 @@
 import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -23,18 +21,14 @@ Deno.test("Minimum - selects smallest input", () => {
     output: 1,
   };
   const creature = Creature.fromJSON(json);
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
 
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 2 - 1;
     const b = Math.random() * 2 - 1;
     const c = Math.random() * 2 - 1;
     const data = new Float32Array([a, b, c]);
-    const actual = creature.activateAndTrace(data, false, sparseConfig)[0];
-    const actual2 = creature.activateAndTrace(data, false, sparseConfig)[0];
+    const actual = creature.activateAndTrace(data, false)[0];
+    const actual2 = creature.activateAndTrace(data, false)[0];
 
     assert(
       Math.abs(actual - actual2) < 0.00000001,
@@ -65,13 +59,9 @@ Deno.test("Minimum - known values", () => {
     output: 1,
   };
   const creature = Creature.fromJSON(json);
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
 
   const data = new Float32Array([3.0, -1.0, 2.0]);
-  const actual = creature.activateAndTrace(data, false, sparseConfig)[0];
+  const actual = creature.activateAndTrace(data, false)[0];
   assertAlmostEquals(actual, -1.0, 0.001, "should select the minimum value");
 });
 
@@ -90,13 +80,9 @@ Deno.test("Minimum - all equal inputs", () => {
     output: 1,
   };
   const creature = Creature.fromJSON(json);
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
 
   const data = new Float32Array([0.5, 0.5]);
-  const actual = creature.activateAndTrace(data, false, sparseConfig)[0];
+  const actual = creature.activateAndTrace(data, false)[0];
   assertAlmostEquals(
     actual,
     0.5,

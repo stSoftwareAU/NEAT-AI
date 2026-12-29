@@ -3,8 +3,6 @@ import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { simplify } from "@optimize/Simplify.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
 import { makeData } from "./ABSOLUTE.ts";
 
@@ -69,24 +67,11 @@ Deno.test("simplify - IDENTITY hidden neuron folded into downstream TANH output"
     JSON.stringify(simplifiedCreature.exportJSON(), null, 1),
   );
 
-  const sparseComplexConfig = new SparseConfig(
-    complex.exportJSON(),
-    createBackPropagationConfig({}),
-  );
-  const sparseSimplifiedConfig = new SparseConfig(
-    simplifiedCreature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
   for (let p = 0; p < 12; p++) {
     const data = makeData(p, complex.input);
 
-    const actual1 =
-      complex.activateAndTrace(data, false, sparseComplexConfig)[0];
-    const actual2 = simplifiedCreature.activateAndTrace(
-      data,
-      false,
-      sparseSimplifiedConfig,
-    )[0];
+    const actual1 = complex.activateAndTrace(data, false)[0];
+    const actual2 = simplifiedCreature.activateAndTrace(data, false)[0];
 
     assertAlmostEquals(
       actual1,
@@ -133,24 +118,11 @@ Deno.test("simplify - simple IDENTITY chain folded into single output neuron", (
     JSON.stringify(simplifiedCreature.exportJSON(), null, 1),
   );
 
-  const sparseComplexConfig = new SparseConfig(
-    complex.exportJSON(),
-    createBackPropagationConfig({}),
-  );
-  const sparseSimplifiedConfig = new SparseConfig(
-    simplifiedCreature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
   for (let p = 0; p < 12; p++) {
     const data = makeData(p, complex.input);
 
-    const actual1 =
-      complex.activateAndTrace(data, false, sparseComplexConfig)[0];
-    const actual2 = simplifiedCreature.activateAndTrace(
-      data,
-      false,
-      sparseSimplifiedConfig,
-    )[0];
+    const actual1 = complex.activateAndTrace(data, false)[0];
+    const actual2 = simplifiedCreature.activateAndTrace(data, false)[0];
 
     assertAlmostEquals(
       actual1,
