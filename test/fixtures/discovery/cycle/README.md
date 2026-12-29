@@ -11,5 +11,5 @@ found, before Issue #4472 moved it to Rust. Each line is one case:
   the creatures in the order in which they were scored, `result` the answer,
   `lines` the log, and `successes`, `failures` and `archive` the files.
 
-Folders, times and durations read `<dir>`, `<now>` and `#`.
-`neat-ai/tests/cycle.rs` replays it.
+Folders, times and durations read `<dir>`, `<now>` and `#`, and the version of
+NEAT-AI-Discovery reads `<discovery>`. `neat-ai/tests/cycle.rs` replays it.
