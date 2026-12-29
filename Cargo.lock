@@ -1326,7 +1326,7 @@ dependencies = [
 [[package]]
 name = "neat_ai_discovery"
 version = "0.74.414"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-Discovery?rev=6a739295d156efeda68e3076b7110bc99ddc1f1e#6a739295d156efeda68e3076b7110bc99ddc1f1e"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-Discovery?rev=b535c8083f588e61463de876eefd031c011d3b39#b535c8083f588e61463de876eefd031c011d3b39"
 dependencies = [
  "anyhow",
  "arrow",
