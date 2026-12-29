@@ -13,5 +13,6 @@ pub mod training;
 mod calls;
 mod error;
 mod js_text;
+mod random;
 
 pub use error::Error;

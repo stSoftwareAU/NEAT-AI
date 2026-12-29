@@ -91,6 +91,9 @@ the real engine. The recorded replays compare exactly.
 | NEAT-AI-Backpropagation, legacy (v0.1.49)  | `f444bc4c1d73c088e8ec1188252df6da4501efca` |
 | NEAT-AI-scorer, for the local gate only    | `32c69c02a74d31f3f9147db72c8e9b3faab151cc` |
 
+The figures above were recorded on these pins. A later merge of `Develop` moved
+the `neat-ai` crate to NEAT-AI-core `v0.50.13`, which contains `38b42af2`.
+
 ## Acceptance Criteria
 
 <!-- vibe-spec-review inputs="diff+issue-body" -->
