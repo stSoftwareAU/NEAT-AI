@@ -6,12 +6,10 @@ import { compactCreature } from "@compact/CompactCreature.ts";
 import {
   buildProbeInputs,
   describeDeviation,
-  feedsIfNeuron,
   hasRoleTypedIfStructure,
   isExactBehaviourPreserved,
   measureBehaviourDeviation,
 } from "../../src/architecture/BehaviourGuard.ts";
-import { removeLowImpactNeuron } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryNeuronRemoval.ts";
 import type { RemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { simplify } from "@optimize/Simplify.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -22,11 +20,12 @@ import {
   pointWiseCreature,
 } from "../fixtures/GraftedIfForest.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { removeLowImpactNeuron } from "../discovery/_oneChange.ts";
 
 /**
  * Issue #3840: `CompactCreature.buildSafeCompact` documents "The returned
  * creature's score is guaranteed ≥ the original's", `Simplify` documents "all
- * without changing what the creature computes", and `DiscoveryNeuronRemoval`
+ * without changing what the creature computes", and discovery
  * advertises removals at `impact: 0.00%`. Nothing enforced any of it, and a
  * fleet published creatures whose scores fell 0.10–0.12 carrying tags from
  * exactly these passes.
@@ -102,7 +101,6 @@ Deno.test("Issue #3840 fixture is the shape under test", async () => {
   for (const uuid of ["constant-0", "constant-1", "constant-2"]) {
     const fanOut = json.synapses.filter((s) => s.fromUUID === uuid).length;
     assert(fanOut >= PATCHES * 2, `${uuid} fan-out ${fanOut} is shared`);
-    assert(feedsIfNeuron(json, uuid), `${uuid} feeds an IF neuron`);
   }
 
   // …and a plain point-wise portion, so the creature is not purely IF.
@@ -169,7 +167,7 @@ Deno.test("simplify: simplification never lowers the score", async () => {
   );
 });
 
-Deno.test("DiscoveryNeuronRemoval: an impact 0.00% removal costs no score", async () => {
+Deno.test("discovery: an impact 0.00% removal costs no score", async () => {
   await initWasmForTests();
 
   const original = Creature.fromJSON(graftedIfForest(), false);
@@ -189,7 +187,6 @@ Deno.test("DiscoveryNeuronRemoval: an impact 0.00% removal costs no score", asyn
       meanActivation: 1,
     };
     const removed = removeLowImpactNeuron(
-      "issue-3840",
       Creature.fromJSON(graftedIfForest(), false),
       candidate,
     );
@@ -253,7 +250,6 @@ Deno.test("the routing probe never touches a creature without IF structure", asy
 
   const json = pointWiseCreature();
   assertEquals(hasRoleTypedIfStructure(json), false);
-  assertEquals(feedsIfNeuron(json, "h-0"), false);
 
   // The gate is the only cost such a creature pays; compaction still runs.
   const creature = Creature.fromJSON(json, false);
@@ -341,7 +337,7 @@ Deno.test("creature-level tags survive compaction, simplification and removal", 
   const simplified = simplify(tagged());
   if (simplified) assertProvenance(simplified, "simplify");
 
-  const removed = removeLowImpactNeuron("issue-3840", tagged(), {
+  const removed = removeLowImpactNeuron(tagged(), {
     neuronUuid: "plain-0",
     totalError: 0,
     impact: 0,

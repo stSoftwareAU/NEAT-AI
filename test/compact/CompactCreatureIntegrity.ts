@@ -9,7 +9,7 @@ import { Synapse } from "@architecture/Synapse.ts";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
-import { assertValidSynapseReferences } from "@architecture/AssertValidSynapseReferences.ts";
+import { assertValidSynapseReferences } from "../_synapseReferences.ts";
 
 /**
  * Helper: validate that the result creature (if compacted) has no dangling
