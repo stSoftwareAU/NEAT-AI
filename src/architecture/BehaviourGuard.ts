@@ -2,16 +2,15 @@
  * Probe-based behaviour verification for structural passes (Issue #3840).
  *
  * Compaction and simplification advertise **exact, behaviour-preserving** folds
- * — and therefore a score that cannot regress — while low-impact discovery
- * removal advertises a bounded impact. Nothing verified any of those claims:
- * the guarantee lived in a doc comment and was enforced nowhere, so a pass that
+ * — and therefore a score that cannot regress. Nothing verified that claim: the
+ * guarantee lived in a doc comment and was enforced nowhere, so a pass that
  * broke `IF` routing could publish a creature whose score had fallen by 0.10+
  * with no signal at all.
  *
  * This module supplies the missing check. It feeds a deterministic set of probe
  * rows through the creature before and after a pass and measures how far the
  * outputs moved. A pass that claims exactness must not move them beyond float32
- * noise; a pass that claims a bounded impact must stay inside its own bound.
+ * noise.
  *
  * Scoring is dataset-bound and these passes are dataset-free, so the check is
  * on **behaviour** rather than on a score. That is the stronger claim: a
@@ -19,9 +18,9 @@
  *
  * Probing costs forward passes, so the callers gate it on the only shape whose
  * exactness cannot be reasoned about from weight magnitudes — an `IF` neuron
- * reached by role-typed synapses. {@link hasRoleTypedIfStructure} and
- * {@link feedsIfNeuron} are that gate: a creature carrying no such `IF` pays one
- * scan of the neuron array and never activates.
+ * reached by role-typed synapses. {@link hasRoleTypedIfStructure} is that gate:
+ * a creature carrying no such `IF` pays one scan of the neuron array and never
+ * activates.
  *
  * @module
  */
@@ -54,13 +53,6 @@ export const BEHAVIOUR_NOISE_FLOOR = 1e-5;
 
 /** Relative bound for a pass that claims exact behaviour preservation. */
 export const EXACT_BEHAVIOUR_TOLERANCE = 1e-4;
-
-/**
- * Relative bound for a discovery removal that advertises negligible impact.
- * Deliberately generous: probe rows are synthetic, so the check targets gross
- * breakage (flipped routing, a dropped branch) rather than fine drift.
- */
-export const LOW_IMPACT_BEHAVIOUR_ALLOWANCE = 0.05;
 
 /**
  * Floor for the output magnitude the deviation is measured against, so a
@@ -251,23 +243,6 @@ export function isExactBehaviourPreserved(
   return deviation.worstDelta <= tolerance;
 }
 
-/**
- * True when the deviation is inside the allowance a deliberately lossy pass
- * advertised. Judged on the mean difference: a genuinely negligible change is
- * negligible across the probe set, not merely on most of it.
- */
-export function isWithinBehaviourAllowance(
-  deviation: BehaviourDeviation,
-  allowedRelative: number,
-): boolean {
-  if (deviation.nonFinite) return false;
-  const allowance = Math.max(
-    BEHAVIOUR_NOISE_FLOOR,
-    allowedRelative * deviation.scale,
-  );
-  return deviation.meanDelta <= allowance;
-}
-
 /** One-line, log-friendly rendering of a deviation. */
 export function describeDeviation(deviation: BehaviourDeviation): string {
   if (deviation.nonFinite) {
@@ -298,32 +273,6 @@ export function verifyExactBehaviour(
   getLogger().error(
     `🚨 [${pass}] rejected: the pass claims exact behaviour preservation but ` +
       `changed the creature's outputs — ${describeDeviation(deviation)}`,
-  );
-  return false;
-}
-
-/**
- * Verify a deliberately lossy pass against the impact it advertised, logging
- * loudly when the observed change dwarfs the claim.
- *
- * @returns True when the candidate may be accepted.
- */
-export function verifyBoundedBehaviour(
-  original: Creature,
-  candidate: Creature,
-  allowedRelative: number,
-  pass: string,
-  options: BehaviourProbeOptions = {},
-): boolean {
-  const deviation = measureBehaviourDeviation(original, candidate, options);
-  if (isWithinBehaviourAllowance(deviation, allowedRelative)) return true;
-
-  getLogger().error(
-    `🚨 [${pass}] rejected: advertised an impact of ${
-      (allowedRelative * 100).toFixed(2)
-    }% but moved the creature's outputs by more — ${
-      describeDeviation(deviation)
-    }`,
   );
   return false;
 }
@@ -441,33 +390,6 @@ export function hasRoleTypedIfStructure(
     if (synapse.type === undefined) continue;
     if (synapse.toId !== undefined && ifIds?.has(synapse.toId)) return true;
     if (synapse.toUUID !== undefined && ifUuids?.has(synapse.toUUID)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Whether `neuronUuid` feeds any `IF` neuron in this export — the gate in front
- * of a discovery removal. A neuron feeding an `IF` supplies a routing decision
- * rather than an additive contribution, so a contribution-based impact metric
- * cannot see what deleting it costs.
- */
-export function feedsIfNeuron(
-  creatureExport: CreatureExport,
-  neuronUuid: string,
-): boolean {
-  const ifUuids = new Set<string>();
-  for (const neuron of creatureExport.neurons) {
-    if (neuron.squash === IF.NAME && neuron.uuid !== undefined) {
-      ifUuids.add(neuron.uuid);
-    }
-  }
-  if (ifUuids.size === 0) return false;
-
-  for (const synapse of creatureExport.synapses) {
-    if (synapse.fromUUID !== neuronUuid) continue;
-    if (synapse.toUUID !== undefined && ifUuids.has(synapse.toUUID)) {
       return true;
     }
   }
