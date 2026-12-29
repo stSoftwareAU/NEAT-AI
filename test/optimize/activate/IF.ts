@@ -1,8 +1,6 @@
 import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test("activate - IF squash with condition/positive/negative branches executes correctly", () => {
   const json: CreatureExport = {
@@ -43,10 +41,6 @@ Deno.test("activate - IF squash with condition/positive/negative branches execut
     output: 1,
   };
   const creature = Creature.fromJSON(json);
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
 
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 4 - 2;
@@ -59,8 +53,8 @@ Deno.test("activate - IF squash with condition/positive/negative branches execut
     const data = new Float32Array([a, b, c, d, e, f]);
     const actual0 = creature.activate(data, false)[0];
 
-    const actual1 = creature.activateAndTrace(data, false, sparseConfig)[0];
-    const actual2 = creature.activateAndTrace(data, false, sparseConfig)[0];
+    const actual1 = creature.activateAndTrace(data, false)[0];
+    const actual2 = creature.activateAndTrace(data, false)[0];
 
     assertAlmostEquals(actual0, actual1);
     assertAlmostEquals(actual0, actual2);
