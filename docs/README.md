@@ -178,6 +178,8 @@ Drop-in API and configuration material.
   configuration surface. The detail docs under [`config/`](config/) cover
   presets, core evolution, training, discovery, mutation adaptation,
   regularisation, population sizing, workers, logging, and recipes.
+- **[EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md)** — every option of an evolution run
+  with its default, what it accepts and what each one does.
 - **[OPTION_USAGE_AUDIT.md](OPTION_USAGE_AUDIT.md)** — the option-usage scan
   harness (`scripts/audit-option-usage.ts`): how every option key is enumerated
   from source and checked against consumer repositories, the built-in controls,

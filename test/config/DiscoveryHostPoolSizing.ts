@@ -1,16 +1,12 @@
 import { assertEquals } from "@std/assert";
-import {
-  createNeatConfig,
-  DEFAULT_HEAVY_TASK_WORKER_COUNT,
-} from "@config/NeatConfig.ts";
-import {
-  DISCOVERY_PER_WORKER_HEAP_CAP_ENV,
-  DISCOVERY_WORKER_ENVELOPE_ENV,
-} from "@config/DiscoveryWorkerEnvelope.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import {
   DISCOVERY_HEAP_SIZE_ENV,
   type EnvReader,
 } from "@workers/WorkerHeapBudget.ts";
+
+const DISCOVERY_PER_WORKER_HEAP_CAP_ENV = "DISCOVERY_PER_WORKER_HEAP_CAP_MB";
+const DISCOVERY_WORKER_ENVELOPE_ENV = "DISCOVERY_WORKER_ENVELOPE_MB";
 
 /**
  * Guard the three host shapes from GRQ #4069: Discovery must size the worker
@@ -65,7 +61,7 @@ for (const host of HOSTS) {
   Deno.test(
     `${host.name} Discovery pool uses per_worker_cap not process heap (GRQ #4069)`,
     () => {
-      const defaultThreads = host.cpus + DEFAULT_HEAVY_TASK_WORKER_COUNT;
+      const defaultThreads = host.cpus + usualConfig().heavyTaskWorkerCount;
       const memoryBasedMax = Math.floor(
         host.envelopeMB / host.perWorkerCapMB,
       );

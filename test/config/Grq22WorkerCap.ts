@@ -1,8 +1,5 @@
 import { assertEquals } from "@std/assert";
-import {
-  createNeatConfig,
-  DEFAULT_HEAVY_TASK_WORKER_COUNT,
-} from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 
 /**
  * GRQ-22 16 GB heavily-loaded OOM regression guard. Asserts the memory-based
@@ -17,18 +14,18 @@ import {
  *   worker_envelope 1049 MB   → NEAT-AI workerThreadCap.maxMemoryMB
  *   per_worker_cap   256 MB   → NEAT-AI workerThreadCap.estimatedMemoryPerWorkerMB
  *
- * Default threads on GRQ-22 = 10 CPUs + DEFAULT_HEAVY_TASK_WORKER_COUNT(2) = 12.
+ * Default threads on GRQ-22 = 10 CPUs + 2 for heavy tasks = 12.
  */
 
 // Exact GRQ-22 plan values exported by the external production runner.
 const GRQ22_CPUS = 10;
-const GRQ22_DEFAULT_THREADS = GRQ22_CPUS + DEFAULT_HEAVY_TASK_WORKER_COUNT; // 12
+const GRQ22_DEFAULT_THREADS = GRQ22_CPUS + usualConfig().heavyTaskWorkerCount; // 12
 const GRQ22_WORKER_ENVELOPE_MB = 1049;
 const GRQ22_PER_WORKER_CAP_MB = 256;
 
 Deno.test("GRQ-22 OOM cap: default heavy-task thread count is 12 on a 10-CPU host", () => {
   // Locks the 10 + 2 arithmetic the GRQ-22 fixture depends on.
-  assertEquals(DEFAULT_HEAVY_TASK_WORKER_COUNT, 2);
+  assertEquals(usualConfig().heavyTaskWorkerCount, 2);
   assertEquals(GRQ22_DEFAULT_THREADS, 12);
 });
 

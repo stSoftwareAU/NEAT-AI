@@ -1,23 +1,22 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { DEFAULT_MCMC_CONFIG } from "@config/MCMCConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import type { NeatOptionsInput } from "@config/NeatOptions.ts";
 
 Deno.test("MCMCConfig - defaults applied when not specified", () => {
   const config = createNeatConfig({});
-  assertEquals(config.mcmc.enabled, DEFAULT_MCMC_CONFIG.enabled);
+  assertEquals(config.mcmc.enabled, usualConfig().mcmc.enabled);
   assertEquals(
     config.mcmc.initialTemperature,
-    DEFAULT_MCMC_CONFIG.initialTemperature,
+    usualConfig().mcmc.initialTemperature,
   );
-  assertEquals(config.mcmc.minTemperature, DEFAULT_MCMC_CONFIG.minTemperature);
-  assertEquals(config.mcmc.coolingRate, DEFAULT_MCMC_CONFIG.coolingRate);
+  assertEquals(config.mcmc.minTemperature, usualConfig().mcmc.minTemperature);
+  assertEquals(config.mcmc.coolingRate, usualConfig().mcmc.coolingRate);
   assertEquals(
     config.mcmc.targetAcceptanceRate,
-    DEFAULT_MCMC_CONFIG.targetAcceptanceRate,
+    usualConfig().mcmc.targetAcceptanceRate,
   );
-  assertEquals(config.mcmc.adjustmentRate, DEFAULT_MCMC_CONFIG.adjustmentRate);
-  assertEquals(config.mcmc.toleranceRate, DEFAULT_MCMC_CONFIG.toleranceRate);
+  assertEquals(config.mcmc.adjustmentRate, usualConfig().mcmc.adjustmentRate);
+  assertEquals(config.mcmc.toleranceRate, usualConfig().mcmc.toleranceRate);
 });
 
 Deno.test("MCMCConfig - enabled defaults to false (non-breaking)", () => {
@@ -51,13 +50,13 @@ Deno.test("MCMCConfig - partial overrides merge with defaults", () => {
   assertEquals(config.mcmc.enabled, true);
   assertEquals(
     config.mcmc.initialTemperature,
-    DEFAULT_MCMC_CONFIG.initialTemperature,
+    usualConfig().mcmc.initialTemperature,
   );
-  assertEquals(config.mcmc.minTemperature, DEFAULT_MCMC_CONFIG.minTemperature);
-  assertEquals(config.mcmc.coolingRate, DEFAULT_MCMC_CONFIG.coolingRate);
+  assertEquals(config.mcmc.minTemperature, usualConfig().mcmc.minTemperature);
+  assertEquals(config.mcmc.coolingRate, usualConfig().mcmc.coolingRate);
   assertEquals(
     config.mcmc.targetAcceptanceRate,
-    DEFAULT_MCMC_CONFIG.targetAcceptanceRate,
+    usualConfig().mcmc.targetAcceptanceRate,
   );
 });
 

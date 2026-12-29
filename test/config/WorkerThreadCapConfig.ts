@@ -1,18 +1,13 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import {
-  createNeatConfig,
-  DEFAULT_HEAVY_TASK_WORKER_COUNT,
-} from "@config/NeatConfig.ts";
-import { DEFAULT_WORKER_THREAD_CAP_CONFIG } from "@config/WorkerThreadCapConfig.ts";
-import {
-  DISCOVERY_PER_WORKER_HEAP_CAP_ENV,
-  DISCOVERY_WORKER_ENVELOPE_ENV,
-} from "@config/DiscoveryWorkerEnvelope.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import {
   DISCOVERY_HEAP_SIZE_ENV,
   type EnvReader,
 } from "@workers/WorkerHeapBudget.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
+
+const DISCOVERY_PER_WORKER_HEAP_CAP_ENV = "DISCOVERY_PER_WORKER_HEAP_CAP_MB";
+const DISCOVERY_WORKER_ENVELOPE_ENV = "DISCOVERY_WORKER_ENVELOPE_MB";
 
 /**
  * An environment holding exactly `values`. Injected into `createNeatConfig`
@@ -40,9 +35,9 @@ function makeRecordingLogger(): {
 }
 
 Deno.test("WorkerThreadCapConfig - default values are sensible", () => {
-  assertEquals(DEFAULT_WORKER_THREAD_CAP_CONFIG.maxMemoryMB, 0);
+  assertEquals(usualConfig().workerThreadCap.maxMemoryMB, 0);
   assertEquals(
-    DEFAULT_WORKER_THREAD_CAP_CONFIG.estimatedMemoryPerWorkerMB,
+    usualConfig().workerThreadCap.estimatedMemoryPerWorkerMB,
     2048,
   );
 });
@@ -125,7 +120,7 @@ Deno.test("WorkerThreadCapConfig - partial overrides merge with defaults", () =>
   assertEquals(config.workerThreadCap.maxMemoryMB, 8192);
   assertEquals(
     config.workerThreadCap.estimatedMemoryPerWorkerMB,
-    DEFAULT_WORKER_THREAD_CAP_CONFIG.estimatedMemoryPerWorkerMB,
+    usualConfig().workerThreadCap.estimatedMemoryPerWorkerMB,
   );
 });
 
@@ -181,7 +176,7 @@ Deno.test("WorkerThreadCapConfig - backwards compatible when not set", () => {
   assertEquals(config.workerThreadCap.estimatedMemoryPerWorkerMB, 2048);
   // threads default = cores + heavy partition so fast pool saturates CPUs
   const expected = Math.max(1, navigator.hardwareConcurrency ?? 1) +
-    DEFAULT_HEAVY_TASK_WORKER_COUNT;
+    usualConfig().heavyTaskWorkerCount;
   assertEquals(config.threads, expected);
 });
 
@@ -290,7 +285,7 @@ Deno.test("worker thread cap — disabled when Discovery envelope env unset", ()
   assertEquals(config.workerThreadCap.maxMemoryMB, 0);
   assertEquals(config.workerThreadCap.estimatedMemoryPerWorkerMB, 2048);
   const expected = Math.max(1, navigator.hardwareConcurrency ?? 1) +
-    DEFAULT_HEAVY_TASK_WORKER_COUNT;
+    usualConfig().heavyTaskWorkerCount;
   assertEquals(config.threads, expected);
 });
 

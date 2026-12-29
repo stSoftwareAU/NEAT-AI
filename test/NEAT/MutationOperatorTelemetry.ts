@@ -8,10 +8,10 @@
  * of offspring that never reached evaluation.
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
-import { DEFAULT_MCMC_CONFIG } from "@config/MCMCConfig.ts";
 import { MCMCDiagnostics } from "@neat/MCMCDiagnostics.ts";
 import { MULTI_OPERATOR_ATTRIBUTION_NOTE } from "@neat/MutationOperatorReport.ts";
 import {
@@ -380,7 +380,7 @@ Deno.test("MutationOperatorTelemetry: recordEvaluated for an untracked creature 
 Deno.test("MutationOperatorTelemetry: aggregate M-H totals reconcile with MCMCDiagnostics", () => {
   const telemetry = new MutationOperatorTelemetry();
   const diagnostics = new MCMCDiagnostics({
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: true,
   });
 
