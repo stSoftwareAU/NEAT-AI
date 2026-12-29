@@ -27,12 +27,23 @@ import type {
 } from "@architecture/training/NativeBackpropLibrary.ts";
 import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
-/** `training.dataset`: what a data directory holds, or that it is not there. */
+/**
+ * `training.dataset` found the dataset missing: the directory, or a `.bin` file
+ * that vanished from it between listing and sizing.
+ */
+export type DatasetMissing =
+  | { missing: "directory" }
+  | { missing: "file"; path: string };
+
+/**
+ * `training.dataset`: what a data directory holds, or what is missing from it.
+ * A folder or file that is there but cannot be read is `UNREADABLE`.
+ */
 export function trainingDataset(
   dataDir: string,
   recordBytes: number,
   disableRandomSamples?: boolean,
-): { files: number; records: number; draws: number } | { missing: true } {
+): { files: number; records: number; draws: number } | DatasetMissing {
   return callNeatAi(
     "training.dataset",
     { dataDir, recordBytes, disableRandomSamples },

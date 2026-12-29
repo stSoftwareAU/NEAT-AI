@@ -9,6 +9,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import {
   assertDatasetFilesIntact,
+  datasetMissingError,
   openDatasetFileSync,
   readDatasetDirEntriesSync,
   readDatasetFileSync,
@@ -147,4 +148,33 @@ Deno.test("readDatasetDirEntriesSync - existing directory lists entries", () => 
   } finally {
     Deno.removeSync(dir, { recursive: true });
   }
+});
+
+Deno.test("datasetMissingError - a missing directory is DIRECTORY_MISSING naming dataDir", () => {
+  const dir = "/no-such-dataset/train";
+  const error = datasetMissingError({ missing: "directory" }, dir);
+  assertEquals(error.reason, "DIRECTORY_MISSING");
+  assertEquals(error.path, dir);
+  assertEquals(error.message.includes(dir), true);
+});
+
+Deno.test("datasetMissingError - a missing file is FILE_MISSING naming the file", () => {
+  const file = "/no-such-dataset/B-2026.bin";
+  const error = datasetMissingError({ missing: "file", path: file }, "unused");
+  assertEquals(error.reason, "FILE_MISSING");
+  assertEquals(error.path, file);
+  assertEquals(error.message.includes(file), true);
+});
+
+Deno.test("datasetMissingError - a missing file words its message as the read path does", () => {
+  const file = "/no-such-dataset/B-2026.bin";
+  const fromRead = assertThrows(
+    () => openDatasetFileSync(file),
+    DatasetError,
+  );
+  const fromSurvey = datasetMissingError(
+    { missing: "file", path: file },
+    "unused",
+  );
+  assertEquals(fromSurvey.message, fromRead.message);
 });

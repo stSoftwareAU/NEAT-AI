@@ -20,7 +20,10 @@ export type DatasetErrorReason =
   | "DIRECTORY_MISSING"
   /** A `.bin` file disappeared between listing and reading it. */
   | "FILE_MISSING"
-  /** The dataset is there but could not be read, e.g. permission denied. */
+  /**
+   * The dataset directory is there but cannot be read, e.g. permission denied;
+   * or a `.bin` file in it cannot be sized for a reason other than vanishing.
+   */
   | "UNREADABLE"
   /** The directory exists but holds no `.bin` training files. */
   | "NO_DATA_FILES"

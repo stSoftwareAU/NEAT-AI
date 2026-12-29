@@ -45,8 +45,8 @@ Discovery's failure cache is part of NEAT-AI's own Rust library
 ([RUST_LIBRARY.md](../RUST_LIBRARY.md)), which is separate from
 NEAT-AI-Discovery's. Every machine that runs discovery needs both. Training
 calls `libneat_ai` too (Issue #4489), as well as `libneat_ai_backpropagation`.
-The package on JSR does not carry it, so install it from a checkout of this
-repository:
+The package on JSR does not carry `libneat_ai`, so install it from a checkout of
+this repository:
 
 ```bash
 cd NEAT-AI

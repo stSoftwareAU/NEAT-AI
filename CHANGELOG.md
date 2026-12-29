@@ -101,12 +101,13 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   through `training.*` calls of `libneat_ai`. Training now needs `libneat_ai` as
   well as `libneat_ai_backpropagation`, and `evolveDir` with `trainPerGen` above
   0 stops at start-up when it cannot be loaded, or is too old to have those
-  calls. Rust checks the run's deadline before each unbounded finalisation
-  stage, the last one being validation of the compacted copy. If the deadline
-  has passed before that validation starts, no further stage starts and the
-  trained creature is returned without a compacted copy; if it passes during
-  validation, the copy is still returned. A run that returns from the engine
-  after its deadline runs no finalisation stage except dropping synthetic
+  calls. An infinite `iterations` is now refused with `ConfigurationError`
+  (`NOT_FINITE`). Rust checks the run's deadline before each unbounded
+  finalisation stage, the last one being validation of the compacted copy. If
+  the deadline has passed before that validation starts, no further stage starts
+  and the trained creature is returned without a compacted copy; if it passes
+  during validation, the copy is still returned. A run that returns from the
+  engine after its deadline runs no finalisation stage except dropping synthetic
   probes. `timedOut` still means that the engine itself stopped the run. Synapse
   tags, which the engine leaves out, now survive training. Update the library
   together with the package: `./scripts/runlib.sh`.

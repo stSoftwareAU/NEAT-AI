@@ -6,6 +6,7 @@
  */
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
+import { stub } from "@std/testing/mock";
 import { Creature } from "@creature";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
@@ -97,24 +98,29 @@ Deno.test("TrainingSetup - dataFiles finds .bin files only", () => {
 
 Deno.test("TrainingSetup - prepareTraining applies options", () => {
   const creature = new Creature(3, 2, { layers: [{ count: 2 }] });
-  const setup = prepareTraining(
-    creature,
-    {
-      iterations: 7,
-      targetError: 0.01,
-      trainingSampleRate: 0.5,
-      feedbackLoop: true,
-      trainingTimeOutMinutes: 3,
-    },
-    "abcd1234",
-  );
+  let setup: ReturnType<typeof prepareTraining>;
+  {
+    // Fix the clock for the call only: the timeout is now + 3 minutes.
+    using _now = stub(Date, "now", () => 1_000);
+    setup = prepareTraining(
+      creature,
+      {
+        iterations: 7,
+        targetError: 0.01,
+        trainingSampleRate: 0.5,
+        feedbackLoop: true,
+        trainingTimeOutMinutes: 3,
+      },
+      "abcd1234",
+    );
+  }
 
   assertEquals(setup.ID, "abcd1234");
   assertEquals(setup.iterations, 7);
   assertEquals(setup.targetError, 0.01);
   assertEquals(setup.trainingSampleRate, 0.5);
   assertEquals(setup.feedbackLoop, true);
-  assert(setup.timeoutTS > 0, "the relative budget sets a timeout");
+  assertEquals(setup.timeoutTS, 181_000);
   assertEquals(setup.syntheticKeys, undefined);
 });
 

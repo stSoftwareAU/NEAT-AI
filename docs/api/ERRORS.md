@@ -77,7 +77,8 @@ is one of the `DatasetErrorReason` values:
 - `"DIRECTORY_MISSING"` — the dataset directory itself is gone.
 - `"FILE_MISSING"` — a `.bin` file disappeared between listing and reading it.
 - `"UNREADABLE"` — the dataset directory is there but cannot be read (e.g.
-  permission denied); thrown by training.
+  permission denied), or a `.bin` file in it cannot be sized for a reason other
+  than vanishing; `path` names whichever it was. Thrown by training.
 - `"NO_DATA_FILES"` — the directory exists but holds no `.bin` training files.
 - `"CORRUPT_DATA"` — the data is there but malformed, e.g. a `.bin` file that is
   not a whole number of records. No other scoring backend is tried.

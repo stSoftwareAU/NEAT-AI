@@ -12,7 +12,7 @@ import type { CostInterface } from "@costs/CostInterface.ts";
 import type { Creature } from "@creature";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { datasetDirectoryMissingError } from "@architecture/DatasetIO.ts";
+import { datasetMissingError } from "@architecture/DatasetIO.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import { trainingDataset } from "@architecture/training/RustTrainingPolicy.ts";
 import {
@@ -101,7 +101,7 @@ function prepareTrainDir(
     (creature.input + creature.output) * 4,
     options.disableRandomSamples,
   );
-  if ("missing" in dataset) throw datasetDirectoryMissingError(dataDir);
+  if ("missing" in dataset) throw datasetMissingError(dataset, dataDir);
   assert(dataset.files > 0, "No binary files found in the data directory");
   // The shuffled file order was never used; its draws, one per file, are kept
   // so a seeded run repeats.

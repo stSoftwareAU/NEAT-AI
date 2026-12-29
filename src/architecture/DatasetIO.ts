@@ -18,6 +18,7 @@
 
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { DatasetError } from "@errors/DatasetError.ts";
+import type { DatasetMissing } from "@architecture/training/RustTrainingPolicy.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 
 /**
@@ -135,6 +136,23 @@ export function datasetDirectoryMissingError(dataDir: string): DatasetError {
 }
 
 /**
+ * The {@link DatasetError} for a `training.dataset` answer that found the
+ * dataset missing: the directory, or a `.bin` file that vanished from it.
+ *
+ * @param missing - The answer from `trainingDataset`
+ * @param dataDir - The dataset directory the answer was for
+ * @returns `DIRECTORY_MISSING` naming `dataDir`, or `FILE_MISSING` naming the file
+ */
+export function datasetMissingError(
+  missing: DatasetMissing,
+  dataDir: string,
+): DatasetError {
+  return missing.missing === "directory"
+    ? datasetDirectoryMissingError(dataDir)
+    : missingFileError(missing.path);
+}
+
+/**
  * Scans a data directory for binary training files.
  *
  * This function reads a directory and returns information about available
@@ -246,11 +264,16 @@ function partialRecordError(
 
 function translateMissingFile(error: unknown, filePath: string): unknown {
   if (error instanceof Deno.errors.NotFound) {
-    return new DatasetError(
-      `training data file ${filePath} disappeared mid-run`,
-      "FILE_MISSING",
-      filePath,
-    );
+    return missingFileError(filePath);
   }
   return error;
+}
+
+/** The one diagnostic for a `.bin` file that has vanished. */
+function missingFileError(filePath: string): DatasetError {
+  return new DatasetError(
+    `training data file ${filePath} disappeared mid-run`,
+    "FILE_MISSING",
+    filePath,
+  );
 }

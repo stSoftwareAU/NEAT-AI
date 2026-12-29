@@ -1,6 +1,6 @@
 //! The `training.*` calls: their JSON, over [`crate::training`].
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use neat_core::{JsonObject, JsonValue};
 
@@ -141,12 +141,12 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
 }
 
 fn survey(request: &Request) -> Result<Answer, Error> {
-    let size = dataset::survey(
+    let found = dataset::survey(
         request.path("dataDir")?,
         request.number("recordBytes")? as u64,
     )?;
-    Ok(match size {
-        Some(size) => vec![
+    Ok(match found {
+        dataset::Survey::Found(size) => vec![
             ("files", JsonValue::Number(size.files as f64)),
             ("records", JsonValue::Number(size.records as f64)),
             (
@@ -156,8 +156,21 @@ fn survey(request: &Request) -> Result<Answer, Error> {
                 ),
             ),
         ],
-        None => vec![("missing", JsonValue::Bool(true))],
+        dataset::Survey::DirectoryMissing => missing(None),
+        dataset::Survey::FileMissing(path) => missing(Some(&path)),
     })
+}
+
+/// `{"missing":"directory"}`, or `{"missing":"file","path":...}` for a `.bin`
+/// file that vanished.
+fn missing(file: Option<&Path>) -> Answer {
+    match file {
+        None => vec![("missing", text("directory"))],
+        Some(path) => vec![
+            ("missing", text("file")),
+            ("path", text(&path.to_string_lossy())),
+        ],
+    }
 }
 
 fn refuse(request: &Request) -> Result<Answer, Error> {
@@ -450,7 +463,11 @@ fn object(fields: Vec<(&str, JsonValue)>) -> JsonValue {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::super::answer;
+    use super::{missing, object};
+    use crate::js_text::compact;
 
     fn check(request: &str, expected: &str) {
         assert_eq!(answer(request).as_deref(), Ok(expected), "{request}");
@@ -478,7 +495,15 @@ mod tests {
         );
         check(
             &format!(r#"{{"call":"training.dataset","dataDir":"{dir}/none","recordBytes":8}}"#),
-            r#"{"missing":true}"#,
+            r#"{"missing":"directory"}"#,
+        );
+    }
+
+    #[test]
+    fn a_vanished_file_is_missing_with_its_path() {
+        assert_eq!(
+            compact(&object(missing(Some(Path::new("B-2026.bin"))))),
+            r#"{"missing":"file","path":"B-2026.bin"}"#
         );
     }
 

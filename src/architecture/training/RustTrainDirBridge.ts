@@ -33,9 +33,12 @@
  * finalisation stages (Issue #4394). A legacy library never receives the
  * deadline, and a run with a deadline on one logs a warning once per library.
  *
- * Policy (Issue #4489): what is refused, the request's fields and how the
- * response is read are Rust's, through `RustTrainingPolicy.ts`. This module is
- * the transport: the library checks, the call and the work directory.
+ * Policy (Issue #4489): the refusals for a request the library cannot honour,
+ * the request's fields and how the response is read are Rust's, through
+ * `RustTrainingPolicy.ts`. This module keeps the checks that stay in
+ * TypeScript: removed options, unsupported costs, output-weight shape and
+ * values, and a missing library. It is also the transport: the library call and
+ * the work directory.
  *
  * Backend report (Issue #4146): each native train writes one
  * `[training-backend]` line before invoking native training (see
@@ -362,9 +365,10 @@ const legacyDeadlineWarnedBackends = new Set<string>();
 
 /**
  * Warn once per backend that a run with a deadline reaches a trainer that
- * cannot enforce it (Issue #4119). The run itself is unchanged. The warning
- * goes through the training reporter, so a worker relays it to the parent
- * (Issue #4146).
+ * cannot enforce it (Issue #4119). The engine still trains to the end; a run
+ * that comes back after its deadline is returned without a compacted copy. The
+ * warning goes through the training reporter, so a worker relays it to the
+ * parent (Issue #4146).
  */
 function warnLegacyDeadlineOnce(backendKey: string, backend: string): void {
   if (legacyDeadlineWarnedBackends.has(backendKey)) return;
