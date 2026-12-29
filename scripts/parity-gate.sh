@@ -106,7 +106,7 @@ if [ "$DRY_RUN" = true ]; then
   [ "$RUN_POLICY" = true ] && progress "Core dependency policy check"
   [ "$RUN_SYNC" = true ] && progress "WASM package sync from NEAT-AI-core pin"
   [ "$RUN_RUST" = true ] && progress "Rust library build and tests"
-  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + discovery caches + candidate selection + candidate construction + discovery search)"
+  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + discovery caches + candidate selection + candidate construction + discovery search + discovery cycle)"
   echo ""
   echo "Total: $TOTAL step(s)"
   exit 0
@@ -133,7 +133,7 @@ if [ "$RUN_RUST" = true ]; then
 fi
 
 if [ "$RUN_DENO" = true ]; then
-  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + discovery caches + candidate selection + candidate construction + discovery search)..."
+  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + discovery caches + candidate selection + candidate construction + discovery search + discovery cycle)..."
   NEAT_AI_LIB_PATH="$REPO_ROOT/target/release" deno test --config ./deno.json \
     --allow-read \
     --allow-write \
@@ -151,7 +151,8 @@ if [ "$RUN_DENO" = true ]; then
     test/discovery/SuccessCacheParity.ts \
     test/discovery/CandidateSelectionParity.ts \
     test/discovery/CandidateConstructionParity.ts \
-    test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts
+    test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts \
+    test/discovery/DiscoveryRunner.ts
 fi
 
 echo ""

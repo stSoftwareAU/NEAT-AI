@@ -12,47 +12,52 @@ pub fn compact(value: &JsonValue) -> String {
 
 /// `JSON.stringify(value, null, 2)`.
 pub fn pretty(value: &JsonValue) -> String {
+    indented(value, 2)
+}
+
+/// `JSON.stringify(value, null, by)`.
+pub fn indented(value: &JsonValue, by: usize) -> String {
     let mut out = String::new();
-    write_pretty(value, 0, &mut out);
+    write_pretty(value, &" ".repeat(by), 0, &mut out);
     out
 }
 
-fn write_pretty(value: &JsonValue, depth: usize, out: &mut String) {
+fn write_pretty(value: &JsonValue, by: &str, depth: usize, out: &mut String) {
     match value {
         JsonValue::Array(items) if !items.is_empty() => {
             out.push('[');
             for (index, item) in items.iter().enumerate() {
-                start_line(index, depth + 1, out);
-                write_pretty(item, depth + 1, out);
+                start_line(index, by, depth + 1, out);
+                write_pretty(item, by, depth + 1, out);
             }
-            end_line(depth, out);
+            end_line(by, depth, out);
             out.push(']');
         }
         JsonValue::Object(object) if !object.is_empty() => {
             out.push('{');
             for (index, (key, item)) in object.iter().enumerate() {
-                start_line(index, depth + 1, out);
+                start_line(index, by, depth + 1, out);
                 write_string(key, out);
                 out.push_str(": ");
-                write_pretty(item, depth + 1, out);
+                write_pretty(item, by, depth + 1, out);
             }
-            end_line(depth, out);
+            end_line(by, depth, out);
             out.push('}');
         }
         simple => simple.write(out),
     }
 }
 
-fn start_line(index: usize, depth: usize, out: &mut String) {
+fn start_line(index: usize, by: &str, depth: usize, out: &mut String) {
     if index > 0 {
         out.push(',');
     }
-    end_line(depth, out);
+    end_line(by, depth, out);
 }
 
-fn end_line(depth: usize, out: &mut String) {
+fn end_line(by: &str, depth: usize, out: &mut String) {
     out.push('\n');
-    out.push_str(&"  ".repeat(depth));
+    out.push_str(&by.repeat(depth));
 }
 
 /// `String(value)`.

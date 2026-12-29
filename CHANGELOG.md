@@ -218,6 +218,25 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - A step that was given up is not mentioned again when it fails later.
   - The text of an error no longer begins with the name of the call.
 
+- **BREAKING — Issue #4472:** Rust, in `libneat_ai`, runs the whole of
+  `Creature.discoveryDir()`: the search, the creatures to try, their scoring by
+  NEAT-AI-scorer, the choice of the best, the caches, the summary and the
+  archive. The TypeScript that did is deleted. The same findings and errors give
+  the same creatures, choices, files and log lines. Update the library together
+  with the package: `./scripts/runlib.sh`.
+
+  What differs:
+
+  - Candidates are scored in threads of the library, not in Deno workers. So a
+    cost written in JavaScript cannot be used, and `WorkerInitFailedError` no
+    longer comes from `discoveryDir()`.
+  - Which candidates are tried follows the `seed` option.
+  - A data folder with no training files is a `DiscoveryError`, not a
+    `DatasetError`.
+  - `discoveryDir()` no longer leaves a `worker-result-checkpoint.json` in the
+    folder of the run.
+  - `DiscoveryRunner` takes no `workerFactory`, `candidateBuilder` or
+    `rustDiscoveryEnabled`.
 - **BREAKING — Issue #4471:** `Creature.record()` is gone. It shared the error
   of one sample out over a creature's neurons, for discovery to write down. Rust
   has done both since discovery's recording moved to `libneat_ai`, and nothing

@@ -43,10 +43,6 @@ interface Look {
 /**
  * Searches for structural improvements of one creature: records what it does
  * with the training data in `dataDir`, analyses that, and says what might help.
- *
- * The Rust library does all of that in one call. Here is what only this side
- * knows: the options, the memory that Deno holds, whether the worker is about to
- * end, and where the log goes.
  */
 export async function recordDirectory(
   creature: Creature,
@@ -54,9 +50,8 @@ export async function recordDirectory(
   config: NeatConfig,
 ): Promise<DiscoverResult> {
   const ID = CreatureUtil.makeUUID(creature);
-  const verbose = config.verbose || config.log > 0;
   if (!isRustDiscoveryEnabled()) {
-    if (verbose) {
+    if (config.verbose || config.log > 0) {
       const teardown = discoveryTeardownReason();
       getLogger().warn(
         `🔧 Discovery skipped: ${
@@ -68,7 +63,30 @@ export async function recordDirectory(
     }
     return { ID, analysisOutcome: "skipped-discovery-unavailable" };
   }
+  const found = await callDiscovery<Omit<DiscoverResult, "ID">>(
+    "discovery.discover",
+    creature,
+    dataDir,
+    config,
+  );
+  return { ID, ...found };
+}
 
+/**
+ * Makes a `call` that searches for improvements of `creature`, with the training
+ * data in `dataDir`. `fields` are what that call needs besides.
+ *
+ * The Rust library does all of the work. Here is what only this side knows: the
+ * options, the memory that Deno holds, whether the worker is about to end, and
+ * where the log goes.
+ */
+export async function callDiscovery<Answer>(
+  call: "discovery.discover" | "discovery.run",
+  creature: Creature,
+  dataDir: string,
+  config: NeatConfig,
+  fields: Record<string, unknown> = {},
+): Promise<Answer> {
   const folder = config.discoveryBaseDirectory ?? defaultFolder();
   cleanOrphanedDiscoveryDirs(folder);
   const run = crypto.randomUUID();
@@ -84,48 +102,45 @@ export async function recordDirectory(
   const gpu = await openGpu();
   const looks = setInterval(look, LOOK_EVERY);
   try {
-    const found = await callNeatAiAsync<Omit<DiscoverResult, "ID">>(
-      "discovery.discover",
-      {
-        run,
-        id: ID,
-        creature: exportJSON(creature),
-        data: dataDir,
-        folder,
-        keepFiles: config.discoveryDisableCleanup,
-        reuseRecording: config.discoverySkipRecordPhase,
-        sampleRate: config.discoverySampleRate,
-        batchSize: config.discoveryBatchSize,
-        recordsPerChunk: Math.max(1, config.discoveryRustFlushRecords),
-        bytesPerChunk: Math.max(1, config.discoveryRustFlushBytes),
-        minimumCoverage: config.discoveryMinRecordCoverage,
-        recordingTime: Math.min(
-          LONGEST,
-          config.discoveryRecordTimeOutMinutes * MINUTE,
-        ),
-        analysisTime: Math.min(
-          LONGEST,
-          config.discoveryAnalysisTimeoutMinutes * MINUTE,
-        ),
-        hardDeadline: config.discoveryHardDeadlineTS,
-        neurons: config.discoveryMaxNeurons,
-        neuronsAtATime: config.discoveryAnalysisChunkSize,
-        timePerAnalysis: config.discoveryAnalysisPerChunkMaxMs,
-        neuronsFirst: focusNeuronUuids(
-          creature,
-          config.discoveryFocusNeuronUUIDs,
-        ),
-        costOfGrowth: config.costOfGrowth,
-        costName: config.costName,
-        memory: config.memory,
-        usage: memoryUsage(),
-        gpuLifecycle: gpu.lifecycle,
-        gpuReason: gpu.reason,
-        verbose,
-        seed: seedForElsewhere(),
-      },
-    );
-    return { ID, ...found };
+    return await callNeatAiAsync<Answer>(call, {
+      run,
+      id: CreatureUtil.makeUUID(creature),
+      creature: exportJSON(creature),
+      data: dataDir,
+      folder,
+      keepFiles: config.discoveryDisableCleanup,
+      reuseRecording: config.discoverySkipRecordPhase,
+      sampleRate: config.discoverySampleRate,
+      batchSize: config.discoveryBatchSize,
+      recordsPerChunk: Math.max(1, config.discoveryRustFlushRecords),
+      bytesPerChunk: Math.max(1, config.discoveryRustFlushBytes),
+      minimumCoverage: config.discoveryMinRecordCoverage,
+      recordingTime: Math.min(
+        LONGEST,
+        config.discoveryRecordTimeOutMinutes * MINUTE,
+      ),
+      analysisTime: Math.min(
+        LONGEST,
+        config.discoveryAnalysisTimeoutMinutes * MINUTE,
+      ),
+      hardDeadline: config.discoveryHardDeadlineTS,
+      neurons: config.discoveryMaxNeurons,
+      neuronsAtATime: config.discoveryAnalysisChunkSize,
+      timePerAnalysis: config.discoveryAnalysisPerChunkMaxMs,
+      neuronsFirst: focusNeuronUuids(
+        creature,
+        config.discoveryFocusNeuronUUIDs,
+      ),
+      costOfGrowth: config.costOfGrowth,
+      costName: config.costName,
+      memory: config.memory,
+      usage: memoryUsage(),
+      gpuLifecycle: gpu.lifecycle,
+      gpuReason: gpu.reason,
+      verbose: config.verbose || config.log > 0,
+      seed: seedForElsewhere(),
+      ...fields,
+    });
   } finally {
     clearInterval(looks);
     try {

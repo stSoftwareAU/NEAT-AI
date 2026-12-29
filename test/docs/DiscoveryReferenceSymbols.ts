@@ -2,7 +2,7 @@
  * Issue #3695 — fact-check guard for the symbols, paths and signatures cited by
  * the Discovery reference documents.
  *
- * The audit found four families of dead reference:
+ * The audit found these families of dead reference:
  *
  *   1. `docs/DISCOVERY_DIR.md` cited `Creature.toJSON()`; the export API is
  *      `exportJSON()` / `exportSnapshotJSON()`.
@@ -10,9 +10,7 @@
  *      `focus-analysis/<discoveryID>/<timestamp>-focus-selection…json`; they are
  *      written as `focus-selection[-retry-N].json` inside the creature's temp
  *      directory (`.discovery/<creatureUuid>/`), with no timestamp prefix.
- *   3. `docs/DISCOVERY_ARCHITECTURE.md` named `getSuccessfulRemovalNeuronUUIDs()`;
- *      the real export is `getSuccessfulRemovalNeuronIds()`.
- *   4. `docs/api/DISCOVERY.md` documented four disk-space signatures that take
+ *   3. `docs/api/DISCOVERY.md` documented four disk-space signatures that take
  *      neither the parameters nor the arity of the real functions.
  *
  * Plus a broken shell sample in `docs/DISCOVERY_GUIDE.md` whose continuations
@@ -32,7 +30,6 @@ import {
   logDiscoveryDiskUsage,
   preFlightDiskSpaceCheck,
 } from "../../mod.ts";
-import { getSuccessfulRemovalNeuronIds } from "@discovery/SuccessCache.ts";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
@@ -151,27 +148,6 @@ Deno.test("DISCOVERY_DIR.md: focus-selection traces are documented where they ar
   assert(
     !/\{timestamp\}-focus-selection/.test(dirDoc),
     "DISCOVERY_DIR.md must not document a timestamp-prefixed trace filename",
-  );
-});
-
-Deno.test("DISCOVERY_ARCHITECTURE.md: success-cache query method exists under the documented name", () => {
-  // Behaviour anchor: the real export, called on a missing cache directory.
-  assertEquals(
-    getSuccessfulRemovalNeuronIds("/tmp/neat-ai-no-such-success-cache").size,
-    0,
-    "getSuccessfulRemovalNeuronIds() returns an empty set for a missing cache",
-  );
-});
-
-Deno.test("DISCOVERY_ARCHITECTURE.md: success-cache query is documented by its real name", async () => {
-  const doc = await Deno.readTextFile(ARCH_DOC);
-  assert(
-    doc.includes("getSuccessfulRemovalNeuronIds()"),
-    "architecture doc must name getSuccessfulRemovalNeuronIds()",
-  );
-  assert(
-    !doc.includes("getSuccessfulRemovalNeuronUUIDs"),
-    "architecture doc must not name the non-existent …NeuronUUIDs symbol",
   );
 });
 

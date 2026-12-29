@@ -214,40 +214,29 @@ graph TD
     classDef replay fill:#1abc9c,stroke:#16a085,color:#fff
     classDef utilities fill:#34495e,stroke:#2c3e50,color:#fff
 
-    DR["DiscoveryRunner.ts\nMain orchestrator"]:::orchestrator
-    DRT["DiscoveryRunnerTypes.ts\nPipeline I/O types"]:::orchestrator
-    DRE["DiscoveryRunnerEvaluation.ts\nBatch evaluation + cache recording"]:::orchestrator
+    DR["DiscoveryRunner.ts\nChecks the options, then one call for a whole cycle"]:::orchestrator
 
-    DR --> DRT & DRE
+    subgraph crate["neat-ai crate (neat-ai/src/discovery/)"]
+        CY["cycle/\nBaseline, scoring in threads, the best change,\nevaluation summary, archive"]:::orchestrator
+        SE["search/\nRecording and analysis"]:::orchestrator
+        NC["construction/\nSingles, combinations, additions from\nthe success cache, descriptions, replay"]:::candidates
+        CS["candidate_selection.rs\nWhich changes to try"]:::filtering
+        CA["success_cache.rs, failure_cache.rs,\neviction.rs, subnetwork_index.rs\nWhat was tried before"]:::cache
 
-    subgraph candidates["Candidate Building"]
-        DC["DiscoveryCandidates.ts\nCandidate building coordinator"]:::candidates
-        NC["neat-ai crate (Rust), construction/\nSingles, combinations, additions from\nthe success cache, descriptions, replay"]:::candidates
-
-        DC --> NC
+        CY --> SE & NC & CS & CA
     end
 
-    subgraph filtering["Candidate Filtering"]
-        CF["CandidateFiltering.ts\nFailure-cache lookups, then the choice in Rust"]:::filtering
-    end
+    DR --> CY
 
-    subgraph caching["Cache Layer"]
-        SC["SuccessCache.ts\nSuccessful candidate storage"]:::cache
-        FC["FailureCache.ts\nFailed candidate lookup & storage"]:::cache
-        DCE["DiscoveryCacheEviction.ts\nCache pruning & retention"]:::cache
-        NA["neat-ai crate (Rust)\nCache keys, entries & eviction,\nchoice of candidates"]:::cache
-
-        SC & FC & DCE --> NA
-    end
-
-    CF --> NA
-
-    subgraph diag["Diagnostics & Validation"]
-        DD["DiscoveryDiagnostics.ts\nPer-changeType success/failure rates"]:::diagnostics
-        DES["DiscoveryEvaluationSummary.ts\nPer-candidate evaluation records"]:::diagnostics
+    subgraph left["Still used by replay and by evolution"]
+        DC["DiscoveryCandidates.ts\nMakes one candidate"]:::candidates
+        SC["SuccessCache.ts\nReads and archives successes"]:::cache
         DF["DiscoveryFormatting.ts\nFormatting utilities"]:::diagnostics
         DPV["DiscoveryPostValidate.ts\nPost-evaluation validation"]:::diagnostics
     end
+
+    DC --> NC
+    SC --> CA
 
     subgraph replayGroup["Replay System"]
         RH["ReplayHelpers.ts\nCache replay utilities"]:::replay
@@ -261,28 +250,23 @@ graph TD
 
     subgraph utils["Utilities"]
         PDQ["PriorityDiscoveryQueue.ts\nTask queue management"]:::utilities
-        BS["BrittlenessScorer.ts\nRobustness scoring"]:::utilities
         DSM["DiskSpaceMonitor.ts\nPre-flight disk space checks"]:::utilities
         DT["DiscoveryTimeout.ts\nTimeout management"]:::utilities
         DCL["DiscoveryCleanup.ts\nPost-run cleanup"]:::utilities
     end
 
-    DR --> DC
-    DR --> CF
-    DR --> SC & FC & DCE
-    DR --> DD & DES & DF & DPV
-    DR --> DRR
-    DR --> PDQ & BS & DSM & DT & DCL
+    DRR --> SC & PDQ
+    DR --> DSM
 ```
 
 #### 🧹 Run-directory lifecycle
 
 `.discovery/<uuid>/` belongs to one discovery run. The search
 (`neat-ai/src/discovery/search/folder.rs`) makes it, puts a lock file in it, and
-removes it **before** it answers. So the `worker-result-checkpoint.json` that
-the worker writes there next is not removed with it (GRQ #4609). A removal that
-fails is tried three times, 50 ms apart, and then logged as an error with the
-names of what is left.
+removes it **before** it answers. So the `worker-result-checkpoint.json` that a
+worker of `evolveDir()` writes there next is not removed with it (GRQ #4609). A
+removal that fails is tried three times, 50 ms apart, and then logged as an
+error with the names of what is left.
 
 A checkpoint that cannot be written is logged at error level and reported as
 **no** checkpoint — `resultCheckpointPath` is omitted rather than naming a file
@@ -388,7 +372,7 @@ stateDiagram-v2
     state "1. CREATION\nRust analysis suggests\na structural change" as S1
     state "2. APPLICATION\nChange applied to a clone\nof base creature\n(validate-then-fix)" as S2
     state "3. FILTERING\nFailure cache lookup\nCategory diversity\nWeighted sampling" as S3
-    state "4. EVALUATION\nScore on training data\nvia worker thread" as S4
+    state "4. EVALUATION\nScore on training data\nin a thread of its own" as S4
     state "5. CACHING\nSuccess &rarr; success cache\nFailure &rarr; failure cache" as S5
     state "Cached failure? Skip." as Skip
     state "Not selected? Discard." as Discard
@@ -432,6 +416,11 @@ stateDiagram-v2
 | `combo-add-remove`       | Phase 1         | Combined addition + removal                       |
 | `combo-add-change`       | Phase 1         | Combined addition + squash change                 |
 | `combo-best-of-category` | Phase 2         | Best candidate from each category                 |
+
+> [!NOTE]
+> A cycle builds single changes only in Phase 1. So it never proposes
+> `cache-informed-removal`, `combo-add-remove`, `combo-add-change` or
+> `combo-best-of-category` at present. The crate can build them.
 
 ### ✂️ Hidden-neuron removal is NEAT-AI-core's (Issue #3975)
 
@@ -533,13 +522,6 @@ candidate.
 **De-duplication:** When a key collision occurs, the entry with the higher
 `candidateScore` is retained.
 
-**Query methods:**
-
-- `getSuccessfulRemovalNeuronIds()` — Returns UUIDs of neurons that were
-  successfully removed in past runs (used by cache-informed removal building).
-- `getSuccessfulRemovalDetails()` — Returns structured details including score
-  delta and timing for better prioritisation (#1733).
-
 **Archive:** an entry that no longer helps is moved to `obsolete/`, beside the
 success cache's own folder, and removed from there once it is old enough.
 
@@ -553,7 +535,7 @@ that, the wiring that was used the longest time ago is forgotten.
 
 The failure cache prevents re-evaluation of candidates known to produce no
 improvement. Lookups happen **before** evaluation slot allocation, so cached
-failures never waste worker time.
+failures never waste scoring time.
 
 **Caching rules:**
 
@@ -564,11 +546,10 @@ failures never waste worker time.
   resulting creature structure, not the combination recipe.
 
 Both caches, their keys, index and eviction are Rust, in this repository's
-`neat-ai` crate ([RUST_LIBRARY.md](RUST_LIBRARY.md)). `SuccessCache.ts`,
-`FailureCache.ts`, `SubnetworkHashIndex.ts` and `DiscoveryCacheEviction.ts` only
-call it. An entry is written to a temporary file and renamed into place, so a
-reader never sees half of one. A cache file that cannot be read stops the run
-with a `CACHE_UNUSABLE` error that names it.
+`neat-ai` crate ([RUST_LIBRARY.md](RUST_LIBRARY.md)). `SuccessCache.ts` and
+`SubnetworkHashIndex.ts` only call it. An entry is written to a temporary file
+and renamed into place, so a reader never sees half of one. A cache file that
+cannot be read stops the run with a `CACHE_UNUSABLE` error that names it.
 
 > [!NOTE]
 > **Entry metadata** includes prediction diagnostics — comparing expected vs
@@ -602,6 +583,8 @@ creature often start alike.
 Introduced in #1731, this feature proactively builds **multi-neuron removal
 candidates** during Phase 1 by consulting historical success cache data.
 
+A cycle does not ask for them at present (see [Change Types](#-change-types)).
+
 **Process:**
 
 1. Query the success cache for neuron UUIDs that were individually removed
@@ -617,7 +600,7 @@ without waiting for Phase 2 combination building.
 
 ### 🗑️ Cache Eviction
 
-`DiscoveryCacheEviction.ts` manages cache size and retention:
+`eviction.rs` manages cache size and retention, at the end of a cycle:
 
 - **Pruning** removes the entries past their time to live, then the oldest ones
   until the cache is within its maximum number of entries.
@@ -629,8 +612,8 @@ without waiting for Phase 2 combination building.
 
 The choice is Rust, in the `neat-ai` crate's `candidate_selection.rs`. It
 allocates slots in stages that balance **evaluation budget** against
-**exploration breadth**. `CandidateFiltering.ts` looks the candidates up in the
-failure cache, draws the random numbers and calls it.
+**exploration breadth**. The cycle looks the candidates up in the failure cache
+first, and draws the random numbers from the `seed` option.
 
 **Stage 1 — Failure cache pre-filter:** Remove candidates matching cached
 failure keys before any slot allocation. This ensures failed candidates never
@@ -650,7 +633,7 @@ Candidates with higher predicted gains are more likely to be selected.
 slot pool. The filter prefers **novel** removal candidates over those already
 present in the success cache, encouraging exploration of untested removals.
 
-**Slot budget:** Total evaluation slots scale with available workers:
+**Slot budget:** Total evaluation slots scale with the `threads` option:
 `maxCandidates = max(2 × threadCount, categoryCount)`.
 
 ## 📈 Discovery Diagnostics
@@ -665,8 +648,9 @@ across the pipeline.
 - Average score delta
 - Success rate percentage
 
-**Output:** Summary table logged at the end of each discovery run. Optionally
-persisted to `{archiveDir}/diagnostics.json` for trend analysis across runs.
+**Output:** Summary table logged at the end of each discovery run. It is also
+written to `diagnostics.json` in the run's archive folder, for trend analysis
+across runs.
 
 ## 🦀 Rust FFI Bridge
 

@@ -12,7 +12,7 @@ use super::recording::coverage::Coverage;
 
 mod budget;
 mod control;
-mod duration;
+pub(super) mod duration;
 mod folder;
 mod forced;
 mod journal;

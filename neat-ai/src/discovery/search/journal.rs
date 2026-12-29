@@ -7,7 +7,7 @@ use crate::discovery::log::{Level, Log};
 /// The lines that nobody has read yet. The search writes them, and another
 /// thread may take them at any time.
 #[derive(Debug, Default)]
-pub(super) struct Journal(Mutex<Log>);
+pub(in crate::discovery) struct Journal(Mutex<Log>);
 
 impl Journal {
     /// The lines since the last call, in order.
@@ -15,7 +15,7 @@ impl Journal {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    pub(super) fn say(&self, level: Level, text: impl Into<String>) {
+    pub(in crate::discovery) fn say(&self, level: Level, text: impl Into<String>) {
         let mut log = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         log.say(level, text);
     }

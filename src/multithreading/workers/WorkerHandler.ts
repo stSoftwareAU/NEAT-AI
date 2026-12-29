@@ -327,7 +327,7 @@ export interface ResponseData {
     resultCheckpointPath?: string;
     /** Optional candidate activation functions */
     candidateSquashes?: CandidateSquash[];
-    /** Time spent re-scoring candidates (ms) - set by DiscoveryRunner after evaluation */
+    /** Time spent re-scoring candidates (ms) */
     reScoringTime?: number;
     /**
      * Issue #1020: Improved creature JSON for direct addition to population.

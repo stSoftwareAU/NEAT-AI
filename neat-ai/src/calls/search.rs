@@ -21,7 +21,7 @@ fn searches<T>(look: impl FnOnce(&mut HashMap<String, Arc<Control>>) -> T) -> T 
 }
 
 /// The line to the search called `run`, which may not have started yet.
-fn control(run: &str) -> Arc<Control> {
+pub(super) fn control(run: &str) -> Arc<Control> {
     searches(|searches| Arc::clone(searches.entry(run.to_string()).or_default()))
 }
 
@@ -58,7 +58,7 @@ pub(super) fn look(request: &Request) -> Answer {
     Ok(vec![("lines", lines(control.take_log()))])
 }
 
-fn usage(request: &Request) -> Result<Usage, Error> {
+pub(super) fn usage(request: &Request) -> Result<Usage, Error> {
     let usage = Request(request.object("usage")?);
     Ok(Usage {
         heap_used: usage.number("heapUsed")?,
@@ -70,7 +70,7 @@ fn usage(request: &Request) -> Result<Usage, Error> {
     })
 }
 
-fn search(request: &Request) -> Result<Search, Error> {
+pub(super) fn search(request: &Request) -> Result<Search, Error> {
     let memory = Request(request.object("memory")?);
     let hard_deadline = match request.optional("hardDeadline") {
         Some(_) => Some(request.number("hardDeadline")?),
@@ -117,7 +117,7 @@ fn search(request: &Request) -> Result<Search, Error> {
     })
 }
 
-fn tell(found: Found) -> Vec<(&'static str, JsonValue)> {
+pub(super) fn tell(found: Found) -> Vec<(&'static str, JsonValue)> {
     let outcome = found.outcome.as_str().to_string();
     let mut answer = vec![("analysisOutcome", JsonValue::String(outcome))];
     let mut list = |name, found: Vec<JsonValue>| {

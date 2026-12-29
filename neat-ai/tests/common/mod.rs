@@ -3,6 +3,7 @@
 // Each test file uses its own part of this.
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::fs;
 
 use neat_ai::discovery::cache_entry::Attempt;
@@ -57,5 +58,19 @@ pub fn attempt(case: &JsonObject) -> Attempt<'_> {
         metadata: fields(case.get("metadata").expect("metadata")),
         discovery_version: given(case, "discoveryVersion").and_then(JsonValue::as_str),
         rust_request: given(case, "rustRequest"),
+    }
+}
+
+/// `value` as text, with the fields of every object in the order of their names.
+pub fn sorted(value: &JsonValue) -> String {
+    match value {
+        JsonValue::Object(object) => {
+            let fields: BTreeMap<_, _> = object.iter().map(|(k, v)| (k, sorted(v))).collect();
+            format!("{fields:?}")
+        }
+        JsonValue::Array(items) => {
+            format!("{:?}", items.iter().map(sorted).collect::<Vec<_>>())
+        }
+        _ => value.to_string(),
     }
 }

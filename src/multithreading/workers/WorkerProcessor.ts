@@ -63,7 +63,7 @@ type DiscoverResponsePayload = NonNullable<ResponseData["discover"]>;
 /**
  * Max removal candidates copied onto the worker→main wire payload (Issue #3774).
  *
- * CandidateFiltering only samples a small lowest-impact pool; transferring
+ * The choice of candidates only samples a small lowest-impact pool; transferring
  * thousands of removals (GRQ-25: 1,544) OOMed the isolate after analysis had
  * already finished. Keep the lowest-impact slice; the full set lives on disk
  * via {@link persistDiscoverResultCheckpoint}.
@@ -169,7 +169,7 @@ export type BuildDiscoverResponseOptions = {
  * thread.
  *
  * Note (6-Jan-2026): This mapping must include all candidate groups we want the
- * parent `DiscoveryRunner` to evaluate and record in caches.
+ * parent to evaluate and record in caches.
  *
  * Issue #3774: `removalCandidates` are capped to
  * {@link DISCOVERY_WIRE_REMOVAL_CANDIDATE_CAP} (lowest impact first). When

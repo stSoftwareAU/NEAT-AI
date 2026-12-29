@@ -1288,13 +1288,14 @@ dependencies = [
 
 [[package]]
 name = "neat-ai"
-version = "9.1.157"
+version = "9.1.158"
 dependencies = [
  "getrandom",
  "icu_collator",
  "jiff",
  "neat-core",
  "neat_ai_discovery",
+ "rust_scorer",
  "serde",
  "serde_json",
  "sha1",
@@ -1756,6 +1757,14 @@ name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
+
+[[package]]
+name = "rust_scorer"
+version = "1.1.139"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-scorer?rev=92641e16fdc5887f6eb3dc61db279f7706ffbd42#92641e16fdc5887f6eb3dc61db279f7706ffbd42"
+dependencies = [
+ "neat-core",
+]
 
 [[package]]
 name = "rustc-demangle"
