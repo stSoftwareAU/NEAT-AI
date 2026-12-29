@@ -16,11 +16,11 @@ import type { DiscoveryRunnerWorker } from "@discovery/DiscoveryRunnerTypes.ts";
 import type { RequiredDiscoveryCacheConfig } from "@config/DiscoveryCacheConfig.ts";
 import {
   logCacheStatistics,
+  pruneArchiveSync,
   pruneCacheSync,
-  pruneObsoleteSync,
 } from "@discovery/DiscoveryCacheEviction.ts";
 import { recordFailureSync } from "@discovery/FailureCache.ts";
-import { getObsoleteDir, recordSuccessSync } from "@discovery/SuccessCache.ts";
+import { recordSuccessSync } from "@discovery/SuccessCache.ts";
 
 export interface EvaluationTaskInput {
   kind: "original" | "candidate";
@@ -191,8 +191,7 @@ export function cacheEvaluationResults(params: {
       );
       logCacheStatistics("Success cache", stats);
 
-      const obsoleteDir = getObsoleteDir(successCacheDir);
-      const obsoleteEvicted = pruneObsoleteSync(obsoleteDir, obsoleteTTLMs);
+      const obsoleteEvicted = pruneArchiveSync(successCacheDir, obsoleteTTLMs);
       if (obsoleteEvicted > 0) {
         getLogger().info(
           `[DiscoveryCache] Obsolete: evicted ${obsoleteEvicted} archived entries`,

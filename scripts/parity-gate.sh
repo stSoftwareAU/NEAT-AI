@@ -41,7 +41,7 @@ Steps (default, all enabled):
   [2/4] Sync WASM package from pinned neatCore.rev (./build.sh)
   [3/4] Build and test the Rust library (neat-ai/)
   [4/4] TypeScript/Deno parity tests (scoring + MSE + creature JSON +
-        mutation + distance + failure cache)
+        mutation + distance + discovery caches)
 
 Exit codes:
   0   All enabled steps passed
@@ -105,7 +105,7 @@ if [ "$DRY_RUN" = true ]; then
   [ "$RUN_POLICY" = true ] && progress "Core dependency policy check"
   [ "$RUN_SYNC" = true ] && progress "WASM package sync from NEAT-AI-core pin"
   [ "$RUN_RUST" = true ] && progress "Rust library build and tests"
-  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + failure cache)"
+  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + discovery caches)"
   echo ""
   echo "Total: $TOTAL step(s)"
   exit 0
@@ -132,7 +132,7 @@ if [ "$RUN_RUST" = true ]; then
 fi
 
 if [ "$RUN_DENO" = true ]; then
-  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + failure cache)..."
+  progress "Deno parity tests (WASM score parity + MSE cost + creature JSON + mutation + breeding + discovery caches)..."
   NEAT_AI_LIB_PATH="$REPO_ROOT/target/release" deno test --config ./deno.json \
     --allow-read \
     --allow-write \
@@ -146,7 +146,8 @@ if [ "$RUN_DENO" = true ]; then
     test/breed/RustAlignmentParity.ts \
     test/breed/RustCrossoverParity.ts \
     test/breed/RustParentChoiceParity.ts \
-    test/discovery/FailureCacheParity.ts
+    test/discovery/FailureCacheParity.ts \
+    test/discovery/SuccessCacheParity.ts
 fi
 
 echo ""

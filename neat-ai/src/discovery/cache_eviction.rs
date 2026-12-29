@@ -1,14 +1,13 @@
 //! Keeps the discovery caches from growing without end.
 //!
-//! The success cache and the failure cache are both laid out as
-//! `<cache>/<change type>/<name>.json`. Anything else in there is left alone.
+//! Files that are not entries of a cache are left alone.
 
-use std::fs::{self, DirEntry, Metadata};
-use std::io::{self, ErrorKind};
+use std::fs::{self, Metadata};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use super::failure_cache::UNFINISHED;
+use super::cache_entry::{UNFINISHED, files, folders, still_there};
 use crate::Error;
 
 /// What a cache holds.
@@ -85,25 +84,15 @@ fn remove_older_than(
 
 /// The files one folder down from `cache_dir` whose names end in `suffix`.
 fn cache_files(cache_dir: &Path, suffix: &str) -> Result<Vec<CacheFile>, Error> {
-    let mut files = Vec::new();
-    for folder in list(cache_dir)? {
-        let is_folder = still_there(folder.file_type(), &folder.path())?;
-        if !is_folder.is_some_and(|kind| kind.is_dir()) {
-            continue;
-        }
-        for file in list(&folder.path())? {
+    let mut found = Vec::new();
+    for folder in folders(cache_dir)? {
+        for file in files(&folder.path(), suffix)? {
             let path = file.path();
-            let is_file = still_there(file.file_type(), &path)?;
-            if !is_file.is_some_and(|kind| kind.is_file())
-                || !file.file_name().to_string_lossy().ends_with(suffix)
-            {
-                continue;
-            }
             let read = file
                 .metadata()
                 .and_then(|details: Metadata| Ok((details.modified()?, details.len())));
             if let Some((modified, bytes)) = still_there(read, &path)? {
-                files.push(CacheFile {
+                found.push(CacheFile {
                     path,
                     modified,
                     bytes,
@@ -111,13 +100,7 @@ fn cache_files(cache_dir: &Path, suffix: &str) -> Result<Vec<CacheFile>, Error> 
             }
         }
     }
-    Ok(files)
-}
-
-/// What is in `folder`: nothing, when it is not there.
-fn list(folder: &Path) -> Result<Vec<DirEntry>, Error> {
-    let entries = fs::read_dir(folder).and_then(Iterator::collect);
-    Ok(still_there(entries, folder)?.unwrap_or_default())
+    Ok(found)
 }
 
 /// Removes `path`. Returns whether it was still there: other processes prune
@@ -131,14 +114,5 @@ fn remove(path: &Path) -> Result<bool, Error> {
             "cannot remove the old cache entry",
             cause,
         )),
-    }
-}
-
-/// `result`, or nothing when another process removed `path` first.
-fn still_there<T>(result: io::Result<T>, path: &Path) -> Result<Option<T>, Error> {
-    match result {
-        Ok(value) => Ok(Some(value)),
-        Err(cause) if cause.kind() == ErrorKind::NotFound => Ok(None),
-        Err(cause) => Err(Error::file(path, "cannot read the discovery cache", cause)),
     }
 }

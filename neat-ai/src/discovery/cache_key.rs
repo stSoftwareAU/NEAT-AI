@@ -25,6 +25,9 @@ pub const WIRE_SCHEMA_VERSION: u32 = 2;
 /// The longest name, without `.json`. File systems stop at 255 bytes.
 const MAX_KEY_LENGTH: usize = 200;
 
+/// The characters of a [`hash`].
+const HASH_LENGTH: usize = 40;
+
 /// A change that discovery proposed, and the creature it leads to.
 #[derive(Debug, Clone, Copy)]
 pub struct Candidate<'a> {
@@ -105,11 +108,16 @@ fn coordinated_hash(operations: &[JsonValue]) -> Result<String, Error> {
         }
         list.push_str(&operation_text(operation));
     }
-    let mut hash = String::with_capacity(40);
-    for byte in Sha1::digest(list.as_bytes()) {
+    Ok(hash(&list))
+}
+
+/// The SHA-1 of `text` in hexadecimal.
+pub(super) fn hash(text: &str) -> String {
+    let mut hash = String::with_capacity(HASH_LENGTH);
+    for byte in Sha1::digest(text.as_bytes()) {
         write!(hash, "{byte:02x}").expect("a String takes any text");
     }
-    Ok(hash)
+    hash
 }
 
 fn operation_text(operation: &JsonValue) -> String {
@@ -206,7 +214,9 @@ fn structure(candidate: &Candidate) -> Result<String, Error> {
 }
 
 /// `value` with everything but letters, digits, `-` and `.` as single
-/// underscores, none at either end, cut to [`MAX_KEY_LENGTH`].
+/// underscores, none at either end. One longer than [`MAX_KEY_LENGTH`] is cut to
+/// it and ends with a hash of all of `value`, because two large creatures often
+/// start alike (Issue #4518).
 fn file_name(value: &str) -> String {
     let mut name = String::with_capacity(value.len());
     for character in value.chars() {
@@ -217,10 +227,14 @@ fn file_name(value: &str) -> String {
         }
     }
     let trimmed = name.trim_matches('_');
-    trimmed[..trimmed.len().min(MAX_KEY_LENGTH)].to_string()
+    if trimmed.len() <= MAX_KEY_LENGTH {
+        return trimmed.to_string();
+    }
+    let start = trimmed[..MAX_KEY_LENGTH - HASH_LENGTH - 1].trim_end_matches('_');
+    format!("{start}_{}", hash(value))
 }
 
-fn exponent(fields: &JsonObject, name: &str) -> Result<String, Error> {
+pub(super) fn exponent(fields: &JsonObject, name: &str) -> Result<String, Error> {
     match fields.get(name).and_then(JsonValue::as_number) {
         Some(value) if value.is_finite() => Ok(format!("e{}", weight_exponent(value))),
         _ => Err(Error::invalid(format!(
@@ -235,7 +249,7 @@ fn exponent_or_unknown(fields: &JsonObject, name: &str) -> String {
 }
 
 /// The field `name`, unless it is missing or null.
-fn present<'a>(fields: &'a JsonObject, name: &str) -> Option<&'a JsonValue> {
+pub(super) fn present<'a>(fields: &'a JsonObject, name: &str) -> Option<&'a JsonValue> {
     fields
         .get(name)
         .filter(|value| !matches!(value, JsonValue::Null))
@@ -245,7 +259,10 @@ fn object<'a>(fields: &'a JsonObject, name: &str) -> Option<&'a JsonObject> {
     fields.get(name)?.as_object()
 }
 
-fn objects<'a>(fields: &'a JsonObject, name: &str) -> Result<Vec<&'a JsonObject>, Error> {
+pub(super) fn objects<'a>(
+    fields: &'a JsonObject,
+    name: &str,
+) -> Result<Vec<&'a JsonObject>, Error> {
     fields
         .get(name)
         .and_then(JsonValue::as_array)
@@ -253,7 +270,7 @@ fn objects<'a>(fields: &'a JsonObject, name: &str) -> Result<Vec<&'a JsonObject>
         .ok_or_else(|| Error::invalid(format!("a creature needs a list of {name}")))
 }
 
-fn text(value: &JsonValue) -> String {
+pub(super) fn text(value: &JsonValue) -> String {
     match value {
         JsonValue::String(text) => text.clone(),
         other => compact(other),

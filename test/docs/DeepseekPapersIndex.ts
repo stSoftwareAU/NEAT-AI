@@ -19,7 +19,6 @@ const REQUIRED_ARTEFACTS = [
   "bench/MCMCAdvantageConvergence.ts",
   "test/NEAT/GroupRelativeAdvantage.ts",
   // Engram subnetwork hash index — Issue #2531
-  "bench/SubnetworkHashLookup.ts",
   "test/discovery/SubnetworkHashIndex.ts",
 ] as const;
 

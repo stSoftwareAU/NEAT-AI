@@ -25,6 +25,8 @@
  * - `iterations` → epochs
  * - `learningRate`, `learningRateStrategy`, `learningRateDecay`
  * - `maximumBiasAdjustmentScale`, `maximumWeightAdjustmentScale`
+ * - `trainer: "ordinary"` → `variational: { mode: "ordinary" }`, requiring
+ *   the variational v1 capability; omitted leaves native mode selection intact
  * - `normaliseGradients`
  * - `trainingSampleRate` → `maxRecords` when `< 1` (seeded random sample
  *   across files; `disableRandomSamples: true` takes each file's leading
@@ -81,6 +83,14 @@ import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 export interface TrainArguments extends BackPropagationArguments {
   /** The target error to reach, once the network falls below this error, the process is stopped. Default: 0.05, Range 0..1 */
   targetError: number;
+
+  /**
+   * Select the ordinary native trainer explicitly, including bias updates.
+   * Unset: omit `variational` and let the library select its trainer.
+   * Requires variational capability v1 listing ordinary; otherwise trainDir
+   * refuses the request before training with reason `VARIATIONAL`.
+   */
+  trainer?: "ordinary";
 
   /**
    * Sets the amount of iterations the process will maximally run,
