@@ -2,7 +2,7 @@
 name = "neat-ai"
 # Always deno.json's version: one pin names the crate and the package
 # (docs/RUST_LIBRARY.md). test/scripts/RustCrateVersion.ts checks it.
-version = "9.1.146"
+version = "9.1.155"
 edition = "2024"
 # NEAT-AI family Rust floor (NEAT-AI-core#747); keep equal to rust-toolchain.toml.
 rust-version = "1.99"
@@ -22,7 +22,9 @@ name = "neat_ai"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.48.4" }
+neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.50.13" }
+# The random numbers of the operating system.
+getrandom = "0.4.4"
 # JavaScript's `localeCompare` is the Unicode collation order. Cache file names
 # depend on it.
 icu_collator = "2.4.1"

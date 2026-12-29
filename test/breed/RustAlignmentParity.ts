@@ -4,39 +4,30 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import {
-  createCompatibleFather,
-  createCompatibleFatherFromCreatures,
-} from "@breed/Father.ts";
-import { Creature } from "@creature";
 import { initWasmActivation } from "@wasm/mod.ts";
 import {
-  alignedFather,
+  aligned,
   ALIGNMENT,
   type AlignmentCase,
   DISTANCE,
   readCases,
+  unchanged,
 } from "./BreedCorpus.ts";
 
 await initWasmActivation();
 
 const cases = readCases<AlignmentCase>(ALIGNMENT);
 
-/** The names an aligned father carries. Loading a creature sorts its synapses. */
-function names({ neurons, synapses }: CreatureExport) {
-  return {
-    neurons: neurons.map((neuron) => neuron.uuid),
-    synapses: synapses.map((s) => `${s.fromUUID} → ${s.toUUID} × ${s.weight}`)
-      .sort(),
-  };
-}
-
 Deno.test("the alignment corpus has cases", () => assert(cases.length > 0));
 
 for (const recorded of cases) {
   const { name, mother, father, expected } = recorded;
   Deno.test(`alignment: ${name}`, () => {
-    assertEquals(alignedFather(recorded), expected, name);
+    assertEquals(
+      aligned(mother, father, recorded.syntheticAlignmentThreshold),
+      unchanged(expected),
+      name,
+    );
 
     const known = new Set(
       [mother, father].flatMap((parent) => parent.neurons.map((n) => n.uuid)),
@@ -44,13 +35,6 @@ for (const recorded of cases) {
     for (const { uuid } of expected.neurons) {
       assert(known.has(uuid), `${name}: ${uuid} is no name of either parent`);
     }
-
-    const live = createCompatibleFatherFromCreatures(
-      Creature.fromJSON(structuredClone(mother)),
-      Creature.fromJSON(structuredClone(father)),
-      recorded.syntheticAlignmentThreshold,
-    );
-    assertEquals(names(live), names(expected), `${name}, loaded creatures`);
   });
 }
 
@@ -82,7 +66,7 @@ function parent(hidden: Record<string, number>): CreatureExport {
 Deno.test("alignment: a legacy name is neither shared nor given", () => {
   const legacy = "legacy-neuron-at-0";
   const named = (mother: CreatureExport, father: CreatureExport) =>
-    createCompatibleFather(mother, father).neurons[0].uuid;
+    aligned(mother, father).neurons[0].uuid;
 
   assertEquals(
     named(parent({ [legacy]: 0, hers: 1 }), parent({ [legacy]: 1 })),
@@ -94,17 +78,39 @@ Deno.test("alignment: a legacy name is neither shared nor given", () => {
 });
 
 Deno.test("alignment: the father comes back named by UUID alone", () => {
-  const father = parent({ his: 0 });
-  Object.assign(father.neurons[0], { id: 7 });
-  Object.assign(father.synapses[0], { fromId: 0, toId: 7 });
-
-  const aligned = createCompatibleFather(parent({ hers: 0 }), father);
-  assertEquals(aligned, parent({ hers: 0 }));
   assertEquals(
-    father.neurons[0].uuid,
-    "his",
-    "the caller's father is as it was",
+    aligned(parent({ hers: 0 }), parent({ his: 0 })),
+    unchanged(parent({ hers: 0 })),
   );
+});
+
+// Two machines can hold the same creature with its connections listed otherwise.
+Deno.test("alignment: the order of the connections does not matter", () => {
+  const reversed = (creature: CreatureExport): CreatureExport => ({
+    ...creature,
+    synapses: creature.synapses.toReversed(),
+  });
+  for (const recorded of cases) {
+    assertEquals(
+      aligned(
+        reversed(recorded.mother),
+        reversed(recorded.father),
+        recorded.syntheticAlignmentThreshold,
+      ).neurons,
+      unchanged(recorded.expected).neurons,
+      recorded.name,
+    );
+  }
+});
+
+// The notes are about the names he had before.
+Deno.test("alignment: the father keeps his tags and loses his fine-tuning notes", () => {
+  const father = parent({ his: 0 });
+  const tags = [{ name: "source", value: "test" }];
+  const memetic = { generation: 1, score: 1, biases: { his: 0 }, weights: {} };
+  const result = aligned(parent({ hers: 0 }), { ...father, tags, memetic });
+  assertEquals(result.tags, tags);
+  assertEquals("memetic" in result, false);
 });
 
 Deno.test("no breeding corpus names anything by number", () => {

@@ -1,171 +1,54 @@
 /**
- * Unit tests for Offspring breeding.
- *
- * Issue #1407: Targeted unit tests for architecture core - offspring creation
- * from parent creatures, including compatible/incompatible breeding and
- * forward-only enforcement.
+ * What `Offspring.breed` does around NEAT-AI-core's crossover: it prepares the
+ * parents and makes a live creature of the child. Which child two parents have
+ * is core's to test, and `test/breed/RustCrossoverParity.ts` replays core's
+ * recorded children through here.
  */
-
-import { assert, assertEquals, assertThrows } from "@std/assert";
-import { Creature } from "../../mod.ts";
+import { assert, assertEquals, assertMatch, assertThrows } from "@std/assert";
 import { Offspring } from "@architecture/Offspring.ts";
+import { Creature } from "@creature";
+import {
+  createSeededRng,
+  resetGlobalRandomNumberGeneratorForTesting,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
+import { initWasmForTests } from "../_initWasm.ts";
 
-// --- Offspring.breed tests ---
-
-Deno.test("Offspring.breed - produces offspring from compatible parents", () => {
-  const mum = new Creature(3, 2, {
-    layers: [
-      { count: 2, squash: "IDENTITY" },
-      { count: 2, squash: "LOGISTIC" },
-    ],
-  });
-  const dad = new Creature(3, 2, {
-    layers: [
-      { count: 2, squash: "LOGISTIC" },
-      { count: 2, squash: "IDENTITY" },
-    ],
-  });
-
-  // Try many times since breeding involves randomness.
-  // With 2 output neurons each having ~50% chance of coming from either parent,
-  // each trial has ~50% chance of producing a distinct (non-clone) offspring.
-  // 100 tries gives P(all clones) ≈ 0.5^100 ≈ 10^-30, making this practically certain.
-  let offspring: Creature | undefined;
-  for (let i = 0; i < 100; i++) {
-    offspring = Offspring.breed(mum, dad);
-    if (offspring) break;
-  }
-
-  // At least one attempt should succeed with compatible parents
-  assert(
-    offspring !== undefined,
-    "Should produce offspring from compatible parents",
-  );
-  assertEquals(offspring.input, 3);
-  assertEquals(offspring.output, 2);
-});
-
-Deno.test("Offspring.breed - parents must have same input/output counts", () => {
-  const mum = new Creature(2, 1);
-  const dad = new Creature(3, 1);
-
-  assertThrows(
-    () => Offspring.breed(mum, dad),
-    Error,
-    "same species",
-  );
-});
-
-Deno.test("Offspring.breed - parents must have matching output count", () => {
-  const mum = new Creature(2, 1);
-  const dad = new Creature(2, 2);
-
-  assertThrows(
-    () => Offspring.breed(mum, dad),
-    Error,
-    "same species",
-  );
-});
-
-Deno.test("Offspring.breed - returns undefined when offspring clones parent", () => {
-  // Minimal creatures are likely to produce clones
-  const mum = new Creature(1, 1);
-  const dad = new Creature(1, 1);
-
-  // With minimal structure, offspring often equals a parent
-  let cloneCount = 0;
-  for (let i = 0; i < 10; i++) {
-    const offspring = Offspring.breed(mum, dad);
-    if (offspring === undefined) {
-      cloneCount++;
-    }
-  }
-
-  // With minimal creatures, some attempts should return undefined (clones)
-  assert(
-    cloneCount > 0,
-    "Minimal creatures should sometimes produce clones (returning undefined)",
-  );
-});
-
-Deno.test("Offspring.breed - offspring has valid synapses with finite weights", () => {
-  const mum = new Creature(2, 1, {
-    layers: [{ count: 2, squash: "IDENTITY" }],
-  });
-  const dad = new Creature(2, 1, {
-    layers: [{ count: 2, squash: "IDENTITY" }],
-  });
-
-  let offspring: Creature | undefined;
-  for (let i = 0; i < 5; i++) {
-    offspring = Offspring.breed(mum, dad);
-    if (offspring) break;
-  }
-
-  if (offspring) {
-    assert(offspring.synapses.length > 0, "Offspring should have synapses");
-    // All synapse indices should be in bounds with finite weights
-    for (const s of offspring.synapses) {
-      assert(
-        s.from >= 0 && s.from < offspring.neurons.length,
-        `from index ${s.from} should be in bounds [0, ${offspring.neurons.length})`,
-      );
-      assert(
-        s.to >= 0 && s.to < offspring.neurons.length,
-        `to index ${s.to} should be in bounds [0, ${offspring.neurons.length})`,
-      );
-      assert(s.from <= s.to, "Forward-only: from <= to");
-      assert(
-        Number.isFinite(s.weight),
-        `Synapse weight should be finite, got ${s.weight}`,
-      );
-    }
-  }
-});
-
-Deno.test("Offspring.breed - offspring gets a valid UUID", () => {
-  const mum = new Creature(2, 1, {
-    layers: [{ count: 2, squash: "IDENTITY" }],
-  });
-  const dad = new Creature(2, 1, {
-    layers: [{ count: 2, squash: "IDENTITY" }],
-  });
-
-  let offspring: Creature | undefined;
-  for (let i = 0; i < 5; i++) {
-    offspring = Offspring.breed(mum, dad);
-    if (offspring) break;
-  }
-
-  if (offspring) {
-    assert(offspring.uuid !== undefined, "Offspring should have a UUID");
-    assert(offspring.uuid.length > 0, "UUID should be non-empty");
-    // UUID should contain only valid characters (hex, hyphens)
-    assert(
-      /^[a-f0-9-]+$/i.test(offspring.uuid),
-      `UUID should contain valid characters: ${offspring.uuid}`,
+for (const [input, output] of [[3, 1], [2, 2]]) {
+  Deno.test(`parents of ${input} inputs and ${output} outputs do not fit 2 and 1`, () => {
+    assertThrows(
+      () => Offspring.breed(new Creature(2, 1), new Creature(input, output)),
+      Error,
+      "same species",
     );
-  }
-});
-
-Deno.test("Offspring.breed - with forwardOnly option", () => {
-  const mum = new Creature(2, 1, {
-    layers: [{ count: 2, squash: "IDENTITY" }],
   });
-  const dad = new Creature(2, 1, {
-    layers: [{ count: 2, squash: "IDENTITY" }],
-  });
+}
 
-  let offspring: Creature | undefined;
-  for (let i = 0; i < 5; i++) {
-    offspring = Offspring.breed(mum, dad, { forwardOnly: true });
-    if (offspring) break;
-  }
+Deno.test("large parents have a whole child, and stay as they were", async () => {
+  await initWasmForTests();
+  setRandomNumberGenerator(createSeededRng(4482));
+  try {
+    const parents = [[200, 150, 100], [180, 160, 80]].map((layers) =>
+      new Creature(50, 20, { layers: layers.map((count) => ({ count })) })
+    );
+    parents.forEach((parent, i) => parent.score = i);
+    const before = parents.map((p) => JSON.stringify(p.exportJSON()));
 
-  if (offspring) {
-    // Forward-only offspring should not have backward connections
-    for (const s of offspring.synapses) {
-      assert(s.from <= s.to, "Forward-only: from must be <= to");
-    }
+    const child = Offspring.breed(parents[0], parents[1]);
+    assert(child, "20 outputs of two parents are not all of one");
+    child.validate();
+    assertEquals([child.input, child.output], [50, 20]);
+    assertMatch(child.uuid!, /^[0-9a-f-]{36}$/);
+    const outputs = child.activate(new Float32Array(50).fill(0.5));
+    assertEquals(outputs.length, 20);
+    assert(outputs.every(Number.isFinite));
+
+    // The child shares no live part with them.
+    for (const neuron of child.neurons) neuron.bias += 1;
+    for (const synapse of child.synapses) synapse.weight += 1;
+    assertEquals(parents.map((p) => JSON.stringify(p.exportJSON())), before);
+    assertEquals(parents.map((p) => p.score), [0, 1]);
+  } finally {
+    resetGlobalRandomNumberGeneratorForTesting();
   }
 });

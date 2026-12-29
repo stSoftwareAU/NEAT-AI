@@ -394,19 +394,19 @@ invalidate nothing. Regression test:
   adding unconditional validation to export/import is a performance regression
   (see `test/creature/CreatureSerializationPolicy.ts`).
 
-- **Grafting / `createCompatibleFather`**: A father's hidden and constant
-  neurons take the mother's UUIDs so that crossover can pair them: **by matching
-  stable wire `uuid` first**, then, when the parents share a smaller part of
-  their hidden neurons than `syntheticAlignmentThreshold` (default `0.2`, Issue
-  #2614), by **place in the network** (Issue #2613), and last by having the same
-  connections. NEAT-AI-core does the matching (`father_renames`, Issue #4478)
-  and answers with the renames alone, so the resulting `CreatureExport` only
-  ever carries UUIDs that one of the parents had. **Cross-machine**: the same
-  saved genome should carry the same uuids; alignment does not depend on neuron
-  array position. When genetic compatibility is below threshold, core's
-  crossover (`breed`, Issue #4479) may still graft the father onto the mother by
-  **scan order** — that path is a deliberate fallback for badly mismatched
-  topologies.
+- **Grafting / `createCompatibleFatherFromCreatures`**: A father's hidden and
+  constant neurons take the mother's UUIDs so that crossover can pair them: **by
+  matching stable wire `uuid` first**, then, when the parents share a smaller
+  part of their hidden neurons than `syntheticAlignmentThreshold` (default
+  `0.2`, Issue #2614), by **place in the network** (Issue #2613), and last by
+  having the same connections. NEAT-AI-core does the matching (`father_renames`,
+  Issue #4478) and answers with the renames alone, so the resulting
+  `CreatureExport` only ever carries UUIDs that one of the parents had.
+  **Cross-machine**: the same saved genome should carry the same uuids;
+  alignment does not depend on neuron array position. When genetic compatibility
+  is below threshold, core's crossover (`breed`, Issue #4479) may still graft
+  the father onto the mother by **scan order** — that path is a deliberate
+  fallback for badly mismatched topologies.
 
 ### 🔢 Semantic version is immutable after upgrade (CRITICAL INVARIANT)
 
@@ -782,10 +782,9 @@ actionable error pointing at `./build.sh`.
   `genetic_compatibility`. A `legacy-neuron-…` name never counts as a shared
   neuron.
 - **Father alignment** (`src/wasm/WasmFatherAlignment.ts`, Issue #4478):
-  `createCompatibleFather` and `createCompatibleFatherFromCreatures` send both
-  parents' names, and their synapses as numbers, to core's `father_renames`, and
-  put the names it answers with on the father. A `legacy-neuron-…` name is
-  neither shared nor given.
+  `createCompatibleFatherFromCreatures` sends both parents' names, and their
+  synapses as numbers, to core's `father_renames`, and puts the names it answers
+  with on the father. A `legacy-neuron-…` name is neither shared nor given.
 - **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
   checks and fills in the training options, works out neuron depths, layer
   buckets and serial chains, picks the synthetic synapses to add and the ones

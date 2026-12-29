@@ -3,9 +3,10 @@
  * recorded answers (Issue #4474), and asks the Rust the same.
  */
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { createCompatibleFather } from "@breed/Father.ts";
+import { createCompatibleFatherFromCreatures } from "@breed/Father.ts";
 import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 import { Creature } from "@creature";
+import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
 
 export interface Case<Expected> {
   name: string;
@@ -18,7 +19,7 @@ export interface Case<Expected> {
 /** `expected` is the value `geneticCompatibility` returns. */
 export type DistanceCase = Case<number>;
 
-/** `expected` is the father `createCompatibleFather` returns. */
+/** `expected` is the father with the names that he takes from the mother. */
 export interface AlignmentCase extends Case<CreatureExport> {
   syntheticAlignmentThreshold: number;
 }
@@ -36,20 +37,27 @@ export function readCases<T>(file: URL): T[] {
   return JSON.parse(Deno.readTextFileSync(file)).cases;
 }
 
+function load(creature: CreatureExport): Creature {
+  return Creature.fromJSON(structuredClone(creature));
+}
+
 export function distance(a: CreatureExport, b: CreatureExport): number {
-  return geneticCompatibility(
-    Creature.fromJSON(structuredClone(a)),
-    Creature.fromJSON(structuredClone(b)),
+  return geneticCompatibility(load(a), load(b));
+}
+
+export function aligned(
+  mother: CreatureExport,
+  father: CreatureExport,
+  syntheticAlignmentThreshold?: number,
+): CreatureExport {
+  return createCompatibleFatherFromCreatures(
+    load(mother),
+    load(father),
+    syntheticAlignmentThreshold,
   );
 }
 
-export function alignedFather(
-  { mother, father, syntheticAlignmentThreshold }: AlignmentCase,
-): CreatureExport {
-  const aligned = createCompatibleFather(
-    structuredClone(mother),
-    structuredClone(father),
-    syntheticAlignmentThreshold,
-  );
-  return JSON.parse(JSON.stringify(aligned));
+/** As a father comes back when he is loaded and nothing is renamed. */
+export function unchanged(father: CreatureExport): CreatureExport {
+  return new CreatureExportBuilder(load(father)).build(false, false);
 }
