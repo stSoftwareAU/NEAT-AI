@@ -2,7 +2,7 @@
 name = "neat-ai"
 # Always deno.json's version: one pin names the crate and the package
 # (docs/RUST_LIBRARY.md). test/scripts/RustCrateVersion.ts checks it.
-version = "9.1.141"
+version = "9.1.146"
 edition = "2024"
 # NEAT-AI family Rust floor (NEAT-AI-core#747); keep equal to rust-toolchain.toml.
 rust-version = "1.99"

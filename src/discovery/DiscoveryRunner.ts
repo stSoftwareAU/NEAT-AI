@@ -31,16 +31,12 @@ import { isRustDiscoveryEnabled } from "@architecture/ErrorGuidedStructuralEvolu
 import { createNeatConfig, type NeatConfig } from "@config/NeatConfig.ts";
 import type { Creature } from "@creature";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
-import {
-  filterCandidatesForEvaluation,
-  logFilteringDiagnostics,
-} from "@discovery/CandidateFiltering.ts";
+import { filterCandidatesForEvaluation } from "@discovery/CandidateFiltering.ts";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
 import {
   buildCombinedFromSuccessful,
   buildDiscoveryCandidates,
   type BuildDiscoveryCandidatesOptions,
-  type DiscoveryChangeType,
   pruneSuccessfulCandidatesForCombos,
 } from "@discovery/DiscoveryCandidates.ts";
 import {
@@ -64,7 +60,6 @@ import type {
   DiscoveryRunnerWorkerFactory,
 } from "@discovery/DiscoveryRunnerTypes.ts";
 import { preFlightDiskSpaceCheck } from "@discovery/DiskSpaceMonitor.ts";
-import { isCandidateCachedSync } from "@discovery/FailureCache.ts";
 import { supplementFromCache } from "@discovery/SupplementFromCache.ts";
 
 // Re-export types and functions that external consumers import from this module.
@@ -73,12 +68,6 @@ export {
   formatErrorDelta,
   formatPercentWithSignificantDigits,
 } from "@discovery/DiscoveryFormatting.ts";
-export {
-  filterCandidatesForEvaluation,
-  type FilterCandidatesForEvaluationDeps,
-  type FilterCandidatesForEvaluationDiagnostics,
-  weightedSampleWithoutReplacement,
-} from "@discovery/CandidateFiltering.ts";
 export type {
   DiscoveryDirInput,
   DiscoveryDirResult,
@@ -323,8 +312,7 @@ export class DiscoveryRunner {
       if (skipped.length > 0) {
         // Group skipped candidates by type for a cleaner summary
         const skippedByType = new Map<string, number>();
-        for (const entry of skipped) {
-          const type = entry.changeType ?? "unknown";
+        for (const { change: { type } } of skipped) {
           skippedByType.set(type, (skippedByType.get(type) ?? 0) + 1);
         }
         const typeBreakdown = Array.from(skippedByType.entries())
@@ -636,33 +624,23 @@ export class DiscoveryRunner {
     config: NeatConfig,
     failureCacheDir?: string,
     droughtEscalationActive?: boolean,
-  ): {
-    filtered: DiscoveryCandidate[];
-    skipped: Array<{
-      changeType?: DiscoveryChangeType;
-      expected?: number;
-    }>;
-  } {
+  ): { filtered: DiscoveryCandidate[]; skipped: DiscoveryCandidate[] } {
     // Ensure candidate creatures have UUIDs before failure-cache lookups.
     for (const candidate of candidates) {
       CreatureUtil.makeUUID(candidate.creature);
     }
 
-    const result = filterCandidatesForEvaluation(
+    const { filtered, skipped, lines } = filterCandidatesForEvaluation(
       candidates,
       threadCount,
       config,
       {
         failureCacheDir,
-        isCandidateCached: isCandidateCachedSync,
-        random: Math.random,
         successCacheDir: config.discoverySuccessCacheDir,
         droughtEscalationActive,
       },
     );
-
-    logFilteringDiagnostics(result.diagnostics, failureCacheDir);
-
-    return { filtered: result.filtered, skipped: result.skipped };
+    for (const line of lines) getLogger().info(`[DiscoveryRunner] ${line}`);
+    return { filtered, skipped };
   }
 }
