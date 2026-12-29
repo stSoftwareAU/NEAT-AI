@@ -67,8 +67,10 @@ console.log(
 //   ✓ >10 µs per call? YES — dominant time consumer
 //   ✗ Caching layer? NO (but deferred ConnectionRef optimisation exists)
 //
-// Verdict: NOT a WASM candidate. The serialisation wall applies — previous
-// investigation #1632 confirmed 99%+ of end-to-end time in serialisation.
+// Verdict at the time: NOT a WASM candidate. The serialisation wall applied —
+// previous investigation #1632 confirmed 99%+ of end-to-end time in
+// serialisation. Issue #4479 later moved it to NEAT-AI-core all the same, with
+// the synapses crossing the boundary as plain numbers, and it became faster.
 // ═══════════════════════════════════════════════════════════════════════════
 
 Deno.bench({
