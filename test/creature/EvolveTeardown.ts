@@ -9,7 +9,7 @@
  * cross-file test that shares these process-global singletons.
  */
 
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertNotEquals } from "@std/assert";
 import { Creature } from "@creature";
 import {
   adoptChampionClone,
@@ -17,16 +17,12 @@ import {
   releaseEvolveCaches,
 } from "@creature/EvolveTeardown.ts";
 import {
-  clearDistanceCache,
-  getCachedDistance,
-  setCachedDistance,
-} from "@breed/DistanceCache.ts";
-import {
   ensureWasmTemplate,
   hasWasmTemplate,
 } from "@wasm/WasmCompilationCache.ts";
-import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
+import { subnetworkIndexCount } from "@discovery/SubnetworkHashIndex.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { recordIndexedSuccess } from "../fixtures/discovery/IndexedSuccess.ts";
 
 function makeCreature(uuid: string): Creature {
   const c = new Creature(3, 2, { layers: [{ count: 4, squash: "LOGISTIC" }] });
@@ -130,46 +126,15 @@ Deno.test(
 );
 
 Deno.test(
-  "releaseEvolveCaches clears a DistanceCache entry",
-  () => {
-    // Unique UUIDs so the assertion is robust under parallel cross-file tests
-    // that share the process-global DistanceCache.
-    const a = "teardown-distance-a-3434";
-    const b = "teardown-distance-b-3434";
-    clearDistanceCache();
-    setCachedDistance(a, b, 0.375);
-    assertEquals(getCachedDistance(a, b), 0.375, "entry not seeded");
-
-    releaseEvolveCaches();
-
-    assertEquals(
-      getCachedDistance(a, b),
-      undefined,
-      "DistanceCache entry should be cleared",
-    );
-  },
-);
-
-Deno.test(
   "releaseEvolveCaches clears the shared subnetwork index",
   () => {
-    const hash = "teardown-subnetwork-hash-3434";
-    const index = getSharedSubnetworkIndex();
-    index.insert(hash, {
-      source: "success",
-      changeType: "teardown-test",
-      cacheKey: "teardown-key",
-    });
-    assertEquals(
-      getSharedSubnetworkIndex().lookup(hash).length,
-      1,
-      "subnetwork entry not seeded",
-    );
+    recordIndexedSuccess();
+    assertNotEquals(subnetworkIndexCount(), 0, "subnetwork entry not seeded");
 
     releaseEvolveCaches();
 
     assertEquals(
-      getSharedSubnetworkIndex().lookup(hash).length,
+      subnetworkIndexCount(),
       0,
       "shared subnetwork index should be cleared",
     );

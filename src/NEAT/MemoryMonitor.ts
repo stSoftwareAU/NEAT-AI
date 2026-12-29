@@ -32,11 +32,9 @@ import {
   setWasmCompilationCacheSize,
 } from "@wasm/WasmCompilationCache.ts";
 import {
-  clearDistanceCache,
-  getDistanceCacheSize,
-  getDistanceCacheStats,
-} from "@breed/DistanceCache.ts";
-import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
+  clearSubnetworkIndex,
+  subnetworkIndexCount,
+} from "@discovery/SubnetworkHashIndex.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
 
@@ -140,13 +138,6 @@ export interface MemorySnapshot {
   wasmCompilationEntries: number;
   /** Approximate template bytes retained by the WASM compilation cache. */
   wasmCompilationBytes: number;
-  /**
-   * Number of entries currently in the process-global breed DistanceCache.
-   * A previously-invisible retainer (Issue #3431).
-   */
-  distanceCacheEntries: number;
-  /** Configured cap of the breed DistanceCache. */
-  distanceCacheMax: number;
   /**
    * Number of entries currently held by the shared discovery
    * SubnetworkHashIndex — survives across generations / repeated `evolveDir`
@@ -312,11 +303,12 @@ export function applyCriticalResponse(
   // Reset compilation cache to minimum size
   setWasmCompilationCacheSize(1);
 
-  // Issue #3431: clear process-global breed/discovery retainers that the
-  // per-worker and main-thread WASM eviction never reached. These survive
-  // across generations and repeated `evolveDir` calls, so they can pin RSS
-  // high while the WASM caches report near-empty.
-  const { distanceEntries, subnetworkEntries } = evictProcessGlobalRetainers();
+  // Issue #3431: clear the process-global discovery index that the per-worker
+  // and main-thread WASM eviction never reached. It survives across generations
+  // and repeated `evolveDir` calls, so it can pin RSS high while the WASM caches
+  // report near-empty.
+  const subnetworkEntries = subnetworkIndexCount();
+  clearSubnetworkIndex();
 
   // Issue #3431: mirror the aggressively-reduced caps onto worker isolates.
   broadcastWorkerCacheCaps(
@@ -331,31 +323,9 @@ export function applyCriticalResponse(
     logger.warn(
       `[MemoryMonitor] Critical-level response: cleared all WASM caches, ` +
         `activation cap reduced to 1, compilation cache cleared, ` +
-        `DistanceCache (${distanceEntries}) and SubnetworkHashIndex ` +
-        `(${subnetworkEntries}) cleared`,
+        `SubnetworkHashIndex (${subnetworkEntries}) cleared`,
     );
   }
-}
-
-/**
- * Clear the process-global breed/discovery retainers under critical pressure
- * and report how many entries each held (Issue #3431).
- *
- * These are module singletons the MemoryMonitor can address directly, unlike
- * worker WASM heaps. Returns the pre-clear entry counts for diagnostics.
- */
-function evictProcessGlobalRetainers(): {
-  distanceEntries: number;
-  subnetworkEntries: number;
-} {
-  const distanceEntries = getDistanceCacheSize();
-  clearDistanceCache();
-
-  const index = getSharedSubnetworkIndex();
-  const subnetworkEntries = index.count;
-  index.clear();
-
-  return { distanceEntries, subnetworkEntries };
 }
 
 /**
@@ -458,7 +428,6 @@ export function captureMemorySnapshot(
 ): MemorySnapshot {
   const compilationStats = getWasmCompilationCacheStats();
   const activationStats = getWasmActivationLruStats();
-  const distanceStats = getDistanceCacheStats();
   return {
     timestampMs: now,
     heapUsed: sample.heapUsed,
@@ -472,9 +441,7 @@ export function captureMemorySnapshot(
     wasmCompilationEntries: compilationStats.size,
     wasmCompilationBytes: compilationStats.totalBytes,
     // Issue #3431: previously-invisible process-global / worker retainers.
-    distanceCacheEntries: distanceStats.currentSize,
-    distanceCacheMax: distanceStats.maxSize,
-    subnetworkIndexEntries: getSharedSubnetworkIndex().count,
+    subnetworkIndexEntries: subnetworkIndexCount(),
     workerCount: sink?.workerCount?.() ?? 0,
   };
 }
@@ -495,7 +462,6 @@ export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
     `wasmActivation=${snapshot.wasmActivationEntries}/${snapshot.wasmActivationCap} ` +
     `wasmCompilation=${snapshot.wasmCompilationEntries} ` +
     `(${formatMB(snapshot.wasmCompilationBytes)}) ` +
-    `distanceCache=${snapshot.distanceCacheEntries}/${snapshot.distanceCacheMax} ` +
     `subnetworkIndex=${snapshot.subnetworkIndexEntries} ` +
     `workers=${snapshot.workerCount}`;
 }

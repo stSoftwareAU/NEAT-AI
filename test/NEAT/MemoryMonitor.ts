@@ -29,13 +29,12 @@ import {
   setWasmCompilationCacheSize,
 } from "@wasm/WasmCompilationCache.ts";
 import {
-  clearDistanceCache,
-  getDistanceCacheSize,
-  setCachedDistance,
-} from "@breed/DistanceCache.ts";
-import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
+  clearSubnetworkIndex,
+  subnetworkIndexCount,
+} from "@discovery/SubnetworkHashIndex.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
+import { recordIndexedSuccess } from "../fixtures/discovery/IndexedSuccess.ts";
 
 /** A pressure sink that records the caps broadcast to workers. Issue #3431. */
 function recordingSink(
@@ -435,8 +434,6 @@ Deno.test("formatMemorySnapshot produces a single-line summary", () => {
     wasmActivationCap: 512,
     wasmCompilationEntries: 7,
     wasmCompilationBytes: 1024 * 1024 * 4,
-    distanceCacheEntries: 42,
-    distanceCacheMax: 10_000,
     subnetworkIndexEntries: 99,
     workerCount: 4,
   };
@@ -450,7 +447,6 @@ Deno.test("formatMemorySnapshot produces a single-line summary", () => {
   assertEquals(line.includes("wasmCompilation=7"), true);
   assertEquals(line.includes("4 MB"), true);
   // Issue #3431: new retainers appear in the diagnostic line.
-  assertEquals(line.includes("distanceCache=42/10000"), true);
   assertEquals(line.includes("subnetworkIndex=99"), true);
   assertEquals(line.includes("workers=4"), true);
   assertEquals(line.includes("\n"), false);
@@ -926,7 +922,7 @@ Deno.test(
 );
 
 // ---------------------------------------------------------------------------
-// Issue #3431: evict worker WASM caches + DistanceCache + SubnetworkHashIndex.
+// Issue #3431: evict worker WASM caches + SubnetworkHashIndex.
 // ---------------------------------------------------------------------------
 
 Deno.test(
@@ -972,7 +968,7 @@ Deno.test(
 );
 
 Deno.test(
-  "applyCriticalResponse clears the DistanceCache and SubnetworkHashIndex (#3431)",
+  "applyCriticalResponse clears the SubnetworkHashIndex (#3431)",
   () => {
     const originalActivationCap = getMaxCachedWasmCreatureActivations();
     const originalCompilationCap = getWasmCompilationCacheMaxSize();
@@ -981,35 +977,19 @@ Deno.test(
       setMaxCachedWasmCreatureActivations(64);
       setWasmCompilationCacheSize(32);
 
-      // Seed both process-global retainers with real entries.
-      clearDistanceCache();
-      setCachedDistance("uuid-a", "uuid-b", 0.5);
-      setCachedDistance("uuid-a", "uuid-c", 0.9);
-      assertEquals(getDistanceCacheSize(), 2);
-
-      const index = getSharedSubnetworkIndex();
-      index.clear();
-      index.insert("hash-1", {
-        source: "success",
-        changeType: "add-synapses",
-        cacheKey: "k1",
-      });
-      index.insert("hash-2", {
-        source: "failure",
-        changeType: "remove-neuron",
-        cacheKey: "k2",
-      });
-      assertEquals(index.count, 2);
+      // Seed the process-global retainer with real entries.
+      clearSubnetworkIndex();
+      recordIndexedSuccess();
+      recordIndexedSuccess();
+      assertEquals(subnetworkIndexCount(), 2);
 
       applyCriticalResponse(createTestLogger());
 
-      assertEquals(getDistanceCacheSize(), 0);
-      assertEquals(getSharedSubnetworkIndex().count, 0);
+      assertEquals(subnetworkIndexCount(), 0);
     } finally {
       setMaxCachedWasmCreatureActivations(originalActivationCap);
       setWasmCompilationCacheSize(originalCompilationCap);
-      clearDistanceCache();
-      getSharedSubnetworkIndex().clear();
+      clearSubnetworkIndex();
     }
   },
 );
@@ -1024,15 +1004,8 @@ Deno.test(
       setMaxCachedWasmCreatureActivations(128);
       setWasmCompilationCacheSize(64);
 
-      clearDistanceCache();
-      setCachedDistance("x", "y", 0.1);
-      const index = getSharedSubnetworkIndex();
-      index.clear();
-      index.insert("h", {
-        source: "success",
-        changeType: "change-squash",
-        cacheKey: "k",
-      });
+      clearSubnetworkIndex();
+      recordIndexedSuccess();
 
       const sink = recordingSink(6);
       const result = checkMemoryAndEvict(
@@ -1045,15 +1018,13 @@ Deno.test(
 
       assertStrictEquals(result.pressureLevel, "critical");
       assertStrictEquals(result.evicted, true);
-      assertEquals(getDistanceCacheSize(), 0);
-      assertEquals(getSharedSubnetworkIndex().count, 0);
+      assertEquals(subnetworkIndexCount(), 0);
       assertEquals(sink.broadcasts.length, 1);
       assertEquals(sink.broadcasts[0].maxCachedActivations, 1);
     } finally {
       setMaxCachedWasmCreatureActivations(originalActivationCap);
       setWasmCompilationCacheSize(originalCompilationCap);
-      clearDistanceCache();
-      getSharedSubnetworkIndex().clear();
+      clearSubnetworkIndex();
       resetMemoryPressureLogCountersForTests();
     }
   },
@@ -1067,15 +1038,8 @@ Deno.test(
       resetMemoryPressureLogCountersForTests();
       setMaxCachedWasmCreatureActivations(100);
 
-      clearDistanceCache();
-      setCachedDistance("p", "q", 0.7);
-      const index = getSharedSubnetworkIndex();
-      index.clear();
-      index.insert("hh", {
-        source: "success",
-        changeType: "add-neurons",
-        cacheKey: "kk",
-      });
+      clearSubnetworkIndex();
+      recordIndexedSuccess();
 
       const sink = recordingSink();
       const config: RequiredMemoryConfig = {
@@ -1092,14 +1056,12 @@ Deno.test(
 
       assertStrictEquals(result.evicted, false);
       // Nothing evicted or broadcast when monitoring is disabled.
-      assertEquals(getDistanceCacheSize(), 1);
-      assertEquals(getSharedSubnetworkIndex().count, 1);
+      assertEquals(subnetworkIndexCount(), 1);
       assertEquals(sink.broadcasts.length, 0);
       assertEquals(getMaxCachedWasmCreatureActivations(), 100);
     } finally {
       setMaxCachedWasmCreatureActivations(originalActivationCap);
-      clearDistanceCache();
-      getSharedSubnetworkIndex().clear();
+      clearSubnetworkIndex();
     }
   },
 );
@@ -1108,16 +1070,8 @@ Deno.test(
   "captureMemorySnapshot records retainer sizes and worker count (#3431)",
   () => {
     try {
-      clearDistanceCache();
-      setCachedDistance("a", "b", 0.2);
-      setCachedDistance("a", "c", 0.4);
-      const index = getSharedSubnetworkIndex();
-      index.clear();
-      index.insert("only", {
-        source: "failure",
-        changeType: "remove-synapse",
-        cacheKey: "ck",
-      });
+      clearSubnetworkIndex();
+      recordIndexedSuccess();
 
       const snapshot = captureMemorySnapshot(
         { heapUsed: 10, heapTotal: 20 },
@@ -1125,13 +1079,10 @@ Deno.test(
         recordingSink(5),
       );
 
-      assertEquals(snapshot.distanceCacheEntries, 2);
       assertEquals(snapshot.subnetworkIndexEntries, 1);
       assertEquals(snapshot.workerCount, 5);
-      assertEquals(snapshot.distanceCacheMax >= 1, true);
     } finally {
-      clearDistanceCache();
-      getSharedSubnetworkIndex().clear();
+      clearSubnetworkIndex();
     }
   },
 );

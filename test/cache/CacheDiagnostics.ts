@@ -9,13 +9,6 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { getCacheStats } from "@cache/getCacheStats.ts";
 import {
-  clearDistanceCache,
-  getCachedDistance,
-  getDistanceCacheStats,
-  setCachedDistance,
-  setDistanceCacheMaxSize,
-} from "@breed/DistanceCache.ts";
-import {
   disposeAllCachedWasmActivations,
   getMaxCachedWasmCreatureActivations,
   getWasmActivationLruStats,
@@ -31,7 +24,7 @@ import {
 Deno.test("CacheStats: getCacheStats returns array with expected caches", () => {
   const stats = getCacheStats();
   assert(Array.isArray(stats), "Should return an array");
-  assert(stats.length >= 3, "Should have at least 3 cache entries");
+  assert(stats.length >= 2, "Should have at least 2 cache entries");
 
   const names = stats.map((s) => s.name);
   assert(
@@ -42,7 +35,6 @@ Deno.test("CacheStats: getCacheStats returns array with expected caches", () => 
     names.includes("WASM Activation LRU"),
     "Should include WASM Activation LRU",
   );
-  assert(names.includes("Distance Cache"), "Should include Distance Cache");
 });
 
 Deno.test("CacheStats: each entry has required fields", () => {
@@ -159,69 +151,8 @@ Deno.test("WasmActivationLruStats: resetStats clears counters", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Distance Cache stats
-// ---------------------------------------------------------------------------
-
-Deno.test("DistanceCacheStats: returns CacheStats with evictions", () => {
-  clearDistanceCache();
-  setDistanceCacheMaxSize(3);
-
-  setCachedDistance("a", "b", 0.1);
-  setCachedDistance("c", "d", 0.2);
-  setCachedDistance("e", "f", 0.3);
-
-  // Access "a-b" to make it more recent
-  getCachedDistance("a", "b");
-
-  // Add a fourth entry, which should evict one
-  setCachedDistance("g", "h", 0.4);
-
-  const stats = getDistanceCacheStats();
-  assertEquals(stats.name, "Distance Cache");
-  assertEquals(stats.currentSize, 3, "Should have 3 entries");
-  assertEquals(stats.maxSize, 3, "maxSize should be 3");
-  assert(stats.evictions >= 1, "Should have at least 1 eviction");
-  assert(stats.hits >= 1, "Should have at least 1 hit from getCachedDistance");
-  assert(stats.misses >= 0, "Misses should be non-negative");
-
-  // Reset
-  setDistanceCacheMaxSize(10_000);
-  clearDistanceCache();
-});
-
-Deno.test("DistanceCacheStats: clearDistanceCache resets counters", () => {
-  clearDistanceCache();
-  setCachedDistance("x", "y", 0.5);
-  getCachedDistance("x", "y");
-  getCachedDistance("no", "match");
-
-  clearDistanceCache();
-  const stats = getDistanceCacheStats();
-  assertEquals(stats.hits, 0, "Hits should be 0 after clear");
-  assertEquals(stats.misses, 0, "Misses should be 0 after clear");
-  assertEquals(stats.evictions, 0, "Evictions should be 0 after clear");
-  assertEquals(stats.currentSize, 0, "Size should be 0 after clear");
-});
-
-// ---------------------------------------------------------------------------
 // getCacheStats aggregation
 // ---------------------------------------------------------------------------
-
-Deno.test("getCacheStats: includes distance cache stats after operations", () => {
-  clearDistanceCache();
-  setCachedDistance("agg-a", "agg-b", 0.5);
-  getCachedDistance("agg-a", "agg-b"); // hit
-
-  const stats = getCacheStats();
-  const distanceStats = stats.find((s) => s.name === "Distance Cache");
-  assert(distanceStats !== undefined, "Should include Distance Cache");
-  assert(
-    distanceStats!.hits >= 1,
-    "Distance cache should report at least 1 hit",
-  );
-
-  clearDistanceCache();
-});
 
 Deno.test("getCacheStats: counters are non-negative", () => {
   const stats = getCacheStats();

@@ -384,8 +384,8 @@ invalidate nothing. Regression test:
   ids into external contracts.
 
 - **Reference benchmarks** (evidence for keeping internal integer maps):
-  `bench/ParallelBreeding.ts`, `bench/GeneticCompatibilitySetIntersection.ts`,
-  and WASM activation/serialisation paths tied to Issue #1958.
+  `bench/ParallelBreeding.ts` and WASM activation/serialisation paths tied to
+  Issue #1958.
 
 - **Serialisation hot path:** `exportJSON` must not run full `creatureValidate`
   on every call in production — only when `creature.DEBUG` is true.
@@ -781,6 +781,10 @@ actionable error pointing at `./build.sh`.
   and repairs the result, for a creature's whole turn in one call. The random
   numbers come from here. `Mutator` keeps which operators to use, the telemetry,
   the acceptance and the compile gate.
+- **Genetic distance** (`src/wasm/WasmGeneticCompatibility.ts`, Issue #4477):
+  `geneticCompatibility` sends the two parents' hidden wire UUIDs to core's
+  `genetic_compatibility`. A `legacy-neuron-…` name never counts as a shared
+  neuron.
 - **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
   checks and fills in the training options, works out neuron depths, layer
   buckets and serial chains, picks the synthetic synapses to add and the ones
@@ -876,12 +880,12 @@ The two rules contributors most often trip over:
    (Issue #4295; `StdInverse` squash and unSquash stay TypeScript f64 as a
    documented exception), output-weight numeric validation
    (`validate_output_weights`, Issue #4339), hidden-neuron pruning
-   (`prune_neuron`, Issue #3975), forward-synapse pruning (`prune_synapse`,
-   Issue #3976), and mutation with its repair (`mutate_creature_turn`, Issue
-   #4453). Their wrappers in `src/wasm/`, `src/architecture/Score.ts` and
-   `src/propagate/` call into WASM and fail fast if the bundle is unavailable —
-   do not reintroduce `*TS` fallbacks. Training (back-propagation) has no
-   NEAT-AI wrapper: it runs only in the Rust trainer (Issue #4240).
+   (`prune_neuron`, Issue #3975), and mutation with its repair
+   (`mutate_creature_turn`, Issue #4453). Their wrappers in `src/wasm/`,
+   `src/architecture/Score.ts` and `src/propagate/` call into WASM and fail fast
+   if the bundle is unavailable — do not reintroduce `*TS` fallbacks. Training
+   (back-propagation) has no NEAT-AI wrapper: it runs only in the Rust trainer
+   (Issue #4240).
 
 ## 🔄 Feed-forward vs Recurrent Connections
 
