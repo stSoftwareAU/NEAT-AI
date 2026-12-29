@@ -225,6 +225,122 @@ fn the_same_removals_are_found() {
     }
 }
 
+/// The first success of a run has nowhere to go yet.
+#[test]
+fn a_success_can_be_listed_as_soon_as_it_is_written() {
+    let folder = TempDir::new().expect("a folder");
+    let cache = folder.path().join("nested/cache");
+    let success = attempt(input("coordinated-every-operation"));
+    let written = record(&cache, &success, now()).expect("written");
+    let listed = list(&cache).expect("a list");
+    assert_eq!(listed, [written.expect("an entry")]);
+}
+
+/// A write that was cut short leaves its half beside the entry, which stays as
+/// it was until a whole one takes its place.
+#[test]
+fn a_write_that_was_cut_short_loses_nothing() {
+    let folder = TempDir::new().expect("a folder");
+    let cache = folder.path();
+    let better = JsonValue::parse(r#"{"scoreDelta":9,"candidateScore":9}"#).expect("metadata");
+    let first = attempt(input("remove-neuron"));
+    let better = Attempt {
+        metadata: fields(&better),
+        ..first
+    };
+    let entry = record(cache, &first, now()).expect("written");
+    let entry = entry.expect("an entry");
+    put(
+        cache,
+        "remove-neuron/.abc.tmp",
+        r#"{"wireSchemaVersion": 2,"#,
+    );
+    assert_eq!(list(cache).expect("a list"), [entry]);
+
+    let entry = record(cache, &better, now()).expect("written");
+    let entry = entry.expect("a better entry");
+    assert_eq!(number(entry.get("scoreDelta")), 9.0);
+    assert_eq!(list(cache).expect("a list"), [entry]);
+}
+
+#[test]
+fn a_folder_in_place_of_an_entry_is_an_error() {
+    let folder = TempDir::new().expect("a folder");
+    let success = attempt(input("remove-neuron"));
+    let path = cache_file_path(folder.path(), &success.candidate).expect("a path");
+    fs::create_dir_all(&path).expect("a folder");
+    let found = cause(record(folder.path(), &success, now()), &path);
+    assert!(found.starts_with("cannot read the cache entry"), "{found}");
+}
+
+#[test]
+fn a_cache_that_is_not_a_folder_is_an_error() {
+    let folder = TempDir::new().expect("a folder");
+    let cache = folder.path().join("success");
+    fs::write(&cache, "a file").expect("a file");
+    let success = attempt(input("remove-neuron"));
+    let path = cache_file_path(&cache, &success.candidate).expect("a path");
+    cause(record(&cache, &success, now()), &path);
+    cause(list(&cache), &cache);
+    let removals = successful_removals(&cache);
+    cause(removals, &cache.join("remove-low-impact"));
+    let archived = archive(&cache, "remove-neuron", "v2_a");
+    cause(archived, &cache.join("remove-neuron/v2_a.json"));
+}
+
+/// Files that cannot be opened. An administrator can open any file, so there is
+/// nothing to see when the tests run as one.
+#[cfg(unix)]
+#[test]
+fn an_entry_that_may_not_be_read_is_an_error() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = TempDir::new().expect("a folder");
+    let success = attempt(input("remove-neuron"));
+    let path = cache_file_path(folder.path(), &success.candidate).expect("a path");
+    put(folder.path(), path.to_str().expect("text"), "{}");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).expect("closed");
+    if fs::read(&path).is_ok() {
+        return;
+    }
+    for found in [
+        cause(record(folder.path(), &success, now()), &path),
+        cause(list(folder.path()), &path),
+        cause(successful_removals(folder.path()), &path),
+    ] {
+        assert!(found.starts_with("cannot read the cache entry"), "{found}");
+    }
+}
+
+/// Only the two folders of removals count, and only entries that name the
+/// neuron by its UUID.
+#[test]
+fn other_successes_are_not_removals() {
+    let folder = TempDir::new().expect("a folder");
+    let cache = folder.path();
+    assert_eq!(successful_removals(cache).expect("none"), vec![]);
+    fs::create_dir(cache.join("remove-neuron")).expect("a folder");
+    assert_eq!(successful_removals(cache).expect("none"), vec![]);
+
+    let removal = |change_type: &str, named: &str| {
+        format!(
+            r#"{{"wireSchemaVersion":2,"key":"a","changeType":"{change_type}","rustRequest":{{"removalCandidate":{{{named}}}}}}}"#
+        )
+    };
+    let named = r#""neuronUuid":"hidden-1""#;
+    for change_type in ["add-synapses", "change-squash"] {
+        let entry = removal(change_type, named);
+        put(cache, &format!("{change_type}/a.json"), &entry);
+    }
+    let numbered = removal("remove-neuron", r#""neuronId":7000"#);
+    put(cache, "remove-neuron/a.json", &numbered);
+    assert_eq!(successful_removals(cache).expect("none"), vec![]);
+
+    let entry = removal("remove-neuron", named);
+    put(cache, "remove-neuron/b.json", &entry);
+    assert_eq!(successful_removals(cache).expect("one").len(), 1);
+}
+
 #[test]
 fn entries_move_to_the_same_place_in_the_archive() {
     let folder = whole_cache();
