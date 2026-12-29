@@ -878,7 +878,7 @@ Rust-side brake at all, which is exactly the failure #3432 shipped it for. The
 external Discovery runner already computes a host-derived budget, so
 `createNeatConfig` reads it from the environment automatically — the
 `workerThreadCap` pattern of `DISCOVERY_WORKER_ENVELOPE_MB`
-(`src/config/AnalysisMemoryBudgetEnv.ts`):
+(`neat-ai/src/options/environment.rs`):
 
 | Variable                              | Maps to                      | Behaviour                                                            |
 | ------------------------------------- | ---------------------------- | -------------------------------------------------------------------- |
@@ -891,8 +891,8 @@ default rather than applying a nonsensical budget or crashing startup.
 
 ```mermaid
 flowchart LR
-    RUN["Discovery runner<br/>exports DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB"] --> RES["resolveAnalysisMemoryBudgetEnvMb()"]
-    RES -->|positive int| MERGE["mergeAnalysisMemoryBudgetDefault()"]
+    RUN["Discovery runner<br/>exports DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB"] --> RES["createNeatConfig<br/>(Rust)"]
+    RES -->|positive int| MERGE["used when the option is left out"]
     RES -->|invalid| WARN["warn + fall back to default"]
     OPT["memory.maxAnalysisMemoryMb option"] -->|wins| MERGE
     MERGE --> CFG["config.memory.maxAnalysisMemoryMb"]

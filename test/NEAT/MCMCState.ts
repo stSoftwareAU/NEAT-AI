@@ -1,16 +1,16 @@
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import { MCMCState } from "@neat/MCMCState.ts";
-import { DEFAULT_MCMC_CONFIG } from "@config/MCMCConfig.ts";
 import type { RequiredMCMCConfig } from "@config/MCMCConfig.ts";
 
 Deno.test("MCMCState: initial temperature matches config", () => {
-  const state = new MCMCState(DEFAULT_MCMC_CONFIG);
-  assertEquals(state.getTemperature(), DEFAULT_MCMC_CONFIG.initialTemperature);
+  const state = new MCMCState(usualConfig().mcmc);
+  assertEquals(state.getTemperature(), usualConfig().mcmc.initialTemperature);
 });
 
 Deno.test("MCMCState: cool reduces temperature by coolingRate", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     initialTemperature: 1.0,
     coolingRate: 0.9,
     minTemperature: 0.001,
@@ -26,7 +26,7 @@ Deno.test("MCMCState: cool reduces temperature by coolingRate", () => {
 
 Deno.test("MCMCState: temperature never goes below minTemperature", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     initialTemperature: 0.02,
     coolingRate: 0.5,
     minTemperature: 0.01,
@@ -42,7 +42,7 @@ Deno.test("MCMCState: temperature never goes below minTemperature", () => {
 
 Deno.test("MCMCState: reset restores initial temperature", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     initialTemperature: 5.0,
     coolingRate: 0.5,
     minTemperature: 0.01,
@@ -59,7 +59,7 @@ Deno.test("MCMCState: reset restores initial temperature", () => {
 
 Deno.test("MCMCState: setTemperature updates temperature directly", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     initialTemperature: 1.0,
     coolingRate: 0.995,
     minTemperature: 0.01,
@@ -76,7 +76,7 @@ Deno.test("MCMCState: setTemperature updates temperature directly", () => {
 
 Deno.test("MCMCState: multiple generations of cooling follow schedule", () => {
   const config: RequiredMCMCConfig = {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     initialTemperature: 1.0,
     coolingRate: 0.995,
     minTemperature: 0.01,

@@ -207,8 +207,8 @@ export interface NeatArguments {
    *
    * Must be >= 1 and < threads when threads > 2.
    * When threads <= 2, partitioning is disabled and all workers are shared.
-   * Defaults to `2` (`DEFAULT_HEAVY_TASK_WORKER_COUNT` in `NeatConfig.ts`),
-   * kept in sync with the default thread count offset in `createNeatConfig`.
+   * Defaults to `2`, which is also what the default `threads` adds to the
+   * number of cores.
    */
   heavyTaskWorkerCount: number;
 

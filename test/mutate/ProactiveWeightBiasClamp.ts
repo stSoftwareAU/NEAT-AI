@@ -12,6 +12,7 @@
  * @module
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import {
@@ -19,14 +20,8 @@ import {
   coreWeightRegularisation,
 } from "@mutate/CoreOptions.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import {
-  DEFAULT_WEIGHT_REGULARISATION_CONFIG,
-  type RequiredWeightRegularisationConfig,
-} from "@config/WeightRegularisationConfig.ts";
-import {
-  DEFAULT_BIAS_REGULARISATION_CONFIG,
-  type RequiredBiasRegularisationConfig,
-} from "@config/BiasRegularisationConfig.ts";
+import type { RequiredWeightRegularisationConfig } from "@config/WeightRegularisationConfig.ts";
+import type { RequiredBiasRegularisationConfig } from "@config/BiasRegularisationConfig.ts";
 import { MAX_SAFE_WEIGHT_BIAS } from "@utils/WeightBiasClamp.ts";
 import {
   clampAndTrack,
@@ -89,7 +84,7 @@ Deno.test(
     creature.synapses[0].weight = 9.9e15;
 
     const config: RequiredWeightRegularisationConfig = {
-      ...DEFAULT_WEIGHT_REGULARISATION_CONFIG,
+      ...usualConfig().weightRegularisation,
       enabled: true,
       // Disable the regulariser's own hard limit so only the proactive
       // overflow guard can keep the value in range.
@@ -123,7 +118,7 @@ Deno.test(
     creature.neurons[creature.input].bias = 9.9e15;
 
     const config: RequiredBiasRegularisationConfig = {
-      ...DEFAULT_BIAS_REGULARISATION_CONFIG,
+      ...usualConfig().biasRegularisation,
       enabled: true,
       maxAbsoluteBias: Number.POSITIVE_INFINITY,
       maxBiasChange: Number.POSITIVE_INFINITY,

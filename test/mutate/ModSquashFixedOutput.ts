@@ -11,7 +11,7 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { coreSquashOptions } from "@mutate/CoreOptions.ts";
-import { resolveDeepChainSquashOptions } from "@mutate/DeepChainSquashOptions.ts";
+import { usualConfig } from "@config/NeatConfig.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 
@@ -45,7 +45,7 @@ function createTestCreature(outputSquash = "TANH"): Creature {
 }
 
 function modSquash(creature: Creature): boolean {
-  const options = coreSquashOptions(undefined, resolveDeepChainSquashOptions());
+  const options = coreSquashOptions(undefined, usualConfig());
   return takeMutationTurn(creature, [{ operator: "MOD_SQUASH" }], options)
     .changed;
 }

@@ -22,7 +22,7 @@ name = "neat_ai"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.48.4" }
+neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.50.13" }
 # JavaScript's `localeCompare` is the Unicode collation order. Cache file names
 # depend on it.
 icu_collator = "2.4.1"

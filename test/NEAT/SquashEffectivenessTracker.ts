@@ -10,8 +10,8 @@ import { assertAlmostEquals, assertEquals, assertGreater } from "@std/assert";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Activations } from "@methods/activations/Activations.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { DEFAULT_SQUASH_EFFECTIVENESS_CONFIG } from "@config/SquashEffectivenessConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
+import type { RequiredSquashEffectivenessConfig } from "@config/SquashEffectivenessConfig.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import {
@@ -31,10 +31,10 @@ function role(): NeuronRole {
 }
 
 function buildTracker(
-  overrides: Partial<typeof DEFAULT_SQUASH_EFFECTIVENESS_CONFIG> = {},
+  overrides: Partial<RequiredSquashEffectivenessConfig> = {},
 ): SquashEffectivenessTracker {
   return new SquashEffectivenessTracker({
-    ...DEFAULT_SQUASH_EFFECTIVENESS_CONFIG,
+    ...usualConfig().squashEffectiveness,
     ...overrides,
   });
 }

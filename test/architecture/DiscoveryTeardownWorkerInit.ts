@@ -429,14 +429,14 @@ const { analyzeParallel } = await import(${
             "architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts",
           ))
         });
-const { DEFAULT_MEMORY_CONFIG } = await import(${
-          JSON.stringify(moduleUrl("config/MemoryConfig.ts"))
+const { usualConfig } = await import(${
+          JSON.stringify(moduleUrl("config/NeatConfig.ts"))
         });
 self.onmessage = async ({ data }) => {
   adoptDiscoveryTeardownLatch(data.buffer, data.id);
   const mb = 1024 * 1024;
   const result = await runAnalysisUnderMemoryGuard(
-    { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: 1000 * mb },
+    { ...usualConfig().memory, nativeBudgetBytes: 1000 * mb },
     () => analyzeParallel({
       requireGpu: false,
       parquetFile: "/nonexistent/child-memory.parquet",

@@ -463,6 +463,25 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4494 (breaking):** the options of evolution are read and checked in
+  Rust, in the `neat-ai` crate, and the TypeScript parsers, defaults and checks
+  are deleted. `createNeatConfig` needs `libneat_ai` and says how to get it when
+  it is missing. Every option with its default and limits is in
+  `docs/EVOLVE_OPTIONS.md`.
+  - Gone from the API: `DEFAULT_MCMC_CONFIG`,
+    `DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG`, `DEFAULT_SELECTION_PRESSURE_CONFIG`,
+    `DEFAULT_PARALLEL_EVALUATION_CONFIG`, `DEFAULT_DISK_SPACE_CONFIG` and
+    `DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT`. Leave a field out to get its default,
+    or read it from the result: `createNeatConfig({}).mcmc`.
+  - These answers change on purpose. An on/off option given something else
+    becomes `true` or `false`, and `feedbackLoop` then sets
+    `disableRandomSamples` too. A folder of `null` is no folder.
+    `memory.maxAnalysisMemoryMb: undefined` takes the environment's value, as
+    leaving it out does. An unknown `selection` is refused at once, as is a
+    `costName`, folder, `focusList`, `outputRanges` or `rustScorer.env` of the
+    wrong type. A bad `mcmcAdvantageMode` is a `ConfigurationError`, no longer a
+    plain `Error`.
+
 - **Issue #4477 (breaking):** `geneticCompatibility` now runs in `neat-core`
   (`genetic_compatibility`), and the TypeScript that compared two parents'
   hidden neurons is deleted. The distance cache in front of it is gone too,

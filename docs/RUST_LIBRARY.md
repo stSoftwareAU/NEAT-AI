@@ -96,7 +96,9 @@ with the loop.
 
 The crate is in [`neat-ai/`](../neat-ai). Its first piece is the discovery
 failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)),
-part of #4455.
+part of #4455. The options of evolution
+([#4494](https://github.com/stSoftwareAU/NEAT-AI/issues/4494)) came next from
+#4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them.
 
 ## 🔌 The smallest public interface
 

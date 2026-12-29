@@ -17,11 +17,10 @@ import {
   CreatureUtil,
   Selection,
 } from "../../mod.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import { Genus } from "@neat/Genus.ts";
 import { findFather, softCompatibilityGate } from "@breed/ParentSelection.ts";
 import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
-import { DEFAULT_COMPATIBILITY_GATING_CONFIG } from "@config/CompatibilityGatingConfig.ts";
 import {
   createSeededRng,
   setRandomNumberGenerator,
@@ -101,7 +100,7 @@ Deno.test(
     const config = createNeatConfig({ seed: 1 });
     assertEquals(
       config.compatibilityGating,
-      DEFAULT_COMPATIBILITY_GATING_CONFIG,
+      usualConfig().compatibilityGating,
     );
   },
 );

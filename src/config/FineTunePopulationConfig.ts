@@ -52,14 +52,3 @@ export interface FineTunePopulationConfig {
 export type RequiredFineTunePopulationConfig = Required<
   FineTunePopulationConfig
 >;
-
-/**
- * Default values for fine-tune population configuration.
- */
-export const DEFAULT_FINE_TUNE_POPULATION_CONFIG:
-  RequiredFineTunePopulationConfig = {
-    minPopulationFraction: 0.1,
-    maxPopulationFraction: 0.4,
-    basePopulationFraction: 0.2,
-    successRateWindow: 10,
-  };
