@@ -96,6 +96,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
+  try, and the TypeScript that did is deleted. The same random numbers choose
+  the same candidates and log the same lines, with one difference: a description
+  that gives no usable impact, such as `impact: e`, counts as an unknown one.
+  Discovery never writes such a description. Update the library together with
+  the package: `./scripts/runlib.sh`.
 - **BREAKING — Issue #4468:** the discovery success cache and its subnetwork
   index run in Rust, in `libneat_ai`, beside the failure cache. Entries written
   before still work, and new ones are the same bytes under the same names.
@@ -513,6 +519,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `crossover-compatibility`, `-alignment`, `-sort` and `-connections` are one,
   `crossover-core`. Two parents from files older than UUIDs no longer count as
   sharing a neuron because both have the same `legacy-neuron-…` name.
+
+- **Issue #4480:** `neat-core` chooses the parents: power, fitness proportionate
+  and tournament selection, fitness sharing, group-relative advantage, the soft
+  compatibility gate and the most diverse father. The TypeScript arithmetic is
+  deleted. The same scores and random draws give the same parents.
 
 - **Issue #4421:** the TypeScript squash maths and per-neuron compiled functions
   that nothing called. The first traced activation no longer builds a
