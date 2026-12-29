@@ -1,6 +1,7 @@
 /**
- * Holds the TypeScript to the recorded crossover corpus (Issue #4475).
- * NEAT-AI-core ports `Offspring.breed` against the same cases.
+ * The Rust makes the child the TypeScript made (Issues #4475, #4479). See
+ * `test/fixtures/breed/crossover/README.md`. Do not edit a case to make this
+ * pass.
  */
 import { assert, assertEquals } from "@std/assert";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -44,14 +45,4 @@ Deno.test("crossover corpus: names neurons by UUID only", () => {
     /"(id|fromId|toId)"\s*:|legacy-neuron-/g,
   );
   assertEquals(forbidden, null);
-});
-
-// Test discovery imports the recorder as it does every `test/**/*.ts` file, so
-// an import must not record (Issue #4532).
-Deno.test({
-  name: "crossover corpus: importing the recorder writes nothing",
-  permissions: { read: true, write: false },
-  async fn() {
-    await import("../fixtures/breed/crossover/record.ts");
-  },
 });

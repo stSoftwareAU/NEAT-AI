@@ -380,7 +380,7 @@ export interface NeatArguments {
    * more meaningful gene transfer for genetically incompatible creatures
    * (e.g., creatures from different islands with no shared neuron UUIDs).
    *
-   * Standard crossover (via editParentByIndex) is used for compatibility
+   * Grafting, which gives the father the mother's UUIDs in order, is used for compatibility
    * values between this threshold and geneticCompatibilityThreshold.
    *
    * Range 0..1 where 0 disables input-weight crossover. Default: 0.1.
@@ -388,20 +388,15 @@ export interface NeatArguments {
   interSpeciesCrossoverThreshold: number;
 
   /**
-   * Threshold for the synthetic-UUID alignment fallback in
-   * `createCompatibleFather*` (Issues #2609, #2613, #2614).
+   * When a father's neurons are also matched to the mother's by where they sit
+   * in the network (Issues #2609, #2613, #2614).
    *
-   * When the real-UUID overlap between mother and father (computed via
-   * `getHiddenNeuronWireKeys()`) is **below** this value, the father's
-   * hidden/constant neurons are aligned to the mother by recomputing
-   * location-based synthetic UUIDs and matching either anchor. This gives
-   * structurally similar but genetically incompatible parents real
-   * crossover anchor points without persisting any synthetic identifiers.
-   * When overlap is at or above the threshold, the new pass is a no-op
-   * and the existing stable-UUID + connectivity-key alignment runs alone.
-   *
-   * Synthetic UUIDs are recomputed on demand and never written into a
-   * `CreatureExport` — the gene swap continues to use real UUIDs only.
+   * `createCompatibleFather*` does so when the share of hidden neurons the two
+   * parents have in common is **below** this value. It gives structurally
+   * similar but genetically incompatible parents real crossover anchor points.
+   * At or above the value, neurons match by UUID and by having the same
+   * connections alone. NEAT-AI-core does the matching (Issue #4478), and a
+   * place in the network never becomes a name in a `CreatureExport`.
    *
    * Range 0..1. Default: 0.2. Set to 0 to disable the fallback.
    */

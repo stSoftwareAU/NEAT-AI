@@ -29,10 +29,7 @@ interface PhaseTiming {
   preWarmMs?: number;
   breedingSubPhases?: {
     parentSelectionMs: number;
-    geneticCompatibilityMs: number;
     alignmentCrossoverMs: number;
-    sortNeuronsMs: number;
-    batchConnectionMs: number;
     postBreedingRepairMs: number;
     offspringCount: number;
   };

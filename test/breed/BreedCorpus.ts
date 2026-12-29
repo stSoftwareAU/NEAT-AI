@@ -1,7 +1,6 @@
 /**
- * Reads the breeding corpus under `test/fixtures/breed/` and asks the TypeScript
- * for its answers (Issue #4474). The replay tests compare them with the recorded
- * ones; `test/fixtures/breed/record.ts` writes them down.
+ * Reads the breeding corpus under `test/fixtures/breed/`, the TypeScript's
+ * recorded answers (Issue #4474), and asks the Rust the same.
  */
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { createCompatibleFather } from "@breed/Father.ts";
