@@ -4,6 +4,8 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
+import { Creature } from "@creature";
 import { initWasmActivation } from "@wasm/mod.ts";
 import {
   DISTANCE,
@@ -41,4 +43,24 @@ Deno.test("distance: neurons named for their place are not shared", () => {
     ],
   };
   assertEquals(distance(old, structuredClone(old)), 0);
+});
+
+Deno.test("distance: goes by names and not by the numbers neurons have here", () => {
+  const [a, b] = [12_345_678, 87_654_321].map((id) => {
+    const creature = Creature.fromJSON({
+      input: 1,
+      output: 1,
+      neurons: [
+        { type: "hidden", uuid: "same", bias: 0, squash: "TANH" },
+        { type: "output", uuid: "output-0", bias: 0, squash: "IDENTITY" },
+      ],
+      synapses: [
+        { fromUUID: "input-0", toUUID: "same", weight: 1 },
+        { fromUUID: "same", toUUID: "output-0", weight: 1 },
+      ],
+    });
+    creature.neurons[1].id = id;
+    return creature;
+  });
+  assertEquals(geneticCompatibility(a, b), 1);
 });

@@ -124,6 +124,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - The watchdog's operations are `fine-tune-start`, `fineTuneImprovement`,
     `retry` and `training-fine-tune`. There are none for steps within these.
 
+- **BREAKING — Issue #4471:** NEAT-AI-Discovery is part of NEAT-AI's own Rust
+  library, `libneat_ai`, and `libneat_ai_discovery` is no longer opened. A
+  machine that runs discovery needs one library in place of two. Install it with
+  `./scripts/runlib.sh`, which now also puts the program `neat_ai` in
+  `~/.cargo/bin`: discovery starts it for its GPU work.
+  `NEAT_AI_DISCOVERY_LIB_PATH` is no longer read; `NEAT_AI_LIB_PATH` names the
+  library's place. `./quality.sh --skip-discovery` is gone, because every test
+  run builds the library. See
+  [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 - **Issue #4470:** Rust, in `libneat_ai`, builds discovery's candidates: added
   synapses and neurons, changed squashes, removals, coordinated plans, combined
   candidates, and those that the caches supply. It also applies a cached entry
@@ -337,6 +346,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   action, in place of a copy of the same steps in each workflow. A refused push
   or a GitHub that cannot be reached still fails the job, and the token is still
   given to git for that one command only.
+- **NEAT-AI-core#1116:** the secret scan is NEAT-AI-core's shared one, so the
+  whole family runs one gitleaks version and Dependabot moves it. A pull request
+  whose commits the scan cannot see now fails. A manual run scans what the
+  branch adds to `Develop`. `scripts/gitleaks-scan.sh` is gone.
 - **NEAT-AI-core#1106:** the Semgrep pull request scan is NEAT-AI-core's shared
   action, so the family keeps one Semgrep version. It scans the whole repository
   with the same three rule packs.
@@ -502,6 +515,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
+
+- **Issue #4549:** `createNeatConfig()` works before the WebAssembly is loaded,
+  and without it. Since 9.1.122 it stopped with "requires the NEAT-AI-core WASM
+  bundle".
 
 - **Issue #4523:** training a forward-only creature with synthetic synapses no
   longer fails when its neurons are not listed in order of depth. Pairs that

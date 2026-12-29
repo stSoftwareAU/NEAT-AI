@@ -2,13 +2,9 @@
  * Issue #2453 — fitness sharing in parent selection and per-species
  * breeding quotas.
  *
- * Three scenarios from the issue:
- *   1. Two-species pop (sizes 9 and 1, equal raw fitness): under fitness
- *      sharing the lone creature wins at least 1 in 5 mother selections,
- *      compared to the ~1 in 10 baseline without sharing.
- *   2. Quota allocation matches fixed adjusted-fitness shares within ±1.
- *   3. With `fitnessSharing.enabled = false`, behaviour is identical to
- *      the previous raw-fitness-only path.
+ * Quota allocation matches fixed adjusted-fitness shares within ±1, and the
+ * config switches sharing off. The shared fitness itself is NEAT-AI-core's to
+ * test (`neat-core/tests/parent_choice.rs`).
  */
 
 import { assert, assertEquals } from "@std/assert";
@@ -16,13 +12,8 @@ import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { allocateBreedingQuotas } from "@neat/BreedingQuotas.ts";
 import { Genus } from "@neat/Genus.ts";
-import { FitnessRanking } from "@breed/FitnessRanking.ts";
-import {
-  buildAdjustedFitnessMap,
-  selectParent,
-} from "@breed/ParentSelection.ts";
+import { buildAdjustedFitnessMap } from "@breed/ParentSelection.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import { Selection } from "@methods/Selection.ts";
 
 /**
  * Build a creature placed in a species bucket determined by
@@ -105,55 +96,6 @@ function buildTwoSpeciesGenus(
   assertEquals(genus.population.length, bigSize + smallSize);
   return { genus, smallUUIDs, bigUUIDs };
 }
-
-Deno.test(
-  "Issue #2453 — adjusted ranking gives lone creature at least 1 in 5 wins",
-  () => {
-    const { genus, smallUUIDs } = buildTwoSpeciesGenus(9, 1, 0.5);
-
-    const adjusted = buildAdjustedFitnessMap(genus);
-    const ranking = new FitnessRanking(genus.population, adjusted);
-    const config = createNeatConfig({
-      selection: Selection.FITNESS_PROPORTIONATE,
-    });
-
-    let smallWins = 0;
-    const trials = 2000;
-    for (let i = 0; i < trials; i++) {
-      const selected = selectParent(ranking, config);
-      if (smallUUIDs.has(selected.uuid!)) smallWins++;
-    }
-
-    // Adjusted fitness for big creatures = score/9; for the lone small
-    // creature = score/1. Total adjusted = 9*(s/9) + 1*(s/1) = 2s, so
-    // the small creature should win ~50% of the time. The acceptance
-    // criterion is at least 1 in 5 (i.e. 400/2000); we expect well above.
-    assert(
-      smallWins >= trials / 5,
-      `lone creature won ${smallWins}/${trials} selections, expected >= ${
-        trials / 5
-      }`,
-    );
-
-    // And on the raw-fitness baseline the lone creature wins ~1/10.
-    const rawRanking = new FitnessRanking(genus.population);
-    let rawSmallWins = 0;
-    for (let i = 0; i < trials; i++) {
-      const selected = selectParent(rawRanking, config);
-      if (smallUUIDs.has(selected.uuid!)) rawSmallWins++;
-    }
-    assert(
-      rawSmallWins < trials / 5,
-      `raw-fitness baseline gave lone creature ${rawSmallWins}/${trials} ` +
-        `selections (expected < ${trials / 5}); fitness sharing should ` +
-        `be the strictly larger share`,
-    );
-    assert(
-      smallWins > rawSmallWins,
-      `fitness sharing (${smallWins}) should beat raw (${rawSmallWins})`,
-    );
-  },
-);
 
 Deno.test(
   "Issue #2453 — quota allocation matches adjusted-fitness shares within ±1",
@@ -240,64 +182,6 @@ Deno.test(
     let total = 0;
     quotas.forEach((q) => total += q);
     assertEquals(total, 30);
-  },
-);
-
-Deno.test(
-  "Issue #2453 — with fitnessSharing.enabled=false, ranking is raw-fitness only",
-  () => {
-    const { genus, smallUUIDs, bigUUIDs } = buildTwoSpeciesGenus(9, 1, 0.5);
-
-    // When fitness sharing is disabled, no adjustedScores map is built,
-    // so the ranking falls back to raw fitness — which is what callers
-    // see today. Reproduce that path explicitly here.
-    const ranking = new FitnessRanking(genus.population);
-    // Every creature has the same raw score so getScore returns the same
-    // value for everyone.
-    for (const c of genus.population) {
-      assertEquals(ranking.getScore(c.uuid!), 0.5);
-    }
-
-    // Selection counts should reflect uniform-by-count across the 10
-    // creatures: lone creature wins ~10%, big species wins ~90%.
-    const config = createNeatConfig({
-      selection: Selection.FITNESS_PROPORTIONATE,
-    });
-    let small = 0;
-    let big = 0;
-    const trials = 2000;
-    for (let i = 0; i < trials; i++) {
-      const selected = selectParent(ranking, config);
-      if (smallUUIDs.has(selected.uuid!)) small++;
-      else if (bigUUIDs.has(selected.uuid!)) big++;
-    }
-    // Small species should be ~10% (wide tolerance for stochasticity).
-    assert(
-      small < trials * 0.18,
-      `disabled sharing should keep small species near 10% — got ${small}/${trials}`,
-    );
-    // Big species should still dominate.
-    assert(
-      big > small * 4,
-      `big species should dominate — got ${big} vs ${small}`,
-    );
-  },
-);
-
-Deno.test(
-  "Issue #2453 — buildAdjustedFitnessMap divides raw score by species size",
-  () => {
-    const { genus, smallUUIDs, bigUUIDs } = buildTwoSpeciesGenus(9, 1, 1.8);
-    const adjusted = buildAdjustedFitnessMap(genus);
-
-    // Every creature in the 9-strong species gets 1.8/9 = 0.2.
-    for (const uuid of bigUUIDs) {
-      assertEquals(adjusted.get(uuid), 1.8 / 9);
-    }
-    // The lone creature gets 1.8/1 = 1.8.
-    for (const uuid of smallUUIDs) {
-      assertEquals(adjusted.get(uuid), 1.8);
-    }
   },
 );
 

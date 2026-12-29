@@ -15,7 +15,7 @@ import {
 } from "../../mod.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Genus } from "@neat/Genus.ts";
-import { findFather, selectMostDiverseFather } from "@breed/ParentSelection.ts";
+import { findFather } from "@breed/ParentSelection.ts";
 import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 
 /**
@@ -103,86 +103,6 @@ function createGenus(creatures: Creature[]): Genus {
   }
   return genus;
 }
-
-Deno.test(
-  "selectMostDiverseFather - picks the most genetically distant creature",
-  () => {
-    const sharedHidden = crypto.randomUUID();
-    const mum = createScoredCreature(0.95, sharedHidden);
-
-    // Similar creature (same hidden neuron = compatibility 1)
-    const similar = createScoredCreature(0.85, sharedHidden);
-
-    // Moderately diverse (one shared, one unique hidden neuron)
-    const moderateUUIDs = [sharedHidden, crypto.randomUUID()];
-    const moderate = createDiverseCreature(0.6, moderateUUIDs);
-
-    // Very diverse (all unique hidden neurons = compatibility 0)
-    const diverseUUIDs = [
-      crypto.randomUUID(),
-      crypto.randomUUID(),
-      crypto.randomUUID(),
-    ];
-    const diverse = createDiverseCreature(-0.2, diverseUUIDs);
-
-    const candidates = [similar, moderate, diverse];
-    const selected = selectMostDiverseFather(mum, candidates);
-
-    // Should select the most diverse creature (compatibility 0)
-    assertEquals(
-      selected.uuid,
-      diverse.uuid,
-      "Should select the most genetically distant creature",
-    );
-  },
-);
-
-Deno.test(
-  "selectMostDiverseFather - selects first candidate when all equally diverse",
-  () => {
-    const mum = createScoredCreature(0.95);
-
-    // All candidates have unique hidden neurons (all compatibility 0 with mum)
-    const a = createScoredCreature(0.8);
-    const b = createScoredCreature(0.6);
-    const c = createScoredCreature(0.4);
-
-    const candidates = [a, b, c];
-    const selected = selectMostDiverseFather(mum, candidates);
-
-    // When all are equally diverse, the first one with lowest compat wins
-    // (since they all have compat < 1 due to different hidden UUIDs)
-    assert(
-      candidates.some((c) => c.uuid === selected.uuid),
-      "Should select one of the candidates",
-    );
-  },
-);
-
-Deno.test(
-  "selectMostDiverseFather - prefers diverse over fit creatures",
-  () => {
-    const sharedHidden = crypto.randomUUID();
-    const mum = createScoredCreature(0.95, sharedHidden);
-
-    // High-fitness similar creature
-    const fitSimilar = createScoredCreature(0.9, sharedHidden);
-
-    // Low-fitness diverse creature
-    const diverseUUIDs = [crypto.randomUUID(), crypto.randomUUID()];
-    const weakDiverse = createDiverseCreature(-0.8, diverseUUIDs);
-
-    const candidates = [fitSimilar, weakDiverse];
-    const selected = selectMostDiverseFather(mum, candidates);
-
-    // Diversity selection ignores fitness — should pick the diverse creature
-    assertEquals(
-      selected.uuid,
-      weakDiverse.uuid,
-      "Should select diverse creature regardless of fitness",
-    );
-  },
-);
 
 Deno.test(
   "findFather - diversityBreedingRate=1 always selects diverse father via findFather",
