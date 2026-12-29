@@ -816,8 +816,8 @@ at. It goes in these steps:
    at.
 4. The rest are drawn at random, by weight. The weight is the potential beyond
    the cost, squared, under the cap that the
-   [next section](#-diversity-floor-the-water-fill-cap-3074) describes. If no
-   neuron has a weight, all have the same chance, and a warning says so.
+   [next section](#-diversity-floor-at-most-a-quarter-each-3074-4588) describes.
+   If no neuron has a weight, all have the same chance, and a warning says so.
 
 The ranking also finds the neurons that the creature may do without: those with
 hardly any impact. They are candidates for removal, not for a closer look.
@@ -845,29 +845,27 @@ that happens on the first pass, the outcome is `analysis-timeout`, never
 `completed`. A step that was left behind is not cancelled. The
 [cleanup](#-run-directory-lifecycle) deals with it.
 
-#### 🪣 Diversity floor: the water-fill cap (#3074)
+#### 🪣 Diversity floor: at most a quarter each (#3074, #4588)
 
 The squared weighting above is deliberately aggressive, but on a **plateaued**
-network it lets a single neuron capture almost all of the wheel — on the GRQ-3
-fixture (1673 neurons) one neuron held **~98%** of the weight. The
+network it lets a single neuron capture almost all of the wheel. The
 nominally-distinct focus neurons then collapse onto the same target and the
-search stops exploring. So each weight is clipped down to the average again and
-again, until none is above it. The heaviest neuron then holds at most a `1/N`
-share of the wheel (`N` = candidate count).
+search stops exploring. So no neuron keeps more than a quarter of the total
+weight. The heaviest are cut down to that, and the others keep the weight that
+they have, so that more error always means a better chance.
 
-At most `1/N` for each of `N` neurons means `1/N` for all of them. The capped
-draw is therefore close to an even one among the neurons that are worth it: the
-weights decide little more than which neurons take part.
+The quarter is of the total **after** the cut. When one neuron is cut, the total
+gets smaller, and the next one can then have more than a quarter. `cap` in
+`neat-ai/src/discovery/focus.rs` therefore finds the one limit that is right for
+all that it cuts. With three neurons or fewer nobody can have so little, and all
+get the same.
 
 > [!NOTE]
-> **Negative result — why a naive single-pass clip is insufficient.** An earlier
-> attempt clipped each weight to `1/N` in a single pass. That does **not** bound
-> concentration when the tail mass is smaller than the mean: clipping the
-> dominant weight lowers the total, which lowers the effective mean, so the
-> (unchanged) dominant weight can still exceed a `1/N` share of the _new_ total.
-> The iterative water-fill converges to the true fixed point; the single-pass
-> clip does not. Do not replace the water-fill with a single-pass clip — it
-> reintroduces the roulette-concentration bug.
+> **Negative results.** Clipping each weight to a `1/N` share in a single pass
+> does not bound the concentration, because the total falls with the clip.
+> Clipping to `1/N` again and again until it holds does bound it, but the only
+> weights for which it holds are equal ones. That was how it worked until #4588,
+> and the draw hardly followed the errors.
 
 The heaviest weight's share of the total after the cap, in `[0, 1]`, is the
 `weightConcentrationRatio`. It is written to `focus-selection.json` and to the
@@ -875,7 +873,7 @@ analysis log, with a **⚠️** marker when it is **≥ 0.5**.
 
 ```mermaid
 flowchart TD
-    A["error × impact, less the cost of growth<br/>(squared)"] --> D["water-fill cap: clip each weight<br/>to ≤ 1/N share (iterate to fixed point)"]
+    A["error × impact, less the cost of growth<br/>(squared)"] --> D["cap: at most a quarter<br/>of the total each"]
     D --> E["weightConcentrationRatio<br/>⚠️ logged if ≥ 0.5"]
     E --> F["weighted roulette selection"]
     F --> G["focus-selection.json<br/>+ weightConcentrationRatio"]
@@ -913,7 +911,7 @@ creature into account is `estimate_remove_neuron_gain` in NEAT-AI-Discovery.
   historical success supplementation
 - **#1735** — Per-change-type discovery diagnostics (success rates, score
   deltas)
-- **#3074** — Focus-selection diversity floor: water-fill cap, and the
+- **#3074**, **#4588** — Focus-selection diversity floor, and the
   `weightConcentrationRatio` metric
 - **#3432** — Analysis memory FFI wired into the `evolveDir` path:
   `maxAnalysisMemoryMb` sent on every analysis request,

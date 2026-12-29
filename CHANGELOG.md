@@ -528,6 +528,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4588:** the neurons that discovery looks at are chosen by their
+  recorded error again. The rule that keeps one neuron from having nearly every
+  draw had made all the chances about the same since #3074. Now no neuron has
+  more than a quarter of the total weight, and below that more error means a
+  better chance. The recorded choices in
+  `test/fixtures/discovery/focus-selection/cases.json` were worked out again for
+  this. Expect other neurons in `focus-selection.json`, and a higher
+  `weightConcentrationRatio`: 0.25 where it was close to one divided by the
+  number of neurons.
+
 - **Issue #4590:** discovery records a neuron that no error gets to for a sample
   with what it gave for that sample. Before, it had what it gave for the last
   sample of the chunk, so it could look as if it always gave the same.

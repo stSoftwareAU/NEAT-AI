@@ -18,8 +18,8 @@ use crate::random::shuffle;
 /// The ranking gives at least this many neurons, for the draw to have a choice.
 const RANKED: usize = 64;
 
-/// How often the weights are evened out, at the most.
-const ROUNDS: usize = 100;
+/// The largest part of all the weight that one neuron may have.
+const LARGEST_SHARE: f64 = 0.25;
 
 /// How many of the chosen neurons the log names.
 const NAMED: usize = 3;
@@ -269,16 +269,16 @@ impl FocusSelection<'_> {
 }
 
 /// The weight of each neuron in the draw: how much error could go beyond the
-/// `cost`, squared. Then no neuron gets more than an equal part, or one alone
-/// could have nearly every draw.
+/// `cost`, squared. One alone could then have nearly every draw, so none keeps
+/// more than its [`LARGEST_SHARE`].
 fn weights(viable: &[Ranked], cost: f64, log: &mut Log) -> Vec<f64> {
     let raw = viable.iter().map(|neuron| {
         let gain = (neuron.potential() - cost).max(cost);
         gain * gain
     });
     let raw: Vec<_> = raw.collect();
-    let even = even_out(&raw);
-    let (before, after) = (concentration(&raw), concentration(&even));
+    let capped = cap(&raw);
+    let (before, after) = (concentration(&raw), concentration(&capped));
     if before > after {
         log.say(
             Level::Debug,
@@ -290,28 +290,34 @@ fn weights(viable: &[Ranked], cost: f64, log: &mut Log) -> Vec<f64> {
             ),
         );
     }
-    even
+    capped
 }
 
-/// Cuts every weight down to the average, again and again, until none is above
-/// it. The heaviest then has an equal part of the total.
-fn even_out(raw: &[f64]) -> Vec<f64> {
-    let mut weights = raw.to_vec();
-    for weight in &mut weights {
-        if !weight.is_finite() {
-            *weight = 0.0;
-        }
-    }
-    for _ in 0..ROUNDS {
-        let average = weights.iter().sum::<f64>() / weights.len() as f64;
-        if weights.iter().all(|&weight| weight <= average) {
-            break;
-        }
-        for weight in &mut weights {
-            *weight = weight.min(average);
-        }
-    }
+/// Cuts the heaviest weights down until none has more than its
+/// [`LARGEST_SHARE`] of the total. The others stay as they are. When there are
+/// too few neurons for that, all that have a weight get the same.
+fn cap(raw: &[f64]) -> Vec<f64> {
+    let usable = raw.iter().copied();
+    let mut falling: Vec<_> = usable.filter(|raw| raw.is_finite() && *raw > 0.0).collect();
+    falling.sort_unstable_by(|one, other| other.total_cmp(one));
+    let limit = (0..falling.len()).find_map(|cut| {
+        // With the first `cut` at the limit, each of them has its share of a
+        // total that the rest make up.
+        let rest: f64 = falling[cut..].iter().sum();
+        let limit = LARGEST_SHARE * rest / (1.0 - LARGEST_SHARE * cut as f64);
+        (falling[cut] <= limit).then_some(limit)
+    });
+    let limit = limit.or(falling.last().copied()).unwrap_or_default();
+    let weights = raw.iter();
     weights
+        .map(|weight| {
+            if weight.is_finite() {
+                weight.min(limit)
+            } else {
+                0.0
+            }
+        })
+        .collect()
 }
 
 fn concentration(weights: &[f64]) -> f64 {

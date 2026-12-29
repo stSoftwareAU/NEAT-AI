@@ -368,11 +368,10 @@ Each focus selection produces a JSON file with the following structure:
 - **totalWeightedSum** – Sum of the weights in the draw, after the diversity
   floor
 - **weightConcentrationRatio** – The heaviest candidate's share of the total
-  roulette weight after the diversity floor, in `[0, 1]` (#3074). The
-  **water-fill cap** clips each weight to at most a `1/N` share, so on a healthy
-  distribution this stays near `1/N`. A value **≥ 0.5** means that one neuron
-  has at least half of the wheel, as when there are only one or two candidates.
-  It is logged with a **⚠️** marker. See the diversity-floor section of
+  roulette weight after the diversity floor, in `[0, 1]` (#3074). The floor
+  leaves no candidate more than a quarter, so a higher value means that there
+  are only one, two or three. A value **≥ 0.5** is logged with a **⚠️** marker.
+  See the diversity-floor section of
   [`DISCOVERY_ARCHITECTURE.md`](DISCOVERY_ARCHITECTURE.md) for the mechanism.
 - **retryNumber** – Present only on retry attempts (1, 2, 3, etc.)
 

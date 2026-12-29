@@ -1,5 +1,8 @@
-//! The choice of the neurons to look at, against what the TypeScript that this
-//! replaced chose from the same draws.
+//! The choice of the neurons to look at, against recorded cases.
+//!
+//! The cases come from the TypeScript that this replaced. Its weights hardly
+//! followed the errors, so the weights and the neurons chosen by them were
+//! worked out again, outside this crate, when that was put right (#4588).
 
 mod common;
 
@@ -73,7 +76,7 @@ fn assert_near(what: &str, made: f64, recorded: f64) {
 }
 
 #[test]
-fn chooses_the_same_neurons_as_the_typescript() {
+fn chooses_the_recorded_neurons() {
     for case in recorded() {
         let name = text(&case, "name");
         let focus = choose(&case);
@@ -142,7 +145,7 @@ fn assert_same(what: &str, made: &JsonValue, recorded: &JsonValue) {
 }
 
 #[test]
-fn writes_down_how_it_chose_as_the_typescript_did() {
+fn writes_down_how_it_chose_as_recorded() {
     let mut written = 0;
     for case in recorded() {
         let Some(trace) = given(&case, "trace") else {
@@ -317,6 +320,110 @@ fn the_rest_is_filled_up_when_the_draw_keeps_coming_to_the_same_neuron() {
     assert_eq!(focus.viable[focus.chosen[0]].neuron_uuid, "output-0");
     assert_eq!(focus.chosen.len(), 2);
     assert_ne!(focus.chosen[0], focus.chosen[1]);
+}
+
+/// How often each of 20 neurons is chosen, the output first, when `count` are
+/// chosen 2,000 times. Its error is `most`, and those of the others go up from 1 to 2.
+fn times_chosen(most: f64, count: usize) -> Vec<usize> {
+    let names: Vec<_> = (1..20).map(|at| format!("hidden-{at}")).collect();
+    let others = names.iter().enumerate();
+    let mut errors = vec![("output-0", most)];
+    errors.extend(others.map(|(at, name)| (name.as_str(), 1.0 + at as f64 / 18.0)));
+    let mut state = 4588_u32;
+    let mut random = || {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(state) / (f64::from(u32::MAX) + 1.0)
+    };
+    let creature = creature(20);
+    let mut times = vec![0; errors.len()];
+    for _ in 0..2_000 {
+        let focus = FocusSelection {
+            creature: &creature,
+            recording: Path::new(NO_RECORDING),
+            recorded_errors: &errors.iter().copied().collect(),
+            count,
+            cost_of_growth: 0.001,
+            random: &mut random,
+        }
+        .run()
+        .expect("a choice");
+        assert_eq!(focus.method, Method::Weighted);
+        for uuid in chosen(&focus) {
+            let at = errors.iter().position(|(name, _)| *name == uuid);
+            times[at.expect("one with an error")] += 1;
+        }
+    }
+    times
+}
+
+#[test]
+fn a_neuron_with_more_error_is_chosen_more_often() {
+    let times = times_chosen(3.0, 3);
+    // Four at a time, or chance alone could change the order.
+    let groups: Vec<usize> = times[1..]
+        .chunks(4)
+        .map(|group| group.iter().sum())
+        .collect();
+    assert!(groups[..4].is_sorted(), "{times:?}");
+    assert!(times[19] > times[1] * 2, "{times:?}");
+    assert!(times[0] > times[19], "{times:?}");
+}
+
+#[test]
+fn one_neuron_with_nearly_all_the_error_gets_about_a_quarter_of_the_draws() {
+    let times = times_chosen(1e6, 1);
+    let share = times[0] as f64 / times.iter().sum::<usize>() as f64;
+    assert!((0.2..0.3).contains(&share), "{times:?}");
+}
+
+#[test]
+fn no_neuron_has_more_than_a_quarter_of_the_weight() {
+    let focus = |errors: &[(&str, f64)]| {
+        Ask {
+            hidden: 6,
+            errors,
+            count: 1,
+            draws: &[0.0],
+            ..Ask::default()
+        }
+        .focus()
+    };
+    let share = |focus: &Focus, uuid: &str| {
+        let at = focus.viable.iter().position(|one| one.neuron_uuid == uuid);
+        focus.weights[at.expect("a viable neuron")] / focus.total_weight()
+    };
+    let others = [
+        ("hidden-1", 1.0),
+        ("hidden-2", 1.1),
+        ("hidden-3", 1.2),
+        ("hidden-4", 1.3),
+        ("hidden-5", 1.4),
+    ];
+
+    let mut errors = others.to_vec();
+    errors.push(("output-0", 1e6));
+    let one = focus(&errors);
+    assert_near("the heaviest", share(&one, "output-0"), 0.25);
+    assert!(share(&one, "hidden-5") < 0.25);
+    let gain = |uuid| {
+        let of = one.viable.iter().find(|one| one.neuron_uuid == uuid);
+        (of.expect("a viable neuron").potential() - 0.001).powi(2)
+    };
+    let ratio = share(&one, "hidden-5") / share(&one, "hidden-1");
+    assert_near("the others", ratio, gain("hidden-5") / gain("hidden-1"));
+
+    errors[4].1 = 1e5;
+    let two = focus(&errors);
+    assert_near("the heaviest", share(&two, "output-0"), 0.25);
+    assert_near("the next", share(&two, "hidden-5"), 0.25);
+    assert!(share(&two, "hidden-4") < 0.25);
+
+    errors[4].1 = 1.4;
+    errors[5].1 = 0.25;
+    let none = focus(&errors);
+    let viable = none.viable.iter();
+    let gains = viable.map(|one| (one.potential() - 0.001).powi(2));
+    assert_eq!(none.weights, gains.collect::<Vec<_>>());
 }
 
 #[test]
