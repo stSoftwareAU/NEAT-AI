@@ -319,7 +319,7 @@ Mechanically both are inert. `proactiveGc: false` means `MemoryMonitor.ts:624`'s
 `attemptProactiveGc()` is a documented no-op anyway unless the runtime was
 started with `--v8-flags=--expose-gc`, which no GRQ launcher passes.
 `maxAnalysisMemoryMb: 0` makes `resolveAnalysisMemoryBudgetMb()` return
-`undefined`, so `RustAnalysisCache.ts:190` omits the field and Discovery runs
+`undefined`, so the analysis is asked for without a budget and Discovery runs
 with **no Rust-side allocator budget at all**.
 
 The judgement is that both are brakes built for the exact failure GRQ still

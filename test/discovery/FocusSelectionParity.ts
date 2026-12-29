@@ -6,6 +6,11 @@ import { Creature } from "@creature";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
+import {
+  createSeededRng,
+  getRandomNumberGenerator,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 /**
@@ -175,6 +180,29 @@ Deno.test(
       assert(
         retry.candidates.every((one) => one.potentialErrorReduction > cost),
       );
+    }),
+);
+
+Deno.test(
+  "focus selection - draws the same neurons each time that a run has a seed",
+  HOW,
+  () =>
+    withRecording(async ({ structure }) => {
+      const before = getRandomNumberGenerator();
+      const draw = async (seed: number) => {
+        setRandomNumberGenerator(createSeededRng(seed));
+        const first = await structure.selectNeuronsWeightedByError(3, 1e-3);
+        const second = await structure.selectNeuronsWeightedByError(3, 1e-3);
+        return [...first, ...second].join();
+      };
+      try {
+        const drawn = await draw(1);
+        assertEquals(await draw(1), drawn);
+        const others = [await draw(2), await draw(3), await draw(4)];
+        assert(others.some((other) => other !== drawn));
+      } finally {
+        setRandomNumberGenerator(before);
+      }
     }),
 );
 

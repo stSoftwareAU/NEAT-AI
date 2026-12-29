@@ -1,4 +1,9 @@
-import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertNotEquals,
+} from "@std/assert";
 import { DiscoverStructure } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import {
   adoptDiscoveryTeardownLatch,
@@ -10,6 +15,11 @@ import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Creature } from "@creature";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
+import {
+  createSeededRng,
+  getRandomNumberGenerator,
+  setRandomNumberGenerator,
+} from "@utils/RandomNumberGenerator.ts";
 import {
   recordSamples,
   writeSamples,
@@ -98,6 +108,44 @@ Deno.test(
       ]);
       assertEquals(made, [[1, 0], [2, -1], [3, -2]]);
     }),
+);
+
+/** What is recorded of a few of 100 samples in a run with this seed. */
+async function sampled(seed: number): Promise<number[] | undefined> {
+  const before = getRandomNumberGenerator();
+  setRandomNumberGenerator(createSeededRng(seed));
+  let taken: number[] | undefined;
+  try {
+    await withStructure(async (structure) => {
+      const file = `${structure.getTempDir()}/samples.bin`;
+      await writeSamples(file, samples(...Array(100).keys()));
+      const { recording } = await structure.record({
+        files: [file],
+        sampleRate: 0.05,
+        batchSize: 100,
+        minimumCoverage: 0,
+      });
+      const read = await readDiscoveryRecords({
+        parquet_file: recording!,
+        neuron_uuid: "output-0",
+      });
+      taken = read?.records?.map(({ activation }) => activation);
+    });
+  } finally {
+    setRandomNumberGenerator(before);
+  }
+  return taken;
+}
+
+Deno.test(
+  "recording - takes the same samples each time that a run has a seed",
+  HOW,
+  async () => {
+    const taken = await sampled(1);
+    assertEquals(taken?.length, 5);
+    assertEquals(await sampled(1), taken);
+    assertNotEquals(await sampled(2), taken);
+  },
 );
 
 Deno.test(

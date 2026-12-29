@@ -1,14 +1,18 @@
 //! Random numbers that are the same each time.
 //!
-//! This is xoshiro256** started by SplitMix64, with one difference that has to
+//! These are the numbers that the TypeScript package draws for the same seed.
+//! It is xoshiro256** started by SplitMix64, with one difference that has to
 //! stay for the choices to stay: [`multiply`] loses a carry.
 
-pub(super) struct SeededRandom {
+use super::write_uuid;
+
+#[derive(Debug, Clone)]
+pub(crate) struct SeededRandom {
     state: [u64; 4],
 }
 
 impl SeededRandom {
-    pub(super) fn new(seed: u32) -> Self {
+    pub(crate) fn new(seed: u32) -> Self {
         let mut at = u64::from(seed);
         let state = std::array::from_fn(|_| {
             at = at.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -21,7 +25,7 @@ impl SeededRandom {
     }
 
     /// The next number from 0 up to 1.
-    pub(super) fn next(&mut self) -> f64 {
+    pub(crate) fn next(&mut self) -> f64 {
         let [s0, s1, s2, s3] = &mut self.state;
         let answer = multiply(multiply(*s1, 5).rotate_left(7), 9);
         let shifted = *s1 << 17;
@@ -34,8 +38,18 @@ impl SeededRandom {
         (answer >> 11) as f64 / (1_u64 << 53) as f64
     }
 
+    /// The next UUID, of version 4.
+    pub(crate) fn uuid(&mut self) -> String {
+        let mut bytes = [0; 16];
+        for part in bytes.as_chunks_mut::<4>().0 {
+            let word = (self.next() * 2.0_f64.powi(32)) as u32;
+            *part = word.to_be_bytes();
+        }
+        write_uuid(bytes)
+    }
+
     /// `count` different numbers below `below`, smallest first.
-    pub(super) fn pick(&mut self, below: usize, count: usize) -> Vec<usize> {
+    pub(crate) fn pick(&mut self, below: usize, count: usize) -> Vec<usize> {
         let mut available: Vec<_> = (0..below).collect();
         let mut picked: Vec<_> = (0..count)
             .map(|_| {
@@ -81,6 +95,15 @@ mod tests {
                 0.9359655404694097
             ]
         );
+    }
+
+    /// What the TypeScript's `randomUUID` gives after `createSeededRng(1)`, whose
+    /// UUIDs come from a stream of their own.
+    #[test]
+    fn a_uuid_is_the_one_that_the_typescript_draws() {
+        let mut random = SeededRandom::new(1 ^ 0x9E37_79B9);
+        assert_eq!(random.uuid(), "22cc5f60-d5e8-45ca-b173-1dc5fdab3ecd");
+        assert_eq!(random.uuid(), "622654d4-abbc-4072-bcb1-7b7bdaca758d");
     }
 
     #[test]
