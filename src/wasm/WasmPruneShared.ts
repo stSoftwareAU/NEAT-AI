@@ -1,21 +1,20 @@
 /**
  * @module
  *
- * The wire machinery both pruning bridges share (Issues #3975, #3976).
+ * The wire machinery the bridges to NEAT-AI-core's creature rewrites share
+ * (Issues #3975, #4196, #4453).
  *
- * NEAT-AI-core answers `prune_neuron` and `prune_synapse` with **one** response
- * shape — the same creature, the same honest `transform` label, the same fold /
- * share / uncompensated report, the same failure record. Writing that reader
- * twice would be two chances to disagree with core about what a field means, so
- * it is written once here and the two bridges add only the fields that are
- * genuinely theirs: the neuron a neuron removal named, the edges a synapse
- * removal took.
+ * Core answers `prune_neuron`, `compact_creature` and `mutate_creature_turn` with
+ * one envelope: a success, or the same failure record. Writing that reader for
+ * each would be three chances to disagree with core about what a field means, so
+ * it is written once here and each bridge adds only the fields that are its own.
  *
  * ```mermaid
  * flowchart LR
  *   N["corePruneNeuron"] --> S["WasmPruneShared —<br/>envelope, readers, metadata"]
- *   Y["corePruneSynapse"] --> S
- *   S -->|"JSON request"| W["WASM prune_neuron /<br/>prune_synapse"]
+ *   C["coreCompactCreature"] --> S
+ *   M["coreMutateCreature"] --> S
+ *   S -->|"JSON request"| W["WASM export"]
  *   W -->|"JSON response"| S
  * ```
  *
@@ -135,18 +134,6 @@ export const STANDARD_ROLE = "standard";
  */
 export type PruneRole = SynapseRole | typeof STANDARD_ROLE;
 
-/**
- * The same vocabulary at runtime, for guarding a value that reached the bridge
- * untyped. The annotation is what keeps it honest: a spelling outside
- * {@link PruneRole} fails to compile.
- */
-export const PRUNE_ROLES: readonly PruneRole[] = [
-  STANDARD_ROLE,
-  "condition",
-  "negative",
-  "positive",
-];
-
 /** The `(from, to, role)` triple core names an edge by, on the wire. */
 export interface PruneSynapseKey {
   /** Wire UUID of the source neuron. */
@@ -161,7 +148,7 @@ export interface PruneSynapseKey {
   type?: PruneRole;
 }
 
-/** The half of a successful answer both rewrites report identically. */
+/** The half of a successful prune answer. */
 export interface PruneReport {
   ok: true;
   /** The canonical, core-validated creature. */
@@ -213,7 +200,7 @@ export interface PruneRefusal {
  * "prune".
  */
 export interface WireContext {
-  /** The WASM export name, e.g. `"prune_synapse"`. */
+  /** The WASM export name, e.g. `"prune_neuron"`. */
   readonly exportName: string;
   /** The raw answer, quoted (and truncated) into fault messages. */
   readonly answer: string;
@@ -506,38 +493,7 @@ export function requiredRecords(
   });
 }
 
-/**
- * Read a list of `(from, to, role)` triples core reported removing.
- *
- * The role is optional on the wire — core omits it for the untyped edge — so an
- * absent `type` is the untyped role rather than a fault.
- */
-export function requiredSynapseKeys(
-  value: unknown,
-  where: string,
-  ctx: WireContext,
-): PruneSynapseKey[] {
-  return requiredRecords(value ?? [], where, ctx).map((entry, index) => {
-    const type = entry.type;
-    if (
-      type !== undefined &&
-      !PRUNE_ROLES.includes(type as PruneRole)
-    ) {
-      throw new WasmError(
-        `${ctx.exportName} sent ${where}[${index}].type as ${String(type)}, ` +
-          `not one of ${PRUNE_ROLES.join(", ")}: ${describe(ctx.answer)}`,
-        "INVALID_REQUEST",
-      );
-    }
-    return {
-      fromUUID: requiredString(entry, "fromUUID", `${where}[${index}]`, ctx),
-      toUUID: requiredString(entry, "toUUID", `${where}[${index}]`, ctx),
-      type: type as PruneRole | undefined,
-    };
-  });
-}
-
-/** Read the half of a success both rewrites report the same way. */
+/** Read the report in a successful prune answer. */
 export function readCommonReport(
   response: Record<string, unknown>,
   ctx: WireContext,
@@ -639,7 +595,7 @@ export function readCommonReport(
 /**
  * Send one request across the boundary and read the answer back.
  *
- * The envelope is identical for both rewrites: refuse an unavailable bundle,
+ * The envelope is identical for every rewrite: refuse an unavailable bundle,
  * refuse an answer that is not a response, refuse a `malformed` failure — which
  * says the payload never reached the rewrite and therefore says nothing about
  * the creature — and otherwise hand back either the caller's success shape or

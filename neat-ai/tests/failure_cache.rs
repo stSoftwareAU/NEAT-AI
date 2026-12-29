@@ -11,53 +11,22 @@ use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
 use neat_ai::Error;
+use neat_ai::discovery::cache_entry::Attempt;
 use neat_ai::discovery::cache_eviction::{CacheStatistics, prune_cache, prune_obsolete};
 use neat_ai::discovery::cache_key::{Candidate, build_cache_key, cache_file_path};
-use neat_ai::discovery::failure_cache::{Failure, is_cached, record};
+use neat_ai::discovery::failure_cache::{is_cached, record};
 use neat_ai::discovery::prediction_trace;
 use neat_ai::discovery::weight_exponent::weight_exponent;
 use neat_core::{JsonObject, JsonValue};
 use tempfile::TempDir;
 
-static CASES: LazyLock<JsonValue> = LazyLock::new(|| {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../test/fixtures/discovery/failure-cache/cases.json"
-    );
-    let text = fs::read_to_string(path).expect("the recorded cases are in the repository");
-    JsonValue::parse(&text).expect("the recorded cases are JSON")
-});
+mod common;
+use common::{attempt, candidate, fields, given, number, text};
+
+static CASES: LazyLock<JsonValue> = LazyLock::new(|| common::cases("failure-cache"));
 
 fn list(name: &str) -> &'static [JsonValue] {
-    let list = CASES.as_object().and_then(|cases| cases.get(name));
-    let list = list.and_then(JsonValue::as_array).unwrap_or_default();
-    assert!(!list.is_empty(), "there are no recorded {name}");
-    list
-}
-
-fn fields(value: &JsonValue) -> &JsonObject {
-    value.as_object().expect("an object")
-}
-
-fn text<'a>(case: &'a JsonObject, name: &str) -> &'a str {
-    let value = case.get(name).and_then(JsonValue::as_str);
-    value.unwrap_or_else(|| panic!("no text named {name}"))
-}
-
-fn number(value: Option<&JsonValue>) -> f64 {
-    value.and_then(JsonValue::as_number).expect("a number")
-}
-
-fn given<'a>(case: &'a JsonObject, name: &str) -> Option<&'a JsonValue> {
-    case.get(name)
-        .filter(|value| !matches!(value, JsonValue::Null))
-}
-
-fn candidate(case: &JsonObject) -> Candidate<'_> {
-    Candidate {
-        change: fields(case.get("change").expect("a change")),
-        creature: fields(case.get("creature").expect("a creature")),
-    }
+    common::list(&CASES, name)
 }
 
 #[test]
@@ -72,19 +41,121 @@ fn every_kind_of_change_is_filed_under_the_same_name() {
     }
 }
 
+/// The name of `change` when it makes a creature with these neurons, given as
+/// name, squash and bias, and a synapse of `weight` into the first.
+fn name_of(change: &str, neurons: &[(&str, &str, f64)], weight: f64) -> Result<String, Error> {
+    let first = neurons[0].0;
+    let neurons: Vec<_> = neurons
+        .iter()
+        .map(|(uuid, squash, bias)| {
+            let kind = uuid.split('-').next().expect("a kind");
+            format!(r#"{{"type":"{kind}","uuid":"{uuid}","squash":"{squash}","bias":{bias}}}"#)
+        })
+        .collect();
+    let creature = format!(
+        r#"{{"neurons":[{}],"synapses":[{{"fromUUID":"input-0","toUUID":"{first}","weight":{weight}}}]}}"#,
+        neurons.join(",")
+    );
+    let change = JsonValue::parse(change).expect("a change");
+    let creature = JsonValue::parse(&creature).expect("a creature");
+    let (change, creature) = (fields(&change), fields(&creature));
+    build_cache_key(&Candidate { change, creature })
+}
+
+#[test]
+fn a_name_tells_structures_apart_but_not_small_changes_in_weight() {
+    let output = ("output-0", "IDENTITY", 0.1);
+    let hidden = ("hidden-a", "TANH", 0.5);
+    let other = ("hidden-b", "RELU", 0.3);
+    // The kinds that name one neuron fall back to the structure without it.
+    for kind in ["add-synapses", "remove-low-impact", "remove-neuron"] {
+        let change = format!(r#"{{"type":"{kind}","description":"the same"}}"#);
+        let name = |neurons: &[_], weight| name_of(&change, neurons, weight).expect("a name");
+        let first = name(&[hidden, output], 0.123);
+        assert_eq!(name(&[hidden, output], -0.234), first, "within ten times");
+        assert_ne!(name(&[hidden, output], 0.001), first, "a smaller weight");
+        assert_ne!(name(&[hidden, output], 10.0), first, "a larger weight");
+        let biased = ("hidden-a", "TANH", 50.0);
+        assert_ne!(name(&[biased, output], 0.123), first, "another bias");
+        let squashed = ("output-0", "TANH", 0.1);
+        assert_ne!(name(&[hidden, squashed], 0.123), first, "another output");
+        assert_ne!(name(&[other, output], 0.123), first, "another neuron");
+        assert_ne!(name(&[hidden, other, output], 0.123), first, "one more");
+    }
+    let change = |kind| format!(r#"{{"type":"{kind}"}}"#);
+    let names = ["add-synapses", "add-neurons", "change-squash"]
+        .map(|kind| name_of(&change(kind), &[output], 1.0).expect("a name"));
+    assert!(names[0] != names[1] && names[1] != names[2] && names[0] != names[2]);
+}
+
+#[test]
+fn a_coordinated_change_is_told_apart_by_the_order_of_its_steps() {
+    let remove = r#"{"type":"removeSynapse","fromNeuronUuid":"a","toNeuronUuid":"b"}"#;
+    let add = |weight| {
+        format!(
+            r#"{{"type":"addSynapse","fromNeuronUuid":"a","toNeuronUuid":"b","weight":{weight}}}"#
+        )
+    };
+    let name = |steps: [&str; 2]| {
+        let change = format!(
+            r#"{{"type":"coordinated-structural","coordinatedStructuralCandidate":{{"operations":[{}]}}}}"#,
+            steps.join(",")
+        );
+        name_of(&change, &[("output-0", "IDENTITY", 0.0)], 1.0).expect("a name")
+    };
+    let first = name([remove, &add(0.0745)]);
+    assert_eq!(name([remove, &add(0.0999)]), first);
+    assert_ne!(name([remove, &add(0.1001)]), first);
+    assert_ne!(name([&add(0.0745), remove]), first);
+}
+
+#[test]
+fn a_removed_synapse_that_is_not_named_is_an_error() {
+    let change = r#"{"type":"remove-synapse"}"#;
+    let error = name_of(change, &[("output-0", "IDENTITY", 0.0)], 1.0).expect_err("no synapse");
+    assert!(matches!(error, Error::Invalid(_)), "{error:?}");
+    assert!(error.to_string().contains("synapseDetails"), "{error}");
+}
+
+/// Twenty hidden neurons, and a synapse from `input` to a neuron.
+fn new_synapse(input: usize) -> String {
+    let neurons: Vec<_> = (0..20)
+        .map(|i| format!(r#"{{"type":"hidden","uuid":"hidden-{i}","squash":"TANH","bias":1}}"#))
+        .collect();
+    format!(
+        r#"{{"neurons":[{}],"synapses":[{{"fromUUID":"input-{input}","toUUID":"hidden-{input}","weight":1}}]}}"#,
+        neurons.join(",")
+    )
+}
+
+/// The start of a long name says as much about one change as about the next
+/// (Issue #4518).
+#[test]
+fn different_changes_to_a_large_creature_have_different_names() {
+    for kind in ["add-synapses", "change-squash", "cache-informed-removal"] {
+        let change = JsonValue::parse(&format!(r#"{{"type":"{kind}"}}"#)).expect("a change");
+        let name = |input| {
+            let creature = JsonValue::parse(&new_synapse(input)).expect("a creature");
+            let (change, creature) = (fields(&change), fields(&creature));
+            build_cache_key(&Candidate { change, creature }).expect("a name")
+        };
+        let names = [name(1), name(7), name(19)];
+        assert_eq!(names[0], name(1), "the same change has the same name");
+        for (i, name) in names.iter().enumerate() {
+            assert!(name.len() <= 200, "{name}");
+            assert!(name.starts_with(&format!("v2_{kind}_n_hidden-0_TANH_e0_")));
+            assert!(!names[..i].contains(name), "{name}");
+        }
+    }
+}
+
 #[test]
 fn every_entry_has_the_same_bytes_and_is_found_again() {
     let now: Timestamp = text(fields(&CASES), "now").parse().expect("a time");
     for case in list("entries").iter().map(fields) {
         let name = text(case, "name");
         let folder = TempDir::new().expect("a folder");
-        let failure = Failure {
-            candidate: candidate(case),
-            base: given(case, "base").map(fields),
-            metadata: fields(case.get("metadata").expect("metadata")),
-            discovery_version: given(case, "discoveryVersion").and_then(JsonValue::as_str),
-            rust_request: given(case, "rustRequest"),
-        };
+        let failure = attempt(case);
         assert!(!is_cached(folder.path(), &failure.candidate).expect(name));
 
         let entry = record(folder.path(), &failure, now).expect(name);
@@ -260,16 +331,6 @@ fn a_case() -> (&'static JsonObject, TempDir) {
     )
 }
 
-fn failure(case: &JsonObject) -> Failure<'_> {
-    Failure {
-        candidate: candidate(case),
-        base: None,
-        metadata: fields(case.get("metadata").expect("metadata")),
-        discovery_version: None,
-        rust_request: None,
-    }
-}
-
 /// The error, which must be about the file or folder at `path`.
 fn cause<T: std::fmt::Debug>(result: Result<T, Error>, path: &Path) -> String {
     match result {
@@ -281,17 +342,40 @@ fn cause<T: std::fmt::Debug>(result: Result<T, Error>, path: &Path) -> String {
     }
 }
 
+/// The first `record` of a run has nowhere to write yet.
+#[test]
+fn the_folders_of_an_entry_are_made_when_they_are_missing() {
+    let (case, folder) = a_case();
+    let cache = folder.path().join("nested/cache/folder");
+    record(&cache, &attempt(case), Timestamp::UNIX_EPOCH).expect("written");
+    assert!(is_cached(&cache, &candidate(case)).expect("a hit"));
+}
+
+/// A worker that could not evaluate a candidate answers an infinite error,
+/// which is `null` in JSON.
+#[test]
+fn an_error_that_is_not_a_number_gives_no_reduction() {
+    let (case, folder) = a_case();
+    let metadata = JsonValue::parse(r#"{"error":null,"originalError":0.5}"#).expect("metadata");
+    let failure = Attempt {
+        metadata: fields(&metadata),
+        ..attempt(case)
+    };
+    let entry = record(folder.path(), &failure, Timestamp::UNIX_EPOCH).expect("written");
+    let entry = entry.expect("an entry");
+    assert_eq!(entry.get("error"), Some(&JsonValue::Null));
+    assert_eq!(entry.get("originalError"), Some(&JsonValue::Number(0.5)));
+    assert_eq!(entry.get("actualErrorReduction"), None);
+}
+
 #[test]
 fn a_damaged_entry_is_an_error_and_not_a_miss() {
     let (case, folder) = a_case();
     let path = folder.path().join(text(case, "path"));
     fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
     for (content, expected) in [
-        ("", "the cached failure is not JSON"),
-        (
-            "{\"wireSchemaVersion\": 2",
-            "the cached failure is not JSON",
-        ),
+        ("", "the cache entry is not JSON"),
+        ("{\"wireSchemaVersion\": 2", "the cache entry is not JSON"),
         ("{\"wireSchemaVersion\": 1}", "expected 2, found 1"),
         ("{}", "expected 2, found none"),
         ("[]", "expected 2, found none"),
@@ -308,15 +392,12 @@ fn a_folder_in_place_of_an_entry_is_an_error() {
     let path = folder.path().join(text(case, "path"));
     fs::create_dir_all(&path).expect("a folder");
     let found = cause(is_cached(folder.path(), &candidate(case)), &path);
-    assert!(
-        found.starts_with("cannot read the cached failure"),
-        "{found}"
-    );
+    assert!(found.starts_with("cannot read the cache entry"), "{found}");
 
     let now = Timestamp::UNIX_EPOCH;
-    let written = cause(record(folder.path(), &failure(case), now), &path);
+    let written = cause(record(folder.path(), &attempt(case), now), &path);
     assert!(
-        written.starts_with("cannot write the cached failure"),
+        written.starts_with("cannot write the cache entry"),
         "{written}"
     );
 }
@@ -328,7 +409,7 @@ fn a_cache_that_is_not_a_folder_is_an_error() {
     fs::write(&cache, "a file").expect("a file");
     let path = cache.join(text(case, "path"));
     cause(is_cached(&cache, &candidate(case)), &path);
-    cause(record(&cache, &failure(case), Timestamp::UNIX_EPOCH), &path);
+    cause(record(&cache, &attempt(case), Timestamp::UNIX_EPOCH), &path);
     let now = SystemTime::now();
     cause(prune_cache(&cache, 1, Duration::ZERO, now), &cache);
     cause(prune_obsolete(&cache, Duration::ZERO, now), &cache);
@@ -390,7 +471,7 @@ fn others_can_read_an_entry() {
     use std::os::unix::fs::PermissionsExt;
 
     let (case, folder) = a_case();
-    record(folder.path(), &failure(case), Timestamp::UNIX_EPOCH).expect("written");
+    record(folder.path(), &attempt(case), Timestamp::UNIX_EPOCH).expect("written");
     let plain = folder.path().join("plain");
     fs::write(&plain, "").expect("a file");
     let mode = |path: &Path| fs::metadata(path).expect("a file").permissions().mode();

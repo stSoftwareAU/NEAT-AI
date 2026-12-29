@@ -39,8 +39,8 @@ Deno.test({
         `Call ${i}: get_version should return a version string`,
       );
       assert(
-        typeof version === "string" && version.length > 0,
-        `Call ${i}: version should be a non-empty string, got: ${version}`,
+        /^\d+\.\d+\.\d+$/.test(version),
+        `Call ${i}: version should be x.y.z, got: ${version}`,
       );
     }
   },

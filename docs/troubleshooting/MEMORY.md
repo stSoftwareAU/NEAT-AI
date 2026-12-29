@@ -102,9 +102,8 @@ process-global, the same responses also reach beyond the main-thread caches
 - **Both levels** broadcast the reduced caps to every live worker isolate via
   `WorkerHandler.configureCache`, so worker WASM caches shrink in step with the
   main thread rather than climbing unchecked.
-- **Critical level** additionally clears the shared discovery
-  `SubnetworkHashIndex`, which otherwise survives across generations and
-  repeated `evolveDir` calls.
+- **Critical level** additionally clears the shared discovery subnetwork index,
+  which otherwise survives across generations and repeated `evolveDir` calls.
 
 The diagnostic snapshot line appends `subnetworkIndex=<n>` and `workers=<n>`
 fields, reporting these previously-invisible retainers so backoff decisions can

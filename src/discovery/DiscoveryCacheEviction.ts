@@ -31,13 +31,16 @@ export function pruneCacheSync(
 }
 
 /**
- * Removes the archived entries older than `ttlMs` milliseconds and returns how
- * many there were.
+ * Removes what was archived from the success cache at `successCacheDir` more
+ * than `ttlMs` milliseconds ago, and returns how many entries that were.
  */
-export function pruneObsoleteSync(obsoleteDir: string, ttlMs: number): number {
+export function pruneArchiveSync(
+  successCacheDir: string,
+  ttlMs: number,
+): number {
   const { evictedCount } = callNeatAi<{ evictedCount: number }>(
-    "discovery.pruneObsolete",
-    { cacheDir: obsoleteDir, ttlMs },
+    "discovery.pruneArchive",
+    { cacheDir: successCacheDir, ttlMs },
   );
   return evictedCount;
 }
