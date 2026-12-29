@@ -1288,13 +1288,15 @@ dependencies = [
 
 [[package]]
 name = "neat-ai"
-version = "9.1.154"
+version = "9.1.155"
 dependencies = [
  "getrandom",
  "icu_collator",
  "jiff",
  "neat-core",
  "neat_ai_discovery",
+ "serde",
+ "serde_json",
  "sha1",
  "tempfile",
 ]

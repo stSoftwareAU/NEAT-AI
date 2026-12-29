@@ -1,8 +1,7 @@
 /**
  * `NEAT_AI_DISCOVERY_GPU=off` must keep NEAT-AI away from the GPU (Issue #4200).
  *
- * Both `check_gpu_available` and `analyze_parallel` create a Vulkan wgpu
- * instance, which loads Mesa and libLLVM into the process and can abort it
+ * Both the GPU probe and the analysis of neurons create a Vulkan wgpu instance, which loads Mesa and libLLVM into the process and can abort it
  * (SIGABRT). The variable is read in-process, so each case runs the real
  * library path in a child process whose environment starts cleared. The
  * parent then checks what the child reports and which GPU driver libraries
@@ -35,10 +34,10 @@ interface ChildReport {
   /** `getGpuBackendInfo()` in the child. */
   info: { available: boolean; reason?: string };
   /**
-   * `analyzeParallel({ requireGpu: false })` in the child, or null when the
-   * child was started with `runAnalysis` false or no library loaded.
+   * Why an analysis of neurons failed in the child, or null when the child was
+   * started with `runAnalysis` false.
    */
-  analysis: { success: boolean; error?: string } | null;
+  failure: string | null;
   /**
    * One full `recordDirectory` discovery pass in the child (Issue #4200
    * criterion 1), or null when the child was started with `runAnalysis` false.
@@ -52,10 +51,12 @@ const LIBRARY_URL = new URL(
   "../../src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts",
   import.meta.url,
 ).href;
-const OPERATIONS_URL = new URL(
-  "../../src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts",
+const ANALYSIS_URL = new URL(
+  "../../src/architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts",
   import.meta.url,
 ).href;
+const NEAT_AI_URL =
+  new URL("../../src/utils/NeatAiLibrary.ts", import.meta.url).href;
 const GPU_LIBS_URL = new URL("./_discoveryGpuLibs.ts", import.meta.url).href;
 const CONFIG_PATH = fromFileUrl(new URL("../../deno.json", import.meta.url));
 
@@ -63,9 +64,9 @@ const CONFIG_PATH = fromFileUrl(new URL("../../deno.json", import.meta.url));
  * Run the probe in a child process with only the given environment, plus
  * PATH, HOME and the module cache and library override when they are set in
  * the parent. The native analysis runs in the child only when `runAnalysis`
- * is true; otherwise the child reports `analysis: null` and never calls
- * `analyze_parallel`, so an input that is not meant to reach the native pass
- * cannot abort the child.
+ * is true; otherwise the child reports `failure: null` and never calls the
+ * analysis, so an input that is not meant to reach the native pass cannot abort
+ * the child.
  */
 async function runChild(
   env: Record<string, string>,
@@ -76,19 +77,20 @@ async function runChild(
   // analysis boundary: it is admitted (or refused for configuration) before the
   // missing dataset fails it, and no discovery pass is run.
   const analysisCode = boundaryOnly
-    ? `await ops.analyzeParallel({
-        requireGpu: false,
-        parquetFile: "/nonexistent/gpu-on.parquet",
+    ? `await failureOf(callNeatAiAsync("discovery.analyseNeurons", {
+        recording: "/nonexistent/gpu-on.parquet",
         creature: {
           neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
-          synapses: [{ from_uuid: "input-0", to_uuid: "output-0", weight: 0.4 }],
+          synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 0.4 }],
           input: 1,
           output: 1,
         },
-        focusNeurons: ["output-0"],
-      })`
+        neurons: ["output-0"],
+        costName: "MSE",
+        gpuLifecycle: lib.openWorkerDiscoveryGpuLifecycle().id,
+      }))`
     : runAnalysis
-    ? "await ops.analyzeParallel({ requireGpu: false })"
+    ? `await failureOf(analyseNeurons({ neurons: ["output-0"] }))`
     : "null";
   const discoveryPassCode = runAnalysis && !boundaryOnly
     ? "await runDiscoveryPass()"
@@ -96,7 +98,10 @@ async function runChild(
   const code = `
 (async () => {
   const lib = await import(${JSON.stringify(LIBRARY_URL)});
-  const ops = await import(${JSON.stringify(OPERATIONS_URL)});
+  const { analyseNeurons } = await import(${JSON.stringify(ANALYSIS_URL)});
+  const { callNeatAiAsync } = await import(${JSON.stringify(NEAT_AI_URL)});
+  const failureOf = (analysis) =>
+    analysis.then(() => null, (error) => error.message);
   const gpu = await import(${JSON.stringify(GPU_LIBS_URL)});
   const { recordDirectory } = await import(
     "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts"
@@ -131,10 +136,10 @@ async function runChild(
           log: 0,
         }),
       );
-      // Count only what analyze_parallel produces. Squash candidates and
-      // removeHarmfulNeurons are left out: the TypeScript harmful-neuron and
-      // squash analyses over recorded activations never touch the GPU, so they
-      // may still propose with it off (and from a randomly weighted creature).
+      // Count only what the GPU analysis produces. Squash candidates and
+      // removeHarmfulNeurons are left out: those analyses never touch the GPU,
+      // so they may still propose with it off (and from a randomly weighted
+      // creature).
       const structuralProposals = (result.addHelpfulSynapses?.length ?? 0) +
         (result.addHelpfulNeurons?.length ?? 0) +
         (result.coordinatedStructuralCandidates?.length ?? 0) +
@@ -149,11 +154,11 @@ async function runChild(
 
   const libraryAvailable = lib.isRustDiscoveryEnabled();
   const info = await lib.getGpuBackendInfo();
-  const analysis = ${analysisCode};
+  const failure = ${analysisCode};
   const discoveryPass = ${discoveryPassCode};
   const gpuLibs = gpu.currentGpuLibraries();
   console.log(
-    JSON.stringify({ libraryAvailable, info, analysis, discoveryPass, gpuLibs }),
+    JSON.stringify({ libraryAvailable, info, failure, discoveryPass, gpuLibs }),
   );
 })();
 `;
@@ -229,23 +234,14 @@ Deno.test("DiscoveryGpuOff: the probe reports the GPU unavailable and names the 
   assertStringIncludes(gpuOff.info.reason ?? "", DISCOVERY_GPU_ENV);
 });
 
-Deno.test("DiscoveryGpuOff: analyzeParallel refuses the native pass even with requireGpu false", () => {
-  if (gpuOff.libraryAvailable) {
-    assert(
-      gpuOff.analysis !== null,
-      "the library is loaded, so a result is expected",
-    );
-    assertEquals(gpuOff.analysis.success, false);
-    assertStringIncludes(gpuOff.analysis.error ?? "", DISCOVERY_GPU_ENV);
-  } else {
-    assertEquals(gpuOff.analysis, null);
-  }
+Deno.test("DiscoveryGpuOff: an analysis of neurons is refused and names the variable", () => {
+  assertStringIncludes(gpuOff.failure ?? "", DISCOVERY_GPU_ENV);
 });
 
 Deno.test("DiscoveryGpuOff: a full discovery pass completes with no structural proposal", () => {
-  // With the GPU off every analyze_parallel call is refused, and only that
-  // native pass proposes synapses or neurons to add and synapses to remove. The
-  // TypeScript harmful-neuron and squash analyses are not counted here.
+  // With the GPU off every analysis of neurons is refused, and only that one
+  // proposes synapses or neurons to add and synapses to remove. The analyses of
+  // harmful neurons and of activation functions are not counted here.
   assert(gpuOff.discoveryPass !== null, "the GPU-off child runs one pass");
   assertEquals(gpuOff.discoveryPass.completed, true);
   assertEquals(gpuOff.discoveryPass.structuralProposals, 0);
@@ -335,17 +331,10 @@ for (const value of GPU_ON_VALUES) {
       !(report.info.reason ?? "").includes(DISCOVERY_GPU_ENV),
       `probe reason must not blame ${DISCOVERY_GPU_ENV}: ${report.info.reason}`,
     );
-    if (!report.libraryAvailable) {
-      assertEquals(report.analysis, null);
-      return;
-    }
-    assert(
-      report.analysis !== null,
-      "the library is loaded, so a result is expected",
-    );
     // The deliberately unreadable dataset makes the call fail, so the failure
     // text must be about that and never about configuration.
-    const error = report.analysis.error ?? "";
+    assert(report.failure !== null, "there is nothing to analyse");
+    const error = report.failure;
     if (REQUIRE_LIB) {
       assert(
         !/GPU process unavailable|executable missing|version does not match/i

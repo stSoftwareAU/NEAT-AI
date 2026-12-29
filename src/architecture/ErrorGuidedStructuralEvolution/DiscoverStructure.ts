@@ -21,7 +21,6 @@ export {
 // Re-export all types from DiscoverStructureTypes for backward compatibility
 export type {
   BinaryRecordIndices,
-  CandidateAnalysisBundle,
   CandidateHarmfulNeuron,
   CandidateNeuron,
   CandidateSquash,

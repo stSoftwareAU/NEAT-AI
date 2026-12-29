@@ -3,12 +3,12 @@
  * (Issue #4200).
  *
  * On a CPU-only Linux host, NEAT-AI used to call the Discovery cdylib's
- * `check_gpu_available` and `analyze_parallel` symbols regardless of the host's
+ * GPU probe and analysis regardless of the host's
  * GPU. Both create a Vulkan wgpu instance, which loads Mesa and libLLVM
  * in-process and can abort the whole process (SIGABRT "Option 'use-dbg-addr'
  * registered more than once"). The Discovery library does not read this
  * variable, so NEAT-AI must honour it itself: when it disables the GPU,
- * NEAT-AI never calls those two symbols.
+ * NEAT-AI never starts either.
  *
  * Values (trimmed, case-insensitive), the same set NEAT-AI-Discovery's own
  * `parse_gpu_mode` accepts (`src/config/user_facing.rs`):

@@ -100,7 +100,7 @@ success cache ([#4468](https://github.com/stSoftwareAU/NEAT-AI/issues/4468)),
 the choice of which candidates to try
 ([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)), the making of
 them ([#4470](https://github.com/stSoftwareAU/NEAT-AI/issues/4470)), and the
-choice of neurons to look at and the search for better activation functions
+recording, the choice of neurons to look at and the analysis of them
 ([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)), parts of #4455.
 
 ## 🔌 The smallest public interface

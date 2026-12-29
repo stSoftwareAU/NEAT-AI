@@ -69,7 +69,7 @@ export function readHostTotalMemoryBytes(): number | undefined {
 }
 
 /**
- * Resolves the analysis memory budget to send on `analyze_parallel`.
+ * Resolves how much memory a neuron analysis may use.
  *
  * Prefers an explicit `maxAnalysisMemoryMb` when it is `> 0`. Otherwise
  * converts `nativeBudgetBytes` to megabytes so a caller that only set the
@@ -191,7 +191,7 @@ export interface DiscoveryMemoryPressureSignal {
  * Samples host memory and, when the host is under genuine pressure, asks
  * NEAT-AI-Discovery to abort its in-flight analysis.
  *
- * Called from the evolve loop (the host isolate). `analyze_parallel` runs on a
+ * Called from the evolve loop (the host isolate). The analysis runs on a
  * native thread and does not block this isolate (Issue #4126). Discovery's
  * cancellation flag is process-wide, so this is the only way an in-flight
  * analysis can be stopped before it exhausts memory.
@@ -292,11 +292,11 @@ export interface AnalysisMemoryGuardOptions {
  * once. The timer is always cleared before this returns.
  */
 export async function runAnalysisUnderMemoryGuard<T>(
-  memoryConfig: RequiredMemoryConfig,
+  memoryConfig: RequiredMemoryConfig | undefined,
   run: () => Promise<T> | T,
   options: AnalysisMemoryGuardOptions = {},
 ): Promise<GuardedAnalysis<T>> {
-  if (!memoryConfig.enabled) {
+  if (!memoryConfig?.enabled) {
     return { value: await run(), cancelled: false };
   }
   const logger = options.logger ?? getLogger();

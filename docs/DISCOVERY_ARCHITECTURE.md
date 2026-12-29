@@ -52,8 +52,8 @@ flowchart LR
 
     subgraph host["TS host (Deno)"]
         H1["Creature.discoveryDir()"]:::ts
-        H2["RustDiscoveryInput<br/>creatureToRustFormat()<br/><b>UUID-only payload</b>"]:::ts
-        H3["Recording · RustDiscoveryOperations<br/>recordTrainingData() / analyzeParallel()"]:::ts
+        H2["exportJSON()<br/><b>UUID-only payload</b>"]:::ts
+        H3["Recording · NeuronAnalysis<br/>recordTrainingData() / analyseNeurons()"]:::ts
     end
 
     subgraph bridge["Deno FFI bridge"]
@@ -135,7 +135,7 @@ engine. Each candidate represents a single atomic modification to the creature.
    creature over a random part of it and writes each neuron's activations and
    errors to Parquet. `recordTrainingData()` calls it.
 2. **Rust FFI analysis** — GPU-accelerated parallel analysis
-   (`analyzeParallel()`) produces a `DiscoverResult` containing:
+   (`analyseNeurons()`) produces a `DiscoverResult` containing:
    - Synapse addition suggestions with expected score gains
    - Neuron addition suggestions with expected score gains
    - Squash (activation function) change suggestions
@@ -339,11 +339,10 @@ graph TD
     subgraph rustFFI["Rust FFI Layer"]
         RD["RustDiscovery.ts\nBarrel re-export"]:::ffi
         RDT["RustDiscoveryTypes.ts\nComplete FFI type definitions"]:::ffi
-        RDI["RustDiscoveryInput.ts\nCreature to Rust format conversion"]:::ffi
         RDL["RustDiscoveryLibrary.ts\nLibrary loading & availability"]:::ffi
         RDO["RustDiscoveryOperations.ts\nFFI call wrappers"]:::ffi
 
-        RD --> RDT & RDI & RDL & RDO
+        RD --> RDT & RDL & RDO
     end
 
     subgraph structureDisc["Structure Discovery"]
@@ -353,9 +352,10 @@ graph TD
         DSB["DiscoverStructureBase.ts\nBase class"]:::structure
         DST["DiscoverStructureTypes.ts\nDiscovery type definitions"]:::structure
         SQA["SquashAnalysis.ts\nCall for better activation functions (Rust)"]:::structure
+        NEA["NeuronAnalysis.ts\nCall for better synapses and neurons (Rust)"]:::structure
 
         DS --> DSA & DSR & DSB & DST
-        DSA --> SQA
+        DSA --> SQA & NEA
     end
 
     CSC["CoordinatedStructuralCandidate.ts\nCoordinated operation types"]:::structure
@@ -378,25 +378,20 @@ graph TD
         FS["FocusSelection.ts\nCall for the neurons to look at (Rust)"]:::focus
     end
 
-    subgraph perfCache["Performance & Caching"]
-        RAC["RustAnalysisCache.ts\nAnalysis result caching"]:::perf
+    subgraph perfCache["Performance"]
         DP["DiscoveryPerformance.ts\nPerformance metrics"]:::perf
     end
 
     subgraph loggingGroup["Logging & Diagnostics"]
-        DDF["DiscoverDiagnosticFormatting.ts\nDiagnostic output formatting"]:::logging
         DLG["DiscoverLogging.ts\nLogging utilities"]:::logging
-        DLC["DiscoverLoggingCore.ts\nCore logging"]:::logging
-        PD["PhaseDiagnostics.ts\nPhase-specific diagnostics"]:::logging
+        PD["PhaseDiagnostics.ts\nThe phase a run is in"]:::logging
         CON["constants.ts\nPipeline constants"]:::logging
-
-        DLG --> DLC
     end
 
     DS --> CSC & DRS
     DS --> DRC & FS
-    DS --> RAC & DP
-    DS --> DDF & DLG & PD & CON
+    DS --> DP
+    DS --> DLG & PD & CON
 ```
 
 ### 🔀 Cross-Directory Data Flow
@@ -410,12 +405,12 @@ flowchart TD
 
     subgraph archDir["src/architecture/ErrorGuidedStructuralEvolution/"]
         REC["Recording.ts"]:::arch
-        RDO["RustDiscoveryOperations.ts"]:::arch
+        NEA["NeuronAnalysis.ts"]:::arch
         PQ["recordTrainingData() &rarr; Parquet file on disk"]:::data
-        AP["analyzeParallel() &rarr; DiscoverResult (suggestions)"]:::data
+        AP["analyseNeurons() &rarr; DiscoverResult (suggestions)"]:::data
 
         REC --> PQ
-        RDO --> AP
+        NEA --> AP
         PQ --> AP
     end
 
@@ -736,10 +731,10 @@ GPU-accelerated structural analysis. The crate is part of NEAT-AI's own library,
 
 ### 🖥️ FFI Operations
 
-| Function                 | Purpose                                        |
-| ------------------------ | ---------------------------------------------- |
-| `analyzeParallel()`      | Run GPU/CPU parallel analysis on recorded data |
-| `readDiscoveryRecords()` | Read Parquet data for a specific neuron        |
+| Function                 | Purpose                                                            |
+| ------------------------ | ------------------------------------------------------------------ |
+| `analyseNeurons()`       | Find better synapses and neurons in recorded data, through the GPU |
+| `readDiscoveryRecords()` | Read Parquet data for a specific neuron                            |
 
 Both operations return promises and must be awaited. Their native calls run off
 the isolate's event loop, so a parked discovery call cannot prevent delivery of
@@ -750,41 +745,26 @@ Two further exports cover analysis memory (see
 [Analysis memory controls](#-analysis-memory-controls)):
 `getDiscoveryMemoryUsageBytes()` and `cancelAnalysisMemoryPressure()`.
 
-### 🔄 Data Conversion
+### 🔄 What an analysis is asked and answers
 
-`creatureToRustFormat()` converts a Creature instance to the FFI-compatible
-`RustRecordInput` format. This includes validation of data sizes and error
-counts — corrupt data (error counts exceeding `sampleCount × outputCount × 2`)
-is flagged with warnings.
+`neat-ai/src/discovery/analysis.rs` has the whole step: it makes
+NEAT-AI-Discovery's request, runs it, and turns the answer into findings and log
+lines. TypeScript reaches it through `NeuronAnalysis.ts`, with one call for the
+whole step.
 
-#### 📐 Wire shape of an analysis request (Issue #3886)
+- The call takes the creature as `exportJSON()` writes it, the recording, the
+  neurons by UUID, the cost's name, the deadline and the memory budget.
+- The crate gives NEAT-AI-Discovery the creature's own types and values, not
+  text. So a field that is missing or misspelt does not compile.
+- What the cost wants of the outputs comes from core's description of it (see
+  [`api/COSTS_AND_ACTIVATIONS.md`](./api/COSTS_AND_ACTIVATIONS.md)).
+- A failed analysis throws `DiscoveryError`, with the reason that
+  NEAT-AI-Discovery gave. A `reason` of `GPU_UNAVAILABLE` says that it needs a
+  GPU and has none.
+- An analysis that was stopped, by its deadline or by memory pressure, answers
+  with `cutShort`.
 
-Every request is serialised **flat** — `parquetFile`, `creature`, `focusNeurons`
-and the tuning knobs sit at the top level in camelCase. There is no
-`{ input: … }` envelope; Discovery deserialises the object as-is.
-
-The `creature` object is Discovery's `CreatureJson`, and its `input` / `output`
-widths are **required and must be `>= 1`**. Omit them and Discovery rejects the
-whole payload with `missing field 'input'` and `errorKind: "data_validation"` —
-before any analysis or GPU probing — which reads like an envelope mismatch but
-is a missing observation width nested inside `creature`.
-`creatureToRustFormat()` always emits both; hand-built payloads must too. Pinned
-by
-[`test/ErrorGuidedStructuralEvolution/AnalyzeParallelWireShape.ts`](../test/ErrorGuidedStructuralEvolution/AnalyzeParallelWireShape.ts).
-
-#### 🏷️ Wire spelling of `errorKind` (Issue #3892)
-
-Every structured failure carries an `errorKind` classifying it for retry
-decisions (Issue #2116). Discovery serialises the Rust enum `DiscoveryErrorKind`
-with `#[serde(rename_all = "snake_case")]`, so the value on the wire is
-`"gpu_permanent"` / `"data_validation"` — the Rust variant names
-(`GpuPermanent`, `DataValidation`) never leave the library. Compare against
-`RUST_DISCOVERY_ERROR_KINDS`
-([`src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts`](../src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts)),
-which mirrors that enum, and narrow an incoming value with
-`isRustDiscoveryErrorKind` — a newer Discovery build may emit a kind the mirror
-does not yet list. Pinned by
-[`test/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts`](../test/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts).
+`neat-ai/tests/analysis.rs` checks requests and answers against recorded ones.
 
 ### 📦 Library Management
 
@@ -804,7 +784,7 @@ does not yet list. Pinned by
 > [!NOTE]
 > `isRustDiscoveryEnabled()` requires the native library to be loadable. Backend
 > selection is automatic via wgpu (Metal on macOS, Vulkan on Linux, DX12 on
-> Windows), but an adapter **is** required: without one, `analyzeParallel()`
+> Windows), but an adapter **is** required: without one, `analyseNeurons()`
 > refuses every pass and discovery yields no proposals.
 
 ### Worker execution diagnostics
@@ -832,18 +812,18 @@ still apply when the response cannot be recovered.
 
 ### 🧠 Analysis memory controls
 
-`analyze_parallel` is a **non-blocking** FFI call (`nonblocking: true`, Issue
+`analyseNeurons()` is a **non-blocking** FFI call (`nonblocking: true`, Issue
 #4126): while Rust is analysing, the calling isolate keeps its event loop, so it
 can run a timer, sample the heap, or evict a cache. The host still cannot stop
 the native analysis from TypeScript except through
 `cancel_analysis_memory_pressure()`, so it still has to hand Rust a budget up
 front. Three controls cover that (Issue #3432):
 
-| Control                                              | Direction   | Role                                                                            |
-| ---------------------------------------------------- | ----------- | ------------------------------------------------------------------------------- |
-| `maxAnalysisMemoryMb` on `RustParallelAnalysisInput` | host → Rust | Budget in MB; Rust returns partial results near 90% of it. **Omit ⇒ no budget** |
-| `discovery_memory_usage_bytes()`                     | Rust → host | Rust allocator footprint, for logs and diagnostics                              |
-| `cancel_analysis_memory_pressure()`                  | host → Rust | Aborts an in-flight analysis under CRITICAL host pressure                       |
+| Control                             | Direction   | Role                                                                            |
+| ----------------------------------- | ----------- | ------------------------------------------------------------------------------- |
+| `memoryBudgetMb` of an analysis     | host → Rust | Budget in MB; Rust returns partial results near 90% of it. **Omit ⇒ no budget** |
+| `discovery_memory_usage_bytes()`    | Rust → host | Rust allocator footprint, for logs and diagnostics                              |
+| `cancel_analysis_memory_pressure()` | host → Rust | Aborts an in-flight analysis under CRITICAL host pressure                       |
 
 Configuration lives on `memory` in `NeatOptions`:
 
@@ -879,7 +859,7 @@ flowchart LR
     RES -->|invalid| WARN["warn + fall back to default"]
     OPT["memory.maxAnalysisMemoryMb option"] -->|wins| MERGE
     MERGE --> CFG["config.memory.maxAnalysisMemoryMb"]
-    CFG --> FFI["analyze_parallel({ maxAnalysisMemoryMb })"]
+    CFG --> FFI["analyseNeurons({ memoryBudgetMb })"]
 ```
 
 The cancellation flag inside NEAT-AI-Discovery is process-wide, which is what
@@ -893,7 +873,7 @@ sequenceDiagram
     participant Guard as DiscoveryAnalysisMemory
     participant Rust as NEAT-AI-Discovery (analysis thread)
 
-    Evolve->>Rust: analyze_parallel({ maxAnalysisMemoryMb })
+    Evolve->>Rust: analyseNeurons({ memoryBudgetMb })
     Note over Rust: Rust self-limits at ~90% of the budget<br/>and returns partial results
     loop every second while the pass is awaited
         Evolve->>Guard: signalDiscoveryMemoryPressure(memory config)

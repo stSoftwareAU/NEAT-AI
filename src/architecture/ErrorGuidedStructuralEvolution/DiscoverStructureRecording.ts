@@ -37,7 +37,6 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
       this.recordedErrors = Object.fromEntries(
         recorded.errors.map(({ uuid, error }) => [uuid, error]),
       );
-      this.combinedRustAnalysis = undefined;
       logDiscoveryDiskUsage(this.tempDir, "after recording");
       return recorded;
     });

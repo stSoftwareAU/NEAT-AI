@@ -180,6 +180,25 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - The "Promise wait" line and `promiseWaitTime` are gone from the performance
     summary.
 
+- **Issue #4471:** Rust, in `libneat_ai`, analyses the neurons that discovery
+  looks at: it asks NEAT-AI-Discovery and turns the answer into suggestions. The
+  TypeScript that did is deleted. The same recording gives the same suggestions.
+  Update the library together with the package: `./scripts/runlib.sh`.
+
+  Six things differ:
+
+  - When the analysis fails, it is not tried again one kind at a time. The
+    search for better activation functions and for neurons to remove still runs.
+  - Without a usable GPU, or without the library, the log says so in one line
+    per pass, where it had a line each for synapses and for neurons.
+  - The log names a neuron by its UUID, not by the number it has in memory.
+  - The log gives a suggestion's expected gain, and gives all the reasons for
+    which NEAT-AI-Discovery left a neuron out in words.
+  - The performance summary has lost the times for neurons, synapses and harmful
+    synapses, which were always zero.
+  - When a discovery fails, the log names the phase it was in, no longer the
+    analyses that ran side by side.
+
 - **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
   try, and the TypeScript that did is deleted. The same random numbers choose
   the same candidates and log the same lines, with one difference: a description

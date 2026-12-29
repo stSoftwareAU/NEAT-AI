@@ -122,7 +122,7 @@ export interface MemoryConfig {
 
   /**
    * Analysis-phase memory budget in megabytes handed to NEAT-AI-Discovery on
-   * every `analyze_parallel` call (Issue #3432).
+   * every neuron analysis (Issue #3432).
    *
    * Discovery exposes `maxAnalysisMemoryMb` (Discovery #1028): when the Rust
    * side sees its own allocator approach 90% of this budget it stops issuing
@@ -133,7 +133,7 @@ export interface MemoryConfig {
    * `evolveDir` runs.
    *
    * The host cannot police this from TypeScript: JS cannot cancel the native
-   * `analyze_parallel` work once it is running, so the budget is the only
+   * work once it is running, so the budget is the only
    * in-flight brake.
    *
    * Defaults to 0, which means "do not send a budget" and preserves the

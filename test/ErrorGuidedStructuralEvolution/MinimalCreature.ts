@@ -145,13 +145,10 @@ Deno.test({
       `Should select at most 2 neurons when only 2 exist, got ${selected.length}`,
     );
 
-    // Analyze should handle small creatures
-    const analysisResult = await discoverStructure.analyzeSelectedNeurons(
-      selected,
-    );
-    // May return undefined or array depending on if it finds candidates
+    // Without a GPU there are no findings.
+    const findings = await discoverStructure.analyseSelectedNeurons(selected);
     assert(
-      analysisResult === undefined || Array.isArray(analysisResult),
+      findings === undefined || Array.isArray(findings.lines),
       "Analysis should complete without errors",
     );
 

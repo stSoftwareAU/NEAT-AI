@@ -105,7 +105,7 @@ Deno.test("watchdog attributes a blocked discovery symbol and preserves finalise
     worker.execute(discovery.request, () => {
       leave = enterWorkerNativeCall("read_discovery_records_ffi", true);
       // A later asynchronous operation exits first; it must not overwrite the blocker.
-      enterWorkerNativeCall("analyze_parallel", false)();
+      enterWorkerNativeCall("discovery.analyseNeurons", false)();
     });
     const task = training("finalised");
     const queued = handler.send("train", "training-queued");
@@ -233,7 +233,7 @@ Deno.test("overlapping asynchronous discovery contexts keep each request and sym
     const gate = Promise.withResolvers<void>();
     const ready = Promise.withResolvers<void>();
     const calls = fixture.worker.execute(first.request, async () => {
-      const leave = enterWorkerNativeCall("analyze_parallel", false);
+      const leave = enterWorkerNativeCall("discovery.analyseNeurons", false);
       ready.resolve();
       await gate.promise;
       leave();

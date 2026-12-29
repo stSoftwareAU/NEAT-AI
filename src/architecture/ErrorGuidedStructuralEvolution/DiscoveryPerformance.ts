@@ -43,9 +43,6 @@ export class DiscoveryPerformanceStats {
   analysisPhaseTime = 0;
   focusSelectionTime = 0;
   rustCombinedAnalysisTime = 0;
-  neuronAnalysisTime = 0;
-  synapseAnalysisTime = 0;
-  harmfulSynapseAnalysisTime = 0;
   squashAnalysisTime = 0;
   /**
    * Set to true when the analysis loop aborted early due to a throughput
@@ -100,9 +97,6 @@ export class DiscoveryPerformanceStats {
           analysisPhaseTime: this.analysisPhaseTime,
           focusSelectionTime: this.focusSelectionTime,
           rustCombinedAnalysisTime: this.rustCombinedAnalysisTime,
-          neuronAnalysisTime: this.neuronAnalysisTime,
-          synapseAnalysisTime: this.synapseAnalysisTime,
-          harmfulSynapseAnalysisTime: this.harmfulSynapseAnalysisTime,
           squashAnalysisTime: this.squashAnalysisTime,
 
           // Candidate counts (counts match the arrays returned from recordDirectory()).
@@ -138,9 +132,6 @@ export interface DiscoveryPerformanceSummarySnapshot {
   analysisPhaseTime: number;
   focusSelectionTime: number;
   rustCombinedAnalysisTime: number;
-  neuronAnalysisTime: number;
-  synapseAnalysisTime: number;
-  harmfulSynapseAnalysisTime: number;
   squashAnalysisTime: number;
 
   // Candidate counts (final arrays returned to the caller)
@@ -204,12 +195,6 @@ export function formatDiscoveryPerformanceSummary(
     formatNonZeroTimeLine(
       "Rust combined analysis",
       stats.rustCombinedAnalysisTime,
-    ),
-    formatNonZeroTimeLine("Neuron analysis", stats.neuronAnalysisTime),
-    formatNonZeroTimeLine("Synapse analysis", stats.synapseAnalysisTime),
-    formatNonZeroTimeLine(
-      "Harmful synapse analysis",
-      stats.harmfulSynapseAnalysisTime,
     ),
     formatNonZeroTimeLine("Squash analysis", stats.squashAnalysisTime),
     `  Total analysis phase: ${formatTotalTime(stats.analysisPhaseTime)}`,

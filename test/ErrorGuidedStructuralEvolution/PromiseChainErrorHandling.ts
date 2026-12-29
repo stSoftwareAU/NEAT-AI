@@ -11,6 +11,7 @@ import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { noFindings } from "./_neuronFindings.ts";
 
 /**
  * Tests for promise chain error handling in discovery.
@@ -22,12 +23,7 @@ function makeStubDeps() {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording(),
-    analyzeParallel: () => ({
-      success: true,
-      helpfulNeurons: [],
-      helpfulSynapses: [],
-      harmfulSynapses: [],
-    }),
+    analyseNeurons: noFindings,
     readDiscoveryRecords: () => ({
       success: true,
       records: [],

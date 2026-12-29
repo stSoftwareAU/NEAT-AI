@@ -425,9 +425,12 @@ const { runAnalysisUnderMemoryGuard } = await import(${
             "architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts",
           ))
         });
-const { analyzeParallel } = await import(${
+const { callNeatAiAsync } = await import(${
+          JSON.stringify(moduleUrl("utils/NeatAiLibrary.ts"))
+        });
+const { isRustLibraryAvailable } = await import(${
           JSON.stringify(moduleUrl(
-            "architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts",
+            "architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts",
           ))
         });
 const { DEFAULT_MEMORY_CONFIG } = await import(${
@@ -435,19 +438,23 @@ const { DEFAULT_MEMORY_CONFIG } = await import(${
         });
 self.onmessage = async ({ data }) => {
   adoptDiscoveryTeardownLatch(data.buffer, data.id);
+  // The guard reads the memory of the child through the library that the probe
+  // of the GPU leaves open.
+  isRustLibraryAvailable();
   const mb = 1024 * 1024;
   const result = await runAnalysisUnderMemoryGuard(
     { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: 1000 * mb },
-    () => analyzeParallel({
-      requireGpu: false,
-      parquetFile: "/nonexistent/child-memory.parquet",
+    () => callNeatAiAsync("discovery.analyseNeurons", {
+      recording: "/nonexistent/child-memory.parquet",
       creature: {
         neurons: [{ uuid: "output-0", type: "output", squash: "IDENTITY", bias: 0 }],
-        synapses: [{ from_uuid: "input-0", to_uuid: "output-0", weight: 0.4 }],
+        synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 0.4 }],
         input: 1,
         output: 1,
       },
-      focusNeurons: ["output-0"],
+      neurons: ["output-0"],
+      costName: "MSE",
+      gpuLifecycle: data.id,
     }),
     {
       intervalMs: 20,
@@ -474,11 +481,10 @@ self.postMessage({ ready: true });
       const result = await new Promise<{
         cancelled: boolean;
         value: {
-          memoryPressureCancelled?: boolean;
-          cancelled?: boolean;
+          cutShort: boolean;
           helpfulSynapses?: unknown[];
           helpfulNeurons?: unknown[];
-        } | null;
+        };
       }>((resolve, reject) => {
         activeWorker.onmessage = ({ data }) => {
           if (data?.ready === true) {
@@ -508,10 +514,9 @@ self.postMessage({ ready: true });
         true,
         "combined RSS must cancel the live pass",
       );
-      assertEquals(result.value?.memoryPressureCancelled, true);
-      assertEquals(result.value?.cancelled, true);
-      assertEquals(result.value?.helpfulSynapses?.length ?? 0, 0);
-      assertEquals(result.value?.helpfulNeurons?.length ?? 0, 0);
+      assertEquals(result.value.cutShort, true);
+      assertEquals(result.value.helpfulSynapses, undefined);
+      assertEquals(result.value.helpfulNeurons, undefined);
     } finally {
       clearTimeout(watchdog);
       try {

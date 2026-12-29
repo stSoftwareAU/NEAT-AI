@@ -5,7 +5,7 @@
  * ## Why this exists
  *
  * `memory.maxAnalysisMemoryMb` (#3432) is the only in-flight brake on
- * `analyze_parallel` growing the resident set until the host OOMs: JS cannot
+ * discovery's neuron analysis growing the resident set until the host OOMs: JS cannot
  * cancel the native call once it is running. Its
  * default is `0` ("send no budget"), and the production runner never set it —
  * so Discovery analysis ran with no Rust-side allocator budget at all.
@@ -27,7 +27,7 @@ export type { EnvReader };
 
 /**
  * Environment variable the external Discovery runner sets to the analysis-phase
- * memory budget (MB) handed to Rust on every `analyze_parallel` call.
+ * memory budget (MB) that Rust gets for every neuron analysis.
  */
 export const ANALYSIS_MEMORY_BUDGET_ENV = "DISCOVERY_ANALYSIS_MEMORY_BUDGET_MB";
 

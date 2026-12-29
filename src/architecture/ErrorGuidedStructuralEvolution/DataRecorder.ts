@@ -20,7 +20,6 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { isRustDiscoveryEnabled } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { discoveryTeardownReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
-import { costNameToTaskDescriptor } from "@costs/CostTaskDescriptor.ts";
 import { trackDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
 import { resolveAnalysisMemoryBudgetMb } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts";
 import { PhaseDiagnostics } from "@architecture/ErrorGuidedStructuralEvolution/PhaseDiagnostics.ts";
@@ -163,19 +162,12 @@ export class DataRecorder {
     this.rustFlushRecords = config.discoveryRustFlushRecords;
     this.discoverDeps = deps;
 
-    // Build options for DiscoverStructure (debugging/testing features).
-    // Issue #2785: map the configured cost name to its structural descriptor
-    // so Discovery receives it on recordDiscovery + analyzeParallel. Custom JS
-    // costs collapse to the neutral OTHER descriptor inside the mapping helper.
     this.discoverStructureOptions = {
       baseDirectory: config.discoveryBaseDirectory,
       disableCleanup: config.discoveryDisableCleanup,
       skipRecordPhase: config.discoverySkipRecordPhase,
       rustFlushBytesThreshold: config.discoveryRustFlushBytes,
-      taskDescriptor: costNameToTaskDescriptor(config.costName),
-      // Issue #3432: forward the configured analysis memory budget so Rust
-      // enforces a ceiling of its own during `analyze_parallel`. Resolves to
-      // `undefined` when unconfigured, which keeps the field off the wire.
+      costName: config.costName,
       maxAnalysisMemoryMb: resolveAnalysisMemoryBudgetMb(config.memory),
       memoryConfig: config.memory,
     };
@@ -464,15 +456,9 @@ export class DataRecorder {
         }:`,
       );
       getLogger().error(`   Error: ${error}`);
-      const phaseSnapshot = phaseDiagnostics.snapshot();
-      getLogger().error(`   Current phase: ${phaseSnapshot.currentPhase}`);
-      if (phaseSnapshot.parallelPhases.length > 0) {
-        getLogger().error(
-          `   Active analysis phases: ${
-            phaseSnapshot.parallelPhases.join(", ")
-          }`,
-        );
-      }
+      getLogger().error(
+        `   Current phase: ${phaseDiagnostics.getCurrentPhase()}`,
+      );
       getLogger().error(`   Phase timing diagnostics:`);
       getLogger().error(
         `     - Initialize: ${format(initializeTime, { ignoreZero: true })}`,

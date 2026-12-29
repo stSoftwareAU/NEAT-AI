@@ -107,6 +107,7 @@ pub fn answer(request: &str) -> Result<String, Error> {
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
+        "discovery.analyseNeurons" => analysis::analyse_neurons(&request)?,
         "discovery.analyseSquashes" => analysis::analyse_squashes(&request)?,
         "discovery.addSynapses" => construction::add_synapses(&request)?,
         "discovery.buildCandidates" => construction::build_candidates(&request)?,

@@ -3,12 +3,12 @@
  * overall wall-clock cap introduced in Issue #2420.
  *
  * Background: Issue #2380 added a per-chunk budget, but the check only
- * fired AFTER `runParallelAnalysis` returned. A single Rust FFI chunk
+ * fired AFTER the native analysis returned. A single Rust FFI chunk
  * could therefore burn the entire discovery budget before the JS side
  * noticed. These tests verify that:
  *
- * 1. `runParallelAnalysis` is raced against `perChunkMaxMs + grace` so a
- *    never-returning driver aborts mid-flight and sets `analysisStalled`.
+ * 1. The native analysis is raced against the analysis deadline and a grace,
+ *    so one that never returns aborts mid-flight and sets `analysisStalled`.
  * 2. A defence-in-depth wall-clock cap of `perChunkMaxMs * chunks.length`
  *    prevents further chunks even when a chunk-sized stall is barely
  *    under the per-chunk budget on each individual call.
@@ -26,13 +26,14 @@ import { DiscoveryPerformanceStats } from "@architecture/ErrorGuidedStructuralEv
 import { PhaseDiagnostics } from "@architecture/ErrorGuidedStructuralEvolution/PhaseDiagnostics.ts";
 import {
   analysisRaceBudgetMs,
-  type ParallelAnalysisFn,
   runAnalysisLoop,
 } from "@architecture/ErrorGuidedStructuralEvolution/DataRecorderAnalysis.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { noSquashes } from "./_noSquashes.ts";
+import { noFindings, noGpu } from "./_neuronFindings.ts";
+import type { NeuronFindings } from "@architecture/ErrorGuidedStructuralEvolution/NeuronAnalysis.ts";
 
 function makeTestCreature(): Creature {
   const json: CreatureExport = {
@@ -72,10 +73,8 @@ function makeTrainingData(): DataRecordInterface[] {
 }
 
 interface RunOptions {
-  /** Stub parallel driver. Omit to run the real fallback `runParallelAnalysis`. */
-  readonly runParallelAnalysis?: ParallelAnalysisFn;
-  /** Stub native `analyzeParallel`. Defaults to returning no result. */
-  readonly analyzeParallel?: DiscoverStructureDeps["analyzeParallel"];
+  /** Stands in for the native analysis. Defaults to there being no GPU. */
+  readonly analyseNeurons?: DiscoverStructureDeps["analyseNeurons"];
   readonly analysisChunkSize: number;
   readonly perChunkMaxMs: number;
   readonly perChunkGraceMs?: number;
@@ -101,16 +100,16 @@ async function runAnalysisLoopWithStub(
     suffix: ".parquet",
   });
 
-  // Force the fallback `runParallelAnalysis` branch by making the Rust
-  // combined-analysis call report "no result" (null) — this causes
-  // collectRustAnalysisCandidates() to return undefined so the loop
-  // falls through to the parallel driver, which is stubbed by the caller.
+  let callCount = 0;
   const deps: Partial<DiscoverStructureDeps> = {
     isRustDiscoveryEnabled: () => true,
     isRustLibraryAvailable: () => true,
     recordTrainingData: stubRecording({ recording: tempParquetPath }),
     analyseSquashes: options.analyseSquashes ?? noSquashes,
-    analyzeParallel: options.analyzeParallel ?? (() => null),
+    analyseNeurons: (request) => {
+      callCount++;
+      return (options.analyseNeurons ?? noGpu)(request);
+    },
     readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
 
@@ -139,20 +138,6 @@ async function runAnalysisLoopWithStub(
   const deadlineMs = (options.now ?? Date.now)() + 10 * 60 * 1000;
   structure.extendTimeoutForAnalysis(600);
 
-  let callCount = 0;
-  const stubDriver = options.runParallelAnalysis;
-  const wrapped: ParallelAnalysisFn = (
-    ctx,
-    ds,
-    ps,
-    pd,
-    focus,
-    chunkDeadlineMs,
-  ) => {
-    callCount++;
-    return stubDriver!(ctx, ds, ps, pd, focus, chunkDeadlineMs);
-  };
-
   try {
     await runAnalysisLoop(
       {
@@ -166,7 +151,6 @@ async function runAnalysisLoopWithStub(
         now: options.now,
         getTimeoutTS: options.getTimeoutTS ?? (() => deadlineMs),
         refreshAnalysisTimeout: () => {},
-        runParallelAnalysis: stubDriver ? wrapped : undefined,
         // Issue #2735: exercises the per-chunk timeout, not the heap guard; opt
         // out so the test process heap ratio does not trip the in-loop abort.
         heapCriticalProbe: () => false,
@@ -189,35 +173,39 @@ async function runAnalysisLoopWithStub(
   return { perfStats, callCount };
 }
 
-Deno.test("runAnalysisLoop aborts runParallelAnalysis mid-flight when it never resolves", async () => {
+Deno.test("runAnalysisLoop aborts the native analysis mid-flight when it never ends", async () => {
+  const hung = Promise.withResolvers<NeuronFindings>();
   const { perfStats, callCount } = await runAnalysisLoopWithStub({
-    // Stub driver that never resolves — simulates a hung Rust FFI call.
-    runParallelAnalysis: () => new Promise(() => {}),
+    // Stands for a hung native call.
+    analyseNeurons: () => hung.promise,
+    beforeCleanUp: () => hung.resolve({ cutShort: false, lines: [] }),
     analysisChunkSize: 1,
     perChunkMaxMs: 100,
     perChunkGraceMs: 50,
     discoveryMaxNeurons: 3,
+    // The injected clock leaves the analysis 200 ms.
+    now: () => 1_000,
+    getTimeoutTS: () => 1_200,
   });
 
-  // The observable contract: the never-resolving driver was aborted
+  // The observable contract: the never-ending analysis was aborted
   // mid-flight and the stall was recorded. No wall-clock measurement —
   // that would be a machine-dependent HOW-test (see Issue #3365).
   assert(
     perfStats.analysisStalled,
-    "analysisStalled must be set when runParallelAnalysis times out mid-flight",
+    "analysisStalled must be set when the native analysis times out mid-flight",
   );
   // The stub is invoked at most once per iteration before the timeout
   // aborts the chunk loop. One call is expected.
   assert(
     callCount >= 1,
-    `expected runParallelAnalysis to be invoked at least once, got ${callCount}`,
+    `expected the native analysis to be invoked at least once, got ${callCount}`,
   );
 });
 
-Deno.test("runAnalysisLoop records no stall when runParallelAnalysis resolves within budget", async () => {
+Deno.test("runAnalysisLoop records no stall when the native analysis ends within budget", async () => {
   const { perfStats } = await runAnalysisLoopWithStub({
-    runParallelAnalysis: () =>
-      Promise.resolve([undefined, undefined, undefined, undefined, undefined]),
+    analyseNeurons: noFindings,
     analysisChunkSize: 2,
     perChunkMaxMs: 60_000,
     discoveryMaxNeurons: 6,
@@ -225,7 +213,7 @@ Deno.test("runAnalysisLoop records no stall when runParallelAnalysis resolves wi
 
   assertFalse(
     perfStats.analysisStalled,
-    "analysisStalled must stay false when the parallel driver resolves within budget",
+    "analysisStalled must stay false when the native analysis ends within budget",
   );
 });
 
@@ -241,9 +229,8 @@ Deno.test("runAnalysisLoop defence-in-depth cap aborts remaining chunks when ite
   };
 
   const { perfStats, callCount } = await runAnalysisLoopWithStub({
-    // Resolve immediately — stall isn't from the driver but from the clock.
-    runParallelAnalysis: () =>
-      Promise.resolve([undefined, undefined, undefined, undefined, undefined]),
+    // Resolve immediately — stall isn't from the analysis but from the clock.
+    analyseNeurons: noFindings,
     analysisChunkSize: 1,
     perChunkMaxMs: 1_000,
     discoveryMaxNeurons: 6,
@@ -258,32 +245,21 @@ Deno.test("runAnalysisLoop defence-in-depth cap aborts remaining chunks when ite
   // by the pre-flight cap or the per-chunk stall guard.
   assert(
     callCount < 3,
-    `expected early abort to limit parallel calls, got ${callCount}`,
+    `expected early abort to limit the calls, got ${callCount}`,
   );
 });
 
-Deno.test("runAnalysisLoop never re-runs a failed chunk's native analysis without the per-chunk deadline (Issue #4141)", async () => {
+Deno.test("runAnalysisLoop never re-runs a failed chunk's native analysis (Issue #4141)", async () => {
   // Fixed clock: the per-chunk deadline is exactly now + perChunkMaxMs + grace.
   const nowMs = 1_000;
   const perChunkMaxMs = 5_000;
   const perChunkGraceMs = 500;
-  const chunkDeadlineMs = nowMs + perChunkMaxMs + perChunkGraceMs;
+  const calls: { neurons: string; deadline?: number }[] = [];
 
-  const calls: { analysisDeadlineMs: number | undefined; combined: boolean }[] =
-    [];
-
-  await runAnalysisLoopWithStub({
-    // No `runParallelAnalysis`: the real fallback driver runs, so every native
-    // call it makes goes through this recording `analyzeParallel` double.
-    analyzeParallel: (input) => {
-      calls.push({
-        analysisDeadlineMs: input.analysisDeadlineMs,
-        // The combined chunk analysis requests both candidate kinds; the two
-        // fallback analyses each request only one.
-        combined: input.maxSynapseCandidates !== undefined &&
-          input.maxNeuronCandidates !== undefined,
-      });
-      return { success: false, error: "gpu failure" };
+  const { callCount } = await runAnalysisLoopWithStub({
+    analyseNeurons: ({ neurons, deadline }) => {
+      calls.push({ neurons: neurons.join(), deadline });
+      return noGpu();
     },
     analysisChunkSize: 1,
     perChunkMaxMs,
@@ -292,37 +268,23 @@ Deno.test("runAnalysisLoop never re-runs a failed chunk's native analysis withou
     now: () => nowMs,
   });
 
-  assert(
-    calls.length > 0,
-    `expected at least one analyzeParallel call, got ${calls.length}`,
-  );
-
-  const deadlines = calls.map((call) => call.analysisDeadlineMs);
-  assert(
-    deadlines.every((deadline) => deadline === chunkDeadlineMs),
-    `every analyzeParallel call must carry the per-chunk deadline ${chunkDeadlineMs}, got [${
-      deadlines.join(", ")
-    }]`,
-  );
-
-  // Each chunk makes four native calls, all bounded by the chunk deadline:
-  // the combined chunk analysis, then the fallbacks analyzeMissingNeurons,
-  // analyzeSelectedNeurons and analyzeSelectedNeuronsForRemoval. The combined
-  // call is the first call per chunk, so it identifies the chunks processed.
-  // A redundant collect re-run would add a fifth call per chunk.
-  const chunks = calls.filter((call) => call.combined).length;
-  assert(chunks > 0, `expected at least one combined chunk analysis, got 0`);
+  assert(callCount > 0, "expected at least one chunk to be analysed");
   assertEquals(
-    calls.length,
-    4 * chunks,
-    `expected 4 analyzeParallel calls per chunk (combined + analyzeMissingNeurons + analyzeSelectedNeurons + analyzeSelectedNeuronsForRemoval), got ${calls.length} across ${chunks} chunk(s)`,
+    new Set(calls.map((call) => call.neurons)).size,
+    callCount,
+    "each chunk must be analysed once",
+  );
+  assertEquals(
+    new Set(calls.map((call) => call.deadline)),
+    new Set([nowMs + perChunkMaxMs + perChunkGraceMs]),
+    "every analysis must carry its chunk's deadline",
   );
 });
 
 Deno.test("runAnalysisLoop answers by the analysis deadline when native analysis is unavailable and the squash analysis outlasts it (Issue #4280)", async () => {
-  // Native analysis is unavailable, so the real fallback driver runs. The
-  // squash analysis stays unresolved until beforeCleanUp, after the loop has
-  // returned, and the injected clock leaves it 200 ms.
+  // The neuron analysis is unavailable, so the squash analysis runs alone. It
+  // stays unresolved until beforeCleanUp, after the loop has returned, and the
+  // injected clock leaves it 200 ms.
   const gate = Promise.withResolvers<void>();
   let calls = 0;
   let callsAtLoopReturn = -1;

@@ -58,7 +58,7 @@ type NeatAiLibrary = Deno.DynamicLibrary<typeof NEAT_AI_SYMBOLS>;
 
 /** What `neat_ai_call` answers when it fails. */
 interface Failure {
-  kind: "invalid" | "file" | "panic";
+  kind: "invalid" | "file" | "analysis" | "panic";
   message: string;
 }
 
@@ -180,6 +180,8 @@ export async function callNeatAiAsync<Answer>(
   fields: Record<string, unknown>,
 ): Promise<Answer> {
   const native = neatAi();
+  // Before the check, so that a teardown which begins in the meantime is seen.
+  const request = encode(call, fields);
   const release = enterDiscoveryNativeCall();
   if (release === undefined) {
     throw new DiscoveryError(
@@ -187,7 +189,6 @@ export async function callNeatAiAsync<Answer>(
       "FFI_CRASH",
     );
   }
-  const request = encode(call, fields);
   const buffer = new Uint8Array(BUFFER_BYTES);
   try {
     const status = await native.neat_ai_call_async(

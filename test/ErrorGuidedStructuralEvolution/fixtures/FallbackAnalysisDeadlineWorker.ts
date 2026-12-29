@@ -15,6 +15,7 @@
  * An `echo` request never answers. The test uses it as a control: a worker
  * terminated with that request in flight could not be stopped cleanly.
  */
+import { noGpu } from "../_neuronFindings.ts";
 import { recordSamples } from "../_recordSamples.ts";
 import { setupWorkerMessageLoop } from "@workers/workerEntryPoint.ts";
 import { buildWorkerErrorResponse } from "@multithreading/workers/WorkerErrorResponse.ts";
@@ -118,10 +119,9 @@ async function runFallbackAnalysis(
     prefix: "fallback-analysis-worker-",
   });
   const structure = new DiscoverStructure(creature, 600, 100, {
-    // Native analysis is unavailable: every native analysis returns no result.
-    analyzeParallel: () => {
+    analyseNeurons: () => {
       nativeAttempted = true;
-      return null;
+      return noGpu();
     },
     analyseSquashes: async (...how) => {
       squashesBegan = true;

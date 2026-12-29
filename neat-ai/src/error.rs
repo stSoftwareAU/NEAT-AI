@@ -17,6 +17,8 @@ pub enum Error {
         /// What was being done to it, and what stopped it.
         cause: String,
     },
+    /// NEAT-AI-Discovery could not carry out an analysis, and says why.
+    Analysis(String),
 }
 
 impl Error {
@@ -37,7 +39,7 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(reason) => f.write_str(reason),
+            Self::Invalid(reason) | Self::Analysis(reason) => f.write_str(reason),
             Self::File { path, cause } => write!(f, "'{}': {cause}", path.display()),
         }
     }

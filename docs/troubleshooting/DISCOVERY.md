@@ -144,7 +144,7 @@ deno run --allow-ffi --allow-read --allow-env your_script.ts
 **Symptom:**
 `⚠️  No GPU detected (<reason>). Discovery analysis is GPU-only, so it will yield no proposals on this worker; evolution continues.`
 followed, once discovery runs, by
-`Rust synapse analysis unavailable (Rust synapse/neuron analysis unavailable (GPU adapter not available)) for focus neuron(s): …`
+`Rust synapse/neuron analysis unavailable (GPU adapter not available) for focus neuron(s): …`
 
 The library loaded but no usable GPU was found. (If the probe was switched off
 with `NEAT_AI_DISCOVERY_GPU=off`, it never runs: you see a `GPU disabled: …`
@@ -152,7 +152,7 @@ line instead. See
 [Turning the GPU off on a CPU-only host](../GPU_ACCELERATION.md#-turning-the-gpu-off-on-a-cpu-only-host).)
 This is **not fatal to evolution** — mutation, breeding, training and scoring
 all continue — but it **is fatal to discovery proposals**: the analysis kernels
-are GPU-only, so `analyzeParallel()` refuses the call and that pass produces no
+are GPU-only, so `analyseNeurons()` refuses the call and that pass produces no
 candidates.
 
 The GPU probe does not gate discovery _enablement_ — `isRustDiscoveryEnabled()`
