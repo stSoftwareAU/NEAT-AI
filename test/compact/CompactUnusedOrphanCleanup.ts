@@ -10,9 +10,7 @@
 import { assert } from "@std/assert";
 import { Creature, type CreatureExport } from "../../mod.ts";
 import { compactUnused } from "@compact/CompactUnused.ts";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { recordTrace } from "../_recordTrace.ts";
 
 /**
@@ -34,10 +32,6 @@ function traceAndCompact(
   }
 
   const config = createBackPropagationConfig();
-  const sparseConfig = new SparseConfig(
-    exportJSONWithRuntimeIds(creature),
-    config,
-  );
 
   const outputs: Float32Array[] = new Array(data.length);
   for (let i = data.length; i--;) {
@@ -45,11 +39,7 @@ function traceAndCompact(
   }
 
   for (let i = data.length; i--;) {
-    creature.activateAndTrace(
-      new Float32Array(data[i]),
-      false,
-      sparseConfig,
-    );
+    creature.activateAndTrace(new Float32Array(data[i]), false);
     recordTrace(creature);
   }
 
