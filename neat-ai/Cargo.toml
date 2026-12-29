@@ -27,8 +27,10 @@ name = "neat_ai"
 path = "src/main.rs"
 
 [dependencies]
-neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.48.4" }
-neat_ai_discovery = { git = "https://github.com/stSoftwareAU/NEAT-AI-Discovery", rev = "6a07bd2c77cf9dd140a02fb76e2c75db86f8dc8b" }
+neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.50.13" }
+neat_ai_discovery = { git = "https://github.com/stSoftwareAU/NEAT-AI-Discovery", rev = "525beb3351fb6a4e5eb78f629b645d3027114e99" }
+# The random numbers of the operating system.
+getrandom = "0.4.4"
 # JavaScript's `localeCompare` is the Unicode collation order. Cache file names
 # depend on it.
 icu_collator = "2.4.1"
