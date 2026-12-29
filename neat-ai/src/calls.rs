@@ -5,6 +5,7 @@
 //! TypeScript package does (NEAT-AI#4458).
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -15,6 +16,7 @@ use crate::Error;
 use crate::discovery::cache_entry::Attempt;
 use crate::discovery::cache_eviction::{prune_cache, prune_obsolete};
 use crate::discovery::cache_key::{Candidate, build_cache_key};
+use crate::discovery::candidate_selection::{Proposal, Rules, select};
 use crate::discovery::subnetwork_index::{SubnetworkIndex, Wiring, focal_neuron};
 use crate::discovery::success_cache::{self, Removal};
 use crate::discovery::{failure_cache, prediction_trace};
@@ -95,6 +97,7 @@ pub fn answer(request: &str) -> Result<String, Error> {
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
+        "discovery.selectCandidates" => select_candidates(&request)?,
         "discovery.indexedKeys" => {
             let patterns = Wiring::new(request.object("creature")?)?.patterns()?;
             let keys = INDEX.with_borrow_mut(|index| {
@@ -124,7 +127,7 @@ fn record_failure(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, E
     let entry = failure_cache::record(request.path("cacheDir")?, &failure, Timestamp::now())?;
     let mut answer = recorded(request, &failure, entry.as_ref())?;
     if let Some(entry) = entry
-        && request.optional("trace").is_some_and(JsonValue::is_truthy)
+        && request.flag("trace")
     {
         let lines = prediction_trace::lines(&entry);
         let lines = lines.into_iter().map(JsonValue::String).collect();
@@ -166,6 +169,67 @@ fn recorded(
     Ok(vec![("key", JsonValue::String(key.to_string()))])
 }
 
+/// `draws` are the random numbers to use, at least one for each candidate. How
+/// many are needed is only known at the end, so the answer says.
+fn select_candidates(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+    let proposals = request.array("candidates")?.iter().map(|candidate| {
+        let fields = candidate.as_object();
+        let fields = fields.ok_or_else(|| Error::invalid("a candidate is not an object"))?;
+        let candidate = Request(fields);
+        Ok(Proposal {
+            change: candidate.object("change")?,
+            failed_before: candidate.flag("cached"),
+        })
+    });
+    let proposals = proposals.collect::<Result<Vec<_>, Error>>()?;
+    let draws = request.array("draws")?.iter().map(|draw| {
+        let draw = draw.as_number().filter(|draw| (0.0..1.0).contains(draw));
+        draw.ok_or_else(|| Error::invalid("a draw is not a number from 0 up to 1"))
+    });
+    let draws = draws.collect::<Result<Vec<_>, _>>()?;
+    if draws.len() < proposals.len() {
+        return Err(Error::invalid(
+            "the request needs a draw for each candidate",
+        ));
+    }
+
+    let successful_removals = match request.optional("successfulRemovals") {
+        Some(_) => {
+            let neurons = request.array("successfulRemovals")?.iter();
+            let neurons = neurons.filter_map(JsonValue::as_str).map(str::to_string);
+            Some(neurons.collect::<HashSet<_>>())
+        }
+        None => None,
+    };
+    let minimums = Request(request.object("minimums")?);
+    let rules = Rules {
+        threads: request.count("threadCount")?,
+        add_neurons: minimums.count("addNeurons")?,
+        add_synapses: minimums.count("addSynapses")?,
+        change_squash: minimums.count("changeSquash")?,
+        removals: minimums.count("removeLowImpact")?,
+        retry_failures: request.flag("retryFailures"),
+        successful_removals: successful_removals.as_ref(),
+    };
+
+    let mut used = 0;
+    let selection = select(&proposals, &rules, &mut || {
+        used += 1;
+        draws[used - 1]
+    })?;
+    let places = |list: Vec<usize>| {
+        let places = list.into_iter().map(|at| JsonValue::Number(at as f64));
+        JsonValue::Array(places.collect())
+    };
+    let lines = selection.lines.into_iter().map(JsonValue::String);
+    Ok(vec![
+        ("selected", places(selection.selected)),
+        ("skipped", places(selection.skipped)),
+        ("lines", JsonValue::Array(lines.collect())),
+        ("drawsUsed", JsonValue::Number(used as f64)),
+    ])
+}
+
 fn removal(removal: Removal) -> JsonValue {
     let fields = [
         ("neuronUuid", JsonValue::String(removal.neuron_uuid)),
@@ -202,6 +266,15 @@ impl<'a> Request<'a> {
 
     fn object(&self, name: &str) -> Result<&'a JsonObject, Error> {
         self.field(name, "an object", JsonValue::as_object)
+    }
+
+    fn array(&self, name: &str) -> Result<&'a [JsonValue], Error> {
+        self.field(name, "a list", JsonValue::as_array)
+    }
+
+    /// False when the field is missing.
+    fn flag(&self, name: &str) -> bool {
+        self.optional(name).is_some_and(JsonValue::is_truthy)
     }
 
     fn text(&self, name: &str) -> Result<&'a str, Error> {
