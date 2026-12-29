@@ -28,11 +28,7 @@ Deno.test("discovery records store errors as numeric arrays", () => {
 
   // Activate once so the internal state reflects actual output values.
   const input = new Float32Array([0.5]);
-  creature.activateAndTrace(input, false, {
-    traceNeeded: () => true,
-    propagateNeeded: () => true,
-    updateNeeded: () => true,
-  });
+  creature.activateAndTrace(input, false);
 
   const expected = new Float32Array([0]);
   const discoverMap = creature.record(expected);

@@ -10,16 +10,6 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
 import { BIPOLAR } from "@methods/activations/types/BIPOLAR.ts";
 import { STEP } from "@methods/activations/types/STEP.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
-
-function traceAllConfig(creature: Creature): SparseConfig {
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  return new SparseConfig(creature.exportJSON(), config);
-}
 
 // Integer ID for "step-hidden" neuron (deterministicIdFromUuid("step-hidden")).
 const STEP_HIDDEN_ID = 1990278773;
@@ -53,11 +43,10 @@ Deno.test("STEP recording: errors stored as numeric arrays", () => {
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const sparseConfig = traceAllConfig(creature);
 
   // Activate with positive input -> STEP outputs 1
   const input = new Float32Array([0.5]);
-  creature.activateAndTrace(input, false, sparseConfig);
+  creature.activateAndTrace(input, false);
 
   // Request different expected output to generate error
   const expected = new Float32Array([0]);
@@ -97,11 +86,10 @@ Deno.test("STEP recording: error magnitude when crossing from 0 to 1", () => {
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const sparseConfig = traceAllConfig(creature);
 
   // Input -5 -> STEP outputs 0 (since -5 + 0 bias = -5, which is <= 0)
   const input = new Float32Array([-5]);
-  creature.activateAndTrace(input, false, sparseConfig);
+  creature.activateAndTrace(input, false);
 
   // Request output of 1 -> need to cross threshold
   // currentValue = -5, target = 1
@@ -143,11 +131,10 @@ Deno.test("STEP recording: error magnitude when crossing from 1 to 0", () => {
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const sparseConfig = traceAllConfig(creature);
 
   // Input 5 -> STEP outputs 1 (since 5 + 0 bias = 5, which is > 0)
   const input = new Float32Array([5]);
-  creature.activateAndTrace(input, false, sparseConfig);
+  creature.activateAndTrace(input, false);
 
   // Request output of 0 -> need to cross threshold
   // currentValue = 5, target = 0
@@ -193,11 +180,10 @@ Deno.test("STEP recording: zero error when already on correct side (positive)", 
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const sparseConfig = traceAllConfig(creature);
 
   // Input 5 -> STEP outputs 1
   const input = new Float32Array([5]);
-  creature.activateAndTrace(input, false, sparseConfig);
+  creature.activateAndTrace(input, false);
 
   // Request output of 1 -> already correct
   const expected = new Float32Array([1]);
@@ -237,11 +223,10 @@ Deno.test("STEP recording: zero error when already on correct side (negative)", 
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const sparseConfig = traceAllConfig(creature);
 
   // Input -5 -> STEP outputs 0
   const input = new Float32Array([-5]);
-  creature.activateAndTrace(input, false, sparseConfig);
+  creature.activateAndTrace(input, false);
 
   // Request output of 0 -> already correct
   const expected = new Float32Array([0]);
@@ -292,11 +277,10 @@ Deno.test("STEP recording: hidden neuron receives propagated error", () => {
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const sparseConfig = traceAllConfig(creature);
 
   // Input 0.5 -> STEP outputs 1, IDENTITY outputs 1
   const input = new Float32Array([0.5]);
-  creature.activateAndTrace(input, false, sparseConfig);
+  creature.activateAndTrace(input, false);
 
   // Request output of 0 -> error propagates back to hidden
   const expected = new Float32Array([0]);
@@ -336,11 +320,10 @@ Deno.test("STEP recording: at threshold (x=0)", () => {
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const sparseConfig = traceAllConfig(creature);
 
   // Input 0 -> STEP outputs 0 (since 0 is NOT > 0)
   const input = new Float32Array([0]);
-  creature.activateAndTrace(input, false, sparseConfig);
+  creature.activateAndTrace(input, false);
 
   // Request output of 1 -> need to cross
   // currentValue = 0, target = 1
@@ -383,7 +366,6 @@ Deno.test("STEP recording: extreme values are clamped (prevents exploding discov
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const sparseConfig = traceAllConfig(creature);
 
   // Regression: extreme values should not explode recorded error statistics.
   //
@@ -391,7 +373,7 @@ Deno.test("STEP recording: extreme values are clamped (prevents exploding discov
   // Request output of 1 -> raw value-space error = 1 - (-1000) = 1001
   // With activation.calculateError() semantics, this must be clamped to +100.
   const input = new Float32Array([-1000]);
-  creature.activateAndTrace(input, false, sparseConfig);
+  creature.activateAndTrace(input, false);
 
   const expected = new Float32Array([1]);
   const discoverMap = creature.record(expected);
@@ -434,13 +416,12 @@ Deno.test("BIPOLAR recording: extreme values are clamped (prevents exploding dis
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const sparseConfig = traceAllConfig(creature);
 
   // Input +1e10 -> BIPOLAR outputs +1
   // Request output -1 -> raw value-space error ≈ -1 - 1e10
   // With activation.calculateError() semantics, this must be clamped to -100.
   const input = new Float32Array([1e10]);
-  creature.activateAndTrace(input, false, sparseConfig);
+  creature.activateAndTrace(input, false);
 
   const expected = new Float32Array([-1]);
   const discoverMap = creature.record(expected);
@@ -481,7 +462,6 @@ Deno.test("STEP recording: consistent errors across multiple activations", () =>
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const sparseConfig = traceAllConfig(creature);
 
   // Test multiple input/output combinations
   const testCases = [
@@ -492,7 +472,7 @@ Deno.test("STEP recording: consistent errors across multiple activations", () =>
 
   for (const tc of testCases) {
     const input = new Float32Array([tc.input]);
-    creature.activateAndTrace(input, false, sparseConfig);
+    creature.activateAndTrace(input, false);
 
     const expected = new Float32Array([tc.expected]);
     const discoverMap = creature.record(expected);

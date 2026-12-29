@@ -16,8 +16,6 @@ import { IF } from "@methods/activations/aggregate/IF.ts";
 import { MAXIMUM } from "@methods/activations/aggregate/MAXIMUM.ts";
 import { MINIMUM } from "@methods/activations/aggregate/MINIMUM.ts";
 import { unSquash } from "@wasm/mod.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 function activateAndRecord(
   creatureJSON: CreatureExport,
@@ -25,12 +23,7 @@ function activateAndRecord(
   expected: number[],
 ) {
   const creature = Creature.fromJSON(creatureJSON);
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
-  creature.activateAndTrace(new Float32Array(input), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array(input), false);
 
   const discoverMap = creature.record(new Float32Array(expected));
   return { creature, discoverMap };

@@ -7,8 +7,6 @@ import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCr
 import type { ActivationInterface } from "@methods/activations/ActivationInterface.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { hasScalarSquash } from "@methods/activations/TypeGuards.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { upgrade } from "@upgrade/Upgrade.ts";
 import { ReplaySquash } from "./ReplaySquash.ts";
 import { initWasmForTests } from "../../_initWasm.ts";
@@ -52,21 +50,12 @@ Deno.test("record - playback error remains consistent after recording and replay
   const errorStart = errorSum / counter;
   console.log("Error", errorStart);
 
-  const backProductionConfig = createBackPropagationConfig({
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    backProductionConfig,
-  );
-
   errorSum = 0;
   counter = 0;
   trainingSet.forEach((dataSet: DataRecordInterface) => {
     const output = creature.activateAndTrace(
       new Float32Array(dataSet.input),
       false,
-      sparseConfig,
     );
     const sampleError = cost.calculate(
       new Float32Array(dataSet.output),
@@ -119,7 +108,6 @@ Deno.test("record - playback error remains consistent after recording and replay
     const output = recordedCreature.activateAndTrace(
       new Float32Array(dataSet.input),
       false,
-      sparseConfig,
     );
     const sampleError = cost.calculate(
       new Float32Array(dataSet.output),
@@ -146,7 +134,6 @@ Deno.test("record - playback error remains consistent after recording and replay
     const output = recordedCreature.activateAndTrace(
       new Float32Array(dataSet.input),
       false,
-      sparseConfig,
     );
     const sampleError = cost.calculate(
       new Float32Array(dataSet.output),

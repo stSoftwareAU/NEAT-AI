@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "neat-ai"
-version = "9.1.154"
+version = "9.1.157"
 dependencies = [
  "getrandom",
  "icu_collator",
@@ -1301,20 +1301,20 @@ dependencies = [
 
 [[package]]
 name = "neat-compact-f32"
-version = "0.50.13"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.13#f6ac8e954e66f5efd280c44905bca17dd665a518"
-
-[[package]]
-name = "neat-compact-f32"
 version = "0.50.14"
 source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.14#b5dda65a4b072547b12a7beb50cd154adf21f489"
 
 [[package]]
+name = "neat-compact-f32"
+version = "0.50.21"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.21#9bc248371b85c8cc89014d1d6385545cbc2757a7"
+
+[[package]]
 name = "neat-core"
-version = "0.50.13"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.13#f6ac8e954e66f5efd280c44905bca17dd665a518"
+version = "0.50.21"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.21#9bc248371b85c8cc89014d1d6385545cbc2757a7"
 dependencies = [
- "neat-compact-f32 0.50.13",
+ "neat-compact-f32 0.50.21",
  "serde",
  "serde_json",
  "sha2",

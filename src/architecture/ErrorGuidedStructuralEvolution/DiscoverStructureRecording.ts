@@ -140,16 +140,7 @@ export class DiscoverStructureRecording extends DiscoverStructureBase {
         try {
           this.assertWasmActivation();
 
-          const traceAll = {
-            traceNeeded: (_id: number) => true,
-            propagateNeeded: (_id: number) => true,
-            updateNeeded: (_id: number) => true,
-          };
-          this.creature.activateAndTrace(
-            record.input,
-            false,
-            traceAll,
-          );
+          this.creature.activateAndTrace(record.input, false);
         } catch (error) {
           // Issue #2483: A WASM compile/activate failure here means the
           // creature is unfit for discovery — drop it gracefully instead
