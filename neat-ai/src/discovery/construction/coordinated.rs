@@ -79,7 +79,11 @@ impl Workshop<'_> {
             repaired.map_err(|cause| cause.to_string())?;
             check(&creature).map_err(|failure| failure.message)?;
         }
-        if compile_creature(creature.structure()).is_err() {
+        if let Err(cause) = compile_creature(creature.structure()) {
+            self.log.warn(format!(
+                "[DiscoveryCandidates] Took none of a coordinated-structural candidate's steps, \
+                 because the creature they make cannot be computed: {cause}"
+            ));
             return Ok(base.clone());
         }
         Ok(creature)
@@ -231,5 +235,46 @@ pub(super) fn set_synapse_tags(
 ) {
     if let Some(own) = creature.synapse_tags_mut(from, to, role) {
         *own = tags.clone();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::fields::{pairs, string};
+    use super::*;
+    use crate::discovery::log::{Level, Log};
+    use neat_core::JsonValue;
+
+    #[test]
+    fn steps_that_make_what_cannot_be_computed_are_not_taken_and_the_log_says_so() {
+        let base = Creature::from_json(
+            r#"{"input":1,"output":1,
+            "neurons":[{"uuid":"a","type":"hidden","bias":0.1,"squash":"IDENTITY"},
+                {"uuid":"output-0","type":"output","bias":0,"squash":"IDENTITY"}],
+            "synapses":[{"fromUUID":"input-0","toUUID":"a","weight":0.2},
+                {"fromUUID":"a","toUUID":"output-0","weight":0.3}]}"#,
+        )
+        .expect("a creature");
+        let mut shop = Workshop {
+            id: "test",
+            issues: None,
+            new_uuid: &mut || unreachable!("no neuron is added"),
+            random: &mut || unreachable!("nothing is repaired"),
+            log: Log::default(),
+        };
+        let swap = pairs([
+            ("type", string("changeSquash")),
+            ("neuronUuid", string("a")),
+            ("squash", string("NOPE")),
+        ]);
+        let plan = pairs([(
+            "operations",
+            JsonValue::Array(vec![JsonValue::Object(swap)]),
+        )]);
+        let same = shop.apply_coordinated(&base, &plan).expect("a creature");
+        assert_eq!(same.structure().neurons, base.structure().neurons);
+        assert_eq!(shop.log.lines.len(), 1);
+        assert_eq!(shop.log.lines[0].level, Level::Warn);
+        assert!(shop.log.lines[0].text.contains("cannot be computed"));
     }
 }
