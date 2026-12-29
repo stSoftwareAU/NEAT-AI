@@ -4,6 +4,7 @@ import {
   assertNotEquals,
   assertStrictEquals,
 } from "@std/assert";
+import { Offspring } from "@architecture/Offspring.ts";
 import { Creature } from "@creature";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
@@ -82,3 +83,37 @@ for (const direct of [false, true]) {
     }
   });
 }
+
+Deno.test("a worker and the main thread make the same child", async () => {
+  const original = getRandomNumberGenerator();
+  const dir = await Deno.makeTempDir();
+  const mother = new Creature(3, 2, { layers: [{ count: 6 }] });
+  const father = new Creature(3, 2, { layers: [{ count: 5 }] });
+  const worker = new WorkerHandler(dir, "MSE", false);
+  try {
+    await worker.waitUntilReady();
+    const answers = await Promise.all(
+      Array.from({ length: 20 }, async (_, seed) => {
+        setRandomNumberGenerator(createSeededRng(seed));
+        const answer = worker.breed(mother, father, 0.3, true);
+        // The seed that `breed` drew for the worker.
+        const drawn = createSeededRng(seed).randomInt(1, 0xFFFF_FFFF);
+        setRandomNumberGenerator(createSeededRng(drawn));
+        const here = Offspring.breed(mother, father, {
+          geneticCompatibilityThreshold: 0.3,
+          forwardOnly: true,
+        });
+        return [(await answer).breed?.offspring, here?.exportJSON()];
+      }),
+    );
+    for (const [there, here] of answers) assertEquals(there, here);
+    const children = new Set(answers.map(([child]) => JSON.stringify(child)));
+    assert(children.size > 10, `only ${children.size} different answers`);
+  } finally {
+    setRandomNumberGenerator(original);
+    worker.terminate();
+    mother.dispose();
+    father.dispose();
+    await Deno.remove(dir, { recursive: true });
+  }
+});

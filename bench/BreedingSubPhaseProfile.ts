@@ -7,13 +7,10 @@
  * (workers run `Offspring.breed()` in a separate thread without
  * accumulator access).
  *
- * Profiles six sub-operations:
+ * Profiles three sub-operations:
  *   1. Parent selection (via FitnessRanking)
- *   2. Genetic compatibility calculation
- *   3. Genome alignment & crossover (neuron map building)
- *   4. sortNeurons (dependency-aware ordering)
- *   5. Batch connection building (dedup)
- *   6. Post-breeding repair (forward-only, UUID uniqueness)
+ *   2. Lining up the father, and the crossover in NEAT-AI-core
+ *   3. Reading the child, and its checks
  *
  * Configurations match PR #2281 methodology:
  *   - Small:  ~10 neurons
@@ -132,10 +129,7 @@ function printSubPhaseTable(
 
   const fields: { key: keyof BreedingSubPhaseTiming; label: string }[] = [
     { key: "parentSelectionMs", label: "parentSelection" },
-    { key: "geneticCompatibilityMs", label: "geneticCompatibility" },
     { key: "alignmentCrossoverMs", label: "alignmentCrossover" },
-    { key: "sortNeuronsMs", label: "sortNeurons" },
-    { key: "batchConnectionMs", label: "batchConnection" },
     { key: "postBreedingRepairMs", label: "postBreedingRepair" },
   ];
 
