@@ -148,6 +148,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   action, in place of a copy of the same steps in each workflow. A refused push
   or a GitHub that cannot be reached still fails the job, and the token is still
   given to git for that one command only.
+- **NEAT-AI-core#1116:** the secret scan is NEAT-AI-core's shared one, so the
+  whole family runs one gitleaks version and Dependabot moves it. A pull request
+  whose commits the scan cannot see now fails. A manual run scans what the
+  branch adds to `Develop`. `scripts/gitleaks-scan.sh` is gone.
 - **NEAT-AI-core#1106:** the Semgrep pull request scan is NEAT-AI-core's shared
   action, so the family keeps one Semgrep version. It scans the whole repository
   with the same three rule packs.
