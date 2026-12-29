@@ -38,6 +38,7 @@ import {
   buildDiscoveryCandidates,
   type BuildDiscoveryCandidatesOptions,
   pruneSuccessfulCandidatesForCombos,
+  supplementFromCache,
 } from "@discovery/DiscoveryCandidates.ts";
 import {
   aggregateDiscoveryDiagnostics,
@@ -60,7 +61,6 @@ import type {
   DiscoveryRunnerWorkerFactory,
 } from "@discovery/DiscoveryRunnerTypes.ts";
 import { preFlightDiskSpaceCheck } from "@discovery/DiskSpaceMonitor.ts";
-import { supplementFromCache } from "@discovery/SupplementFromCache.ts";
 
 // Re-export types and functions that external consumers import from this module.
 export type { DiscoveryEvaluationSummary } from "@discovery/DiscoveryEvaluationSummary.ts";

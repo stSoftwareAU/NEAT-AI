@@ -96,6 +96,26 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4470:** Rust, in `libneat_ai`, builds discovery's candidates: added
+  synapses and neurons, changed squashes, removals, coordinated plans, combined
+  candidates, and those that the caches supply. It also applies a cached entry
+  for replay. The TypeScript that did is deleted. The same proposals give the
+  same candidates, in the same order and with the same tags and descriptions.
+  Update the library together with the package: `./scripts/runlib.sh`.
+
+  Five things differ:
+
+  - A proposal that cannot be used is left out with a line in the log. Before,
+    some of them stopped the whole build, and one that named a squash that does
+    not exist gave a creature that could not run.
+  - A coordinated plan that changes the number of outputs, leads a synapse to an
+    input, or adds a neuron named like an input is refused.
+  - The memetic record is cleared when synapses or neurons are added or a squash
+    changes, because it describes the network from before the change.
+  - A neuron that core could not remove no longer changes its neighbours'
+    weights.
+  - A creature that is not valid after its change is repaired by core.
+
 - **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
   try, and the TypeScript that did is deleted. The same random numbers choose
   the same candidates and log the same lines, with one difference: a description
@@ -317,6 +337,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `await-breeding-reply` per worker queue) instead of `untracked`.
 
 ### Fixed
+
+- **Issue #4549:** `createNeatConfig()` works before the WebAssembly is loaded,
+  and without it. Since 9.1.122 it stopped with "requires the NEAT-AI-core WASM
+  bundle".
 
 - **Issue #4523:** training a forward-only creature with synthetic synapses no
   longer fails when its neurons are not listed in order of depth. Pairs that

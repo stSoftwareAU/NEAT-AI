@@ -1,7 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 
 /**
  * Creates a test creature with the specified hidden neuron UUIDs.
@@ -120,21 +119,6 @@ Deno.test("getHiddenNeuronIds returns empty Set for creature with no hidden neur
   const result = creature.getHiddenNeuronIds();
 
   assertEquals(result.size, 0);
-});
-
-Deno.test("geneticCompatibility uses cached hiddenNeuronUUIDs", () => {
-  const sharedUUIDs = ["shared-1", "shared-2"];
-  const father = makeCreatureWithHiddenNeurons(sharedUUIDs);
-  const mother = makeCreatureWithHiddenNeurons(sharedUUIDs);
-
-  // Call getHiddenNeuronIds to populate the cache
-  father.getHiddenNeuronIds();
-  mother.getHiddenNeuronIds();
-
-  // Genetic compatibility should use the cached Sets
-  const compatibility = geneticCompatibility(father, mother);
-
-  assertEquals(compatibility, 1);
 });
 
 Deno.test("getHiddenNeuronIds returns correct content after connect", () => {

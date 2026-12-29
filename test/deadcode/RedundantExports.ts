@@ -148,7 +148,7 @@ Deno.test("Issue #3511 - modules keep the exports their consumers rely on", asyn
     string,
     unknown
   >;
-  assertEquals(typeof father.createCompatibleFather, "function");
+  assertEquals(typeof father.createCompatibleFatherFromCreatures, "function");
 
   const simplify = await import("../../src/optimize/Simplify.ts") as Record<
     string,
