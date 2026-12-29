@@ -14,6 +14,14 @@ the producers below if the contract moves.
 | COST engine   | stSoftwareAU/NEAT-AI-Backpropagation git `af89dfb` | `0.1.58` | yes (`deadline` v1 and `cost` v1)                                         |
 | TARGET engine | stSoftwareAU/NEAT-AI-Backpropagation git `a848267` | `0.1.59` | yes (`deadline` v1, `cost` v1 and `targetError` v1)                       |
 
+The CI NEW engine now builds `038b3a25625dfc0ef08e449fd8978603469f6820`
+(v0.1.74). The earlier captures above remain for legacy contract coverage.
+`capabilities-variational.json` is the unmodified JSON content captured from
+that revision's CLI `capabilities` command (pretty-printed). It advertises
+variational v1 with `ordinary`, `variational`, `jitter` and `pointEstimate`, as
+well as deadline, cost, outputWeights and targetError. Unlike the historical
+cost capture, its cost list contains MSE, MAE and RMSE.
+
 ## Files
 
 - `capabilities-cost.json` — the stdout of the COST engine's CLI `capabilities`

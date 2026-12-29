@@ -195,6 +195,7 @@ Deno.test("synthetic synapses: full training lifecycle at production scale", () 
     iterations: 1,
     learningRate: 0.1,
     disableRandomSamples: true,
+    trainer: "ordinary",
     maximumBiasAdjustmentScale: 1,
     maximumWeightAdjustmentScale: 1,
     normaliseGradients: true,
