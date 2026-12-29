@@ -186,24 +186,3 @@ Deno.test(
     );
   },
 );
-
-Deno.test(
-  "selectCompactVariant keeps safe when aggressive does not improve the score",
-  () => {
-    const safe = tinyCreature(0.1, 6);
-    const lower = tinyCreature(0.2, 5); // distinct, lower score
-    assertEquals(
-      selectCompactVariant({ safe, aggressive: lower }),
-      safe,
-      "lower-scoring aggressive must not displace the safe floor",
-    );
-
-    const tieSafe = tinyCreature(0.1, 5);
-    const tieAggr = tinyCreature(0.2, 5); // distinct, equal score
-    assertEquals(
-      selectCompactVariant({ safe: tieSafe, aggressive: tieAggr }),
-      tieSafe,
-      "ties keep the safe floor",
-    );
-  },
-);

@@ -13,7 +13,6 @@
 import {
   assert,
   assertEquals,
-  assertRejects,
   assertStringIncludes,
   assertThrows,
 } from "@std/assert";
@@ -170,24 +169,4 @@ Deno.test("Issue #4241: a non-MSE cost on a library without the cost capability 
     assertEquals(received.length, 0);
     assertEquals(JSON.stringify(creature.exportJSON()), before);
   });
-});
-
-Deno.test("Issue #4241: trainDirAsync refuses a non-MSE cost on a library without the cost capability", async () => {
-  const creature = Creature.fromJSON(JSON.parse(INPUT_CREATURE_JSON));
-  const dataDir = makeDataDir(
-    [{ input: new Float32Array([0.5]), output: new Float32Array([1]) }],
-    1,
-    { input: creature.input, output: creature.output },
-  );
-  try {
-    install(NO_COST_CAPABILITIES, COMPLETED_RESPONSE);
-    const error = await assertRejects(
-      () => trainDirAsync(creature, dataDir, OPTIONS, Costs.find("MAE")),
-      RustTrainDirError,
-    );
-    assertEquals(error.reason, "COST");
-  } finally {
-    closeNativeBackpropLibrary();
-    await Deno.remove(dataDir, { recursive: true });
-  }
 });

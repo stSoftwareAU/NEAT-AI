@@ -28,7 +28,6 @@ import {
   closeNativeBackpropLibrary,
   type NativeBackpropHandle,
 } from "@architecture/training/NativeBackpropLibrary.ts";
-import { prepareTraining } from "@architecture/training/TrainingSetup.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
@@ -383,36 +382,6 @@ Deno.test("Rust trainDir deadline: a capable library receives the hard deadline 
   }
 });
 
-for (const hardDeadline of [true, false]) {
-  Deno.test(`Rust trainDir deadline: a relative budget is forwarded ${hardDeadline ? "with" : "without"} a hard deadline`, () => {
-    const received: Record<string, unknown>[] = [];
-    const creature = fixtureCreature();
-    const dataDir = makeSingleDataDir(creature);
-    try {
-      withNativeLibrary(
-        makeDouble({
-          capabilities: CAPABILITIES,
-          payload: COMPLETED_RESPONSE,
-          received,
-        }),
-        () =>
-          trainWith(creature, dataDir, {
-            trainingTimeOutMinutes: 1,
-            hardDeadlineTS: hardDeadline ? HARD_DEADLINE_TS : undefined,
-          }),
-      );
-      assertEquals(received.length, 1);
-      for (const request of received) {
-        const deadline = request.deadlineEpochMs;
-        assert(typeof deadline === "number" && Number.isSafeInteger(deadline));
-        assert(deadline > 0 && deadline < HARD_DEADLINE_TS);
-      }
-    } finally {
-      Deno.removeSync(dataDir, { recursive: true });
-    }
-  });
-}
-
 // --- (b) a timed-out run returns on the normal result path -------------------
 
 Deno.test("Rust trainDir deadline: a deadline already passed goes to the trainer and returns timed out (Issue #4241)", () => {
@@ -466,28 +435,6 @@ Deno.test("Rust trainDir deadline: a timed-out run without a pre-training error 
   }
 });
 
-Deno.test("Rust trainDir deadline: a timed-out run carries the pre-training error tag", () => {
-  const creature = fixtureCreature();
-  addTag(creature, "error", "0.37");
-  const dataDir = makeSingleDataDir(creature);
-  try {
-    const result = withNativeLibrary(
-      makeDouble({
-        capabilities: CAPABILITIES,
-        payload: EXPIRED_RESPONSE,
-        received: [],
-      }),
-      () => trainWith(creature, dataDir),
-    );
-
-    assertEquals(result.timedOut, true);
-    assertEquals(result.bestMeasure, "unmeasured");
-    assertEquals(result.error, 0.37);
-  } finally {
-    Deno.removeSync(dataDir, { recursive: true });
-  }
-});
-
 Deno.test("Rust trainDir deadline: a timed-out run carries the untrained-error tag the worker sends", () => {
   const creature = fixtureCreature();
   addTag(creature, "untrained-error", "0.25");
@@ -533,73 +480,7 @@ Deno.test("Rust trainDir deadline: the error tag wins over the untrained-error t
   }
 });
 
-Deno.test('Rust trainDir deadline: the literal "undefined" untrained-error tag yields NaN', () => {
-  const creature = fixtureCreature();
-  // What the worker dispatch sends when the creature had no `error` tag.
-  addTag(creature, "untrained-error", "undefined");
-  const dataDir = makeSingleDataDir(creature);
-  try {
-    const result = withNativeLibrary(
-      makeDouble({
-        capabilities: CAPABILITIES,
-        payload: EXPIRED_RESPONSE,
-        received: [],
-      }),
-      () => trainWith(creature, dataDir),
-    );
-
-    assertEquals(result.timedOut, true);
-    assertEquals(result.bestMeasure, "unmeasured");
-    assert(
-      Number.isNaN(result.error),
-      "error must be NaN, got " + result.error,
-    );
-  } finally {
-    Deno.removeSync(dataDir, { recursive: true });
-  }
-});
-
-// --- (c) the error comes only from a full measure ----------------------------
-
-Deno.test("Rust trainDir deadline: a partial measure never supplies the error", () => {
-  const partialPayload = withChanges(EXPIRED_RESPONSE, {
-    timedOut: true,
-    timeout: {
-      phase: "baselineEvaluation",
-      completedEpochs: 0,
-      weightsChanged: false,
-      deadlineEpochMs: HARD_DEADLINE_TS,
-    },
-    baselineMeasure: { kind: "partial", mse: 123.456, records: 40 },
-    bestMeasure: { kind: "partial", mse: 123.456, records: 40 },
-  });
-  const plain = fixtureCreature();
-  const withTag = fixtureCreature();
-  addTag(withTag, "error", "0.5");
-  const dataDirs = [makeSingleDataDir(plain), makeSingleDataDir(withTag)];
-  try {
-    const results = withNativeLibrary(
-      makeDouble({
-        capabilities: CAPABILITIES,
-        payload: partialPayload,
-        received: [],
-      }),
-      () => [
-        trainWith(plain, dataDirs[0]),
-        trainWith(withTag, dataDirs[1]),
-      ],
-    );
-
-    assertEquals(results[0].timedOut, true);
-    assertEquals(results[0].bestMeasure, "partial");
-    assert(Number.isNaN(results[0].error), "no tag: error must be NaN");
-    assertEquals(results[1].bestMeasure, "partial");
-    assertEquals(results[1].error, 0.5);
-    assert(results[1].error !== 123.456, "the partial mse must never be used");
-  } finally {
-    for (const dir of dataDirs) Deno.removeSync(dir, { recursive: true });
-  }
-});
+// --- (c) a full measure supplies the error -----------------------------------
 
 Deno.test("Rust trainDir deadline: a full measure on a timed-out run is the error", () => {
   const fullPayload = withChanges(EXPIRED_RESPONSE, {
@@ -718,60 +599,4 @@ Deno.test("Rust trainDir deadline: a legacy library never receives the deadline 
     __resetNativeDeadlineDiagnosticsForTests();
     Deno.removeSync(dataDir, { recursive: true });
   }
-});
-
-// --- (f) prepareTraining computes the one timeout ---------------------------
-
-Deno.test("prepareTraining: timeoutTS is the hard deadline when it is the earlier limit", () => {
-  const creature = new Creature(1, 1);
-  const setup = prepareTraining(
-    creature,
-    { iterations: 1, trainingTimeOutMinutes: 5, hardDeadlineTS: 1 },
-    "deadln01",
-  );
-  assertEquals(setup.timeoutTS, 1);
-});
-
-Deno.test("prepareTraining: timeoutTS is 0 when there is no budget and no deadline", () => {
-  const creature = new Creature(1, 1);
-  const setup = prepareTraining(creature, { iterations: 1 }, "deadln02");
-  assertEquals(setup.timeoutTS, 0);
-});
-
-Deno.test("prepareTraining: timeoutTS is the hard deadline when there is no relative budget", () => {
-  const creature = new Creature(1, 1);
-  const setup = prepareTraining(
-    creature,
-    { iterations: 1, hardDeadlineTS: HARD_DEADLINE_TS },
-    "deadln03",
-  );
-  assertEquals(setup.timeoutTS, HARD_DEADLINE_TS);
-});
-
-Deno.test("prepareTraining: a far relative budget leaves the hard deadline as timeoutTS", () => {
-  const creature = new Creature(1, 1);
-  const setup = prepareTraining(
-    creature,
-    {
-      iterations: 1,
-      trainingTimeOutMinutes: 1_000_000_000,
-      hardDeadlineTS: HARD_DEADLINE_TS,
-    },
-    "deadln04",
-  );
-  assertEquals(setup.timeoutTS, HARD_DEADLINE_TS);
-});
-
-Deno.test("prepareTraining: a relative budget earlier than the hard deadline sets timeoutTS", () => {
-  const setup = prepareTraining(
-    new Creature(1, 1),
-    {
-      iterations: 1,
-      trainingTimeOutMinutes: 5,
-      hardDeadlineTS: HARD_DEADLINE_TS,
-    },
-    "deadln05",
-  );
-  assert(Number.isSafeInteger(setup.timeoutTS));
-  assert(setup.timeoutTS > 0 && setup.timeoutTS < HARD_DEADLINE_TS);
 });

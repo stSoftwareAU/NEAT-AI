@@ -2,8 +2,13 @@
 
 `cases.json` holds what `trainDir` did before its remaining TypeScript lifecycle
 logic moved to Rust
-([Issue #4489](https://github.com/stSoftwareAU/NEAT-AI/issues/4489)), for
-`test/architecture/training/TrainingLifecycleParity.ts`.
+([Issue #4489](https://github.com/stSoftwareAU/NEAT-AI/issues/4489)). The cases
+serve two tests:
+
+- `test/architecture/training/TrainingLifecycleParity.ts`, through `trainDir`;
+- `neat-ai/tests/training_lifecycle.rs`, the Rust policy alone: the request
+  asked for, the reading of the answer, the older engine's journal and the way
+  back of synapse tags. It runs no engine.
 
 ## How it was recorded
 
