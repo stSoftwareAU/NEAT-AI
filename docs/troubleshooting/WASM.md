@@ -479,7 +479,6 @@ Each dump consists of several files sharing the same timestamp suffix:
 | `prngSeed`                  | mutator   | active PRNG seed, or `"n/a"` when the RNG was unseeded         |
 | `prngSeeded`                | both      | whether the active RNG was deterministic                       |
 | `trapMessage`               | both      | the `WasmBinaryValidator` trap message                         |
-| `preFixOffspring`           | offspring | post-splice export _before_ `fix()` ran                        |
 | `preMutationCreature`       | mutator   | the creature as core was given it, _before_ its turn to mutate |
 | `neuronCount` etc.          | both      | shape summary at the time of rejection                         |
 

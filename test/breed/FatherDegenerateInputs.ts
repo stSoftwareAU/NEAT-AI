@@ -40,3 +40,16 @@ Deno.test(
     assertEquals(adjusted.output, father.output);
   },
 );
+
+Deno.test(
+  "createCompatibleFatherFromCreatures: tolerates a father with fewer neurons than his input count",
+  () => {
+    const mother = new Creature(2, 1);
+    const father = new Creature(2, 1);
+    father.neurons = father.neurons.filter((n) => n.type !== "input");
+
+    const adjusted = createCompatibleFatherFromCreatures(mother, father);
+    assertEquals(adjusted.input, 2);
+    assertEquals(adjusted.neurons.map((n) => n.uuid), ["output-0"]);
+  },
+);
