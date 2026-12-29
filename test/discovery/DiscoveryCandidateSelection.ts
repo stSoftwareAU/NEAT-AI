@@ -4,7 +4,7 @@ import { createNeatConfig } from "@config/NeatConfig.ts";
 import type { Creature } from "@creature";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
 import type { DiscoveryChangeType } from "@discovery/DiscoveryCandidates.ts";
-import { filterCandidatesForEvaluation } from "@discovery/DiscoveryRunner.ts";
+import { filterCandidatesForEvaluation } from "@discovery/CandidateFiltering.ts";
 
 function makeConfig(overrides: NeatOptions = {}) {
   return createNeatConfig(overrides);
