@@ -5,9 +5,10 @@
  * whole training pipeline.
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
 import type { TrainOptions } from "@config/TrainOptions.ts";
+import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { dataFiles } from "@architecture/DatasetIO.ts";
 import { prepareTraining } from "@architecture/training/TrainingSetup.ts";
 
@@ -37,6 +38,24 @@ Deno.test("TrainingSetup - iterations guarantees at least one pass", () => {
   assertEquals(resolved({ iterations: 0 }).iterations, 2);
   // Negative values are clamped up to 1.
   assertEquals(resolved({ iterations: -5 }).iterations, 1);
+});
+
+Deno.test("TrainingSetup - an infinite iterations is refused", () => {
+  for (const iterations of [Infinity, -Infinity]) {
+    const error = assertThrows(
+      () => resolved({ iterations }),
+      ConfigurationError,
+      "iterations",
+    );
+    assertEquals(error.reason, "NOT_FINITE");
+  }
+  // Allowed controls: a large finite count passes through, and NaN takes the
+  // default.
+  assertEquals(
+    resolved({ iterations: Number.MAX_SAFE_INTEGER }).iterations,
+    Number.MAX_SAFE_INTEGER,
+  );
+  assertEquals(resolved({ iterations: NaN }).iterations, 2);
 });
 
 Deno.test("TrainingSetup - trainingSampleRate clamps to (0,1]", () => {

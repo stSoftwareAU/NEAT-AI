@@ -7,9 +7,12 @@
  *
  * JSON has no `undefined`, `NaN` or `Infinity`: an undefined field is dropped,
  * and a non-finite number arrives as `null`, which Rust reads as absent.
+ * `trainingSettings` is the one call that refuses an infinite `iterations`
+ * (`NOT_FINITE`) rather than send it.
  */
 
 import type { TrainOptions } from "@config/TrainOptions.ts";
+import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { DatasetError } from "@errors/DatasetError.ts";
 import type { RustTrainDirErrorReason } from "@errors/RustTrainDirError.ts";
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
@@ -95,7 +98,11 @@ export interface TrainingSettings {
   timeoutTS: number;
 }
 
-/** `training.settings`: the options with their defaults and limits applied. */
+/**
+ * `training.settings`: the options with their defaults and limits applied.
+ *
+ * @throws {ConfigurationError} `NOT_FINITE` when `iterations` is infinite.
+ */
 export function trainingSettings(
   now: number,
   options: TrainOptions,
@@ -107,6 +114,13 @@ export function trainingSettings(
     trainingTimeOutMinutes,
     hardDeadlineTS,
   } = options;
+  // JSON would send Infinity as absent, which means the default.
+  if (iterations !== undefined && Math.abs(iterations) === Infinity) {
+    throw new ConfigurationError(
+      `iterations must be a finite number, not ${iterations}`,
+      "NOT_FINITE",
+    );
+  }
   return callNeatAi<TrainingSettings>("training.settings", {
     now,
     options: {

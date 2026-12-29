@@ -518,11 +518,12 @@ Issue #4241. An engine is **deadline-capable** when it advertises
 What happens next depends on the probe:
 
 1. **Legacy engine (no `deadline` capability, for example 0.1.49 or earlier).**
-   The task runs exactly as before, with no `deadlineEpochMs` field. NEAT-AI
-   logs a warning, once per backend, that the native deadline is **not
-   enforced**. The stuck-task watchdog is the only stop: the task's deadline
-   plus `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s). A wedged native call still
-   ends in cancellation and quarantine (see
+   The task gets no `deadlineEpochMs` field, so the trainer runs to the end. A
+   run that returns after its deadline comes back without a compacted copy, and
+   skips exact-zero finalisation. NEAT-AI logs a warning, once per backend, that
+   the native deadline is **not enforced**. The stuck-task watchdog is the only
+   stop: the task's deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s). A
+   wedged native call still ends in cancellation and quarantine (see
    [Abandoning a task](#-abandoning-a-task-means-cancelling-it-grq-4489)).
 2. **Deadline-capable engine.** The task's effective deadline (the earlier of
    `endTimeTS`, `hardDeadlineTS` and now + `trainingTimeOutMinutes`, whichever

@@ -78,7 +78,7 @@ flowchart LR
   NEAT-AI's own `libneat_ai`, which `./quality.sh` builds from `neat-ai/` (Issue
   #4489). Building the optional
   [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) FFI
-  extension also needs it.
+  extension also needs the Rust toolchain.
 
 ### 🔧 Setup
 
@@ -123,9 +123,9 @@ To refresh the pinned artifacts:
 ### 🦀 The `neat-ai` Rust Library
 
 Parts of NEAT-AI are moving to Rust, in the crate at [`neat-ai/`](./neat-ai)
-([docs/RUST_LIBRARY.md](./docs/RUST_LIBRARY.md)). The discovery tests need its
-library, so [install Rust](https://rustup.rs/) and build it once, and again
-after changing it:
+([docs/RUST_LIBRARY.md](./docs/RUST_LIBRARY.md)). The discovery and training
+tests need its library, so [install Rust](https://rustup.rs/) and build it once,
+and again after changing it:
 
 ```bash
 cargo build --release

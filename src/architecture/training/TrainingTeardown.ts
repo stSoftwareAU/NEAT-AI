@@ -122,9 +122,9 @@ function withoutCompactedCopy(
  * Finalise a run stopped by its deadline (Issue #4394). Exact-zero
  * finalisation and compaction are synchronous and uninterruptible, so on a
  * large creature any one of them can overrun the watchdog grace: none runs.
- * Untrained synthetic probes are disconnected
- * and the trace re-aligned. An edge left at exact zero is finalised later by
- * the main loop's mutation (`src/creature/CreatureMutation.ts`) and breeding
+ * Untrained synthetic probes are disconnected and the trace re-aligned. An
+ * edge left at exact zero is finalised later by the main loop's mutation
+ * (`src/creature/CreatureMutation.ts`) and breeding
  * (`src/architecture/Offspring.ts`) passes.
  */
 export function finaliseDeadlineStopped(
