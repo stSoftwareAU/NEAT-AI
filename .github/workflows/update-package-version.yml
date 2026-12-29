@@ -31,8 +31,7 @@ jobs:
       # `.git/config` for every subsequent step. Anyone adding a future
       # step that invokes a PR-controlled script would silently re-open
       # the PAT-exfiltration vector. Strip credentials at checkout and
-      # re-introduce the PAT only at push time via a per-command
-      # credential helper.
+      # hand the PAT only to the push step.
       - name: Checkout Code
         # actions/checkout@v6.0.2
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -144,42 +143,18 @@ jobs:
           sed -i -E "0,/^version = \".*\"/s//version = \"$VERSION\"/" neat-ai/Cargo.toml
           sed -i -E "/^name = \"neat-ai\"$/{n;s/^version = .*/version = \"$VERSION\"/}" Cargo.lock
 
-      # Commit Changes
-      - name: Commit Version Update
-        id: commit
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add deno.json neat-ai/Cargo.toml Cargo.lock
-          if git diff --staged --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "chore: auto-increment patch version"
-            echo "committed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Push Changes — re-introduce the PAT only here, through a credential
-      # helper set for this one command, so it never lives in `.git/config`
-      # (Issue #2727). `GH_PAT` comes from the step env: map and is passed to
-      # the push command alone as `GH_TOKEN`. `gh auth git-credential` reads it
-      # and hands it to git over a pipe, so the script never encodes or prints
-      # the PAT and it is not in git's arguments (Issue #4401). The empty
-      # `credential.helper=` drops any helper already configured, and the URL
-      # scope limits the helper to https://github.com. Keep the `/` that ends
-      # the scope: without it, host scanners read `github.com.helper=` as the
-      # host.
-      # A failed push fails the step (Issue #4375): a green check with no bump
-      # pushed would let the PR merge at the base version.
+      # NEAT-AI-core's shared push (NEAT-AI-core#1105). It commits nothing when
+      # the version is unchanged, and hands git the PAT through a credential
+      # helper for that one command, so the PAT never lives in `.git/config`
+      # (Issue #2727), in git's arguments or in the log (Issue #4401). A failed
+      # push fails the step (Issue #4375): a green check with no bump pushed
+      # would let the PR merge at the base version.
       - name: Push Version Update
-        if: steps.commit.outputs.committed == 'true'
-        env:
-          GH_PAT: ${{ secrets.ACTIONS_PUSH }}
-        run: |
-          set -euo pipefail
-          if ! GH_TOKEN="$GH_PAT" git -c credential.helper= \
-            -c credential.https://github.com/.helper='!gh auth git-credential' \
-            push origin; then
-            echo "::error::Pushing the auto-incremented version to the PR branch failed (see git's error above); the update-version check must not pass without the bump" >&2
-            exit 1
-          fi
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@ae3b771e20b2bc10e54c211732fae5069346362d # v0.50.9
+        with:
+          branch: ${{ github.head_ref }}
+          commit-message: "chore: auto-increment patch version"
+          add-paths: deno.json neat-ai/Cargo.toml Cargo.lock
+          push-pat: ${{ secrets.ACTIONS_PUSH }}
+          # The default token is read-only here, so a missing PAT is the error.
+          allow-github-token: "false"

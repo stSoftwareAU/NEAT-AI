@@ -137,6 +137,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   counted as a known failure, and a read error as a miss. See
   [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 
+- **NEAT-AI-core#1105:** the version bump and the fmt and lint fixes are
+  committed and pushed to a pull request by NEAT-AI-core's shared `bot-push`
+  action, in place of a copy of the same steps in each workflow. A refused push
+  or a GitHub that cannot be reached still fails the job, and the token is still
+  given to git for that one command only.
 - **NEAT-AI-core#1106:** the Semgrep pull request scan is NEAT-AI-core's shared
   action, so the family keeps one Semgrep version. It scans the whole repository
   with the same three rule packs.
