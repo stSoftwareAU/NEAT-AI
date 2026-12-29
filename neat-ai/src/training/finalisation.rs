@@ -9,17 +9,14 @@ pub fn next(
     compact: bool,
     refused: bool,
 ) -> Option<&'static str> {
-    if refused {
-        return Some("finish");
-    }
-    if after == "validate" {
-        return Some("finish");
-    }
     if !matches!(
         after,
-        "start" | "prune" | "exactZero" | "compactUnused" | "compactVariants"
+        "start" | "prune" | "exactZero" | "compactUnused" | "compactVariants" | "validate"
     ) {
         return None;
+    }
+    if refused || after == "validate" {
+        return Some("finish");
     }
     if expired {
         return Some("stopped");
@@ -89,5 +86,6 @@ mod tests {
             Some("finish")
         );
         assert_eq!(next("unknown", false, false, false, false), None);
+        assert_eq!(next("unknown", false, false, false, true), None);
     }
 }

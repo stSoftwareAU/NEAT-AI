@@ -148,7 +148,12 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
                 request.flag("refused")?,
             )
             .ok_or_else(|| Error::invalid("unknown finalisation stage"))?;
-            Ok(vec![("next", text(next))])
+            let age_compact =
+                next == "finish" && request.flag("compact")? && !request.flag("compactWasAged")?;
+            Ok(vec![
+                ("next", text(next)),
+                ("ageCompact", JsonValue::Bool(age_compact)),
+            ])
         }
         "training.refusal" => refuse(request),
         "training.timeout" => {
@@ -540,6 +545,22 @@ mod tests {
             r#"{"call":"training.settings","now":1000,"options":{"trainingTimeOutMinutes":-1}}"#,
             r#"{"syntheticSynapses":false,"feedbackLoop":false,"iterations":2,"targetError":0.05,"trainingSampleRate":1,"timeoutTS":0}"#,
         );
+    }
+
+    #[test]
+    fn finalisation_ages_only_a_compacted_lineage_that_has_not_spent_its_round() {
+        for (compact, already_aged, age) in [
+            (true, false, true),
+            (true, true, false),
+            (false, false, false),
+        ] {
+            check(
+                &format!(
+                    r#"{{"call":"training.finalisationStep","after":"validate","expired":false,"synthetic":false,"compact":{compact},"refused":false,"compactWasAged":{already_aged}}}"#
+                ),
+                &format!(r#"{{"next":"finish","ageCompact":{age}}}"#),
+            );
+        }
     }
 
     #[test]

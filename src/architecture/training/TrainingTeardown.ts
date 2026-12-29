@@ -182,16 +182,19 @@ export function finaliseTraining(
   let bestTraceJSON = loop.bestTraceJSON;
   let compact: Creature | undefined;
   let compactWasAged = false;
+  let ageCompact = false;
   let after: FinalisationStage = "start";
   let refused = false;
   for (;;) {
-    const next = trainingFinalisationStep(
+    const plan = trainingFinalisationStep(
       after,
       expired(),
       !!syntheticKeys?.size,
       !!compact,
       refused,
+      compactWasAged,
     );
+    const { next } = plan;
     switch (next) {
       case "stopped":
         getLogger().info(
@@ -209,6 +212,7 @@ export function finaliseTraining(
           )
           : withoutCompactedCopy(creature, loop, bestTraceJSON, ID);
       case "finish":
+        ageCompact = plan.ageCompact;
         break;
       case "prune":
         bestTraceJSON = pruneSyntheticSynapses(
@@ -268,7 +272,7 @@ export function finaliseTraining(
   // leaving this function. Without this it would keep the un-decremented
   // budget its siblings just spent, and a "1 round" grace would mean "exempt
   // from compaction forever" on that lineage.
-  if (!compactWasAged && compact) ageNewbornGrace(compact);
+  if (ageCompact && compact) ageNewbornGrace(compact);
 
   return {
     ID,

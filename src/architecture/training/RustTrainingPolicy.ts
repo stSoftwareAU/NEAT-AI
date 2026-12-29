@@ -242,17 +242,16 @@ export function trainingFinalisationStep(
   synthetic: boolean,
   compact: boolean,
   refused: boolean,
-): FinalisationStage | "stopped" | "finish" {
-  return callNeatAi<{ next: FinalisationStage | "stopped" | "finish" }>(
-    "training.finalisationStep",
-    {
-      after,
-      expired,
-      synthetic,
-      compact,
-      refused,
-    },
-  ).next;
+  compactWasAged: boolean,
+): { next: FinalisationStage | "stopped" | "finish"; ageCompact: boolean } {
+  return callNeatAi("training.finalisationStep", {
+    after,
+    expired,
+    synthetic,
+    compact,
+    refused,
+    compactWasAged,
+  });
 }
 
 /** Core owns the tag arithmetic; the adapter applies edits to live objects. */

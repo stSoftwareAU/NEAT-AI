@@ -35,8 +35,9 @@ export function selectCompactVariant(
 ): Creature | undefined {
   const { safe, aggressive } = variants;
   const choice = trainingCompactChoice({
-    safe: safe && CreatureUtil.makeUUID(safe),
-    aggressive: aggressive && CreatureUtil.makeUUID(aggressive),
+    safe: safe && (aggressive ? CreatureUtil.makeUUID(safe) : "present"),
+    aggressive: aggressive &&
+      (safe ? CreatureUtil.makeUUID(aggressive) : "present"),
     safeScore: safe?.score,
     aggressiveScore: aggressive?.score,
   });
