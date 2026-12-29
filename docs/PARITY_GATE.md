@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -111,7 +111,8 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/mutate/RustMutationParity.ts \
   test/breed/RustDistanceParity.ts \
   test/discovery/FailureCacheParity.ts \
-  test/discovery/SuccessCacheParity.ts
+  test/discovery/SuccessCacheParity.ts \
+  test/discovery/CandidateSelectionParity.ts
 ```
 
 Runs the TypeScript-side tests that cross the native boundary:
@@ -150,6 +151,12 @@ Runs the TypeScript-side tests that cross the native boundary:
   each entry is found again through the index.
   `success_cache_atomic_replacement_errors` asserts that a file that cannot be
   read or replaced is named, and stays as it was.
+- `test/discovery/CandidateSelectionParity.ts` — which discovery candidates the
+  TypeScript chose, recorded before the choice moved to the `neat-ai` crate
+  (Issue #4469). `candidate_filter_recorded_draw_parity` asserts that the same
+  random numbers choose the same candidates, in the same order, and log the same
+  lines. `candidate_filter_cache_errors` asserts that a damaged cache file stops
+  the run and is named.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
@@ -160,13 +167,14 @@ Runs the TypeScript-side tests that cross the native boundary:
 > (Issues #2415, #2416), the parity gate compares the WASM scoring path
 > (`WasmJsScoreParity.ts`), the MSE cost surface (`MSE.ts`), the loading and
 > saving of a creature (`CreatureRustRoundTrip.ts`), the mutation operators
-> (`RustMutationParity.ts`), genetic distance (`RustDistanceParity.ts`) and the
+> (`RustMutationParity.ts`), genetic distance (`RustDistanceParity.ts`), the
 > files of the discovery caches (`FailureCacheParity.ts`,
-> `SuccessCacheParity.ts`) — these are the only TS-side surfaces that cross the
-> native boundary in a way that could drift independently. The removed helpers
-> had no remaining TS implementation to compare against, so excluding them from
-> the gate is correct. The creature row goes when #4458 deletes the TypeScript
-> `Creature`.
+> `SuccessCacheParity.ts`) and the choice of discovery candidates
+> (`CandidateSelectionParity.ts`) — these are the only TS-side surfaces that
+> cross the native boundary in a way that could drift independently. The removed
+> helpers had no remaining TS implementation to compare against, so excluding
+> them from the gate is correct. The creature row goes when #4458 deletes the
+> TypeScript `Creature`.
 
 ## Release checklist
 
