@@ -1,8 +1,6 @@
 import { assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import { Upgrade } from "@reconstruct/Upgrade.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
@@ -25,17 +23,13 @@ Deno.test("correctExport", () => {
     5,
   );
   const creature = Creature.fromJSON(json2);
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
   for (let p = 0; p < 1000; p++) {
     const a = Math.random() * 2 - 1;
     const b = Math.random() * 2 - 1;
     const c = Math.random() * 2 - 1;
 
     const data = new Float32Array([a, b, c, a + b, b + c]);
-    const actual = creature.activateAndTrace(data, false, sparseConfig)[0];
+    const actual = creature.activateAndTrace(data, false)[0];
 
     assertAlmostEquals(actual, a + b + c, 0.00001);
   }

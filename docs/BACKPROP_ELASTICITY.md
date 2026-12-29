@@ -229,10 +229,8 @@ back to.
 
 - Training bridge to the Rust trainer:
   [`src/architecture/training/RustTrainDirBridge.ts`](../src/architecture/training/RustTrainDirBridge.ts)
-- Elastic distribution adapter, a TypeScript shim around the WASM
-  `distribute_elastic_error` kernel, which fails with a `WasmError` when the
-  bundle cannot be loaded (Issue #2416):
-  [`src/propagate/ElasticDistribution.ts`](../src/propagate/ElasticDistribution.ts)
+- Discovery's error recorder, which shares errors out the same way inside core:
+  [`src/wasm/WasmErrorRecorder.ts`](../src/wasm/WasmErrorRecorder.ts)
 - Example saturating squash:
   [`src/methods/activations/types/ArcTan.ts`](../src/methods/activations/types/ArcTan.ts)
 - WASM artefacts (vendored from the pinned NEAT-AI-core revision):
