@@ -334,6 +334,7 @@ function runTrainScenario(
     }
     : {
       iterations: productive ? 1000 : 3,
+      ...(productive ? { trainer: "ordinary" as const } : {}),
       disableRandomSamples: true,
       trainingTimeOutMinutes: 5,
       hardDeadlineTS: deadlineEpochMs,
@@ -395,6 +396,7 @@ async function runWorkerScenario(recorded: Recorded): Promise<ProbeOutput> {
       creature,
       {
         iterations: 1000,
+        trainer: "ordinary",
         disableRandomSamples: true,
         trainingTimeOutMinutes: 5,
         hardDeadlineTS: deadlineEpochMs,

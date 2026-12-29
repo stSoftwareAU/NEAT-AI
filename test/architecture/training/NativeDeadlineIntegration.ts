@@ -241,6 +241,11 @@ async function runProbe(probe: ProbeCase): Promise<ProbeResult> {
       HOME: home,
       ...denoCacheEnv(),
       NEAT_AI_BACKPROP_LIB_PATH: probe.engine.lib,
+      // The scheduler deliberately leaves mode selection to Rust. Seed 3
+      // draws ordinary in the pinned engine, keeping this a deadline probe.
+      ...(probe.scenario === "scheduler-productive"
+        ? { NEAT_AI_BACKPROP_SEED: "3" }
+        : {}),
     };
 
     const guard = Deno.build.os === "darwin" ? "gtimeout" : "timeout";

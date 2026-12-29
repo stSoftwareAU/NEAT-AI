@@ -3,9 +3,8 @@
  *
  * Maintains a per-(neuron-role) histogram mapping squash name → exponential
  * moving average of the fitness delta observed when a mutation landed on
- * that role with that squash. ModSquash uses the tracker to draw squash
- * candidates Boltzmann-style weighted by the recent EMA delta when enough
- * samples exist; otherwise it falls back to the existing uniform pool.
+ * that role with that squash. NEAT-AI-core is handed it with each turn, and
+ * draws a new squash weighted by it once enough samples exist.
  *
  * "Role" is intentionally coarse to avoid sparsity: layer bucket
  * (input-adjacent / mid / output-adjacent) × fan-in bucket
@@ -15,7 +14,6 @@
 import type { Creature } from "@creature";
 import type { RequiredSquashEffectivenessConfig } from "@config/SquashEffectivenessConfig.ts";
 import { computeLayerBucket, type LayerBucket } from "@neat/LayerBucket.ts";
-import type { RandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 import type { CoreSquashEffect } from "@wasm/WasmMutateCreature.ts";
 
 /**
@@ -63,9 +61,7 @@ interface RoleStats {
 /**
  * Per-role squash effectiveness tracker.
  *
- * Designed to be cheap on the hot path: pickSquash performs O(N) work over
- * the candidate squash names (typically ≤ ~30). The tracker is owned by
- * Neat and survives across generations within a single training run.
+ * Owned by Neat, and survives across generations within a single training run.
  */
 export class SquashEffectivenessTracker {
   private readonly stats: Map<string, RoleStats> = new Map();
@@ -109,66 +105,6 @@ export class SquashEffectivenessTracker {
     }
 
     return { layer, fanIn };
-  }
-
-  /**
-   * Pick a squash for a neuron in `role`, preferring squashes with higher
-   * EMA fitness delta when enough samples exist. Returns `null` when the
-   * caller should fall back to its uniform sampler — specifically when:
-   *   - the tracker is disabled,
-   *   - the role does not yet have `minSamples` samples, or
-   *   - the exploration draw fires (`< explorationWeight`).
-   *
-   * `candidates` should already exclude any current squash the caller
-   * wants to avoid (e.g. the neuron's existing squash). Returning `null`
-   * (rather than picking from `candidates` uniformly) preserves the
-   * existing uniform-weighted-by-priority sampling in `Activations`.
-   */
-  pickSquashBiased(
-    role: NeuronRole,
-    candidates: readonly string[],
-    rng: RandomNumberGenerator,
-  ): string | null {
-    if (candidates.length === 0) return null;
-
-    if (!this.config.enabled) return null;
-
-    const stats = this.stats.get(roleKey(role));
-    if (!stats || stats.sampleCount < this.config.minSamples) {
-      return null;
-    }
-
-    // Exploration: a fraction of draws stay uniform so under-explored
-    // squashes still get tried.
-    if (rng.random() < this.config.explorationWeight) {
-      return null;
-    }
-
-    // Boltzmann-style weighting: w_i = exp(beta * ema_i). Squashes with no
-    // recorded EMA receive the neutral weight exp(0) = 1 so they remain
-    // reachable. The inverse-temperature `beta` makes small fitness deltas
-    // decisive — production fitness deltas are typically small in magnitude.
-    const beta = this.config.boltzmannBeta;
-    let totalWeight = 0;
-    const weights = new Array<number>(candidates.length);
-    for (let i = 0; i < candidates.length; i++) {
-      const ema = stats.ema.get(candidates[i]) ?? 0;
-      const w = Math.exp(beta * ema);
-      weights[i] = w;
-      totalWeight += w;
-    }
-
-    if (!Number.isFinite(totalWeight) || totalWeight <= 0) {
-      return null;
-    }
-
-    const target = rng.random() * totalWeight;
-    let cumulative = 0;
-    for (let i = 0; i < candidates.length; i++) {
-      cumulative += weights[i];
-      if (target < cumulative) return candidates[i];
-    }
-    return candidates[candidates.length - 1];
   }
 
   /**

@@ -31,7 +31,10 @@ import {
   getWasmCompilationCacheStats,
   setWasmCompilationCacheSize,
 } from "@wasm/WasmCompilationCache.ts";
-import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
+import {
+  clearSubnetworkIndex,
+  subnetworkIndexCount,
+} from "@discovery/SubnetworkHashIndex.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
 
@@ -304,9 +307,8 @@ export function applyCriticalResponse(
   // and main-thread WASM eviction never reached. It survives across generations
   // and repeated `evolveDir` calls, so it can pin RSS high while the WASM caches
   // report near-empty.
-  const index = getSharedSubnetworkIndex();
-  const subnetworkEntries = index.count;
-  index.clear();
+  const subnetworkEntries = subnetworkIndexCount();
+  clearSubnetworkIndex();
 
   // Issue #3431: mirror the aggressively-reduced caps onto worker isolates.
   broadcastWorkerCacheCaps(
@@ -439,7 +441,7 @@ export function captureMemorySnapshot(
     wasmCompilationEntries: compilationStats.size,
     wasmCompilationBytes: compilationStats.totalBytes,
     // Issue #3431: previously-invisible process-global / worker retainers.
-    subnetworkIndexEntries: getSharedSubnetworkIndex().count,
+    subnetworkIndexEntries: subnetworkIndexCount(),
     workerCount: sink?.workerCount?.() ?? 0,
   };
 }

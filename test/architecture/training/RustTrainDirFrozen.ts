@@ -87,6 +87,7 @@ function trainFrozen(c: Creature): void {
   try {
     trainDir(c, dir, {
       iterations: 20,
+      trainer: "ordinary",
       learningRate: 0.1,
       learningRateStrategy: "fixed",
       disableRandomSamples: true,

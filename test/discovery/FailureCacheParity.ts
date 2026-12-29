@@ -169,12 +169,12 @@ Deno.test({
 
       await Deno.remove(path);
       await Deno.mkdir(path);
-      await assertStops(cacheDir, path, "cannot read the cached failure");
+      await assertStops(cacheDir, path, "cannot read the cache entry");
 
       // A file where the folder should be: nothing can be read or written.
       const blocked = join(folder, "blocked");
       await Deno.writeTextFile(blocked, "");
-      await assertStops(blocked, blocked, "cannot read the cached failure");
+      await assertStops(blocked, blocked, "cannot read the cache entry");
     } finally {
       await Deno.remove(folder, { recursive: true });
       closeNeatAiLibrary();
