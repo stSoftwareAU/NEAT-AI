@@ -22,8 +22,10 @@ Behaviour that changed:
 
 Version 9.1.137.
 
-Part of #4489: this is its implementation PR. The issue's second PR, which moves
-the tests to Rust, comes after it.
+Part of #4489.
+
+This is the issue's implementation PR. Its second PR, which moves the tests to
+Rust, comes after it.
 
 ## Spec
 
