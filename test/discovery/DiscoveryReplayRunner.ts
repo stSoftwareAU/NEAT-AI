@@ -98,10 +98,10 @@ Deno.test(
   HOW,
   () =>
     withSuccesses(async ({ data, successes, replay }) => {
-      // The creature makes no error any more with these targets.
+      // All samples are zeros now, and the creature is right about them.
       const file = join(data, "samples.bin");
-      const records = new Float32Array((await Deno.readFile(file)).buffer);
-      records.fill(0);
+      const { size } = await Deno.stat(file);
+      await Deno.writeFile(file, new Uint8Array(size));
       const still = Creature.fromJSON({
         input: 2,
         output: 1,
@@ -117,7 +117,6 @@ Deno.test(
           { fromUUID: "hidden-2", toUUID: "output-0", weight: 1 },
         ],
       });
-      await Deno.writeFile(file, new Uint8Array(records.buffer));
 
       const result = await replay({ creature: still });
       assertEquals(result.improvement, undefined);
