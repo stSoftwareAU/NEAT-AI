@@ -1,8 +1,9 @@
 # 👶 Crossover corpus
 
-The child `Offspring.breed` makes today from two parents and a list of random
-answers, so the Rust in NEAT-AI-core can be checked against it (Issue #4475).
-The gate is `test/breed/RustCrossoverParity.ts`.
+The child the TypeScript `Offspring.breed` made from two parents and a list of
+random answers, so the Rust in NEAT-AI-core can be checked against it (Issue
+#4475). The Rust has made the child since Issue #4479. The gate is
+`test/breed/RustCrossoverParity.ts`.
 
 `cases.json` holds one list of cases:
 
@@ -42,22 +43,14 @@ The gate is `test/breed/RustCrossoverParity.ts`.
 
 ## ⚠️ What is not here
 
-- **Two neurons with one name.** `Offspring.breed` renames the second, but a
-  creature that is loaded from an export never brings two. The minted UUIDs here
-  are all for planted pieces.
+- **Two neurons with one name.** A creature loaded from an export never brings
+  two, and core refuses such a parent. The minted UUIDs here are all for planted
+  pieces.
 - **A minted UUID that is taken.** Only a seeded run asks again.
 - **Neurons with the names of old files.** NEAT-AI-core treats them otherwise on
   purpose (Issue #4454).
 
 ## 🔁 Recording again
 
-Write a new case by hand without `expected`, or change the TypeScript on
-purpose, then:
-
-```bash
-deno run -A test/fixtures/breed/crossover/record.ts && deno fmt test/fixtures/breed/crossover
-```
-
-The draws and UUIDs a case already lists are used first, so list the ones that
-steer it and leave the rest to the script. Read the difference before you commit
-it. Never edit an `expected` to make a test pass.
+The answers are final: the TypeScript that gave them is gone. Never edit an
+`expected` to make a test pass. A new rule belongs in NEAT-AI-core's own tests.

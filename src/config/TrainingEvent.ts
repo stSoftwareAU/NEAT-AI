@@ -21,15 +21,9 @@ import type { MutationOperatorReport } from "@neat/MutationOperatorReport.ts";
 export interface BreedingSubPhaseTiming {
   /** Time spent selecting parent pairs via FitnessRanking in ms. */
   readonly parentSelectionMs: number;
-  /** Time spent computing genetic compatibility in ms. */
-  readonly geneticCompatibilityMs: number;
-  /** Time spent on genome alignment and crossover (neuron map building, population) in ms. */
+  /** Time spent lining up the father and crossing the parents, repairs included, in ms. */
   readonly alignmentCrossoverMs: number;
-  /** Time spent in sortNeurons() dependency-aware ordering in ms. */
-  readonly sortNeuronsMs: number;
-  /** Time spent building batch connections with dedup in ms. */
-  readonly batchConnectionMs: number;
-  /** Time spent on post-breeding topology repair (forward-only, UUID uniqueness) in ms. */
+  /** Time spent reading the finished child and checking it, in ms. */
   readonly postBreedingRepairMs: number;
   /**
    * Number of offspring the batch returned: crossover children plus the mother

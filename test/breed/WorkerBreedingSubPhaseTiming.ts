@@ -219,24 +219,9 @@ Deno.test("Worker-path breeding populates lastBreedingSubPhases", async () => {
     "parentSelectionMs should be a non-negative number",
   );
   assert(
-    typeof subPhases.geneticCompatibilityMs === "number" &&
-      subPhases.geneticCompatibilityMs >= 0,
-    "geneticCompatibilityMs should be a non-negative number",
-  );
-  assert(
     typeof subPhases.alignmentCrossoverMs === "number" &&
       subPhases.alignmentCrossoverMs >= 0,
     "alignmentCrossoverMs should be a non-negative number",
-  );
-  assert(
-    typeof subPhases.sortNeuronsMs === "number" &&
-      subPhases.sortNeuronsMs >= 0,
-    "sortNeuronsMs should be a non-negative number",
-  );
-  assert(
-    typeof subPhases.batchConnectionMs === "number" &&
-      subPhases.batchConnectionMs >= 0,
-    "batchConnectionMs should be a non-negative number",
   );
   assert(
     typeof subPhases.postBreedingRepairMs === "number" &&
@@ -328,10 +313,7 @@ Deno.test("Worker-path breeding sub-phases - all timing fields match BreedingSub
   // Verify every field from BreedingSubPhaseTiming is present
   const expectedFields: (keyof BreedingSubPhaseTiming)[] = [
     "parentSelectionMs",
-    "geneticCompatibilityMs",
     "alignmentCrossoverMs",
-    "sortNeuronsMs",
-    "batchConnectionMs",
     "postBreedingRepairMs",
     "offspringCount",
   ];
@@ -400,10 +382,7 @@ Deno.test("Worker-path breeding - failed worker responses do not contribute to s
   );
   for (
     const field of [
-      "geneticCompatibilityMs",
       "alignmentCrossoverMs",
-      "sortNeuronsMs",
-      "batchConnectionMs",
       "postBreedingRepairMs",
     ] as const
   ) {

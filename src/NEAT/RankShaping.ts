@@ -18,9 +18,10 @@
  *    {@link rankShapedDelta} the value fed to M-H is the candidate's
  *    **quantile among recent worsening proposals**, so a temperature means
  *    the same thing at every stage of a run.
- * 2. **Parent selection.** {@link centredRanks} is offered as an alternative
- *    to the GRPO z-score in `buildGroupRelativeAdvantageMap`, so a cohort
- *    with one freak score does not flatten every other member's signal.
+ * 2. **Parent selection.** NEAT-AI-core's centred rank (Issue #4480) is offered
+ *    as an alternative to the GRPO z-score in `buildGroupRelativeAdvantageMap`,
+ *    so a cohort with one freak score does not flatten every other member's
+ *    signal.
  *
  * The authoritative scorer verdict is deliberately **not** rank-shaped —
  * that is the one place the absolute number is the point.
@@ -31,53 +32,6 @@
 
 /** Default number of recent proposal deltas retained as the rank reference. */
 export const DEFAULT_RANK_SHAPING_WINDOW = 128;
-
-/**
- * Salimans et al. 2017 centred rank transform.
- *
- * Each finite entry is replaced by `rank / (m - 1) - 0.5`, where `rank` is
- * its 0-based ascending position among the `m` finite entries and ties share
- * the average of the ranks they span. The result therefore spans
- * `[-0.5, +0.5]`, is invariant to any strictly increasing rescaling of the
- * inputs, and sums to zero.
- *
- * Guarantees:
- *
- * - **Empty cohort** returns `[]`; a **single-member** cohort returns `[0]`.
- * - **Every value identical** returns all zeros (every rank is the same
- *   averaged rank, which is the centre).
- * - **Non-finite entries** receive `0` and take no part in the ranking,
- *   matching `computeGroupRelativeAdvantages`.
- *
- * @param values - The cohort values (higher is better for fitness use)
- * @returns A new array of centred ranks, same length and order as `values`
- */
-export function centredRanks(values: readonly number[]): number[] {
-  const n = values.length;
-  const out = new Array<number>(n).fill(0);
-  if (n === 0) return out;
-
-  const finite: number[] = [];
-  for (let i = 0; i < n; i++) {
-    if (Number.isFinite(values[i])) finite.push(i);
-  }
-  const m = finite.length;
-  if (m <= 1) return out;
-
-  finite.sort((a, b) => values[a] - values[b]);
-
-  // Assign 0-based ranks, averaging across each run of equal values so ties
-  // cannot be split by array order.
-  for (let start = 0; start < m;) {
-    let end = start + 1;
-    while (end < m && values[finite[end]] === values[finite[start]]) end++;
-    const averageRank = (start + end - 1) / 2;
-    const centred = averageRank / (m - 1) - 0.5;
-    for (let k = start; k < end; k++) out[finite[k]] = centred;
-    start = end;
-  }
-  return out;
-}
 
 /**
  * The plotting-position quantile of `value` within `reference`, in `(0, 1)`.

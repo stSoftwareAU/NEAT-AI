@@ -388,6 +388,12 @@ Per-generation phase breakdown on Apple M2 Ultra, Deno 2.7.12:
 
 ### Operation 1: Breeding / Crossover (50–60%)
 
+> Issue #4479 moved the crossover to `neat-core` so the family has one
+> implementation. The synapses cross the boundary as plain numbers rather than
+> as text, which is what keeps it from being slower: on 5,000 hidden neurons and
+> 35,000 synapses it went from 570 ms to 441 ms. What follows is the analysis of
+> the TypeScript it replaced.
+
 | Criterion             | Result                                                                                     |
 | --------------------- | ------------------------------------------------------------------------------------------ |
 | Tight numerical loop? | ✗ NO — graph manipulation with Map lookups, Set intersections, connectivity fingerprinting |
