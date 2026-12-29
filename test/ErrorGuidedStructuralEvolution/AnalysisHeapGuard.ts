@@ -1,6 +1,7 @@
 /**
  * Tests for the analysis-extension heap guard (Issue #2594).
  */
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals } from "@std/assert";
 import {
   _setHeapGuardProviderForTests,
@@ -10,7 +11,6 @@ import {
   sampleHeapPressure,
   shouldAbortOnHeapPressure,
 } from "@architecture/ErrorGuidedStructuralEvolution/AnalysisHeapGuard.ts";
-import { DEFAULT_MEMORY_CONFIG } from "@config/MemoryConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
 import type { MemoryUsageSample } from "@neat/MemoryMonitor.ts";
 
@@ -31,7 +31,7 @@ function fixedProvider(sample: MemoryUsageSample): () => MemoryUsageSample {
 
 Deno.test("sampleHeapPressure: critical when ratio above default threshold", () => {
   const sample = sampleHeapPressure(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     fixedProvider({ heapUsed: 95, heapTotal: 100 }),
   );
   assertEquals(sample.pressureLevel, "critical");
@@ -40,7 +40,7 @@ Deno.test("sampleHeapPressure: critical when ratio above default threshold", () 
 
 Deno.test("sampleHeapPressure: warning between warning and critical", () => {
   const sample = sampleHeapPressure(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     fixedProvider({ heapUsed: 75, heapTotal: 100 }),
   );
   assertEquals(sample.pressureLevel, "warning");
@@ -48,7 +48,7 @@ Deno.test("sampleHeapPressure: warning between warning and critical", () => {
 
 Deno.test("sampleHeapPressure: normal below warning threshold", () => {
   const sample = sampleHeapPressure(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     fixedProvider({ heapUsed: 50, heapTotal: 100 }),
   );
   assertEquals(sample.pressureLevel, "normal");
@@ -56,7 +56,7 @@ Deno.test("sampleHeapPressure: normal below warning threshold", () => {
 
 Deno.test("sampleHeapPressure: heapTotal=0 reports normal (no telemetry)", () => {
   const sample = sampleHeapPressure(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     fixedProvider({ heapUsed: 0, heapTotal: 0 }),
   );
   assertEquals(sample.pressureLevel, "normal");
@@ -70,7 +70,7 @@ Deno.test("sampleHeapPressure: small committed heapTotal + large heapLimit is NO
   // dividing by the real V8 limit (4373 MB) gives ≈5% → normal. The guard must
   // agree with MemoryMonitor and use the limit, not the committed heap.
   const sample = sampleHeapPressure(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     fixedProvider({
       heapUsed: Math.round(231 * MB),
       heapTotal: Math.round(269 * MB),
@@ -87,7 +87,7 @@ Deno.test("sampleHeapPressure: small committed heapTotal + large heapLimit is NO
 
 Deno.test("sampleHeapPressure: divides heapUsed by heapLimit not heapTotal (#3433)", () => {
   const sample = sampleHeapPressure(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     fixedProvider({ heapUsed: 90, heapTotal: 100, heapLimit: 1000 }),
   );
   assertEquals(sample.usageFraction, 0.09);
@@ -96,7 +96,7 @@ Deno.test("sampleHeapPressure: divides heapUsed by heapLimit not heapTotal (#343
 
 Deno.test("sampleHeapPressure: critical when heapUsed near heapLimit (#3433)", () => {
   const sample = sampleHeapPressure(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     fixedProvider({ heapUsed: 950, heapTotal: 1000, heapLimit: 1000 }),
   );
   assertEquals(sample.usageFraction, 0.95);
@@ -105,7 +105,7 @@ Deno.test("sampleHeapPressure: critical when heapUsed near heapLimit (#3433)", (
 
 Deno.test("sampleHeapPressure: falls back to heapTotal when heapLimit unreported (#3433)", () => {
   const sample = sampleHeapPressure(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     fixedProvider({ heapUsed: 95, heapTotal: 100 }),
   );
   assertEquals(sample.heapLimit, 100);
@@ -114,7 +114,7 @@ Deno.test("sampleHeapPressure: falls back to heapTotal when heapLimit unreported
 });
 
 Deno.test("isHeapCritical: large heapLimit keeps a small committed heap non-critical (#3433)", () => {
-  const config = { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: NATIVE_BUDGET };
+  const config = { ...usualConfig().memory, nativeBudgetBytes: NATIVE_BUDGET };
   assertEquals(
     isHeapCritical(
       config,
@@ -132,7 +132,7 @@ Deno.test("isHeapCritical: large heapLimit keeps a small committed heap non-crit
 Deno.test("isHeapCritical: returns true when heap at critical", () => {
   assertEquals(
     isHeapCritical(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       fixedProvider({ heapUsed: 90, heapTotal: 100 }),
     ),
     true,
@@ -140,7 +140,7 @@ Deno.test("isHeapCritical: returns true when heap at critical", () => {
 });
 
 Deno.test("isHeapCritical: false when monitoring disabled even if heap critical", () => {
-  const disabled = { ...DEFAULT_MEMORY_CONFIG, enabled: false };
+  const disabled = { ...usualConfig().memory, enabled: false };
   assertEquals(
     isHeapCritical(
       disabled,
@@ -151,7 +151,7 @@ Deno.test("isHeapCritical: false when monitoring disabled even if heap critical"
 });
 
 Deno.test("isHeapCritical: respects custom criticalThreshold", () => {
-  const tight = { ...DEFAULT_MEMORY_CONFIG, criticalThreshold: 0.5 };
+  const tight = { ...usualConfig().memory, criticalThreshold: 0.5 };
   assertEquals(
     isHeapCritical(tight, fixedProvider({ heapUsed: 60, heapTotal: 100 })),
     true,
@@ -166,7 +166,7 @@ Deno.test("checkAnalysisHeapAbort: aborts and logs once when critical", () => {
   const { logger, lines } = makeRecordingLogger();
   const result = checkAnalysisHeapAbort(
     "abc12345",
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     logger,
     fixedProvider({ heapUsed: 92, heapTotal: 100 }),
   );
@@ -187,7 +187,7 @@ Deno.test("checkAnalysisHeapAbort: no abort and no log when normal", () => {
   const { logger, lines } = makeRecordingLogger();
   const result = checkAnalysisHeapAbort(
     "abc12345",
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     logger,
     fixedProvider({ heapUsed: 30, heapTotal: 100 }),
   );
@@ -198,7 +198,7 @@ Deno.test("checkAnalysisHeapAbort: no abort and no log when normal", () => {
 
 Deno.test("checkAnalysisHeapAbort: no abort when monitoring disabled even if critical", () => {
   const { logger, lines } = makeRecordingLogger();
-  const disabled = { ...DEFAULT_MEMORY_CONFIG, enabled: false };
+  const disabled = { ...usualConfig().memory, enabled: false };
   const result = checkAnalysisHeapAbort(
     "abc12345",
     disabled,
@@ -238,7 +238,7 @@ function criticalSample(rss: number): HeapGuardSample {
 
 Deno.test("sampleHeapPressure: captures rss and external from the provider (#3025)", () => {
   const sample = sampleHeapPressure(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     fixedProvider({
       heapUsed: 95,
       heapTotal: 100,
@@ -252,7 +252,7 @@ Deno.test("sampleHeapPressure: captures rss and external from the provider (#302
 
 Deno.test("sampleHeapPressure: rss/external default to 0 when unreported (#3025)", () => {
   const sample = sampleHeapPressure(
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     fixedProvider({ heapUsed: 95, heapTotal: 100 }),
   );
   assertEquals(sample.rss, 0);
@@ -260,7 +260,7 @@ Deno.test("sampleHeapPressure: rss/external default to 0 when unreported (#3025)
 });
 
 Deno.test("shouldAbortOnHeapPressure: V8-only CRITICAL within native budget does NOT abort (#3025)", () => {
-  const config = { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: NATIVE_BUDGET };
+  const config = { ...usualConfig().memory, nativeBudgetBytes: NATIVE_BUDGET };
   assertEquals(
     shouldAbortOnHeapPressure(criticalSample(GRQ23_SAMPLE.rss), config),
     false,
@@ -268,7 +268,7 @@ Deno.test("shouldAbortOnHeapPressure: V8-only CRITICAL within native budget does
 });
 
 Deno.test("shouldAbortOnHeapPressure: RSS over native budget still aborts (genuine OOM) (#3025)", () => {
-  const config = { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: NATIVE_BUDGET };
+  const config = { ...usualConfig().memory, nativeBudgetBytes: NATIVE_BUDGET };
   assertEquals(
     shouldAbortOnHeapPressure(criticalSample(NATIVE_BUDGET + MB), config),
     true,
@@ -276,23 +276,23 @@ Deno.test("shouldAbortOnHeapPressure: RSS over native budget still aborts (genui
 });
 
 Deno.test("shouldAbortOnHeapPressure: no native budget configured keeps legacy V8-only abort (#3025)", () => {
-  // DEFAULT_MEMORY_CONFIG has nativeBudgetBytes = 0.
+  // `nativeBudgetBytes` is 0 unless given.
   assertEquals(
     shouldAbortOnHeapPressure(
       criticalSample(GRQ23_SAMPLE.rss),
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
     ),
     true,
   );
 });
 
 Deno.test("shouldAbortOnHeapPressure: budget configured but RSS unreported falls back to abort (#3025)", () => {
-  const config = { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: NATIVE_BUDGET };
+  const config = { ...usualConfig().memory, nativeBudgetBytes: NATIVE_BUDGET };
   assertEquals(shouldAbortOnHeapPressure(criticalSample(0), config), true);
 });
 
 Deno.test("shouldAbortOnHeapPressure: non-critical never aborts even with budget (#3025)", () => {
-  const config = { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: NATIVE_BUDGET };
+  const config = { ...usualConfig().memory, nativeBudgetBytes: NATIVE_BUDGET };
   const normal: HeapGuardSample = {
     usageFraction: 0.1,
     pressureLevel: "normal",
@@ -307,7 +307,7 @@ Deno.test("shouldAbortOnHeapPressure: non-critical never aborts even with budget
 
 Deno.test("shouldAbortOnHeapPressure: monitoring disabled never aborts (#3025)", () => {
   const config = {
-    ...DEFAULT_MEMORY_CONFIG,
+    ...usualConfig().memory,
     enabled: false,
     nativeBudgetBytes: NATIVE_BUDGET,
   };
@@ -315,7 +315,7 @@ Deno.test("shouldAbortOnHeapPressure: monitoring disabled never aborts (#3025)",
 });
 
 Deno.test("checkAnalysisHeapAbort: GRQ-23 V8-only CRITICAL within budget returns abort:false (#3025)", () => {
-  const config = { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: NATIVE_BUDGET };
+  const config = { ...usualConfig().memory, nativeBudgetBytes: NATIVE_BUDGET };
   const { logger, lines } = makeRecordingLogger();
   const result = checkAnalysisHeapAbort(
     "grq23-disc",
@@ -334,7 +334,7 @@ Deno.test("checkAnalysisHeapAbort: GRQ-23 V8-only CRITICAL within budget returns
 });
 
 Deno.test("checkAnalysisHeapAbort: RSS over budget still aborts and logs (#3025)", () => {
-  const config = { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: NATIVE_BUDGET };
+  const config = { ...usualConfig().memory, nativeBudgetBytes: NATIVE_BUDGET };
   const { logger, lines } = makeRecordingLogger();
   const result = checkAnalysisHeapAbort(
     "grq23-oom",
@@ -347,7 +347,7 @@ Deno.test("checkAnalysisHeapAbort: RSS over budget still aborts and logs (#3025)
 });
 
 Deno.test("isHeapCritical: V8-only CRITICAL within budget returns false (#3025)", () => {
-  const config = { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: NATIVE_BUDGET };
+  const config = { ...usualConfig().memory, nativeBudgetBytes: NATIVE_BUDGET };
   assertEquals(isHeapCritical(config, fixedProvider(GRQ23_SAMPLE)), false);
   assertEquals(
     isHeapCritical(
@@ -361,10 +361,10 @@ Deno.test("isHeapCritical: V8-only CRITICAL within budget returns false (#3025)"
 Deno.test("_setHeapGuardProviderForTests: module-level override is honoured", () => {
   try {
     _setHeapGuardProviderForTests(() => ({ heapUsed: 91, heapTotal: 100 }));
-    assertEquals(isHeapCritical(DEFAULT_MEMORY_CONFIG), true);
+    assertEquals(isHeapCritical(usualConfig().memory), true);
 
     _setHeapGuardProviderForTests(() => ({ heapUsed: 10, heapTotal: 100 }));
-    assertEquals(isHeapCritical(DEFAULT_MEMORY_CONFIG), false);
+    assertEquals(isHeapCritical(usualConfig().memory), false);
   } finally {
     _setHeapGuardProviderForTests(undefined);
   }

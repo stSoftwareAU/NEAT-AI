@@ -55,7 +55,7 @@ interface SampleStats {
 }
 
 const MB = 1024 * 1024;
-const CRITICAL_THRESHOLD = 0.85; // matches DEFAULT_MEMORY_CONFIG
+const CRITICAL_THRESHOLD = 0.85; // the default `memory.criticalThreshold`
 
 // =============================================================================
 // Child-process worker

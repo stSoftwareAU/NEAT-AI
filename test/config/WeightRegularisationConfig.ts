@@ -1,34 +1,31 @@
 import { assertEquals } from "@std/assert";
-import {
-  DEFAULT_WEIGHT_REGULARISATION_CONFIG,
-} from "@config/WeightRegularisationConfig.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 
 Deno.test("WeightRegularisationConfig - defaults are applied", () => {
   const config = createNeatConfig({});
   assertEquals(
     config.weightRegularisation.enabled,
-    DEFAULT_WEIGHT_REGULARISATION_CONFIG.enabled,
+    usualConfig().weightRegularisation.enabled,
   );
   assertEquals(
     config.weightRegularisation.maxAbsoluteWeight,
-    DEFAULT_WEIGHT_REGULARISATION_CONFIG.maxAbsoluteWeight,
+    usualConfig().weightRegularisation.maxAbsoluteWeight,
   );
   assertEquals(
     config.weightRegularisation.maxWeightChange,
-    DEFAULT_WEIGHT_REGULARISATION_CONFIG.maxWeightChange,
+    usualConfig().weightRegularisation.maxWeightChange,
   );
   assertEquals(
     config.weightRegularisation.l2Strength,
-    DEFAULT_WEIGHT_REGULARISATION_CONFIG.l2Strength,
+    usualConfig().weightRegularisation.l2Strength,
   );
   assertEquals(
     config.weightRegularisation.preferSmallChanges,
-    DEFAULT_WEIGHT_REGULARISATION_CONFIG.preferSmallChanges,
+    usualConfig().weightRegularisation.preferSmallChanges,
   );
   assertEquals(
     config.weightRegularisation.smallChangeScale,
-    DEFAULT_WEIGHT_REGULARISATION_CONFIG.smallChangeScale,
+    usualConfig().weightRegularisation.smallChangeScale,
   );
 });
 
@@ -48,7 +45,7 @@ Deno.test("WeightRegularisationConfig - custom values override defaults", () => 
   // Non-overridden fields keep defaults
   assertEquals(
     config.weightRegularisation.preferSmallChanges,
-    DEFAULT_WEIGHT_REGULARISATION_CONFIG.preferSmallChanges,
+    usualConfig().weightRegularisation.preferSmallChanges,
   );
 });
 
@@ -87,10 +84,10 @@ Deno.test("WeightRegularisationConfig - partial overrides keep other defaults", 
   assertEquals(config.weightRegularisation.l2Strength, 0.3);
   assertEquals(
     config.weightRegularisation.enabled,
-    DEFAULT_WEIGHT_REGULARISATION_CONFIG.enabled,
+    usualConfig().weightRegularisation.enabled,
   );
   assertEquals(
     config.weightRegularisation.maxAbsoluteWeight,
-    DEFAULT_WEIGHT_REGULARISATION_CONFIG.maxAbsoluteWeight,
+    usualConfig().weightRegularisation.maxAbsoluteWeight,
   );
 });

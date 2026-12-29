@@ -158,7 +158,7 @@ host that exports `NEAT_AI_RUST_SCORER_ENABLED=1`.
 
 ```mermaid
 flowchart LR
-    OPT["NeatOptions.rustScorer<br/>(explicit option)"] --> RES{"resolveRustScorerConfig"}
+    OPT["NeatOptions.rustScorer<br/>(explicit option)"] --> RES{"createNeatConfig"}
     ENV["NEAT_AI_RUST_SCORER_*<br/>(environment)"] --> RES
     DEF["Built-in default"] --> RES
     RES --> CFG["config.rustScorer<br/>resolved once per run"]

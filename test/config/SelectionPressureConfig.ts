@@ -7,8 +7,7 @@
  * error.
  */
 import { assertEquals, assertThrows } from "@std/assert";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { DEFAULT_SELECTION_PRESSURE_CONFIG } from "@config/SelectionPressureConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { Selection } from "@methods/Selection.ts";
 
@@ -31,7 +30,7 @@ Deno.test("SelectionPressureConfig - defaults reproduce prior hardcoded values",
   assertEquals(sp.adaptiveTournamentCapFraction, 0.1);
 
   // Mirror the exported default constant.
-  assertEquals(sp, DEFAULT_SELECTION_PRESSURE_CONFIG);
+  assertEquals(sp, usualConfig().selectionPressure);
 });
 
 Deno.test("SelectionPressureConfig - custom values override defaults", () => {
@@ -65,11 +64,11 @@ Deno.test("SelectionPressureConfig - partial overrides merge with defaults", () 
   // Unspecified knobs keep their defaults.
   assertEquals(
     sp.tournamentSize,
-    DEFAULT_SELECTION_PRESSURE_CONFIG.tournamentSize,
+    usualConfig().selectionPressure.tournamentSize,
   );
   assertEquals(
     sp.adaptiveTournamentCapFraction,
-    DEFAULT_SELECTION_PRESSURE_CONFIG.adaptiveTournamentCapFraction,
+    usualConfig().selectionPressure.adaptiveTournamentCapFraction,
   );
 });
 

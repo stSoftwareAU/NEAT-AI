@@ -2,12 +2,11 @@
  * What `takeMutationTurn` tells core of the live creature, and what it leaves
  * behind (Issue #4453). What each operator does is tested in NEAT-AI-core.
  */
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { DEFAULT_BIAS_REGULARISATION_CONFIG } from "@config/BiasRegularisationConfig.ts";
-import { DEFAULT_WEIGHT_REGULARISATION_CONFIG } from "@config/WeightRegularisationConfig.ts";
 import {
   coreBiasRegularisation,
   coreWeightRegularisation,
@@ -73,11 +72,11 @@ Deno.test("the limits a run sets on weights and biases reach core", () => {
   const c = creature();
   const options = {
     weightRegularisation: coreWeightRegularisation({
-      ...DEFAULT_WEIGHT_REGULARISATION_CONFIG,
+      ...usualConfig().weightRegularisation,
       maxAbsoluteWeight: 0.1,
     }),
     biasRegularisation: coreBiasRegularisation({
-      ...DEFAULT_BIAS_REGULARISATION_CONFIG,
+      ...usualConfig().biasRegularisation,
       maxAbsoluteBias: 0.1,
     }),
   };

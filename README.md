@@ -275,12 +275,13 @@ if (result.improvement) {
 
 `discoveryDir()` needs the optional
 [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) Rust
-extension. Without it the discovery phase is skipped — `activate()`, training,
-and evolution still run end-to-end in WASM.
+extension. Without it the discovery phase is skipped, and evolution runs without
+it.
 
-With that extension in place, `discoveryDir()` also needs NEAT-AI's own Rust
-library, `libneat_ai`, which `./scripts/runlib.sh` in this repository installs.
-See [docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md).
+Evolution, `scoreDir()` and discovery need NEAT-AI's own Rust library,
+`libneat_ai`, which `./scripts/runlib.sh` in this repository installs.
+`activate()` runs in WASM and needs neither. See
+[docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 
 > [!TIP]
 > For distributed, multi-machine workflows that accumulate small improvements

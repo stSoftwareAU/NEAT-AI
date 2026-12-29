@@ -1,24 +1,23 @@
 import { assertEquals } from "@std/assert";
-import { createNeatConfig } from "@config/NeatConfig.ts";
-import { DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY } from "@config/NeatConfig.ts";
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 
 Deno.test("DiscoveryMinCandidatesPerCategory - defaults are applied", () => {
   const config = createNeatConfig({});
   assertEquals(
     config.discoveryMinCandidatesPerCategory.addNeurons,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.addNeurons,
+    usualConfig().discoveryMinCandidatesPerCategory.addNeurons,
   );
   assertEquals(
     config.discoveryMinCandidatesPerCategory.addSynapses,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.addSynapses,
+    usualConfig().discoveryMinCandidatesPerCategory.addSynapses,
   );
   assertEquals(
     config.discoveryMinCandidatesPerCategory.changeSquash,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.changeSquash,
+    usualConfig().discoveryMinCandidatesPerCategory.changeSquash,
   );
   assertEquals(
     config.discoveryMinCandidatesPerCategory.removeLowImpact,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.removeLowImpact,
+    usualConfig().discoveryMinCandidatesPerCategory.removeLowImpact,
   );
 });
 
@@ -45,15 +44,15 @@ Deno.test("DiscoveryMinCandidatesPerCategory - partial overrides keep other defa
   });
   assertEquals(
     config.discoveryMinCandidatesPerCategory.addNeurons,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.addNeurons,
+    usualConfig().discoveryMinCandidatesPerCategory.addNeurons,
   );
   assertEquals(
     config.discoveryMinCandidatesPerCategory.addSynapses,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.addSynapses,
+    usualConfig().discoveryMinCandidatesPerCategory.addSynapses,
   );
   assertEquals(
     config.discoveryMinCandidatesPerCategory.changeSquash,
-    DEFAULT_DISCOVERY_MIN_CANDIDATES_PER_CATEGORY.changeSquash,
+    usualConfig().discoveryMinCandidatesPerCategory.changeSquash,
   );
   assertEquals(config.discoveryMinCandidatesPerCategory.removeLowImpact, 7);
 });
