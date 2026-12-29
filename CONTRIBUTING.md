@@ -74,9 +74,8 @@ flowchart LR
   [NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation)
   (Issue #4241), so the test suite needs that library. Clone it beside this
   repository (`../NEAT-AI-Backpropagation`) and `./quality.sh` builds it, or
-  point `NEAT_AI_BACKPROP_LIB_PATH` at a built library. Building the optional
-  [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) FFI
-  extension also needs it.
+  point `NEAT_AI_BACKPROP_LIB_PATH` at a built library. NEAT-AI's own library,
+  `libneat_ai`, needs it too.
 
 ### 🔧 Setup
 
@@ -133,26 +132,25 @@ The tests find it in `target/release/`, unless `~/.cargo/lib/` already has an
 installed one. Set `NEAT_AI_LIB_PATH=target/release` to choose the one that you
 built. `./quality.sh` does all of this itself.
 
-### 🦀 Rust Discovery Library (Optional)
+### 🦀 NEAT-AI's Rust library
 
-The Rust FFI extension provides GPU-accelerated structural analysis. It is
-optional — tests and the core library work without it.
+`libneat_ai` is built from `neat-ai/` in this repository. It holds the steps
+that have moved from TypeScript to Rust, and
+[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) at the
+release that `neat-ai/Cargo.toml` names. `./quality.sh` builds it for the tests.
 
-> [!TIP]
-> If you are not working on discovery-related features, you can safely skip this
-> section. All core tests pass without the Rust FFI extension.
-
-1. Clone and build alongside NEAT-AI:
+1. Build it:
 
    ```bash
-   git clone https://github.com/stSoftwareAU/NEAT-AI-Discovery.git ../NEAT-AI-Discovery
-   ../NEAT-AI-Discovery/scripts/runlib.sh
+   cargo build -p neat-ai --release --locked
    ```
+
+   Tests and programs that run in this checkout find it in `target/release`.
 
 2. Or point to an existing build:
 
    ```bash
-   export NEAT_AI_DISCOVERY_LIB_PATH="/absolute/path/to/libneat_ai_discovery.dylib"
+   export NEAT_AI_LIB_PATH="/absolute/path/to/libneat_ai.dylib"
    ```
 
 3. Validate:
@@ -254,7 +252,7 @@ Do not commit temporary override scripts/config. Keep committed pinning in
 - **[NEAT-AI-scorer](https://github.com/stSoftwareAU/NEAT-AI-scorer)** — scoring
   tooling; should pin the same `neat-core` revision as this repo.
 - **[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)** —
-  GPU-accelerated structural analysis (optional FFI extension).
+  GPU-accelerated structural analysis, built into `libneat_ai`.
 
 ## GitHub Actions dependency lockfile
 
@@ -354,10 +352,11 @@ The quality gate runs (see `quality.sh` for the canonical step list):
 3. Linting with auto-fix (`deno lint --fix`)
 4. Bash script syntax checks
 5. Type checking (`deno check`)
-6. Discovery library build (if `../NEAT-AI-Discovery` exists)
-7. WASM package sync from pinned NEAT-AI-core (`./build.sh --verify-only`)
-8. Native `libneat_ai_backpropagation` build and load check (required by
+6. WASM package sync from pinned NEAT-AI-core (`./build.sh --verify-only`)
+7. Native `libneat_ai_backpropagation` build and load check (required by
    `trainDir`, Issue #4241)
+8. NEAT-AI's own Rust library: its checks and tests, then a build of
+   `libneat_ai`
 9. All tests in parallel (`DENO_JOBS` sized from host RAM so each worker can
    keep an 8 GB heap; a 24 GB laptop gets one worker). `--trace-leaks` is on
    only when the host has ≥ 32 GiB; set `QUALITY_TRACE_LEAKS=1` to force it. If
@@ -379,7 +378,6 @@ the script's `show_help` block):
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--help`, `-h`                | Show usage and exit.                                                                                                                                                                                                                                                                                                                                                            |
 | `--skip-tests`                | Skip test execution.                                                                                                                                                                                                                                                                                                                                                            |
-| `--skip-discovery`            | Skip discovery library build and verification.                                                                                                                                                                                                                                                                                                                                  |
 | `--skip-wasm`                 | Skip WASM package sync from NEAT-AI-core.                                                                                                                                                                                                                                                                                                                                       |
 | `--gpu-scorer`                | Opt-in GPU smoke lane, added _after_ the default lanes (which keep `NEAT_SCORER_GPU=off` — GPU is **not** exercised by default). Runs `test/score/` at `DENO_JOBS=1` with `NEAT_SCORER_GPU=auto`. A pre-flight asks `rust_scorer` which backend it selected: no GPU is a clean skip, `cpu-fallback` fails loud. See [`docs/troubleshooting/CI.md`](docs/troubleshooting/CI.md). |
 | `--rust-scorer-bin=PATH`      | Path to `rust_scorer` binary.                                                                                                                                                                                                                                                                                                                                                   |

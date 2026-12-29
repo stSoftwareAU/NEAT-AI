@@ -40,7 +40,7 @@ Deno.test({
           return ".dylib";
       }
     })();
-    const fakeLibPath = join("/virtual", `libneat_ai_discovery${extension}`);
+    const fakeLibPath = join("/virtual", `libneat_ai${extension}`);
 
     const fakeFileInfo: Deno.FileInfo = {
       isFile: true,
@@ -141,8 +141,7 @@ Deno.test({
     const envGetStub = stub(
       Deno.env,
       "get",
-      (key: string) =>
-        key === "NEAT_AI_DISCOVERY_LIB_PATH" ? fakeLibPath : undefined,
+      (key: string) => key === "NEAT_AI_LIB_PATH" ? fakeLibPath : undefined,
     );
     const envSetStub = stub(Deno.env, "set");
 

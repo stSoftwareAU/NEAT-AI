@@ -83,7 +83,7 @@ Deno.test("DiscoveryRunner throws when Rust discovery is disabled", async () => 
           options: makeOptions(),
         }),
       Error,
-      "Discovery requires the NEAT-AI-Discovery Rust library",
+      "Discovery requires NEAT-AI's Rust library",
     );
   } finally {
     // nothing

@@ -4,7 +4,7 @@
 #   native_engine.sh prepare <engine>  fetch the pinned source; write the cache key and paths to $GITHUB_OUTPUT
 #   native_engine.sh build <engine>    compile it; run only when the cache missed
 #
-# Engines: backprop-new, backprop-legacy, discovery. The pins and RUSTFLAGS come
+# Engines: backprop-new, backprop-legacy. The pins and RUSTFLAGS come
 # from .github/actions/native-engine, the only caller in CI.
 set -euo pipefail
 
@@ -36,36 +36,15 @@ require RUNNER_TEMP
 require RUSTFLAGS
 
 case "${engine}" in
-  backprop-new)
-    repo=NEAT-AI-Backpropagation
-    rev_var=BACKPROP_NEW_REV
-    library=libneat_ai_backpropagation.so
-    ;;
-  backprop-legacy)
-    repo=NEAT-AI-Backpropagation
-    rev_var=BACKPROP_LEGACY_REV
-    library=libneat_ai_backpropagation.so
-    ;;
-  discovery)
-    repo=NEAT-AI-Discovery
-    rev_var=DISCOVERY_REV
-    library=libneat_ai_discovery.so
-    ;;
-  *)
-    usage_error "unknown engine '${engine}'; valid engines: backprop-new, backprop-legacy, discovery"
-    ;;
+  backprop-new) rev_var=BACKPROP_NEW_REV ;;
+  backprop-legacy) rev_var=BACKPROP_LEGACY_REV ;;
+  *) usage_error "unknown engine '${engine}'; valid engines: backprop-new, backprop-legacy" ;;
 esac
 
 root="${RUNNER_TEMP}/native-engines/${engine}"
 source_dir="${root}/source"
 target_dir="${root}/target"
-if [ "${engine}" = discovery ]; then
-  library_dir="${target_dir}/release"
-  cache_path="${target_dir}"
-else
-  library_dir="${root}/lib"
-  cache_path="${library_dir}"
-fi
+library_dir="${root}/lib"
 
 is_full_sha() {
   [[ "$1" =~ ^[0-9a-f]{40}$ ]]
@@ -92,11 +71,11 @@ prepare() {
   # Only this script writes there, and it is a re-fetchable checkout.
   rm -rf "${source_dir}"
   git init --quiet "${source_dir}"
-  git -C "${source_dir}" fetch --quiet --depth 1 "https://github.com/stSoftwareAU/${repo}.git" "${rev}"
+  git -C "${source_dir}" fetch --quiet --depth 1 "https://github.com/stSoftwareAU/NEAT-AI-Backpropagation.git" "${rev}"
   git -C "${source_dir}" checkout --quiet --detach FETCH_HEAD
 
   # Cargo decides freshness by mtime. Stamp every file with the pinned commit
-  # time, so a restored target is not stale against this fresh checkout.
+  # time, so an existing target is not stale against this fresh checkout.
   stamp="$(TZ=UTC0 git -C "${source_dir}" log -1 --date=format-local:%Y%m%d%H%M.%S --format=%cd)"
   TZ=UTC0 find "${source_dir}" -exec touch -h -t "${stamp}" {} +
 
@@ -112,10 +91,7 @@ prepare() {
 
   {
     printf 'key=%s\n' "${key}"
-    printf 'source-dir=%s\n' "${source_dir}"
-    printf 'target-dir=%s\n' "${target_dir}"
     printf 'library-dir=%s\n' "${library_dir}"
-    printf 'cache-path=%s\n' "${cache_path}"
     printf 'rustflags=%s\n' "${RUSTFLAGS}"
   } >> "${GITHUB_OUTPUT}"
   printf '%s\n' "${key}"
@@ -125,29 +101,14 @@ build() {
   if [ ! -d "${source_dir}" ]; then
     fail "${source_dir} is missing; run prepare for ${engine} first"
   fi
-  case "${engine}" in
-    discovery)
-      (cd "${source_dir}" && CARGO_TARGET_DIR="${target_dir}" \
-        cargo build --release --lib --bin neat_ai_discovery)
-      (cd "${source_dir}" && CARGO_TARGET_DIR="${target_dir}" \
-        cargo test --release --lib --no-run)
-      (cd "${source_dir}" && CARGO_TARGET_DIR="${target_dir}" \
-        cargo test --release --test issue_2588_gpu_process_worker --no-run)
-      ;;
-    *)
-      (cd "${source_dir}" && CARGO_TARGET_DIR="${target_dir}" \
-        cargo build --release -p neat_ai_backpropagation)
-      built="${target_dir}/release/${library}"
-      if [ ! -f "${built}" ]; then
-        fail "cargo produced no ${built}"
-      fi
-      mkdir -p "${library_dir}"
-      cp "${built}" "${library_dir}/"
-      ;;
-  esac
-  if [ ! -f "${library_dir}/${library}" ]; then
-    fail "cargo produced no ${library_dir}/${library}"
+  (cd "${source_dir}" && CARGO_TARGET_DIR="${target_dir}" \
+    cargo build --release -p neat_ai_backpropagation)
+  built="${target_dir}/release/libneat_ai_backpropagation.so"
+  if [ ! -f "${built}" ]; then
+    fail "cargo produced no ${built}"
   fi
+  mkdir -p "${library_dir}"
+  cp "${built}" "${library_dir}/"
 }
 
 case "${verb}" in

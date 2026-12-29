@@ -21,6 +21,7 @@
  */
 import { assertExists } from "@std/assert";
 import { getLogger } from "@utils/Logger.ts";
+import { INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
 import { startWorkerSlots } from "@workers/WorkerSlots.ts";
 import { format } from "@std/fmt/duration";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
@@ -113,8 +114,7 @@ export class DiscoveryRunner {
     // at analysis time — this gate covers the library only (Issue #3692).
     if (!this.#rustDiscoveryEnabled()) {
       throw new DiscoveryError(
-        "Discovery requires the NEAT-AI-Discovery Rust library to be available. " +
-          "Install it into ~/.cargo/lib or set NEAT_AI_DISCOVERY_LIB_PATH.",
+        `Discovery requires NEAT-AI's Rust library. ${INSTALL_NEAT_AI}`,
         "LIBRARY_NOT_FOUND",
       );
     }

@@ -116,6 +116,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
     weights.
   - A creature that is not valid after its change is repaired by core.
 
+- **BREAKING — Issue #4471:** NEAT-AI-Discovery is part of NEAT-AI's own Rust
+  library, `libneat_ai`, and `libneat_ai_discovery` is no longer opened. A
+  machine that runs discovery needs one library in place of two. Install it with
+  `./scripts/runlib.sh`, which now also puts the program `neat_ai` in
+  `~/.cargo/bin`: discovery starts it for its GPU work.
+  `NEAT_AI_DISCOVERY_LIB_PATH` is no longer read; `NEAT_AI_LIB_PATH` names the
+  library's place. `./quality.sh --skip-discovery` is gone, because every test
+  run builds the library. See
+  [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 - **Issue #4469:** Rust, in `libneat_ai`, chooses which discovery candidates to
   try, and the TypeScript that did is deleted. The same random numbers choose
   the same candidates and log the same lines, with one difference: a description

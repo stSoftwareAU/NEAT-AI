@@ -204,7 +204,7 @@ for (
           env: {
             ...fixture.env,
             NEAT_TEST_NO_WAIT: "1",
-            NEAT_AI_DISCOVERY_LIB_PATH: library,
+            NEAT_AI_LIB_PATH: library,
             NEAT_TEST_DISCOVERY_SYMBOL: symbol,
           },
           stdin: "null",

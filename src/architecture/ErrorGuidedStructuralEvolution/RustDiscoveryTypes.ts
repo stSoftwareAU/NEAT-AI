@@ -691,21 +691,3 @@ export interface RustMergeParquetResult {
   outputFile?: string;
   error?: string;
 }
-
-export type RustLibrarySearchOptions = Readonly<{
-  /**
-   * Optional override path (file or directory) that should win over all defaults.
-   * This mirrors the `NEAT_AI_DISCOVERY_LIB_PATH` environment variable.
-   */
-  overridePath?: string;
-  /**
-   * Home directory used for resolving `~/.cargo/lib`.
-   * When omitted, the HOME/USERPROFILE environment variables are used (if available).
-   */
-  homeDir?: string;
-  /**
-   * Current working directory used for resolving local `./target/release`.
-   * Defaults to `Deno.cwd()` when omitted.
-   */
-  cwd?: string;
-}>;

@@ -203,9 +203,10 @@ but replaces unconditional mutation acceptance with MCMC").
 - **TypeScript** on **Deno 2.x** for the core library
 - **WASM** (WebAssembly, required) for activation/scoring — initialised
   automatically, no manual init needed
-- **Rust** FFI (Foreign Function Interface) extension
-  ([NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)) for
-  GPU (Graphics Processing Unit) accelerated structural analysis
+- **Rust** library `libneat_ai`, called through FFI (Foreign Function
+  Interface), with
+  [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) in it
+  for GPU (Graphics Processing Unit) accelerated structural analysis
 - **wgpu** for cross-platform GPU compute shaders (Metal on macOS, Vulkan on
   Linux, DX12 (DirectX 12) on Windows). Discovery analysis is **GPU-only** —
   there is no CPU (Central Processing Unit) path; without an adapter,
@@ -661,13 +662,13 @@ Before committing, run:
 > individually.
 
 In one step it updates dependencies, formats (`deno fmt`), lints
-(`deno lint --fix`), checks bash syntax, type-checks (`deno check`), builds the
-optional Rust discovery library, syncs `wasm_activation/pkg` from the pinned
-NEAT-AI-core (`./build.sh`), and runs all tests in parallel with leak detection.
+(`deno lint --fix`), checks bash syntax, type-checks (`deno check`), builds
+NEAT-AI's Rust library, syncs `wasm_activation/pkg` from the pinned NEAT-AI-core
+(`./build.sh`), and runs all tests in parallel with leak detection.
 
 Run `./quality.sh --help` for the authoritative list of steps and optional flags
-(`--skip-tests`, `--skip-discovery`, `--skip-wasm`, `--lint-only`,
-`--check-only`, `--dry-run`, combinable). The contributor walkthrough is in
+(`--skip-tests`, `--skip-wasm`, `--lint-only`, `--check-only`, `--dry-run`,
+combinable). The contributor walkthrough is in
 [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### 🚀 Deployment Checklist
@@ -843,9 +844,10 @@ been removed.
 
 ## 🦀 Rust Discovery Module
 
-The Rust FFI extension shipped via
 [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) provides
-GPU-accelerated structural hints used by `discoveryDir()`.
+GPU-accelerated structural hints used by `discoveryDir()`. It is built into
+NEAT-AI's own Rust library, `libneat_ai`, at the release that
+`neat-ai/Cargo.toml` names.
 
 **Setup** (clone/build, explicit-path override, validation) lives in
 [`CONTRIBUTING.md`](./CONTRIBUTING.md); the end-to-end workflow is in

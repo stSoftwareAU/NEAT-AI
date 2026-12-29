@@ -41,6 +41,7 @@ import {
   shouldSkipAnalysisForCoverage,
 } from "@architecture/ErrorGuidedStructuralEvolution/RecordCoverage.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
 import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
 
 /**
@@ -265,7 +266,7 @@ export class DataRecorder {
           teardownReason !== undefined
             ? `🔧 Discovery skipped: ${teardownReason}.`
             : `🔧 Discovery skipped: Rust discovery library not available. ` +
-              `Install NEAT-AI-Discovery or set NEAT_AI_DISCOVERY_LIB_PATH.`,
+              INSTALL_NEAT_AI,
         );
       }
       // Return empty result - discovery is skipped
