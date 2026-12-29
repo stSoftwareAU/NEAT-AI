@@ -12,7 +12,8 @@ NEAT-AI-Backpropagation still owns the epoch loop.
   starts and the trained creature comes back without that copy.
 - **Metadata:** synapse tags, which the engine leaves out, now survive training.
 - **Breaking:** training needs `libneat_ai` as well as
-  `libneat_ai_backpropagation`. `./scripts/runlib.sh` installs it.
+  `libneat_ai_backpropagation`. `./scripts/runlib.sh` installs it. `evolveDir`
+  stops at start-up when it is missing, or too old to have the training calls.
 
 This is the first of the issue's two PRs. Moving the tests to Rust is the
 second.
@@ -35,8 +36,10 @@ Part of #4489
   stays a separate library, because it uses another NEAT-AI-core version.
 - JSON cannot carry `Infinity`, so an infinite `iterations` is refused
   (`ConfigurationError`, `NOT_FINITE`) instead of training the default.
-- Newborn-grace arithmetic uses core's, which caps a budget at 4,294,967,295
+  Newborn-grace arithmetic is core's, which caps a budget at 4,294,967,295
   rounds.
+- The start-up check makes one real training call. The library's interface
+  version stays at 1, because it rises only when a call changes or goes away.
 - The engine's missing synapse tags are put back in this repository, by UUID and
   role. NEAT-AI-Backpropagation is not a dependency this repository declares, so
   no change was made there.
@@ -77,8 +80,8 @@ flowchart LR
 
 | Check                                                              | Result                             |
 | ------------------------------------------------------------------ | ---------------------------------- |
-| `./quality.sh`, with the current engine and the CPU scorer         | 9,958 passed, 0 failed, 55 ignored |
-| Rust crate tests                                                   | 92 passed, 0 failed                |
+| `./quality.sh`, with the current engine and the CPU scorer         | 9,963 passed, 0 failed, 55 ignored |
+| Rust crate tests                                                   | 98 passed, 0 failed                |
 | `scripts/parity-gate.sh --skip-sync`                               | 316 passed, 0 failed, 12 ignored   |
 | `./build.sh --verify-only` (the sync step that was skipped)        | Bundle matches the pinned core     |
 | `native-backprop.yml` test list, both real engines, with the probe | 119 passed, 0 failed, 1 ignored    |
@@ -121,7 +124,9 @@ Pins: engine `038b3a25625dfc0ef08e449fd8978603469f6820` (v0.1.74), legacy engine
   `test/NEAT/PerTaskTrainingTimeout.ts`, `TrainingTaskDeadlineImmutable.ts`,
   `StuckTrainingTaskCancelled.ts`, plus worker timeout-result tests pass against
   Rust. — evidence: the `./quality.sh` run above, which includes
-  `test/workers/TrainTimeoutFieldsCrossWorkerBoundary.ts` — reviewer: met
+  `test/workers/TrainTimeoutFieldsCrossWorkerBoundary.ts` — reviewer: partial —
+  reason: the reviewer found no gap but could not run tests; they were run here
+  and passed
 - **partial** — Extend the parity gate to include deterministic training
   fixtures; `native-backprop.yml` and the native deadline probe pass. Use an
   integration/probe for wall-clock responsiveness, not timing assertions in unit
@@ -137,6 +142,9 @@ Pins: engine `038b3a25625dfc0ef08e449fd8978603469f6820` (v0.1.74), legacy engine
   6 of the checklist in `docs/PARITY_GATE.md` asks
 - **unrequested** — an infinite `iterations` throws `NOT_FINITE` — reviewer:
   unrequested — reason: JSON would turn it into "absent" and train the default
+- **unrequested** — the start-up check refuses a `libneat_ai` with no training
+  calls — reviewer: unrequested — reason: an older library passed the check and
+  then failed every training task
 - **unrequested** — a new `DatasetError` reason, `UNREADABLE` — reviewer:
   unrequested — reason: Rust reads the dataset folder now, and its read failure
   needs a typed error
@@ -151,26 +159,33 @@ Pins: engine `038b3a25625dfc0ef08e449fd8978603469f6820` (v0.1.74), legacy engine
 
 <!-- vibe-standards-review inputs="diff+CODING-STANDARDS.md" -->
 
-- **violation** — Every outcome of a branch you add needs a test that reaches it
-  — evidence: `src/architecture/training/TrainingTeardown.ts:205` — reason:
-  fixed in this diff, by two tests in
-  `test/architecture/training/FinalisationWindow.ts`
-- **violation** — A code change owes a docs change: the page still said a legacy
-  engine "runs as before" — evidence: `docs/TIMEOUTS.md:607` — reason: fixed in
-  this diff
-- **violation** — Prose about the PR's own change: three descriptions disagreed
-  on when the compacted copy is dropped — evidence: `docs/TIMEOUTS.md:577`,
-  `CHANGELOG.md:103`, `src/config/TrainOptions.ts:70` — reason: fixed in this
+- **violation** — "How" tests are refused: four new assertions pinned which
+  internal stages ran, and in what order — evidence:
+  `test/architecture/training/DeadlineFinalisationStages.ts:333` — reason: fixed
+  in this diff; they assert the reported time and the result instead
+- **violation** — An edited expectation must still go red without its guard: the
+  relative time limit was only asserted to be above zero — evidence:
+  `test/architecture/training/TrainingSetup.ts:123` — reason: fixed in this
+  diff; the exact value is asserted on a fixed clock
+- **violation** — Comments must match the code: the module comment said every
+  refusal is Rust's — evidence:
+  `src/architecture/training/RustTrainDirBridge.ts:36` — reason: fixed in this
   diff
-- **clean** — workflow and its validator, named tests, deleted helpers, typed
-  dataset errors, UUID-only payloads, logging, no timing in unit tests, no
-  TypeScript fallback, immutable pins, Australian English. Optional notes, not
-  changed: the "past the deadline" comparison is also in the scheduler's
-  watchdog (`src/NEAT/PerTaskTrainingTimeout.ts`), and the rule for which `.bin`
-  files count is also in `dataFiles`, which scoring uses
+- **violation** — A code change owes a docs change: a comment still called core
+  a git tag — evidence: `deny.toml:40` — reason: fixed in this diff
+- **violation** — Docs must match the code: the fixture page named one trace
+  store case, and there are two — evidence:
+  `test/fixtures/training/README.md:33` — reason: fixed in this diff
+- **clean** — workflow and its validator, named tests, stubs against the real
+  callee, deleted helpers, typed errors, UUID-only payloads, logging, no timing
+  in tests, no TypeScript fallback, immutable pins, Australian English.
+  Optional, not changed: the "past the deadline" comparison is also in the
+  scheduler's watchdog (`src/NEAT/PerTaskTrainingTimeout.ts`)
 
-Both reviewers read the diff before the last commit. That commit fixes the three
-violations and adds a line to `AGENTS.md`; the checks above ran after it.
+Two rounds of independent review ran. The commits after the second round fix
+what it found: the time limit assertion, the two comments, and a vanished `.bin`
+file being reported as `UNREADABLE` instead of `FILE_MISSING`. The checks above
+ran after them.
 
 ## Merge verification
 
@@ -192,9 +207,15 @@ Added:
   gets a compacted copy.
 - `test/architecture/training/DeadlineFinalisationStages.ts`: a deadline that
   passes during a successful compaction returns no copy.
-- `test/architecture/training/NativeBackpropPreflight.ts` (a `libneat_ai` that
-  will not open stops the run), `test/multithreading/TrainDirVanishedDataset.ts`
-  (`UNREADABLE`) and `test/architecture/NewbornGrace.ts` (the cap).
+- `test/architecture/training/NativeBackpropPreflight.ts`: a `libneat_ai` that
+  will not open stops the run, and so does one with no training calls. The
+  second failed before its fix (the run started), and the same check passes with
+  the real library. By hand, the base branch's real library is refused too.
+- `test/architecture/DatasetIO.ts`: a missing directory and a missing `.bin`
+  file get their own reasons. The race itself is staged in the Rust tests in
+  `neat-ai/src/training/dataset.rs`, by listing a file that is not there.
+- `test/multithreading/TrainDirVanishedDataset.ts` (`UNREADABLE`) and
+  `test/architecture/NewbornGrace.ts` (the cap).
 - `test/ci/NativeBackpropWorkflow.ts` and `test/scripts/ParityGate.ts` hold the
   workflow and the gate to the new steps.
 - Rust unit tests beside each module in `neat-ai/src/training/` except
@@ -207,8 +228,9 @@ Changed expectations in existing tests:
   must stop the call. They still assert what each stage did. A late return has
   its own test.
 - `test/architecture/training/TrainingSetup.ts`: the option values are now
-  asserted through `prepareTraining`, as the TypeScript resolvers are gone. The
-  `fp` test went with `fp`, and `BYTES_PER_RECORD` with that unused field.
+  asserted through `prepareTraining`, as the TypeScript resolvers are gone, and
+  `trainingTimeOutMinutes` as the deadline it gives on a fixed clock. The `fp`
+  test went with `fp`, and `BYTES_PER_RECORD` with that unused field.
 - `test/architecture/training/TrainingTeardown.ts`: the role cases run through
   `alignTrace`. The assertions on restoring the best creature went with that
   code: the best creature is loaded when the engine's answer is read, which
