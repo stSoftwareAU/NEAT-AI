@@ -264,11 +264,12 @@ event loop is busy.
 The latch lives in JavaScript, so it cannot reach into a native call already
 dispatched. The parent opens a **process-owned GPU lifecycle**
 (`open_gpu_process_lifecycle`) before dispatch and passes its id to the worker.
-Every GPU probe and analysis runs in a separate, version-matched
-`neat_ai_discovery` process. Direct callers use a short-lived process lifecycle
-too. The evolution process never enters the GPU driver. Target-failure cooldown
-history survives analysis passes within a worker's lifecycle. Direct calls use
-separate lifecycles and do not share cooldown history between calls.
+Every GPU probe and analysis runs in a separate process of the program
+`neat_ai`, which is built and installed with the library. Direct callers use a
+short-lived process lifecycle too. The evolution process never enters the GPU
+driver. Target-failure cooldown history survives analysis passes within a
+worker's lifecycle. Direct calls use separate lifecycles and do not share
+cooldown history between calls.
 
 `beginTeardown()` calls `close_gpu_lifecycle` synchronously, rejecting new
 registrations and terminating owned children before dispatching the bounded,
@@ -277,15 +278,14 @@ waiting, and every worker shares one drain budget. A pending closure is not
 reported as a confirmed process exit. When the drain times out, the worker is
 marked unreclaimable and the native library remains mapped.
 
-**Required Discovery ABI.** Rebuild and install both the library and its
-matching executable using Discovery's `scripts/runlib.sh` from revision
-`378974a11768dd0432fb08c5089fdd1c4e1f37f9` or later. The required symbols are
+**One build for both.** `./scripts/runlib.sh` in this repository installs the
+library and the program together. The library has to offer
 `open_gpu_process_lifecycle`, `close_gpu_lifecycle`, `teardown_gpu_lifecycle`,
 `check_gpu_available_in_lifecycle` and `discovery_gpu_child_memory_usage_bytes`,
-plus the `gpuLifecycleId` request field. The executable is resolved beside the
-library or in the sibling `bin` directory used by Cargo's install layout. A
-missing or incompatible binary fails closed and reports a diagnostic; there is
-no fallback to in-process GPU initialisation. Non-GPU recording remains
+and to accept the `gpuLifecycleId` request field. The executable is resolved
+beside the library or in the sibling `bin` directory used by Cargo's install
+layout. A missing or incompatible binary fails closed and reports a diagnostic;
+there is no fallback to in-process GPU initialisation. Non-GPU recording remains
 available.
 
 The native supervisor forwards memory-pressure cancellation to owned processes
@@ -295,23 +295,12 @@ analysis pass is awaited (every second), so a pass whose children push combined
 memory over the budget is cancelled and its result is dropped; a forcibly
 cancelled child cannot return partial candidates.
 
-The GPU-off refusal is checked against a real Discovery library by the
-`Discovery GPU-off regression` workflow
-(`.github/workflows/discovery-gpu-off.yml`). Except for verified Markdown-only
-pull requests, it restores or builds a pinned NEAT-AI-Discovery commit and runs
-`DiscoveryGpuOffProcess.ts`, `DiscoveryTeardownLatch.ts`,
-`DiscoveryTeardownWorkerInit.ts` and `DiscoveryGpuPolicy.ts` under
-`test/architecture/` with `NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so a missing
-library fails the job.
-
-Both this lane and `native-backprop.yml` run a shared Bash detector immediately
-after checkout, before Deno/WASM setup. A successful, non-empty diff from the
-verified PR merge base to its head skips setup, engine restore or build and
-integration checks only when every changed path ends in `.md`. Rename detection
-is disabled so both endpoints count. The jobs still report success; their
-triggers remain unfiltered. Manual runs, empty diffs, missing revisions and
-failed comparisons run the heavy steps, with comparison failures reported as
-warnings. Coverage continues to test documentation changes.
+The GPU-off refusal is checked against the real library in the ordinary test
+run. The coverage shards build `libneat_ai` from the pull request and set
+`NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so in `DiscoveryGpuOffProcess.ts`,
+`DiscoveryTeardownLatch.ts`, `DiscoveryTeardownWorkerInit.ts` and
+`DiscoveryGpuPolicy.ts` under `test/architecture/` a missing library fails the
+job. `./quality.sh` does the same.
 
 `NEAT_SCORER_GPU` is a separate switch. It governs the out-of-process
 `rust_scorer` and does not change `NEAT_AI_DISCOVERY_GPU`.
@@ -327,8 +316,8 @@ If the logs report that analysis is unavailable:
 2. **Check Permissions**: Some systems may require GPU access permissions
 3. **Rebuild**: After updating Rust code, rebuild the library:
    ```bash
-   cd NEAT-AI-Discovery
-   cargo build --release
+   cd NEAT-AI
+   ./scripts/runlib.sh
    ```
 4. **Query Backend**: Use `getGpuBackendInfo()` to see the specific reason GPU
    is unavailable

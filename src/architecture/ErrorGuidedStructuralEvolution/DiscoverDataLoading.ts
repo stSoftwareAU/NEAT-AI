@@ -168,7 +168,7 @@ export async function loadNeuronRecords(
   // For non-input neurons, read from Parquet (Rust is required)
   if (!parquetFilePath) {
     throw new DiscoveryError(
-      "Parquet file path not set. Discovery requires the NEAT-AI-Discovery Rust library.",
+      "Parquet file path not set. Discovery requires NEAT-AI's Rust library.",
       "LIBRARY_NOT_FOUND",
     );
   }

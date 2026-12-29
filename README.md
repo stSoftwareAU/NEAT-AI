@@ -71,9 +71,9 @@ flowchart LR
     Rust -.->|structural candidates| Pop
 ```
 
-The Rust path is optional: if the
-[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) extension
-is not built, discovery is skipped and evolution still runs end-to-end in WASM.
+The Rust path is optional: if NEAT-AI's Rust library, which has
+[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) in it, is
+not installed, discovery is skipped and evolution still runs end-to-end in WASM.
 See [docs/DISCOVERY_ARCHITECTURE.md](./docs/DISCOVERY_ARCHITECTURE.md) for the
 full pipeline.
 
@@ -172,9 +172,9 @@ synapses — are extensions beyond the standard NEAT algorithm. See
 
     > [!WARNING]
     > Relies entirely on the
-    > [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)
-    > Rust extension library. If the library is not available, the discovery
-    > phase is skipped; there is no TypeScript fallback.
+    > [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery),
+    > which is part of NEAT-AI's Rust library. If the library is not available,
+    > the discovery phase is skipped; there is no TypeScript fallback.
 
 11. **[Visualisation](https://stsoftwareau.github.io/NEAT-AI/index.html)**
 
@@ -261,7 +261,7 @@ The optional error-guided **Discovery** step then proposes structural
 improvements — one iteration looks like:
 
 ```typescript
-// Requires the optional NEAT-AI-Discovery Rust extension (see note below).
+// Requires NEAT-AI's Rust library (see note below).
 const result = await creature.discoveryDir(dataDir, {
   discoveryRecordTimeOutMinutes: 1,
   discoveryAnalysisTimeoutMinutes: 10,
@@ -273,14 +273,12 @@ if (result.improvement) {
 }
 ```
 
-`discoveryDir()` needs the optional
-[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) Rust
-extension. Without it the discovery phase is skipped — `activate()`, training,
-and evolution still run end-to-end in WASM.
-
-With that extension in place, `discoveryDir()` also needs NEAT-AI's own Rust
-library, `libneat_ai`, which `./scripts/runlib.sh` in this repository installs.
-See [docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md).
+`discoveryDir()` needs NEAT-AI's Rust library, `libneat_ai`, which
+`./scripts/runlib.sh` in this repository installs.
+[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) is built
+into it. Without the library the discovery phase is skipped — `activate()`,
+training, and evolution still run end-to-end in WASM. See
+[docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md).
 
 > [!TIP]
 > For distributed, multi-machine workflows that accumulate small improvements
@@ -303,7 +301,7 @@ training, discovery, scoring, visualisation, and example surface.
 | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **[NEAT-AI](https://github.com/stSoftwareAU/NEAT-AI)** (this repo)                     | Deno/TypeScript NEAT library — the main library that orchestrates evolution, training, discovery, breeding, and serialisation.                                                   |
 | **[NEAT-AI-core](https://github.com/stSoftwareAU/NEAT-AI-core)**                       | Shared Rust computation crate (`neat-core`) consumed by NEAT-AI as vendored WASM in `wasm_activation/pkg`, pinned by SHA in `deno.json`.                                         |
-| **[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)**             | Rust FFI extension providing GPU-accelerated structural analysis; called from NEAT-AI via Deno FFI by `discoveryDir()`.                                                          |
+| **[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)**             | Rust crate for GPU-accelerated structural analysis; built into NEAT-AI's Rust library, `libneat_ai`, and used by `discoveryDir()`.                                               |
 | **[NEAT-AI-Snapshot](https://github.com/stSoftwareAU/NEAT-AI-Snapshot)**               | Snapshot artefacts produced by NEAT-AI training/discovery runs and shared between machines for distributed evolution.                                                            |
 | **[NEAT-AI-scorer](https://github.com/stSoftwareAU/NEAT-AI-scorer)**                   | Rust scoring application; depends on NEAT-AI-core via a path dependency and must pin the same core revision as NEAT-AI.                                                          |
 | **[NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation)** | Native Rust backpropagation (`neat_ai_backpropagation`) used by NEAT-AI's `trainDir` for gradient training of evolved topologies; depends on NEAT-AI-core via a path dependency. |

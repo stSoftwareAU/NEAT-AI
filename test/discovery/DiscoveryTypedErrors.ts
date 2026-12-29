@@ -22,7 +22,7 @@ Deno.test("DiscoveryRunner throws DiscoveryError when Rust library is unavailabl
         options: {},
       }),
     DiscoveryError,
-    "Discovery requires the NEAT-AI-Discovery Rust library",
+    "Discovery requires NEAT-AI's Rust library",
   );
 });
 

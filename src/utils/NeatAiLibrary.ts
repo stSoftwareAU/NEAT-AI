@@ -41,6 +41,11 @@ const SYMBOLS = {
   neat_ai_weight_exponent: { parameters: ["f64"], result: "i32" },
 } as const;
 
+/** What to do when the library is not there. */
+export const INSTALL_NEAT_AI =
+  "Install it with `./scripts/runlib.sh` in the NEAT-AI repository, " +
+  "or set NEAT_AI_LIB_PATH to where it is.";
+
 type NeatAiLibrary = Deno.DynamicLibrary<typeof SYMBOLS>;
 
 /** What `neat_ai_call` answers when it fails. */
@@ -51,16 +56,43 @@ interface Failure {
 
 let library: NeatAiLibrary | undefined;
 
+/** Without `--allow-env` every variable counts as unset. */
+function environmentVariable(name: string): string | undefined {
+  try {
+    return Deno.env.get(name);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Where to look, in order. */
 function neatAiLibrarySearchPaths(): string[] {
-  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE");
+  const home = environmentVariable("HOME") ??
+    environmentVariable("USERPROFILE");
   const checkout = pathFromModuleUrl("../../target/release");
   return [
-    Deno.env.get("NEAT_AI_LIB_PATH")?.trim(),
+    environmentVariable("NEAT_AI_LIB_PATH")?.trim(),
     home && join(home, ".cargo", "lib"),
     join(Deno.cwd(), "target", "release"),
     checkout,
   ].filter((path): path is string => Boolean(path));
+}
+
+/**
+ * The first library among `searched`, or undefined when there is none.
+ *
+ * Discovery's calls are in the same file, so
+ * `ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts` finds it here too.
+ */
+export function findNeatAiLibrary(
+  searched: string[] = neatAiLibrarySearchPaths(),
+): string | undefined {
+  const fileName = nativeLibraryFileName("neat_ai");
+  for (const candidate of searched) {
+    const found = resolveNativeLibrary(candidate, fileName);
+    if (found !== null) return found;
+  }
+  return undefined;
 }
 
 /**
@@ -72,16 +104,11 @@ function neatAiLibrarySearchPaths(): string[] {
 export function openNeatAiLibrary(
   searched: string[] = neatAiLibrarySearchPaths(),
 ): NeatAiLibrary {
-  const fileName = nativeLibraryFileName("neat_ai");
-  const path = searched
-    .map((candidate) => resolveNativeLibrary(candidate, fileName))
-    .find((found) => found !== null);
+  const path = findNeatAiLibrary(searched);
   if (!path) {
     throw new DiscoveryError(
-      `NEAT-AI needs its Rust library, ${fileName}, and it is in none of: ${
-        searched.join(", ")
-      }. Install it with \`./scripts/runlib.sh\` in the NEAT-AI repository, ` +
-        `or set NEAT_AI_LIB_PATH to where it is.`,
+      `NEAT-AI needs its Rust library, ${nativeLibraryFileName("neat_ai")}, ` +
+        `and it is in none of: ${searched.join(", ")}. ${INSTALL_NEAT_AI}`,
       "LIBRARY_NOT_FOUND",
     );
   }

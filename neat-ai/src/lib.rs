@@ -14,3 +14,8 @@ mod error;
 mod js_text;
 
 pub use error::Error;
+/// The engine that records and analyses discovery's data, and works on the GPU.
+///
+/// `libneat_ai` exports its C functions beside its own, so that a program loads
+/// one library and not one per engine.
+pub use neat_ai_discovery;

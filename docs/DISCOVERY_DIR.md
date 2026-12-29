@@ -24,11 +24,11 @@ pipeline internals see [DISCOVERY_ARCHITECTURE.md](DISCOVERY_ARCHITECTURE.md).
 
 - Deno 2.x with `--allow-read`, `--allow-write`, `--allow-env`, and
   `--allow-ffi` permissions enabled for the discovery process.
-- The [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)
-  Rust module compiled for the host platform. Install it via
-  `cargo build --release` and either:
-  - copy the resulting `libneat_ai_discovery` artefact into `~/.cargo/lib`, or
-  - set `NEAT_AI_DISCOVERY_LIB_PATH=/absolute/path/to/libneat_ai_discovery.*`.
+- NEAT-AI's Rust library, `libneat_ai`, which has
+  [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) built
+  into it. Run `./scripts/runlib.sh` in a checkout of this repository. It
+  installs the library to `~/.cargo/lib` and the program that does the GPU work
+  to `~/.cargo/bin`. To keep the library elsewhere, set `NEAT_AI_LIB_PATH`.
 - A GPU adapter. Discovery's synapse/neuron analysis is **GPU-only** — see
   [GPU_ACCELERATION.md](GPU_ACCELERATION.md).
 - Discovery-aware builds of `NEAT-AI`. `discoveryDir()` internally calls
@@ -303,10 +303,10 @@ controllers or dashboards.
 
 ## 🛠️ Troubleshooting Checklist
 
-- **Rust module not found** – rebuild `NEAT-AI-Discovery` and confirm
-  `isRustDiscoveryEnabled()` returns `true`. Use `NEAT_AI_DISCOVERY_LIB_PATH` to
-  point directly at the compiled artefact if your installation directory differs
-  from the defaults.
+- **Rust module not found** – run `./scripts/runlib.sh` and confirm
+  `isRustDiscoveryEnabled()` returns `true`. Use `NEAT_AI_LIB_PATH` to point
+  directly at the compiled library if your installation directory differs from
+  the defaults.
 - **JSON outputs are empty** – check that the controlling script writes to a
   temporary file before renaming. Interrupted writes that open the final path
   directly can leave a zero-length artefact and break downstream fetchers.
