@@ -10,10 +10,8 @@ import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import {
   assertCrippleDegraded,
-  assertRecordingCaptured,
   discoverySkipReason,
   runDiscoveryScenario,
-  traceAllConfig,
 } from "./DiscoveryScenarioHelper.ts";
 import { Creature } from "@creature";
 
@@ -89,7 +87,6 @@ Deno.test("DiscoveryScenarioHelper: runDiscoveryScenario returns valid results",
   // Should have one output per sample
   assertEquals(result.wholeOutputs.length, TEST_SAMPLES.length);
   assertEquals(result.crippledOutputs.length, TEST_SAMPLES.length);
-  assertEquals(result.recordMaps.length, TEST_SAMPLES.length);
 
   // No discovery result provided, so no candidates
   assertEquals(result.candidates.length, 0);
@@ -126,23 +123,6 @@ Deno.test("DiscoveryScenarioHelper: assertCrippleDegraded succeeds for degraded 
 
   // Should not throw — the crippled creature does produce different outputs
   assertCrippleDegraded(result);
-});
-
-Deno.test("DiscoveryScenarioHelper: tracing captures error records", () => {
-  const result = runDiscoveryScenario({
-    wholeCreatureJSON: WHOLE_CREATURE,
-    crippledCreatureJSON: CRIPPLED_CREATURE,
-    samples: TEST_SAMPLES,
-  });
-
-  // Should not throw — tracing should have captured errors
-  assertRecordingCaptured(result.recordMaps);
-});
-
-Deno.test("DiscoveryScenarioHelper: traceAllConfig creates valid sparse config", () => {
-  const creature = Creature.fromJSON(WHOLE_CREATURE);
-  const config = traceAllConfig(creature);
-  assert(config, "traceAllConfig should return a SparseConfig");
 });
 
 Deno.test("DiscoveryScenarioHelper: discoverySkipReason formats correctly", () => {

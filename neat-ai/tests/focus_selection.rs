@@ -320,6 +320,32 @@ fn the_rest_is_filled_up_when_the_draw_keeps_coming_to_the_same_neuron() {
 }
 
 #[test]
+fn takes_every_neuron_once_when_there_are_too_few() {
+    for hidden in [0, 1, 2, 50] {
+        let focus = Ask {
+            hidden,
+            errors: &[("output-0", 2.0)],
+            count: 100,
+            ..Ask::default()
+        }
+        .focus();
+        let mut viable: Vec<_> = focus
+            .viable
+            .iter()
+            .map(|one| one.neuron_uuid.as_str())
+            .collect();
+        viable.sort_unstable();
+        assert_eq!(chosen(&focus), viable, "{hidden}");
+        assert!(viable.contains(&"output-0"), "{hidden}");
+        let mut weights = focus.weights.iter();
+        assert!(
+            weights.all(|weight| weight.is_finite() && *weight >= 0.0),
+            "{hidden}"
+        );
+    }
+}
+
+#[test]
 fn a_recording_shows_which_neurons_may_go() {
     let folder = TempDir::new().expect("a folder");
     let recording = folder.path().join("discovery_data.parquet");

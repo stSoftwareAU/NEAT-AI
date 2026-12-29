@@ -86,8 +86,8 @@ There are two related flows:
 
 - **Training back propagation** (the Rust trainer,
   `libneat_ai_backpropagation`): decides how to adjust weights/biases.
-- **Recording/backprop attribution** (`Creature.record()`, computed by
-  neat-core's `ErrorRecorder` since Issue #4417): records per-neuron error
+- **Recording/backprop attribution** (neat-core's `ErrorRecorder`, which the
+  recording in `libneat_ai` runs over every sample): records per-neuron error
   signals for Explorer visualisation and for discovery.
 
 Both flows now apply the same core idea:

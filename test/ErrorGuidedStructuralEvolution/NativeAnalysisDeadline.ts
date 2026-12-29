@@ -120,7 +120,6 @@ async function run(
         ...await noFindings(),
         helpfulSynapses: [FOUND_CANDIDATE],
       })),
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
   const structure = new DiscoverStructure(creature, 600, 100, deps);
   structure.initialize();

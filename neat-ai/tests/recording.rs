@@ -12,6 +12,7 @@ use neat_ai::Error;
 use neat_ai::discovery::log::Level;
 use neat_ai::discovery::recording::coverage::Coverage;
 use neat_ai::discovery::recording::{ChunkSize, Recorded, Recording};
+use neat_ai::discovery::squash_analysis::SquashAnalysis;
 use neat_ai_discovery::parquet_format::read_records_from_parquet;
 use neat_ai_discovery::types::DiscoverRecord;
 use neat_core::{Creature, JsonObject, JsonValue};
@@ -236,6 +237,41 @@ fn direct_native_recording_analysis_parity() {
     }
 }
 
+/// One sample each, with what the TypeScript's `Creature.record` said of the
+/// neurons that the error reaches. The name of a case says what it shows.
+#[test]
+fn shares_the_error_of_a_sample_as_the_typescript_did() {
+    for case in items(&cases("attribution")).iter().map(fields) {
+        let name = text(case, "name");
+        let sample = ["input", "expected"].map(|of| numbers(case.get(of).expect("numbers")));
+        let sample: Vec<_> = sample.concat().into_iter().map(|one| one as f32).collect();
+        let place = Place::new([sample.as_slice()]);
+        let creature = case.get("creature").expect("a creature");
+        let made = place.record(Given {
+            creature: Creature::from_json(&creature.to_string()).expect("a creature"),
+            ..Given::default()
+        });
+        let recording = made.expect("a recording").recording.expect("a recording");
+
+        let reached = fields(case.get("records").expect("records"));
+        for neuron in items(fields(creature).get("neurons").expect("neurons")) {
+            let uuid = text(fields(neuron), "uuid");
+            let what = format!("{name}, {uuid}");
+            let made = read(&recording, uuid);
+            let [made] = made.as_slice() else {
+                panic!("{what}: one record, not {made:?}");
+            };
+            match reached.get(uuid) {
+                Some(was) => {
+                    let was = [&[JsonValue::Number(0.0)], items(was)].concat();
+                    assert_same(&what, made, &JsonValue::Array(was));
+                }
+                None => assert!(made.errors.is_empty(), "{what}: {made:?}"),
+            }
+        }
+    }
+}
+
 #[test]
 fn leaves_nothing_but_the_recording() {
     let place = Place::of_files(2);
@@ -407,6 +443,60 @@ fn a_creature_that_cannot_run_is_dropped() {
     };
     assert_eq!(line.level, Level::Error);
     assert!(line.text.contains("Dropping the creature"), "{}", line.text);
+}
+
+/// The data comes from a creature whose hidden neuron is a `LeakyReLU`. The one
+/// that is recorded has a `TANH` there, and a trace of noise.
+#[test]
+fn a_recording_shows_the_function_that_a_neuron_should_have() {
+    let creature = Creature::from_json(
+        r#"{
+            "input": 3, "output": 1,
+            "neurons": [
+                {"type": "hidden", "uuid": "crippled", "bias": -0.002, "squash": "TANH"},
+                {"type": "output", "uuid": "output-0", "bias": -0.123, "squash": "IDENTITY"}
+            ],
+            "synapses": [
+                {"fromUUID": "input-0", "toUUID": "crippled", "weight": -0.3},
+                {"fromUUID": "input-1", "toUUID": "crippled", "weight": -0.1},
+                {"fromUUID": "input-2", "toUUID": "crippled", "weight": 0.000001},
+                {"fromUUID": "crippled", "toUUID": "output-0", "weight": 0.6}
+            ]
+        }"#,
+    )
+    .expect("a creature");
+    let samples: Vec<f32> = (0..1024)
+        .flat_map(|at| {
+            let [first, second, noise] = [1.0, 2.0, 3.0].map(|of| (f64::from(at) * of).sin());
+            let value = -0.3 * first - 0.1 * second - 0.002;
+            let leaky = if value > 0.0 { value } else { 0.01 * value };
+            [first, second, noise, 0.6 * leaky - 0.123].map(|one| one as f32)
+        })
+        .collect();
+    let place = Place::new([samples.as_slice()]);
+    let recorded = place
+        .record(Given {
+            creature: creature.clone(),
+            ..Given::default()
+        })
+        .expect("a recording");
+    let findings = SquashAnalysis {
+        creature: &creature,
+        activations: &[0.0; 5],
+        recording: &recorded.recording.expect("a recording"),
+        time_is_up: &|| false,
+        random: &mut || 0.5,
+    }
+    .run(["crippled"])
+    .expect("findings");
+    let [better] = findings.better.as_slice() else {
+        panic!("one better function, not {findings:?}");
+    };
+    assert_eq!(better.previous_squash, "TANH");
+    assert!(
+        ["LeakyReLU", "RELU", "ReLU6"].contains(&better.squash),
+        "{better:?}"
+    );
 }
 
 #[test]

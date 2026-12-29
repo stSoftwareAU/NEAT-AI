@@ -12,7 +12,6 @@
 
 import { getLogger } from "@utils/Logger.ts";
 import type { WasmCompiledNetworkConstructor } from "@wasm/WasmCompiledNetwork.ts";
-import type { WasmErrorRecorderConstructor } from "@wasm/WasmErrorRecorder.ts";
 import type { ParentChoiceFns } from "@wasm/WasmParentChoice.ts";
 import { loadWasmBundleBytesWithDiagnostics } from "@wasm/WasmBundleCache.ts";
 import {
@@ -31,7 +30,6 @@ type WasmModule = any;
 
 let wasmModule: WasmModule | null = null;
 let compiledNetworkClass: WasmCompiledNetworkConstructor | null = null;
-let errorRecorderClass: WasmErrorRecorderConstructor | null = null;
 let initPromise: Promise<boolean> | null = null;
 
 /**
@@ -405,8 +403,6 @@ let magnitudeCostFn: (() => number) | null = null;
 function assignFunctionPointers(module: WasmModule): void {
   wasmModule = module;
   compiledNetworkClass = module.CompiledNetwork;
-  // Issue #4417 - error attribution for Discovery's recording
-  errorRecorderClass = module.ErrorRecorder ?? null;
   squashFn = module.squash;
   derivativeFn = module.derivative;
   unsquashFn = module.unsquash;
@@ -676,14 +672,6 @@ export function getCompiledNetworkClass():
   | WasmCompiledNetworkConstructor
   | null {
   return compiledNetworkClass;
-}
-
-/**
- * Issue #4417 - core's `ErrorRecorder` class. `null` until a bundle that
- * exports it loads.
- */
-export function getErrorRecorderClass(): WasmErrorRecorderConstructor | null {
-  return errorRecorderClass;
 }
 
 export function getSquashFn(): typeof squashFn {

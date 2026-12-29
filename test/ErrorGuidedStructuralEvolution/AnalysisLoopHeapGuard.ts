@@ -114,7 +114,6 @@ async function runWith(
       chunkCalls += neurons.length > 0 ? 1 : 0;
       return noFindings();
     },
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
 
   // Issue #4369: this file and its sibling build the same creature, so a

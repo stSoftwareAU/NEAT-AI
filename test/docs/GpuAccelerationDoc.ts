@@ -89,7 +89,6 @@ Deno.test("GPU doc — a GPU-less analysis yields no candidates, not CPU results
     recordTrainingData: stubRecording(),
     // What the shipped analysis does on a GPU-less host.
     analyseNeurons: noGpu,
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
   }, { baseDirectory });
   try {
     structure.initialize();

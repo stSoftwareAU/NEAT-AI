@@ -366,11 +366,10 @@ graph TD
         DRR["DataRecorderRecording.ts\nRecording phase"]:::recording
         DRA["DataRecorderAnalysis.ts\nPost-recording analysis"]:::recording
         DDR["DiscoverDirectory.ts\nDirectory management"]:::recording
-        DDL["DiscoverDataLoading.ts\nData loading"]:::recording
 
         REC["Recording.ts\nCall to record the training data (Rust)"]:::recording
 
-        DRC --> DRR & DRA & DDR & DDL
+        DRC --> DRR & DRA & DDR
         DRR --> REC
     end
 
@@ -734,7 +733,7 @@ GPU-accelerated structural analysis. The crate is part of NEAT-AI's own library,
 | Function                 | Purpose                                                            |
 | ------------------------ | ------------------------------------------------------------------ |
 | `analyseNeurons()`       | Find better synapses and neurons in recorded data, through the GPU |
-| `readDiscoveryRecords()` | Read Parquet data for a specific neuron                            |
+| `readDiscoveryRecords()` | Read a neuron's records from a recording. Only tests use it        |
 
 Both operations return promises and must be awaited. Their native calls run off
 the isolate's event loop, so a parked discovery call cannot prevent delivery of

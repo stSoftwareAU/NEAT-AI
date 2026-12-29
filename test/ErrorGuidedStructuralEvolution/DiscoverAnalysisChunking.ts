@@ -122,9 +122,7 @@ async function runWithMockedAnalysis(
   const capturedCalls: CapturedCall[] = [];
   const nowFn = options.now ?? Date.now;
 
-  // Create a real on-disk "parquet" stand-in so the existence check in
-  // loadNeuronRecords passes. The mocked readDiscoveryRecords returns an
-  // empty record set, so the content of the file is irrelevant.
+  // A file stands in for the recording; what it holds is irrelevant.
   const tempParquetPath = await Deno.makeTempFile({
     prefix: "discover-analysis-chunking-",
     suffix: ".parquet",
@@ -144,7 +142,6 @@ async function runWithMockedAnalysis(
       });
       return options.analyseNeurons(request);
     },
-    readDiscoveryRecords: () => ({ success: true, records: [] }),
   };
 
   const structure = new DiscoverStructure(creature, 600, 100, deps);

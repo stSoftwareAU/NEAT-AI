@@ -19,7 +19,6 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import {
   assertCrippleDegraded,
   assertDiscoveryTypesFound,
-  assertRecordingCaptured,
   runDiscoveryScenario,
 } from "./DiscoveryScenarioHelper.ts";
 
@@ -121,20 +120,6 @@ Deno.test(
 );
 
 Deno.test(
-  "DiscoveryScenario: change squash TANH→IDENTITY - tracing captures errors",
-  () => {
-    const result = runDiscoveryScenario({
-      wholeCreatureJSON: buildCreature("TANH"),
-      crippledCreatureJSON: buildCreature("IDENTITY"),
-      samples: TEST_SAMPLES,
-    });
-
-    // Verify error recording captured meaningful data
-    assertRecordingCaptured(result.recordMaps);
-  },
-);
-
-Deno.test(
   "DiscoveryScenario: change squash TANH→IDENTITY - same topology different squash",
   () => {
     const result = runDiscoveryScenario({
@@ -229,19 +214,6 @@ Deno.test(
   },
 );
 
-Deno.test(
-  "DiscoveryScenario: change squash RELU→IDENTITY - tracing captures errors",
-  () => {
-    const result = runDiscoveryScenario({
-      wholeCreatureJSON: buildCreature("RELU"),
-      crippledCreatureJSON: buildCreature("IDENTITY"),
-      samples: TEST_SAMPLES,
-    });
-
-    assertRecordingCaptured(result.recordMaps);
-  },
-);
-
 // ─────────────────────────────────────────────────────────────────────────────
 // LOGISTIC → IDENTITY tests
 // ─────────────────────────────────────────────────────────────────────────────
@@ -260,19 +232,6 @@ Deno.test(
   },
 );
 
-Deno.test(
-  "DiscoveryScenario: change squash LOGISTIC→IDENTITY - tracing captures errors",
-  () => {
-    const result = runDiscoveryScenario({
-      wholeCreatureJSON: buildCreature("LOGISTIC"),
-      crippledCreatureJSON: buildCreature("IDENTITY"),
-      samples: TEST_SAMPLES,
-    });
-
-    assertRecordingCaptured(result.recordMaps);
-  },
-);
-
 // ─────────────────────────────────────────────────────────────────────────────
 // GELU → IDENTITY tests
 // ─────────────────────────────────────────────────────────────────────────────
@@ -288,18 +247,5 @@ Deno.test(
 
     // GELU is a non-linear activation; IDENTITY is linear.
     assertCrippleDegraded(result);
-  },
-);
-
-Deno.test(
-  "DiscoveryScenario: change squash GELU→IDENTITY - tracing captures errors",
-  () => {
-    const result = runDiscoveryScenario({
-      wholeCreatureJSON: buildCreature("GELU"),
-      crippledCreatureJSON: buildCreature("IDENTITY"),
-      samples: TEST_SAMPLES,
-    });
-
-    assertRecordingCaptured(result.recordMaps);
   },
 );

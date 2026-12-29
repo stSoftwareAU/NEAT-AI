@@ -12,7 +12,6 @@ import { getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
-import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { EVOLUTION_ONLY_TRAIN_PER_GEN } from "@config/TrainPerGen.ts";
@@ -56,7 +55,6 @@ import {
   type DiscoveryReplayRunnerLike,
 } from "@discovery/DiscoveryReplayRunner.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { ErrorRecorder } from "@wasm/WasmErrorRecorder.ts";
 import { setMaxCachedWasmCreatureActivations } from "@wasm/WasmCreatureActivationLRU.ts";
 import { setWasmCompilationCacheSize } from "@wasm/WasmCompilationCache.ts";
 import { emitTrainingEvent } from "@neat/TrainingEventEmitter.ts";
@@ -117,24 +115,6 @@ export type {
 import { summariseTrainingOutcomes } from "@creature/TrainingOutcomeTotals.ts";
 import { createScoreTrajectory } from "@creature/ScoreImprovementMilestones.ts";
 import { serialiseOptionsEcho } from "@creature/EvolveOptionsEcho.ts";
-
-/**
- * Record expected values for discovery (error-guided structural evolution).
- * The creature must have activated the sample with `activateAndTrace`.
- *
- * To record many samples of one creature, hold one {@link ErrorRecorder}.
- */
-export function record(
-  creature: Creature,
-  expected: Float32Array,
-): Map<number, DiscoverRecord> {
-  const recorder = new ErrorRecorder(creature);
-  try {
-    return recorder.record(expected);
-  } finally {
-    recorder.free();
-  }
-}
 
 /**
  * Test-only injection seam for {@link evolveDir} (Issue #2902), also accepted
