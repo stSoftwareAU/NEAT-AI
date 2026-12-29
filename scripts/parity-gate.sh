@@ -106,7 +106,7 @@ if [ "$DRY_RUN" = true ]; then
   [ "$RUN_POLICY" = true ] && progress "Core dependency policy check"
   [ "$RUN_SYNC" = true ] && progress "WASM package sync from NEAT-AI-core pin"
   [ "$RUN_RUST" = true ] && progress "Rust library build and tests"
-  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + discovery caches + candidate selection + candidate construction + discovery search + discovery cycle)"
+  [ "$RUN_DENO" = true ] && progress "Deno parity tests (WASM/JS scoring + MSE + creature JSON + mutation + breeding + discovery caches + candidate selection + candidate construction + discovery search + discovery cycle + discovery replay)"
   echo ""
   echo "Total: $TOTAL step(s)"
   exit 0
@@ -154,7 +154,8 @@ if [ "$RUN_DENO" = true ]; then
     test/discovery/CandidateSelectionParity.ts \
     test/discovery/CandidateConstructionParity.ts \
     test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts \
-    test/discovery/DiscoveryRunner.ts
+    test/discovery/DiscoveryRunner.ts \
+    test/discovery/DiscoveryReplayRunner.ts
 fi
 
 echo ""

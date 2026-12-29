@@ -101,9 +101,10 @@ the choice of which candidates to try
 ([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)), the making of
 them ([#4470](https://github.com/stSoftwareAU/NEAT-AI/issues/4470)), the
 recording, the choice of neurons to look at and the analysis of them
-([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)), and the whole
-cycle around them
-([#4472](https://github.com/stSoftwareAU/NEAT-AI/issues/4472)), parts of #4455.
+([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)), the whole cycle
+around them ([#4472](https://github.com/stSoftwareAU/NEAT-AI/issues/4472)), and
+the replay of what helped before
+([#4473](https://github.com/stSoftwareAU/NEAT-AI/issues/4473)), parts of #4455.
 
 ## 🔌 The smallest public interface
 

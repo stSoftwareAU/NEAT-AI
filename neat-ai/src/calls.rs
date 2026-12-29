@@ -49,8 +49,6 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "discovery.run" => cycle::run(&request)?,
         "discovery.replay" => replay::replay(&request)?,
         "discovery.addSynapses" => construction::add_synapses(&request)?,
-        "discovery.applyEntry" => construction::apply_entry(&request)?,
-        "discovery.isAlreadyApplied" => construction::already_applied(&request)?,
         "discovery.clearIndex" => {
             index::forget(&request)?;
             vec![]
@@ -59,20 +57,7 @@ pub fn answer(request: &str) -> Result<String, Error> {
             let count = index::of(&request)?.count();
             vec![("count", JsonValue::Number(count as f64))]
         }
-        "discovery.listSuccesses" => {
-            let entries = success_cache::list(request.path("cacheDir")?)?;
-            let entries = entries.into_iter().map(JsonValue::Object).collect();
-            vec![("entries", JsonValue::Array(entries))]
-        }
-        "discovery.archiveSuccess" => {
-            success_cache::archive(
-                request.path("cacheDir")?,
-                request.text("changeType")?,
-                request.text("key")?,
-            )?;
-            vec![]
-        }
-        // The TypeScript package stopped making the calls below with Issue #4472 or
+        // The TypeScript package stopped making the calls below with Issue #4473 or
         // before. Older packages and the tests still do. They go with version 1 of
         // the contract.
         "discovery.cacheKey" => {
@@ -128,6 +113,21 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "discovery.buildCandidates" => construction::build_candidates(&request)?,
         "discovery.selectCandidates" => select_candidates(&request)?,
         "discovery.pruneSuccesses" => construction::prune(&request)?,
+        "discovery.applyEntry" => construction::apply_entry(&request)?,
+        "discovery.isAlreadyApplied" => construction::already_applied(&request)?,
+        "discovery.listSuccesses" => {
+            let entries = success_cache::list(request.path("cacheDir")?)?;
+            let entries = entries.into_iter().map(JsonValue::Object).collect();
+            vec![("entries", JsonValue::Array(entries))]
+        }
+        "discovery.archiveSuccess" => {
+            success_cache::archive(
+                request.path("cacheDir")?,
+                request.text("changeType")?,
+                request.text("key")?,
+            )?;
+            vec![]
+        }
         "discovery.supplementFromCache" => construction::supplement(&request)?,
         "discovery.combineSuccesses" => construction::combine(&request)?,
         "discovery.indexedKeys" => {

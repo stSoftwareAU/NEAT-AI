@@ -118,7 +118,8 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/discovery/CandidateSelectionParity.ts \
   test/discovery/CandidateConstructionParity.ts \
   test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts \
-  test/discovery/DiscoveryRunner.ts
+  test/discovery/DiscoveryRunner.ts \
+  test/discovery/DiscoveryReplayRunner.ts
 ```
 
 Runs the TypeScript-side tests that cross the native boundary:
@@ -193,6 +194,10 @@ Runs the TypeScript-side tests that cross the native boundary:
   hold afterwards, that a change which failed is not tried again, that the same
   seed gives the same answer, and that a damaged cache file stops the run and is
   named.
+- `test/discovery/DiscoveryReplayRunner.ts` — whole replays, the way
+  `Creature.discoveryReplayDir()` makes them, which moved to the `neat-ai` crate
+  (Issue #4473): that what helped before helps again, that a change which no
+  longer does is filed away, and that a deadline or an abort signal ends it.
 
 Step 3 holds the comparisons for the search, because an analysis needs a GPU. It
 replays 14 searches that the TypeScript made, with the answers that it got
@@ -207,6 +212,11 @@ with the errors that each creature got (`discovery_cycle_end_to_end_parity` in
 choice of the best, the same cache and archive files, and the same log. The
 tests beside it change the number of threads and the order in which creatures
 are done, and stop the cycle, fail an evaluation or damage a cache file.
+
+Step 3 also makes 56 replays of the success cache again that the TypeScript made
+(`discovery_replay_queue_parity` in `tests/replay.rs`), with the same scoring
+order, answer, files and log. The tests beside it stop a replay, fail an
+evaluation or damage an entry.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 

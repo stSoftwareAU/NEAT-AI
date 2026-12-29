@@ -6,118 +6,13 @@ import { exportJSON } from "@creature/CreatureSerialization.ts";
 import type { DiscoveryDirResult } from "@discovery/DiscoveryRunner.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
-import type { Logger } from "@utils/Logger.ts";
-import { closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 import { Costs } from "../../src/Costs.ts";
+import { HOW, names, withData } from "./_withData.ts";
 
 /**
  * A whole discovery cycle through the Rust library: the options that reach it,
  * the answer, and the files. `neat-ai/tests/cycle.rs` has the rules it goes by.
- *
- * The search finds other activation functions without a GPU. Of those that it
- * proposes for this creature, one helps and one makes things worse.
  */
-
-// The library may hold a handle that outlives a test.
-const HOW = { sanitizeResources: false, sanitizeOps: false };
-
-const FILE = "samples.bin";
-
-function makeCreature(): Creature {
-  return Creature.fromJSON({
-    input: 2,
-    output: 1,
-    neurons: [
-      { type: "hidden", uuid: "hidden-1", squash: "SINUSOID", bias: 0.1 },
-      { type: "hidden", uuid: "hidden-2", squash: "SINUSOID", bias: -0.1 },
-      { type: "output", uuid: "output-0", squash: "TANH", bias: 0 },
-    ],
-    synapses: [
-      { fromUUID: "input-0", toUUID: "hidden-1", weight: 3 },
-      { fromUUID: "input-1", toUUID: "hidden-2", weight: -2 },
-      { fromUUID: "hidden-1", toUUID: "hidden-2", weight: 0.3 },
-      { fromUUID: "hidden-1", toUUID: "output-0", weight: 1 },
-      { fromUUID: "hidden-2", toUUID: "output-0", weight: 0.5 },
-    ],
-  });
-}
-
-/** How far apart the two inputs are, for a grid of them. */
-function samples(): Uint8Array<ArrayBuffer> {
-  const side = [0, 1, 2, 3, 4, 5, 6, 7].map((at) => at / 8);
-  const records = side.flatMap((a) => side.map((b) => [a, b, Math.abs(a - b)]));
-  return new Uint8Array(Float32Array.from(records.flat()).buffer);
-}
-
-interface Setting {
-  creature: Creature;
-  data: string;
-  successes: string;
-  failures: string;
-  lines: string[];
-  discover: (options?: NeatOptions) => Promise<DiscoveryDirResult>;
-}
-
-/** Gives `look` a folder with training data and two empty caches. */
-async function withData(
-  look: (setting: Setting) => Promise<void>,
-): Promise<void> {
-  const folder = await Deno.makeTempDir({ prefix: "discovery-runner-" });
-  const data = join(folder, "data");
-  const searches = join(folder, "searches");
-  const successes = join(folder, "successes");
-  const failures = join(folder, "failures");
-  const lines: string[] = [];
-  const log = (...parts: unknown[]) => void lines.push(parts.join(" "));
-  const logger: Logger = { debug: log, info: log, warn: log, error: log };
-  const creature = makeCreature();
-  const archives: string[] = [];
-  try {
-    await Deno.mkdir(data);
-    await Deno.mkdir(searches);
-    await Deno.writeFile(join(data, FILE), samples());
-    await look({
-      creature,
-      data,
-      successes,
-      failures,
-      lines,
-      discover: async (options) => {
-        const result = await creature.discoveryDir(data, {
-          costName: "MSE",
-          threads: 2,
-          discoverySampleRate: 1,
-          discoveryRecordTimeOutMinutes: 1,
-          discoveryAnalysisTimeoutMinutes: 1,
-          discoveryBaseDirectory: searches,
-          discoverySuccessCacheDir: successes,
-          discoveryFailureCacheDir: failures,
-          log: 1,
-          logger,
-          ...options,
-        });
-        if (result.candidateArchiveDir) {
-          archives.push(result.candidateArchiveDir);
-        }
-        return result;
-      },
-    });
-    assertEquals(await names(searches), [], "no search stays behind");
-    assertEquals(await names(data), [FILE]);
-  } finally {
-    await Promise.all(
-      [folder, ...archives].map((path) =>
-        Deno.remove(path, { recursive: true })
-      ),
-    );
-    closeNeatAiLibrary();
-  }
-}
-
-async function names(folder: string): Promise<string[]> {
-  const entries = await Array.fromAsync(Deno.readDir(folder));
-  return entries.map(({ name }) => name);
-}
 
 /** The changes of activation function that were tried and turned out `improved`. */
 function squashes({ evaluations }: DiscoveryDirResult, improved: boolean) {
