@@ -318,6 +318,10 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4549:** `createNeatConfig()` works before the WebAssembly is loaded,
+  and without it. Since 9.1.122 it stopped with "requires the NEAT-AI-core WASM
+  bundle".
+
 - **Issue #4523:** training a forward-only creature with synthetic synapses no
   longer fails when its neurons are not listed in order of depth. Pairs that
   would run backward are left out.
