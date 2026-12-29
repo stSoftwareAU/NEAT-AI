@@ -35,6 +35,12 @@ function makeCandidate(
 
 const ALL_CACHED = () => true;
 
+/** How many cached candidates the log says are tried again. */
+function retried(lines: string[]): number | undefined {
+  const line = lines.find((line) => line.startsWith("failure-cache bypass"));
+  return line === undefined ? undefined : parseInt(line.split(": ")[1]);
+}
+
 Deno.test("filterCandidatesForEvaluation: drought bypass re-admits cached candidates for evaluation", () => {
   const config = makeConfig({
     discoveryMinCandidatesPerCategory: {
@@ -51,7 +57,7 @@ Deno.test("filterCandidatesForEvaluation: drought bypass re-admits cached candid
     makeCandidate("add-neurons", 0.5, "cached-2"),
   ];
 
-  const { filtered, diagnostics } = filterCandidatesForEvaluation(
+  const { filtered, lines } = filterCandidatesForEvaluation(
     candidates,
     1,
     config,
@@ -65,7 +71,7 @@ Deno.test("filterCandidatesForEvaluation: drought bypass re-admits cached candid
 
   // At least one candidate must reach evaluation despite the full failure cache.
   assert(filtered.length >= 1, "expected at least one candidate after bypass");
-  assertEquals(diagnostics?.failureCacheBypass?.count, 1);
+  assertEquals(retried(lines), 1);
 });
 
 Deno.test("filterCandidatesForEvaluation: drought bypass selects the highest-value cached candidate", () => {
@@ -85,7 +91,7 @@ Deno.test("filterCandidatesForEvaluation: drought bypass selects the highest-val
   ];
 
   // threadCount 1 → top-K = 1, so only the highest expected reduction is rescued.
-  const { filtered, diagnostics } = filterCandidatesForEvaluation(
+  const { filtered, lines } = filterCandidatesForEvaluation(
     candidates,
     1,
     config,
@@ -97,7 +103,7 @@ Deno.test("filterCandidatesForEvaluation: drought bypass selects the highest-val
     },
   );
 
-  assertEquals(diagnostics?.failureCacheBypass?.count, 1);
+  assertEquals(retried(lines), 1);
   assertEquals(filtered.length, 1);
   assertEquals(filtered[0].change.description, "high");
 });
@@ -119,14 +125,14 @@ Deno.test("filterCandidatesForEvaluation: top-K scales with thread count", () =>
   ];
 
   // threadCount 2 → top-K = 2 cached candidates re-admitted.
-  const { diagnostics } = filterCandidatesForEvaluation(candidates, 2, config, {
+  const { lines } = filterCandidatesForEvaluation(candidates, 2, config, {
     failureCacheDir: "/tmp/failure-cache",
     isCandidateCached: ALL_CACHED,
     random: () => 0,
     droughtEscalationActive: true,
   });
 
-  assertEquals(diagnostics?.failureCacheBypass?.count, 2);
+  assertEquals(retried(lines), 2);
 });
 
 Deno.test("filterCandidatesForEvaluation: no bypass when drought escalation inactive", () => {
@@ -145,7 +151,7 @@ Deno.test("filterCandidatesForEvaluation: no bypass when drought escalation inac
   ];
 
   // Drought not active → cached candidates dropped as before.
-  const { filtered, diagnostics } = filterCandidatesForEvaluation(
+  const { filtered, lines } = filterCandidatesForEvaluation(
     candidates,
     1,
     config,
@@ -158,7 +164,7 @@ Deno.test("filterCandidatesForEvaluation: no bypass when drought escalation inac
   );
 
   assertEquals(filtered.length, 0);
-  assertEquals(diagnostics?.failureCacheBypass, undefined);
+  assertEquals(retried(lines), undefined);
 });
 
 Deno.test("filterCandidatesForEvaluation: no bypass when option disabled even during drought", () => {
@@ -177,7 +183,7 @@ Deno.test("filterCandidatesForEvaluation: no bypass when option disabled even du
     makeCandidate("add-neurons", 0.5, "cached-2"),
   ];
 
-  const { filtered, diagnostics } = filterCandidatesForEvaluation(
+  const { filtered, lines } = filterCandidatesForEvaluation(
     candidates,
     1,
     config,
@@ -190,7 +196,7 @@ Deno.test("filterCandidatesForEvaluation: no bypass when option disabled even du
   );
 
   assertEquals(filtered.length, 0);
-  assertEquals(diagnostics?.failureCacheBypass, undefined);
+  assertEquals(retried(lines), undefined);
 });
 
 Deno.test("filterCandidatesForEvaluation: non-cached candidates are unaffected by drought bypass", () => {
@@ -209,7 +215,7 @@ Deno.test("filterCandidatesForEvaluation: non-cached candidates are unaffected b
   ];
 
   // Nothing is cached → bypass is a no-op, both fresh candidates flow through.
-  const { filtered, diagnostics } = filterCandidatesForEvaluation(
+  const { filtered, lines } = filterCandidatesForEvaluation(
     candidates,
     1,
     config,
@@ -222,7 +228,7 @@ Deno.test("filterCandidatesForEvaluation: non-cached candidates are unaffected b
   );
 
   assertEquals(filtered.length, 2);
-  assertEquals(diagnostics?.failureCacheBypass, undefined);
+  assertEquals(retried(lines), undefined);
 });
 
 Deno.test("createNeatConfig: discoveryFailureCacheBypassOnDrought defaults to true", () => {
