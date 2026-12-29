@@ -234,6 +234,7 @@ Deno.test("training with syntheticSynapses=true and IF neuron produces valid cre
       targetError: 0.01,
       syntheticSynapses: true,
       disableRandomSamples: true,
+      trainer: "ordinary",
     }, cost);
 
     assert(result, "Training should return a result");
@@ -277,6 +278,7 @@ Deno.test("training with syntheticSynapses=true and IF neuron, single iteration"
       targetError: 0.01,
       syntheticSynapses: true,
       disableRandomSamples: true,
+      trainer: "ordinary",
     }, cost);
 
     assert(result, "Training should return a result");
@@ -314,6 +316,7 @@ Deno.test("training with syntheticSynapses=true and MAXIMUM neuron produces vali
       targetError: 0.01,
       syntheticSynapses: true,
       disableRandomSamples: true,
+      trainer: "ordinary",
     }, cost);
 
     assert(result, "Training should return a result");
@@ -347,6 +350,7 @@ Deno.test("training with syntheticSynapses=true and MINIMUM neuron produces vali
       targetError: 0.01,
       syntheticSynapses: true,
       disableRandomSamples: true,
+      trainer: "ordinary",
     }, cost);
 
     assert(result, "Training should return a result");
@@ -476,6 +480,7 @@ Deno.test("syntheticSynapses with well-connected IDENTITY network trains without
       targetError: 0,
       syntheticSynapses: true,
       disableRandomSamples: true,
+      trainer: "ordinary",
     }, cost);
 
     assert(result, "Training should return a result");

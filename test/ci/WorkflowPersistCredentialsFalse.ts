@@ -9,8 +9,8 @@
  *
  * Fix: every checkout that uses `secrets.ACTIONS_PUSH` (a privileged
  * PAT) MUST set `persist-credentials: false`. The PAT is then
- * re-introduced only at push time via a per-command auth header or
- * credential helper so it never lives on disk.
+ * handed only to the push step, NEAT-AI-core's `bot-push`
+ * (`test/ci/BotPushWorkflows.ts`), so it never lives on disk.
  */
 
 import { assert, assertEquals } from "@std/assert";
@@ -337,8 +337,8 @@ Deno.test(
  * Every `actions/checkout` step in `.github/workflows/` must set
  * `persist-credentials: false`. No workflow in this repo pushes over the
  * checkout credential — the two that do push (`quality.yml`,
- * `update-package-version.yml`) re-introduce `secrets.ACTIONS_PUSH` per
- * command: both via a credential helper (Issues #4400 and #4401).
+ * `update-package-version.yml`) hand `secrets.ACTIONS_PUSH` to NEAT-AI-core's
+ * `bot-push`, which gives it to git per command (Issues #4400 and #4401).
  * `deno-outdated.yml` lets `peter-evans/create-pull-request` authenticate with
  * its own `token:` input.
  */
@@ -393,61 +393,5 @@ Deno.test(
         "token is never written to .git/config where a later step could read " +
         `it. Offending checkouts:\n  ${offenders.join("\n  ")}`,
     );
-  },
-);
-
-function isGitPushStep(step: Step): boolean {
-  if (typeof step.run !== "string") return false;
-  return /\bgit\b/.test(step.run) && /\bpush\s+origin\b/.test(step.run);
-}
-
-Deno.test(
-  "quality.yml push step re-introduces ACTIONS_PUSH via env (Issue #2727)",
-  async () => {
-    const wf = await readWorkflow(".github/workflows/quality.yml");
-    const steps = collectSteps(wf);
-    const pushSteps = steps.filter(isGitPushStep);
-    assert(
-      pushSteps.length > 0,
-      "quality.yml expected at least one push step that runs git push",
-    );
-    for (const step of pushSteps) {
-      const envVals = Object.values(step.env ?? {}).join("\n");
-      assert(
-        /secrets\.ACTIONS_PUSH/.test(envVals),
-        `quality.yml push step "${step.name ?? "<unnamed>"}" must re-` +
-          "introduce secrets.ACTIONS_PUSH via the step env: map so the PAT " +
-          "is only in scope for the push itself, not for any earlier step " +
-          "that runs PR-controlled code.",
-      );
-      // `test/ci/QualityWorkflowPushCredentials.ts` runs the step and checks
-      // git gets the PAT from a per-command credential helper (Issue #4400).
-    }
-  },
-);
-
-Deno.test(
-  "update-package-version.yml push step re-introduces ACTIONS_PUSH via env (Issue #2727)",
-  async () => {
-    const wf = await readWorkflow(
-      ".github/workflows/update-package-version.yml",
-    );
-    const steps = collectSteps(wf);
-    const pushSteps = steps.filter(isGitPushStep);
-    assert(
-      pushSteps.length > 0,
-      "update-package-version.yml expected at least one push step",
-    );
-    for (const step of pushSteps) {
-      const envVals = Object.values(step.env ?? {}).join("\n");
-      assert(
-        /secrets\.ACTIONS_PUSH/.test(envVals),
-        `update-package-version.yml push step "${
-          step.name ?? "<unnamed>"
-        }" must re-introduce secrets.ACTIONS_PUSH via the step env: map.`,
-      );
-      // `test/ci/VersionBumpPushFailsLoud.ts` runs the step and checks the PAT
-      // reaches git only through the credential helper (Issue #4401).
-    }
   },
 );
