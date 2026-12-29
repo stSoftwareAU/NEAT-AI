@@ -1,0 +1,920 @@
+{
+  "recordedFrom": "2fd7f206bf379276fb0bb728821c1fcb0cf827c9",
+  "now": "2026-12-28T17:05:09.120345678Z",
+  "entries": [
+    {
+      "name": "add-neurons",
+      "path": "add-neurons/v2_add-neurons_input-0_output-1_TANH_e-1_e0_e-2.json",
+      "focal": "output-1",
+      "indexed": 1,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-neurons_input-0_output-1_TANH_e-1_e0_e-2\",\n  \"changeType\": \"add-neurons\",\n  \"description\": \"Add neuron\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"neuronDetails\": {\n      \"addedNeuronShortID\": \"abc\",\n      \"fromNeuronUuid\": \"input-0\",\n      \"toNeuronUuid\": \"output-1\",\n      \"incomingWeight\": 0.25,\n      \"outgoingWeight\": -1.5,\n      \"bias\": 0.01,\n      \"squash\": \"TANH\"\n    },\n    \"neuronCandidate\": {\n      \"fromNeuronUuid\": \"input-0\",\n      \"toNeuronUuid\": \"output-1\",\n      \"incomingWeight\": 0.25,\n      \"outgoingWeight\": -1.5,\n      \"bias\": 0.01,\n      \"squash\": \"TANH\",\n      \"errorReduction\": 0.001\n    }\n  }\n}"
+    },
+    {
+      "name": "add-neurons-same-bucket",
+      "path": "add-neurons/v2_add-neurons_input-0_output-1_TANH_e-1_e0_e-2.json",
+      "focal": "output-1",
+      "indexed": 1,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-neurons_input-0_output-1_TANH_e-1_e0_e-2\",\n  \"changeType\": \"add-neurons\",\n  \"description\": \"Collides with add-neurons\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"neuronDetails\": {\n      \"addedNeuronShortID\": \"abc\",\n      \"fromNeuronUuid\": \"input-0\",\n      \"toNeuronUuid\": \"output-1\",\n      \"incomingWeight\": -0.99,\n      \"outgoingWeight\": 9.9,\n      \"bias\": -0.0999,\n      \"squash\": \"TANH\"\n    }\n  }\n}"
+    },
+    {
+      "name": "add-neurons-zero-and-extreme-weights",
+      "path": "add-neurons/v2_add-neurons_input-0_output-1_TANH_e-999_e308_e-324.json",
+      "focal": "output-1",
+      "indexed": 1,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-neurons_input-0_output-1_TANH_e-999_e308_e-324\",\n  \"changeType\": \"add-neurons\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"neuronDetails\": {\n      \"addedNeuronShortID\": \"abc\",\n      \"fromNeuronUuid\": \"input-0\",\n      \"toNeuronUuid\": \"output-1\",\n      \"incomingWeight\": 0,\n      \"outgoingWeight\": 1.7976931348623157e+308,\n      \"bias\": 5e-324,\n      \"squash\": \"TANH\"\n    }\n  }\n}"
+    },
+    {
+      "name": "add-neurons-no-endpoints",
+      "path": "add-neurons/v2_add-neurons_TANH_e-1_e0_e-2.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-neurons_TANH_e-1_e0_e-2\",\n  \"changeType\": \"add-neurons\",\n  \"description\": \"x\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\"\n}"
+    },
+    {
+      "name": "add-neurons-unknown-target",
+      "path": "add-neurons/v2_add-neurons_input-0_nowhere_TANH_e-1_e0_e-2.json",
+      "focal": "nowhere",
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-neurons_input-0_nowhere_TANH_e-1_e0_e-2\",\n  \"changeType\": \"add-neurons\",\n  \"description\": \"x\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"neuronDetails\": {\n      \"addedNeuronShortID\": \"abc\",\n      \"fromNeuronUuid\": \"input-0\",\n      \"toNeuronUuid\": \"nowhere\",\n      \"incomingWeight\": 0.25,\n      \"outgoingWeight\": -1.5,\n      \"bias\": 0.01,\n      \"squash\": \"TANH\"\n    }\n  }\n}"
+    },
+    {
+      "name": "add-neurons-into-constant",
+      "path": "add-neurons/v2_add-neurons_input-0_constant-1_TANH_e-1_e0_e-2.json",
+      "focal": "constant-1",
+      "indexed": 1,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-neurons_input-0_constant-1_TANH_e-1_e0_e-2\",\n  \"changeType\": \"add-neurons\",\n  \"description\": \"x\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"neuronDetails\": {\n      \"addedNeuronShortID\": \"abc\",\n      \"fromNeuronUuid\": \"input-0\",\n      \"toNeuronUuid\": \"constant-1\",\n      \"incomingWeight\": 0.25,\n      \"outgoingWeight\": -1.5,\n      \"bias\": 0.01,\n      \"squash\": \"TANH\"\n    }\n  }\n}"
+    },
+    {
+      "name": "add-neurons-into-input",
+      "path": "add-neurons/v2_add-neurons_input-0_input-2_TANH_e-1_e0_e-2.json",
+      "focal": "input-2",
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-neurons_input-0_input-2_TANH_e-1_e0_e-2\",\n  \"changeType\": \"add-neurons\",\n  \"description\": \"x\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"neuronDetails\": {\n      \"addedNeuronShortID\": \"abc\",\n      \"fromNeuronUuid\": \"input-0\",\n      \"toNeuronUuid\": \"input-2\",\n      \"incomingWeight\": 0.25,\n      \"outgoingWeight\": -1.5,\n      \"bias\": 0.01,\n      \"squash\": \"TANH\"\n    }\n  }\n}"
+    },
+    {
+      "name": "add-neurons-without-details",
+      "path": "add-neurons/v2_add-neurons_n_1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11_IDENTITY_e2_n_Hidden_2_LOGISTIC_e-999_n_hidden-10_TANH_e-1_n_hidden-2_ReLU_e-3_n_output-0_IDENTITY_e-1_n_dda76f1f4836f9b34ab9d2e526a0b915b8df8427.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-neurons_n_1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11_IDENTITY_e2_n_Hidden_2_LOGISTIC_e-999_n_hidden-10_TANH_e-1_n_hidden-2_ReLU_e-3_n_output-0_IDENTITY_e-1_n_dda76f1f4836f9b34ab9d2e526a0b915b8df8427\",\n  \"changeType\": \"add-neurons\",\n  \"description\": \"x\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "add-synapses",
+      "path": "add-synapses/v2_add-synapses_n_1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11_IDENTITY_e2_n_Hidden_2_LOGISTIC_e-999_n_hidden-10_TANH_e-1_n_hidden-2_ReLU_e-3_n_output-0_IDENTITY_e-1_n_96231bf26c4eed89f0390a7a18f2f758f89e203c.json",
+      "focal": "output-0",
+      "indexed": 1,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-synapses_n_1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11_IDENTITY_e2_n_Hidden_2_LOGISTIC_e-999_n_hidden-10_TANH_e-1_n_hidden-2_ReLU_e-3_n_output-0_IDENTITY_e-1_n_96231bf26c4eed89f0390a7a18f2f758f89e203c\",\n  \"changeType\": \"add-synapses\",\n  \"description\": \"Add synapse\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"synapseCandidate\": {\n      \"fromNeuronUuid\": \"input-2\",\n      \"toNeuronUuid\": \"output-0\",\n      \"weight\": 0.4\n    }\n  }\n}"
+    },
+    {
+      "name": "add-synapses-no-sample-size",
+      "path": "add-synapses/v2_add-synapses_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1_s_input-1-_output-0_e-7.json",
+      "focal": "output-0",
+      "indexed": 1,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-synapses_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1_s_input-1-_output-0_e-7\",\n  \"changeType\": \"add-synapses\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"synapseCandidate\": {\n      \"fromNeuronUuid\": \"input-1\",\n      \"toNeuronUuid\": \"output-0\",\n      \"weight\": 1e-7\n    }\n  }\n}"
+    },
+    {
+      "name": "add-synapses-without-candidate",
+      "path": "add-synapses/v2_add-synapses_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1_s_input-1-_output-0_e0.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_add-synapses_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1_s_input-1-_output-0_e0\",\n  \"changeType\": \"add-synapses\",\n  \"description\": \"no candidate\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "change-squash",
+      "path": "change-squash/v2_change-squash_n_a_SINE_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": "a",
+      "indexed": 1,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_change-squash_n_a_SINE_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"change-squash\",\n  \"description\": \"TANH -> SINE\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"squashCandidate\": {\n      \"neuronUuid\": \"a\",\n      \"squash\": \"SINE\",\n      \"errorReduction\": 1e-9\n    }\n  }\n}"
+    },
+    {
+      "name": "change-squash-long-key",
+      "path": "change-squash/v2_change-squash_n_1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11_IDENTITY_e2_n_Hidden_2_LOGISTIC_e-999_n_hidden-10_TANH_e-1_n_hidden-2_SINE_e-3_n_output-0_IDENTITY_e-1_d546a5bc3c558d4eb8392d3fa8728cd9378d45c0.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_change-squash_n_1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11_IDENTITY_e2_n_Hidden_2_LOGISTIC_e-999_n_hidden-10_TANH_e-1_n_hidden-2_SINE_e-3_n_output-0_IDENTITY_e-1_d546a5bc3c558d4eb8392d3fa8728cd9378d45c0\",\n  \"changeType\": \"change-squash\",\n  \"description\": \"ReLU -> SINE\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "remove-low-impact",
+      "path": "remove-low-impact/v2_remove-low-impact_hidden-2.json",
+      "focal": "hidden-2",
+      "indexed": 1,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_remove-low-impact_hidden-2\",\n  \"changeType\": \"remove-low-impact\",\n  \"description\": \"Remove\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": \"hidden-2\",\n      \"impact\": 0.00001\n    }\n  }\n}"
+    },
+    {
+      "name": "remove-low-impact-without-candidate",
+      "path": "remove-low-impact/v2_remove-low-impact_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_remove-low-impact_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"remove-low-impact\",\n  \"description\": \"Remove\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "remove-neuron",
+      "path": "remove-neuron/v2_remove-neuron_Hidden_2.json",
+      "focal": "Hidden_2",
+      "indexed": 1,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_remove-neuron_Hidden_2\",\n  \"changeType\": \"remove-neuron\",\n  \"description\": \"Harmful\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"harmfulNeuronCandidate\": {\n      \"neuronUuid\": \"Hidden_2\",\n      \"harm\": 0.5\n    }\n  }\n}"
+    },
+    {
+      "name": "remove-neuron-both-candidates",
+      "path": "remove-neuron/v2_remove-neuron_first.json",
+      "focal": "second",
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_remove-neuron_first\",\n  \"changeType\": \"remove-neuron\",\n  \"description\": \"Both\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": \"first\"\n    },\n    \"harmfulNeuronCandidate\": {\n      \"neuronUuid\": \"second\"\n    }\n  }\n}"
+    },
+    {
+      "name": "remove-synapse",
+      "path": "remove-synapse/v2_remove-synapse_hidden-2_output-0.json",
+      "focal": "output-0",
+      "indexed": 1,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_remove-synapse_hidden-2_output-0\",\n  \"changeType\": \"remove-synapse\",\n  \"description\": \"Remove synapse\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"harmfulSynapseCandidate\": {\n      \"fromNeuronUuid\": \"hidden-2\",\n      \"toNeuronUuid\": \"output-0\",\n      \"weight\": 0.4\n    },\n    \"synapseDetails\": {\n      \"fromNeuronUuid\": \"hidden-2\",\n      \"toNeuronUuid\": \"output-0\"\n    }\n  }\n}"
+    },
+    {
+      "name": "remove-synapse-no-endpoints",
+      "path": "remove-synapse/v2_remove-synapse.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_remove-synapse\",\n  \"changeType\": \"remove-synapse\",\n  \"description\": \"x\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\"\n}"
+    },
+    {
+      "name": "cache-informed-removal",
+      "path": "cache-informed-removal/v2_cache-informed-removal_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_cache-informed-removal_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"cache-informed-removal\",\n  \"description\": \"Several\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "coordinated-every-operation",
+      "path": "coordinated-structural/v2_coordinated-structural_d416dffcc92035f1d3d10d000f50556afecb5bef.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_coordinated-structural_d416dffcc92035f1d3d10d000f50556afecb5bef\",\n  \"changeType\": \"coordinated-structural\",\n  \"description\": \"Coordinated\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"coordinatedStructuralCandidate\": {\n      \"operations\": [\n        {\n          \"type\": \"removeSynapse\",\n          \"fromNeuronUuid\": \"hidden-2\",\n          \"toNeuronUuid\": \"output-0\"\n        },\n        {\n          \"type\": \"addSynapse\",\n          \"fromNeuronUuid\": \"input-0\",\n          \"toNeuronUuid\": \"output-0\",\n          \"weight\": -0.031\n        },\n        {\n          \"type\": \"addNeuron\",\n          \"neuronUuid\": \"n1\",\n          \"neuronType\": \"hidden\",\n          \"squash\": \"TANH\",\n          \"bias\": 12,\n          \"insertBeforeNeuronUuid\": \"output-0\"\n        },\n        {\n          \"type\": \"removeNeuron\",\n          \"neuronUuid\": \"Hidden_2\"\n        },\n        {\n          \"type\": \"changeSquash\",\n          \"neuronUuid\": \"hidden-10\",\n          \"squash\": \"SINE\"\n        },\n        {\n          \"type\": \"setBias\",\n          \"neuronUuid\": \"hidden-10\",\n          \"bias\": 0\n        },\n        {\n          \"type\": \"setWeight\",\n          \"fromNeuronUuid\": \"hidden-10\",\n          \"toNeuronUuid\": \"output-1\",\n          \"weight\": 1e+21\n        }\n      ],\n      \"expectedErrorReduction\": 0.0125,\n      \"comment\": \"kept\"\n    }\n  }\n}"
+    },
+    {
+      "name": "coordinated-missing-fields",
+      "path": "coordinated-structural/v2_coordinated-structural_e9687958ef54f4b2f0dad64bcca9e84ead3c5255.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_coordinated-structural_e9687958ef54f4b2f0dad64bcca9e84ead3c5255\",\n  \"changeType\": \"coordinated-structural\",\n  \"description\": \"Coordinated\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\"\n}"
+    },
+    {
+      "name": "coordinated-odd-operations",
+      "path": "coordinated-structural/v2_coordinated-structural_d22d7bf82b3146702a93bee1fc3430fb5190bebf.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_coordinated-structural_d22d7bf82b3146702a93bee1fc3430fb5190bebf\",\n  \"changeType\": \"coordinated-structural\",\n  \"description\": \"Coordinated\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\"\n}"
+    },
+    {
+      "name": "coordinated-weight-in-same-bucket",
+      "path": "coordinated-structural/v2_coordinated-structural_83d6069cb0585dbfba9ec94dd5e1c9aa458343b5.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_coordinated-structural_83d6069cb0585dbfba9ec94dd5e1c9aa458343b5\",\n  \"changeType\": \"coordinated-structural\",\n  \"description\": \"Coordinated\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\"\n}"
+    },
+    {
+      "name": "coordinated-weight-in-same-bucket-again",
+      "path": "coordinated-structural/v2_coordinated-structural_83d6069cb0585dbfba9ec94dd5e1c9aa458343b5.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_coordinated-structural_83d6069cb0585dbfba9ec94dd5e1c9aa458343b5\",\n  \"changeType\": \"coordinated-structural\",\n  \"description\": \"Coordinated\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\"\n}"
+    },
+    {
+      "name": "coordinated-no-operations",
+      "path": "coordinated-structural/v2_coordinated-structural_9cc32d561dc784c15d58aef30b13326018a545f0.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_coordinated-structural_9cc32d561dc784c15d58aef30b13326018a545f0\",\n  \"changeType\": \"coordinated-structural\",\n  \"description\": \"Coordinated\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\"\n}"
+    },
+    {
+      "name": "coordinated-without-candidate",
+      "path": "coordinated-structural/v2_coordinated-structural_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_coordinated-structural_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"coordinated-structural\",\n  \"description\": \"x\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\"\n}"
+    },
+    {
+      "name": "combo-successful",
+      "path": "combo-successful/v2_combo-successful_n_a_TANH_e0_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_combo-successful_n_a_TANH_e0_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"combo-successful\",\n  \"description\": \"Combined\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "combo-add-remove",
+      "path": "combo-add-remove/v2_combo-add-remove_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_combo-add-remove_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"combo-add-remove\",\n  \"description\": \"never cached\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "combo-add-change",
+      "path": "combo-add-change/v2_combo-add-change_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_combo-add-change_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"combo-add-change\",\n  \"description\": \"never cached\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "combo-all",
+      "path": "combo-all/v2_combo-all_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_combo-all_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"combo-all\",\n  \"description\": \"never cached\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "combo-best-of-category",
+      "path": "combo-best-of-category/v2_combo-best-of-category_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_combo-best-of-category_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"combo-best-of-category\",\n  \"description\": \"never cached\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "no-base-creature",
+      "path": "change-squash/v2_change-squash_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_change-squash_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"change-squash\",\n  \"description\": \"x\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\"\n}"
+    },
+    {
+      "name": "no-original-error",
+      "path": "change-squash/v2_change-squash_n_a_ReLU_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_change-squash_n_a_ReLU_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"change-squash\",\n  \"description\": \"x\",\n  \"originalScore\": -1,\n  \"candidateScore\": -1.5,\n  \"scoreDelta\": -0.5,\n  \"error\": 1.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "metadata-overrides-and-extras",
+      "path": "change-squash/v2_change-squash_n_a_ReLU6_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_change-squash_n_a_ReLU6_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1\",\n  \"changeType\": \"change-squash\",\n  \"description\": \"x\",\n  \"originalScore\": 12345678.5,\n  \"candidateScore\": 0.000001234567891,\n  \"scoreDelta\": 1e+21,\n  \"error\": 1e-7,\n  \"originalError\": 0.1,\n  \"timestamp\": \"replaced\",\n  \"discoveryVersion\": \"older\",\n  \"predictionDetails\": {\n    \"weight\": 1\n  },\n  \"sampleDiagnostics\": [\n    {\n      \"sourceActivation\": 1,\n      \"avgError\": 0.5\n    }\n  ],\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "collation",
+      "path": "change-squash/v2_change-squash_n_a_1_TANH_e0_n_a-1_TANH_e0_n_a-10_TANH_e0_n_a-9_TANH_e0_n_a1_TANH_e0_n_A1_TANH_e0_n_b_TANH_e0_n_B_TANH_e0_n_e_TANH_e0_n_TANH_e0_n_ez_TANH_e0_0c7f7844b89f6d16b236e9f9fc8a9d48ceca7510.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_change-squash_n_a_1_TANH_e0_n_a-1_TANH_e0_n_a-10_TANH_e0_n_a-9_TANH_e0_n_a1_TANH_e0_n_A1_TANH_e0_n_b_TANH_e0_n_B_TANH_e0_n_e_TANH_e0_n_TANH_e0_n_ez_TANH_e0_0c7f7844b89f6d16b236e9f9fc8a9d48ceca7510\",\n  \"changeType\": \"change-squash\",\n  \"description\": \"order\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    },
+    {
+      "name": "unsafe-file-name",
+      "path": "remove-neuron/v2_remove-neuron_.._etc_pass_wd.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_remove-neuron_.._etc_pass_wd\",\n  \"changeType\": \"remove-neuron\",\n  \"description\": \"x\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": \"../__etc//pass wd:é😀__\"\n    }\n  }\n}"
+    },
+    {
+      "name": "typed-synapses",
+      "path": "change-squash/v2_change-squash_n_gate_IF_e-999_n_output-0_IDENTITY_e-999_s_gate-_output-0_e0_s_input-0-_gate_e0_s_input-1-_gate_e0_s_input-2-_gate_e0.json",
+      "focal": null,
+      "indexed": 0,
+      "entry": "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_change-squash_n_gate_IF_e-999_n_output-0_IDENTITY_e-999_s_gate-_output-0_e0_s_input-0-_gate_e0_s_input-1-_gate_e0_s_input-2-_gate_e0\",\n  \"changeType\": \"change-squash\",\n  \"description\": \"IF\",\n  \"originalScore\": -0.5,\n  \"candidateScore\": -0.625,\n  \"scoreDelta\": -0.125,\n  \"error\": 0.625,\n  \"originalError\": 0.5,\n  \"timestamp\": \"2026-12-28T17:05:09.120345678Z\",\n  \"rustRequest\": {}\n}"
+    }
+  ],
+  "collisions": [
+    {
+      "name": "better delta",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "scoreDelta": 0.2,
+        "candidateScore": 0.9
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": 0.1,
+        "scoreDelta": 0.3,
+        "error": 0.5
+      },
+      "replaced": true
+    },
+    {
+      "name": "worse delta",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "scoreDelta": 0.2,
+        "candidateScore": 0.1
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": 0.9,
+        "scoreDelta": 0.1,
+        "error": 0.5
+      },
+      "replaced": false
+    },
+    {
+      "name": "same delta, better score",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "scoreDelta": 0.2,
+        "candidateScore": 0.5
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": 0.6,
+        "scoreDelta": 0.2,
+        "error": 0.5
+      },
+      "replaced": true
+    },
+    {
+      "name": "same delta, worse score",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "scoreDelta": 0.2,
+        "candidateScore": 0.5
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": 0.4,
+        "scoreDelta": 0.2,
+        "error": 0.5
+      },
+      "replaced": false
+    },
+    {
+      "name": "the same again",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "scoreDelta": 0.2,
+        "candidateScore": 0.5
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": 0.5,
+        "scoreDelta": 0.2,
+        "error": 0.5
+      },
+      "replaced": false
+    },
+    {
+      "name": "existing has no delta",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "candidateScore": 0.5
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": 0.1,
+        "scoreDelta": -5,
+        "error": 0.5
+      },
+      "replaced": true
+    },
+    {
+      "name": "existing delta is text",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "scoreDelta": "9",
+        "candidateScore": 0.5
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": 0.1,
+        "scoreDelta": -5,
+        "error": 0.5
+      },
+      "replaced": true
+    },
+    {
+      "name": "same delta, existing has no score",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "scoreDelta": 0.2
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": -5,
+        "scoreDelta": 0.2,
+        "error": 0.5
+      },
+      "replaced": true
+    },
+    {
+      "name": "negative zero",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "scoreDelta": 0,
+        "candidateScore": 0
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": 0,
+        "scoreDelta": 0,
+        "error": 0.5
+      },
+      "replaced": false
+    },
+    {
+      "name": "from no score at all",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "scoreDelta": 0.2,
+        "candidateScore": 0.5
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": 0.4,
+        "scoreDelta": null,
+        "error": 0.5
+      },
+      "replaced": true
+    },
+    {
+      "name": "endless delta was written as null",
+      "existing": {
+        "wireSchemaVersion": 2,
+        "key": "old",
+        "changeType": "change-squash",
+        "scoreDelta": null,
+        "candidateScore": 0.5
+      },
+      "metadata": {
+        "originalScore": 0.1,
+        "candidateScore": 0.4,
+        "scoreDelta": 0.1,
+        "error": 0.5
+      },
+      "replaced": true
+    }
+  ],
+  "folder": [
+    [
+      "add-synapses/v2_with_change.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_with_change\",\n  \"changeType\": \"add-synapses\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\",\n  \"discoveryVersion\": \"0.1.90\",\n  \"actualCreatureChange\": {\n    \"neurons\": [\n      {\n        \"uuid\": \"é\",\n        \"bias\": 1e-7\n      }\n    ],\n    \"synapses\": [],\n    \"note\": \"\\\"quoted\\\" \",\n    \"big\": 1e+21\n  },\n  \"rustRequest\": {\n    \"synapseCandidate\": {\n      \"fromNeuronUuid\": \"input-0\",\n      \"toNeuronUuid\": \"output-0\",\n      \"weight\": -0.1\n    }\n  }\n}"
+    ],
+    [
+      "remove-low-impact/v2_low_a.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_low_a\",\n  \"changeType\": \"remove-low-impact\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": \"hidden-a\"\n    }\n  }\n}"
+    ],
+    [
+      "remove-low-impact/v2_low_a_better.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_low_a_better\",\n  \"changeType\": \"remove-low-impact\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.75,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-02-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": \"hidden-a\"\n    }\n  }\n}"
+    ],
+    [
+      "remove-neuron/v2_harmful_a.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_harmful_a\",\n  \"changeType\": \"remove-neuron\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.75,\n  \"scoreDelta\": 0.75,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-03-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"harmfulNeuronCandidate\": {\n      \"neuronUuid\": \"hidden-a\"\n    }\n  }\n}"
+    ],
+    [
+      "remove-neuron/v2_harmful_b.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_harmful_b\",\n  \"changeType\": \"remove-neuron\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"harmfulNeuronCandidate\": {\n      \"neuronUuid\": \"hidden-b\"\n    }\n  }\n}"
+    ],
+    [
+      "remove-neuron/v2_both.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_both\",\n  \"changeType\": \"remove-neuron\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": \"hidden-c\"\n    },\n    \"harmfulNeuronCandidate\": {\n      \"neuronUuid\": \"hidden-d\"\n    }\n  }\n}"
+    ],
+    [
+      "remove-neuron/v2_null_first.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_null_first\",\n  \"changeType\": \"remove-neuron\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": null\n    },\n    \"harmfulNeuronCandidate\": {\n      \"neuronUuid\": \"hidden-e\"\n    }\n  }\n}"
+    ],
+    [
+      "remove-neuron/v2_empty_first.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_empty_first\",\n  \"changeType\": \"remove-neuron\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": \"\"\n    },\n    \"harmfulNeuronCandidate\": {\n      \"neuronUuid\": \"hidden-f\"\n    }\n  }\n}"
+    ],
+    [
+      "remove-neuron/v2_number.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_number\",\n  \"changeType\": \"remove-neuron\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": 7\n    }\n  }\n}"
+    ],
+    [
+      "remove-neuron/v2_no_request.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_no_request\",\n  \"changeType\": \"remove-neuron\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\"\n}"
+    ],
+    [
+      "remove-neuron/v2_null_request.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_null_request\",\n  \"changeType\": \"remove-neuron\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\",\n  \"rustRequest\": null\n}"
+    ],
+    [
+      "remove-neuron/v2_bare.json",
+      "{\"wireSchemaVersion\":2,\"key\":\"v2_bare\",\"changeType\":\"remove-neuron\",\"scoreDelta\":\"much\",\"rustRequest\":{\"harmfulNeuronCandidate\":{\"neuronUuid\":\"hidden-g\"}}}"
+    ],
+    [
+      "remove-neuron/v1_older.json",
+      "{\n  \"wireSchemaVersion\": 1,\n  \"key\": \"v1_older\",\n  \"changeType\": \"remove-neuron\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"harmfulNeuronCandidate\": {\n      \"neuronUuid\": \"hidden-h\"\n    }\n  }\n}"
+    ],
+    [
+      "remove-neuron/before_versions.json",
+      "{\"key\":\"before_versions\",\"changeType\":\"remove-neuron\",\"rustRequest\":{\"harmfulNeuronCandidate\":{\"neuronUuid\":\"hidden-i\"}}}"
+    ],
+    [
+      "add-synapses/notes.txt",
+      "not an entry"
+    ],
+    [
+      "stray.json",
+      "not an entry"
+    ],
+    [
+      "add-synapses/deeper/v2_x.json",
+      "not an entry"
+    ]
+  ],
+  "listed": [
+    "v2_add-neurons_TANH_e-1_e0_e-2",
+    "v2_add-neurons_input-0_constant-1_TANH_e-1_e0_e-2",
+    "v2_add-neurons_input-0_input-2_TANH_e-1_e0_e-2",
+    "v2_add-neurons_input-0_nowhere_TANH_e-1_e0_e-2",
+    "v2_add-neurons_input-0_output-1_TANH_e-1_e0_e-2",
+    "v2_add-neurons_input-0_output-1_TANH_e-999_e308_e-324",
+    "v2_add-neurons_n_1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11_IDENTITY_e2_n_Hidden_2_LOGISTIC_e-999_n_hidden-10_TANH_e-1_n_hidden-2_ReLU_e-3_n_output-0_IDENTITY_e-1_n_dda76f1f4836f9b34ab9d2e526a0b915b8df8427",
+    "v2_add-synapses_n_1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11_IDENTITY_e2_n_Hidden_2_LOGISTIC_e-999_n_hidden-10_TANH_e-1_n_hidden-2_ReLU_e-3_n_output-0_IDENTITY_e-1_n_96231bf26c4eed89f0390a7a18f2f758f89e203c",
+    "v2_add-synapses_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1_s_input-1-_output-0_e-7",
+    "v2_add-synapses_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1_s_input-1-_output-0_e0",
+    "v2_bare",
+    "v2_both",
+    "v2_cache-informed-removal_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_change-squash_n_1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11_IDENTITY_e2_n_Hidden_2_LOGISTIC_e-999_n_hidden-10_TANH_e-1_n_hidden-2_SINE_e-3_n_output-0_IDENTITY_e-1_d546a5bc3c558d4eb8392d3fa8728cd9378d45c0",
+    "v2_change-squash_n_a_1_TANH_e0_n_a-1_TANH_e0_n_a-10_TANH_e0_n_a-9_TANH_e0_n_a1_TANH_e0_n_A1_TANH_e0_n_b_TANH_e0_n_B_TANH_e0_n_e_TANH_e0_n_TANH_e0_n_ez_TANH_e0_0c7f7844b89f6d16b236e9f9fc8a9d48ceca7510",
+    "v2_change-squash_n_a_ReLU6_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_change-squash_n_a_ReLU_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_change-squash_n_a_SINE_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_change-squash_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_change-squash_n_gate_IF_e-999_n_output-0_IDENTITY_e-999_s_gate-_output-0_e0_s_input-0-_gate_e0_s_input-1-_gate_e0_s_input-2-_gate_e0",
+    "v2_combo-add-change_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_combo-add-remove_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_combo-all_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_combo-best-of-category_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_combo-successful_n_a_TANH_e0_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_coordinated-structural_83d6069cb0585dbfba9ec94dd5e1c9aa458343b5",
+    "v2_coordinated-structural_9cc32d561dc784c15d58aef30b13326018a545f0",
+    "v2_coordinated-structural_d22d7bf82b3146702a93bee1fc3430fb5190bebf",
+    "v2_coordinated-structural_d416dffcc92035f1d3d10d000f50556afecb5bef",
+    "v2_coordinated-structural_e9687958ef54f4b2f0dad64bcca9e84ead3c5255",
+    "v2_coordinated-structural_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_empty_first",
+    "v2_harmful_a",
+    "v2_harmful_b",
+    "v2_low_a",
+    "v2_low_a_better",
+    "v2_no_request",
+    "v2_null_first",
+    "v2_null_request",
+    "v2_number",
+    "v2_remove-low-impact_hidden-2",
+    "v2_remove-low-impact_n_a_TANH_e-1_n_output-0_IDENTITY_e-999_s_a-_output-0_e0_s_input-0-_a_e-1",
+    "v2_remove-neuron_.._etc_pass_wd",
+    "v2_remove-neuron_Hidden_2",
+    "v2_remove-neuron_first",
+    "v2_remove-synapse",
+    "v2_remove-synapse_hidden-2_output-0",
+    "v2_with_change"
+  ],
+  "removals": [
+    {
+      "neuronUuid": "../__etc//pass wd:é😀__",
+      "scoreDelta": -0.125,
+      "candidateScore": -0.625,
+      "originalScore": -0.5,
+      "timestamp": "2026-12-28T17:05:09.120345678Z"
+    },
+    {
+      "neuronUuid": "Hidden_2",
+      "scoreDelta": -0.125,
+      "candidateScore": -0.625,
+      "originalScore": -0.5,
+      "timestamp": "2026-12-28T17:05:09.120345678Z"
+    },
+    {
+      "neuronUuid": "first",
+      "scoreDelta": -0.125,
+      "candidateScore": -0.625,
+      "originalScore": -0.5,
+      "timestamp": "2026-12-28T17:05:09.120345678Z"
+    },
+    {
+      "neuronUuid": "hidden-2",
+      "scoreDelta": -0.125,
+      "candidateScore": -0.625,
+      "originalScore": -0.5,
+      "timestamp": "2026-12-28T17:05:09.120345678Z"
+    },
+    {
+      "neuronUuid": "hidden-a",
+      "scoreDelta": 0.75,
+      "candidateScore": 1.75,
+      "originalScore": 1,
+      "timestamp": "2026-03-02T03:04:05Z"
+    },
+    {
+      "neuronUuid": "hidden-b",
+      "scoreDelta": 0.5,
+      "candidateScore": 1.5,
+      "originalScore": 1,
+      "timestamp": "2026-01-02T03:04:05Z"
+    },
+    {
+      "neuronUuid": "hidden-c",
+      "scoreDelta": 0.5,
+      "candidateScore": 1.5,
+      "originalScore": 1,
+      "timestamp": "2026-01-02T03:04:05Z"
+    },
+    {
+      "neuronUuid": "hidden-e",
+      "scoreDelta": 0.5,
+      "candidateScore": 1.5,
+      "originalScore": 1,
+      "timestamp": "2026-01-02T03:04:05Z"
+    },
+    {
+      "neuronUuid": "hidden-g",
+      "scoreDelta": 0,
+      "candidateScore": 0,
+      "originalScore": 0,
+      "timestamp": ""
+    }
+  ],
+  "obsolete": [
+    [
+      "remove-low-impact/v2_low_a.json",
+      "an older copy"
+    ]
+  ],
+  "moved": [
+    "v2_low_a",
+    "v2_low_a_better",
+    "v2_missing"
+  ],
+  "archived": [
+    [
+      "remove-low-impact/v2_low_a.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_low_a\",\n  \"changeType\": \"remove-low-impact\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.5,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-01-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": \"hidden-a\"\n    }\n  }\n}"
+    ],
+    [
+      "remove-low-impact/v2_low_a_better.json",
+      "{\n  \"wireSchemaVersion\": 2,\n  \"key\": \"v2_low_a_better\",\n  \"changeType\": \"remove-low-impact\",\n  \"originalScore\": 1,\n  \"candidateScore\": 1.5,\n  \"scoreDelta\": 0.75,\n  \"error\": 0.25,\n  \"timestamp\": \"2026-02-02T03:04:05Z\",\n  \"rustRequest\": {\n    \"removalCandidate\": {\n      \"neuronUuid\": \"hidden-a\"\n    }\n  }\n}"
+    ]
+  ],
+  "patterns": [
+    {
+      "case": "add-neurons",
+      "of": "base",
+      "hashes": {
+        "constant-1": "fc646528597db1b968079b96deb6545b1a170114",
+        "hidden-10": "c5591c4ecc7f372d83d43dba2f8092c38949079f",
+        "hidden-2": "0150e4fc1986761ff913af2052aa21fb0281ce18",
+        "Hidden_2": "711a81d196a7b970aa2880fbdacff716725b52c8",
+        "1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11": "95e43d7190a53a986556880e3f2e1c8706ebfe7b",
+        "output-0": "6ce22697512790e72aadc04831266cb5157bb177",
+        "output-1": "8c4d53ddfd27fc4a7a3aacb8ace98a870aed99ba"
+      }
+    },
+    {
+      "case": "add-neurons",
+      "of": "creature",
+      "hashes": {
+        "constant-1": "fc646528597db1b968079b96deb6545b1a170114",
+        "hidden-10": "f3776effecc92536aa75809779985e98ba5449b1",
+        "hidden-2": "0150e4fc1986761ff913af2052aa21fb0281ce18",
+        "Hidden_2": "711a81d196a7b970aa2880fbdacff716725b52c8",
+        "1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11": "8292ebfa484d0ef9502f41cbf7ac73e6ae07bf39",
+        "new-1": "96ba838e4163fd5235ca948e5aa7bfdffa166881",
+        "output-0": "6ce22697512790e72aadc04831266cb5157bb177",
+        "output-1": "32691213fea2b3a58282d57e1d96eb75966a9bf4"
+      }
+    },
+    {
+      "case": "add-neurons-without-details",
+      "of": "creature",
+      "hashes": {
+        "constant-1": "fc646528597db1b968079b96deb6545b1a170114",
+        "hidden-10": "f3776effecc92536aa75809779985e98ba5449b1",
+        "hidden-2": "0150e4fc1986761ff913af2052aa21fb0281ce18",
+        "Hidden_2": "711a81d196a7b970aa2880fbdacff716725b52c8",
+        "1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11": "8292ebfa484d0ef9502f41cbf7ac73e6ae07bf39",
+        "zz top/étoile": "96ba838e4163fd5235ca948e5aa7bfdffa166881",
+        "output-0": "6ce22697512790e72aadc04831266cb5157bb177",
+        "output-1": "32691213fea2b3a58282d57e1d96eb75966a9bf4"
+      }
+    },
+    {
+      "case": "add-synapses",
+      "of": "creature",
+      "hashes": {
+        "constant-1": "fc646528597db1b968079b96deb6545b1a170114",
+        "hidden-10": "c5591c4ecc7f372d83d43dba2f8092c38949079f",
+        "hidden-2": "4e60c1506fcccb7c7794cb8862e33afd75f31c64",
+        "Hidden_2": "f29dd4d46ab1ecc00bbf64ed33119af3307ee473",
+        "1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11": "95e43d7190a53a986556880e3f2e1c8706ebfe7b",
+        "output-0": "3611c151a18b26ff6d5dfd5169b037fb0ecd47e9",
+        "output-1": "8c4d53ddfd27fc4a7a3aacb8ace98a870aed99ba"
+      }
+    },
+    {
+      "case": "add-synapses-no-sample-size",
+      "of": "base",
+      "hashes": {
+        "a": "2cf75493c98988dccbbddb716caa4acaac94cd4e",
+        "output-0": "9b43ddbefc4c07af9b165d07cdb37694cab67e15"
+      }
+    },
+    {
+      "case": "add-synapses-no-sample-size",
+      "of": "creature",
+      "hashes": {
+        "a": "28b375b13e40498480c292f7acbeb6513825efe4",
+        "output-0": "bdfa260d3c76975baa2c5061cf2977a4834228d1"
+      }
+    },
+    {
+      "case": "add-synapses-without-candidate",
+      "of": "creature",
+      "hashes": {
+        "a": "28b375b13e40498480c292f7acbeb6513825efe4",
+        "output-0": "aea5eb8856320f995d1ebd96075ba65ab8febae2"
+      }
+    },
+    {
+      "case": "change-squash",
+      "of": "creature",
+      "hashes": {
+        "a": "bfbc1c1c7366295db0686763b3c319030588e712",
+        "output-0": "1700136325af28f5c3d7e4cd0a27727072dba00f"
+      }
+    },
+    {
+      "case": "change-squash-long-key",
+      "of": "creature",
+      "hashes": {
+        "constant-1": "fc646528597db1b968079b96deb6545b1a170114",
+        "hidden-10": "c5591c4ecc7f372d83d43dba2f8092c38949079f",
+        "hidden-2": "e88be1f69113b1410772e121c5e6b9e6cc0e89ac",
+        "Hidden_2": "711a81d196a7b970aa2880fbdacff716725b52c8",
+        "1f0c9f5e-7d5e-4d0a-9d0f-2f5b0d7e1a11": "95e43d7190a53a986556880e3f2e1c8706ebfe7b",
+        "output-0": "87db6b807c2cc0b07ed556f939cccfe9e9997e28",
+        "output-1": "8c4d53ddfd27fc4a7a3aacb8ace98a870aed99ba"
+      }
+    },
+    {
+      "case": "combo-successful",
+      "of": "creature",
+      "hashes": {
+        "a": "8cae4a2b0a0cd6e47c10abcb19ed3775b6acce39",
+        "output-0": "aa65281c71492b046146484ddbff90e25330892d"
+      }
+    },
+    {
+      "case": "no-original-error",
+      "of": "creature",
+      "hashes": {
+        "a": "2df9d56605987850f05352b30aee3b48331224da",
+        "output-0": "1cab79688834b52135af14f9f7bdbd0439c509ae"
+      }
+    },
+    {
+      "case": "metadata-overrides-and-extras",
+      "of": "creature",
+      "hashes": {
+        "a": "8008f4d5127603c386a50c7c9d33518e71f3b616",
+        "output-0": "dddc28188b1950f464bcc66f019c0ad3ddaa5500"
+      }
+    },
+    {
+      "case": "collation",
+      "of": "creature",
+      "hashes": {
+        "b": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "B": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "a-1": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "a1": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "a_1": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "A1": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "a-10": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "a-9": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "é": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "e": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "ez": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "Zz": "4cc22e1fb2155fc72ae10b90344ddf919131674d",
+        "output-0": "1367f387168fab62c4b6e2ad3e468fe21948ef1b"
+      }
+    },
+    {
+      "case": "typed-synapses",
+      "of": "creature",
+      "hashes": {
+        "gate": "e2f2ba347c2aa3b59d636e9965dc1c7a5f28ad84",
+        "output-0": "fecd82e911cf4be36243c7ffc8a52ee19f641c8f"
+      }
+    }
+  ],
+  "limit": 3,
+  "forgetting": [
+    {
+      "step": "insert",
+      "pattern": "a",
+      "key": "1",
+      "found": [],
+      "count": 1
+    },
+    {
+      "step": "insert",
+      "pattern": "b",
+      "key": "2",
+      "found": [],
+      "count": 2
+    },
+    {
+      "step": "insert",
+      "pattern": "a",
+      "key": "3",
+      "found": [],
+      "count": 3
+    },
+    {
+      "step": "insert",
+      "pattern": "c",
+      "key": "4",
+      "found": [],
+      "count": 3
+    },
+    {
+      "step": "look up",
+      "pattern": "b",
+      "key": null,
+      "found": [],
+      "count": 3
+    },
+    {
+      "step": "insert",
+      "pattern": "d",
+      "key": "5",
+      "found": [],
+      "count": 3
+    },
+    {
+      "step": "look up",
+      "pattern": "a",
+      "key": null,
+      "found": [
+        "3"
+      ],
+      "count": 3
+    },
+    {
+      "step": "insert",
+      "pattern": "b",
+      "key": "6",
+      "found": [],
+      "count": 3
+    },
+    {
+      "step": "insert",
+      "pattern": "e",
+      "key": "7",
+      "found": [],
+      "count": 3
+    },
+    {
+      "step": "insert",
+      "pattern": "e",
+      "key": "8",
+      "found": [],
+      "count": 3
+    },
+    {
+      "step": "insert",
+      "pattern": "e",
+      "key": "9",
+      "found": [],
+      "count": 3
+    },
+    {
+      "step": "insert",
+      "pattern": "e",
+      "key": "10",
+      "found": [],
+      "count": 3
+    },
+    {
+      "step": "look up",
+      "pattern": "missing",
+      "key": null,
+      "found": [],
+      "count": 3
+    },
+    {
+      "step": "insert",
+      "pattern": "f",
+      "key": "11",
+      "found": [],
+      "count": 3
+    }
+  ]
+}

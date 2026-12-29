@@ -6,7 +6,7 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import type { TagsInterface } from "@stsoftware/tags/mod";
+import { addTag, type TagsInterface } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import { isFinalisationWindowSpent } from "@architecture/training/RustTrainDirBridge.ts";
 import {
@@ -15,8 +15,8 @@ import {
   returnInputCreature,
 } from "@architecture/training/TrainingTeardown.ts";
 import {
+  NEWBORN_GRACE_TAG,
   newbornGraceRemaining,
-  tagNewbornGrace,
 } from "@architecture/NewbornGrace.ts";
 import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
@@ -120,7 +120,7 @@ function gracedCreature(): Creature {
   const creature = trainedCreature();
   const neuron = creature.neurons.find((n) => n.uuid === "hidden-0");
   assert(neuron !== undefined);
-  tagNewbornGrace(neuron, 2);
+  addTag(neuron, NEWBORN_GRACE_TAG, "2");
   return creature;
 }
 
