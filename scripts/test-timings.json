@@ -691,6 +691,7 @@
     "test/discovery/SubnetworkHashIndex.ts": 0.02,
     "test/discovery/SuccessCache.ts": 0.045,
     "test/discovery/SuccessCacheCoverage.ts": 0.02,
+    "test/discovery/SuccessCacheParity.ts": 0.05,
     "test/discovery/SuccessCacheRemovalDetails.ts": 0.027,
     "test/discovery/SupplementFromCache.ts": 0.029,
     "test/discovery/SynapseApplicationPreservesStructure.ts": 0.03,

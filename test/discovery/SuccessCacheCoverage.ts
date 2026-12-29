@@ -1,15 +1,15 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
+import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { join } from "@std/path/join";
 import { Creature } from "@creature";
 import {
-  deleteSuccessByKeySync,
   listSuccessEntriesSync,
   recordSuccessSync,
 } from "@discovery/SuccessCache.ts";
 import type { DiscoveryCandidate } from "@discovery/DiscoveryCandidates.ts";
 import { closeRustLibrary } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 
-Deno.test("SuccessCache: listSuccessEntriesSync returns [] for missing directory and skips corrupt JSON", async () => {
+Deno.test("SuccessCache: listSuccessEntriesSync returns [] for a missing directory and names corrupt JSON", async () => {
   const missing = join(await Deno.makeTempDir(), "does-not-exist");
   assertEquals(listSuccessEntriesSync(missing), []);
 
@@ -20,22 +20,11 @@ Deno.test("SuccessCache: listSuccessEntriesSync returns [] for missing directory
     const typeDir = join(cacheDir, "add-synapses");
     await Deno.mkdir(typeDir, { recursive: true });
     await Deno.writeTextFile(join(typeDir, "bad.json"), "{not-json");
-    assertEquals(listSuccessEntriesSync(cacheDir), []);
-  } finally {
-    try {
-      await Deno.remove(cacheDir, { recursive: true });
-    } catch {
-      // Ignore cleanup failures.
-    }
-  }
-});
-
-Deno.test("SuccessCache: deleteSuccessByKeySync ignores missing files", async () => {
-  const cacheDir = await Deno.makeTempDir({
-    prefix: "neat-ai-success-cache-del-",
-  });
-  try {
-    deleteSuccessByKeySync(cacheDir, "add-synapses", "missing-key");
+    assertThrows(
+      () => listSuccessEntriesSync(cacheDir),
+      DiscoveryError,
+      join(typeDir, "bad.json"),
+    );
   } finally {
     try {
       await Deno.remove(cacheDir, { recursive: true });

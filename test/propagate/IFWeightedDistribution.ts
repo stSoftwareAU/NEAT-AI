@@ -145,6 +145,7 @@ Deno.test(
         train(trainedCreature, ts, {
           iterations: 100,
           disableRandomSamples: true,
+          trainer: "ordinary",
         });
 
         const exportAfter = exportJSONWithRuntimeIds(trainedCreature);

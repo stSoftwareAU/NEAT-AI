@@ -14,7 +14,7 @@ import {
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { EpisodeWorkerPool } from "@creature/EpisodeWorkerPool.ts";
-import { getSharedSubnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
+import { subnetworkIndexCount } from "@discovery/SubnetworkHashIndex.ts";
 import {
   getMaxCachedWasmCreatureActivations,
   setMaxCachedWasmCreatureActivations,
@@ -23,6 +23,7 @@ import {
   getWasmCompilationCacheMaxSize,
   setWasmCompilationCacheSize,
 } from "@wasm/WasmCompilationCache.ts";
+import { recordIndexedSuccess } from "../fixtures/discovery/IndexedSuccess.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import { assertEvolveCallerUsable } from "@creature/EvolveTeardown.ts";
 import SeedRewardAdapterFixture from "./fixtures/SeedRewardAdapterFixture.ts";
@@ -398,13 +399,8 @@ function assertChampionDisposed(ledger: ChampionLedger): void {
  * later assertion can prove the release actually emptied something (Issue #4072).
  */
 function seedSubnetworkIndex(): number {
-  const index = getSharedSubnetworkIndex();
-  index.insert("hash-4072", {
-    source: "success",
-    changeType: "cleanup-test",
-    cacheKey: "k-4072",
-  });
-  return index.count;
+  recordIndexedSuccess();
+  return subnetworkIndexCount();
 }
 
 /**
@@ -502,7 +498,7 @@ Deno.test({
       );
       assertPopulationDisposed(population, creature);
       assertEquals(
-        getSharedSubnetworkIndex().count,
+        subnetworkIndexCount(),
         0,
         "the subnetwork index must be released after a rejected generation",
       );
@@ -677,7 +673,7 @@ Deno.test({
       );
       assertPopulationDisposed(population, creature);
       assertEquals(
-        getSharedSubnetworkIndex().count,
+        subnetworkIndexCount(),
         0,
         "the subnetwork index must be released after a rejected generation",
       );
