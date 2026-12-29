@@ -6,8 +6,6 @@ import { Mutator } from "@neat/Mutator.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 import {
   createSeededRng,
   getRandomNumberGenerator,
@@ -78,16 +76,11 @@ function checkMutationBody(method: { name: string }) {
   mutator.repairAfterMutation(creature);
   creatureValidate(creature);
   const originalOutput = [];
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
   for (let i = 0; i <= 10; i++) {
     for (let j = 0; j <= 10; j++) {
       const v = creature.activateAndTrace(
         new Float32Array([i / 10, j / 10]),
         true,
-        sparseConfig,
       );
       originalOutput.push(...v);
     }
@@ -129,7 +122,6 @@ function checkMutationBody(method: { name: string }) {
       const v = creature.activateAndTrace(
         new Float32Array([i / 10, j / 10]),
         true,
-        sparseConfig,
       );
       mutatedOutput.push(...v);
     }
@@ -154,11 +146,6 @@ function checkMutationBody(method: { name: string }) {
 }
 
 function testEquality(original: Creature, copied: Creature) {
-  const sparseConfig = new SparseConfig(
-    original.exportJSON(),
-    createBackPropagationConfig({}),
-  );
-
   for (let j = 0; j < 50; j++) {
     const input = [];
     let a;
@@ -166,16 +153,8 @@ function testEquality(original: Creature, copied: Creature) {
       input.push(Math.random());
     }
 
-    const ORout = original.activateAndTrace(
-      new Float32Array(input),
-      false,
-      sparseConfig,
-    );
-    const COout = copied.activateAndTrace(
-      new Float32Array(input),
-      false,
-      sparseConfig,
-    );
+    const ORout = original.activateAndTrace(new Float32Array(input), false);
+    const COout = copied.activateAndTrace(new Float32Array(input), false);
 
     assertEquals(
       ORout,

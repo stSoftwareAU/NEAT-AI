@@ -3,8 +3,6 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { Swish } from "@methods/activations/types/Swish.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test(
   "Creature.record: prefers not pushing Swish negative, clamps and redistributes residue",
@@ -33,15 +31,7 @@ Deno.test(
     };
 
     const creature = Creature.fromJSON(creatureJSON);
-    const config = createBackPropagationConfig({
-      sparseRatio: 1,
-      disableRandomSamples: true,
-    });
-    const sparseConfig = new SparseConfig(
-      creature.exportJSON(),
-      config,
-    );
-    creature.activateAndTrace(new Float32Array([1]), false, sparseConfig);
+    creature.activateAndTrace(new Float32Array([1]), false);
 
     // Current output ≈ swish(1) + 1 ≈ 1.731.
     // Request a large negative output so the error is strongly negative.

@@ -2,8 +2,6 @@ import { assert } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
 import { ArcTan } from "@methods/activations/types/ArcTan.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 Deno.test("Creature.record: ArcTan saturation does not produce astronomical errors", () => {
   const creatureJSON: CreatureExport = {
@@ -28,14 +26,9 @@ Deno.test("Creature.record: ArcTan saturation does not produce astronomical erro
   };
 
   const creature = Creature.fromJSON(creatureJSON);
-  const config = createBackPropagationConfig({
-    sparseRatio: 1,
-    disableRandomSamples: true,
-  });
-  const sparseConfig = new SparseConfig(creature.exportJSON(), config);
 
   // Activate once so record() has a current activation/value to compare against.
-  creature.activateAndTrace(new Float32Array([1]), false, sparseConfig);
+  creature.activateAndTrace(new Float32Array([1]), false);
 
   // Request an impossible activation well beyond ArcTan's range; it will be clamped.
   const expected = new Float32Array([Math.PI]);
