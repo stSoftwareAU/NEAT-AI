@@ -89,7 +89,13 @@ Deno.exit(0);
       NEAT_SCORER_GPU: "off",
     };
     for (
-      const key of ["PATH", "HOME", "DENO_DIR", "NEAT_AI_DISCOVERY_LIB_PATH"]
+      const key of [
+        "PATH",
+        "HOME",
+        "DENO_DIR",
+        "NEAT_AI_DISCOVERY_LIB_PATH",
+        "NEAT_AI_LIB_PATH",
+      ]
     ) {
       const value = Deno.env.get(key);
       if (value !== undefined) env[key] = value;
@@ -429,14 +435,14 @@ const { analyzeParallel } = await import(${
             "architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts",
           ))
         });
-const { DEFAULT_MEMORY_CONFIG } = await import(${
-          JSON.stringify(moduleUrl("config/MemoryConfig.ts"))
+const { usualConfig } = await import(${
+          JSON.stringify(moduleUrl("config/NeatConfig.ts"))
         });
 self.onmessage = async ({ data }) => {
   adoptDiscoveryTeardownLatch(data.buffer, data.id);
   const mb = 1024 * 1024;
   const result = await runAnalysisUnderMemoryGuard(
-    { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: 1000 * mb },
+    { ...usualConfig().memory, nativeBudgetBytes: 1000 * mb },
     () => analyzeParallel({
       requireGpu: false,
       parquetFile: "/nonexistent/child-memory.parquet",

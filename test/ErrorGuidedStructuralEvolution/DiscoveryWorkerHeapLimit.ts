@@ -29,6 +29,7 @@
  * exposes off-heap-budget headroom), flipping this constant to `true` activates
  * the post-fix case, turning the red step green in that PR.
  */
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals } from "@std/assert";
 import {
   _setHeapGuardProviderForTests,
@@ -36,7 +37,6 @@ import {
   isHeapCritical,
   sampleHeapPressure,
 } from "@architecture/ErrorGuidedStructuralEvolution/AnalysisHeapGuard.ts";
-import { DEFAULT_MEMORY_CONFIG } from "@config/MemoryConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
 import type { MemoryUsageSample } from "@neat/MemoryMonitor.ts";
 
@@ -104,19 +104,19 @@ Deno.test("DiscoveryWorkerHeapLimit: default ~269MB worker heap trips CRITICAL a
       }),
     );
 
-    const sample = sampleHeapPressure(DEFAULT_MEMORY_CONFIG);
+    const sample = sampleHeapPressure(usualConfig().memory);
     // ≈0.86, i.e. above the default 0.85 criticalThreshold.
     assert(
-      sample.usageFraction >= DEFAULT_MEMORY_CONFIG.criticalThreshold,
-      `expected worker usageFraction ≥ ${DEFAULT_MEMORY_CONFIG.criticalThreshold}, got ${sample.usageFraction}`,
+      sample.usageFraction >= usualConfig().memory.criticalThreshold,
+      `expected worker usageFraction ≥ ${usualConfig().memory.criticalThreshold}, got ${sample.usageFraction}`,
     );
     assertEquals(sample.pressureLevel, "critical");
-    assertEquals(isHeapCritical(DEFAULT_MEMORY_CONFIG), true);
+    assertEquals(isHeapCritical(usualConfig().memory), true);
 
     const { logger } = makeRecordingLogger();
     const result = checkAnalysisHeapAbort(
       "grq23-disc",
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       logger,
     );
 
@@ -135,7 +135,7 @@ Deno.test("DiscoveryWorkerHeapLimit: the parent ~7852MB heap holding the same da
   const { logger } = makeRecordingLogger();
   const result = checkAnalysisHeapAbort(
     "grq23-parent",
-    DEFAULT_MEMORY_CONFIG,
+    usualConfig().memory,
     logger,
     fixedProvider({
       heapUsed: POST_RECORDING_HEAP_USED,
@@ -162,17 +162,17 @@ Deno.test({
         }),
       );
 
-      const sample = sampleHeapPressure(DEFAULT_MEMORY_CONFIG);
+      const sample = sampleHeapPressure(usualConfig().memory);
       assert(
-        sample.usageFraction < DEFAULT_MEMORY_CONFIG.criticalThreshold,
-        `expected propagated-heap usageFraction < ${DEFAULT_MEMORY_CONFIG.criticalThreshold}, got ${sample.usageFraction}`,
+        sample.usageFraction < usualConfig().memory.criticalThreshold,
+        `expected propagated-heap usageFraction < ${usualConfig().memory.criticalThreshold}, got ${sample.usageFraction}`,
       );
       assertEquals(sample.pressureLevel, "normal");
 
       const { logger } = makeRecordingLogger();
       const result = checkAnalysisHeapAbort(
         "grq23-disc",
-        DEFAULT_MEMORY_CONFIG,
+        usualConfig().memory,
         logger,
       );
 

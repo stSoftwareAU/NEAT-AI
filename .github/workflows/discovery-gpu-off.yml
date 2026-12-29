@@ -54,6 +54,10 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         uses: ./.github/actions/setup-neat
 
+      - name: Build libneat_ai
+        if: steps.changes.outputs.docs_only != 'true'
+        uses: ./.github/actions/neat-ai-library
+
       - name: Verify the required-library test fails without Discovery
         if: steps.changes.outputs.docs_only != 'true'
         env:

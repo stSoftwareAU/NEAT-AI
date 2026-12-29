@@ -8,11 +8,10 @@
 
 import { assertEquals } from "@std/assert";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import {
-  EVOLUTION_ONLY_TRAIN_PER_GEN,
-  resolveDefaultTrainPerGen,
-  SUPERVISED_TRAIN_PER_GEN_FRACTION,
-} from "@config/TrainPerGen.ts";
+import type { NeatOptions } from "@config/NeatOptions.ts";
+
+const resolveDefaultTrainPerGen = (populationSize: number, costName: string) =>
+  createNeatConfig({ populationSize, costName } as NeatOptions).trainPerGen;
 
 Deno.test("resolveDefaultTrainPerGen - scales with population for supervised costs", () => {
   // 50 * 0.2 = 10
@@ -41,17 +40,13 @@ Deno.test("resolveDefaultTrainPerGen - never exceeds the population size", () =>
 Deno.test("resolveDefaultTrainPerGen - custom/unknown costs stay at the conservative default", () => {
   assertEquals(
     resolveDefaultTrainPerGen(50, "MY_CUSTOM_COST"),
-    EVOLUTION_ONLY_TRAIN_PER_GEN,
+    1,
   );
   assertEquals(resolveDefaultTrainPerGen(200, "OTHER"), 1);
 });
 
 Deno.test("resolveDefaultTrainPerGen - matches the documented fraction", () => {
-  const populationSize = 75;
-  const expected = Math.round(
-    populationSize * SUPERVISED_TRAIN_PER_GEN_FRACTION,
-  );
-  assertEquals(resolveDefaultTrainPerGen(populationSize, "MSE"), expected);
+  assertEquals(resolveDefaultTrainPerGen(75, "MSE"), Math.round(75 * 0.2));
 });
 
 Deno.test("createNeatConfig - default trainPerGen scales for the default (MSE) cost", () => {

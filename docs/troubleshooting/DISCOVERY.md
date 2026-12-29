@@ -38,13 +38,14 @@ The build script installs the library to `~/.cargo/lib/`.
 
 ## 🔧 Installing libneat_ai
 
-**Symptom:** a discovery run stops with "NEAT-AI needs its Rust library,
-libneat_ai.so, and it is in none of: …".
+**Symptom:** a run stops with "NEAT-AI needs its Rust library, libneat_ai.so,
+and it is in none of: …".
 
-Discovery's failure cache is part of NEAT-AI's own Rust library
-([RUST_LIBRARY.md](../RUST_LIBRARY.md)), which is separate from
-NEAT-AI-Discovery's. Every machine that runs discovery needs both. The package
-on JSR does not carry it, so install it from a checkout of this repository:
+The options of evolution and discovery's caches are read in NEAT-AI's own Rust
+library ([RUST_LIBRARY.md](../RUST_LIBRARY.md)). Every machine that evolves,
+scores a folder or runs discovery needs it. NEAT-AI-Discovery's library is a
+separate one, which only discovery needs. The package on JSR does not carry it,
+so install it from a checkout of this repository:
 
 ```bash
 cd NEAT-AI

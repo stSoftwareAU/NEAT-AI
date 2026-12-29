@@ -115,7 +115,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # Discovery runs only on this repository's own Rust library (Issue #4467), so
+  # Evolution and discovery run only on this repository's own Rust library, so
   # every shard needs it. It is built once here and handed on as an artifact.
   neat-ai-lib:
     name: Build libneat_ai
@@ -131,18 +131,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build the library
-        run: |
-          set -euo pipefail
-          rustup toolchain install
-          cargo build --release --locked
+      - id: library
+        name: Build the library
+        uses: ./.github/actions/neat-ai-library
 
       - name: Upload the library
         # actions/upload-artifact@v7.0.1 — Node 24 runtime (Issue #2767)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: neat-ai-lib
-          path: target/release/libneat_ai.so
+          path: ${{ steps.library.outputs.library-dir }}/libneat_ai.so
           retention-days: 1
           if-no-files-found: error
 
