@@ -17,6 +17,7 @@ import { ReLU } from "@methods/activations/types/ReLU.ts";
 import { ReLU6 } from "@methods/activations/types/ReLU6.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
 import { initWasmForTests } from "../_initWasm.ts";
+import { changeSquash } from "../discovery/_oneChange.ts";
 
 function makeCreature() {
   const json: CreatureExport = {
@@ -165,8 +166,7 @@ Deno.test({
       candidateSquashes.length > 0,
       "Should have discovered some candidate squashes",
     );
-    const betterCreature = DiscoverStructure.changeSquash(
-      "ABC",
+    const betterCreature = changeSquash(
       crippledCreature,
       candidateSquashes,
     );

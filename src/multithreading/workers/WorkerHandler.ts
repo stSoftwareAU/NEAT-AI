@@ -17,7 +17,7 @@
  * captured error rather than hanging or reporting an empty result.
  */
 import { assert } from "@std/assert";
-import { getRandomNumberGenerator } from "@utils/RandomNumberGenerator.ts";
+import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import type { CostName } from "@costs";
 import type { Creature } from "@creature";
@@ -730,8 +730,7 @@ export class WorkerHandler
     forwardOnly: boolean,
   ) {
     // Allocate before dispatch so worker scheduling cannot choose the seed.
-    const rng = getRandomNumberGenerator();
-    const seed = rng.seeded ? rng.randomInt(1, 0xFFFF_FFFF) : undefined;
+    const seed = seedForElsewhere();
     const data: RequestData = {
       taskID: this.taskID++,
       breed: {

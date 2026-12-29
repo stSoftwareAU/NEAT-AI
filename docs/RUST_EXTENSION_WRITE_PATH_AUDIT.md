@@ -91,22 +91,21 @@ never read back as a creature; NEAT-AI does not call it (no occurrence of
 `export_visualisation_snapshot` anywhere in `src/` or `test/`).
 
 **Do generated candidates inherit the parent's pedigree?** Yes, and the
-inheritance happens in TypeScript, not Rust. Discovery returns candidate
-_descriptors_ (`src/ffi_types/candidates.rs`), and the derived creature is built
-here by `src/discovery/CandidateCreation.ts` from the parent `Creature`, applied
-via `src/discovery/CandidateApplication.ts` — the lossless TypeScript path. This
-is asserted, not assumed: `test/discovery/DiscoveryCandidatePedigree.ts` feeds a
-parent carrying creature tags, neuron tags, synapse tags and `memetic` through
-the add-synapse and change-squash builders and asserts each tag survives on the
+inheritance happens in the `neat-ai` crate. Discovery returns candidate
+_descriptors_ (`src/ffi_types/candidates.rs`), and
+`neat-ai/src/discovery/construction/` builds the derived creature from the
+parent, on NEAT-AI-core's `Creature`, which keeps every field (Issue #4470).
+This is asserted, not assumed: `growth_keeps_the_tags_and_forgets_the_memories`
+in `neat-ai/tests/candidate_changes/growth.rs` feeds a parent carrying creature
+tags, neuron tags, synapse tags and `memetic` through the add-synapse,
+add-neuron and change-squash builders and asserts each tag survives on the
 candidate.
 
-`memetic` is the one field that legitimately does **not** survive a
-topology-changing candidate. `memeticUpdate`
-(`src/blackbox/MemeticUpdate.ts:17`) returns `undefined` whenever the child's
-structure diverges from the parent's, so the caller resets the fine-tuning
-record rather than carrying a stale one. That is a designed reset bound to
-topology — not the silent metadata strip #3746 fixes — and the same test pins
-the contract so a change of intent stays visible.
+`memetic` is the one field that legitimately does **not** survive a candidate
+that adds or changes structure. It records fine tuning of the parent's own
+weights, so the candidate starts without it rather than carrying a stale one.
+That is a designed reset, not the silent metadata strip #3746 fixes, and the
+same test pins the contract so a change of intent stays visible.
 
 ### NEAT-AI-scorer — does **not** write creature JSON (confirmed read-only)
 
@@ -184,6 +183,6 @@ the `neat-core` fix from #3748 is released.
 
 No writer was found beyond Backpropagation and Lamarck, so this audit filed no
 follow-up issues. The one candidate-generating extension, Discovery, derives its
-creatures through the lossless TypeScript path, and
-`test/discovery/DiscoveryCandidatePedigree.ts` is the CI-enforced regression
+creatures through the `neat-ai` crate, and
+`growth_keeps_the_tags_and_forgets_the_memories` is the CI-enforced regression
 guard for it.

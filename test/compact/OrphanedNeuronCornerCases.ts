@@ -3,7 +3,7 @@ import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { cleanupOrphanedNeurons } from "@compact/CompactUtils.ts";
-import { assertValidSynapseReferences } from "@architecture/AssertValidSynapseReferences.ts";
+import { assertValidSynapseReferences } from "../_synapseReferences.ts";
 import { normaliseCreatureExport } from "@architecture/NormaliseCreatureExport.ts";
 import { LOGISTIC } from "@methods/activations/types/LOGISTIC.ts";
 
