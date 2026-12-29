@@ -3,6 +3,7 @@ import type { RemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolut
 import type { FocusSelectionMode } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { callNeatAiAsync } from "@utils/NeatAiLibrary.ts";
+import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 /** What the choice is made from. */
 export interface FocusSelectionRequest {
@@ -43,6 +44,7 @@ export function selectFocusNeurons(
 ): Promise<ChosenFocus> {
   return callNeatAiAsync("discovery.selectFocusNeurons", {
     creature: exportJSON(creature),
+    seed: seedForElsewhere(),
     ...request,
   });
 }

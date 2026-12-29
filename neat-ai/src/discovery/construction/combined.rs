@@ -6,9 +6,9 @@ use super::candidates::{Discovery, gain};
 use super::describe::{Change, short_id};
 use super::fields::{pairs, string};
 use super::removal::{Reason, remove_every_synapse};
-use super::seeded_random::SeededRandom;
 use super::workshop::{Built, Workshop, counted, place};
 use crate::discovery::success_cache::Removal;
+use crate::random::SeededRandom;
 
 /// The proposal that should gain the most. The first of equals wins.
 fn best<'a>(proposals: &[&'a JsonObject]) -> Vec<&'a JsonObject> {

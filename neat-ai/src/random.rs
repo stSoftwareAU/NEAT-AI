@@ -1,4 +1,8 @@
-//! Random numbers from the operating system.
+//! Random numbers from the operating system, and those that follow from a seed.
+
+mod seeded;
+
+pub(crate) use seeded::SeededRandom;
 
 fn bytes<const COUNT: usize>() -> [u8; COUNT] {
     let mut bytes = [0; COUNT];
@@ -13,7 +17,11 @@ pub fn number() -> f64 {
 
 /// A new UUID, of version 4.
 pub fn uuid() -> String {
-    let mut bytes: [u8; 16] = bytes();
+    write_uuid(bytes())
+}
+
+/// The UUID of version 4 that holds `bytes`, but for the parts that say so.
+fn write_uuid(mut bytes: [u8; 16]) -> String {
     bytes[6] = bytes[6] & 0x0F | 0x40;
     bytes[8] = bytes[8] & 0x3F | 0x80;
     let digits = format!("{:032x}", u128::from_be_bytes(bytes));
