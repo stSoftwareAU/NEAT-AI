@@ -190,6 +190,12 @@ const REMOVED_TRAINING_OPTIONS: ReadonlyArray<readonly [string, string]> = [
   ["sparseRatio", "the Rust trainer updates every neuron"],
 ];
 
+/** Options of discovery's replay that had no effect, and what they limited. */
+const REMOVED_REPLAY_OPTIONS: ReadonlyArray<readonly [string, string]> = [
+  ["discoveryReplayMaxPairwise", "pairs"],
+  ["discoveryReplayMaxTriples", "triples"],
+];
+
 /**
  * Creates a validated NEAT configuration from user options.
  *
@@ -257,6 +263,17 @@ export function createNeatConfig(
       throw new ConfigurationError(
         `${option}: ${why}, so this option was removed from NEAT-AI ` +
           "(Issue #4240); drop the option",
+        "REMOVED_OPTION",
+      );
+    }
+  }
+
+  // Issue #4592: replay never tried pairs or triples, so nothing used these.
+  for (const [option, what] of REMOVED_REPLAY_OPTIONS) {
+    if (option in opts) {
+      throw new ConfigurationError(
+        `${option}: replay does not try ${what} of changes, so this option was ` +
+          "removed from NEAT-AI (Issue #4592); drop the option",
         "REMOVED_OPTION",
       );
     }
@@ -749,18 +766,6 @@ export function createNeatConfig(
       "Discovery replay max singles",
       opts.discoveryReplayMaxSingles,
       Math.max(2 * threads, 10),
-      { integer: true, min: 0 },
-    ),
-    discoveryReplayMaxPairwise: parseNumber(
-      "Discovery replay max pairwise",
-      opts.discoveryReplayMaxPairwise,
-      10,
-      { integer: true, min: 0 },
-    ),
-    discoveryReplayMaxTriples: parseNumber(
-      "Discovery replay max triples",
-      opts.discoveryReplayMaxTriples,
-      8,
       { integer: true, min: 0 },
     ),
     discoveryReplayVerifyScores: options.discoveryReplayVerifyScores ?? false,

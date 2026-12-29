@@ -314,3 +314,32 @@ fn the_same_seed_makes_the_same_choices() {
         "every seed made the same choices"
     );
 }
+
+#[test]
+fn a_recording_without_usable_errors_is_not_gone_by() {
+    let (folder, mut search) = setting(&recorded(), 1);
+    search.keep_files = true;
+    let before = search.run(&Control::default()).expect("the search before");
+    let errors = folder.path().join("runs/ID/recorded_errors.json");
+    search.reuse_recording = true;
+
+    // An older version left none.
+    fs::remove_file(&errors).expect("the errors");
+    let control = Control::default();
+    let found = search.run(&control).expect("a search that records");
+    assert_eq!(found.squashes.len(), before.squashes.len());
+    assert!(errors.is_file());
+    let log = control.take_log().lines;
+    let said = |what| log.iter().any(|line| line.text.contains(what));
+    assert!(said("has no errors beside it") && said("scanned 30 records"));
+
+    for (text, why) in [
+        ("{", "recorded_errors.json"),
+        ("[]", "it is not a JSON object"),
+        (r#"{"hidden-1": "high"}"#, "no error for hidden-1"),
+    ] {
+        fs::write(&errors, text).expect("damaged errors");
+        let cause = search.run(&Control::default()).expect_err(text);
+        assert!(cause.to_string().contains(why), "{cause}");
+    }
+}

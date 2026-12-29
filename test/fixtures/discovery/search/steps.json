@@ -1550,6 +1550,7 @@
         "discovery_data.parquet",
         "focus-selection-retry-1.json",
         "focus-selection.json",
+        "recorded_errors.json",
         "selected_indices.json"
       ],
       "files": 1,
@@ -1688,7 +1689,7 @@
         },
         {
           "level": "info",
-          "text": "[DiskSpace] Discovery directory usage at before cleanup: 0.01 MB across 6 files (DIR/runs/ID)."
+          "text": "[DiskSpace] Discovery directory usage at before cleanup: 0.01 MB across 7 files (DIR/runs/ID)."
         },
         {
           "level": "info",
@@ -1707,7 +1708,33 @@
       },
       "result": {
         "ID": "ID",
-        "analysisOutcome": "completed"
+        "candidateSquashes": [
+          {
+            "neuronUuid": "output-0",
+            "previousSquash": "IDENTITY",
+            "squash": "BIPOLAR_SIGMOID",
+            "expectedCreatureScoreGain": 0.03611181213173228,
+            "improvedError": 0.4053630287938004,
+            "currentError": 0.8990033054779938
+          },
+          {
+            "neuronUuid": "hidden-2",
+            "previousSquash": "LOGISTIC",
+            "squash": "ReLU6",
+            "expectedCreatureScoreGain": 0.008438739918105133,
+            "improvedError": 0.03126989648984383,
+            "currentError": 0.094654246617277
+          },
+          {
+            "neuronUuid": "hidden-1",
+            "previousSquash": "TANH",
+            "squash": "Swish",
+            "expectedCreatureScoreGain": 0.011515824219360357,
+            "improvedError": 0.03541329111676231,
+            "currentError": 0.048223265447094224
+          }
+        ],
+        "analysisOutcome": "native-analysis-unavailable"
       },
       "left": [],
       "files": 1,
@@ -1718,7 +1745,7 @@
         },
         {
           "level": "info",
-          "text": "[DiskSpace] Discovery directory usage at discovery start: 0.01 MB across 6 files (DIR/runs/ID)."
+          "text": "[DiskSpace] Discovery directory usage at discovery start: 0.01 MB across 7 files (DIR/runs/ID)."
         },
         {
           "level": "info",
@@ -1737,12 +1764,96 @@
           "text": "Discovery ID analysis timeout extended by 10m"
         },
         {
-          "level": "warn",
-          "text": "No recorded data to choose neurons from."
+          "level": "debug",
+          "text": "[Discovery ID] Focus ranking returned 3 of 3 neuron(s) in 0ms."
+        },
+        {
+          "level": "debug",
+          "text": "[Discovery ID] Diversity floor reduced weight concentration from 0.6107 to 0.3333 (N=3)"
         },
         {
           "level": "info",
-          "text": "Discovery ID selected 0 focus neurons in "
+          "text": "[Discovery ID] Wrote focus selection analysis to DIR/runs/ID/focus-selection.json"
+        },
+        {
+          "level": "info",
+          "text": "Discovery ID selected 3 focus neurons in 3ms"
+        },
+        {
+          "level": "info",
+          "text": "Discovery ID focus weight concentration ratio 0.3333"
+        },
+        {
+          "level": "warn",
+          "text": "[Discovery ID] Rust synapse/neuron analysis unavailable (NEAT_AI_DISCOVERY_GPU=off disables discovery's GPU probe and GPU-only analysis on this host) for focus neuron(s): -1, 1775329649"
+        },
+        {
+          "level": "warn",
+          "text": "[Discovery ID] Focus selection summary unavailable for synapse/neuron analysis (focus=-1, 1775329649)"
+        },
+        {
+          "level": "info",
+          "text": "Discovery ID rust combined analysis chunk 1/2 (2 neurons) in 2ms"
+        },
+        {
+          "level": "info",
+          "text": "[Discovery ID] [discovery-analysis] analysis=squash neuron=output-0 outcome=candidate elapsedMs=0"
+        },
+        {
+          "level": "info",
+          "text": "[Discovery ID] [discovery-analysis] analysis=squash neuron=hidden-2 outcome=candidate elapsedMs=0"
+        },
+        {
+          "level": "info",
+          "text": "Discovery ID analyze squashes time 2ms found 2 candidates, Summary: output-0 IDENTITY -> BIPOLAR_SIGMOID expected: 3.6% error: 0.8990 -> 0.4054,hidden-2 LOGISTIC -> ReLU6 expected: 0.8% error: 0.0947 -> 0.0313"
+        },
+        {
+          "level": "warn",
+          "text": "[Discovery ID] Rust synapse/neuron analysis unavailable (NEAT_AI_DISCOVERY_GPU=off disables discovery's GPU probe and GPU-only analysis on this host) for focus neuron(s): 1775329650"
+        },
+        {
+          "level": "warn",
+          "text": "[Discovery ID] Focus selection summary unavailable for synapse/neuron analysis (focus=1775329650)"
+        },
+        {
+          "level": "info",
+          "text": "Discovery ID rust combined analysis chunk 2/2 (1 neuron) in "
+        },
+        {
+          "level": "info",
+          "text": "[Discovery ID] [discovery-analysis] analysis=squash neuron=hidden-1 outcome=candidate elapsedMs=0"
+        },
+        {
+          "level": "info",
+          "text": "Discovery ID analyze squashes time 1ms found 1 candidate, Summary: hidden-1 TANH -> Swish expected: 1.2% error: 0.0482 -> 0.0354"
+        },
+        {
+          "level": "info",
+          "text": "Discovery ID accumulated candidate updates; continuing search while time remains."
+        },
+        {
+          "level": "info",
+          "text": "Discovery ID retrying with different neurons (9m 59s 991ms remaining, retry 1)"
+        },
+        {
+          "level": "debug",
+          "text": "[Discovery ID] Focus ranking returned 3 of 3 neuron(s) in 0ms."
+        },
+        {
+          "level": "debug",
+          "text": "[Discovery ID] Diversity floor reduced weight concentration from 0.6107 to 0.3333 (N=3)"
+        },
+        {
+          "level": "info",
+          "text": "[Discovery ID] Wrote focus selection analysis to DIR/runs/ID/focus-selection-retry-1.json"
+        },
+        {
+          "level": "info",
+          "text": "Discovery ID selected 0 focus neurons in 1ms (retry 1, 3 already tried)"
+        },
+        {
+          "level": "info",
+          "text": "Discovery ID focus weight concentration ratio 0.3333"
         },
         {
           "level": "info",
@@ -1750,7 +1861,7 @@
         },
         {
           "level": "info",
-          "text": "Discovery ID analysis complete, total time 1ms, starting cleanup..."
+          "text": "Discovery ID analysis complete, total time 36ms, starting cleanup..."
         },
         {
           "level": "info",
@@ -1758,7 +1869,7 @@
         },
         {
           "level": "info",
-          "text": "[DiskSpace] Discovery directory usage at before cleanup: 0.01 MB across 6 files (DIR/runs/ID)."
+          "text": "[DiskSpace] Discovery directory usage at before cleanup: 0.01 MB across 7 files (DIR/runs/ID)."
         },
         {
           "level": "info",

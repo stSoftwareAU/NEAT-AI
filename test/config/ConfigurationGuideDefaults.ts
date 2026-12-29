@@ -156,8 +156,6 @@ Deno.test("Configuration guide - MCMC defaults match code", () => {
 
 Deno.test("Configuration guide - discovery replay defaults match code", () => {
   const config = createNeatConfig({});
-  assertEquals(config.discoveryReplayMaxPairwise, 10);
-  assertEquals(config.discoveryReplayMaxTriples, 8);
   assertEquals(config.discoveryReplayVerifyScores, false);
   assertEquals(config.discoveryReplayRescoreBaseline, false);
   assertEquals(config.discoveryReplayTimeoutMinutes, 5);

@@ -206,3 +206,28 @@ Deno.test(
       assertEquals(error.reason, "DISK_SPACE_CRITICAL");
     }),
 );
+
+Deno.test(
+  "discoveryDir analyses a recording that an earlier run left",
+  HOW,
+  () =>
+    withData(async ({ creature, lines, discover }) => {
+      const recorded = await discover({ discoveryDisableCleanup: true });
+      assert(squashes(recorded, true).length > 0, lines.join("\n"));
+
+      lines.length = 0;
+      // No failure cache, so that nothing is held back.
+      const again = await discover({
+        discoverySkipRecordPhase: true,
+        discoveryFailureCacheDir: undefined,
+      });
+      assertEquals(again.discovery.ID, creature.uuid);
+      const said = lines.join("\n");
+      assert(said.includes("skipping record phase"), said);
+      assert(!said.includes("recorded time"), said);
+      assert(/selected [1-9]\d* focus neurons/.test(said), said);
+      const tried = ({ evaluations }: DiscoveryDirResult) =>
+        evaluations?.map((each) => [each.description, each.error]);
+      assertEquals(tried(again), tried(recorded));
+    }),
+);

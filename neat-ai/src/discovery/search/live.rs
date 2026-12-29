@@ -37,9 +37,9 @@ pub(super) struct Live<'a> {
     pub(super) folder: &'a Path,
     /// The recording, if anything was recorded.
     pub(super) recording: Option<PathBuf>,
-    /// The error of each neuron over the recording. `None` when an earlier
-    /// search made it, since those errors are not on disk.
-    pub(super) errors: Option<Arc<Vec<(String, f64)>>>,
+    /// The error of each neuron over the recording. There are none when nothing
+    /// was recorded.
+    pub(super) errors: Arc<Vec<(String, f64)>>,
     pub(super) forced: Forced,
     pub(super) limits: Limits,
     pub(super) memory_budget_mb: Option<f64>,
@@ -100,7 +100,9 @@ impl Steps for Live<'_> {
                 concentration,
             }));
         }
-        let (Some(recording), Some(errors)) = (self.recording.clone(), self.errors.clone()) else {
+        let errors = Arc::clone(&self.errors);
+        let recording = self.recording.clone().filter(|_| !errors.is_empty());
+        let Some(recording) = recording else {
             let text = "No recorded data to choose neurons from.";
             self.voice.journal.say(Warn, text);
             return Ok(Timed::Done(Chosen::default()));

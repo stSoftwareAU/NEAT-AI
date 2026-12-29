@@ -141,16 +141,13 @@ impl Search {
 /// What there is to analyse.
 struct Data {
     recording: Option<PathBuf>,
-    errors: Option<Arc<Vec<(String, f64)>>>,
+    errors: Arc<Vec<(String, f64)>>,
 }
 
 impl Run<'_> {
     fn search(&mut self, files: &[PathBuf]) -> Result<Found, Error> {
-        let data = match self.earlier_recording() {
-            Some(recording) => Data {
-                recording: Some(recording),
-                errors: None,
-            },
+        let data = match self.earlier_recording()? {
+            Some(data) => data,
             None => match self.record(files)? {
                 Ok(data) => data,
                 Err(found) => return Ok(found),
@@ -160,13 +157,14 @@ impl Run<'_> {
     }
 
     /// The recording of an earlier search, if this one is to go by that.
-    fn earlier_recording(&self) -> Option<PathBuf> {
+    fn earlier_recording(&self) -> Result<Option<Data>, Error> {
         if !self.search.reuse_recording {
-            return None;
+            return Ok(None);
         }
         let recording = self.folder.recording();
-        match &recording {
-            Some(path) => {
+        let errors = self.folder.errors()?;
+        match (&recording, &errors) {
+            (Some(path), Some(_)) => {
                 self.voice.detail(
                     Info,
                     format_args!(
@@ -179,12 +177,19 @@ impl Run<'_> {
                     self.folder.path().display()
                 ));
             }
-            None => self.voice.detail(
+            (Some(_), None) => self.voice.detail(
+                Info,
+                "The existing parquet file has no errors beside it - proceeding with recording",
+            ),
+            (None, _) => self.voice.detail(
                 Info,
                 "No existing parquet files found - proceeding with recording",
             ),
         }
-        recording
+        Ok(recording.zip(errors).map(|(recording, errors)| Data {
+            recording: Some(recording),
+            errors: Arc::new(errors),
+        }))
     }
 
     /// Records what the creature does with `files`. Answers with the end of the
@@ -257,9 +262,12 @@ impl Run<'_> {
                 ..Found::default()
             }));
         }
+        if search.keep_files {
+            self.folder.keep_errors(&recorded.errors)?;
+        }
         Ok(Ok(Data {
             recording: recorded.recording,
-            errors: Some(Arc::new(recorded.errors)),
+            errors: Arc::new(recorded.errors),
         }))
     }
 
@@ -299,9 +307,8 @@ impl Run<'_> {
             control,
             creature: Arc::clone(&search.creature),
             folder: self.folder.path(),
-            // There are no errors when nothing was recorded.
             recording: data.recording,
-            errors: data.errors.filter(|errors| !errors.is_empty()),
+            errors: data.errors,
             forced: std::mem::take(&mut self.forced),
             limits: search.memory,
             memory_budget_mb: search.memory.for_analysis(&usage, voice.journal),
