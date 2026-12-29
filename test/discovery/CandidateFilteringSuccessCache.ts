@@ -169,7 +169,7 @@ Deno.test("filterCandidatesForEvaluation: behaviour unchanged when no success ca
   assertEquals(removalFiltered.length, 2);
 });
 
-Deno.test("filterCandidatesForEvaluation: diagnostics include novel vs already-successful counts", () => {
+Deno.test("filterCandidatesForEvaluation: the log says novel vs already-successful counts", () => {
   const config = makeConfig({
     discoveryMinCandidatesPerCategory: {
       addNeurons: 0,
@@ -188,7 +188,7 @@ Deno.test("filterCandidatesForEvaluation: diagnostics include novel vs already-s
 
   const successfulIds = new Set(["hidden-3", "hidden-4"]);
 
-  const { diagnostics } = filterCandidatesForEvaluation(
+  const { lines } = filterCandidatesForEvaluation(
     candidates,
     1,
     config,
@@ -199,9 +199,10 @@ Deno.test("filterCandidatesForEvaluation: diagnostics include novel vs already-s
     },
   );
 
-  assert(diagnostics?.removalSelection);
-  assertEquals(diagnostics.removalSelection.novelCount, 2);
-  assertEquals(diagnostics.removalSelection.alreadySuccessfulCount, 2);
+  assertEquals(
+    lines.at(-1),
+    "Removal candidates: 2 novel, 2 already-successful (deprioritised)",
+  );
 });
 
 Deno.test("filterCandidatesForEvaluation: harmful neuron candidates also deprioritised by success cache", () => {
@@ -247,7 +248,7 @@ Deno.test("filterCandidatesForEvaluation: harmful neuron candidates also deprior
   assert(!selectedIds.includes("hidden-3"));
 });
 
-Deno.test("filterCandidatesForEvaluation: no diagnostics novelCount when no successCacheDir", () => {
+Deno.test("filterCandidatesForEvaluation: no novel count when no successCacheDir", () => {
   const config = makeConfig({
     discoveryMinCandidatesPerCategory: {
       addNeurons: 0,
@@ -262,7 +263,7 @@ Deno.test("filterCandidatesForEvaluation: no diagnostics novelCount when no succ
     makeRemovalCandidate("hidden-2", 0.002),
   ];
 
-  const { diagnostics } = filterCandidatesForEvaluation(
+  const { lines } = filterCandidatesForEvaluation(
     candidates,
     1,
     config,
@@ -271,12 +272,5 @@ Deno.test("filterCandidatesForEvaluation: no diagnostics novelCount when no succ
     },
   );
 
-  // Without successCacheDir, novelCount/alreadySuccessfulCount should not be present
-  if (diagnostics?.removalSelection) {
-    assertEquals(diagnostics.removalSelection.novelCount, undefined);
-    assertEquals(
-      diagnostics.removalSelection.alreadySuccessfulCount,
-      undefined,
-    );
-  }
+  assert(!lines.some((line) => line.includes("novel")), lines.join("\n"));
 });
