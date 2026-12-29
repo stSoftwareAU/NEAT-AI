@@ -33,6 +33,10 @@
  * finalisation stages (Issue #4394). A legacy library never receives the
  * deadline, and a run with a deadline on one logs a warning once per library.
  *
+ * Policy (Issue #4489): what is refused, the request's fields and how the
+ * response is read are Rust's, through `RustTrainingPolicy.ts`. This module is
+ * the transport: the library checks, the call and the work directory.
+ *
  * Backend report (Issue #4146): each native train writes one
  * `[training-backend]` line before invoking native training (see
  * `TrainDirBackendReport.ts`). The once-per-library `[NEAT-AI] trainDir using
@@ -56,7 +60,10 @@ import type {
 } from "@architecture/CreatureInterfaces.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { getTag } from "@stsoftware/tags/mod";
-import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
+import {
+  isPastTrainingDeadline,
+  TRAINING_TASK_WATCHDOG_GRACE_MS,
+} from "@neat/PerTaskTrainingTimeout.ts";
 import {
   finaliseDeadlineStopped,
   finaliseTraining,
@@ -66,7 +73,11 @@ import type { TrainingSetupState } from "@architecture/training/TrainingSetup.ts
 import type { TrainingLoopResult } from "@architecture/training/TrainingLoop.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import { msFromDeadline } from "@architecture/training/TrainDirBackendReport.ts";
-import { readDatasetDirEntriesSync } from "@architecture/DatasetIO.ts";
+import {
+  trainingOutcome,
+  trainingRefusal,
+  trainingRequest,
+} from "@architecture/training/RustTrainingPolicy.ts";
 import {
   RustTrainDirError,
   type RustTrainDirErrorReason,
@@ -76,11 +87,9 @@ import {
   findNativeBackpropLibrary,
   FROZEN_MIN_VERSION,
   isNativeBackpropAvailable,
-  isNativeTrainCost,
   nativeBackpropCostCapability,
   nativeBackpropDeadlineCapability,
   nativeBackpropFrozenCapability,
-  type NativeBackpropMeasure,
   nativeBackpropOutputWeightsCapability,
   nativeBackpropTargetErrorCapability,
   nativeBackpropTrain,
@@ -88,7 +97,6 @@ import {
   type NativeBackpropTrainRequest,
   type NativeBackpropTrainResponse,
   nativeBackpropVariationalCapability,
-  type NativeTrainCost,
   unsupportedTrainCostMessage,
 } from "@architecture/training/NativeBackpropLibrary.ts";
 import {
@@ -96,67 +104,6 @@ import {
   reportTrainDirMessage,
   reportTrainDirPhase,
 } from "@architecture/training/TrainDirBackendReport.ts";
-
-/**
- * What a deadline-capable trainer reported beyond the MSE figures (Issue
- * #4119). Legacy summaries leave it unset.
- */
-interface NativeRunDetail {
-  bestMeasure: NativeBackpropMeasure;
-  /** Phase the run stopped in; `undefined` when it did not time out. */
-  phase: string | undefined;
-  /** `false` when the run did not time out. */
-  weightsChanged: boolean;
-}
-
-/** Derived from `journal.jsonl` epoch lines (`TrainEpochRecord`). */
-interface TrainSummary {
-  baselineMse: number;
-  bestMse: number;
-  acceptedEpochs: number;
-  completedEpochs: number;
-  timedOut: boolean;
-  native?: NativeRunDetail;
-}
-
-interface TrainJournalLine {
-  kind?: string;
-  epoch?: number;
-  beforeMse?: number;
-  afterMse?: number;
-  accepted?: boolean;
-}
-
-function summariseTrainJournal(journalPath: string): TrainSummary {
-  const lines = Deno.readTextFileSync(journalPath).split("\n");
-  let baselineMse = Number.NaN;
-  let bestMse = Number.POSITIVE_INFINITY;
-  let acceptedEpochs = 0;
-  let completedEpochs = 0;
-  for (const line of lines) {
-    if (line.trim().length === 0) continue;
-    const rec = JSON.parse(line) as TrainJournalLine;
-    if (rec.kind !== "epoch") continue;
-    completedEpochs = Math.max(completedEpochs, rec.epoch ?? 0);
-    if (!Number.isFinite(baselineMse) && Number.isFinite(rec.beforeMse)) {
-      baselineMse = rec.beforeMse as number;
-    }
-    if (rec.accepted === true && Number.isFinite(rec.afterMse)) {
-      acceptedEpochs++;
-      bestMse = Math.min(bestMse, rec.afterMse as number);
-    }
-  }
-  if (!Number.isFinite(bestMse)) {
-    bestMse = baselineMse;
-  }
-  return {
-    baselineMse,
-    bestMse,
-    acceptedEpochs,
-    completedEpochs,
-    timedOut: false,
-  };
-}
 
 function readEnvString(key: string): string | undefined {
   try {
@@ -168,50 +115,12 @@ function readEnvString(key: string): string | undefined {
   }
 }
 
-function toAbiStrategy(
-  strategy: TrainingSetupState["backPropConfig"]["learningRateStrategy"],
-): NativeBackpropTrainRequest["learningRateStrategy"] {
-  return strategy === "warm_restart" ? "warmRestart" : strategy;
-}
-
 let loggedTrainDirBackend: string | undefined;
 
-function stepScale(): number {
-  const raw = readEnvString("NEAT_AI_BACKPROP_STEP_SCALE");
-  if (raw === undefined) return 0.01;
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.min(n, 1) : 0.01;
-}
-
-/**
- * Seed for sparse selection and record sampling. Override with
- * `NEAT_AI_BACKPROP_SEED`.
- */
-function resolveTrainSeed(disableRandomSamples: boolean): number {
-  const raw = readEnvString("NEAT_AI_BACKPROP_SEED");
-  if (raw !== undefined) {
-    const n = Number(raw);
-    if (Number.isFinite(n) && n >= 0) return Math.floor(n);
-  }
-  if (disableRandomSamples) return 1;
-  const buf = new Uint32Array(1);
-  crypto.getRandomValues(buf);
-  return buf[0] >>> 0;
-}
-
-/** Count little-endian f32 records in a `trainDir` dataset. */
-function countDatasetRecords(
-  dataDir: string,
-  bytesPerRecord: number,
-): number {
-  if (bytesPerRecord <= 0) return 0;
-  let total = 0;
-  for (const entry of readDatasetDirEntriesSync(dataDir)) {
-    if (!entry.isFile || !entry.name.endsWith(".bin")) continue;
-    const size = Deno.statSync(join(dataDir, entry.name)).size;
-    total += Math.floor(size / bytesPerRecord);
-  }
-  return total;
+/** A numeric environment override; unset or blank is absent. */
+function readEnvNumber(key: string): number | undefined {
+  const raw = readEnvString(key);
+  return raw === undefined ? undefined : Number(raw);
 }
 
 /** Why the Rust trainer cannot take a request, with its typed reason. */
@@ -240,39 +149,7 @@ export function rustTrainDirUnsupportedReason(
   if (costMessage !== undefined) {
     return { reason: "COST", message: costMessage };
   }
-  if ((options.dropoutRate ?? 0) > 0) {
-    return {
-      reason: "DROPOUT",
-      message: `dropout (dropoutRate ${options.dropoutRate}) is not supported`,
-    };
-  }
-  if (options.gradientOrthogonalisation === "muon") {
-    return {
-      reason: "MUON",
-      message: "Muon gradient orthogonalisation is not supported",
-    };
-  }
-  if (creature.forwardOnly !== true) {
-    return {
-      reason: "RECURRENT",
-      message: "a recurrent creature (forwardOnly !== true) is not supported",
-    };
-  }
-  if (options.feedbackLoop === true) {
-    return {
-      reason: "FEEDBACK_LOOP",
-      message: "feedbackLoop is not supported",
-    };
-  }
-  // The Rust trainer updates every neuron; a smaller ratio would be ignored.
-  if (options.sparseRatio !== undefined && options.sparseRatio < 1) {
-    return {
-      reason: "SPARSE",
-      message: `sparse training (sparseRatio ${options.sparseRatio}) is not ` +
-        "supported; the Rust trainer updates every neuron",
-    };
-  }
-  return undefined;
+  return trainingRefusal(creature.forwardOnly === true, options);
 }
 
 /**
@@ -395,84 +272,6 @@ function assertNativeLibraryAvailable(): void {
   );
 }
 
-function buildTrainRequestFields(
-  creature: Creature,
-  dataDir: string,
-  options: TrainOptions,
-  setup: TrainingSetupState,
-  outputDir: string,
-): {
-  epochs: number;
-  maxRecords: number | undefined;
-  seed: number;
-  disableRandomSamples: boolean;
-  learningRate: number;
-  learningRateStrategy:
-    TrainingSetupState["backPropConfig"]["learningRateStrategy"];
-  learningRateDecay: number;
-  normaliseGradients: boolean;
-  maximumBiasAdjustmentScale: number;
-  maximumWeightAdjustmentScale: number;
-  stepScale: number;
-  traceStore: string | undefined;
-  creatureJson: string;
-  trainingData: string;
-  outputDir: string;
-} {
-  const cfg = setup.iterationConfig;
-  let maxRecords: number | undefined;
-  if (setup.trainingSampleRate < 1) {
-    const total = countDatasetRecords(dataDir, setup.BYTES_PER_RECORD);
-    maxRecords = Math.max(1, Math.ceil(total * setup.trainingSampleRate));
-  }
-  const traceStore = options.traceStore?.trim() || undefined;
-  return {
-    epochs: setup.iterations,
-    maxRecords,
-    seed: resolveTrainSeed(cfg.disableRandomSamples),
-    disableRandomSamples: cfg.disableRandomSamples === true,
-    learningRate: cfg.learningRate,
-    learningRateStrategy: cfg.learningRateStrategy,
-    learningRateDecay: cfg.learningRateDecay,
-    normaliseGradients: cfg.normaliseGradients,
-    maximumBiasAdjustmentScale: cfg.maximumBiasAdjustmentScale,
-    maximumWeightAdjustmentScale: cfg.maximumWeightAdjustmentScale,
-    stepScale: stepScale(),
-    traceStore,
-    creatureJson: JSON.stringify(creature.exportJSON()),
-    trainingData: resolve(Deno.cwd(), dataDir),
-    outputDir: resolve(Deno.cwd(), outputDir),
-  };
-}
-
-/**
- * The creature's own pre-training error: the first finite number among the
- * `error` tag and the `untrained-error` tag. The worker dispatch
- * (`WorkerHandler.trainTracked`) strips `error` and sends the pre-training
- * error as `untrained-error` instead, so a real worker only has the latter.
- * `undefined` when neither tag holds a finite number.
- */
-export function preTrainingErrorTag(creature: Creature): number | undefined {
-  for (const name of ["error", "untrained-error"]) {
-    const tag = getTag(creature, name);
-    if (tag === null) continue;
-    const value = parseFloat(tag);
-    if (Number.isFinite(value)) return value;
-  }
-  return undefined;
-}
-
-/**
- * True once `now` is past the task deadline plus the watchdog grace
- * (Issue #4119). A task with no deadline (`timeoutTS <= 0`) never is.
- */
-export function isFinalisationWindowSpent(
-  timeoutTS: number,
-  now: number,
-): boolean {
-  return timeoutTS > 0 && now > timeoutTS + TRAINING_TASK_WATCHDOG_GRACE_MS;
-}
-
 // Isolated clock seam for deterministic finalisation-window tests.
 let finalisationNow: () => number = Date.now;
 export function __setFinalisationNowForTests(now?: () => number): void {
@@ -487,55 +286,41 @@ function msFromDeadlineNow(setup: TrainingSetupState): number | undefined {
   return msFromDeadline(setup.timeoutTS, finalisationNow());
 }
 
+/**
+ * Load the trainer's best creature and finalise it as Rust's
+ * `training.outcome` says.
+ */
 function packageTrainingResult(
   creature: Creature,
   setup: TrainingSetupState,
-  bestJson: CreatureExport,
-  summary: TrainSummary,
-  nativeTrace?: CreatureTrace,
+  response: NativeBackpropTrainResponse,
+  deadlineCapable: boolean,
 ): TrainingResult {
-  // Read before `loadFrom`, while the creature still carries its pre-training tags.
-  const carriedError = preTrainingErrorTag(creature);
-  const native = summary.native;
-  // Issue #4394: only a timeout reports `weightsChanged`, and only a timed-out
-  // run can end with no completed epoch: a stopped run that trained nothing.
-  const untrained = native !== undefined && summary.timedOut &&
-    summary.completedEpochs === 0 && !native.weightsChanged;
+  const { bestCreatureJson, ...rest } = response;
+  const bestJson = JSON.parse(bestCreatureJson) as CreatureExport;
+  const nativeTrace = readNativeBestTrace(response.bestTracePath);
+  // The tags are read before `loadFrom`, while the creature still carries its
+  // pre-training ones.
+  const outcome = trainingOutcome({
+    errorTag: getTag(creature, "error") ?? undefined,
+    untrainedErrorTag: getTag(creature, "untrained-error") ?? undefined,
+    now: finalisationNow(),
+    timeoutTS: setup.timeoutTS,
+    deadlineCapable,
+    response: rest,
+  });
   // An untrained run's live creature already is the input.
-  if (!untrained) {
+  if (outcome.finalisation !== "input") {
     creature.loadFrom(bestJson, false, "training:rustTrainDir");
   }
-
-  let bestError = summary.bestMse;
-  let errorNote = "";
-  if (native !== undefined && native.bestMeasure.kind === "full") {
-    bestError = native.bestMeasure.mse;
-  } else if (native !== undefined) {
-    // No full MSE was measured. Never invent a score, and never use a partial
-    // MSE: carry the creature's own pre-training error (the `error` tag, or the
-    // `untrained-error` tag the worker dispatch sends instead), or NaN (the
-    // scheduler treats a non-finite error as a failed training result).
-    bestError = carriedError ?? Number.NaN;
-    errorNote = carriedError === undefined
-      ? "; error is NaN (no finite pre-training error tag or untrained-error tag)"
-      : `; error carried from the pre-training error (${carriedError}, the error or untrained-error tag)`;
+  if (outcome.note !== undefined) {
+    getLogger().info(`Training ${blue(setup.ID)} ${outcome.note}`);
   }
 
-  if (native !== undefined && summary.timedOut) {
-    getLogger().info(
-      `Training ${blue(setup.ID)} stopped by the native deadline (phase ${
-        native.phase ?? "unknown"
-      }, ${summary.completedEpochs} epoch(s), weights changed: ${native.weightsChanged}, best measure: ${native.bestMeasure.kind})${errorNote}${
-        untrained
-          ? "; returning the input creature"
-          : "; returning the trained weights without a compacted copy"
-      }`,
-    );
-  }
-
-  const iteration = Math.max(1, summary.completedEpochs);
+  const { iteration } = outcome;
+  const bestError = outcome.error ?? Number.NaN;
   const finalise = (): TrainingResult => {
-    if (untrained) {
+    if (outcome.finalisation === "input") {
       return returnInputCreature(creature, setup.syntheticKeys, {
         ID: setup.ID,
         iteration,
@@ -545,36 +330,35 @@ function packageTrainingResult(
     const loop: TrainingLoopResult = {
       iteration,
       bestError,
-      bestCreatureJSON: creature.exportJSON(),
       // The Rust trainer accumulates the trace; the TypeScript state stays empty.
       bestTraceJSON: nativeTrace ?? creature.traceJSON(),
-      timedOut: summary.timedOut,
     };
-    // Issue #4394: a timed-out run is already past its deadline, so it runs
-    // none of the unbounded synchronous finalisation stages.
-    return summary.timedOut
+    // Issue #4394: a run already past its deadline runs none of the unbounded
+    // synchronous finalisation stages.
+    return outcome.finalisation === "stopped"
       ? finaliseDeadlineStopped(
         creature,
         loop,
-        setup.iterationConfig.plankConstant,
+        setup.backPropConfig.plankConstant,
         setup.syntheticKeys,
         setup.ID,
       )
       : finaliseTraining(
         creature,
         loop,
-        setup.iterationConfig,
-        setup.iterations,
+        setup.backPropConfig,
         setup.feedbackLoop,
         setup.syntheticKeys,
         setup.ID,
+        // Issue #4489: the deadline itself, without the watchdog grace.
+        () => isPastTrainingDeadline(setup.timeoutTS, finalisationNow(), 0),
       );
   };
   const finalised = finalise();
 
   if (
-    native !== undefined && summary.timedOut &&
-    isFinalisationWindowSpent(setup.timeoutTS, finalisationNow())
+    outcome.timedOut &&
+    isPastTrainingDeadline(setup.timeoutTS, finalisationNow())
   ) {
     getLogger().warn(
       `Training ${
@@ -587,50 +371,17 @@ function packageTrainingResult(
 
   reportTrainDirPhase(setup.ID, {
     phase: "finalised",
-    timedOut: summary.timedOut,
+    timedOut: outcome.timedOut,
     msFromDeadline: msFromDeadlineNow(setup),
   });
   // Legacy trainers report no outcome beyond the MSE, so their result keeps
   // the old shape.
-  if (native === undefined) return finalised;
+  if (!deadlineCapable) return finalised;
 
   return {
     ...finalised,
-    timedOut: summary.timedOut,
-    bestMeasure: native.bestMeasure.kind,
-  };
-}
-
-/**
- * Summary of a deadline-capable response (Issue #4119). The response alone is
- * the source: `journal.jsonl` may be absent when no epoch completed, so it is
- * not read.
- */
-function summaryFromNativeResponse(
-  response: NativeBackpropTrainResponse,
-): TrainSummary {
-  // The parser guarantees these for a deadline-capable response; the check
-  // keeps a future parser change from turning into a silent default.
-  if (
-    response.bestMeasure === undefined ||
-    response.completedEpochs === undefined ||
-    response.timedOut === undefined
-  ) {
-    throw new Error(
-      "native trainer response is missing a deadline field (bestMeasure, completedEpochs or timedOut)",
-    );
-  }
-  return {
-    baselineMse: response.baselineMse ?? Number.NaN,
-    bestMse: response.bestMse ?? Number.NaN,
-    acceptedEpochs: response.acceptedEpochs,
-    completedEpochs: response.completedEpochs,
-    timedOut: response.timedOut,
-    native: {
-      bestMeasure: response.bestMeasure,
-      phase: response.timeout?.phase,
-      weightsChanged: response.timeout?.weightsChanged ?? false,
-    },
+    timedOut: outcome.timedOut,
+    bestMeasure: outcome.bestMeasure,
   };
 }
 
@@ -663,24 +414,6 @@ export function __resetNativeDeadlineDiagnosticsForTests(): void {
   targetErrorWarnedBackends.clear();
 }
 
-/**
- * `cost` for any cost but MSE; absent for MSE, the trainer's default, so a
- * library without the cost capability still takes an MSE run.
- */
-function costRequestField(cost: CostInterface): { cost?: NativeTrainCost } {
-  const name = cost.getName();
-  return name !== "MSE" && isNativeTrainCost(name) ? { cost: name } : {};
-}
-
-/** `outputWeights` when set; absent otherwise, so the request stays unweighted. */
-function outputWeightsRequestField(
-  outputWeights: readonly number[] | undefined,
-): { outputWeights?: number[] } {
-  return outputWeights === undefined
-    ? {}
-    : { outputWeights: [...outputWeights] };
-}
-
 /** Backends already warned about the missing targetError capability (Issue #4241). */
 const targetErrorWarnedBackends = new Set<string>();
 
@@ -702,24 +435,6 @@ function warnTargetErrorNotHonouredOnce(
   );
 }
 
-/** `targetError` for a trainer that honours it; absent otherwise. */
-function targetErrorRequestField(
-  capable: boolean,
-  targetError: number,
-): { targetError?: number } {
-  return capable ? { targetError } : {};
-}
-
-/** `deadlineEpochMs` for a deadline-capable trainer; absent otherwise. */
-function deadlineRequestField(
-  deadlineCapable: boolean,
-  timeoutTS: number,
-): { deadlineEpochMs?: number } {
-  return deadlineCapable && timeoutTS > 0
-    ? { deadlineEpochMs: Math.floor(timeoutTS) }
-    : {};
-}
-
 interface FfiTrainPlan {
   request: NativeBackpropTrainRequest;
   deadlineCapable: boolean;
@@ -733,43 +448,48 @@ function prepareFfiTrain(
   setup: TrainingSetupState,
   cost: CostInterface,
   workDir: string,
+  records: number,
 ): FfiTrainPlan {
   const outputDir = join(workDir, "out");
   Deno.mkdirSync(outputDir);
-  const fields = buildTrainRequestFields(
-    creature,
-    dataDir,
-    options,
-    setup,
-    outputDir,
-  );
   const deadlineCapability = nativeBackpropDeadlineCapability();
   const deadlineCapable = deadlineCapability !== undefined;
   const targetErrorCapable = nativeBackpropTargetErrorCapability();
   const libraryPath = findNativeBackpropLibrary() ?? "loaded";
+  const config = setup.backPropConfig;
   const request: NativeBackpropTrainRequest = {
-    creatureJson: fields.creatureJson,
-    trainingData: fields.trainingData,
-    outputDir: fields.outputDir,
-    epochs: fields.epochs,
-    maxRecords: fields.maxRecords ?? null,
-    seed: fields.seed,
-    disableRandomSamples: fields.disableRandomSamples,
-    learningRate: fields.learningRate,
-    learningRateStrategy: toAbiStrategy(fields.learningRateStrategy),
-    learningRateDecay: fields.learningRateDecay,
-    normaliseGradients: fields.normaliseGradients,
-    maximumBiasAdjustmentScale: fields.maximumBiasAdjustmentScale,
-    maximumWeightAdjustmentScale: fields.maximumWeightAdjustmentScale,
-    stepScale: fields.stepScale,
-    traceStore: fields.traceStore ?? null,
-    ...deadlineRequestField(deadlineCapable, setup.timeoutTS),
-    ...costRequestField(cost),
-    ...(options.trainer === "ordinary"
-      ? { variational: { mode: "ordinary" as const } }
-      : {}),
-    ...outputWeightsRequestField(options.outputWeights),
-    ...targetErrorRequestField(targetErrorCapable, setup.targetError),
+    creatureJson: JSON.stringify(creature.exportJSON()),
+    ...trainingRequest({
+      records,
+      settings: {
+        iterations: setup.iterations,
+        targetError: setup.targetError,
+        trainingSampleRate: setup.trainingSampleRate,
+        timeoutTS: setup.timeoutTS,
+      },
+      config: {
+        disableRandomSamples: config.disableRandomSamples,
+        learningRate: config.learningRate,
+        learningRateStrategy: config.learningRateStrategy,
+        learningRateDecay: config.learningRateDecay,
+        normaliseGradients: config.normaliseGradients,
+        maximumBiasAdjustmentScale: config.maximumBiasAdjustmentScale,
+        maximumWeightAdjustmentScale: config.maximumWeightAdjustmentScale,
+      },
+      trainingData: resolve(Deno.cwd(), dataDir),
+      outputDir: resolve(Deno.cwd(), outputDir),
+      traceStore: options.traceStore,
+      cost: cost.getName(),
+      trainer: options.trainer,
+      outputWeights: options.outputWeights,
+      drawnSeed: crypto.getRandomValues(new Uint32Array(1))[0],
+      seedOverride: readEnvNumber("NEAT_AI_BACKPROP_SEED"),
+      stepScaleOverride: readEnvNumber("NEAT_AI_BACKPROP_STEP_SCALE"),
+      library: {
+        deadline: deadlineCapable,
+        targetError: targetErrorCapable,
+      },
+    }),
   };
 
   const backendKey = `ffi:${libraryPath}`;
@@ -816,38 +536,7 @@ function finishFfiTrain(
     timedOut: response.timedOut,
     msFromDeadline: msFromDeadlineNow(setup),
   });
-  const bestJson = JSON.parse(response.bestCreatureJson) as CreatureExport;
-  const nativeTrace = readNativeBestTrace(response.bestTracePath);
-  if (deadlineCapable) {
-    return packageTrainingResult(
-      creature,
-      setup,
-      bestJson,
-      summaryFromNativeResponse(response),
-      nativeTrace,
-    );
-  }
-  // Legacy library: the parser guarantees numeric MSEs for a legacy response.
-  const summary: TrainSummary = {
-    baselineMse: response.baselineMse as number,
-    bestMse: response.bestMse as number,
-    acceptedEpochs: response.acceptedEpochs,
-    completedEpochs: Math.max(1, response.epochs),
-    timedOut: false,
-  };
-  // Prefer journal when present (early-stop may complete fewer epochs).
-  try {
-    if (Deno.statSync(response.journalPath).isFile) {
-      const fromJournal = summariseTrainJournal(response.journalPath);
-      summary.completedEpochs = fromJournal.completedEpochs;
-      summary.acceptedEpochs = fromJournal.acceptedEpochs;
-      summary.baselineMse = fromJournal.baselineMse;
-      summary.bestMse = fromJournal.bestMse;
-    }
-  } catch {
-    // Response fields are authoritative when the journal is missing.
-  }
-  return packageTrainingResult(creature, setup, bestJson, summary, nativeTrace);
+  return packageTrainingResult(creature, setup, response, deadlineCapable);
 }
 
 /**
@@ -869,6 +558,7 @@ function ffiTrainDir(
   setup: TrainingSetupState,
   cost: CostInterface,
   workDir: string,
+  records: number,
 ): TrainingResult {
   const plan = prepareFfiTrain(
     creature,
@@ -877,6 +567,7 @@ function ffiTrainDir(
     setup,
     cost,
     workDir,
+    records,
   );
   const response = nativeBackpropTrain(plan.request);
   return finishFfiTrain(creature, setup, response, plan.deadlineCapable);
@@ -889,6 +580,7 @@ async function ffiTrainDirAsync(
   setup: TrainingSetupState,
   cost: CostInterface,
   workDir: string,
+  records: number,
 ): Promise<TrainingResult> {
   const plan = prepareFfiTrain(
     creature,
@@ -897,6 +589,7 @@ async function ffiTrainDirAsync(
     setup,
     cost,
     workDir,
+    records,
   );
   const response = await nativeBackpropTrainAsync(plan.request);
   return finishFfiTrain(creature, setup, response, plan.deadlineCapable);
@@ -913,10 +606,19 @@ export function runRustTrainDir(
   options: TrainOptions,
   setup: TrainingSetupState,
   cost: CostInterface,
+  records: number,
 ): TrainingResult {
   const workDir = Deno.makeTempDirSync({ prefix: "neat-ai-backprop-" });
   try {
-    return ffiTrainDir(creature, dataDir, options, setup, cost, workDir);
+    return ffiTrainDir(
+      creature,
+      dataDir,
+      options,
+      setup,
+      cost,
+      workDir,
+      records,
+    );
   } finally {
     removeWorkDir(workDir);
   }
@@ -932,6 +634,7 @@ export async function runRustTrainDirAsync(
   options: TrainOptions,
   setup: TrainingSetupState,
   cost: CostInterface,
+  records: number,
 ): Promise<TrainingResult> {
   const workDir = await Deno.makeTempDir({ prefix: "neat-ai-backprop-" });
   try {
@@ -942,6 +645,7 @@ export async function runRustTrainDirAsync(
       setup,
       cost,
       workDir,
+      records,
     );
   } finally {
     await removeWorkDirAsync(workDir);

@@ -10,6 +10,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { Costs } from "@costs";
+import { getLogger, setLogger } from "@utils/Logger.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
@@ -20,6 +21,7 @@ import { __setFinalisationNowForTests } from "@architecture/training/RustTrainDi
 import {
   __installNativeBackpropLibraryForTests,
   closeNativeBackpropLibrary,
+  FROZEN_MIN_VERSION,
 } from "@architecture/training/NativeBackpropLibrary.ts";
 import { setTrainDirReporter } from "@architecture/training/TrainDirBackendReport.ts";
 import { __setFinalisationStagesForTests } from "@architecture/training/TrainingTeardown.ts";
@@ -38,7 +40,11 @@ function readFixture(name: string): string {
   return Deno.readTextFileSync(new URL(name, FIXTURE_DIR));
 }
 
-const CAPABILITIES = readFixture("capabilities-new.json");
+// The capture's engine, at a version that keeps frozen values (Issue #4240).
+const CAPABILITIES = JSON.stringify({
+  ...JSON.parse(readFixture("capabilities-new.json")),
+  version: FROZEN_MIN_VERSION,
+});
 const COMPLETED_RESPONSE = readFixture("ffi-response-new-completed.json");
 const EXPIRED_RESPONSE = readFixture("ffi-response-new-timed-out-expired.json");
 
@@ -47,6 +53,9 @@ const HARD_DEADLINE_TS = 4_102_444_800_000;
 
 /** How long after the deadline the native trainer returns, on the fake clock. */
 const RETURNED_LATE_MS = 1000;
+
+/** A start early enough that every stage's charge still ends in time. */
+const RETURNED_EARLY_MS = -10 * (TRAINING_TASK_WATCHDOG_GRACE_MS + 1);
 
 /** The expired capture's creature plus a second inbound edge to `h2` at zero. */
 function chainJson(): CreatureExport {
@@ -116,6 +125,7 @@ interface StagedRun {
   result: TrainingResult;
   called: string[];
   finalisedMs: number;
+  messages: string[];
 }
 
 /** Train with every finalisation stage recorded and charged to the fake clock. */
@@ -123,6 +133,8 @@ async function runStaged(
   creature: Creature,
   payload: string,
   syntheticSynapses = false,
+  returnedAtMs = RETURNED_LATE_MS,
+  compactStage: typeof compactUnused = compactUnused,
 ): Promise<StagedRun> {
   await initWasmForTests();
   const dataSet: DataRecordInterface[] = [0.5, 1].map((value) => ({
@@ -133,7 +145,7 @@ async function runStaged(
     input: creature.input,
     output: creature.output,
   });
-  let now = HARD_DEADLINE_TS + RETURNED_LATE_MS;
+  let now = HARD_DEADLINE_TS + returnedAtMs;
   const called: string[] = [];
   const messages: string[] = [];
   const charge = (name: string) => {
@@ -141,7 +153,12 @@ async function runStaged(
     now += TRAINING_TASK_WATCHDOG_GRACE_MS + 1;
   };
   closeNativeBackpropLibrary();
+  const logger = getLogger();
   try {
+    setLogger({
+      ...logger,
+      info: (...args) => messages.push(args.join(" ")),
+    });
     assert(
       __installNativeBackpropLibraryForTests(
         nativeBackpropDouble({
@@ -159,7 +176,7 @@ async function runStaged(
       },
       compactUnused: (...args) => {
         charge("compactUnused");
-        return compactUnused(...args);
+        return compactStage(...args);
       },
       removeSyntheticSynapses: (...args) => {
         charge("removeSyntheticSynapses");
@@ -182,8 +199,9 @@ async function runStaged(
       /^\[training-phase\] .*phase=finalised .*msFromDeadline=(-?\d+)/.exec(m)
     ).find((match) => match !== null);
     assert(finalised, "a finalised phase line is reported");
-    return { result, called, finalisedMs: Number(finalised[1]) };
+    return { result, called, finalisedMs: Number(finalised[1]), messages };
   } finally {
+    setLogger(logger);
     setTrainDirReporter(undefined);
     __setFinalisationStagesForTests();
     __setFinalisationNowForTests();
@@ -210,6 +228,8 @@ Deno.test("Issue #4394: a completed run still runs exact-zero finalisation and c
   const run = await runStaged(
     creature,
     response(COMPLETED_RESPONSE, chainJson()),
+    false,
+    RETURNED_EARLY_MS,
   );
 
   assert(
@@ -224,7 +244,7 @@ Deno.test("Issue #4394: a completed run still runs exact-zero finalisation and c
     compact.synapses.map((s) => `${s.fromUUID}->${s.toUUID}@${s.weight}`),
     ["input-0->output-0@1"],
   );
-  assert(run.finalisedMs > TRAINING_TASK_WATCHDOG_GRACE_MS);
+  assert(run.finalisedMs > RETURNED_EARLY_MS + TRAINING_TASK_WATCHDOG_GRACE_MS);
 });
 
 Deno.test("Issue #4394: a timed-out synthetic run with 0 epochs leaves no synthetic edge", async () => {
@@ -278,10 +298,123 @@ Deno.test("Issue #4394: a completed synthetic run still removes the untrained pr
     creature,
     response(COMPLETED_RESPONSE, withSyntheticEdges(creature)),
     true,
+    RETURNED_EARLY_MS,
   );
 
   const synapses = creature.exportJSON().synapses;
   assert(!synapses.some((s) => s.fromUUID === "input-0" && s.toUUID === "h2"));
   assert(!synapses.some((s) => s.fromUUID === "input-1" && s.toUUID === "h1"));
-  assert(run.finalisedMs > TRAINING_TASK_WATCHDOG_GRACE_MS);
+  assert(run.finalisedMs > RETURNED_EARLY_MS + TRAINING_TASK_WATCHDOG_GRACE_MS);
+});
+
+/** The deadline passes while the first stage is running. */
+const EXPIRES_IN_FIRST_STAGE_MS = -1;
+
+/** The chain creature with a frozen weight and tags to carry through. */
+function markedChainJson(): CreatureExport {
+  const json = chainJson();
+  json.synapses[0].frozen = true;
+  json.neurons[0].tags = [{ name: "kept", value: "yes" }];
+  return json;
+}
+
+Deno.test("Issue #4489: a deadline passing in the first finalisation stage starts no later one", async () => {
+  const creature = Creature.fromJSON(markedChainJson());
+  const run = await runStaged(
+    creature,
+    response(COMPLETED_RESPONSE, markedChainJson()),
+    false,
+    EXPIRES_IN_FIRST_STAGE_MS,
+  );
+
+  assertEquals(run.called, ["finaliseExactZero"]);
+  assertEquals(run.result.compact, undefined);
+  const completed = JSON.parse(COMPLETED_RESPONSE) as {
+    bestMeasure: { kind: string; mse: number };
+  };
+  assertEquals(run.result.error, completed.bestMeasure.mse);
+  assertEquals(run.result.bestMeasure, "full");
+  assertEquals(run.result.timedOut, false);
+  const trained = creature.exportJSON();
+  assertEquals(
+    trained.synapses.map((s) => s.weight),
+    markedChainJson().synapses.filter((s) => s.weight !== 0).map((s) =>
+      s.weight
+    ),
+  );
+  assertEquals(trained.synapses[0].frozen, true);
+  assertEquals(trained.neurons[0].tags, [{ name: "kept", value: "yes" }]);
+  creature.validate();
+});
+
+Deno.test("Issue #4489: a synthetic run expiring in the first stage leaves no untrained probe", async () => {
+  await initWasmForTests();
+  const creature = sparseCreature();
+  const run = await runStaged(
+    creature,
+    response(COMPLETED_RESPONSE, withSyntheticEdges(creature)),
+    true,
+    EXPIRES_IN_FIRST_STAGE_MS,
+  );
+
+  assertEquals(run.called, ["removeSyntheticSynapses"]);
+  assertEquals(run.result.compact, undefined);
+  const synapses = creature.exportJSON().synapses;
+  assertEquals(synapses.length, 4);
+  const pair = (s: { fromUUID?: string; toUUID?: string }) =>
+    `${s.fromUUID}->${s.toUUID}`;
+  assertEquals(run.result.trace.synapses.map(pair), synapses.map(pair));
+  creature.validate();
+});
+
+Deno.test("Issue #4489: a completed run that returns after the deadline runs no unbounded stage", async () => {
+  const run = await runStaged(
+    Creature.fromJSON(chainJson()),
+    response(COMPLETED_RESPONSE, chainJson()),
+  );
+
+  assertEquals(run.called, []);
+  assertEquals(run.result.compact, undefined);
+  assertEquals(run.result.timedOut, false);
+  assertEquals(run.finalisedMs, RETURNED_LATE_MS);
+});
+
+/** Time remains after exact-zero finalisation; compaction then uses it up. */
+const EXPIRES_IN_SECOND_STAGE_MS = -(TRAINING_TASK_WATCHDOG_GRACE_MS + 2);
+
+/** A compaction stage that finds nothing, leaving only the fallback. */
+const compactsNothing: typeof compactUnused = () => undefined;
+
+Deno.test("Issue #4489: a deadline passing in a compaction that finds nothing starts no fallback", async () => {
+  // With time to spare, the fallback alone gives this creature a compact copy.
+  const inTime = await runStaged(
+    Creature.fromJSON(markedChainJson()),
+    response(COMPLETED_RESPONSE, markedChainJson()),
+    false,
+    RETURNED_EARLY_MS,
+    compactsNothing,
+  );
+  assert(inTime.result.compact !== undefined);
+
+  const creature = Creature.fromJSON(markedChainJson());
+  const run = await runStaged(
+    creature,
+    response(COMPLETED_RESPONSE, markedChainJson()),
+    false,
+    EXPIRES_IN_SECOND_STAGE_MS,
+    compactsNothing,
+  );
+
+  assertEquals(run.called, ["finaliseExactZero", "compactUnused"]);
+  assertEquals(run.result.compact, undefined);
+  assertEquals(
+    creature.exportJSON().synapses.map((s) => s.weight),
+    markedChainJson().synapses.filter((s) => s.weight !== 0).map((s) =>
+      s.weight
+    ),
+  );
+  assert(
+    run.messages.some((m) => m.includes("deadline passed during finalisation")),
+    run.messages.join("\n"),
+  );
 });

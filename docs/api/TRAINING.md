@@ -67,11 +67,11 @@ interface BackPropagationOptions {
 
 > [!IMPORTANT]
 > **`trainingSampleRate` samples records for backpropagation only.** It resolves
-> in `resolveTrainingSampleRate()`
-> (`src/architecture/training/TrainingSetup.ts`) and lands as `maxRecords` on
-> the training path — it never reaches `src/architecture/Fitness.ts`, so
-> lowering it leaves the cost of **scoring** untouched. Scoring is made cheaper
-> by pointing the run at a smaller corpus; see
+> in the `neat-ai` crate (`neat-ai/src/training/`, call `training.settings`) and
+> lands as `maxRecords` on the training path — it never reaches
+> `src/architecture/Fitness.ts`, so lowering it leaves the cost of **scoring**
+> untouched. Scoring is made cheaper by pointing the run at a smaller corpus;
+> see
 > [Fitness corpus fidelity](../config/TRAINING.md#-fitness-corpus-fidelity--not-trainingsamplerate)
 > (Issue #3926).
 

@@ -571,9 +571,16 @@ What happens next depends on the probe:
      with `; returning the input creature` or
      `; returning the trained weights without a compacted copy`.
 
-   A run that finished before its deadline is finalised in full, with no time
-   check, so it can still overrun. If a timed-out run's finalisation ends after
-   the deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS`, NEAT-AI logs a
+   A run that finishes in time is finalised in full while its deadline has not
+   passed. If the deadline passes during finalisation, no further unbounded
+   stage starts, and the trained creature is returned without a compacted copy
+   (Issue #4489). A stage that has already started is not interrupted, so it can
+   still overrun. A run that returns after its deadline is treated the same way,
+   and its info line says
+   `reached its deadline before finalisation; returning the trained weights without a compacted copy`.
+   In both cases `timedOut` stays false: it means that the engine itself stopped
+   the run. If a timed-out run's finalisation ends after the deadline plus
+   `TRAINING_TASK_WATCHDOG_GRACE_MS`, NEAT-AI logs a
    `settled after the watchdog window` warning.
 
    A timeout before any full epoch is therefore an explicit, supported outcome.

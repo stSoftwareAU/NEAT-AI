@@ -30,8 +30,8 @@
  *    class Issue #3234 forbids.
  *
  * This is **not** `trainingSampleRate`. That option
- * (`src/architecture/training/TrainingSetup.ts`) samples records for
- * **backpropagation** and never reaches the scoring path. See
+ * (applied by `src/architecture/training/RustTrainDirBridge.ts`) samples records
+ * for **backpropagation** and never reaches the scoring path. See
  * [`docs/config/TRAINING.md`](../../docs/config/TRAINING.md).
  *
  * @module FitnessCorpusProvenance
@@ -362,7 +362,7 @@ export function readFitnessCorpusProvenance(
   };
 }
 
-/** Extension the training path treats as corpus data (`dataFiles`). */
+/** Extension treated as corpus data (`dataFiles`). */
 const CORPUS_EXTENSION = ".bin";
 
 /**
@@ -375,7 +375,7 @@ const CORPUS_EXTENSION = ".bin";
  *
  * Every `.bin` in the directory is measured, not just the one the manifest
  * names: fitness reads the whole directory
- * ({@link module:architecture/training/TrainingSetup.dataFiles}), so a leftover
+ * ({@link module:architecture/DatasetIO.dataFiles}), so a leftover
  * shard beside the published corpus is scored even though the manifest never
  * mentions it. Weighing only the named file would pass a directory holding
  * twice the records it claims.

@@ -5,8 +5,11 @@
  * training loop that file served was deleted.
  */
 
+import { trainingTimeout } from "@architecture/training/RustTrainingPolicy.ts";
+
 /**
- * Computes the absolute timeout timestamp (epoch ms) for a training run.
+ * Computes the absolute timeout timestamp (epoch ms) for a training run. The
+ * rule is Rust's `training.timeout`.
  *
  * Issue #2899: the relative budget ({@link trainingTimeOutMinutes}) is
  * anchored at worker start, which drifts when the task waited in the worker
@@ -16,14 +19,11 @@
  * absent/zero `hardDeadlineTS` leaves the relative computation unchanged.
  *
  * Issue #4118: the scheduler calls this once at scheduling time and forwards
- * the result as `hardDeadlineTS`, so on the worker this clamp returns that
+ * the result as `hardDeadlineTS`, so on the worker the clamp returns that
  * deadline unchanged.
  *
- * Issue #4119: called once per run, by `prepareTraining`, which stores the
- * result as `timeoutTS`. Every backend reads that single value.
- *
- * Pure and `now`-injectable so it can be unit-tested without elapsed-time
- * assertions (#2888 policy).
+ * Issue #4119: a run's timeout is resolved once, by `prepareTraining`, whose
+ * `training.settings` call applies the same rule.
  *
  * @param now - current epoch ms (injected for deterministic testing)
  * @param trainingTimeOutMinutes - relative budget in minutes (0 = none)
@@ -35,12 +35,5 @@ export function computeTimeoutTS(
   trainingTimeOutMinutes: number,
   hardDeadlineTS?: number,
 ): number {
-  const relativeTS = trainingTimeOutMinutes > 0
-    ? now + trainingTimeOutMinutes * 60 * 1000
-    : 0;
-  const hardTS = hardDeadlineTS ?? 0;
-  if (hardTS > 0) {
-    return relativeTS > 0 ? Math.min(relativeTS, hardTS) : hardTS;
-  }
-  return relativeTS;
+  return trainingTimeout(now, trainingTimeOutMinutes, hardDeadlineTS);
 }

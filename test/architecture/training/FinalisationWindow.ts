@@ -8,7 +8,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { addTag, type TagsInterface } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
-import { isFinalisationWindowSpent } from "@architecture/training/RustTrainDirBridge.ts";
 import {
   finaliseDeadlineStopped,
   finaliseTraining,
@@ -18,21 +17,23 @@ import {
   NEWBORN_GRACE_TAG,
   newbornGraceRemaining,
 } from "@architecture/NewbornGrace.ts";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
-import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
+import {
+  isPastTrainingDeadline,
+  TRAINING_TASK_WATCHDOG_GRACE_MS,
+} from "@neat/PerTaskTrainingTimeout.ts";
 import { initWasmForTests } from "../../_initWasm.ts";
 
 const DEADLINE = 1_800_000_000_000;
 
 Deno.test("finalisation window: open up to deadline plus grace, spent after", () => {
   const edge = DEADLINE + TRAINING_TASK_WATCHDOG_GRACE_MS;
-  assertEquals(isFinalisationWindowSpent(DEADLINE, DEADLINE), false);
-  assertEquals(isFinalisationWindowSpent(DEADLINE, edge), false);
-  assertEquals(isFinalisationWindowSpent(DEADLINE, edge + 1), true);
+  assertEquals(isPastTrainingDeadline(DEADLINE, DEADLINE), false);
+  assertEquals(isPastTrainingDeadline(DEADLINE, edge), false);
+  assertEquals(isPastTrainingDeadline(DEADLINE, edge + 1), true);
 });
 
 Deno.test("finalisation window: a task with no deadline is never spent", () => {
-  assertEquals(isFinalisationWindowSpent(0, Number.MAX_SAFE_INTEGER), false);
+  assertEquals(isPastTrainingDeadline(0, Number.MAX_SAFE_INTEGER), false);
 });
 
 function trainedCreature(): Creature {
@@ -57,10 +58,8 @@ function loopFor(creature: Creature) {
   return {
     iteration: 1,
     bestError: 0.5,
-    bestCreatureJSON: exportJSONWithRuntimeIds(creature),
     bestTraceJSON: creature.traceJSON(),
     sparseConfig: { traceNeeded: () => true } as never,
-    timedOut: false,
   };
 }
 
@@ -70,10 +69,10 @@ function finalise(creature: Creature, loop = loopFor(creature)) {
     loop,
     // deno-lint-ignore no-explicit-any
     { plankConstant: 1e-7 } as any,
-    1,
     false,
     undefined,
     "full-id",
+    () => false,
   );
 }
 

@@ -54,8 +54,9 @@ trainer takes only `MSE`, `MAE` and `RMSE` (Issue #4309). `CROSS_ENTROPY`,
 `trainPerGen` (below) is above 0. It then checks that
 `libneat_ai_backpropagation` loads before the first generation and throws
 `RustTrainDirError` (`LIBRARY_MISSING`) naming the paths searched if it does not
-(Issue #4262). Set `trainPerGen: 0` to evolve without backprop; no library is
-needed then.
+(Issue #4262). Training also needs NEAT-AI's own `libneat_ai`, and the run stops
+at start-up when that cannot be loaded (Issue #4489). Set `trainPerGen: 0` to
+evolve without backprop; training then needs neither library.
 
 **How the default is chosen**
 
@@ -188,7 +189,7 @@ each generation at the cost of noisier fitness signals.
 
 > [!IMPORTANT]
 > **`trainingSampleRate` is a backpropagation knob, not a fitness knob.** It
-> resolves in `src/architecture/training/TrainingSetup.ts` and lands as
+> resolves in the `neat-ai` crate (`neat-ai/src/training/`) and lands as
 > `maxRecords` on the training path; it never reaches
 > `src/architecture/Fitness.ts`. Lowering it makes each **training** pass
 > cheaper and leaves the cost of **scoring** exactly where it was. To make

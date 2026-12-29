@@ -747,7 +747,12 @@ actionable error pointing at `./build.sh`.
   `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request
   it cannot honour with a `RustTrainDirError`. The TypeScript backprop
   (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was removed in
-  Issue #4240. Elastic weight redistribution for discovery recording
+  Issue #4240. The orchestration policy around the trainer (dataset checks,
+  option refusals, settings, the deadline, the engine request and response, and
+  how a run is finalised) is in the `neat-ai` crate (`neat-ai/src/training/`,
+  Issue #4489), reached through
+  `src/architecture/training/RustTrainingPolicy.ts`. It needs `libneat_ai`.
+  Elastic weight redistribution for discovery recording
   (`src/propagate/ElasticDistribution.ts`) runs inside core; its TypeScript
   fallback was removed in Issue #2416.
 - **Topology export** (DOT / JSON): when available from core (Issue #2417), the

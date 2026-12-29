@@ -1,11 +1,11 @@
 /**
  * TrainingTeardown.ts — Post-training teardown phase.
  *
- * Issue #2399: Extracted from Training.ts. Applies the best creature
- * snapshot back, prunes synthetic synapses, filters trace data to match
- * the pruned topology, and compacts the final creature.
+ * Issue #2399: Extracted from Training.ts. Prunes synthetic synapses, aligns
+ * the trace to the pruned topology, and compacts the final creature.
  */
 
+import { blue } from "@std/fmt/colors";
 import { Creature } from "@creature";
 import { WasmRequestError } from "@errors/WasmRequestError.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -17,16 +17,18 @@ import {
   dropSyntheticProbes,
   removeSyntheticSynapses,
 } from "@propagate/RemoveSyntheticSynapses.ts";
-import { exportJSONWithRuntimeIds } from "@architecture/PopulateRuntimeIdsFromCreature.ts";
 import { finaliseExactZero } from "@wasm/WasmCompactCreature.ts";
 import type {
   CreatureExport,
   CreatureTrace,
 } from "@architecture/CreatureInterfaces.ts";
-import type { SynapseTrace } from "@architecture/SynapseInterfaces.ts";
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import type { TrainingLoopResult } from "@architecture/training/TrainingLoop.ts";
+import {
+  type TrainingAlignSynapse,
+  trainingAlignTrace,
+} from "@architecture/training/RustTrainingPolicy.ts";
 
 /** The unbounded synchronous stages of finalisation; production always uses the real ones. */
 const realStages = {
@@ -47,57 +49,50 @@ export function __setFinalisationStagesForTests(
 }
 
 /**
- * Re-align a trace to the cleaned creature's synapse
- * roles (Issue #3873).
- *
- * `cleanedRolesByPair` maps `"fromUUID->toUUID"` to the roles that pair still
- * carries (`""` for the untyped role). A trace row is kept when its role is
- * still there; when the cleaned pair is untyped the first matching row is
- * kept with its `type` key removed rather than dropped — an `IF` → `IDENTITY`
- * downgrade strips the role but must not orphan the source neuron. Extra
- * roles on a coalesced pair, and pairs the clean-up removed, are dropped.
+ * Re-align a trace to the cleaned creature (Issue #3873). Rust chooses the
+ * rows that survive (`training.alignTrace`); they are applied here to the
+ * original objects, so no weight or trace state crosses the boundary.
  */
-export function syncTraceSynapseRoles(
-  traceSynapses: readonly SynapseTrace[],
-  cleanedRolesByPair: ReadonlyMap<string, ReadonlySet<string>>,
-): SynapseTrace[] {
-  const kept: SynapseTrace[] = [];
-  const usedUntypedPairs = new Set<string>();
+export function alignTrace(
+  creatureExport: CreatureExport,
+  trace: CreatureTrace,
+): CreatureTrace {
+  const identity = (
+    { fromUUID, toUUID, type }: TrainingAlignSynapse,
+  ): TrainingAlignSynapse => ({ fromUUID, toUUID, type });
+  const rows = trainingAlignTrace(
+    {
+      neurons: creatureExport.neurons.map((n) => n.uuid ?? null),
+      synapses: creatureExport.synapses.map(identity),
+    },
+    {
+      neurons: trace.neurons.map((n) => n.uuid ?? null),
+      synapses: trace.synapses.map(identity),
+    },
+  );
 
-  for (const synapse of traceSynapses) {
-    if (
-      typeof synapse.fromUUID !== "string" ||
-      typeof synapse.toUUID !== "string"
-    ) {
-      continue;
-    }
-    const pair = `${synapse.fromUUID}->${synapse.toUUID}`;
-    const roles = cleanedRolesByPair.get(pair);
-    if (!roles) continue;
-
-    const role = synapse.type ?? "";
-    if (roles.has(role)) {
-      kept.push(synapse);
-      continue;
-    }
-    if (!roles.has("") || usedUntypedPairs.has(pair)) continue;
-
-    usedUntypedPairs.add(pair);
-    const { type: _stripped, ...rest } = synapse;
-    kept.push(rest);
-  }
-  return kept;
+  return {
+    ...trace,
+    // Training can change a squash (e.g. IF → IDENTITY) or a bias, which the
+    // trace must reflect.
+    neurons: rows.neurons.map(({ row, creatureRow }) => {
+      const { squash, bias } = creatureExport.neurons[creatureRow];
+      return { ...trace.neurons[row], squash, bias };
+    }),
+    synapses: rows.synapses.map(({ row, untyped }) => {
+      if (!untyped) return trace.synapses[row];
+      const { type: _stripped, ...rest } = trace.synapses[row];
+      return rest;
+    }),
+  };
 }
 
 /**
- * Prune synthetic synapses from the creature and re-align the trace
- * snapshot so it matches the cleaned topology.
- *
- * Returns the (possibly updated) best creature and trace JSON.
+ * Prune synthetic synapses from the creature and return the trace re-aligned
+ * to the cleaned topology.
  */
 export function pruneSyntheticSynapses(
   creature: Creature,
-  bestCreatureJSON: CreatureExport,
   bestTraceJSON: CreatureTrace,
   syntheticKeys: Set<string> | undefined,
   plankConstant: number,
@@ -106,81 +101,15 @@ export function pruneSyntheticSynapses(
     syntheticKeys: Set<string>,
     plankConstant: number,
   ) => unknown = stages.removeSyntheticSynapses,
-): { bestCreatureJSON: CreatureExport; bestTraceJSON: CreatureTrace } {
-  if (!syntheticKeys || syntheticKeys.size === 0) {
-    return { bestCreatureJSON, bestTraceJSON };
-  }
+): CreatureTrace {
+  if (!syntheticKeys || syntheticKeys.size === 0) return bestTraceJSON;
 
   // Issue #1923: Remove synthetic synapses after training completes.
   remove(creature, syntheticKeys, plankConstant);
   // Invalidate caches after structural change.
   creature.clearState();
 
-  // Update bestCreatureJSON to reflect the cleaned creature.
-  const cleanedCreatureJSON = exportJSONWithRuntimeIds(creature);
-
-  // Re-align the trace to the cleaned topology. Exact triple match first;
-  // an untyped cleaned row also accepts a typed trace row on the same pair
-  // so an IF→IDENTITY downgrade does not drop the only remaining outward
-  // synapse (Issue #3873).
-  const cleanedRolesByPair = new Map<string, Set<string>>();
-  for (const s of cleanedCreatureJSON.synapses) {
-    if (typeof s.fromUUID !== "string" || typeof s.toUUID !== "string") {
-      continue;
-    }
-    const pair = `${s.fromUUID}->${s.toUUID}`;
-    let roles = cleanedRolesByPair.get(pair);
-    if (!roles) {
-      roles = new Set<string>();
-      cleanedRolesByPair.set(pair, roles);
-    }
-    roles.add(s.type ?? "");
-  }
-  const remainingNeuronUuids = new Set<string>();
-  for (const n of cleanedCreatureJSON.neurons) {
-    if (typeof n.uuid === "string") remainingNeuronUuids.add(n.uuid);
-  }
-
-  // Build a map of creature neuron properties for trace sync (keyed by wire uuid).
-  const creatureNeuronProps = new Map<
-    string,
-    { squash?: string; bias: number; type: string }
-  >();
-  for (const n of cleanedCreatureJSON.neurons) {
-    if (typeof n.uuid === "string") {
-      creatureNeuronProps.set(n.uuid, {
-        squash: n.squash,
-        bias: n.bias,
-        type: n.type,
-      });
-    }
-  }
-
-  const cleanedTraceJSON: CreatureTrace = {
-    ...bestTraceJSON,
-    synapses: syncTraceSynapseRoles(
-      bestTraceJSON.synapses,
-      cleanedRolesByPair,
-    ),
-    neurons: bestTraceJSON.neurons.filter((n) =>
-      typeof n.uuid === "string" && remainingNeuronUuids.has(n.uuid)
-    ).map((n) => {
-      // Sync neuron properties (squash, bias, type) with the
-      // cleaned creature. Training can change squash types
-      // (e.g. IF → IDENTITY) which must be reflected in the trace.
-      const uuid = n.uuid as string;
-      const props = creatureNeuronProps.get(uuid);
-      if (props) {
-        return { ...n, squash: props.squash, bias: props.bias };
-      }
-      return n;
-    }),
-  };
-
-  return {
-    bestCreatureJSON: cleanedCreatureJSON,
-    bestTraceJSON: cleanedTraceJSON,
-  };
+  return alignTrace(creature.exportJSON(), bestTraceJSON);
 }
 
 /**
@@ -207,8 +136,8 @@ function withoutCompactedCopy(
 /**
  * Finalise a run stopped by its deadline (Issue #4394). Exact-zero
  * finalisation and compaction are synchronous and uninterruptible, so on a
- * large creature any one of them can overrun the watchdog grace: none runs, and
- * there is no teardown restore. Untrained synthetic probes are disconnected
+ * large creature any one of them can overrun the watchdog grace: none runs.
+ * Untrained synthetic probes are disconnected
  * and the trace re-aligned. An edge left at exact zero is finalised later by
  * the main loop's mutation (`src/creature/CreatureMutation.ts`) and breeding
  * (`src/architecture/Offspring.ts`) passes.
@@ -220,9 +149,8 @@ export function finaliseDeadlineStopped(
   syntheticKeys: Set<string> | undefined,
   ID: string,
 ): TrainingResult {
-  const { bestTraceJSON } = pruneSyntheticSynapses(
+  const bestTraceJSON = pruneSyntheticSynapses(
     creature,
-    loop.bestCreatureJSON,
     loop.bestTraceJSON,
     syntheticKeys,
     plankConstant,
@@ -246,37 +174,39 @@ export function returnInputCreature(
 }
 
 /**
- * Finalise training: load best creature, prune synthetic synapses,
- * compact, and package the final result.
+ * Finalise training: prune synthetic synapses, compact, and package the final
+ * result. The creature already holds the trainer's best weights.
+ *
+ * `expired` says whether the task's deadline has passed. It is asked before
+ * each unbounded stage after the first (Issue #4489): once it has, no further
+ * stage starts and the trained creature is returned as it stands.
  */
 export function finaliseTraining(
   creature: Creature,
   loop: TrainingLoopResult,
-  iterationConfig: BackPropagationArguments,
-  iterations: number,
+  backPropConfig: BackPropagationArguments,
   feedbackLoop: boolean,
   syntheticKeys: Set<string> | undefined,
   ID: string,
+  expired: () => boolean,
 ): TrainingResult {
-  let { bestCreatureJSON, bestTraceJSON } = loop;
-
-  // Issue #3776: single-epoch runs are deliberately not restored — the best
-  // snapshot is taken *before* the epoch's update, so reloading it would discard
-  // the only epoch's learning entirely. Rollback needs a second epoch to
-  // compare against, which is why scheduled training requests two.
-  if (iterations > 1) {
-    creature.loadFrom(bestCreatureJSON, false, "training:teardownRestore"); // If not called via the worker.
-  }
-
-  const pruned = pruneSyntheticSynapses(
+  const bestTraceJSON = pruneSyntheticSynapses(
     creature,
-    bestCreatureJSON,
-    bestTraceJSON,
+    loop.bestTraceJSON,
     syntheticKeys,
-    iterationConfig.plankConstant,
+    backPropConfig.plankConstant,
   );
-  bestCreatureJSON = pruned.bestCreatureJSON;
-  bestTraceJSON = pruned.bestTraceJSON;
+
+  const pastDeadline = (): TrainingResult => {
+    getLogger().info(
+      `Training ${
+        blue(ID)
+      } deadline passed during finalisation; returning the trained weights without a compacted copy`,
+    );
+    return withoutCompactedCopy(creature, loop, bestTraceJSON, ID);
+  };
+  // The synthetic prune, when there was one, was the first stage.
+  if (syntheticKeys?.size && expired()) return pastDeadline();
 
   // Issue #4268: the Rust trainer's weight update is committed by now, and an
   // update can leave an edge arithmetically at exact zero (or at zero due to f32
@@ -292,15 +222,17 @@ export function finaliseTraining(
   let compact: Creature | undefined;
   let compactWasAged = false;
   try {
+    if (expired()) return pastDeadline();
     compact = stages.compactUnused(
       bestTraceJSON,
-      iterationConfig.plankConstant,
+      backPropConfig.plankConstant,
     );
     // Issue #3970: `compactUnused` spends a grace round on the copy it returns.
     // The `compactVariants` fallback below does not, so record which lineage
     // produced `compact` and spend the round explicitly when it did not.
     compactWasAged = compact !== undefined;
     if (!compact) {
+      if (expired()) return pastDeadline();
       // Issue #3037: select the best of the safe + aggressive compaction
       // candidates (the safe variant is the floor; identical variants dedupe).
       compact = selectCompactVariant(

@@ -229,6 +229,10 @@ back to.
 
 - Training bridge to the Rust trainer:
   [`src/architecture/training/RustTrainDirBridge.ts`](../src/architecture/training/RustTrainDirBridge.ts)
+- Orchestration around the trainer (option refusals, settings, deadline,
+  request, response and finalisation choice):
+  [`neat-ai/src/training/`](../neat-ai/src/training/) (Issue #4489), which needs
+  `libneat_ai`
 - Elastic distribution adapter, a TypeScript shim around the WASM
   `distribute_elastic_error` kernel, which fails with a `WasmError` when the
   bundle cannot be loaded (Issue #2416):

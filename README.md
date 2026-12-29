@@ -280,7 +280,8 @@ and evolution still run end-to-end in WASM.
 
 With that extension in place, `discoveryDir()` also needs NEAT-AI's own Rust
 library, `libneat_ai`, which `./scripts/runlib.sh` in this repository installs.
-See [docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md).
+Training needs it too, together with NEAT-AI-Backpropagation's library. See
+[docs/troubleshooting/DISCOVERY.md](./docs/troubleshooting/DISCOVERY.md).
 
 > [!TIP]
 > For distributed, multi-machine workflows that accumulate small improvements

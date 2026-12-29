@@ -1,13 +1,59 @@
 //! Text that has to read as JavaScript wrote it.
 
 use neat_core::JsonValue;
-use neat_core::js_json::write_string;
+use neat_core::js_json::{write_number, write_string};
 
 /// `JSON.stringify(value)`.
 pub fn compact(value: &JsonValue) -> String {
     let mut out = String::new();
     value.write(&mut out);
     out
+}
+
+/// A number as JavaScript prints it in a message, for a finite `value`.
+pub fn number(value: f64) -> String {
+    let mut out = String::new();
+    write_number(value, &mut out);
+    out
+}
+
+/// `text.trim()`.
+pub fn trim(text: &str) -> &str {
+    text.trim_matches(is_space)
+}
+
+/// JavaScript's white space and line ends. Rust's differ by two characters.
+fn is_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
+/// `parseFloat(text)`, when it gives a finite number: the longest decimal
+/// number that the text starts with.
+pub fn parse_float(text: &str) -> Option<f64> {
+    let text = text.trim_start_matches(is_space);
+    let bytes = text.as_bytes();
+    let digits_from = |from: usize| {
+        let rest = bytes.get(from..).unwrap_or_default();
+        rest.iter().take_while(|byte| byte.is_ascii_digit()).count()
+    };
+    let sign = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let mut end = sign + digits_from(sign);
+    if bytes.get(end) == Some(&b'.') {
+        end += 1 + digits_from(end + 1);
+    }
+    // An exponent counts only when it has digits.
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let from = end + 1 + usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        let digits = digits_from(from);
+        if digits > 0 {
+            end = from + digits;
+        }
+    }
+    // Rust refuses what has no digit, such as "" and "-.".
+    text[..end]
+        .parse()
+        .ok()
+        .filter(|value: &f64| value.is_finite())
 }
 
 /// `JSON.stringify(value, null, 2)`.
@@ -120,6 +166,34 @@ mod tests {
             assert_eq!(to_precision(value, 8), expected, "{value}");
         }
         assert_eq!(to_precision(25.0, 1), "3e+1");
+    }
+
+    #[test]
+    fn parse_float_reads_as_javascript_reads_it() {
+        for (text, expected) in [
+            ("0.25", Some(0.25)),
+            (" \t\u{feff}-3.5abc", Some(-3.5)),
+            ("+.5", Some(0.5)),
+            ("5.", Some(5.0)),
+            ("1.2.3", Some(1.2)),
+            ("2e3x", Some(2000.0)),
+            ("2e-1", Some(0.2)),
+            ("7e", Some(7.0)),
+            ("7e+", Some(7.0)),
+            ("0x10", Some(0.0)),
+            ("", None),
+            (".", None),
+            ("-", None),
+            ("e5", None),
+            ("undefined", None),
+            ("NaN", None),
+            ("Infinity", None),
+            ("-inf", None),
+            ("1e999", None),
+            ("\u{85}1", None),
+        ] {
+            assert_eq!(parse_float(text), expected, "{text:?}");
+        }
     }
 
     #[test]

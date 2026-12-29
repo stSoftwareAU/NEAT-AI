@@ -97,7 +97,9 @@ with the loop.
 The crate is in [`neat-ai/`](../neat-ai). Its first pieces are the discovery
 failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)) and
 success cache ([#4468](https://github.com/stSoftwareAU/NEAT-AI/issues/4468)),
-parts of #4455.
+parts of #4455. It also holds the training orchestration
+([#4489](https://github.com/stSoftwareAU/NEAT-AI/issues/4489)), part of
+[#4456](https://github.com/stSoftwareAU/NEAT-AI/issues/4456).
 
 ## 🔌 The smallest public interface
 
@@ -191,6 +193,10 @@ Both routes are in use today.
 - **One native library, not one per engine.** `libneat_ai` holds the crate and
   the engines that it calls. When a step moves to the crate, TypeScript stops
   opening that engine's own library.
+- **The backpropagation engine is still opened by TypeScript.**
+  NEAT-AI-Backpropagation v0.1.74 pins NEAT-AI-core v0.49.3, and the crate pins
+  v0.48.4. The two must be the same to link them into one library, so the engine
+  is not linked into `libneat_ai` yet.
 - **It is installed like the other engines.** `./scripts/runlib.sh` builds the
   library and puts it in `~/.cargo/lib/`. `NEAT_AI_LIB_PATH` names another
   place. The package on JSR does not carry it.

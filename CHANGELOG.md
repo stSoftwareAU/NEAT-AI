@@ -96,6 +96,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **BREAKING — Issue #4489:** the training orchestration around the
+  NEAT-AI-Backpropagation engine moved from TypeScript to the `neat-ai` crate,
+  as seven `training.*` calls of `libneat_ai`. Training now needs `libneat_ai`
+  as well as `libneat_ai_backpropagation`, and `evolveDir` with `trainPerGen`
+  above 0 stops at start-up when it cannot be loaded. When a run's deadline
+  passes during finalisation, or the run returns after it, no further unbounded
+  stage starts and the trained creature is returned without a compacted copy.
+  `timedOut` still means that the engine itself stopped the run. Update the
+  library together with the package: `./scripts/runlib.sh`.
+
 - **BREAKING — Issue #4468:** the discovery success cache and its subnetwork
   index run in Rust, in `libneat_ai`, beside the failure cache. Entries written
   before still work, and new ones are the same bytes under the same names.

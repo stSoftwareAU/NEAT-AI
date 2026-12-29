@@ -59,6 +59,12 @@ Deno.test("parity-gate.sh --dry-run lists the four gate steps", async () => {
   assertStringIncludes(stdout, "Total: 4 step");
 });
 
+Deno.test("parity-gate.sh --dry-run lists training (Issue #4489)", async () => {
+  const { code, stdout } = await runScript(["--dry-run"]);
+  assertEquals(code, 0);
+  assertStringIncludes(stdout, "discovery caches + training");
+});
+
 Deno.test(
   "parity-gate.sh --dry-run --skip-sync hides the sync step",
   async () => {

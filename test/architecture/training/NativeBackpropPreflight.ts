@@ -21,6 +21,7 @@ import {
   nativeBackpropLibFileName,
 } from "@architecture/training/NativeBackpropLibrary.ts";
 import { RustTrainDirError } from "../../../src/errors/RustTrainDirError.ts";
+import { nativeLibraryFileName } from "@utils/NativeLibraryFile.ts";
 
 function withTemp(fn: (root: string) => void): void {
   const root = Deno.makeTempDirSync({ prefix: "neat-4262-" });
@@ -150,4 +151,31 @@ Deno.test("preflight: an unsupported cost is refused before the library is looke
     );
     assertEquals(error.reason, "COST");
   });
+});
+
+// The library is opened once per process, so a missing one is driven in a child
+// whose `NEAT_AI_LIB_PATH` names a file that will not open.
+Deno.test("preflight: a libneat_ai that cannot be opened stops a training run (Issue #4489)", async () => {
+  const dir = await Deno.makeTempDir({ prefix: "neat-4489-" });
+  try {
+    const libPath = join(dir, nativeLibraryFileName("neat_ai"));
+    await Deno.writeFile(libPath, new Uint8Array());
+    const program = `
+      import { assertBackpropReadyForRun } from ${
+      JSON.stringify(
+        import.meta.resolve("@architecture/training/BackpropPreflight.ts"),
+      )
+    };
+      assertBackpropReadyForRun("evolveDir", 3, "MSE");
+    `;
+    const { code, stderr } = await new Deno.Command(Deno.execPath(), {
+      args: ["eval", "--no-check", program],
+      env: { NEAT_AI_LIB_PATH: dir },
+      stdin: "null",
+    }).output();
+    assertEquals(code, 1);
+    assertStringIncludes(new TextDecoder().decode(stderr), libPath);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
 });

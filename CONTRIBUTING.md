@@ -74,7 +74,9 @@ flowchart LR
   [NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation)
   (Issue #4241), so the test suite needs that library. Clone it beside this
   repository (`../NEAT-AI-Backpropagation`) and `./quality.sh` builds it, or
-  point `NEAT_AI_BACKPROP_LIB_PATH` at a built library. Building the optional
+  point `NEAT_AI_BACKPROP_LIB_PATH` at a built library. Training also needs
+  NEAT-AI's own `libneat_ai`, which `./quality.sh` builds from `neat-ai/` (Issue
+  #4489). Building the optional
   [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) FFI
   extension also needs it.
 

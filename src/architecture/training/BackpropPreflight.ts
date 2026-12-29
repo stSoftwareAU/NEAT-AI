@@ -3,12 +3,14 @@
  * `evolveDir` kept evolving while every scheduled training task only logged an
  * error: once when `libneat_ai_backpropagation` cannot be loaded (#4262), and
  * on every task when the run's cost is one the Rust trainer does not take
- * (#4309).
+ * (#4309). NEAT-AI's own `libneat_ai`, which every training task also needs,
+ * is opened here too (Issue #4489).
  *
  * @module BackpropPreflight
  */
 
 import { RustTrainDirError } from "../../errors/RustTrainDirError.ts";
+import { ensureNeatAiLibrary } from "../../utils/NeatAiLibrary.ts";
 import {
   checkNativeBackpropLoadable,
   defaultNativeBackpropSearchOptions,
@@ -18,12 +20,13 @@ import {
 
 /**
  * Return when the run does not train (`trainPerGen <= 0`), or when it trains
- * with a cost the Rust trainer takes and the library loads. The cost is
+ * with a cost the Rust trainer takes and both libraries load. The cost is
  * checked first and needs no library, so a run with an unsupported cost is
  * refused for the cost even when the library is missing (Issue #4309).
  *
  * @throws RustTrainDirError `COST`, naming the cost and the supported costs.
  * @throws RustTrainDirError `LIBRARY_MISSING`, naming the paths searched.
+ * @throws DiscoveryError `LIBRARY_NOT_FOUND` when `libneat_ai` is missing.
  */
 export function assertBackpropReadyForRun(
   entryPoint: string,
@@ -47,7 +50,10 @@ export function assertBackpropReadyForRun(
   const check = checkNativeBackpropLoadable(
     options ?? defaultNativeBackpropSearchOptions(),
   );
-  if (check.loadable) return;
+  if (check.loadable) {
+    ensureNeatAiLibrary();
+    return;
+  }
 
   const problem = check.path === undefined
     ? "was not found"
