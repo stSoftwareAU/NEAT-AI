@@ -619,6 +619,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #4488 (breaking):** the TypeScript that chose neurons for sparse
+  training, followed their paths to the outputs, shared an error between
+  synapses and clamped it is deleted (`src/propagate/sparse/`,
+  `ElasticDistribution.ts`, `ErrorHelper.ts`). Training has run in Rust since
+  #4240, so only tests still called it. `Creature.activateAndTrace` loses its
+  third argument, `sparseConfig`, and always traces every neuron, as discovery
+  already asked it to: delete the argument from your call.
+
 - **Issue #4477 (breaking):** `geneticCompatibility` now runs in `neat-core`
   (`genetic_compatibility`), and the TypeScript that compared two parents'
   hidden neurons is deleted. The distance cache in front of it is gone too,

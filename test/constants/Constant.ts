@@ -2,8 +2,6 @@ import { assert, assertAlmostEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { createBackPropagationConfig } from "@propagate/BackPropagation.ts";
-import { SparseConfig } from "@propagate/sparse/SparseConfig.ts";
 
 ((globalThis as unknown) as { DEBUG: boolean }).DEBUG = true;
 
@@ -23,19 +21,12 @@ Deno.test("No squash", () => {
   creature.validate();
   creature.fix();
   creature.validate();
-  const sparseConfig = new SparseConfig(
-    creature.exportJSON(),
-    createBackPropagationConfig({}),
-  );
   const value = creature.activate(new Float32Array([Math.random()]))[0];
 
   assertAlmostEquals(value, 0.5, 0.00001);
 
-  const value2 = creature.activateAndTrace(
-    new Float32Array([Math.random()]),
-    false,
-    sparseConfig,
-  )[0];
+  const value2 =
+    creature.activateAndTrace(new Float32Array([Math.random()]), false)[0];
 
   assertAlmostEquals(value2, 0.5, 0.00001);
 });
