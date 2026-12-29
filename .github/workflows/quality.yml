@@ -37,8 +37,6 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      NEAT_RUST_DISCOVERY_OPTIONAL: "true"
     outputs:
       has_changes: ${{ steps.check_changes.outputs.has_changes }}
 
@@ -169,22 +167,14 @@ jobs:
           fi
           echo "✅ No unexpectedly large files found"
 
-      # Fetch base branch for PR comparison (only needed for pull_request events)
-      - name: Fetch Base Branch
-        if: github.event_name == 'pull_request'
-        run: |
-          git fetch origin Develop:Develop || true
-
-      # One CLI scanner covers the PR commit range, including merge diffs,
-      # without an organisation licence. The script verifies its pinned
-      # download and scans the working tree when no range is reachable.
-      - name: Detect Secrets with gitleaks (open-source CLI)
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          bash scripts/gitleaks-scan.sh .
+      # NEAT-AI-core's shared scan, with the family's one gitleaks version
+      # (NEAT-AI-core#1116). It fails when it cannot see the commits to scan. A
+      # manual run scans what the branch adds to Develop.
+      - name: Detect Secrets with gitleaks
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/gitleaks@b5dda65a4b072547b12a7beb50cd154adf21f489 # v0.50.14
+        with:
+          checkout: "false"
+          base: ${{ github.event.pull_request.base.sha || 'origin/Develop' }}
 
       # Set up the Deno pinned in .deno-version and verify the vendored WASM
       # bundle matches deno.json's neatCore.rev. Shared with coverage.yaml, bench.yaml and
@@ -255,7 +245,6 @@ jobs:
 
       # Note: Tests are run in coverage.yaml workflow
       # - coverage.yaml runs all tests with full permissions (including FFI) for coverage reporting
-      # - Discovery tests gracefully skip when Rust library is unavailable via ignore: !isRustDiscoveryEnabled()
       # - No need to run tests here as they're already covered in the coverage workflow
 
   # The only job that sees `secrets.ACTIONS_PUSH` (Issue #3607). It executes

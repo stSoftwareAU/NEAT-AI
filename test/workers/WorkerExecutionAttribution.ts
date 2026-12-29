@@ -105,7 +105,7 @@ Deno.test("watchdog attributes a blocked discovery symbol and preserves finalise
     worker.execute(discovery.request, () => {
       leave = enterWorkerNativeCall("read_discovery_records_ffi", true);
       // A later asynchronous operation exits first; it must not overwrite the blocker.
-      enterWorkerNativeCall("analyze_parallel", false)();
+      enterWorkerNativeCall("discovery.analyseNeurons", false)();
     });
     const task = training("finalised");
     const queued = handler.send("train", "training-queued");
@@ -198,7 +198,7 @@ Deno.test("completed discovery and late execution reports cannot blame a later t
     const discovery = fixture.handler.send("discover", "old-discovery");
     let leave!: () => void;
     fixture.worker.execute(discovery.request, () => {
-      leave = enterWorkerNativeCall("rank_focus_neurons", true);
+      leave = enterWorkerNativeCall("merge_discovery_parquet", true);
     });
     fixture.worker.emit({ taskID: discovery.request.taskID, duration: 0 });
     assertEquals(await discovery.response, {
@@ -233,12 +233,12 @@ Deno.test("overlapping asynchronous discovery contexts keep each request and sym
     const gate = Promise.withResolvers<void>();
     const ready = Promise.withResolvers<void>();
     const calls = fixture.worker.execute(first.request, async () => {
-      const leave = enterWorkerNativeCall("analyze_parallel", false);
+      const leave = enterWorkerNativeCall("discovery.analyseNeurons", false);
       ready.resolve();
       await gate.promise;
       leave();
       // After the await this call must still belong to first-discovery.
-      return enterWorkerNativeCall("rank_focus_neurons", true);
+      return enterWorkerNativeCall("merge_discovery_parquet", true);
     });
     await ready.promise;
     fixture.worker.execute(
@@ -254,7 +254,7 @@ Deno.test("overlapping asynchronous discovery contexts keep each request and sym
       WorkerTaskCancelledError,
     );
     assertStringIncludes(error.reason, "first-discovery");
-    assertStringIncludes(error.reason, "rank_focus_neurons");
+    assertStringIncludes(error.reason, "merge_discovery_parquet");
     assert(!error.reason.includes("second-discovery"));
     assert(!error.reason.includes("read_discovery_records_ffi"));
     leave();
@@ -321,7 +321,7 @@ for (const completion of ["exit", "response"] as const) {
       await assertRejects(() => discovery.response, WorkerTaskCancelledError);
       // A late native entry from the cancelled request is retained too.
       fixture.worker.execute(discovery.request, () => {
-        enterWorkerNativeCall("rank_focus_neurons", true);
+        enterWorkerNativeCall("merge_discovery_parquet", true);
       });
       if (completion === "exit") {
         leave();
@@ -340,7 +340,7 @@ for (const completion of ["exit", "response"] as const) {
       );
       assert(!error.reason.includes("free_discovery_result"));
       assertEquals(
-        error.reason.includes("rank_focus_neurons"),
+        error.reason.includes("merge_discovery_parquet"),
         completion === "exit",
       );
     } finally {

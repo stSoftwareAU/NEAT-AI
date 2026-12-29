@@ -10,7 +10,9 @@ use neat_core::{
 };
 
 use super::issues;
-use super::log::{Level, Log};
+use crate::discovery::log::{Level, Log};
+use crate::discovery::search::Control;
+use crate::random::{self, Numbers, SeededRandom};
 
 /// Where candidates are made, for one discovery run.
 pub struct Workshop<'a> {
@@ -24,6 +26,37 @@ pub struct Workshop<'a> {
     pub random: &'a mut dyn FnMut() -> f64,
     /// What there is to say.
     pub log: Log,
+}
+
+/// Lets `make` work for the run `id` as one step of a job, and logs what it had
+/// to say. The step has a seed of its own when `numbers` have one.
+pub(in crate::discovery) fn in_workshop<T>(
+    numbers: &Numbers,
+    control: &Control,
+    id: &str,
+    issues: Option<&Path>,
+    make: impl FnOnce(&mut Workshop) -> T,
+) -> T {
+    let seed = numbers.step_seed();
+    // The UUIDs go apart from the other numbers.
+    let mut uuids = seed.map(|seed| SeededRandom::new(seed ^ 0x9E37_79B9));
+    let mut numbers = seed.map(SeededRandom::new);
+    let mut shop = Workshop {
+        id,
+        issues,
+        new_uuid: &mut || uuids.as_mut().map_or_else(random::uuid, SeededRandom::uuid),
+        random: &mut || {
+            numbers
+                .as_mut()
+                .map_or_else(random::number, SeededRandom::next)
+        },
+        log: Log::default(),
+    };
+    let made = make(&mut shop);
+    for line in shop.log.lines {
+        control.journal.say(line.level, line.text);
+    }
+    made
 }
 
 /// Where the neuron `uuid` stands: the inputs first, then the rest in order.

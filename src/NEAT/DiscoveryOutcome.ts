@@ -3,10 +3,9 @@
  * training event's `outcome` field.
  *
  * Issue #2737: Centralises the rule that picks `"heap_critical_skip"` over
- * `"no_change"` when `DataRecorder.recordFiles()` aborted at the
- * analysis-extension boundary because the V8 heap was at MemoryMonitor
- * CRITICAL pressure. Extracted out of `ProcessCompletedResults.ts` so the
- * mapping can be unit-tested without standing up a full `Neat` instance.
+ * `"no_change"` when memory pressure kept the analysis from starting. Extracted
+ * out of `ProcessCompletedResults.ts` so the mapping can be unit-tested without
+ * standing up a full `Neat` instance.
  *
  * Issue #4245: a skipped or cut-short analysis phase (any `analysisOutcome`
  * other than `"completed"`) with no improvement is reported as

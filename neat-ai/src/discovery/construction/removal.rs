@@ -12,8 +12,8 @@ use neat_core::{
 
 use super::behaviour_guard::{feeds_an_if, stays_close};
 use super::fields::{ends, number, object, objects, optional_number, text};
-use super::log::Log;
 use super::workshop::{Workshop, edit, joins, neuron, place, reload, same_network};
+use crate::discovery::log::Log;
 use crate::js_text::{number as js, to_exponential, to_fixed};
 
 /// Why a neuron is removed, which decides what is known about it.

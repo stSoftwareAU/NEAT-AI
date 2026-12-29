@@ -185,20 +185,18 @@ parent can see and says so explicitly rather than printing zeros:
 ```
 
 The timeout still fires and carries the same diagnostics, but a failed slot no
-longer falls back to direct (main-thread) execution. Four pools start their
-slots through [`startWorkerSlots`](../../src/workers/WorkerSlots.ts): the
-discovery replay pool (`setupWorkerPool`), `DiscoveryRunner.discoverDir`,
+longer falls back to direct (main-thread) execution. Two pools start their slots
+through [`startWorkerSlots`](../../src/workers/WorkerSlots.ts):
 `scanForSquashImprovements` and `EpisodeWorkerPool`. A slot that fails its
 handshake there is terminated and retried once on a fresh worker thread, and
 dropped if the retry fails too. When no slot starts, `WorkerInitFailedError` is
-thrown. A pool that prefers direct execution — a single-worker discovery or
-replay pool, or an episode pool built with `direct: true` — has no worker thread
-to retry on, so it rethrows the raw init error. The `evolveDir` pool
-(`initEvolveWorkers`) does not use `startWorkerSlots` and does not retry: it
-retires a failed slot on the first failure, logs the slot-retire warning, and
-continues with the remaining workers; it also throws `WorkerInitFailedError`
-when no slot starts. The diagnostics contract is defined in
-`src/wasm/WasmInitDiagnostics.ts`.
+thrown. A pool that prefers direct execution — an episode pool built with
+`direct: true` — has no worker thread to retry on, so it rethrows the raw init
+error. The `evolveDir` pool (`initEvolveWorkers`) does not use
+`startWorkerSlots` and does not retry: it retires a failed slot on the first
+failure, logs the slot-retire warning, and continues with the remaining workers;
+it also throws `WorkerInitFailedError` when no slot starts. The diagnostics
+contract is defined in `src/wasm/WasmInitDiagnostics.ts`.
 
 #### Whose time is it? (GRQ #4238)
 

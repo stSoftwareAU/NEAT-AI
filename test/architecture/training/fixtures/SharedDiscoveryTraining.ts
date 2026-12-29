@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   await initWasmForTests();
   const symbol = Deno.env.get("NEAT_TEST_DISCOVERY_SYMBOL")!;
   const native = Deno.dlopen(
-    Deno.env.get("NEAT_AI_DISCOVERY_LIB_PATH")!,
+    Deno.env.get("NEAT_AI_LIB_PATH")!,
     {
       fixture_on_entry: { parameters: ["function"], result: "void" },
       fixture_release: { parameters: [], result: "void" },

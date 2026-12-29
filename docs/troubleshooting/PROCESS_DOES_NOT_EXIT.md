@@ -54,8 +54,8 @@ the parent log; see
 [the native trainer and the per-task deadline](../TIMEOUTS.md#-the-native-trainer-and-the-per-task-deadline-issue-4119).
 
 Discovery analysis was the other native call to pin a worker (until Issue
-#4126). `analyze_parallel` was also a synchronous native call, so a stuck
-discovery analysis pinned the process in the same way. It is now declared
+#4126). The analysis was also a synchronous native call, so a stuck discovery
+analysis pinned the process in the same way. It is now declared
 `nonblocking: true`. The worker's thread is no longer blocked, so a stuck
 discovery analysis no longer prevents the process from exiting. The native
 analysis cannot be cancelled from JavaScript; it ends at its Rust-side deadline

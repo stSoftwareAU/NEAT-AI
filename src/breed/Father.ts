@@ -4,7 +4,6 @@
  */
 import type { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
-import { stripNumericIdsFromCreatureExport } from "@creature/CreatureSerialization.ts";
 import { neuronUuid } from "@neuron/NeuronSerialization.ts";
 import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
 import {
@@ -33,43 +32,7 @@ function rename(
   return father;
 }
 
-/**
- * Synapses as the match reads them. One whose end has no position is left out:
- * loading the father reports it, as a corrupt parent.
- */
-function numbered<S extends { weight: number }>(
-  synapses: S[],
-  ends: (synapse: S) => [number | undefined, number | undefined],
-): Float64Array {
-  const rows = new Float64Array(synapses.length * 3);
-  let length = 0;
-  for (const synapse of synapses) {
-    const [from, to] = ends(synapse);
-    if (from === undefined || to === undefined) continue;
-    rows[length++] = from;
-    rows[length++] = to;
-    rows[length++] = synapse.weight;
-  }
-  return rows.subarray(0, length);
-}
-
-function parentFromExport(
-  { input, neurons, synapses }: CreatureExport,
-): AlignmentParent {
-  const positions = new Map<string | undefined, number>();
-  for (let i = 0; i < input; i++) positions.set(`input-${i}`, i);
-  neurons.forEach(({ uuid }, i) => positions.set(uuid, input + i));
-  return {
-    input,
-    neurons: neurons.map(({ type, uuid }) => ({ type, uuid })),
-    synapses: numbered(
-      synapses,
-      (s) => [positions.get(s.fromUUID), positions.get(s.toUUID)],
-    ),
-  };
-}
-
-function parentFromCreature(
+function asParent(
   { input, neurons, synapses }: Creature,
 ): AlignmentParent {
   const listed: AlignmentParent["neurons"] = [];
@@ -79,11 +42,16 @@ function parentFromCreature(
       ? neuron.id
       : input - 1 + listed.push({ type: neuron.type, uuid: neuronUuid(neuron) })
   );
-  return {
-    input,
-    neurons: listed,
-    synapses: numbered(synapses, (s) => [positions[s.from], positions[s.to]]),
-  };
+  const rows = new Float64Array(synapses.length * 3);
+  let length = 0;
+  for (const { from, to, weight } of synapses) {
+    // Left out here, and reported as a corrupt parent when the father is loaded.
+    if (positions[from] === undefined || positions[to] === undefined) continue;
+    rows[length++] = positions[from];
+    rows[length++] = positions[to];
+    rows[length++] = weight;
+  }
+  return { input, neurons: listed, synapses: rows.subarray(0, length) };
 }
 
 /**
@@ -93,22 +61,6 @@ function parentFromCreature(
  * @param syntheticAlignmentThreshold - Match by place in the network too when
  *   the parents share a smaller part of their hidden neurons than this.
  */
-export function createCompatibleFather(
-  mother: CreatureExport,
-  father: CreatureExport,
-  syntheticAlignmentThreshold: number = DEFAULT_SYNTHETIC_ALIGNMENT_THRESHOLD,
-): CreatureExport {
-  return rename(
-    stripNumericIdsFromCreatureExport(father),
-    coreFatherRenames(
-      parentFromExport(mother),
-      parentFromExport(father),
-      syntheticAlignmentThreshold,
-    ),
-  );
-}
-
-/** {@link createCompatibleFather} for two loaded creatures. */
 export function createCompatibleFatherFromCreatures(
   mother: Creature,
   father: Creature,
@@ -117,8 +69,8 @@ export function createCompatibleFatherFromCreatures(
   return rename(
     new CreatureExportBuilder(father).build(false, false),
     coreFatherRenames(
-      parentFromCreature(mother),
-      parentFromCreature(father),
+      asParent(mother),
+      asParent(father),
       syntheticAlignmentThreshold,
     ),
   );

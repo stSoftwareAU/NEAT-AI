@@ -1,8 +1,7 @@
 # Recorded candidate selection
 
 `cases.json` holds which discovery candidates the TypeScript filter chose, for
-`test/discovery/CandidateSelectionParity.ts` and
-`neat-ai/tests/candidate_selection.rs`.
+`neat-ai/tests/candidate_selection.rs` and `neat-ai/src/calls/tests.rs`.
 
 | Name                 | What it holds                                                          |
 | -------------------- | ---------------------------------------------------------------------- |

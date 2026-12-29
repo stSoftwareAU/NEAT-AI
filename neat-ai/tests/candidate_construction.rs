@@ -4,17 +4,16 @@
 mod common;
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
-use common::{cases, fields, given, number, text};
+use common::{cases, fields, given, number, sorted, text};
 use neat_ai::discovery::cache_key::{Candidate, build_cache_key};
 use neat_ai::discovery::construction::{
-    Built, Success, Workshop, is_already_applied,
-    log::{Level, Log},
-    prune_successes,
+    Built, Success, Workshop, is_already_applied, prune_successes,
 };
+use neat_ai::discovery::log::{Level, Log};
 use neat_ai::discovery::success_cache;
 use neat_core::{Creature, JsonObject, JsonValue};
 
@@ -25,20 +24,6 @@ fn list<'a>(object: &'a JsonObject, name: &str) -> &'a [JsonValue] {
 
 fn object<'a>(object: &'a JsonObject, name: &str) -> &'a JsonObject {
     fields(object.get(name).unwrap_or_else(|| panic!("no {name}")))
-}
-
-/// `value` as text, with the fields of every object in the order of their names.
-fn sorted(value: &JsonValue) -> String {
-    match value {
-        JsonValue::Object(object) => {
-            let fields: BTreeMap<_, _> = object.iter().map(|(k, v)| (k, sorted(v))).collect();
-            format!("{fields:?}")
-        }
-        JsonValue::Array(items) => {
-            format!("{:?}", items.iter().map(sorted).collect::<Vec<_>>())
-        }
-        _ => value.to_string(),
-    }
 }
 
 fn creature(owner: &JsonObject) -> Creature {

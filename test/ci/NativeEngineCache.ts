@@ -28,7 +28,7 @@ const RESTORE_USES = "actions/cache/restore@";
 const SAVE_USES = "actions/cache/save@";
 const COMBINED_USES = "actions/cache@";
 const PORTABLE_RUSTFLAGS = ["-C target-cpu=x86-64", "-C target-cpu=x86-64-v2"];
-const PATH_EXPR = "${{ steps.prepare.outputs.cache-path }}";
+const PATH_EXPR = "${{ steps.prepare.outputs.library-dir }}";
 const KEY_EXPR = "${{ steps.prepare.outputs.key }}";
 const PRIMARY_KEY_EXPR = "${{ steps.cache.outputs.cache-primary-key }}";
 // A pull request must read the full cache: a lookup-only hit there would skip
@@ -40,7 +40,6 @@ const SAVE_IF =
 const CONSUMER_WORKFLOWS = [
   ".github/workflows/coverage.yaml",
   ".github/workflows/native-backprop.yml",
-  ".github/workflows/discovery-gpu-off.yml",
 ];
 
 /** Strip an optional `${{ }}` wrapper so an `if:` compares by expression. */
@@ -54,7 +53,7 @@ export function checkNativeEngineAction(action: ActionFile): string[] {
   const env = steps.find((s) => s.id === "prepare")?.env ?? {};
 
   for (
-    const name of ["BACKPROP_NEW_REV", "BACKPROP_LEGACY_REV", "DISCOVERY_REV"]
+    const name of ["BACKPROP_NEW_REV", "BACKPROP_LEGACY_REV"]
   ) {
     if (!SHA.test(env[name] ?? "")) {
       problems.push(
@@ -199,7 +198,7 @@ export function checkSeedNativeEnginesWorkflow(
   }
   if (wf.concurrency?.["cancel-in-progress"] !== false) {
     problems.push(
-      `concurrency.cancel-in-progress must be false, so a cancelled Discovery build never seeds; got ${
+      `concurrency.cancel-in-progress must be false, so a cancelled build never seeds; got ${
         JSON.stringify(wf.concurrency?.["cancel-in-progress"])
       }`,
     );
@@ -334,11 +333,11 @@ Deno.test("native-engine action: each pin is a full 40-hex commit", async () => 
       mention: "BACKPROP_LEGACY_REV",
     },
     {
-      label: "DISCOVERY_REV removed",
+      label: "BACKPROP_NEW_REV removed",
       breakIt: (a) => {
-        delete prepareEnv(a).DISCOVERY_REV;
+        delete prepareEnv(a).BACKPROP_NEW_REV;
       },
-      mention: "DISCOVERY_REV",
+      mention: "BACKPROP_NEW_REV",
     },
   ]);
 });
@@ -597,18 +596,15 @@ Deno.test("seed workflow: never cancels an in-flight engine build", async () => 
 
 Deno.test("seed workflow: the matrix covers exactly the engines the consumers pass", async () => {
   const engines = await consumerEngines();
-  assertEquals(engines, ["backprop-legacy", "backprop-new", "discovery"]);
+  assertEquals(engines, ["backprop-legacy", "backprop-new"]);
   expectOneProblemEach(
     await loadSeed(),
     (wf) => checkSeedNativeEnginesWorkflow(wf, engines),
     [
       {
-        label: "discovery dropped from the matrix",
+        label: "backprop-legacy dropped from the matrix",
         breakIt: (wf) => {
-          wf.jobs!.seed.strategy!.matrix!.engine = [
-            "backprop-new",
-            "backprop-legacy",
-          ];
+          wf.jobs!.seed.strategy!.matrix!.engine = ["backprop-new"];
         },
         mention: "matrix.engine",
       },
@@ -618,7 +614,6 @@ Deno.test("seed workflow: the matrix covers exactly the engines the consumers pa
           wf.jobs!.seed.strategy!.matrix!.engine = [
             "backprop-new",
             "backprop-legacy",
-            "discovery",
             "backprop-other",
           ];
         },

@@ -46,10 +46,6 @@ const STRIPPED_MODULES: readonly StrippedModule[] = [
     ],
   },
   {
-    specifier: "../../src/discovery/DiscoveryEvaluationSummary.ts",
-    removed: ["logSingleSummary"],
-  },
-  {
     specifier: "../../src/creature/MemeticWireExport.ts",
     removed: [
       "buildNeuronIdToWireUuidMap",
@@ -59,41 +55,6 @@ const STRIPPED_MODULES: readonly StrippedModule[] = [
   {
     specifier: "../../src/architecture/NormaliseComputationalNeuronOrder.ts",
     removed: ["moveNeuronToIndex"],
-  },
-  {
-    specifier:
-      "../../src/architecture/ErrorGuidedStructuralEvolution/DataRecorderRecording.ts",
-    removed: ["processDiscoveryFile"],
-  },
-  {
-    specifier:
-      "../../src/architecture/ErrorGuidedStructuralEvolution/NeuronImpact.ts",
-    removed: ["computeSquashDerivative"],
-  },
-  {
-    specifier:
-      "../../src/architecture/ErrorGuidedStructuralEvolution/DiscoverDataLoading.ts",
-    removed: ["openFileWithRetry", "loadInputNeuronFromBinary"],
-  },
-  {
-    specifier:
-      "../../src/architecture/ErrorGuidedStructuralEvolution/AnalysisDegradeDecision.ts",
-    removed: ["DEGRADED_MAX_NEURONS_FACTOR"],
-  },
-  {
-    specifier:
-      "../../src/architecture/ErrorGuidedStructuralEvolution/DiscoverAnalysis.ts",
-    removed: [
-      "candidateKey",
-      "neuronCandidateKey",
-      "filterTopSynapseCandidates",
-      "tryRustCoordinatedStructuralCandidates",
-    ],
-  },
-  {
-    specifier:
-      "../../src/architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts",
-    removed: ["DEFAULT_DISCOVERY_ANALYSIS_MEMORY_DEPS"],
   },
   {
     specifier: "../../src/breed/Father.ts",
@@ -135,9 +96,9 @@ Deno.test("Issue #3511 - file-local symbols are absent from the module namespace
     }
   }
 
-  // The 24 symbols listed in Issue #3511, less the two whose module has
-  // since been deleted outright.
-  assertEquals(checked, 22);
+  // The 24 symbols listed in Issue #3511, less those whose modules have since
+  // been deleted outright.
+  assertEquals(checked, 11);
 });
 
 Deno.test("Issue #3511 - modules keep the exports their consumers rely on", async () => {
@@ -148,7 +109,7 @@ Deno.test("Issue #3511 - modules keep the exports their consumers rely on", asyn
     string,
     unknown
   >;
-  assertEquals(typeof father.createCompatibleFather, "function");
+  assertEquals(typeof father.createCompatibleFatherFromCreatures, "function");
 
   const simplify = await import("../../src/optimize/Simplify.ts") as Record<
     string,

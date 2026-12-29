@@ -121,9 +121,8 @@ export function processCompletedResults(
     // Issue #1615: Emit discovery_complete event.
     // Issue #2737: Outcome selection is delegated to
     // `chooseDiscoveryCompleteOutcome` so the memory-pressure skip path
-    // (`"heap_critical_skip"`) is picked over the silent
-    // `"no_change"` fallback when `DataRecorder.recordFiles()` aborted at
-    // the analysis-extension boundary.
+    // (`"heap_critical_skip"`) is picked over the silent `"no_change"`
+    // fallback.
     // Issue #4245: a skipped or cut-short analysis (`analysisOutcome` not
     // `"completed"`) with no improvement is reported as
     // `"analysis_incomplete"`.

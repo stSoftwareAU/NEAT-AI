@@ -10,8 +10,8 @@
  * one, and `MemeticWireExport.canonicalBiases` will happily put a stale runtime
  * integer key on the wire (`next[wireKey ?? k]`).
  *
- * The sweep runs the compaction/simplification family, the discovery removals,
- * and `restoreSource` over one fixture, and asserts the property on each. The
+ * The sweep runs the compaction/simplification family and `restoreSource` over
+ * one fixture, and asserts the property on each. The
  * compaction family is included to prove it *stays* correct, not because it was
  * ever suspect.
  */
@@ -27,7 +27,6 @@ import { compactCreature } from "@compact/CompactCreature.ts";
 import { simplify } from "@optimize/Simplify.ts";
 import { restoreSource } from "@blackbox/RestoreSource.ts";
 import { danglingMemeticReferences } from "../_memeticReferences.ts";
-import { removeLowImpactNeuron } from "../discovery/_oneChange.ts";
 
 /**
  * One fixture carrying every shape a pass might act on: an orphan hidden
@@ -194,17 +193,6 @@ Deno.test(
     const cases: Array<[string, () => Creature | undefined]> = [
       ["compactCreature", () => compactCreature(fixtureCreature(), false)],
       ["simplify", () => simplify(fixtureCreature())],
-      [
-        "removeLowImpactNeuron",
-        () =>
-          removeLowImpactNeuron(fixtureCreature(), {
-            neuronUuid: "hidden-0",
-            totalError: 1,
-            impact: 0.001,
-            reason: "issue-3844",
-            meanActivation: 0.1,
-          }),
-      ],
       ["restoreSource", () => restoreSource(fixtureCreature())],
       [
         "restoreSource (stale ancestry)",

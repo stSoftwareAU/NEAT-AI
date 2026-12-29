@@ -203,15 +203,15 @@ but replaces unconditional mutation acceptance with MCMC").
 - **TypeScript** on **Deno 2.x** for the core library
 - **WASM** (WebAssembly, required) for activation/scoring — initialised
   automatically, no manual init needed
-- **Rust** FFI (Foreign Function Interface) extension
-  ([NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)) for
-  GPU (Graphics Processing Unit) accelerated structural analysis
+- **Rust** library `libneat_ai`, called through FFI (Foreign Function
+  Interface), with
+  [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) in it
+  for GPU (Graphics Processing Unit) accelerated structural analysis
 - **wgpu** for cross-platform GPU compute shaders (Metal on macOS, Vulkan on
   Linux, DX12 (DirectX 12) on Windows). Discovery analysis is **GPU-only** —
-  there is no CPU (Central Processing Unit) path; without an adapter,
-  `analyzeParallel()` returns a failure and discovery yields no proposals while
-  evolution continues (see
-  [`docs/GPU_ACCELERATION.md`](./docs/GPU_ACCELERATION.md))
+  there is no CPU (Central Processing Unit) path; without an adapter, the
+  analysis fails and discovery yields no proposals while evolution continues
+  (see [`docs/GPU_ACCELERATION.md`](./docs/GPU_ACCELERATION.md))
 
 ### 📂 Directory Structure
 
@@ -394,19 +394,19 @@ invalidate nothing. Regression test:
   adding unconditional validation to export/import is a performance regression
   (see `test/creature/CreatureSerializationPolicy.ts`).
 
-- **Grafting / `createCompatibleFather`**: A father's hidden and constant
-  neurons take the mother's UUIDs so that crossover can pair them: **by matching
-  stable wire `uuid` first**, then, when the parents share a smaller part of
-  their hidden neurons than `syntheticAlignmentThreshold` (default `0.2`, Issue
-  #2614), by **place in the network** (Issue #2613), and last by having the same
-  connections. NEAT-AI-core does the matching (`father_renames`, Issue #4478)
-  and answers with the renames alone, so the resulting `CreatureExport` only
-  ever carries UUIDs that one of the parents had. **Cross-machine**: the same
-  saved genome should carry the same uuids; alignment does not depend on neuron
-  array position. When genetic compatibility is below threshold, core's
-  crossover (`breed`, Issue #4479) may still graft the father onto the mother by
-  **scan order** — that path is a deliberate fallback for badly mismatched
-  topologies.
+- **Grafting / `createCompatibleFatherFromCreatures`**: A father's hidden and
+  constant neurons take the mother's UUIDs so that crossover can pair them: **by
+  matching stable wire `uuid` first**, then, when the parents share a smaller
+  part of their hidden neurons than `syntheticAlignmentThreshold` (default
+  `0.2`, Issue #2614), by **place in the network** (Issue #2613), and last by
+  having the same connections. NEAT-AI-core does the matching (`father_renames`,
+  Issue #4478) and answers with the renames alone, so the resulting
+  `CreatureExport` only ever carries UUIDs that one of the parents had.
+  **Cross-machine**: the same saved genome should carry the same uuids;
+  alignment does not depend on neuron array position. When genetic compatibility
+  is below threshold, core's crossover (`breed`, Issue #4479) may still graft
+  the father onto the mother by **scan order** — that path is a deliberate
+  fallback for badly mismatched topologies.
 
 ### 🔢 Semantic version is immutable after upgrade (CRITICAL INVARIANT)
 
@@ -661,13 +661,13 @@ Before committing, run:
 > individually.
 
 In one step it updates dependencies, formats (`deno fmt`), lints
-(`deno lint --fix`), checks bash syntax, type-checks (`deno check`), builds the
-optional Rust discovery library, syncs `wasm_activation/pkg` from the pinned
-NEAT-AI-core (`./build.sh`), and runs all tests in parallel with leak detection.
+(`deno lint --fix`), checks bash syntax, type-checks (`deno check`), builds
+NEAT-AI's Rust library, syncs `wasm_activation/pkg` from the pinned NEAT-AI-core
+(`./build.sh`), and runs all tests in parallel with leak detection.
 
 Run `./quality.sh --help` for the authoritative list of steps and optional flags
-(`--skip-tests`, `--skip-discovery`, `--skip-wasm`, `--lint-only`,
-`--check-only`, `--dry-run`, combinable). The contributor walkthrough is in
+(`--skip-tests`, `--skip-wasm`, `--lint-only`, `--check-only`, `--dry-run`,
+combinable). The contributor walkthrough is in
 [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
 ### 🚀 Deployment Checklist
@@ -783,10 +783,9 @@ actionable error pointing at `./build.sh`.
   `genetic_compatibility`. A `legacy-neuron-…` name never counts as a shared
   neuron.
 - **Father alignment** (`src/wasm/WasmFatherAlignment.ts`, Issue #4478):
-  `createCompatibleFather` and `createCompatibleFatherFromCreatures` send both
-  parents' names, and their synapses as numbers, to core's `father_renames`, and
-  put the names it answers with on the father. A `legacy-neuron-…` name is
-  neither shared nor given.
+  `createCompatibleFatherFromCreatures` sends both parents' names, and their
+  synapses as numbers, to core's `father_renames`, and puts the names it answers
+  with on the father. A `legacy-neuron-…` name is neither shared nor given.
 - **Training setup** (`src/wasm/WasmTrainingSupport.ts`, Issue #4488): core
   checks and fills in the training options, works out neuron depths, layer
   buckets and serial chains, picks the synthetic synapses to add and the ones
@@ -843,9 +842,10 @@ been removed.
 
 ## 🦀 Rust Discovery Module
 
-The Rust FFI extension shipped via
 [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) provides
-GPU-accelerated structural hints used by `discoveryDir()`.
+GPU-accelerated structural hints used by `discoveryDir()`. It is built into
+NEAT-AI's own Rust library, `libneat_ai`, at the release that
+`neat-ai/Cargo.toml` names.
 
 **Setup** (clone/build, explicit-path override, validation) lives in
 [`CONTRIBUTING.md`](./CONTRIBUTING.md); the end-to-end workflow is in

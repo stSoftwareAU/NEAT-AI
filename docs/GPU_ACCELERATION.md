@@ -4,10 +4,10 @@
 > Processing Unit (GPU), via the cross-platform `wgpu` abstraction. `wgpu`
 > selects Metal on macOS, Vulkan on Linux, and DirectX 12 (DX12) on Windows.
 > **There is no Central Processing Unit (CPU) fallback for analysis:** on a host
-> with no compatible GPU adapter, `analyzeParallel()` returns a failure and
-> discovery produces no proposals — evolution itself carries on unaffected. The
-> analysis is part of the **Discovery Foreign Function Interface (FFI)** surface
-> — see [DISCOVERY_GUIDE.md](./DISCOVERY_GUIDE.md) for the end-to-end workflow.
+> with no compatible GPU adapter, the analysis fails and discovery produces no
+> proposals — evolution itself carries on unaffected. The analysis is part of
+> the **Discovery Foreign Function Interface (FFI)** surface — see
+> [DISCOVERY_GUIDE.md](./DISCOVERY_GUIDE.md) for the end-to-end workflow.
 > Acronyms used here: **GPU** (Graphics Processing Unit), **CPU** (Central
 > Processing Unit), **FFI** (Foreign Function Interface), **WGSL** (WebGPU
 > Shading Language), **DX12** (Microsoft DirectX 12), **API** (Application
@@ -39,11 +39,10 @@ selects the best available GPU backend for the current platform:
 > [!IMPORTANT]
 > **A GPU adapter is required for discovery analysis.** The Rust crate
 > hard-requires a GPU for synapse/neuron analysis; it has no CPU implementation
-> of those kernels. On a host with no compatible adapter, `analyzeParallel()`
-> refuses the call with
-> `Rust synapse/neuron analysis unavailable (GPU adapter not available)` and
-> discovery contributes **no proposals** for that pass. Evolution — mutation,
-> breeding, training, scoring — is unaffected and continues normally.
+> of those kernels. On a host with no compatible adapter, it refuses to run with
+> `GPU adapter not available` and discovery contributes **no proposals** for
+> that pass. Evolution — mutation, breeding, training, scoring — is unaffected
+> and continues normally.
 
 ### 🧭 Backend Compatibility Matrix
 
@@ -76,14 +75,14 @@ and the `getGpuBackendInfo()` runtime probe.
 ```mermaid
 flowchart LR
     NEAT[NEAT-AI<br/>TypeScript] --> Guard{GPU adapter<br/>available?}
-    Guard -->|no| Skip[analyzeParallel returns failure<br/>no proposals this pass]
+    Guard -->|no| Skip[Analysis fails<br/>no proposals this pass]
     Guard -->|yes| Rust[NEAT-AI-Discovery<br/>Rust library]
     Rust -->|wgpu adapter| Pick{wgpu backend<br/>selection}
     Pick -->|macOS| Metal[Metal compute shaders]
     Pick -->|Linux| Vulkan[Vulkan compute shaders]
     Pick -->|Windows| DX12[DX12 compute shaders]
     Metal & Vulkan & DX12 -->|WGSL kernels| Results[Helpful / harmful synapse<br/>+ neuron stats]
-    Results -->|synapse.gpuUsed / neuron.gpuUsed| NEAT
+    Results -->|synapses.gpuUsed / neurons.gpuUsed| NEAT
     Skip -->|warning logged| NEAT
 ```
 
@@ -131,16 +130,13 @@ When discovery runs with logging enabled, you'll see messages like:
 
 ```
 ✅ GPU acceleration enabled via Metal (Apple M1 Pro).
-Rust synapse analysis using GPU (X helpful, Y harmful candidates)
-Rust neuron analysis using GPU (Z candidates)
 ```
 
-On a host with no adapter you instead get a warning naming the refusal, once per
-analysis scope, and that pass yields no candidates:
+On a host with no adapter you instead get a warning naming the refusal, and that
+pass yields no candidates:
 
 ```
-Rust synapse analysis unavailable (Rust synapse/neuron analysis unavailable (GPU adapter not available)) for focus neuron(s): …
-Rust neuron analysis unavailable (Rust synapse/neuron analysis unavailable (GPU adapter not available)) for focus neuron(s): …
+Rust synapse/neuron analysis unavailable (GPU adapter not available) for focus neuron(s): …
 ```
 
 ### Method 2: Query Backend Info
@@ -163,22 +159,10 @@ const info: GpuBackendInfo = await getGpuBackendInfo();
 
 ### Method 3: Check Return Values
 
-`analyzeParallel()` (`RustDiscoveryOperations.ts`) is the analysis entry point.
-It is asynchronous and returns a Promise, so await it before converting the
-result. It reports GPU usage on the **nested** synapse and neuron branches of
-the converted result, not at the top level:
-
-```typescript
-const converted = convertParallelAnalysisResult(await analyzeParallel(input));
-console.info(
-  `synapse GPU: ${converted.synapse?.gpuUsed}, neuron GPU: ${converted.neuron?.gpuUsed}`,
-);
-```
-
-Both entry points are internal to
-`src/architecture/ErrorGuidedStructuralEvolution/` — library consumers observe
-the same outcome through discovery's own logging (Method 1) and the backend
-probe (Method 2).
+The answer of `Creature.discoveryDir()` has a summary of the search,
+`discovery`. Its `analysisOutcome` is `native-analysis-unavailable` when no
+analysis could run, which is what happens without a GPU, and
+`native-analysis-partial` when only some did.
 
 ## 📊 Performance Considerations
 
@@ -238,19 +222,18 @@ classify as invalid is already refused here, with a reason that names it.
 NEAT-AI enforces this variable on its side of the FFI boundary, whatever
 Discovery build is installed (a native guard exists from the pinned revision,
 below). When the GPU is disabled, NEAT-AI never calls the library's
-`check_gpu_available` or `analyze_parallel` symbols. Both create a Vulkan wgpu
-instance, which loads the Mesa and LLVM driver libraries into the process; on a
-CPU-only Linux host that load can abort the process with SIGABRT. The other
-Discovery symbols (recording, reading and merging records, focus ranking,
-library version, memory usage and cancel) never touch the GPU and are
-unaffected.
+`check_gpu_available` or its analysis. Both create a Vulkan wgpu instance, which
+loads the Mesa and LLVM driver libraries into the process; on a CPU-only Linux
+host that load can abort the process with SIGABRT. The other Discovery symbols
+(recording, reading and merging records, library version, memory usage and
+cancel) never touch the GPU and are unaffected.
 
 With the GPU disabled, `getGpuBackendInfo()` reports
 `{ available: false, reason }` with a reason naming `NEAT_AI_DISCOVERY_GPU`, and
-every `analyze_parallel` pass is refused with a warning that names the variable.
-The native synapse and neuron proposals are gone and evolution continues, as on
-a host with no GPU adapter. The TypeScript squash and harmful-neuron analyses
-over recorded activations never touch the GPU, so they can still propose squash
+every analysis pass is refused with a warning that names the variable. The
+native synapse and neuron proposals are gone and evolution continues, as on a
+host with no GPU adapter. The TypeScript squash and harmful-neuron analyses over
+recorded activations never touch the GPU, so they can still propose squash
 changes and neuron removals.
 
 Teardown applies the same refusal to every worker, whatever the variable says.
@@ -264,11 +247,12 @@ event loop is busy.
 The latch lives in JavaScript, so it cannot reach into a native call already
 dispatched. The parent opens a **process-owned GPU lifecycle**
 (`open_gpu_process_lifecycle`) before dispatch and passes its id to the worker.
-Every GPU probe and analysis runs in a separate, version-matched
-`neat_ai_discovery` process. Direct callers use a short-lived process lifecycle
-too. The evolution process never enters the GPU driver. Target-failure cooldown
-history survives analysis passes within a worker's lifecycle. Direct calls use
-separate lifecycles and do not share cooldown history between calls.
+Every GPU probe and analysis runs in a separate process of the program
+`neat_ai`, which is built and installed with the library. Direct callers use a
+short-lived process lifecycle too. The evolution process never enters the GPU
+driver. Target-failure cooldown history survives analysis passes within a
+worker's lifecycle. Direct calls use separate lifecycles and do not share
+cooldown history between calls.
 
 `beginTeardown()` calls `close_gpu_lifecycle` synchronously, rejecting new
 registrations and terminating owned children before dispatching the bounded,
@@ -277,15 +261,14 @@ waiting, and every worker shares one drain budget. A pending closure is not
 reported as a confirmed process exit. When the drain times out, the worker is
 marked unreclaimable and the native library remains mapped.
 
-**Required Discovery ABI.** Rebuild and install both the library and its
-matching executable using Discovery's `scripts/runlib.sh` from revision
-`378974a11768dd0432fb08c5089fdd1c4e1f37f9` or later. The required symbols are
+**One build for both.** `./scripts/runlib.sh` in this repository installs the
+library and the program together. The library has to offer
 `open_gpu_process_lifecycle`, `close_gpu_lifecycle`, `teardown_gpu_lifecycle`,
 `check_gpu_available_in_lifecycle` and `discovery_gpu_child_memory_usage_bytes`,
-plus the `gpuLifecycleId` request field. The executable is resolved beside the
-library or in the sibling `bin` directory used by Cargo's install layout. A
-missing or incompatible binary fails closed and reports a diagnostic; there is
-no fallback to in-process GPU initialisation. Non-GPU recording remains
+and to accept the `gpuLifecycleId` request field. The executable is resolved
+beside the library or in the sibling `bin` directory used by Cargo's install
+layout. A missing or incompatible binary fails closed and reports a diagnostic;
+there is no fallback to in-process GPU initialisation. Non-GPU recording remains
 available.
 
 The native supervisor forwards memory-pressure cancellation to owned processes
@@ -295,23 +278,12 @@ analysis pass is awaited (every second), so a pass whose children push combined
 memory over the budget is cancelled and its result is dropped; a forcibly
 cancelled child cannot return partial candidates.
 
-The GPU-off refusal is checked against a real Discovery library by the
-`Discovery GPU-off regression` workflow
-(`.github/workflows/discovery-gpu-off.yml`). Except for verified Markdown-only
-pull requests, it restores or builds a pinned NEAT-AI-Discovery commit and runs
-`DiscoveryGpuOffProcess.ts`, `DiscoveryTeardownLatch.ts`,
-`DiscoveryTeardownWorkerInit.ts` and `DiscoveryGpuPolicy.ts` under
-`test/architecture/` with `NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so a missing
-library fails the job.
-
-Both this lane and `native-backprop.yml` run a shared Bash detector immediately
-after checkout, before Deno/WASM setup. A successful, non-empty diff from the
-verified PR merge base to its head skips setup, engine restore or build and
-integration checks only when every changed path ends in `.md`. Rename detection
-is disabled so both endpoints count. The jobs still report success; their
-triggers remain unfiltered. Manual runs, empty diffs, missing revisions and
-failed comparisons run the heavy steps, with comparison failures reported as
-warnings. Coverage continues to test documentation changes.
+The GPU-off refusal is checked against the real library in the ordinary test
+run. The coverage shards build `libneat_ai` from the pull request and set
+`NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so in `DiscoveryGpuOffProcess.ts`,
+`DiscoveryTeardownLatch.ts`, `DiscoveryTeardownWorkerInit.ts` and
+`DiscoveryGpuPolicy.ts` under `test/architecture/` a missing library fails the
+job. `./quality.sh` does the same.
 
 `NEAT_SCORER_GPU` is a separate switch. It governs the out-of-process
 `rust_scorer` and does not change `NEAT_AI_DISCOVERY_GPU`.
@@ -327,8 +299,8 @@ If the logs report that analysis is unavailable:
 2. **Check Permissions**: Some systems may require GPU access permissions
 3. **Rebuild**: After updating Rust code, rebuild the library:
    ```bash
-   cd NEAT-AI-Discovery
-   cargo build --release
+   cd NEAT-AI
+   ./scripts/runlib.sh
    ```
 4. **Query Backend**: Use `getGpuBackendInfo()` to see the specific reason GPU
    is unavailable
@@ -356,26 +328,6 @@ key: backend selection is automatic, and a GPU adapter is mandatory for analysis
 either way. The one switch is the `NEAT_AI_DISCOVERY_GPU` environment variable,
 which turns the GPU off on a CPU-only host — see
 [Turning the GPU off on a CPU-only host](#-turning-the-gpu-off-on-a-cpu-only-host).
-
-### 🧩 About the internal `requireGpu` field
-
-`requireGpu` is an optional field on `RustParallelAnalysisInput`
-(`RustDiscoveryTypes.ts`) — the internal FFI payload. It is **not** user
-configuration, and no production code sets it, so the guard in
-`analyzeParallel()` is always armed. Two things worth knowing if you meet the
-name in the source:
-
-- Leaving it unset (the shipped behaviour) makes `analyzeParallel()` check the
-  adapter first and return a graceful failure when there is none. The guard
-  exists because the Rust library would otherwise `assert!`-panic the thread
-  (Issue #2115).
-- Setting it to `false` only bypasses that TypeScript guard. It does **not** buy
-  a CPU path: the call reaches Rust, which still has no CPU kernels and returns
-  a structured error with `errorKind: "gpu_permanent"` (Issue #2116). That
-  snake_case spelling is the wire value — Discovery serialises its
-  `DiscoveryErrorKind` enum with `rename_all = "snake_case"`, so the Rust
-  variant name `GpuPermanent` never crosses the FFI boundary (Issue #3892). The
-  known values are mirrored in `RUST_DISCOVERY_ERROR_KINDS`.
 
 ## 🔬 Technical Details
 

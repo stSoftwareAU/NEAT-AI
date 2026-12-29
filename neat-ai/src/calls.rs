@@ -4,31 +4,37 @@
 //! `src/utils/NeatAiLibrary.ts` is the other side of these. They go when the
 //! TypeScript package does (NEAT-AI#4458).
 
-use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use jiff::Timestamp;
-use neat_core::{JsonObject, JsonValue};
+use neat_core::{Creature, JsonObject, JsonValue};
 
 use crate::Error;
 use crate::discovery::cache_entry::Attempt;
 use crate::discovery::cache_eviction::{prune_cache, prune_obsolete};
 use crate::discovery::cache_key::{Candidate, build_cache_key};
 use crate::discovery::candidate_selection::{Proposal, Rules, select};
-use crate::discovery::subnetwork_index::{SubnetworkIndex, Wiring, focal_neuron};
+use crate::discovery::log::{Line, Log};
+use crate::discovery::subnetwork_index::Wiring;
 use crate::discovery::success_cache::{self, Removal};
 use crate::discovery::{failure_cache, prediction_trace};
 use crate::js_text::compact;
 use crate::random::{self, SeededRandom};
 
+mod analysis;
 mod construction;
+mod cycle;
+mod focus;
+mod index;
+mod recording;
+mod replay;
+mod search;
+#[cfg(test)]
+mod tests;
 
-thread_local! {
-    /// What this JavaScript thread tried so far. Each worker has its own.
-    static INDEX: RefCell<SubnetworkIndex> = RefCell::default();
-}
+type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 
 /// Answers `request` with JSON text.
 pub fn answer(request: &str) -> Result<String, Error> {
@@ -40,6 +46,22 @@ pub fn answer(request: &str) -> Result<String, Error> {
             .ok_or_else(|| Error::invalid("the request is not a JSON object"))?,
     );
     let answer = match request.text("call")? {
+        "discovery.discover" => search::discover(&request)?,
+        "discovery.look" => search::look(&request)?,
+        "discovery.run" => cycle::run(&request)?,
+        "discovery.replay" => replay::replay(&request)?,
+        "discovery.addSynapses" => construction::add_synapses(&request)?,
+        "discovery.clearIndex" => {
+            index::forget(&request)?;
+            vec![]
+        }
+        "discovery.indexCount" => {
+            let count = index::of(&request)?.count();
+            vec![("count", JsonValue::Number(count as f64))]
+        }
+        // The TypeScript package stopped making the calls below with Issue #4473 or
+        // before. Older packages still do, and `tests.rs` keeps them working. They go
+        // with version 1 of the contract.
         "discovery.cacheKey" => {
             let key = build_cache_key(&request.candidate()?)?;
             vec![("key", JsonValue::String(key))]
@@ -49,6 +71,11 @@ pub fn answer(request: &str) -> Result<String, Error> {
                 failure_cache::is_cached(request.path("cacheDir")?, &request.candidate()?)?;
             vec![("cached", JsonValue::Bool(cached))]
         }
+        "discovery.record" => recording::record(&request)?,
+        "discovery.stopRecording" => recording::stop(&request)?,
+        "discovery.selectFocusNeurons" => focus::select_focus_neurons(&request)?,
+        "discovery.analyseNeurons" => analysis::analyse_neurons(&request)?,
+        "discovery.analyseSquashes" => analysis::analyse_squashes(&request)?,
         "discovery.recordFailure" => record_failure(&request)?,
         "discovery.pruneCache" => {
             let left = prune_cache(
@@ -63,8 +90,6 @@ pub fn answer(request: &str) -> Result<String, Error> {
                 ("evictedCount", JsonValue::Number(left.evicted_count as f64)),
             ]
         }
-        // Only packages before Issue #4468 make this call. It goes with version 1 of
-        // the contract.
         "discovery.pruneObsolete" => {
             let evicted = prune_obsolete(
                 request.path("cacheDir")?,
@@ -74,23 +99,10 @@ pub fn answer(request: &str) -> Result<String, Error> {
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
         "discovery.recordSuccess" => record_success(&request)?,
-        "discovery.listSuccesses" => {
-            let entries = success_cache::list(request.path("cacheDir")?)?;
-            let entries = entries.into_iter().map(JsonValue::Object).collect();
-            vec![("entries", JsonValue::Array(entries))]
-        }
         "discovery.successfulRemovals" => {
             let removals = success_cache::successful_removals(request.path("cacheDir")?)?;
             let removals = removals.into_iter().map(removal).collect();
             vec![("removals", JsonValue::Array(removals))]
-        }
-        "discovery.archiveSuccess" => {
-            success_cache::archive(
-                request.path("cacheDir")?,
-                request.text("changeType")?,
-                request.text("key")?,
-            )?;
-            vec![]
         }
         "discovery.pruneArchive" => {
             let evicted = success_cache::prune_archive(
@@ -100,36 +112,40 @@ pub fn answer(request: &str) -> Result<String, Error> {
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
-        "discovery.addSynapses" => construction::add_synapses(&request)?,
         "discovery.buildCandidates" => construction::build_candidates(&request)?,
         "discovery.selectCandidates" => select_candidates(&request)?,
         "discovery.pruneSuccesses" => construction::prune(&request)?,
-        "discovery.supplementFromCache" => construction::supplement(&request)?,
-        "discovery.combineSuccesses" => construction::combine(&request)?,
         "discovery.applyEntry" => construction::apply_entry(&request)?,
         "discovery.isAlreadyApplied" => construction::already_applied(&request)?,
+        "discovery.listSuccesses" => {
+            let entries = success_cache::list(request.path("cacheDir")?)?;
+            let entries = entries.into_iter().map(JsonValue::Object).collect();
+            vec![("entries", JsonValue::Array(entries))]
+        }
+        "discovery.archiveSuccess" => {
+            success_cache::archive(
+                request.path("cacheDir")?,
+                request.text("changeType")?,
+                request.text("key")?,
+            )?;
+            vec![]
+        }
+        "discovery.supplementFromCache" => construction::supplement(&request)?,
+        "discovery.combineSuccesses" => construction::combine(&request)?,
         "discovery.indexedKeys" => {
             let patterns = Wiring::new(request.object("creature")?)?.patterns()?;
-            let keys = INDEX.with_borrow_mut(|index| {
-                let keys = patterns.iter().flat_map(|pattern| index.look_up(pattern));
-                keys.map(JsonValue::String).collect()
-            });
-            vec![("keys", JsonValue::Array(keys))]
-        }
-        "discovery.indexCount" => {
-            let count = INDEX.with_borrow(SubnetworkIndex::count);
-            vec![("count", JsonValue::Number(count as f64))]
-        }
-        "discovery.clearIndex" => {
-            INDEX.take();
-            vec![]
+            let keys = index::of(&request)?.look_up(&patterns).into_iter();
+            vec![(
+                "keys",
+                JsonValue::Array(keys.map(JsonValue::String).collect()),
+            )]
         }
         other => return Err(Error::invalid(format!("there is no call named '{other}'"))),
     };
     Ok(compact(&object(answer)))
 }
 
-fn record_failure(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+fn record_failure(request: &Request) -> Answer {
     let failure = request.attempt()?;
     let entry = failure_cache::record(request.path("cacheDir")?, &failure, Timestamp::now())?;
     let mut answer = recorded(request, &failure, entry.as_ref())?;
@@ -143,7 +159,7 @@ fn record_failure(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, E
     Ok(answer)
 }
 
-fn record_success(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+fn record_success(request: &Request) -> Answer {
     let success = request.attempt()?;
     let entry = success_cache::record(request.path("cacheDir")?, &success, Timestamp::now())?;
     recorded(request, &success, entry.as_ref())
@@ -152,33 +168,23 @@ fn record_success(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, E
 /// Files a new `entry` in the index and answers with its key, or with null when
 /// nothing was written. `indexSize` is how many entries the index may hold.
 /// Without it there is no index: packages before Issue #4468 kept their own.
-fn recorded(
-    request: &Request,
-    attempt: &Attempt,
-    entry: Option<&JsonObject>,
-) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+fn recorded(request: &Request, attempt: &Attempt, entry: Option<&JsonObject>) -> Answer {
     let Some(key) = entry.and_then(|entry| entry.get("key")?.as_str()) else {
         return Ok(vec![("key", JsonValue::Null)]);
     };
     if request.optional("indexSize").is_some()
         && let Some(base) = attempt.base
-        && let Some(uuid) = focal_neuron(attempt.candidate.change)
-        && let Some(pattern) = Wiring::new(base)?.pattern(uuid)?
+        && let Some(entry) = entry
     {
         let limit = request.count("indexSize")?;
-        INDEX.with_borrow_mut(|index| {
-            if index.limit() != limit {
-                *index = SubnetworkIndex::new(limit);
-            }
-            index.insert(&pattern, key);
-        });
+        index::of(request)?.file(limit, base, attempt.candidate.change, entry)?;
     }
     Ok(vec![("key", JsonValue::String(key.to_string()))])
 }
 
 /// `draws` are the random numbers to use, at least one for each candidate. How
 /// many are needed is only known at the end, so the answer says.
-fn select_candidates(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+fn select_candidates(request: &Request) -> Answer {
     let proposals = request.array("candidates")?.iter().map(|candidate| {
         let fields = candidate.as_object();
         let fields = fields.ok_or_else(|| Error::invalid("a candidate is not an object"))?;
@@ -248,9 +254,22 @@ fn removal(removal: Removal) -> JsonValue {
 }
 
 fn object(fields: impl IntoIterator<Item = (&'static str, JsonValue)>) -> JsonValue {
+    JsonValue::Object(self::fields(fields))
+}
+
+fn fields(fields: impl IntoIterator<Item = (&'static str, JsonValue)>) -> JsonObject {
     let fields = fields.into_iter();
-    let fields = fields.map(|(name, value)| (name.to_string(), value));
-    JsonValue::Object(JsonObject::from_pairs(fields))
+    JsonObject::from_pairs(fields.map(|(name, value)| (name.to_string(), value)))
+}
+
+fn lines(log: Log) -> JsonValue {
+    let lines = log.lines.into_iter().map(|Line { level, text }| {
+        object([
+            ("level", JsonValue::String(level.as_str().to_string())),
+            ("text", JsonValue::String(text)),
+        ])
+    });
+    JsonValue::Array(lines.collect())
 }
 
 /// A request, read field by field. A field that is missing or of the wrong kind
@@ -311,6 +330,20 @@ impl<'a> Request<'a> {
             .map_err(|cause| Error::invalid(format!("'{name}' is not a time span: {cause}")))
     }
 
+    /// When to stop, in milliseconds since 1970. Never, unless the request says.
+    fn deadline(&self) -> Result<f64, Error> {
+        match self.optional("deadline") {
+            Some(_) => self.number("deadline"),
+            None => Ok(f64::INFINITY),
+        }
+    }
+
+    fn creature(&self) -> Result<Creature, Error> {
+        let file = JsonValue::Object(self.object("creature")?.clone());
+        Creature::from_json(&file.to_string())
+            .map_err(|cause| Error::invalid(format!("the creature cannot be read: {cause}")))
+    }
+
     /// Random numbers. `draws` are those to use first. After those they follow
     /// from `seed`, or come from the operating system when there is none.
     fn draws(&self) -> impl FnMut() -> f64 {
@@ -328,8 +361,12 @@ impl<'a> Request<'a> {
     /// The random numbers that follow from `seed`, if the caller gives one. Each
     /// `stream` has other numbers.
     fn seeded(&self, stream: u32) -> Option<SeededRandom> {
+        Some(SeededRandom::new(self.seed()? ^ stream))
+    }
+
+    fn seed(&self) -> Option<u32> {
         let seed = self.optional("seed").and_then(JsonValue::as_number)?;
-        Some(SeededRandom::new(seed as u32 ^ stream))
+        Some(seed as u32)
     }
 
     fn candidate(&self) -> Result<Candidate<'a>, Error> {

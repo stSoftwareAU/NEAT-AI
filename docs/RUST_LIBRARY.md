@@ -98,9 +98,13 @@ The crate is in [`neat-ai/`](../neat-ai). Its first pieces are the discovery
 failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)) and
 success cache ([#4468](https://github.com/stSoftwareAU/NEAT-AI/issues/4468)),
 the choice of which candidates to try
-([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)) and the making of
-them ([#4470](https://github.com/stSoftwareAU/NEAT-AI/issues/4470)), parts of
-#4455.
+([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)), the making of
+them ([#4470](https://github.com/stSoftwareAU/NEAT-AI/issues/4470)), the
+recording, the choice of neurons to look at and the analysis of them
+([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)), the whole cycle
+around them ([#4472](https://github.com/stSoftwareAU/NEAT-AI/issues/4472)), and
+the replay of what helped before
+([#4473](https://github.com/stSoftwareAU/NEAT-AI/issues/4473)), parts of #4455.
 
 ## 🔌 The smallest public interface
 
@@ -193,10 +197,15 @@ Both routes are in use today.
 
 - **One native library, not one per engine.** `libneat_ai` holds the crate and
   the engines that it calls. When a step moves to the crate, TypeScript stops
-  opening that engine's own library.
+  opening that engine's own library. NEAT-AI-Discovery is the first engine in it
+  ([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)).
 - **It is installed like the other engines.** `./scripts/runlib.sh` builds the
   library and puts it in `~/.cargo/lib/`. `NEAT_AI_LIB_PATH` names another
   place. The package on JSR does not carry it.
+- **A program comes with it.** The same command puts `neat_ai` in
+  `~/.cargo/bin/`. NEAT-AI-Discovery does its GPU work in a process of its own,
+  so that a failing driver cannot take the evolution down with it, and this is
+  the program that it starts. It is not meant to be run by hand.
 - **Whole steps cross the boundary, not single operations.** A call passes
   creatures as JSON and data as directory paths, and gets JSON back. The crate
   does not call back into TypeScript in the middle of a step. Once the loop has

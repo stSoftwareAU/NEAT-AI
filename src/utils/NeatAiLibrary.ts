@@ -16,6 +16,7 @@
  */
 
 import { join } from "@std/path/join";
+import { enterDiscoveryNativeCall } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { getLogger } from "@utils/Logger.ts";
@@ -34,33 +35,72 @@ const OK = 0;
 /** `NeatAiBuffer` on a 64-bit system: data, len, capacity. */
 const BUFFER_BYTES = 24;
 
-const SYMBOLS = {
+/** The calls into the library. */
+export const NEAT_AI_SYMBOLS = {
   neat_ai_abi_version: { parameters: [], result: "u32" },
   neat_ai_call: { parameters: ["buffer", "usize", "buffer"], result: "i32" },
+  neat_ai_call_async: {
+    name: "neat_ai_call",
+    parameters: ["buffer", "usize", "buffer"],
+    result: "i32",
+    nonblocking: true,
+  },
   neat_ai_buffer_free: { parameters: ["buffer"], result: "void" },
   neat_ai_weight_exponent: { parameters: ["f64"], result: "i32" },
 } as const;
 
-type NeatAiLibrary = Deno.DynamicLibrary<typeof SYMBOLS>;
+/** What to do when the library is not there. */
+export const INSTALL_NEAT_AI =
+  "Install it with `./scripts/runlib.sh` in the NEAT-AI repository, " +
+  "or set NEAT_AI_LIB_PATH to where it is.";
+
+type NeatAiLibrary = Deno.DynamicLibrary<typeof NEAT_AI_SYMBOLS>;
 
 /** What `neat_ai_call` answers when it fails. */
 interface Failure {
-  kind: "invalid" | "file" | "panic";
+  kind: "invalid" | "file" | "analysis" | "panic";
   message: string;
 }
 
 let library: NeatAiLibrary | undefined;
 
+/** Without `--allow-env` every variable counts as unset. */
+function environmentVariable(name: string): string | undefined {
+  try {
+    return Deno.env.get(name);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Where to look, in order. */
 function neatAiLibrarySearchPaths(): string[] {
-  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE");
+  const home = environmentVariable("HOME") ??
+    environmentVariable("USERPROFILE");
   const checkout = pathFromModuleUrl("../../target/release");
   return [
-    Deno.env.get("NEAT_AI_LIB_PATH")?.trim(),
+    environmentVariable("NEAT_AI_LIB_PATH")?.trim(),
     home && join(home, ".cargo", "lib"),
     join(Deno.cwd(), "target", "release"),
     checkout,
   ].filter((path): path is string => Boolean(path));
+}
+
+/**
+ * The first library among `searched`, or undefined when there is none.
+ *
+ * Discovery's calls are in the same file, so
+ * `ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts` finds it here too.
+ */
+export function findNeatAiLibrary(
+  searched: string[] = neatAiLibrarySearchPaths(),
+): string | undefined {
+  const fileName = nativeLibraryFileName("neat_ai");
+  for (const candidate of searched) {
+    const found = resolveNativeLibrary(candidate, fileName);
+    if (found !== null) return found;
+  }
+  return undefined;
 }
 
 /**
@@ -72,21 +112,16 @@ function neatAiLibrarySearchPaths(): string[] {
 export function openNeatAiLibrary(
   searched: string[] = neatAiLibrarySearchPaths(),
 ): NeatAiLibrary {
-  const fileName = nativeLibraryFileName("neat_ai");
-  const path = searched
-    .map((candidate) => resolveNativeLibrary(candidate, fileName))
-    .find((found) => found !== null);
+  const path = findNeatAiLibrary(searched);
   if (!path) {
     throw new DiscoveryError(
-      `NEAT-AI needs its Rust library, ${fileName}, and it is in none of: ${
-        searched.join(", ")
-      }. Install it with \`./scripts/runlib.sh\` in the NEAT-AI repository, ` +
-        `or set NEAT_AI_LIB_PATH to where it is.`,
+      `NEAT-AI needs its Rust library, ${nativeLibraryFileName("neat_ai")}, ` +
+        `and it is in none of: ${searched.join(", ")}. ${INSTALL_NEAT_AI}`,
       "LIBRARY_NOT_FOUND",
     );
   }
 
-  const opened = Deno.dlopen(path, SYMBOLS);
+  const opened = Deno.dlopen(path, NEAT_AI_SYMBOLS);
   const version = opened.symbols.neat_ai_abi_version();
   if (version !== ABI_VERSION) {
     opened.close();
@@ -122,15 +157,68 @@ export function callNeatAi<Answer>(
   call: string,
   fields: Record<string, unknown>,
 ): Answer {
-  const { neat_ai_call, neat_ai_buffer_free } = neatAi();
-  const request = new TextEncoder().encode(JSON.stringify({ call, ...fields }));
+  const native = neatAi();
+  const request = encode(call, fields);
   const buffer = new Uint8Array(BUFFER_BYTES);
-  const status = neat_ai_call(request, BigInt(request.byteLength), buffer);
+  const status = native.neat_ai_call(
+    request,
+    BigInt(request.byteLength),
+    buffer,
+  );
+  return readAnswer(call, status, buffer, native);
+}
+
+/**
+ * The same as {@link callNeatAi} for a call that takes a while: it runs on
+ * another thread, and this one goes on in the meantime.
+ *
+ * A worker whose end has begun is refused, because its memory would go while
+ * the library still reads and writes it.
+ */
+export async function callNeatAiAsync<Answer>(
+  call: string,
+  fields: Record<string, unknown>,
+): Promise<Answer> {
+  const native = neatAi();
+  // Before the check, so that a teardown which begins in the meantime is seen.
+  const request = encode(call, fields);
+  const release = enterDiscoveryNativeCall();
+  if (release === undefined) {
+    throw new DiscoveryError(
+      `${call} refused: worker teardown has begun`,
+      "FFI_CRASH",
+    );
+  }
+  const buffer = new Uint8Array(BUFFER_BYTES);
+  try {
+    const status = await native.neat_ai_call_async(
+      request,
+      BigInt(request.byteLength),
+      buffer,
+    );
+    return readAnswer(call, status, buffer, native);
+  } finally {
+    // The other thread has only the address, which does not keep it in memory.
+    void request.byteLength;
+    release();
+  }
+}
+
+function encode(call: string, fields: Record<string, unknown>) {
+  return new TextEncoder().encode(JSON.stringify({ call, ...fields }));
+}
+
+function readAnswer<Answer>(
+  call: string,
+  status: number,
+  buffer: Uint8Array<ArrayBuffer>,
+  native: NeatAiLibrary["symbols"],
+): Answer {
   let answer: string;
   try {
     answer = readText(buffer);
   } finally {
-    neat_ai_buffer_free(buffer);
+    native.neat_ai_buffer_free(buffer);
   }
   if (status === OK) return JSON.parse(answer) as Answer;
 

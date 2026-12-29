@@ -7,70 +7,16 @@
 
 // Types
 export type {
-  NeuronStatsJson,
-  RustAnalyzeAllResult,
-  RustAnalyzeNeuronsResult,
-  RustAnalyzeSynapsesResult,
-  RustCandidateMetadata,
-  RustCandidateNeuron,
-  RustCandidateSynapse,
   RustCheckGpuResult,
-  RustCoordinatedAddNeuronOperation,
-  RustCoordinatedAddSynapseOperation,
-  RustCoordinatedChangeSquashOperation,
-  RustCoordinatedRemoveNeuronOperation,
-  RustCoordinatedRemoveSynapseOperation,
-  RustCoordinatedSetBiasOperation,
-  RustCoordinatedSetWeightOperation,
-  RustCoordinatedStructuralCandidate,
-  RustCoordinatedStructuralOperation,
-  RustFocusNeuronScore,
   RustGetVersionResult,
-  RustLibrarySearchOptions,
-  RustMergeParquetInput,
-  RustMergeParquetResult,
-  RustNeuronDiagnostic,
-  RustNeuronDiagnosticDetail,
-  RustNeuronDiagnosticReason,
-  RustParallelAnalysisInput,
-  RustParallelAnalysisResult,
-  RustRankFocusInput,
-  RustRankFocusResult,
   RustReadInput,
   RustReadResult,
-  RustRecordBatchStats,
-  RustRecordErrorDetails,
-  RustRecordFailureStage,
-  RustRecordInput,
-  RustRecordResult,
-  RustRemovalCandidate,
-  RustStructuralCandidate,
-  RustSynapseDiagnostic,
-  RustSynapseDiagnosticDetail,
-  RustSynapseDiagnosticReason,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
-
-// Structured error classification wire contract (Issues #2116, #3892)
-export {
-  isRustDiscoveryErrorKind,
-  RUST_DISCOVERY_ERROR_KINDS,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts";
-export type { RustDiscoveryErrorKind } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts";
-
-// Input conversion
-export {
-  computeRustRecordStats,
-  creatureToRustFormat,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryInput.ts";
 
 // Library management and availability
 export {
   assertRustDiscoveryAvailable,
-  cancelAnalysisMemoryPressure,
   closeRustLibrary,
-  findRustLibrary,
-  findRustLibraryFromOptions,
-  getDiscoveryMemoryUsageBytes,
   getDiscoveryVersion,
   getGpuBackendInfo,
   getRustGpuBackend,
@@ -86,9 +32,5 @@ export type { GpuBackendInfo } from "@architecture/ErrorGuidedStructuralEvolutio
 
 // FFI operations
 export {
-  analyzeParallel,
-  mergeDiscoveryParquet,
-  rankFocusNeurons,
   readDiscoveryRecords,
-  recordDiscovery,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryOperations.ts";

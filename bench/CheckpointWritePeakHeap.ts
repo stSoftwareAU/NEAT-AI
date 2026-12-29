@@ -7,7 +7,7 @@
  * stringified, and written in bounded batches, so at most `batchSize` genome
  * JSON strings are alive at once.
  *
- * Methodology (mirrors bench/DiscoveryAnalysisCacheRelease.ts):
+ * Methodology:
  *   - The orchestrator spawns one fresh `deno run` subprocess per
  *     (mode, scenario) so each measurement starts from an empty heap.
  *   - `promise-all` replicates the pre-#3436 code verbatim; `batched` calls

@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ RustMemeticParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity<br/>+ CandidateConstructionParity"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ RustMemeticParity<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -104,7 +104,8 @@ opens the library that this step built.
 
 ```bash
 NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
-  --allow-read --allow-write --allow-env --allow-ffi --config ./deno.json \
+  --allow-read --allow-write --allow-env --allow-ffi --allow-run=df \
+  --config ./deno.json \
   test/score/WasmJsScoreParity.ts \
   test/costs/MSE.ts \
   test/creature/CreatureRustRoundTrip.ts \
@@ -114,10 +115,9 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/breed/RustCrossoverParity.ts \
   test/breed/RustParentChoiceParity.ts \
   test/blackbox/RustMemeticParity.ts \
-  test/discovery/FailureCacheParity.ts \
-  test/discovery/SuccessCacheParity.ts \
-  test/discovery/CandidateSelectionParity.ts \
-  test/discovery/CandidateConstructionParity.ts
+  test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts \
+  test/discovery/DiscoveryRunner.ts \
+  test/discovery/DiscoveryReplayRunner.ts
 ```
 
 Runs the TypeScript-side tests that cross the native boundary:
@@ -161,32 +161,59 @@ Runs the TypeScript-side tests that cross the native boundary:
   from their memetic records, and what it made of a record's history, recorded
   before the code moved to `neat-core`. Asserts that the Rust gives the same,
   and leaves the creature it restores from as it was (Issue #4490).
-- `test/discovery/FailureCacheParity.ts` — the files that the TypeScript
-  discovery failure cache wrote, recorded before it moved to the `neat-ai` crate
-  (Issue #4467). `failure_cache_disk_compatibility` asserts that the Rust writes
-  the same bytes and finds the recorded entries; step 3 runs the eviction cases.
-  `failure_cache_io_errors` asserts that a cache file that cannot be read stops
-  the run and is named.
-- `test/discovery/SuccessCacheParity.ts` — the same for the discovery success
-  cache and its index (Issue #4468). `success_cache_index_compatibility` asserts
-  the same bytes, the same choice between two successes with one key, and that
-  each entry is found again through the index.
-  `success_cache_atomic_replacement_errors` asserts that a file that cannot be
-  read or replaced is named, and stays as it was.
-- `test/discovery/CandidateSelectionParity.ts` — which discovery candidates the
-  TypeScript chose, recorded before the choice moved to the `neat-ai` crate
-  (Issue #4469). `candidate_filter_recorded_draw_parity` asserts that the same
-  random numbers choose the same candidates, in the same order, and log the same
-  lines. `candidate_filter_cache_errors` asserts that a damaged cache file stops
-  the run and is named, and `candidate_filter_reads_both_caches` that what
-  failed before is left out and what worked before comes last.
-- `test/discovery/CandidateConstructionParity.ts` — the creatures that the
-  TypeScript made from discovery's proposals, recorded before the making moved
-  to the `neat-ai` crate (Issue #4470).
-  `candidate_construction_application_parity` asserts the same creatures and
-  changes, in the same order, for every type of change, for combinations and for
-  entries of the success cache. `candidate_build_then_filter_parity` asserts
-  that the same ones are then chosen to try.
+- `test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts` — one
+  discovery search, from the recording to the last pass of the analysis, which
+  moved to the `neat-ai` crate (Issues #4471 and #4472). It asserts how a search
+  says that it ended: complete, without a GPU, without enough records, or
+  stopped.
+- `test/discovery/DiscoveryRunner.ts` — whole discovery cycles through
+  `Creature.discoveryDir()`, which moved to the `neat-ai` crate (Issue #4472):
+  the better creature and how each change did, what the caches and the archive
+  hold afterwards, that a change which failed is not tried again, that the same
+  seed gives the same answer, and that a damaged cache file stops the run and is
+  named.
+- `test/discovery/DiscoveryReplayRunner.ts` — whole replays, the way
+  `Creature.discoveryReplayDir()` makes them, which moved to the `neat-ai` crate
+  (Issue #4473): that what helped before helps again, that a change which no
+  longer does is filed away, and that a deadline or an abort signal ends it.
+
+Step 3 holds these comparisons of discovery's parts with what the TypeScript
+recorded. The first three run twice: on the crate itself (`tests/`), and through
+the calls that the library answers (`src/calls/tests.rs`), which released
+packages still make.
+
+- **The two caches** (Issues #4467 and #4468): the same bytes on disk, the same
+  entries found and evicted, and the same choice between two successes with one
+  key. A cache file that cannot be read or replaced stops the run and is named
+  (`failure_cache_disk_compatibility`, `failure_cache_io_errors`,
+  `success_cache_index_compatibility`,
+  `success_cache_atomic_replacement_errors`).
+- **The choice of candidates** (Issue #4469): the same random numbers choose the
+  same candidates, in the same order, and log the same lines
+  (`candidate_filter_recorded_draw_parity`).
+- **The making of candidates** (Issue #4470): the same creatures and changes, in
+  the same order, for every type of change, for combinations and for entries of
+  the success cache. The same ones are then chosen to try
+  (`candidate_construction_application_parity`).
+- **The search** (Issue #4471), because an analysis needs a GPU. Step 3 replays
+  14 searches that the TypeScript made, with the answers that it got
+  (`tests/search.rs`), and 119 ways of sharing the time between passes. It also
+  compares what the TypeScript recorded, which neurons it chose, which
+  activation functions it found, and what it asked of the analysis
+  (`tests/recording.rs`, `tests/focus_selection.rs`, `tests/squash_analysis.rs`,
+  `tests/analysis.rs`).
+
+Step 3 also replays 28 whole cycles that the TypeScript made after a search,
+with the errors that each creature got (`discovery_cycle_end_to_end_parity` in
+`tests/cycle.rs`). It asserts the same creatures in the same order, the same
+choice of the best, the same cache and archive files, and the same log. The
+tests beside it change the number of threads and the order in which creatures
+are done, and stop the cycle, fail an evaluation or damage a cache file.
+
+Step 3 also makes 56 replays of the success cache again that the TypeScript made
+(`discovery_replay_queue_parity` in `tests/replay.rs`), with the same scoring
+order, answer, files and log. The tests beside it stop a replay, fail an
+evaluation or damage an entry.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 
@@ -201,14 +228,12 @@ Runs the TypeScript-side tests that cross the native boundary:
 > alignment of two parents (`RustAlignmentParity.ts`), the making of a child
 > (`RustCrossoverParity.ts`), the choice of parents
 > (`RustParentChoiceParity.ts`), memetic records (`RustMemeticParity.ts`), the
-> files of the discovery caches (`FailureCacheParity.ts`,
-> `SuccessCacheParity.ts`), the choice of discovery candidates
-> (`CandidateSelectionParity.ts`), and the making of them
-> (`CandidateConstructionParity.ts`) — these are the only TS-side surfaces that
-> cross the native boundary in a way that could drift independently. The removed
-> helpers had no remaining TS implementation to compare against, so excluding
-> them from the gate is correct. The creature row goes when #4458 deletes the
-> TypeScript `Creature`.
+> discovery search (`RecordDirectoryAnalysisOutcome.ts`), and whole discovery
+> cycles and replays (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`) — these
+> are the only TS-side surfaces that cross the native boundary in a way that
+> could drift independently. The removed helpers had no remaining TS
+> implementation to compare against, so excluding them from the gate is correct.
+> The creature row goes when #4458 deletes the TypeScript `Creature`.
 
 ## Release checklist
 

@@ -178,14 +178,14 @@ Nobody sets these, but the default drives live behaviour, so the knob stays.
 | `discoveryAnalysisPerChunkMaxMs`       | `120_000`                  | Live per-chunk deadline that stops one slow Rust call eating the whole budget.                                        |
 | `discoveryFailureCacheBypassOnDrought` | `true`                     | The #3072 drought bypass is **on** by default.                                                                        |
 | `discoveryReplayMaxSingles`            | `max(2 × threads, 10)`     | Real cap on single-candidate replays.                                                                                 |
-| `discoveryReplayMaxPairwise`           | `10`                       | Real cap on pairwise combos.                                                                                          |
-| `discoveryReplayMaxTriples`            | `8`                        | Real cap on triple combos.                                                                                            |
-| `discoveryReplayConcurrency`           | `threads` (`8+` on verify) | Sizes the replay worker pool.                                                                                         |
+| `discoveryReplayMaxPairwise`           | `10`                       | No effect: replay does not try pairs (found with #4473).                                                              |
+| `discoveryReplayMaxTriples`            | `8`                        | No effect: replay does not try triples (found with #4473).                                                            |
+| `discoveryReplayConcurrency`           | `threads` (`8+` on verify) | How many creatures a replay scores at a time when it verifies.                                                        |
 | `discoveryReplayTimeoutMinutes`        | `5`                        | Replay wall-clock cap; `0` would disable it.                                                                          |
 | `discoveryReplayMinTimeMinutes`        | `1`                        | Minimum remaining time before replay is started at all.                                                               |
 | `maxConcurrentDiscoveries`             | `1`                        | Gates scheduling in `NeatScheduling.ts:87` — at `1` it _is_ the pre-#2238 binary guard, and it fires.                 |
 | `discoveryMinCandidatesPerCategory`    | `1/1/1/3`                  | Per-category evaluation floors in the `neat-ai` crate's `candidate_selection.rs`.                                     |
-| `discoveryCache`                       | `10k/50k/30d/7d`           | Live cache eviction limits and TTLs in `DiscoveryRunnerEvaluation.ts:181`.                                            |
+| `discoveryCache`                       | `10k/50k/30d/7d`           | Live cache eviction limits and TTLs in `DiscoveryRunner.ts`.                                                          |
 | `discoveryDiskSpace`                   | `enabled`, `500`/`100` MB  | Disk monitoring is **on** by default and aborts discovery below the critical threshold.                               |
 
 ## `IN USE` — 19 keys

@@ -143,7 +143,6 @@ Deno.test("worker reads process maps", async () => {
         args: [
           "./quality.sh",
           `--rust-scorer-bin=${await writeFakeRustScorer(home)}`,
-          "--skip-discovery",
           "--skip-wasm",
         ],
         cwd: workDir,
@@ -189,8 +188,8 @@ Deno.test(
         "Expected help output to mention --skip-tests flag",
       );
       assert(
-        result.stdout.includes("--skip-discovery"),
-        "Expected help output to mention --skip-discovery flag",
+        !result.stdout.includes("--skip-discovery"),
+        "Expected help output to leave out the retired --skip-discovery flag",
       );
       assert(
         result.stdout.includes("--lint-only"),
@@ -259,14 +258,14 @@ Deno.test(
 
 Deno.test(
   {
-    name: "quality.sh --dry-run --skip-discovery omits discovery steps",
+    name: "quality.sh refuses --skip-discovery and says why (Issue #4471)",
     permissions: { run: true, read: true },
     fn: async () => {
       const result = await runQuality(["--dry-run", "--skip-discovery"]);
-      assertEquals(result.code, 0);
+      assertEquals(result.code, 1);
       assert(
-        !result.stdout.includes("Building discovery"),
-        "Expected discovery build step to be skipped",
+        result.stderr.includes("--skip-discovery was removed in Issue #4471"),
+        result.stderr,
       );
     },
   },
@@ -358,13 +357,13 @@ Deno.test(
 
 Deno.test(
   {
-    name: "quality.sh --dry-run --skip-tests --skip-discovery combines skips",
+    name: "quality.sh --dry-run --skip-tests --skip-wasm combines skips",
     permissions: { run: true, read: true },
     fn: async () => {
       const result = await runQuality([
         "--dry-run",
         "--skip-tests",
-        "--skip-discovery",
+        "--skip-wasm",
       ]);
       assertEquals(result.code, 0);
       assert(
@@ -372,8 +371,8 @@ Deno.test(
         "Expected tests to be skipped",
       );
       assert(
-        !result.stdout.includes("Building discovery"),
-        "Expected discovery to be skipped",
+        !result.stdout.includes("Syncing WASM"),
+        "Expected the WASM sync to be skipped",
       );
       assert(
         result.stdout.includes("Formatting"),
@@ -663,7 +662,6 @@ Deno.test({
         args: [
           "./quality.sh",
           `--rust-scorer-bin=${fakeScorer}`,
-          "--skip-discovery",
           "--skip-wasm",
         ],
         stdout: "piped",
@@ -747,7 +745,6 @@ exit 0
         "./quality.sh",
         "--gpu-scorer",
         `--rust-scorer-bin=${fakeScorer}`,
-        "--skip-discovery",
         "--skip-wasm",
         ...extraArgs,
       ],
@@ -992,7 +989,6 @@ exit 0
         args: [
           "./quality.sh",
           `--rust-scorer-bin=${await writeFakeRustScorer(home)}`,
-          "--skip-discovery",
           "--skip-wasm",
         ],
         stdout: "piped",
@@ -1135,7 +1131,6 @@ exit 0
         args: [
           "./quality.sh",
           `--rust-scorer-bin=${await writeFakeRustScorer(home)}`,
-          "--skip-discovery",
           "--skip-wasm",
         ],
         stdout: "piped",
@@ -1290,8 +1285,8 @@ Deno.test({
       },
     });
     const output = await command.output();
-    // --lint-only sets RUN_DEPS=true (only RUN_TYPE_CHECK/RUN_DISCOVERY/
-    // RUN_WASM/RUN_TESTS are cleared), so the validation guard must fire.
+    // --lint-only sets RUN_DEPS=true (only RUN_TYPE_CHECK/RUN_WASM/
+    // RUN_TESTS are cleared), so the validation guard must fire.
     assert(
       output.code !== 0,
       "quality.sh must reject non-integer VIBE_BUMP_QUARANTINE_HOURS",

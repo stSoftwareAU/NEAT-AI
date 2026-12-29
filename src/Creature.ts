@@ -20,7 +20,6 @@ import type {
 import { CreatureState } from "@architecture/CreatureState.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
-import type { DiscoverRecord } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
 import { Neuron } from "@architecture/Neuron.ts";
 import {
   inputNeuronId,
@@ -1109,10 +1108,6 @@ export class Creature implements CreatureInternal {
   }
 
   // ── Training ───────────────────────────────────────────────────────────
-
-  record(expected: Float32Array): Map<number, DiscoverRecord> {
-    return training.record(this, expected);
-  }
 
   evolveDir(
     dataSetDir: string,

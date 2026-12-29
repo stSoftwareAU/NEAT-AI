@@ -106,7 +106,7 @@ export interface MemoryConfig {
    * The discovery worker runs on a small default V8 heap (~269 MB), so after
    * the recording phase the V8 heap fraction sits near the critical threshold
    * even though the bulk of memory is native/Rust RSS with plenty of headroom.
-   * The `AnalysisHeapGuard` would then mis-classify a healthy run as CRITICAL
+   * A search would then mis-classify a healthy run as CRITICAL
    * and abort analysis (see GRQ-23).
    *
    * When this is `> 0`, a worker-V8-only CRITICAL sample no longer forces an
@@ -122,7 +122,7 @@ export interface MemoryConfig {
 
   /**
    * Analysis-phase memory budget in megabytes handed to NEAT-AI-Discovery on
-   * every `analyze_parallel` call (Issue #3432).
+   * every neuron analysis (Issue #3432).
    *
    * Discovery exposes `maxAnalysisMemoryMb` (Discovery #1028): when the Rust
    * side sees its own allocator approach 90% of this budget it stops issuing
@@ -133,7 +133,7 @@ export interface MemoryConfig {
    * `evolveDir` runs.
    *
    * The host cannot police this from TypeScript: JS cannot cancel the native
-   * `analyze_parallel` work once it is running, so the budget is the only
+   * work once it is running, so the budget is the only
    * in-flight brake.
    *
    * Defaults to 0, which means "do not send a budget" and preserves the

@@ -116,7 +116,8 @@ jobs:
           if-no-files-found: error
 
   # Discovery runs only on this repository's own Rust library (Issue #4467), so
-  # every shard needs it. It is built once here and handed on as an artifact.
+  # every shard needs it, and its GPU worker, the program beside it. Both are
+  # built once here and handed on as an artifact.
   neat-ai-lib:
     name: Build libneat_ai
     needs: changes
@@ -142,7 +143,9 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: neat-ai-lib
-          path: target/release/libneat_ai.so
+          path: |
+            target/release/libneat_ai.so
+            target/release/neat_ai
           retention-days: 1
           if-no-files-found: error
 
@@ -179,7 +182,6 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
-      NEAT_RUST_DISCOVERY_OPTIONAL: "true"
       # Enable per-process discovery directory isolation so parallel test
       # workers don't collide on the same creature-UUID subdirectory.
       DENO_TEST: "1"
@@ -222,11 +224,19 @@ jobs:
           name: neat-ai-lib
           path: ${{ runner.temp }}/neat-ai-lib
 
+      # An artifact does not keep the mode of a file.
+      - name: Make Discovery's GPU worker executable
+        env:
+          LIBRARY_DIR: ${{ runner.temp }}/neat-ai-lib
+        run: chmod +x "${LIBRARY_DIR}/neat_ai"
+
       - id: run_shard
         name: Run test shard
         env:
           NEAT_AI_BACKPROP_LIB_PATH: ${{ runner.temp }}/backprop-lib
           NEAT_AI_LIB_PATH: ${{ runner.temp }}/neat-ai-lib
+          # Discovery's tests fail, rather than skip, if its library is missing.
+          NEAT_AI_DISCOVERY_REQUIRE_LIB: "1"
         run: |
           set -euo pipefail
           export NO_COLOR=true
@@ -282,8 +292,6 @@ jobs:
           V8_MEMORY_MB="${HEAP_MB}"; JOBS="${DENO_JOBS}"
           echo "System: ${CPU_CORES} cores, ${TOTAL_MEMORY_MB}MB RAM; V8 heap ${V8_MEMORY_MB}MB; parallel workers: ${JOBS:-auto}"
 
-          # Skipped tests (~35): optional NEAT-AI-Discovery Rust library is not
-          # built here (see NEAT_RUST_DISCOVERY_OPTIONAL); those tests self-skip.
           # -A grants --allow-ffi, required for Rust discovery and for trainDir.
           # `--parallel` is ALWAYS passed; `jobs` sets DENO_JOBS to bound the
           # worker count (empty = auto, one per core).

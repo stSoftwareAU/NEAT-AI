@@ -1,9 +1,8 @@
 # Recorded candidate construction
 
 `cases.json` holds the creatures that the TypeScript made from discovery's
-proposals, for `test/discovery/CandidateConstructionParity.ts` and
-`neat-ai/tests/candidate_construction.rs`. Each case is one call of the
-`neat-ai` library:
+proposals, for `neat-ai/tests/candidate_construction.rs` and
+`neat-ai/src/calls/tests.rs`. Each case is one call of the `neat-ai` library:
 
 | Name      | What it holds                                                                       |
 | --------- | ----------------------------------------------------------------------------------- |

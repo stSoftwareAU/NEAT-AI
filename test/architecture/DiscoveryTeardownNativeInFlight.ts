@@ -8,7 +8,7 @@
  * and DiscoveryTeardownWorkerInit.ts.
  *
  * A real worker thread stands in for the thread inside native code: it
- * registers a call exactly as `analyzeParallel` and the GPU probe do, then
+ * registers a call exactly as the analysis and the GPU probe do, then
  * blocks on a shared gate (as a thread inside native code is blocked) until the
  * test releases it. The worker module is written to a temporary file outside
  * `test/`, so `deno test` never collects it.
@@ -105,7 +105,7 @@ const latchMod = await import(${JSON.stringify(LATCH_MODULE)});
 self.onmessage = (event) => {
   latchMod.adoptDiscoveryTeardownLatch(event.data.latch);
   const gate = new Int32Array(event.data.gate);
-  // The same registration analyzeParallel and the GPU probe make.
+  // The same registration the analysis and the GPU probe make.
   const leave = latchMod.enterDiscoveryNativeCall();
   if (leave === undefined) throw new Error("the call was refused before teardown");
   self.postMessage({ phase: "inflight" });

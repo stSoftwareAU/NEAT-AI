@@ -1,256 +1,186 @@
-import { assertEquals, assertExists } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
+import { dirname } from "@std/path/dirname";
+import { join } from "@std/path/join";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
-import { DiscoveryReplayRunner } from "@discovery/DiscoveryReplayRunner.ts";
-import { DISCOVERY_WIRE_SCHEMA_VERSION } from "@discovery/DiscoveryWireFormat.ts";
-import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
-import { makeForwardOnlyCreature as makeBaseCreature } from "../fixtures/SimpleCreatures.ts";
-
-function makeEntry(overrides: Partial<SuccessCacheEntry>): SuccessCacheEntry {
-  return {
-    wireSchemaVersion: overrides.wireSchemaVersion ??
-      DISCOVERY_WIRE_SCHEMA_VERSION,
-    key: overrides.key ?? "k",
-    changeType: overrides.changeType ?? "add-synapses",
-    description: overrides.description,
-    originalScore: overrides.originalScore ?? 0.5,
-    candidateScore: overrides.candidateScore ?? 0.6,
-    scoreDelta: overrides.scoreDelta ?? 0.1,
-    error: overrides.error ?? 0.4,
-    originalError: overrides.originalError ?? 0.5,
-    timestamp: overrides.timestamp ?? new Date().toISOString(),
-    rustRequest: overrides.rustRequest,
-    actualCreatureChange: overrides.actualCreatureChange,
-    discoveryVersion: overrides.discoveryVersion,
-  };
-}
-
-Deno.test("DiscoveryReplayRunner prunes stale successes and prefers best combo", async () => {
-  const base = makeBaseCreature();
-
-  const e1 = makeEntry({
-    key: "k1",
-    changeType: "add-synapses",
-    scoreDelta: 0.1,
-  });
-  const e2 = makeEntry({
-    key: "k2",
-    changeType: "change-squash",
-    scoreDelta: 0.09,
-  });
-  const e3 = makeEntry({
-    key: "k3",
-    changeType: "remove-synapse",
-    scoreDelta: 0.05,
-  });
-
-  const alreadyApplied = makeEntry({
-    key: "k4",
-    changeType: "add-synapses",
-    rustRequest: {
-      synapseCandidate: {
-        fromNeuronUuid: "input-0",
-        toNeuronUuid: "hidden-0",
-        weight: 0.2,
-        targetNeuronImpact: 1,
-        expectedCreatureErrorReduction: 0,
-        expectedCreatureScoreGain: 0,
-        improvedCount: 1,
-        totalCount: 1,
-      },
-    },
-  });
-
-  const archived: Array<{ key: string; changeType: string }> = [];
-
-  const runner = new DiscoveryReplayRunner({
-    listEntries: (_dir) => [e1, e2, e3, alreadyApplied],
-    archiveEntry: (_dir, entry) =>
-      archived.push({ key: entry.key, changeType: entry.changeType }),
-    applyEntry: (current, entry) => {
-      const clone = Creature.fromJSON(current.exportJSON());
-      clone.uuid = `${current.uuid ?? "base"}-${entry.key}`;
-      return clone;
-    },
-    evaluateError: (c) => {
-      // We return explicit scores to avoid coupling tests to the score formula.
-      // The runner should compare scores directly.
-      const id = c.uuid ?? "";
-      if (id === "") return Promise.resolve({ error: 0, score: 0.5 });
-      if (id.includes("-k1") && id.includes("-k2")) {
-        return Promise.resolve({ error: 0, score: 0.65 }); // combo best
-      }
-      if (id.endsWith("-k1")) return Promise.resolve({ error: 0, score: 0.6 }); // success
-      if (id.endsWith("-k2")) return Promise.resolve({ error: 0, score: 0.59 }); // success
-      if (id.endsWith("-k3")) return Promise.resolve({ error: 0, score: 0.49 }); // stale -> prune
-      return Promise.resolve({ error: 0, score: 0.5 });
-    },
-  });
-
-  base.uuid = "base";
-
-  const result = await runner.replayDir({
-    creature: base,
-    dataDir: "/tmp/does-not-matter",
-    options: {
-      discoverySuccessCacheDir: "/tmp/does-not-matter",
-      costOfGrowth: 0,
-      discoveryReplayMaxSingles: 10,
-      discoveryReplayMaxPairwise: 10,
-      discoveryReplayMaxTriples: 10,
-      threads: 1,
-    },
-  });
-
-  assertEquals(result.evaluatedSingles, 3); // k1,k2,k3 (k4 is already-applied)
-  assertEquals(result.pruned, 1);
-  assertEquals(archived, [{ key: "k3", changeType: "remove-synapse" }]);
-  assertEquals(result.skippedAlreadyApplied, 1);
-
-  assertExists(result.improvement);
-  assertEquals(result.improvement.changeType, "combo-successful");
-  assertEquals(result.improvement.score, 0.65);
-});
+import { exportJSON } from "@creature/CreatureSerialization.ts";
+import {
+  type DiscoveryReplayDirInput,
+  type DiscoveryReplayDirResult,
+  DiscoveryReplayRunner,
+} from "@discovery/DiscoveryReplayRunner.ts";
+import { DiscoveryError } from "@errors/DiscoveryError.ts";
+import { Costs } from "../../src/Costs.ts";
+import { HOW, names, type Setting, withData } from "./_withData.ts";
 
 /**
- * Tests for Issue #1113: DiscoveryReplayRunner timeout handling.
- *
- * These tests verify that the runner respects the timeout and returns
- * partial results when the timeout is reached.
+ * Whole replays through the Rust library: the options that reach it, the
+ * answer, and the files. `neat-ai/tests/replay.rs` has the rules it goes by.
  */
 
-Deno.test("DiscoveryReplayRunner returns timedOut when timeout occurs before evaluation", async () => {
-  const base = makeBaseCreature();
-  base.uuid = "base";
+type Replay = (
+  given?: Partial<DiscoveryReplayDirInput>,
+) => Promise<DiscoveryReplayDirResult>;
 
-  const e1 = makeEntry({
-    key: "k1",
-    changeType: "add-synapses",
-    scoreDelta: 0.1,
+/** Gives `look` a success cache with what one discovery cycle put into it. */
+function withSuccesses(
+  look: (setting: Setting & { replay: Replay }) => Promise<void>,
+): Promise<void> {
+  return withData(async (setting) => {
+    const { creature, data, successes, lines, discover } = setting;
+    const { improvement } = await discover();
+    assert(improvement, lines.join("\n"));
+    const replay: Replay = ({ options, ...given } = {}) =>
+      new DiscoveryReplayRunner().replayDir({
+        creature,
+        dataDir: data,
+        options: {
+          costName: "MSE",
+          threads: 2,
+          discoverySuccessCacheDir: successes,
+          ...options,
+        },
+        ...given,
+      });
+    await look({ ...setting, replay });
   });
+}
 
-  const runner = new DiscoveryReplayRunner({
-    listEntries: (_dir) => [e1],
-    archiveEntry: () => {},
-    applyEntry: (current, entry) => {
-      const clone = Creature.fromJSON(current.exportJSON());
-      clone.uuid = `${current.uuid ?? "base"}-${entry.key}`;
-      return clone;
-    },
-    evaluateError: () => Promise.resolve({ error: 0, score: 0.5 }),
-  });
+Deno.test(
+  "discoveryReplayDir helps a creature again with what helped before",
+  HOW,
+  () =>
+    withSuccesses(async ({ creature, data, successes, replay }) => {
+      const before = exportJSON(creature);
+      const cached = await names(join(successes, "change-squash"));
+      const { original, improvement, ...result } = await replay();
+      assertEquals(
+        exportJSON(creature),
+        before,
+        "the creature stays as it was",
+      );
+      assertEquals(result.evaluatedSingles, cached.length);
+      assertEquals([result.pruned, result.timedOut], [0, undefined]);
 
-  // Use a timeout of 0.0001 minutes (6ms) which should cause immediate timeout
-  // The timeout check happens before evaluation, so with a very short timeout
-  // applied to entries we can test the timeout path.
-  const result = await runner.replayDir({
-    creature: base,
-    dataDir: "/tmp/does-not-matter",
-    options: {
-      discoverySuccessCacheDir: "/tmp/does-not-matter",
-      costOfGrowth: 0,
-      discoveryReplayMaxSingles: 10,
-      threads: 1,
-    },
-    timeoutMinutes: 0.0001, // Very short timeout (6ms)
-  });
+      // The better creature is better by the scoring that evolution uses, too.
+      assert(improvement);
+      assertEquals(improvement.scoreDelta, improvement.score - original.score);
+      const better = Creature.fromJSON(
+        improvement.creature as CreatureExport,
+      );
+      better.validate();
+      const cost = Costs.find("MSE");
+      const [now, then] = await Promise.all(
+        [better, creature].map((each) => each.evaluateDir(data, cost, false)),
+      );
+      assert(now.error < then.error, `${now.error} ${then.error}`);
+      assertEquals(await names(join(successes, "change-squash")), cached);
+    }),
+);
 
-  // The result should indicate timeout or have partial results
-  // Since we cannot guarantee exact timing, we verify the result structure is valid
-  assertEquals(typeof result.original.error, "number");
-  assertEquals(typeof result.original.score, "number");
-  assertEquals(typeof result.evaluatedSingles, "number");
-  assertEquals(typeof result.evaluatedCombos, "number");
-});
+Deno.test(
+  "discoveryReplayDir leaves out a change that the creature has",
+  HOW,
+  () =>
+    withSuccesses(async ({ replay }) => {
+      const { improvement } = await replay();
+      assert(improvement);
+      const better = Creature.fromJSON(
+        improvement.creature as CreatureExport,
+      );
+      const again = await replay({ creature: better });
+      assert(again.skippedAlreadyApplied > 0);
+    }),
+);
 
-Deno.test("DiscoveryReplayRunner completes normally with sufficient timeout", async () => {
-  const base = makeBaseCreature();
-  base.uuid = "base";
+Deno.test(
+  "discoveryReplayDir files away a change that no longer helps",
+  HOW,
+  () =>
+    withSuccesses(async ({ data, successes, replay }) => {
+      // All samples are zeros now, and the creature is right about them.
+      const file = join(data, "samples.bin");
+      const { size } = await Deno.stat(file);
+      await Deno.writeFile(file, new Uint8Array(size));
+      const still = Creature.fromJSON({
+        input: 2,
+        output: 1,
+        neurons: [
+          { type: "hidden", uuid: "hidden-1", squash: "SINUSOID", bias: 0 },
+          { type: "hidden", uuid: "hidden-2", squash: "SINUSOID", bias: 0 },
+          { type: "output", uuid: "output-0", squash: "TANH", bias: 0 },
+        ],
+        synapses: [
+          { fromUUID: "input-0", toUUID: "hidden-1", weight: 1 },
+          { fromUUID: "input-1", toUUID: "hidden-2", weight: 1 },
+          { fromUUID: "hidden-1", toUUID: "output-0", weight: 1 },
+          { fromUUID: "hidden-2", toUUID: "output-0", weight: 1 },
+        ],
+      });
 
-  const e1 = makeEntry({
-    key: "k1",
-    changeType: "add-synapses",
-    scoreDelta: 0.1,
-  });
+      const result = await replay({ creature: still });
+      assertEquals(result.improvement, undefined);
+      assert(result.pruned > 0);
+      const [left, archived] = await Promise.all(
+        [successes, join(dirname(successes), "obsolete")].map((folder) =>
+          names(join(folder, "change-squash"))
+        ),
+      );
+      assertEquals([left.length, archived.length], [0, result.pruned]);
+    }),
+);
 
-  const runner = new DiscoveryReplayRunner({
-    listEntries: (_dir) => [e1],
-    archiveEntry: () => {},
-    applyEntry: (current, entry) => {
-      const clone = Creature.fromJSON(current.exportJSON());
-      clone.uuid = `${current.uuid ?? "base"}-${entry.key}`;
-      return clone;
-    },
-    evaluateError: (c) => {
-      const id = c.uuid ?? "";
-      if (id === "") return Promise.resolve({ error: 0.5, score: 0.5 });
-      if (id.endsWith("-k1")) {
-        return Promise.resolve({ error: 0.4, score: 0.6 });
+Deno.test(
+  "discoveryReplayDir tries nothing when its time is up or it is told to stop",
+  HOW,
+  () =>
+    withSuccesses(async ({ successes, replay }) => {
+      const cached = await names(join(successes, "change-squash"));
+      const stopped = await Promise.all([
+        replay({ signal: AbortSignal.abort() }),
+        replay({ deadlineTS: Date.now() - 1 }),
+        replay({ deadlineTS: Date.now() - 1, timeoutMinutes: 5 }),
+        replay({ deadlineTS: Date.now() + 300_000, timeoutMinutes: 1e-9 }),
+      ]);
+      for (const { timedOut, improvement, evaluatedSingles } of stopped) {
+        assertEquals([timedOut, improvement, evaluatedSingles], [
+          true,
+          undefined,
+          0,
+        ]);
       }
-      return Promise.resolve({ error: 0.5, score: 0.5 });
-    },
-  });
+      assertEquals(await names(join(successes, "change-squash")), cached);
+      const { timedOut, improvement } = await replay({
+        deadlineTS: Date.now() + 300_000,
+        timeoutMinutes: 5,
+      });
+      assert(!timedOut && improvement);
+    }),
+);
 
-  const result = await runner.replayDir({
-    creature: base,
-    dataDir: "/tmp/does-not-matter",
-    options: {
-      discoverySuccessCacheDir: "/tmp/does-not-matter",
-      costOfGrowth: 0,
-      discoveryReplayMaxSingles: 10,
-      threads: 1,
-    },
-    timeoutMinutes: 5, // 5 minutes is plenty of time
-  });
+Deno.test(
+  "discoveryReplayDir tells how the creature's own score has changed",
+  HOW,
+  () =>
+    withSuccesses(async ({ successes, replay }) => {
+      const verified = { discoveryReplayVerifyScores: true };
+      const { original, verifiedImprovement, baselineRescore } = await replay({
+        options: { ...verified, discoverySuccessCacheDir: successes },
+      });
+      assertEquals(baselineRescore?.actualScore, original.score);
+      assert(verifiedImprovement?.improved);
+      assert(verifiedImprovement.score > original.score);
+    }),
+);
 
-  // Should complete without timing out
-  assertEquals(result.timedOut, undefined);
-  assertEquals(result.evaluatedSingles, 1);
-  assertExists(result.improvement);
-  assertEquals(result.improvement.score, 0.6);
-});
-
-Deno.test("DiscoveryReplayRunner works without timeout (undefined)", async () => {
-  const base = makeBaseCreature();
-  base.uuid = "base";
-
-  const e1 = makeEntry({
-    key: "k1",
-    changeType: "add-synapses",
-    scoreDelta: 0.1,
-  });
-
-  const runner = new DiscoveryReplayRunner({
-    listEntries: (_dir) => [e1],
-    archiveEntry: () => {},
-    applyEntry: (current, entry) => {
-      const clone = Creature.fromJSON(current.exportJSON());
-      clone.uuid = `${current.uuid ?? "base"}-${entry.key}`;
-      return clone;
-    },
-    evaluateError: (c) => {
-      const id = c.uuid ?? "";
-      if (id === "") return Promise.resolve({ error: 0.5, score: 0.5 });
-      if (id.endsWith("-k1")) {
-        return Promise.resolve({ error: 0.4, score: 0.6 });
-      }
-      return Promise.resolve({ error: 0.5, score: 0.5 });
-    },
-  });
-
-  const result = await runner.replayDir({
-    creature: base,
-    dataDir: "/tmp/does-not-matter",
-    options: {
-      discoverySuccessCacheDir: "/tmp/does-not-matter",
-      costOfGrowth: 0,
-      discoveryReplayMaxSingles: 10,
-      threads: 1,
-    },
-    // No timeoutMinutes - should work without timeout
-  });
-
-  // Should complete normally
-  assertEquals(result.timedOut, undefined);
-  assertEquals(result.evaluatedSingles, 1);
-  assertExists(result.improvement);
-});
+Deno.test(
+  "discoveryReplayDir stops at a cache file that it cannot read, and names it",
+  HOW,
+  () =>
+    withSuccesses(async ({ successes, replay }) => {
+      const path = join(successes, "change-squash", "damaged.json");
+      await Deno.writeTextFile(path, "{ cut sh");
+      const error = await assertRejects(() => replay(), DiscoveryError, path);
+      assertEquals(error.reason, "CACHE_UNUSABLE");
+    }),
+);
