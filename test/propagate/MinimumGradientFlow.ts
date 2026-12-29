@@ -105,6 +105,7 @@ Deno.test("MINIMUM: non-winner connections close to winner receive gradient", ()
   train(trainedCreature, ts, {
     iterations: 1,
     disableRandomSamples: true,
+    trainer: "ordinary",
   });
 
   const exportAfter = exportJSONWithRuntimeIds(trainedCreature);
