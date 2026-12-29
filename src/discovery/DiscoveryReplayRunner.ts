@@ -5,7 +5,7 @@
  * to find improvements without re-running the full discovery process.
  *
  * Helper functions extracted to:
- * - ReplayEntryApplication.ts (applying cache entries to creatures)
+ * - DiscoveryCandidates.ts (applying cache entries to creatures, in Rust)
  * - ReplayHelpers.ts (evaluation, combo building, scoring utilities)
  * - DiscoveryReplayRunnerTypes.ts (interface definitions)
  */
@@ -29,8 +29,10 @@ import {
   listSuccessEntriesSync,
   type SuccessCacheEntry,
 } from "@discovery/SuccessCache.ts";
-import { applyEntryUsingRustRequest } from "@discovery/ReplayEntryApplication.ts";
-import { isAlreadyApplied } from "@discovery/ReplayEntryApplication.ts";
+import {
+  applySuccessEntry,
+  isAlreadyApplied,
+} from "@discovery/DiscoveryCandidates.ts";
 import {
   buildComboIndices,
   describeCombo,
@@ -80,7 +82,7 @@ export class DiscoveryReplayRunner implements DiscoveryReplayRunnerLike {
       archiveEntry: deps.archiveEntry ??
         ((dir, entry) =>
           archiveSuccessByKeySync(dir, entry.changeType, entry.key)),
-      applyEntry: deps.applyEntry ?? applyEntryUsingRustRequest,
+      applyEntry: deps.applyEntry ?? applySuccessEntry,
       evaluateError: deps.evaluateError,
     };
   }
