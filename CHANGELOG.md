@@ -528,6 +528,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4589:** discovery gives every sample of a recording a number of its
+  own when the training data is in more than one file. Before, each chunk of the
+  recording counted from 0, so the analysis took different samples for the same
+  one and mixed up what the neurons did with them. A recording of one file is as
+  it was.
+
 - **Issue #4523:** training a forward-only creature with synthetic synapses no
   longer fails when its neurons are not listed in order of depth. Pairs that
   would run backward are left out.

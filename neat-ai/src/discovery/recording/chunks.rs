@@ -31,6 +31,11 @@ pub(super) struct Chunks<'a> {
     /// What one sample takes in memory, more or less.
     sample_bytes: usize,
     samples: Vec<DiscoverySample>,
+    /// The number that each of the samples goes by.
+    numbers: Vec<usize>,
+    /// The number that the file's record 0 goes by. Another file counts on from
+    /// the last sample, so that no two samples have the same number.
+    first: usize,
     /// The neurons that no error got to: the sample, and the neuron in it.
     unreached: Vec<(usize, usize)>,
     /// Which records came from each file, in the order they were read.
@@ -48,6 +53,8 @@ impl<'a> Chunks<'a> {
             size,
             sample_bytes,
             samples: Vec::new(),
+            numbers: Vec::new(),
+            first: 0,
             unreached: Vec::new(),
             sources: Vec::new(),
             written: Vec::new(),
@@ -64,8 +71,14 @@ impl<'a> Chunks<'a> {
     ) {
         match self.sources.last_mut() {
             Some((last, records)) if *last == file => records.push(record),
-            _ => self.sources.push((file, vec![record])),
+            last => {
+                if let Some((_, records)) = last {
+                    self.first += records.last().map_or(0, |last| last + 1);
+                }
+                self.sources.push((file, vec![record]));
+            }
         }
+        self.numbers.push(self.first + record);
         let at = self.samples.len();
         let unreached = recorded.unreached.into_iter().map(|neuron| (at, neuron));
         self.unreached.extend(unreached);
@@ -97,7 +110,7 @@ impl<'a> Chunks<'a> {
         let folder = self.folder.join(name);
         let recorded = record_discovery_typed(RecordDiscoveryInput {
             creature: self.creature.clone(),
-            record_indices: self.numbers(),
+            record_indices: Some(std::mem::take(&mut self.numbers)),
             training_data: std::mem::take(&mut self.samples),
             temp_dir: text(&folder)?,
             binary_file_path: None,
@@ -121,15 +134,6 @@ impl<'a> Chunks<'a> {
             if let Some(neurons) = &mut self.samples[sample].neuron_data {
                 neurons[neuron].activation = last[neuron];
             }
-        }
-    }
-
-    /// The numbers that the samples go by. While all come from one file, that is
-    /// where in the file they are. Otherwise each chunk counts from 0.
-    fn numbers(&self) -> Option<Vec<usize>> {
-        match self.sources.as_slice() {
-            [(_, records)] => Some(records[records.len() - self.samples.len()..].to_vec()),
-            _ => None,
         }
     }
 

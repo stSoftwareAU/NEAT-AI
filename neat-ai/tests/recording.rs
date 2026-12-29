@@ -200,6 +200,8 @@ fn assert_same(what: &str, made: &DiscoverRecord, was: &JsonValue) {
     }
 }
 
+/// The numbers of the samples are not the TypeScript's where there are several
+/// files: it gave the same ones again in each chunk.
 #[test]
 fn direct_native_recording_analysis_parity() {
     for case in recorded() {
@@ -283,6 +285,29 @@ fn leaves_nothing_but_the_recording() {
     let recording = made.recording.expect("a recording");
     assert_eq!(read(&recording, "output-0").len(), 20);
     assert!(!place.folder.path().join("chunks").exists());
+}
+
+/// What a neuron did is joined to what another did by the sample's number.
+#[test]
+fn no_two_samples_have_the_same_number() {
+    let place = Place::of_files(3);
+    let made = place.record(Given {
+        sample_rate: 0.5,
+        chunk: chunks_of(4),
+        keep_chunks: true,
+        random: Box::new(|| 0.0),
+        ..Given::default()
+    });
+    let recording = made.expect("a recording").recording.expect("a recording");
+    assert_eq!(place.chunks(), 4);
+    let numbers = read(&recording, "output-0").into_iter();
+    let numbers: Vec<_> = numbers.map(|one| one.obs_index).collect();
+    assert_eq!(numbers.len(), 15);
+    assert!(numbers.is_sorted_by(|one, next| one < next), "{numbers:?}");
+    // In the first file it is the record's place.
+    let first = place.selected()[0].clone();
+    let numbers = numbers.iter().map(|&one| f64::from(one));
+    assert_eq!(numbers.take(5).collect::<Vec<_>>(), first);
 }
 
 #[test]
