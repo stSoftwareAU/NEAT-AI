@@ -26,6 +26,13 @@ impl Numbers {
             None => number(),
         }
     }
+
+    /// A seed for one step of the job, from 1 to the highest there is. Without a
+    /// seed for the job there is none for a step.
+    pub(crate) fn step_seed(&self) -> Option<u32> {
+        let seeded = self.seeded.is_some();
+        seeded.then(|| (self.next() * f64::from(u32::MAX)) as u32 + 1)
+    }
 }
 
 fn bytes<const COUNT: usize>() -> [u8; COUNT] {

@@ -29,6 +29,7 @@ mod cycle;
 mod focus;
 mod index;
 mod recording;
+mod replay;
 mod search;
 
 type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
@@ -46,6 +47,7 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "discovery.discover" => search::discover(&request)?,
         "discovery.look" => search::look(&request)?,
         "discovery.run" => cycle::run(&request)?,
+        "discovery.replay" => replay::replay(&request)?,
         "discovery.addSynapses" => construction::add_synapses(&request)?,
         "discovery.applyEntry" => construction::apply_entry(&request)?,
         "discovery.isAlreadyApplied" => construction::already_applied(&request)?,

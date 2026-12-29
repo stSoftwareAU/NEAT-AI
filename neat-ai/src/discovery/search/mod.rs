@@ -98,7 +98,7 @@ impl Search {
 }
 
 /// The time in milliseconds since 1970.
-fn now() -> f64 {
+pub(super) fn now() -> f64 {
     Timestamp::now().as_millisecond() as f64
 }
 

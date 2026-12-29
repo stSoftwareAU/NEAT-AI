@@ -1,16 +1,12 @@
 /**
- * Discovery Replay Runner Types Module
+ * What a discovery replay is given and what it answers.
  *
- * Interface and type definitions for the discovery replay runner,
- * including input/output shapes and dependency injection.
- *
- * Extracted from DiscoveryReplayRunner.ts as part of #1598.
+ * @module DiscoveryReplayRunnerTypes
  */
 
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { Creature } from "@creature";
 import type { NeatOptions } from "@config/NeatOptions.ts";
-import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
 
 export interface DiscoveryReplayDirInput {
   creature: Creature;
@@ -98,22 +94,4 @@ export interface DiscoveryReplayDirResult {
 
 export interface DiscoveryReplayRunnerLike {
   replayDir(input: DiscoveryReplayDirInput): Promise<DiscoveryReplayDirResult>;
-}
-
-export interface DiscoveryReplayRunnerDeps {
-  listEntries?: (dir: string) => SuccessCacheEntry[];
-  /**
-   * Archive an obsolete success cache entry instead of deleting it.
-   * This preserves history of candidates that once improved but no longer do.
-   */
-  archiveEntry?: (dir: string, entry: SuccessCacheEntry) => void;
-  applyEntry?: (
-    baseCreature: Creature,
-    entry: SuccessCacheEntry,
-  ) => Creature | undefined;
-  evaluateError?: (
-    creature: Creature,
-    feedbackLoop: boolean,
-    costOfGrowth: number,
-  ) => Promise<{ error: number; score: number }>;
 }

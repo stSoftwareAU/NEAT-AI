@@ -60,6 +60,38 @@ fn end_line(by: &str, depth: usize, out: &mut String) {
     out.push_str(&by.repeat(depth));
 }
 
+/// `Number.parseFloat(text)`: the number that `text` starts with. One that is
+/// endless is none here.
+pub fn parse_float(text: &str) -> Option<f64> {
+    let text = text.trim_start();
+    let digits = |from: usize| {
+        let rest = text[from..].bytes();
+        from + rest.take_while(u8::is_ascii_digit).count()
+    };
+    let start = usize::from(text.starts_with(['+', '-']));
+    let mut end = digits(start);
+    let mut count = end - start;
+    if text[end..].starts_with('.') {
+        let after = digits(end + 1);
+        count += after - (end + 1);
+        end = after;
+    }
+    if count == 0 {
+        return None;
+    }
+    if text[end..].starts_with(['e', 'E']) {
+        let sign = usize::from(text[end + 1..].starts_with(['+', '-']));
+        let from = end + 1 + sign;
+        if digits(from) > from {
+            end = digits(from);
+        }
+    }
+    text[..end]
+        .parse()
+        .ok()
+        .filter(|value: &f64| value.is_finite())
+}
+
 /// `String(value)`.
 pub fn number(value: f64) -> String {
     if value.is_nan() {
@@ -187,6 +219,25 @@ mod tests {
             assert_eq!(to_precision(value, 8), expected, "{value}");
         }
         assert_eq!(to_precision(25.0, 1), "3e+1");
+    }
+
+    #[test]
+    fn parse_float_reads_what_javascript_reads() {
+        for (text, value) in [
+            ("0.25", 0.25),
+            (" -1.5e-3 of all", -0.0015),
+            ("+.5", 0.5),
+            ("5.", 5.0),
+            ("3e", 3.0),
+            ("3e+x", 3.0),
+            ("1.2.3", 1.2),
+            ("0x10", 0.0),
+        ] {
+            assert_eq!(parse_float(text), Some(value), "{text}");
+        }
+        for text in ["", " ", ".", "-", "-.e1", "none", "Infinity", "1e999", "é"] {
+            assert_eq!(parse_float(text), None, "{text}");
+        }
     }
 
     #[test]

@@ -21,7 +21,6 @@ import type {
 } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
 import { Creature } from "@creature";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
-import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
@@ -146,26 +145,4 @@ export function addDiscoveredSynapses(
     synapses,
     failureCacheDir: failureCacheDir || undefined,
   });
-}
-
-/**
- * `baseCreature` with the change of a success cache entry, or undefined when it
- * cannot be made or changes nothing.
- */
-export function applySuccessEntry(
-  baseCreature: Creature,
-  entry: SuccessCacheEntry,
-): Creature | undefined {
-  return change("discovery.applyEntry", baseCreature, { entry });
-}
-
-/** Whether `creature` already is as a success cache entry makes it. */
-export function isAlreadyApplied(
-  creature: Creature,
-  entry: SuccessCacheEntry,
-): boolean {
-  return callNeatAi<{ applied: boolean }>("discovery.isAlreadyApplied", {
-    creature: exportJSON(creature),
-    entry,
-  }).applied;
 }

@@ -5,14 +5,15 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
+use neat_core::Creature;
 use neat_core::score::{ScoreError, calculate_score, compute_score_components};
-use neat_core::{Creature, JsonValue};
 use rust_scorer::cost::CostKind;
 use rust_scorer::one_creature::{Memory, mean_error};
 
-use super::{Evaluated, Proposed, Run, object, string};
+use super::log::Level;
+use super::search::Control;
 use crate::Error;
-use crate::js_text::{compact, number};
+use crate::js_text::number;
 
 /// The error of a creature whose outputs are not finite.
 const WORST_ERROR: f64 = 9_007_199_254_740_991.0;
@@ -61,21 +62,49 @@ impl Evaluate for Scorer {
     }
 }
 
-impl Run<'_> {
-    /// Scores `tasks`, where nothing stands for the creature that was searched.
-    /// The answers are in the order of the tasks, whichever is done first.
-    pub(super) fn evaluate(&self, tasks: Vec<Option<Proposed>>) -> Result<Vec<Evaluated>, Error> {
+/// How well a creature does.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Score {
+    /// Its mean error.
+    pub error: f64,
+    /// Its score, which also counts how large it is.
+    pub score: f64,
+}
+
+/// How to score creatures.
+pub(super) struct Scoring<'a> {
+    /// The name that the log lines start with.
+    pub(super) name: &'a str,
+    pub(super) evaluator: &'a dyn Evaluate,
+    pub(super) control: &'a Control,
+    /// How many creatures to score at a time.
+    pub(super) threads: usize,
+    /// What a neuron or synapse takes off the score.
+    pub(super) cost_of_growth: f64,
+}
+
+impl Scoring<'_> {
+    /// Scores `creatures`. The answers are in the same order, whichever is done
+    /// first. `tell` hears of each at once, with its place.
+    pub(super) fn run(
+        &self,
+        creatures: &[&Creature],
+        tell: impl Fn(usize, Score) + Sync,
+    ) -> Result<Vec<Score>, Error> {
         let next = AtomicUsize::new(0);
         let failure = OnceLock::new();
-        let results: Vec<_> = tasks.iter().map(|_| OnceLock::new()).collect();
+        let scores: Vec<_> = creatures.iter().map(|_| OnceLock::new()).collect();
         let go_on = || failure.get().is_none() && !self.control.is_stopped();
         let work = || {
             while go_on()
                 && let at = next.fetch_add(1, Ordering::Relaxed)
-                && let Some(task) = tasks.get(at)
+                && let Some(creature) = creatures.get(at)
             {
-                match self.score(task.as_ref(), &mut || go_on()) {
-                    Ok(Some(result)) => results[at].set(result).expect("each has one turn"),
+                match self.score(creature, &mut || go_on()) {
+                    Ok(Some(score)) => {
+                        tell(at, score);
+                        scores[at].set(score).expect("each has one turn");
+                    }
                     // The next look at `go_on` says why.
                     Ok(None) => {}
                     // The first failure stands.
@@ -84,7 +113,7 @@ impl Run<'_> {
             }
         };
         thread::scope(|scope| {
-            for _ in 0..self.cycle.threads.clamp(1, tasks.len()) {
+            for _ in 0..self.threads.min(creatures.len()).max(1) {
                 scope.spawn(work);
             }
         });
@@ -92,32 +121,28 @@ impl Run<'_> {
             return Err(cause);
         }
         self.control.go_on()?;
-        let evaluated = tasks.into_iter().zip(results).map(|(proposed, result)| {
-            let (error, score) = result.into_inner().expect("nothing stopped it");
-            Evaluated {
-                proposed,
-                error,
-                score,
-            }
-        });
-        Ok(evaluated.collect())
+        let scores = scores.into_iter().map(OnceLock::into_inner);
+        Ok(scores
+            .map(|score| score.expect("nothing stopped it"))
+            .collect())
     }
 
-    /// The error and the score of one creature, or `None` when it was stopped.
+    /// The error and the score of `creature`, or `None` when it was stopped.
     fn score(
         &self,
-        proposed: Option<&Proposed>,
+        creature: &Creature,
         go_on: &mut dyn FnMut() -> bool,
-    ) -> Result<Option<(f64, f64)>, Error> {
-        let creature = proposed.map_or(&*self.cycle.creature, |one| &one.built.creature);
+    ) -> Result<Option<Score>, Error> {
         let Some(mut error) = self.evaluator.error(creature, go_on)? else {
             return Ok(None);
         };
         if !error.is_finite() {
-            self.warn(format!(
-                "The mean error of a creature is {}, which counts as the worst there is",
+            let warning = format!(
+                "[{}] The mean error of a creature is {}, which counts as the worst there is",
+                self.name,
                 number(error)
-            ));
+            );
+            self.control.journal.say(Level::Warn, warning);
             error = WORST_ERROR;
         }
         let structure = creature.structure();
@@ -126,22 +151,8 @@ impl Run<'_> {
         };
         let components = compute_score_components(structure).map_err(refused)?;
         let version = structure.semantic_version.as_deref();
-        let cost = self.cycle.cost_of_growth;
-        let score = calculate_score(error, &components, cost, version).map_err(refused)?;
-
-        let kind = if proposed.is_some() {
-            "candidate"
-        } else {
-            "original"
-        };
-        let result = object([
-            ("kind", Some(string(kind))),
-            ("change", proposed.map(|one| string(one.change_type()))),
-            ("error", Some(JsonValue::Number(error))),
-            ("score", Some(JsonValue::Number(score))),
-        ]);
-        let result = compact(&JsonValue::Object(result));
-        self.detail(format!("Evaluation result {result}"));
-        Ok(Some((error, score)))
+        let score = calculate_score(error, &components, self.cost_of_growth, version);
+        let score = score.map_err(refused)?;
+        Ok(Some(Score { error, score }))
     }
 }

@@ -16,29 +16,19 @@ import {
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { cleanOrphanedDiscoveryDirs } from "@discovery/DiscoveryCleanup.ts";
+import { longCall } from "@discovery/LongCall.ts";
 import {
   defaultMemoryUsageProvider,
   resolveHeapLimit,
 } from "@neat/MemoryMonitor.ts";
 import { getLogger } from "@utils/Logger.ts";
-import {
-  callNeatAi,
-  callNeatAiAsync,
-  INSTALL_NEAT_AI,
-} from "@utils/NeatAiLibrary.ts";
+import { INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
-
-/** How often to pass on what a search logs, in milliseconds. */
-const LOOK_EVERY = 250;
 
 const MINUTE = 60_000;
 
 /** The longest that recording or analysing may take. */
 const LONGEST = 60 * MINUTE;
-
-interface Look {
-  lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
-}
 
 /**
  * Searches for structural improvements of one creature: records what it does
@@ -89,21 +79,9 @@ export async function callDiscovery<Answer>(
 ): Promise<Answer> {
   const folder = config.discoveryBaseDirectory ?? defaultFolder();
   cleanOrphanedDiscoveryDirs(folder);
-  const run = crypto.randomUUID();
-  const look = (end = false) => {
-    const { lines } = callNeatAi<Look>("discovery.look", {
-      run,
-      usage: memoryUsage(),
-      stop: discoveryTeardownReason(),
-      end,
-    });
-    for (const { level, text } of lines) getLogger()[level](text);
-  };
   const gpu = await openGpu();
-  const looks = setInterval(look, LOOK_EVERY);
   try {
-    return await callNeatAiAsync<Answer>(call, {
-      run,
+    return await longCall<Answer>(call, {
       id: CreatureUtil.makeUUID(creature),
       creature: exportJSON(creature),
       data: dataDir,
@@ -140,16 +118,11 @@ export async function callDiscovery<Answer>(
       verbose: config.verbose || config.log > 0,
       seed: seedForElsewhere(),
       ...fields,
-    });
+    }, { usage: memoryUsage });
   } finally {
-    clearInterval(looks);
-    try {
-      look(true);
-    } finally {
-      await gpu.close();
-      // The next search looks for the library and the GPU again.
-      closeRustLibrary();
-    }
+    await gpu.close();
+    // The next search looks for the library and the GPU again.
+    closeRustLibrary();
   }
 }
 
