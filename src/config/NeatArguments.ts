@@ -375,8 +375,9 @@ export interface NeatArguments {
    * instead of standard neuron-level crossover (Issue #2175).
    *
    * When genetic compatibility between two parents falls below this value,
-   * the offspring preserves the mother's full topology and blends
-   * input/output connection weights from both parents. This produces
+   * counted after `syntheticAlignmentThreshold` has matched them, the offspring
+   * preserves the mother's full topology and blends input/output connection
+   * weights from both parents. This produces
    * more meaningful gene transfer for genetically incompatible creatures
    * (e.g., creatures from different islands with no shared neuron UUIDs).
    *

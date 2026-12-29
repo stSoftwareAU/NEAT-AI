@@ -253,8 +253,11 @@ Deno.test("MockWorker: error response for breed includes success=false", async (
     breed: {
       mother: { input: 0, output: 0, neurons: [], synapses: [] },
       father: { input: 0, output: 0, neurons: [], synapses: [] },
-      geneticCompatibilityThreshold: 0.3,
-      forwardOnly: false,
+      options: {
+        geneticCompatibilityThreshold: 0.3,
+        interSpeciesCrossoverThreshold: 0.1,
+        forwardOnly: false,
+      },
     },
   });
 

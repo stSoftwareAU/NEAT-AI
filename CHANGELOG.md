@@ -338,6 +338,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Issue #4607:** ordinary breeding now follows
+  `interSpeciesCrossoverThreshold` (default `0.1`), with workers and without. It
+  was left out, so parents that share almost no neurons were grafted. With the
+  default `syntheticAlignmentThreshold` few parents are that far apart, because
+  the father is matched to the mother first. `0` switches it off, as before.
+
 - **Issue #4549:** `createNeatConfig()` works before the WebAssembly is loaded,
   and without it. Since 9.1.122 it stopped with "requires the NEAT-AI-core WASM
   bundle".
