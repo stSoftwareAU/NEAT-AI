@@ -1,6 +1,6 @@
 //! What the trainer cannot do.
 
-use neat_ai_backpropagation::{OUTPUT_WEIGHTS_COSTS, TrainCost};
+use neat_ai_backpropagation::TrainCost;
 
 use crate::js_text::number;
 
@@ -75,8 +75,6 @@ pub struct Ask<'a> {
     pub cost: &'a str,
     /// The trainer asked for by name.
     pub trainer: Option<&'a str>,
-    /// Whether the outputs have weights.
-    pub output_weights: bool,
     /// The rest of the options.
     pub candidacy: Candidacy<'a>,
 }
@@ -85,8 +83,7 @@ pub struct Ask<'a> {
 /// a person reads.
 pub fn check(ask: &Ask) -> Option<(&'static str, String)> {
     let cost = ask.cost;
-    let has = |costs: &[TrainCost]| costs.iter().any(|known| known.as_str() == cost);
-    if !has(&COSTS) {
+    if !COSTS.iter().any(|known| known.as_str() == cost) {
         let known = COSTS.map(TrainCost::as_str).join(", ");
         let message = format!("cost {cost} is not supported (the Rust trainer takes {known})");
         return Some(("COST", message));
@@ -97,13 +94,6 @@ pub fn check(ask: &Ask) -> Option<(&'static str, String)> {
     if let Some(trainer) = ask.trainer.filter(|&trainer| trainer != "ordinary") {
         let message = format!("trainer {trainer} is not supported; it must be ordinary");
         return Some(("VARIATIONAL", message));
-    }
-    if ask.output_weights && !has(&OUTPUT_WEIGHTS_COSTS) {
-        let known = OUTPUT_WEIGHTS_COSTS.map(TrainCost::as_str).join(", ");
-        let message = format!(
-            "outputWeights with cost {cost} is not supported (the Rust trainer weights {known})"
-        );
-        return Some(("OUTPUT_WEIGHTS", message));
     }
     None
 }
@@ -146,7 +136,6 @@ mod tests {
         let fine = Ask {
             cost: "MSE",
             trainer: Some("ordinary"),
-            output_weights: true,
             candidacy: PLAIN,
         };
         assert_eq!(check(&fine), None);
@@ -174,14 +163,6 @@ mod tests {
                 },
                 "VARIATIONAL",
                 "trainer variational is not supported; it must be ordinary",
-            ),
-            (
-                Ask {
-                    cost: "MAE",
-                    ..fine
-                },
-                "OUTPUT_WEIGHTS",
-                "outputWeights with cost MAE is not supported (the Rust trainer weights MSE, RMSE)",
             ),
         ] {
             assert_eq!(check(&ask), Some((reason, message.to_string())));

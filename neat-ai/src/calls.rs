@@ -67,7 +67,10 @@ pub fn answer(request: &str) -> Result<String, Error> {
             .as_object()
             .ok_or_else(|| Error::invalid("the request is not a JSON object"))?,
     );
-    let answer = match request.text("call")? {
+    let call = request.text("call")?;
+    // Its creature was in the request that started the run.
+    let apart = apart || call == "training.take";
+    let answer = match call {
         "discovery.discover" => search::discover(&request)?,
         "discovery.look" => search::look(&request)?,
         "discovery.run" => cycle::run(&request)?,

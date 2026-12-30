@@ -21,7 +21,6 @@ import {
   refuseOutputWeights,
 } from "@costs/OutputWeights.ts";
 import { assertBackpropReadyForRun } from "@architecture/training/BackpropPreflight.ts";
-import type { NativeBackpropSearchOptions } from "@architecture/training/NativeBackpropLibrary.ts";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { initEvolveWorkers } from "@creature/EvolveWorkerPool.ts";
 import { AWAIT_IN_FLIGHT_TIMEOUT_MS, Neat } from "@neat/Neat.ts";
@@ -149,12 +148,6 @@ export interface EvolveDirDeps {
    * Defaults to {@link DEFAULT_OVERRUN_ENFORCEMENT_FACTOR}.
    */
   overrunEnforcementFactor?: number;
-  /**
-   * Where evolveDir's start-up check looks for libneat_ai_backpropagation
-   * (Issue #4262). Production omits it and searches
-   * `NEAT_AI_BACKPROP_LIB_PATH` and the well-known locations.
-   */
-  backpropSearch?: NativeBackpropSearchOptions;
   /** Invoked with the constructed {@link Neat} instance before the evolve loop. */
   onNeatReady?: (neat: Neat) => void;
   /**
@@ -297,12 +290,11 @@ export async function evolveDir(
     assertOutputWeightsMatchOutputs(config.outputWeights, creature.output);
     exitOnUnreclaimableWorkers = config.exitOnUnreclaimableWorkers;
     // Issues #4262, #4309: refuse to start a training run whose library cannot
-    // load or whose cost the Rust trainer does not take.
+    // train or whose cost the Rust trainer does not take.
     assertBackpropReadyForRun(
       "evolveDir",
       config.trainPerGen,
       config.costName,
-      deps?.backpropSearch,
     );
 
     // Issue #1566: Apply WASM cache caps from config before training starts.
@@ -1068,8 +1060,8 @@ export async function evolveRL<S, A>(
 
     // Empty worker pool: scoring runs inline. Discovery/training scheduling
     // becomes a no-op (the schedulers warn and bail when no workers are
-    // available); breeding falls back to the main-thread path. So it needs no
-    // libneat_ai_backpropagation and runs no start-up check for it (Issue #4262).
+    // available); breeding falls back to the main-thread path. So it runs
+    // no start-up check of training (Issue #4262).
     const neat = new Neat(
       creature.input,
       creature.output,

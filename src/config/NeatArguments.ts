@@ -85,10 +85,10 @@ export interface NeatArguments {
    * dominated by its largest output.
    *
    * Only the Rust engines apply it: `rust_scorer --output-weights` scores and
-   * `libneat_ai_backpropagation` trains. There is no TypeScript or WASM
-   * implementation and no fallback, so a run with weights needs the Rust
-   * scorer enabled and a scorer and trainer that advertise the capability; a
-   * request neither can serve fails loud rather than running unweighted.
+   * `libneat_ai` trains. There is no TypeScript or WASM implementation and no
+   * fallback, so a run with weights needs the Rust scorer enabled and a scorer
+   * that advertises the capability; otherwise it fails loud rather than running
+   * unweighted.
    *
    * Requires `costName` `"MSE"` (the default) or `"RMSE"`. `createNeatConfig()`
    * delegates numeric validation to core through WASM, at Float32 precision;

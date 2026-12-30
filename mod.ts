@@ -369,7 +369,7 @@ export type {
 export { ScorerStrictError } from "@errors/ScorerStrictError.ts";
 export type { ScorerStrictReason } from "@errors/ScorerStrictError.ts";
 // Issue #4241: trainDir runs only on the Rust trainer; a request it cannot
-// take (or a host without libneat_ai_backpropagation) throws this.
+// take throws this.
 export { RustTrainDirError } from "@errors/RustTrainDirError.ts";
 export type { RustTrainDirErrorReason } from "@errors/RustTrainDirError.ts";
 export { WorkerInitFailedError } from "@errors/WorkerInitFailedError.ts";

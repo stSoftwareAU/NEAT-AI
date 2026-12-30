@@ -12,7 +12,7 @@
 //! laid out like NEAT-AI-Backpropagation's library, so one way of calling suits
 //! both. The creatures of a call can be on lines of their own: see `calls.rs`.
 //! When it returns anything but [`NEAT_AI_OK`], the answer is an object
-//! with a `kind` (`invalid`, `file`, `option`, `analysis` or `panic`), a
+//! with a `kind` (`invalid`, `file`, `option`, `analysis`, `training` or `panic`), a
 //! `message` and, for `file`, the `path`.
 
 use std::any::Any;

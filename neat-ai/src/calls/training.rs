@@ -1,12 +1,17 @@
 //! The `training.*` calls: their JSON, over [`crate::training`].
 
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
 
 use neat_ai_backpropagation::system_epoch_ms;
 use neat_core::{JsonObject, JsonValue};
 
 use super::{Request, no_such_call};
 use crate::Error;
+use crate::ffi::panic_message;
 use crate::training::outcome::{self, BestMeasure, Finalisation, Outcome, Response, Run};
 use crate::training::refusal::{self, Ask, Candidacy};
 use crate::training::request::{self, Config, Library, Plan, TrainRequest};
@@ -117,12 +122,13 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
             let found = refusal::check(&Ask {
                 cost: request.text("cost")?,
                 trainer: request.optional_text("trainer")?,
-                output_weights: request.optional_flag("outputWeights")?,
                 candidacy: candidacy(request)?,
             });
             Ok(refused(found))
         }
         "training.run" => train(request),
+        "training.start" => start(request.0.clone()),
+        "training.take" => take(request.number("run")?),
         "training.refusal" => {
             let found = refusal::refusal(&candidacy(request)?);
             Ok(refused(
@@ -221,6 +227,41 @@ fn train(request: &Request) -> Result<Answer, Error> {
             .filter_map(|(name, found)| Some((name, found?))),
     );
     Ok(answer)
+}
+
+/// The runs started and not taken yet, by their number.
+static RUNS: Mutex<(u64, BTreeMap<u64, JoinHandle<Result<Answer, Error>>>)> =
+    Mutex::new((0, BTreeMap::new()));
+
+/// Starts `training.run` on a thread of its own and answers with its number.
+///
+/// The thread owns all that it reads and writes, so the worker that asked can end
+/// in the meantime. Its run then goes on to its end or its deadline.
+fn start(request: JsonObject) -> Result<Answer, Error> {
+    let run = thread::Builder::new()
+        .name("training".to_string())
+        .spawn(move || train(&Request(&request)))
+        .map_err(|error| Error::Training(format!("no thread to train on: {error}")))?;
+    let mut runs = RUNS.lock().unwrap_or_else(PoisonError::into_inner);
+    runs.0 += 1;
+    let number = runs.0;
+    runs.1.insert(number, run);
+    Ok(vec![("run", JsonValue::Number(number as f64))])
+}
+
+/// The answer of a run once it has one, and that it is `running` until then.
+fn take(number: f64) -> Result<Answer, Error> {
+    let mut runs = RUNS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Entry::Occupied(run) = runs.1.entry(number as u64) else {
+        return Err(Error::invalid(format!("there is no training run {number}")));
+    };
+    if !run.get().is_finished() {
+        return Ok(vec![("running", JsonValue::Bool(true))]);
+    }
+    let run = run.remove();
+    drop(runs);
+    run.join()
+        .unwrap_or_else(|panic| Err(Error::Training(panic_message(panic.as_ref()).to_string())))
 }
 
 fn carried_error(request: &Request) -> Result<Option<f64>, Error> {
@@ -603,10 +644,6 @@ mod tests {
         for (asked, refusal) in [
             (r#""cost":"MSE""#, "null"),
             (
-                r#""cost":"MAE","outputWeights":true"#,
-                r#"{"reason":"OUTPUT_WEIGHTS","message":"outputWeights with cost MAE is not supported (the Rust trainer weights MSE, RMSE)"}"#,
-            ),
-            (
                 r#""cost":"MSE","trainer":"variational""#,
                 r#"{"reason":"VARIATIONAL","message":"trainer variational is not supported; it must be ordinary"}"#,
             ),
@@ -626,6 +663,10 @@ mod tests {
 
     /// A run of `iterations` on records whose output is twice their input.
     fn run(iterations: f64, timeout: u64) -> Result<String, crate::Error> {
+        with_run("training.run", iterations, timeout, answer)
+    }
+
+    fn with_run<T>(call: &str, iterations: f64, timeout: u64, ask: impl Fn(&str) -> T) -> T {
         let folder = tempfile::tempdir().expect("a temporary folder");
         let records: Vec<u8> = [0.25_f32, 0.5, -0.5, -1.0, 1.0, 2.0]
             .iter()
@@ -633,10 +674,10 @@ mod tests {
             .collect();
         std::fs::write(folder.path().join("a.bin"), records).expect("a file");
         let dir = folder.path().to_str().expect("UTF-8");
-        answer(&format!(
+        ask(&format!(
             "{}\n{DOUBLER}",
             format_args!(
-                r#"{{"call":"training.run","creatures":["creature"],"records":3,"settings":{{"iterations":{iterations},"targetError":0,"trainingSampleRate":1,"timeoutTS":{timeout}}},"config":{{"disableRandomSamples":true,"learningRate":0.1,"learningRateStrategy":"fixed","learningRateDecay":0.95,"normaliseGradients":false,"maximumBiasAdjustmentScale":1,"maximumWeightAdjustmentScale":1}},"trainingData":"{dir}","cost":"MSE","drawnSeed":1,"errorTag":"0.5"}}"#
+                r#"{{"call":"{call}","records":3,"settings":{{"iterations":{iterations},"targetError":0,"trainingSampleRate":1,"timeoutTS":{timeout}}},"config":{{"disableRandomSamples":true,"learningRate":0.1,"learningRateStrategy":"fixed","learningRateDecay":0.95,"normaliseGradients":false,"maximumBiasAdjustmentScale":1,"maximumWeightAdjustmentScale":1}},"trainingData":"{dir}","cost":"MSE","drawnSeed":1,"errorTag":"0.5"}}"#
             )
         ))
     }
@@ -661,6 +702,36 @@ mod tests {
             "{answered}"
         );
         assert!(!answered.contains("output-0"), "{answered}");
+    }
+
+    /// Starts a run and waits for its answer.
+    fn start(iterations: f64) -> Result<String, crate::Error> {
+        with_run("training.start", iterations, 0, |request| {
+            let started = answer(request).expect("started");
+            let number = started.strip_prefix(r#"{"run":"#).expect("a number");
+            let take = format!(r#"{{"call":"training.take","run":{number}"#);
+            loop {
+                let answered = answer(&take);
+                if answered.as_deref() != Ok(r#"{"running":true}"#) {
+                    refused(
+                        &take,
+                        &format!("there is no training run {}", number.trim_end_matches('}')),
+                    );
+                    return answered;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        })
+    }
+
+    #[test]
+    fn a_run_on_its_own_thread_answers_the_same_and_only_once() {
+        assert_eq!(start(3.0).expect("trained"), run(3.0, 0).expect("trained"));
+        let error = start(1.5).expect_err("no such count");
+        assert_eq!(
+            error.to_string(),
+            "training needs a whole number of 0 or more as its iterations, not 1.5"
+        );
     }
 
     #[test]

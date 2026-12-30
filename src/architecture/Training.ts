@@ -32,9 +32,8 @@ export type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 /**
  * Trains a creature using data from a directory.
  *
- * A thin call into the Rust trainer, `libneat_ai_backpropagation` (Issue
- * #4241). There is no TypeScript / WASM fallback: a request the Rust trainer
- * cannot take, or a host without the library, throws.
+ * A thin call into the Rust trainer in `libneat_ai` (Issues #4241, #4620). A
+ * request that it cannot take, or a host without the library, throws.
  *
  * @param creature - The creature to train
  * @param dataDir - Directory containing binary training data files
@@ -49,9 +48,8 @@ export type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
  *         combined with a cost other than MSE or RMSE, or does not hold one
  *         weight per creature output
  * @throws {RustTrainDirError} When the request uses an option the Rust
- *         trainer does not support (the error names it), when the loaded
- *         library cannot apply `outputWeights`, or when
- *         `libneat_ai_backpropagation` is missing
+ *         trainer does not support (the error names it)
+ * @throws {DiscoveryError} When the training fails, or `libneat_ai` is missing
  */
 export function trainDir(
   creature: Creature,

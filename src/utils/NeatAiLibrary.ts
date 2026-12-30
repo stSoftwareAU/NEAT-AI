@@ -67,7 +67,7 @@ type NeatAiLibrary = Deno.DynamicLibrary<typeof NEAT_AI_SYMBOLS>;
 
 /** What `neat_ai_call` answers when it fails. */
 interface Failure {
-  kind: "invalid" | "file" | "option" | "analysis" | "panic";
+  kind: "invalid" | "file" | "option" | "analysis" | "training" | "panic";
   message: string;
   /** With `option`: why it was refused. */
   why?: ConfigurationErrorReason | "OTHER";
@@ -194,9 +194,27 @@ export function callNeatAiAbout<Answer>(
   base: CreatureExport,
   fields: Record<string, unknown>,
 ): { answer: Answer; creatures: Iterable<CreatureExport> } {
-  const lines = send(call, [{ call, ...fields }, base]);
+  return apart(send(call, [{ call, ...fields }, base]));
+}
+
+/**
+ * Makes a call that gives back creatures it wasn't sent. They come as they do
+ * from {@link callNeatAiAbout}.
+ *
+ * @throws what `callNeatAi` throws.
+ */
+export function callNeatAiForCreatures<Answer>(
+  call: string,
+  fields: Record<string, unknown>,
+): { answer: Answer; creatures: Iterable<CreatureExport> } {
+  return apart(send(call, [{ call, ...fields }]));
+}
+
+function apart<Answer>(
+  lines: Generator<unknown>,
+): { answer: Answer; creatures: Generator<CreatureExport> } {
   const answer = lines.next().value as Answer;
-  return { answer, creatures: lines as Iterable<CreatureExport> };
+  return { answer, creatures: lines as Generator<CreatureExport> };
 }
 
 /** The same as {@link callNeatAi} for a call that takes a while. */
@@ -229,9 +247,7 @@ export async function callNeatAiAboutAsync<Answer>(
   base: CreatureExport,
   fields: Record<string, unknown>,
 ): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
-  const lines = await sendAsync(call, [{ call, ...fields }, base]);
-  const answer = lines.next().value as Answer;
-  return { answer, creatures: lines as Iterator<CreatureExport> };
+  return apart(await sendAsync(call, [{ call, ...fields }, base]));
 }
 
 /**

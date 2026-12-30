@@ -20,12 +20,12 @@ import type {
   CreatureExport,
   CreatureTrace,
 } from "@architecture/CreatureInterfaces.ts";
-import type {
-  NativeBackpropMeasure,
-  NativeBackpropTrainRequest,
-  NativeBackpropTrainResponse,
-} from "@architecture/training/NativeBackpropLibrary.ts";
-import { callNeatAi } from "@utils/NeatAiLibrary.ts";
+import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
+import {
+  callNeatAi,
+  callNeatAiAbout,
+  callNeatAiForCreatures,
+} from "@utils/NeatAiLibrary.ts";
 
 /**
  * `training.dataset` found the dataset missing: the directory, or a `.bin` file
@@ -56,28 +56,42 @@ export function trainingDataset(
   );
 }
 
-/** `training.refusal`: the first option the Rust trainer cannot honour. */
-export function trainingRefusal(
+/** Why the Rust trainer cannot take a request, with its typed reason. */
+export interface TrainingRefusal {
+  reason: RustTrainDirErrorReason;
+  message: string;
+}
+
+/**
+ * `training.check`: the first thing that the Rust trainer cannot honour in a
+ * run with this `cost` and these `options`.
+ */
+export function trainingCheck(
+  cost: string,
   forwardOnly: boolean,
   options: TrainOptions,
-): { reason: RustTrainDirErrorReason; message: string } | undefined {
+): TrainingRefusal | undefined {
   const {
     dropoutRate,
     gradientOrthogonalisation,
     feedbackLoop,
     sparseRatio,
+    trainer,
   } = options;
-  const { refusal } = callNeatAi<
-    { refusal: { reason: RustTrainDirErrorReason; message: string } | null }
-  >("training.refusal", {
-    forwardOnly,
-    options: {
-      dropoutRate,
-      gradientOrthogonalisation,
-      feedbackLoop,
-      sparseRatio,
+  const { refusal } = callNeatAi<{ refusal: TrainingRefusal | null }>(
+    "training.check",
+    {
+      cost,
+      trainer,
+      forwardOnly,
+      options: {
+        dropoutRate,
+        gradientOrthogonalisation,
+        feedbackLoop,
+        sparseRatio,
+      },
     },
-  });
+  );
   return refusal ?? undefined;
 }
 
@@ -138,8 +152,8 @@ export function trainingSettings(
   });
 }
 
-/** What `training.request` builds the engine's request from. */
-export interface TrainingRequestInput {
+/** What a training run is made from, besides the creature. */
+export interface TrainingRunInput {
   records: number;
   settings: TrainingSettings;
   config: Pick<
@@ -153,7 +167,6 @@ export interface TrainingRequestInput {
     | "maximumWeightAdjustmentScale"
   >;
   trainingData: string;
-  outputDir: string;
   traceStore?: string;
   cost: string;
   trainer?: string;
@@ -161,42 +174,75 @@ export interface TrainingRequestInput {
   drawnSeed: number;
   seedOverride?: number;
   stepScaleOverride?: number;
-  library: { deadline: boolean; targetError: boolean };
-}
-
-/** `training.request`: the engine's request, less `creatureJson`. */
-export function trainingRequest(
-  input: TrainingRequestInput,
-): Omit<NativeBackpropTrainRequest, "creatureJson"> {
-  return callNeatAi<
-    { request: Omit<NativeBackpropTrainRequest, "creatureJson"> }
-  >("training.request", { ...input }).request;
-}
-
-/** What `training.outcome` reads. */
-export interface TrainingOutcomeInput {
   errorTag?: string;
   untrainedErrorTag?: string;
-  now: number;
-  timeoutTS: number;
-  deadlineCapable: boolean;
-  response: Omit<NativeBackpropTrainResponse, "bestCreatureJson">;
 }
 
-/** How a returned run is to be reported and finalised. */
+/** What came of a training run, and how it is to be finalised. */
 export interface TrainingOutcome {
   iteration: number;
   /** `null` when no error is known; JSON has no `NaN`. */
   error: number | null;
   timedOut: boolean;
-  bestMeasure?: NativeBackpropMeasure["kind"];
+  bestMeasure: NonNullable<TrainingResult["bestMeasure"]>;
   finalisation: "input" | "stopped" | "full";
   note?: string;
+  /** The best epoch's trace, when the run was given a `traceStore`. */
+  trace?: CreatureTrace;
 }
 
-/** `training.outcome`: reads the engine's response. */
-export function trainingOutcome(input: TrainingOutcomeInput): TrainingOutcome {
-  return callNeatAi<TrainingOutcome>("training.outcome", { ...input });
+/** A run that is over. */
+export interface TrainingRun {
+  outcome: TrainingOutcome;
+  /** The best creature found; with `input`, the one given is kept instead. */
+  creature?: CreatureExport;
+}
+
+/** `training.run`: trains `creature` and returns once that is done. */
+export function trainingRun(
+  creature: CreatureExport,
+  input: TrainingRunInput,
+): TrainingRun {
+  return trained(callNeatAiAbout("training.run", creature, { ...input }));
+}
+
+/** The longest that a run which is over waits to be noticed, in milliseconds. */
+const LONGEST_PAUSE = 50;
+
+/**
+ * `training.start` and `training.take`: the same as {@link trainingRun} while
+ * this thread goes on.
+ *
+ * Rust trains on a thread of its own, with memory of its own. So a worker can be
+ * ended in the middle of a run, and the process can exit.
+ */
+export async function trainingRunAsync(
+  creature: CreatureExport,
+  input: TrainingRunInput,
+): Promise<TrainingRun> {
+  const { answer: { run } } = callNeatAiAbout<{ run: number }>(
+    "training.start",
+    creature,
+    { ...input },
+  );
+  for (let pause = 1;; pause = Math.min(pause * 2, LONGEST_PAUSE)) {
+    // deno-lint-ignore no-await-in-loop
+    await new Promise((resolve) => setTimeout(resolve, pause));
+    const taken = callNeatAiForCreatures<
+      TrainingOutcome & { running?: boolean }
+    >("training.take", { run });
+    if (!taken.answer.running) return trained(taken);
+  }
+}
+
+function trained(
+  { answer, creatures }: {
+    answer: TrainingOutcome;
+    creatures: Iterable<CreatureExport>;
+  },
+): TrainingRun {
+  const [creature] = creatures;
+  return { outcome: answer, creature };
 }
 
 /**
@@ -271,24 +317,4 @@ export function trainingCompactChoice(input: {
     "training.compactChoice",
     input,
   ).choice;
-}
-
-/** Loaded-engine capability negotiation; loading remains with Deno FFI. */
-export function trainingLibraryRefusal(input: {
-  cost: string;
-  frozen?: "neuron" | "synapse";
-  frozenMinVersion: string;
-  trainer?: string;
-  outputWeights: boolean;
-  library: {
-    costs: readonly string[];
-    weightedCosts: readonly string[];
-    frozen: boolean;
-    ordinary: boolean;
-    outputWeights: boolean;
-  };
-}): { reason: RustTrainDirErrorReason; message: string } | null {
-  return callNeatAi<
-    { refusal: { reason: RustTrainDirErrorReason; message: string } | null }
-  >("training.libraryRefusal", input).refusal;
 }
