@@ -54,8 +54,13 @@ export interface MutationWire {
   wire: CreatureExport;
   /** The name `wire` gives each neuron, by its runtime id. */
   uuids: ReadonlyMap<number, string>;
-  /** Puts what Rust made of `wire` on the creature, on the same neurons. */
-  putBack(changed: CreatureExport): void;
+  /**
+   * Puts what Rust made of `wire` on the creature, on the same neurons.
+   *
+   * @param newIds Runtime ids for neurons that are not in `wire`, by UUID. The
+   *   others that are new are given one.
+   */
+  putBack(changed: CreatureExport, newIds?: Record<string, number>): void;
 }
 
 /** @param remember Whether Rust is to have the memetic record as well. */
@@ -76,7 +81,8 @@ export function toMutationWire(
   return {
     wire,
     uuids,
-    putBack(changed) {
+    putBack(changed, newIds = {}) {
+      for (const [uuid, id] of Object.entries(newIds)) ids.set(uuid, id);
       applyCoreGraph(creature, fromWire(changed), { mayAdd: true });
       const memetic = changed.memetic as MemeticWireData | undefined;
       creature.memetic = memetic &&

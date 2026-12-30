@@ -13,7 +13,7 @@ import type {
   CreatureInternal,
 } from "@architecture/CreatureInterfaces.ts";
 import { CRISPR, type CrisprInterface } from "@reconstruct/CRISPR.ts";
-import { CrisprError } from "@errors/CrisprError.ts";
+import { refusal } from "./_refusal.ts";
 
 /**
  * Creates a minimal creature with 2 inputs, 1 hidden neuron, and 1 output
@@ -163,18 +163,6 @@ Deno.test("checkDNACompatibility - append mode rejects missing toId", () => {
 Deno.test("checkDNACompatibility - error message lists all missing UUIDs", () => {
   const creature = makeCreature();
 
-  class TestCRISPR extends CRISPR {
-    testCheckCompatibility(dna: CrisprInterface): void {
-      return (
-        this as unknown as {
-          checkDNACompatibility(dna: CrisprInterface): void;
-        }
-      ).checkDNACompatibility(dna);
-    }
-  }
-
-  const crispr = new TestCRISPR(creature);
-
   const dna: CrisprInterface = {
     id: "test-preflight-all-missing",
     mode: "insert",
@@ -184,24 +172,13 @@ Deno.test("checkDNACompatibility - error message lists all missing UUIDs", () =>
     ],
   };
 
-  let caught: CrisprError | undefined;
-  try {
-    crispr.testCheckCompatibility(dna);
-  } catch (e) {
-    if (e instanceof CrisprError) {
-      caught = e;
-    } else {
-      throw e;
-    }
-  }
-
-  assert(caught !== undefined, "Should have thrown a CrisprError");
-  assertEquals(caught.code, "MISSING_UUID");
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(MISSING_UUID)");
   // All four missing UUIDs should be listed in the error message
-  assertStringIncludes(caught.message, "111111111");
-  assertStringIncludes(caught.message, "222222222");
-  assertStringIncludes(caught.message, "333333333");
-  assertStringIncludes(caught.message, "444444444");
+  assertStringIncludes(message, "111111111");
+  assertStringIncludes(message, "222222222");
+  assertStringIncludes(message, "333333333");
+  assertStringIncludes(message, "444444444");
 });
 
 // ---------------------------------------------------------------------------
@@ -313,18 +290,6 @@ Deno.test("checkDNACompatibility - reports only missing UUIDs, not valid ones", 
   const h1Id = getH1Id();
   const creature = makeCreature();
 
-  class TestCRISPR extends CRISPR {
-    testCheckCompatibility(dna: CrisprInterface): void {
-      return (
-        this as unknown as {
-          checkDNACompatibility(dna: CrisprInterface): void;
-        }
-      ).checkDNACompatibility(dna);
-    }
-  }
-
-  const crispr = new TestCRISPR(creature);
-
   const dna: CrisprInterface = {
     id: "test-preflight-mixed",
     mode: "insert",
@@ -333,24 +298,13 @@ Deno.test("checkDNACompatibility - reports only missing UUIDs, not valid ones", 
     ],
   };
 
-  let caught: CrisprError | undefined;
-  try {
-    crispr.testCheckCompatibility(dna);
-  } catch (e) {
-    if (e instanceof CrisprError) {
-      caught = e;
-    } else {
-      throw e;
-    }
-  }
-
-  assert(caught !== undefined, "Should have thrown a CrisprError");
-  assertEquals(caught.code, "MISSING_UUID");
+  const message = refusal(creature, dna);
+  assertStringIncludes(message, "(MISSING_UUID)");
   // The missing UUID should be in the message
-  assertStringIncludes(caught.message, "999888777");
+  assertStringIncludes(message, "999888777");
   // The valid UUID should NOT be in the error message
   assertEquals(
-    caught.message.includes(String(h1Id)),
+    message.includes(String(h1Id)),
     false,
     `Valid UUID ${h1Id} should not appear in error message`,
   );

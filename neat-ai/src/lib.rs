@@ -9,6 +9,7 @@
 pub mod breeding;
 pub mod budget;
 pub mod checkpoint;
+pub mod crispr;
 pub mod design;
 pub mod discovery;
 pub mod ffi;

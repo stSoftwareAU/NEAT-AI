@@ -387,9 +387,8 @@ export { validateDNA } from "@reconstruct/validateDNA.ts";
  * rather than returning a creature worse than it was given (Issue #3848, see
  * `docs/REPAIR_CONTRACT.md`). `Upgrade.CRISPR(dna)` migrates legacy CRISPR (targeted
  * gene-editing, see `docs/GLOSSARY.md`) data to the current format: it renames
- * the old `nodes`/`connections` keys to `neurons`/`synapses`, defaults any
- * `mode` other than `insert` to `append`, and resolves UUID endpoints to
- * runtime integer ids.
+ * the old `nodes`/`connections` keys to `neurons`/`synapses`, and defaults any
+ * `mode` other than `insert` to `append`. Endpoints stay as they are.
  *
  * @see {@link module:src/reconstruct/Upgrade}
  */

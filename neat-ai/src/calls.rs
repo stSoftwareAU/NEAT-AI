@@ -38,6 +38,7 @@ mod breeding;
 mod budget;
 mod checkpoint;
 mod construction;
+mod crispr;
 mod cycle;
 mod design;
 mod focus;
@@ -139,6 +140,10 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "checkpoint.begin" => checkpoint::begin(&request)?,
         "checkpoint.commit" => checkpoint::commit(&request)?,
         "checkpoint.end" => checkpoint::end(&request)?,
+        "crispr.apply" => crispr::apply(&request)?,
+        "crispr.check" => crispr::check(&request)?,
+        "crispr.upgrade" => crispr::upgrade(&request)?,
+        "crispr.rename" => crispr::rename(&request)?,
         "mutation.start" => mutation::start(&request)?,
         "mutation.choose" => mutation::choose(&request)?,
         "mutation.turn" => mutation::turn(&request)?,
