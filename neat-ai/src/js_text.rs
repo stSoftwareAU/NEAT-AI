@@ -22,6 +22,12 @@ pub fn indented(value: &JsonValue, by: usize) -> String {
     out
 }
 
+/// `text.trim()`. JavaScript also trims the byte order mark, and leaves the
+/// next-line character that Rust would trim.
+pub fn trim(text: &str) -> &str {
+    text.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
+}
+
 fn write_pretty(value: &JsonValue, by: &str, depth: usize, out: &mut String) {
     match value {
         JsonValue::Array(items) if !items.is_empty() => {
@@ -238,6 +244,12 @@ mod tests {
         for text in ["", " ", ".", "-", "-.e1", "none", "Infinity", "1e999", "é"] {
             assert_eq!(parse_float(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn trim_takes_off_what_javascript_takes_off() {
+        assert_eq!(trim(" \t\u{feff}\u{a0}a b\u{2029}\n"), "a b");
+        assert_eq!(trim("\u{85}a"), "\u{85}a");
     }
 
     #[test]

@@ -72,13 +72,12 @@ fi
 
 # Curated WASM smoke specs (Issue #2465). Kept small so the gate stays
 # under ~120 seconds on a slow runner. Each entry must exercise a WASM
-# hot path (traced activation, compute_score_components, discovery's error
-# recording) so a trapping bundle fails here instead of in main. The
-# backprop specs went with the TypeScript backpropagation (Issue #4240).
+# hot path (traced activation, compute_score_components) so a trapping
+# bundle fails here instead of in main. Training (Issue #4240) and
+# discovery's recording (Issue #4471) use no WASM: the crates test them.
 WASM_SMOKE_SPECS=(
   "test/wasm/ActivateAndTraceBatch4Way.ts"
   "test/score/WasmScoreScan.ts"
-  "test/wasm/WasmErrorRecorder.ts"
 )
 WASM_SMOKE_TIMEOUT_SECONDS="${BUMP_DEPS_SMOKE_TIMEOUT_SECONDS:-120}"
 

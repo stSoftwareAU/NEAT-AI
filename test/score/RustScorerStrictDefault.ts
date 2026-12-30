@@ -61,7 +61,9 @@ for (const raw of ${JSON.stringify(cases)}) {
 }
 console.log(JSON.stringify(resolved));`;
   const passThrough: Record<string, string> = {};
-  for (const key of ["PATH", "HOME", "DENO_DIR", "TMPDIR"]) {
+  for (
+    const key of ["PATH", "HOME", "DENO_DIR", "TMPDIR", "NEAT_AI_LIB_PATH"]
+  ) {
     const value = Deno.env.get(key);
     if (value !== undefined) passThrough[key] = value;
   }

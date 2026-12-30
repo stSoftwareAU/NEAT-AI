@@ -208,7 +208,8 @@ Deno.test({
       const creature128 = makeTestCreature(10);
       CreatureUtil.makeUUID(creature128);
       creature128.clearState();
-      const recordCount = 5000;
+      // More than any machine records in 60 ms.
+      const recordCount = 50_000;
       await createTestBinaryFile(
         creature128,
         recordCount,
@@ -328,7 +329,7 @@ Deno.test({
 
     try {
       // Create larger dataset to ensure timeout is triggered
-      const recordCount = 5000;
+      const recordCount = 50_000;
       await createTestBinaryFile(creature, recordCount, tmpDir, "test.bin");
 
       // Short timeout to test timeout handling - should trigger partial results

@@ -11,7 +11,8 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use common::scripted::{
-    GoOn, Scored, as_text, files, flag, lines_of, recorded_lines, rows, scripted, write_files,
+    GoOn, Scored, as_text, files, flag, lines_of, recorded_lines, rounded, rows, scripted,
+    write_files,
 };
 use common::{fields, given, number, sorted, text};
 use neat_ai::Error;
@@ -44,9 +45,11 @@ fn replay(case: &JsonObject, folder: &Path) -> Replay {
     }
 }
 
+/// The time in whole milliseconds, as the replay reads it. With a part of one a
+/// deadline of now would still lie ahead.
 fn now() -> f64 {
     let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-    since.expect("it is after 1970").as_secs_f64() * 1000.0
+    since.expect("it is after 1970").as_millis() as f64
 }
 
 fn answer(replay: &Replay, outcome: &Outcome) -> String {
@@ -107,7 +110,8 @@ fn discovery_replay_queue_parity() {
         assert_eq!(answer(&replay, &outcome), recorded_answer(case), "{name}");
         // Several threads score at a time, so there is no order.
         let mut scored = scored.into_inner().expect("nobody failed");
-        let mut tasks: Vec<_> = rows(case, "tasks").iter().map(sorted).collect();
+        let tasks = rows(case, "tasks").iter();
+        let mut tasks: Vec<_> = tasks.map(|task| sorted(&rounded(task))).collect();
         scored.sort();
         tasks.sort();
         assert_eq!(scored, tasks, "{name}");

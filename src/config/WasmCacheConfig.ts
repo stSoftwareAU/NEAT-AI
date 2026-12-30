@@ -38,14 +38,3 @@ export interface WasmCacheConfig {
  * Required version of WasmCacheConfig with all fields populated.
  */
 export type RequiredWasmCacheConfig = Required<WasmCacheConfig>;
-
-/**
- * Default values for WASM cache configuration.
- *
- * Note: `maxCachedActivations` here is a static fallback. In practice
- * `createNeatConfig()` computes the default relative to `populationSize`.
- */
-export const DEFAULT_WASM_CACHE_CONFIG: RequiredWasmCacheConfig = {
-  maxCachedActivations: 512,
-  compilationCacheSize: 100,
-};

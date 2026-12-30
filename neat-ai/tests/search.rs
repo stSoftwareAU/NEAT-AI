@@ -12,7 +12,7 @@ use std::sync::Arc;
 use common::{fields, given, list, number, text};
 use neat_ai::discovery::log::Level;
 use neat_ai::discovery::recording::ChunkSize;
-use neat_ai::discovery::search::{Control, Found, Limits, Search};
+use neat_ai::discovery::search::{Control, Found, Limits, Outcome, Search, Usage};
 use neat_core::{Creature, JsonObject, JsonValue};
 use tempfile::TempDir;
 
@@ -30,6 +30,8 @@ const NEURONS: [(&str, &str); 7] = [
     ("'0'", "'input-0'"),
     ("'1'", "'input-1'"),
 ];
+
+const MEGABYTE: f64 = 1024.0 * 1024.0;
 
 /// The units of a time in the log.
 const UNITS: [&str; 7] = ["ms", "µs", "ns", "d", "h", "m", "s"];
@@ -199,9 +201,11 @@ fn check(name: &str, found: &Found, expected: &JsonObject) {
             (found.current_error, "currentError"),
         ] {
             let expected = number(expected.get(field));
+            // The activations are of single precision, and their last figure is
+            // up to the maths library of the system.
             let difference = (found - expected).abs();
             assert!(
-                difference <= 1e-9 * expected.abs(),
+                difference <= 1e-6 * expected.abs(),
                 "{name}: {field} is {found}, not {expected}"
             );
         }
@@ -313,4 +317,40 @@ fn the_same_seed_makes_the_same_choices() {
         first.iter().any(|found| *found != first[0]),
         "every seed made the same choices"
     );
+}
+
+#[test]
+fn a_search_that_is_short_of_memory_makes_one_small_pass() {
+    let (_folder, mut search) = setting(&recorded(), 4);
+    search.neurons = 5;
+    search.neurons_at_a_time = 0;
+    search.memory = Limits {
+        enabled: true,
+        warning: 0.7,
+        critical: 0.85,
+        ..Limits::default()
+    };
+    let control = Control::default();
+    control.report(Usage {
+        heap_used: 90.0 * MEGABYTE,
+        heap: 95.0 * MEGABYTE,
+        heap_limit: 100.0 * MEGABYTE,
+        ..Usage::default()
+    });
+
+    let found = search.run(&control).expect("a search");
+
+    assert_eq!(found.outcome, Outcome::HeapAborted);
+    let lines = control.take_log().lines.into_iter();
+    let warned = lines.filter(|line| matches!(line.level, Level::Warn));
+    let warned: Vec<_> = warned.map(|line| line.text).collect();
+    let memory = "heap=90MB/95MB rss=0MB external=0MB discovery=0MB";
+    for expected in [
+        "[Neat] Discovery ID analysis DEGRADED at extension boundary (heap CRITICAL 90%): continuing at minimal footprint: maxNeurons 5->2, chunkSize unbounded->4 (#3296)".to_string(),
+        format!("[Neat] Discovery ID heap CRITICAL at degraded analysis start — running one minimal-footprint pass to completion [{memory}] (#3296)"),
+        format!("[Neat] Discovery ID analysis aborted: heap CRITICAL during analysis loop after 2 neuron(s) [{memory}]"),
+    ] {
+        assert!(warned.contains(&expected), "{expected}\n{warned:#?}");
+    }
+    assert_eq!(found.squashes.len(), 2, "what it did find still counts");
 }
