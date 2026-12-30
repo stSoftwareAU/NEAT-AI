@@ -7,16 +7,20 @@ use std::sync::{Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use neat_ai_backpropagation::system_epoch_ms;
+use neat_core::creature_validate::ValidationFailure;
 use neat_core::{JsonObject, JsonValue};
 
 use super::{Request, no_such_call};
 use crate::Error;
 use crate::ffi::panic_message;
+use crate::random;
+use crate::training::finish::Finish;
 use crate::training::outcome::{self, BestMeasure, Finalisation, Outcome, Response, Run};
 use crate::training::refusal::{self, Ask, Candidacy};
 use crate::training::request::{self, Config, Library, Plan, TrainRequest};
 use crate::training::run;
 use crate::training::settings::{self, Settings, SettingsOptions};
+use crate::training::smaller::Smaller;
 use crate::training::trace::{self, Rows, Synapse};
 use crate::training::{dataset, finalisation, library};
 
@@ -211,8 +215,13 @@ fn refused(refusal: Option<(&str, String)>) -> Answer {
 }
 
 /// Trains the `creature`. The answer has the best one found, unless the one given
-/// is to be kept.
+/// is to be kept. With `finish` the training is finished too, and the answer has
+/// the trace and the smaller copy as creatures of their own.
 fn train(request: &Request) -> Result<Answer, Error> {
+    if request.optional("finish").is_some() {
+        return train_and_finish(request);
+    }
+    // Packages from before Issue #4502 finish the training themselves.
     let trained = run::train(
         request.object("creature")?,
         plan(request)?,
@@ -226,6 +235,44 @@ fn train(request: &Request) -> Result<Answer, Error> {
             .into_iter()
             .filter_map(|(name, found)| Some((name, found?))),
     );
+    Ok(answer)
+}
+
+fn train_and_finish(request: &Request) -> Result<Answer, Error> {
+    let how = request.nested("finish")?;
+    let how = Finish {
+        try_connections: how.flag("syntheticSynapses")?,
+        plank_constant: how.signed("plankConstant")?,
+        feedback_loop: how.flag("feedbackLoop")?,
+    };
+    let complete = run::train_and_finish(
+        request.object("creature")?,
+        plan(request)?,
+        carried_error(request)?,
+        &how,
+        &mut random::number,
+        &|| system_epoch_ms() as f64,
+    )?;
+    let mut answer = outcome_fields(complete.outcome);
+    answer.push(("trainedAt", JsonValue::Number(complete.trained_at)));
+    let Some(finished) = complete.finished else {
+        return Ok(answer);
+    };
+    let written = |creature: Result<String, _>| {
+        let creature = creature.map_err(|cause: ValidationFailure| Error::Training(cause.message));
+        Ok::<_, Error>(("creature", JsonValue::String(creature?)))
+    };
+    answer.push(written(finished.creature.to_json())?);
+    let trace = written(finished.trace.to_trace_json())?;
+    answer.push(("trace", object(vec![trace])));
+    match finished.smaller {
+        Smaller::Made(smaller) => {
+            answer.push(("compact", object(vec![written(smaller.to_json())?])));
+        }
+        Smaller::Nothing => {}
+        Smaller::Late => answer.push(("late", JsonValue::Bool(true))),
+        Smaller::Refused(reason) => answer.push(("refused", JsonValue::String(reason))),
+    }
     Ok(answer)
 }
 
@@ -703,6 +750,32 @@ mod tests {
             "{answered}"
         );
         assert!(!answered.contains("output-0"), "{answered}");
+    }
+
+    #[test]
+    fn a_run_that_is_to_be_finished_gives_all_three_creatures() {
+        let finish = |timeout| {
+            with_run("training.run", 3.0, timeout, |request| {
+                let how = r#","finish":{"syntheticSynapses":false,"plankConstant":1e-7,"feedbackLoop":false},"records":3"#;
+                answer(&request.replace(r#","records":3"#, how)).expect("trained")
+            })
+        };
+        let answered = finish(0);
+        let lines: Vec<_> = answered.split('\n').collect();
+        assert!(
+            lines[0].contains(r#""finalisation":"full""#),
+            "{}",
+            lines[0]
+        );
+        assert!(lines[0].contains(r#""trainedAt":"#), "{}", lines[0]);
+        assert!(lines[0].contains(r#""trace":{}"#), "{}", lines[0]);
+        assert_eq!(lines.len(), 3, "there is nothing to take out: {answered}");
+        assert!(lines[1..].iter().all(|line| line.contains("output-0")));
+
+        // A run with no time to train keeps the creature that it was given.
+        let kept = finish(1);
+        assert!(kept.contains(r#""finalisation":"input""#), "{kept}");
+        assert!(!kept.contains("output-0"), "{kept}");
     }
 
     /// Starts a run and waits for its answer.

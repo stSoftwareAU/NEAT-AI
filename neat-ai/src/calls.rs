@@ -230,13 +230,16 @@ fn parse(line: &str) -> Result<JsonValue, Error> {
 }
 
 /// Shows `see` what can have a creature in `message`: the message itself, then
-/// each of its candidates, then each improvement of its outcome.
+/// each of its candidates, then the trace and the smaller copy that a training
+/// gives, then each improvement of its outcome.
 fn each_owner(message: &mut JsonValue, mut see: impl FnMut(&mut JsonObject)) {
     let JsonValue::Object(message) = message else {
         return;
     };
     see(message);
-    each_in(message.get_mut("candidates"), &mut see);
+    for name in ["candidates", "trace", "compact"] {
+        each_in(message.get_mut(name), &mut see);
+    }
     if let Some(JsonValue::Object(outcome)) = message.get_mut("outcome") {
         for name in [
             "improvement",
