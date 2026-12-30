@@ -7,7 +7,7 @@ use neat_core::creature_validate::ValidateOptions;
 use neat_core::{Creature, JsonObject, JsonValue};
 
 use super::{Ends, Finish, Finished, GRACE, finish, with_connections};
-use crate::training::smaller::Smaller;
+use crate::training::smaller::{Smaller, sound};
 
 const HOW: Finish = Finish {
     try_connections: false,
@@ -286,6 +286,74 @@ fn a_copy_that_cannot_be_made_costs_nothing_else() {
     assert_eq!(finished.creature.structure().synapses.len(), 3);
 }
 
+/// Two neurons that change nothing, and one that the training used little: `quiet`
+/// goes on that one and `into` on the connection into it. With `slot`, a constant
+/// holds that place.
+fn with_a_quiet_one(slot: Option<u8>, quiet: &str, into: &str) -> JsonValue {
+    let mut neurons = vec![
+        neuron("hidden-first", "IDENTITY", 0.0, ""),
+        neuron("hidden-second", "IDENTITY", 0.0, ""),
+        neuron("hidden-next", "TANH", 0.1, ""),
+        neuron("hidden-quiet", "TANH", 0.3, quiet),
+        neuron("output-0", "MINIMUM", 0.0, ""),
+    ];
+    let mut synapses = vec![
+        synapse("input-0", "hidden-first", 0.5),
+        synapse("input-0", "hidden-quiet", 0.5).replace('}', &format!("{into}}}")),
+        synapse("hidden-first", "hidden-second", 0.8),
+        synapse("hidden-second", "hidden-next", 0.8),
+        synapse("hidden-next", "output-0", 1.0),
+        synapse("hidden-quiet", "output-0", 1.0),
+    ];
+    if let Some(slot) = slot {
+        let tag = format!(r#"{{"name":"compact-unity-slot","value":"{slot}"}}"#);
+        let constant = r#"{"type":"constant","uuid":"constant-0","bias":1"#;
+        neurons.insert(0, format!(r#"{constant},"tags":[{tag}]}}"#));
+        synapses.insert(2, synapse("constant-0", "output-0", 1.0));
+    }
+    creature(&neurons.join(","), &synapses.join(","))
+}
+
+#[test]
+fn a_least_used_neuron_that_cannot_go_leaves_the_safe_way_open() {
+    let removed = |slot: Option<u8>, frozen: &str, into: &str| {
+        let trained = with_a_quiet_one(slot, frozen, into);
+        let seen = format!(r#"{frozen},"trace":{{{BUSY}}}"#);
+        let trace = with_a_quiet_one(slot, &seen, into);
+        let finished = finish_in_time(&trained, Some(&trace));
+        let smaller = made(&finished);
+        check(smaller);
+        smaller.tags().get("unused").map(str::to_owned)
+    };
+    // It can go when nothing is in its way.
+    assert_eq!(removed(None, "", "").as_deref(), Some("hidden-quiet"));
+    // Core can't take it out beside a constant that already stands in for another.
+    assert_eq!(removed(Some(0), "", ""), None);
+    let frozen = r#","frozen":true"#;
+    assert_eq!(removed(None, frozen, ""), None);
+    assert_eq!(removed(None, "", frozen), None);
+}
+
+#[test]
+fn a_copy_that_is_no_valid_creature_is_refused() {
+    let copy = |outward: &str| {
+        let neurons = [
+            r#"{"type":"constant","uuid":"constant-0","bias":1}"#.to_string(),
+            neuron("output-0", "IDENTITY", 0.0, ""),
+        ];
+        let synapses = synapse("input-0", "output-0", 0.5) + outward;
+        let text = creature(&neurons.join(","), &synapses).to_string();
+        Creature::from_json(&text).expect("a creature")
+    };
+    let outward = format!(",{}", synapse("constant-0", "output-0", 1.0));
+    assert!(matches!(sound(copy(&outward)), Ok(Smaller::Made(_))));
+    // The constant has nowhere to go (Issue #3383).
+    match sound(copy("")) {
+        Err(Smaller::Refused(why)) => assert!(why.contains("no outward connections"), "{why}"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
 /// Two inputs and two hidden neurons, without the two connections across.
 fn sparse() -> JsonObject {
     let neurons = [
@@ -350,4 +418,18 @@ fn only_the_tried_connections_that_were_trained_stay() {
             check(&finished.creature);
         }
     }
+}
+
+#[test]
+fn a_tried_connection_at_zero_goes_even_as_the_last_one_into_an_output() {
+    let output = neuron("output-0", "IDENTITY", 0.0, "");
+    let only = creature(&output, &synapse("input-0", "output-0", 0.0));
+    // One that wasn't only tried stays, since an output needs a way in.
+    let finished = finish_in_time(&only, None);
+    assert_eq!(synapses(&finished.creature), ["input-0->output-0@0"]);
+    let tried = HashSet::from([("input-0".to_string(), "output-0".to_string())]);
+    let finished = finish(&only, None, &tried, &HOW, &mut || 0.0, &|| false);
+    let finished = finished.expect("finished");
+    assert_eq!(synapses(&finished.creature), Vec::<String>::new());
+    assert_eq!(synapses(&finished.trace), Vec::<String>::new());
 }
