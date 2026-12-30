@@ -159,7 +159,8 @@ fn call(request: &[u8]) -> Result<String, Error> {
     calls::answer(request)
 }
 
-fn describe(error: &Error) -> String {
+/// The JSON that says why a call failed.
+pub(crate) fn describe(error: &Error) -> String {
     match error {
         Error::Invalid(reason) => failure("invalid", reason, None),
         Error::Option { why, message } => failure("option", message, Some(("why", why.code()))),
@@ -173,7 +174,7 @@ fn describe(error: &Error) -> String {
     }
 }
 
-fn failure(kind: &str, message: &str, detail: Option<(&str, &str)>) -> String {
+pub(crate) fn failure(kind: &str, message: &str, detail: Option<(&str, &str)>) -> String {
     let fields = [("kind", kind), ("message", message)];
     let fields = fields
         .into_iter()

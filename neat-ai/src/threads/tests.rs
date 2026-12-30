@@ -348,6 +348,7 @@ fn a_job_that_does_not_stop_keeps_nobody_from_saving() {
     let start = Instant::now();
     assert_eq!(threads.stop(SHORTLY), 1);
     assert!(start.elapsed() >= SHORTLY);
+    drop(threads);
 
     // It comes back, finds nobody and ends its thread.
     held.let_go.send(()).unwrap();

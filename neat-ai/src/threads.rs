@@ -329,7 +329,7 @@ impl<T: Send + 'static> Threads<T> {
     /// Closes, and waits up to `budget` for the jobs that run. Answers with how
     /// many still do. Those can change nothing here any more. Their threads end
     /// when they come back, or with the process.
-    pub fn stop(self, budget: Duration) -> usize {
+    pub fn stop(&self, budget: Duration) -> usize {
         self.shared.close();
         let until = Instant::now().checked_add(budget);
         let mut state = self.shared.state();

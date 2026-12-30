@@ -44,10 +44,12 @@ mod index;
 mod kept;
 mod recording;
 mod replay;
+mod scoring;
 mod search;
 mod species;
 #[cfg(test)]
 mod tests;
+mod threads;
 mod training;
 mod tuning;
 
@@ -55,9 +57,26 @@ type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 
 /// Answers `request` with JSON text.
 pub fn answer(request: &str) -> Result<String, Error> {
-    let mut lines = request.split('\n');
-    let mut request = parse(lines.next().unwrap_or_default())?;
-    let creatures = lines.map(parse).collect::<Result<Vec<_>, _>>()?;
+    answer_while(request, &|| true)
+}
+
+/// Answers `request` like [`answer`]. A call that takes long and has no other way to
+/// be stopped fails once `go_on` answers `false`.
+fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error> {
+    let (first, rest) = request.split_once('\n').unwrap_or((request, ""));
+    let mut request = parse(first)?;
+    if let Some(fields) = request.as_object()
+        && let Ok(call) = Request(fields).text("call")
+        && threads::is(call)
+    {
+        return threads::answer(&Request(fields), rest);
+    }
+    let lines = (!rest.is_empty()).then(|| rest.split('\n'));
+    let creatures = lines
+        .into_iter()
+        .flatten()
+        .map(parse)
+        .collect::<Result<Vec<_>, _>>()?;
     let apart = !creatures.is_empty();
     if apart {
         give_creatures(&mut request, creatures)?;
@@ -75,6 +94,7 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "discovery.look" => search::look(&request)?,
         "discovery.run" => cycle::run(&request)?,
         "discovery.replay" => replay::replay(&request)?,
+        "scoring.error" => scoring::error(&request, go_on)?,
         "discovery.addSynapses" => construction::add_synapses(&request)?,
         "discovery.clearIndex" => {
             index::forget(&request)?;
