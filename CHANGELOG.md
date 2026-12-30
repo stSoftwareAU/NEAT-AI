@@ -596,6 +596,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A discovery that adds no synapse no longer counts as failed.** The Rust
+  library answered "no creature" with a line that said `null`, and TypeScript
+  read that line as a creature. `evolveDir` logged "Discovery failed" and lost
+  the synapse removals and new squashes that the discovery had found. It has
+  done so since the creatures of an answer come on lines of their own (Issue
+  #4614).
 - **Issue #4592:** a run of discovery with `discoverySkipRecordPhase` chooses
   the neurons to look at again. It goes by the recording that an earlier run
   left there with `discoveryDisableCleanup`, but had no errors to go by, so it
