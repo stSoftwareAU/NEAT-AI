@@ -316,15 +316,19 @@ impl Generation {
 }
 
 /// `creature` as it was before the changes it remembers, with the identity it has
-/// then. `None` when it remembers none, or can't be put back.
+/// then. `None` when it remembers none, or can't be put back, or has no score for
+/// then: nothing is tuned beside a creature without one.
 fn restored(creature: &Scored) -> Result<Option<(String, Scored)>, Error> {
     let Some(record) = creature.creature.memetic() else {
         return Ok(None);
     };
     let score = record.get("score").and_then(JsonValue::as_number);
+    let Some(score) = score.filter(|score| score.is_finite()) else {
+        return Ok(None);
+    };
     let whole = creature.creature.restored(record, Some(creature.score));
     let whole = whole.map_err(|cause: RestoreError| Error::invalid(cause.to_string()))?;
-    Ok(whole.zip(score).map(|(creature, score)| {
+    Ok(whole.map(|creature| {
         let uuid = identity(&creature);
         (uuid, Scored { creature, score })
     }))
