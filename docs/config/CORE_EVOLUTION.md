@@ -205,8 +205,7 @@ unweighted:
 
 - `createNeatConfig()` throws a `ConfigurationError` when the list is empty or
   holds a value that is not finite and greater than zero after Float32
-  conversion, when `costName` is not `"MSE"` or `"RMSE"`, or when it is combined
-  with `outputRanges`.
+  conversion, or when `costName` is not `"MSE"` or `"RMSE"`.
 - Scoring or training a creature whose output count differs from the number of
   weights throws a `ConfigurationError`.
 - Scoring throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`) when

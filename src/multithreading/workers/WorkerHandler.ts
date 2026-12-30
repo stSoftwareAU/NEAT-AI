@@ -43,7 +43,6 @@ import type {
 import type { BreedingSubPhaseTiming } from "@config/TrainingEvent.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
-import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
@@ -125,13 +124,6 @@ export interface RequestData {
      * and worker-side cache sizing.
      */
     wasmCache?: WasmCacheConfig;
-    /**
-     * Issue #1620: Optional per-output range constraints.
-     *
-     * When provided, the worker applies an additive penalty to the
-     * evaluation error for outputs that fall outside the specified ranges.
-     */
-    outputRanges?: ReadonlyArray<RequiredOutputRange>;
     /**
      * Issue #3865: the run's resolved Rust scorer config.
      *
@@ -394,7 +386,6 @@ export class WorkerHandler
    * @param costName - Name of the cost function to use
    * @param direct - Whether to use direct (mock) worker or Web Worker
    * @param wasmCache - Issue #1567: Optional WASM cache configuration to propagate to the worker
-   * @param outputRanges - Issue #1620: Optional per-output range constraints for fitness penalty
    * @param rustScorer - Issue #3865: Optional resolved Rust scorer config to propagate to the worker
    * @param outputWeights - Optional per-output weights for the weighted MSE / RMSE, applied by `rust_scorer`
    */
@@ -403,7 +394,6 @@ export class WorkerHandler
     costName: CostName,
     direct: boolean,
     wasmCache?: WasmCacheConfig,
-    outputRanges?: ReadonlyArray<RequiredOutputRange>,
     rustScorer?: RequiredRustScorerConfig,
     outputWeights?: readonly number[],
   ) {
@@ -496,9 +486,6 @@ export class WorkerHandler
             : this.discoveryGpuLifecycle?.id ?? 0,
           wasmActivation: wasmPayload,
           wasmCache,
-          outputRanges: outputRanges && outputRanges.length > 0
-            ? outputRanges
-            : undefined,
           rustScorer,
           outputWeights,
         },

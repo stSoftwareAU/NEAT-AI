@@ -143,7 +143,7 @@ Deno.test("createNeatConfig - the way parents are chosen is the caller's own", (
 
 Deno.test("createNeatConfig - the settings cannot be replaced afterwards", () => {
   const config = createNeatConfig({}) as unknown as Record<string, unknown>;
-  for (const name of ["threads", "outputRanges", "parallelEvaluation"]) {
+  for (const name of ["threads", "focusList", "parallelEvaluation"]) {
     assertExists(config[name]);
     assertThrows(() => config[name] = [], TypeError, "Cannot assign");
   }

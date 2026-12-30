@@ -848,6 +848,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Issue #3863 (breaking):** the option `outputRanges` of an evolution run. Its
+  penalty had only ever been in the TypeScript scorer, which a run no longer
+  needs without it. A run that sets the option stops with a `ConfigurationError`
+  that says so. The `outputRanges` argument of `Creature.evaluateDir` and the
+  types `OutputRange` and `RequiredOutputRange` are still there.
+
 - **Issue #4500 (breaking):** `BreedExhaustionError` and
   `BreedExhaustionReason`, which only breeding threw and caught, and
   `selectRankedTrainingCandidates` with its type `RankedTrainingCandidate`. The

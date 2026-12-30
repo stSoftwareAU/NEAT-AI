@@ -224,9 +224,6 @@ const SLICE_C: RollupEntry[] = [
  * `predictiveCoding` when predictive coding was removed in 9.0.0.
  */
 const SLICE_D: RollupEntry[] = [
-  inUse("outputRanges", "D", {
-    interfaces: ["src/config/OutputRangeConfig.ts::OutputRange"],
-  }),
   qualifies("squashBudget", "D", 3563, {
     interfaces: ["src/config/SquashBudgetConfig.ts::SquashBudgetConfig"],
     note:

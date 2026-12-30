@@ -34,7 +34,6 @@ import { trainDirAsync } from "@architecture/Training.ts";
 import { BreedingSubPhaseAccumulator } from "@breed/BreedingSubPhaseAccumulator.ts";
 import { Costs } from "@costs";
 import type { CostInterface } from "@costs/CostInterface.ts";
-import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -241,9 +240,6 @@ export class WorkerProcessor {
 
   private cost?: CostInterface;
 
-  /** Issue #1620: Per-output range constraints for fitness penalty. */
-  private outputRanges?: ReadonlyArray<RequiredOutputRange>;
-
   /**
    * Issue #3865: the run's resolved Rust scorer config, sent by the main
    * thread at init. Undefined means the worker resolves it from its own
@@ -366,12 +362,8 @@ export class WorkerProcessor {
 
       this.dataSetDir = data.initialize.dataSetDir;
 
-      // Issue #1620: Store output range constraints for evaluation penalty.
       if (data.initialize.rustScorer) {
         this.rustScorer = data.initialize.rustScorer;
-      }
-      if (data.initialize.outputRanges) {
-        this.outputRanges = data.initialize.outputRanges;
       }
       this.outputWeights = data.initialize.outputWeights;
 
@@ -428,7 +420,7 @@ export class WorkerProcessor {
           this.dataSetDir,
           this.cost,
           data.evaluate.feedbackLoop,
-          this.outputRanges,
+          undefined,
           cachedFiles,
           this.rustScorer,
           this.outputWeights,

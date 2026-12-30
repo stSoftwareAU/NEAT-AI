@@ -195,7 +195,6 @@
     "test/architecture/MakeUuidDirectConstruction.ts": 0.011,
     "test/architecture/NormaliseCreatureExportForwardOnly.ts": 0.011,
     "test/architecture/Offspring.ts": 0.038,
-    "test/architecture/OutputRangeIntegration.ts": 0.054,
     "test/architecture/OutputRangePenalty.ts": 0.001,
     "test/architecture/ParallelFitnessEvaluation.ts": 0.023,
     "test/architecture/PrebuildInwardIndex.ts": 1.057,

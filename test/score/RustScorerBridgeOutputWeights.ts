@@ -450,7 +450,6 @@ Deno.test("Fitness forwards its output weights to the batch scorer", async () =>
       undefined,
       undefined,
       undefined,
-      undefined,
       WEIGHTS,
     );
     await fitness.calculate([creature]);

@@ -42,7 +42,7 @@ grounds for removal.
 
 ```mermaid
 flowchart LR
-    H["#3518 harness<br/>enumerateOptionKeys()"] --> INV["214 rows<br/>109 top-level + 105 nested"]
+    H["#3518 harness<br/>enumerateOptionKeys()"] --> INV["210 rows<br/>108 top-level + 102 nested"]
     A["Slices A–F<br/>#3519–#3524"] --> TAB["Merged table<br/>optionAuditRollup.ts"]
     INV --> REC{"reconcile()"}
     TAB --> REC
@@ -62,7 +62,7 @@ run on every CI build by
 
 ```bash
 deno run --allow-read scripts/option-audit-rollup.ts
-# 🔎 214 enumerated rows (109 top-level, 105 nested) · 214 classified
+# 🔎 210 enumerated rows (108 top-level, 102 nested) · 210 classified
 # ✅ zero coverage gaps — every option key is classified
 ```
 
@@ -110,6 +110,7 @@ shrink as the campaign proceeds.
 | —     | `customCost`                                              | A     | `IN USE` at audit time; removed once GRQ scored with `costName`.         |
 | #4240 | `trainingBatchSize`, `sparseRatio`                        | A     | Never read by the Rust trainer; removed and refused as `REMOVED_OPTION`. |
 | #4592 | `discoveryReplayMaxPairwise`, `discoveryReplayMaxTriples` | B     | Never used by replay; removed and refused as `REMOVED_OPTION`.           |
+| #3863 |                                                           |       |                                                                          |
 
 ### `fitnessSampleRate` and `seed`
 
@@ -128,7 +129,7 @@ it is input-only on `NeatOptions`, resolved at `NeatConfig.ts:208-217` into
 The roll-up counts one classification per row the harness enumerates. The slices
 counted "parent keys + fields" under slightly different conventions, so the
 per-slice totals shift. The numbers here were last updated for #4240; the
-harness enumerates 214 rows today:
+harness enumerates 210 rows today:
 
 | Slice     | Slice comment | Roll-up | Why                                                                                                                                               |
 | --------- | ------------: | ------: | ------------------------------------------------------------------------------------------------------------------------------------------------- |
