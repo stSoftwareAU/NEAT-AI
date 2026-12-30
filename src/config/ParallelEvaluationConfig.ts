@@ -9,8 +9,7 @@
  *
  * Issue #2245: The `busyWorkerWaitMs` option was removed because fitness
  * evaluation now receives only fast-pool workers that are dedicated to
- * evaluation and never run discovery or training. The reactive
- * `isRunningLongTask()` filtering is no longer needed.
+ * evaluation and never run discovery or training.
  *
  * Issue #3566: `maxConcurrentEvaluations` was removed for the same reason —
  * it defaulted to 0 (use every worker), so its branch never fired, and the

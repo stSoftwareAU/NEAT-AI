@@ -421,7 +421,7 @@ export class Neat {
 
     // Issue #2245: Use fast-pool workers for fitness evaluation when available.
     // Fast-pool workers are dedicated to evaluation and never run discovery
-    // or training, eliminating the need for isRunningLongTask() filtering.
+    // or training.
     this.fitness = new Fitness(
       fastHandlers,
       this.config.costOfGrowth,

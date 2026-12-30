@@ -47,8 +47,7 @@ import { refreshExactScoreFidelity } from "@architecture/ScoreFidelity.ts";
  * evaluation queue.
  *
  * Issue #2245: Receives only fast-pool workers that are dedicated to
- * evaluation. This eliminates the need for reactive `isRunningLongTask()`
- * filtering since fast-pool workers never run discovery or training.
+ * evaluation, and so never run discovery or training.
  *
  * Issue #3566: Every supplied worker participates. The `maxConcurrentEvaluations`
  * cap was removed — it defaulted to "no cap", and the fast/heavy pool split
@@ -562,7 +561,7 @@ export class Fitness {
     // Issue #2313: Combine dedicated fast-pool workers with any idle
     // heavy-pool workers temporarily assisting this evaluation.
     // Issue #2245: Every worker here is dedicated to evaluation, so no
-    // isRunningLongTask() filtering or busy-worker fallback is needed.
+    // busy-worker fallback is needed.
     // Issue #3566: All of them evaluate — the removed maxConcurrentEvaluations
     // cap defaulted to 0 (no cap), so this was already the only behaviour.
     const candidateWorkers = additionalWorkers && additionalWorkers.length > 0
