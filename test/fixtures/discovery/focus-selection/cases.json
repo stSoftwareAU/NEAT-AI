@@ -258,24 +258,24 @@
       "reason": "error x impact weighting",
       "neurons": [
         {
-          "neuronUuid": "00000007-0000-4000-8000-000000000000",
-          "weight": 0.012342260814074371
+          "neuronUuid": "0000000c-0000-4000-8000-000000000000",
+          "weight": 10.726364912347995
         },
         {
           "neuronUuid": "output-0",
-          "weight": 0.012342260814074371
+          "weight": 5.846724000000001
         },
         {
-          "neuronUuid": "0000000b-0000-4000-8000-000000000000",
-          "weight": 0.012342260814074371
+          "neuronUuid": "00000003-0000-4000-8000-000000000000",
+          "weight": 9.502011889082576
         },
         {
-          "neuronUuid": "00000005-0000-4000-8000-000000000000",
-          "weight": 0.012342260814074371
+          "neuronUuid": "00000002-0000-4000-8000-000000000000",
+          "weight": 10.763129401941786
         }
       ],
-      "totalWeight": 0.17274679948210822,
-      "weightConcentrationRatio": 0.07144711711635901,
+      "totalWeight": 58.79536277321114,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     },
     "trace": {
@@ -284,8 +284,8 @@
       "selectionMethod": "weighted",
       "totalCandidates": 14,
       "selectedCount": 4,
-      "totalWeightedSum": 0.17274679948210822,
-      "weightConcentrationRatio": 0.07144711711635901,
+      "totalWeightedSum": 58.79536277321114,
+      "weightConcentrationRatio": 0.25,
       "candidates": [
         {
           "neuronUuid": "output-1",
@@ -303,7 +303,7 @@
           "potentialErrorReduction": 3.2817208064,
           "activationAffectPct": 91.97648000000001,
           "weightedScore": 10.769691451158668,
-          "selected": false
+          "selected": true
         },
         {
           "neuronUuid": "0000000c-0000-4000-8000-000000000000",
@@ -312,7 +312,7 @@
           "potentialErrorReduction": 3.2761129593600002,
           "activationAffectPct": 80.178976,
           "weightedScore": 10.73291612248654,
-          "selected": false
+          "selected": true
         },
         {
           "neuronUuid": "00000003-0000-4000-8000-000000000000",
@@ -321,7 +321,7 @@
           "potentialErrorReduction": 3.0835332864000002,
           "activationAffectPct": 84.52668,
           "weightedScore": 9.508177528336786,
-          "selected": false
+          "selected": true
         },
         {
           "neuronUuid": "output-0",
@@ -348,7 +348,7 @@
           "potentialErrorReduction": 1.357328726,
           "activationAffectPct": 27.47629,
           "weightedScore": 1.842341270424783,
-          "selected": true
+          "selected": false
         },
         {
           "neuronUuid": "00000005-0000-4000-8000-000000000000",
@@ -357,7 +357,7 @@
           "potentialErrorReduction": 1.34864488268,
           "activationAffectPct": 38.172796,
           "weightedScore": 1.818843019578951,
-          "selected": true
+          "selected": false
         },
         {
           "neuronUuid": "00000009-0000-4000-8000-000000000000",
@@ -402,7 +402,7 @@
           "potentialErrorReduction": 0.15772069098,
           "activationAffectPct": 22.937855,
           "weightedScore": 0.024875816363208653,
-          "selected": true
+          "selected": false
         },
         {
           "neuronUuid": "00000006-0000-4000-8000-000000000000",
@@ -669,31 +669,33 @@
       0.34545,
       0.151022,
       0.506674,
-      0.831374
+      0.831374,
+      0.514995,
+      0.732115
     ],
     "answer": {
       "mode": "weighted",
       "reason": "error x impact weighting",
       "neurons": [
         {
+          "neuronUuid": "00000001-0000-4000-8000-000000000000",
+          "weight": 6.258198132114935
+        },
+        {
+          "neuronUuid": "output-1",
+          "weight": 6.258198132114935
+        },
+        {
+          "neuronUuid": "00000005-0000-4000-8000-000000000000",
+          "weight": 2.860997401390619
+        },
+        {
           "neuronUuid": "00000004-0000-4000-8000-000000000000",
-          "weight": 0.035896065645914445
-        },
-        {
-          "neuronUuid": "00000003-0000-4000-8000-000000000000",
-          "weight": 0.035896065645914445
-        },
-        {
-          "neuronUuid": "00000009-0000-4000-8000-000000000000",
-          "weight": 0.035896065645914445
-        },
-        {
-          "neuronUuid": "00000008-0000-4000-8000-000000000000",
-          "weight": 0.035896065645914445
+          "weight": 6.258198132114935
         }
       ],
-      "totalWeight": 0.502446874914561,
-      "weightConcentrationRatio": 0.07144250952305838,
+      "totalWeight": 25.03279252845974,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -964,31 +966,32 @@
       0.959159,
       0.697245,
       0.232058,
-      0.142228
+      0.142228,
+      0.356171
     ],
     "answer": {
       "mode": "weighted",
       "reason": "error x impact weighting",
       "neurons": [
         {
-          "neuronUuid": "00000005-0000-4000-8000-000000000000",
-          "weight": 0.0004874851446577717
+          "neuronUuid": "00000008-0000-4000-8000-000000000000",
+          "weight": 0.41039649513682874
         },
         {
-          "neuronUuid": "0000000a-0000-4000-8000-000000000000",
-          "weight": 0.0004900076467013197
+          "neuronUuid": "00000007-0000-4000-8000-000000000000",
+          "weight": 0.08871149264498884
         },
         {
-          "neuronUuid": "00000001-0000-4000-8000-000000000000",
-          "weight": 0.0004900076467013197
+          "neuronUuid": "output-0",
+          "weight": 0.815978069296477
         },
         {
           "neuronUuid": "output-1",
-          "weight": 0.0004900076467013197
+          "weight": 0.815978069296477
         }
       ],
-      "totalWeight": 0.0068575845517749295,
-      "weightConcentrationRatio": 0.07145484579909296,
+      "totalWeight": 3.263912277185908,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -1239,33 +1242,31 @@
       0.80308,
       0.772395,
       0.208486,
-      0.280585,
-      0.794128,
-      0.0577905
+      0.280585
     ],
     "answer": {
       "mode": "weighted",
       "reason": "error x impact weighting",
       "neurons": [
         {
-          "neuronUuid": "00000003-0000-4000-8000-000000000000",
-          "weight": 0.000017249438134779905
+          "neuronUuid": "0000000c-0000-4000-8000-000000000000",
+          "weight": 0.9107677319257631
+        },
+        {
+          "neuronUuid": "00000008-0000-4000-8000-000000000000",
+          "weight": 2.132857419639192
+        },
+        {
+          "neuronUuid": "output-0",
+          "weight": 2.132857419639192
         },
         {
           "neuronUuid": "output-1",
-          "weight": 0.000017249438134779905
-        },
-        {
-          "neuronUuid": "00000006-0000-4000-8000-000000000000",
-          "weight": 0.000017249438134779905
-        },
-        {
-          "neuronUuid": "00000001-0000-4000-8000-000000000000",
-          "weight": 0.000017249438134779905
+          "weight": 2.132857419639192
         }
       ],
-      "totalWeight": 0.00023034421619496108,
-      "weightConcentrationRatio": 0.07488548407996556,
+      "totalWeight": 8.531429678556767,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -1516,31 +1517,33 @@
       0.278861,
       0.72746,
       0.86739,
-      0.118508
+      0.118508,
+      0.723965,
+      0.564539
     ],
     "answer": {
       "mode": "weighted",
       "reason": "error x impact weighting",
       "neurons": [
         {
-          "neuronUuid": "00000001-0000-4000-8000-000000000000",
-          "weight": 0.004199671306648019
-        },
-        {
-          "neuronUuid": "0000000a-0000-4000-8000-000000000000",
-          "weight": 0.004199671306648019
-        },
-        {
-          "neuronUuid": "00000003-0000-4000-8000-000000000000",
-          "weight": 0.004107440704264564
-        },
-        {
           "neuronUuid": "output-1",
-          "weight": 0.004199671306648019
+          "weight": 7.232441075193531
+        },
+        {
+          "neuronUuid": "00000007-0000-4000-8000-000000000000",
+          "weight": 1.894295423587416
+        },
+        {
+          "neuronUuid": "00000009-0000-4000-8000-000000000000",
+          "weight": 2.4759845154342934
+        },
+        {
+          "neuronUuid": "00000001-0000-4000-8000-000000000000",
+          "weight": 0.9558477408589632
         }
       ],
-      "totalWeight": 0.05870316769068882,
-      "weightConcentrationRatio": 0.07154079535837635,
+      "totalWeight": 28.929764300774124,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -1803,24 +1806,24 @@
       "reason": "error x impact weighting",
       "neurons": [
         {
-          "neuronUuid": "0000000b-0000-4000-8000-000000000000",
-          "weight": 0.000728791242529349
-        },
-        {
-          "neuronUuid": "00000004-0000-4000-8000-000000000000",
-          "weight": 0.0006063462396929854
-        },
-        {
-          "neuronUuid": "00000009-0000-4000-8000-000000000000",
-          "weight": 0.000728791242529349
-        },
-        {
           "neuronUuid": "0000000a-0000-4000-8000-000000000000",
-          "weight": 0.000728791242529349
+          "weight": 1.4225816711375383
+        },
+        {
+          "neuronUuid": "00000002-0000-4000-8000-000000000000",
+          "weight": 0.3220943504795832
+        },
+        {
+          "neuronUuid": "output-1",
+          "weight": 2.0764810000000002
+        },
+        {
+          "neuronUuid": "output-0",
+          "weight": 3.9065078432240377
         }
       ],
-      "totalWeight": 0.010080632392574522,
-      "weightConcentrationRatio": 0.0722961828333491,
+      "totalWeight": 15.62603137289615,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -2093,7 +2096,9 @@
       0.71905,
       0.923288,
       0.87811,
-      0.288252
+      0.288252,
+      0.845925,
+      0.169836
     ],
     "answer": {
       "mode": "weighted",
@@ -2101,19 +2106,19 @@
       "neurons": [
         {
           "neuronUuid": "00000004-0000-4000-8000-000000000000",
-          "weight": 0.0000031045624025366298
+          "weight": 0.0005909511443468521
         },
         {
-          "neuronUuid": "0000000a-0000-4000-8000-000000000000",
-          "weight": 0.0000031045624025366298
+          "neuronUuid": "00000005-0000-4000-8000-000000000000",
+          "weight": 0.00042690229410316435
         },
         {
-          "neuronUuid": "0000000e-0000-4000-8000-000000000000",
-          "weight": 0.0000031045624025366298
+          "neuronUuid": "output-0",
+          "weight": 0.0005909511443468521
         }
       ],
-      "totalWeight": 0.00004345069535921708,
-      "weightConcentrationRatio": 0.07145023518888444,
+      "totalWeight": 0.0023638045773874084,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     },
     "trace": {
@@ -2122,8 +2127,8 @@
       "selectionMethod": "weighted",
       "totalCandidates": 14,
       "selectedCount": 3,
-      "totalWeightedSum": 0.00004345069535921708,
-      "weightConcentrationRatio": 0.07145023518888444,
+      "totalWeightedSum": 0.0023638045773874084,
+      "weightConcentrationRatio": 0.25,
       "candidates": [
         {
           "neuronUuid": "00000004-0000-4000-8000-000000000000",
@@ -2141,7 +2146,7 @@
           "potentialErrorReduction": 0.0517,
           "activationAffectPct": 100,
           "weightedScore": 0.0026728900000000002,
-          "selected": false
+          "selected": true
         },
         {
           "neuronUuid": "00000005-0000-4000-8000-000000000000",
@@ -2150,7 +2155,7 @@
           "potentialErrorReduction": 0.021661613969399997,
           "activationAffectPct": 50.872743,
           "weightedScore": 0.00046922551975930513,
-          "selected": false
+          "selected": true
         },
         {
           "neuronUuid": "00000002-0000-4000-8000-000000000000",
@@ -2185,7 +2190,7 @@
           "impact": 0.24453053,
           "potentialErrorReduction": 0.0095195735329,
           "activationAffectPct": 24.453053,
-          "weightedScore": 0.00009062228024829019,
+          "weightedScore": 9.062228024829019e-05,
           "selected": false
         },
         {
@@ -2194,8 +2199,8 @@
           "impact": 0.08941214,
           "potentialErrorReduction": 0.009128979494,
           "activationAffectPct": 8.941214,
-          "weightedScore": 0.00008333826660187249,
-          "selected": true
+          "weightedScore": 8.333826660187249e-05,
+          "selected": false
         },
         {
           "neuronUuid": "00000006-0000-4000-8000-000000000000",
@@ -2203,7 +2208,7 @@
           "impact": 0.13328166,
           "potentialErrorReduction": 0.0085780076376,
           "activationAffectPct": 13.328166,
-          "weightedScore": 0.00007358221503072391,
+          "weightedScore": 7.358221503072391e-05,
           "selected": false
         },
         {
@@ -2212,7 +2217,7 @@
           "impact": 0.12269732,
           "potentialErrorReduction": 0.0081691875656,
           "activationAffectPct": 12.269732,
-          "weightedScore": 0.00006673562548195366,
+          "weightedScore": 6.673562548195366e-05,
           "selected": false
         },
         {
@@ -2221,8 +2226,8 @@
           "impact": 0.2189074,
           "potentialErrorReduction": 0.00751946919,
           "activationAffectPct": 21.89074,
-          "weightedScore": 0.000056542416899359254,
-          "selected": true
+          "weightedScore": 5.6542416899359254e-05,
+          "selected": false
         },
         {
           "neuronUuid": "00000007-0000-4000-8000-000000000000",
@@ -2230,7 +2235,7 @@
           "impact": 0.071559444,
           "potentialErrorReduction": 0.0050020051356,
           "activationAffectPct": 7.1559444,
-          "weightedScore": 0.000025020055376568776,
+          "weightedScore": 2.5020055376568776e-05,
           "selected": false
         },
         {
@@ -2239,7 +2244,7 @@
           "impact": 0.09164056,
           "potentialErrorReduction": 0.0031258595016,
           "activationAffectPct": 9.164056,
-          "weightedScore": 0.000009770997623743001,
+          "weightedScore": 9.770997623743001e-06,
           "selected": false
         },
         {
@@ -2248,7 +2253,7 @@
           "impact": 0.2189074,
           "potentialErrorReduction": 0.00275823324,
           "activationAffectPct": 21.89074,
-          "weightedScore": 0.000007607850606240898,
+          "weightedScore": 7.607850606240898e-06,
           "selected": false
         }
       ],
@@ -2548,27 +2553,29 @@
     "draws": [
       0.833523,
       0.178749,
-      0.00413091
+      0.00413091,
+      0.9855,
+      0.626143
     ],
     "answer": {
       "mode": "weighted",
       "reason": "error x impact weighting",
       "neurons": [
         {
-          "neuronUuid": "0000000a-0000-4000-8000-000000000000",
-          "weight": 0.000001
-        },
-        {
-          "neuronUuid": "00000001-0000-4000-8000-000000000000",
-          "weight": 0.0000010000133887217807
+          "neuronUuid": "00000004-0000-4000-8000-000000000000",
+          "weight": 0.0010033588380607944
         },
         {
           "neuronUuid": "output-0",
-          "weight": 0.0000010000133887217807
+          "weight": 0.0010033588380607944
+        },
+        {
+          "neuronUuid": "0000000c-0000-4000-8000-000000000000",
+          "weight": 0.0002774472969175073
         }
       ],
-      "totalWeight": 0.00001300014727593959,
-      "weightConcentrationRatio": 0.07692323536769351,
+      "totalWeight": 0.004013435352243177,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -2872,20 +2879,20 @@
       "reason": "error x impact weighting",
       "neurons": [
         {
-          "neuronUuid": "00000008-0000-4000-8000-000000000000",
-          "weight": 0.0000010000108400232067
+          "neuronUuid": "output-0",
+          "weight": 0.0015537275317347755
         },
         {
-          "neuronUuid": "00000007-0000-4000-8000-000000000000",
-          "weight": 0.000001
+          "neuronUuid": "0000000c-0000-4000-8000-000000000000",
+          "weight": 0.0004730702651110055
         },
         {
-          "neuronUuid": "00000003-0000-4000-8000-000000000000",
-          "weight": 0.0000010000108400232067
+          "neuronUuid": "00000002-0000-4000-8000-000000000000",
+          "weight": 0.0007737304046995697
         }
       ],
-      "totalWeight": 0.000013000119240255278,
-      "weightConcentrationRatio": 0.07692320520619855,
+      "totalWeight": 0.006214910126939102,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -3183,27 +3190,29 @@
       0.71425,
       0.158349,
       0.143129,
-      0.893756
+      0.893756,
+      0.09448,
+      0.632536
     ],
     "answer": {
       "mode": "weighted",
       "reason": "error x impact weighting",
       "neurons": [
         {
-          "neuronUuid": "0000000e-0000-4000-8000-000000000000",
-          "weight": 0.00000129655329798117
+          "neuronUuid": "00000004-0000-4000-8000-000000000000",
+          "weight": 0.001419634563414787
         },
         {
-          "neuronUuid": "0000000b-0000-4000-8000-000000000000",
-          "weight": 0.00000129655329798117
+          "neuronUuid": "output-0",
+          "weight": 0.001419634563414787
         },
         {
-          "neuronUuid": "00000009-0000-4000-8000-000000000000",
-          "weight": 0.00000129655329798117
+          "neuronUuid": "0000000d-0000-4000-8000-000000000000",
+          "weight": 0.00044352762640033436
         }
       ],
-      "totalWeight": 0.000019360590649142667,
-      "weightConcentrationRatio": 0.06696868507152619,
+      "totalWeight": 0.005678538253659148,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -3299,27 +3308,27 @@
       "neurons": [
         {
           "neuronUuid": "output-0",
-          "weight": 0.15157765471138965
+          "weight": 0.5835984784426671
         },
         {
           "neuronUuid": "output-1",
-          "weight": 0.15157765471138965
+          "weight": 0.5835984784426671
         },
         {
           "neuronUuid": "00000003-0000-4000-8000-000000000000",
-          "weight": 0.15157765471138965
+          "weight": 0.5835984784426671
         },
         {
           "neuronUuid": "00000001-0000-4000-8000-000000000000",
-          "weight": 0.1515776545776727
+          "weight": 0.15157765456105843
         },
         {
           "neuronUuid": "00000002-0000-4000-8000-000000000000",
-          "weight": 0.15157765471138965
+          "weight": 0.4320208238816085
         }
       ],
-      "totalWeight": 0.7578882734232313,
-      "weightConcentrationRatio": 0.20000000003528673,
+      "totalWeight": 2.3343939137706684,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     },
     "trace": {
@@ -3328,8 +3337,8 @@
       "selectionMethod": "all",
       "totalCandidates": 5,
       "selectedCount": 5,
-      "totalWeightedSum": 0.7578882734232313,
-      "weightConcentrationRatio": 0.20000000003528673,
+      "totalWeightedSum": 2.3343939137706684,
+      "weightConcentrationRatio": 0.25,
       "candidates": [
         {
           "neuronUuid": "output-0",
@@ -3482,27 +3491,27 @@
       "neurons": [
         {
           "neuronUuid": "output-0",
-          "weight": 0.12301179905723966
+          "weight": 0.31266171788890595
         },
         {
           "neuronUuid": "output-1",
-          "weight": 0.12301179905723966
+          "weight": 0.31266171788890595
         },
         {
           "neuronUuid": "00000001-0000-4000-8000-000000000000",
-          "weight": 0.12301179905723966
+          "weight": 0.31266171788890595
         },
         {
           "neuronUuid": "00000003-0000-4000-8000-000000000000",
-          "weight": 0.12301179905723966
+          "weight": 0.18964992219781335
         },
         {
           "neuronUuid": "00000002-0000-4000-8000-000000000000",
-          "weight": 0.12301179899198035
+          "weight": 0.12301179569109252
         }
       ],
-      "totalWeight": 0.615058995220939,
-      "weightConcentrationRatio": 0.2000000000212205,
+      "totalWeight": 1.2506468715556238,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -3608,27 +3617,27 @@
       "neurons": [
         {
           "neuronUuid": "00000002-0000-4000-8000-000000000000",
-          "weight": 0.10668926239298429
+          "weight": 1.372861386512683
         },
         {
           "neuronUuid": "output-0",
-          "weight": 0.10668926239298429
+          "weight": 1.372861386512683
         },
         {
           "neuronUuid": "output-1",
-          "weight": 0.10668926239298429
+          "weight": 1.372861386512683
         },
         {
           "neuronUuid": "00000003-0000-4000-8000-000000000000",
-          "weight": 0.10668926239298429
+          "weight": 1.2661721227356595
         },
         {
           "neuronUuid": "00000001-0000-4000-8000-000000000000",
-          "weight": 0.10668926200807118
+          "weight": 0.10668926377702326
         }
       ],
-      "totalWeight": 0.5334463115800083,
-      "weightConcentrationRatio": 0.20000000014431185,
+      "totalWeight": 5.491445546050732,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -3873,8 +3882,7 @@
     "draws": [
       0.958248,
       0.0598075,
-      0.888063,
-      0.417305
+      0.888063
     ],
     "answer": {
       "mode": "weighted",
@@ -3886,15 +3894,15 @@
         },
         {
           "neuronUuid": "00000001-0000-4000-8000-000000000000",
-          "weight": 0.1600000000000001
+          "weight": 0.8544917804381211
         },
         {
-          "neuronUuid": "output-1",
-          "weight": 0.16000000000000003
+          "neuronUuid": "00000003-0000-4000-8000-000000000000",
+          "weight": 0.37449178043812087
         }
       ],
-      "totalWeight": 1.1200000000000006,
-      "weightConcentrationRatio": 0.14285714285714288,
+      "totalWeight": 3.4179671217524845,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     },
     "trace": {
@@ -3903,8 +3911,8 @@
       "selectionMethod": "weighted",
       "totalCandidates": 7,
       "selectedCount": 3,
-      "totalWeightedSum": 1.1200000000000006,
-      "weightConcentrationRatio": 0.14285714285714288,
+      "totalWeightedSum": 3.4179671217524845,
+      "weightConcentrationRatio": 0.25,
       "candidates": [
         {
           "neuronUuid": "00000001-0000-4000-8000-000000000000",
@@ -3940,7 +3948,7 @@
           "potentialErrorReduction": 1.0119573888,
           "activationAffectPct": 53.37328,
           "weightedScore": 1.0240577567469142,
-          "selected": false
+          "selected": true
         },
         {
           "neuronUuid": "output-1",
@@ -3949,7 +3957,7 @@
           "potentialErrorReduction": 0.526,
           "activationAffectPct": 100,
           "weightedScore": 0.27667600000000003,
-          "selected": true
+          "selected": false
         },
         {
           "neuronUuid": "0000000b-0000-4000-8000-000000000000",
@@ -4256,19 +4264,19 @@
       "neurons": [
         {
           "neuronUuid": "00000001-0000-4000-8000-000000000000",
-          "weight": 0.16000000000000006
+          "weight": 0.16000000000000003
         },
         {
           "neuronUuid": "output-1",
-          "weight": 0.16000000000000006
+          "weight": 0.16000000000000003
         },
         {
           "neuronUuid": "00000006-0000-4000-8000-000000000000",
           "weight": 0.16000000000000003
         }
       ],
-      "totalWeight": 0.48000000000000015,
-      "weightConcentrationRatio": 0.33333333333333337,
+      "totalWeight": 0.4800000000000001,
+      "weightConcentrationRatio": 0.3333333333333333,
       "removals": []
     }
   },
@@ -4527,7 +4535,7 @@
       "neurons": [
         {
           "neuronUuid": "output-0",
-          "weight": 0.16000000000022416
+          "weight": 0.16000000000000003
         },
         {
           "neuronUuid": "00000001-0000-4000-8000-000000000000",
@@ -4535,11 +4543,11 @@
         },
         {
           "neuronUuid": "00000009-0000-4000-8000-000000000000",
-          "weight": 0.16000000000022416
+          "weight": 0.16000000000000003
         }
       ],
-      "totalWeight": 0.6400000000006725,
-      "weightConcentrationRatio": 0.25000000000008754,
+      "totalWeight": 0.6400000000000001,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -4833,15 +4841,15 @@
         },
         {
           "neuronUuid": "00000002-0000-4000-8000-000000000000",
-          "weight": 0.16000000000005749
+          "weight": 0.16000000000000003
         },
         {
           "neuronUuid": "output-0",
-          "weight": 0.16000000000005749
+          "weight": 0.16000000000000003
         }
       ],
-      "totalWeight": 0.6400000000001724,
-      "weightConcentrationRatio": 0.2500000000000225,
+      "totalWeight": 0.6400000000000001,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   },
@@ -5280,19 +5288,19 @@
       "neurons": [
         {
           "neuronUuid": "00000003-0000-4000-8000-000000000000",
-          "weight": 0.0000015755358462444715
+          "weight": 1.5755359716459657e-06
         },
         {
           "neuronUuid": "00000006-0000-4000-8000-000000000000",
-          "weight": 0.0000015755358462444715
+          "weight": 1.5755359716459657e-06
         },
         {
           "neuronUuid": "00000009-0000-4000-8000-000000000000",
-          "weight": 0.0000015755358462444658
+          "weight": 1.5755359716459657e-06
         }
       ],
-      "totalWeight": 0.000004726607538733409,
-      "weightConcentrationRatio": 0.3333333333333337,
+      "totalWeight": 4.726607914937897e-06,
+      "weightConcentrationRatio": 0.3333333333333333,
       "removals": []
     },
     "trace": {
@@ -5301,8 +5309,8 @@
       "selectionMethod": "all",
       "totalCandidates": 3,
       "selectedCount": 3,
-      "totalWeightedSum": 0.000004726607538733409,
-      "weightConcentrationRatio": 0.3333333333333337,
+      "totalWeightedSum": 4.726607914937897e-06,
+      "weightConcentrationRatio": 0.3333333333333333,
       "candidates": [
         {
           "neuronUuid": "00000003-0000-4000-8000-000000000000",
@@ -5328,7 +5336,7 @@
           "impact": 0.010995629,
           "potentialErrorReduction": 0.0022552035079,
           "activationAffectPct": 1.0995629,
-          "weightedScore": 0.000005085942862044466,
+          "weightedScore": 5.085942862044466e-06,
           "selected": true
         }
       ],
@@ -5540,19 +5548,19 @@
       "neurons": [
         {
           "neuronUuid": "00000006-0000-4000-8000-000000000000",
-          "weight": 0.00221943632428319
+          "weight": 0.002219436330510566
         },
         {
           "neuronUuid": "00000009-0000-4000-8000-000000000000",
-          "weight": 0.00221943632428319
+          "weight": 0.002219436330510566
         },
         {
           "neuronUuid": "00000003-0000-4000-8000-000000000000",
-          "weight": 0.0022194363242831897
+          "weight": 0.002219436330510566
         }
       ],
-      "totalWeight": 0.00665830897284957,
-      "weightConcentrationRatio": 0.33333333333333337,
+      "totalWeight": 0.006658308991531698,
+      "weightConcentrationRatio": 0.3333333333333333,
       "removals": []
     }
   },
@@ -7234,7 +7242,7 @@
       "output-1": 4.992
     },
     "count": 5,
-    "costOfGrowth": 0.00001,
+    "costOfGrowth": 1e-05,
     "draws": [
       0.896018,
       0.0836184,
@@ -7247,28 +7255,28 @@
       "reason": "error x impact weighting",
       "neurons": [
         {
-          "neuronUuid": "00000012-0000-4000-8000-000000000000",
-          "weight": 0.00004419212731905096
+          "neuronUuid": "0000000c-0000-4000-8000-000000000000",
+          "weight": 0.23515650200231322
         },
         {
-          "neuronUuid": "0000000e-0000-4000-8000-000000000000",
-          "weight": 0.00004419212731905096
+          "neuronUuid": "output-0",
+          "weight": 2.1520596601
         },
         {
-          "neuronUuid": "0000003c-0000-4000-8000-000000000000",
-          "weight": 0.00004419212731905096
+          "neuronUuid": "00000001-0000-4000-8000-000000000000",
+          "weight": 0.35100665825342386
         },
         {
-          "neuronUuid": "00000023-0000-4000-8000-000000000000",
-          "weight": 0.00004419212731905096
+          "neuronUuid": "00000010-0000-4000-8000-000000000000",
+          "weight": 0.970009398253797
         },
         {
-          "neuronUuid": "0000004f-0000-4000-8000-000000000000",
-          "weight": 0.00004419212731905096
+          "neuronUuid": "0000000b-0000-4000-8000-000000000000",
+          "weight": 0.04420144847064798
         }
       ],
-      "totalWeight": 0.002786813984431662,
-      "weightConcentrationRatio": 0.01585758057980444,
+      "totalWeight": 15.95462363578547,
+      "weightConcentrationRatio": 0.25,
       "removals": []
     }
   }

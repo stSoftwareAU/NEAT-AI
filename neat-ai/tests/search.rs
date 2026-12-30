@@ -96,6 +96,8 @@ fn setting(recorded: &JsonValue, files: usize) -> (TempDir, Search) {
     (folder, search)
 }
 
+/// In one thing the recorded logs are not the TypeScript's: a pass no longer
+/// draws from the neurons that had their turn (#4588).
 #[test]
 fn a_search_goes_as_the_typescripts_did() {
     let recorded = recorded();
@@ -317,6 +319,38 @@ fn the_same_seed_makes_the_same_choices() {
         first.iter().any(|found| *found != first[0]),
         "every seed made the same choices"
     );
+}
+
+/// The output weights are far apart, so a few neurons have most of the error.
+#[test]
+fn every_pass_looks_at_new_neurons() {
+    let neurons = (0..100).map(|at| {
+        format!(r#"{{"type":"hidden","uuid":"hidden-{at}","squash":"TANH","bias":0.01}},"#)
+    });
+    let synapses = (0..100).map(|at| {
+        let weight = 10_f64.powf(f64::from(at) / 33.0 - 2.0);
+        format!(
+            r#"{{"fromUUID":"input-{}","toUUID":"hidden-{at}","weight":1}},
+               {{"fromUUID":"hidden-{at}","toUUID":"output-0","weight":{weight}}}"#,
+            at % 2
+        )
+    });
+    let creature = format!(
+        r#"{{"input":2,"output":1,"neurons":[{}
+            {{"type":"output","uuid":"output-0","squash":"IDENTITY","bias":0}}],
+            "synapses":[{}]}}"#,
+        neurons.collect::<String>(),
+        synapses.collect::<Vec<_>>().join(",")
+    );
+    let (_folder, mut search) = setting(&recorded(), 4);
+    search.creature = Arc::new(Creature::from_json(&creature).expect("a valid creature"));
+    search.neurons = 6;
+    for seed in 1..=3 {
+        search.seed = Some(seed);
+        let found = search.run(&Control::default()).expect("a search");
+        assert_eq!(found.effort.retries, 10, "seed {seed}");
+        assert_eq!(found.effort.neurons, 66, "seed {seed}");
+    }
 }
 
 #[test]
