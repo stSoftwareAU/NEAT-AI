@@ -5,15 +5,15 @@
  * population sorting by score, and verbose logging utilities.
  */
 
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertThrows,
+} from "@std/assert";
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
-import {
-  computeAverageScore,
-  logVerbose,
-  makeElitists,
-  sortCreaturesByScore,
-} from "@architecture/ElitismUtils.ts";
+import { logVerbose, rankGeneration } from "@architecture/ElitismUtils.ts";
 
 /**
  * Helper to create a scored creature.
@@ -25,199 +25,62 @@ function makeScoredCreature(score: number): Creature {
   return creature;
 }
 
-// --- sortCreaturesByScore tests ---
+/** The scores of some creatures. */
+function scores(creatures: Creature[]): (number | undefined)[] {
+  return creatures.map((creature) => creature.score);
+}
 
-Deno.test("sortCreaturesByScore - sorts descending by score", () => {
-  const creatures = [
-    makeScoredCreature(0.3),
-    makeScoredCreature(0.9),
-    makeScoredCreature(0.1),
-    makeScoredCreature(0.7),
-  ];
-
-  sortCreaturesByScore(creatures);
-
-  assertEquals(creatures[0].score, 0.9);
-  assertEquals(creatures[1].score, 0.7);
-  assertEquals(creatures[2].score, 0.3);
-  assertEquals(creatures[3].score, 0.1);
+Deno.test("rankGeneration - puts the best first, in the same array", () => {
+  const creatures = [0.2, 0.9, -5, 0.9].map(makeScoredCreature);
+  const [low, best, lowest, equal] = creatures;
+  const { averageScore } = rankGeneration(creatures);
+  assertEquals(creatures, [best, equal, low, lowest]);
+  assertAlmostEquals(averageScore, -0.75);
 });
 
-Deno.test("sortCreaturesByScore - single creature returns same array", () => {
-  const creatures = [makeScoredCreature(0.5)];
-  const result = sortCreaturesByScore(creatures);
-
-  assertEquals(result.length, 1);
-  assertEquals(result[0].score, 0.5);
-});
-
-Deno.test("sortCreaturesByScore - equal scores maintains stable order", () => {
-  const c1 = makeScoredCreature(0.5);
-  const c2 = makeScoredCreature(0.5);
-  const creatures = [c1, c2];
-
-  sortCreaturesByScore(creatures);
-
-  // Both should still be present
-  assertEquals(creatures.length, 2);
-  assertEquals(creatures[0].score, 0.5);
-  assertEquals(creatures[1].score, 0.5);
-});
-
-Deno.test("sortCreaturesByScore - handles negative scores", () => {
-  const creatures = [
-    makeScoredCreature(-0.5),
-    makeScoredCreature(0.5),
-    makeScoredCreature(-0.1),
-  ];
-
-  sortCreaturesByScore(creatures);
-
-  assertEquals(creatures[0].score, 0.5);
-  assertEquals(creatures[1].score, -0.1);
-  assertEquals(creatures[2].score, -0.5);
-});
-
-Deno.test("sortCreaturesByScore - returns the same array reference", () => {
-  const creatures = [makeScoredCreature(0.5)];
-  const result = sortCreaturesByScore(creatures);
-  assert(result === creatures, "Should sort in-place and return same array");
-});
-
-// --- makeElitists tests ---
-
-Deno.test("makeElitists - returns top creatures from sorted population", () => {
-  const creatures = [
-    makeScoredCreature(0.9),
-    makeScoredCreature(0.7),
-    makeScoredCreature(0.5),
-    makeScoredCreature(0.3),
-  ];
-
-  const result = makeElitists(creatures, 2);
-
-  assertEquals(result.elitists.length, 2);
-  assertEquals(result.elitists[0].score, 0.9);
-  assertEquals(result.elitists[1].score, 0.7);
-});
-
-Deno.test("makeElitists - defaults to size 1", () => {
-  const creatures = [
-    makeScoredCreature(0.9),
-    makeScoredCreature(0.5),
-  ];
-
-  const result = makeElitists(creatures);
-
-  assertEquals(result.elitists.length, 1);
-  assertEquals(result.elitists[0].score, 0.9);
-});
-
-Deno.test("makeElitists - clamps size to population length", () => {
-  const creatures = [
-    makeScoredCreature(0.9),
-    makeScoredCreature(0.5),
-  ];
-
-  const result = makeElitists(creatures, 10);
-
-  assertEquals(result.elitists.length, 2);
-});
-
-Deno.test("makeElitists - throws for empty population", () => {
-  assertThrows(
-    () => makeElitists([]),
-    Error,
-    "Population must have creatures",
+Deno.test("rankGeneration - keeps the best and trains the best", () => {
+  const creatures = [1, 2, 3, 4].map(makeScoredCreature);
+  const usual = rankGeneration([...creatures]);
+  assertEquals([scores(usual.elitists), scores(usual.toTrain)], [[4], []]);
+  const asked = rankGeneration([...creatures], { elitism: 3, trainPerGen: 2 });
+  assertEquals(
+    [scores(asked.elitists), scores(asked.toTrain)],
+    [[4, 3, 2], [4, 3]],
   );
+  const most = rankGeneration([...creatures], {
+    elitism: 9,
+    trainPerGen: Infinity,
+  });
+  assertEquals([most.elitists.length, most.toTrain.length], [4, 4]);
 });
 
-Deno.test("makeElitists - throws for size 0", () => {
-  const creatures = [makeScoredCreature(0.5)];
+Deno.test("rankGeneration - the first generation keeps two", () => {
+  const creatures = [1, 2, 3].map(makeScoredCreature);
+  const { elitists } = rankGeneration(creatures, { first: true });
+  assertEquals(scores(elitists), [3, 2]);
+});
+
+Deno.test("rankGeneration - a creature without a score is last and not trained", () => {
+  const unscored = new Creature(2, 1);
+  const creatures = [unscored, makeScoredCreature(-Infinity), 1, 2]
+    .map((made) => typeof made === "number" ? makeScoredCreature(made) : made);
+  const { toTrain, averageScore } = rankGeneration(creatures, {
+    trainPerGen: 4,
+  });
+  assertEquals(scores(creatures), [2, 1, undefined, -Infinity]);
+  assertEquals(scores(toTrain), [2, 1]);
+  assertEquals(averageScore, -Infinity);
+});
+
+Deno.test("rankGeneration - refuses an empty generation", () => {
   assertThrows(
-    () => makeElitists(creatures, 0),
-    Error,
-  );
-});
-
-Deno.test("makeElitists - throws for non-integer size", () => {
-  const creatures = [makeScoredCreature(0.5)];
-  assertThrows(
-    () => makeElitists(creatures, 1.5),
-    Error,
-  );
-});
-
-// Issue #2753: averageScore is now always computed, even when verbose is false,
-// so the public `generation_complete` event never emits NaN. The previous test
-// documented the old (buggy) NaN-when-not-verbose behaviour and has been
-// updated to assert the finite average is always available.
-Deno.test("makeElitists - averageScore is computed when not verbose", () => {
-  const creatures = [
-    makeScoredCreature(0.8),
-    makeScoredCreature(0.6),
-  ];
-  const result = makeElitists(creatures, 1, false);
-
-  assert(
-    Number.isFinite(result.averageScore),
-    "averageScore should be finite when not verbose",
-  );
-  assertEquals(result.averageScore, 0.7);
-});
-
-Deno.test("makeElitists - averageScore is computed when verbose", () => {
-  const creatures = [
-    makeScoredCreature(0.8),
-    makeScoredCreature(0.6),
-  ];
-
-  const result = makeElitists(creatures, 1, true);
-
-  assertEquals(result.averageScore, 0.7);
-});
-
-// --- computeAverageScore tests (Issue #2753) ---
-
-Deno.test("computeAverageScore - returns mean of population scores", () => {
-  const creatures = [
-    makeScoredCreature(0.8),
-    makeScoredCreature(0.6),
-    makeScoredCreature(0.4),
-  ];
-
-  assertEquals(computeAverageScore(creatures), 0.6);
-});
-
-Deno.test("computeAverageScore - single creature returns its score", () => {
-  assertEquals(computeAverageScore([makeScoredCreature(0.42)]), 0.42);
-});
-
-Deno.test("computeAverageScore - throws for empty population", () => {
-  assertThrows(
-    () => computeAverageScore([]),
+    () => rankGeneration([]),
     Error,
     "Population must have creatures",
   );
 });
 
 // --- logVerbose tests ---
-
-Deno.test("logVerbose - calculates average score", () => {
-  const creatures = [
-    makeScoredCreature(0.8),
-    makeScoredCreature(0.6),
-    makeScoredCreature(0.4),
-  ];
-
-  const avg = logVerbose(creatures);
-
-  const expected = (0.8 + 0.6 + 0.4) / 3;
-  assert(
-    Math.abs(avg - expected) < 1e-10,
-    `Average ${avg} should be close to ${expected}`,
-  );
-});
 
 Deno.test("logVerbose - marks trained creatures as notified", () => {
   const creature = makeScoredCreature(0.8);
@@ -235,17 +98,15 @@ Deno.test("logVerbose - skips already-notified creatures", () => {
   addTag(creature, "untrained-error", "0.5");
   addTag(creature, "notified", "Yes");
 
-  // Should not throw or re-process
-  const avg = logVerbose([creature]);
-  assertEquals(avg, 0.8);
+  logVerbose([creature]);
+  assertEquals(getTag(creature, "trainMsg"), null);
 });
 
 Deno.test("logVerbose - handles creatures without trainID", () => {
   const creature = makeScoredCreature(0.5);
 
-  // Should not throw for creatures without trainID
-  const avg = logVerbose([creature]);
-  assertEquals(avg, 0.5);
+  logVerbose([creature]);
+  assertEquals(getTag(creature, "notified"), null);
 });
 
 Deno.test("logVerbose - sets trainMsg tag for trained creatures", () => {
@@ -262,4 +123,13 @@ Deno.test("logVerbose - sets trainMsg tag for trained creatures", () => {
     typeof trainMsg === "string" && trainMsg.length > 0,
     "trainMsg should be a non-empty string",
   );
+});
+
+Deno.test("logVerbose - a creature made by a CRISPR is compared with its source", () => {
+  const [source, made] = [0.4, 0.8].map(makeScoredCreature);
+  source.uuid = "source";
+  addTag(made, "CRISPR-SOURCE", "source");
+  logVerbose([source, made]);
+  assertEquals(getTag(made, "notified"), "Yes");
+  assertEquals(getTag(source, "notified"), null);
 });

@@ -1,7 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { Creature } from "../../mod.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 
 function loadFixture(name: string): Creature {
   const json = JSON.parse(
@@ -74,16 +73,14 @@ Deno.test("GRQ-25-1 and Europa have same input/output counts", () => {
   );
 });
 
-Deno.test("GRQ-25-1 and Europa have zero genetic compatibility", () => {
+Deno.test("GRQ-25-1 and Europa share no hidden neuron", () => {
   const grq = loadFixture("grq-25-1-sample");
   const europa = loadFixture("europa-sample");
 
-  const compatibility = geneticCompatibility(grq, europa);
-  assertEquals(
-    compatibility,
-    0,
-    `Expected zero genetic compatibility, got ${compatibility}`,
+  const shared = grq.getHiddenNeuronWireKeys().intersection(
+    europa.getHiddenNeuronWireKeys(),
   );
+  assertEquals(shared, new Set());
 });
 
 Deno.test("GRQ-25-1 is sparse and deep relative to Europa", () => {

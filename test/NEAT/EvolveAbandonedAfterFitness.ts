@@ -54,7 +54,7 @@ async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
  * Build a populated Neat whose members already carry distinct, ascending
  * scores. `Fitness.calculate` leaves scored creatures alone, so the
  * population order (ascending) is the exact opposite of the best-first order
- * `sortCreaturesByScore` would impose — a re-sort is therefore detectable.
+ * `rankGeneration` would impose — a re-sort is therefore detectable.
  */
 async function buildScoredNeat(workers: WorkerHandler[]): Promise<Neat> {
   const seedCreature = new Creature(2, 1, { layers: [{ count: 3 }] });

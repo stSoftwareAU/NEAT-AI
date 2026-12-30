@@ -117,7 +117,7 @@ async function removeIfExists(path: string): Promise<void> {
  * Issue #4052: the membership and order of `source.population` are
  * snapshotted at entry. A generation abandoned past the hard deadline may
  * still be running in the background and can reorder `source.population` in
- * place (e.g. `sortCreaturesByScore`) while this write awaits its batches;
+ * place (e.g. `rankGeneration`) while this write awaits its batches;
  * iterating the live array would then duplicate some members and silently
  * drop others.
  *

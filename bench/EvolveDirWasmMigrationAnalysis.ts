@@ -25,7 +25,6 @@ import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Offspring } from "@architecture/Offspring.ts";
-import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 import { Costs } from "@costs";
 
 // ── Test fixtures ──────────────────────────────────────────────────────────
@@ -136,31 +135,6 @@ Deno.bench({
     const target = new Float32Array(10).fill(0.5);
     const output = new Float32Array(10).fill(0.6);
     cost.calculate(target, output);
-  },
-});
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Operation 3: Genetic Compatibility (used during breeding / speciation)
-//
-// Runs in NEAT-AI-core (Issue #4477), for one implementation and not for speed.
-// ═══════════════════════════════════════════════════════════════════════════
-
-Deno.bench({
-  name: "Op3 Compatibility: same pair",
-  group: "genetic-compatibility",
-  baseline: true,
-  fn() {
-    geneticCompatibility(smallMum, smallDad);
-  },
-});
-
-Deno.bench({
-  name: "Op3 Compatibility: fresh creatures",
-  group: "genetic-compatibility",
-  fn() {
-    const a = createCreature(5, 3, [{ count: 8 }]);
-    const b = createCreature(5, 3, [{ count: 6 }]);
-    geneticCompatibility(a, b);
   },
 });
 

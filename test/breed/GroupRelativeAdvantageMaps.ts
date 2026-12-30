@@ -8,7 +8,7 @@ import { assert, assertEquals } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { Genus } from "@neat/Genus.ts";
-import { buildCohortStdContext } from "@breed/ParentSelection.ts";
+import { buildCohortStdContext } from "@neat/CohortStd.ts";
 
 function makeCreature(
   hiddenUuid: string,

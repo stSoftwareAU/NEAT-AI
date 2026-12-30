@@ -11,20 +11,13 @@
  *    (the fitness evaluation hot path)
  * 2. Breeding produces valid offspring (the dominant 50-60% time hotspot)
  * 3. Mutation produces valid creatures (the mutation phase)
- * 4. Genetic compatibility returns correct scores
- * 5. WASM activation functions work for all standard squash types
+ * 4. WASM activation functions work for all standard squash types
  */
 
-import {
-  assert,
-  assertEquals,
-  assertGreater,
-  assertLessOrEqual,
-} from "@std/assert";
+import { assert, assertEquals, assertGreater } from "@std/assert";
 import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { Offspring } from "@architecture/Offspring.ts";
-import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 import { Costs } from "@costs";
 import {
   createSeededRng,
@@ -217,45 +210,7 @@ Deno.test(
   },
 );
 
-// ─── 4. Genetic Compatibility (Cache-Dominated — Not WASM) ────────────────
-
-Deno.test(
-  "WASM evolveDir coverage: genetic compatibility score range",
-  () => {
-    const creatureA = createTestCreature(3, 2, [{ count: 5 }]);
-    const creatureB = createTestCreature(3, 2, [{ count: 5 }]);
-
-    const compatibility = geneticCompatibility(creatureA, creatureB);
-
-    assertGreater(
-      compatibility,
-      -0.01,
-      "Compatibility should be non-negative",
-    );
-    assertLessOrEqual(
-      compatibility,
-      1.0,
-      "Compatibility should be at most 1.0",
-    );
-  },
-);
-
-Deno.test(
-  "WASM evolveDir coverage: self-compatibility is perfect",
-  () => {
-    const creature = createTestCreature(3, 2, [{ count: 8 }]);
-
-    // A creature should have perfect compatibility with itself
-    const selfCompat = geneticCompatibility(creature, creature);
-    assertEquals(
-      selfCompat,
-      1.0,
-      "Self-compatibility should be 1.0",
-    );
-  },
-);
-
-// ─── 5. Mutation Phase (Trivially Fast — Not WASM) ─────────────────────────
+// ─── 4. Mutation Phase (Trivially Fast — Not WASM) ─────────────────────────
 
 Deno.test(
   "WASM evolveDir coverage: mutation preserves creature validity",
@@ -297,7 +252,7 @@ Deno.test(
   },
 );
 
-// ─── 6. De-duplication Phase (Bloom Filter — Not WASM) ─────────────────────
+// ─── 5. De-duplication Phase (Bloom Filter — Not WASM) ─────────────────────
 
 Deno.test(
   "WASM evolveDir coverage: creatures have deterministic UUIDs",

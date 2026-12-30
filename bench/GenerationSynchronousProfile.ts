@@ -11,9 +11,7 @@ import { DeDuplicator } from "@architecture/DeDuplicator.ts";
 import { Breed } from "@breed/Breed.ts";
 import { BreedingSubPhaseAccumulator } from "@breed/BreedingSubPhaseAccumulator.ts";
 import { createCompatibleFatherFromCreatures } from "@breed/Father.ts";
-import { FitnessRanking } from "@breed/FitnessRanking.ts";
-import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
-import { selectParent } from "@breed/ParentSelection.ts";
+import { ParentPairs } from "@breed/ParentPairs.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Mutation } from "@neat/Mutation.ts";
 import { Genus } from "@neat/Genus.ts";
@@ -67,9 +65,10 @@ async function main(): Promise<void> {
     genus.addCreature(mother);
     genus.addCreature(father);
   });
-  const ranking = new FitnessRanking(genus.population);
-  measure("parent selection", () => selectParent(ranking, config));
-  measure("genetic distance", () => geneticCompatibility(mother, father));
+  measure(
+    "parents, with the father's copy",
+    () => new ParentPairs(genus, config, 1).next(),
+  );
   const compatible = measure(
     "compatible father",
     () =>

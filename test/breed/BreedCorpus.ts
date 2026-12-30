@@ -4,7 +4,6 @@
  */
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { createCompatibleFatherFromCreatures } from "@breed/Father.ts";
-import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 import { Creature } from "@creature";
 import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
 
@@ -16,18 +15,11 @@ export interface Case<Expected> {
   expected: Expected;
 }
 
-/** `expected` is the value `geneticCompatibility` returns. */
-export type DistanceCase = Case<number>;
-
 /** `expected` is the father with the names that he takes from the mother. */
 export interface AlignmentCase extends Case<CreatureExport> {
   syntheticAlignmentThreshold: number;
 }
 
-export const DISTANCE = new URL(
-  "../fixtures/breed/distance/cases.json",
-  import.meta.url,
-);
 export const ALIGNMENT = new URL(
   "../fixtures/breed/alignment/cases.json",
   import.meta.url,
@@ -39,10 +31,6 @@ export function readCases<T>(file: URL): T[] {
 
 function load(creature: CreatureExport): Creature {
   return Creature.fromJSON(structuredClone(creature));
-}
-
-export function distance(a: CreatureExport, b: CreatureExport): number {
-  return geneticCompatibility(load(a), load(b));
 }
 
 export function aligned(
