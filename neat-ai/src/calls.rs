@@ -38,9 +38,11 @@ mod cycle;
 mod design;
 mod focus;
 mod index;
+mod kept;
 mod recording;
 mod replay;
 mod search;
+mod species;
 #[cfg(test)]
 mod tests;
 mod tuning;
@@ -86,6 +88,14 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "tuning.result" => tuning::result(&request)?,
         "tuning.take" => tuning::take(&request)?,
         "tuning.end" => tuning::end(&request)?,
+        "species.likeness" => species::likeness(&request)?,
+        "species.statistics" => species::statistics(&request)?,
+        "species.add" => species::add(&request)?,
+        "species.measure" => species::measure(&request)?,
+        "species.closest" => species::closest(&request)?,
+        "species.follow" => species::follow(&request)?,
+        "species.share" => species::share(&request)?,
+        "species.end" => species::end(&request)?,
         // The TypeScript package stopped making the calls below with Issue #4473 or
         // before. Older packages still do, and `tests.rs` keeps them working. They go
         // with version 1 of the contract.

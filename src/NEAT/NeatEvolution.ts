@@ -24,7 +24,6 @@ import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
 import { buildCohortStdContext } from "@breed/ParentSelection.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { allocateBreedingQuotas } from "@neat/BreedingQuotas.ts";
-import { applyStagnationToQuotas } from "@neat/SpeciesPlateauDetector.ts";
 import { Genus } from "@neat/Genus.ts";
 import { checkMemoryAndEvict, logMemoryUsage } from "@neat/MemoryMonitor.ts";
 import { createMemoryPressureSink } from "@neat/createMemoryPressureSink.ts";
@@ -537,12 +536,8 @@ export async function evolve(
   // adjusted (fitness-shared) fitness for every species.
   genus.updateSpeciesStatistics();
 
-  // Issue #2454: Record per-species best fitness for stagnation
-  // detection. The detector is a no-op when
-  // `speciesStagnation.enabled` is false. Prune history for species
-  // that have disappeared so memory does not leak across long runs.
+  // Issue #2454: Record per-species best fitness for stagnation detection.
   neat.speciesPlateauDetector.recordGeneration(genus);
-  neat.speciesPlateauDetector.pruneAbsent(genus.speciesMap.keys());
 
   // Issue #1615 / #2452: Emit species_adjusted event with per-species
   // summary for diversity-aware features and external observability.
@@ -895,10 +890,7 @@ export async function evolve(
   // progressing. The transformation preserves the total quota count
   // so the breeding budget is unchanged.
   if (speciesQuotas && neat.config.speciesStagnation.enabled) {
-    speciesQuotas = applyStagnationToQuotas(
-      speciesQuotas,
-      neat.speciesPlateauDetector,
-    );
+    speciesQuotas = neat.speciesPlateauDetector.applyToQuotas(speciesQuotas);
   }
   let breedingPhase: EventLoopWatchdogPhase = "parent-selection";
   const rawBreedingPromise = parallelBreeding.breedBatch(

@@ -110,7 +110,9 @@ From #4456 it has fine tuning
 Design ([#4492](https://github.com/stSoftwareAU/NEAT-AI/issues/4492)). The
 options of evolution
 ([#4494](https://github.com/stSoftwareAU/NEAT-AI/issues/4494)) came next from
-#4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them.
+#4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them. The species
+([#4496](https://github.com/stSoftwareAU/NEAT-AI/issues/4496)) followed: which
+one a creature belongs to, how well each does, and which have stopped improving.
 
 ## 🔌 The smallest public interface
 

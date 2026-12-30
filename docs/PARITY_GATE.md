@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FineTuneCooperative<br/>+ ImproveSquashScan<br/>+ ImproveSquashCombine<br/>+ TacitKnowledge<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FineTuneCooperative<br/>+ Genus, Species<br/>+ SpeciesStatistics<br/>+ SpeciesPlateauDetector<br/>+ ImproveSquashScan<br/>+ ImproveSquashCombine<br/>+ TacitKnowledge<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -115,6 +115,10 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/breed/RustCrossoverParity.ts \
   test/breed/RustParentChoiceParity.ts \
   test/NEAT/FineTuneCooperative.ts \
+  test/NEAT/Genus.ts \
+  test/NEAT/Species.ts \
+  test/NEAT/SpeciesStatistics.ts \
+  test/NEAT/SpeciesPlateauDetector.ts \
   test/intelligentDesign/ImproveSquashScan.ts \
   test/intelligentDesign/ImproveSquashCombine.ts \
   test/intelligentDesign/TacitKnowledge.ts \
@@ -186,6 +190,11 @@ Runs the TypeScript-side tests that cross the native boundary:
   `Creature.discoveryReplayDir()` makes them, which moved to the `neat-ai` crate
   (Issue #4473): that what helped before helps again, that a change which no
   longer does is filed away, and that a deadline or an abort signal ends it.
+- `test/NEAT/Genus.ts`, `Species.ts`, `SpeciesStatistics.ts` and
+  `SpeciesPlateauDetector.ts` — the species, which moved to the `neat-ai` crate
+  (Issue #4496): which creatures share one, how well each does, and what one
+  gives up when it stops improving. That the keys are those of the TypeScript is
+  held by the crate's `src/species/tests.rs`, which step 3 runs.
 
 Step 3 holds these comparisons of discovery's parts with what the TypeScript
 recorded. The first three run twice: on the crate itself (`tests/`), and through
@@ -237,9 +246,10 @@ evaluation or damage an entry.
 > (`RustMutationParity.ts`), genetic distance (`RustDistanceParity.ts`), the
 > alignment of two parents (`RustAlignmentParity.ts`), the making of a child
 > (`RustCrossoverParity.ts`), the choice of parents
-> (`RustParentChoiceParity.ts`), fine tuning (`FineTuneCooperative.ts`),
-> Intelligent Design (`ImproveSquashScan.ts`, `ImproveSquashCombine.ts`,
-> `TacitKnowledge.ts`), the discovery search
+> (`RustParentChoiceParity.ts`), fine tuning (`FineTuneCooperative.ts`), the
+> species (`Genus.ts`, `Species.ts`, `SpeciesStatistics.ts`,
+> `SpeciesPlateauDetector.ts`), Intelligent Design (`ImproveSquashScan.ts`,
+> `ImproveSquashCombine.ts`, `TacitKnowledge.ts`), the discovery search
 > (`RecordDirectoryAnalysisOutcome.ts`), and whole discovery cycles and replays
 > (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`) — these are the only
 > TS-side surfaces that cross the native boundary in a way that could drift

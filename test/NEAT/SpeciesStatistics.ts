@@ -177,6 +177,8 @@ Deno.test(
       targetError: 0.001,
       populationSize: 10,
       threads: 1,
+      // Training needs a library that the parity gate does without.
+      trainPerGen: 0,
       onTrainingEvent: (event) => {
         events.push(event);
       },

@@ -1,0 +1,226 @@
+//! Creatures that are built alike are a species. They compete with each other for
+//! the places that their species gets, so that one good design doesn't crowd out
+//! the rest.
+
+use std::collections::HashMap;
+
+use icu_collator::Collator;
+use sha1::{Digest, Sha1};
+
+use crate::Error;
+use crate::random::write_uuid;
+
+mod stagnation;
+
+pub use stagnation::{History, Standing};
+
+/// The UUID namespace of a species, `1b671a64-40d5-491e-99b0-ac01ff1f5641`.
+const NAMESPACE: u128 = 0x1b67_1a64_40d5_491e_99b0_ac01_ff1f_5641;
+
+/// Creatures whose counts of hidden neurons fall in the same span of this size are
+/// alike.
+const NEURON_SPAN: usize = 10;
+
+/// The same for synapses per neuron.
+const SYNAPSE_SPAN: usize = 2;
+
+/// How large a creature is, and what its neurons compute.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Build {
+    /// Its neurons, without the inputs.
+    pub neurons: usize,
+    /// How many of those are outputs.
+    pub outputs: usize,
+    /// Its synapses.
+    pub synapses: usize,
+    /// Each squash with the number of neurons that have it, in any order.
+    pub squashes: Vec<(String, usize)>,
+}
+
+/// What two creatures of one species have in common.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Likeness {
+    /// Which span of `NEURON_SPAN` its hidden neurons are in.
+    pub neurons: usize,
+    /// Which span of `SYNAPSE_SPAN` its synapses per neuron are in.
+    pub connectivity: usize,
+    /// Each squash with `L` for one or two neurons, `M` for up to five and `H` for
+    /// more.
+    pub squashes: String,
+}
+
+impl Build {
+    /// What makes it like others.
+    pub fn likeness(&self) -> Likeness {
+        let collator = Collator::try_new(Default::default(), Default::default())
+            .expect("the root collation is compiled in");
+        let mut squashes: Vec<_> = self.squashes.iter().collect();
+        squashes.sort_by(|a, b| collator.compare(&a.0, &b.0));
+        let squashes = squashes.into_iter().map(|(squash, count)| {
+            let many = match count {
+                ..=2 => 'L',
+                3..=5 => 'M',
+                _ => 'H',
+            };
+            format!("{squash}:{many}")
+        });
+        Likeness {
+            neurons: self.neurons.saturating_sub(self.outputs) / NEURON_SPAN,
+            connectivity: self
+                .synapses
+                .checked_div(self.neurons * SYNAPSE_SPAN)
+                .unwrap_or(0),
+            squashes: squashes.collect::<Vec<_>>().join(","),
+        }
+    }
+}
+
+impl Likeness {
+    /// The key of the species, a UUID of version 5.
+    pub fn key(&self) -> String {
+        let Self {
+            neurons,
+            connectivity,
+            squashes,
+        } = self;
+        let mut hash = Sha1::new_with_prefix(NAMESPACE.to_be_bytes());
+        hash.update(format!("N{neurons}|C{connectivity}|{squashes}"));
+        let bytes = hash.finalize()[..16]
+            .try_into()
+            .expect("a SHA-1 has 20 bytes");
+        write_uuid(bytes, 5)
+    }
+}
+
+/// How well the members of a species do. Those whose score is not finite count
+/// towards the size alone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Statistics {
+    /// How many members there were when the scores were looked at.
+    pub size: usize,
+    /// The best score, or minus infinity when there is none.
+    pub best: f64,
+    /// The mean score, or 0 when there is none.
+    pub mean: f64,
+    /// The best score shared among all the members.
+    pub adjusted: f64,
+}
+
+impl Default for Statistics {
+    fn default() -> Self {
+        Self {
+            size: 0,
+            best: f64::NEG_INFINITY,
+            mean: 0.0,
+            adjusted: f64::NEG_INFINITY,
+        }
+    }
+}
+
+impl Statistics {
+    /// The statistics of a species whose members have these `scores`.
+    pub fn of(scores: &[f64]) -> Self {
+        let size = scores.len();
+        let finite = || scores.iter().copied().filter(|score| score.is_finite());
+        let counted = finite().count();
+        if counted == 0 {
+            return Self {
+                size,
+                ..Self::default()
+            };
+        }
+        let best = finite().fold(f64::NEG_INFINITY, f64::max);
+        Self {
+            size,
+            best,
+            mean: finite().fold(0.0, |sum, score| sum + score) / counted as f64,
+            adjusted: best / size as f64,
+        }
+    }
+}
+
+/// One species of a [`Genus`].
+#[derive(Debug, Clone)]
+pub struct Species {
+    /// What its members share.
+    pub key: String,
+    /// The places of its members in the genus, in the order they joined.
+    pub members: Vec<usize>,
+    /// How well they did when [`Genus::measure`] last looked.
+    pub statistics: Statistics,
+}
+
+/// The creatures of a generation, by species.
+#[derive(Debug, Default)]
+pub struct Genus {
+    /// The species, in the order that their first members joined.
+    species: Vec<Species>,
+    /// The neurons of each creature, in the order they joined.
+    neurons: Vec<usize>,
+    /// Where each species is, by its key.
+    by_key: HashMap<String, usize>,
+    /// Where the species of each creature is, by the creature's UUID.
+    by_creature: HashMap<String, usize>,
+}
+
+impl Genus {
+    /// Adds the creature `uuid` to the species it is like, and gives that species. A
+    /// creature that is there already stays as it is.
+    pub fn add(&mut self, uuid: &str, build: &Build) -> &Species {
+        if let Some(&at) = self.by_creature.get(uuid) {
+            return &self.species[at];
+        }
+        let key = build.likeness().key();
+        let at = *self.by_key.entry(key).or_insert_with_key(|key| {
+            self.species.push(Species {
+                key: key.clone(),
+                members: Vec::new(),
+                statistics: Statistics::default(),
+            });
+            self.species.len() - 1
+        });
+        self.species[at].members.push(self.neurons.len());
+        self.neurons.push(build.neurons);
+        self.by_creature.insert(uuid.to_string(), at);
+        &self.species[at]
+    }
+
+    /// The species, in the order that their first members joined.
+    pub fn species(&self) -> &[Species] {
+        &self.species
+    }
+
+    /// Takes the statistics of every species. `scores` has one for each creature, in
+    /// the order they joined.
+    pub fn measure(&mut self, scores: &[f64]) -> Result<(), Error> {
+        let (creatures, given) = (self.neurons.len(), scores.len());
+        if creatures != given {
+            return Err(Error::invalid(format!(
+                "{creatures} creatures do not go with {given} scores"
+            )));
+        }
+        for species in &mut self.species {
+            let scores: Vec<_> = species.members.iter().map(|&at| scores[at]).collect();
+            species.statistics = Statistics::of(&scores);
+        }
+        Ok(())
+    }
+
+    /// The species whose first member is nearest in size to a creature of `neurons`
+    /// neurons, but for the one that the creature `uuid` is in. Of two that are as
+    /// near it is the one with more members, or else the one that came first.
+    pub fn closest(&self, uuid: &str, neurons: usize) -> Option<&Species> {
+        let own = self.by_creature.get(uuid);
+        let others = self.species.iter().enumerate();
+        others
+            .filter(|(at, _)| own != Some(at))
+            .map(|(_, species)| species)
+            .min_by_key(|Species { members, .. }| {
+                let apart = self.neurons[members[0]].abs_diff(neurons);
+                (apart, std::cmp::Reverse(members.len()))
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests;

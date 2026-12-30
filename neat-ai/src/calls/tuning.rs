@@ -5,11 +5,11 @@
 //! creature at a time.
 
 use std::cell::Cell;
-use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::collections::VecDeque;
 
 use neat_core::{Creature, JsonValue};
 
+use super::kept::Kept;
 use super::search::control;
 use super::{Answer, Request, object};
 use crate::Error;
@@ -18,22 +18,14 @@ use crate::tuning::{
     Generation, Member, Outcomes, Partner, Peers, Remembering, Scored, Share, StepSize, Tuner,
 };
 
-/// The tunings that the caller has yet to end, by the name that it gave them.
-static TUNINGS: LazyLock<Mutex<HashMap<String, Arc<Mutex<Tuning>>>>> =
-    LazyLock::new(Mutex::default);
-
-fn tunings<T>(look: impl FnOnce(&mut HashMap<String, Arc<Mutex<Tuning>>>) -> T) -> T {
-    look(&mut TUNINGS.lock().unwrap_or_else(PoisonError::into_inner))
-}
+static TUNINGS: Kept<Tuning> = Kept::new();
 
 /// The tuning that `request` names. It starts empty.
 fn with<T>(
     request: &Request,
     work: impl FnOnce(&mut Tuning) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    let name = request.text("tuning")?.to_string();
-    let tuning = tunings(|tunings| Arc::clone(tunings.entry(name).or_default()));
-    work(&mut tuning.lock().unwrap_or_else(PoisonError::into_inner))
+    TUNINGS.with(request, "tuning", work)
 }
 
 #[derive(Default)]
@@ -188,8 +180,7 @@ pub(super) fn take(request: &Request) -> Answer {
 
 /// Drops a tuning. This has to come, also after a call that failed.
 pub(super) fn end(request: &Request) -> Answer {
-    let name = request.text("tuning")?;
-    tunings(|tunings| tunings.remove(name));
+    TUNINGS.end(request, "tuning")?;
     Ok(vec![])
 }
 

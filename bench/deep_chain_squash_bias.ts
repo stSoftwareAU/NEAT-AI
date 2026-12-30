@@ -11,8 +11,8 @@
  * - **It costs diversity** — a bias that narrows the squash mix has shrunk the
  *   search space, and the score finds that out later than the diagnostics do.
  *   So every run reports the population squash histogram
- *   (`src/NEAT/SquashHistogram.ts`) and species diversity
- *   (`src/NEAT/SpeciesDiversity.ts`) for both arms, on the same seed.
+ *   (`src/NEAT/SquashHistogram.ts`) and species diversity (species per
+ *   creature) for both arms, on the same seed.
  *
  * Both arms mutate the same creature from the same seed; the only difference is
  * `deepChainSquashBias`. `--focus chain` aims every draw at the run, which is
@@ -39,7 +39,6 @@ import { coreSquashOptions } from "@mutate/CoreOptions.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
 import { Genus } from "@neat/Genus.ts";
 import { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
-import { computeSpeciesDiversity } from "@neat/SpeciesDiversity.ts";
 import {
   computeSquashHistogram,
   type SquashHistogram,
@@ -438,10 +437,7 @@ function runArm(
     distinctSquashes: Object.keys(histogram).length,
     entropyBits: histogramEntropyBits(histogram),
     speciesCount: genus.speciesMap.size,
-    speciesDiversity: computeSpeciesDiversity(
-      genus.speciesMap.size,
-      population.length,
-    ),
+    speciesDiversity: genus.speciesMap.size / population.length,
     chainBlockingMembers,
     chainMembers,
   };
