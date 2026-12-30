@@ -236,7 +236,6 @@
     "test/breed/BreedBehavioural.ts": 0.149,
     "test/breed/BreedCaching.ts": 0.099,
     "test/breed/BreedingSubPhaseTiming.ts": 0.331,
-    "test/breed/CompatibilityGating.ts": 0.06,
     "test/breed/FatherDegenerateInputs.ts": 0.007,
     "test/breed/FitnessSharing.ts": 0.03,
     "test/breed/GroupRelativeAdvantageMaps.ts": 0.012,
