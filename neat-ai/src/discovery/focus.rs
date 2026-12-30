@@ -3,7 +3,7 @@
 //! Looking at every neuron takes too long. So a few are drawn at random, and
 //! those that could take away more of the error are drawn more often.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use neat_ai_discovery::{RankFocusNeuronsInput, RemovalCandidateJson, rank_focus_neurons_typed};
@@ -15,11 +15,12 @@ use crate::Error;
 use crate::js_text::{number, to_fixed};
 use crate::random::shuffle;
 
-/// The ranking gives at least this many neurons, for the draw to have a choice.
+/// The ranking gives at least this many neurons that were not looked at yet, for
+/// the draw to have a choice.
 const RANKED: usize = 64;
 
-/// How often the weights are evened out, at the most.
-const ROUNDS: usize = 100;
+/// The largest part of all the weight that one neuron may have.
+const LARGEST_SHARE: f64 = 0.25;
 
 /// How many of the chosen neurons the log names.
 const NAMED: usize = 3;
@@ -119,6 +120,8 @@ pub struct FocusSelection<'a> {
     pub recording: &'a Path,
     /// The absolute error of each neuron, over all that was recorded, by UUID.
     pub recorded_errors: &'a HashMap<&'a str, f64>,
+    /// The neurons that were looked at already, by UUID. They are not chosen again.
+    pub tried: &'a HashSet<String>,
     /// How many neurons to choose, one or more.
     pub count: usize,
     /// How much error a change has to take away to be worth it.
@@ -148,12 +151,23 @@ impl FocusSelection<'_> {
         let ranked = viable.len();
         let cost = self.cost_of_growth;
         viable.retain(|neuron| neuron.potential() >= cost);
-        if viable.is_empty() {
-            log.warn(format!(
-                "All {ranked} neurons have potentialErrorReduction below costOfGrowth ({}). \
-                 No viable neurons for add mode.",
-                number(cost)
-            ));
+        if ranked == 0 {
+            // All had their turn.
+        } else if viable.is_empty() {
+            // After the first pass this is how a search ends that had time for all.
+            let (level, left) = if self.tried.is_empty() {
+                (Level::Warn, "")
+            } else {
+                (Level::Info, " that are left")
+            };
+            log.say(
+                level,
+                format!(
+                    "All {ranked} neurons{left} have potentialErrorReduction below costOfGrowth \
+                     ({}). No viable neurons for add mode.",
+                    number(cost)
+                ),
+            );
         } else if viable.len() < ranked {
             log.say(
                 Level::Debug,
@@ -209,7 +223,7 @@ impl FocusSelection<'_> {
         let answer = rank_focus_neurons_typed(RankFocusNeuronsInput {
             parquet_file: recording.to_string(),
             creature: engine::creature(self.creature),
-            max_results: Some(self.count.max(RANKED)),
+            max_results: Some(self.count.max(RANKED) + self.tried.len()),
             cost_of_growth: None,
             task_descriptor: None,
             analysis_deadline_ms: None,
@@ -227,7 +241,7 @@ impl FocusSelection<'_> {
         let ranked = answer.neurons.unwrap_or_default().into_iter();
         // The ranking knows the creature's shape alone, so the error has to come
         // from the recording.
-        let ranked: Vec<_> = ranked
+        let mut ranked: Vec<_> = ranked
             .map(|neuron| Ranked {
                 total_error: self.error(&neuron.neuron_uuid),
                 neuron_uuid: neuron.neuron_uuid,
@@ -244,7 +258,10 @@ impl FocusSelection<'_> {
                 answer.duration_ms.unwrap_or_default()
             ),
         );
-        if ranked.iter().all(|neuron| neuron.total_error == 0.0) {
+        // They are left out before the draw. Their weights would take most of it, and
+        // a pass that draws nothing new ends the search.
+        ranked.retain(|neuron| !self.tried.contains(&neuron.neuron_uuid));
+        if !ranked.is_empty() && ranked.iter().all(|neuron| neuron.total_error == 0.0) {
             log.warn(format!(
                 "Focus ranking returned {} neuron(s), and none of them has a recorded error; \
                  error-weighted selection cannot rank them.",
@@ -269,16 +286,16 @@ impl FocusSelection<'_> {
 }
 
 /// The weight of each neuron in the draw: how much error could go beyond the
-/// `cost`, squared. Then no neuron gets more than an equal part, or one alone
-/// could have nearly every draw.
+/// `cost`, squared. One alone could then have nearly every draw, so none keeps
+/// more than its [`LARGEST_SHARE`].
 fn weights(viable: &[Ranked], cost: f64, log: &mut Log) -> Vec<f64> {
     let raw = viable.iter().map(|neuron| {
         let gain = (neuron.potential() - cost).max(cost);
         gain * gain
     });
     let raw: Vec<_> = raw.collect();
-    let even = even_out(&raw);
-    let (before, after) = (concentration(&raw), concentration(&even));
+    let capped = cap(&raw);
+    let (before, after) = (concentration(&raw), concentration(&capped));
     if before > after {
         log.say(
             Level::Debug,
@@ -290,28 +307,34 @@ fn weights(viable: &[Ranked], cost: f64, log: &mut Log) -> Vec<f64> {
             ),
         );
     }
-    even
+    capped
 }
 
-/// Cuts every weight down to the average, again and again, until none is above
-/// it. The heaviest then has an equal part of the total.
-fn even_out(raw: &[f64]) -> Vec<f64> {
-    let mut weights = raw.to_vec();
-    for weight in &mut weights {
-        if !weight.is_finite() {
-            *weight = 0.0;
-        }
-    }
-    for _ in 0..ROUNDS {
-        let average = weights.iter().sum::<f64>() / weights.len() as f64;
-        if weights.iter().all(|&weight| weight <= average) {
-            break;
-        }
-        for weight in &mut weights {
-            *weight = weight.min(average);
-        }
-    }
+/// Cuts the heaviest weights down until none has more than its
+/// [`LARGEST_SHARE`] of the total. The others stay as they are. When there are
+/// too few neurons for that, all that have a weight get the same.
+fn cap(raw: &[f64]) -> Vec<f64> {
+    let usable = raw.iter().copied();
+    let mut falling: Vec<_> = usable.filter(|raw| raw.is_finite() && *raw > 0.0).collect();
+    falling.sort_unstable_by(|one, other| other.total_cmp(one));
+    let limit = (0..falling.len()).find_map(|cut| {
+        // With the first `cut` at the limit, each of them has its share of a
+        // total that the rest make up.
+        let rest: f64 = falling[cut..].iter().sum();
+        let limit = LARGEST_SHARE * rest / (1.0 - LARGEST_SHARE * cut as f64);
+        (falling[cut] <= limit).then_some(limit)
+    });
+    let limit = limit.or(falling.last().copied()).unwrap_or_default();
+    let weights = raw.iter();
     weights
+        .map(|weight| {
+            if weight.is_finite() {
+                weight.min(limit)
+            } else {
+                0.0
+            }
+        })
+        .collect()
 }
 
 fn concentration(weights: &[f64]) -> f64 {
