@@ -13,8 +13,6 @@
  * runs are unchanged unless a knob is overridden.
  */
 
-import { Selection } from "@methods/Selection.ts";
-
 /**
  * Configuration for selection pressure (POWER exponent, tournament size and
  * probability, and adaptive-tournament bounds).
@@ -81,22 +79,3 @@ export interface SelectionPressureConfig {
 export type RequiredSelectionPressureConfig = Required<
   SelectionPressureConfig
 >;
-
-/**
- * Default selection-pressure values. Each default is sourced from the prior
- * hardcoded literal so behaviour is unchanged unless overridden:
- * - `power`, `tournamentSize`, `tournamentProbability` come from the
- *   `Selection` strategy singletons.
- * - `adaptiveTournament*` reproduce the `calculateAdaptiveTournamentSize`
- *   formula `max(3, min(floor(sqrt(pop)), floor(pop * 0.1)))`.
- */
-export const DEFAULT_SELECTION_PRESSURE_CONFIG:
-  RequiredSelectionPressureConfig = {
-    power: Selection.POWER.power,
-    tournamentSize: Selection.TOURNAMENT.size,
-    tournamentProbability: Selection.TOURNAMENT.probability,
-    adaptiveTournament: true,
-    adaptiveTournamentMinSize: 3,
-    adaptiveTournamentSqrtExponent: 0.5,
-    adaptiveTournamentCapFraction: 0.1,
-  };

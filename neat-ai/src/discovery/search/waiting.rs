@@ -1,9 +1,10 @@
 //! Waiting for a step, and what becomes of one that does not end in time.
 
-use std::panic::resume_unwind;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread::{self, JoinHandle, sleep};
 use std::time::{Duration, Instant};
+
+use crate::Error;
 
 /// How long to wait before another look at what goes on meanwhile.
 const LOOK: Duration = Duration::from_secs(1);
@@ -27,19 +28,19 @@ pub(super) struct LeftBehind(Vec<JoinHandle<()>>);
 
 impl LeftBehind {
     /// Runs `step` on a thread of its own, and waits `patience` milliseconds for
-    /// it. Calls `meanwhile` every now and then.
+    /// it. Calls `meanwhile` every now and then. A step that panics has failed.
     pub(super) fn wait_for<T: Send + 'static>(
         &mut self,
         patience: f64,
-        step: impl FnOnce() -> T + Send + 'static,
+        step: impl FnOnce() -> Result<T, Error> + Send + 'static,
         mut meanwhile: impl FnMut(),
-    ) -> Timed<T> {
+    ) -> Timed<Result<T, Error>> {
         let patience = Duration::from_secs_f64(patience.clamp(0.0, DAY) / 1000.0);
         let until = Instant::now() + patience;
         let (done, result) = channel();
         let thread = thread::spawn(move || {
             // Nobody listens any more when the step was left behind.
-            let _ = done.send(step());
+            let _ = done.send(Error::instead_of_panic(step));
         });
         loop {
             let left = until.saturating_duration_since(Instant::now());
@@ -50,10 +51,9 @@ impl LeftBehind {
                     return Timed::LeftBehind;
                 }
                 Err(RecvTimeoutError::Timeout) => meanwhile(),
-                Err(RecvTimeoutError::Disconnected) => match thread.join() {
-                    Err(panic) => resume_unwind(panic),
-                    Ok(()) => unreachable!("a step that ends in peace sends its result"),
-                },
+                Err(RecvTimeoutError::Disconnected) => {
+                    unreachable!("a step sends its result, whatever becomes of it")
+                }
             }
         }
     }
@@ -84,16 +84,19 @@ impl LeftBehind {
 
 #[cfg(test)]
 mod tests {
-    use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::mpsc::channel;
     use std::time::Duration;
 
     use super::{LeftBehind, Timed};
+    use crate::Error;
 
     #[test]
     fn a_step_that_ends_in_time_gives_its_result() {
         let mut steps = LeftBehind::default();
-        assert_eq!(steps.wait_for(60_000.0, || 3, || {}), Timed::Done(3));
+        assert_eq!(
+            steps.wait_for(60_000.0, || Ok(3), || {}),
+            Timed::Done(Ok(3))
+        );
         assert!(steps.end_within(Duration::ZERO));
     }
 
@@ -107,6 +110,7 @@ mod tests {
             move || {
                 ends.recv().unwrap();
                 say.send("step").unwrap();
+                Ok(())
             }
         };
         assert_eq!(steps.wait_for(20.0, step, || {}), Timed::LeftBehind);
@@ -131,15 +135,22 @@ mod tests {
                 std::thread::park();
             }
         };
-        let went: Timed<()> = steps.wait_for(1500.0, endless, || looks += 1);
+        let went: Timed<Result<(), _>> = steps.wait_for(1500.0, endless, || looks += 1);
         assert_eq!((went, looks), (Timed::LeftBehind, 1));
     }
 
     #[test]
-    fn a_step_that_panics_is_not_taken_for_a_slow_one() {
+    fn a_step_that_panics_has_failed_at_once() {
         let mut steps = LeftBehind::default();
-        let step = || -> u8 { panic!("broken") };
-        let went = catch_unwind(AssertUnwindSafe(|| steps.wait_for(60_000.0, step, || {})));
-        assert_eq!(went.unwrap_err().downcast_ref(), Some(&"broken"));
+        let step = || -> Result<u8, Error> { panic!("broken") };
+        let went = steps.wait_for(60_000.0, step, || {});
+        assert_eq!(
+            went,
+            Timed::Done(Err(Error::Analysis("broken".to_string())))
+        );
+        assert!(
+            steps.end_within(Duration::ZERO),
+            "nobody has to wait for it"
+        );
     }
 }

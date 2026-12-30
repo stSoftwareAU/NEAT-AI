@@ -7,6 +7,7 @@
  * infrastructure is wired correctly for performance diagnosis.
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assertEquals, assertGreater } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
@@ -16,7 +17,6 @@ import {
   type MemoryUsageProvider,
   resetMemoryPressureLogCountersForTests,
 } from "@neat/MemoryMonitor.ts";
-import { DEFAULT_MEMORY_CONFIG } from "@config/MemoryConfig.ts";
 import {
   getCachedWasmActivationCount,
   getWasmActivationLruStats,
@@ -93,7 +93,7 @@ Deno.test(
 
     // Trigger warning-level pressure (75% usage)
     const result = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       createTestLogger(),
       fakeMemoryProvider(750, 1000),
     );
@@ -126,7 +126,7 @@ Deno.test(
 
     // Trigger critical-level pressure (90% usage)
     const result = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       createTestLogger(),
       fakeMemoryProvider(900, 1000),
     );
@@ -164,7 +164,7 @@ Deno.test(
 
     // Normal pressure (50% usage) — no eviction
     const result = checkMemoryAndEvict(
-      DEFAULT_MEMORY_CONFIG,
+      usualConfig().memory,
       createTestLogger(),
       fakeMemoryProvider(500, 1000),
     );
@@ -191,17 +191,17 @@ Deno.test(
     const pressureProvider = fakeMemoryProvider(750, 1000);
 
     // First warning: 128 -> 64
-    checkMemoryAndEvict(DEFAULT_MEMORY_CONFIG, logger, pressureProvider);
+    checkMemoryAndEvict(usualConfig().memory, logger, pressureProvider);
     assertEquals(
       Math.max(1, Math.floor(128 / 2)),
       64,
     );
 
     // Second warning: 64 -> 32
-    checkMemoryAndEvict(DEFAULT_MEMORY_CONFIG, logger, pressureProvider);
+    checkMemoryAndEvict(usualConfig().memory, logger, pressureProvider);
 
     // Third warning: 32 -> 16
-    checkMemoryAndEvict(DEFAULT_MEMORY_CONFIG, logger, pressureProvider);
+    checkMemoryAndEvict(usualConfig().memory, logger, pressureProvider);
 
     // Cap should now be small — verifying progressive reduction works
     const finalCap = Math.max(

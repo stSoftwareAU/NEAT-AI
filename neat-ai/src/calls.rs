@@ -1,6 +1,14 @@
 //! The calls that the TypeScript package makes, each a JSON object that names
 //! itself under `call`.
 //!
+//! A message of several lines is that object and, on a line of its own, each
+//! creature that belongs to it: first the one under `creature`, then those of
+//! `candidates`. JavaScript has a longest text, and all the candidates of a large
+//! creature do not fit in one (Issue #4614). A request of several lines gets an
+//! answer that has its creatures apart too. A request of one line, as packages
+//! before that issue send, gets an answer of one line with the text of each
+//! creature inside it.
+//!
 //! `src/utils/NeatAiLibrary.ts` is the other side of these. They go when the
 //! TypeScript package does (NEAT-AI#4458).
 
@@ -21,6 +29,7 @@ use crate::discovery::subnetwork_index::Wiring;
 use crate::discovery::success_cache::{self, Removal};
 use crate::discovery::{failure_cache, prediction_trace};
 use crate::js_text::compact;
+use crate::options::{self, Environment, Host, RustScorer, Value};
 use crate::random::{self, SeededRandom};
 
 mod analysis;
@@ -40,8 +49,13 @@ type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
 
 /// Answers `request` with JSON text.
 pub fn answer(request: &str) -> Result<String, Error> {
-    let request = JsonValue::parse(request)
-        .map_err(|cause| Error::invalid(format!("the request is not JSON: {cause}")))?;
+    let mut lines = request.split('\n');
+    let mut request = parse(lines.next().unwrap_or_default())?;
+    let creatures = lines.map(parse).collect::<Result<Vec<_>, _>>()?;
+    let apart = !creatures.is_empty();
+    if apart {
+        give_creatures(&mut request, creatures)?;
+    }
     let request = Request(
         request
             .as_object()
@@ -111,6 +125,15 @@ pub fn answer(request: &str) -> Result<String, Error> {
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
+        "options.seed" => {
+            let seed = options::seed(&request.options())?;
+            vec![("seed", seed.map_or(JsonValue::Null, JsonValue::Number))]
+        }
+        "options.resolve" => resolve_options(&request)?,
+        "options.rustScorer" => {
+            let scorer = RustScorer::resolve(&Value::Undefined, &request.environment()?)?;
+            vec![("config", scorer.to_json())]
+        }
         "discovery.recordSuccess" => record_success(&request)?,
         "discovery.successfulRemovals" => {
             let removals = success_cache::successful_removals(request.path("cacheDir")?)?;
@@ -155,7 +178,112 @@ pub fn answer(request: &str) -> Result<String, Error> {
         }
         other => return Err(Error::invalid(format!("there is no call named '{other}'"))),
     };
-    Ok(compact(&object(answer)))
+    let mut answer = object(answer);
+    let creatures = if apart {
+        take_creatures(&mut answer)
+    } else {
+        Vec::new()
+    };
+    let mut text = compact(&answer);
+    for creature in creatures {
+        text.push('\n');
+        text.push_str(&creature);
+    }
+    Ok(text)
+}
+
+fn parse(line: &str) -> Result<JsonValue, Error> {
+    JsonValue::parse(line)
+        .map_err(|cause| Error::invalid(format!("the request is not JSON: {cause}")))
+}
+
+/// Shows `see` what can have a creature in `message`: the message itself, then
+/// each of its candidates, then each improvement of its outcome.
+fn each_owner(message: &mut JsonValue, mut see: impl FnMut(&mut JsonObject)) {
+    let JsonValue::Object(message) = message else {
+        return;
+    };
+    see(message);
+    each_in(message.get_mut("candidates"), &mut see);
+    if let Some(JsonValue::Object(outcome)) = message.get_mut("outcome") {
+        for name in [
+            "improvement",
+            "additionalImprovements",
+            "verifiedImprovement",
+        ] {
+            each_in(outcome.get_mut(name), &mut see);
+        }
+    }
+}
+
+/// Shows `see` the object `value`, or each object in the list `value`.
+fn each_in(value: Option<&mut JsonValue>, see: &mut impl FnMut(&mut JsonObject)) {
+    match value {
+        Some(JsonValue::Object(object)) => see(object),
+        Some(JsonValue::Array(items)) => {
+            for item in items {
+                each_in(Some(item), see);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Puts the creatures that came on lines of their own where a request of one
+/// line has them.
+fn give_creatures(request: &mut JsonValue, creatures: Vec<JsonValue>) -> Result<(), Error> {
+    let given = creatures.len();
+    let mut creatures = creatures.into_iter();
+    let mut needed = 0;
+    each_owner(request, |owner| {
+        needed += 1;
+        if let Some(creature) = creatures.next() {
+            owner.insert("creature", creature);
+        }
+    });
+    if given == needed {
+        Ok(())
+    } else {
+        Err(Error::invalid(format!(
+            "the request has {given} creatures on lines of their own and needs {needed}"
+        )))
+    }
+}
+
+/// Takes each creature out of an answer, as text.
+fn take_creatures(answer: &mut JsonValue) -> Vec<String> {
+    let mut creatures = Vec::new();
+    each_owner(answer, |owner| match owner.remove("creature") {
+        Some(JsonValue::String(creature)) => creatures.push(creature),
+        Some(creature) => creatures.push(compact(&creature)),
+        None => {}
+    });
+    creatures
+}
+
+fn resolve_options(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, Error> {
+    let host = Host {
+        cores: request.number("cores")? as u64,
+        env: request.environment()?,
+        debug: request.optional("debug").is_some_and(JsonValue::is_truthy),
+    };
+    let draws = request.field("draws", "a list", JsonValue::as_array)?;
+    let mut draws = draws.iter().map(JsonValue::as_number);
+    let mut ran_out = false;
+    let resolved = options::resolve(&request.options(), &host, &mut || {
+        let draw = draws.next().flatten();
+        ran_out |= draw.is_none();
+        draw.unwrap_or(0.0)
+    });
+    if ran_out {
+        return Err(Error::invalid("the request has too few numbers in 'draws'"));
+    }
+    let resolved = resolved?;
+    let warnings = resolved.warnings.into_iter().map(JsonValue::String);
+    Ok(vec![
+        ("config", resolved.config.to_json()),
+        ("warnings", JsonValue::Array(warnings.collect())),
+    ])
 }
 
 fn record_failure(request: &Request) -> Answer {
@@ -393,6 +521,22 @@ impl<'a> Request<'a> {
         let file = JsonValue::Object(self.object(name)?.clone());
         Creature::from_json(&file.to_string())
             .map_err(|cause| Error::invalid(format!("the creature cannot be read: {cause}")))
+    }
+
+    fn options(&self) -> Value {
+        self.optional("options")
+            .map_or(Value::Undefined, Value::from_json)
+    }
+
+    fn environment(&self) -> Result<Environment, Error> {
+        let variables = self.object("env")?.iter();
+        let variables = variables.map(|(name, value)| {
+            let value = value.as_str().ok_or_else(|| {
+                Error::invalid(format!("the environment variable '{name}' is not text"))
+            })?;
+            Ok((name.to_string(), value.to_string()))
+        });
+        variables.collect()
     }
 
     /// Random numbers. `draws` are those to use first. After those they follow

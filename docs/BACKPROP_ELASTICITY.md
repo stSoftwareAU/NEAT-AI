@@ -230,7 +230,7 @@ back to.
 - Training bridge to the Rust trainer:
   [`src/architecture/training/RustTrainDirBridge.ts`](../src/architecture/training/RustTrainDirBridge.ts)
 - Discovery's error recorder, which shares errors out the same way inside core:
-  [`src/wasm/WasmErrorRecorder.ts`](../src/wasm/WasmErrorRecorder.ts)
+  [`neat-ai/src/discovery/recording/recorder.rs`](../neat-ai/src/discovery/recording/recorder.rs)
 - Example saturating squash:
   [`src/methods/activations/types/ArcTan.ts`](../src/methods/activations/types/ArcTan.ts)
 - WASM artefacts (vendored from the pinned NEAT-AI-core revision):

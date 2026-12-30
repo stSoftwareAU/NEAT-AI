@@ -1,7 +1,7 @@
 /**
  * Tests for the opt-in squash budget configuration (Issue #3263):
- * `parseSquashBudget` validation and the `createNeatConfig` wiring that applies
- * the allow-list to the global activation registry.
+ * its validation and the `createNeatConfig` wiring that applies the allow-list to
+ * the global activation registry.
  *
  * `createNeatConfig` mutates the global squash budget, so tests reset it in a
  * `finally` block for isolation.
@@ -9,99 +9,8 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import { parseSquashBudget } from "@config/parsers/MutationParsers.ts";
 import { Activations } from "@methods/activations/Activations.ts";
 import { ActivationError } from "@errors/ActivationError.ts";
-import { ConfigurationError } from "@errors/ConfigurationError.ts";
-import { ValidationError } from "@errors/ValidationError.ts";
-
-Deno.test("parseSquashBudget: defaults to an empty allow-list (free mix)", () => {
-  assertEquals(parseSquashBudget(undefined), {
-    allowedSquashes: [],
-    squashWeights: {},
-    fixedOutputSquash: "",
-  });
-  assertEquals(parseSquashBudget({}), {
-    allowedSquashes: [],
-    squashWeights: {},
-    fixedOutputSquash: "",
-  });
-});
-
-Deno.test("parseSquashBudget: passes through and de-duplicates names", () => {
-  const parsed = parseSquashBudget({
-    allowedSquashes: ["TANH", "ReLU", "TANH", " TANH "],
-  });
-  assertEquals(parsed.allowedSquashes, ["TANH", "ReLU"]);
-});
-
-Deno.test("parseSquashBudget: trims fixedOutputSquash, blank means no pin", () => {
-  assertEquals(
-    parseSquashBudget({ fixedOutputSquash: " TANH " }).fixedOutputSquash,
-    "TANH",
-  );
-  // Blank is the documented "no pin" default, so a parsed config can be fed
-  // back through createNeatConfig unchanged.
-  assertEquals(
-    parseSquashBudget({ fixedOutputSquash: "  " }).fixedOutputSquash,
-    "",
-  );
-  assertThrows(
-    () => parseSquashBudget({ fixedOutputSquash: 7 }),
-    ValidationError,
-  );
-});
-
-Deno.test("parseSquashBudget: normalises the squashWeights map", () => {
-  const parsed = parseSquashBudget({
-    squashWeights: { " IF ": 10, MINIMUM: "10", "*": 1 },
-  });
-  assertEquals(parsed.squashWeights, { IF: 10, MINIMUM: 10, "*": 1 });
-});
-
-Deno.test("parseSquashBudget: rejects a non-object squashWeights", () => {
-  assertThrows(
-    () => parseSquashBudget({ squashWeights: ["TANH"] }),
-    ValidationError,
-  );
-  assertThrows(
-    () => parseSquashBudget({ squashWeights: "TANH=1" }),
-    ValidationError,
-  );
-});
-
-Deno.test("parseSquashBudget: rejects blank keys and invalid weights", () => {
-  assertThrows(
-    () => parseSquashBudget({ squashWeights: { "  ": 1 } }),
-    ValidationError,
-  );
-  assertThrows(
-    () => parseSquashBudget({ squashWeights: { TANH: -1 } }),
-    ConfigurationError,
-  );
-  assertThrows(
-    () => parseSquashBudget({ squashWeights: { TANH: "heavy" } }),
-    ConfigurationError,
-  );
-});
-
-Deno.test("parseSquashBudget: rejects a non-array allowedSquashes", () => {
-  assertThrows(
-    () => parseSquashBudget({ allowedSquashes: "TANH" }),
-    ValidationError,
-  );
-});
-
-Deno.test("parseSquashBudget: rejects non-string / empty entries", () => {
-  assertThrows(
-    () => parseSquashBudget({ allowedSquashes: ["TANH", 3] }),
-    ValidationError,
-  );
-  assertThrows(
-    () => parseSquashBudget({ allowedSquashes: ["TANH", "  "] }),
-    ValidationError,
-  );
-});
 
 Deno.test("createNeatConfig: default config leaves the budget unrestricted", () => {
   try {

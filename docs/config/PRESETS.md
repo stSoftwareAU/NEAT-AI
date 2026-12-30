@@ -120,10 +120,9 @@ detection enabled with a 2× stall mutation boost (`windowSize: 10`,
 unset so the supervised auto-scaling applies (`round(populationSize × 0.2)` — 10
 for this population); pinning a small literal would starve gradient descent and
 slow convergence. `discoverySampleRate` is also left unset, so discovery stays
-at the default 20% (`DEFAULT_DISCOVERY_SAMPLE_RATE`); structural discovery is
-**enabled** for this preset and can help reach the target in fewer generations —
-it is not disabled for raw speed the way `QUICK_START_PRESET` and
-`MEMORY_CONSTRAINED_PRESET` are.
+at the default 20%; structural discovery is **enabled** for this preset and can
+help reach the target in fewer generations — it is not disabled for raw speed
+the way `QUICK_START_PRESET` and `MEMORY_CONSTRAINED_PRESET` are.
 
 > [!NOTE]
 > **Trade-offs.** Higher per-generation cost (the auto-scaled `trainPerGen` runs

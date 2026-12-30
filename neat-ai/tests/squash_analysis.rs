@@ -189,6 +189,27 @@ fn neurons_have_the_same_impact_as_in_the_typescript() {
     }
 }
 
+/// The TypeScript gave a neuron named `RELU` a slope of 0 when the last thing it
+/// gave was 0, and one named `ReLU`, which is the same function, a slope of 1.
+/// One record says too little to write the neurons before it off.
+#[test]
+fn a_rectifier_that_last_gave_nothing_passes_the_error_on() {
+    for squash in ["RELU", "ReLU"] {
+        let creature = format!(
+            r#"{{"input": 1, "output": 1,
+                "neurons": [
+                    {{"type": "hidden", "uuid": "before", "bias": 0, "squash": "IDENTITY"}},
+                    {{"type": "output", "uuid": "output-0", "bias": 0, "squash": "{squash}"}}],
+                "synapses": [
+                    {{"fromUUID": "input-0", "toUUID": "before", "weight": 1}},
+                    {{"fromUUID": "before", "toUUID": "output-0", "weight": 1}}]}}"#
+        );
+        let creature = Creature::from_json(&creature).expect("a creature");
+        let impact = NeuronImpact::new(&creature, &[-1.0, -1.0, 0.0]);
+        assert_near(squash, impact.of("before", None), 1.0);
+    }
+}
+
 /// Every neuron hears six of the layer before it, so there are more ways through
 /// the creature than anyone can walk.
 #[test]
@@ -240,16 +261,31 @@ fn impact_comes_soon_however_many_ways_lead_to_an_output() {
 /// One neuron that hears one input and gives it on, with a record for each of
 /// `errors`.
 fn single(squash: &str, errors: &[f32]) -> (Creature, TempDir) {
+    let value = |at: usize| (at % 7) as f32 - 3.0;
+    let records = errors.iter().enumerate();
+    let records: Vec<_> = records
+        .map(|(at, &error)| (value(at), value(at), error))
+        .collect();
+    single_with(squash, &records)
+}
+
+/// The same with the value, the activation and the error of each record.
+fn single_with(squash: &str, records: &[(f32, f32, f32)]) -> (Creature, TempDir) {
     let creature = format!(
         r#"{{"input": 1, "output": 1,
             "neurons": [{{"type": "output", "uuid": "output-0", "bias": 0, "squash": "{squash}"}}],
             "synapses": [{{"fromUUID": "input-0", "toUUID": "output-0", "weight": 1}}]}}"#
     );
     let records: Vec<_> = (0..)
-        .zip(errors)
-        .map(|(at, &error)| {
-            let value = at as f32 % 7.0 - 3.0;
-            DiscoverRecord::new(at, "output-0".to_string(), Some(value), value, vec![error])
+        .zip(records)
+        .map(|(at, &(value, activation, error))| {
+            DiscoverRecord::new(
+                at,
+                "output-0".to_string(),
+                Some(value),
+                activation,
+                vec![error],
+            )
         })
         .collect();
     let folder = TempDir::new().expect("a folder");
@@ -271,6 +307,37 @@ fn look(
         random: &mut || 0.5,
     };
     analysis.run([neuron])
+}
+
+/// The slope comes from the function itself. The difference between two values
+/// that are close is lost at this size: 3000 and 3000.0001 are one f32.
+#[test]
+fn a_linear_neuron_keeps_its_slope_however_large_its_values() {
+    let records = [2990.0, 3000.0, 3010.0, 5000.0].map(|value| (value, value, -value));
+    let (creature, folder) = single_with("IDENTITY", &records);
+    let recording = folder.path().join(RECORDING);
+    let findings = look(&creature, &recording, "output-0", &|| false).expect("findings");
+    let [better] = &findings.better[..] else {
+        panic!("one better function, not {:?}", findings.better);
+    };
+    // Four records are trusted for a tenth, and an output has the whole impact.
+    let gained = (better.current_error - better.improved_error) / better.current_error;
+    assert!(gained > 0.99, "{better:?}");
+    assert_near("the gain", better.expected_gain, gained * 0.1);
+}
+
+#[test]
+fn a_saturated_neuron_promises_next_to_nothing() {
+    // LOGISTIC gives 1 for each, and 0 was wanted.
+    let records = [40.0, 45.0, 50.0].map(|value| (value, 1.0, -2.0 * value));
+    let (creature, folder) = single_with("LOGISTIC", &records);
+    let recording = folder.path().join(RECORDING);
+    let findings = look(&creature, &recording, "output-0", &|| false).expect("findings");
+    let [better] = &findings.better[..] else {
+        panic!("one better function, not {:?}", findings.better);
+    };
+    assert!(better.improved_error < better.current_error, "{better:?}");
+    assert!(better.expected_gain < 1e-6, "{better:?}");
 }
 
 #[test]

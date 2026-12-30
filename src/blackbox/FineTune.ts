@@ -93,7 +93,10 @@ export class Tuning {
     call: "tuning.tune" | "tuning.result",
     fields: Record<string, unknown>,
   ): Promise<Answer> {
-    return longCall(call, { tuning: this.tuning, ...fields }, {
+    const { tuning } = this;
+    const make = (run: string) =>
+      callNeatAiAsync<Answer>(call, { run, tuning, ...fields });
+    return longCall(make, {
       stop: () => this.work?.abandoned() ? "the run is over" : undefined,
     });
   }
