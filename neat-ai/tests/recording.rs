@@ -348,10 +348,8 @@ fn takes_the_share_of_each_file_that_was_asked_for() {
         ..Given::default()
     });
     assert_eq!(made.expect("a recording").coverage.records, 6);
-    for records in place.selected() {
-        assert_eq!(records.len(), 3);
-        assert!(records.is_sorted(), "{records:?}");
-    }
+    // Worked out by hand, from a Fisher-Yates shuffle with these draws.
+    assert_eq!(place.selected(), [[2.0, 6.0, 7.0], [7.0, 8.0, 9.0]]);
 }
 
 #[test]
@@ -430,6 +428,39 @@ fn settles_for_the_files_that_the_time_will_do_for() {
     );
     assert!(said.contains(&from), "{said}");
     assert!(made.projected_fraction.expect("a projection") < 0.5);
+}
+
+#[test]
+fn a_narrowed_recording_can_still_run_out_of_time() {
+    let place = Place::of_files(40);
+    let now = Cell::new(0.0);
+    let made = place.record(Given {
+        deadline: 100_000.0,
+        // At first some 7 seconds a file. Once it has settled for fewer files,
+        // each takes five times as long.
+        clock: Box::new(move || {
+            let step = if now.get() < 50_000.0 { 600.0 } else { 3_000.0 };
+            now.replace(now.get() + step)
+        }),
+        ..Given::default()
+    });
+    let made = made.expect("a recording");
+    let coverage = made.coverage;
+    assert!(made.complete && coverage.timed_out, "{coverage:?}");
+    assert!((FEWEST..20).contains(&coverage.file_set), "{coverage:?}");
+    assert!(coverage.files < coverage.file_set, "{coverage:?}");
+    assert!(made.too_little(0.5).is_some(), "{coverage:?}");
+    let said: Vec<_> = made
+        .log
+        .lines
+        .iter()
+        .map(|line| line.text.as_str())
+        .collect();
+    assert!(said[0].contains("narrowing record set"), "{said:?}");
+    assert!(
+        said.iter().any(|line| line.contains("Timeout reached")),
+        "{said:?}"
+    );
 }
 
 /// A narrowed recording has at least this many files.

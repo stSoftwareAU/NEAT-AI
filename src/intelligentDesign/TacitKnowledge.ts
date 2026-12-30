@@ -14,7 +14,11 @@ import { Creature } from "@creature";
 import { longCall } from "@discovery/LongCall.ts";
 import { scoringFields } from "@intelligentDesign/ScoringFields.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAi } from "@utils/NeatAiLibrary.ts";
+import {
+  callNeatAi,
+  callNeatAiAbout,
+  callNeatAiAboutAsync,
+} from "@utils/NeatAiLibrary.ts";
 
 /**
  * Tacit knowledge is a mapping from neuron UUID to squash function name.
@@ -36,12 +40,12 @@ export function makeModifiedCreature(
   creatureExport: CreatureExport,
   nextSquash: string,
 ): Creature {
-  const { creature } = callNeatAi<{ creature: string }>("design.giveSquash", {
-    creature: creatureExport,
-    uuid: neuronUuid,
-    squash: nextSquash,
-  });
-  return Creature.fromJSON(JSON.parse(creature));
+  const { creatures: [creature] } = callNeatAiAbout(
+    "design.giveSquash",
+    creatureExport,
+    { uuid: neuronUuid, squash: nextSquash },
+  );
+  return Creature.fromJSON(creature);
 }
 
 /**
@@ -144,15 +148,19 @@ export async function applyNeuronChanges(
     neuronSquashMap,
     ([uuid, { squash }]) => [uuid, squash],
   );
-  const { creature, score, error } = await longCall<
-    { creature: string; score: string; error: string }
-  >("design.change", {
-    ...scoringFields(dataDir, options),
-    creature: creatureExport,
-    squashes: Object.fromEntries(squashes),
-  });
+  const change = (run: string) =>
+    callNeatAiAboutAsync<{ score: string; error: string }>(
+      "design.change",
+      creatureExport,
+      {
+        run,
+        ...scoringFields(dataDir, options),
+        squashes: Object.fromEntries(squashes),
+      },
+    );
+  const { answer: { score, error }, creatures } = await longCall(change);
   return {
-    creature: JSON.parse(creature),
+    creature: creatures.next().value!,
     score: Number(score),
     error: Number(error),
   };

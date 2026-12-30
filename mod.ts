@@ -164,7 +164,6 @@ export type {
   OutputRange,
   RequiredOutputRange,
 } from "@config/OutputRangeConfig.ts";
-export { DEFAULT_OUTPUT_RANGE_PENALTY_WEIGHT } from "@config/OutputRangeConfig.ts";
 export { calculateOutputRangePenalty } from "@architecture/OutputRangePenalty.ts";
 
 /**
@@ -234,10 +233,6 @@ export type {
   RequiredDiversityAwareMCMCConfig,
   RequiredMCMCConfig,
 } from "@config/MCMCConfig.ts";
-export {
-  DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG,
-  DEFAULT_MCMC_CONFIG,
-} from "@config/MCMCConfig.ts";
 
 /**
  * Selection-pressure configuration (Issue #2929)
@@ -253,7 +248,6 @@ export type {
   RequiredSelectionPressureConfig,
   SelectionPressureConfig,
 } from "@config/SelectionPressureConfig.ts";
-export { DEFAULT_SELECTION_PRESSURE_CONFIG } from "@config/SelectionPressureConfig.ts";
 
 /**
  * Parallel Batch Creature Evaluation
@@ -268,7 +262,6 @@ export type {
   ParallelEvaluationConfig,
   RequiredParallelEvaluationConfig,
 } from "@config/ParallelEvaluationConfig.ts";
-export { DEFAULT_PARALLEL_EVALUATION_CONFIG } from "@config/ParallelEvaluationConfig.ts";
 
 /**
  * Cost Interface
@@ -587,8 +580,6 @@ export type {
   DiskSpaceConfig,
   RequiredDiskSpaceConfig,
 } from "@config/DiskSpaceConfig.ts";
-
-export { DEFAULT_DISK_SPACE_CONFIG } from "@config/DiskSpaceConfig.ts";
 
 /**
  * Intelligent Design Module

@@ -3,7 +3,6 @@ import type { RequiredBiasRegularisationConfig } from "@config/BiasRegularisatio
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { RequiredWeightRegularisationConfig } from "@config/WeightRegularisationConfig.ts";
 import { Activations } from "@methods/activations/Activations.ts";
-import type { ResolvedDeepChainSquashOptions } from "@mutate/DeepChainSquashOptions.ts";
 import type { SquashEffectivenessTracker } from "@neat/SquashEffectivenessTracker.ts";
 import type {
   CoreMutationOptions,
@@ -36,7 +35,10 @@ export function coreBiasRegularisation(
 
 export function coreSquashOptions(
   tracker: SquashEffectivenessTracker | undefined,
-  { deepChainSquashBias, deepChainMinLength }: ResolvedDeepChainSquashOptions,
+  { deepChainSquashBias, deepChainMinLength }: Pick<
+    NeatConfig,
+    "deepChainSquashBias" | "deepChainMinLength"
+  >,
 ): CoreMutationOptions {
   return {
     squashWeights: Activations.squashDraws() ?? undefined,
