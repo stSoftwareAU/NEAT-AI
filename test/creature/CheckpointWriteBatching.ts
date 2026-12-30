@@ -307,6 +307,28 @@ Deno.test("writeCreatures skips a disposed creature in the middle and names it, 
   }
 });
 
+Deno.test("writeCreatures leaves out a member that could not be read again, and writes every other", async () => {
+  const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_unreadable_" });
+  try {
+    const population = buildPopulation(5);
+    population[1].synapses[0].weight = NaN;
+    population[3].neurons.at(-1)!.bias = Infinity;
+
+    await writeCreatures(source(population), dir, { batchSize: 2 });
+    assertEquals(await listNames(dir), ["1.json", "3.json", "5.json"]);
+
+    const broken = [population[1], population[3]];
+    await assertRejects(
+      () => writeCreatures(source(broken), dir),
+      DiscoveryError,
+      "none of the 2 creatures can be saved",
+    );
+    assertEquals(await listNames(dir), ["1.json", "3.json", "5.json"]);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
 Deno.test("writeCreatures does not mislabel a genuine export error on a non-disposed creature as disposal", async () => {
   const dir = await Deno.makeTempDir({ prefix: "neat_ckpt_genuine_err_" });
   try {

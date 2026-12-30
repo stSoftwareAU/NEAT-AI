@@ -222,6 +222,36 @@ fn the_last_population_stays_when_no_creature_of_the_new_one_can_be_saved() {
 }
 
 #[test]
+fn a_creature_that_could_not_be_read_again_is_left_out() {
+    let store = Store::new();
+    let mut save = Save::begin(&store.folder, NO_WARMUP).expect("begun");
+    let mut creatures = population(&[0.1, 0.2, 0.3, 0.4]);
+    let mut broken = creatures[1].1.structure().clone();
+    broken.neurons[0].bias = f64::NAN;
+    creatures[1].1.replace_structure(broken);
+    let mut backwards = creatures[2].1.structure().clone();
+    backwards.neurons.reverse();
+    creatures[2].1.replace_structure(backwards);
+    let left_out = save.add(creatures).expect("the others are written");
+    let places: Vec<_> = left_out.iter().map(|&(place, _)| place).collect();
+    assert_eq!(places, [2, 3]);
+    save.commit(2).expect("saved");
+    store.assert_holds(&[0.1, 0.4]);
+}
+
+#[test]
+fn a_plain_file_in_the_place_of_a_folder_makes_way() {
+    for name in ["store", "store.tmp", "store.old"] {
+        let store = Store::new();
+        fs::write(store.beside(name), "a file").expect("written");
+        for bias in [0.1, 0.2] {
+            save(&store.folder, &[bias]).expect("saved");
+            store.assert_holds(&[bias]);
+        }
+    }
+}
+
+#[test]
 fn a_save_that_was_overtaken_changes_nothing() {
     let store = Store::holding(&[0.1]);
     let mut late = Save::begin(&store.folder, NO_WARMUP).expect("begun");
