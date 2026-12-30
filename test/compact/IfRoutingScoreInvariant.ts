@@ -10,7 +10,6 @@ import {
   isExactBehaviourPreserved,
   measureBehaviourDeviation,
 } from "../../src/architecture/BehaviourGuard.ts";
-import type { RemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import { simplify } from "@optimize/Simplify.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import {
@@ -20,13 +19,11 @@ import {
   pointWiseCreature,
 } from "../fixtures/GraftedIfForest.ts";
 import { initWasmForTests } from "../_initWasm.ts";
-import { removeLowImpactNeuron } from "../discovery/_oneChange.ts";
 
 /**
  * Issue #3840: `CompactCreature.buildSafeCompact` documents "The returned
  * creature's score is guaranteed ≥ the original's", `Simplify` documents "all
- * without changing what the creature computes", and discovery
- * advertises removals at `impact: 0.00%`. Nothing enforced any of it, and a
+ * without changing what the creature computes". Nothing enforced any of it, and a
  * fleet published creatures whose scores fell 0.10–0.12 carrying tags from
  * exactly these passes.
  *
@@ -36,7 +33,8 @@ import { removeLowImpactNeuron } from "../discovery/_oneChange.ts";
  * shared across every patch**. Such a constant contributes ~0 to any activation
  * sum — so every magnitude-based heuristic reads it as worthless — while
  * re-assigning the role of, or deleting, one of its edges flips the routing of every node that
- * reads it.
+ * reads it. That discovery leaves such a constant alone is tested in Rust, in
+ * `neat-ai/tests/candidate_changes/removal.rs`.
  */
 
 const INPUTS = GRAFTED_INPUTS;
@@ -167,40 +165,6 @@ Deno.test("simplify: simplification never lowers the score", async () => {
   );
 });
 
-Deno.test("discovery: an impact 0.00% removal costs no score", async () => {
-  await initWasmForTests();
-
-  const original = Creature.fromJSON(graftedIfForest(), false);
-  original.validate();
-  const targets = targetsOf(original);
-  const before = scoreOf(original, targets);
-
-  // Every shared bias-1 constant reads as impact 0.00% to a contribution-based
-  // metric: it adds ~0 to any activation sum. Removing one re-routes every IF
-  // node that reads it.
-  for (const uuid of ["constant-0", "constant-1", "constant-2"]) {
-    const candidate: RemovalCandidate = {
-      neuronUuid: uuid,
-      totalError: 0,
-      impact: 0,
-      reason: "low-impact",
-      meanActivation: 1,
-    };
-    const removed = removeLowImpactNeuron(
-      Creature.fromJSON(graftedIfForest(), false),
-      candidate,
-    );
-    if (removed === undefined) continue; // Refused — the correct outcome.
-
-    const after = scoreOf(removed, targets);
-    assert(
-      after >= before - 1e-9,
-      `removing ${uuid} at impact 0.00% must not cost score: ` +
-        `${before} -> ${after} (delta ${after - before})`,
-    );
-  }
-});
-
 Deno.test("the routing probe rejects a candidate whose IF routing moved", async () => {
   await initWasmForTests();
 
@@ -311,7 +275,7 @@ Deno.test("probe inputs are deterministic across calls", () => {
   );
 });
 
-Deno.test("creature-level tags survive compaction, simplification and removal", async () => {
+Deno.test("creature-level tags survive compaction and simplification", async () => {
   await initWasmForTests();
 
   const tagged = () => {
@@ -336,13 +300,4 @@ Deno.test("creature-level tags survive compaction, simplification and removal", 
 
   const simplified = simplify(tagged());
   if (simplified) assertProvenance(simplified, "simplify");
-
-  const removed = removeLowImpactNeuron(tagged(), {
-    neuronUuid: "plain-0",
-    totalError: 0,
-    impact: 0,
-    reason: "low-impact",
-    meanActivation: 0.5,
-  });
-  if (removed) assertProvenance(removed, "removeLowImpactNeuron");
 });
