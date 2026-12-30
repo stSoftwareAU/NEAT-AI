@@ -11,15 +11,15 @@
  *  - Disabling the flag is a no-op (regression: previous behaviour).
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals } from "@std/assert";
 import {
   applyStagnationToQuotas,
   SpeciesPlateauDetector,
 } from "@neat/SpeciesPlateauDetector.ts";
-import { DEFAULT_SPECIES_STAGNATION_CONFIG } from "@config/SpeciesStagnationConfig.ts";
 
-const HALT_WINDOW = DEFAULT_SPECIES_STAGNATION_CONFIG.haltWindow;
-const EXTINCTION_WINDOW = DEFAULT_SPECIES_STAGNATION_CONFIG.extinctionWindow;
+const HALT_WINDOW = usualConfig().speciesStagnation.haltWindow;
+const EXTINCTION_WINDOW = usualConfig().speciesStagnation.extinctionWindow;
 
 /** Drive a species' best-fitness history by repeating a fixed value. */
 function recordFlatGenerations(
@@ -44,7 +44,7 @@ Deno.test(
   "SpeciesPlateauDetector - active when fitness improves each generation",
   () => {
     const detector = new SpeciesPlateauDetector(
-      DEFAULT_SPECIES_STAGNATION_CONFIG,
+      usualConfig().speciesStagnation,
     );
 
     for (let i = 0; i < EXTINCTION_WINDOW + 5; i++) {
@@ -60,7 +60,7 @@ Deno.test(
   "SpeciesPlateauDetector - status flips to halted at haltWindow",
   () => {
     const detector = new SpeciesPlateauDetector(
-      DEFAULT_SPECIES_STAGNATION_CONFIG,
+      usualConfig().speciesStagnation,
     );
 
     detector.recordSpecies("flat", 1.0);
@@ -85,7 +85,7 @@ Deno.test(
   "SpeciesPlateauDetector - status flips to extinct at extinctionWindow",
   () => {
     const detector = new SpeciesPlateauDetector(
-      DEFAULT_SPECIES_STAGNATION_CONFIG,
+      usualConfig().speciesStagnation,
     );
 
     detector.recordSpecies("flat", 2.0);
@@ -102,7 +102,7 @@ Deno.test(
   "SpeciesPlateauDetector - improvement resets the stagnant counter",
   () => {
     const detector = new SpeciesPlateauDetector(
-      DEFAULT_SPECIES_STAGNATION_CONFIG,
+      usualConfig().speciesStagnation,
     );
 
     detector.recordSpecies("late-bloomer", 1.0);
@@ -119,7 +119,7 @@ Deno.test(
   "applyStagnationToQuotas - halts halve a species' breeding share",
   () => {
     const detector = new SpeciesPlateauDetector(
-      DEFAULT_SPECIES_STAGNATION_CONFIG,
+      usualConfig().speciesStagnation,
     );
 
     // Two-species fixture. Species "stagnant" is held flat for the
@@ -154,7 +154,7 @@ Deno.test(
   "applyStagnationToQuotas - extinction zeroes the species and surviving species absorb its share",
   () => {
     const detector = new SpeciesPlateauDetector(
-      DEFAULT_SPECIES_STAGNATION_CONFIG,
+      usualConfig().speciesStagnation,
     );
 
     for (let i = 0; i < EXTINCTION_WINDOW + 1; i++) {
@@ -194,7 +194,7 @@ Deno.test(
   "applyStagnationToQuotas - extinct slots split proportionally across active species",
   () => {
     const detector = new SpeciesPlateauDetector(
-      DEFAULT_SPECIES_STAGNATION_CONFIG,
+      usualConfig().speciesStagnation,
     );
 
     for (let i = 0; i < EXTINCTION_WINDOW + 1; i++) {
@@ -265,7 +265,7 @@ Deno.test(
   "SpeciesPlateauDetector - pruneAbsent drops history for missing species",
   () => {
     const detector = new SpeciesPlateauDetector(
-      DEFAULT_SPECIES_STAGNATION_CONFIG,
+      usualConfig().speciesStagnation,
     );
 
     detector.recordSpecies("alpha", 1.0);
@@ -293,7 +293,7 @@ Deno.test(
   "applyStagnationToQuotas - non-finite fitness does not advance stagnation",
   () => {
     const detector = new SpeciesPlateauDetector(
-      DEFAULT_SPECIES_STAGNATION_CONFIG,
+      usualConfig().speciesStagnation,
     );
 
     detector.recordSpecies("species", 1.0);

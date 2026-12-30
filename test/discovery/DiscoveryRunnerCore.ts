@@ -1,7 +1,7 @@
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals, assertExists, assertRejects } from "@std/assert";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
 import type { CoordinatedStructuralCandidate } from "@architecture/ErrorGuidedStructuralEvolution/CoordinatedStructuralCandidate.ts";
-import { DEFAULT_COST_OF_GROWTH } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { Creature } from "@creature";
 import type { DiscoveryRunnerWorker } from "@discovery/DiscoveryRunner.ts";
@@ -57,10 +57,10 @@ function makeOptions(overrides: NeatOptions = {}): NeatOptions {
     discoveryRecordTimeOutMinutes: 0.05, // 3 seconds - sufficient for CI
     discoveryAnalysisTimeoutMinutes: 0.05, // 3 seconds - sufficient for CI
     threads: 1,
-    // Use DEFAULT_COST_OF_GROWTH so removal candidates pass the filter and
+    // Use the default cost of growth so removal candidates pass the filter and
     // removal improves score (enabling Phase 2 combo evaluation).
     // 0 is valid but filters out removal candidates (impact < 0) and yields no score delta.
-    costOfGrowth: DEFAULT_COST_OF_GROWTH,
+    costOfGrowth: usualConfig().costOfGrowth,
     costName: "MSE",
     ...overrides,
   };

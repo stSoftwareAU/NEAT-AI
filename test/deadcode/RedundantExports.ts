@@ -34,10 +34,6 @@ const STRIPPED_MODULES: readonly StrippedModule[] = [
     removed: ["removeKnownSign"],
   },
   {
-    specifier: "../../src/config/parsers/MutationParsers.ts",
-    removed: ["parseDiversityAwareMCMC"],
-  },
-  {
     specifier: "../../src/wasm/WasmBundleCache.ts",
     removed: [
       "DEFAULT_MAX_ATTEMPTS",
@@ -100,9 +96,9 @@ Deno.test("Issue #3511 - file-local symbols are absent from the module namespace
     }
   }
 
-  // The 24 symbols listed in Issue #3511, less the seven whose modules
+  // The 24 symbols listed in Issue #3511, less the thirteen whose modules
   // have since been deleted outright.
-  assertEquals(checked, 12);
+  assertEquals(checked, 11);
 });
 
 Deno.test("Issue #3511 - modules keep the exports their consumers rely on", async () => {

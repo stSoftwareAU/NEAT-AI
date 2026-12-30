@@ -745,7 +745,8 @@ actionable error pointing at `./build.sh`.
   it cannot honour with a `RustTrainDirError`. The TypeScript backprop
   (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was removed in
   Issue #4240. Elastic error distribution for discovery recording happens inside
-  core's error recorder (`src/wasm/WasmErrorRecorder.ts`).
+  core's error recorder, which `libneat_ai` calls
+  (`neat-ai/src/discovery/recording/recorder.rs`).
 - **Topology export** (DOT / JSON): when available from core (Issue #2417), the
   thin TS wrapper delegates formatting to core; there is no TS re-implementation
   of the DOT or JSON formatter.
@@ -843,7 +844,7 @@ been removed.
 
 [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) provides
 GPU-accelerated structural hints used by `discoveryDir()`. It is built into
-NEAT-AI's own Rust library, `libneat_ai`, at the release that
+NEAT-AI's own Rust library, `libneat_ai`, at the commit that
 `neat-ai/Cargo.toml` names.
 
 **Setup** (clone/build, explicit-path override, validation) lives in

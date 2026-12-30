@@ -1,3 +1,4 @@
+import { usualConfig } from "@config/NeatConfig.ts";
 import {
   assertEquals,
   assertGreater,
@@ -5,13 +6,12 @@ import {
   assertLessOrEqual,
 } from "@std/assert";
 import { AdaptiveFineTuneTracker } from "@blackbox/AdaptiveFineTuneTracker.ts";
-import { DEFAULT_FINE_TUNE_POPULATION_CONFIG } from "@config/FineTunePopulationConfig.ts";
 
 Deno.test(
   "AdaptiveFineTuneTracker - success rate is NaN with no outcomes",
   () => {
     const tracker = new AdaptiveFineTuneTracker(
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+      usualConfig().fineTunePopulation,
     );
     assertEquals(Number.isNaN(tracker.getSuccessRate()), true);
   },
@@ -19,7 +19,7 @@ Deno.test(
 
 Deno.test("AdaptiveFineTuneTracker - success rate tracks correctly", () => {
   const tracker = new AdaptiveFineTuneTracker(
-    DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+    usualConfig().fineTunePopulation,
   );
   tracker.recordOutcome(true);
   tracker.recordOutcome(false);
@@ -29,7 +29,7 @@ Deno.test("AdaptiveFineTuneTracker - success rate tracks correctly", () => {
 
 Deno.test("AdaptiveFineTuneTracker - all successes gives rate 1.0", () => {
   const tracker = new AdaptiveFineTuneTracker(
-    DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+    usualConfig().fineTunePopulation,
   );
   for (let i = 0; i < 5; i++) {
     tracker.recordOutcome(true);
@@ -39,7 +39,7 @@ Deno.test("AdaptiveFineTuneTracker - all successes gives rate 1.0", () => {
 
 Deno.test("AdaptiveFineTuneTracker - all failures gives rate 0.0", () => {
   const tracker = new AdaptiveFineTuneTracker(
-    DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+    usualConfig().fineTunePopulation,
   );
   for (let i = 0; i < 5; i++) {
     tracker.recordOutcome(false);
@@ -49,7 +49,7 @@ Deno.test("AdaptiveFineTuneTracker - all failures gives rate 0.0", () => {
 
 Deno.test("AdaptiveFineTuneTracker - rolling window evicts old outcomes", () => {
   const tracker = new AdaptiveFineTuneTracker({
-    ...DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+    ...usualConfig().fineTunePopulation,
     successRateWindow: 3,
   });
 
@@ -70,7 +70,7 @@ Deno.test(
   "AdaptiveFineTuneTracker - outcome count respects window size",
   () => {
     const tracker = new AdaptiveFineTuneTracker({
-      ...DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+      ...usualConfig().fineTunePopulation,
       successRateWindow: 5,
     });
     for (let i = 0; i < 10; i++) {
@@ -84,7 +84,7 @@ Deno.test(
   "AdaptiveFineTuneTracker - calculatePopSize uses base fraction when no data",
   () => {
     const tracker = new AdaptiveFineTuneTracker(
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+      usualConfig().fineTunePopulation,
     );
     // populationSize=100, currentPop=80, elitism=1, training=0
     // base fraction = 0.2, so ceil(100*0.2) = 20
@@ -99,7 +99,7 @@ Deno.test(
   "AdaptiveFineTuneTracker - calculatePopSize increases with high success rate",
   () => {
     const tracker = new AdaptiveFineTuneTracker(
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+      usualConfig().fineTunePopulation,
     );
 
     // Record all successes
@@ -119,7 +119,7 @@ Deno.test(
   "AdaptiveFineTuneTracker - calculatePopSize decreases with low success rate",
   () => {
     const tracker = new AdaptiveFineTuneTracker(
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+      usualConfig().fineTunePopulation,
     );
 
     // Record all failures
@@ -141,7 +141,7 @@ Deno.test(
   "AdaptiveFineTuneTracker - dead slots floor ensures minimum population",
   () => {
     const tracker = new AdaptiveFineTuneTracker({
-      ...DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+      ...usualConfig().fineTunePopulation,
       minPopulationFraction: 0.05,
     });
 
@@ -207,7 +207,7 @@ Deno.test(
   "AdaptiveFineTuneTracker - mixed outcomes produce intermediate size",
   () => {
     const tracker = new AdaptiveFineTuneTracker(
-      DEFAULT_FINE_TUNE_POPULATION_CONFIG,
+      usualConfig().fineTunePopulation,
     );
 
     // 50% success rate

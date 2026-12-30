@@ -15,10 +15,17 @@
  * @module NeatAiLibrary
  */
 
+import { concat } from "@std/bytes/concat";
 import { join } from "@std/path/join";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
+import {
+  ConfigurationError,
+  type ConfigurationErrorReason,
+} from "@errors/ConfigurationError.ts";
 import { enterDiscoveryNativeCall } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
+import { ValidationError } from "@errors/ValidationError.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
 import {
@@ -34,6 +41,8 @@ const OK = 0;
 
 /** `NeatAiBuffer` on a 64-bit system: data, len, capacity. */
 const BUFFER_BYTES = 24;
+
+const NEWLINE = 10;
 
 /** The calls into the library. */
 export const NEAT_AI_SYMBOLS = {
@@ -58,8 +67,10 @@ type NeatAiLibrary = Deno.DynamicLibrary<typeof NEAT_AI_SYMBOLS>;
 
 /** What `neat_ai_call` answers when it fails. */
 interface Failure {
-  kind: "invalid" | "file" | "analysis" | "panic";
+  kind: "invalid" | "file" | "option" | "analysis" | "panic";
   message: string;
+  /** With `option`: why it was refused. */
+  why?: ConfigurationErrorReason | "OTHER";
 }
 
 let library: NeatAiLibrary | undefined;
@@ -150,22 +161,45 @@ export function closeNeatAiLibrary(): void {
 /**
  * Makes one of the calls in `neat-ai/src/calls.rs` and returns its answer.
  *
- * @throws TopologyError when the request makes no sense, and DiscoveryError
+ * @throws TopologyError when the request makes no sense, ConfigurationError or
+ *   ValidationError when an option of evolution is refused, and DiscoveryError
  *   when a file cannot be used, the library fails or there is none.
  */
 export function callNeatAi<Answer>(
   call: string,
   fields: Record<string, unknown>,
 ): Answer {
-  const native = neatAi();
-  const request = encode(call, fields);
-  const buffer = new Uint8Array(BUFFER_BYTES);
-  const status = native.neat_ai_call(
-    request,
-    BigInt(request.byteLength),
-    buffer,
-  );
-  return readAnswer(call, status, buffer, native);
+  return send(call, [{ call, ...fields }]).next().value as Answer;
+}
+
+/**
+ * Makes a call about creatures: `base`, and that of each of `candidates`. Gives
+ * back its answer and, one at a time, the creatures in it.
+ *
+ * Each creature crosses in a text of its own, because all the candidates of a
+ * large one are longer than the longest text that V8 allows (Issue #4614).
+ *
+ * @throws what `callNeatAi` throws.
+ */
+export function callNeatAiAbout<Answer>(
+  call: string,
+  base: CreatureExport,
+  { candidates, ...fields }: {
+    candidates?: { creature: CreatureExport; change: unknown }[];
+    [field: string]: unknown;
+  },
+): { answer: Answer; creatures: Iterable<CreatureExport> } {
+  const lines = send(call, [
+    {
+      call,
+      ...fields,
+      candidates: candidates?.map(({ change }) => ({ change })),
+    },
+    base,
+    ...(candidates ?? []).map(({ creature }) => creature),
+  ]);
+  const answer = lines.next().value as Answer;
+  return { answer, creatures: lines as Iterable<CreatureExport> };
 }
 
 /**
@@ -181,7 +215,7 @@ export async function callNeatAiAsync<Answer>(
 ): Promise<Answer> {
   const native = neatAi();
   // Before the check, so that a teardown which begins in the meantime is seen.
-  const request = encode(call, fields);
+  const request = encode([{ call, ...fields }]);
   const release = enterDiscoveryNativeCall();
   if (release === undefined) {
     throw new DiscoveryError(
@@ -196,7 +230,7 @@ export async function callNeatAiAsync<Answer>(
       BigInt(request.byteLength),
       buffer,
     );
-    return readAnswer(call, status, buffer, native);
+    return readAnswer(call, status, buffer, native).next().value as Answer;
   } finally {
     // The other thread has only the address, which does not keep it in memory.
     void request.byteLength;
@@ -204,42 +238,76 @@ export async function callNeatAiAsync<Answer>(
   }
 }
 
-function encode(call: string, fields: Record<string, unknown>) {
-  return new TextEncoder().encode(JSON.stringify({ call, ...fields }));
+/** Sends `lines`, each as JSON, and reads the answer a line at a time. */
+function send(call: string, lines: unknown[]): Generator<unknown> {
+  const native = neatAi();
+  const request = encode(lines);
+  const buffer = new Uint8Array(BUFFER_BYTES);
+  const status = native.neat_ai_call(
+    request,
+    BigInt(request.byteLength),
+    buffer,
+  );
+  return readAnswer(call, status, buffer, native);
 }
 
-function readAnswer<Answer>(
+function encode(lines: unknown[]) {
+  const encoder = new TextEncoder();
+  return concat(
+    lines.map((line, at) =>
+      encoder.encode((at === 0 ? "" : "\n") + JSON.stringify(line))
+    ),
+  );
+}
+
+function readAnswer(
   call: string,
   status: number,
   buffer: Uint8Array<ArrayBuffer>,
   native: NeatAiLibrary["symbols"],
-): Answer {
-  let answer: string;
+): Generator<unknown> {
+  let answer: Generator<unknown>;
   try {
-    answer = readText(buffer);
+    answer = readLines(copyBytes(buffer));
   } finally {
     native.neat_ai_buffer_free(buffer);
   }
-  if (status === OK) return JSON.parse(answer) as Answer;
+  if (status === OK) return answer;
 
-  const { kind, message } = JSON.parse(answer) as Failure;
+  const { kind, message, why } = answer.next().value as Failure;
   switch (kind) {
     case "invalid":
       throw new TopologyError(message, "INVALID_STATE");
     case "file":
       throw new DiscoveryError(message, "CACHE_UNUSABLE");
+    case "option":
+      throw why === undefined || why === "OTHER"
+        ? new ValidationError(message, "OTHER")
+        : new ConfigurationError(message, why);
     default:
       throw new DiscoveryError(`${call} failed: ${message}`, "FFI_CRASH");
   }
 }
 
-function readText(buffer: Uint8Array): string {
+function copyBytes(buffer: Uint8Array): Uint8Array {
   const view = new DataView(buffer.buffer);
   const data = Deno.UnsafePointer.create(view.getBigUint64(0, true));
-  if (data === null) return "";
+  if (data === null) return new Uint8Array();
   const bytes = new Uint8Array(Number(view.getBigUint64(8, true)));
   new Deno.UnsafePointerView(data).copyInto(bytes);
-  return new TextDecoder().decode(bytes);
+  return bytes;
+}
+
+/** Each line of `bytes`, read as JSON when it is asked for. */
+function* readLines(bytes: Uint8Array): Generator<unknown> {
+  const decoder = new TextDecoder();
+  let start = 0;
+  while (start < bytes.length) {
+    const found = bytes.indexOf(NEWLINE, start);
+    const end = found < 0 ? bytes.length : found;
+    yield JSON.parse(decoder.decode(bytes.subarray(start, end)));
+    start = end + 1;
+  }
 }
 
 /**

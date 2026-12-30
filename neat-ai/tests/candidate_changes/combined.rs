@@ -414,3 +414,21 @@ fn the_best_come_first() {
     ];
     assert_eq!(kept(&successes), [1, 4, 3, 0, 2]);
 }
+
+/// A large creature takes long to change, so what combinations begin with alike
+/// is made once. A kind of change that is not known is said to be so each time
+/// that it is tried.
+#[test]
+fn what_combinations_begin_with_is_made_once() {
+    let base = wide();
+    let unknown = Built {
+        creature: base.clone(),
+        change: change("polish"),
+    };
+    let successes = vec![unknown; 5];
+    let (built, lines) = at_work(|shop| shop.combine_successes(&base, &successes));
+    assert!(built.is_empty());
+    // How many combinations of 5 begin with 1, 2, 3, 4 and 5 changes of their own.
+    // Each by itself would be 5 + 10 × 2 + 10 × 3 + 5 × 4 = 75.
+    assert_eq!(lines.len(), 4 + 10 + 10 + 5 + 1);
+}

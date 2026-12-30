@@ -1,5 +1,8 @@
-import { MIN_STEP, quantumAdjust } from "@blackbox/FineTune.ts";
+import { quantumAdjust } from "@blackbox/FineTune.ts";
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals } from "@std/assert";
+
+const MIN_STEP = usualConfig().quantumStep.minStep;
 
 Deno.test("quantumAdjust - forward only mode, example case", () => {
   const currentBest = -0.008;

@@ -8,6 +8,7 @@
  * @module DiscoveryCandidates
  */
 
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type {
   CandidateHarmfulNeuron,
@@ -27,7 +28,7 @@ import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { subnetworkIndexSize } from "@discovery/SubnetworkHashIndex.ts";
 import type { SuccessCacheEntry } from "@discovery/SuccessCache.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAi } from "@utils/NeatAiLibrary.ts";
+import { callNeatAi, callNeatAiAbout } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 export type DiscoveryChangeType =
@@ -127,55 +128,50 @@ interface Lines {
   lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
 }
 
-/** A creature comes back as the text of its file. */
-interface Candidates extends Lines {
-  candidates: { creature: string; change: DiscoveryCandidateChange }[];
-}
-
 /** Makes a call and logs what it had to say. */
 function construct<Answer extends Lines>(
   call: string,
   creature: Creature,
-  fields: Record<string, unknown>,
-): Answer {
-  const request = {
-    creature: exportJSON(creature),
+  { candidates, ...fields }: {
+    candidates?: DiscoveryCandidate[];
+    [field: string]: unknown;
+  },
+): { answer: Answer; creatures: Iterable<CreatureExport> } {
+  const answered = callNeatAiAbout<Answer>(call, exportJSON(creature), {
     seed: seedForElsewhere(),
     ...fields,
-  };
-  const answer = callNeatAi<Answer>(call, request);
-  for (const { level, text } of answer.lines) getLogger()[level](text);
-  return answer;
+    candidates: candidates?.map(({ creature, change }) => ({
+      creature: exportJSON(creature),
+      change,
+    })),
+  });
+  for (const { level, text } of answered.answer.lines) getLogger()[level](text);
+  return answered;
 }
 
-function read(file: string): Creature {
-  const creature = Creature.fromJSON(JSON.parse(file));
+function read(file: CreatureExport): Creature {
+  const creature = Creature.fromJSON(file);
   CreatureUtil.makeUUID(creature);
   return creature;
 }
 
-function readAll({ candidates }: Candidates): DiscoveryCandidate[] {
-  return candidates.map(({ creature, change }) => ({
+function constructAll(
+  ...request: Parameters<typeof construct>
+): DiscoveryCandidate[] {
+  const { answer: { candidates }, creatures } = construct<
+    Lines & { candidates: { change: DiscoveryCandidateChange }[] }
+  >(...request);
+  return Array.from(creatures, (creature, at) => ({
     creature: read(creature),
-    change,
+    change: candidates[at].change,
   }));
 }
 
 function change(
-  call: string,
-  creature: Creature,
-  fields: Record<string, unknown>,
+  ...request: Parameters<typeof construct>
 ): Creature | undefined {
-  const answer = construct<Lines & { creature: string | null }>(
-    call,
-    creature,
-    fields,
-  );
-  return answer.creature ? read(answer.creature) : undefined;
-}
-
-function write({ creature, change }: DiscoveryCandidate) {
-  return { creature: exportJSON(creature), change };
+  const [creature] = construct(...request).creatures;
+  return creature && read(creature);
 }
 
 /**
@@ -195,14 +191,12 @@ export function buildDiscoveryCandidates(
   }: BuildDiscoveryCandidatesOptions = {},
 ): DiscoveryCandidate[] {
   CreatureUtil.makeUUID(baseCreature);
-  return readAll(
-    construct("discovery.buildCandidates", baseCreature, {
-      discovery,
-      singlesOnly: skipCombinedCandidates,
-      failureCacheDir: discoveryFailureCacheDir || undefined,
-      successCacheDir: discoverySuccessCacheDir || undefined,
-    }),
-  );
+  return constructAll("discovery.buildCandidates", baseCreature, {
+    discovery,
+    singlesOnly: skipCombinedCandidates,
+    failureCacheDir: discoveryFailureCacheDir || undefined,
+    successCacheDir: discoverySuccessCacheDir || undefined,
+  });
 }
 
 /**
@@ -228,12 +222,10 @@ export function buildCombinedFromSuccessful(
   successful: DiscoveryCandidate[],
 ): DiscoveryCandidate[] {
   if (successful.length < 2) return [];
-  return readAll(
-    construct("discovery.combineSuccesses", baseCreature, {
-      discoveryID,
-      candidates: successful.map(write),
-    }),
-  );
+  return constructAll("discovery.combineSuccesses", baseCreature, {
+    discoveryID,
+    candidates: successful,
+  });
 }
 
 /**
@@ -248,14 +240,12 @@ export function supplementFromCache(
   existing: DiscoveryCandidate[],
   most = 5,
 ): DiscoveryCandidate[] {
-  return readAll(
-    construct("discovery.supplementFromCache", baseCreature, {
-      cacheDir: successCacheDir,
-      candidates: existing.map(write),
-      indexSize: subnetworkIndexSize() || undefined,
-      most,
-    }),
-  );
+  return constructAll("discovery.supplementFromCache", baseCreature, {
+    cacheDir: successCacheDir,
+    candidates: existing,
+    indexSize: subnetworkIndexSize() || undefined,
+    most,
+  });
 }
 
 /**

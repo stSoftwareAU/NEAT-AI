@@ -1,3 +1,4 @@
+import { createNeatConfig, usualConfig } from "@config/NeatConfig.ts";
 import {
   assert,
   assertAlmostEquals,
@@ -9,10 +10,9 @@ import {
   type PartialScore,
   RacingPolicy,
 } from "../../src/score/RacingPolicy.ts";
-import {
-  DEFAULT_RACING_CONFIG,
-  type RequiredRacingConfig,
-  resolveRacingConfig,
+import type {
+  RacingConfig,
+  RequiredRacingConfig,
 } from "@config/RacingConfig.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 
@@ -27,7 +27,7 @@ import { ConfigurationError } from "@errors/ConfigurationError.ts";
 function config(
   overrides?: Partial<RequiredRacingConfig>,
 ): RequiredRacingConfig {
-  return { ...DEFAULT_RACING_CONFIG, enabled: true, ...overrides };
+  return { ...usualConfig().racing, enabled: true, ...overrides };
 }
 
 function partial(
@@ -229,6 +229,9 @@ Deno.test("RacingPolicy - hoeffding bound narrows as records accumulate", () => 
   // A tighter confidence must widen, never narrow, the bound.
   assert(hoeffdingBound(1, 100, 0.001) > few);
 });
+
+const resolveRacingConfig = (racing?: RacingConfig) =>
+  createNeatConfig({ racing }).racing;
 
 Deno.test("RacingConfig - defaults are off and conservative", () => {
   const resolved = resolveRacingConfig();
