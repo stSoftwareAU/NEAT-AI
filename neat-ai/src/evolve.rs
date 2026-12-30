@@ -17,6 +17,7 @@ mod recorded;
 pub mod regressions;
 mod results;
 pub mod scorer_program;
+mod state;
 pub mod statistics;
 mod stock;
 mod unique;

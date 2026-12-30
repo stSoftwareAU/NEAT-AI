@@ -200,6 +200,6 @@ fn without_loops(creature: &Creature) -> Result<(Creature, LoadReport), Error> {
     Creature::load(&text, &options).map_err(|cause| broken(&cause))
 }
 
-fn broken(cause: &dyn std::fmt::Display) -> Error {
+pub(super) fn broken(cause: &dyn std::fmt::Display) -> Error {
     Error::invalid(format!("a creature of the run is broken: {cause}"))
 }

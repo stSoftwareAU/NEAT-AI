@@ -1,26 +1,108 @@
 //! What the TypeScript package made of the first generation of a run, while it still
 //! did (NEAT-AI#4493).
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use neat_core::Creature;
 use neat_core::js_json::JsonValue;
+use rust_scorer::cost::CostKind;
 
+use super::corpus::Corpus;
+use super::heavy::{Ends, Means};
 use super::member::Member;
+use super::mutate::Operators;
+use super::state::Given;
+use crate::colour::Colours;
+use crate::discovery::gpu::Gpu;
+use crate::mutation::operator;
 use crate::options::{self, EvolveConfig, Value};
+use crate::random::Numbers;
+
+/// What a run mutates with that was not told.
+const OPERATORS: [&str; 8] = [
+    "ADD_NODE",
+    "SUB_NODE",
+    "ADD_CONN",
+    "SUB_CONN",
+    "MOD_WEIGHT",
+    "MOD_BIAS",
+    "MOD_SQUASH",
+    "SWAP_NODES",
+];
 
 /// A recorded run of one generation.
 pub(super) struct Recorded {
     expected: JsonValue,
 }
 
+fn folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../test/fixtures/evolution/first-generation")
+}
+
+fn json(name: &str) -> JsonValue {
+    let text = fs::read_to_string(folder().join(name)).unwrap();
+    JsonValue::parse(&text).unwrap()
+}
+
+/// What the recorded run was given, and the creature that it started with. Its records
+/// are written to the folder `data`.
+pub(super) fn given(data: &Path) -> (Given, Creature) {
+    let input = json("input.json");
+    let mut bytes = Vec::new();
+    for record in get(&input, "records").as_array().unwrap() {
+        for side in ["input", "output"] {
+            for value in get(record, side).as_array().unwrap() {
+                bytes.extend((value.as_number().unwrap() as f32).to_le_bytes());
+            }
+        }
+    }
+    fs::write(data.join("0.bin"), bytes).unwrap();
+    let first = get(&input, "startingCreature").to_string();
+
+    let seed = Some(number(&input, "seed") as u32);
+    let numbers = Numbers::new(seed);
+    let options = Value::from_json(get(&input, "options"));
+    let host = host();
+    let resolved = options::resolve(&options, &host, &mut || numbers.next()).unwrap();
+    let config = resolved.config;
+    // TypeScript read the settings once more, and did not use the number.
+    numbers.next();
+    let given = Given {
+        means: Means {
+            corpus: Arc::new(Corpus::open(data, 3, 2).unwrap()),
+            environment: Arc::new(host.env),
+            cost: CostKind::from_name(&config.cost_name).unwrap(),
+            gpu: Gpu::Missing("none in a test".to_owned()),
+            colours: Colours(false),
+            config: Arc::new(config),
+        },
+        ends: Ends::default(),
+        operators: Operators {
+            operators: OPERATORS.map(|name| operator(name).unwrap()).to_vec(),
+            squashes: None,
+        },
+        dna: Vec::new(),
+        seed,
+        numbers,
+    };
+    (given, Creature::from_json(&first).unwrap())
+}
+
+fn host() -> options::Host {
+    options::Host {
+        cores: 4,
+        env: options::Environment::default(),
+        debug: false,
+    }
+}
+
 impl Recorded {
     pub(super) fn read() -> Self {
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../test/fixtures/evolution/first-generation");
-        let text = std::fs::read_to_string(folder.join("expected.json")).unwrap();
-        let expected = JsonValue::parse(&text).unwrap();
-        Self { expected }
+        Self {
+            expected: json("expected.json"),
+        }
     }
 
     /// What was recorded under this name.
@@ -49,12 +131,7 @@ impl Recorded {
 /// The settings that a run has with these options, given as JSON.
 pub(super) fn config(options: &str) -> EvolveConfig {
     let options = Value::from_json(&JsonValue::parse(options).unwrap());
-    let host = options::Host {
-        cores: 4,
-        env: options::Environment::default(),
-        debug: false,
-    };
-    options::resolve(&options, &host, &mut || 0.5)
+    options::resolve(&options, &host(), &mut || 0.5)
         .unwrap()
         .config
 }
