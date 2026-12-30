@@ -1,6 +1,6 @@
 // Issue #4202: no quota map may make a batch breed more than requested. The
 // quotas themselves are tested in `neat-ai/src/species/tests.rs`.
-import { assert, assertEquals } from "@std/assert";
+import { assert } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { createNeatConfig } from "../../src/config/NeatConfig.ts";
