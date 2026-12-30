@@ -48,6 +48,7 @@ const EXPORT_STEP = "Export the engine paths";
 const CHECKOUT_STEP = "Checkout Code";
 const NEW_STEP_ID = "new-engine";
 const LIB_STEP = "Build libneat_ai";
+const LIB_ACTION = "./.github/actions/neat-ai-library";
 const CHECK_STEP = "Check the NEW library loads and advertises the deadline";
 const LEGACY_STEP_ID = "legacy-engine";
 
@@ -387,28 +388,15 @@ for (const omitted of ORDINARY_REGRESSIONS) {
   });
 }
 
-const LIB_PATH_EXPORT =
-  'echo "NEAT_AI_LIB_PATH=${GITHUB_WORKSPACE}/target/release" >> "${GITHUB_ENV}"';
-
 /** Why the job's libneat_ai build would leave training without the library. */
 function neatAiLibProblems(job: Job): string[] {
   const steps = job.steps ?? [];
   const index = (name: string) => steps.findIndex((s) => s.name === name);
   const build = index(LIB_STEP);
   if (build < 0) return ["no libneat_ai build step"];
-  const lines = (steps[build].run ?? "").split("\n").map((l) => l.trim());
   const problems: string[] = [];
-  for (
-    const line of [
-      "set -euo pipefail",
-      "rustup toolchain install",
-      "cargo build --release --locked",
-    ]
-  ) {
-    if (!lines.includes(line)) problems.push(`build step must run ${line}`);
-  }
-  if (!lines.includes(LIB_PATH_EXPORT)) {
-    problems.push("build step must export NEAT_AI_LIB_PATH");
+  if (steps[build].uses !== LIB_ACTION) {
+    problems.push(`build step must use ${LIB_ACTION}`);
   }
   for (const later of [CHECK_STEP, TEST_STEP]) {
     if (build >= index(later)) {
@@ -419,7 +407,10 @@ function neatAiLibProblems(job: Job): string[] {
 }
 
 Deno.test("Issue #4489: native-backprop.yml builds libneat_ai before the tests", async () => {
-  assertEquals(neatAiLibProblems(findJob(await loadWorkflow())), []);
+  const job = findJob(await loadWorkflow());
+  assertEquals(neatAiLibProblems(job), []);
+  // Two builds would leave it to the later one which library the tests load.
+  assertEquals(job.steps?.filter((s) => s.name === LIB_STEP).length, 1);
 });
 
 Deno.test("Issue #4489: a libneat_ai build after the tests is rejected", async () => {
@@ -432,29 +423,10 @@ Deno.test("Issue #4489: a libneat_ai build after the tests is rejected", async (
   );
 });
 
-Deno.test("Issue #4489: a libneat_ai build that exports no path is rejected", async () => {
+Deno.test("Issue #4489: a libneat_ai build that isn't the shared one is rejected", async () => {
   const job = structuredClone(findJob(await loadWorkflow()));
-  const step = findStep(job, LIB_STEP);
-  step.run = (step.run ?? "").replace(LIB_PATH_EXPORT, "");
-  assertEquals(neatAiLibProblems(job), [
-    "build step must export NEAT_AI_LIB_PATH",
-  ]);
-});
-
-Deno.test("Issue #4489: a libneat_ai build that misses a command is rejected", async () => {
-  const job = findJob(await loadWorkflow());
-  for (
-    const line of [
-      "set -euo pipefail",
-      "rustup toolchain install",
-      "cargo build --release --locked",
-    ]
-  ) {
-    const broken = structuredClone(job);
-    const step = findStep(broken, LIB_STEP);
-    step.run = (step.run ?? "").replace(line, "");
-    assertEquals(neatAiLibProblems(broken), [`build step must run ${line}`]);
-  }
+  findStep(job, LIB_STEP).uses = "./.github/actions/setup-neat";
+  assertEquals(neatAiLibProblems(job), [`build step must use ${LIB_ACTION}`]);
 });
 
 const LIFECYCLE_TESTS = [
