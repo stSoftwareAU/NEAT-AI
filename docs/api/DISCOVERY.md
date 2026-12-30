@@ -154,7 +154,7 @@ For a full guide, see [`docs/DISCOVERY_GUIDE.md`](../DISCOVERY_GUIDE.md) and
   `discoveryDiskSpace` sub-config.
 - [Compute / multithreading](COMPUTE.md) — WASM (WebAssembly) cache controls
   referenced when discovery proposes new topology.
-- [Errors](ERRORS.md) — discovery operations may surface `BreedExhaustionError`.
+- [Errors](ERRORS.md) — what discovery operations may throw.
 - [`docs/DISCOVERY_GUIDE.md`](../DISCOVERY_GUIDE.md) — operator workflow.
 - [`docs/DISCOVERY_DIR.md`](../DISCOVERY_DIR.md) — `Creature.discoveryDir()`
   contract and on-disk layout.

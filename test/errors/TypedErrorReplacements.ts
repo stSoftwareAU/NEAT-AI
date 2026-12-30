@@ -2,26 +2,15 @@
  * Tests for issue #1695: Verify that modules throw typed errors
  * instead of generic Error instances.
  *
- * Tests cover: breed, mutate, blackbox, NEAT, Costs, Simplify, and RNG modules.
+ * Tests cover: mutate, blackbox, NEAT, Costs, Simplify, and RNG modules.
  */
 import { assertThrows } from "@std/assert";
-import { FitnessRanking } from "@breed/FitnessRanking.ts";
 import { Costs } from "@costs";
 import {
   createSeededRng,
   createUnseededRng,
 } from "@utils/RandomNumberGenerator.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
-
-// ── FitnessRanking ──────────────────────────────────────────────────────────
-
-Deno.test("FitnessRanking - empty population throws ValidationError", () => {
-  assertThrows(
-    () => new FitnessRanking([]),
-    ValidationError,
-    "Population cannot be empty",
-  );
-});
 
 // ── Costs ───────────────────────────────────────────────────────────────────
 

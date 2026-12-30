@@ -12,7 +12,7 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
-import { sortCreaturesByScore } from "@architecture/ElitismUtils.ts";
+import { rankGeneration } from "@architecture/ElitismUtils.ts";
 import { Breed } from "@breed/Breed.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Genus } from "@neat/Genus.ts";
@@ -93,7 +93,7 @@ function benchSort(population: Creature[]): void {
     clone.score = c.score;
     return clone;
   });
-  sortCreaturesByScore(pop);
+  rankGeneration(pop);
 }
 
 Deno.bench({

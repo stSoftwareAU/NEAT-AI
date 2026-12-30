@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FineTuneCooperative<br/>+ Genus, Species<br/>+ SpeciesStatistics<br/>+ SpeciesPlateauDetector<br/>+ ImproveSquashScan<br/>+ ImproveSquashCombine<br/>+ TacitKnowledge<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ ParentPairs<br/>+ FineTuneCooperative<br/>+ Genus, Species<br/>+ SpeciesStatistics<br/>+ SpeciesPlateauDetector<br/>+ ImproveSquashScan<br/>+ ImproveSquashCombine<br/>+ TacitKnowledge<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner<br/>+ DiscoveryReplayRunner"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -110,10 +110,9 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/costs/MSE.ts \
   test/creature/CreatureRustRoundTrip.ts \
   test/mutate/RustMutationParity.ts \
-  test/breed/RustDistanceParity.ts \
   test/breed/RustAlignmentParity.ts \
   test/breed/RustCrossoverParity.ts \
-  test/breed/RustParentChoiceParity.ts \
+  test/breed/ParentPairs.ts \
   test/NEAT/FineTuneCooperative.ts \
   test/NEAT/Genus.ts \
   test/NEAT/SpeciesPlateauDetector.ts \
@@ -144,11 +143,6 @@ Runs the TypeScript-side tests that cross the native boundary:
   The `SUB_BACK_CONN` creatures and draws are as recorded, but their answers
   were changed on purpose, because the TypeScript operator removed forward
   connections (Issue #4464).
-- `test/breed/RustDistanceParity.ts` — how alike the TypeScript found eleven
-  pairs of small parents, recorded before the code moved to `neat-core`. Asserts
-  that the Rust gives the same number whichever parent comes first (Issue
-  #4477). One difference is on purpose: a `legacy-neuron-…` name in both parents
-  no longer counts as a shared neuron.
 - `test/breed/RustAlignmentParity.ts` — the names the TypeScript gave 32 small
   fathers, recorded before the code moved to `neat-core`. Asserts that the Rust
   gives the same names, from an export and from a loaded creature (Issue #4478).
@@ -158,10 +152,11 @@ Runs the TypeScript-side tests that cross the native boundary:
   pairs of small parents, recorded with their random draws and new UUIDs before
   the code moved to `neat-core`. Asserts that the Rust makes the same child from
   the same draws and UUIDs, and uses no more and no fewer of them (Issue #4479).
-- `test/breed/RustParentChoiceParity.ts` — the parents the TypeScript chose from
-  given scores, distances and random draws, recorded before the code moved to
-  `neat-core`. Asserts that the Rust chooses the same ones and uses no more and
-  no fewer draws (Issue #4480).
+- `test/breed/ParentPairs.ts` — the parents of a generation, whose choice moved
+  to the `neat-ai` crate (Issue #4500). Asserts that the settings reach the
+  Rust, that TypeScript finds the parents it names, and that a father who cannot
+  be used is passed over. That the pairs are those of the TypeScript is held by
+  the crate's `src/breeding/tests.rs`, which step 3 runs.
 - `test/NEAT/FineTuneCooperative.ts` — the fine tuning of a generation, which
   moved to the `neat-ai` crate (Issue #4491). Asserts that the event loop turns
   meanwhile, and that a run which is over starts no other pairing and keeps the
@@ -245,14 +240,14 @@ evaluation or damage an entry.
 > (Issues #2415, #2416), the parity gate compares the WASM scoring path
 > (`WasmJsScoreParity.ts`), the MSE cost surface (`MSE.ts`), the loading and
 > saving of a creature (`CreatureRustRoundTrip.ts`), the mutation operators
-> (`RustMutationParity.ts`), genetic distance (`RustDistanceParity.ts`), the
-> alignment of two parents (`RustAlignmentParity.ts`), the making of a child
-> (`RustCrossoverParity.ts`), the choice of parents
-> (`RustParentChoiceParity.ts`), fine tuning (`FineTuneCooperative.ts`), the
-> species (`Genus.ts`, `SpeciesPlateauDetector.ts`), the budgets
-> (`FitnessSharing.ts`, `PopulationBudget.ts`, `HardDeadline.ts`,
-> `PerTaskTrainingTimeout.ts`), Intelligent Design (`ImproveSquashScan.ts`,
-> `ImproveSquashCombine.ts`, `TacitKnowledge.ts`), the discovery search
+> (`RustMutationParity.ts`), the alignment of two parents
+> (`RustAlignmentParity.ts`), the making of a child (`RustCrossoverParity.ts`),
+> the choice of parents (`ParentPairs.ts`), fine tuning
+> (`FineTuneCooperative.ts`), the species (`Genus.ts`,
+> `SpeciesPlateauDetector.ts`), the budgets (`FitnessSharing.ts`,
+> `PopulationBudget.ts`, `HardDeadline.ts`, `PerTaskTrainingTimeout.ts`),
+> Intelligent Design (`ImproveSquashScan.ts`, `ImproveSquashCombine.ts`,
+> `TacitKnowledge.ts`), the discovery search
 > (`RecordDirectoryAnalysisOutcome.ts`), and whole discovery cycles and replays
 > (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`) — these are the only
 > TS-side surfaces that cross the native boundary in a way that could drift

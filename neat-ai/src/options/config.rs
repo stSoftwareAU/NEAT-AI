@@ -21,7 +21,7 @@ use crate::js_text::trim;
 
 /// What is worked out before the table is read, because other settings hang on
 /// it.
-pub(super) struct Settled<'a> {
+pub(crate) struct Settled<'a> {
     /// Everything the caller gave.
     pub given: &'a Value,
     pub host: &'a Host,

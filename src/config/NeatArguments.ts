@@ -1036,10 +1036,8 @@ export interface NeatArguments {
    * When `true` (default), the breeding loop skips parent candidates
    * whose serialised form fails to deserialise with a {@link
    * TopologyError}, logs a structured `[breed-skip-corrupt-parent]`
-   * warning, and tries the next candidate. After exhausting all
-   * candidates (capped at `min(10, populationSize)` retries), a
-   * recoverable {@link BreedExhaustionError} is raised so the caller
-   * can continue the rest of the batch.
+   * warning, and tries the next candidate. After 10 candidates, or when
+   * there are no more, the batch goes on with the next mother.
    *
    * When `false`, the legacy fail-fast behaviour is restored: the first
    * `TopologyError` propagates out of the breeding loop (useful for

@@ -296,17 +296,17 @@ well.
 
 ### 4.1 Modules Requiring Modification
 
-| Module                              | Changes Required                                  | Effort |
-| ----------------------------------- | ------------------------------------------------- | ------ |
-| `wasm_activation/src/network.rs`    | Add mutable topology representation               | High   |
-| `src/wasm/CompileToWasm.ts`         | Bidirectional sync instead of one-way compilation | High   |
-| The mutation operators              | Dual-update (JS + WASM) for each mutation         | High   |
-| `src/architecture/Offspring.ts`     | WASM-resident breeding                            | High   |
-| `src/creature/CreatureTopology.ts`  | Cache invalidation coordination                   | Medium |
-| `src/Creature.ts`                   | Lifecycle management for resident topology        | Medium |
-| `src/breed/GeneticCompatibility.ts` | Read from WASM or maintain JS copy                | Low    |
-| `src/NEAT/Species.ts`               | Read from WASM or maintain JS copy                | Low    |
-| `src/wasm/WasmCompilationCache.ts`  | Extend to topology residency                      | Medium |
+| Module                             | Changes Required                                  | Effort |
+| ---------------------------------- | ------------------------------------------------- | ------ |
+| `wasm_activation/src/network.rs`   | Add mutable topology representation               | High   |
+| `src/wasm/CompileToWasm.ts`        | Bidirectional sync instead of one-way compilation | High   |
+| The mutation operators             | Dual-update (JS + WASM) for each mutation         | High   |
+| `src/architecture/Offspring.ts`    | WASM-resident breeding                            | High   |
+| `src/creature/CreatureTopology.ts` | Cache invalidation coordination                   | Medium |
+| `src/Creature.ts`                  | Lifecycle management for resident topology        | Medium |
+| `src/breed/ParentPairs.ts`         | Read from WASM or maintain JS copy                | Low    |
+| `src/NEAT/Species.ts`              | Read from WASM or maintain JS copy                | Low    |
+| `src/wasm/WasmCompilationCache.ts` | Extend to topology residency                      | Medium |
 
 **Estimated total effort: 4–6 weeks** for a senior developer, with high risk of
 introducing subtle synchronisation bugs.

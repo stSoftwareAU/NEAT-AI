@@ -940,8 +940,8 @@ measurement that tells the two apart.
   `breeding`. `result-processing` covers merging the completed training and
   discovery results (`processCompletedResults`) while the workers breed.
   `breeding` covers the wait for worker breeding: in it the main thread
-  configures the mutator, selects every later pair and builds its father copy
-  (`selectParent`, `findFather`, `createCompatibleFatherFromCreatures`,
+  configures the mutator, takes every later pair and builds its father copy
+  (`ParentPairs.next`: a call to Rust, `createCompatibleFatherFromCreatures`,
   `Creature.fromJSON`), and handles each offspring a worker returns
   (`Creature.fromJSON`, memetic `discover`, and exporting the next pair). A
   stall under `breeding` can therefore be pair selection or father

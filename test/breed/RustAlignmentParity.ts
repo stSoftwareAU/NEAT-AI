@@ -9,7 +9,6 @@ import {
   aligned,
   ALIGNMENT,
   type AlignmentCase,
-  DISTANCE,
   readCases,
   unchanged,
 } from "./BreedCorpus.ts";
@@ -113,11 +112,9 @@ Deno.test("alignment: the father keeps his tags and loses his fine-tuning notes"
   assertEquals("memetic" in result, false);
 });
 
-Deno.test("no breeding corpus names anything by number", () => {
-  for (const file of [DISTANCE, ALIGNMENT]) {
-    const numbered = Deno.readTextFileSync(file).match(
-      /"(id|fromId|toId)":|legacy-neuron/,
-    );
-    assertEquals(numbered, null, file.pathname);
-  }
+Deno.test("the alignment corpus names nothing by number", () => {
+  const numbered = Deno.readTextFileSync(ALIGNMENT).match(
+    /"(id|fromId|toId)":|legacy-neuron/,
+  );
+  assertEquals(numbered, null);
 });

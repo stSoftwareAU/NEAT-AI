@@ -46,7 +46,7 @@ flowchart TD
     CFG --> OFF["2 QUALIFIES — flag off, feature implemented"]
     CFG --> DEAD["1 QUALIFIES — parsed, never read"]
 
-    LIVE --> L1["ParentSelection.ts — selectionPressure, compatibilityGating"]
+    LIVE --> L1["neat-ai crate, breeding.rs — selectionPressure, compatibilityGating"]
     LIVE --> L2["NeatEvolution.ts / Breed.ts — fitnessSharing, speciesStagnation"]
     LIVE --> L3["Mutator.ts — adaptiveMutationThresholds"]
     LIVE --> L4["neat-ai crate, tuning/outcomes.rs — fineTunePopulation"]
@@ -197,15 +197,15 @@ reason adoption has not begun, not evidence the lever is useless.
 Nobody sets these, but the default drives live behaviour, so the knob stays.
 Each row records the implementation file that reads the resolved config.
 
-| Key                          | Fields | Default state             | What the default drives                                                                             |
-| ---------------------------- | -----: | ------------------------- | --------------------------------------------------------------------------------------------------- |
-| `selectionPressure`          |      7 | no flag; all fields live  | `ParentSelection.ts:320-341` — POWER exponent and the whole tournament path. **All 7 fields read.** |
-| `fitnessSharing`             |      2 | `enabled: true`           | `NeatEvolution.ts:637`, `Breed.ts:145`, `ParallelBreeding.ts:153` — species breeding quotas.        |
-| `speciesStagnation`          |      3 | `enabled: true`           | `neat-ai/src/species/stagnation.rs`, sent by `SpeciesPlateauDetector.ts` — halt/extinction windows. |
-| `compatibilityGating`        |      3 | `enabled: true`           | `ParentSelection.ts:538` — `gate.enabled && gate.power > 0` soft gate, else legacy pick.            |
-| `adaptiveMutationThresholds` |      3 | no flag; all fields live  | `Mutator.ts:766-786` — destructures all 3 to scale topology mutation by creature size.              |
-| `fineTunePopulation`         |      4 | no flag; all fields live  | `neat-ai/src/tuning/outcomes.rs`, sent by `FineTunePopulation.ts` — all 4 fields read.              |
-| `adaptivePopulation`         |      7 | `enabled: false`, **but** | `AdaptivePopulationSizer.ts:32-62` — all 7 fields read; **turned on by `FAST_CONVERGENCE_PRESET`**. |
+| Key                          | Fields | Default state             | What the default drives                                                                                                    |
+| ---------------------------- | -----: | ------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `selectionPressure`          |      7 | no flag; all fields live  | `neat-ai/src/breeding.rs`, sent by `ParentPairs.ts` — POWER exponent and the whole tournament path. **All 7 fields read.** |
+| `fitnessSharing`             |      2 | `enabled: true`           | `NeatEvolution.ts:637`, `Breed.ts:145`, `ParallelBreeding.ts:153` — species breeding quotas.                               |
+| `speciesStagnation`          |      3 | `enabled: true`           | `neat-ai/src/species/stagnation.rs`, sent by `SpeciesPlateauDetector.ts` — halt/extinction windows.                        |
+| `compatibilityGating`        |      3 | `enabled: true`           | `neat-ai/src/breeding.rs`, sent by `ParentPairs.ts` — `gate.enabled && gate.power > 0` soft gate, else legacy pick.        |
+| `adaptiveMutationThresholds` |      3 | no flag; all fields live  | `Mutator.ts:766-786` — destructures all 3 to scale topology mutation by creature size.                                     |
+| `fineTunePopulation`         |      4 | no flag; all fields live  | `neat-ai/src/tuning/outcomes.rs`, sent by `FineTunePopulation.ts` — all 4 fields read.                                     |
+| `adaptivePopulation`         |      7 | `enabled: false`, **but** | `AdaptivePopulationSizer.ts:32-62` — all 7 fields read; **turned on by `FAST_CONVERGENCE_PRESET`**.                        |
 
 ### `adaptivePopulation` is the borderline call
 

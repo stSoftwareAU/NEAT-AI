@@ -46,7 +46,7 @@ flowchart TD
 | **[Discovery](api/DISCOVERY.md)**                       | Discovery formatting utilities, `DiscoveryEvaluationSummary`, orphan-dir cleanup, and disk-space monitoring.                                                                                                                                             |
 | **[Interop & tooling](api/INTEROP.md)**                 | Transfer learning (checkpoints, population seeding), topology DOT/JSON export, and the Intelligent Design squash optimiser.                                                                                                                              |
 | **[Compute / WASM](api/COMPUTE.md)**                    | Worker WASM preloading, the activation LRU cache controls, unified cache diagnostics, and the core compensated neuron-pruning bridge (`corePruneNeuron`).                                                                                                |
-| **[Errors](api/ERRORS.md)**                             | `CrisprError`, `BreedExhaustionError`, `DatasetError`, `WasmError`, and the `ValidationError` shape callers should `catch`.                                                                                                                              |
+| **[Errors](api/ERRORS.md)**                             | `CrisprError`, `DatasetError`, `WasmError`, and the `ValidationError` shape callers should `catch`.                                                                                                                                                      |
 
 ## 💡 Minimal example
 

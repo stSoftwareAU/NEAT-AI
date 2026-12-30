@@ -11,7 +11,6 @@ import { assertEquals } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
 import { Genus } from "@neat/Genus.ts";
-import { buildAdjustedFitnessMap } from "@breed/ParentSelection.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 
 /**
@@ -69,33 +68,6 @@ function makeCreature(score: number, hiddenCount: number): Creature {
   return creature;
 }
 
-function buildTwoSpeciesGenus(
-  bigSize: number,
-  smallSize: number,
-  rawScore: number,
-): { genus: Genus; smallUUIDs: Set<string>; bigUUIDs: Set<string> } {
-  const genus = new Genus();
-  const smallUUIDs = new Set<string>();
-  const bigUUIDs = new Set<string>();
-  // Big species: 1 hidden neuron (bucket 0).
-  for (let i = 0; i < bigSize; i++) {
-    const c = makeCreature(rawScore, 1);
-    bigUUIDs.add(c.uuid!);
-    genus.addCreature(c);
-  }
-  // Small species: 11 hidden neurons (bucket 1).
-  for (let i = 0; i < smallSize; i++) {
-    const c = makeCreature(rawScore, 11);
-    smallUUIDs.add(c.uuid!);
-    genus.addCreature(c);
-  }
-  genus.updateSpeciesStatistics();
-  // Sanity check: two species, each populated as requested.
-  assertEquals(genus.speciesMap.size, 2);
-  assertEquals(genus.population.length, bigSize + smallSize);
-  return { genus, smallUUIDs, bigUUIDs };
-}
-
 Deno.test("Issue #2453 — each species gets its places under its own key", () => {
   const genus = new Genus();
   const uuids = [[1, 5], [11, 3], [21, 2]].map(([hidden, score]) => {
@@ -136,17 +108,3 @@ Deno.test(
     assertEquals(config.fitnessSharing.minSpeciesSlots, 3);
   },
 );
-
-Deno.test("Issue #4480 — children that join while others are bred leave the shares alone", () => {
-  const { genus, smallUUIDs } = buildTwoSpeciesGenus(9, 1, 0.5);
-  const shares = buildAdjustedFitnessMap(genus);
-  assertEquals(shares.get([...smallUUIDs][0]), 0.5);
-
-  for (const hidden of [1, 11, 11]) {
-    const child = makeCreature(0, hidden);
-    child.score = undefined;
-    genus.addCreature(child);
-  }
-
-  assertEquals(buildAdjustedFitnessMap(genus), shares);
-});

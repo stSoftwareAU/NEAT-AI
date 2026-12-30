@@ -150,25 +150,34 @@ pub struct Species {
     pub statistics: Statistics,
 }
 
-/// The creatures of a generation, by species.
-#[derive(Debug, Default)]
+/// The creatures of a generation, by species. A creature's place is how many joined
+/// before it.
+#[derive(Debug, Clone, Default)]
 pub struct Genus {
     /// The species, in the order that their first members joined.
     species: Vec<Species>,
-    /// The neurons of each creature, in the order they joined.
-    neurons: Vec<usize>,
+    /// By place.
+    creatures: Vec<Member>,
     /// Where each species is, by its key.
     by_key: HashMap<String, usize>,
-    /// Where the species of each creature is, by the creature's UUID.
+    /// The place of each creature, by its UUID.
     by_creature: HashMap<String, usize>,
+}
+
+/// A creature of a [`Genus`].
+#[derive(Debug, Clone)]
+struct Member {
+    neurons: usize,
+    /// Where its species is.
+    species: usize,
 }
 
 impl Genus {
     /// Adds the creature `uuid` to the species it is like, and gives that species. A
     /// creature that is there already stays as it is.
     pub fn add(&mut self, uuid: &str, build: &Build) -> &Species {
-        if let Some(&at) = self.by_creature.get(uuid) {
-            return &self.species[at];
+        if let Some(&place) = self.by_creature.get(uuid) {
+            return self.species_of(place);
         }
         let key = build.likeness().key();
         let at = *self.by_key.entry(key).or_insert_with_key(|key| {
@@ -179,10 +188,34 @@ impl Genus {
             });
             self.species.len() - 1
         });
-        self.species[at].members.push(self.neurons.len());
-        self.neurons.push(build.neurons);
-        self.by_creature.insert(uuid.to_string(), at);
+        let place = self.creatures.len();
+        self.species[at].members.push(place);
+        self.creatures.push(Member {
+            neurons: build.neurons,
+            species: at,
+        });
+        self.by_creature.insert(uuid.to_string(), place);
         &self.species[at]
+    }
+
+    /// The species of the creature at `place`.
+    pub fn species_of(&self, place: usize) -> &Species {
+        &self.species[self.creatures[place].species]
+    }
+
+    /// The species with the `key`, if there is one.
+    pub fn species_with(&self, key: &str) -> Option<&Species> {
+        self.by_key.get(key).map(|&at| &self.species[at])
+    }
+
+    /// How many creatures there are.
+    pub fn len(&self) -> usize {
+        self.creatures.len()
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.creatures.is_empty()
     }
 
     /// The species, in the order that their first members joined.
@@ -193,7 +226,7 @@ impl Genus {
     /// Takes the statistics of every species. `scores` has one for each creature, in
     /// the order they joined.
     pub fn measure(&mut self, scores: &[f64]) -> Result<(), Error> {
-        let (creatures, given) = (self.neurons.len(), scores.len());
+        let (creatures, given) = (self.creatures.len(), scores.len());
         if creatures != given {
             return Err(Error::invalid(format!(
                 "{creatures} creatures do not go with {given} scores"
@@ -262,13 +295,23 @@ impl Genus {
     /// neurons, but for the one that the creature `uuid` is in. Of two that are as
     /// near it is the one with more members, or else the one that came first.
     pub fn closest(&self, uuid: &str, neurons: usize) -> Option<&Species> {
-        let own = self.by_creature.get(uuid);
+        let place = self.by_creature.get(uuid);
+        self.nearest(neurons, place.map(|&place| self.creatures[place].species))
+    }
+
+    /// The same for the creature at `place`.
+    pub fn closest_to(&self, place: usize) -> Option<&Species> {
+        let Member { neurons, species } = self.creatures[place];
+        self.nearest(neurons, Some(species))
+    }
+
+    fn nearest(&self, neurons: usize, own: Option<usize>) -> Option<&Species> {
         let others = self.species.iter().enumerate();
         others
-            .filter(|(at, _)| own != Some(at))
+            .filter(|&(at, _)| own != Some(at))
             .map(|(_, species)| species)
             .min_by_key(|Species { members, .. }| {
-                let apart = self.neurons[members[0]].abs_diff(neurons);
+                let apart = self.creatures[members[0]].neurons.abs_diff(neurons);
                 (apart, std::cmp::Reverse(members.len()))
             })
     }

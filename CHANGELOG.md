@@ -103,6 +103,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   same answers. One thing changes: when a turn's mutations change nothing but
   its repair does, the creature keeps what still fits of its record.
 
+- **Issue #4500:** Rust, in `libneat_ai`, decides who of a generation lives on,
+  who breeds with whom, and in which order. The same scores and random draws
+  give the same pairs. Two things change. The child that takes the place of a
+  duplicate gets its father by the same rule as the others, so the same random
+  numbers may give it another one. And a generation with an unscored creature
+  has an average of `-Infinity`, where it used to stop the run. Update the
+  library together with the package: `./scripts/runlib.sh`.
+
 - **Issue #4498:** Rust, in `libneat_ai`, shares out a population between its
   species and between kinds of creature, and says until when a run and each of
   its training tasks may go on. The same runs get the same numbers. Update the
@@ -809,6 +817,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **Issue #4500 (breaking):** `BreedExhaustionError` and
+  `BreedExhaustionReason`, which only breeding threw and caught, and
+  `selectRankedTrainingCandidates` with its type `RankedTrainingCandidate`. The
+  TypeScript that chose parents is deleted.
 
 - **Issue #4497 (breaking):** `Species.computeStatistics()`,
   `Species.getArchitectureInfo()` and `Genus.validate()`. Only tests called

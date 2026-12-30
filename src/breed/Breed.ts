@@ -1,35 +1,18 @@
 import { crossoverOptions } from "@breed/CrossoverOptions.ts";
 import type { EvolutionWork } from "@neat/EvolutionWork.ts";
-import { assert } from "@std/assert";
 import type { Creature } from "../../mod.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import type { NeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
-import { BreedExhaustionError } from "@errors/BreedExhaustionError.ts";
 import type { Genus } from "@neat/Genus.ts";
-import { FitnessRanking } from "@breed/FitnessRanking.ts";
-import {
-  type BreedSelectionStats,
-  buildAdjustedFitnessMap,
-  buildGroupRelativeAdvantageMap,
-  findFather,
-  selectParent,
-} from "@breed/ParentSelection.ts";
+import { ParentPairs } from "@breed/ParentPairs.ts";
 import { getLogger } from "@utils/Logger.ts";
 
 /**
  * Handles breeding operations between creatures in a NEAT population.
  *
- * This class manages the breeding process by selecting parents based on
- * fitness scores and genetic compatibility, then creating offspring through
- * crossover and mutation operations.
- *
- * Key features:
- * - Parent selection using various selection strategies
- * - Genetic compatibility checking
- * - Offspring creation with discovery integration
- * - Species-based breeding constraints
- * - Per-generation caching of NeatConfig and FitnessRanking (Issue #1538)
+ * One child at a time, to replace a duplicate. Rust chooses the parents, as it
+ * does for a whole generation in {@link ParallelBreeding}.
  *
  * @example
  * ```ts
@@ -95,91 +78,35 @@ export class Breed {
   }
 
   /**
-   * Breeds two parents into an offspring.
+   * Breeds a child from two parents of the genus as it is now.
    *
-   * This method selects a mother and father from the population based on
-   * fitness scores and genetic compatibility, then creates an offspring
-   * through crossover and mutation. The population must be sorted by fitness.
-   *
-   * Issue #1538: Accepts an optional pre-computed FitnessRanking to avoid
-   * reconstructing it on every call within the same generation.
-   *
-   * @param populationRanking - Optional pre-computed FitnessRanking.
-   *   When omitted, a new ranking is created from the current population.
-   * @returns A new offspring creature, or undefined if breeding fails
-   * @throws {Error} When mother selection fails or father compatibility issues occur
+   * @returns The child, or undefined when no parents suit or crossover fails
    */
-  breed(
-    populationRanking?: FitnessRanking,
-    work?: EvolutionWork,
-  ): Creature | undefined {
+  breed(work?: EvolutionWork): Creature | undefined {
     if (work?.abandoned()) return undefined;
     work?.report("replacement-parent-selection");
     const config = this.getEffectiveConfig();
-
-    // Issue #2453: When fitness sharing is enabled, rank the population by
-    // adjusted fitness (raw / speciesSize) so small species are not starved
-    // by larger ones during mother selection.
-    // Issue #2527: When `mcmcAdvantageMode === "groupRelative"`, replace
-    // the raw-fitness ranking with the GRPO group-relative advantage so a
-    // creature that is merely above its species mean is preferred over a
-    // creature that is merely below an absolutely-higher species mean.
-    // Issue #3909: `"rankShaped"` uses the same cohort-relative ranking with
-    // the Salimans centred-rank transform in place of the z-score.
-    let scoreOverride: ReadonlyMap<string, number> | undefined;
-    if (config.mcmc.mcmcAdvantageMode !== "absolute") {
-      scoreOverride = buildGroupRelativeAdvantageMap(this.genus, {
-        minCohortSize: config.mcmc.minCohortSize,
-        eps: config.mcmc.advantageEps,
-        clip: config.mcmc.advantageClip,
-        shaping: config.mcmc.mcmcAdvantageMode === "rankShaped"
-          ? "centredRank"
-          : "zscore",
-      });
-    } else if (config.fitnessSharing.enabled) {
-      scoreOverride = buildAdjustedFitnessMap(this.genus);
-    }
-
-    const ranking = populationRanking ??
-      new FitnessRanking(this.genus.population, scoreOverride);
-
-    const mum = selectParent(ranking, config);
-
-    assert(mum, "Mother is undefined");
-
-    // Issue #2523: track corrupt-parent skips so the throughput summary
-    // (and consumers calling this directly) can see producer corruption.
-    const stats: BreedSelectionStats = { corruptParentSkips: 0 };
-    let dad: Creature | undefined;
+    const parents = new ParentPairs(this.genus, config, 1, work);
+    let pair;
     try {
-      dad = findFather(mum, this.genus, config, stats, undefined, work);
-    } catch (error) {
-      this.lastCorruptParentSkips = stats.corruptParentSkips;
-      if (error instanceof BreedExhaustionError) {
-        getLogger().warn(
-          `[breed-skip-corrupt-parent] batch_exhausted skips=${error.corruptParentSkips} reason=${error.reason}`,
-        );
-        return;
-      }
-      throw error;
+      pair = parents.next();
+    } finally {
+      this.lastCorruptParentSkips = parents.corruptParentSkips;
+      parents.end();
     }
-    this.lastCorruptParentSkips = stats.corruptParentSkips;
-    if (!dad) {
-      getLogger().warn(
-        "No father found",
-      );
-
-      return;
-    }
-
     if (work?.abandoned()) return undefined;
-    work?.report("replacement-crossover", mum);
+    if (!pair) {
+      getLogger().warn("No father found");
+      return undefined;
+    }
+
+    work?.report("replacement-crossover", pair.mother);
     return Offspring.breed(
-      mum,
-      dad,
+      pair.mother,
+      pair.father,
       {
         ...crossoverOptions(config),
-        onStage: (stage) => work?.report(stage, mum),
+        onStage: (stage) => work?.report(stage, pair.mother),
       },
     );
   }
