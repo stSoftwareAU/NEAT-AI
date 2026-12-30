@@ -221,3 +221,74 @@ fn without_loops(creature: &Creature) -> Result<(Creature, LoadReport), Error> {
 pub(super) fn broken(cause: &dyn std::fmt::Display) -> Error {
     Error::invalid(format!("a creature of the run is broken: {cause}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::colour::Colours;
+    use crate::evolve::member::tests::small;
+    use crate::evolve::recorded::config;
+
+    fn mutator(options: &str) -> Mutator {
+        Mutator::new(
+            &Operators::usual(),
+            &config(options),
+            &Numbers::new(Some(3)),
+        )
+    }
+
+    fn notes() -> Notes {
+        Notes::new(false, Colours(false))
+    }
+
+    /// Two inputs, one hidden neuron that hears itself, and an output.
+    fn looping() -> Creature {
+        Creature::from_json(
+            r#"{"input":2,"output":1,"forwardOnly":false,"neurons":[
+            {"type":"hidden","uuid":"hidden","bias":0.1,"squash":"TANH"},
+            {"type":"output","uuid":"output-0","bias":0,"squash":"IDENTITY"}],"synapses":[
+            {"fromUUID":"input-0","toUUID":"hidden","weight":0.5},
+            {"fromUUID":"input-1","toUUID":"output-0","weight":0.5},
+            {"fromUUID":"hidden","toUUID":"hidden","weight":0.5},
+            {"fromUUID":"hidden","toUUID":"output-0","weight":0.5}]}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn some_creatures_change_and_the_others_stay() {
+        let mut mutator = mutator(r#"{"mutationRate": 0.5, "seed": 3}"#);
+        let mut members: Vec<_> = (1..=40).map(|own| Member::new(small(own.into()))).collect();
+        let before = members.clone();
+        let changed = mutator.mutate(&mut members, &notes(), &|| true);
+        let changed = changed.unwrap().unwrap();
+        assert!((5..=35).contains(&changed.len()), "{changed:?}");
+        for (place, (now, before)) in members.iter().zip(&before).enumerate() {
+            assert_eq!(now.id(), before.id());
+            let is_same = now.creature() == before.creature();
+            assert_eq!(is_same, !changed.contains(&place), "creature {place}");
+        }
+    }
+
+    #[test]
+    fn a_run_that_is_told_to_stop_mutates_no_more() {
+        let mut mutator = mutator(r#"{"mutationRate": 1}"#);
+        let mut members = [Member::new(small(1.0)), Member::new(small(2.0))];
+        let before = members.clone();
+        let changed = mutator.mutate(&mut members, &notes(), &|| false);
+        assert_eq!(changed.unwrap(), None);
+        for (now, before) in members.iter().zip(&before) {
+            assert_eq!(now.uuid(), before.uuid());
+        }
+    }
+
+    #[test]
+    fn a_loop_is_taken_out_unless_the_run_has_loops() {
+        for (options, is_kept) in [("{}", false), (r#"{"feedbackLoop": true}"#, true)] {
+            let mut member = Member::new(looping());
+            mutator(options).repair(&mut member, &notes()).unwrap();
+            assert_eq!(has_loop(member.creature()), is_kept, "{options}");
+            Creature::from_json(&member.creature().to_json().unwrap()).unwrap();
+        }
+    }
+}

@@ -174,3 +174,43 @@ fn tag_fidelity(member: &mut Member, scored: &Scored, records: u64) -> bool {
     member.set_tag(FIDELITY, &number(part.clamp(LEAST_FIDELITY, MOST_FIDELITY)));
     false
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::evolve::member::tests::small;
+
+    #[test]
+    fn creatures_that_are_the_same_are_scored_once() {
+        let mut members: Vec<_> = [1.0, 2.0, 1.0, 3.0, 2.0]
+            .map(|weight| Member::new(small(weight)))
+            .into();
+        assert_eq!(without_score(&members), [vec![0, 2], vec![1, 4], vec![3]]);
+        members[0].set_score(0.5, 0.5);
+        members[1].set_score(f64::INFINITY, f64::NEG_INFINITY);
+        assert_eq!(without_score(&members), [vec![2], vec![3], vec![4]]);
+    }
+
+    #[test]
+    fn a_score_says_what_part_of_the_data_it_is_for() {
+        let scored = |given_up_after| Scored {
+            error: 0.5,
+            score: 0.5,
+            ms: 1.0,
+            given_up_after,
+            tags: Vec::new(),
+        };
+        let mut member = Member::new(small(1.0));
+        assert!(tag_fidelity(&mut member, &scored(None), 200));
+        assert_eq!(member.tag(FIDELITY), None);
+
+        for (after, part) in [(50, "0.25"), (0, "0.000001"), (200, "0.999999999")] {
+            assert!(!tag_fidelity(&mut member, &scored(Some(after)), 200));
+            let race = format!("abandoned {after}/200");
+            assert_eq!(member.tag("racing"), Some(&race[..]));
+            assert_eq!(member.tag(FIDELITY), Some(part));
+        }
+        assert!(tag_fidelity(&mut member, &scored(None), 200));
+        assert_eq!(member.tag(FIDELITY), Some("1"));
+    }
+}

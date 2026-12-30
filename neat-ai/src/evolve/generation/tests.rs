@@ -194,3 +194,216 @@ fn a_piece_of_dna_joins_the_population_once() {
 fn parse(text: &str) -> JsonValue {
     JsonValue::parse(text).unwrap()
 }
+
+/// A run whose settings are changed before it starts out from `first`.
+fn started_with(
+    folder: &TempDir,
+    is_verbose: bool,
+    change: impl FnOnce(&mut crate::options::EvolveConfig, &mut Creature),
+) -> State {
+    let (mut given, mut first) = recorded::given(folder.path());
+    change(Arc::make_mut(&mut given.means.config), &mut first);
+    let notes = Arc::new(Notes::new(is_verbose, Colours(false)));
+    let mut run = State::new(given, notes).unwrap();
+    assert!(run.populate(first, Vec::new(), &|| true).unwrap());
+    run
+}
+
+#[test]
+fn structure_only_grows_until_the_warm_up_ends() {
+    let folder = TempDir::new().unwrap();
+    let mut run = started_with(&folder, false, |_, first| {
+        first.tags_mut().set("warmupGenerations", "4");
+        first.tags_mut().set("currentGeneration", "1");
+    });
+    let size = |member: &Member| member.creature().structure().synapses.len();
+    let least = size(&run.members[0]);
+    for generation in 2..=6_u8 {
+        let step = run.step(&|| true).unwrap().unwrap();
+        let is_locked = generation <= 4;
+        let told = generation.to_string();
+        let expected = is_locked.then_some(&told[..]);
+        assert_eq!(step.fittest.tag("currentGeneration"), expected);
+        assert_eq!(step.fittest.tag("warmupGenerations").is_some(), is_locked);
+        if is_locked {
+            assert!(run.members.iter().all(|member| size(member) >= least));
+        }
+    }
+    let lifted = "warm-up: structural lock lifted at currentGeneration=5 (warmupGenerations=4)";
+    assert_eq!(said(&run).matches(lifted).count(), 1);
+}
+
+#[test]
+fn creatures_that_cannot_be_scored_have_no_children() {
+    let folder = TempDir::new().unwrap();
+    let mut run = started(&folder);
+    for member in &mut run.members[3..] {
+        member.set_score(f64::INFINITY, f64::NEG_INFINITY);
+    }
+    let worst = run.members[19].uuid()[..8].to_owned();
+    let step = run.step(&|| true).unwrap().unwrap();
+    assert!(step.fittest.rank().is_finite());
+    let said = said(&run);
+    let left_out = "has non-finite score (-Infinity), excluding from genus";
+    assert_eq!(said.matches(left_out).count(), 17, "{said}");
+    assert!(said.contains(&format!("Creature {worst} {left_out}")));
+    assert!(run.step(&|| true).unwrap().is_some());
+}
+
+#[test]
+fn each_score_is_written_for_later_runs() {
+    let (folder, experiments) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let mut run = started_with(&folder, false, |config, _| {
+        config.experiment_store = Some(experiments.path().to_str().unwrap().to_owned());
+    });
+    let scored = uuids(&run);
+    let step = run.step(&|| true).unwrap().unwrap();
+    let written = |uuid: &str| fs::read_to_string(score_file(experiments.path(), uuid)).unwrap();
+    for uuid in &scored {
+        assert!(written(uuid).parse::<f64>().unwrap().is_finite());
+    }
+    assert_eq!(written(step.fittest.uuid()), number(step.fittest.rank()));
+}
+
+#[test]
+fn scores_that_cannot_be_written_end_the_run() {
+    let folder = TempDir::new().unwrap();
+    // A file is where the folder should be.
+    let file = folder.path().join("0.bin");
+    let mut run = started(&folder);
+    Arc::make_mut(&mut run.means.config).experiment_store = Some(file.to_str().unwrap().to_owned());
+    let error = run.step(&|| true).unwrap_err().to_string();
+    assert!(error.contains("the score"), "{error}");
+}
+
+#[test]
+fn a_generation_says_what_it_did_when_asked() {
+    let folder = TempDir::new().unwrap();
+    let mut run = started_with(&folder, true, |config, _| config.mutation_rate = 1.0);
+    let first = run.step(&|| true).unwrap().unwrap();
+    // What a change was worth is known once the creature has its score.
+    let second = run.step(&|| true).unwrap().unwrap();
+    assert!(
+        first
+            .operators
+            .operators
+            .iter()
+            .any(|(_, own)| own.applied > 0)
+    );
+    assert!(
+        second
+            .operators
+            .operators
+            .iter()
+            .any(|(_, own)| own.evaluated > 0)
+    );
+    let said = said(&run);
+    for line in ["[Timing] fitness=", "[Throughput] wall=", "[MutationOps] "] {
+        assert_eq!(said.matches(line).count(), 2, "{line}: {said}");
+    }
+}
+
+#[test]
+fn a_run_past_its_end_tunes_nothing_and_completes_the_generation() {
+    let folder = TempDir::new().unwrap();
+    let mut run = started(&folder);
+    run.step(&|| true).unwrap().unwrap();
+    said(&run);
+    run.ends.end = Some(now() - 1.0);
+    let step = run.step(&|| true).unwrap();
+    assert!(step.is_some());
+    assert!(said(&run).contains("fine-tune reached the run's end time; kept 0 candidate(s)"));
+}
+
+/// Creatures of a run, each with a score.
+fn some_scored(run: &State, scores: &[f64]) -> Vec<Member> {
+    let members = run.members.iter().zip(scores);
+    members
+        .map(|(member, &score)| {
+            let mut member = member.clone();
+            member.set_score(-score, score);
+            member
+        })
+        .collect()
+}
+
+#[test]
+fn a_creature_that_is_only_as_good_does_not_take_the_crown() {
+    let folder = TempDir::new().unwrap();
+    let mut run = started(&folder);
+    let all = some_scored(&run, &[-0.5, -0.5, -0.4, -0.6]);
+    let (first, is_new) = run.crown(&all[0]).unwrap();
+    assert!(is_new);
+    assert_eq!(first.uuid(), all[0].uuid());
+    run.fittest = Some(first);
+
+    let (still, is_new) = run.crown(&all[1]).unwrap();
+    assert!(!is_new);
+    assert_eq!(still.uuid(), all[0].uuid());
+    assert!(said(&run).contains("reuse previous fittest."));
+
+    let (better, is_new) = run.crown(&all[2]).unwrap();
+    assert!(is_new);
+    assert_eq!(
+        (better.uuid(), better.tag("score")),
+        (all[2].uuid(), Some("-0.4"))
+    );
+
+    let error = run.crown(&all[3]).unwrap_err().to_string();
+    assert!(
+        error.contains("Previous fittest has a higher score"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_run_that_gets_no_further_mutates_more() {
+    let folder = TempDir::new().unwrap();
+    let mut run = started_with(&folder, true, |config, _| {
+        config.plateau_detection.enabled = true;
+        config.plateau_detection.window_size = 3;
+        config.plateau_detection.response_mutation_multiplier = 2.0;
+        config.mutation_rate = 0.3;
+    });
+    assert_eq!(run.mutation_rate(), 0.3);
+    for _ in 0..4 {
+        run.plateau.record(-0.5);
+    }
+    assert_eq!(run.mutation_rate(), 0.6);
+    let line = "[Plateau] Stagnation detected - mutation rate increased from 30.0% to 60.0%";
+    assert!(said(&run).contains(line));
+    run.means = super::super::heavy::Means {
+        config: Arc::new(crate::options::EvolveConfig {
+            mutation_rate: 0.8,
+            ..(*run.means.config).clone()
+        }),
+        ..run.means.clone()
+    };
+    assert_eq!(run.mutation_rate(), 1.0);
+}
+
+#[test]
+fn many_trained_creatures_make_no_larger_population() {
+    let folder = TempDir::new().unwrap();
+    let run = started_with(&folder, true, |_, _| {});
+    let some = |count: usize| -> Vec<Member> {
+        let copies = run.members.iter().cycle().map(Member::copy);
+        copies.take(count).collect()
+    };
+    let parts = Parts {
+        elitists: some(2),
+        trained: some(30),
+        tuned: some(4),
+        bred: some(3),
+        edited: Vec::new(),
+    };
+    let elitists: Vec<_> = parts.elitists.iter().map(Member::id).collect();
+    let members = run.assemble(parts, 2, 2);
+    assert_eq!(members.len(), 20);
+    let first: Vec<_> = members[..2].iter().map(Member::id).collect();
+    assert_eq!(first, elitists);
+    let line = "[PopulationBudget] Dropped 19 creature(s) to stay within the effective \
+         population size of 20 (elitists=2, trained=30, fineTuned=4, bred=3 (offspring=2 of \
+         breedingTarget=2), dna=0)";
+    assert!(said(&run).contains(line));
+}
