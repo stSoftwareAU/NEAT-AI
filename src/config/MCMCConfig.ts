@@ -17,8 +17,6 @@
  * for high-dimensional MCMC (Roberts et al. 1997).
  */
 
-import { DEFAULT_RANK_SHAPING_WINDOW } from "@neat/RankShaping.ts";
-
 /**
  * Issue #2456: Diversity-aware MCMC temperature curriculum.
  *
@@ -55,15 +53,6 @@ export interface DiversityAwareMCMCConfig {
 export type RequiredDiversityAwareMCMCConfig = Required<
   DiversityAwareMCMCConfig
 >;
-
-/** Default values for the diversity-aware MCMC reheat curriculum. */
-export const DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG:
-  RequiredDiversityAwareMCMCConfig = {
-    enabled: true,
-    minSpecies: 4,
-    crowdingThreshold: 0.85,
-    reheatFactor: 1.5,
-  };
 
 /**
  * Issue #2527: GRPO-style group-relative advantage signal.
@@ -175,25 +164,3 @@ export interface MCMCConfig {
 export type RequiredMCMCConfig =
   & Required<Omit<MCMCConfig, "diversityAwareMCMC">>
   & { diversityAwareMCMC: RequiredDiversityAwareMCMCConfig };
-
-/**
- * Default values for MCMC configuration.
- */
-export const DEFAULT_MCMC_CONFIG: RequiredMCMCConfig = {
-  enabled: false,
-  initialTemperature: 1.0,
-  minTemperature: 0.01,
-  coolingRate: 0.995,
-  targetAcceptanceRate: 0.234,
-  adjustmentRate: 0.02,
-  toleranceRate: 0.05,
-  diversityAwareMCMC: DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG,
-  // Issue #2527: GRPO advantage signal (default off; existing behaviour).
-  mcmcAdvantageMode: "absolute",
-  minCohortSize: 4,
-  advantageEps: 1e-8,
-  advantageClip: 10,
-  // Issue #3909: rank-shaped acceptance reference window (default off with
-  // `mcmcAdvantageMode: "absolute"`).
-  rankShapingWindow: DEFAULT_RANK_SHAPING_WINDOW,
-};

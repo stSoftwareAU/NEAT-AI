@@ -7,13 +7,10 @@
  * of cooling it.
  */
 
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { MCMCState } from "@neat/MCMCState.ts";
-import {
-  DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG,
-  DEFAULT_MCMC_CONFIG,
-  type RequiredMCMCConfig,
-} from "@config/MCMCConfig.ts";
+import type { RequiredMCMCConfig } from "@config/MCMCConfig.ts";
 
 /**
  * Build a deterministic MCMC config with diversity-aware reheating ON.
@@ -28,7 +25,7 @@ function makeConfig(
   overrides: Partial<RequiredMCMCConfig> = {},
 ): RequiredMCMCConfig {
   return {
-    ...DEFAULT_MCMC_CONFIG,
+    ...usualConfig().mcmc,
     enabled: false,
     initialTemperature: 1.0,
     minTemperature: 0.01,
@@ -124,7 +121,7 @@ Deno.test("Diversity-aware MCMC: disabled flag preserves exponential schedule ex
   // Disabled: even if diversity is collapsing, cooling proceeds normally.
   const config = makeConfig({
     diversityAwareMCMC: {
-      ...DEFAULT_DIVERSITY_AWARE_MCMC_CONFIG,
+      ...usualConfig().mcmc.diversityAwareMCMC,
       enabled: false,
     },
   });

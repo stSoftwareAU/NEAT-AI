@@ -46,11 +46,13 @@ export class DiscoveryReplayRunner implements DiscoveryReplayRunnerLike {
       );
     }
     const verify = config.discoveryReplayVerifyScores;
-    const { outcome } = await longCall<{ outcome: DiscoveryReplayDirResult }>(
+    const { answer: { outcome }, creatures } = await longCall<
+      { outcome: DiscoveryReplayDirResult }
+    >(
       "discovery.replay",
+      exportJSON(creature),
       {
         id: CreatureUtil.makeUUID(creature),
-        creature: exportJSON(creature),
         data: dataDir,
         successCache,
         threads: verify ? config.discoveryReplayConcurrency : config.threads,
@@ -66,6 +68,10 @@ export class DiscoveryReplayRunner implements DiscoveryReplayRunnerLike {
       },
       { signal },
     );
+    const { improvement, verifiedImprovement } = outcome;
+    for (const better of [improvement, verifiedImprovement]) {
+      if (better) better.creature = creatures.next().value;
+    }
     return outcome;
   }
 }
