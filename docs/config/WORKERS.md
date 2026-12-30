@@ -97,11 +97,11 @@ so at least one worker remains available for fast tasks.
 
 ## 🚀 Parallel evaluation
 
-Issue #1862: Controls the order in which creatures are scored. The costliest
-come first, and creatures of one shape follow one another. The order changes no
-score.
-
-Pass as `parallelEvaluation` in options.
+`parallelEvaluation.topologyGrouping` had creatures of one shape scored after
+one another, so that a Deno worker could use the WASM (WebAssembly) of one for
+the next as well (Issue #1862). It is still accepted, and no longer does
+anything: the library's threads score without WASM, the largest creature first
+(Issue #4506).
 
 ```ts
 const config = createNeatConfig({
@@ -111,25 +111,26 @@ const config = createNeatConfig({
 });
 ```
 
-| Option             | Type      | Default | Description                                    |
-| ------------------ | --------- | ------- | ---------------------------------------------- |
-| `topologyGrouping` | `boolean` | `true`  | Score creatures of one shape after one another |
+| Option             | Type      | Default | Description                |
+| ------------------ | --------- | ------- | -------------------------- |
+| `topologyGrouping` | `boolean` | `true`  | Nothing, since Issue #4506 |
 
 > [!TIP]
-> Leave `topologyGrouping` as it is. It let a Deno worker use the WASM
-> (WebAssembly) that it had compiled for one creature for the next as well, and
-> scoring on the library's threads (Issue #4502) needs none. Every worker handed
-> to evaluation participates. To reserve capacity for concurrent training or
-> discovery, size the heavy pool with `heavyTaskWorkerCount`. (Issue #3566
-> removed the inert `maxConcurrentEvaluations` cap, which defaulted to "no
-> cap".)
+> Every worker handed to evaluation participates. To reserve capacity for
+> concurrent training or discovery, size the heavy pool with
+> `heavyTaskWorkerCount`. (Issue #3566 removed the inert
+> `maxConcurrentEvaluations` cap, which defaulted to "no cap".)
 
 ## 🦀 Native Rust scorer
 
-Issue #3865: `rustScorer` routes dataset scoring through the external
-`rust_scorer` binary. It used to be reachable only through
-`NEAT_AI_RUST_SCORER_*` environment variables; it is now an option you can pass
-alongside the rest of your configuration.
+NEAT-AI's library scores creatures by itself. `rustScorer` hands them to the
+external `rust_scorer` binary instead, which can use the GPU. When the binary is
+missing or too old for what is asked, the library scores, and the log says so
+once (Issue #4506).
+
+Issue #3865: it used to be reachable only through `NEAT_AI_RUST_SCORER_*`
+environment variables; it is now an option you can pass alongside the rest of
+your configuration.
 
 ```ts
 const config = createNeatConfig({
@@ -143,14 +144,14 @@ const config = createNeatConfig({
 });
 ```
 
-| Field        | Type      | Default        | Description                                       |
-| ------------ | --------- | -------------- | ------------------------------------------------- |
-| `enabled`    | `boolean` | `false`        | Delegate dataset scoring to the Rust scorer       |
-| `binaryPath` | `string`  | `rust_scorer`  | Scorer executable (resolved via `PATH`)           |
-| `batch`      | `boolean` | `true`         | One invocation per generation, not per creature   |
-| `strict`     | `boolean` | _(retired)_    | Issue #3871 — an explicit `false` is now refused  |
-| `timeoutMs`  | `integer` | `0` (no limit) | Per-invocation timeout in milliseconds (min: `0`) |
-| `env`        | `object`  | `{}`           | Extra environment variables for the child process |
+| Field        | Type      | Default        | Description                                                                                 |
+| ------------ | --------- | -------------- | ------------------------------------------------------------------------------------------- |
+| `enabled`    | `boolean` | `false`        | Delegate dataset scoring to the Rust scorer                                                 |
+| `binaryPath` | `string`  | `rust_scorer`  | Scorer executable (resolved via `PATH`)                                                     |
+| `batch`      | `boolean` | `true`         | Whether it gets a whole generation at once. With `false`, the library scores the generation |
+| `strict`     | `boolean` | _(retired)_    | Issue #3871 — an explicit `false` is now refused                                            |
+| `timeoutMs`  | `integer` | `0` (no limit) | Per-invocation timeout in milliseconds (min: `0`)                                           |
+| `env`        | `object`  | `{}`           | Extra environment variables for the child process                                           |
 
 ### Precedence
 
@@ -166,8 +167,8 @@ flowchart LR
     ENV["NEAT_AI_RUST_SCORER_*<br/>(environment)"] --> RES
     DEF["Built-in default"] --> RES
     RES --> CFG["config.rustScorer<br/>resolved once per run"]
-    CFG --> BATCH["Fitness — batch path"]
-    CFG --> PER["evaluateDir — per-creature path<br/>(your own calls)"]
+    CFG --> BATCH["a generation<br/>(evolveDir)"]
+    CFG --> PER["one creature<br/>(your calls of evaluateDir)"]
 ```
 
 Omitting `rustScorer` entirely resolves to exactly the environment-derived

@@ -5,8 +5,7 @@
  * directory a run is given. The cheaper-fidelity knob therefore lives in the
  * data pipeline, not in the scorer argv: NEAT-AI-Refinery publishes a sampled
  * corpus, and evolution is pointed at that directory instead of the full one.
- * `RustScorerConfig`, `RustScorerBridge` and `BatchRustScorerBridge` are
- * untouched by that choice — the directory is the only thing that changes.
+ * No option changes with that choice — the directory is the only thing that does.
  *
  * The cost of that simplicity is ambiguity: two directories of `.bin` files
  * look identical, so a run cannot say which fidelity produced its score. A

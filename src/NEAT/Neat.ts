@@ -13,7 +13,7 @@ import { format } from "@std/fmt/duration";
 import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
-import { Fitness } from "@architecture/Fitness.ts";
+import { Fitness, type PopulationScorer } from "@architecture/Fitness.ts";
 import { Breed } from "@breed/Breed.ts";
 import { createNeatConfig, type NeatConfig } from "@config/NeatConfig.ts";
 import type { NeatOptions } from "@config/NeatOptions.ts";
@@ -107,7 +107,7 @@ export class Neat {
    */
   readonly fastWorkerHandlers: WorkerHandler[];
   /** Fitness evaluation system */
-  readonly fitness: Fitness;
+  readonly fitness: PopulationScorer;
 
   /** Timestamp when evolution should end (if timeout is set) */
   readonly endTimeTS: number;
@@ -398,33 +398,8 @@ export class Neat {
     const fastHandlers = fastWorkers ?? this.workers;
     this.fastWorkerHandlers = fastHandlers;
 
-    // Issue #2245: Use fast-pool workers for fitness evaluation when available.
-    // Fast-pool workers are dedicated to evaluation and never run discovery
-    // or training.
-    this.fitness = new Fitness(
-      fastHandlers,
-      this.config.costOfGrowth,
-      this.config.feedbackLoop,
-      this.config.parallelEvaluation,
-      undefined,
-      // Issue #2745: Forward the configured cost name to the batch rust
-      // scorer so the native scorer computes the same cost as the TS
-      // training loop instead of silently defaulting to MSE.
-      this.config.costName,
-      // Issue #3865: hand fitness the run's resolved scorer config so the batch
-      // call site reads the same value the per-creature path is given, instead
-      // of each re-deriving it from the environment.
-      this.config.rustScorer,
-      // Issue #3928: racing (early exit) is a scoring-path policy, so it rides
-      // the same seam as the scorer config rather than being re-derived.
-      this.config.racing,
-      // Issue #3928: racing must leave enough creatures scoring to completion
-      // to fill every elite slot with an exact score.
-      this.config.elitism,
-      // The batch scorer applies the weighted MSE; the workers get the same
-      // weights through WorkerHandler.
-      this.config.outputWeights,
-    );
+    this.mutator = new Mutator(this.config);
+    this.fitness = new Fitness(fastHandlers, this.config, this.mutator);
 
     this.population = [];
     this.config.creatures.forEach((c) => {
@@ -451,9 +426,6 @@ export class Neat {
       this.config.speciesStagnation,
     );
 
-    this.mutator = new Mutator(this.config);
-    this.fitness.setMutator(this.mutator);
-
     this.discoveryReplayQueue = new DiscoveryReplayQueue();
 
     const partitioned = fastWorkers !== undefined &&
@@ -471,9 +443,6 @@ export class Neat {
 
   setDataDir(dataDir: string): void {
     this.dataDir = dataDir;
-    // Issue #2422: Propagate to Fitness so batch rust scoring can spawn
-    // `rust_scorer` once per generation with the dataset directory.
-    this.fitness.setDataDir(dataDir);
   }
 
   static deepCloneAndShuffle<T>(arr: T[]): T[] {

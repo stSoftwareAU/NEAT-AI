@@ -186,10 +186,9 @@ each generation at the cost of noisier fitness signals.
 > [!IMPORTANT]
 > **`trainingSampleRate` is a backpropagation knob, not a fitness knob.** It
 > resolves in the `neat-ai` crate (`neat-ai/src/training/`) and lands as
-> `maxRecords` on the training path; it never reaches
-> `src/architecture/Fitness.ts`. Lowering it makes each **training** pass
-> cheaper and leaves the cost of **scoring** exactly where it was. To make
-> scoring cheaper, see
+> `maxRecords` on the training path; it never reaches the scoring of a
+> generation. Lowering it makes each **training** pass cheaper and leaves the
+> cost of **scoring** exactly where it was. To make scoring cheaper, see
 > [Fitness corpus fidelity](#-fitness-corpus-fidelity--not-trainingsamplerate)
 > below — a different mechanism entirely, in a different layer.
 
@@ -233,9 +232,8 @@ for what the feature does and where the flag is read.
 Fitness is evaluated over **every record** of the dataset directory a run is
 given. There is no option that thins it — and deliberately so: the cheaper
 fidelity lives in the data pipeline, not in the scorer's arguments. Point a run
-at a smaller corpus and its generations get cheaper; nothing in
-`RustScorerConfig`, `RustScorerBridge` or `BatchRustScorerBridge` changes,
-because the directory is the only thing that changed (Issue #3926).
+at a smaller corpus and its generations get cheaper. No option changes, because
+the directory is the only thing that changed (Issue #3926).
 
 |             | `trainingSampleRate`           | Fitness corpus fidelity          |
 | ----------- | ------------------------------ | -------------------------------- |
@@ -249,7 +247,7 @@ flowchart LR
     F[(full corpus)] -->|"neat_ai_refinery sample --rate 0.1"| S[(sampled corpus<br/>+ manifest.json)]
     S --> E["Creature.evolveDir(dir)"]
     F --> E
-    E --> B["RustScorerBridge<br/>unchanged"]
+    E --> B["scoring<br/>unchanged"]
     S -.->|readFitnessCorpusProvenance| P["effective fitness<br/>sample rate"]
 ```
 

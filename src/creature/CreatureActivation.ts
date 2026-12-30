@@ -16,14 +16,20 @@ import {
   openDatasetFileSync,
 } from "@architecture/DatasetIO.ts";
 import { DatasetError } from "@errors/DatasetError.ts";
-import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
+import {
+  type RequiredRustScorerConfig,
+  rustScorerFolder,
+  rustScorerVariables,
+} from "@config/RustScorerConfig.ts";
 import type { CostInterface } from "@costs/CostInterface.ts";
 import { assertOutputWeightsMatchOutputs } from "@costs/OutputWeights.ts";
-import { accumulationCostFor } from "@costs/BuiltInCost.ts";
+import { accumulationCostFor, isBuiltInCostName } from "@costs/BuiltInCost.ts";
 import type { Creature } from "@creature";
+import { ScorerStrictError } from "@errors/ScorerStrictError.ts";
 import { WasmError } from "@errors/WasmError.ts";
 import { runnerUpProximity } from "@methods/activations/aggregate/RunnerUpProximity.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { callNeatAiAboutAsync } from "@utils/NeatAiLibrary.ts";
 import {
   clearWasmCompilationCache,
   compileCreatureToWasm,
@@ -39,9 +45,6 @@ import {
   noteWasmCreatureActivationUse,
 } from "@wasm/WasmCreatureActivationLRU.ts";
 import { wasmCostFinaliseMean } from "@wasm/WasmStandaloneFunctions.ts";
-import { tryScoreWithRustScorer } from "../score/RustScorerBridge.ts";
-import { refuseUnscoredOutputWeights } from "../score/RustScorerBridgeInternal.ts";
-import { nativeDatasetScoringEligibility } from "../score/NativeDatasetScoringEligibility.ts";
 
 /**
  * Verify WASM is available and the creature is eligible.
@@ -416,17 +419,16 @@ function applyWasmTraceData(
 }
 
 /**
- * Evaluate a dataset directory and return the average error.
- * Supports fused WASM scoring for forward-only creatures.
+ * The average error of a creature over the training data in a folder.
  *
- * Issue #1229: WASM is required by default with no fallback.
- * Issue #2260: Accepts optional pre-cached file list to avoid repeated
- * directory scans in long-lived workers.
+ * The Rust library scores it, or the `rust_scorer` program when `rustScorer` asks
+ * for that. A cost function of the caller's own, and `outputRanges`, are something
+ * only this side knows about, so with one of those it works the error out itself.
  *
- * `outputWeights` scores with the weighted MSE / RMSE, which only
- * `rust_scorer --output-weights` computes: a weighted request the native
- * scorer cannot serve throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`)
- * rather than reaching the TypeScript / WASM accumulator below.
+ * @param cachedFiles - The files of the folder, when they are known.
+ * @throws {DatasetError} When there is no training data, or it is damaged.
+ * @throws {ScorerStrictError} When the scorer program fails, or for
+ *   `outputWeights` with a cost function or `outputRanges` of the caller's own.
  */
 export async function evaluateDir(
   creature: Creature,
@@ -439,11 +441,81 @@ export async function evaluateDir(
   outputWeights?: readonly number[],
 ): Promise<{ error: number }> {
   assertOutputWeightsMatchOutputs(outputWeights, creature.output);
-  const files = cachedFiles ?? dataFiles(dataDir).files;
-  // Issue #3412: an empty file list means the dataset directory holds no
-  // `.bin` files (e.g. deleted mid-run). Fail loud with a DatasetError naming
-  // the directory rather than letting the empty corpus surface downstream as a
-  // misleading "Error is not finite: Infinity" assertion.
+  if (cachedFiles) assertDatasetFilesIntact(cachedFiles, recordOf(creature));
+
+  let error: number;
+  if (isBuiltInCostName(cost.getName()) && !outputRanges?.length) {
+    error = await errorInRust(
+      creature,
+      dataDir,
+      cost.getName(),
+      feedbackLoop,
+      rustScorer,
+      outputWeights,
+    );
+  } else if (outputWeights === undefined) {
+    error = await errorOver(
+      cachedFiles ?? dataFiles(dataDir, { disableRandomSamples: true }).files,
+      creature,
+      dataDir,
+      cost,
+      feedbackLoop,
+      outputRanges ?? [],
+    );
+  } else {
+    throw new ScorerStrictError(
+      "outputWeights count only with a built-in cost function and without " +
+        "output ranges",
+      "OUTPUT_WEIGHTS",
+    );
+  }
+  if (Number.isFinite(error)) return { error };
+  getLogger().warn(`The average error is ${error}, which is not finite`);
+  return { error: Number.MAX_SAFE_INTEGER };
+}
+
+function recordOf(creature: Creature) {
+  return {
+    bytesPerRecord: (creature.input + creature.output) * 4,
+    inputs: creature.input,
+    outputs: creature.output,
+  };
+}
+
+async function errorInRust(
+  creature: Creature,
+  data: string,
+  costName: string,
+  feedbackLoop: boolean,
+  scorer?: RequiredRustScorerConfig,
+  outputWeights?: readonly number[],
+): Promise<number> {
+  const { answer } = await callNeatAiAboutAsync<
+    { error: string; lines: { level: "info" | "warn"; text: string }[] }
+  >("scoring.error", creature.exportJSON(), {
+    data,
+    costName,
+    feedbackLoop,
+    outputWeights,
+    // Settings that nobody looked up yet can also come from the environment.
+    env: rustScorerVariables(),
+    // `strict` was once one of the settings, and saying no to it is refused.
+    rustScorer: scorer && { ...scorer, strict: undefined },
+    temporary: rustScorerFolder(),
+  });
+  for (const { level, text } of answer.lines) getLogger()[level](text);
+  return Number(answer.error);
+}
+
+/** The average error that is worked out here, a record at a time. */
+async function errorOver(
+  files: string[],
+  creature: Creature,
+  dataDir: string,
+  cost: CostInterface,
+  feedbackLoop: boolean,
+  outputRanges: ReadonlyArray<RequiredOutputRange>,
+): Promise<number> {
   if (files.length === 0) {
     throw new DatasetError(
       `no .bin training data files found in ${dataDir} (dataset vanished?)`,
@@ -451,79 +523,12 @@ export async function evaluateDir(
       dataDir,
     );
   }
-  const valuesCount = creature.input + creature.output;
-  const BYTES_PER_RECORD = valuesCount * 4;
-
-  // rust_scorer scores the directory, not `cachedFiles`. Fail loud here so a
-  // vanished file in the list cannot be dropped because the rest still score.
-  //
-  // Issue #3831: the same pass checks each file holds a whole number of
-  // records. A corrupt dataset is then classified as `CORRUPT_DATA` — naming
-  // the file, the trailing byte count and the record size — before the native
-  // scorer runs, so `NEAT_AI_RUST_SCORER_STRICT=1` cannot turn it into a
-  // `ScorerStrictError` that loses the diagnostic. The record check rides the
-  // `stat` this call already made, so it costs no extra syscall.
-  assertDatasetFilesIntact(files, {
-    bytesPerRecord: BYTES_PER_RECORD,
-    inputs: creature.input,
-    outputs: creature.output,
-  });
+  const record = recordOf(creature);
+  assertDatasetFilesIntact(files, record);
 
   // Issue #1247: Auto-initialise WASM before scoring if not yet available.
   const { ensureWasmActivation } = await import("../wasm/mod.ts");
   await ensureWasmActivation();
-
-  const costName = cost.getName();
-  const forwardOnlyGuaranteed = creature.forwardOnlyGuaranteed;
-
-  const effectiveFeedbackLoop = forwardOnlyGuaranteed ? false : feedbackLoop;
-
-  // Issue #3854: one predicate owns the whole delegation decision. Besides the
-  // custom-cost gap (Issue #2745) it refuses to hand the request to
-  // `rust_scorer` when the native engine cannot reproduce the semantics this
-  // call was asked for — configured `outputRanges` (the penalty has no native
-  // equivalent) or `feedbackLoop: true` on a recurrent creature (the native
-  // recurrent path resets state per record). Delegating either case returned a
-  // number computed under different rules, silently.
-  const eligibility = nativeDatasetScoringEligibility({
-    costName,
-    forwardOnlyGuaranteed,
-    feedbackLoop,
-    outputRangeCount: outputRanges?.length ?? 0,
-  });
-
-  if (eligibility.eligible) {
-    const rustResult = await tryScoreWithRustScorer(
-      creature,
-      dataDir,
-      rustScorer,
-      eligibility.costName,
-      outputWeights,
-    );
-    if (rustResult) return { error: rustResult.error };
-    // `undefined` is a *skip*, never a failure: scoring disabled, no binary,
-    // or a binary too old for the configured cost. Issue #3871 removed the
-    // failure fallback — a scorer that was there and failed throws — so the
-    // accumulator below only ever serves a request the native engine did not
-    // take.
-  }
-
-  // The accumulator below has no weighted cost. The bridge already refuses a
-  // weighted request it skips, so only an ineligible request reaches here.
-  if (outputWeights !== undefined) {
-    refuseUnscoredOutputWeights(
-      eligibility.eligible
-        ? "rust_scorer did not serve the request"
-        : `the native scorer cannot take this request (${eligibility.refusedBecause})`,
-    );
-  }
-
-  // Issue #3871 (stage 3 of #3861) **demoted** this accumulator; it did not
-  // delete it. Decision 2 of #3863 keeps custom costs supported, and a custom
-  // cost is a JavaScript module `rust_scorer` cannot execute, so the
-  // `CUSTOM_COST` refusal — and therefore this loop — is permanent. The
-  // `OUTPUT_RANGES` refusal serves a caller that hands in ranges itself. What stage 3 removed is this
-  // path's *other* job: standing in for a native scorer that failed.
   requireWasmOrThrow(creature);
 
   let error = 0;
@@ -533,9 +538,9 @@ export async function evaluateDir(
   // Issue #3853: RMSE is the root of the mean squared error, so it accumulates
   // MSE's squared-error sum and roots once at finalisation. Accumulating the
   // per-record roots instead reported `mean(sqrt(...))` — a different number
-  // from the one `rust_scorer` reports for the same creature and dataset.
+  // from the one the library reports for the same creature and dataset.
   const accumulationCost = accumulationCostFor(cost);
-  const accumulationCostName = accumulationCost.getName();
+  const { forwardOnlyGuaranteed } = creature;
 
   // Ensure WASM network is compiled once for scoring.
   if (!creature.cachedWasmActivation) {
@@ -562,39 +567,18 @@ export async function evaluateDir(
 
   noteWasmCreatureActivationUse(creature);
 
+  let remembers = false;
   const outputBuffer = new Float32Array(creature.output);
+  const valuesCount = creature.input + creature.output;
   const NVME_OPTIMAL_READ_SIZE = 512 * 1024;
-  const BATCH_SIZE = Math.max(
+  const recordsPerRead = Math.max(
     1,
-    Math.floor(NVME_OPTIMAL_READ_SIZE / BYTES_PER_RECORD),
+    Math.floor(NVME_OPTIMAL_READ_SIZE / record.bytesPerRecord),
   );
-  const BYTES_PER_BATCH = BYTES_PER_RECORD * BATCH_SIZE;
+  const batchArray = new Float32Array(valuesCount * recordsPerRead);
+  const batchBuffer = new Uint8Array(batchArray.buffer);
 
-  const batchBuffer = new Uint8Array(BYTES_PER_BATCH);
-  const batchArray = new Float32Array(batchBuffer.buffer);
-
-  const supportedFusedCosts = [
-    "MSE",
-    "MAE",
-    "CROSS_ENTROPY",
-    "MAPE",
-    "MSLE",
-    "HINGE",
-  ] as const;
-  // Issue #1620: Disable fused WASM when output range constraints are active,
-  // because the fused path does not expose per-record outputs needed to
-  // compute the range penalty.
-  const hasOutputRanges = outputRanges !== undefined &&
-    outputRanges.length > 0;
-  // The fused batch kernels are keyed on the accumulation cost, so RMSE rides
-  // MSE's kernel and only differs at finalisation (Issue #3853).
-  const useFusedWasm = !hasOutputRanges && forwardOnlyGuaranteed &&
-    supportedFusedCosts.includes(
-      accumulationCostName as typeof supportedFusedCosts[number],
-    );
-
-  for (let fileIndx = files.length; fileIndx--;) {
-    const filePath = files[fileIndx];
+  for (const filePath of files.toReversed()) {
     // Issue #3412: a vanished `.bin` file fails loud as a DatasetError naming
     // the path rather than a bare NotFound swallowed into an Infinity score.
     const file = openDatasetFileSync(filePath);
@@ -603,81 +587,28 @@ export async function evaluateDir(
       while (true) {
         const bytesRead = file.readSync(batchBuffer);
         if (bytesRead === null) break;
-        // Issue #3541: name the file and the byte counts — the bare
-        // `AssertionError: Invalid number of bytes read` named neither.
-        assertWholeRecordRead(filePath, bytesRead, BYTES_PER_RECORD, {
-          inputs: creature.input,
-          outputs: creature.output,
-        });
+        // Issue #3541: name the file and the byte counts.
+        assertWholeRecordRead(
+          filePath,
+          bytesRead,
+          record.bytesPerRecord,
+          record,
+        );
 
-        const recordsRead = Math.floor(bytesRead / BYTES_PER_RECORD);
-
-        if (useFusedWasm) {
-          const slice = batchArray.subarray(0, recordsRead * valuesCount);
-          const wasm = creature.cachedWasmActivation!;
-
-          // Issue #2214: Wrap fused WASM batch calls in try-catch so that
-          // a WASM panic (RuntimeError: unreachable) during scoring returns
-          // a fallback error value instead of crashing the worker.
-          try {
-            switch (accumulationCostName) {
-              case "MSE":
-                error += wasm.mseSumBatchPacked(slice, creature.input, true);
-                break;
-              case "MAE":
-                error += wasm.maeSumBatchPacked(slice, creature.input, true);
-                break;
-              case "CROSS_ENTROPY":
-                error += wasm.crossEntropySumBatchPacked(
-                  slice,
-                  creature.input,
-                  true,
-                );
-                break;
-              case "MAPE":
-                error += wasm.mapeSumBatchPacked(slice, creature.input, true);
-                break;
-              case "MSLE":
-                error += wasm.msleSumBatchPacked(slice, creature.input, true);
-                break;
-              case "HINGE":
-                error += wasm.hingeSumBatchPacked(slice, creature.input, true);
-                break;
-            }
-          } catch (wasmError) {
-            getLogger().warn(
-              `WASM batch scoring failed for creature ` +
-                `${creature.uuid?.substring(0, 8) ?? "unknown"}: ${wasmError}`,
-            );
-            return { error: Number.MAX_SAFE_INTEGER };
-          }
-          count += recordsRead;
-          continue;
-        }
-
-        for (let recordIndex = 0; recordIndex < recordsRead; recordIndex++) {
-          const offset = recordIndex * valuesCount;
+        const values = bytesRead / 4;
+        for (let offset = 0; offset < values; offset += valuesCount) {
           const inputEnd = offset + creature.input;
-          const observations = batchArray.subarray(offset, inputEnd);
-          const target = batchArray.subarray(inputEnd, offset + valuesCount);
-
           creature.cachedWasmActivation!.activateIntoWithFeedback(
-            observations,
+            batchArray.subarray(offset, inputEnd),
             outputBuffer,
-            effectiveFeedbackLoop,
+            remembers,
           );
+          // The first record has none before it, whatever ran on the creature last.
+          remembers = feedbackLoop && !forwardOnlyGuaranteed;
+          const target = batchArray.subarray(inputEnd, offset + valuesCount);
           error += accumulationCost.calculate(target, outputBuffer);
-
-          // Issue #1620: Additive penalty for out-of-range outputs. Issue
-          // #3853: accumulated separately so it is added in error units after
-          // finalisation — folding it into RMSE's squared-error sum would
-          // penalise under the root. For mean-style costs the result is
-          // unchanged, because mean(cost + penalty) = mean(cost) +
-          // mean(penalty).
-          if (hasOutputRanges) {
-            penalty += calculateOutputRangePenalty(outputBuffer, outputRanges!);
-          }
-
+          // Issue #3853: on its own, for it does not go under the root of an RMSE.
+          penalty += calculateOutputRangePenalty(outputBuffer, outputRanges);
           count++;
         }
       }
@@ -686,18 +617,6 @@ export async function evaluateDir(
     }
   }
 
-  if (count === 0) {
-    return { error: 0 };
-  } else {
-    const averageError = wasmCostFinaliseMean(costName, error, count) +
-      penalty / count;
-    if (Number.isFinite(averageError)) {
-      return { error: averageError };
-    } else {
-      getLogger().warn(
-        `AverageError: ${averageError} is not finite, Error: ${error}, Count: ${count}`,
-      );
-      return { error: Number.MAX_SAFE_INTEGER };
-    }
-  }
+  if (count === 0) return 0;
+  return wasmCostFinaliseMean(cost.getName(), error, count) + penalty / count;
 }

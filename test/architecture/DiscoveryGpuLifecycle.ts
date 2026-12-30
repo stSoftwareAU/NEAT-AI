@@ -7,7 +7,6 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { makeDataDir } from "@architecture/DataSet.ts";
-import { openDiscoveryGpuLifecycle } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { usualConfig } from "@config/NeatConfig.ts";
 import {
   callNeatAi,
@@ -123,18 +122,12 @@ async function exists(path: string): Promise<boolean> {
 
 Deno.test({
   name: "a GPU process that was closed takes no analysis (Issue #4200)",
-  ignore: !REQUIRE_LIB,
+  ignore: !REQUIRE_LIB || Deno.build.os === "windows",
   fn: async () => {
-    const own = openDiscoveryGpuLifecycle();
-    assert(own, "the library starts the process that has the GPU");
-    let ended = false;
-    try {
-      ended = await own.closeAdmission();
-      assertEquals(ended, true);
-      assertStringIncludes(await analysisFailure(own.id), "is torn down");
-    } finally {
-      own.release(ended);
-    }
+    await using gpu = await ScriptedProcess.start("#!/bin/sh\n");
+    assertEquals(gpu.closeAdmission(), 1);
+    const failure = await analysisFailure(Number(gpu.id));
+    assertStringIncludes(failure, "is torn down");
   },
 });
 

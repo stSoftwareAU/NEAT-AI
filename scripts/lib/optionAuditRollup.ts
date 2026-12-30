@@ -280,7 +280,7 @@ const SLICE_E: RollupEntry[] = [
     ],
     note:
       "`maxConcurrentEvaluations` was the one QUALIFIES field; #3566 removed " +
-      "it, leaving `topologyGrouping` as the load-bearing default.",
+      "it, leaving `topologyGrouping`, which changes nothing since #4506.",
   }),
   keep("wasmCache", "E", {
     interfaces: ["src/config/WasmCacheConfig.ts::WasmCacheConfig"],
@@ -318,7 +318,7 @@ const SLICE_E: RollupEntry[] = [
       "src/config/RacingConfig.ts::RequiredRacingConfig",
     ],
     note:
-      "#3928 racing / early exit: read by Fitness.calculate and RacingPolicy on the native batch path.",
+      "#3928 racing / early exit: read by the race in `neat-ai/src/evolve/racing.rs`.",
   },
 ];
 

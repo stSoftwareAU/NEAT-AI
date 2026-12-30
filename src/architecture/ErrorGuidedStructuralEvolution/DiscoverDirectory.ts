@@ -3,25 +3,16 @@ import type { NeatConfig } from "@config/NeatConfig.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
-import { discoveryGpuDisabledReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import { focusNeuronUuids } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
-import {
-  closeRustLibrary,
-  isRustDiscoveryEnabled,
-  isRustGpuAvailable,
-  openDiscoveryGpuLifecycle,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
-import { cleanOrphanedDiscoveryDirs } from "@discovery/DiscoveryCleanup.ts";
 import { longCall, type LongCallNews } from "@discovery/LongCall.ts";
 import {
   defaultMemoryUsageProvider,
   resolveHeapLimit,
 } from "@neat/MemoryMonitor.ts";
-import { getLogger } from "@utils/Logger.ts";
 import {
   callNeatAiAboutAsync,
-  INSTALL_NEAT_AI,
+  findNeatAiLibrary,
   type Sender,
 } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
@@ -48,15 +39,6 @@ export async function recordDirectory(
   by: SearchBy = {},
 ): Promise<DiscoverResult> {
   const ID = CreatureUtil.makeUUID(creature);
-  if (!isRustDiscoveryEnabled()) {
-    if (config.verbose || config.log > 0) {
-      getLogger().warn(
-        "🔧 Discovery skipped: Rust discovery library not available. " +
-          INSTALL_NEAT_AI,
-      );
-    }
-    return { ID, analysisOutcome: "skipped-discovery-unavailable" };
-  }
   const { answer } = await callDiscovery<Omit<DiscoverResult, "ID">>(
     "discovery.discover",
     creature,
@@ -73,10 +55,10 @@ export async function recordDirectory(
  * data in `dataDir`. `fields` are what that call needs besides.
  *
  * The Rust library does all of the work. Here is what only this side knows: the
- * options, the memory that Deno holds, whether the worker is about to end, and
- * where the log goes. The creatures of the answer come apart from it.
+ * options, where the library is, the memory that Deno holds, whether the worker is
+ * about to end, and where the log goes. The creatures of the answer come apart from it.
  */
-export async function callDiscovery<Answer>(
+export function callDiscovery<Answer>(
   call: "discovery.discover" | "discovery.run",
   creature: Creature,
   dataDir: string,
@@ -84,57 +66,48 @@ export async function callDiscovery<Answer>(
   fields: Record<string, unknown> = {},
   { sendBy, ...news }: SearchBy = {},
 ): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
-  const folder = config.discoveryBaseDirectory ?? defaultFolder();
-  cleanOrphanedDiscoveryDirs(folder);
-  const gpu = await openGpu();
-  try {
-    return await longCall(
-      (run) =>
-        callNeatAiAboutAsync<Answer>(call, exportJSON(creature), {
-          run,
-          id: CreatureUtil.makeUUID(creature),
-          data: dataDir,
-          folder,
-          keepFiles: config.discoveryDisableCleanup,
-          reuseRecording: config.discoverySkipRecordPhase,
-          sampleRate: config.discoverySampleRate,
-          batchSize: config.discoveryBatchSize,
-          recordsPerChunk: Math.max(1, config.discoveryRustFlushRecords),
-          bytesPerChunk: Math.max(1, config.discoveryRustFlushBytes),
-          minimumCoverage: config.discoveryMinRecordCoverage,
-          recordingTime: Math.min(
-            LONGEST,
-            config.discoveryRecordTimeOutMinutes * MINUTE,
-          ),
-          analysisTime: Math.min(
-            LONGEST,
-            config.discoveryAnalysisTimeoutMinutes * MINUTE,
-          ),
-          hardDeadline: config.discoveryHardDeadlineTS,
-          neurons: config.discoveryMaxNeurons,
-          neuronsAtATime: config.discoveryAnalysisChunkSize,
-          timePerAnalysis: config.discoveryAnalysisPerChunkMaxMs,
-          neuronsFirst: focusNeuronUuids(
-            creature,
-            config.discoveryFocusNeuronUUIDs,
-          ),
-          costOfGrowth: config.costOfGrowth,
-          costName: config.costName,
-          memory: config.memory,
-          usage: memoryUsage(),
-          gpuLifecycle: gpu.lifecycle,
-          gpuReason: gpu.reason,
-          verbose: config.verbose || config.log > 0,
-          seed: seedForElsewhere(),
-          ...fields,
-        }, sendBy),
-      { ...news, usage: memoryUsage },
-    );
-  } finally {
-    await gpu.close();
-    // The next search looks for the library and the GPU again.
-    closeRustLibrary();
-  }
+  return longCall(
+    (run) =>
+      callNeatAiAboutAsync<Answer>(call, exportJSON(creature), {
+        run,
+        id: CreatureUtil.makeUUID(creature),
+        data: dataDir,
+        folder: config.discoveryBaseDirectory ?? defaultFolder(),
+        keepFiles: config.discoveryDisableCleanup,
+        reuseRecording: config.discoverySkipRecordPhase,
+        sampleRate: config.discoverySampleRate,
+        batchSize: config.discoveryBatchSize,
+        recordsPerChunk: Math.max(1, config.discoveryRustFlushRecords),
+        bytesPerChunk: Math.max(1, config.discoveryRustFlushBytes),
+        minimumCoverage: config.discoveryMinRecordCoverage,
+        recordingTime: Math.min(
+          LONGEST,
+          config.discoveryRecordTimeOutMinutes * MINUTE,
+        ),
+        analysisTime: Math.min(
+          LONGEST,
+          config.discoveryAnalysisTimeoutMinutes * MINUTE,
+        ),
+        hardDeadline: config.discoveryHardDeadlineTS,
+        neurons: config.discoveryMaxNeurons,
+        neuronsAtATime: config.discoveryAnalysisChunkSize,
+        timePerAnalysis: config.discoveryAnalysisPerChunkMaxMs,
+        neuronsFirst: focusNeuronUuids(
+          creature,
+          config.discoveryFocusNeuronUUIDs,
+        ),
+        costOfGrowth: config.costOfGrowth,
+        costName: config.costName,
+        memory: config.memory,
+        usage: memoryUsage(),
+        // The program that works with the GPU is beside it.
+        library: findNeatAiLibrary(),
+        verbose: config.verbose || config.log > 0,
+        seed: seedForElsewhere(),
+        ...fields,
+      }, sendBy),
+    { ...news, usage: memoryUsage },
+  );
 }
 
 /** Where searches make their folders, unless the options say. */
@@ -172,27 +145,4 @@ function machineMemory(): number {
   } catch {
     return 0;
   }
-}
-
-/** The GPU for one search. Without a `lifecycle`, `reason` says why. */
-interface Gpu {
-  readonly lifecycle?: number;
-  readonly reason?: string;
-  close(): Promise<void>;
-}
-
-/** Starts the process that has the GPU. It ends with the search. */
-async function openGpu(): Promise<Gpu> {
-  const close = () => Promise.resolve();
-  const disabled = discoveryGpuDisabledReason();
-  if (disabled !== undefined) return { reason: disabled, close };
-  if (!(await isRustGpuAvailable())) {
-    return { reason: "GPU adapter not available", close };
-  }
-  const own = openDiscoveryGpuLifecycle();
-  if (own === undefined) return { reason: "GPU process unavailable", close };
-  return {
-    lifecycle: own.id,
-    close: async () => own.release(await own.closeAdmission(0)),
-  };
 }

@@ -45,8 +45,8 @@ pub(super) struct Live<'a> {
     pub(super) memory_budget_mb: Option<f64>,
     pub(super) cost_name: &'a str,
     pub(super) cost_of_growth: f64,
-    /// The process that has the GPU, or why there is none.
-    pub(super) gpu: &'a Result<u64, String>,
+    /// The lifecycle of the process that has the GPU, or why there is none.
+    pub(super) gpu: Result<u64, &'a str>,
     /// When the search has to end.
     pub(super) deadline: f64,
     pub(super) last: Option<Selection>,
@@ -174,7 +174,7 @@ impl Steps for Live<'_> {
     ) -> Result<Timed<Option<analysis::Findings>>, Error> {
         self.control.go_on()?;
         let (recording, lifecycle) = match (self.recording.clone(), self.gpu) {
-            (Some(recording), Ok(lifecycle)) => (recording, *lifecycle),
+            (Some(recording), Ok(lifecycle)) => (recording, lifecycle),
             (None, _) => {
                 self.unavailable(neurons, "there is no recording");
                 return Ok(Timed::Done(None));

@@ -63,7 +63,7 @@ fn a_job_is_any_other_call_and_its_answer_comes_as_it_is() {
     });
     let request = json!({"call": "scoring.error", "data": folder.path(), "costName": "MSE"});
     let job = submit(pool, &format!("{request}\n{creature}"));
-    assert_eq!(next(pool), [job, json!({"error": "4"})]);
+    assert_eq!(next(pool), [job, json!({"error": "4", "lines": []})]);
 
     let job = submit(pool, &count_of(folder.path()));
     assert_eq!(next(pool), [job, json!({"entries": []})]);

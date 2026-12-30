@@ -525,15 +525,15 @@ export type { DiscoveryEvaluationSummary } from "@discovery/DiscoveryRunner.ts";
  * CPU fallback. Call this before relying on discovery proposals to learn which
  * wgpu backend was selected, or why none was. The probe never throws: without
  * the Rust library, or without FFI permission, it reports
- * `{ available: false, reason }`. The result is cached after the first probe.
- * With `NEAT_AI_DISCOVERY_GPU=off` the probe is skipped and reports
+ * `{ available: false, reason }`. A GPU that was found is remembered. With
+ * `NEAT_AI_DISCOVERY_GPU=off` the probe is skipped and reports
  * `{ available: false, reason }` naming the variable (Issue #4200).
  *
  * @see {@link module:docs/GPU_ACCELERATION}
  */
-export { getGpuBackendInfo } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
+export { getGpuBackendInfo } from "@discovery/DiscoveryGpu.ts";
 
-export type { GpuBackendInfo } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
+export type { GpuBackendInfo } from "@discovery/DiscoveryGpu.ts";
 
 /**
  * Discovery cleanup utilities for orphaned temp directory management.

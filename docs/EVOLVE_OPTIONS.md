@@ -256,7 +256,7 @@ The scorer that runs as a program of its own.
 | `binaryPath` | `"rust_scorer"` | text              | The program. `NEAT_AI_RUST_SCORER_BINARY_PATH`.                                             |
 | `timeoutMs`  | `0`             | whole, 0 or more  | The longest that one call may take. 0 is no limit. `NEAT_AI_RUST_SCORER_TIMEOUT_MS`.        |
 | `env`        | `{}`            | text by name      | The variables that the program gets besides ours. `NEAT_AI_RUST_SCORER_ENV`, a JSON object. |
-| `batch`      | `true`          | `true` or `false` | Scores a folder of creatures in one call. `NEAT_AI_RUST_SCORER_BATCH`.                      |
+| `batch`      | `true`          | `true` or `false` | Whether it scores generations, each in one call. `NEAT_AI_RUST_SCORER_BATCH`.               |
 
 ## `racing`
 
@@ -350,9 +350,9 @@ Warms the run up again when creatures become too alike.
 
 How creatures are scored side by side.
 
-| Option             | Default | Takes             | What it does                                     |
-| ------------------ | ------- | ----------------- | ------------------------------------------------ |
-| `topologyGrouping` | `true`  | `true` or `false` | Scores creatures of one shape after one another. |
+| Option             | Default | Takes             | What it does                |
+| ------------------ | ------- | ----------------- | --------------------------- |
+| `topologyGrouping` | `true`  | `true` or `false` | Nothing, since Issue #4506. |
 
 ## `squashEffectiveness`
 

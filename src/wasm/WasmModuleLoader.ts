@@ -105,60 +105,6 @@ let calculateErrorFn:
     currentValue: number,
   ) => number)
   | null = null;
-let mseSumBatchPackedFn:
-  | ((
-    network: unknown,
-    records: Float32Array,
-    inputSize: number,
-    numOutputs: number,
-    forwardOnly: boolean,
-  ) => number)
-  | null = null;
-let maeSumBatchPackedFn:
-  | ((
-    network: unknown,
-    records: Float32Array,
-    inputSize: number,
-    numOutputs: number,
-    forwardOnly: boolean,
-  ) => number)
-  | null = null;
-let crossEntropySumBatchPackedFn:
-  | ((
-    network: unknown,
-    records: Float32Array,
-    inputSize: number,
-    numOutputs: number,
-    forwardOnly: boolean,
-  ) => number)
-  | null = null;
-let mapeSumBatchPackedFn:
-  | ((
-    network: unknown,
-    records: Float32Array,
-    inputSize: number,
-    numOutputs: number,
-    forwardOnly: boolean,
-  ) => number)
-  | null = null;
-let msleSumBatchPackedFn:
-  | ((
-    network: unknown,
-    records: Float32Array,
-    inputSize: number,
-    numOutputs: number,
-    forwardOnly: boolean,
-  ) => number)
-  | null = null;
-let hingeSumBatchPackedFn:
-  | ((
-    network: unknown,
-    records: Float32Array,
-    inputSize: number,
-    numOutputs: number,
-    forwardOnly: boolean,
-  ) => number)
-  | null = null;
 let getRangeFn: ((squashType: number) => Float32Array) | null = null;
 let validateRangeFn:
   | ((squashType: number, activation: number) => boolean)
@@ -390,12 +336,6 @@ function assignFunctionPointers(module: WasmModule): void {
   safeZoneAdjustmentFn = module.safe_zone_adjustment;
   safeZoneAdjustmentBatchFn = module.safe_zone_adjustment_batch;
   calculateErrorFn = module.calculate_error;
-  mseSumBatchPackedFn = module.mse_sum_batch_packed;
-  maeSumBatchPackedFn = module.mae_sum_batch_packed;
-  crossEntropySumBatchPackedFn = module.cross_entropy_sum_batch_packed;
-  mapeSumBatchPackedFn = module.mape_sum_batch_packed;
-  msleSumBatchPackedFn = module.msle_sum_batch_packed;
-  hingeSumBatchPackedFn = module.hinge_sum_batch_packed;
   getRangeFn = module.get_range;
   validateRangeFn = module.validate_range;
   limitRangeFn = module.limit_range;
@@ -672,30 +612,6 @@ export function getSafeZoneAdjustmentBatchFn(): typeof safeZoneAdjustmentBatchFn
 
 export function getCalculateErrorFn(): typeof calculateErrorFn {
   return calculateErrorFn;
-}
-
-export function getMseSumBatchPackedFn(): typeof mseSumBatchPackedFn {
-  return mseSumBatchPackedFn;
-}
-
-export function getMaeSumBatchPackedFn(): typeof maeSumBatchPackedFn {
-  return maeSumBatchPackedFn;
-}
-
-export function getCrossEntropySumBatchPackedFn(): typeof crossEntropySumBatchPackedFn {
-  return crossEntropySumBatchPackedFn;
-}
-
-export function getMapeSumBatchPackedFn(): typeof mapeSumBatchPackedFn {
-  return mapeSumBatchPackedFn;
-}
-
-export function getMsleSumBatchPackedFn(): typeof msleSumBatchPackedFn {
-  return msleSumBatchPackedFn;
-}
-
-export function getHingeSumBatchPackedFn(): typeof hingeSumBatchPackedFn {
-  return hingeSumBatchPackedFn;
 }
 
 export function getGetRangeFn(): typeof getRangeFn {

@@ -643,8 +643,7 @@ things faster), write a benchmark in `bench/`.
 - Never call `Deno.env.set` / `Deno.env.delete` from a test: every file under
   `deno test --parallel` shares one process environment, so the mutation leaks
   into sibling tests. Inject the value instead — an `EnvReader` /
-  `(key) => string | undefined` parameter on the code under test, or a
-  per-isolate test hook such as `__setRustScorerTmpDirForTests` — or run the
+  `(key) => string | undefined` parameter on the code under test — or run the
   case in a child process as `test/config/RustScorerOption.ts` does (Issue
   #4034).
 
@@ -864,10 +863,9 @@ NEAT-AI's own Rust library, `libneat_ai`, at the commit that
 [`docs/DISCOVERY_GUIDE.md`](./docs/DISCOVERY_GUIDE.md). The conventions that
 matter for contributors:
 
-- **Discovery is always optional.** When the library cannot be resolved, tests
-  skip gracefully and discovery is disabled — no environment variable required.
-- **Guard discovery calls with `isRustDiscoveryEnabled()`** so controllers fail
-  fast when the module is unavailable.
+- **Discovery is always optional, the library is not.** A run works without a
+  GPU and with discovery off. Without the library it stops at once, with an
+  error that names the folders that were searched.
 
 ## 🦀 NEAT-AI-core Dependency Policy
 

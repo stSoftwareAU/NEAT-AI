@@ -60,7 +60,7 @@ import {
   defaultRewardToError,
   type EpisodeTrialsEvent,
 } from "@creature/EpisodeTrials.ts";
-import type { Fitness } from "@architecture/Fitness.ts";
+import type { PopulationScorer } from "@architecture/Fitness.ts";
 import type { EpisodeAdapter } from "@creature/EpisodeAdapter.ts";
 import { buildRLSeedSet } from "@creature/EvolveRLSeedSet.ts";
 import {
@@ -1031,7 +1031,7 @@ export async function evolveRL<S, A>(
     // level for ergonomics, but this is the documented seam for alternative
     // scoring strategies.
     neatForCleanup = neat;
-    (neat as unknown as { fitness: Fitness }).fitness = rlFitness;
+    (neat as unknown as { fitness: PopulationScorer }).fitness = rlFitness;
 
     const callerSnapshot = snapshotEvolveCaller(creature);
     let watchdog: RunWatchdog | undefined;

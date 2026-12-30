@@ -104,8 +104,11 @@ fn answer_while(request: &str, go_on: &dyn Fn() -> bool) -> Result<String, Error
         "discovery.discover" => search::discover(&request)?,
         "discovery.look" => search::look(&request)?,
         "discovery.run" => cycle::run(&request)?,
+        "discovery.gpu" => search::find_gpu(&request)?,
+        "discovery.clearFolders" => search::clear_folders(&request)?,
         "discovery.replay" => replay::replay(&request)?,
         "scoring.error" => scoring::error(&request, go_on)?,
+        "scoring.generation" => scoring::generation(&request, go_on)?,
         "discovery.addSynapses" => construction::add_synapses(&request)?,
         "discovery.clearIndex" => {
             index::forget(&request)?;

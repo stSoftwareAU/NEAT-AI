@@ -4,10 +4,6 @@ import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
-import {
-  assertRustDiscoveryAvailable,
-  shouldSkipRustDiscoveryTests,
-} from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import { Creature } from "@creature";
 import { IDENTITY } from "@methods/activations/types/IDENTITY.ts";
 import { TANH } from "@methods/activations/types/TANH.ts";
@@ -194,12 +190,10 @@ function cleanupTempDir(dirPath: string) {
 
 Deno.test({
   name: "Batch size 128 saves more batches than 512 on timeout",
-  ignore: shouldSkipRustDiscoveryTests(),
   sanitizeResources: false, // Disable leak detection - Rust FFI library load/unload is expected
   sanitizeOps: false, // Disable ops sanitization for FFI operations
   fn: async () => {
     await initWasmForTests();
-    assertRustDiscoveryAvailable();
     const tmpDir128 = await createTempTestDir("batch-128");
     const tmpDir512 = await createTempTestDir("batch-512");
 
@@ -317,10 +311,8 @@ Deno.test({
 
 Deno.test({
   name: "DiscoverDirectory returns partial results on timeout",
-  ignore: shouldSkipRustDiscoveryTests(),
   async fn() {
     await initWasmForTests();
-    assertRustDiscoveryAvailable();
     const creature = makeTestCreature(15);
     CreatureUtil.makeUUID(creature);
     creature.clearState();
@@ -375,10 +367,8 @@ Deno.test({
 
 Deno.test({
   name: "Timeout during file reading returns partial data",
-  ignore: shouldSkipRustDiscoveryTests(),
   async fn() {
     await initWasmForTests();
-    assertRustDiscoveryAvailable();
     const creature = makeTestCreature(15);
     CreatureUtil.makeUUID(creature);
     creature.clearState();
@@ -435,10 +425,8 @@ Deno.test({
 
 Deno.test({
   name: "Discovery completes successfully with reasonable timeout",
-  ignore: shouldSkipRustDiscoveryTests(),
   async fn() {
     await initWasmForTests();
-    assertRustDiscoveryAvailable();
     const creature = makeTestCreature(15);
     CreatureUtil.makeUUID(creature);
     creature.clearState();

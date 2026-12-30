@@ -7,13 +7,12 @@
  * pattern, not an epsilon — a full-corpus run that differs from the current
  * build in the last bit fails here.
  *
- * The golden is **engine-pinned**. The two dataset-scoring engines accumulate
+ * The golden is **engine-pinned**. The library and the scorer program accumulate
  * in f64 but activate in f32, so they agree to about 1e-6 relative and not to
- * the bit (`test/score/RustScorerDatasetParity.ts`). A golden that did not say
+ * the bit (`test/score/RustScorerParity.ts`). A golden that did not say
  * which engine produced it would pass or fail on whether a `rust_scorer`
  * binary happened to be resolvable — so the bit-exact assertions name the
- * TypeScript/WASM engine explicitly, and the native engine is held to the same
- * golden at the documented parity tolerance.
+ * library explicitly, and the program is held to the same golden at the documented parity tolerance.
  */
 
 import { assert, assertEquals } from "@std/assert";
@@ -26,10 +25,10 @@ import { readFitnessCorpusProvenance } from "@architecture/FitnessCorpusProvenan
 import { dataFiles } from "@architecture/DatasetIO.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import {
+  libraryScorerConfig,
   liveScorerConfig,
   relativeDifference,
   resolveRustScorerBinary,
-  typescriptScorerConfig,
 } from "./NativeScorerFixtures.ts";
 
 interface FitnessCorpusFixture {
@@ -50,9 +49,8 @@ const fixture: FitnessCorpusFixture = JSON.parse(
 const BINARY = resolveRustScorerBinary();
 
 /**
- * Agreement required of the native engine against the TypeScript golden — the
- * tolerance `test/score/RustScorerDatasetParity.ts` already holds the two
- * engines to.
+ * Agreement required of the scorer program against the golden — the tolerance
+ * `test/score/RustScorerParity.ts` already holds it to.
  */
 const PARITY_REL_TOLERANCE = 1e-5;
 
@@ -109,16 +107,15 @@ async function score(
 }
 
 /**
- * The TypeScript/WASM engine, named explicitly. `typescriptScorerConfig` needs
- * a binary path only to build the disabled config around; that path is never
+ * The library, named explicitly. `libraryScorerConfig` needs a binary path only to build the disabled config around; that path is never
  * executed while `enabled` is false.
  */
-function wasmEngine(): RequiredRustScorerConfig {
-  return typescriptScorerConfig(BINARY ?? "rust_scorer");
+function library(): RequiredRustScorerConfig {
+  return libraryScorerConfig(BINARY ?? "rust_scorer");
 }
 
 Deno.test("full-corpus fitness is bit-identical to the fixture golden", async () => {
-  const error = await score(rowsOf(), "corpus.bin", wasmEngine());
+  const error = await score(rowsOf(), "corpus.bin", library());
   assertEquals(bits(error), bits(fixture.fullCorpusError));
 });
 
@@ -126,7 +123,7 @@ Deno.test("a sampled corpus scores the mean over exactly the records it holds", 
   const error = await score(
     rowsOf(fixture.sampleIndices),
     "sample-25.bin",
-    wasmEngine(),
+    library(),
   );
   // Forward-only records are scored independently, so dropping records changes
   // *which* records the mean is over and nothing else.

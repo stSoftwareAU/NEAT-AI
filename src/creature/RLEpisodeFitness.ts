@@ -9,11 +9,8 @@
  * `Creature.evolveRL()` before each fitness phase so every creature in
  * generation `g` is evaluated against the same seeds.
  *
- * This scorer extends {@link Fitness} so it
- * satisfies the structural contract used by `NeatEvolution.ts`. The base
- * constructor is invoked with an empty worker pool because the dataset
- * pool has no role here; an optional {@link EpisodeWorkerPool} (Issue
- * #2612) parallelises per-creature rollouts when supplied. The mean and
+ * An optional {@link EpisodeWorkerPool} (Issue #2612) parallelises
+ * per-creature rollouts when supplied. The mean and
  * reward → error mapping always run on the main thread so the score path
  * stays the single source of truth.
  */
@@ -21,7 +18,7 @@
 import { addTag, getTag } from "@stsoftware/tags/mod";
 import type { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { Fitness } from "@architecture/Fitness.ts";
+import { PopulationScorer } from "@architecture/Fitness.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import { ActivationError } from "@errors/ActivationError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
@@ -83,7 +80,7 @@ export interface RLEpisodeFitnessDeps<S, A> {
  * seed is a pure function of `(generation, episodeIndex)`, so the final
  * score is byte-identical across thread counts for a fixed evolve seed.
  */
-export class RLEpisodeFitness<S, A> extends Fitness {
+export class RLEpisodeFitness<S, A> extends PopulationScorer {
   private readonly adapter: EpisodeAdapter<S, A>;
   private readonly episodicGrowth: number;
   private readonly rewardToError: (reward: number) => number;
@@ -117,7 +114,7 @@ export class RLEpisodeFitness<S, A> extends Fitness {
   constructor(deps: RLEpisodeFitnessDeps<S, A>) {
     // Empty worker pool: the base class is only here for the structural
     // contract; dataset-style workers play no role in episode rollouts.
-    super([], deps.growth, false);
+    super();
     this.adapter = deps.adapter;
     this.episodicGrowth = deps.growth;
     this.rewardToError = deps.rewardToError ?? defaultRewardToError;
@@ -208,18 +205,7 @@ export class RLEpisodeFitness<S, A> extends Fitness {
     population: Creature[],
     _additionalWorkers?: WorkerHandler[],
   ): Promise<void> {
-    // Reset telemetry counters consumed by NeatEvolution.ts after every
-    // generation. These are read once per generation so it is safe to do this
-    // unconditionally.
-    this.lastQueueMaxDepth = 0;
-    this.lastScorerMs = 0;
-    this.lastScoredCreatureCount = 0;
-    this.lastBatchScorerInvocations = 0;
-    // Issue #3234: RL episode scoring never uses the native batch path — every
-    // scored creature is per-creature. Reset the split counters each call.
-    this.lastCreaturesBatchScored = 0;
-    this.lastCreaturesPerCreatureScored = 0;
-
+    this.forgetLast();
     if (this.seedSet.length === 0) {
       throw new Error(
         "RLEpisodeFitness.calculate invoked before setSeedSet — " +

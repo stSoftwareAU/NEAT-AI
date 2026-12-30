@@ -21,7 +21,7 @@ import {
   type RandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
-import { rustScorerVariables } from "../score/RustScorerBridge.ts";
+import { rustScorerVariables } from "@config/RustScorerConfig.ts";
 
 /** Every setting of a run, checked. Nothing may change it afterwards. */
 export type NeatConfig = Readonly<NeatArguments>;
