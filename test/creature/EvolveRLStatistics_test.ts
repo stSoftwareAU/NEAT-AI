@@ -16,17 +16,18 @@
  * 5. The returned `milestones` array length matches the count of emitted
  *    `evolverl_milestone` events.
  * 6. Issue #4350: `generationWallClockMs` stays non-negative when the
- *    injected run clock runs ahead of the wall clock, and when the wall
- *    clock steps backwards mid-generation, for scheduled and synthetic
+ *    wall clock steps backwards mid-generation, for scheduled and synthetic
  *    final milestones alike.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { Creature } from "@creature";
-import { evolveRL } from "../../src/creature/EvolveRL.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
-import { isMilestoneGeneration } from "@creature/EvolveRLStatistics.ts";
+import {
+  isMilestoneGeneration,
+  MilestoneRecorder,
+} from "@creature/EvolveRLStatistics.ts";
 import type { TrainingEvent } from "@config/TrainingEvent.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -377,17 +378,6 @@ const SEVEN_GENERATIONS = {
   statistics: true,
 } as const;
 
-Deno.test("EvolveRLStatistics: generationWallClockMs is non-negative when the run clock runs ahead of the wall clock", async () => {
-  // The injected clock is the existing seam for deadline enforcement. A
-  // generation's elapsed time must not mix it with the wall clock.
-  await assertNonNegativeGenerationTimes((creature, onTrainingEvent) =>
-    evolveRL(creature, new SingleTickAdapter(), {
-      ...SEVEN_GENERATIONS,
-      onTrainingEvent,
-    }, { now: () => Date.now() + 60_000 })
-  );
-});
-
 Deno.test("EvolveRLStatistics: generationWallClockMs is non-negative when the wall clock steps back mid-generation", async () => {
   // Step the wall clock back 705 ms on every episode step, as an NTP
   // correction landing while a generation is scored would.
@@ -411,4 +401,42 @@ Deno.test("EvolveRLStatistics: generationWallClockMs is non-negative when the wa
     nowStub.restore();
   }
   assert(offsetMs < 0, "The adapter should have stepped the clock back");
+});
+
+Deno.test("MilestoneRecorder: only a complete generation counts", () => {
+  const creature = new Creature(1, 1);
+  const candidates = [{ uuid: "a", creature: creature.exportJSON() }];
+  const score = (meanReward: number) => [{
+    error: 1,
+    meanReward,
+    episodes: 2,
+    steps: 6,
+    tags: { trialRewards: "", meanReward: "" },
+  }];
+  const complete = (generation: number) => ({
+    generation,
+    bestUuid: "a",
+    bestFitness: 0.5,
+    elapsedMs: 7,
+  });
+  const recorder = new MilestoneRecorder();
+  recorder.scored(1, candidates, score(-3));
+  const first = recorder.complete(complete(1));
+  assertEquals(first, {
+    generation: 1,
+    bestScore: -3,
+    bestNeurons: 2,
+    bestSynapses: 1,
+    meanEpisodeSteps: 3,
+    generationWallClockMs: 7,
+  });
+
+  // The best creature was scored before, so only others play now.
+  recorder.scored(2, [{ ...candidates[0], uuid: "b" }], score(-9));
+  assertEquals(recorder.complete(complete(2))?.bestScore, -3);
+
+  // The run gives this one up.
+  recorder.scored(3, candidates, score(-1));
+  assertEquals(recorder.finish(), undefined);
+  assertEquals(recorder.milestones.map(({ generation }) => generation), [1, 2]);
 });

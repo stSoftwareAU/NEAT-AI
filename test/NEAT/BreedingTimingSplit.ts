@@ -195,9 +195,7 @@ Deno.test("BreedingTimingSplit: timing invariant holds with new fields included"
       (timing.speciationMs ?? 0) +
       (timing.sortMs ?? 0) +
       (timing.writeScoresMs ?? 0) +
-      (timing.memoryEvictionMs ?? 0) +
-      (timing.preWarmMs ?? 0);
-    const overlap = timing.pipelineOverlapMs ?? 0;
+      (timing.checkpointWriteMs ?? 0);
     // Allow a 10ms tolerance to accommodate NTP clock adjustments and
     // timer resolution jitter on CI systems. Date.now() is not guaranteed
     // to be monotonic; a backward NTP adjustment between the last phase
@@ -205,8 +203,8 @@ Deno.test("BreedingTimingSplit: timing invariant holds with new fields included"
     // sum of phases by a few milliseconds.
     const clockJitterToleranceMs = 10;
     assert(
-      timing.totalMs >= measuredPhases - overlap - clockJitterToleranceMs,
-      `totalMs (${timing.totalMs}) should be >= sum (${measuredPhases}) - overlap (${overlap}) - tolerance (${clockJitterToleranceMs})`,
+      timing.totalMs >= measuredPhases - clockJitterToleranceMs,
+      `totalMs (${timing.totalMs}) should be >= sum (${measuredPhases}) - tolerance (${clockJitterToleranceMs})`,
     );
   }
 });

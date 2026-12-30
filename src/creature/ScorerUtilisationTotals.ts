@@ -23,19 +23,6 @@
  */
 
 /**
- * A single generation's scorer-utilisation snapshot, read from `Fitness`
- * after each `evolve()` cycle.
- */
-export interface ScorerUtilisationCounts {
-  /** `rust_scorer` processes spawned this generation (0 when batch disabled). */
-  readonly batchScorerInvocations: number;
-  /** Creatures scored via the native batch (one-pass) path this generation. */
-  readonly creaturesBatchScored: number;
-  /** Creatures scored via the per-creature worker path this generation. */
-  readonly creaturesPerCreatureScored: number;
-}
-
-/**
  * Whole-run scorer-utilisation totals surfaced on the `evolve*` result beside
  * `phaseTimingTotals`.
  */
@@ -48,50 +35,4 @@ export interface ScorerUtilisationTotals {
   readonly creaturesBatchScored: number;
   /** Total creatures scored via the per-creature worker path across the run. */
   readonly creaturesPerCreatureScored: number;
-}
-
-/**
- * Mutable running sum of the per-generation scorer counts. Reset to zeros by
- * {@link createScorerUtilisationAccumulator}, advanced one generation at a
- * time by {@link accumulateScorerUtilisation}, and frozen into an immutable
- * {@link ScorerUtilisationTotals} by {@link finaliseScorerUtilisationTotals}.
- */
-export interface ScorerUtilisationAccumulator {
-  generations: number;
-  batchScorerInvocations: number;
-  creaturesBatchScored: number;
-  creaturesPerCreatureScored: number;
-}
-
-/** Create a zeroed {@link ScorerUtilisationAccumulator}. */
-export function createScorerUtilisationAccumulator(): ScorerUtilisationAccumulator {
-  return {
-    generations: 0,
-    batchScorerInvocations: 0,
-    creaturesBatchScored: 0,
-    creaturesPerCreatureScored: 0,
-  };
-}
-
-/** Add one generation's {@link ScorerUtilisationCounts} into the accumulator. */
-export function accumulateScorerUtilisation(
-  acc: ScorerUtilisationAccumulator,
-  counts: ScorerUtilisationCounts,
-): void {
-  acc.generations++;
-  acc.batchScorerInvocations += counts.batchScorerInvocations;
-  acc.creaturesBatchScored += counts.creaturesBatchScored;
-  acc.creaturesPerCreatureScored += counts.creaturesPerCreatureScored;
-}
-
-/** Freeze the accumulator into an immutable {@link ScorerUtilisationTotals}. */
-export function finaliseScorerUtilisationTotals(
-  acc: ScorerUtilisationAccumulator,
-): ScorerUtilisationTotals {
-  return {
-    generations: acc.generations,
-    batchScorerInvocations: acc.batchScorerInvocations,
-    creaturesBatchScored: acc.creaturesBatchScored,
-    creaturesPerCreatureScored: acc.creaturesPerCreatureScored,
-  };
 }

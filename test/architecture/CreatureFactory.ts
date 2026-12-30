@@ -31,8 +31,6 @@ import {
   HIGH_DIMENSIONAL_INPUT_THRESHOLD,
   pickHiddenCapacity,
   pickOutputSquashForProblem,
-  readCurrentGenerationFromCreature,
-  readWarmupGenerationsFromCreature,
   rescaleWeightsForInit,
   scanTrainingData,
   targetInitStddev,
@@ -569,8 +567,7 @@ Deno.test("creatureForProblem: optional warmupGenerations tag when set", () => {
   });
   assertEquals(getTag(creature, "warmupGenerations"), "25");
   const roundTrip = Creature.fromJSON(creature.exportJSON());
-  assertEquals(readWarmupGenerationsFromCreature(roundTrip), 25);
-  assertEquals(readCurrentGenerationFromCreature(roundTrip), 0);
+  assertEquals(getTag(roundTrip, "warmupGenerations"), "25");
 });
 
 Deno.test("creatureForProblem: omits warmupGenerations tag when unset", () => {

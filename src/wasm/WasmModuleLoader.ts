@@ -130,12 +130,6 @@ let costFinaliseMeanFn:
 let costOutputSquashFn:
   | ((costName: string, outputs: number) => string | undefined)
   | null = null;
-let costShouldStopEarlyFn:
-  | ((error: number, targetError: number, costName: string) => boolean)
-  | null = null;
-let isBetterChampionFn:
-  | ((candidateScore: number, bestScore: number) => boolean)
-  | null = null;
 
 // Issue #1959 - Selective WASM residency for read-heavy topology operations
 let validateTopologyFn:
@@ -216,18 +210,6 @@ let compactCreatureFn: ((request: string) => string) | null = null;
 // out), with its random numbers from the callback.
 type MutateCreatureFn = (request: string, random: () => number) => string;
 let mutateCreatureFn: MutateCreatureFn | null = null;
-/**
- * Each parent's names as JSON and its synapses as numbers in; a JSON array of
- * `[his, hers]` name pairs out.
- */
-export type FatherRenamesFn = (
-  mother: string,
-  motherSynapses: Float64Array,
-  father: string,
-  fatherSynapses: Float64Array,
-  locationThreshold: number,
-) => string;
-let fatherRenamesFn: FatherRenamesFn | null = null;
 /** Two parents in, their child out: each as JSON, with synapses beside it. */
 export type BreedFn = (
   request: string,
@@ -346,8 +328,6 @@ function assignFunctionPointers(module: WasmModule): void {
   costRecordErrorFn = module.cost_record_error;
   costFinaliseMeanFn = module.cost_finalise_mean;
   costOutputSquashFn = module.cost_output_squash;
-  costShouldStopEarlyFn = module.cost_should_stop_early;
-  isBetterChampionFn = module.is_better_champion;
   // Issue #1959 - Selective WASM residency for read-heavy topology operations
   validateTopologyFn = module.validate_topology;
   validateTopologyTypedFn = module.validate_topology_typed;
@@ -365,8 +345,6 @@ function assignFunctionPointers(module: WasmModule): void {
   // Issue #3976 - typed synapse pruning
   // Issue #4453 - one mutation of a whole creature
   mutateCreatureFn = module.mutate_creature_turn;
-  // Issue #4478 - the names a father takes from his mother
-  fatherRenamesFn = module.father_renames;
   // Issue #4479 - the child of two parents
   breedFn = module.breed;
   // Issue #4490 - what a creature remembers of its past changes
@@ -651,14 +629,6 @@ export function getCostOutputSquashFn(): typeof costOutputSquashFn {
   return costOutputSquashFn;
 }
 
-export function getCostShouldStopEarlyFn(): typeof costShouldStopEarlyFn {
-  return costShouldStopEarlyFn;
-}
-
-export function getIsBetterChampionFn(): typeof isBetterChampionFn {
-  return isBetterChampionFn;
-}
-
 // Issue #1521 - Score scan function pointer getters
 export function getComputeScoreComponentsFn(): typeof computeScoreComponentsFn {
   return computeScoreComponentsFn;
@@ -764,11 +734,6 @@ export function getPruneNeuronFn(): typeof pruneNeuronFn {
 /** Issue #4453 - core's `mutate_creature_turn`. `null` until the bundle loads. */
 export function getMutateCreatureFn(): MutateCreatureFn | null {
   return mutateCreatureFn;
-}
-
-/** Issue #4478 - core's `father_renames`. `null` until the bundle loads. */
-export function getFatherRenamesFn(): FatherRenamesFn | null {
-  return fatherRenamesFn;
 }
 
 /** Issue #4479 - core's `breed`. `null` until the bundle loads. */

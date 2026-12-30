@@ -297,7 +297,7 @@ export async function sendAsync(
 }
 
 /** Sends `lines`, each as JSON, and reads the answer a line at a time. */
-export function send(
+function send(
   call: string,
   lines: unknown[],
   fileError?: FileError,

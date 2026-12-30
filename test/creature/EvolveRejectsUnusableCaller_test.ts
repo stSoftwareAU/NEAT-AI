@@ -13,19 +13,14 @@ import {
 } from "../../src/architecture/DataSet.ts";
 import { evolveRL } from "@creature/EvolveRL.ts";
 import { evolveDir } from "@creature/EvolveDir.ts";
-import {
-  assertEvolveCallerUsable,
-  restoreEvolveChampion,
-} from "../../src/creature/EvolveTeardown.ts";
+import { assertEvolveCallerUsable } from "../../src/creature/EvolveCaller.ts";
 import {
   EpisodeAdapter,
   type StepResult,
 } from "../../src/creature/EpisodeAdapter.ts";
 
 // Issue #4078: each `evolve*` entry point must reject an unusable caller
-// creature before any signal listener, worker or population exists, so the
-// caller's original genome is never altered. The populate stub counts calls
-// and fails loudly, so a missing check cannot quietly run a real evolution.
+// creature before a run begins, so that the caller's genome is never altered.
 
 const INPUT = 2;
 const OUTPUT = 1;
@@ -253,36 +248,4 @@ Deno.test("assertEvolveCallerUsable throws ValidationError naming validate() (Is
     "evolveRL: caller creature is unusable (validate() failed",
   );
   assertEquals(error.reason, "OTHER");
-});
-
-Deno.test("restoreEvolveChampion backstop names the neuron-count shortfall when the snapshot is undersized (Issue #4078)", () => {
-  const caller = validCreature();
-  const snapshot = tooFewNeuronsCreature();
-  const before = captureState(caller);
-
-  try {
-    const error = assertThrows(
-      () =>
-        restoreEvolveChampion(
-          caller,
-          undefined,
-          snapshot,
-          false,
-          "backstop-test",
-        ),
-      ValidationError,
-      "backstop-test: neither the champion nor the caller's original genome is usable",
-    );
-    assertStringIncludes(error.message, "neurons.length");
-    assertStringIncludes(error.message, "input + output");
-    assertEquals(error.reason, "OTHER");
-    assertEquals(
-      captureState(caller),
-      before,
-      "the caller must keep its original neurons, synapses, input and output",
-    );
-  } finally {
-    snapshot.dispose();
-    caller.dispose();
-  }
 });

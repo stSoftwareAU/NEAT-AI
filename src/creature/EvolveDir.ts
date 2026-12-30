@@ -7,7 +7,7 @@ import type { NeatOptions } from "@config/NeatOptions.ts";
 import type { Creature } from "@creature";
 import { evolveToTheEnd } from "@creature/EvolveRun.ts";
 import type { EvolveResult } from "@creature/EvolveRunStatistics.ts";
-import { assertEvolveCallerUsable } from "@creature/EvolveTeardown.ts";
+import { assertEvolveCallerUsable } from "@creature/EvolveCaller.ts";
 import {
   RustTrainDirError,
   type RustTrainDirErrorReason,

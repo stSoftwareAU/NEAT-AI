@@ -11,7 +11,7 @@
  * - **It costs diversity** — a bias that narrows the squash mix has shrunk the
  *   search space, and the score finds that out later than the diagnostics do.
  *   So every run reports the population squash histogram
- *   (`src/NEAT/SquashHistogram.ts`) and species diversity (species per
+ *   (`src/NEAT/Record<string, number>.ts`) and species diversity (species per
  *   creature) for both arms, on the same seed.
  *
  * Both arms mutate the same creature from the same seed; the only difference is
@@ -117,7 +117,7 @@ export interface BiasArmResult {
   /** Of those, how many settled on a gradient-blocking activation. */
   blocking: number;
   /** Squash histogram over the whole population. */
-  histogram: SquashHistogram;
+  histogram: Record<string, number>;
   /** Distinct squashes present across the population. */
   distinctSquashes: number;
   /** Shannon entropy of the histogram, in bits — the diversity regression. */
@@ -205,7 +205,9 @@ export function assertValidSquashBiasConfig(config: SquashBiasConfig): void {
  * @param histogram - Squash name → neuron count.
  * @returns Entropy in bits; `0` for an empty or single-valued histogram.
  */
-export function histogramEntropyBits(histogram: SquashHistogram): number {
+export function histogramEntropyBits(
+  histogram: Record<string, number>,
+): number {
   const counts = Object.values(histogram);
   const total = counts.reduce((a, b) => a + b, 0);
   if (total === 0) return 0;
@@ -319,7 +321,7 @@ function runArm(
     population.push(subject);
   }
 
-  const histogram: SquashHistogram = {};
+  const histogram: Record<string, number> = {};
   for (const { neurons } of population) {
     for (const { type, squash } of neurons) {
       if (squash === undefined || type === "constant") continue;

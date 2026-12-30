@@ -32,8 +32,6 @@ import type {
   CreatureInternal,
 } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { makeDataDir } from "@architecture/DataSet.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
 import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { simplify } from "@optimize/Simplify.ts";

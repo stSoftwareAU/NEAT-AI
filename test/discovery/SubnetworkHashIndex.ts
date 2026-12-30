@@ -6,12 +6,7 @@
 import { assertEquals } from "@std/assert";
 import type { Creature } from "@creature";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
-import {
-  clearSubnetworkIndex,
-  configureSubnetworkIndex,
-  subnetworkIndex,
-  subnetworkIndexCount,
-} from "@discovery/SubnetworkHashIndex.ts";
+import { subnetworkIndex } from "@discovery/SubnetworkHashIndex.ts";
 import { callNeatAi, closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 import { recordIndexedSuccess } from "../fixtures/discovery/IndexedSuccess.ts";
 
@@ -23,29 +18,11 @@ function indexedKeys(creature: Creature): string[] {
   }).keys;
 }
 
-Deno.test("a recorded success is in the index until it is cleared", () => {
-  configureSubnetworkIndex(50_000);
+Deno.test("a recorded success is in the index of this worker", () => {
   try {
     const { key, base } = recordIndexedSuccess();
-    assertEquals(subnetworkIndexCount(), 1);
     assertEquals(indexedKeys(base), [key]);
-
-    clearSubnetworkIndex();
-    assertEquals(subnetworkIndexCount(), 0);
-    assertEquals(indexedKeys(base), []);
   } finally {
-    closeNeatAiLibrary();
-  }
-});
-
-Deno.test("an index of size 0 stays empty", () => {
-  configureSubnetworkIndex(0);
-  try {
-    const { base } = recordIndexedSuccess();
-    assertEquals(subnetworkIndexCount(), 0);
-    assertEquals(indexedKeys(base), []);
-  } finally {
-    configureSubnetworkIndex(50_000);
     closeNeatAiLibrary();
   }
 });

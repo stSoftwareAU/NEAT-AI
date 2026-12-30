@@ -12,12 +12,7 @@
  * time.
  */
 
-import {
-  assert,
-  assertEquals,
-  assertNotEquals,
-  assertThrows,
-} from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { Creature } from "@creature";
 import {
   __setProducerCompileGateProbeForTesting,
@@ -28,8 +23,6 @@ import { CRISPR } from "@reconstruct/CRISPR.ts";
 import { exportCheckpoint, importCheckpoint } from "@transfer/Checkpoint.ts";
 import { createSeededPopulation } from "@transfer/PopulationSeeding.ts";
 import { TopologyError } from "@errors/TopologyError.ts";
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 

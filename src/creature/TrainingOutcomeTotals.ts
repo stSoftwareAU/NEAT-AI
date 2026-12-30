@@ -8,8 +8,6 @@
  * object, where they can be printed regardless of log level.
  */
 
-import type { TrainingRegressionTracker } from "@neat/TrainingRegressionTracker.ts";
-
 /** Whole-run training-outcome counters (Issue #3779). */
 export interface TrainingOutcomeTotals {
   /** Training results that materially lowered the error, or fine-tuned well. */
@@ -22,17 +20,4 @@ export interface TrainingOutcomeTotals {
   readonly skipped: number;
   /** Regressions as a fraction of all recorded outcomes (0 when none). */
   readonly regressionRate: number;
-}
-
-/** Snapshot the tracker's aggregate counters for the `evolve*` result. */
-export function summariseTrainingOutcomes(
-  tracker: TrainingRegressionTracker,
-): TrainingOutcomeTotals {
-  return {
-    improvements: tracker.totalImprovements,
-    regressions: tracker.totalRegressions,
-    noChange: tracker.totalNoChange,
-    skipped: tracker.totalSkipped,
-    regressionRate: tracker.regressionRate(),
-  };
 }

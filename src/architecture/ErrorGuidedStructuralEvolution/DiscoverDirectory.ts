@@ -6,10 +6,7 @@ import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolutio
 import { focusNeuronUuids } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { longCall, type LongCallNews } from "@discovery/LongCall.ts";
-import {
-  defaultMemoryUsageProvider,
-  resolveHeapLimit,
-} from "@neat/MemoryMonitor.ts";
+import { readHeapSizeLimit } from "@neat/HeapSizeLimit.ts";
 import {
   callNeatAiAboutAsync,
   findNeatAiLibrary,
@@ -128,13 +125,14 @@ export function usualDiscoveryFolder(): string {
 
 /** What this process holds, in bytes. 0 is for what nobody knows. */
 export function memoryUsage() {
-  const usage = defaultMemoryUsageProvider();
+  const { heapUsed, heapTotal, rss, external } = Deno.memoryUsage();
   return {
-    heapUsed: usage.heapUsed,
-    heapTotal: usage.heapTotal,
-    heapLimit: resolveHeapLimit(usage),
-    rss: usage.rss ?? 0,
-    external: usage.external ?? 0,
+    heapUsed,
+    heapTotal,
+    // The heap that is there now is only a small part of what it may become.
+    heapLimit: readHeapSizeLimit() || heapTotal,
+    rss,
+    external,
     machine: machineMemory(),
   };
 }

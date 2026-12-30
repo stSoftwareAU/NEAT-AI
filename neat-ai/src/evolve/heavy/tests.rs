@@ -320,3 +320,24 @@ fn what_is_dropped_comes_to_nothing() {
     assert!(bench.said().is_empty());
     assert_eq!(bench.heavy.stop(Duration::from_secs(60)), 0);
 }
+
+#[test]
+fn a_run_does_not_wait_for_a_job_that_never_stops() {
+    let mut bench = Bench::new("{}");
+    let (started, is_started) = mpsc::channel();
+    let (end, ended) = mpsc::channel::<()>();
+    bench.heavy.begin(
+        "aaaaaaaa",
+        training(None, true),
+        Length::Long,
+        move |_, _| {
+            started.send(()).unwrap();
+            let _ = ended.recv();
+            Err(Error::invalid("let go"))
+        },
+    );
+    is_started.recv().unwrap();
+    bench.heavy.drop_all();
+    assert_eq!(bench.heavy.stop(Duration::from_millis(10)), 1);
+    drop(end);
+}

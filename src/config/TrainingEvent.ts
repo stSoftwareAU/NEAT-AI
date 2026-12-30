@@ -33,55 +33,6 @@ export interface BreedingSubPhaseTiming {
 }
 
 /**
- * Snapshot of worker utilisation captured at a phase boundary.
- *
- * Issue #2312: Measures how many workers were active vs idle during each
- * evolution phase, providing the data needed to understand low CPU usage
- * in production clusters.
- */
-export interface WorkerUtilisationSnapshot {
-  /** Number of fast-pool workers that were active (busy) during the phase. */
-  readonly fastActive: number;
-  /** Total number of fast-pool workers. */
-  readonly fastTotal: number;
-  /** Fast-pool utilisation as a percentage (0–100). */
-  readonly fastUtilisationPct: number;
-  /** Number of heavy-pool workers that were active (busy) during the phase. */
-  readonly heavyActive: number;
-  /** Total number of heavy-pool workers. */
-  readonly heavyTotal: number;
-  /** Heavy-pool utilisation as a percentage (0–100). */
-  readonly heavyUtilisationPct: number;
-}
-
-/**
- * Per-phase worker utilisation breakdown for a single generation.
- *
- * Issue #2312: Records a utilisation snapshot at the start and end of each
- * phase so callers can see which phases leave workers idle.
- */
-export interface PhaseWorkerUtilisation {
-  /** Worker utilisation during the fitness evaluation phase. */
-  readonly fitness?: WorkerUtilisationSnapshot;
-  /** Worker utilisation during the breeding phase. */
-  readonly breeding?: WorkerUtilisationSnapshot;
-  /** Worker utilisation during the sort phase (main thread only). */
-  readonly sort?: WorkerUtilisationSnapshot;
-  /** Worker utilisation during the write-scores phase (main thread only). */
-  readonly writeScores?: WorkerUtilisationSnapshot;
-  /** Worker utilisation during the speciation phase (main thread only). */
-  readonly speciation?: WorkerUtilisationSnapshot;
-  /** Worker utilisation during the mutation phase (main thread only). */
-  readonly mutation?: WorkerUtilisationSnapshot;
-  /** Worker utilisation during the de-duplication phase. */
-  readonly deduplication?: WorkerUtilisationSnapshot;
-  /** Worker utilisation during the WASM pre-warming phase. */
-  readonly preWarm?: WorkerUtilisationSnapshot;
-  /** Overall estimated CPU utilisation for the generation (0–100). */
-  readonly overallCpuUtilisationPct?: number;
-}
-
-/**
  * Per-phase timing breakdown for a single generation.
  *
  * Issue #2239: Lightweight timing diagnostics to identify slow phases
@@ -110,11 +61,6 @@ export interface GenerationPhaseTiming {
   readonly resultProcessingMs: number;
   /** Total time for the entire evolve() call in ms. */
   readonly totalMs: number;
-  /**
-   * Time spent on proactive memory monitoring and cache eviction in ms.
-   * Issue #2263: Pre-fitness eviction reduces GC pressure during fitness.
-   */
-  readonly memoryEvictionMs?: number;
   /**
    * Time spent writing checkpoint files (writeCreatures) in ms.
    * Issue #2251: Present only when a checkpoint ran that generation.
@@ -145,30 +91,6 @@ export interface GenerationPhaseTiming {
    * Issue #2274: O(n log n) sort after fitness evaluation.
    */
   readonly sortMs?: number;
-  /**
-   * Sub-phase timing breakdown within the breeding phase.
-   * Issue #2284: Identifies which sub-operation within breeding is the hotspot.
-   */
-  readonly breedingSubPhases?: BreedingSubPhaseTiming;
-  /**
-   * Time spent pre-warming the WASM compilation cache in ms.
-   * Issue #2287: Pre-computes topology hashes and pre-compiles WASM templates
-   * for unique topologies before the next generation's fitness evaluation.
-   */
-  readonly preWarmMs?: number;
-  /**
-   * Wall-clock time saved by overlapping independent phases in ms.
-   * Issue #2314: When phases run concurrently (breeding + result processing,
-   * dedup + pre-warming), individual phase durations sum to more than totalMs.
-   * This field captures the overlap so consumers can reconcile the difference.
-   */
-  readonly pipelineOverlapMs?: number;
-  /**
-   * Per-phase worker utilisation breakdown.
-   * Issue #2312: Shows how many workers were active during each evolution phase,
-   * exposing where workers sit idle and guiding concurrency improvements.
-   */
-  readonly workerUtilisation?: PhaseWorkerUtilisation;
 }
 
 /**
@@ -438,7 +360,8 @@ export interface DiscoveryCompleteEvent {
 }
 
 /**
- * Emitted when memory pressure triggers cache eviction.
+ * Memory pressure made a run empty its caches. A run in Rust has no such caches
+ * and never says this; callers that look for it still compile.
  */
 export interface MemoryPressureEvent {
   readonly kind: "memory_pressure";

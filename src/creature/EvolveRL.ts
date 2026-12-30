@@ -20,10 +20,11 @@ import {
   type EvolveRLMilestone,
   MilestoneRecorder,
 } from "@creature/EvolveRLStatistics.ts";
-import { assertEvolveCallerUsable } from "@creature/EvolveTeardown.ts";
+import { assertEvolveCallerUsable } from "@creature/EvolveCaller.ts";
 import { emitTrainingEvent } from "@neat/TrainingEventEmitter.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { callNeatAi } from "@utils/NeatAiLibrary.ts";
+import { clearWasmCompilationCache } from "@wasm/WasmCompilationCache.ts";
 
 /**
  * Caller-tunable options for {@link evolveRL} (Issue #2628).
@@ -200,6 +201,8 @@ export async function evolveRL<S, A>(
   } finally {
     signal?.removeEventListener("abort", interrupt);
     scorer.stop();
+    // The next run compiles creatures of its own.
+    clearWasmCompilationCache();
   }
 }
 
