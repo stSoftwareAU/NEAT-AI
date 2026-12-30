@@ -845,7 +845,7 @@ been removed.
 
 [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) provides
 GPU-accelerated structural hints used by `discoveryDir()`. It is built into
-NEAT-AI's own Rust library, `libneat_ai`, at the release that
+NEAT-AI's own Rust library, `libneat_ai`, at the commit that
 `neat-ai/Cargo.toml` names.
 
 **Setup** (clone/build, explicit-path override, validation) lives in

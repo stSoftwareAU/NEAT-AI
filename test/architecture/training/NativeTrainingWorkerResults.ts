@@ -1,5 +1,5 @@
 import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
-import { fromFileUrl } from "@std/path";
+import { dirname, fromFileUrl } from "@std/path";
 import { findNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 import { nativeProcessFixture, REPO_ROOT } from "./_nativeProcessFixture.ts";
 
@@ -185,7 +185,9 @@ for (
             ),
             // The calls that the fixture does not stand in for, such as those
             // that read the options, go on to the real library.
-            ...(Deno.build.os === "darwin" ? [] : ["-Wl,--no-as-needed"]),
+            Deno.build.os === "darwin"
+              ? `-Wl,-rpath,${dirname(realLibrary)}`
+              : "-Wl,--no-as-needed",
             realLibrary,
           ],
           stdin: "null",

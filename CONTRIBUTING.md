@@ -137,7 +137,7 @@ built. `./quality.sh` does all of this itself.
 `libneat_ai` is built from `neat-ai/` in this repository. It holds the steps
 that have moved from TypeScript to Rust, and
 [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) at the
-release that `neat-ai/Cargo.toml` names. `./quality.sh` builds it for the tests.
+commit that `neat-ai/Cargo.toml` names. `./quality.sh` builds it for the tests.
 
 1. Build it:
 

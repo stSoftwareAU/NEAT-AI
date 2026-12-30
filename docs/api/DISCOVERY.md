@@ -49,8 +49,7 @@ Discovery is configured via `NeatOptions` fields (full definitions in the
 > [!NOTE]
 > The Discovery API requires NEAT-AI's Rust library, `libneat_ai`
 > ([how to install it](../troubleshooting/DISCOVERY.md#-installing-libneat_ai)).
-> Without it, the discovery phase is skipped gracefully and evolution continues
-> normally.
+> Evolution needs that library too, and stops without it.
 
 - `discoverySampleRate` (default `0.2`) — fraction of training data used.
 - `discoveryRecordTimeOutMinutes` (default `5`) — recording phase timeout.
