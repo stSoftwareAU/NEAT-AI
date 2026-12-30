@@ -10,7 +10,7 @@
  *
  * Uses Australian English spelling throughout.
  */
-import { assert, assertGreater } from "@std/assert";
+import { assert, assertEquals, assertGreater } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { trainDir } from "@architecture/Training.ts";
@@ -210,6 +210,55 @@ Deno.test(
         result.trace.synapses.length > 0,
         "Trace should have synapses",
       );
+    } finally {
+      Deno.removeSync(dataSetDir, { recursive: true });
+    }
+  },
+);
+
+Deno.test(
+  "near-zero synthetic synapses are pruned but trained ones are retained",
+  () => {
+    const creature = makeGappyCreature();
+    const dataSet = makeMultiInputDataSet();
+    const ends = (creature: Creature) =>
+      creature.exportJSON().synapses.map((s) => `${s.fromUUID}->${s.toUUID}`);
+    const before = ends(creature);
+
+    const dataSetDir = makeDataDir(dataSet, dataSet.length, {
+      input: creature.input,
+      output: creature.output,
+    });
+
+    try {
+      const cost = Costs.find("MSE");
+      const train = (iterations: number, hardDeadlineTS?: number) => {
+        const trained = Creature.fromJSON(creature.exportJSON());
+        trained.forwardOnly = true;
+        const options: TrainOptions = {
+          iterations,
+          syntheticSynapses: true,
+          disableRandomSamples: true,
+          trainer: "ordinary",
+          ...(hardDeadlineTS !== undefined && { hardDeadlineTS }),
+        };
+        trainDir(trained, dataSetDir, options, cost);
+        trained.validate();
+        return trained;
+      };
+
+      // Trained: connections that the creature lacked stay, none of them near 0.
+      const trained = train(5);
+      const added = trained.exportJSON().synapses.filter((s) =>
+        !before.includes(`${s.fromUUID}->${s.toUUID}`)
+      );
+      assertGreater(added.length, 0, "Trained synthetic synapses are retained");
+      for (const synapse of added) {
+        assertGreater(Math.abs(synapse.weight), 1e-7);
+      }
+
+      // Not trained, since time was up: every one of them goes again.
+      assertEquals(ends(train(5, 1_000_000_000_000)), before);
     } finally {
       Deno.removeSync(dataSetDir, { recursive: true });
     }

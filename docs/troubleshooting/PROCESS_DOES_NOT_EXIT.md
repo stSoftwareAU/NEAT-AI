@@ -34,8 +34,10 @@ Training does not block its worker (Issue #4126):
   because the thread may still be running in it.
 - Terminating the worker does **not** cancel the run. Its thread and its memory
   remain until it stops at its own deadline or the process exits, and they do
-  not keep the process alive. Issue #4146 tracks the remaining field overruns;
-  this change does not establish their cause.
+  not keep the process alive. Its answer, which nobody asks for any more, is
+  dropped when a later training starts ten minutes or more after the last time
+  it was asked for. Issue #4146 tracks the remaining field overruns; this change
+  does not establish their cause.
 
 The synchronous internal `trainDir` entry point still blocks its caller. Worker
 setup and packaging also remain synchronous. For backend and deadline

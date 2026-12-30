@@ -46,7 +46,8 @@ export type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
  *         combined with a cost other than MSE or RMSE, or does not hold one
  *         weight per creature output
  * @throws {RustTrainDirError} When the request uses an option the Rust
- *         trainer does not support (the error names it)
+ *         trainer does not support (the error names it), or when the
+ *         `libneat_ai` that was found is too old to train
  * @throws {DiscoveryError} When the training fails, or `libneat_ai` is missing
  */
 export function trainDir(
@@ -85,8 +86,10 @@ export async function trainDirAsync(
  * Checks the data directory has training files and that the Rust trainer can
  * take the request, then sets the run up. The checks come first, so a refused
  * request leaves the creature untouched.
+ *
+ * Exported for the tests of what a seeded run draws.
  */
-function prepareTrainDir(
+export function prepareTrainDir(
   creature: Creature,
   dataDir: string,
   options: TrainOptions,
