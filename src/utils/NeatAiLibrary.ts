@@ -15,7 +15,9 @@
  * @module NeatAiLibrary
  */
 
+import { concat } from "@std/bytes/concat";
 import { join } from "@std/path/join";
+import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import {
   ConfigurationError,
   type ConfigurationErrorReason,
@@ -38,6 +40,8 @@ const OK = 0;
 
 /** `NeatAiBuffer` on a 64-bit system: data, len, capacity. */
 const BUFFER_BYTES = 24;
+
+const NEWLINE = 10;
 
 const SYMBOLS = {
   neat_ai_abi_version: { parameters: [], result: "u32" },
@@ -130,19 +134,59 @@ export function callNeatAi<Answer>(
   call: string,
   fields: Record<string, unknown>,
 ): Answer {
+  return send(call, [{ call, ...fields }]).next().value as Answer;
+}
+
+/**
+ * Makes a call about creatures: `base`, and that of each of `candidates`. Gives
+ * back its answer and, one at a time, the creatures in it.
+ *
+ * Each creature crosses in a text of its own, because all the candidates of a
+ * large one are longer than the longest text that V8 allows (Issue #4614).
+ *
+ * @throws what `callNeatAi` throws.
+ */
+export function callNeatAiAbout<Answer>(
+  call: string,
+  base: CreatureExport,
+  { candidates, ...fields }: {
+    candidates?: { creature: CreatureExport; change: unknown }[];
+    [field: string]: unknown;
+  },
+): { answer: Answer; creatures: Iterable<CreatureExport> } {
+  const lines = send(call, [
+    {
+      call,
+      ...fields,
+      candidates: candidates?.map(({ change }) => ({ change })),
+    },
+    base,
+    ...(candidates ?? []).map(({ creature }) => creature),
+  ]);
+  const answer = lines.next().value as Answer;
+  return { answer, creatures: lines as Iterable<CreatureExport> };
+}
+
+/** Sends `lines`, each as JSON, and reads the answer a line at a time. */
+function send(call: string, lines: unknown[]): Generator<unknown> {
   const { neat_ai_call, neat_ai_buffer_free } = neatAi();
-  const request = new TextEncoder().encode(JSON.stringify({ call, ...fields }));
+  const encoder = new TextEncoder();
+  const request = concat(
+    lines.map((line, at) =>
+      encoder.encode((at === 0 ? "" : "\n") + JSON.stringify(line))
+    ),
+  );
   const buffer = new Uint8Array(BUFFER_BYTES);
   const status = neat_ai_call(request, BigInt(request.byteLength), buffer);
-  let answer: string;
+  let answer: Generator<unknown>;
   try {
-    answer = readText(buffer);
+    answer = readLines(copyBytes(buffer));
   } finally {
     neat_ai_buffer_free(buffer);
   }
-  if (status === OK) return JSON.parse(answer) as Answer;
+  if (status === OK) return answer;
 
-  const { kind, message, why } = JSON.parse(answer) as Failure;
+  const { kind, message, why } = answer.next().value as Failure;
   switch (kind) {
     case "invalid":
       throw new TopologyError(message, "INVALID_STATE");
@@ -157,13 +201,25 @@ export function callNeatAi<Answer>(
   }
 }
 
-function readText(buffer: Uint8Array): string {
+function copyBytes(buffer: Uint8Array): Uint8Array {
   const view = new DataView(buffer.buffer);
   const data = Deno.UnsafePointer.create(view.getBigUint64(0, true));
-  if (data === null) return "";
+  if (data === null) return new Uint8Array();
   const bytes = new Uint8Array(Number(view.getBigUint64(8, true)));
   new Deno.UnsafePointerView(data).copyInto(bytes);
-  return new TextDecoder().decode(bytes);
+  return bytes;
+}
+
+/** Each line of `bytes`, read as JSON when it is asked for. */
+function* readLines(bytes: Uint8Array): Generator<unknown> {
+  const decoder = new TextDecoder();
+  let start = 0;
+  while (start < bytes.length) {
+    const found = bytes.indexOf(NEWLINE, start);
+    const end = found < 0 ? bytes.length : found;
+    yield JSON.parse(decoder.decode(bytes.subarray(start, end)));
+    start = end + 1;
+  }
 }
 
 /**

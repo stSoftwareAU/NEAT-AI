@@ -200,8 +200,10 @@ Both routes are in use today.
   library and puts it in `~/.cargo/lib/`. `NEAT_AI_LIB_PATH` names another
   place. The package on JSR does not carry it.
 - **Whole steps cross the boundary, not single operations.** A call passes
-  creatures as JSON and data as directory paths, and gets JSON back. The crate
-  does not call back into TypeScript in the middle of a step. Once the loop has
+  creatures as JSON and data as directory paths, and gets JSON back. When there
+  can be many creatures, each is on a line of its own, because all of them
+  together can be longer than the longest text that V8 allows. The crate does
+  not call back into TypeScript in the middle of a step. Once the loop has
   moved, its events are the only thing that crosses the other way, also as JSON.
 - **Each step has one owner.** The PR that connects the Rust deletes the
   TypeScript for that step
