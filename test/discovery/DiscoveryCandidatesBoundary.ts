@@ -62,3 +62,7 @@ Deno.test("a changed creature keeps what it was, and its parent stays", () => {
   assertEquals([added?.toUUID, synapses.length], ["output-0", 3]);
   assertEquals(parent.exportJSON(), before);
 });
+
+Deno.test("a discovery that found no synapse to add changes nothing", () => {
+  assertEquals(addDiscoveredSynapses(makeParent(), "test", []), undefined);
+});
