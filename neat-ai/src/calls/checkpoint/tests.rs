@@ -144,6 +144,18 @@ fn a_creature_is_saved_with_a_version_that_can_be_read_again() {
 }
 
 #[test]
+fn a_candidate_without_a_creature_is_an_error() {
+    let around = TempDir::new().expect("a folder");
+    begin("short", &around.path().join("store"));
+    let refused = ask("add", "short", r#","candidates":[{"place":1}]"#).expect_err("no creature");
+    assert_eq!(
+        refused.to_string(),
+        "the request has 0 creatures for 1 candidates"
+    );
+    ask("end", "short", "").expect("it ends");
+}
+
+#[test]
 fn a_creature_that_cannot_be_read_is_an_error_that_names_its_place() {
     let around = TempDir::new().expect("a folder");
     begin("broken", &around.path().join("store"));
