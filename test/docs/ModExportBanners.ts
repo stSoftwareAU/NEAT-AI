@@ -210,11 +210,11 @@ Deno.test("mod.ts banner — Upgrade.CRISPR migrates legacy DNA to the current s
   assertEquals(cleaned.synapses.length, 1);
   assertEquals(cleaned.mode, "append", "an absent mode defaults to append");
 
-  const synapse = cleaned.synapses[0];
-  assert(
-    typeof synapse.fromId === "number" && typeof synapse.toId === "number",
-    "UUID endpoints resolve to runtime integer ids",
-  );
+  assertEquals(cleaned.synapses[0], {
+    fromUUID: "input-0",
+    toUUID: "hidden-a",
+    weight: 0.5,
+  }, "endpoints stay as they are");
 });
 
 /** Banner: "missing" means an input neuron with no outgoing synapse. */

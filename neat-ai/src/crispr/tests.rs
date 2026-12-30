@@ -255,6 +255,22 @@ fn places_go_along_with_the_first_output_of_the_dna() {
 }
 
 #[test]
+fn a_name_goes_before_a_place() {
+    let dna = append(
+        &json!([]),
+        &json!([{
+            "fromUUID": "input-0", "fromRelative": 1,
+            "toUUID": "output-0", "to": 1, "toRelative": 0,
+            "weight": 0.3
+        }]),
+    );
+    assert_eq!(
+        find(&with(&chain(), &dna), "input-0", "output-0")["weight"],
+        0.3
+    );
+}
+
+#[test]
 fn only_an_if_neuron_hears_another_twice() {
     let two = |squash: &str| {
         append(
