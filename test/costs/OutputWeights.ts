@@ -121,7 +121,7 @@ Deno.test("evolveDir refuses output weights that do not match the creature's out
           threads: 1,
         }),
       ConfigurationError,
-      "1 output(s)",
+      "a creature with 1 outputs",
     );
   } finally {
     await Deno.remove(dataSetDir, { recursive: true });

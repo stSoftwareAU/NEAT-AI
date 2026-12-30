@@ -11,7 +11,7 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "../../src/architecture/DataSet.ts";
-import { evolveRL } from "@creature/CreatureTraining.ts";
+import { evolveRL } from "@creature/EvolveRL.ts";
 import { evolveDir } from "@creature/EvolveDir.ts";
 import {
   assertEvolveCallerUsable,

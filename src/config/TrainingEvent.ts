@@ -307,6 +307,8 @@ export interface GenerationCompleteEvent {
   readonly generation: number;
   /** The best fitness score in this generation. */
   readonly bestFitness: number;
+  /** The UUID of the creature with that score. */
+  readonly bestUuid: string;
   /**
    * The average fitness score across the population. Always a finite number;
    * computed for every generation independent of the `verbose` flag (Issue

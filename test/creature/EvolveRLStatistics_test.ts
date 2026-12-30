@@ -24,7 +24,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { stub } from "@std/testing/mock";
 import { Creature } from "@creature";
-import { evolveRL } from "../../src/creature/CreatureTraining.ts";
+import { evolveRL } from "../../src/creature/EvolveRL.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { isMilestoneGeneration } from "@creature/EvolveRLStatistics.ts";
 import type { TrainingEvent } from "@config/TrainingEvent.ts";

@@ -288,7 +288,8 @@ impl Run {
                 population_size: state.members.len(),
                 average_neurons,
                 average_synapses,
-                elapsed_ms: now - self.completed,
+                // Somebody may set the clock back in the meantime.
+                elapsed_ms: (now - self.completed).max(0.0),
                 phase_timing: phases,
                 throughput,
                 current_generation: warmup.map(|warmup| warmup.current),
