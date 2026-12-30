@@ -31,7 +31,7 @@ function isNamed(
  * @param creature - The creature to restore from memetic data. It stays as it is.
  * @returns The restored creature, or undefined when there is no record, or it
  *   names a neuron the creature does not have, or one of several synapses
- *   between the same two neurons
+ *   between the same two neurons, or neither has a score
  *
  * @example
  * ```ts
@@ -51,10 +51,18 @@ export function restoreSource(creature: Creature): Creature | undefined {
   // Going to the wire drops an id that no neuron has, so core would not see it.
   if (!isNamed(memetic, uuids)) return;
 
+  // A score of -Infinity is null in a creature file, and an old record can lack
+  // one. The creature's own then stands in, so that its `score` tag stays.
+  const recorded = [memetic.score, score].find(Number.isFinite);
+  if (recorded === undefined) return;
+
   const restored = coreRestoreMemetic({
     creature: wire,
     score,
-    record: convertMemeticExportToWireJson(creature, memetic, uuids),
+    record: {
+      ...convertMemeticExportToWireJson(creature, memetic, uuids),
+      score: recorded,
+    },
   });
   if (!restored) return;
 
@@ -63,6 +71,7 @@ export function restoreSource(creature: Creature): Creature | undefined {
   const whole = Creature.fromJSON(graph);
   whole.memetic = convertMemeticToIntIds(record as MemeticWireData, ids)
     .memetic as MemeticInterface;
+  whole.memetic.score = memetic.score;
   whole.score = memetic.score;
   return whole;
 }
