@@ -7,6 +7,7 @@
  * budget and host-plus-child RSS above it, and assert the outcome: the pass is
  * cancelled and contributes no candidates. A healthy run is left alone.
  */
+import { usualConfig } from "@config/NeatConfig.ts";
 import { stubRecording } from "./_stubRecording.ts";
 import { assert, assertEquals } from "@std/assert";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
@@ -20,10 +21,7 @@ import type {
   RustParallelAnalysisResult,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import type { DiscoveryAnalysisMemoryDeps } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryAnalysisMemory.ts";
-import {
-  DEFAULT_MEMORY_CONFIG,
-  type RequiredMemoryConfig,
-} from "@config/MemoryConfig.ts";
+import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import type { MemoryUsageSample } from "@neat/MemoryMonitor.ts";
 import type { Logger } from "@utils/Logger.ts";
 import { initWasmForTests } from "../_initWasm.ts";
@@ -58,7 +56,7 @@ const silentLogger: Logger = {
 };
 
 const memoryConfig: RequiredMemoryConfig = {
-  ...DEFAULT_MEMORY_CONFIG,
+  ...usualConfig().memory,
   nativeBudgetBytes: 1000 * MB,
 };
 

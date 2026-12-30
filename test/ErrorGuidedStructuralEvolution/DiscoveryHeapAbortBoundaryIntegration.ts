@@ -33,6 +33,7 @@
  * a genuine budget-exhaustion abort still sets the field and yields
  * `"heap_critical_skip"`.
  */
+import { usualConfig } from "@config/NeatConfig.ts";
 import { assert, assertEquals } from "@std/assert";
 import {
   _setHeapGuardProviderForTests,
@@ -42,7 +43,6 @@ import {
 import { resolveHeapAbortBoundary } from "@architecture/ErrorGuidedStructuralEvolution/AnalysisExtensionBoundary.ts";
 import { buildDiscoverResponsePayload } from "@multithreading/workers/WorkerProcessor.ts";
 import { chooseDiscoveryCompleteOutcome } from "@neat/DiscoveryOutcome.ts";
-import { DEFAULT_MEMORY_CONFIG } from "@config/MemoryConfig.ts";
 import type { RequiredMemoryConfig } from "@config/MemoryConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
 import type { MemoryUsageSample } from "@neat/MemoryMonitor.ts";
@@ -79,7 +79,7 @@ function fixedProvider(sample: MemoryUsageSample): () => MemoryUsageSample {
 
 /** Config that makes the guard off-heap (RSS) aware, as on the GRQ host. */
 function budgetAwareConfig(): RequiredMemoryConfig {
-  return { ...DEFAULT_MEMORY_CONFIG, nativeBudgetBytes: NATIVE_BUDGET };
+  return { ...usualConfig().memory, nativeBudgetBytes: NATIVE_BUDGET };
 }
 
 /**
@@ -239,7 +239,7 @@ Deno.test(
 
     const { abortResult, wireSignal, outcome } = runBoundaryPipeline(
       sample,
-      DEFAULT_MEMORY_CONFIG, // nativeBudgetBytes = 0
+      usualConfig().memory, // nativeBudgetBytes = 0
     );
 
     assert(abortResult !== null, "legacy config must still abort on CRITICAL");

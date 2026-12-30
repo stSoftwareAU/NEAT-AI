@@ -26,7 +26,7 @@ import {
   __setRacingSessionRunnerForTests,
   type RacingSessionRequest,
 } from "../../src/score/RacingScorerSession.ts";
-import { resolveRacingConfig } from "@config/RacingConfig.ts";
+import { createNeatConfig } from "@config/NeatConfig.ts";
 import { RACING_ABANDON_RANK_GAP } from "../../src/score/RacingRanking.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 import {
@@ -54,7 +54,7 @@ function makeFitness(
     "MSE",
     undefined,
     undefined,
-    racing ? resolveRacingConfig(racing) : undefined,
+    racing ? createNeatConfig({ racing }).racing : undefined,
   );
 }
 
