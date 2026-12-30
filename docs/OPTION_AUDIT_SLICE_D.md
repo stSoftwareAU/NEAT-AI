@@ -26,6 +26,10 @@ scan harness and the search traps this audit has to work around.
 | `QUALIFIES`                   |           5 |     21 |     26 |
 | **Total**                     |      **12** | **57** | **69** |
 
+One of the two parent keys that were `IN USE`, `outputRanges`, has since been
+removed: GRQ's FX app stopped setting it (Issue #3863). The counts and the text
+here are those of the audit.
+
 Slice D breaks slice C's zero-`IN USE` pattern: GRQ genuinely drives two of
 these keys from production. It is otherwise the mirror of slice C — the same
 "nobody sets it, so is the default inert or running the show?" question, and the

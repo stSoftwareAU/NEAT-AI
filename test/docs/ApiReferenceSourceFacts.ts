@@ -324,12 +324,8 @@ Deno.test("docs/api: every in-repo CONFIGURATION.md anchor resolves to a heading
   });
 });
 
-Deno.test("CONFIGURATION: outputRanges section names the real option key", async () => {
+Deno.test("CONFIGURATION: the output range helper is documented as it is", async () => {
   const markdown = await Deno.readTextFile(CONFIGURATION_DOC);
-  assert(
-    /^### `outputRanges`/m.test(markdown),
-    "the section heading must use the real NeatOptions key `outputRanges`",
-  );
   // The documented helper takes per-record output values, not a creature.
   const penalty = calculateOutputRangePenalty([2], [{
     min: 0,

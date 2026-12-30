@@ -156,7 +156,6 @@ async function runGeneration(
       undefined,
       dataDir,
       undefined,
-      undefined,
       resolvedConfig(optionEnabled),
     );
     await fitness.calculate(population);

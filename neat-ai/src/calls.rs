@@ -318,8 +318,14 @@ fn resolve_options(request: &Request) -> Result<Vec<(&'static str, JsonValue)>, 
     }
     let resolved = resolved?;
     let warnings = resolved.warnings.into_iter().map(JsonValue::String);
+    let mut config = resolved.config.to_json();
+    if let JsonValue::Object(config) = &mut config {
+        // Older packages count the ranges that a run once had. This goes with
+        // version 1 of the contract.
+        config.insert("outputRanges", JsonValue::Array(Vec::new()));
+    }
     Ok(vec![
-        ("config", resolved.config.to_json()),
+        ("config", config),
         ("warnings", JsonValue::Array(warnings.collect())),
     ])
 }
@@ -607,8 +613,14 @@ impl<'a> Request<'a> {
     }
 
     fn options(&self) -> Value {
-        self.optional("options")
-            .map_or(Value::Undefined, Value::from_json)
+        let mut options = self.optional("options").cloned();
+        if let Some(JsonValue::Object(options)) = &mut options {
+            // The settings that `resolve_options` gave can come back as options.
+            if options.get("outputRanges") == Some(&JsonValue::Array(Vec::new())) {
+                options.remove("outputRanges");
+            }
+        }
+        options.map_or(Value::Undefined, |options| Value::from_json(&options))
     }
 
     fn environment(&self) -> Result<Environment, Error> {

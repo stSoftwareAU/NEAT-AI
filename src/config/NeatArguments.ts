@@ -26,7 +26,6 @@ import type { RequiredWasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { RequiredRacingConfig } from "@config/RacingConfig.ts";
 import type { RequiredWeightRegularisationConfig } from "@config/WeightRegularisationConfig.ts";
-import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredDiscoveryCacheConfig } from "@config/DiscoveryCacheConfig.ts";
 import type { RequiredDiskSpaceConfig } from "@config/DiskSpaceConfig.ts";
 import type { RequiredWorkerThreadCapConfig } from "@config/WorkerThreadCapConfig.ts";
@@ -853,15 +852,6 @@ export interface NeatArguments {
    * compatibility.
    */
   rng: RandomNumberGenerator;
-
-  /**
-   * Optional per-output range constraints.
-   *
-   * Issue #1620: When specified, creatures that produce outputs outside these
-   * ranges receive a fitness penalty proportional to the excess. Each element
-   * corresponds to one output neuron, in order.
-   */
-  outputRanges: ReadonlyArray<RequiredOutputRange>;
 
   /**
    * Optional callback for structured training lifecycle events.

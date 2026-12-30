@@ -266,10 +266,10 @@ Give only the fields to change: each one left out takes its default.
 `DiversityAwareMCMCConfig` extends MCMC acceptance with
 population-diversity-aware temperature scaling.
 
-### `outputRanges` — OutputRange / RequiredOutputRange
+### Output ranges — OutputRange / RequiredOutputRange
 
-Issue #1620: per-output range constraints. Creatures producing outputs outside
-these ranges receive a fitness penalty proportional to the excess. Use
+The ranges that `Creature.evaluateDir` takes (Issue #1620): outputs outside them
+add to the error it reports. A run no longer has an option for them. Use
 `calculateOutputRangePenalty(outputs, ranges)` to compute the penalty manually —
 `outputs` is one record's output values (`Float32Array | number[]`), not a
 creature. A range without a `penaltyWeight` weighs `1`.

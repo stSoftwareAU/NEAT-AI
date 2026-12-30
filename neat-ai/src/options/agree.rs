@@ -32,16 +32,6 @@ pub(super) fn check(config: &EvolveConfig) -> Result<(), Error> {
         ("populationSize", whole(population)),
     )?;
 
-    refuse(
-        config.output_weights.is_some() && !config.output_ranges.is_empty(),
-        &|| {
-            "outputWeights cannot be combined with outputRanges: the out-of-range penalty has no \
-             native equivalent and the weighted cost has no TypeScript one, so no scorer can \
-             apply both"
-                .to_string()
-        },
-    )?;
-
     refuse(config.structural_weight_scale <= 0.0, &|| {
         let scale = number(config.structural_weight_scale);
         format!("structuralWeightScale must be greater than zero, got: {scale}")
@@ -143,15 +133,6 @@ pub(super) fn check(config: &EvolveConfig) -> Result<(), Error> {
         ("rapidImprovementRate", plateau.rapid_improvement_rate),
         ("minImprovementRate", plateau.min_improvement_rate),
     )?;
-
-    for (index, range) in config.output_ranges.iter().enumerate() {
-        pair(
-            range.max < range.min,
-            &format!("Output range [{index}]: max must be >= min"),
-            ("min", range.min),
-            ("max", range.max),
-        )?;
-    }
 
     let stagnation = &config.species_stagnation;
     let (extinct, halt) = (stagnation.extinction_window, stagnation.halt_window);

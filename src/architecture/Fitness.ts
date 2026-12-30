@@ -15,7 +15,6 @@ import { BatchScorerError } from "../score/BatchScorerReconciler.ts";
 import { buildBatchScorerDiagnostic } from "../score/BatchScorerDiagnostics.ts";
 import { getLogger } from "@utils/Logger.ts";
 import type { BuiltInCostName } from "@costs";
-import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import {
   isBuiltInCostName,
@@ -154,14 +153,6 @@ export class Fitness {
   private readonly configuredCostName: string;
 
   /**
-   * Issue #3854: number of configured `outputRanges` constraints. The batch
-   * scorer bypasses the workers — and therefore the TypeScript out-of-range
-   * penalty (Issue #1620) — so a non-zero count keeps the whole generation on
-   * the per-creature worker path rather than silently dropping the penalty.
-   */
-  private readonly outputRangeCount: number;
-
-  /**
    * Issue #3865: the run's resolved scorer config — `NeatOptions.rustScorer`
    * layered over `NEAT_AI_RUST_SCORER_*`. Left `undefined` only by callers that
    * never resolved one (direct construction in tests), in which case the env
@@ -214,7 +205,6 @@ export class Fitness {
     evalConfig?: RequiredParallelEvaluationConfig,
     dataDir?: string,
     costName?: string,
-    outputRanges?: ReadonlyArray<RequiredOutputRange>,
     rustScorer?: RequiredRustScorerConfig,
     racing?: RequiredRacingConfig,
     elitism?: number,
@@ -227,7 +217,6 @@ export class Fitness {
     this.dataDir = dataDir;
     this.configuredCostName = costName ?? "MSE";
     this.costName = toBuiltInCostName(this.configuredCostName);
-    this.outputRangeCount = outputRanges?.length ?? 0;
     this.rustScorer = rustScorer;
     this.racing = racing ?? usualConfig().racing;
     // `NeatEvolution` never picks fewer than 2 elites, so 2 is the floor here
@@ -349,9 +338,9 @@ export class Fitness {
     // probed (see `RecurrentDirectoryProbe.ts`); an older binary keeps the
     // partition and behaves exactly as before.
     //
-    // Issue #3854: `outputRanges`, a custom cost, and `feedbackLoop` on a
-    // recurrent creature all diverge between the engines, and the batch path
-    // bypasses the workers that would apply them. Ask the shared eligibility
+    // Issue #3854: a custom cost, and `feedbackLoop` on a recurrent creature,
+    // diverge between the engines, and the batch path bypasses the workers that
+    // would apply them. Ask the shared eligibility
     // predicate rather than re-deriving the rule, so the batch and per-creature
     // call sites cannot drift apart.
     // Issue #3865: read the run's one resolved config. Falling back to the env
@@ -380,7 +369,6 @@ export class Fitness {
           costName: this.configuredCostName,
           forwardOnlyGuaranteed: creature.forwardOnlyGuaranteed,
           feedbackLoop: this.feedbackLoop,
-          outputRangeCount: this.outputRangeCount,
         });
         if (!eligibility.eligible) {
           refusedCreatures.push(creature);

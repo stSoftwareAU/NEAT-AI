@@ -154,16 +154,15 @@ export type { NeatConfig } from "@config/NeatConfig.ts";
 /**
  * Output Range Constraints
  *
- * Issue #1620: Per-output range constraints for evolution. When specified,
- * creatures that produce outputs outside these ranges receive a fitness
- * penalty proportional to the excess.
+ * Issue #1620: the ranges that `Creature.evaluateDir` takes. Outputs outside
+ * them add to the error it reports.
  *
- * @see {@link module:src/config/OutputRangeConfig}
+ * @see {@link module:src/architecture/OutputRangePenalty}
  */
 export type {
   OutputRange,
   RequiredOutputRange,
-} from "@config/OutputRangeConfig.ts";
+} from "@architecture/OutputRangePenalty.ts";
 export { calculateOutputRangePenalty } from "@architecture/OutputRangePenalty.ts";
 
 /**

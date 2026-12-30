@@ -21,10 +21,23 @@ struct Recorded {
     cases: Vec<Case>,
 }
 
-/// Options that TypeScript still had, and what they said to try. Nothing ever did.
-const REMOVED_SINCE: [(&str, &str); 2] = [
-    ("discoveryReplayMaxPairwise", "pairs"),
-    ("discoveryReplayMaxTriples", "triples"),
+/// Options that TypeScript still had, and why each is gone.
+const REMOVED_SINCE: [(&str, &str); 3] = [
+    (
+        "discoveryReplayMaxPairwise",
+        "replay does not try pairs of changes, so this option was removed from NEAT-AI (Issue \
+         #4592); drop the option",
+    ),
+    (
+        "discoveryReplayMaxTriples",
+        "replay does not try triples of changes, so this option was removed from NEAT-AI (Issue \
+         #4592); drop the option",
+    ),
+    (
+        "outputRanges",
+        "the penalty for outputs out of range was removed from NEAT-AI (Issue #3863); drop the \
+         option",
+    ),
 ];
 
 struct Case {
@@ -188,13 +201,10 @@ impl Recorded {
 
     /// What Rust should answer: the recorded answer, but for these.
     fn meant(&self, case: &Case) -> Outcome {
-        for (name, what) in REMOVED_SINCE {
+        for (name, why) in REMOVED_SINCE {
             if object(&case.given).get(name).is_some() {
                 return Outcome::Refused {
-                    message: format!(
-                        "{name}: replay does not try {what} of changes, so this option was \
-                         removed from NEAT-AI (Issue #4592); drop the option"
-                    ),
+                    message: format!("{name}: {why}"),
                     code: Some("REMOVED_OPTION".to_string()),
                 };
             }
@@ -415,8 +425,6 @@ fn settings_given_together_are_kept_and_the_others_stay_as_usual() {
             "advantageEps":0.000001,"advantageClip":5}}"#,
         r#"{"memory":{"enabled":false,"warningThreshold":0.6,"criticalThreshold":0.9,
             "nativeBudgetBytes":8589934592}}"#,
-        r#"{"outputRanges":[{"min":-0.35,"max":0.35,"penaltyWeight":1},
-            {"min":-10,"max":-5,"penaltyWeight":2.5},{"min":0.5,"max":0.5,"penaltyWeight":0}]}"#,
         r#"{"quantumStep":{"minStep":0.001,"maxStep":0.1,"errorScale":5}}"#,
         r#"{"selectionPressure":{"power":8,"tournamentSize":12,"tournamentProbability":0.9,
             "adaptiveTournament":false,"adaptiveTournamentMinSize":4,
@@ -659,20 +667,14 @@ fn documented() -> BTreeMap<String, String> {
 
 #[test]
 fn every_option_is_documented() {
-    let given = JsonValue::parse(r#"{"outputRanges":[{}]}"#).expect("the text is JSON");
+    let given = Value::from_json(&JsonValue::Object(JsonObject::default()));
     let host = Host {
         cores: 6,
         ..Host::default()
     };
-    let resolved = resolve(&Value::from_json(&given), &host, &mut || 0.5).expect("all defaults");
+    let resolved = resolve(&given, &host, &mut || 0.5).expect("all defaults");
     let mut defaults = Settings::new();
     flatten(object(&resolved.config.to_json()), "", &mut defaults);
-    // A list has no dotted names, so its one range stands in for them.
-    let list = JsonValue::Array(Vec::new());
-    let ranges = defaults.insert("outputRanges".to_string(), list);
-    let ranges = ranges.expect("the ranges");
-    let range = &ranges.as_array().expect("a list")[0];
-    flatten(object(range), "outputRanges.", &mut defaults);
 
     let documented = documented();
     for name in defaults.keys() {

@@ -496,3 +496,26 @@ fn a_creature_too_few_or_too_many_is_refused() {
         assert_eq!(refused.expect_err("refused").to_string(), expected);
     }
 }
+
+#[test]
+fn the_settings_still_have_a_list_of_ranges_and_can_be_options_again() {
+    let request = |options: &Value| {
+        json!({"call": "options.resolve", "options": options, "cores": 2, "env": {},
+            "draws": [0.5, 0.5]})
+        .to_string()
+    };
+    let settings = answer(&request(&json!({}))).expect("the settings");
+    let settings: Value = serde_json::from_str(&settings).expect("JSON");
+    assert_eq!(settings["config"]["outputRanges"], json!([]));
+
+    let ranges = |ranges: Value| {
+        with(
+            json!({"populationSize": 9}),
+            json!({"outputRanges": ranges}),
+        )
+    };
+    let again = answer(&request(&ranges(json!([])))).expect("the same settings");
+    assert!(again.contains(r#""populationSize":9"#), "{again}");
+    let refused = answer(&request(&ranges(json!([{"min": 0, "max": 1}])))).expect_err("gone");
+    assert!(refused.to_string().contains("outputRanges: "), "{refused}");
+}

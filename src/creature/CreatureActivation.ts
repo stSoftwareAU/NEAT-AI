@@ -5,7 +5,10 @@
  * under 500 lines and each module focused on a single responsibility.
  */
 
-import { calculateOutputRangePenalty } from "@architecture/OutputRangePenalty.ts";
+import {
+  calculateOutputRangePenalty,
+  type RequiredOutputRange,
+} from "@architecture/OutputRangePenalty.ts";
 import { dataFiles } from "@architecture/Training.ts";
 import {
   assertDatasetFilesIntact,
@@ -13,7 +16,6 @@ import {
   openDatasetFileSync,
 } from "@architecture/DatasetIO.ts";
 import { DatasetError } from "@errors/DatasetError.ts";
-import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import type { CostInterface } from "@costs/CostInterface.ts";
 import { assertOutputWeightsMatchOutputs } from "@costs/OutputWeights.ts";
@@ -520,8 +522,7 @@ export async function evaluateDir(
   // delete it. Decision 2 of #3863 keeps custom costs supported, and a custom
   // cost is a JavaScript module `rust_scorer` cannot execute, so the
   // `CUSTOM_COST` refusal — and therefore this loop — is permanent. The
-  // `OUTPUT_RANGES` refusal keeps it alive too until the downstream FX
-  // migration lands (decision 3, sequenced). What stage 3 removed is this
+  // `OUTPUT_RANGES` refusal serves a caller that hands in ranges itself. What stage 3 removed is this
   // path's *other* job: standing in for a native scorer that failed.
   requireWasmOrThrow(creature);
 

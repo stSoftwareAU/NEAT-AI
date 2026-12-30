@@ -90,8 +90,8 @@ Deno.test("ScorerUtilisationTotals: an ineligible generation counts entirely per
     acc,
     counts({ batchScorerInvocations: 1, creaturesBatchScored: 10 }),
   );
-  // A generation the eligibility predicate refused entirely (a custom cost, or
-  // configured outputRanges): no scorer process, every creature on the worker
+  // A generation the eligibility predicate refused entirely (a custom cost,
+  // or feedbackLoop on a recurrent creature): no scorer process, every creature on the worker
   // path.
   accumulateScorerUtilisation(
     acc,

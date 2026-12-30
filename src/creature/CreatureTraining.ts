@@ -318,10 +318,6 @@ export async function evolveDir(
     // Issue #4241: training is always native, so no slot runs direct.
     const preferDirect = false;
     // Issue #1567: Propagate WASM cache limits to worker threads.
-    // Issue #1620: Propagate output range constraints to worker threads.
-    const outputRanges = config.outputRanges.length > 0
-      ? config.outputRanges
-      : undefined;
     // GRQ #5815: a slot whose init fails is retired by the pool, not re-thrown.
     // The pool only throws (WorkerInitFailedError) when no slot initialised.
     await initEvolveWorkers({
@@ -334,7 +330,6 @@ export async function evolveDir(
           config.costName,
           direct,
           config.wasmCache,
-          outputRanges,
           // Issue #3865: the per-creature worker path scores with the run's
           // resolved config, not one re-derived from the worker's own environment.
           config.rustScorer,

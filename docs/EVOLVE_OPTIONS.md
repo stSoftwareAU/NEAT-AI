@@ -34,8 +34,7 @@ A bad `squashBudget` is a `ValidationError`.
 ## 🔗 Options that have to agree
 
 - `elitism` is less than `populationSize`.
-- `outputWeights` and `outputRanges` are not used together, and `outputWeights`
-  needs a cost that takes them.
+- `outputWeights` needs a cost that takes them.
 - `structuralWeightScale` is above 0.
 - `interSpeciesCrossoverThreshold` is no more than
   `geneticCompatibilityThreshold`.
@@ -156,7 +155,6 @@ A default without code marks depends on the machine or on other options.
 | `maxConcurrentDiscoveries`                 | `1`                              | whole, 1 or more       | Discoveries that run at once.                                                                                                |
 | `allowPoolBorrowing`                       | `true`                           | `true` or `false`      | Lets idle workers of one kind do the other kind's work.                                                                      |
 | `tolerateCorruptParents`                   | `true`                           | `true` or `false`      | Passes over a parent that cannot be read, and carries on.                                                                    |
-| `outputRanges`                             | `[]`                             | a list of ranges       | What each output may be before the score suffers.                                                                            |
 
 ## `discoveryMinCandidatesPerCategory`
 
@@ -422,13 +420,3 @@ How strongly good scores are favoured as parents.
 | `adaptiveTournamentMinSize`      | `3`     | whole, 1 or more  | The smallest that they get.                          |
 | `adaptiveTournamentSqrtExponent` | `0.5`   | above 0           | The power of the population's size that they follow. |
 | `adaptiveTournamentCapFraction`  | `0.1`   | above 0, up to 1  | The most of the population that one takes.           |
-
-## Each of `outputRanges`
-
-What an output may be before the score suffers.
-
-| Option          | Default | Takes     | What it does                                  |
-| --------------- | ------- | --------- | --------------------------------------------- |
-| `min`           | `0`     | a number  | The least.                                    |
-| `max`           | `0`     | a number  | The most.                                     |
-| `penaltyWeight` | `1`     | 0 or more | How much each unit outside adds to the error. |

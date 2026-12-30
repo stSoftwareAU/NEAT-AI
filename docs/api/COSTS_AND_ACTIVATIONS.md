@@ -86,7 +86,7 @@ for:
 | Refusal         | Trigger                                       | Why the native engine cannot serve it                        |
 | --------------- | --------------------------------------------- | ------------------------------------------------------------ |
 | `CUSTOM_COST`   | user-registered cost                          | `rust_scorer` cannot resolve a JavaScript `CostInterface`    |
-| `OUTPUT_RANGES` | `outputRanges` configured                     | the out-of-range penalty (Issue #1620) has no native concept |
+| `OUTPUT_RANGES` | `evaluateDir` was given output ranges         | the out-of-range penalty (Issue #1620) has no native concept |
 | `FEEDBACK_LOOP` | recurrent creature scored with `feedbackLoop` | the native recurrent path resets state per record            |
 
 Before this gate the last two delegated anyway and returned a number computed

@@ -53,7 +53,6 @@ function makeFitness(
     dataDir,
     "MSE",
     undefined,
-    undefined,
     racing ? createNeatConfig({ racing }).racing : undefined,
   );
 }

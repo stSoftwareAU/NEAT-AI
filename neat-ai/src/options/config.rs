@@ -359,8 +359,6 @@ options! {
         selection_pressure: SelectionPressure = "selectionPressure", SelectionPressure::read;
         /// Passes over a parent that cannot be read, and carries on.
         tolerate_corrupt_parents: bool = "tolerateCorruptParents", unless_false;
-        /// What each output may be before the score suffers.
-        output_ranges: Vec<OutputRange> = "outputRanges", output_ranges;
     }
 }
 
@@ -753,26 +751,6 @@ options! {
         adaptive_tournament_cap_fraction: f64 = "adaptiveTournamentCapFraction",
             number("Selection pressure adaptiveTournamentCapFraction", 0.1).above(0.0).max(1.0);
     }
-}
-
-options! {
-    /// What an output may be before the score suffers.
-    pub struct OutputRange {
-        /// The least.
-        min: f64 = "min", number("Output range min", 0.0);
-        /// The most.
-        max: f64 = "max", number("Output range max", 0.0);
-        /// How much each unit outside adds to the error.
-        penalty_weight: f64 = "penaltyWeight",
-            number("Output range penaltyWeight", 1.0).min(0.0);
-    }
-}
-
-fn output_ranges(value: &Value) -> Result<Vec<OutputRange>, Error> {
-    list("outputRanges", value)?
-        .iter()
-        .map(OutputRange::read)
-        .collect()
 }
 
 fn focus_list(value: &Value) -> Result<Vec<f64>, Error> {
