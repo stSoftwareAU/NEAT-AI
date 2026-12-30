@@ -9,6 +9,7 @@ use neat_core::{JsonObject, JsonValue};
 
 use super::archive::Archive;
 use super::{Evaluated, Proposed, Run, object, string, text};
+use crate::colour::{Colours, Style};
 use crate::js_text::{to_fixed, to_precision};
 
 /// The fewest decimals of a percentage.
@@ -22,16 +23,6 @@ const MOST_DECIMALS: i32 = 100;
 
 /// How many percent of the error a change is worth a colour.
 const NOTABLE_PERCENT: f64 = 0.05;
-
-/// The codes of a terminal that start and end a style.
-#[derive(Clone, Copy)]
-enum Style {
-    Bold,
-    Red,
-    Green,
-    Yellow,
-    Cyan,
-}
 
 /// How one creature did next to the one that was searched.
 struct Compared<'a> {
@@ -306,17 +297,7 @@ impl Run<'_> {
     }
 
     fn styled(&self, style: Style, text: impl Display) -> String {
-        if !self.cycle.colours {
-            return text.to_string();
-        }
-        let (start, end) = match style {
-            Style::Bold => (1, 22),
-            Style::Red => (31, 39),
-            Style::Green => (32, 39),
-            Style::Yellow => (33, 39),
-            Style::Cyan => (36, 39),
-        };
-        format!("\x1b[{start}m{text}\x1b[{end}m")
+        Colours(self.cycle.colours).paint(style, text)
     }
 }
 
