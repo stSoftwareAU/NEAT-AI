@@ -195,10 +195,15 @@ Both routes are in use today.
 
 - **One native library, not one per engine.** `libneat_ai` holds the crate and
   the engines that it calls. When a step moves to the crate, TypeScript stops
-  opening that engine's own library.
+  opening that engine's own library. NEAT-AI-Discovery is the first engine in it
+  ([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)).
 - **It is installed like the other engines.** `./scripts/runlib.sh` builds the
   library and puts it in `~/.cargo/lib/`. `NEAT_AI_LIB_PATH` names another
   place. The package on JSR does not carry it.
+- **A program comes with it.** The same command puts `neat_ai` in
+  `~/.cargo/bin/`. NEAT-AI-Discovery does its GPU work in a process of its own,
+  so that a failing driver cannot take the evolution down with it, and this is
+  the program that it starts. It is not meant to be run by hand.
 - **Whole steps cross the boundary, not single operations.** A call passes
   creatures as JSON and data as directory paths, and gets JSON back. When there
   can be many creatures, each is on a line of its own, because all of them

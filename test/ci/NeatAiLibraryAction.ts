@@ -21,7 +21,6 @@ const ACTION = "./.github/actions/neat-ai-library";
 const JOBS = [
   ["bench.yaml", "score-per-hour-regression"],
   ["coverage.yaml", "neat-ai-lib"],
-  ["discovery-gpu-off.yml", "gpu-off"],
   ["native-backprop.yml", "native-deadline"],
 ];
 

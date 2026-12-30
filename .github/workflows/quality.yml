@@ -37,8 +37,6 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      NEAT_RUST_DISCOVERY_OPTIONAL: "true"
     outputs:
       has_changes: ${{ steps.check_changes.outputs.has_changes }}
 
@@ -247,7 +245,6 @@ jobs:
 
       # Note: Tests are run in coverage.yaml workflow
       # - coverage.yaml runs all tests with full permissions (including FFI) for coverage reporting
-      # - Discovery tests gracefully skip when Rust library is unavailable via ignore: !isRustDiscoveryEnabled()
       # - No need to run tests here as they're already covered in the coverage workflow
 
   # The only job that sees `secrets.ACTIONS_PUSH` (Issue #3607). It executes

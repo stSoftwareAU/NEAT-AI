@@ -96,6 +96,15 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **BREAKING — Issue #4471:** NEAT-AI-Discovery is part of NEAT-AI's own Rust
+  library, `libneat_ai`, and `libneat_ai_discovery` is no longer opened. A
+  machine that runs discovery needs one library in place of two. Install it with
+  `./scripts/runlib.sh`, which now also puts the program `neat_ai` in
+  `~/.cargo/bin`: discovery starts it for its GPU work.
+  `NEAT_AI_DISCOVERY_LIB_PATH` is no longer read; `NEAT_AI_LIB_PATH` names the
+  library's place. `./quality.sh --skip-discovery` is gone, because every test
+  run builds the library. See
+  [troubleshooting](docs/troubleshooting/DISCOVERY.md#-installing-libneat_ai).
 - **Issue #4470:** Rust, in `libneat_ai`, builds discovery's candidates: added
   synapses and neurons, changed squashes, removals, coordinated plans, combined
   candidates, and those that the caches supply. It also applies a cached entry

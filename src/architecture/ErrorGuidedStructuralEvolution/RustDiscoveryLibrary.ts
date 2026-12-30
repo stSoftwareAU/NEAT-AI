@@ -11,8 +11,7 @@ import { join } from "@std/path/join";
 import { dirname } from "@std/path/dirname";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { pathFromModuleUrl } from "@utils/ModuleSiblingPath.ts";
-import { resolveNativeLibrary } from "@utils/NativeLibraryFile.ts";
+import { findNeatAiLibrary, INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
 import { DiscoveryLibraryLifetime } from "./DiscoveryLibraryLifetime.ts";
 import {
   discoveryGpuDisabledReason,
@@ -26,7 +25,6 @@ import {
 import type {
   RustCheckGpuResult,
   RustGetVersionResult,
-  RustLibrarySearchOptions,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryTypes.ts";
 
 const MAX_C_STRING_BYTES = 128 * 1024 * 1024; // 128 MiB guard for FFI strings
@@ -136,8 +134,8 @@ export const RUST_DISCOVERY_SYMBOLS: RustDiscoverySymbols = {
  *
  * These live on a **separate** `Deno.dlopen` handle deliberately: `dlopen`
  * fails the whole call when any requested symbol is missing, so folding them
- * into {@link RustDiscoverySymbols} would make an older NEAT-AI-Discovery
- * build disable discovery entirely. Loading them separately lets the core
+ * into {@link RustDiscoverySymbols} would make an older library
+ * disable discovery entirely. Loading them separately lets the core
  * symbols keep working while the memory controls report themselves as
  * unavailable (loudly, via a one-time warning) rather than silently.
  */
@@ -244,11 +242,12 @@ export function getDiscoveryGpuChildMemoryUsageBytes(): number {
 }
 let lifecycleWarningEmitted = false;
 
-/** Locate the executable installed alongside the version-matched cdylib. */
+/**
+ * NEAT-AI's own executable, which `neat-ai/src/main.rs` makes discovery's GPU
+ * worker. It is built and installed together with the library.
+ */
 function discoveryExecutable(library: string): string {
-  const name = Deno.build.os === "windows"
-    ? "neat_ai_discovery.exe"
-    : "neat_ai_discovery";
+  const name = Deno.build.os === "windows" ? "neat_ai.exe" : "neat_ai";
   const dir = dirname(Deno.realPathSync(library));
   for (const candidate of [join(dir, name), join(dir, "..", "bin", name)]) {
     try {
@@ -258,7 +257,8 @@ function discoveryExecutable(library: string): string {
     }
   }
   throw new Error(
-    "Discovery GPU executable missing; rebuild NEAT-AI-Discovery",
+    `Discovery GPU executable missing: no ${name} beside the library. ` +
+      INSTALL_NEAT_AI,
   );
 }
 
@@ -276,8 +276,8 @@ export function openWorkerDiscoveryGpuLifecycle():
   | WorkerDiscoveryGpuLifecycle
   | undefined {
   if (discoveryGpuDisabledReason() !== undefined) return undefined;
-  const path = findRustLibrary();
-  if (path === null) return undefined;
+  const path = findNeatAiLibrary();
+  if (path === undefined) return undefined;
   let handle: NativeLifecycleHandle | undefined;
   try {
     handle = openTracedDiscoveryLibrary(path, GPU_LIFECYCLE_SYMBOLS);
@@ -343,7 +343,7 @@ export function openWorkerDiscoveryGpuLifecycle():
     if (!lifecycleWarningEmitted) {
       lifecycleWarningEmitted = true;
       getLogger().warn(
-        "Native Discovery GPU process unavailable; GPU work is disabled until NEAT-AI-Discovery is rebuilt.",
+        "Native Discovery GPU process unavailable; GPU work is disabled until NEAT-AI's Rust library is rebuilt.",
         error,
       );
     }
@@ -497,119 +497,6 @@ export function readCString(ptr: Deno.PointerValue): string {
 }
 
 /**
- * Platform-specific library file extension.
- */
-function getLibraryExtension(): string {
-  const platform = Deno.build.os;
-  switch (platform) {
-    case "darwin":
-      return ".dylib";
-    case "linux":
-      return ".so";
-    case "windows":
-      return ".dll";
-    default:
-      throw new DiscoveryError(
-        `Unsupported platform: ${platform}`,
-        "LIBRARY_NOT_FOUND",
-      );
-  }
-}
-
-function resolveOverridePath(libName: string): string | null {
-  try {
-    const override = Deno.env.get("NEAT_AI_DISCOVERY_LIB_PATH");
-    if (!override || override.trim() === "") {
-      return null;
-    }
-
-    return resolveNativeLibrary(override, libName);
-  } catch {
-    // --allow-env not granted, ignore override
-    return null;
-  }
-}
-
-/**
- * Resolves the path to the Rust library.
- *
- * Checks in order:
- * 0. NEAT_AI_DISCOVERY_LIB_PATH override (file or directory)
- * 1. ~/.cargo/lib/ (from runlib.sh installation)
- * 2. ./target/release/ (local build artefacts)
- * 3. ../NEAT-AI-Discovery/target/release/ (for development)
- *
- * @returns The library path if found, null otherwise.
- */
-export function findRustLibrary(): string | null {
-  const libName = `libneat_ai_discovery${getLibraryExtension()}`;
-
-  // Read override/home from environment (best effort).
-  const overridePath = resolveOverridePath(libName) ?? undefined;
-
-  let homeDir: string | undefined;
-  try {
-    homeDir = Deno.env.get("HOME") || Deno.env.get("USERPROFILE") || undefined;
-  } catch {
-    homeDir = undefined;
-  }
-
-  return findRustLibraryFromOptions({ overridePath, homeDir });
-}
-
-/**
- * Same resolution logic as `findRustLibrary()`, but driven by explicit inputs.
- *
- * This exists so tests can validate override precedence without mutating global
- * process environment variables (which are shared across parallel tests).
- */
-export function findRustLibraryFromOptions(
-  options: RustLibrarySearchOptions,
-): string | null {
-  const libName = `libneat_ai_discovery${getLibraryExtension()}`;
-
-  const overridePath = options.overridePath?.trim();
-  if (overridePath) {
-    const overrideResolved = resolveNativeLibrary(overridePath, libName);
-    if (overrideResolved) {
-      return overrideResolved;
-    }
-  }
-
-  const homeDir = options.homeDir;
-  if (homeDir) {
-    const cargoLibPath = resolveNativeLibrary(
-      join(homeDir, ".cargo", "lib"),
-      libName,
-    );
-    if (cargoLibPath) {
-      return cargoLibPath;
-    }
-  }
-
-  const cwd = options.cwd ?? Deno.cwd();
-  const localTargetPath = resolveNativeLibrary(
-    join(cwd, "target", "release"),
-    libName,
-  );
-  if (localTargetPath) {
-    return localTargetPath;
-  }
-
-  const siblingDir = pathFromModuleUrl(
-    "../../../NEAT-AI-Discovery/target/release",
-  );
-  if (siblingDir) {
-    const siblingTargetPath = resolveNativeLibrary(siblingDir, libName);
-    if (siblingTargetPath) {
-      return siblingTargetPath;
-    }
-  }
-
-  return null;
-}
-
-/**
  * Closes the Rust library if it's loaded.
  * This is useful for test cleanup to avoid leak detection warnings.
  */
@@ -670,7 +557,7 @@ function getRustMemorySymbols(
   rustMemoryLibProbed = true;
 
   // Use the exact mapped library whose process registry the worker reads.
-  const libPath = rustLibPath ?? findRustLibrary();
+  const libPath = rustLibPath ?? findNeatAiLibrary();
   if (!libPath) {
     return null;
   }
@@ -700,7 +587,7 @@ function getRustMemorySymbols(
           "(discovery_memory_usage_bytes / cancel_analysis_memory_pressure) " +
           `are unavailable in ${libPath}. Analysis memory usage cannot be ` +
           "observed and in-flight analysis cannot be cancelled under memory " +
-          "pressure — rebuild NEAT-AI-Discovery to restore them.",
+          "pressure. " + INSTALL_NEAT_AI,
         error,
       );
     }
@@ -784,7 +671,7 @@ export function loadRustLibrary(): boolean {
     return false;
   }
 
-  const libPath = findRustLibrary();
+  const libPath = findNeatAiLibrary();
   if (!libPath) {
     return false;
   }
@@ -824,7 +711,7 @@ export function loadRustLibrary(): boolean {
  * @returns true if the library file exists, false otherwise.
  */
 export function rustLibraryExists(): boolean {
-  return findRustLibrary() !== null;
+  return findNeatAiLibrary() !== undefined;
 }
 
 /**
@@ -1158,13 +1045,13 @@ export function assertRustDiscoveryAvailable(): void {
   if (!exists) {
     throw new DiscoveryError(
       "Rust discovery library not available: Library file not found. " +
-        "Install it into ~/.cargo/lib or set NEAT_AI_DISCOVERY_LIB_PATH environment variable.",
+        INSTALL_NEAT_AI,
       "LIBRARY_NOT_FOUND",
     );
   }
 
   // Library exists but couldn't be loaded - check FFI permissions
-  const libPath = findRustLibrary();
+  const libPath = findNeatAiLibrary();
   if (libPath) {
     try {
       if (typeof Deno.permissions?.querySync === "function") {
@@ -1191,7 +1078,7 @@ export function assertRustDiscoveryAvailable(): void {
   // Library exists and FFI is allowed, but still not enabled
   throw new DiscoveryError(
     "Rust discovery library not available: Library found but could not be loaded. " +
-      "Rebuild the library via the NEAT-AI-Discovery project.",
+      INSTALL_NEAT_AI,
     "FFI_CRASH",
   );
 }

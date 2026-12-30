@@ -13,6 +13,7 @@
  * The worker module is written to a temporary file outside `test/`, so
  * `deno test` never collects it.
  */
+import { findNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
   DiscoveryTeardownLatch,
@@ -420,7 +421,7 @@ Deno.test({
     "Discovery native lifecycle: closure kills an already dispatched GPU child",
   ignore: !REQUIRE_LIB || Deno.build.os !== "linux",
   fn: async () => {
-    const library = Deno.env.get("NEAT_AI_DISCOVERY_LIB_PATH");
+    const library = findNeatAiLibrary();
     assert(library, "the required-library lane supplies the real cdylib");
     const dir = await Deno.makeTempDir({ prefix: "discovery-owned-child-" });
     const executable = `${dir}/worker`;

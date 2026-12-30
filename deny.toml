@@ -31,12 +31,17 @@ wildcards = "allow"
 highlight = "lowest-version"
 
 [advisories]
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, with no safe upgrade. It comes only with the Parquet code of NEAT-AI-Discovery, which keeps the same exception" },
+]
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-# neat-core is a released git tag of its own repository; every other git source
-# stays denied.
-allow-git = ["https://github.com/stSoftwareAU/NEAT-AI-core"]
+# neat-core is a released git tag and NEAT-AI-Discovery a commit of their own
+# repositories; every other git source stays denied.
+allow-git = [
+    "https://github.com/stSoftwareAU/NEAT-AI-core",
+    "https://github.com/stSoftwareAU/NEAT-AI-Discovery",
+]

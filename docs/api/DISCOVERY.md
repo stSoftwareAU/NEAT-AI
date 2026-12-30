@@ -1,16 +1,17 @@
 # 🔬 Discovery API
 
 Programmatic entry points for error-pattern-driven structural growth via the
-NEAT-AI-Discovery FFI (Foreign Function Interface) extension.
+NEAT-AI-Discovery, which NEAT-AI's Rust library calls through FFI (Foreign
+Function Interface).
 
 > **Acronyms:** API (Application Programming Interface), FFI (Foreign Function
 > Interface), GPU (Graphics Processing Unit), MB (Megabyte), JSON (JavaScript
 > Object Notation).
 
-Discovery uses the Rust FFI extension
-([NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery)) for
-GPU-accelerated structural analysis. It analyses error patterns and suggests
-neurons/synapses to add.
+Discovery uses
+[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery), which is
+built into NEAT-AI's Rust library, for GPU-accelerated structural analysis. It
+analyses error patterns and suggests neurons/synapses to add.
 
 ## 📦 Exports documented here
 
@@ -46,10 +47,9 @@ Discovery is configured via `NeatOptions` fields (full definitions in the
 [Configuration reference](CONFIGURATION.md#-discovery-fields)):
 
 > [!NOTE]
-> The Discovery API requires the optional
-> [NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) Rust
-> FFI extension. Without it, the discovery phase is skipped gracefully and
-> evolution continues normally.
+> The Discovery API requires NEAT-AI's Rust library, `libneat_ai`
+> ([how to install it](../troubleshooting/DISCOVERY.md#-installing-libneat_ai)).
+> Evolution needs that library too, and stops without it.
 
 - `discoverySampleRate` (default `0.2`) — fraction of training data used.
 - `discoveryRecordTimeOutMinutes` (default `5`) — recording phase timeout.

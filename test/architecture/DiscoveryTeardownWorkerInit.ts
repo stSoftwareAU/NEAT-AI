@@ -14,6 +14,7 @@
  * and the parent reads the child's combined output. The child script is an
  * inline string, as in `test/architecture/DiscoveryGpuOffProcess.ts`.
  */
+import { findNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl } from "@std/path/from-file-url";
 
@@ -89,13 +90,7 @@ Deno.exit(0);
       NEAT_SCORER_GPU: "off",
     };
     for (
-      const key of [
-        "PATH",
-        "HOME",
-        "DENO_DIR",
-        "NEAT_AI_DISCOVERY_LIB_PATH",
-        "NEAT_AI_LIB_PATH",
-      ]
+      const key of ["PATH", "HOME", "DENO_DIR", "NEAT_AI_LIB_PATH"]
     ) {
       const value = Deno.env.get(key);
       if (value !== undefined) env[key] = value;
@@ -243,10 +238,10 @@ Deno.test({
     const workDir = await Deno.makeTempDir({ prefix: "teardown-lifecycle-" });
     try {
       const source = `${workDir}/fixture.rs`;
-      const library = `${workDir}/libneat_ai_discovery.so`;
+      const library = `${workDir}/libneat_ai.so`;
       await Deno.writeTextFile(source, stalledLifecycleFixture);
       // The controlled FFI fixture does not spawn a real executable.
-      await Deno.writeTextFile(`${workDir}/neat_ai_discovery`, "");
+      await Deno.writeTextFile(`${workDir}/neat_ai`, "");
       const compile = await new Deno.Command("rustc", {
         args: [
           "--crate-type",
@@ -339,7 +334,7 @@ try {
         const env: Record<string, string> = {
           NEAT_AI_DISCOVERY_GPU: "on",
           NEAT_SCORER_GPU: "off",
-          NEAT_AI_DISCOVERY_LIB_PATH: library,
+          NEAT_AI_LIB_PATH: library,
         };
         for (const key of ["PATH", "HOME", "DENO_DIR"]) {
           const value = Deno.env.get(key);
@@ -376,7 +371,7 @@ Deno.test({
   ignore: Deno.build.os !== "linux" ||
     Deno.env.get("NEAT_AI_DISCOVERY_REQUIRE_LIB") !== "1",
   async fn() {
-    const library = Deno.env.get("NEAT_AI_DISCOVERY_LIB_PATH");
+    const library = findNeatAiLibrary();
     assert(library, "the required-library lane supplies the real cdylib");
     const workDir = await Deno.makeTempDir({ prefix: "discovery-child-rss-" });
     const executable = `${workDir}/worker`;

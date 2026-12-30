@@ -9,10 +9,9 @@
  * it has mapped.
  *
  * The outcome checks bite only against a real Discovery library. Set
- * `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` (with `NEAT_AI_DISCOVERY_LIB_PATH`) to make
- * a missing or unloadable library fail the run.
- * `.github/workflows/discovery-gpu-off.yml` runs that lane against a built
- * NEAT-AI-Discovery on every pull request.
+ * `NEAT_AI_DISCOVERY_REQUIRE_LIB=1` (with `NEAT_AI_LIB_PATH`) to make
+ * a missing or unloadable library fail the run, as the coverage shards and
+ * `quality.sh` do.
  *
  * The child script is an inline string, as in `test/config/RustScorerOption.ts`,
  * so the child needs no script file of its own. The shared `/proc/self/maps`
@@ -26,7 +25,7 @@ import {
   mappedGpuLibraries,
 } from "./_discoveryGpuLibs.ts";
 
-/** Whether this run must exercise a real Discovery library (the CI lane). */
+/** Whether this run must exercise a real Discovery library. */
 const REQUIRE_LIB = Deno.env.get("NEAT_AI_DISCOVERY_REQUIRE_LIB") === "1";
 
 /** What one child process reports back. */
@@ -161,13 +160,7 @@ async function runChild(
 
   const passThrough: Record<string, string> = { ...env };
   for (
-    const key of [
-      "PATH",
-      "HOME",
-      "DENO_DIR",
-      "NEAT_AI_DISCOVERY_LIB_PATH",
-      "NEAT_AI_LIB_PATH",
-    ]
+    const key of ["PATH", "HOME", "DENO_DIR", "NEAT_AI_LIB_PATH"]
   ) {
     const value = Deno.env.get(key);
     if (value !== undefined && passThrough[key] === undefined) {
@@ -215,18 +208,18 @@ const gpuOn = new Map<string, ChildReport>(
   ),
 );
 
-// Runs only in the lane that builds the real library (NEAT_AI_DISCOVERY_REQUIRE_LIB=1),
-// where a missing library must fail the job rather than let the checks below
-// pass against nothing.
+// Runs only where the library has been built (NEAT_AI_DISCOVERY_REQUIRE_LIB=1),
+// so a missing one fails the run rather than let the checks below pass against
+// nothing.
 Deno.test({
   name:
-    "DiscoveryGpuOff: a real Discovery library is present when the lane requires one",
+    "DiscoveryGpuOff: a real Discovery library is present when the run requires one",
   ignore: !REQUIRE_LIB,
   fn: () => {
     assert(
       gpuOff.libraryAvailable,
-      "NEAT_AI_DISCOVERY_REQUIRE_LIB=1 but the Discovery library did not load; " +
-        "build NEAT-AI-Discovery and set NEAT_AI_DISCOVERY_LIB_PATH",
+      "NEAT_AI_DISCOVERY_REQUIRE_LIB=1 but the library did not load; " +
+        "build it and set NEAT_AI_LIB_PATH",
     );
   },
 });

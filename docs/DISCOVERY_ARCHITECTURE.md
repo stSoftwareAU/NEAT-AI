@@ -729,8 +729,9 @@ persisted to `{archiveDir}/diagnostics.json` for trend analysis across runs.
 ## 🦀 Rust FFI Bridge
 
 The Rust FFI layer connects TypeScript to the
-[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) library
-for GPU-accelerated structural analysis.
+[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) crate for
+GPU-accelerated structural analysis. The crate is part of NEAT-AI's own library,
+`libneat_ai`, which carries its C functions.
 
 ### 🖥️ FFI Operations
 
@@ -911,10 +912,10 @@ sequenceDiagram
     end
 ```
 
-When a NEAT-AI-Discovery build predates these exports, the memory symbols are
-loaded on a **separate** `dlopen` handle so the core discovery symbols keep
-working; the missing surface is reported with a one-time warning and
-`cancelled: false` rather than being reported as a successful cancellation.
+The memory symbols are loaded on a **separate** `dlopen` handle so the core
+discovery symbols keep working; the missing surface is reported with a one-time
+warning and `cancelled: false` rather than being reported as a successful
+cancellation.
 
 ### 🎯 Focus Neuron Selection
 
