@@ -1,160 +1,134 @@
-import { assertEquals, assertNotEquals } from "@std/assert";
+/**
+ * Which creatures are of one species, and how well a species does, is tested in
+ * `neat-ai/src/species/tests.rs`. This is about the way there and back.
+ */
 import {
-  Creature,
-  type CreatureExport,
-  CreatureUtil,
-  Mutation,
-} from "../../mod.ts";
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertThrows,
+} from "@std/assert";
+import { Creature } from "@creature";
+import type { TrainingEvent } from "@config/TrainingEvent.ts";
+import { Mutation } from "@neat/Mutation.ts";
 import { Genus } from "@neat/Genus.ts";
 import { Species } from "@neat/Species.ts";
-import { Mutator } from "@neat/Mutator.ts";
-import { createNeatConfig } from "@config/NeatConfig.ts";
 
-const baseCreatureJSON: CreatureExport = {
-  neurons: [
-    {
-      uuid: "hidden-0",
-      bias: 0.1,
-      type: "hidden",
-      squash: "TANH",
-    },
-    {
-      uuid: "hidden-1",
-      bias: 0.2,
-      type: "hidden",
-      squash: "LOGISTIC",
-    },
-    {
-      uuid: "output-0",
-      bias: 0.4,
-      type: "output",
-      squash: "IF",
-    },
-    {
-      uuid: "output-1",
-      bias: -0.3,
-      type: "output",
-      squash: "RELU",
-    },
-  ],
-  synapses: [
-    {
-      weight: -0.05643947781091945,
-      fromUUID: "input-0",
-      toUUID: "hidden-0",
-    },
-    {
-      weight: -0.05312834974349934,
-      fromUUID: "input-0",
-      toUUID: "hidden-1",
-    },
-    {
-      weight: 0.0306819508373688,
-      fromUUID: "input-1",
-      toUUID: "output-0",
-      type: "negative",
-    },
-
-    {
-      weight: -0.03496077324134794,
-      fromUUID: "hidden-0",
-      toUUID: "output-0",
-      type: "condition",
-    },
-    {
-      weight: -0.09636098569100936,
-      fromUUID: "hidden-1",
-      toUUID: "output-0",
-      type: "positive",
-    },
-    {
-      weight: 0.08808051749556417,
-      fromUUID: "hidden-1",
-      toUUID: "output-1",
-    },
-  ],
-  "input": 2,
-  "output": 2,
-};
-
-function createCreatureJSON(): CreatureExport {
-  return JSON.parse(JSON.stringify(baseCreatureJSON));
+/** A creature of `hidden` neurons in a row, which all have the `squash`. */
+function creatureOf(uuid: string, hidden: number, squash: string, score = 1) {
+  const names = Array.from({ length: hidden }, (_, at) => `hidden-${at}`);
+  const row = ["input-0", ...names, "output-0"];
+  const creature = Creature.fromJSON({
+    input: 1,
+    output: 1,
+    neurons: [
+      ...names.map((uuid) => ({
+        type: "hidden" as const,
+        uuid,
+        bias: score / 100,
+        squash,
+      })),
+      { type: "output", uuid: "output-0", bias: 0, squash: "IDENTITY" },
+    ],
+    synapses: row.slice(1).map((toUUID, at) => ({
+      fromUUID: row[at],
+      toUUID,
+      weight: score / 10,
+    })),
+  });
+  creature.uuid = uuid;
+  creature.score = score;
+  return creature;
 }
 
-Deno.test("Add Creature to Genus and Create New Species", () => {
+Deno.test("Genus - creatures that are built alike share a species", () => {
   const genus = new Genus();
+  const [one, like, other] = [
+    creatureOf("one", 3, "TANH", 1),
+    creatureOf("like", 3, "TANH", 2),
+    creatureOf("other", 3, "LOGISTIC"),
+  ];
+  const species = genus.addCreature(one);
+  assertEquals(genus.addCreature(like), species);
+  assertEquals(genus.addCreature(one), species, "it is there already");
+  const second = genus.addCreature(other);
 
-  const creatureJSON = createCreatureJSON();
-  const creature: Creature = Creature.fromJSON(creatureJSON);
-  CreatureUtil.makeUUID(creature);
-  const species = genus.addCreature(creature);
-
-  assertEquals(genus.speciesMap.size, 1);
-  assertEquals(species.creatures.length, 1);
-  assertEquals(species.creatures[0], creature);
+  assertEquals(species.creatures, [one, like]);
+  assertEquals(second.creatures, [other]);
+  assertEquals([...genus.speciesMap.values()], [species, second]);
+  assertEquals(genus.population, [one, like, other]);
+  assertEquals(genus.findSpeciesByCreatureUUID("like"), species);
+  assertEquals(Species.calculateKey(like), species.speciesKey);
+  assertEquals(Species.calculateKey(other), second.speciesKey);
 });
 
-Deno.test("Find Species by Creature UUID", () => {
+Deno.test("Genus - a creature without a UUID is refused", () => {
+  const creature = creatureOf("one", 1, "TANH");
+  creature.uuid = undefined;
+  assertThrows(() => new Genus().addCreature(creature), Error, "UUID");
+});
+
+Deno.test("Genus - the closest species is another one, or none", () => {
   const genus = new Genus();
-  const creatureJSON = createCreatureJSON();
-  const creature: Creature = Creature.fromJSON(creatureJSON);
-  const uuid = CreatureUtil.makeUUID(creature);
+  const creature = creatureOf("own", 5, "TANH");
   genus.addCreature(creature);
-  const foundSpecies = genus.findSpeciesByCreatureUUID(uuid);
+  assertEquals(genus.findClosestMatchingSpecies(creature), null);
 
-  assertEquals(
-    foundSpecies,
-    genus.speciesMap.get(Species.calculateKey(creature)),
-  );
+  genus.addCreature(creatureOf("far", 9, "LOGISTIC"));
+  const near = genus.addCreature(creatureOf("near", 4, "RELU"));
+  assertEquals(genus.findClosestMatchingSpecies(creature), near);
 });
 
-Deno.test("Error Handling for Undefined Creature in addCreature", () => {
+Deno.test("Genus - every species is measured by the scores of its creatures", () => {
   const genus = new Genus();
-  const creatureJSON = createCreatureJSON();
-  const creature: Creature = Creature.fromJSON(creatureJSON);
+  const three = genus.addCreature(creatureOf("best", 2, "TANH", 10));
+  genus.addCreature(creatureOf("failed", 2, "TANH", 3)).creatures[1].score =
+    -Infinity;
+  genus.addCreature(creatureOf("third", 2, "TANH", 2));
+  const lone = genus.addCreature(creatureOf("lone", 2, "RELU", -4));
+  const unscored = genus.addCreature(creatureOf("unscored", 2, "LOGISTIC"));
+  unscored.creatures[0].score = undefined;
+  genus.updateSpeciesStatistics();
 
-  try {
-    genus.addCreature(creature);
-    throw new Error(`Should have failed`);
-  } catch (good) {
-    console.debug(good);
-  }
+  const statistics = (size: number, best: number, mean: number) => ({
+    size,
+    bestRawFitness: best,
+    meanRawFitness: mean,
+    adjustedFitness: best / size,
+  });
+  const expected = [
+    { speciesKey: three.speciesKey, ...statistics(3, 10, 6) },
+    { speciesKey: lone.speciesKey, ...statistics(1, -4, -4) },
+    { speciesKey: unscored.speciesKey, ...statistics(1, -Infinity, 0) },
+  ];
+  expected.sort((a, b) => a.speciesKey < b.speciesKey ? -1 : 1);
+  assertEquals(genus.speciesSummary(), expected);
 });
 
-Deno.test("Find Closest Matching Species", () => {
-  const genus = new Genus();
+Deno.test("Genus - every generation tells how its species do", async () => {
+  const events: TrainingEvent[] = [];
+  await new Creature(2, 1).evolveDataSet([
+    { input: new Float32Array([0, 0]), output: new Float32Array([0]) },
+    { input: new Float32Array([1, 1]), output: new Float32Array([1]) },
+  ], {
+    mutation: Mutation.FFW,
+    iterations: 3,
+    targetError: 0.001,
+    populationSize: 10,
+    threads: 1,
+    onTrainingEvent: (event) => {
+      events.push(event);
+    },
+  });
 
-  const speciesVariations = [2, 4, 6]; // Different by 2, 4, and 6 neurons
-  const speciesCounts = [3, 1, 5]; // Population sizes for each species
-
-  for (let i = 0; i < speciesVariations.length; i++) {
-    for (let j = 0; j < speciesCounts[i]; j++) {
-      const json = createCreatureJSON();
-
-      const creature = Creature.fromJSON(json);
-      const mutator = new Mutator(createNeatConfig({}));
-      mutator.mutateCreature(creature, Mutation.ADD_NODE);
-      CreatureUtil.makeUUID(creature);
-      genus.addCreature(creature);
+  const told = events.filter((event) => event.kind === "species_adjusted");
+  assert(told.length > 0, "No generation told of its species");
+  for (const { speciesSummary, speciesCount } of told) {
+    assertEquals(speciesSummary?.length, speciesCount);
+    for (const species of speciesSummary ?? []) {
+      assert(species.size >= 1);
+      const { adjustedFitness, bestRawFitness, size } = species;
+      assertAlmostEquals(adjustedFitness, bestRawFitness / size, 1e-9);
     }
   }
-
-  // Create a test creature whose species should have 2 fewer neurons than base
-  const testCreatureJSON = createCreatureJSON();
-
-  const testCreature: Creature = Creature.fromJSON(testCreatureJSON);
-  const mutator = new Mutator(createNeatConfig({}));
-  mutator.mutateCreature(testCreature, Mutation.SUB_NODE);
-  CreatureUtil.makeUUID(testCreature);
-  genus.addCreature(testCreature);
-
-  // Find the closest matching species, which should have 4 fewer neurons (baseNeuronCount - 4)
-  const closestSpecies = genus.findClosestMatchingSpecies(testCreature);
-
-  assertNotEquals(
-    closestSpecies?.speciesKey,
-    Species.calculateKey(testCreature),
-  );
-
-  genus.validate();
 });

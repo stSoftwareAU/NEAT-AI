@@ -61,19 +61,10 @@ fn a_history_is_followed_until_it_is_ended() {
 }
 
 #[test]
-fn what_makes_a_key_can_be_told() {
+fn the_key_of_a_creature_of_no_genus_can_be_told() {
     let fields =
-        r#", "build": {"neurons": 14, "outputs": 1, "synapses": 60, "squashes": {"TANH": 14}}"#;
-    let likeness = ask("likeness", fields).expect("a likeness");
-    assert!(likeness.contains(r#""neurons":1,"connectivity":2,"squashes":"TANH:H""#));
-}
-
-#[test]
-fn a_species_of_its_own_can_be_measured() {
-    let statistics = ask("statistics", r#", "scores": [8, 4, 6, 2]"#);
-    let expected =
-        r#"{"statistics":{"size":4,"bestRawFitness":8,"meanRawFitness":5,"adjustedFitness":2}}"#;
-    assert_eq!(statistics.expect("statistics"), expected);
+        r#", "build": {"neurons": 1, "outputs": 1, "synapses": 2, "squashes": {"IDENTITY": 1}}"#;
+    assert_eq!(ask("likeness", fields).expect("a key"), IDENTITY);
 }
 
 #[test]

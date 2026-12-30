@@ -1,16 +1,6 @@
 import type { Creature } from "@creature";
 import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
-/** What two creatures of one species have in common. */
-export interface ArchitectureInfo {
-  /** Which span of ten its count of hidden neurons is in. */
-  neuronCountBucket: number;
-  /** Which span of two its synapses per neuron are in. */
-  connectivityBucket: number;
-  /** Each squash with how common it is: `L`, `M` or `H`. */
-  squashDistribution: string;
-}
-
 /** How well a species does, as Rust says it. JSON has no infinity: it is null. */
 export interface SpeciesStatistics {
   size: number;
@@ -39,15 +29,6 @@ export class Species {
     this.creatures.push(creature);
   }
 
-  /** Takes the statistics from the members' scores. */
-  computeStatistics(): void {
-    const { statistics } = callNeatAi<{ statistics: SpeciesStatistics }>(
-      "species.statistics",
-      { scores: scoresOf(this.creatures) },
-    );
-    this.setStatistics(statistics);
-  }
-
   setStatistics(
     { size, bestRawFitness, meanRawFitness, adjustedFitness }:
       SpeciesStatistics,
@@ -58,28 +39,14 @@ export class Species {
     this.adjustedFitness = adjustedFitness ?? -Infinity;
   }
 
-  static getArchitectureInfo(creature: Creature): ArchitectureInfo {
-    const { neurons, connectivity, squashes } = likeness(creature);
-    return {
-      neuronCountBucket: neurons,
-      connectivityBucket: connectivity,
-      squashDistribution: squashes,
-    };
-  }
-
   /** The key of the species that the creature belongs to. */
   static calculateKey(creature: Creature): string {
-    return likeness(creature).speciesKey;
+    const { speciesKey } = callNeatAi<{ speciesKey: string }>(
+      "species.likeness",
+      { build: buildOf(creature) },
+    );
+    return speciesKey;
   }
-}
-
-function likeness(creature: Creature) {
-  return callNeatAi<{
-    speciesKey: string;
-    neurons: number;
-    connectivity: number;
-    squashes: string;
-  }>("species.likeness", { build: buildOf(creature) });
 }
 
 /** What Rust has to know of a creature to find its species. */

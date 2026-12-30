@@ -116,8 +116,6 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/breed/RustParentChoiceParity.ts \
   test/NEAT/FineTuneCooperative.ts \
   test/NEAT/Genus.ts \
-  test/NEAT/Species.ts \
-  test/NEAT/SpeciesStatistics.ts \
   test/NEAT/SpeciesPlateauDetector.ts \
   test/intelligentDesign/ImproveSquashScan.ts \
   test/intelligentDesign/ImproveSquashCombine.ts \
@@ -190,11 +188,11 @@ Runs the TypeScript-side tests that cross the native boundary:
   `Creature.discoveryReplayDir()` makes them, which moved to the `neat-ai` crate
   (Issue #4473): that what helped before helps again, that a change which no
   longer does is filed away, and that a deadline or an abort signal ends it.
-- `test/NEAT/Genus.ts`, `Species.ts`, `SpeciesStatistics.ts` and
-  `SpeciesPlateauDetector.ts` — the species, which moved to the `neat-ai` crate
-  (Issue #4496): which creatures share one, how well each does, and what one
-  gives up when it stops improving. That the keys are those of the TypeScript is
-  held by the crate's `src/species/tests.rs`, which step 3 runs.
+- `test/NEAT/Genus.ts` and `SpeciesPlateauDetector.ts` — the species, which
+  moved to the `neat-ai` crate (Issue #4496): that TypeScript finds the
+  creatures, the statistics and the places that Rust names. The rules, and that
+  the keys are those of the TypeScript, are held by the crate's
+  `src/species/tests.rs`, which step 3 runs.
 
 Step 3 holds these comparisons of discovery's parts with what the TypeScript
 recorded. The first three run twice: on the crate itself (`tests/`), and through
@@ -247,15 +245,14 @@ evaluation or damage an entry.
 > alignment of two parents (`RustAlignmentParity.ts`), the making of a child
 > (`RustCrossoverParity.ts`), the choice of parents
 > (`RustParentChoiceParity.ts`), fine tuning (`FineTuneCooperative.ts`), the
-> species (`Genus.ts`, `Species.ts`, `SpeciesStatistics.ts`,
-> `SpeciesPlateauDetector.ts`), Intelligent Design (`ImproveSquashScan.ts`,
-> `ImproveSquashCombine.ts`, `TacitKnowledge.ts`), the discovery search
-> (`RecordDirectoryAnalysisOutcome.ts`), and whole discovery cycles and replays
-> (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`) — these are the only
-> TS-side surfaces that cross the native boundary in a way that could drift
-> independently. The removed helpers had no remaining TS implementation to
-> compare against, so excluding them from the gate is correct. The creature row
-> goes when #4458 deletes the TypeScript `Creature`.
+> species (`Genus.ts`, `SpeciesPlateauDetector.ts`), Intelligent Design
+> (`ImproveSquashScan.ts`, `ImproveSquashCombine.ts`, `TacitKnowledge.ts`), the
+> discovery search (`RecordDirectoryAnalysisOutcome.ts`), and whole discovery
+> cycles and replays (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`) — these
+> are the only TS-side surfaces that cross the native boundary in a way that
+> could drift independently. The removed helpers had no remaining TS
+> implementation to compare against, so excluding them from the gate is correct.
+> The creature row goes when #4458 deletes the TypeScript `Creature`.
 
 ## Release checklist
 

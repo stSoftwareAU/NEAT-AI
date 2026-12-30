@@ -151,8 +151,6 @@ if [ "$RUN_DENO" = true ]; then
     test/breed/RustParentChoiceParity.ts \
     test/NEAT/FineTuneCooperative.ts \
     test/NEAT/Genus.ts \
-    test/NEAT/Species.ts \
-    test/NEAT/SpeciesStatistics.ts \
     test/NEAT/SpeciesPlateauDetector.ts \
     test/intelligentDesign/ImproveSquashScan.ts \
     test/intelligentDesign/ImproveSquashCombine.ts \
