@@ -14,6 +14,7 @@ pub mod racing;
 #[cfg(test)]
 mod recorded;
 pub mod regressions;
+mod results;
 pub mod scorer_program;
 pub mod statistics;
 mod stock;
