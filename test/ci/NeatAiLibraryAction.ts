@@ -10,6 +10,7 @@ import { parse } from "@std/yaml";
 interface Step {
   uses?: string;
   run?: string;
+  env?: Record<string, string>;
 }
 
 interface Workflow {
@@ -34,3 +35,13 @@ for (const [file, name] of JOBS) {
     assertEquals(early.filter((run) => /deno (run|test|task)/.test(run)), []);
   });
 }
+
+Deno.test("Issue #4472: libneat_ai is built for any runner's CPU", async () => {
+  // `.cargo/config.toml` builds for the CPU at hand. One runner builds the
+  // library for all coverage shards, and theirs can lack its instructions.
+  const text = await Deno.readTextFile(`${ACTION}/action.yml`);
+  const { runs } = parse(text) as { runs: { steps: Step[] } };
+  const builds = runs.steps.filter(({ run }) => run?.includes("cargo build"));
+  const flags = builds.map(({ env }) => env?.RUSTFLAGS);
+  assertEquals(flags, ["-C target-cpu=x86-64-v2"]);
+});

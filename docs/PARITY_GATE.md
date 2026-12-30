@@ -25,7 +25,7 @@ flowchart LR
     Pin["deno.json<br/>neatCore.rev (SHA)"] --> S1["Step 1<br/>Core dependency policy<br/>CoreDependencyPolicy.ts"]
     S1 --> S2["Step 2<br/>./build.sh<br/>sync wasm_activation/pkg"]
     S2 --> S3["Step 3<br/>Rust library<br/>cargo build + cargo test"]
-    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity<br/>+ CandidateConstructionParity<br/>+ RecordDirectoryAnalysisOutcome"]
+    S3 --> S4["Step 4<br/>TS ↔ Rust parity tests<br/>WasmJsScoreParity + MSE<br/>+ CreatureRustRoundTrip<br/>+ RustMutationParity<br/>+ RustDistanceParity<br/>+ RustAlignmentParity<br/>+ RustCrossoverParity<br/>+ RustParentChoiceParity<br/>+ FailureCacheParity<br/>+ SuccessCacheParity<br/>+ CandidateSelectionParity<br/>+ CandidateConstructionParity<br/>+ RecordDirectoryAnalysisOutcome<br/>+ DiscoveryRunner"]
     S4 --> Pass{"all pass?"}
     Pass -- "yes" --> Sign["Sign-off / release"]
     Pass -- "no" --> Block["Block repin<br/>(see Failure response)"]
@@ -117,7 +117,8 @@ NEAT_AI_LIB_PATH="$PWD/target/release" deno test \
   test/discovery/SuccessCacheParity.ts \
   test/discovery/CandidateSelectionParity.ts \
   test/discovery/CandidateConstructionParity.ts \
-  test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts
+  test/ErrorGuidedStructuralEvolution/RecordDirectoryAnalysisOutcome.ts \
+  test/discovery/DiscoveryRunner.ts
 ```
 
 Runs the TypeScript-side tests that cross the native boundary:
@@ -173,9 +174,7 @@ Runs the TypeScript-side tests that cross the native boundary:
   TypeScript chose, recorded before the choice moved to the `neat-ai` crate
   (Issue #4469). `candidate_filter_recorded_draw_parity` asserts that the same
   random numbers choose the same candidates, in the same order, and log the same
-  lines. `candidate_filter_cache_errors` asserts that a damaged cache file stops
-  the run and is named, and `candidate_filter_reads_both_caches` that what
-  failed before is left out and what worked before comes last.
+  lines.
 - `test/discovery/CandidateConstructionParity.ts` — the creatures that the
   TypeScript made from discovery's proposals, recorded before the making moved
   to the `neat-ai` crate (Issue #4470).
@@ -188,6 +187,12 @@ Runs the TypeScript-side tests that cross the native boundary:
   moved to the `neat-ai` crate (Issues #4471 and #4472). It asserts how a search
   says that it ended: complete, without a GPU, without enough records, or
   stopped.
+- `test/discovery/DiscoveryRunner.ts` — whole discovery cycles through
+  `Creature.discoveryDir()`, which moved to the `neat-ai` crate (Issue #4472):
+  the better creature and how each change did, what the caches and the archive
+  hold afterwards, that a change which failed is not tried again, that the same
+  seed gives the same answer, and that a damaged cache file stops the run and is
+  named.
 
 Step 3 holds the comparisons for the search, because an analysis needs a GPU. It
 replays 14 searches that the TypeScript made, with the answers that it got
@@ -195,6 +200,13 @@ replays 14 searches that the TypeScript made, with the answers that it got
 compares what the TypeScript recorded, which neurons it chose, which activation
 functions it found, and what it asked of the analysis (`tests/recording.rs`,
 `tests/focus_selection.rs`, `tests/squash_analysis.rs`, `tests/analysis.rs`).
+
+Step 3 also replays 28 whole cycles that the TypeScript made after a search,
+with the errors that each creature got (`discovery_cycle_end_to_end_parity` in
+`tests/cycle.rs`). It asserts the same creatures in the same order, the same
+choice of the best, the same cache and archive files, and the same log. The
+tests beside it change the number of threads and the order in which creatures
+are done, and stop the cycle, fail an evaluation or damage a cache file.
 
 **Expected artefact:** `ok | N passed | 0 failed` in the Deno test summary.
 

@@ -7,6 +7,7 @@ pub mod cache_eviction;
 pub mod cache_key;
 pub mod candidate_selection;
 pub mod construction;
+pub mod cycle;
 mod engine;
 pub mod failure_cache;
 pub mod focus;

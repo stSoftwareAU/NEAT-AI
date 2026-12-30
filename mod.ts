@@ -519,7 +519,7 @@ export type { WasmErrorReason } from "@errors/WasmError.ts";
 export {
   formatErrorDelta,
   formatPercentWithSignificantDigits,
-} from "@discovery/DiscoveryRunner.ts";
+} from "@discovery/DiscoveryFormatting.ts";
 
 /**
  * Discovery evaluation summary type

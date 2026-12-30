@@ -586,16 +586,12 @@ export interface NeatArguments {
   discoverySuccessCacheDir?: string;
 
   /**
-   * When true, the discovery failure cache is bypassed for the top-K candidates
-   * while a drought escalation is active (Issue #3072).
+   * Meant to try the best of the changes that failed before once more, while a
+   * creature has not got better for a long time (Issue #3072).
    *
-   * The Rust discovery engine raises a drought signal — `noveltyEscalationActive`
-   * or `creatureDroughtAlarm` — when a creature has plateaued and no candidates
-   * have been accepted for an extended period. Normally `CandidateFiltering`
-   * drops failure-cache hits before Phase-1 evaluation, which can starve a
-   * plateaued creature of all candidates. When this option is enabled and a
-   * drought signal is present, the highest-value cached candidates are
-   * re-admitted for re-evaluation so the creature can escape the drought.
+   * It has no effect at present: nothing tells the choice of candidates that a
+   * creature is in such a drought. A change in the failure cache is never tried
+   * again until it expires.
    *
    * Defaults to true.
    */

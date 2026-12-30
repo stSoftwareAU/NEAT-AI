@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use neat_core::{Creature, JsonObject, JsonValue};
 
-use super::{Answer, INDEX, Request, lines, object};
+use super::{Answer, Request, index, lines, object};
 use crate::discovery::cache_key::{Candidate, build_cache_key};
 use crate::discovery::construction::{
     Built, Success, Workshop, is_already_applied, prune_successes,
@@ -89,10 +89,8 @@ pub(super) fn supplement(request: &Request) -> Answer {
     let alike = match request.optional("indexSize") {
         Some(_) => {
             let patterns = Wiring::new(request.object("creature")?)?.patterns()?;
-            INDEX.with_borrow_mut(|index| {
-                let keys = patterns.iter().flat_map(|pattern| index.look_up(pattern));
-                keys.collect()
-            })
+            let keys = index::of(request)?.look_up(&patterns);
+            keys.into_iter().collect()
         }
         None => HashSet::new(),
     };

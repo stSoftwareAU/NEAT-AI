@@ -184,7 +184,7 @@ Nobody sets these, but the default drives live behaviour, so the knob stays.
 | `discoveryReplayMinTimeMinutes`        | `1`                        | Minimum remaining time before replay is started at all.                                                               |
 | `maxConcurrentDiscoveries`             | `1`                        | Gates scheduling in `NeatScheduling.ts:87` — at `1` it _is_ the pre-#2238 binary guard, and it fires.                 |
 | `discoveryMinCandidatesPerCategory`    | `1/1/1/3`                  | Per-category evaluation floors in the `neat-ai` crate's `candidate_selection.rs`.                                     |
-| `discoveryCache`                       | `10k/50k/30d/7d`           | Live cache eviction limits and TTLs in `DiscoveryRunnerEvaluation.ts:181`.                                            |
+| `discoveryCache`                       | `10k/50k/30d/7d`           | Live cache eviction limits and TTLs in `DiscoveryRunner.ts`.                                                          |
 | `discoveryDiskSpace`                   | `enabled`, `500`/`100` MB  | Disk monitoring is **on** by default and aborts discovery below the critical threshold.                               |
 
 ## `IN USE` — 19 keys

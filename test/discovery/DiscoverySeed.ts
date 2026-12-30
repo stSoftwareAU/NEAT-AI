@@ -1,6 +1,5 @@
 import { assertEquals, assertNotEquals } from "@std/assert";
 import { Creature } from "@creature";
-import { buildDiscoveryCandidates } from "@discovery/DiscoveryCandidates.ts";
 import {
   createSeededRng,
   createUnseededRng,
@@ -8,6 +7,7 @@ import {
   type RandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
+import { buildCandidates } from "../fixtures/discovery/Candidates.ts";
 
 /**
  * The Rust library draws discovery's random numbers. A run with a `seed` has to
@@ -33,7 +33,7 @@ function addedNeurons(): string[] {
     neurons: [{ type: "output", uuid: "output-0", squash: "TANH", bias: 0.1 }],
     synapses: [{ fromUUID: "input-0", toUUID: "output-0", weight: 0.5 }],
   });
-  const candidates = buildDiscoveryCandidates(creature, {
+  const candidates = buildCandidates(creature, {
     ID: "seeded",
     addHelpfulSynapses: undefined,
     addHelpfulNeurons: [{

@@ -212,35 +212,19 @@ Bounded concurrency for replay scoring operations.
 
 **Default: true** | Type: boolean
 
-Normally `CandidateFiltering` drops failure-cache hits _before_ Phase-1
-evaluation so previously-failed candidates never consume evaluation slots. For a
-plateaued creature this can be self-defeating: once every candidate is in the
-failure cache, **no** candidate reaches evaluation and the creature can never
-escape the drought.
+> [!NOTE]
+> This option has no effect at present. Nothing tells the choice of candidates
+> that a creature is in a drought, so a change in the failure cache is not tried
+> again until it expires.
 
-When the Rust discovery engine raises a drought signal —
-`noveltyEscalationActive` or `creatureDroughtAlarm` (NEAT-AI-Discovery #1423) —
-and this option is enabled, the candidate filter re-admits the top-K
-highest-value cached candidates (ranked by `expectedErrorReduction`, K scaling
-with the worker thread count) so at least one candidate is re-evaluated. The
-bypass is logged as:
+Changes in the failure cache are left out _before_ Phase-1 evaluation, so what
+failed before never takes the place of something new. For a creature that no
+longer gets better this can be self-defeating: once every change is in the
+failure cache, none is tried.
 
-```text
-[DiscoveryRunner] failure-cache bypass: N candidates re-evaluated (drought escalation)
-```
-
-Set to `false` to keep the strict failure-cache filter even during a drought.
-
-```mermaid
-flowchart TD
-    A[Discovery candidates] --> B{Failure-cache hit?}
-    B -->|No| E[Evaluate]
-    B -->|Yes| C{Drought escalation<br/>active and bypass enabled?}
-    C -->|No| D[Drop candidate]
-    C -->|Yes| F{Top-K by expected<br/>error reduction?}
-    F -->|Yes| E
-    F -->|No| D
-```
+The option is meant for that case. During such a drought the best changes in the
+failure cache (by `expectedErrorReduction`, more of them with more threads)
+would be tried once more, unless the option is `false`.
 
 ## 🐛 Debug options
 

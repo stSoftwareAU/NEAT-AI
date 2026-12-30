@@ -19,12 +19,12 @@ import { assert } from "@std/assert";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Creature } from "@creature";
-import {
-  buildDiscoveryCandidates,
-  type DiscoveryCandidate,
-  type DiscoveryChangeType,
-} from "@discovery/DiscoveryCandidates.ts";
+import type { DiscoveryChangeType } from "@discovery/DiscoveryCandidates.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
+import {
+  buildCandidates,
+  type DiscoveryCandidate,
+} from "../fixtures/discovery/Candidates.ts";
 
 /** A single input/output sample for deterministic testing. */
 export interface TestSample {
@@ -124,7 +124,7 @@ export function runDiscoveryScenario(
   // Step 5: Build discovery candidates if a result was provided
   let candidates: DiscoveryCandidate[] = [];
   if (config.discoveryResult) {
-    candidates = buildDiscoveryCandidates(
+    candidates = buildCandidates(
       crippledCreature,
       config.discoveryResult,
     );

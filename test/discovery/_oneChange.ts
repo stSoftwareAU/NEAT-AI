@@ -16,10 +16,8 @@ import type {
   CandidateNeuron,
   CandidateSquash,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
-import {
-  buildDiscoveryCandidates,
-  type DiscoveryChangeType,
-} from "@discovery/DiscoveryCandidates.ts";
+import type { DiscoveryChangeType } from "@discovery/DiscoveryCandidates.ts";
+import { buildCandidates } from "../fixtures/discovery/Candidates.ts";
 
 /** What discovery found when it found nothing. */
 const NOTHING: DiscoverResult = {
@@ -37,12 +35,12 @@ function change(
   creature: Creature,
   type: DiscoveryChangeType,
   found: Partial<DiscoverResult>,
-  discoveryFailureCacheDir?: string,
+  failureCacheDir?: string,
 ): Creature | undefined {
-  const candidates = buildDiscoveryCandidates(
+  const candidates = buildCandidates(
     creature,
     { ...NOTHING, ...found },
-    { skipCombinedCandidates: true, discoveryFailureCacheDir },
+    { singlesOnly: true, failureCacheDir },
   );
   return candidates.find(({ change }) => change.type === type)?.creature;
 }

@@ -6,12 +6,12 @@ use std::thread::JoinHandle;
 use super::journal::Journal;
 use super::memory::{self, Limits, Usage};
 use crate::Error;
-use crate::discovery::log::Log;
+use crate::discovery::log::{Level, Log};
 
 /// The line to a search that runs on another thread.
 #[derive(Debug, Default)]
 pub struct Control {
-    pub(super) journal: Journal,
+    pub(in crate::discovery) journal: Journal,
     usage: Mutex<Usage>,
     stopped: OnceLock<String>,
     remains: Mutex<Option<Remains>>,
@@ -47,6 +47,11 @@ impl Control {
         let _ = self.stopped.set(reason.into());
     }
 
+    /// Adds a line to the log.
+    pub(crate) fn say(&self, text: impl Into<String>) {
+        self.journal.say(Level::Info, text);
+    }
+
     /// Whether a step still runs that the search has given up. It is told to
     /// stop when the process holds more than it may, as it was before.
     pub fn is_still_running(&self) -> bool {
@@ -72,12 +77,12 @@ impl Control {
         *self.usage.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn is_stopped(&self) -> bool {
+    pub(in crate::discovery) fn is_stopped(&self) -> bool {
         self.stopped.get().is_some()
     }
 
     /// Fails once the search was told to stop.
-    pub(super) fn go_on(&self) -> Result<(), Error> {
+    pub(in crate::discovery) fn go_on(&self) -> Result<(), Error> {
         match self.stopped.get() {
             Some(reason) => Err(Error::Analysis(reason.clone())),
             None => Ok(()),

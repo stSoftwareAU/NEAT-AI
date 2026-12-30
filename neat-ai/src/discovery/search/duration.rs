@@ -23,7 +23,7 @@ fn join(parts: impl Iterator<Item = (u64, &'static str)>) -> String {
 
 /// `milliseconds` without the parts that are zero, such as `1m 5s`. Nothing at
 /// all is an empty text.
-pub(super) fn short(milliseconds: f64) -> String {
+pub(in crate::discovery) fn short(milliseconds: f64) -> String {
     let parts = parts(milliseconds).into_iter();
     join(parts.filter(|&(count, _)| count > 0))
 }

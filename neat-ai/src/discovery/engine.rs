@@ -1,10 +1,21 @@
 //! What NEAT-AI-Discovery's analysis is given.
 
+use std::sync::LazyLock;
+
 use neat_ai_discovery::analysis::task_descriptor::{
     OutputSquashFamily, TargetRange, TargetTopology, TaskDescriptor,
 };
-use neat_ai_discovery::{CreatureJson, NeuronJson, SynapseJson};
-use neat_core::{Creature, cost};
+use neat_ai_discovery::{CreatureJson, NeuronJson, SynapseJson, get_library_version_internal};
+use neat_core::{Creature, JsonValue, cost};
+
+/// The version of NEAT-AI-Discovery.
+pub(super) fn version() -> Option<&'static str> {
+    static VERSION: LazyLock<Option<String>> = LazyLock::new(|| {
+        let about = JsonValue::parse(&get_library_version_internal().ok()?).ok()?;
+        Some(about.as_object()?.get("version")?.as_str()?.to_string())
+    });
+    VERSION.as_deref()
+}
 
 /// `creature` as the analysis takes it, in single precision.
 pub(super) fn creature(creature: &Creature) -> CreatureJson {

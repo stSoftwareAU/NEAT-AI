@@ -173,49 +173,57 @@ export function callNeatAi<Answer>(
 }
 
 /**
- * Makes a call about creatures: `base`, and that of each of `candidates`. Gives
- * back its answer and, one at a time, the creatures in it.
+ * Makes a call about the creature `base`. Gives back its answer and, one at a
+ * time, the creatures in it.
  *
- * Each creature crosses in a text of its own, because all the candidates of a
- * large one are longer than the longest text that V8 allows (Issue #4614).
+ * Each creature crosses in a text of its own, because several large ones are
+ * longer than the longest text that V8 allows (Issue #4614).
  *
  * @throws what `callNeatAi` throws.
  */
 export function callNeatAiAbout<Answer>(
   call: string,
   base: CreatureExport,
-  { candidates, ...fields }: {
-    candidates?: { creature: CreatureExport; change: unknown }[];
-    [field: string]: unknown;
-  },
+  fields: Record<string, unknown>,
 ): { answer: Answer; creatures: Iterable<CreatureExport> } {
-  const lines = send(call, [
-    {
-      call,
-      ...fields,
-      candidates: candidates?.map(({ change }) => ({ change })),
-    },
-    base,
-    ...(candidates ?? []).map(({ creature }) => creature),
-  ]);
+  const lines = send(call, [{ call, ...fields }, base]);
   const answer = lines.next().value as Answer;
   return { answer, creatures: lines as Iterable<CreatureExport> };
 }
 
-/**
- * The same as {@link callNeatAi} for a call that takes a while: it runs on
- * another thread, and this one goes on in the meantime.
- *
- * A worker whose end has begun is refused, because its memory would go while
- * the library still reads and writes it.
- */
+/** The same as {@link callNeatAi} for a call that takes a while. */
 export async function callNeatAiAsync<Answer>(
   call: string,
   fields: Record<string, unknown>,
 ): Promise<Answer> {
+  const lines = await sendAsync(call, [{ call, ...fields }]);
+  return lines.next().value as Answer;
+}
+
+/** The same as {@link callNeatAiAbout} for a call that takes a while. */
+export async function callNeatAiAboutAsync<Answer>(
+  call: string,
+  base: CreatureExport,
+  fields: Record<string, unknown>,
+): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
+  const lines = await sendAsync(call, [{ call, ...fields }, base]);
+  const answer = lines.next().value as Answer;
+  return { answer, creatures: lines as Iterator<CreatureExport> };
+}
+
+/**
+ * The same as {@link send}, on another thread: this one goes on in the meantime.
+ *
+ * A worker whose end has begun is refused, because its memory would go while
+ * the library still reads and writes it.
+ */
+async function sendAsync(
+  call: string,
+  lines: unknown[],
+): Promise<Generator<unknown>> {
   const native = neatAi();
   // Before the check, so that a teardown which begins in the meantime is seen.
-  const request = encode([{ call, ...fields }]);
+  const request = encode(lines);
   const release = enterDiscoveryNativeCall();
   if (release === undefined) {
     throw new DiscoveryError(
@@ -230,7 +238,7 @@ export async function callNeatAiAsync<Answer>(
       BigInt(request.byteLength),
       buffer,
     );
-    return readAnswer(call, status, buffer, native).next().value as Answer;
+    return readAnswer(call, status, buffer, native);
   } finally {
     // The other thread has only the address, which does not keep it in memory.
     void request.byteLength;

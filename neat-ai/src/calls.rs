@@ -12,7 +12,6 @@
 //! `src/utils/NeatAiLibrary.ts` is the other side of these. They go when the
 //! TypeScript package does (NEAT-AI#4458).
 
-use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -26,7 +25,7 @@ use crate::discovery::cache_eviction::{prune_cache, prune_obsolete};
 use crate::discovery::cache_key::{Candidate, build_cache_key};
 use crate::discovery::candidate_selection::{Proposal, Rules, select};
 use crate::discovery::log::{Line, Log};
-use crate::discovery::subnetwork_index::{SubnetworkIndex, Wiring, focal_neuron};
+use crate::discovery::subnetwork_index::Wiring;
 use crate::discovery::success_cache::{self, Removal};
 use crate::discovery::{failure_cache, prediction_trace};
 use crate::js_text::compact;
@@ -35,16 +34,13 @@ use crate::random::{self, SeededRandom};
 
 mod analysis;
 mod construction;
+mod cycle;
 mod focus;
+mod index;
 mod recording;
 mod search;
 
 type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
-
-thread_local! {
-    /// What this JavaScript thread tried so far. Each worker has its own.
-    static INDEX: RefCell<SubnetworkIndex> = RefCell::default();
-}
 
 /// Answers `request` with JSON text.
 pub fn answer(request: &str) -> Result<String, Error> {
@@ -61,6 +57,36 @@ pub fn answer(request: &str) -> Result<String, Error> {
             .ok_or_else(|| Error::invalid("the request is not a JSON object"))?,
     );
     let answer = match request.text("call")? {
+        "discovery.discover" => search::discover(&request)?,
+        "discovery.look" => search::look(&request)?,
+        "discovery.run" => cycle::run(&request)?,
+        "discovery.addSynapses" => construction::add_synapses(&request)?,
+        "discovery.applyEntry" => construction::apply_entry(&request)?,
+        "discovery.isAlreadyApplied" => construction::already_applied(&request)?,
+        "discovery.clearIndex" => {
+            index::forget(&request)?;
+            vec![]
+        }
+        "discovery.indexCount" => {
+            let count = index::of(&request)?.count();
+            vec![("count", JsonValue::Number(count as f64))]
+        }
+        "discovery.listSuccesses" => {
+            let entries = success_cache::list(request.path("cacheDir")?)?;
+            let entries = entries.into_iter().map(JsonValue::Object).collect();
+            vec![("entries", JsonValue::Array(entries))]
+        }
+        "discovery.archiveSuccess" => {
+            success_cache::archive(
+                request.path("cacheDir")?,
+                request.text("changeType")?,
+                request.text("key")?,
+            )?;
+            vec![]
+        }
+        // The TypeScript package stopped making the calls below with Issue #4472 or
+        // before. Older packages and the tests still do. They go with version 1 of
+        // the contract.
         "discovery.cacheKey" => {
             let key = build_cache_key(&request.candidate()?)?;
             vec![("key", JsonValue::String(key))]
@@ -70,10 +96,6 @@ pub fn answer(request: &str) -> Result<String, Error> {
                 failure_cache::is_cached(request.path("cacheDir")?, &request.candidate()?)?;
             vec![("cached", JsonValue::Bool(cached))]
         }
-        "discovery.discover" => search::discover(&request)?,
-        "discovery.look" => search::look(&request)?,
-        // Packages before Issue #4472 ran the search in TypeScript. Only they make
-        // these calls, which go with version 1 of the contract.
         "discovery.record" => recording::record(&request)?,
         "discovery.stopRecording" => recording::stop(&request)?,
         "discovery.selectFocusNeurons" => focus::select_focus_neurons(&request)?,
@@ -93,8 +115,6 @@ pub fn answer(request: &str) -> Result<String, Error> {
                 ("evictedCount", JsonValue::Number(left.evicted_count as f64)),
             ]
         }
-        // Only packages before Issue #4468 make this call. It goes with version 1 of
-        // the contract.
         "discovery.pruneObsolete" => {
             let evicted = prune_obsolete(
                 request.path("cacheDir")?,
@@ -113,23 +133,10 @@ pub fn answer(request: &str) -> Result<String, Error> {
             vec![("config", scorer.to_json())]
         }
         "discovery.recordSuccess" => record_success(&request)?,
-        "discovery.listSuccesses" => {
-            let entries = success_cache::list(request.path("cacheDir")?)?;
-            let entries = entries.into_iter().map(JsonValue::Object).collect();
-            vec![("entries", JsonValue::Array(entries))]
-        }
         "discovery.successfulRemovals" => {
             let removals = success_cache::successful_removals(request.path("cacheDir")?)?;
             let removals = removals.into_iter().map(removal).collect();
             vec![("removals", JsonValue::Array(removals))]
-        }
-        "discovery.archiveSuccess" => {
-            success_cache::archive(
-                request.path("cacheDir")?,
-                request.text("changeType")?,
-                request.text("key")?,
-            )?;
-            vec![]
         }
         "discovery.pruneArchive" => {
             let evicted = success_cache::prune_archive(
@@ -139,29 +146,18 @@ pub fn answer(request: &str) -> Result<String, Error> {
             )?;
             vec![("evictedCount", JsonValue::Number(evicted as f64))]
         }
-        "discovery.addSynapses" => construction::add_synapses(&request)?,
         "discovery.buildCandidates" => construction::build_candidates(&request)?,
         "discovery.selectCandidates" => select_candidates(&request)?,
         "discovery.pruneSuccesses" => construction::prune(&request)?,
         "discovery.supplementFromCache" => construction::supplement(&request)?,
         "discovery.combineSuccesses" => construction::combine(&request)?,
-        "discovery.applyEntry" => construction::apply_entry(&request)?,
-        "discovery.isAlreadyApplied" => construction::already_applied(&request)?,
         "discovery.indexedKeys" => {
             let patterns = Wiring::new(request.object("creature")?)?.patterns()?;
-            let keys = INDEX.with_borrow_mut(|index| {
-                let keys = patterns.iter().flat_map(|pattern| index.look_up(pattern));
-                keys.map(JsonValue::String).collect()
-            });
-            vec![("keys", JsonValue::Array(keys))]
-        }
-        "discovery.indexCount" => {
-            let count = INDEX.with_borrow(SubnetworkIndex::count);
-            vec![("count", JsonValue::Number(count as f64))]
-        }
-        "discovery.clearIndex" => {
-            INDEX.take();
-            vec![]
+            let keys = index::of(&request)?.look_up(&patterns).into_iter();
+            vec![(
+                "keys",
+                JsonValue::Array(keys.map(JsonValue::String).collect()),
+            )]
         }
         other => return Err(Error::invalid(format!("there is no call named '{other}'"))),
     };
@@ -185,18 +181,29 @@ fn parse(line: &str) -> Result<JsonValue, Error> {
 }
 
 /// Shows `see` what can have a creature in `message`: the message itself, then
-/// each of its candidates.
+/// each of its candidates, then each improvement of its outcome.
 fn each_owner(message: &mut JsonValue, mut see: impl FnMut(&mut JsonObject)) {
     let JsonValue::Object(message) = message else {
         return;
     };
     see(message);
-    if let Some(JsonValue::Array(candidates)) = message.get_mut("candidates") {
-        for candidate in candidates {
-            if let JsonValue::Object(candidate) = candidate {
-                see(candidate);
+    each_in(message.get_mut("candidates"), &mut see);
+    if let Some(JsonValue::Object(outcome)) = message.get_mut("outcome") {
+        each_in(outcome.get_mut("improvement"), &mut see);
+        each_in(outcome.get_mut("additionalImprovements"), &mut see);
+    }
+}
+
+/// Shows `see` the object `value`, or each object in the list `value`.
+fn each_in(value: Option<&mut JsonValue>, see: &mut impl FnMut(&mut JsonObject)) {
+    match value {
+        Some(JsonValue::Object(object)) => see(object),
+        Some(JsonValue::Array(items)) => {
+            for item in items {
+                each_in(Some(item), see);
             }
         }
+        _ => {}
     }
 }
 
@@ -221,14 +228,13 @@ fn give_creatures(request: &mut JsonValue, creatures: Vec<JsonValue>) -> Result<
     }
 }
 
-/// Takes the text of each creature out of an answer.
+/// Takes each creature out of an answer, as text.
 fn take_creatures(answer: &mut JsonValue) -> Vec<String> {
     let mut creatures = Vec::new();
-    each_owner(answer, |owner| {
-        if let Some(JsonValue::String(creature)) = owner.get_mut("creature") {
-            creatures.push(std::mem::take(creature));
-            owner.remove("creature");
-        }
+    each_owner(answer, |owner| match owner.remove("creature") {
+        Some(JsonValue::String(creature)) => creatures.push(creature),
+        Some(creature) => creatures.push(compact(&creature)),
+        None => {}
     });
     creatures
 }
@@ -287,16 +293,10 @@ fn recorded(request: &Request, attempt: &Attempt, entry: Option<&JsonObject>) ->
     };
     if request.optional("indexSize").is_some()
         && let Some(base) = attempt.base
-        && let Some(uuid) = focal_neuron(attempt.candidate.change)
-        && let Some(pattern) = Wiring::new(base)?.pattern(uuid)?
+        && let Some(entry) = entry
     {
         let limit = request.count("indexSize")?;
-        INDEX.with_borrow_mut(|index| {
-            if index.limit() != limit {
-                *index = SubnetworkIndex::new(limit);
-            }
-            index.insert(&pattern, key);
-        });
+        index::of(request)?.file(limit, base, attempt.candidate.change, entry)?;
     }
     Ok(vec![("key", JsonValue::String(key.to_string()))])
 }
@@ -373,9 +373,12 @@ fn removal(removal: Removal) -> JsonValue {
 }
 
 fn object(fields: impl IntoIterator<Item = (&'static str, JsonValue)>) -> JsonValue {
+    JsonValue::Object(self::fields(fields))
+}
+
+fn fields(fields: impl IntoIterator<Item = (&'static str, JsonValue)>) -> JsonObject {
     let fields = fields.into_iter();
-    let fields = fields.map(|(name, value)| (name.to_string(), value));
-    JsonValue::Object(JsonObject::from_pairs(fields))
+    JsonObject::from_pairs(fields.map(|(name, value)| (name.to_string(), value)))
 }
 
 fn lines(log: Log) -> JsonValue {
@@ -558,6 +561,24 @@ mod tests {
         let several = [several.as_slice(), &creatures].concat().join("\n");
         let combined = answer(&several).expect("an answer");
         assert_eq!(combined.split('\n').count(), 2, "{combined}");
+    }
+
+    #[test]
+    fn the_creatures_of_all_improvements_are_apart() {
+        let improvement = |at| format!(r#"{{"score":{at},"creature":{{"input":{at}}}}}"#);
+        let [best, second, third] = [1, 2, 3].map(improvement);
+        let answer = format!(
+            r#"{{"outcome":{{"improvement":{best},"additionalImprovements":[{second},{third}]}}}}"#
+        );
+        let (rest, creatures) = creatures_inside(&answer);
+        assert_eq!(
+            creatures,
+            [r#"{"input":1}"#, r#"{"input":2}"#, r#"{"input":3}"#]
+        );
+        assert_eq!(
+            compact(&rest),
+            r#"{"outcome":{"improvement":{"score":1},"additionalImprovements":[{"score":2},{"score":3}]}}"#
+        );
     }
 
     #[test]
