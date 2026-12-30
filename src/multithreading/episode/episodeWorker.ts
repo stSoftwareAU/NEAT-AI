@@ -2,9 +2,8 @@
  * episodeWorker.ts — Deno Worker entry point for parallel episode rollouts
  * (Issue #2612).
  *
- * Counterpart to `src/multithreading/workers/deno/worker.ts` but tailored for
- * RL rollouts: no dataset directory, no cost function, no WASM-cache wiring
- * — the worker only needs the adapter URL plus per-creature genome and seed
+ * For RL rollouts there is no dataset directory, no cost function and no
+ * WASM-cache wiring: the worker only needs the adapter URL plus per-creature genome and seed
  * set (see {@link EpisodeWorkerProtocol}).
  *
  * The worker reuses the shared {@link setupWorkerMessageLoop} so init

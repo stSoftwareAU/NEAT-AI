@@ -2,9 +2,7 @@
  * MockEpisodeWorker.ts — In-process worker for the parallel episode-rollout
  * pool (Issue #2612).
  *
- * Mirrors the `MockWorker` ↔ `WorkerProcessor` pattern used by the
- * dataset-fitness path: implements the {@link WorkerInterface} contract but
- * runs the {@link EpisodeWorkerProcessor} on the calling thread. It backs
+ * Implements the {@link WorkerInterface} contract but runs the {@link EpisodeWorkerProcessor} on the calling thread. It backs
  * `direct: true` pools, which unit tests use so rollouts produce identical
  * results without spinning up a real worker. There is no worker-init-failure
  * fallback to it: `EpisodeWorkerPool` retries a failed slot on a fresh worker

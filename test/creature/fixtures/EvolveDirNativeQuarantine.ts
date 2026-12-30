@@ -81,6 +81,12 @@ if (import.meta.main) {
             "the production scheduler dispatched training",
           );
           await entered.promise;
+          const { worker, taskID } = neat.trainingTasks.get(uuid)!;
+          // Until a thread takes it up, giving it up would leave nothing.
+          while (worker.trainingTimeoutReason?.(taskID, "runs") !== "runs") {
+            // deno-lint-ignore no-await-in-loop
+            await new Promise((resolve) => setTimeout(resolve, 1));
+          }
           assertEquals(neat.abandonStuckTrainingTasks(deadline + 30_001), [
             uuid,
           ]);

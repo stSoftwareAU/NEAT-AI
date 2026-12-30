@@ -1,11 +1,10 @@
 /**
  * Typed error for a worker pool in which no worker slot initialised.
  *
- * Raised by `initEvolveWorkers` (GRQ #5815) once every requested slot of an
- * evolveDir run has failed its init handshake on the native path, and by
- * `startWorkerSlots` (src/workers/WorkerSlots.ts) once every slot has failed
- * twice. `scanForSquashImprovements` and `EpisodeWorkerPool.create` (Issue
- * #4322) raise it through that helper.
+ * Raised by `startEvolveLanes` (Issue #4502) when none of the threads of an
+ * `evolveDir` run starts, and by `EpisodeWorkerPool.create` (Issue #4322),
+ * through `startWorkerSlots` (src/workers/WorkerSlots.ts), once every slot has
+ * failed twice.
  * Consumers can catch `WorkerInitFailedError` and read `failedSlots` /
  * `threads` rather than matching a raw handshake timeout.
  *

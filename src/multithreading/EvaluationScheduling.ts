@@ -31,10 +31,9 @@ import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 /** Options controlling how the evaluation queue is ordered. */
 export interface OrderForEvaluationOptions {
   /**
-   * When true, same-topology creatures are kept contiguous (so they flow to
-   * the same worker and reuse the WASM compilation cache, Issue #1862). Cost
+   * When true, same-topology creatures are kept contiguous (Issue #1862). Cost
    * ordering is applied *across* topology blocks; within a block every
-   * creature has the same cost so the cache-locality grouping is preserved.
+   * creature has the same cost.
    */
   topologyGrouping: boolean;
 }
@@ -91,7 +90,7 @@ export function orderForEvaluation(
     if (costDelta !== 0) return costDelta;
 
     if (hashCache) {
-      // Equal cost: cluster by topology hash for WASM cache locality.
+      // Equal cost: cluster by topology hash.
       return hashCache.get(a)!.localeCompare(hashCache.get(b)!);
     }
     // Equal cost, no grouping: stable deterministic tiebreak by UUID.

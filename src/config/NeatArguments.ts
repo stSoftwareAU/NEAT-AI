@@ -891,10 +891,8 @@ export interface NeatArguments {
   /**
    * Parallel batch creature evaluation configuration.
    *
-   * Issue #1862: Controls topology-aware grouping and concurrency
-   * limits for population fitness evaluation. Topology grouping
-   * clusters same-structure creatures in the evaluation queue to
-   * maximise WASM compilation cache hits across workers.
+   * Issue #1862: Controls whether same-structure creatures follow one another
+   * in the evaluation queue.
    */
   parallelEvaluation: RequiredParallelEvaluationConfig;
 

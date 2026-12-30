@@ -129,9 +129,9 @@ per-task budget is now:
 min(remainingRunMinutes, trainingTaskTimeoutMinutes)
 ```
 
-The worker-side training loop evaluates this deadline on **every sample** (not
-only behind the 60s progress-log gate), so a task that exceeds its cap is
-abandoned promptly rather than overrunning by up to a full sample batch.
+The training loop evaluates this deadline on **every sample** (not only behind
+the 60s progress-log gate), so a task that exceeds its cap is abandoned promptly
+rather than overrunning by up to a full sample batch.
 
 When this loop times out with an effective budget below 1000ms at epoch start,
 its "implausibly small budget" warning reports signed milliseconds, including
@@ -139,18 +139,18 @@ its "implausibly small budget" warning reports signed milliseconds, including
 the deadline the epoch started.
 
 A second, **Neat-level** watchdog (`Neat.abandonStuckTrainingTasks()`, swept at
-the start of each finish-up cycle) covers the case the worker-side check cannot:
-a task whose worker promise **never settles**. Each in-flight task's per-task
-deadline is tracked in `trainingDeadlines`; once a task overruns its own
-deadline plus a small grace it is abandoned **individually and promptly**,
-instead of waiting for the whole batch to be cleared at the hard deadline.
+the start of each finish-up cycle) covers the case that check cannot: a task
+whose promise **never settles**. Each in-flight task's per-task deadline is
+tracked in `trainingDeadlines`; once a task overruns its own deadline plus a
+small grace it is abandoned **individually and promptly**, instead of waiting
+for the whole batch to be cleared at the hard deadline.
 
 The per-task deadline is computed **once, when the task is scheduled**, as the
 earlier of the cap and the remaining run budget (Issue #4118). That single
-absolute deadline is handed to the worker and is the value the Neat-level
+absolute deadline is handed to the trainer and is the value the Neat-level
 watchdog records for the task. The watchdog abandons a task only after it has
 overrun that recorded deadline by its 30-second grace, so time spent waiting in
-the worker queue or setting up cannot extend the task.
+the queue or setting up cannot extend the task.
 
 The Rust trainer also enforces the deadline itself: it stops within an epoch
 (Issue #4119). See
@@ -169,7 +169,7 @@ flowchart LR
     R["remaining run<br/>(endTimeTS − now)"] --> M{"min(remaining, cap)"}
     C["trainingTaskTimeoutMinutes<br/>(per-task cap)"] --> M
     M --> T["per-task timeoutTS"]
-    T --> W["worker watchdog<br/>checked every sample"]
+    T --> W["trainer<br/>checked every sample"]
     W -->|"now &gt; timeoutTS"| A["abandon task promptly"]
     T --> N["Neat watchdog<br/>abandonStuckTrainingTasks()"]
     N -->|"promise never settles<br/>now &gt; deadline + grace"| A

@@ -300,7 +300,6 @@ graph TD
     CSC["CoordinatedStructuralCandidate.ts\nCoordinated operation types"]:::structure
     DRS["DiscoverResult.ts\nWhat a search found"]:::structure
     CON["constants.ts\nPipeline constants"]:::logging
-    DTL["DiscoveryTeardownLatch.ts\nNo new call once a worker ends"]:::logging
 
     subgraph crate["neat-ai crate (neat-ai/src/discovery/)"]
         SEA["search/\nTime, memory, log and clean-up of a search"]:::rust
@@ -312,7 +311,7 @@ graph TD
         SEA --> REC & FOC & ANA & SQA
     end
 
-    DDR --> DRS & DTL & RD & SEA
+    DDR --> DRS & RD & SEA
     DRS --> DST & CSC & CON
 ```
 
@@ -716,28 +715,14 @@ lines. The search (`search/live.rs`) runs it, for each group of neurons.
 > Windows), but an adapter **is** required: without one, the analysis refuses
 > every pass and discovery yields no proposals.
 
-### Worker execution diagnostics
+### Discoveries and trainings
 
-Discovery FFI calls made within a worker request emit parent-visible
-`[discovery-native]` entry and exit records. They name the worker, request ID,
-discovery UUID, call ID, symbol and whether the call is synchronous. This
-includes GPU lifecycle calls, memory controls and result freeing. Calls keep
-separate IDs across asynchronous overlap; an exited call cannot replace an
-active synchronous call in the watchdog diagnostic.
-
-Training placement reserves a worker as soon as discovery is queued, before its
-first execution report. While any other healthy worker exists, training avoids
-that worker; an idle fast worker can be borrowed when pool borrowing is enabled.
-Otherwise training is deferred and remains eligible after discovery returns. A
-sole healthy worker can still share discovery and training. Cancelling discovery
-does not release the reservation until its response confirms it returned.
-
-Training reports queued, running, native-returned and finalised states. The
-training watchdog describes a missing execution report as unconfirmed. A
-finalised result still awaiting delivery is reported as undelivered. If a
-synchronous discovery call is still executing on that worker, the watchdog names
-its discovery and native symbol. Cancellation, quarantine and bounded teardown
-still apply when the response cannot be recovered.
+A run keeps a worker for a discovery from the moment it is queued. While any
+other healthy worker exists, training avoids that worker. An idle fast worker
+can be borrowed when pool borrowing is enabled. Otherwise training is deferred
+and remains eligible after discovery returns. A sole healthy worker can still
+share discovery and training. A discovery that is given up keeps its worker
+until its search has ended.
 
 ### 🧠 Analysis memory controls
 
@@ -792,7 +777,7 @@ full that is.
 
 ```mermaid
 sequenceDiagram
-    participant Host as recordDirectory() (worker isolate)
+    participant Host as recordDirectory() (the run)
     participant Search as The search (neat-ai crate)
     participant Rust as NEAT-AI-Discovery (analysis thread)
 

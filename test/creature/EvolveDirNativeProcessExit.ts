@@ -7,6 +7,9 @@ const DRIVER = new URL(
   import.meta.url,
 );
 
+/** The driver reads the names of the process's threads from `/proc`. */
+const ON_LINUX = { ignore: Deno.build.os !== "linux" };
+
 /** Runs the driver, and checks which of its marks came, in order. */
 async function runQuarantine(args: string[], marks: string[]): Promise<void> {
   const child = new Deno.Command(Deno.execPath(), {
@@ -41,27 +44,39 @@ async function runQuarantine(args: string[], marks: string[]): Promise<void> {
   assert(text.includes("quarantined — training task"), text);
 }
 
-Deno.test("evolveDir's process exits while a quarantined training run goes on", () =>
-  runQuarantine([], [
-    "TRAINING_QUARANTINED",
-    "LEFT_RUNNING",
-    "EVOLVE_RETURNED",
-    "CALLER_LAST_STATEMENT",
-  ]));
+Deno.test(
+  "evolveDir's process exits while a quarantined training run goes on",
+  ON_LINUX,
+  () =>
+    runQuarantine([], [
+      "TRAINING_QUARANTINED",
+      "LEFT_RUNNING",
+      "EVOLVE_RETURNED",
+      "CALLER_LAST_STATEMENT",
+    ]),
+);
 
-Deno.test("a training run can finish after evolveDir gave it up", () =>
-  runQuarantine(["--late-return"], [
-    "TRAINING_QUARANTINED",
-    "LEFT_RUNNING",
-    "EVOLVE_RETURNED",
-    "NATIVE_TRAIN_FINISHED",
-    "CALLER_LAST_STATEMENT",
-  ]));
+Deno.test(
+  "a training run can finish after evolveDir gave it up",
+  ON_LINUX,
+  () =>
+    runQuarantine(["--late-return"], [
+      "TRAINING_QUARANTINED",
+      "LEFT_RUNNING",
+      "EVOLVE_RETURNED",
+      "NATIVE_TRAIN_FINISHED",
+      "CALLER_LAST_STATEMENT",
+    ]),
+);
 
-Deno.test("evolveDir's process with threads=1 exits while a quarantined training run goes on", () =>
-  runQuarantine(["--single-thread"], [
-    "TRAINING_QUARANTINED",
-    "LEFT_RUNNING",
-    "EVOLVE_RETURNED",
-    "CALLER_LAST_STATEMENT",
-  ]));
+Deno.test(
+  "evolveDir's process with threads=1 exits while a quarantined training run goes on",
+  ON_LINUX,
+  () =>
+    runQuarantine(["--single-thread"], [
+      "TRAINING_QUARANTINED",
+      "LEFT_RUNNING",
+      "EVOLVE_RETURNED",
+      "CALLER_LAST_STATEMENT",
+    ]),
+);

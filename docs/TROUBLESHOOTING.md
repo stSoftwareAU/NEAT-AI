@@ -63,9 +63,9 @@ WASM activation is mandatory; there is no JavaScript fallback. See
 - **`WASM module not initialised`** — activation methods called before WASM
   finished loading, usually in a custom worker. →
   [WASM module not initialised](troubleshooting/WASM.md#-wasm-module-not-initialised).
-- **`Worker WASM activation payload missing`** / `Worker init timed out` —
-  parent did not pre-fetch the WASM payload, or `NEAT_AI_WORKER_INIT_TIMEOUT_MS`
-  is too low. →
+- **`Worker WASM activation payload missing`** / `Worker init timed out` — an
+  `evolveRL` parent did not pre-fetch the WASM, or
+  `NEAT_AI_WORKER_INIT_TIMEOUT_MS` is too low. →
   [WASM in Deno Workers vs Main Thread](troubleshooting/WASM.md#-wasm-in-deno-workers-vs-main-thread).
 - **`NotCapable: Requires net access to "jsr.io:443"` inside a worker** — your
   app spawned a Deno Worker against the JSR (JavaScript Registry) build of
@@ -186,8 +186,8 @@ the full surface.
 | Variable                          | Default        | Purpose                                                                     |
 | --------------------------------- | -------------- | --------------------------------------------------------------------------- |
 | `NEAT_AI_LIB_PATH`                | _(none)_       | Where NEAT-AI's Rust library is, when not in `~/.cargo/lib`                 |
-| `NEAT_AI_WORKER_INIT_TIMEOUT_MS`  | `60000`        | Worker initialisation timeout (ms); ignored below `1000`                    |
-| `NEAT_AI_DISCOVERY_VERBOSE`       | _(none)_       | Enable verbose discovery logging in workers (`1`)                           |
+| `NEAT_AI_WORKER_INIT_TIMEOUT_MS`  | `60000`        | Start limit of an `evolveRL` worker (ms); ignored below `1000`              |
+| `NEAT_AI_DISCOVERY_VERBOSE`       | _(none)_       | Enable verbose discovery logging (`1`)                                      |
 | `NEAT_AI_DISCOVERY_DETERMINISTIC` | _(none)_       | Force deterministic discovery for testing (`1` / `true`)                    |
 | `NEAT_AI_RUST_SCORER_ENABLED`     | `false`        | Route fitness scoring through the external Rust scorer process              |
 | `NEAT_AI_RUST_SCORER_BINARY_PATH` | `rust_scorer`  | Path to the Rust scorer binary                                              |

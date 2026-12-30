@@ -454,7 +454,8 @@ export async function runBoundedEvolveTeardown(
     `replay queue ${drained ? "drained" : "abandoned still-running"}`;
   if (abandoned > 0 || replayAbandoned) {
     getLogger().warn(
-      `${summary} — the process may stay alive until the detached work ends`,
+      `${summary} — the detached work goes on until it ends, and an episode ` +
+        "worker keeps the process alive until then",
     );
   } else {
     getLogger().info(summary);

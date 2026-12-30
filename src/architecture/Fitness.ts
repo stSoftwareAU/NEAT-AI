@@ -44,7 +44,7 @@ import { refreshExactScoreFidelity } from "@architecture/ScoreFidelity.ts";
  *
  * Issue #1862: Supports topology-aware grouping. When topology grouping is
  * enabled, creatures with identical network structure are adjacent in the
- * evaluation queue, maximising WASM compilation cache hits.
+ * evaluation queue.
  *
  * Issue #2245: Receives only fast-pool workers that are dedicated to
  * evaluation. This eliminates the need for reactive `isRunningLongTask()`
@@ -545,7 +545,7 @@ export class Fitness {
     //
     // Issue #1862: Topology grouping is preserved as a tiebreak — same-topology
     // creatures share a cost, so cost-then-hash ordering keeps them contiguous
-    // for WASM compilation cache reuse while still front-loading heavy blocks.
+    // while still front-loading heavy blocks.
     // Issue #2517: `creaturesForWorkerPath` excludes any creatures already
     // scored by the batch path; it is identical to `uniqueQueue` whenever
     // batch is disabled, nothing was batchable, or batch failed.

@@ -95,6 +95,16 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4502:** `evolveDir` runs its scoring, training, discovery and
+  breeding on threads inside `libneat_ai`, and starts no Deno worker. A thread
+  that Rust is still using can't keep the process alive, so
+  `exitOnUnreclaimableWorkers` is deprecated and does nothing. The threads read
+  no WASM (WebAssembly), so `fetchWasmForWorkers()` helps only `evolveRL()` and
+  your own workers, and `NEAT_AI_WORKER_INIT_TIMEOUT_MS` no longer matters to
+  `evolveDir`. `DISCOVERY_HEAP_SIZE_MB` still says how much memory to count for
+  each worker, but sizes no heap. The `[WasmWorkerInit]` and `[worker N]` lines
+  are gone from its log.
+
 - **Issue #4502:** Rust, in `libneat_ai`, finishes a training: it tries the
   synthetic synapses and takes out those that stayed untrained, and makes the
   smaller copy. The TypeScript that did is deleted. With `syntheticSynapses` on,

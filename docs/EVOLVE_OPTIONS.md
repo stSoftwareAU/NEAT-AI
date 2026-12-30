@@ -96,7 +96,7 @@ A default without code marks depends on the machine or on other options.
 | `mutationAmount`                           | `1`                              | whole, 1 or more       | Changes made to a gene that mutates.                                                                                         |
 | `selection`                                | drawn at random                  | one of the three names | How parents are chosen: `POWER`, `TOURNAMENT` or `FITNESS_PROPORTIONATE`.                                                    |
 | `timeoutMinutes`                           | `0`                              | whole, 0 or more       | Evolution stops after this many minutes. 0 is no limit.                                                                      |
-| `exitOnUnreclaimableWorkers`               | `false`                          | `true` or `false`      | Ends the process when a worker cannot be stopped at the end of a run.                                                        |
+| `exitOnUnreclaimableWorkers`               | `false`                          | `true` or `false`      | Has no effect since Issue #4502: nothing of a run can keep the process alive.                                                |
 | `traceStore`                               | none                             | text                   | The folder to keep training traces in.                                                                                       |
 | `trainPerGen`                              | a fifth of `populationSize`      | whole, 0 or more       | Training sessions in each generation.                                                                                        |
 | `trainingTaskTimeoutMinutes`               | `5`                              | 0 or more              | The longest that one training session may take. 0 is no limit.                                                               |
@@ -350,9 +350,9 @@ Warms the run up again when creatures become too alike.
 
 How creatures are scored side by side.
 
-| Option             | Default | Takes             | What it does                            |
-| ------------------ | ------- | ----------------- | --------------------------------------- |
-| `topologyGrouping` | `true`  | `true` or `false` | Scores creatures of one shape together. |
+| Option             | Default | Takes             | What it does                                     |
+| ------------------ | ------- | ----------------- | ------------------------------------------------ |
+| `topologyGrouping` | `true`  | `true` or `false` | Scores creatures of one shape after one another. |
 
 ## `squashEffectiveness`
 

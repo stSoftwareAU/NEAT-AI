@@ -23,20 +23,20 @@ core compensated neuron-pruning bridge for the compute layer that powers
 ## ⚡ WASM preloading for workers
 
 Issue #1285 / Issue #2545: call `fetchWasmForWorkers()` in the main thread
-before spawning workers so WASM is fetched once and cached. Workers then receive
-the cached payload instead of each fetching separately.
+before spawning Deno workers so WASM is fetched once and cached. Workers then
+receive the cached payload instead of each fetching separately.
 
 ```typescript
 import { fetchWasmForWorkers } from "@stsoftware/neat-ai";
 
-// Main thread — call once before evolveDir() with threads > 1
+// Main thread — call once before evolveRL() with threads > 1
 await fetchWasmForWorkers();
 ```
 
 > [!TIP]
-> Call `fetchWasmForWorkers()` once before `evolveDir()` whenever `threads > 1`.
-> This avoids each worker independently fetching and compiling the WASM binary,
-> which can significantly reduce startup time in large-population runs.
+> Call `fetchWasmForWorkers()` once before `evolveRL()` whenever `threads > 1`.
+> This avoids each worker independently fetching and compiling the WASM binary.
+> `evolveDir()` has no Deno workers and doesn't need it (Issue #4502).
 
 ### Consumer-owned worker bootstrap
 
@@ -76,27 +76,22 @@ pattern.
 
 ## 🔀 Using multiple threads
 
-Workers are managed automatically by `Creature.evolveDir()` when `threads > 1`:
+`evolveDir()` works on threads inside `libneat_ai` (Issue #4502):
 
 ```typescript
 const result = await creature.evolveDir("./data", {
-  threads: 4, // Use 4 worker threads
+  threads: 4, // Score up to 4 creatures at once
   costName: "MSE",
   iterations: 100,
 });
 ```
 
-Workers handle evaluation, training, discovery, and breeding in parallel.
-
-`evolveDir` uses real workers even with `threads: 1`, because training always
-runs in the native `libneat_ai` (Issue #4241). A worker that fails to initialise
-is retired rather than replaced by in-process execution: in-process native work
-could not be released if its worker were quarantined (Issue #4126). With
-`trainPerGen > 0`, `evolveDir` refuses at start-up, before starting workers, any
-cost other than `MSE`, `MAE` or `RMSE` with `RustTrainDirError` (`COST`) (Issue
-#4309), and a `libneat_ai` that is too old to train with `RustTrainDirError`
-(`LIBRARY_MISSING`) (Issue #4620). See
-[Exiting when a worker cannot be stopped](../config/WORKERS.md#-exiting-when-a-worker-cannot-be-stopped).
+The threads handle evaluation, training, discovery, and breeding in parallel,
+and do so even with `threads: 1`. With `trainPerGen > 0`, `evolveDir` refuses at
+start-up, before starting threads, any cost other than `MSE`, `MAE` or `RMSE`
+with `RustTrainDirError` (`COST`) (Issue #4309), and a `libneat_ai` that is too
+old to train with `RustTrainDirError` (`LIBRARY_MISSING`) (Issue #4620). See
+[When a worker does not come back](../config/WORKERS.md#-when-a-worker-does-not-come-back).
 
 ## 🗃️ WASM cache control
 

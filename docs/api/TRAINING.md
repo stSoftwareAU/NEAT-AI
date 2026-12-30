@@ -159,11 +159,11 @@ exported from `mod.ts`. They are documented here for architectural reference.
 
 #### `trainDir` and `trainDirAsync`
 
-`trainDir(creature, dataDir, options, cost)` remains synchronous.
-`WorkerProcessor` awaits `trainDirAsync` with the same arguments and result
-contract. Its native FFI call is asynchronous, allowing a quarantined worker to
-terminate without waiting for training (Issue #4126). Neither entry point is
-exported from `mod.ts`.
+`trainDir(creature, dataDir, options, cost)` remains synchronous. A run awaits
+`trainDirAsync` with the same arguments and result contract, and says which of
+its threads does the work. So a training that does not come back holds up
+nothing else (Issues #4126, #4502). Neither entry point is exported from
+`mod.ts`.
 
 Set `TrainOptions.trainer: "ordinary"` to request the ordinary native trainer,
 including bias updates. The bridge sends `variational: { "mode": "ordinary" }`
