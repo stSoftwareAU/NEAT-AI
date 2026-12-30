@@ -21,6 +21,8 @@ const OTHER: &str = r#"{
 }"#;
 
 fn ask(call: &str, tuning: &str, fields: &str) -> Result<JsonObject, Error> {
+    // What comes after the first line of a request is creatures.
+    let fields = fields.replace('\n', "");
     let answer = answer(&format!(
         r#"{{"call": "tuning.{call}", "tuning": "{tuning}"{fields}}}"#
     ))?;
