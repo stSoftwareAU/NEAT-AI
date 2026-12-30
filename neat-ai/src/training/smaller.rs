@@ -64,7 +64,12 @@ fn make_smaller(
         }
     };
     in_time()?;
-    let mut found = without_least_used(traced, how, draw, expired)?;
+    let mut found = match without_least_used(traced, how, draw, expired) {
+        Err(Smaller::Late) => return Err(Smaller::Late),
+        // Some neurons can't go, such as a frozen one. The safe way is still open.
+        Err(_) => None,
+        Ok(found) => found,
+    };
     if found.is_none() {
         in_time()?;
         let safe = CompactOptions {
@@ -77,6 +82,11 @@ fn make_smaller(
         return Ok(Smaller::Nothing);
     };
     in_time()?;
+    sound(creature)
+}
+
+/// `creature` as the smaller copy, unless it is no valid creature (Issue #3383).
+pub(super) fn sound(creature: Creature) -> Result<Smaller, Smaller> {
     let rules = ValidateOptions {
         forward_only: creature.structure().forward_only,
         ..ValidateOptions::default()

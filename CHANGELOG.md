@@ -81,8 +81,7 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   TypeScript or WASM fallback: invalid weights, a cost other than `MSE` /
   `RMSE`, `outputRanges` or a weight count that differs from the creature's
   outputs throw a `ConfigurationError`; a scorer that cannot apply the weights
-  throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`), and a trainer that
-  cannot throws a `RustTrainDirError` (reason `OUTPUT_WEIGHTS`).
+  throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`).
 - **Issue #4241:** `trainDir` stops at `targetError` again. The TypeScript loop
   stopped once the best error met `targetError`; the Rust trainer ignored it and
   ran every epoch. `targetError` (default 0.05) now goes to the trainer when the
@@ -130,7 +129,8 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   are now set on every training result, and the `[training-backend]` line no
   longer has a `capability`. A `RustTrainDirError` no longer has the reasons
   `FROZEN` and `OUTPUT_WEIGHTS`, which only an older library gave;
-  `LIBRARY_MISSING` now means that `libneat_ai` is too old to train. A newer
+  `LIBRARY_MISSING` now means that `libneat_ai` is too old to train. A training
+  that fails throws a `DiscoveryError`, where it was a plain `Error`. A newer
   `libneat_ai` still serves earlier packages.
 
 - **Issue #4620:** the package and `libneat_ai` use NEAT-AI-core 0.50.24. It

@@ -40,8 +40,8 @@ export type RustTrainDirErrorReason =
   | "VARIATIONAL"
   /**
    * The `libneat_ai` that was found is older than this package and cannot
-   * train. `evolveDir` throws it at start-up when `trainPerGen > 0`
-   * (Issues #4489, #4620).
+   * train. `trainDir` throws it before any work, and `evolveDir` at start-up
+   * when `trainPerGen > 0` (Issues #4489, #4620).
    */
   | "LIBRARY_MISSING";
 

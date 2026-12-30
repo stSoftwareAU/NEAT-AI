@@ -126,7 +126,7 @@ impl Recording<'_> {
             if coverage.files >= coverage.file_set {
                 break;
             }
-            if (self.clock)() > self.deadline {
+            if (self.clock)() >= self.deadline {
                 coverage.timed_out = true;
                 let coverage = format!("{coverage}");
                 recorded.log.warn(format!(

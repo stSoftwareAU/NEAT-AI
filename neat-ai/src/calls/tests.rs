@@ -526,8 +526,11 @@ fn the_settings_still_have_a_list_of_ranges_and_can_be_options_again() {
             json!({"outputRanges": ranges}),
         )
     };
-    let again = answer(&request(&ranges(json!([])))).expect("the same settings");
-    assert!(again.contains(r#""populationSize":9"#), "{again}");
+    // The last two are how earlier packages send an option that isn't given.
+    for none in [json!([]), json!(null), json!({ "$js": "undefined" })] {
+        let again = answer(&request(&ranges(none))).expect("the same settings");
+        assert!(again.contains(r#""populationSize":9"#), "{again}");
+    }
     let refused = answer(&request(&ranges(json!([{"min": 0, "max": 1}])))).expect_err("gone");
     assert!(refused.to_string().contains("outputRanges: "), "{refused}");
 }
