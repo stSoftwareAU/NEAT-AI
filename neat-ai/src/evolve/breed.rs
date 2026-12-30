@@ -233,7 +233,11 @@ mod tests {
         let four = breed(4, &|| true).unwrap();
         assert_eq!(uuids(&one), uuids(&four));
         assert_eq!(one.children.len(), 12);
-        let known: Vec<_> = stock().members().iter().map(|one| one.uuid().to_owned()).collect();
+        let known: Vec<_> = stock()
+            .members()
+            .iter()
+            .map(|one| one.uuid().to_owned())
+            .collect();
         assert!(uuids(&one).iter().any(|uuid| !known.contains(uuid)));
         for child in &one.children {
             assert!(child.creature().validate(&Default::default()).is_ok());

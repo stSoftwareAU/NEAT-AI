@@ -178,11 +178,9 @@ impl Replacing<'_> {
             if !(self.go_on)() {
                 return Ok(false);
             }
-            let child = self.breeder.breed_one(
-                self.stock,
-                attempt >= TRIES_AMONG_ITS_OWN,
-                self.new_uuid,
-            );
+            let child =
+                self.breeder
+                    .breed_one(self.stock, attempt >= TRIES_AMONG_ITS_OWN, self.new_uuid);
             let child = child.unwrap_or_else(|cause| {
                 self.notes.warn(format!(
                     "[DeDuplicator] dropping invalid bred offspring (attempt {}/{tries}): {cause}",
@@ -310,7 +308,10 @@ mod tests {
         let options = r#"{"populationSize":3,"mutationRate":1}"#;
         let (before, after, said) = unique(options, &[1.0, 1.0, 2.0, 3.0]);
         assert_eq!(uuids(&after), uuids(&before[1..]));
-        assert!(said.contains("DeDuplication of 1 creatures to 3 in"), "{said}");
+        assert!(
+            said.contains("DeDuplication of 1 creatures to 3 in"),
+            "{said}"
+        );
     }
 
     #[test]
@@ -318,7 +319,10 @@ mod tests {
         let options = r#"{"populationSize":2,"mutationRate":0.0011}"#;
         let (before, after, said) = unique(options, &[1.0, 1.0]);
         assert_eq!(uuids(&after), uuids(&before));
-        assert!(said.contains("force-accepting non-unique creature after 16"), "{said}");
+        assert!(
+            said.contains("force-accepting non-unique creature after 16"),
+            "{said}"
+        );
     }
 
     #[test]

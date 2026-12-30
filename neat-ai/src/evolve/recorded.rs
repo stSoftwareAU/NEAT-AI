@@ -54,7 +54,9 @@ pub(super) fn config(options: &str) -> EvolveConfig {
         env: options::Environment::default(),
         debug: false,
     };
-    options::resolve(&options, &host, &mut || 0.5).unwrap().config
+    options::resolve(&options, &host, &mut || 0.5)
+        .unwrap()
+        .config
 }
 
 pub(super) fn get<'a>(from: &'a JsonValue, name: &str) -> &'a JsonValue {
