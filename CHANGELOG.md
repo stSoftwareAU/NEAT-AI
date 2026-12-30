@@ -561,6 +561,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   done so since the creatures of an answer come on lines of their own (Issue
   #4614).
 
+- **Issue #4589:** discovery gives every sample of a recording a number of its
+  own when the training data is in more than one file. Before, each chunk of the
+  recording counted from 0, so the analysis took different samples for the same
+  one and mixed up what the neurons did with them. A recording of one file is as
+  it was.
 - **Issue #4617:** combining the discovery candidates that did better is as fast
   as it was before the move to Rust. Combinations that begin with the same
   changes share them, instead of each making them again from the creature. Ten
