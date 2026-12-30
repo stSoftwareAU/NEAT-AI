@@ -3,6 +3,8 @@
 
 use std::fs;
 use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -102,9 +104,15 @@ fn a_job_that_is_given_up_is_never_heard_of() {
     let was = ask(&cancel);
     assert!(["waiting", "running", "done"].contains(&was["was"].as_str().expect("text")));
     assert_eq!(next(pool), [json!({})]);
-    assert_eq!(ask(&cancel), json!({"was": "unknown"}));
+    // It holds its thread until it comes back.
     let place = json!({"call": "threads.place", "pool": pool, "job": job["job"]});
+    let until = Instant::now() + Duration::from_secs(60);
+    while ask(&place) == json!({"is": "running"}) && Instant::now() < until {
+        thread::sleep(Duration::from_millis(1));
+    }
     assert_eq!(ask(&place), json!({"is": "unknown"}));
+    assert_eq!(ask(&cancel), json!({"was": "unknown"}));
+    assert_eq!(next(pool), [json!({})]);
     stop(pool);
 }
 
