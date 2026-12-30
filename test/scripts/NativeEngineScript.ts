@@ -13,9 +13,7 @@ const SCRIPT = fromFileUrl(
 );
 const BACKPROP_URL =
   "https://github.com/stSoftwareAU/NEAT-AI-Backpropagation.git";
-const DISCOVERY_URL = "https://github.com/stSoftwareAU/NEAT-AI-Discovery.git";
 const LIBRARY = "libneat_ai_backpropagation.so";
-const DISCOVERY_LIBRARY = "libneat_ai_discovery.so";
 const PORTABLE_RUSTFLAGS = "-C target-cpu=x86-64-v2";
 const PINNED_DATE = "2001-02-03T04:05:06Z";
 const TIP_DATE = "2021-06-07T08:09:10Z";
@@ -37,7 +35,6 @@ const CARGO_STUB = [
   "esac",
   'mkdir -p "$CARGO_TARGET_DIR/release"',
   `printf '%s' "$RUSTFLAGS" > "$CARGO_TARGET_DIR/release/${LIBRARY}"`,
-  `printf '%s' "$RUSTFLAGS" > "$CARGO_TARGET_DIR/release/${DISCOVERY_LIBRARY}"`,
   "",
 ].join("\n");
 
@@ -159,11 +156,9 @@ function envFor(f: Fixture, overrides: Overrides): Record<string, string> {
     PATH: `${f.bin}:${Deno.env.get("PATH") ?? ""}`,
     HOME: f.root,
     GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_COUNT: "2",
+    GIT_CONFIG_COUNT: "1",
     GIT_CONFIG_KEY_0: `url.file://${f.origin.bare}.insteadOf`,
     GIT_CONFIG_VALUE_0: BACKPROP_URL,
-    GIT_CONFIG_KEY_1: `url.file://${f.origin.bare}.insteadOf`,
-    GIT_CONFIG_VALUE_1: DISCOVERY_URL,
     RUNNER_TEMP: f.runnerTemp,
     RUNNER_OS: "Linux",
     RUNNER_ARCH: "X64",
@@ -171,7 +166,6 @@ function envFor(f: Fixture, overrides: Overrides): Record<string, string> {
     RUSTFLAGS: PORTABLE_RUSTFLAGS,
     BACKPROP_NEW_REV: f.origin.pinned,
     BACKPROP_LEGACY_REV: f.origin.pinned,
-    DISCOVERY_REV: f.origin.tip,
     GITHUB_OUTPUT: f.output,
     FAKE_RUSTC_VERSION: "1.90.0 (0000000aa 2026-01-01)",
     FAKE_CARGO_MODE: "library",
@@ -216,13 +210,6 @@ async function mustRun(
 
 async function outputFile(f: Fixture): Promise<string> {
   return await Deno.readTextFile(f.output).catch(() => "");
-}
-
-/** The value of one `key=value` line the script wrote to GITHUB_OUTPUT. */
-function outputValue(text: string, key: string): string {
-  const line = text.split("\n").find((l) => l.startsWith(`${key}=`));
-  assert(line !== undefined, `GITHUB_OUTPUT must set ${key}`);
-  return line.slice(key.length + 1);
 }
 
 Deno.test("native_engine.sh is executable, because the action runs it directly", async () => {
@@ -300,10 +287,7 @@ Deno.test("native_engine prepare: checks out exactly the pinned commit, with com
     );
     const out = await outputFile(f);
     assertStringIncludes(out, `key=${key}\n`);
-    assertStringIncludes(out, `source-dir=${source}\n`);
-    assertStringIncludes(out, `target-dir=${engineRoot}/target\n`);
     assertStringIncludes(out, `library-dir=${engineRoot}/lib\n`);
-    assertStringIncludes(out, `cache-path=${engineRoot}/lib\n`);
     assertStringIncludes(out, `rustflags=${PORTABLE_RUSTFLAGS}\n`);
   });
 });
@@ -393,39 +377,6 @@ Deno.test("native_engine build: a cargo that writes no library fails and names t
     const built =
       `${f.runnerTemp}/native-engines/backprop-new/target/release/${LIBRARY}`;
     assert(r.code !== 0, "a build with no library must fail");
-    assertStringIncludes(r.stderr, built);
-  });
-});
-
-Deno.test("native_engine discovery: the library reaches the reported library-dir, inside the reported cache-path", async () => {
-  await withFixture(async (f) => {
-    await mustRun(f, ["prepare", "discovery"]);
-    await mustRun(f, ["build", "discovery"]);
-    const out = await outputFile(f);
-    const engineRoot = `${f.runnerTemp}/native-engines/discovery`;
-    const cachePath = outputValue(out, "cache-path");
-    const libraryDir = outputValue(out, "library-dir");
-    assertEquals(cachePath, `${engineRoot}/target`);
-    assert(
-      libraryDir.startsWith(`${cachePath}/`),
-      `library-dir ${libraryDir} must lie inside cache-path ${cachePath}`,
-    );
-    assertEquals(
-      await Deno.readTextFile(`${libraryDir}/${DISCOVERY_LIBRARY}`),
-      PORTABLE_RUSTFLAGS,
-    );
-  });
-});
-
-Deno.test("native_engine build: a discovery cargo that writes no library fails and names the missing path", async () => {
-  await withFixture(async (f) => {
-    await mustRun(f, ["prepare", "discovery"]);
-    const r = await runScript(f, ["build", "discovery"], {
-      FAKE_CARGO_MODE: "nolib",
-    });
-    const built =
-      `${f.runnerTemp}/native-engines/discovery/target/release/${DISCOVERY_LIBRARY}`;
-    assert(r.code !== 0, "a discovery build with no library must fail");
     assertStringIncludes(r.stderr, built);
   });
 });

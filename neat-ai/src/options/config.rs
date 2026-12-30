@@ -21,7 +21,7 @@ use crate::js_text::trim;
 
 /// What is worked out before the table is read, because other settings hang on
 /// it.
-pub(super) struct Settled<'a> {
+pub(crate) struct Settled<'a> {
     /// Everything the caller gave.
     pub given: &'a Value,
     pub host: &'a Host,
@@ -278,12 +278,6 @@ options! {
                 first.threads.saturating_mul(2).max(10),
                 0,
             );
-        /// Old successes tried again in pairs.
-        discovery_replay_max_pairwise: u64 = "discoveryReplayMaxPairwise",
-            count("Discovery replay max pairwise", 10, 0);
-        /// Old successes tried again in threes.
-        discovery_replay_max_triples: u64 = "discoveryReplayMaxTriples",
-            count("Discovery replay max triples", 8, 0);
         /// Scores a replay against today's data before believing it.
         discovery_replay_verify_scores: bool = "discoveryReplayVerifyScores", truthy(false);
         /// Replays scored at once. Unless given, one for each thread, or for

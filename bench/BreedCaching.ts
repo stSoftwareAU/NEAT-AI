@@ -1,8 +1,6 @@
 /**
- * Benchmark for FitnessRanking and NeatConfig caching per generation.
- *
- * Issue #1538: Measures the cost of creating FitnessRanking and NeatConfig
- * objects per breed() call vs caching them per generation.
+ * What it costs to rank a generation for each child, and to rank it once for a
+ * batch (Issue #1538).
  *
  * Run with:
  *   deno bench --allow-read --allow-write bench/BreedCaching.ts
@@ -115,7 +113,7 @@ const config = createNeatConfig({
   populationSize: 50,
 });
 
-// Breed.breed() — includes FitnessRanking + config creation overhead
+// Breed.breed() ranks the generation for each child.
 Deno.bench({
   name: "Breed.breed() x50 (pop=20)",
   group: "Breed per-generation caching",
@@ -139,7 +137,7 @@ Deno.bench({
   },
 });
 
-// ParallelBreeding.breedBatch() — includes FitnessRanking + config creation
+// ParallelBreeding.breedBatch() ranks it once.
 Deno.bench({
   name: "ParallelBreeding.breedBatch(50) (pop=50)",
   group: "ParallelBreeding caching",

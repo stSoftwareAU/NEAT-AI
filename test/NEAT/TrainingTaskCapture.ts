@@ -63,7 +63,6 @@ class DeferredWorker {
 function createStubNeat(worker: DeferredWorker): Neat {
   const pool = {
     selectWorker: () => worker,
-    selectShortTaskWorker: () => undefined,
     getIdleWorkers: () => [],
   };
   return {

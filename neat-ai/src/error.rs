@@ -1,7 +1,10 @@
 //! What can go wrong, in the terms a caller has to act on.
 
 use std::fmt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+
+use crate::ffi::panic_message;
 
 /// What is wrong with an option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +61,8 @@ pub enum Error {
         /// What was being done to it, and what stopped it.
         cause: String,
     },
+    /// NEAT-AI-Discovery could not carry out an analysis, and says why.
+    Analysis(String),
 }
 
 impl Error {
@@ -74,6 +79,14 @@ impl Error {
         }
     }
 
+    /// What `work` answers. A panic in it becomes an [`Error::Analysis`], for
+    /// work whose failure must not take down what goes on around it.
+    pub(crate) fn instead_of_panic<T>(work: impl FnOnce() -> Result<T, Self>) -> Result<T, Self> {
+        // `work` is spent, so nobody sees what a panic left half done in it.
+        catch_unwind(AssertUnwindSafe(work))
+            .unwrap_or_else(|panic| Err(Self::Analysis(panic_message(panic.as_ref()).to_string())))
+    }
+
     /// An [`Error::File`] about `path`, stopped by `cause` while `doing`.
     pub fn file(path: &Path, doing: &str, cause: impl fmt::Display) -> Self {
         Self::File {
@@ -86,7 +99,7 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(reason) => f.write_str(reason),
+            Self::Invalid(reason) | Self::Analysis(reason) => f.write_str(reason),
             Self::Option { message, .. } => f.write_str(message),
             Self::File { path, cause } => write!(f, "'{}': {cause}", path.display()),
         }

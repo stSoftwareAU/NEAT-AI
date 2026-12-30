@@ -3,9 +3,8 @@ import type {
   CandidateNeuron,
   CandidateSquash,
   CandidateSynapse,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructure.ts";
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoverStructureTypes.ts";
 import type { RecordCoverageReport } from "@architecture/ErrorGuidedStructuralEvolution/RecordCoverage.ts";
-import type { RustRemovalCandidate } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts";
 import type {
   CoordinatedStructuralCandidate,
   RemoveNeuronCompensationData,
@@ -42,23 +41,6 @@ export interface RemovalCandidate {
 }
 
 /**
- * Convert Rust removal candidate to local format.
- */
-export function fromRustRemovalCandidate(
-  rust: RustRemovalCandidate,
-): RemovalCandidate {
-  return {
-    neuronUuid: rust.neuronUuid,
-    totalError: rust.totalError,
-    impact: rust.impact,
-    reason: rust.reason,
-    meanActivation: rust.meanActivation,
-    comment: rust.comment,
-    compensation: rust.compensation,
-  };
-}
-
-/**
  * What the discovery analysis phase actually did.
  */
 export type DiscoveryAnalysisOutcome =
@@ -87,24 +69,22 @@ export interface DiscoverResult {
    * `skipped-record-coverage` result (GRQ #5914).
    */
   recordCoverage?: RecordCoverageReport;
-  addHelpfulSynapses: CandidateSynapse[] | undefined;
-  addHelpfulNeurons: CandidateNeuron[] | undefined;
+  addHelpfulSynapses?: CandidateSynapse[];
+  addHelpfulNeurons?: CandidateNeuron[];
   /** Grouped candidates with an ordered `operations[]` list. */
-  coordinatedStructuralCandidates?:
-    | CoordinatedStructuralCandidate[]
-    | undefined;
-  removeHarmfulSynapse: CandidateSynapse | undefined;
-  removeHarmfulNeurons: CandidateHarmfulNeuron[] | undefined;
+  coordinatedStructuralCandidates?: CoordinatedStructuralCandidate[];
+  removeHarmfulSynapse?: CandidateSynapse;
+  removeHarmfulNeurons?: CandidateHarmfulNeuron[];
   /** Low-impact neurons flagged for removal (from Rust focus ranking). */
-  removalCandidates: RemovalCandidate[] | undefined;
+  removalCandidates?: RemovalCandidate[];
 
-  candidateSquashes: CandidateSquash[] | undefined;
+  candidateSquashes?: CandidateSquash[];
   reScoringTime?: number; // Time spent re-scoring candidates (ms)
 
   /**
-   * Issue #2737: Set to `true` when `DataRecorder.recordFiles()` aborted at the
-   * analysis-extension boundary because the V8 heap was at MemoryMonitor
-   * CRITICAL pressure. When `true`, every candidate field above is `undefined`
+   * Issue #2737: `true` says that memory pressure kept the analysis from
+   * starting. No search says so since Issue #3296: it makes one small pass
+   * instead. When `true`, every candidate field above is `undefined`
    * — the analysis loop never ran — but the empty result still carries this
    * structured signal so the upstream training event pipeline can surface a
    * `"heap_critical_skip"` outcome instead of silently reporting
@@ -115,19 +95,4 @@ export interface DiscoverResult {
    * evidence that no structural improvement exists.
    */
   heapAbortedAtExtensionBoundary?: boolean;
-
-  /**
-   * Issue #3072: Set to `true` by the Rust discovery engine (NEAT-AI-Discovery
-   * #1423) when novelty escalation is active for a plateaued creature. While
-   * active, the TypeScript candidate filter bypasses the failure cache for the
-   * top-K candidates so a plateaued creature is not starved of all candidates.
-   */
-  noveltyEscalationActive?: boolean;
-
-  /**
-   * Issue #3072: Set to `true` by the Rust discovery engine when the creature
-   * drought alarm has fired (no accepted candidates for an extended period).
-   * Treated identically to `noveltyEscalationActive` for failure-cache bypass.
-   */
-  creatureDroughtAlarm?: boolean;
 }

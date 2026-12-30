@@ -91,18 +91,34 @@ needs files, threads, a clock, a GPU, or a choice about how a run goes.
 | [#4458](https://github.com/stSoftwareAU/NEAT-AI/issues/4458) | Retires the TypeScript package                 | This repository, which is then only Rust      |
 
 The choice of parents goes to core because it is arithmetic on scores and
-distances with draws from the caller. The species and budgets that feed it stay
-with the loop.
+distances with draws from the caller. Which creatures it chooses between, and
+the species and budgets that decide so, stay with the loop.
 
 The crate is in [`neat-ai/`](../neat-ai). Its first pieces are the discovery
 failure cache ([#4467](https://github.com/stSoftwareAU/NEAT-AI/issues/4467)) and
 success cache ([#4468](https://github.com/stSoftwareAU/NEAT-AI/issues/4468)),
 the choice of which candidates to try
-([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)) and the making of
-them ([#4470](https://github.com/stSoftwareAU/NEAT-AI/issues/4470)), parts of
-#4455. The options of evolution
+([#4469](https://github.com/stSoftwareAU/NEAT-AI/issues/4469)), the making of
+them ([#4470](https://github.com/stSoftwareAU/NEAT-AI/issues/4470)), the
+recording, the choice of neurons to look at and the analysis of them
+([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)), the whole cycle
+around them ([#4472](https://github.com/stSoftwareAU/NEAT-AI/issues/4472)), and
+the replay of what helped before
+([#4473](https://github.com/stSoftwareAU/NEAT-AI/issues/4473)), parts of #4455.
+From #4456 it has fine tuning
+([#4491](https://github.com/stSoftwareAU/NEAT-AI/issues/4491)) and Intelligent
+Design ([#4492](https://github.com/stSoftwareAU/NEAT-AI/issues/4492)). The
+options of evolution
 ([#4494](https://github.com/stSoftwareAU/NEAT-AI/issues/4494)) came next from
-#4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them.
+#4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them. The species
+([#4496](https://github.com/stSoftwareAU/NEAT-AI/issues/4496)) followed: which
+one a creature belongs to, how well each does, and which have stopped improving.
+So did the budgets
+([#4498](https://github.com/stSoftwareAU/NEAT-AI/issues/4498)): the places of
+each species and of each kind of creature, and how long a run and its training
+tasks may take. Then came the breeding of a generation
+([#4500](https://github.com/stSoftwareAU/NEAT-AI/issues/4500)): who lives on as
+they are, who breeds with whom, and in which order.
 
 ## 🔌 The smallest public interface
 
@@ -195,13 +211,20 @@ Both routes are in use today.
 
 - **One native library, not one per engine.** `libneat_ai` holds the crate and
   the engines that it calls. When a step moves to the crate, TypeScript stops
-  opening that engine's own library.
+  opening that engine's own library. NEAT-AI-Discovery is the first engine in it
+  ([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)).
 - **It is installed like the other engines.** `./scripts/runlib.sh` builds the
   library and puts it in `~/.cargo/lib/`. `NEAT_AI_LIB_PATH` names another
   place. The package on JSR does not carry it.
+- **A program comes with it.** The same command puts `neat_ai` in
+  `~/.cargo/bin/`. NEAT-AI-Discovery does its GPU work in a process of its own,
+  so that a failing driver cannot take the evolution down with it, and this is
+  the program that it starts. It is not meant to be run by hand.
 - **Whole steps cross the boundary, not single operations.** A call passes
-  creatures as JSON and data as directory paths, and gets JSON back. The crate
-  does not call back into TypeScript in the middle of a step. Once the loop has
+  creatures as JSON and data as directory paths, and gets JSON back. When there
+  can be many creatures, each is on a line of its own, because all of them
+  together can be longer than the longest text that V8 allows. The crate does
+  not call back into TypeScript in the middle of a step. Once the loop has
   moved, its events are the only thing that crosses the other way, also as JSON.
 - **Each step has one owner.** The PR that connects the Rust deletes the
   TypeScript for that step

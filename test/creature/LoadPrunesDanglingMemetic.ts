@@ -4,7 +4,7 @@
  *
  * A "dirty" file written by an earlier release can carry memetic rows whose
  * synapse no longer exists. Loading used to adopt them verbatim, so they were
- * re-exported and copied into children by `memeticUpdate`. These tests load
+ * re-exported and copied into children. These tests load
  * such a file and assert the dangling references are gone, while valid rows
  * and the caller's input are left alone.
  */
@@ -13,7 +13,7 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
-import { memeticUpdate } from "@blackbox/MemeticUpdate.ts";
+import { takeMutationTurn } from "../../src/mutate/MutationTurn.ts";
 import { danglingMemeticReferences } from "../_memeticReferences.ts";
 import { getLogger, type Logger, setLogger } from "../../src/utils/Logger.ts";
 
@@ -157,24 +157,17 @@ Deno.test("load does not mutate the caller's memetic (#4062)", () => {
 });
 
 Deno.test("a child built from a loaded dirty parent carries no dangling memetic row (#4062)", () => {
-  const parent = Creature.fromJSON(dirtyExport());
-  parent.score = -0.2;
-
-  const child = parent.shallowClone();
-  const hidden0 = child.neurons.find((n) => n.uuid === "hidden-0");
-  const output = child.neurons.find((n) => n.type === "output");
-  assert(hidden0 && output, "child must carry hidden-0 and output-0");
-  const synapse = child.synapses.find((s) =>
-    s.from === hidden0.index && s.to === output.index
+  const child = Creature.fromJSON(dirtyExport());
+  const { changed } = takeMutationTurn(
+    child,
+    [{ operator: "MOD_WEIGHT" }],
+    undefined,
+    undefined,
+    true,
   );
-  assert(synapse, "child must carry a live hidden-0 -> output-0 synapse");
-  synapse.weight = 0.9;
-  delete child.uuid;
 
-  const updated = memeticUpdate(parent, child);
-  assert(updated !== undefined, "memeticUpdate must produce a memetic");
-  child.memetic = updated;
-
+  assert(changed, "the child must differ from its parent");
+  assert(child.memetic, "the child must take up its parent's record");
   assertEquals(danglingMemeticReferences(child.exportJSON()), []);
 });
 

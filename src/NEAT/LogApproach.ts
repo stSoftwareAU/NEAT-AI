@@ -33,7 +33,10 @@ export type Approach =
   | "discovered"
   | "discovery-replay";
 
-export function logApproach(fittest: Creature, previous: Creature) {
+export function logApproach(
+  fittest: Creature,
+  previous: Pick<Creature, "tags">,
+) {
   const fScoreTxt = getTag(fittest, "score");
   assert(fScoreTxt, "Fittest creature must have a score");
   const fScore = Number.parseFloat(fScoreTxt);

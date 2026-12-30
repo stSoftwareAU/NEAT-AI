@@ -36,6 +36,8 @@ export interface NumberedCreature {
 export interface CoreBreedRequest {
   mother: NumberedCreature;
   father: NumberedCreature;
+  /** With it, a child that inherits no memetic record remembers the mother. */
+  motherScore?: number;
   options: {
     geneticCompatibilityThreshold?: number;
     interSpeciesCrossoverThreshold?: number;
@@ -57,7 +59,7 @@ export interface CoreChild {
  * @throws {WasmError} When core cannot be reached, or cannot read the request.
  */
 export function coreBreed(
-  { mother, father, options }: CoreBreedRequest,
+  { mother, father, motherScore, options }: CoreBreedRequest,
   random: () => number,
   uuid: () => string,
   breedFn: BreedFn | null = getBreedFn(),
@@ -80,7 +82,12 @@ export function coreBreed(
       return json;
     }),
     loadError,
-    () => ({ mother: mother.creature, father: father.creature, options }),
+    () => ({
+      mother: mother.creature,
+      father: father.creature,
+      motherScore,
+      options,
+    }),
     ({ creature }, { answer }) => {
       if (creature === undefined) return { ok: true };
       if (!asRecord(creature)) {

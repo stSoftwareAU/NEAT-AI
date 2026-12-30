@@ -31,10 +31,6 @@ workflows:
     '.github/workflows/dependency-review.yml':
         - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
         - 'actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294'
-    '.github/workflows/discovery-gpu-off.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-        - 'denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282'
     '.github/workflows/markdown-lint.yml':
         - 'stsoftwareau/neat-ai-core@925d6e7427fe8ea59a5459f4a9debf388b15ec46'
     '.github/workflows/native-backprop.yml':

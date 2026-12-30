@@ -75,7 +75,6 @@ import {
   resetLastWasmCreateFailure,
   WasmCreatureActivation,
 } from "@wasm/mod.ts";
-import type { SparseConfigLike } from "@propagate/sparse/SparseConfigLike.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 
 interface LogCall {
@@ -93,18 +92,6 @@ function captureLogger(): { logger: Logger; calls: LogCall[] } {
   };
   return { logger, calls };
 }
-
-/**
- * Trace-everything stub — kept tiny to avoid pulling extra modules into the
- * regression test, and to bypass `SparseConfig`'s structural inspection of
- * the creature export which would itself reject a deliberately corrupt
- * creature before the trap could fire.
- */
-const TRACE_ALL_SPARSE: SparseConfigLike = {
-  traceNeeded: () => true,
-  propagateNeeded: () => true,
-  updateNeeded: () => true,
-};
 
 /**
  * Build a healthy 2 → 2 → 1 creature via the public API. The shape is
@@ -182,7 +169,7 @@ Deno.test(
     // RuntimeError. This is the contract that lets the training loop drop
     // the creature gracefully instead of crashing the worker.
     const err = assertThrows(
-      () => creature.activateAndTrace(input, false, TRACE_ALL_SPARSE),
+      () => creature.activateAndTrace(input, false),
       WasmError,
     );
     assertEquals(
@@ -273,11 +260,7 @@ Deno.test(
     );
     corruptHiddenSynapsesFrom(bad);
     try {
-      bad.activateAndTrace(
-        new Float32Array([0.0, 0.0]),
-        false,
-        TRACE_ALL_SPARSE,
-      );
+      bad.activateAndTrace(new Float32Array([0.0, 0.0]), false);
       throw new Error("bad creature should have trapped");
     } catch (e) {
       assert(
@@ -301,7 +284,6 @@ Deno.test(
     const output = healthy.activateAndTrace(
       new Float32Array([0.5, -0.25]),
       false,
-      TRACE_ALL_SPARSE,
     );
 
     assertEquals(

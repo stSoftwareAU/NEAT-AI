@@ -5,56 +5,47 @@ FFI (Foreign Function Interface) extension provides GPU (Graphics Processing
 Unit) accelerated structural analysis. It is **optional** — if unavailable, the
 discovery phase is skipped.
 
-This document covers building, locating, and loading the Rust library, GPU
+This document covers installing, locating, and loading the Rust library, GPU
 backend selection, and the "discovery is enabled but not finding improvements"
 diagnostic flow. See the index in
 [`../TROUBLESHOOTING.md`](../TROUBLESHOOTING.md) for other categories.
 
 ## Table of contents
 
-- [Building NEAT-AI-Discovery locally](#-building-neat-ai-discovery-locally)
 - [Installing libneat_ai](#-installing-libneat_ai)
 - [A cache file cannot be used](#-a-cache-file-cannot-be-used)
-- [Setting NEAT_AI_DISCOVERY_LIB_PATH](#-setting-neat_ai_discovery_lib_path)
+- [Setting NEAT_AI_LIB_PATH](#-setting-neat_ai_lib_path)
 - [Architecture mismatch errors (arm64 vs x86)](#-architecture-mismatch-errors-arm64-vs-x86)
 - [Discovery is always optional](#-discovery-is-always-optional)
 - [FFI permission denied](#-ffi-permission-denied)
 - [No GPU detected](#-no-gpu-detected)
 - [Discovery not finding improvements](#-discovery-not-finding-improvements)
 
-## 🔧 Building NEAT-AI-Discovery locally
-
-```bash
-# Clone into a sibling directory
-git clone https://github.com/stSoftwareAU/NEAT-AI-Discovery.git ../NEAT-AI-Discovery
-cd ../NEAT-AI-Discovery
-
-# Build and install
-cargo build --release
-./scripts/runlib.sh
-```
-
-The build script installs the library to `~/.cargo/lib/`.
-
 ## 🔧 Installing libneat_ai
 
-**Symptom:** a run stops with "NEAT-AI needs its Rust library, libneat_ai.so,
-and it is in none of: …".
+**Symptom:** `isRustDiscoveryEnabled()` returns `false`, or a run stops with
+"NEAT-AI needs its Rust library, libneat_ai.so, and it is in none of: …".
 
 The options of evolution and discovery's caches are read in NEAT-AI's own Rust
 library ([RUST_LIBRARY.md](../RUST_LIBRARY.md)). Every machine that evolves,
-scores a folder or runs discovery needs it. NEAT-AI-Discovery's library is a
-separate one, which only discovery needs. The package on JSR does not carry it,
-so install it from a checkout of this repository:
+scores a folder or runs discovery needs it. NEAT-AI-Discovery is built into it,
+at the commit that `neat-ai/Cargo.toml` names, so discovery needs no other
+library. The package on JSR does not carry it, so install it from a checkout of
+this repository:
 
 ```bash
 cd NEAT-AI
 ./scripts/runlib.sh
 ```
 
-The library goes to `~/.cargo/lib/`. To keep it somewhere else, set
-`NEAT_AI_LIB_PATH` to the file or to the folder that it is in. A process with
+The library goes to `~/.cargo/lib/`, and the program `neat_ai` to
+`~/.cargo/bin/`. Discovery starts that program to do its GPU work outside the
+evolution process, so keep the two from the same build. A process with
 restricted permissions needs `--allow-ffi` as well.
+
+`libneat_ai_discovery`, the separate library that earlier versions needed, is no
+longer opened, and `NEAT_AI_DISCOVERY_LIB_PATH` is no longer read. Both can be
+removed.
 
 ## 🔧 A cache file cannot be used
 
@@ -67,30 +58,32 @@ delete that one file. In the failure cache, the run then evaluates its candidate
 again. In the success cache, that one success is not tried again on later
 creatures.
 
-## 🔧 Setting NEAT_AI_DISCOVERY_LIB_PATH
+## 🔧 Setting NEAT_AI_LIB_PATH
 
 If the library is not in a standard location, set the environment variable:
 
 ```bash
-export NEAT_AI_DISCOVERY_LIB_PATH="/absolute/path/to/libneat_ai_discovery.dylib"
+export NEAT_AI_LIB_PATH="/absolute/path/to/libneat_ai.dylib"
 ```
 
-This can point to either the library file or a directory containing it.
+This can point to either the library file or the directory containing it. The
+program `neat_ai` has to be in the same directory, or in a `bin` directory
+beside it.
 
 **Resolution order** (the first match wins):
 
-1. `NEAT_AI_DISCOVERY_LIB_PATH` environment variable
+1. `NEAT_AI_LIB_PATH` environment variable
 2. `~/.cargo/lib/`
-3. `./target/release/`
-4. `../NEAT-AI-Discovery/target/release/`
+3. `target/release/` in the working directory
+4. `target/release/` in the NEAT-AI checkout that the code runs from
 
 **Library names by platform:**
 
-| Platform | Library Name                 |
-| -------- | ---------------------------- |
-| macOS    | `libneat_ai_discovery.dylib` |
-| Linux    | `libneat_ai_discovery.so`    |
-| Windows  | `libneat_ai_discovery.dll`   |
+| Platform | Library Name       |
+| -------- | ------------------ |
+| macOS    | `libneat_ai.dylib` |
+| Linux    | `libneat_ai.so`    |
+| Windows  | `libneat_ai.dll`   |
 
 ## ⚠️ Architecture mismatch errors (arm64 vs x86)
 
@@ -104,24 +97,25 @@ This can point to either the library file or a directory containing it.
 
 ```bash
 # macOS: check architecture and dependencies
-file ~/.cargo/lib/libneat_ai_discovery.dylib
-otool -L ~/.cargo/lib/libneat_ai_discovery.dylib
+file ~/.cargo/lib/libneat_ai.dylib
+otool -L ~/.cargo/lib/libneat_ai.dylib
 
 # Linux: check architecture and dependencies
-file /path/to/libneat_ai_discovery.so
-ldd /path/to/libneat_ai_discovery.so
+file /path/to/libneat_ai.so
+ldd /path/to/libneat_ai.so
 ```
 
 **Solutions:**
 
-- Rebuild the library on the target machine:
+- Rebuild the library on the target machine. The installer skips a version that
+  is already there, so delete its stamp first:
   ```bash
-  cd ../NEAT-AI-Discovery && cargo build --release
+  cd NEAT-AI && rm -f ~/.cargo/lib/.neat_ai.version && ./scripts/runlib.sh
   ```
 - Ensure `rustup` targets match your system architecture.
 - Use the verification script:
   ```bash
-  deno run --allow-ffi scripts/check_discovery_safe.ts
+  deno run --allow-env --allow-ffi --allow-read scripts/check_discovery.ts
   ```
 
 ## 💡 Discovery is always optional
@@ -150,7 +144,7 @@ deno run --allow-ffi --allow-read --allow-env your_script.ts
 **Symptom:**
 `⚠️  No GPU detected (<reason>). Discovery analysis is GPU-only, so it will yield no proposals on this worker; evolution continues.`
 followed, once discovery runs, by
-`Rust synapse analysis unavailable (Rust synapse/neuron analysis unavailable (GPU adapter not available)) for focus neuron(s): …`
+`Rust synapse/neuron analysis unavailable (GPU adapter not available) for focus neuron(s): …`
 
 The library loaded but no usable GPU was found. (If the probe was switched off
 with `NEAT_AI_DISCOVERY_GPU=off`, it never runs: you see a `GPU disabled: …`
@@ -158,7 +152,7 @@ line instead. See
 [Turning the GPU off on a CPU-only host](../GPU_ACCELERATION.md#-turning-the-gpu-off-on-a-cpu-only-host).)
 This is **not fatal to evolution** — mutation, breeding, training and scoring
 all continue — but it **is fatal to discovery proposals**: the analysis kernels
-are GPU-only, so `analyzeParallel()` refuses the call and that pass produces no
+are GPU-only, so the analysis refuses to run and that pass produces no
 candidates.
 
 The GPU probe does not gate discovery _enablement_ — `isRustDiscoveryEnabled()`
@@ -258,10 +252,6 @@ small, too noisy, or not representative of the problem domain:
 - **Increase `discoverySampleRate`** to give the analyser more data:
   ```typescript
   discoverySampleRate: 0.5, // 50% of records (default: 0.2)
-  ```
-- **Increase `discoveryBatchSize`** for more observations per batch:
-  ```typescript
-  discoveryBatchSize: 256, // Default: 128
   ```
 - Ensure your training dataset adequately covers the input space — discovery
   cannot find structural improvements if the data does not expose the weaknesses

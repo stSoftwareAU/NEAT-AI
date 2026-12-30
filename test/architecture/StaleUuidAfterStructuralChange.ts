@@ -38,7 +38,6 @@ import { compactCreature } from "@compact/CompactCreature.ts";
 import { removeNeuron as removeUnusedNeuron } from "@compact/CompactUnused.ts";
 import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { simplify } from "@optimize/Simplify.ts";
-import { restoreSource } from "@blackbox/RestoreSource.ts";
 import { repairInvalidIfNeuronsInCreature } from "@architecture/RepairInvalidIfNeurons.ts";
 import { shoutAboutRepair } from "@architecture/RepairDiagnostics.ts";
 import { pruneOrphanMemeticReferences } from "@compact/MemeticCleanup.ts";
@@ -157,7 +156,7 @@ Deno.test("Issue #3843: a tag-only change invalidates nothing", () => {
 
 Deno.test("Issue #3843 + #3844: pruning memetic does not shed the creature's identity", () => {
   // The inverse guard to the tag-only test above, and load-bearing since #3844
-  // made a memetic prune a routine step of the `restoreSource` path. `memetic`
+  // made a memetic prune a routine step of restoring a creature. `memetic`
   // records per-neuron bias and per-synapse weight *deltas about* a structure;
   // it is not part of the structure and not an input to the hash. A change that
   // touches only memetic must therefore leave identity exactly where it was —
@@ -381,26 +380,6 @@ Deno.test("Issue #3843: simplify does not pass on the parent's uuid", () => {
     parentUuid,
     "simplify must not disturb the creature it was given",
   );
-});
-
-Deno.test("Issue #3843: restoreSource does not pass on the parent's uuid", () => {
-  const creature = Creature.fromJSON(baseExport());
-  const parentUuid = CreatureUtil.makeUUID(creature);
-
-  const hidden = creature.neurons[creature.input];
-  const output = creature.neurons[creature.neurons.length - 1];
-  creature.memetic = {
-    generation: 1,
-    score: 0.25,
-    biases: { [hidden.id]: hidden.bias + 2 },
-    weights: {
-      [hidden.id]: [{ toId: output.id, weight: 9.5 }],
-    },
-  } as unknown as typeof creature.memetic;
-
-  const restored = restoreSource(creature);
-  assert(restored !== undefined, "memetic source should restore");
-  assertIdentityNotInherited("restoreSource", parentUuid, restored);
 });
 
 // ── 4. The Fitness consequence ──────────────────────────────────────────────

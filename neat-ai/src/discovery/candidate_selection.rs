@@ -13,6 +13,7 @@ use neat_core::{JsonObject, JsonValue};
 use super::cache_key::{change_type, removed_neuron};
 use crate::Error;
 use crate::js_text::to_exponential;
+use crate::random::{below, shuffle};
 
 /// How little a removal matters when its description doesn't say.
 const UNKNOWN_IMPACT: f64 = 1e-10;
@@ -70,7 +71,7 @@ pub struct Rules<'a> {
     /// How many removals to try, on top of the other slots.
     pub removals: usize,
     /// Whether to try the best of the changes that failed before again, one for
-    /// each thread. For a creature that nothing new has improved for a while.
+    /// each thread. For a creature that there is nothing new to try for.
     pub retry_failures: bool,
     /// The neurons whose removal worked before, if that is known. The others
     /// are tried first.
@@ -339,17 +340,6 @@ fn by_type<'a>(places: &[usize], types: &[&'a str]) -> Vec<(&'a str, Vec<usize>)
 /// Orders the larger number first. Neither is ever NaN.
 fn descending(a: f64, b: f64) -> Ordering {
     b.partial_cmp(&a).unwrap_or(Ordering::Equal)
-}
-
-fn shuffle(places: &mut [usize], random: &mut dyn FnMut() -> f64) {
-    for last in (1..places.len()).rev() {
-        places.swap(last, below(last + 1, random));
-    }
-}
-
-/// Draws a whole number below `end`.
-fn below(end: usize, random: &mut dyn FnMut() -> f64) -> usize {
-    ((random() * end as f64) as usize).min(end - 1)
 }
 
 /// The number after `impact:` in `description`, if there is one.

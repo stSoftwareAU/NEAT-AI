@@ -12,7 +12,7 @@ use jiff::Timestamp;
 use neat_core::{JsonObject, JsonValue};
 
 use super::cache_entry::{
-    Attempt, files, folders, is_current, read, read_current, write, write_whole,
+    Attempt, WRITING, files, folders, is_current, read, read_current, write, write_whole,
 };
 use super::cache_eviction::prune_obsolete;
 use super::cache_key::cache_file_path;
@@ -200,7 +200,7 @@ pub fn archive(cache_dir: &Path, change_type: &str, key: &str) -> Result<(), Err
     match fs::rename(&source, &target) {
         Err(cause) if cause.kind() == ErrorKind::NotFound => Ok(()),
         Err(cause) if cause.kind() == ErrorKind::CrossesDevices => {
-            write_whole(&target, &fs::read(&source).map_err(fail)?)?;
+            write_whole(&target, &fs::read(&source).map_err(fail)?, WRITING)?;
             fs::remove_file(&source).map_err(fail)
         }
         moved => moved.map_err(fail),

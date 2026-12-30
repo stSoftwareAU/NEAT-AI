@@ -12,7 +12,6 @@ Deno.test("mod.ts exports Intelligent Design symbols", async () => {
 
   assertEquals(typeof neat.scanForSquashImprovements, "function");
   assertEquals(typeof neat.combineImprovements, "function");
-  assertEquals(typeof neat.IntelligentDesignWorkerHandler, "function");
 });
 
 Deno.test("src/intelligentDesign/mod.ts exports key utilities", async () => {
@@ -21,7 +20,6 @@ Deno.test("src/intelligentDesign/mod.ts exports key utilities", async () => {
   assertEquals(typeof id.scanForSquashImprovements, "function");
   assertEquals(typeof id.combineImprovements, "function");
   assertEquals(typeof id.safeWriteText, "function");
-  assertEquals(typeof id.WorkerHandler, "function");
 });
 
 /**

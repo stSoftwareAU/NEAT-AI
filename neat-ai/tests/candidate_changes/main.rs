@@ -13,7 +13,8 @@ mod replay;
 
 use std::fmt::Write;
 
-use neat_ai::discovery::construction::{Built, Workshop, log::Log};
+use neat_ai::discovery::construction::{Built, Workshop};
+use neat_ai::discovery::log::Log;
 use neat_core::{Creature, JsonObject, JsonValue, SynapseType, ValidateOptions};
 
 /// A creature written as text, such as `"h 0.1, output-0 0 TANH"` for its neurons

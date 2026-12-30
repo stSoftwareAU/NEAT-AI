@@ -1,11 +1,6 @@
 /**
- * Tests for per-generation caching of FitnessRanking and NeatConfig.
- *
- * Issue #1538: Verifies that:
- * 1. Breed.breed() accepts a pre-computed FitnessRanking
- * 2. Breed.breed() without a ranking still works (creates one internally)
- * 3. Breed correctly handles globalBreedingRate overrides from DeDuplicator
- * 4. ParallelBreeding uses cached config per batch
+ * `Breed` for one child at a time, with the `globalBreedingRate` that DeDuplicator
+ * sets on it, and `ParallelBreeding` for batch after batch (Issue #1538).
  */
 import { assert, assertEquals } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
@@ -16,7 +11,6 @@ import {
   Selection,
 } from "../../mod.ts";
 import { Breed } from "@breed/Breed.ts";
-import { FitnessRanking } from "@breed/FitnessRanking.ts";
 import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
 import { Genus } from "@neat/Genus.ts";
@@ -66,34 +60,7 @@ function createGenus(creatures: Creature[]): Genus {
 }
 
 Deno.test(
-  "Breed with pre-computed FitnessRanking produces valid offspring",
-  () => {
-    const creatures = [
-      createScoredCreature("hidden-a", 0.9, "LOGISTIC", 0.5, 0.6),
-      createScoredCreature("hidden-b", 0.7, "TANH", 0.3, 0.4),
-      createScoredCreature("hidden-c", 0.5, "RELU", 0.1, 0.2),
-    ];
-    const genus = createGenus(creatures);
-    const config = createNeatConfig({ selection: Selection.POWER });
-
-    const breed = new Breed(genus, config);
-    const ranking = new FitnessRanking(genus.population);
-
-    let offspring: Creature | undefined;
-    for (let attempt = 0; attempt < 100; attempt++) {
-      offspring = breed.breed(ranking);
-      if (offspring) break;
-    }
-
-    assert(offspring, "Should produce offspring with pre-computed ranking");
-    assertEquals(offspring.input, 2, "Offspring must preserve input count");
-    assertEquals(offspring.output, 1, "Offspring must preserve output count");
-    creatureValidate(offspring);
-  },
-);
-
-Deno.test(
-  "Breed without FitnessRanking still creates one internally",
+  "Breed.breed() produces valid offspring",
   () => {
     const creatures = [
       createScoredCreature("hidden-d", 0.9, "LOGISTIC", 0.5, 0.6),
@@ -107,11 +74,11 @@ Deno.test(
 
     let offspring: Creature | undefined;
     for (let attempt = 0; attempt < 100; attempt++) {
-      offspring = breed.breed(); // No ranking passed
+      offspring = breed.breed();
       if (offspring) break;
     }
 
-    assert(offspring, "Should produce offspring without explicit ranking");
+    assert(offspring, "Should produce offspring");
     creatureValidate(offspring);
   },
 );
@@ -147,38 +114,6 @@ Deno.test(
       "Should produce offspring with overridden globalBreedingRate",
     );
     creatureValidate(offspring);
-  },
-);
-
-Deno.test(
-  "Breed reuses same ranking for multiple breed calls",
-  () => {
-    const creatures = [
-      createScoredCreature("hidden-k", 0.9, "LOGISTIC", 0.5, 0.6),
-      createScoredCreature("hidden-l", 0.7, "TANH", 0.3, 0.4),
-      createScoredCreature("hidden-m", 0.5, "RELU", 0.1, 0.2),
-      createScoredCreature("hidden-n", 0.3, "LeakyReLU", 0.2, 0.3),
-    ];
-    const genus = createGenus(creatures);
-    const config = createNeatConfig({ selection: Selection.POWER });
-
-    const breed = new Breed(genus, config);
-    const ranking = new FitnessRanking(genus.population);
-
-    // Call breed multiple times with the same ranking
-    let successCount = 0;
-    for (let attempt = 0; attempt < 50; attempt++) {
-      const offspring = breed.breed(ranking);
-      if (offspring) {
-        successCount++;
-        creatureValidate(offspring);
-      }
-    }
-
-    assert(
-      successCount > 0,
-      "Should produce offspring when reusing the same ranking",
-    );
   },
 );
 

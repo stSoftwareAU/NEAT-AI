@@ -308,7 +308,7 @@ macro_rules! options {
         }
 
         impl $group {
-            pub(super) fn read(given: &Value $(, $seen: $context)?) -> Result<Self, Error> {
+            pub(crate) fn read(given: &Value $(, $seen: $context)?) -> Result<Self, Error> {
                 Ok(Self {
                     $($field: Rule::<$kind>::read(&$rule, given.get($name))?,)*
                 })

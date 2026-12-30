@@ -10,7 +10,7 @@ import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
-import { computeHardDeadlineTS } from "@neat/HardDeadline.ts";
+import { runDeadlines } from "@neat/HardDeadline.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 // A generation abandoned during dedup must not dispose the restored caller
@@ -41,7 +41,7 @@ Deno.test({
     // Far-future start: the run's own real-clock checks stay well before its
     // end, so only the injected clock below drives the hard deadline.
     const start = Date.UTC(3000, 0, 1);
-    const hardDeadline = computeHardDeadlineTS(start, 1)!;
+    const hardDeadline = runDeadlines(start, 1).hard;
     // Stays inside the hard cap until generation 2 is abandoned, then jumps past it.
     const breachMS = hardDeadline + 1_000;
     let clock = start;

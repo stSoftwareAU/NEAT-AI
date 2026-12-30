@@ -5,8 +5,9 @@
 > (activation) functions. For each hidden neuron, it tries the candidate squash,
 > scores the modified creature, and keeps the substitution if it improves
 > fitness. Successful substitutions are persisted as **tacit knowledge** so
-> future runs can replay them without re-discovering them. The implementation
-> lives in [`src/intelligentDesign/`](../src/intelligentDesign/mod.ts); the
+> future runs can replay them without re-discovering them. The search is Rust,
+> in [`neat-ai/src/design/`](../neat-ai/src/design/mod.rs), and
+> [`src/intelligentDesign/`](../src/intelligentDesign/mod.ts) calls it; the
 > themed vocabulary is defined in the [glossary](GLOSSARY.md) and the doc index
 > is [`docs/README.md`](README.md).
 
@@ -115,8 +116,7 @@ Improvement files are named `<squash>_<last 8 chars of neuron uuid>.json` inside
 `outputDir`. Both components come from untrusted input — the uuid from the
 creature JSON, `targetSquash` from the caller — so each is reduced to
 `[A-Za-z0-9_-]` (any other character becomes `_`) and capped at 32 characters
-before the name is assembled. The resolved path is then asserted to stay inside
-`outputDir`; a scan throws a `ValidationError` rather than writing outside it.
+before the name is assembled. No such name can lead out of `outputDir`.
 Well-formed identifiers are unaffected: `targetSquash: "GELU"` with uuid
 `…456789abcdef` still writes `GELU_89abcdef.json` (Issue #3715).
 
@@ -147,7 +147,7 @@ console.log(
 );
 
 if (result.improvements.size > 0) {
-  const { creature, message } = combineImprovements(
+  const { creature, message } = await combineImprovements(
     creatureExport,
     result.improvements,
     "./training-data",
@@ -190,45 +190,29 @@ console.log(
 );
 ```
 
-### ⚡ Using Workers for Parallel Scoring
+### ⚡ Scoring in parallel
 
-```typescript
-import { IntelligentDesignWorkerHandler } from "@stsoftware/neat-ai";
-
-const workers = Array.from(
-  { length: navigator.hardwareConcurrency || 4 },
-  () => new IntelligentDesignWorkerHandler(),
-);
-
-// Score in parallel
-const promises = neurons.map((neuron, i) => {
-  const worker = workers[i % workers.length];
-  return worker.score(modifiedCreature, neuron.uuid, dataDir, options);
-});
-
-const results = await Promise.all(promises);
-
-// Clean up
-workers.forEach((w) => w.terminate());
-```
+A scan tries one neuron per CPU core at a time, on threads of its own, so the
+event loop stays free. `cpuCount` sets another number.
 
 ## ⚙️ Configuration Options
 
 ### 📊 Squash Improvement Options
 
-| Option            | Type        | Default       | Description                               |
-| ----------------- | ----------- | ------------- | ----------------------------------------- |
-| `creature`        | Object      | Required      | The creature export to improve            |
-| `targetSquash`    | string      | Required      | The squash function to try substituting   |
-| `outputDir`       | string      | Required      | Directory to write improved creatures     |
-| `dataDir`         | string      | Required      | Directory containing scoring data         |
-| `bestScore`       | number      | Required      | Current best score of the creature        |
-| `options`         | NeatOptions | `{}`          | NEAT-AI options (e.g. `costName`)         |
-| `maxImprovements` | number      | 12            | Stop after finding this many improvements |
-| `maxPending`      | number      | Auto          | Maximum pending tasks per worker          |
-| `timeoutMs`       | number      | 3600000 (1hr) | Timeout in milliseconds                   |
-| `epsilon`         | number      | 1e-8          | Epsilon for score comparison              |
-| `onProgress`      | function    | undefined     | Callback for progress updates             |
+| Option            | Type        | Default       | Description                                     |
+| ----------------- | ----------- | ------------- | ----------------------------------------------- |
+| `creature`        | Object      | Required      | The creature export to improve                  |
+| `targetSquash`    | string      | Required      | The squash function to try substituting         |
+| `outputDir`       | string      | Required      | Directory to write improved creatures           |
+| `dataDir`         | string      | Required      | Directory containing scoring data               |
+| `bestScore`       | number      | Required      | Current best score of the creature              |
+| `options`         | NeatOptions | `{}`          | NEAT-AI options (e.g. `costName`)               |
+| `maxImprovements` | number      | 12            | Stop after finding this many improvements       |
+| `cpuCount`        | number      | CPU cores     | How many neurons to try at a time               |
+| `maxPending`      | number      | `cpuCount`    | The same, when that is less                     |
+| `timeoutMs`       | number      | 3600000 (1hr) | Timeout in milliseconds                         |
+| `epsilon`         | number      | 1e-8          | Epsilon for score comparison                    |
+| `onProgress`      | function    | undefined     | Told how many neurons are done, and of how many |
 
 > [!WARNING]
 > The default `timeoutMs` of 3,600,000 ms (1 hour) may not be sufficient for
@@ -289,8 +273,9 @@ flowchart TD
 ## 🔗 Related
 
 - [`src/intelligentDesign/`](../src/intelligentDesign/mod.ts) — implementation
-  (`ImproveSquash.ts`, `BestNeuronSquash.ts`, `TacitKnowledge.ts`,
-  `AlternativeSquashes.ts`, `SafeWrite.ts`, and the worker pool).
+  (`ImproveSquash.ts` and `TacitKnowledge.ts`, which call the Rust in
+  [`neat-ai/src/design/`](../neat-ai/src/design/mod.rs), and
+  `AlternativeSquashes.ts` and `SafeWrite.ts`).
 - [`docs/ACTIVATION_FUNCTIONS.md`](ACTIVATION_FUNCTIONS.md) — selection guide
   for the 30+ built-in squash functions Intelligent Design searches over.
 - [`docs/CRISPR_GUIDE.md`](CRISPR_GUIDE.md) — sibling specialised topic;

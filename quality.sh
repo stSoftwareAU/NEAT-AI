@@ -6,7 +6,6 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scripts/quality-rust-targe
 export PATH="$HOME/.deno/bin:$PATH"
 
 SKIP_TESTS=false
-SKIP_DISCOVERY=false
 SKIP_WASM=false
 LINT_ONLY=false
 CHECK_ONLY=false
@@ -24,12 +23,11 @@ show_help() {
 Usage: ./quality.sh [OPTIONS]
 
 Pre-commit quality gate that runs formatting, linting, type-checking,
-discovery verification, WASM sync, and all tests.
+WASM sync, and all tests.
 
 Options:
   --help, -h          Show this help message and exit
   --skip-tests        Skip test execution
-  --skip-discovery    Skip discovery library build and verification
   --skip-wasm         Skip WASM package sync from NEAT-AI-core
   --gpu-scorer        Opt-in GPU smoke lane (Issue #3869). Adds an extra
                       test lane after the default ones with
@@ -119,7 +117,6 @@ for arg in "$@"; do
   case "$arg" in
     --help|-h) show_help; exit 0 ;;
     --skip-tests) SKIP_TESTS=true ;;
-    --skip-discovery) SKIP_DISCOVERY=true ;;
     --skip-wasm) SKIP_WASM=true ;;
     --next)
       # Issue #4241: trainDir always runs on libneat_ai_backpropagation, so
@@ -127,6 +124,14 @@ for arg in "$@"; do
       echo "❌ --next was removed in Issue #4241." >&2
       echo "   trainDir runs only on libneat_ai_backpropagation; every test run" >&2
       echo "   now builds or requires it. Run ./quality.sh without --next." >&2
+      exit 1
+      ;;
+    --skip-discovery)
+      # Issue #4471: discovery is part of libneat_ai, which every test run
+      # builds, so there is no separate library left to skip.
+      echo "❌ --skip-discovery was removed in Issue #4471." >&2
+      echo "   Discovery is part of libneat_ai, which every test run builds." >&2
+      echo "   Run ./quality.sh without --skip-discovery." >&2
       exit 1
       ;;
     --gpu-scorer) GPU_SCORER=true ;;
@@ -165,13 +170,11 @@ RUN_FMT=true
 RUN_LINT=true
 RUN_BASH_CHECK=true
 RUN_TYPE_CHECK=true
-RUN_DISCOVERY=true
 RUN_WASM=true
 RUN_TESTS=true
 
 if [ "$LINT_ONLY" = true ]; then
   RUN_TYPE_CHECK=false
-  RUN_DISCOVERY=false
   RUN_WASM=false
   RUN_TESTS=false
 fi
@@ -181,13 +184,11 @@ if [ "$CHECK_ONLY" = true ]; then
   RUN_FMT=false
   RUN_LINT=false
   RUN_BASH_CHECK=false
-  RUN_DISCOVERY=false
   RUN_WASM=false
   RUN_TESTS=false
 fi
 
 [ "$SKIP_TESTS" = true ] && RUN_TESTS=false
-[ "$SKIP_DISCOVERY" = true ] && RUN_DISCOVERY=false
 [ "$SKIP_WASM" = true ] && RUN_WASM=false
 
 rust_scorer_wanted() {
@@ -410,7 +411,6 @@ TOTAL=0
 [ "$RUN_LINT" = true ] && TOTAL=$((TOTAL + 1))
 [ "$RUN_BASH_CHECK" = true ] && TOTAL=$((TOTAL + 1))
 [ "$RUN_TYPE_CHECK" = true ] && TOTAL=$((TOTAL + 1))
-[ "$RUN_DISCOVERY" = true ] && TOTAL=$((TOTAL + 1))
 [ "$RUN_WASM" = true ] && TOTAL=$((TOTAL + 1))
 if [ "$RUN_TESTS" = true ]; then
   TOTAL=$((TOTAL + 1))
@@ -444,7 +444,6 @@ if [ "$DRY_RUN" = true ]; then
   [ "$RUN_LINT" = true ] && progress "Linting..."
   [ "$RUN_BASH_CHECK" = true ] && progress "Checking bash scripts..."
   [ "$RUN_TYPE_CHECK" = true ] && progress "Type-checking..."
-  [ "$RUN_DISCOVERY" = true ] && progress "Building discovery library..."
   [ "$RUN_WASM" = true ] && progress "Syncing WASM package from NEAT-AI-core..."
   if [ "$RUN_TESTS" = true ]; then
     if rust_scorer_wanted && [ "$RUST_SCORER_BINARY_EXPLICIT" != true ] &&
@@ -640,36 +639,6 @@ if [ "$RUN_TYPE_CHECK" = true ]; then
   deno check
 fi
 
-if [ "$RUN_DISCOVERY" = true ]; then
-  progress "Building discovery library..."
-  if [[ -d ../NEAT-AI-Discovery ]]; then
-    (cd ../NEAT-AI-Discovery && ./scripts/runlib.sh)
-  fi
-
-  echo "Verifying discovery library availability..."
-  exit_code=0
-  deno run \
-    --allow-read \
-    --allow-env \
-    --allow-ffi \
-    --config ./deno.json \
-    scripts/check_discovery_safe.ts 2>&1 || exit_code=$?
-  if [ $exit_code -ne 0 ]; then
-    if [ $exit_code -eq 137 ] || [ $exit_code -eq 9 ]; then
-      echo ""
-      echo "❌ Discovery library crashed on load (Killed: 9 or exit code 137)"
-      echo "   This indicates a fatal crash in the discovery native library."
-      exit 1
-    elif [[ -d ../NEAT-AI-Discovery ]]; then
-      echo "❌ Discovery checks failed (exit code: $exit_code)"
-      exit 1
-    else
-      echo "⚠️  Discovery library not found and NEAT-AI-Discovery project is not available."
-      echo "   Skipping verification. To enable, clone NEAT-AI-Discovery next to this repo."
-    fi
-  fi
-fi
-
 if rust_scorer_wanted; then
   if [ "$RUST_SCORER_BINARY_EXPLICIT" != true ] && [ -d ../NEAT-AI-scorer ]; then
     progress "Building rust_scorer..."
@@ -742,6 +711,8 @@ if [ "$RUN_TESTS" = true ]; then
   cargo build --release --locked --target-dir "$QUALITY_RUST_TARGET"
   cargo test --release --locked --target-dir "$QUALITY_RUST_TARGET"
   export NEAT_AI_LIB_PATH="$QUALITY_RUST_TARGET/release"
+  # Discovery's tests fail, rather than skip, if its library is missing.
+  export NEAT_AI_DISCOVERY_REQUIRE_LIB=1
 fi
 
 if [ "$RUN_WASM" = true ]; then

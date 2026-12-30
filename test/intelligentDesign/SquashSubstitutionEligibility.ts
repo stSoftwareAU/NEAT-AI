@@ -25,8 +25,8 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import type { CreatureInternal } from "@architecture/CreatureInterfaces.ts";
 import { Creature } from "@creature";
 import { creatureValidate } from "@architecture/CreatureValidate.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
-import { makeModifiedCreatureWithPrevious } from "@intelligentDesign/ImproveSquash.ts";
 import { makeModifiedCreature } from "@intelligentDesign/TacitKnowledge.ts";
 import {
   canAdoptSquash,
@@ -181,35 +181,14 @@ Deno.test("a neuron that already satisfies the IF rule is not blocked (Issue #38
   }
 });
 
-Deno.test("the substitution builders refuse to produce the invalid creature (Issue #3827)", () => {
+Deno.test("makeModifiedCreature refuses to produce the invalid creature (Issue #3827)", () => {
   const exported = exportOf(twoInwardJson);
 
-  for (
-    const [name, build] of [
-      [
-        "makeModifiedCreatureWithPrevious",
-        () => makeModifiedCreatureWithPrevious("hidden-2in", exported, "IF"),
-      ],
-      [
-        "makeModifiedCreature",
-        () => makeModifiedCreature("hidden-2in", exported, "IF"),
-      ],
-    ] as const
-  ) {
-    const error = assertThrows(build, Error) as Error;
-    assert(
-      error.message.includes("hidden-2in"),
-      `${name} should name the neuron: ${error.message}`,
-    );
-    assert(
-      error.message.includes("at least 3 inward connections"),
-      `${name} should name the rule it enforced: ${error.message}`,
-    );
-    assert(
-      !(error instanceof ValidationError),
-      `${name} must reject BEFORE building the creature, not by validating it`,
-    );
-  }
+  assertThrows(
+    () => makeModifiedCreature("hidden-2in", exported, "IF"),
+    TopologyError,
+    "hidden-2in",
+  );
 
   // The caller's creature is untouched — the refusal has no side effect.
   const neuron = exported.neurons.find((n) => n.uuid === "hidden-2in");
@@ -217,14 +196,11 @@ Deno.test("the substitution builders refuse to produce the invalid creature (Iss
 });
 
 Deno.test("an eligible substitution still goes through and still validates (Issue #3827)", () => {
-  const exported = exportOf(twoInwardJson);
-
-  const { creature, previousSquash } = makeModifiedCreatureWithPrevious(
+  const creature = makeModifiedCreature(
     "hidden-2in",
-    exported,
+    exportOf(twoInwardJson),
     "GELU",
   );
-  assertEquals(previousSquash, "TANH");
   creatureValidate(creature);
   const modified = creature.exportJSON().neurons.find((n) =>
     n.uuid === "hidden-2in"

@@ -4,21 +4,19 @@ use std::collections::HashSet;
 
 use neat_core::{Creature, JsonObject, JsonValue};
 
-use super::{INDEX, Request, object};
+use super::{Answer, Request, index, lines, object};
 use crate::discovery::cache_key::{Candidate, build_cache_key};
-use crate::discovery::construction::log::{Line, Log};
 use crate::discovery::construction::{
     Built, Success, Workshop, is_already_applied, prune_successes,
 };
+use crate::discovery::log::Log;
 use crate::discovery::subnetwork_index::Wiring;
 use crate::discovery::success_cache;
 use crate::{Error, random};
 
-type Answer = Result<Vec<(&'static str, JsonValue)>, Error>;
-
 /// Makes the candidates of a discovery run.
 pub(super) fn build_candidates(request: &Request) -> Answer {
-    let base = creature(request)?;
+    let base = request.creature()?;
     let discovery = request.object("discovery")?;
     let id = Request(discovery).text("ID")?;
     let removals = match request.optional("successCacheDir") {
@@ -50,7 +48,7 @@ pub(super) fn prune(request: &Request) -> Answer {
 /// Adds all the synapses that a discovery run proposed. The answer has no
 /// creature when none can be added.
 pub(super) fn add_synapses(request: &Request) -> Answer {
-    let base = creature(request)?;
+    let base = request.creature()?;
     let synapses = objects(request, "synapses")?.collect::<Result<Vec<_>, Error>>()?;
     in_workshop(request, request.text("discoveryID")?, |shop| {
         changed(shop.add_synapses(&base, &synapses))
@@ -59,11 +57,11 @@ pub(super) fn add_synapses(request: &Request) -> Answer {
 
 /// Combines the candidates that did better.
 pub(super) fn combine(request: &Request) -> Answer {
-    let base = creature(request)?;
+    let base = request.creature()?;
     let successes = objects(request, "candidates")?.map(|candidate| {
         let candidate = Request(candidate?);
         Ok(Built {
-            creature: creature(&candidate)?,
+            creature: candidate.creature()?,
             change: candidate.object("change")?.clone(),
         })
     });
@@ -78,7 +76,7 @@ pub(super) fn combine(request: &Request) -> Answer {
 /// one of the creature's come first, going by the index. Without `indexSize`
 /// there is none.
 pub(super) fn supplement(request: &Request) -> Answer {
-    let base = creature(request)?;
+    let base = request.creature()?;
     let entries = success_cache::list(request.path("cacheDir")?)?;
     let known = objects(request, "candidates")?.map(|candidate| {
         let candidate = Request(candidate?);
@@ -91,10 +89,8 @@ pub(super) fn supplement(request: &Request) -> Answer {
     let alike = match request.optional("indexSize") {
         Some(_) => {
             let patterns = Wiring::new(request.object("creature")?)?.patterns()?;
-            INDEX.with_borrow_mut(|index| {
-                let keys = patterns.iter().flat_map(|pattern| index.look_up(pattern));
-                keys.collect()
-            })
+            let keys = index::of(request)?.look_up(&patterns);
+            keys.into_iter().collect()
         }
         None => HashSet::new(),
     };
@@ -108,7 +104,7 @@ pub(super) fn supplement(request: &Request) -> Answer {
 /// Makes a change from the success cache again. The answer has no creature when
 /// it cannot be made.
 pub(super) fn apply_entry(request: &Request) -> Answer {
-    let base = creature(request)?;
+    let base = request.creature()?;
     let entry = request.object("entry")?;
     in_workshop(request, "replay", |shop| {
         changed(shop.apply_entry(&base, entry))
@@ -117,7 +113,7 @@ pub(super) fn apply_entry(request: &Request) -> Answer {
 
 /// Whether the creature already is as a change from the success cache makes it.
 pub(super) fn already_applied(request: &Request) -> Answer {
-    let applied = is_already_applied(&creature(request)?, request.object("entry")?);
+    let applied = is_already_applied(&request.creature()?, request.object("entry")?);
     Ok(vec![("applied", JsonValue::Bool(applied))])
 }
 
@@ -147,13 +143,7 @@ fn in_workshop(request: &Request, id: &str, make: impl FnOnce(&mut Workshop) -> 
         log: Log::default(),
     };
     let mut answer = make(&mut shop)?;
-    let lines = shop.log.lines.into_iter().map(|Line { level, text }| {
-        object([
-            ("level", JsonValue::String(level.as_str().to_string())),
-            ("text", JsonValue::String(text)),
-        ])
-    });
-    answer.push(("lines", JsonValue::Array(lines.collect())));
+    answer.push(("lines", lines(shop.log)));
     Ok(answer)
 }
 
@@ -170,15 +160,9 @@ fn objects<'a>(
     }))
 }
 
-fn creature(request: &Request) -> Result<Creature, Error> {
-    let file = JsonValue::Object(request.object("creature")?.clone());
-    Creature::from_json(&file.to_string())
-        .map_err(|cause| Error::invalid(format!("the creature cannot be read: {cause}")))
-}
-
 /// The creature as the text of its file, which is what takes a large one across
 /// fastest.
-fn file(creature: &Creature) -> Result<JsonValue, Error> {
+pub(super) fn file(creature: &Creature) -> Result<JsonValue, Error> {
     let text = creature.to_json();
     text.map(JsonValue::String)
         .map_err(|cause| Error::invalid(format!("the creature cannot be written: {cause}")))

@@ -92,10 +92,7 @@ networks.
    _scorer_ rather than to the data, and each individual accept still looks
    genuinely measured. To answer the question directly — **no corpus slice is
    withheld from every optimiser**. Fitness is scored over the whole dataset
-   directory the run is given, and the one holdout mechanism in the library
-   (`HoldoutValidator`, Issue #1308) is opt-in, off by default, and splits that
-   same corpus for discovery candidates only, so its reserved slice is still
-   visible to the fitness evaluation that later accepts the creature. See
+   directory the run is given, and the library has no holdout of its own. See
    [Dwork et al. (2015) and Blum & Hardt (2015)](./REFERENCES.md#-evaluation-validity);
    the mitigation is future work, not present — see
    [A holdout no optimiser can see](./FUTURE_WORK.md#2--a-holdout-no-optimiser-can-see).

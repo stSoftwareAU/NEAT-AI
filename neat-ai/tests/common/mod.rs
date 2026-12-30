@@ -3,6 +3,9 @@
 // Each test file uses its own part of this.
 #![allow(dead_code)]
 
+pub mod scripted;
+
+use std::collections::BTreeMap;
 use std::fs;
 
 use neat_ai::discovery::cache_entry::Attempt;
@@ -11,8 +14,13 @@ use neat_core::{JsonObject, JsonValue};
 
 /// The recorded cases of one cache. The candidates have the same names in both.
 pub fn cases(cache: &str) -> JsonValue {
-    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../test/fixtures/discovery");
-    let text = fs::read_to_string(format!("{folder}/{cache}/cases.json"));
+    fixture(&format!("discovery/{cache}/cases.json"))
+}
+
+/// A file of recorded cases.
+pub fn fixture(file: &str) -> JsonValue {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../test/fixtures");
+    let text = fs::read_to_string(format!("{folder}/{file}"));
     let text = text.expect("the recorded cases are in the repository");
     JsonValue::parse(&text).expect("the recorded cases are JSON")
 }
@@ -57,5 +65,19 @@ pub fn attempt(case: &JsonObject) -> Attempt<'_> {
         metadata: fields(case.get("metadata").expect("metadata")),
         discovery_version: given(case, "discoveryVersion").and_then(JsonValue::as_str),
         rust_request: given(case, "rustRequest"),
+    }
+}
+
+/// `value` as text, with the fields of every object in the order of their names.
+pub fn sorted(value: &JsonValue) -> String {
+    match value {
+        JsonValue::Object(object) => {
+            let fields: BTreeMap<_, _> = object.iter().map(|(k, v)| (k, sorted(v))).collect();
+            format!("{fields:?}")
+        }
+        JsonValue::Array(items) => {
+            format!("{:?}", items.iter().map(sorted).collect::<Vec<_>>())
+        }
+        _ => value.to_string(),
     }
 }

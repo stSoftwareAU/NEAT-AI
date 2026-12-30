@@ -5,9 +5,8 @@
  * scored in-process by activating the creature, rather than the corpus a
  * production run scores through the Rust scorer. Cost is therefore counted in
  * **records scored**, which is what the real corpus charges for. The
- * creatures, the crossover ({@link Offspring.breed}), the mutation operators
- * ({@link Mutator}) and the genetic distance ({@link geneticCompatibility})
- * are the production ones.
+ * creatures, the crossover ({@link Offspring.breed}) and the mutation operators
+ * ({@link Mutator}) are the production ones.
  *
  * @module studyHarness
  */
@@ -16,7 +15,6 @@ import { Creature } from "@creature";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Offspring } from "@architecture/Offspring.ts";
 import type { Mutator } from "@neat/Mutator.ts";
-import { geneticCompatibility } from "@breed/GeneticCompatibility.ts";
 import type { createNeatConfig } from "@config/NeatConfig.ts";
 import {
   createSeededRng,
@@ -106,6 +104,16 @@ export function scoreCreature(
   if (count === 0) return { score: -Infinity, records: 0 };
   const mse = sum / count;
   return { score: Number.isFinite(mse) ? -mse : -Infinity, records: count };
+}
+
+/**
+ * How much of the smaller creature's hidden neurons the other has too, as
+ * NEAT-AI-core's `genetic_compatibility` has it.
+ */
+function geneticCompatibility(a: Creature, b: Creature): number {
+  const [mine, theirs] = [a, b].map((made) => made.getHiddenNeuronWireKeys());
+  const smaller = Math.min(mine.size, theirs.size);
+  return smaller === 0 ? 1 : mine.intersection(theirs).size / smaller;
 }
 
 /** Mean pairwise genetic distance over a population, in `[0, 1]`. */

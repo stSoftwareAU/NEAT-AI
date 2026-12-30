@@ -375,8 +375,9 @@ export interface NeatArguments {
    * instead of standard neuron-level crossover (Issue #2175).
    *
    * When genetic compatibility between two parents falls below this value,
-   * the offspring preserves the mother's full topology and blends
-   * input/output connection weights from both parents. This produces
+   * counted after `syntheticAlignmentThreshold` has matched them, the offspring
+   * preserves the mother's full topology and blends input/output connection
+   * weights from both parents. This produces
    * more meaningful gene transfer for genetically incompatible creatures
    * (e.g., creatures from different islands with no shared neuron UUIDs).
    *
@@ -449,25 +450,23 @@ export interface NeatArguments {
    */
   discoveryHardDeadlineTS?: number;
 
-  /** The number of observations per promise */
+  /** How many samples recording reads before it looks at the size of the chunk. */
   discoveryBatchSize: number;
 
-  /** The read buffer size, default 128k */
+  /** Has no effect since recording moved to Rust. */
   discoveryBufferSize: number;
 
   /**
-   * Maximum number of discovery samples to keep in memory before forcing a flush
-   * to the Rust recorder. Lower values reduce peak memory usage at the cost of
-   * more frequent I/O.
+   * Maximum number of discovery samples to keep in memory before they are
+   * written to disk. Lower values reduce peak memory usage at the cost of more
+   * frequent I/O.
    */
   discoveryRustFlushRecords: number;
 
   /**
-   * Estimated payload size threshold (in bytes) before flushing a Rust discovery
-   * chunk.
-   *
-   * This prevents V8 hitting JSON.stringify() maximum string length limits when
-   * recording for long periods with large creatures. Defaults to ~50 MiB.
+   * How much memory (in bytes) the discovery samples may take before they are
+   * written to disk. It bounds the memory for large creatures. Defaults to
+   * ~50 MiB.
    */
   discoveryRustFlushBytes: number;
 
@@ -501,17 +500,15 @@ export interface NeatArguments {
    */
   discoveryAnalysisPerChunkMaxMs: number;
 
-  /** Drain promise chains every N batches during discovery recording to prevent memory buildup. Default: 10 */
+  /** Has no effect since recording moved to Rust. */
   discoveryDrainEveryNBatches: number;
 
   /**
    * Optional ordered list of neuron identifiers to prioritise during discovery
    * analysis. Each entry is either a stable wire UUID string (for example
    * `input-2460`, or a hidden/output neuron's UUID) or a numeric runtime neuron
-   * id. String UUIDs are resolved to runtime ids against the creature before
-   * selection, so callers may focus by the documented UUID rather than the
-   * internal numeric id. When provided, discovery focuses on these neurons
-   * before performing weighted selection.
+   * id. When provided, discovery focuses on these neurons before performing
+   * weighted selection.
    */
   discoveryFocusNeuronUUIDs: Array<number | string>;
 
@@ -540,8 +537,9 @@ export interface NeatArguments {
   discoveryBaseDirectory?: string;
 
   /**
-   * When true, skips the record phase if parquet files already exist in the discovery directory.
-   * Useful for debugging to re-run analysis on previously recorded data.
+   * When true, goes by the recording that is already in the discovery directory, if
+   * there is one, instead of making a new one. An earlier run only leaves one there
+   * with `discoveryDisableCleanup`. Useful for debugging the analysis.
    * Defaults to false (always record).
    */
   discoverySkipRecordPhase: boolean;
@@ -589,16 +587,10 @@ export interface NeatArguments {
   discoverySuccessCacheDir?: string;
 
   /**
-   * When true, the discovery failure cache is bypassed for the top-K candidates
-   * while a drought escalation is active (Issue #3072).
-   *
-   * The Rust discovery engine raises a drought signal — `noveltyEscalationActive`
-   * or `creatureDroughtAlarm` — when a creature has plateaued and no candidates
-   * have been accepted for an extended period. Normally `CandidateFiltering`
-   * drops failure-cache hits before Phase-1 evaluation, which can starve a
-   * plateaued creature of all candidates. When this option is enabled and a
-   * drought signal is present, the highest-value cached candidates are
-   * re-admitted for re-evaluation so the creature can escape the drought.
+   * Whether to try the best of the changes that failed before once more, one
+   * for each thread, when all that discovery finds for a creature has failed
+   * before (Issues #3072, #4591). The creature may have changed since then. With
+   * `false` nothing is tried until the entries in the failure cache expire.
    *
    * Defaults to true.
    */
@@ -610,20 +602,6 @@ export interface NeatArguments {
    * Defaults are applied in createNeatConfig().
    */
   discoveryReplayMaxSingles: number;
-
-  /**
-   * Maximum number of candidates to consider for pairwise replay combinations.
-   *
-   * Defaults are applied in createNeatConfig().
-   */
-  discoveryReplayMaxPairwise: number;
-
-  /**
-   * Maximum number of candidates to consider for triple replay combinations.
-   *
-   * Defaults are applied in createNeatConfig().
-   */
-  discoveryReplayMaxTriples: number;
 
   /**
    * When true, replay will explicitly verify baseline/candidate scores against the
@@ -1058,10 +1036,8 @@ export interface NeatArguments {
    * When `true` (default), the breeding loop skips parent candidates
    * whose serialised form fails to deserialise with a {@link
    * TopologyError}, logs a structured `[breed-skip-corrupt-parent]`
-   * warning, and tries the next candidate. After exhausting all
-   * candidates (capped at `min(10, populationSize)` retries), a
-   * recoverable {@link BreedExhaustionError} is raised so the caller
-   * can continue the rest of the batch.
+   * warning, and tries the next candidate. After 10 candidates, or when
+   * there are no more, the batch goes on with the next mother.
    *
    * When `false`, the legacy fail-fast behaviour is restored: the first
    * `TopologyError` propagates out of the breeding loop (useful for

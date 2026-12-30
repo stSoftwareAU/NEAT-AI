@@ -1,27 +1,30 @@
 # 🧬 Breeding corpora
 
-What the TypeScript answered when two creatures were compared and lined up for
-breeding, so the Rust in NEAT-AI-core can be checked against it (Issue #4474).
-The Rust has compared them since Issue #4477 and lined them up since Issue
-#4478.
+What the TypeScript answered when a father was lined up with a mother, so the
+Rust in NEAT-AI-core can be checked against it (Issue #4474). The Rust has done
+it since Issue #4478.
+
+Two folders have their own page: [crossover](crossover/README.md) and
+[schedule](schedule/README.md). How alike two parents are, and the choice of one
+parent, were recorded here too. Those cases are now in NEAT-AI-core, as
+`genetic_distance.json` and `parent_choice.json` in `neat-core/tests/golden`.
 
 | File                   | Pins                                                           | Gate                                |
 | ---------------------- | -------------------------------------------------------------- | ----------------------------------- |
-| `distance/cases.json`  | `geneticCompatibility` in `src/breed/GeneticCompatibility.ts`  | `test/breed/RustDistanceParity.ts`  |
 | `alignment/cases.json` | `createCompatibleFatherFromCreatures` in `src/breed/Father.ts` | `test/breed/RustAlignmentParity.ts` |
 
 ## 📌 A case
 
-| Field                         | Meaning                                                                                 |
-| ----------------------------- | --------------------------------------------------------------------------------------- |
-| `name`, `notes`               | what the case is and why the answer is what it is                                       |
-| `mother`, `father`            | the two creatures, as saved files name things: by UUID, never by number                 |
-| `syntheticAlignmentThreshold` | alignment only                                                                          |
-| `expected`                    | the number for distance, whichever parent comes first; the renamed father for alignment |
+| Field                         | Meaning                                                                 |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| `name`, `notes`               | what the case is and why the answer is what it is                       |
+| `mother`, `father`            | the two creatures, as saved files name things: by UUID, never by number |
+| `syntheticAlignmentThreshold` | how alike two neurons without a shared UUID must be                     |
+| `expected`                    | the renamed father                                                      |
 
-Compare `expected` exactly. The fractions are plain divisions of small whole
-numbers, and alignment does no arithmetic on a weight or a bias. The order of
-neurons and synapses in an aligned father is the father's own order.
+Compare `expected` exactly. Alignment does no arithmetic on a weight or a bias.
+The order of neurons and synapses in an aligned father is the father's own
+order.
 
 ## ⚠️ What a port has to know
 
@@ -34,7 +37,7 @@ neurons and synapses in an aligned father is the father's own order.
   them by a hash of their UUIDs. No case here turns on that.
 - **Files older than UUIDs are left out.** Core names their neurons
   `legacy-neuron-at-N`, and a match on such a name must not count as shared
-  ancestry. The TypeScript counted it in both.
+  ancestry. The TypeScript counted it.
 
 ## 🔁 Recording again
 

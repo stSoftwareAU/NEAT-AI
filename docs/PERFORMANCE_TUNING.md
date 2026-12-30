@@ -571,7 +571,7 @@ extension with optional GPU acceleration via Metal (macOS).
 | `discoverySampleRate`             | `0.2`   | Fraction of training data sampled (0–1, or -1 to disable) |
 | `discoveryRecordTimeOutMinutes`   | `5`     | Maximum recording phase duration                          |
 | `discoveryAnalysisTimeoutMinutes` | `10`    | Maximum analysis phase duration                           |
-| `discoveryBatchSize`              | `128`   | Records per batch sent to Rust                            |
+| `discoveryBatchSize`              | `128`   | Samples read between two looks at the chunk's size        |
 | `discoveryMaxNeurons`             | `6`     | Maximum neurons analysed per iteration                    |
 
 **Recommendations**:
@@ -581,8 +581,8 @@ extension with optional GPU acceleration via Metal (macOS).
   analysis.
 - **For large networks**, increase `discoveryAnalysisTimeoutMinutes` to 15–30.
   Analysis time grows with network complexity.
-- **For memory-constrained systems**, reduce `discoveryBatchSize` to 64 and
-  lower `discoveryRustFlushRecords` to flush data to Rust more frequently.
+- **For memory-constrained systems**, lower `discoveryRustFlushRecords` to write
+  the samples to disk more frequently.
 
 ### 🖥️ GPU Acceleration
 
@@ -647,14 +647,14 @@ NEAT-AI adaptively sizes the population dedicated to memetic fine-tuning.
 | `fineTunePopulation.basePopulationFraction` | `0.2`   | Starting fraction before adaptation       |
 
 **How it works**: The fine-tuning fraction automatically increases when
-backpropagation succeeds (improves creature fitness) and decreases when it
-fails. This is tracked over a rolling window of recent generations.
+fine-tuning succeeds (improves creature fitness) and decreases when it fails.
+This is tracked over a rolling window of recent generations.
 
 **Recommendations**:
 
 - The defaults work well for most scenarios.
-- **Increase `maxPopulationFraction` to 0.6** for problems where backpropagation
-  is highly effective (smooth fitness landscapes, continuous outputs).
+- **Increase `maxPopulationFraction` to 0.6** for problems where fine-tuning is
+  highly effective (smooth fitness landscapes, continuous outputs).
 - **Decrease `maxPopulationFraction` to 0.2** for problems where evolution is
   the primary driver (discrete outputs, deceptive landscapes).
 
@@ -804,8 +804,8 @@ Large data sets affect both training time and memory consumption.
 - **Backpropagation sample rate** (`trainingSampleRate`): Set below 1.0 to train
   on a sample of the records in each pass.
 - **Discovery flush thresholds**: For very large data sets, lower
-  `discoveryRustFlushRecords` and `discoveryRustFlushBytes` to flush data more
-  frequently, preventing memory spikes.
+  `discoveryRustFlushRecords` and `discoveryRustFlushBytes` to write samples to
+  disk more frequently, preventing memory spikes.
 
 ---
 
@@ -938,7 +938,7 @@ pressure event.
 1. Reduce `wasmCache.maxCachedActivations`.
 2. Enable `workerThreadCap` to limit worker memory.
 3. Lower `memory.warningThreshold` to trigger eviction earlier and more gently.
-4. Reduce `discoveryBatchSize` to lower peak memory during discovery.
+4. Reduce `discoveryRustFlushRecords` to lower peak memory during discovery.
 
 > [!NOTE]
 > A sudden drop in `currentSize` across multiple caches at the same time is a

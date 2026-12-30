@@ -271,7 +271,7 @@ export function traceJSON(creature: Creature): CreatureTrace {
 /** True when a UUID or remapped numeric key resolves to a different handle. */
 function keyNeedsConversion(
   key: string,
-  uuidToIntId: Map<string, number>,
+  uuidToIntId: ReadonlyMap<string, number>,
 ): boolean {
   return uuidToIntId.has(key) && uuidToIntId.get(key) !== Number(key);
 }
@@ -282,7 +282,7 @@ function keyNeedsConversion(
  */
 function snapshotNeedsConversion(
   memetic: MemeticWireData,
-  uuidToIntId: Map<string, number>,
+  uuidToIntId: ReadonlyMap<string, number>,
 ): boolean {
   if (Array.isArray(memetic.weights)) return true;
 
@@ -315,7 +315,7 @@ function snapshotNeedsConversion(
 /**
  * Issue #3682: bound the `ancestry` nesting arriving from untrusted model JSON.
  *
- * The write side (`addToAncestry` in `@blackbox/MemeticTrajectory.ts`) keeps at
+ * The write side (`next_ancestry` in NEAT-AI-core) keeps at
  * most {@link DEFAULT_ANCESTRY_DEPTH} ancestors, so anything this codebase
  * produces is already within the bound. The read side used to accept unbounded
  * nesting, which a hand-written model file could exploit to burn CPU and then
@@ -360,7 +360,7 @@ function truncateAncestryDepth(
  */
 function convertSnapshotInPlace(
   result: MemeticWireData,
-  uuidToIntId: Map<string, number>,
+  uuidToIntId: ReadonlyMap<string, number>,
 ): void {
   // Convert biases keys
   if (result.biases) {
@@ -445,7 +445,7 @@ function convertSnapshotInPlace(
  */
 function convertSnapshotTree(
   node: MemeticWireData,
-  uuidToIntId: Map<string, number>,
+  uuidToIntId: ReadonlyMap<string, number>,
   depth: number,
 ): void {
   convertSnapshotInPlace(node, uuidToIntId);
@@ -480,21 +480,13 @@ function convertSnapshotTree(
  * `owned` is true only when `memetic` is the private clone made here. When it
  * is false the result may still share objects with the caller's JSON, so a
  * caller that mutates it must copy it first (Issue #4062).
+ *
+ * @param uuidToIntId The runtime id of the neuron each wire UUID names.
  */
-function convertMemeticToIntIds(
+export function convertMemeticToIntIds(
   memetic: MemeticWireData,
-  creature: Creature,
-  uuidToIndex: Map<string, number>,
+  uuidToIntId: ReadonlyMap<string, number>,
 ): { memetic: MemeticInterface | MemeticWireData; owned: boolean } {
-  if (!memetic) return { memetic, owned: false };
-
-  const uuidToIntId = new Map<string, number>();
-  for (const [uuid, index] of uuidToIndex) {
-    if (index < creature.neurons.length) {
-      uuidToIntId.set(uuid, creature.neurons[index].id);
-    }
-  }
-
   // Bound the untrusted ancestry chain before anything walks or clones it.
   const bounded = truncateAncestryDepth(memetic, DEFAULT_ANCESTRY_DEPTH);
 
@@ -939,10 +931,15 @@ export function loadFrom(
   if (mergedDuplicateSynapses > 0) {
     creature.memetic = undefined;
   } else if (json.memetic && uuidToIndex.size > 0) {
+    const uuidToIntId = new Map<string, number>();
+    for (const [uuid, index] of uuidToIndex) {
+      if (index < creature.neurons.length) {
+        uuidToIntId.set(uuid, creature.neurons[index].id);
+      }
+    }
     const converted = convertMemeticToIntIds(
       json.memetic as unknown as MemeticWireData,
-      creature,
-      uuidToIndex,
+      uuidToIntId,
     );
     creature.memetic = converted.memetic as MemeticInterface;
     memeticOwned = converted.owned;

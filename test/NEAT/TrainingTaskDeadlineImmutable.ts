@@ -18,10 +18,12 @@ import { createNeatConfig } from "../../src/config/NeatConfig.ts";
 import type { TrainOptions } from "../../src/config/TrainOptions.ts";
 import { Creature } from "../../src/Creature.ts";
 import { CreatureUtil } from "../../src/architecture/CreatureUtils.ts";
-import { computeTimeoutTS } from "../../src/architecture/training/TrainingTimeout.ts";
 import { Neat } from "../../src/NEAT/Neat.ts";
 import { scheduleTraining } from "../../src/NEAT/NeatScheduling.ts";
-import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "../../src/NEAT/PerTaskTrainingTimeout.ts";
+import {
+  TRAINING_TASK_WATCHDOG_GRACE_MS,
+  trainingDeadline,
+} from "../../src/NEAT/PerTaskTrainingTimeout.ts";
 import { TrainingRegressionTracker } from "../../src/NEAT/TrainingRegressionTracker.ts";
 import type { WorkerHandler } from "../../src/multithreading/workers/WorkerHandler.ts";
 import type { ResponseData } from "../../src/multithreading/workers/WorkerHandler.ts";
@@ -71,7 +73,6 @@ function createStubNeat(
 ): Neat {
   const pool = {
     selectWorker: () => worker,
-    selectShortTaskWorker: () => undefined,
     getIdleWorkers: () => [],
   };
   return {
@@ -138,12 +139,12 @@ Deno.test("a worker that starts late cannot renew the task budget (Issue #4118)"
   const { options, clock } = schedule(5, 0, 3);
   // The worker derives its own timeout from the options when it dequeues the
   // task — DISPATCH_DELAY_MS after scheduling — exactly as `createEpochState`.
-  const workerTimeoutTS = computeTimeoutTS(
+  const { deadline } = trainingDeadline(
     clock.now(),
     options.trainingTimeOutMinutes ?? 0,
-    options.hardDeadlineTS,
+    { hard: options.hardDeadlineTS },
   );
-  assertEquals(workerTimeoutTS, T0 + 5 * MINUTE);
+  assertEquals(deadline, T0 + 5 * MINUTE);
 });
 
 Deno.test("an earlier run deadline wins over the task cap (Issue #4118)", async () => {

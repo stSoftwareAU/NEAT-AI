@@ -13,7 +13,7 @@ import {
  *
  * Issue #1397: Verify that the Neat constructor correctly initialises
  * all internal state including population, config, fitness, plateau
- * detector, fine-tune tracker, discovery replay queue, and worker pool.
+ * detector, fine-tune outcomes, discovery replay queue, and worker pool.
  */
 
 /** Helper to create a minimal data directory with valid training data. */
@@ -163,7 +163,7 @@ Deno.test("NeatConstruction: plateau detector is initialised", async () => {
   }
 });
 
-Deno.test("NeatConstruction: fine-tune tracker is initialised", async () => {
+Deno.test("NeatConstruction: no fine-tune outcome is recorded yet", async () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
 
@@ -174,10 +174,7 @@ Deno.test("NeatConstruction: fine-tune tracker is initialised", async () => {
 
     const neat = new Neat(2, 1, options, workers);
 
-    assert(
-      neat.fineTuneTracker !== undefined,
-      "Fine-tune tracker should be initialised",
-    );
+    assertEquals(neat.fineTuneOutcomes, []);
   } finally {
     await terminateWorkers(workers);
   }

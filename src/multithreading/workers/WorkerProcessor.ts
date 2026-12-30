@@ -23,9 +23,8 @@ import {
   getRandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
-import { basename, dirname, join } from "@std/path";
+import { dirname, join } from "@std/path";
 import { recordDirectory } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts";
-import { awaitDiscoveryCleanup } from "@discovery/DiscoveryCleanupBarrier.ts";
 import { toErrorMessage } from "@utils/ErrorSerialisation.ts";
 import type {
   DiscoverResult,
@@ -57,14 +56,13 @@ import type {
 import { getLogger } from "@utils/Logger.ts";
 import { clearForGc } from "@utils/ReleasableRef.ts";
 import { DatasetFileListCache } from "@architecture/DatasetFileListCache.ts";
-import { coreCompactVariants } from "@wasm/WasmCompactCreature.ts";
 
 type DiscoverResponsePayload = NonNullable<ResponseData["discover"]>;
 
 /**
  * Max removal candidates copied onto the worker→main wire payload (Issue #3774).
  *
- * CandidateFiltering only samples a small lowest-impact pool; transferring
+ * The choice of candidates only samples a small lowest-impact pool; transferring
  * thousands of removals (GRQ-25: 1,544) OOMed the isolate after analysis had
  * already finished. Keep the lowest-impact slice; the full set lives on disk
  * via {@link persistDiscoverResultCheckpoint}.
@@ -98,22 +96,12 @@ export function selectRemovalCandidatesForWire(
  *
  * An OOM while serialising the return payload then loses the message, not
  * hours of completed analysis — the checkpoint can be recovered from disk.
- *
- * GRQ #4609: the run directory this writes into is the one the discovery's own
- * `cleanUp()` removes, and that removal can still be in flight — the worker's
- * `mkdir` yields, the removal takes the directory away, and the write fails
- * `NotFound … writefile '.discovery/<uuid>/worker-result-checkpoint.json'` one
- * line after `cleanup complete`. The wait lives **here**, not at the call site,
- * so no caller of this function can reintroduce the race. The discovery ID is
- * the run directory name, which is the parent of the checkpoint file — see
- * {@link discoverResultCheckpointPath}.
  */
 export async function persistDiscoverResultCheckpoint(
   result: DiscoverResult,
   checkpointPath: string,
 ): Promise<void> {
   const runDirectory = dirname(checkpointPath);
-  await awaitDiscoveryCleanup(basename(runDirectory));
   await Deno.mkdir(runDirectory, { recursive: true });
   await Deno.writeTextFile(checkpointPath, JSON.stringify(result));
 }
@@ -154,7 +142,7 @@ export async function persistDiscoverResultCheckpointOrReport(
 /** Resolve the on-disk checkpoint path for a discovery session.
  *
  * `discoveryId` must be the **run directory name** — the full creature UUID
- * used by `DiscoverStructureBase.tempDir` (Issue #3790). A shortened
+ * that the search keeps its files under (Issue #3790). A shortened
  * `uuid.slice(-8)` here mkdir's a second top-level directory under the
  * discovery base and fails GRQ's "exactly one run directory" snapshot.
  */
@@ -180,7 +168,7 @@ export type BuildDiscoverResponseOptions = {
  * thread.
  *
  * Note (6-Jan-2026): This mapping must include all candidate groups we want the
- * parent `DiscoveryRunner` to evaluate and record in caches.
+ * parent to evaluate and record in caches.
  *
  * Issue #3774: `removalCandidates` are capped to
  * {@link DISCOVERY_WIRE_REMOVAL_CANDIDATE_CAP} (lowest impact first). When
@@ -520,12 +508,12 @@ export class WorkerProcessor {
         // transfer so an OOM while building/returning the payload does not
         // discard hours of completed analysis.
         // Issue #3790: the path must use the full creature UUID (the same
-        // run directory DiscoverStructureBase already created). result.ID
+        // run directory that the search used). result.ID
         // used to be uuid.slice(-8), which mkdir'd a second top-level dir
         // and failed GRQ's "exactly one run directory" snapshot.
-        // GRQ #4609: the write waits for this run's cleanup inside
-        // `persistDiscoverResultCheckpoint`, and a checkpoint that cannot be
-        // written no longer costs us the completed analysis.
+        // GRQ #4609: the search has cleaned up before it answers, and a
+        // checkpoint that cannot be written does not cost us the completed
+        // analysis.
         const checkpointPath = discoverResultCheckpointPath(
           CreatureUtil.makeUUID(creature),
           data.discover.config.discoveryBaseDirectory,
@@ -593,9 +581,8 @@ export class WorkerProcessor {
         const acc = new BreedingSubPhaseAccumulator();
 
         offspring = Offspring.breed(mother, father, {
-          geneticCompatibilityThreshold:
-            data.breed.geneticCompatibilityThreshold,
-          forwardOnly: data.breed.forwardOnly,
+          ...data.breed.options,
+          motherScore: data.breed.motherScore,
           subPhaseAccumulator: acc,
         });
 
@@ -625,16 +612,6 @@ export class WorkerProcessor {
         if (father) father.dispose();
         if (offspring) offspring.dispose();
       }
-    } else if (data.compactVariants) {
-      // Issue #4316: read before any await, because a direct caller releases
-      // the message's request as soon as `postMessage` returns.
-      const { request } = data.compactVariants;
-      const answer = coreCompactVariants(request);
-      return {
-        taskID: data.taskID,
-        duration: Date.now() - start,
-        compactVariants: { answer },
-      };
     } else {
       throw new Error("unknown message");
     }

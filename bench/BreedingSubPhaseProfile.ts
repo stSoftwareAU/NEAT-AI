@@ -8,7 +8,7 @@
  * accumulator access).
  *
  * Profiles three sub-operations:
- *   1. Parent selection (via FitnessRanking)
+ *   1. Parent selection (in Rust)
  *   2. Lining up the father, and the crossover in NEAT-AI-core
  *   3. Reading the child, and its checks
  *

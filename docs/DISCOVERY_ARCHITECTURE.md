@@ -52,8 +52,8 @@ flowchart LR
 
     subgraph host["TS host (Deno)"]
         H1["Creature.discoveryDir()"]:::ts
-        H2["RustDiscoveryInput<br/>creatureToRustFormat()<br/><b>UUID-only payload</b>"]:::ts
-        H3["RustDiscoveryOperations<br/>recordDiscovery() / analyzeParallel()"]:::ts
+        H2["exportJSON()<br/><b>UUID-only payload</b>"]:::ts
+        H3["DiscoverDirectory<br/>recordDirectory()"]:::ts
     end
 
     subgraph bridge["Deno FFI bridge"]
@@ -131,10 +131,12 @@ engine. Each candidate represents a single atomic modification to the creature.
 
 **Data flow:**
 
-1. **Rust FFI recording** — Training data is recorded to Parquet via the Rust
-   library (`recordDiscovery()`), capturing neuron activations and errors.
-2. **Rust FFI analysis** — GPU-accelerated parallel analysis
-   (`analyzeParallel()`) produces a `DiscoverResult` containing:
+1. **Recording** — The `neat-ai` crate (Rust) reads the training data, runs the
+   creature over a random part of it and writes each neuron's activations and
+   errors to Parquet.
+2. **Analysis** — The crate looks at some neurons at a time, on the GPU, until
+   the time is up or a pass finds something. `recordDirectory()` makes one call
+   for the recording and the analysis, and gets a `DiscoverResult` containing:
    - Synapse addition suggestions with expected score gains
    - Neuron addition suggestions with expected score gains
    - Squash (activation function) change suggestions
@@ -212,118 +214,68 @@ graph TD
     classDef replay fill:#1abc9c,stroke:#16a085,color:#fff
     classDef utilities fill:#34495e,stroke:#2c3e50,color:#fff
 
-    DR["DiscoveryRunner.ts\nMain orchestrator"]:::orchestrator
-    DRT["DiscoveryRunnerTypes.ts\nPipeline I/O types"]:::orchestrator
-    DRE["DiscoveryRunnerEvaluation.ts\nBatch evaluation + cache recording"]:::orchestrator
+    DR["DiscoveryRunner.ts\nChecks the options, then one call for a whole cycle"]:::orchestrator
 
-    DR --> DRT & DRE
+    subgraph crate["neat-ai crate (neat-ai/src/discovery/)"]
+        CY["cycle/\nBaseline, the best change,\nevaluation summary, archive"]:::orchestrator
+        RE["replay.rs\nTries what helped before on another creature"]:::replay
+        SE["search/\nRecording and analysis"]:::orchestrator
+        NC["construction/\nSingles, combinations, additions from\nthe success cache, descriptions, replay"]:::candidates
+        CS["candidate_selection.rs\nWhich changes to try"]:::filtering
+        CA["success_cache.rs, failure_cache.rs,\neviction.rs, subnetwork_index.rs\nWhat was tried before"]:::cache
+        SCO["scoring.rs\nScores creatures in threads"]:::orchestrator
 
-    subgraph candidates["Candidate Building"]
-        DC["DiscoveryCandidates.ts\nCandidate building coordinator"]:::candidates
-        NC["neat-ai crate (Rust), construction/\nSingles, combinations, additions from\nthe success cache, descriptions, replay"]:::candidates
-
-        DC --> NC
+        CY --> SE & NC & CS & CA & SCO
+        RE --> NC & CA & SCO
     end
 
-    subgraph filtering["Candidate Filtering"]
-        CF["CandidateFiltering.ts\nFailure-cache lookups, then the choice in Rust"]:::filtering
-    end
+    DRR["DiscoveryReplayRunner.ts\nOne call for a whole replay"]:::replay
 
-    subgraph caching["Cache Layer"]
-        SC["SuccessCache.ts\nSuccessful candidate storage"]:::cache
-        FC["FailureCache.ts\nFailed candidate lookup & storage"]:::cache
-        DCE["DiscoveryCacheEviction.ts\nCache pruning & retention"]:::cache
-        NA["neat-ai crate (Rust)\nCache keys, entries & eviction,\nchoice of candidates"]:::cache
+    DR --> CY
+    DRR --> RE
 
-        SC & FC & DCE --> NA
-    end
-
-    CF --> NA
-
-    subgraph diag["Diagnostics & Validation"]
-        DD["DiscoveryDiagnostics.ts\nPer-changeType success/failure rates"]:::diagnostics
-        DES["DiscoveryEvaluationSummary.ts\nPer-candidate evaluation records"]:::diagnostics
+    subgraph left["Still used by evolution"]
+        DC["DiscoveryCandidates.ts\nMakes one candidate"]:::candidates
         DF["DiscoveryFormatting.ts\nFormatting utilities"]:::diagnostics
         DPV["DiscoveryPostValidate.ts\nPost-evaluation validation"]:::diagnostics
     end
 
-    subgraph replayGroup["Replay System"]
-        RH["ReplayHelpers.ts\nCache replay utilities"]:::replay
-        DRR["DiscoveryReplayRunner.ts\nReplay orchestration"]:::replay
-        DRRT["DiscoveryReplayRunnerTypes.ts\nReplay type definitions"]:::replay
-
-        DRR --> RH & DRRT
-    end
-
-    DRR --> DC
+    DC --> NC
 
     subgraph utils["Utilities"]
-        PDQ["PriorityDiscoveryQueue.ts\nTask queue management"]:::utilities
-        BS["BrittlenessScorer.ts\nRobustness scoring"]:::utilities
-        NEI["NeuronErrorImpactEstimator.ts\nError impact estimation"]:::utilities
         DSM["DiskSpaceMonitor.ts\nPre-flight disk space checks"]:::utilities
         DT["DiscoveryTimeout.ts\nTimeout management"]:::utilities
         DCL["DiscoveryCleanup.ts\nPost-run cleanup"]:::utilities
-        DCBAR["DiscoveryCleanupBarrier.ts\nOrders writers after the removal"]:::utilities
     end
 
-    DR --> DC
-    DR --> CF
-    DR --> SC & FC & DCE
-    DR --> DD & DES & DF & DPV
-    DR --> DRR
-    DR --> PDQ & BS & NEI & DSM & DT & DCL & DCBAR
+    DR --> DSM
 ```
 
 #### 🧹 Run-directory lifecycle
 
-`.discovery/<uuid>/` belongs to one discovery run. `DataRecorder.runCleanup` may
-return the analysis **before** the recursive removal of that directory has
-finished, and the worker's next act is to write `worker-result-checkpoint.json`
-into it. Those two raced, and the write lost —
-`NotFound … writefile
-'.discovery/<uuid>/worker-result-checkpoint.json'` one
-line after `cleanup complete`, discarding a finished analysis (GRQ #4609).
+`.discovery/<uuid>/` belongs to one discovery run. The search
+(`neat-ai/src/discovery/search/folder.rs`) makes it, puts a lock file in it, and
+removes it **before** it answers. So the `worker-result-checkpoint.json` that a
+worker of `evolveDir()` writes there next is not removed with it (GRQ #4609). A
+removal that fails is tried three times, 50 ms apart, and then logged as an
+error with the names of what is left.
 
-The cleanup now publishes itself to `DiscoveryCleanupBarrier.ts`, and the
-checkpoint write waits on it — up to the bound described below:
+A checkpoint that cannot be written is logged at error level and reported as
+**no** checkpoint — `resultCheckpointPath` is omitted rather than naming a file
+that is not there — and the completed analysis is still returned on the wire.
 
-```mermaid
-sequenceDiagram
-    participant DR as DataRecorder
-    participant B as DiscoveryCleanupBarrier
-    participant FS as .discovery/&lt;uuid&gt;/
-    participant WP as WorkerProcessor
-    DR->>B: trackDiscoveryCleanup(uuid, cleanup)
-    DR-)FS: remove (recursive, may still be running)
-    DR-->>WP: DiscoverResult
-    WP->>B: awaitDiscoveryCleanup(uuid)
-    B-->>WP: removal finished
-    WP->>FS: mkdir + write worker-result-checkpoint.json
-```
+**Bounded cleanup (Issue #4280).** A step that does not end in time is left
+behind, and may still use the directory. The search gives it up to two seconds.
+After that it answers, says so in the log, and removes the directory once the
+step ends. Until then `recordDirectory()` keeps looking after the step: it is
+stopped when memory gets short, and the end of a worker waits for it, as for any
+native call.
 
-A write that still fails is logged at error level and reported as **no**
-checkpoint — `resultCheckpointPath` is omitted rather than naming a file that is
-not there — and the completed analysis is still returned on the wire.
-
-**Bounded cleanup (Issue #4280).** Writers wait for the cleanup's removal, but
-not for a cleanup abandoned while it is still draining in-flight data reads past
-its bound. `runCleanup` bounds its wait at the later of the analysis deadline
-and the cleanup start, plus `CLEANUP_DEADLINE_GRACE_MS` (2,000 ms), on both the
-success path and the error path. The barrier registration races the cleanup
-against that bound: at the bound, if `isDrainingForCleanup()` is still true
-(nothing removed yet), the barrier settles and the writer proceeds; once removal
-has started, the barrier keeps waiting for it (the writer's own wait is bounded
-at 60 s, `DISCOVERY_CLEANUP_WAIT_MS`). In the diagram, `B-->>WP` is therefore
-"removal finished, or cleanup abandoned while draining reads".
-
-Accepted consequence: if the abandoned reads settle later, the background
-cleanup goes on to remove `.discovery/<uuid>/` recursively, which can delete the
-`worker-result-checkpoint.json` written after the barrier was released, even
-though `resultCheckpointPath` was already reported. The result was already
-returned on the wire, and the checkpoint is only a safety net for a lost wire
-message, so this costs that net only in the double-fault case. A writer that
-waits past the 60 s barrier bound had the same exposure before.
+Accepted consequence: that late removal can delete the
+`worker-result-checkpoint.json` written in the meantime, even though
+`resultCheckpointPath` was already reported. The result was already returned on
+the wire, and the checkpoint is only a safety net for a lost wire message, so
+this costs that net only in the double-fault case.
 
 ### 🦀 `src/architecture/ErrorGuidedStructuralEvolution/` — Rust FFI & Structure Operations
 
@@ -331,74 +283,37 @@ waits past the 60 s barrier bound had the same exposure before.
 graph TD
     classDef ffi fill:#e07b53,stroke:#c0392b,color:#fff
     classDef structure fill:#3498db,stroke:#2980b9,color:#fff
-    classDef recording fill:#f39c12,stroke:#e67e22,color:#fff
-    classDef focus fill:#9b59b6,stroke:#8e44ad,color:#fff
-    classDef perf fill:#1abc9c,stroke:#16a085,color:#fff
+    classDef rust fill:#f39c12,stroke:#e67e22,color:#fff
     classDef logging fill:#34495e,stroke:#2c3e50,color:#fff
 
     subgraph rustFFI["Rust FFI Layer"]
         RD["RustDiscovery.ts\nBarrel re-export"]:::ffi
         RDT["RustDiscoveryTypes.ts\nComplete FFI type definitions"]:::ffi
-        RDI["RustDiscoveryInput.ts\nCreature to Rust format conversion"]:::ffi
         RDL["RustDiscoveryLibrary.ts\nLibrary loading & availability"]:::ffi
         RDO["RustDiscoveryOperations.ts\nFFI call wrappers"]:::ffi
 
-        RD --> RDT & RDI & RDL & RDO
+        RD --> RDT & RDL & RDO
     end
 
-    subgraph structureDisc["Structure Discovery"]
-        DS["DiscoverStructure.ts\nFacade / coordinator"]:::structure
-        DSA["DiscoverStructureAnalysis.ts\nAnalysis phase layer"]:::structure
-        DSR["DiscoverStructureRecording.ts\nRecording phase layer"]:::structure
-        DSB["DiscoverStructureBase.ts\nBase class"]:::structure
-        DST["DiscoverStructureTypes.ts\nDiscovery type definitions"]:::structure
-
-        DS --> DSA & DSR & DSB & DST
-    end
-
+    DDR["DiscoverDirectory.ts\nOne call for a whole search"]:::structure
+    DST["DiscoverStructureTypes.ts\nDiscovery type definitions"]:::structure
     CSC["CoordinatedStructuralCandidate.ts\nCoordinated operation types"]:::structure
-    DRS["DiscoverResult.ts\nFFI result wrapper"]:::structure
+    DRS["DiscoverResult.ts\nWhat a search found"]:::structure
+    CON["constants.ts\nPipeline constants"]:::logging
+    DTL["DiscoveryTeardownLatch.ts\nNo new call once a worker ends"]:::logging
 
-    subgraph dataRec["Data Recording"]
-        DRC["DataRecorder.ts\nRecording orchestration"]:::recording
-        DRR["DataRecorderRecording.ts\nRecording phase"]:::recording
-        DRA["DataRecorderAnalysis.ts\nPost-recording analysis"]:::recording
-        DDR["DiscoverDirectory.ts\nDirectory management"]:::recording
-        DDL["DiscoverDataLoading.ts\nData loading"]:::recording
+    subgraph crate["neat-ai crate (neat-ai/src/discovery/)"]
+        SEA["search/\nTime, memory, log and clean-up of a search"]:::rust
+        REC["recording/\nRecords the training data"]:::rust
+        FOC["focus.rs\nChooses the neurons to look at"]:::rust
+        ANA["analysis.rs\nBetter synapses and neurons (GPU)"]:::rust
+        SQA["squash_analysis.rs\nBetter activation functions"]:::rust
 
-        DRC --> DRR & DRA & DDR & DDL
+        SEA --> REC & FOC & ANA & SQA
     end
 
-    subgraph focusSel["Focus Selection"]
-        FS["FocusSelection.ts\nFocus neuron ranking & selection"]:::focus
-        FSR["FocusSelectionRanking.ts\nRanking algorithm"]:::focus
-        FSW["FocusSelectionWeighting.ts\nWeight computation"]:::focus
-        NI["NeuronImpact.ts\nNeuron impact analysis"]:::focus
-
-        FS --> FSR & FSW & NI
-    end
-
-    subgraph perfCache["Performance & Caching"]
-        RAC["RustAnalysisCache.ts\nAnalysis result caching"]:::perf
-        RFD["RustFlushDiagnostics.ts\nFlush operation diagnostics"]:::perf
-        SDB["SubmitDiscoveryRecordBatch.ts\nBatch recording submission"]:::perf
-        DP["DiscoveryPerformance.ts\nPerformance metrics"]:::perf
-    end
-
-    subgraph loggingGroup["Logging & Diagnostics"]
-        DDF["DiscoverDiagnosticFormatting.ts\nDiagnostic output formatting"]:::logging
-        DLG["DiscoverLogging.ts\nLogging utilities"]:::logging
-        DLC["DiscoverLoggingCore.ts\nCore logging"]:::logging
-        PD["PhaseDiagnostics.ts\nPhase-specific diagnostics"]:::logging
-        CON["constants.ts\nPipeline constants"]:::logging
-
-        DLG --> DLC
-    end
-
-    DS --> CSC & DRS
-    DS --> DRC & FS
-    DS --> RAC & RFD & SDB & DP
-    DS --> DDF & DLG & PD & CON
+    DDR --> DRS & DTL & RD & SEA
+    DRS --> DST & CSC & CON
 ```
 
 ### 🔀 Cross-Directory Data Flow
@@ -410,22 +325,32 @@ flowchart TD
     classDef cache fill:#2ecc71,stroke:#27ae60,color:#fff
     classDef data fill:#f39c12,stroke:#e67e22,color:#fff
 
-    subgraph archDir["src/architecture/ErrorGuidedStructuralEvolution/"]
-        RDO["RustDiscoveryOperations.ts"]:::arch
-        PQ["recordDiscovery() &rarr; Parquet files on disk"]:::data
-        AP["analyzeParallel() &rarr; DiscoverResult (suggestions)"]:::data
-
-        RDO --> PQ & AP
+    subgraph tsDir["src/ (TypeScript)"]
+        RUN["discovery/DiscoveryRunner.ts\nCreature.discoveryDir(): the whole cycle"]:::arch
+        DDR["architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts\nrecordDirectory(): the search alone, for evolveDir()"]:::arch
+        REP["discovery/DiscoveryReplayRunner.ts\nCreature.discoveryReplayDir(): what helped before"]:::arch
     end
 
-    subgraph discDir["src/discovery/"]
-        DCB["DiscoveryCandidates.ts\nbuildDiscoveryCandidates(creature, discoveryResult),\nmade by the neat-ai crate (Rust)"]:::disc
-        CFL["CandidateFiltering.ts\nfilterCandidatesForEvaluation(candidates, threadCount, config, deps)"]:::disc
-        DRE["DiscoveryRunnerEvaluation.ts\nevaluateDiscoveryTasks(candidates, workers)"]:::disc
-        CER["SuccessCache.ts / FailureCache.ts\ncacheEvaluationResults(results)"]:::cache
+    subgraph crate["neat-ai/src/discovery/ (Rust)"]
+        PQ["recording/\nParquet files on disk"]:::data
+        AP["analysis/\nwhat might help"]:::data
+        MAKE["construction/ and candidate_selection.rs\ncreatures with one change each"]:::disc
+        SCORE["scoring.rs\nscores them, with NEAT-AI-scorer"]:::disc
+        COMBO["cycle/mod.rs\ncombines what helped, and picks the best"]:::disc
+        CER["cycle/caches.rs\nsuccesses and failures"]:::cache
+        ARC["cycle/archive.rs\nwhat was tried"]:::cache
+
+        REPLAY["replay.rs\nmakes what helped before again"]:::disc
+
+        PQ --> AP --> MAKE --> SCORE --> COMBO --> CER
+        COMBO --> ARC
+        CER --> REPLAY --> SCORE
+        CER -. "not tried again, or tried first" .-> MAKE
     end
 
-    AP --> DCB --> CFL --> DRE --> CER
+    RUN --> PQ
+    DDR --> PQ
+    REP --> REPLAY
 ```
 
 ## 🔁 Candidate Lifecycle
@@ -446,7 +371,7 @@ stateDiagram-v2
     state "1. CREATION\nRust analysis suggests\na structural change" as S1
     state "2. APPLICATION\nChange applied to a clone\nof base creature\n(validate-then-fix)" as S2
     state "3. FILTERING\nFailure cache lookup\nCategory diversity\nWeighted sampling" as S3
-    state "4. EVALUATION\nScore on training data\nvia worker thread" as S4
+    state "4. EVALUATION\nScore on training data\nin a thread of its own" as S4
     state "5. CACHING\nSuccess &rarr; success cache\nFailure &rarr; failure cache" as S5
     state "Cached failure? Skip." as Skip
     state "Not selected? Discard." as Discard
@@ -490,6 +415,11 @@ stateDiagram-v2
 | `combo-add-remove`       | Phase 1         | Combined addition + removal                       |
 | `combo-add-change`       | Phase 1         | Combined addition + squash change                 |
 | `combo-best-of-category` | Phase 2         | Best candidate from each category                 |
+
+> [!NOTE]
+> A cycle combines only changes that helped by themselves. So it never proposes
+> `combo-add-remove`, `combo-add-change` or `combo-best-of-category` at present.
+> The crate can build them.
 
 ### ✂️ Hidden-neuron removal is NEAT-AI-core's (Issue #3975)
 
@@ -591,13 +521,6 @@ candidate.
 **De-duplication:** When a key collision occurs, the entry with the higher
 `candidateScore` is retained.
 
-**Query methods:**
-
-- `getSuccessfulRemovalNeuronIds()` — Returns UUIDs of neurons that were
-  successfully removed in past runs (used by cache-informed removal building).
-- `getSuccessfulRemovalDetails()` — Returns structured details including score
-  delta and timing for better prioritisation (#1733).
-
 **Archive:** an entry that no longer helps is moved to `obsolete/`, beside the
 success cache's own folder, and removed from there once it is old enough.
 
@@ -611,7 +534,7 @@ that, the wiring that was used the longest time ago is forgotten.
 
 The failure cache prevents re-evaluation of candidates known to produce no
 improvement. Lookups happen **before** evaluation slot allocation, so cached
-failures never waste worker time.
+failures never waste scoring time.
 
 **Caching rules:**
 
@@ -622,11 +545,10 @@ failures never waste worker time.
   resulting creature structure, not the combination recipe.
 
 Both caches, their keys, index and eviction are Rust, in this repository's
-`neat-ai` crate ([RUST_LIBRARY.md](RUST_LIBRARY.md)). `SuccessCache.ts`,
-`FailureCache.ts`, `SubnetworkHashIndex.ts` and `DiscoveryCacheEviction.ts` only
-call it. An entry is written to a temporary file and renamed into place, so a
-reader never sees half of one. A cache file that cannot be read stops the run
-with a `CACHE_UNUSABLE` error that names it.
+`neat-ai` crate ([RUST_LIBRARY.md](RUST_LIBRARY.md)). An entry is written to a
+temporary file and renamed into place, so a reader never sees half of one. A
+cache file that cannot be read stops the run with a `CACHE_UNUSABLE` error that
+names it.
 
 > [!NOTE]
 > **Entry metadata** includes prediction diagnostics — comparing expected vs
@@ -675,7 +597,7 @@ without waiting for Phase 2 combination building.
 
 ### 🗑️ Cache Eviction
 
-`DiscoveryCacheEviction.ts` manages cache size and retention:
+`eviction.rs` manages cache size and retention, at the end of a cycle:
 
 - **Pruning** removes the entries past their time to live, then the oldest ones
   until the cache is within its maximum number of entries.
@@ -687,12 +609,13 @@ without waiting for Phase 2 combination building.
 
 The choice is Rust, in the `neat-ai` crate's `candidate_selection.rs`. It
 allocates slots in stages that balance **evaluation budget** against
-**exploration breadth**. `CandidateFiltering.ts` looks the candidates up in the
-failure cache, draws the random numbers and calls it.
+**exploration breadth**. The cycle looks the candidates up in the failure cache
+first, and draws the random numbers from the `seed` option.
 
 **Stage 1 — Failure cache pre-filter:** Remove candidates matching cached
-failure keys before any slot allocation. This ensures failed candidates never
-consume evaluation capacity.
+failure keys before any slot allocation, so that they take nothing away from new
+ones. When every candidate failed before, the best are tried again, one for each
+thread (`discoveryFailureCacheBypassOnDrought`).
 
 **Stage 2 — Category diversity:** Reserve minimum slots per change type
 (configurable via `discoveryMinCandidatesPerCategory`). Categories include
@@ -708,7 +631,7 @@ Candidates with higher predicted gains are more likely to be selected.
 slot pool. The filter prefers **novel** removal candidates over those already
 present in the success cache, encouraging exploration of untested removals.
 
-**Slot budget:** Total evaluation slots scale with available workers:
+**Slot budget:** Total evaluation slots scale with the `threads` option:
 `maxCandidates = max(2 × threadCount, categoryCount)`.
 
 ## 📈 Discovery Diagnostics
@@ -723,69 +646,54 @@ across the pipeline.
 - Average score delta
 - Success rate percentage
 
-**Output:** Summary table logged at the end of each discovery run. Optionally
-persisted to `{archiveDir}/diagnostics.json` for trend analysis across runs.
+**Output:** Summary table logged at the end of each discovery run. It is also
+written to `diagnostics.json` in the run's archive folder, for trend analysis
+across runs.
 
 ## 🦀 Rust FFI Bridge
 
 The Rust FFI layer connects TypeScript to the
-[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) library
-for GPU-accelerated structural analysis.
+[NEAT-AI-Discovery](https://github.com/stSoftwareAU/NEAT-AI-Discovery) crate for
+GPU-accelerated structural analysis. The crate is part of NEAT-AI's own library,
+`libneat_ai`, which carries its C functions.
 
 ### 🖥️ FFI Operations
 
-| Function                  | Purpose                                        |
-| ------------------------- | ---------------------------------------------- |
-| `recordDiscovery()`       | Record training data to Parquet via Rust       |
-| `analyzeParallel()`       | Run GPU/CPU parallel analysis on recorded data |
-| `readDiscoveryRecords()`  | Read Parquet data for a specific neuron        |
-| `rankFocusNeurons()`      | Rank neurons by structural impact (no Parquet) |
-| `mergeDiscoveryParquet()` | Merge multiple Parquet files                   |
+| Function                 | Purpose                                                     |
+| ------------------------ | ----------------------------------------------------------- |
+| `recordDirectory()`      | Make one search: record the training data, then analyse it  |
+| `readDiscoveryRecords()` | Read a neuron's records from a recording. Only tests use it |
 
-All five operations return promises and must be awaited. Their native calls run
-off the isolate's event loop, so a parked discovery call cannot prevent delivery
-of training that has already finalised. The input buffer and library handle
-remain owned through native completion, result decoding and freeing.
+Both operations return promises and must be awaited. Their native calls run off
+the isolate's event loop, so a parked discovery call cannot prevent delivery of
+training that has already finalised. The input buffer and library handle remain
+owned through native completion, result decoding and freeing.
 
-Two further exports cover analysis memory (see
-[Analysis memory controls](#-analysis-memory-controls)):
-`getDiscoveryMemoryUsageBytes()` and `cancelAnalysisMemoryPressure()`.
+While a search runs, `recordDirectory()` looks in on it four times a second,
+with a second call (`discovery.look`). It says how much memory the isolate and
+the machine use, and gets the lines to log. Once the worker is about to end it
+also asks the search to stop.
 
-### 🔄 Data Conversion
+### 🔄 What an analysis is asked and answers
 
-`creatureToRustFormat()` converts a Creature instance to the FFI-compatible
-`RustRecordInput` format. This includes validation of data sizes and error
-counts — corrupt data (error counts exceeding `sampleCount × outputCount × 2`)
-is flagged with warnings.
+`neat-ai/src/discovery/analysis.rs` has the whole step: it makes
+NEAT-AI-Discovery's request, runs it, and turns the answer into findings and log
+lines. The search (`search/live.rs`) runs it, for each group of neurons.
 
-#### 📐 Wire shape of an analysis request (Issue #3886)
+- The step takes the creature as `exportJSON()` writes it, the recording, the
+  neurons by UUID, the cost's name, the deadline and the memory budget.
+- The crate gives NEAT-AI-Discovery the creature's own types and values, not
+  text. So a field that is missing or misspelt does not compile.
+- What the cost wants of the outputs comes from core's description of it (see
+  [`api/COSTS_AND_ACTIVATIONS.md`](./api/COSTS_AND_ACTIVATIONS.md)).
+- When an analysis fails, the log has the reason that NEAT-AI-Discovery gave,
+  and the search goes on without its findings. If none answered, the
+  `analysisOutcome` is `native-analysis-unavailable`. If only some of the first
+  pass did, it is `native-analysis-partial`.
+- An analysis that was stopped, by its deadline or by memory pressure, answers
+  with `cutShort`.
 
-Every request is serialised **flat** — `parquetFile`, `creature`, `focusNeurons`
-and the tuning knobs sit at the top level in camelCase. There is no
-`{ input: … }` envelope; Discovery deserialises the object as-is.
-
-The `creature` object is Discovery's `CreatureJson`, and its `input` / `output`
-widths are **required and must be `>= 1`**. Omit them and Discovery rejects the
-whole payload with `missing field 'input'` and `errorKind: "data_validation"` —
-before any analysis or GPU probing — which reads like an envelope mismatch but
-is a missing observation width nested inside `creature`.
-`creatureToRustFormat()` always emits both; hand-built payloads must too. Pinned
-by
-[`test/ErrorGuidedStructuralEvolution/AnalyzeParallelWireShape.ts`](../test/ErrorGuidedStructuralEvolution/AnalyzeParallelWireShape.ts).
-
-#### 🏷️ Wire spelling of `errorKind` (Issue #3892)
-
-Every structured failure carries an `errorKind` classifying it for retry
-decisions (Issue #2116). Discovery serialises the Rust enum `DiscoveryErrorKind`
-with `#[serde(rename_all = "snake_case")]`, so the value on the wire is
-`"gpu_permanent"` / `"data_validation"` — the Rust variant names
-(`GpuPermanent`, `DataValidation`) never leave the library. Compare against
-`RUST_DISCOVERY_ERROR_KINDS`
-([`src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts`](../src/architecture/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts)),
-which mirrors that enum, and narrow an incoming value with
-`isRustDiscoveryErrorKind` — a newer Discovery build may emit a kind the mirror
-does not yet list. Pinned by
-[`test/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts`](../test/ErrorGuidedStructuralEvolution/RustDiscoveryErrorKind.ts).
+`neat-ai/tests/analysis.rs` checks requests and answers against recorded ones.
 
 ### 📦 Library Management
 
@@ -805,8 +713,8 @@ does not yet list. Pinned by
 > [!NOTE]
 > `isRustDiscoveryEnabled()` requires the native library to be loadable. Backend
 > selection is automatic via wgpu (Metal on macOS, Vulkan on Linux, DX12 on
-> Windows), but an adapter **is** required: without one, `analyzeParallel()`
-> refuses every pass and discovery yields no proposals.
+> Windows), but an adapter **is** required: without one, the analysis refuses
+> every pass and discovery yields no proposals.
 
 ### Worker execution diagnostics
 
@@ -833,25 +741,20 @@ still apply when the response cannot be recovered.
 
 ### 🧠 Analysis memory controls
 
-`analyze_parallel` is a **non-blocking** FFI call (`nonblocking: true`, Issue
-#4126): while Rust is analysing, the calling isolate keeps its event loop, so it
-can run a timer, sample the heap, or evict a cache. The host still cannot stop
-the native analysis from TypeScript except through
-`cancel_analysis_memory_pressure()`, so it still has to hand Rust a budget up
-front. Three controls cover that (Issue #3432):
+A search is a **non-blocking** FFI call (Issue #4126): while Rust is analysing,
+the calling isolate keeps its event loop, so it can run a timer or evict a
+cache. Three controls keep the memory in bounds (Issue #3432):
 
-| Control                                              | Direction   | Role                                                                            |
-| ---------------------------------------------------- | ----------- | ------------------------------------------------------------------------------- |
-| `maxAnalysisMemoryMb` on `RustParallelAnalysisInput` | host → Rust | Budget in MB; Rust returns partial results near 90% of it. **Omit ⇒ no budget** |
-| `discovery_memory_usage_bytes()`                     | Rust → host | Rust allocator footprint, for logs and diagnostics                              |
-| `cancel_analysis_memory_pressure()`                  | host → Rust | Aborts an in-flight analysis under CRITICAL host pressure                       |
+| Control                             | Role                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------- |
+| The budget of an analysis           | In MB; the analysis answers early, near 90% of it. **None unless set**          |
+| `discovery_memory_usage_bytes()`    | What NEAT-AI-Discovery holds, for logs and diagnostics                          |
+| `cancel_analysis_memory_pressure()` | Aborts an analysis when the isolate or the process holds too much (`memory.rs`) |
 
 Configuration lives on `memory` in `NeatOptions`:
 
-- `memory.maxAnalysisMemoryMb` — the budget sent on every analysis request.
-  Defaults to `0`, which keeps the field **off the wire** entirely (Discovery
-  reads an absent field as "unbounded"; a literal `0` would starve the analysis
-  immediately, so the two are not interchangeable).
+- `memory.maxAnalysisMemoryMb` — the budget of every analysis. Defaults to `0`,
+  which gives it **no** budget.
 - `memory.nativeBudgetBytes` — the host's off-heap RSS budget, reused as the
   cancellation trigger alongside V8 CRITICAL pressure.
 
@@ -880,188 +783,144 @@ flowchart LR
     RES -->|invalid| WARN["warn + fall back to default"]
     OPT["memory.maxAnalysisMemoryMb option"] -->|wins| MERGE
     MERGE --> CFG["config.memory.maxAnalysisMemoryMb"]
-    CFG --> FFI["analyze_parallel({ maxAnalysisMemoryMb })"]
+    CFG --> FFI["budget of every analysis"]
 ```
 
-The cancellation flag inside NEAT-AI-Discovery is process-wide, which is what
-makes the interrupt possible: the evolve loop signals it from the host isolate
-while the analysis runs on a different thread of the same process. The call is
-`nonblocking: true`, so the host isolate is not held up while it waits.
+The search looks at the memory every second while an analysis runs. The isolate
+that started it is the only one that knows its heap, so it says every 250 ms how
+full that is.
 
 ```mermaid
 sequenceDiagram
-    participant Evolve as Evolve loop (host isolate)
-    participant Guard as DiscoveryAnalysisMemory
+    participant Host as recordDirectory() (worker isolate)
+    participant Search as The search (neat-ai crate)
     participant Rust as NEAT-AI-Discovery (analysis thread)
 
-    Evolve->>Rust: analyze_parallel({ maxAnalysisMemoryMb })
-    Note over Rust: Rust self-limits at ~90% of the budget<br/>and returns partial results
-    loop every second while the pass is awaited
-        Evolve->>Guard: signalDiscoveryMemoryPressure(memory config)
-        Guard->>Guard: sample heap + RSS
+    Host->>Search: discovery.discover (limits, first usage)
+    Search->>Rust: analyse, with a budget
+    Note over Rust: Limits itself at about 90% of the budget<br/>and answers with what it has
+    loop every 250 ms
+        Host->>Search: discovery.look (heap + RSS)
+        Search-->>Host: lines to log
+    end
+    loop every second while the analysis runs
         alt CRITICAL, or RSS > nativeBudgetBytes
-            Guard->>Rust: discovery_memory_usage_bytes()
-            Rust-->>Guard: allocator bytes
-            Guard->>Rust: cancel_analysis_memory_pressure()
-            Guard-->>Evolve: warn [DiscoveryMemory] … discovery=NNNMB
-            Rust-->>Evolve: partial result (memoryPressureCancelled)
+            Search->>Rust: cancel_analysis_memory_pressure()
+            Search->>Search: warn [DiscoveryMemory] … discovery=NNNMB
+            Rust-->>Search: what it has so far
         else healthy
-            Guard-->>Evolve: no action, no FFI call
+            Search->>Search: no action
         end
     end
+    Search-->>Host: DiscoverResult
 ```
 
-When a NEAT-AI-Discovery build predates these exports, the memory symbols are
-loaded on a **separate** `dlopen` handle so the core discovery symbols keep
-working; the missing surface is reported with a one-time warning and
-`cancelled: false` rather than being reported as a successful cancellation.
+### 🎯 Focus Neuron Selection (Rust)
 
-### 🎯 Focus Neuron Selection
+Before analysis, `neat-ai/src/discovery/focus.rs` chooses which neurons to look
+at. It goes in these steps:
 
-Before analysis, the pipeline selects which neurons to focus on. Selection uses
-weighted random sampling based on:
+1. NEAT-AI-Discovery ranks the neurons by **impact**: how much of the output
+   goes through each (0.0–1.0). It knows the creature's shape alone. Neurons
+   that an earlier pass looked at are left out here, so that each pass draws new
+   ones and a search ends early only when all had their turn (#4588).
+2. Each gets its **total error**, the absolute error that was added up during
+   the recording (Issue #3531).
+3. What a neuron could take off the creature's error is `totalError × impact`,
+   its potential. A neuron whose potential is below `costOfGrowth` is not looked
+   at.
+4. The rest are drawn at random, by weight. The weight is the potential beyond
+   the cost, squared, under the cap that the
+   [next section](#-diversity-floor-at-most-a-quarter-each-3074-4588) describes.
+   If no neuron has a weight, all have the same chance, and a warning says so.
 
-- **Total error** — Accumulated absolute error for the neuron (capped by maximum
-  output error).
-- **Impact** — How much the neuron affects outputs through outgoing synapse
-  weights (0.0–1.0).
-- **Weighted score** — `totalError × (impact + ε)` — drives roulette-wheel
-  selection.
+The ranking also finds the neurons that the creature may do without: those with
+hardly any impact. They are candidates for removal, not for a closer look.
 
-`rankFocusNeurons()` is **structure-only**: it never opens the discovery
-Parquet, so it supplies the structural `impact` but always reports
-`totalError: 0`. NEAT-AI therefore hydrates each ranked neuron's total error
-from the per-neuron absolute error accumulated locally during recording (Issue
-#3531). Without that hydration `totalError × impact` is zero for every
-candidate, so all of them fall below `costOfGrowth` and discovery adds nothing.
-When the ranking reports zero error and no recorded error exists either, the
-focus path warns rather than passing an unusable all-zero ranking on silently.
+When the ranking refuses the creature or cannot read it, the run stops with the
+reason. There is no second way to choose. `focus_trace.rs` writes
+`focus-selection.json` beside the recording, which says how each choice was made
+(see [`DISCOVERY_DIR.md`](./DISCOVERY_DIR.md#-focus-selection-analysis)).
 
-Low-impact neurons (impact < costOfGrowth) are flagged separately as removal
-candidates rather than analysis targets.
+No step can hold up a search for ever (Issue #4280). Each step of a pass runs on
+a thread of its own, and the search waits for it until its deadline and one
+second more. A step that has not ended by then is left behind, and the search
+answers with what it has found so far:
 
-Selection is raced against the analysis deadline plus the per-chunk grace (Issue
-#4280), because native ranking may never settle. On timeout the analysis loop
-logs a `focus selection still running` WARN, abandons the selection, and returns
-the candidates found so far; on the first pass the result's `analysisOutcome` is
-`analysis-timeout`. The abandoned selection stays tracked, so the bounded
-cleanup drains it in the background.
+| Step that does not end      | It may take until            | Line in the log (WARN)                   | `analysisOutcome`                    |
+| --------------------------- | ---------------------------- | ---------------------------------------- | ------------------------------------ |
+| Choice of the neurons       | The end of the analysis time | `focus selection still running`          | `analysis-timeout` on the first pass |
+| Better synapses and neurons | The end of the analysis time | `native combined analysis still running` | `stalled`                            |
+| Better activation functions | The end of the analysis time | `squash analysis still running`          | `stalled`                            |
 
-The native-path squash analysis of each chunk is raced the same way (Issue
-#4280), because it loads records per neuron and a read that never settles would
-hold the whole request. It is given the analysis deadline, not the per-chunk
-one, since the native combined analysis has already used the chunk's budget. On
-timeout the analysis loop logs a `squash analysis still running` WARN, abandons
-the squash, keeps the native candidates already mapped for that chunk, stops
-submitting further chunks, and reports `analysisOutcome` `stalled`. Because the
-squash now receives the analysis deadline, it can also stop itself at that
-deadline before the race fires, skipping any neuron it has not finished. It
-reports that cut, and on the first pass the result is `analysis-timeout`, never
-`completed`: the chunk's squash candidates are incomplete.
+What NEAT-AI-Discovery is given is shorter: its own deadline is that of the
+group of neurons. The search for activation functions can also stop itself at
+the end of the analysis time, and skips the neurons that it has not finished. If
+that happens on the first pass, the outcome is `analysis-timeout`, never
+`completed`. A step that was left behind is not cancelled, unless memory gets
+short. The [cleanup](#-run-directory-lifecycle) deals with it.
 
-The native combined analysis of each chunk is raced the same way (Issue #4280).
-The native call already receives the per-chunk deadline, so the JS race uses the
-analysis deadline plus grace only; racing at the per-chunk instant would clip a
-well-behaved return. When the promise never settles, the loop logs a
-`native combined analysis still running` WARN, abandons the call (the native
-work already running is not cancelled, and stays tracked for the bounded
-cleanup), stops before mapping any result for that chunk, and reports
-`analysisOutcome` `stalled`.
+A panic in a step is a failure of that step. Without an answer from the analysis
+of neurons, the search goes on, as it does without a GPU. When the choice of the
+neurons or the search for activation functions fails, the search fails, logs the
+error and removes its directory.
 
-#### 🪣 Diversity floor: water-fill cap and drought round-robin (#3074)
+#### 🪣 Diversity floor: at most a quarter each (#3074, #4588)
 
-The squared `error × impact` weighting above is deliberately aggressive, but on
-a **plateaued** network it lets a single neuron capture almost all of the wheel
-— on the GRQ-3 fixture (1673 neurons) one neuron held **~98%** of the weight.
-The nominally-distinct focus neurons then collapse onto the same target and the
-search stops exploring. Two mechanisms bound this concentration:
+The squared weighting above is deliberately aggressive, but on a **plateaued**
+network it lets a single neuron capture almost all of the wheel. The
+nominally-distinct focus neurons then collapse onto the same target and the
+search stops exploring. So no neuron keeps more than a quarter of the total
+weight. The heaviest are cut down to that, and the others keep the weight that
+they have, so that more error always means a better chance.
 
-- **Water-fill cap (always on).** Each neuron's roulette weight is _iteratively_
-  clipped down to at most a `1/N` share of the total (`N` = candidate count):
-  clip every weight above the running mean (`total / N`) to that mean, recompute
-  the total, and repeat until nothing exceeds the mean. At the fixed point the
-  heaviest neuron holds no more than `1/N` of the wheel, so it can no longer
-  dominate, while sub-mean weights keep their relative ordering so the tail
-  survives.
+The quarter is of the total **after** the cut. When one neuron is cut, the total
+gets smaller, and the next one can then have more than a quarter. `cap` in
+`neat-ai/src/discovery/focus.rs` therefore finds the one limit that is right for
+all that it cuts. With three neurons or fewer nobody can have so little, and all
+get the same.
 
-  > [!NOTE]
-  > **Negative result — why a naive single-pass clip is insufficient.** An
-  > earlier attempt clipped each weight to `1/N` in a single pass. That does
-  > **not** bound concentration when the tail mass is smaller than the mean:
-  > clipping the dominant weight lowers the total, which lowers the effective
-  > mean, so the (unchanged) dominant weight can still exceed a `1/N` share of
-  > the _new_ total. The iterative water-fill converges to the true fixed point;
-  > the single-pass clip does not. Do not replace the water-fill with a
-  > single-pass clip — it reintroduces the roulette-concentration bug.
+> [!NOTE]
+> **Negative results.** Clipping each weight to a `1/N` share in a single pass
+> does not bound the concentration, because the total falls with the clip.
+> Clipping to `1/N` again and again until it holds does bound it, but the only
+> weights for which it holds are equal ones. That was how it worked until #4588,
+> and the draw hardly followed the errors.
 
-- **`weightConcentrationRatio` metric.** The heaviest floored weight's share of
-  the total (in `[0, 1]`) is recorded on the focus-selection summary and written
-  to `focus-selection.json`, and surfaced in the discovery analysis logs with a
-  **⚠️** marker when it stays **≥ 0.5** (persistent concentration despite the
-  floor). See [`DISCOVERY_DIR.md`](./DISCOVERY_DIR.md) for the JSON field.
-
-- **Drought round-robin (drought-gated).** When `epochsSinceLastAccepted`
-  exceeds the drought threshold (`DEFAULT_FOCUS_DROUGHT_THRESHOLD`, default
-  **20**) the network is plateaued and even the floored roulette keeps
-  re-sampling the heavy neurons. Selection then abandons roulette and rotates
-  **deterministically** through the top `3 × count` ranked neurons, advancing
-  the start offset by the drought length so successive plateaued epochs explore
-  distinct targets. This path writes `selectionMethod: "round-robin-drought"`.
+The heaviest weight's share of the total after the cap, in `[0, 1]`, is the
+`weightConcentrationRatio`. It is written to `focus-selection.json` and to the
+analysis log, with a **⚠️** marker when it is **≥ 0.5**.
 
 ```mermaid
 flowchart TD
-    A["error × impact weights<br/>(squared, output-cap scaled)"] --> B{"drought?<br/>epochsSinceLastAccepted &gt; threshold"}
-    B -- "yes" --> C["round-robin across top 3×count<br/>rotate start offset by drought length"]
-    B -- "no" --> D["water-fill cap: clip each weight<br/>to ≤ 1/N share (iterate to fixed point)"]
-    D --> E["weightConcentrationRatio ≤ 1/N<br/>⚠️ logged if ≥ 0.5"]
+    A["error × impact, less the cost of growth<br/>(squared)"] --> D["cap: at most a quarter<br/>of the total each"]
+    D --> E["weightConcentrationRatio<br/>⚠️ logged if ≥ 0.5"]
     E --> F["weighted roulette selection"]
-    C --> G["focus-selection.json<br/>+ weightConcentrationRatio"]
-    F --> G
+    F --> G["focus-selection.json<br/>+ weightConcentrationRatio"]
 ```
 
-The cap is always on and solves the production concentration problem; the
-round-robin is an optional, drought-gated fallback exposed via a `diversity`
-argument on `selectNeuronsWeightedByError`.
+### 🧮 Better activation functions, and neurons beyond help (Rust)
 
-### 🧮 Remove-neuron gain estimation (propagation-aware, Rust-owned)
+`neat-ai/src/discovery/squash_analysis.rs` scores every activation function on
+what was recorded of a neuron, and suggests the one with the smallest error if
+that is better than what the neuron has.
 
-The expected score gain for a `remove-neuron` candidate is **estimated by the
-propagation-aware Rust estimator `estimate_remove_neuron_gain`**
-(NEAT-AI-Discovery), never by a JavaScript-local heuristic. The Deno side in
-`src/architecture/ErrorGuidedStructuralEvolution/DiscoverSquashAnalysis.ts`
-consumes an injected `RemoveNeuronGainEstimator` verbatim; when no estimate is
-injected the emitted gain is a **non-fabricated neutral `0`** (the benchmark
-sequencing signal that the Discovery estimate is not yet wired) — never a
-synthesised value.
-
-Note that gain and removal-eligibility are **separate**: over-threshold
-("harmful") neurons are still promoted for removal on error magnitude alone, so
-consuming a neutral `0` gain does not suppress the removal itself. Only the
-_gain value_ comes from the estimator.
+The same pass finds the neurons whose error is beyond reason (more than 1e10).
+No other activation function helps those, so they are candidates for removal.
+Their expected score gain is given as `0`: nobody has estimated it, and it is
+the error alone that has them removed. An estimate that takes the shape of the
+creature into account is `estimate_remove_neuron_gain` in NEAT-AI-Discovery.
 
 > [!CAUTION]
-> **Negative result — do NOT resurrect a local squash-error gain heuristic.** A
-> previous Deno-side sink synthesised the gain from squash error alone:
+> **Negative result — do NOT resurrect a local squash-error gain heuristic.** An
+> earlier version made up the gain from squash error alone:
 > `min(0.5, max(0.1, 0.1 + (excessMagnitude / 10) × 0.4))` where
 > `excessMagnitude = log₁₀(err) − log₁₀(1e10)`. That formula **ignored network
 > topology** — it turned a large squash error into a large _positive_ gain
 > regardless of how many layers separated the neuron from the output(s). For the
 > recorded `neuron-1802938338` failure it claimed `+0.17882921` while the
 > measured effect was `−0.000194` — roughly **920× too large and opposite in
-> sign**. A local, topology-blind gain estimate cannot be trusted; remove-neuron
-> gain must come from the propagation-aware Rust estimator, which accounts for
-> how a neuron's error actually propagates to the outputs.
-
-```mermaid
-flowchart LR
-    A["Over-threshold neuron<br/>err &gt; 1e10"] --> B{DiscoverSquashAnalysis}
-    B -->|"removal-eligible on<br/>error magnitude alone"| C[CandidateHarmfulNeuron]
-    B -->|"gain value"| D{RemoveNeuronGainEstimator<br/>injected?}
-    D -->|yes| E["Rust estimate_remove_neuron_gain<br/>propagation-aware"]
-    D -->|no| F["neutral 0<br/>(not-yet-wired signal)"]
-    E --> C
-    F --> C
-```
+> sign**. A local, topology-blind gain estimate cannot be trusted.
 
 ## 🔗 Related Issues
 
@@ -1072,8 +931,8 @@ flowchart LR
   historical success supplementation
 - **#1735** — Per-change-type discovery diagnostics (success rates, score
   deltas)
-- **#3074** — Focus-selection diversity floor: water-fill cap,
-  `weightConcentrationRatio` metric, and drought round-robin fallback
+- **#3074**, **#4588** — Focus-selection diversity floor, and the
+  `weightConcentrationRatio` metric
 - **#3432** — Analysis memory FFI wired into the `evolveDir` path:
   `maxAnalysisMemoryMb` sent on every analysis request,
   `discovery_memory_usage_bytes` surfaced in diagnostics, and

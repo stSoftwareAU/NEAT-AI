@@ -98,7 +98,7 @@ pub fn resolve(
 
 /// Options that NEAT-AI once had, and why each is gone. Passing over one would
 /// leave its caller believing that it still works.
-const REMOVED: [(&str, &str); 10] = [
+const REMOVED: [(&str, &str); 12] = [
     (
         "predictiveCoding",
         "predictive coding was removed from NEAT-AI; drop the option",
@@ -130,6 +130,16 @@ const REMOVED: [(&str, &str); 10] = [
         "sparseRatio",
         "the Rust trainer updates every neuron, so this option was removed from NEAT-AI (Issue \
          #4240); drop the option",
+    ),
+    (
+        "discoveryReplayMaxPairwise",
+        "replay does not try pairs of changes, so this option was removed from NEAT-AI (Issue \
+         #4592); drop the option",
+    ),
+    (
+        "discoveryReplayMaxTriples",
+        "replay does not try triples of changes, so this option was removed from NEAT-AI (Issue \
+         #4592); drop the option",
     ),
     (
         "customCost",

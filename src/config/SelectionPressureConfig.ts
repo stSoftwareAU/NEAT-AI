@@ -5,9 +5,8 @@
  * Selection pressure is one of the most direct levers on convergence speed:
  * stronger pressure exploits good genomes faster (quicker convergence, more
  * risk of premature convergence); weaker pressure explores longer. These
- * parameters were previously hardcoded in `src/methods/Selection.ts` and
- * `src/breed/AdaptiveTournamentSize.ts`; this config exposes them through the
- * standard `NeatOptions`/`NeatConfig` surface.
+ * parameters were previously hardcoded; this config exposes them through
+ * the standard `NeatOptions`/`NeatConfig` surface.
  *
  * Every default reproduces the prior hardcoded behaviour exactly, so existing
  * runs are unchanged unless a knob is overridden.
@@ -42,8 +41,8 @@ export interface SelectionPressureConfig {
 
   /**
    * Whether tournament size scales adaptively with population size. When
-   * `true` (default) the size is derived from `calculateAdaptiveTournamentSize`
-   * using the bounds below; when `false` the fixed `tournamentSize` is used.
+   * `true` (default) the size is derived from the number of creatures
+   * and the bounds below; when `false` the fixed `tournamentSize` is used.
    * Default: `true` (the prior behaviour from Issue #1019).
    */
   adaptiveTournament?: boolean;

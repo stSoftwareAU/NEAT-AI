@@ -22,9 +22,7 @@ import { neuronUuid } from "../neuron/NeuronSerialization.ts";
  * Runtime neuron id → canonical wire string (input-N, output-N, or neuron.uuid).
  * Used when serialising memetic state for any JSON that leaves the process.
  */
-function buildNeuronIdToWireUuidMap(
-  creature: Creature,
-): Map<number, string> {
+export function memeticNeuronNames(creature: Creature): Map<number, string> {
   const m = new Map<number, string>();
   for (const n of creature.neurons) {
     if (n.type === "input") {
@@ -73,7 +71,7 @@ function rejectUnreadable(
  */
 function canonicalBiases(
   biases: unknown,
-  idToUuid: Map<number, string>,
+  idToUuid: ReadonlyMap<number, string>,
   where: string,
 ): Record<string, number> {
   const next: Record<string, number> = {};
@@ -102,7 +100,7 @@ function canonicalBiases(
  */
 function canonicalWeightRows(
   weights: unknown,
-  idToUuid: Map<number, string>,
+  idToUuid: ReadonlyMap<number, string>,
   where: string,
 ): MemeticWeightWireRow[] {
   const rows: MemeticWeightWireRow[] = [];
@@ -164,7 +162,7 @@ function canonicalWeightRows(
  */
 function convertMemeticSnapshotToWireJson(
   node: MemeticWireData,
-  idToUuid: Map<number, string>,
+  idToUuid: ReadonlyMap<number, string>,
   where: string,
 ): void {
   const writable = node as unknown as Record<string, unknown>;
@@ -183,7 +181,7 @@ function convertMemeticSnapshotToWireJson(
  */
 function convertMemeticTreeToWireJson(
   node: MemeticWireData,
-  idToUuid: Map<number, string>,
+  idToUuid: ReadonlyMap<number, string>,
   where: string,
 ): void {
   convertMemeticSnapshotToWireJson(node, idToUuid, where);
@@ -206,6 +204,8 @@ function convertMemeticTreeToWireJson(
  * `test/fixtures/golden/README.md` ("The canonical memetic wire shape"); this
  * function is the only producer of it, and emits nothing else (Issue #3816).
  *
+ * @param idToUuid The name the record is to give each neuron. By default, the
+ *   one the creature's own JSON does.
  * @throws ValidationError (`MEMETIC`) when a snapshot carries a `weights` or
  * `biases` value of a type no engine can read, rather than putting it on the
  * wire.
@@ -213,8 +213,8 @@ function convertMemeticTreeToWireJson(
 export function convertMemeticExportToWireJson(
   creature: Creature,
   memetic: MemeticInterface,
+  idToUuid: ReadonlyMap<number, string> = memeticNeuronNames(creature),
 ): MemeticInterface {
-  const idToUuid = buildNeuronIdToWireUuidMap(creature);
   const raw = JSON.parse(JSON.stringify(memetic)) as MemeticWireData;
   convertMemeticTreeToWireJson(raw, idToUuid, "memetic");
   return raw as unknown as MemeticInterface;

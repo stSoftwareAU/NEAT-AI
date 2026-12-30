@@ -42,7 +42,7 @@ grounds for removal.
 
 ```mermaid
 flowchart LR
-    H["#3518 harness<br/>enumerateOptionKeys()"] --> INV["265 rows<br/>111 top-level + 154 nested"]
+    H["#3518 harness<br/>enumerateOptionKeys()"] --> INV["214 rows<br/>109 top-level + 105 nested"]
     A["Slices A–F<br/>#3519–#3524"] --> TAB["Merged table<br/>optionAuditRollup.ts"]
     INV --> REC{"reconcile()"}
     TAB --> REC
@@ -62,7 +62,7 @@ run on every CI build by
 
 ```bash
 deno run --allow-read scripts/option-audit-rollup.ts
-# 🔎 265 enumerated rows (111 top-level, 154 nested) · 265 classified
+# 🔎 214 enumerated rows (109 top-level, 105 nested) · 214 classified
 # ✅ zero coverage gaps — every option key is classified
 ```
 
@@ -77,7 +77,7 @@ in #3518 and #3525. The original figure came from a grep that skipped
 `readonly mutation: readonly MutationInterface[]`; the parser-backed harness saw
 the real 119, and its CI test pins that number. Every slice brief was written
 from the 118-key list, so **no slice classified `mutation`**. (The pinned count
-is **111** today, as executed removals have taken keys back out. See
+is **109** today, as executed removals have taken keys back out. See
 [Executed removals](#executed-removals).)
 
 This roll-up classified it with the slice method — `git grep`, exit code
@@ -99,16 +99,17 @@ reported as an orphan (`reconcile()` lists keys the source no longer has) and
 fails `test/scripts/OptionAuditRollup.ts`. The counts in this document therefore
 shrink as the campaign proceeds.
 
-| Issue | Key                                | Slice | Landed                                                                   |
-| ----- | ---------------------------------- | ----- | ------------------------------------------------------------------------ |
-| #3556 | `discoveryReplayDiagnostics`       | B     | Timing instrumentation and its `diagnostics` payload gone.               |
-| #3558 | `ensembleDiversity`                | C     | Parsed-but-never-read config and its 10 nested fields gone.              |
-| #3552 | `maxConns`, `maximumNumberOfNodes` | A     | Both `Mutator` growth guards gone; `maxSynapses` still caps.             |
-| #3553 | `enableRepetitiveTraining`         | A     | Repeat-training gate gone; the schedule guard is now unconditional.      |
-| #3559 | `novelty`                          | C     | Keep-or-remove decision resolved as remove; engine and 6 fields gone.    |
-| #3554 | `dnaSharingMode`                   | A     | Knob preset and `KnobTuningStrategy` gone; knob defaults inlined.        |
-| —     | `customCost`                       | A     | `IN USE` at audit time; removed once GRQ scored with `costName`.         |
-| #4240 | `trainingBatchSize`, `sparseRatio` | A     | Never read by the Rust trainer; removed and refused as `REMOVED_OPTION`. |
+| Issue | Key                                                       | Slice | Landed                                                                   |
+| ----- | --------------------------------------------------------- | ----- | ------------------------------------------------------------------------ |
+| #3556 | `discoveryReplayDiagnostics`                              | B     | Timing instrumentation and its `diagnostics` payload gone.               |
+| #3558 | `ensembleDiversity`                                       | C     | Parsed-but-never-read config and its 10 nested fields gone.              |
+| #3552 | `maxConns`, `maximumNumberOfNodes`                        | A     | Both `Mutator` growth guards gone; `maxSynapses` still caps.             |
+| #3553 | `enableRepetitiveTraining`                                | A     | Repeat-training gate gone; the schedule guard is now unconditional.      |
+| #3559 | `novelty`                                                 | C     | Keep-or-remove decision resolved as remove; engine and 6 fields gone.    |
+| #3554 | `dnaSharingMode`                                          | A     | Knob preset and `KnobTuningStrategy` gone; knob defaults inlined.        |
+| —     | `customCost`                                              | A     | `IN USE` at audit time; removed once GRQ scored with `costName`.         |
+| #4240 | `trainingBatchSize`, `sparseRatio`                        | A     | Never read by the Rust trainer; removed and refused as `REMOVED_OPTION`. |
+| #4592 | `discoveryReplayMaxPairwise`, `discoveryReplayMaxTriples` | B     | Never used by replay; removed and refused as `REMOVED_OPTION`.           |
 
 ### `fitnessSampleRate` and `seed`
 
@@ -126,7 +127,8 @@ it is input-only on `NeatOptions`, resolved at `NeatConfig.ts:208-217` into
 
 The roll-up counts one classification per row the harness enumerates. The slices
 counted "parent keys + fields" under slightly different conventions, so the
-per-slice totals shift:
+per-slice totals shift. The numbers here were last updated for #4240; the
+harness enumerates 214 rows today:
 
 | Slice     | Slice comment | Roll-up | Why                                                                                                                                               |
 | --------- | ------------: | ------: | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -231,8 +233,6 @@ set independently. Generated by
 | `discoverySuccessCacheDir`                    | B       | `IN USE`    | —     |                                                                                                               |
 | `discoveryFailureCacheBypassOnDrought`        | B       | `KEEP`      | —     |                                                                                                               |
 | `discoveryReplayMaxSingles`                   | B       | `KEEP`      | —     |                                                                                                               |
-| `discoveryReplayMaxPairwise`                  | B       | `KEEP`      | —     |                                                                                                               |
-| `discoveryReplayMaxTriples`                   | B       | `KEEP`      | —     |                                                                                                               |
 | `discoveryReplayVerifyScores`                 | B       | `IN USE`    | —     |                                                                                                               |
 | `discoveryReplayConcurrency`                  | B       | `KEEP`      | —     |                                                                                                               |
 | `discoveryReplayRescoreBaseline`              | B       | `IN USE`    | —     |                                                                                                               |

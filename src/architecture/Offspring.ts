@@ -5,12 +5,13 @@
  *
  * NEAT-AI-core makes the child (Issue #4479): it pairs the parents' neurons by
  * their stable UUIDs, never by position, so the same genome breeds consistently
- * across machines. This prepares the parents, hands core the random numbers, and
- * gives the child what core has no part in: its memetic record, and the proof
- * that it compiles.
+ * across machines, and says what the child remembers of them (Issue #4490). This
+ * prepares the parents, hands core the random numbers, and proves that the child
+ * compiles.
  */
 import { assert } from "@std/assert";
-import { memeticUpdate } from "@blackbox/MemeticUpdate.ts";
+import type { MemeticInterface } from "@blackbox/MemeticInterface.ts";
+import type { MemeticWireData } from "@blackbox/MemeticWireData.ts";
 import { Creature } from "@creature";
 import { TopologyError } from "@errors/TopologyError.ts";
 import { ValidationError } from "@errors/ValidationError.ts";
@@ -22,7 +23,6 @@ import { prepareCreatureForBreeding } from "@upgrade/Upgrade.ts";
 import { writeDiagnostics } from "@utils/Diagnostics.ts";
 import { getLogger } from "@utils/Logger.ts";
 import { applyCoreGraph } from "@compact/CoreGraphAdapter.ts";
-import { pruneOrphanMemeticReferences } from "@compact/CompactUtils.ts";
 import type { BreedingSubPhaseAccumulator } from "@breed/BreedingSubPhaseAccumulator.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
@@ -43,7 +43,11 @@ import {
   runProducerCompileProbe,
   setProducerStep,
 } from "@wasm/ProducerCompileGuard.ts";
-import { exportJSONUnchecked } from "@creature/CreatureSerialization.ts";
+import {
+  convertMemeticToIntIds,
+  exportJSONUnchecked,
+} from "@creature/CreatureSerialization.ts";
+import { convertMemeticExportToWireJson } from "@creature/MemeticWireExport.ts";
 
 /**
  * Issue #2648: Shallow-clone a parent and run `prepareCreatureForBreeding`
@@ -80,7 +84,7 @@ export function safelyPrepareParent(
   }
 }
 
-/** A parent as core reads it. Its memetic record is not for core. */
+/** A parent as core reads it. */
 function toCore(parent: Creature): NumberedCreature {
   const { input, synapses } = parent;
   const neurons: CreatureExport["neurons"] = [];
@@ -123,6 +127,11 @@ function toCore(parent: Creature): NumberedCreature {
       forwardOnly: parent.forwardOnly ? true : undefined,
       neurons,
       synapses: listed,
+      memetic: parent.memetic && convertMemeticExportToWireJson(
+        parent,
+        parent.memetic,
+        new Map(parent.neurons.map(({ id }, i) => [id, names[i]])),
+      ),
     },
     synapses: rows.subarray(0, length),
   };
@@ -142,7 +151,7 @@ function fromCore(
     lazyInitialization: true,
     feedbackEnabled: child.forwardOnly !== true,
   });
-  const ids = new Map<string | undefined, number>();
+  const ids = new Map<string, number>();
   const taken = new Set<number>();
   for (const parent of [mother, father]) {
     for (const neuron of parent.neurons) {
@@ -160,14 +169,14 @@ function fromCore(
   applyCoreGraph(creature, {
     ...child,
     neurons: child.neurons.map((neuron) => {
-      const id = ids.get(neuron.uuid) ?? nextNeuronId();
-      ids.set(neuron.uuid, id);
+      const id = ids.get(neuron.uuid!) ?? nextNeuronId();
+      ids.set(neuron.uuid!, id);
       return { ...neuron, id };
     }),
     synapses: child.synapses.map((synapse) => ({
       ...synapse,
-      fromId: ids.get(synapse.fromUUID),
-      toId: ids.get(synapse.toUUID),
+      fromId: ids.get(synapse.fromUUID!),
+      toId: ids.get(synapse.toUUID!),
     })),
   }, { mayAdd: true });
   for (let i = 0; i < rows.length; i += 4) {
@@ -181,6 +190,12 @@ function fromCore(
     );
   }
   creature.synapses.sort(compareSynapses);
+  if (child.memetic) {
+    creature.memetic = convertMemeticToIntIds(
+      child.memetic as MemeticWireData,
+      ids,
+    ).memetic as MemeticInterface;
+  }
   return creature;
 }
 
@@ -200,6 +215,11 @@ export class Offspring {
       geneticCompatibilityThreshold?: number;
       interSpeciesCrossoverThreshold?: number;
       forwardOnly?: boolean;
+      /**
+       * The mother's score, when she does not carry it. A child that inherits no
+       * memetic record remembers a mother who has one.
+       */
+      motherScore?: number;
       /** Issue #2284: Optional accumulator for sub-phase timing instrumentation. */
       subPhaseAccumulator?: BreedingSubPhaseAccumulator;
       /** Report before synchronous work so a watchdog can name a blocked step. */
@@ -232,11 +252,6 @@ export class Offspring {
     options.onStage?.("crossover-repair");
     const repairStartMs = acc ? Date.now() : 0;
     const offspring = fromCore(child, mother, father);
-    const parent = mother.memetic ? mother : father;
-    if (parent.memetic) {
-      offspring.memetic = memeticUpdate(parent, offspring);
-      if (offspring.memetic) pruneOrphanMemeticReferences(offspring);
-    }
     CreatureUtil.makeUUID(offspring);
     const compiles = Offspring.compiles(offspring, mother, father);
     if (acc) {
@@ -254,6 +269,7 @@ export class Offspring {
       geneticCompatibilityThreshold?: number;
       interSpeciesCrossoverThreshold?: number;
       forwardOnly?: boolean;
+      motherScore?: number;
     },
   ): NumberedCreature | undefined {
     const rng = getRandomNumberGenerator();
@@ -261,6 +277,7 @@ export class Offspring {
       {
         mother: toCore(mother),
         father: toCore(father),
+        motherScore: options.motherScore ?? mother.score,
         options: {
           geneticCompatibilityThreshold: options.geneticCompatibilityThreshold,
           interSpeciesCrossoverThreshold:

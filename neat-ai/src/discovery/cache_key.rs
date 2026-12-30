@@ -17,9 +17,6 @@ use crate::js_text::compact;
 
 /// The version of the format that candidates and cache files share. It starts
 /// every name, so a file of another version is never found.
-///
-/// Must equal `DISCOVERY_WIRE_SCHEMA_VERSION` in
-/// `src/discovery/DiscoveryWireFormat.ts`.
 pub const WIRE_SCHEMA_VERSION: u32 = 2;
 
 /// The longest name, without `.json`. File systems stop at 255 bytes.

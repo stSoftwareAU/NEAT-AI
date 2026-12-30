@@ -6,6 +6,7 @@
 //! part of it, so the same wiring in another creature gives the same pattern.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neat_core::{JsonObject, JsonValue};
 
@@ -93,6 +94,51 @@ impl SubnetworkIndex {
         if known.keys.is_empty() {
             self.patterns.remove(&oldest.remove());
         }
+    }
+}
+
+/// An index that several threads may use.
+#[derive(Debug, Clone, Default)]
+pub struct SharedIndex(Arc<Mutex<SubnetworkIndex>>);
+
+impl SharedIndex {
+    /// Files `entry` of a cache, which is about `change` to `base`. The index
+    /// holds up to `limit` entries, and starts anew when that is another number
+    /// than before.
+    pub fn file(
+        &self,
+        limit: usize,
+        base: &JsonObject,
+        change: &JsonObject,
+        entry: &JsonObject,
+    ) -> Result<(), Error> {
+        if let Some(key) = entry.get("key").and_then(JsonValue::as_str)
+            && let Some(uuid) = focal_neuron(change)
+            && let Some(pattern) = Wiring::new(base)?.pattern(uuid)?
+        {
+            let mut index = self.lock();
+            if index.limit != limit {
+                *index = SubnetworkIndex::new(limit);
+            }
+            index.insert(&pattern, key);
+        }
+        Ok(())
+    }
+
+    /// The keys of the entries about a neuron with one of `patterns`.
+    pub fn look_up(&self, patterns: &[String]) -> Vec<String> {
+        let mut index = self.lock();
+        let keys = patterns.iter().flat_map(|pattern| index.look_up(pattern));
+        keys.collect()
+    }
+
+    /// How many entries it holds.
+    pub fn count(&self) -> usize {
+        self.lock().count
+    }
+
+    fn lock(&self) -> MutexGuard<'_, SubnetworkIndex> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
