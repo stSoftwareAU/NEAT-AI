@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { shouldAbandonInFlight } from "@neat/HardDeadline.ts";
+import { isPastRunDeadline } from "@neat/HardDeadline.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
 import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
@@ -12,7 +12,7 @@ import {
 /**
  * The first generation is never abandoned — Issue #3940.
  *
- * `shouldStopStartingGenerations` has always refused to stop a run that has not
+ * The soft guard has always refused to stop a run that has not
  * completed a generation; the T+grace hard cap used to override that and hand
  * the caller a zero-generation result. The floor now lives in the one
  * chokepoint every enforcement path goes through
@@ -44,22 +44,22 @@ async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
   }
 }
 
-Deno.test("shouldAbandonInFlight: never fires before the first generation completes", () => {
+Deno.test("isPastRunDeadline: never fires before the first generation completes", () => {
   const deadline = 1_000_000;
   // Well past the cap, but nothing has been banked yet.
-  assertEquals(shouldAbandonInFlight(0, deadline, deadline + 60_000), false);
+  assertEquals(isPastRunDeadline(0, deadline, deadline + 60_000), false);
   // Same clock, one generation in hand.
-  assertEquals(shouldAbandonInFlight(1, deadline, deadline + 1), true);
+  assertEquals(isPastRunDeadline(1, deadline, deadline + 1), true);
 });
 
-Deno.test("shouldAbandonInFlight: unchanged once a generation is in hand", () => {
+Deno.test("isPastRunDeadline: unchanged once a generation is in hand", () => {
   const deadline = 1_000_000;
   // Before the cap: no abandon regardless of how many generations completed.
-  assertEquals(shouldAbandonInFlight(5, deadline, deadline - 1), false);
+  assertEquals(isPastRunDeadline(5, deadline, deadline - 1), false);
   // Exactly on the cap is not past it.
-  assertEquals(shouldAbandonInFlight(5, deadline, deadline), false);
+  assertEquals(isPastRunDeadline(5, deadline, deadline), false);
   // No cap configured.
-  assertEquals(shouldAbandonInFlight(5, 0, Number.MAX_SAFE_INTEGER), false);
+  assertEquals(isPastRunDeadline(5, 0, Number.MAX_SAFE_INTEGER), false);
 });
 
 Deno.test("abandonInFlightPastHardDeadline: refuses while no generation has completed", async () => {

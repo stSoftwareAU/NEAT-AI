@@ -10,7 +10,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { addTag } from "@stsoftware/tags/mod";
 import { Creature, type CreatureExport, CreatureUtil } from "../../mod.ts";
-import { allocateBreedingQuotas } from "@neat/BreedingQuotas.ts";
 import { Genus } from "@neat/Genus.ts";
 import { buildAdjustedFitnessMap } from "@breed/ParentSelection.ts";
 import { createNeatConfig } from "@config/NeatConfig.ts";
@@ -118,7 +117,7 @@ Deno.test(
 
     const totalSlots = 50;
     const minSpeciesSlots = 1;
-    const quotas = allocateBreedingQuotas(genus, totalSlots, minSpeciesSlots);
+    const quotas = genus.sharePlaces(totalSlots, minSpeciesSlots);
 
     // Total slots assigned must equal request.
     let total = 0;
@@ -176,7 +175,7 @@ Deno.test(
     genus.addCreature(makeCreature(0.0001, 11));
     genus.updateSpeciesStatistics();
 
-    const quotas = allocateBreedingQuotas(genus, 30, 1);
+    const quotas = genus.sharePlaces(30, 1);
     assertEquals(quotas.size, 2);
     quotas.forEach((q) => assert(q >= 1, `quota ${q} should respect floor`));
     let total = 0;
@@ -191,7 +190,7 @@ Deno.test(
     const genus = new Genus();
     for (let i = 0; i < 5; i++) genus.addCreature(makeCreature(1, 1));
     genus.updateSpeciesStatistics();
-    const quotas = allocateBreedingQuotas(genus, 0, 1);
+    const quotas = genus.sharePlaces(0, 1);
     assertEquals(quotas.size, 0);
   },
 );

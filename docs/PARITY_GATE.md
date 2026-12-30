@@ -193,6 +193,10 @@ Runs the TypeScript-side tests that cross the native boundary:
   creatures, the statistics and the places that Rust names. The rules, and that
   the keys are those of the TypeScript, are held by the crate's
   `src/species/tests.rs`, which step 3 runs.
+- `test/breed/FitnessSharing.ts`, and `PopulationBudget.ts`, `HardDeadline.ts`
+  and `PerTaskTrainingTimeout.ts` in `test/NEAT` — the budgets, which moved to
+  the `neat-ai` crate (Issue #4498): the places of each species and of each kind
+  of creature, when a run stops, and how long a training task may take.
 
 Step 3 holds these comparisons of discovery's parts with what the TypeScript
 recorded. The first three run twice: on the crate itself (`tests/`), and through
@@ -245,14 +249,16 @@ evaluation or damage an entry.
 > alignment of two parents (`RustAlignmentParity.ts`), the making of a child
 > (`RustCrossoverParity.ts`), the choice of parents
 > (`RustParentChoiceParity.ts`), fine tuning (`FineTuneCooperative.ts`), the
-> species (`Genus.ts`, `SpeciesPlateauDetector.ts`), Intelligent Design
-> (`ImproveSquashScan.ts`, `ImproveSquashCombine.ts`, `TacitKnowledge.ts`), the
-> discovery search (`RecordDirectoryAnalysisOutcome.ts`), and whole discovery
-> cycles and replays (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`) — these
-> are the only TS-side surfaces that cross the native boundary in a way that
-> could drift independently. The removed helpers had no remaining TS
-> implementation to compare against, so excluding them from the gate is correct.
-> The creature row goes when #4458 deletes the TypeScript `Creature`.
+> species (`Genus.ts`, `SpeciesPlateauDetector.ts`), the budgets
+> (`FitnessSharing.ts`, `PopulationBudget.ts`, `HardDeadline.ts`,
+> `PerTaskTrainingTimeout.ts`), Intelligent Design (`ImproveSquashScan.ts`,
+> `ImproveSquashCombine.ts`, `TacitKnowledge.ts`), the discovery search
+> (`RecordDirectoryAnalysisOutcome.ts`), and whole discovery cycles and replays
+> (`DiscoveryRunner.ts`, `DiscoveryReplayRunner.ts`) — these are the only
+> TS-side surfaces that cross the native boundary in a way that could drift
+> independently. The removed helpers had no remaining TS implementation to
+> compare against, so excluding them from the gate is correct. The creature row
+> goes when #4458 deletes the TypeScript `Creature`.
 
 ## Release checklist
 

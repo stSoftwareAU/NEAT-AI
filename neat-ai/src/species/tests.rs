@@ -212,3 +212,78 @@ fn a_lone_species_has_none_close_to_it() {
     genus.add("a", &plain(2, "TANH"));
     assert!(genus.closest("a", 3).is_none());
 }
+
+/// A genus of species that have these scores, one list for each. Gives the places by
+/// species, in the order of the lists.
+fn places(scores: &[&[f64]], places: u64, least: u64) -> Vec<u64> {
+    let mut genus = Genus::default();
+    let mut keys = Vec::new();
+    for (at, scores) in scores.iter().enumerate() {
+        for member in 0..scores.len() {
+            let species = genus.add(&format!("{at}-{member}"), &plain(at * 10 + 1, "TANH"));
+            if member == 0 {
+                keys.push(species.key.clone());
+            }
+        }
+    }
+    genus.measure(&scores.concat()).expect("statistics");
+    let given = genus.places(places, least);
+    let all: u64 = given.iter().map(|&(_, places)| places).sum();
+    assert!(all <= places, "{all} of {places} places");
+    let own = |key| given.iter().find(|&&(species, _)| species == key);
+    keys.iter()
+        .map(|key| own(key.as_str()).map_or(0, |&(_, places)| places))
+        .collect()
+}
+
+#[test]
+fn places_go_by_the_mean_score_after_the_least_of_each() {
+    assert_eq!(places(&[&[3.0, 3.0], &[1.0]], 10, 1), [7, 3]);
+    assert_eq!(places(&[&[3.0], &[1.0]], 8, 0), [6, 2]);
+    // The best member does not count for more than the mean.
+    assert_eq!(places(&[&[5.0, 1.0], &[3.0, 3.0]], 10, 1), [5, 5]);
+}
+
+#[test]
+fn a_species_of_no_worth_gets_only_the_least() {
+    assert_eq!(places(&[&[-5.0], &[1.0], &[1.0]], 11, 1), [1, 5, 5]);
+    assert_eq!(places(&[&[f64::NAN], &[2.0]], 6, 1), [1, 5]);
+}
+
+#[test]
+fn places_go_evenly_when_no_species_has_a_score_above_0() {
+    for scores in [0.0, -1.0, f64::NAN] {
+        let even = places(&[&[scores], &[scores], &[scores]], 11, 1);
+        assert_eq!(even.iter().sum::<u64>(), 11, "{scores}");
+        assert!(
+            even.iter().all(|places| [3, 4].contains(places)),
+            "{even:?}"
+        );
+    }
+}
+
+#[test]
+fn what_is_left_over_goes_to_those_who_miss_the_most() {
+    // Due are 1.25, 2.5 and 6.25 places.
+    assert_eq!(places(&[&[1.0], &[2.0], &[5.0]], 10, 0), [1, 3, 6]);
+}
+
+#[test]
+fn species_take_turns_when_there_are_too_few_places() {
+    let scores: [&[f64]; 3] = [&[1.0], &[50.0], &[3.0]];
+    assert_eq!(places(&scores, 0, 1), [0, 0, 0]);
+    assert_eq!(places(&scores, 6, 2), [2, 2, 2]);
+    let two = places(&scores, 2, 1);
+    let mut sorted = two.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, [0, 1, 1]);
+    let four = places(&scores, 4, 3);
+    let more = four.iter().position(|&places| places == 2);
+    // The key that comes first gets the odd one, whatever its score.
+    let mut keys: Vec<_> = (0..3)
+        .map(|at| (plain(at * 10 + 1, "TANH").likeness().key(), at))
+        .collect();
+    keys.sort();
+    assert_eq!(more, Some(keys[0].1));
+    assert!(Genus::default().places(5, 1).is_empty());
+}

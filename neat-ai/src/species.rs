@@ -206,6 +206,58 @@ impl Genus {
         Ok(())
     }
 
+    /// Shares `places` for children among the species that were measured. Each gets
+    /// `least`, and the others go by the mean score, where one of 0 or less gets none.
+    /// They go evenly when no species has more. When there are too few for that, the
+    /// species take turns, in the order of their keys.
+    pub fn places(&self, places: u64, least: u64) -> Vec<(&str, u64)> {
+        let mut species: Vec<_> = self.species.iter().collect();
+        let count = species.len() as u64;
+        if places == 0 || count == 0 {
+            return Vec::new();
+        }
+        let others = places.saturating_sub(least.saturating_mul(count));
+        if others == 0 {
+            species.sort_by(|a, b| a.key.cmp(&b.key));
+            let turns = (0..count).map(|at| places / count + u64::from(at < places % count));
+            let shares = species.iter().zip(turns).filter(|&(_, places)| places > 0);
+            return shares
+                .map(|(species, places)| (species.key.as_str(), places))
+                .collect();
+        }
+        let worth = |species: &Species| {
+            let Statistics { mean, adjusted, .. } = species.statistics;
+            let score = [mean, adjusted].into_iter().find(|score| score.is_finite());
+            score.map_or(0.0, |score| score.max(0.0))
+        };
+        let all: f64 = species.iter().map(|species| worth(species)).sum();
+        let due = |species: &Species| match all {
+            0.0 => (others / count) as f64,
+            _ => worth(species) / all * others as f64,
+        };
+        let mut left = others;
+        let mut shares: Vec<_> = species
+            .iter()
+            .map(|species| {
+                let due = due(species);
+                let whole = left.min(due as u64);
+                left -= whole;
+                (species.key.as_str(), least + whole, due.fract())
+            })
+            .collect();
+        // What is left over goes to those who miss the most, one each.
+        let mut order: Vec<_> = (0..shares.len()).collect();
+        order.sort_by(|&a, &b| {
+            let missed = shares[b].2.total_cmp(&shares[a].2);
+            missed.then_with(|| shares[a].0.cmp(shares[b].0))
+        });
+        for at in order.into_iter().take(left as usize) {
+            shares[at].1 += 1;
+        }
+        let shares = shares.into_iter();
+        shares.map(|(key, places, _)| (key, places)).collect()
+    }
+
     /// The species whose first member is nearest in size to a creature of `neurons`
     /// neurons, but for the one that the creature `uuid` is in. Of two that are as
     /// near it is the one with more members, or else the one that came first.

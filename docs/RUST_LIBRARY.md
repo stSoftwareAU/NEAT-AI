@@ -113,6 +113,10 @@ options of evolution
 #4457. [EVOLVE_OPTIONS.md](EVOLVE_OPTIONS.md) lists each of them. The species
 ([#4496](https://github.com/stSoftwareAU/NEAT-AI/issues/4496)) followed: which
 one a creature belongs to, how well each does, and which have stopped improving.
+So did the budgets
+([#4498](https://github.com/stSoftwareAU/NEAT-AI/issues/4498)): the places of
+each species and of each kind of creature, and how long a run and its training
+tasks may take.
 
 ## 🔌 The smallest public interface
 

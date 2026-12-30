@@ -33,6 +33,7 @@ use crate::options::{self, Environment, Host, RustScorer, Value};
 use crate::random::{self, SeededRandom};
 
 mod analysis;
+mod budget;
 mod construction;
 mod cycle;
 mod design;
@@ -88,10 +89,17 @@ pub fn answer(request: &str) -> Result<String, Error> {
         "tuning.result" => tuning::result(&request)?,
         "tuning.take" => tuning::take(&request)?,
         "tuning.end" => tuning::end(&request)?,
+        "budget.deadlines" => budget::deadlines(&request)?,
+        "budget.left" => budget::left(&request)?,
+        "budget.cap" => budget::cap(&request)?,
+        "budget.train" => budget::train(&request)?,
+        "budget.overdue" => budget::overdue(&request)?,
+        "budget.generation" => budget::generation(&request)?,
         "species.likeness" => species::likeness(&request)?,
         "species.add" => species::add(&request)?,
         "species.measure" => species::measure(&request)?,
         "species.closest" => species::closest(&request)?,
+        "species.places" => species::places(&request)?,
         "species.follow" => species::follow(&request)?,
         "species.share" => species::share(&request)?,
         "species.end" => species::end(&request)?,

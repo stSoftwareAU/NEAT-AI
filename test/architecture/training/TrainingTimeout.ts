@@ -1,17 +1,20 @@
 /**
  * Tests for the training timeout computation (Issue #2899).
  *
- * `computeTimeoutTS` is pure and `now`-injectable, so these tests assert on
+ * The caller says what time it is, so these tests assert on
  * computed timestamps with injected clock values — no elapsed-time
  * measurement (#2888 policy).
  */
 
 import { assertEquals } from "@std/assert";
-import { computeTimeoutTS } from "@architecture/training/TrainingTimeout.ts";
+import { trainingDeadline } from "@neat/PerTaskTrainingTimeout.ts";
 
 // A fixed, injected "now" — never Date.now().
 const NOW = 1_000_000_000_000;
 const MINUTE_MS = 60 * 1000;
+
+const computeTimeoutTS = (now: number, minutes: number, hard?: number) =>
+  trainingDeadline(now, minutes, { hard }).deadline;
 
 Deno.test("computeTimeoutTS - clamps to an earlier hard deadline", () => {
   // Relative budget would expire at NOW + 15 min, but the hard deadline is

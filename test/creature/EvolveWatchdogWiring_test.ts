@@ -18,7 +18,7 @@ import {
 } from "@architecture/DataSet.ts";
 import type { Logger } from "@utils/Logger.ts";
 import { DeDuplicator } from "@architecture/DeDuplicator.ts";
-import { computeHardDeadlineTS } from "@neat/HardDeadline.ts";
+import { runDeadlines } from "@neat/HardDeadline.ts";
 import { EpisodeAdapter, type StepResult } from "@creature/EpisodeAdapter.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
@@ -372,7 +372,7 @@ for (const entry of ["evolveDir", "evolveRL"] as const) {
     fn: async () => {
       const { armed, armWatchdog } = recordingArm();
       const start = Date.UTC(3000, 0, 1);
-      const hardDeadline = computeHardDeadlineTS(start, 1)!;
+      const hardDeadline = runDeadlines(start, 1).hard;
       let clock = start;
       let liveNeat: Neat | undefined;
       let heldDedup = false;

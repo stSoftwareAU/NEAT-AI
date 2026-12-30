@@ -23,11 +23,13 @@ import { Breed } from "@breed/Breed.ts";
 import { ParallelBreeding } from "@breed/ParallelBreeding.ts";
 import { buildCohortStdContext } from "@breed/ParentSelection.ts";
 import { takeMutationTurn } from "@mutate/MutationTurn.ts";
-import { allocateBreedingQuotas } from "@neat/BreedingQuotas.ts";
 import { Genus } from "@neat/Genus.ts";
 import { checkMemoryAndEvict, logMemoryUsage } from "@neat/MemoryMonitor.ts";
 import { createMemoryPressureSink } from "@neat/createMemoryPressureSink.ts";
-import { computePerTaskTimeoutMinutes } from "@neat/PerTaskTrainingTimeout.ts";
+import {
+  capTrainingMinutes,
+  minutesLeft,
+} from "@neat/PerTaskTrainingTimeout.ts";
 import { Mutator } from "@neat/Mutator.ts";
 import { mutateCooperatively } from "@neat/CooperativeMutation.ts";
 import type { EvolutionWork } from "@neat/EvolutionWork.ts";
@@ -620,18 +622,9 @@ export async function evolve(
 
   const error = getTag(fittest, "error");
   assert(error, "No error tag found");
-  let trainingTimeOutMinutes = 0;
-  if (neat.endTimeTS) {
-    // Issue #4231: `endTimeTS` is anchored on the run's clock, so the time left
-    // is read from that same clock. An injected clock far from the wall clock
-    // would otherwise hand discovery and training a budget of millions of minutes.
-    const diff = neat.endTimeTS - neat.runNow();
-    trainingTimeOutMinutes = Math.round(diff / 60_000);
-
-    if (trainingTimeOutMinutes < 1) {
-      trainingTimeOutMinutes = -1;
-    }
-  }
+  // Issue #4231: `endTimeTS` is anchored on the run's clock, so the time left is
+  // read from that same clock.
+  const trainingTimeOutMinutes = minutesLeft(neat.runNow(), neat.endTimeTS);
 
   if (previousFittestUUID !== fittest.uuid) {
     const simplified = simplify(fittest);
@@ -701,7 +694,7 @@ export async function evolve(
     // Issue #3053: cap each task's wall-clock budget so a single stuck task
     // cannot consume the entire remaining run. Discovery scheduling above
     // still uses the full remaining budget; only per-task training is capped.
-    const perTaskTimeoutMinutes = computePerTaskTimeoutMinutes(
+    const perTaskTimeoutMinutes = capTrainingMinutes(
       trainingTimeOutMinutes,
       neat.config.trainingTaskTimeoutMinutes,
     );
@@ -877,11 +870,7 @@ export async function evolve(
   // species_adjusted statistics computed earlier this generation are
   // the inputs.
   let speciesQuotas = neat.config.fitnessSharing.enabled && newPopSize > 0
-    ? allocateBreedingQuotas(
-      genus,
-      newPopSize,
-      neat.config.fitnessSharing.minSpeciesSlots,
-    )
+    ? genus.sharePlaces(newPopSize, neat.config.fitnessSharing.minSpeciesSlots)
     : undefined;
 
   // Issue #2454: Reduce or zero out breeding quotas for species that

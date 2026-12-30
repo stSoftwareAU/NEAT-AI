@@ -152,6 +152,10 @@ if [ "$RUN_DENO" = true ]; then
     test/NEAT/FineTuneCooperative.ts \
     test/NEAT/Genus.ts \
     test/NEAT/SpeciesPlateauDetector.ts \
+    test/breed/FitnessSharing.ts \
+    test/NEAT/PopulationBudget.ts \
+    test/NEAT/HardDeadline.ts \
+    test/NEAT/PerTaskTrainingTimeout.ts \
     test/intelligentDesign/ImproveSquashScan.ts \
     test/intelligentDesign/ImproveSquashCombine.ts \
     test/intelligentDesign/TacitKnowledge.ts \

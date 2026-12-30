@@ -1,7 +1,7 @@
 /**
  * Hard-deadline race helper — GRQ #4470, part of GRQ #4469.
  *
- * `computeHardDeadlineTS` (see `HardDeadline.ts`) says *when* a run must be
+ * `runDeadlines` (see `HardDeadline.ts`) says *when* a run must be
  * over; this module makes an `await` inside the evolve loop obey it. A
  * generation that wedges behind a discovery or training child that never
  * settles would otherwise pin the loop inside `neat.evolve()`, so no branch of
