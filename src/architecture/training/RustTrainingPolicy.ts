@@ -14,7 +14,11 @@
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { DatasetError } from "@errors/DatasetError.ts";
-import type { RustTrainDirErrorReason } from "@errors/RustTrainDirError.ts";
+import {
+  RustTrainDirError,
+  type RustTrainDirErrorReason,
+} from "@errors/RustTrainDirError.ts";
+import { TopologyError } from "@errors/TopologyError.ts";
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 import type {
   CreatureExport,
@@ -26,6 +30,31 @@ import {
   callNeatAiAbout,
   callNeatAiForCreatures,
 } from "@utils/NeatAiLibrary.ts";
+
+/**
+ * What `ask` answers.
+ *
+ * @throws RustTrainDirError `LIBRARY_MISSING` when the `libneat_ai` that was
+ *   found has no such call, as it is older than this package. Only the calls
+ *   that a training starts with need this.
+ */
+function fromMatchingLibrary<Answer>(ask: () => Answer): Answer {
+  try {
+    return ask();
+  } catch (error) {
+    if (
+      !(error instanceof TopologyError) ||
+      !error.message.includes("there is no call named")
+    ) throw error;
+    throw new RustTrainDirError(
+      `Training runs inside libneat_ai, but the one that was found cannot ` +
+        `train, so it is older than this package. Install the matching one ` +
+        `with \`./scripts/runlib.sh\` in the NEAT-AI repository, or point ` +
+        `NEAT_AI_LIB_PATH at it. The call failed with: "${error.message}".`,
+      "LIBRARY_MISSING",
+    );
+  }
+}
 
 /**
  * `training.dataset` found the dataset missing: the directory, or a `.bin` file
@@ -44,15 +73,17 @@ export function trainingDataset(
   recordBytes: number,
   disableRandomSamples?: boolean,
 ): { files: number; records: number; draws: number } | DatasetMissing {
-  return callNeatAi(
-    "training.dataset",
-    { dataDir, recordBytes, disableRandomSamples },
-    (message, path) =>
-      new DatasetError(
-        `training data could not be read: ${message}`,
-        "UNREADABLE",
-        path,
-      ),
+  return fromMatchingLibrary(() =>
+    callNeatAi(
+      "training.dataset",
+      { dataDir, recordBytes, disableRandomSamples },
+      (message, path) =>
+        new DatasetError(
+          `training data could not be read: ${message}`,
+          "UNREADABLE",
+          path,
+        ),
+    )
   );
 }
 
@@ -78,9 +109,8 @@ export function trainingCheck(
     sparseRatio,
     trainer,
   } = options;
-  const { refusal } = callNeatAi<{ refusal: TrainingRefusal | null }>(
-    "training.check",
-    {
+  const { refusal } = fromMatchingLibrary(() =>
+    callNeatAi<{ refusal: TrainingRefusal | null }>("training.check", {
       cost,
       trainer,
       forwardOnly,
@@ -90,7 +120,7 @@ export function trainingCheck(
         feedbackLoop,
         sparseRatio,
       },
-    },
+    })
   );
   return refusal ?? undefined;
 }
