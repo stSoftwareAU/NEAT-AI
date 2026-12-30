@@ -109,7 +109,8 @@ export function combineKnowledge(
  * Gets neurons that need to be tested based on combined knowledge.
  *
  * Returns neurons where the combined knowledge suggests a different squash
- * function than currently used.
+ * function than currently used. A frozen neuron keeps its squash, so it is not
+ * among them, nor is one that has the squash under another name.
  *
  * @param creatureExport - The creature export
  * @param combinedKnowledge - Combined tacit knowledge
@@ -119,11 +120,9 @@ export function getNeuronsToTest(
   creatureExport: CreatureExport,
   combinedKnowledge: TacitKnowledgeMap,
 ): NeuronExport[] {
-  const neurons = getValidNeuronSquashes(creatureExport);
-  const { squashes } = callNeatAi<{ squashes: TacitKnowledgeMap }>(
-    "design.neuronsToTest",
-    { neurons: Object.fromEntries(neurons), known: combinedKnowledge },
-  );
+  const { answer: { squashes } } = callNeatAiAbout<
+    { squashes: TacitKnowledgeMap }
+  >("design.neuronsToTest", creatureExport, { known: combinedKnowledge });
   return creatureExport.neurons.filter(({ uuid }) =>
     uuid && Object.hasOwn(squashes, uuid)
   );
@@ -131,6 +130,7 @@ export function getNeuronsToTest(
 
 /**
  * Applies squash changes from a neuron map to a creature and scores the result.
+ * A frozen neuron keeps its squash.
  *
  * @param creatureExport - The original creature export
  * @param neuronSquashMap - Map of neuron UUID to squash info
