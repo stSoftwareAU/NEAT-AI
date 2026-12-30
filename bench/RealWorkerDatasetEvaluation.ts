@@ -28,8 +28,9 @@ import {
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import { Fitness } from "@architecture/Fitness.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
+import { TestWorker } from "../test/_worker.ts";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -227,7 +228,7 @@ function createRealFitness(workerCount: number): {
 } {
   const workers: WorkerHandler[] = [];
   for (let i = 0; i < workerCount; i++) {
-    workers.push(new WorkerHandler(dataSetDir, "MSE", true));
+    workers.push(new TestWorker(dataSetDir, "MSE"));
   }
   const fitness = new Fitness(workers, 0.0001, false);
   return { fitness, workers };

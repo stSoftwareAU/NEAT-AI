@@ -30,12 +30,13 @@
 import { assert, assertEquals } from "@std/assert";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "@utils/Logger.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 const WAIT_MESSAGE = "Waiting for additional generation";
 
@@ -55,14 +56,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 /** Record every line the code under test logs, and stay silent otherwise. */
@@ -79,7 +73,7 @@ function captureLog(): { lines: string[]; restore: () => void } {
   return { lines, restore: () => setLogger(previous) };
 }
 
-Deno.test("finishUp: the wait logs once per credit, not once per poll (Issue #3823)", async () => {
+Deno.test("finishUp: the wait logs once per credit, not once per poll (Issue #3823)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   // Installed AFTER construction: the Neat constructor installs its own logger
@@ -117,11 +111,11 @@ Deno.test("finishUp: the wait logs once per credit, not once per poll (Issue #38
     );
   } finally {
     log.restore();
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("finishUp: a wait with no credits logs nothing at all (Issue #3823)", async () => {
+Deno.test("finishUp: a wait with no credits logs nothing at all (Issue #3823)", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   let log = { lines: [] as string[], restore: () => {} };
@@ -140,6 +134,6 @@ Deno.test("finishUp: a wait with no credits logs nothing at all (Issue #3823)", 
     );
   } finally {
     log.restore();
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

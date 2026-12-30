@@ -3,33 +3,39 @@ import type { NeatConfig } from "@config/NeatConfig.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import type { DiscoverResult } from "@architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts";
-import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
-import {
-  discoveryNativeLifecycleId,
-  discoveryTeardownReason,
-} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import { discoveryGpuDisabledReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
 import { focusNeuronUuids } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 import {
   closeRustLibrary,
   isRustDiscoveryEnabled,
   isRustGpuAvailable,
-  openWorkerDiscoveryGpuLifecycle,
+  openDiscoveryGpuLifecycle,
 } from "@architecture/ErrorGuidedStructuralEvolution/RustDiscoveryLibrary.ts";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { cleanOrphanedDiscoveryDirs } from "@discovery/DiscoveryCleanup.ts";
-import { longCall } from "@discovery/LongCall.ts";
+import { longCall, type LongCallNews } from "@discovery/LongCall.ts";
 import {
   defaultMemoryUsageProvider,
   resolveHeapLimit,
 } from "@neat/MemoryMonitor.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAiAboutAsync, INSTALL_NEAT_AI } from "@utils/NeatAiLibrary.ts";
+import {
+  callNeatAiAboutAsync,
+  INSTALL_NEAT_AI,
+  type Sender,
+} from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 const MINUTE = 60_000;
 
 /** The longest that recording or analysing may take. */
 const LONGEST = 60 * MINUTE;
+
+/** What a search is made on, and what it is told while it goes on. */
+export interface SearchBy extends Pick<LongCallNews, "enter" | "stop"> {
+  /** Makes the call of the library, when that is a pool of threads. */
+  sendBy?: Sender;
+}
 
 /**
  * Searches for structural improvements of one creature: records what it does
@@ -39,17 +45,14 @@ export async function recordDirectory(
   creature: Creature,
   dataDir: string,
   config: NeatConfig,
+  by: SearchBy = {},
 ): Promise<DiscoverResult> {
   const ID = CreatureUtil.makeUUID(creature);
   if (!isRustDiscoveryEnabled()) {
     if (config.verbose || config.log > 0) {
-      const teardown = discoveryTeardownReason();
       getLogger().warn(
-        `🔧 Discovery skipped: ${
-          teardown === undefined
-            ? `Rust discovery library not available. ${INSTALL_NEAT_AI}`
-            : `${teardown}.`
-        }`,
+        "🔧 Discovery skipped: Rust discovery library not available. " +
+          INSTALL_NEAT_AI,
       );
     }
     return { ID, analysisOutcome: "skipped-discovery-unavailable" };
@@ -59,6 +62,8 @@ export async function recordDirectory(
     creature,
     dataDir,
     config,
+    {},
+    by,
   );
   return { ID, ...answer };
 }
@@ -77,6 +82,7 @@ export async function callDiscovery<Answer>(
   dataDir: string,
   config: NeatConfig,
   fields: Record<string, unknown> = {},
+  { sendBy, ...news }: SearchBy = {},
 ): Promise<{ answer: Answer; creatures: Iterator<CreatureExport> }> {
   const folder = config.discoveryBaseDirectory ?? defaultFolder();
   cleanOrphanedDiscoveryDirs(folder);
@@ -121,8 +127,8 @@ export async function callDiscovery<Answer>(
           verbose: config.verbose || config.log > 0,
           seed: seedForElsewhere(),
           ...fields,
-        }),
-      { usage: memoryUsage },
+        }, sendBy),
+      { ...news, usage: memoryUsage },
     );
   } finally {
     await gpu.close();
@@ -175,20 +181,15 @@ interface Gpu {
   close(): Promise<void>;
 }
 
-/**
- * Finds the process that has the GPU. A worker is given one. Anyone else starts
- * one, which ends with the search.
- */
+/** Starts the process that has the GPU. It ends with the search. */
 async function openGpu(): Promise<Gpu> {
   const close = () => Promise.resolve();
-  const refused = discoveryGpuRefusalReason();
-  if (refused !== undefined) return { reason: refused, close };
+  const disabled = discoveryGpuDisabledReason();
+  if (disabled !== undefined) return { reason: disabled, close };
   if (!(await isRustGpuAvailable())) {
     return { reason: "GPU adapter not available", close };
   }
-  const given = discoveryNativeLifecycleId();
-  if (given !== undefined) return { lifecycle: given, close };
-  const own = openWorkerDiscoveryGpuLifecycle();
+  const own = openDiscoveryGpuLifecycle();
   if (own === undefined) return { reason: "GPU process unavailable", close };
   return {
     lifecycle: own.id,

@@ -421,7 +421,7 @@ export class Neat {
 
     // Issue #2245: Use fast-pool workers for fitness evaluation when available.
     // Fast-pool workers are dedicated to evaluation and never run discovery
-    // or training, eliminating the need for isRunningLongTask() filtering.
+    // or training.
     this.fitness = new Fitness(
       fastHandlers,
       this.config.costOfGrowth,
@@ -432,10 +432,6 @@ export class Neat {
       // scorer so the native scorer computes the same cost as the TS
       // training loop instead of silently defaulting to MSE.
       this.config.costName,
-      // Issue #3854: the batch scorer bypasses the workers, so it cannot apply
-      // the `outputRanges` penalty; that keeps the generation on the
-      // per-creature worker path.
-      this.config.outputRanges,
       // Issue #3865: hand fitness the run's resolved scorer config so the batch
       // call site reads the same value the per-creature path is given, instead
       // of each re-deriving it from the environment.

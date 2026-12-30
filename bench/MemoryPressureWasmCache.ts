@@ -36,12 +36,13 @@ import {
   setWasmCompilationCacheSize,
 } from "@wasm/WasmCompilationCache.ts";
 import { Fitness } from "@architecture/Fitness.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   checkMemoryAndEvict,
   type MemoryCheckResult,
 } from "@neat/MemoryMonitor.ts";
 import { getLogger } from "@utils/Logger.ts";
+import { TestWorker } from "../test/_worker.ts";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -167,7 +168,7 @@ const dataset = generateDataset();
 const dataSetDir = makeDataDir(dataset, PARTITION_BREAK);
 
 function createRealFitness(): { fitness: Fitness; workers: WorkerHandler[] } {
-  const workers = [new WorkerHandler(dataSetDir, "MSE", true)];
+  const workers = [new TestWorker(dataSetDir, "MSE")];
   const fitness = new Fitness(workers, 0.0001, false);
   return { fitness, workers };
 }

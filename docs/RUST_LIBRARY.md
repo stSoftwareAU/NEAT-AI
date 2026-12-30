@@ -122,11 +122,11 @@ tasks may take. Then came the breeding of a generation
 they are, who breeds with whom, and in which order. The latest is the saving of
 the population ([#4504](https://github.com/stSoftwareAU/NEAT-AI/issues/4504)).
 
-Native Rust callers use the public `training` modules for dataset policy,
-settings, requests, outcomes, finalisation, capability negotiation and trace
-alignment. The JSON handlers call those same functions. The host still supplies
-the engine and live-creature adapters; shared newborn-grace arithmetic is
-re-exported from core rather than copied.
+Native Rust callers use the public `training` modules: `training::run` trains a
+creature from a folder of data, and the others hold the dataset policy,
+settings, outcomes, finalisation and trace alignment. The JSON handlers call
+those same functions. The host still supplies the live-creature adapters; shared
+newborn-grace arithmetic is re-exported from core rather than copied.
 
 ### What a run can be resumed from
 
@@ -244,12 +244,13 @@ Both routes are in use today.
 
 - **One native library, not one per engine.** `libneat_ai` holds the crate and
   the engines that it calls. When a step moves to the crate, TypeScript stops
-  opening that engine's own library. NEAT-AI-Discovery is the first engine in it
-  ([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)).
-- **The backpropagation engine is still opened by TypeScript.**
-  NEAT-AI-Backpropagation v0.1.79 pins NEAT-AI-core v0.50.14, and the crate pins
-  v0.50.21. The two must be the same to link them into one library, so the
-  engine is not linked into `libneat_ai` yet.
+  opening that engine's own library. NEAT-AI-Discovery was the first engine in
+  it ([#4471](https://github.com/stSoftwareAU/NEAT-AI/issues/4471)), and
+  NEAT-AI-Backpropagation is the second
+  ([#4620](https://github.com/stSoftwareAU/NEAT-AI/issues/4620)).
+- **The engines and the crate pin the same NEAT-AI-core.** Otherwise the library
+  would hold two copies of it, and a creature from one is not the same type as a
+  creature from the other.
 - **It is installed like the other engines.** `./scripts/runlib.sh` builds the
   library and puts it in `~/.cargo/lib/`. `NEAT_AI_LIB_PATH` names another
   place. The package on JSR does not carry it.

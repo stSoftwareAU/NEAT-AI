@@ -1,4 +1,4 @@
-//! The request the trainer is given. The caller adds the creature.
+//! The request the trainer is given, but for the creature.
 
 use super::settings::Settings;
 use crate::js_text::trim;
@@ -22,13 +22,21 @@ pub struct Config<'a> {
     pub maximum_weight_adjustment_scale: f64,
 }
 
-/// What the loaded trainer can do beyond the basics.
+/// What a trainer can do beyond the basics.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Library {
     /// It stops itself at a deadline.
     pub deadline: bool,
     /// It stops at a target error.
     pub target_error: bool,
+}
+
+impl Library {
+    /// The trainer that this library has inside it.
+    pub const BUILT_IN: Self = Self {
+        deadline: true,
+        target_error: true,
+    };
 }
 
 /// What a request is built from.
@@ -42,8 +50,6 @@ pub struct Plan<'a> {
     pub config: Config<'a>,
     /// The folder of training data.
     pub training_data: &'a str,
-    /// The folder the trainer writes to.
-    pub output_dir: &'a str,
     /// Where the trainer keeps traces, when asked for.
     pub trace_store: Option<&'a str>,
     /// The name of the cost.
@@ -58,8 +64,6 @@ pub struct Plan<'a> {
     pub seed_override: Option<f64>,
     /// A step scale set by hand. One of zero or less is ignored.
     pub step_scale_override: Option<f64>,
-    /// What the loaded trainer can do.
-    pub library: Library,
 }
 
 /// A request, as the trainer reads it.
@@ -105,8 +109,9 @@ pub struct TrainRequest<'a> {
     pub target_error: Option<f64>,
 }
 
-/// The request for `plan`.
-pub fn build(plan: Plan<'_>) -> TrainRequest<'_> {
+/// The request for `plan`, for a trainer that can do what `library` says and
+/// writes to `output_dir`.
+pub fn build<'a>(plan: Plan<'a>, output_dir: &'a str, library: Library) -> TrainRequest<'a> {
     let Settings {
         iterations,
         target_error,
@@ -116,7 +121,7 @@ pub fn build(plan: Plan<'_>) -> TrainRequest<'_> {
     let config = plan.config;
     TrainRequest {
         training_data: plan.training_data,
-        output_dir: plan.output_dir,
+        output_dir,
         epochs: iterations,
         max_records: (rate < 1.0).then(|| (plan.records * rate).ceil().max(1.0)),
         seed: match plan.seed_override {
@@ -139,12 +144,12 @@ pub fn build(plan: Plan<'_>) -> TrainRequest<'_> {
             _ => 0.01,
         },
         trace_store: plan.trace_store.map(trim).filter(|store| !store.is_empty()),
-        deadline_epoch_ms: (plan.library.deadline && timeout_ts > 0.0).then(|| timeout_ts.floor()),
+        deadline_epoch_ms: (library.deadline && timeout_ts > 0.0).then(|| timeout_ts.floor()),
         // MSE is the trainer's default, so a trainer without costs takes it.
         cost: Some(plan.cost).filter(|&cost| cost != "MSE"),
         ordinary: plan.trainer == Some("ordinary"),
         output_weights: plan.output_weights,
-        target_error: plan.library.target_error.then_some(target_error),
+        target_error: library.target_error.then_some(target_error),
     }
 }
 
@@ -171,7 +176,6 @@ mod tests {
                 maximum_weight_adjustment_scale: 3.0,
             },
             training_data: "/data",
-            output_dir: "/out",
             trace_store: None,
             cost: "MSE",
             trainer: None,
@@ -179,7 +183,6 @@ mod tests {
             drawn_seed: 4000.0,
             seed_override: None,
             step_scale_override: None,
-            library: Library::default(),
         }
     }
 
@@ -206,7 +209,7 @@ mod tests {
             output_weights: None,
             target_error: None,
         };
-        assert_eq!(build(plan()), expected);
+        assert_eq!(build(plan(), "/out", Library::default()), expected);
     }
 
     #[test]
@@ -218,11 +221,7 @@ mod tests {
         full.cost = "MAE";
         full.trainer = Some("ordinary");
         full.output_weights = Some(vec![1.0, 0.5]);
-        full.library = Library {
-            deadline: true,
-            target_error: true,
-        };
-        let request = build(full);
+        let request = build(full, "/out", Library::BUILT_IN);
         assert_eq!(request.learning_rate_strategy, "warmRestart");
         assert_eq!(request.deadline_epoch_ms, Some(5000.0));
         assert_eq!(request.trace_store, Some("/traces"));
@@ -237,10 +236,13 @@ mod tests {
         for (deadline, timeout_ts) in [(false, 5000.0), (true, 0.0)] {
             let mut plan = plan();
             plan.settings.timeout_ts = timeout_ts;
-            plan.library.deadline = deadline;
+            let library = Library {
+                deadline,
+                target_error: false,
+            };
             plan.trace_store = Some(" \t ");
             plan.trainer = Some("other");
-            let request = build(plan);
+            let request = build(plan, "/out", library);
             assert_eq!(request.deadline_epoch_ms, None);
             assert_eq!(request.trace_store, None);
             assert!(!request.ordinary);
@@ -258,7 +260,11 @@ mod tests {
             let mut plan = plan();
             plan.records = records;
             plan.settings.training_sample_rate = rate;
-            assert_eq!(build(plan).max_records, expected, "{records} {rate}");
+            assert_eq!(
+                build(plan, "/out", Library::default()).max_records,
+                expected,
+                "{records} {rate}"
+            );
         }
     }
 
@@ -275,7 +281,11 @@ mod tests {
             let mut plan = plan();
             plan.seed_override = seed_override;
             plan.config.disable_random_samples = in_order;
-            assert_eq!(build(plan).seed, expected, "{seed_override:?} {in_order}");
+            assert_eq!(
+                build(plan, "/out", Library::default()).seed,
+                expected,
+                "{seed_override:?} {in_order}"
+            );
         }
     }
 
@@ -291,7 +301,11 @@ mod tests {
         ] {
             let mut plan = plan();
             plan.step_scale_override = scale_override;
-            assert_eq!(build(plan).step_scale, expected, "{scale_override:?}");
+            assert_eq!(
+                build(plan, "/out", Library::default()).step_scale,
+                expected,
+                "{scale_override:?}"
+            );
         }
     }
 }

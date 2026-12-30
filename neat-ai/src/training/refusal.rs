@@ -1,7 +1,11 @@
-//! What the trainer cannot do. Which costs it takes is checked by the caller,
-//! as that is part of the trainer's own interface.
+//! What the trainer cannot do.
+
+use neat_ai_backpropagation::TrainCost;
 
 use crate::js_text::number;
+
+/// The costs the trainer can measure with.
+pub const COSTS: [TrainCost; 3] = [TrainCost::Mse, TrainCost::Mae, TrainCost::Rmse];
 
 /// The parts of a request that can rule the trainer out.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -64,7 +68,37 @@ impl Refusal {
     }
 }
 
-/// The first reason the trainer cannot take `request`, or `None` when it can.
+/// All that a request can ask of the trainer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ask<'a> {
+    /// The name of the cost.
+    pub cost: &'a str,
+    /// The trainer asked for by name.
+    pub trainer: Option<&'a str>,
+    /// The rest of the options.
+    pub candidacy: Candidacy<'a>,
+}
+
+/// The first reason the trainer cannot take `ask`: its short name, and the words
+/// a person reads.
+pub fn check(ask: &Ask) -> Option<(&'static str, String)> {
+    let cost = ask.cost;
+    if !COSTS.iter().any(|known| known.as_str() == cost) {
+        let known = COSTS.map(TrainCost::as_str).join(", ");
+        let message = format!("cost {cost} is not supported (the Rust trainer takes {known})");
+        return Some(("COST", message));
+    }
+    if let Some(found) = refusal(&ask.candidacy) {
+        return Some((found.reason(), found.message()));
+    }
+    if let Some(trainer) = ask.trainer.filter(|&trainer| trainer != "ordinary") {
+        let message = format!("trainer {trainer} is not supported; it must be ordinary");
+        return Some(("VARIATIONAL", message));
+    }
+    None
+}
+
+/// The first reason in `request` why the trainer cannot take it, or `None`.
 pub fn refusal(request: &Candidacy) -> Option<Refusal> {
     if let Some(rate) = request.dropout_rate.filter(|&rate| rate > 0.0) {
         return Some(Refusal::Dropout(rate));
@@ -96,6 +130,43 @@ mod tests {
         feedback_loop: false,
         sparse_ratio: None,
     };
+
+    #[test]
+    fn the_whole_of_a_request_is_checked_and_the_cost_first() {
+        let fine = Ask {
+            cost: "MSE",
+            trainer: Some("ordinary"),
+            candidacy: PLAIN,
+        };
+        assert_eq!(check(&fine), None);
+        let bad = Ask {
+            cost: "CROSS_ENTROPY",
+            trainer: Some("variational"),
+            candidacy: Candidacy::default(),
+        };
+        for (ask, reason, message) in [
+            (
+                bad,
+                "COST",
+                "cost CROSS_ENTROPY is not supported (the Rust trainer takes MSE, MAE, RMSE)",
+            ),
+            (
+                Ask { cost: "MAE", ..bad },
+                "RECURRENT",
+                "a recurrent creature (forwardOnly !== true) is not supported",
+            ),
+            (
+                Ask {
+                    trainer: bad.trainer,
+                    ..fine
+                },
+                "VARIATIONAL",
+                "trainer variational is not supported; it must be ordinary",
+            ),
+        ] {
+            assert_eq!(check(&ask), Some((reason, message.to_string())));
+        }
+    }
 
     #[test]
     fn each_reason_has_its_message_and_the_first_wins() {

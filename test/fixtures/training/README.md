@@ -3,12 +3,14 @@
 `cases.json` holds what `trainDir` did before its remaining TypeScript lifecycle
 logic moved to Rust
 ([Issue #4489](https://github.com/stSoftwareAU/NEAT-AI/issues/4489)). The cases
-serve two tests:
+serve three tests:
 
 - `test/architecture/training/TrainingLifecycleParity.ts`, through `trainDir`;
+- `neat-ai/tests/training_run.rs`, the run inside `libneat_ai`: it trains each
+  creature on its own data;
 - `neat-ai/tests/training_lifecycle.rs`, the Rust policy alone: the request
   asked for, the reading of the answer, the older engine's journal and the way
-  back of synapse tags. It runs no engine.
+  back of synapse tags. Older packages still use these. It trains nothing.
 
 ## How it was recorded
 
@@ -46,8 +48,10 @@ The others ask for `ordinary`.
 `seeded_random_draws` leaves `disableRandomSamples`, `learningRate` and
 `learningRateStrategy` unset over three data files. The file shuffle draws from
 the seeded RNG before the strategy is drawn, so the recorded request holds only
-if those draws are still made. Its engine seed is a random draw, so `request`
-has no `seed`.
+if those draws are still made. `RustTrainDirRun.ts` counts them. Its engine seed
+was a random draw that was not kept, so `request` has no `seed`, and nothing
+trains it again to its recorded outcome. `training_run.rs` uses its data to show
+that one seed gives one result.
 
 ## Synapse tags were added by hand
 
@@ -60,11 +64,9 @@ them back. In `frozen_parts_and_metadata` and
 `outcome.creature` and `outcome.trace` carries the input's tags. Neither has a
 `compact` copy. `response` and `bestTrace` are as the engine wrote them.
 
-## Running against the real engine
+## How close a run must be
 
-Set `NEAT_AI_BACKPROP_DEADLINE_NEW` to the directory holding the pinned engine.
-Each case's error must then be within `1e-6` of the recorded one, and the
-trained creature and trace must have the same neurons and synapses with every
-bias and weight within `1e-5`. `seeded_random_draws` is not run live, as its
-engine seed is random. Without the variable, the live tests are reported as
-ignored.
+Each case's error must be within `1e-6` of the recorded one, and the trained
+creature and trace must have the same neurons and synapses with every bias and
+weight within `1e-5`. `seeded_random_draws` is left out, because its engine seed
+is not known.

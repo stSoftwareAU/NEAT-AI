@@ -10,7 +10,6 @@ import {
   formatMemorySnapshot,
   logMemoryUsage,
   type MemoryCheckResult,
-  type MemoryPressureSink,
   type MemorySnapshot,
   type MemoryUsageProvider,
   resetMemoryPressureLogCountersForTests,
@@ -30,25 +29,8 @@ import {
   clearSubnetworkIndex,
   subnetworkIndexCount,
 } from "@discovery/SubnetworkHashIndex.ts";
-import type { WasmCacheConfig } from "@config/WasmCacheConfig.ts";
 import type { Logger } from "@utils/Logger.ts";
 import { recordIndexedSuccess } from "../fixtures/discovery/IndexedSuccess.ts";
-
-/** A pressure sink that records the caps broadcast to workers. Issue #3431. */
-function recordingSink(
-  workerCount = 3,
-): MemoryPressureSink & { broadcasts: WasmCacheConfig[] } {
-  const broadcasts: WasmCacheConfig[] = [];
-  return {
-    broadcasts,
-    configureWorkerCaches(config: WasmCacheConfig) {
-      broadcasts.push(config);
-    },
-    workerCount() {
-      return workerCount;
-    },
-  };
-}
 
 /** Silent logger that captures messages for assertions. */
 function createTestLogger(): Logger & { messages: string[] } {
@@ -433,7 +415,6 @@ Deno.test("formatMemorySnapshot produces a single-line summary", () => {
     wasmCompilationEntries: 7,
     wasmCompilationBytes: 1024 * 1024 * 4,
     subnetworkIndexEntries: 99,
-    workerCount: 4,
   };
   const line = formatMemorySnapshot(snapshot);
   assertEquals(line.includes("[MemoryMonitor] Snapshot:"), true);
@@ -444,9 +425,8 @@ Deno.test("formatMemorySnapshot produces a single-line summary", () => {
   assertEquals(line.includes("wasmActivation=13/512"), true);
   assertEquals(line.includes("wasmCompilation=7"), true);
   assertEquals(line.includes("4 MB"), true);
-  // Issue #3431: new retainers appear in the diagnostic line.
+  // Issue #3431: the new retainer appears in the diagnostic line.
   assertEquals(line.includes("subnetworkIndex=99"), true);
-  assertEquals(line.includes("workers=4"), true);
   assertEquals(line.includes("\n"), false);
 });
 
@@ -920,50 +900,8 @@ Deno.test(
 );
 
 // ---------------------------------------------------------------------------
-// Issue #3431: evict worker WASM caches + SubnetworkHashIndex.
+// Issue #3431: evict the SubnetworkHashIndex.
 // ---------------------------------------------------------------------------
-
-Deno.test(
-  "applyCriticalResponse broadcasts minimum caps to worker isolates (#3431)",
-  () => {
-    const originalActivationCap = getMaxCachedWasmCreatureActivations();
-    const originalCompilationCap = getWasmCompilationCacheMaxSize();
-    try {
-      resetMemoryPressureLogCountersForTests();
-      setMaxCachedWasmCreatureActivations(200);
-      setWasmCompilationCacheSize(50);
-      const sink = recordingSink();
-
-      applyCriticalResponse(createTestLogger(), sink);
-
-      assertEquals(sink.broadcasts.length, 1);
-      assertEquals(sink.broadcasts[0].maxCachedActivations, 1);
-      assertEquals(sink.broadcasts[0].compilationCacheSize, 1);
-    } finally {
-      setMaxCachedWasmCreatureActivations(originalActivationCap);
-      setWasmCompilationCacheSize(originalCompilationCap);
-    }
-  },
-);
-
-Deno.test(
-  "applyWarningResponse broadcasts the halved activation cap to workers (#3431)",
-  () => {
-    const originalCap = getMaxCachedWasmCreatureActivations();
-    try {
-      resetMemoryPressureLogCountersForTests();
-      setMaxCachedWasmCreatureActivations(80);
-      const sink = recordingSink();
-
-      applyWarningResponse(createTestLogger(), sink);
-
-      assertEquals(sink.broadcasts.length, 1);
-      assertEquals(sink.broadcasts[0].maxCachedActivations, 40);
-    } finally {
-      setMaxCachedWasmCreatureActivations(originalCap);
-    }
-  },
-);
 
 Deno.test(
   "applyCriticalResponse clears the SubnetworkHashIndex (#3431)",
@@ -993,7 +931,7 @@ Deno.test(
 );
 
 Deno.test(
-  "checkMemoryAndEvict clears retainers and broadcasts to workers on critical (#3431)",
+  "checkMemoryAndEvict clears the index on critical (#3431)",
   () => {
     const originalActivationCap = getMaxCachedWasmCreatureActivations();
     const originalCompilationCap = getWasmCompilationCacheMaxSize();
@@ -1005,20 +943,15 @@ Deno.test(
       clearSubnetworkIndex();
       recordIndexedSuccess();
 
-      const sink = recordingSink(6);
       const result = checkMemoryAndEvict(
         usualConfig().memory,
         createTestLogger(),
         fakeMemoryProvider(900, 1000),
-        undefined,
-        sink,
       );
 
       assertStrictEquals(result.pressureLevel, "critical");
       assertStrictEquals(result.evicted, true);
       assertEquals(subnetworkIndexCount(), 0);
-      assertEquals(sink.broadcasts.length, 1);
-      assertEquals(sink.broadcasts[0].maxCachedActivations, 1);
     } finally {
       setMaxCachedWasmCreatureActivations(originalActivationCap);
       setWasmCompilationCacheSize(originalCompilationCap);
@@ -1029,7 +962,7 @@ Deno.test(
 );
 
 Deno.test(
-  "checkMemoryAndEvict does not touch retainers or workers when disabled (#3431)",
+  "checkMemoryAndEvict does not touch retainers when disabled (#3431)",
   () => {
     const originalActivationCap = getMaxCachedWasmCreatureActivations();
     try {
@@ -1039,7 +972,6 @@ Deno.test(
       clearSubnetworkIndex();
       recordIndexedSuccess();
 
-      const sink = recordingSink();
       const config: RequiredMemoryConfig = {
         ...usualConfig().memory,
         enabled: false,
@@ -1048,14 +980,11 @@ Deno.test(
         config,
         createTestLogger(),
         fakeMemoryProvider(950, 1000),
-        undefined,
-        sink,
       );
 
       assertStrictEquals(result.evicted, false);
-      // Nothing evicted or broadcast when monitoring is disabled.
+      // Nothing evicted when monitoring is disabled.
       assertEquals(subnetworkIndexCount(), 1);
-      assertEquals(sink.broadcasts.length, 0);
       assertEquals(getMaxCachedWasmCreatureActivations(), 100);
     } finally {
       setMaxCachedWasmCreatureActivations(originalActivationCap);
@@ -1065,7 +994,7 @@ Deno.test(
 );
 
 Deno.test(
-  "captureMemorySnapshot records retainer sizes and worker count (#3431)",
+  "captureMemorySnapshot records retainer sizes (#3431)",
   () => {
     try {
       clearSubnetworkIndex();
@@ -1074,52 +1003,11 @@ Deno.test(
       const snapshot = captureMemorySnapshot(
         { heapUsed: 10, heapTotal: 20 },
         7,
-        recordingSink(5),
       );
 
       assertEquals(snapshot.subnetworkIndexEntries, 1);
-      assertEquals(snapshot.workerCount, 5);
     } finally {
       clearSubnetworkIndex();
-    }
-  },
-);
-
-Deno.test(
-  "captureMemorySnapshot defaults worker count to zero without a sink (#3431)",
-  () => {
-    const snapshot = captureMemorySnapshot({ heapUsed: 1, heapTotal: 2 }, 1);
-    assertEquals(snapshot.workerCount, 0);
-  },
-);
-
-Deno.test(
-  "broadcastWorkerCacheCaps swallows a throwing sink (#3431)",
-  () => {
-    const originalActivationCap = getMaxCachedWasmCreatureActivations();
-    const originalCompilationCap = getWasmCompilationCacheMaxSize();
-    try {
-      resetMemoryPressureLogCountersForTests();
-      setMaxCachedWasmCreatureActivations(50);
-      setWasmCompilationCacheSize(20);
-      const logger = createTestLogger();
-      const throwingSink: MemoryPressureSink = {
-        configureWorkerCaches() {
-          throw new Error("worker is dead");
-        },
-      };
-
-      // Must not throw; the critical response still applies main-thread caps.
-      applyCriticalResponse(logger, throwingSink);
-
-      assertEquals(getMaxCachedWasmCreatureActivations(), 1);
-      assertEquals(
-        logger.messages.some((m) => m.includes("Failed to broadcast")),
-        true,
-      );
-    } finally {
-      setMaxCachedWasmCreatureActivations(originalActivationCap);
-      setWasmCompilationCacheSize(originalCompilationCap);
     }
   },
 );

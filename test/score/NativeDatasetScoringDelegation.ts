@@ -15,7 +15,7 @@ import type { CreatureExport } from "@architecture/CreatureInterfaces.ts";
 import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Fitness } from "@architecture/Fitness.ts";
 import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
-import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
+import type { RequiredOutputRange } from "@architecture/OutputRangePenalty.ts";
 import type { RequiredRustScorerConfig } from "@config/RustScorerConfig.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import {
@@ -45,7 +45,6 @@ Deno.test("scoring delegation - a built-in cost with no special semantics is eli
     costName: "MSE",
     forwardOnlyGuaranteed: true,
     feedbackLoop: false,
-    outputRangeCount: 0,
   });
   assert(decision.eligible);
   assertEquals(decision.costName, "MSE");
@@ -64,7 +63,6 @@ Deno.test("scoring delegation - a user-registered cost name is refused", () => {
     costName: "MY_CUSTOM_COST",
     forwardOnlyGuaranteed: true,
     feedbackLoop: false,
-    outputRangeCount: 0,
   });
   assert(!decision.eligible);
   assertEquals(decision.refusedBecause, "CUSTOM_COST");
@@ -86,7 +84,6 @@ Deno.test("scoring delegation - a recurrent creature with feedbackLoop is refuse
     costName: "MSE",
     forwardOnlyGuaranteed: false,
     feedbackLoop: true,
-    outputRangeCount: 0,
   });
   assert(!decision.eligible);
   assertEquals(decision.refusedBecause, "FEEDBACK_LOOP");
@@ -99,7 +96,6 @@ Deno.test("scoring delegation - feedbackLoop on a forward-only creature is still
     costName: "MSE",
     forwardOnlyGuaranteed: true,
     feedbackLoop: true,
-    outputRangeCount: 0,
   });
   assert(decision.eligible);
 });
@@ -109,7 +105,6 @@ Deno.test("scoring delegation - a recurrent creature without feedbackLoop is eli
     costName: "MAE",
     forwardOnlyGuaranteed: false,
     feedbackLoop: false,
-    outputRangeCount: 0,
   });
   assert(decision.eligible);
   assertEquals(decision.costName, "MAE");
@@ -321,23 +316,11 @@ async function runBatchFitness(
   }
 }
 
-Deno.test("Fitness batch - configured outputRanges keep the generation on the worker path", async () => {
-  const { batchInvocations, workerCalls } = await runBatchFitness(
-    (dataDir, worker) =>
-      new Fitness([worker], 0.0001, false, undefined, dataDir, "MSE", RANGES),
-  );
-  assertEquals(
-    batchInvocations,
-    0,
-    "the batch scorer bypasses the workers that apply the range penalty",
-  );
-  assertEquals(workerCalls, 3);
-});
-
 Deno.test("Fitness batch - a plain built-in cost still batches", async () => {
-  const { batchInvocations } = await runBatchFitness(
+  const { batchInvocations, workerCalls } = await runBatchFitness(
     (dataDir, worker) =>
       new Fitness([worker], 0.0001, false, undefined, dataDir, "MSE"),
   );
   assertEquals(batchInvocations, 1);
+  assertEquals(workerCalls, 0);
 });

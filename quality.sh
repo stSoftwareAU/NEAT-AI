@@ -61,11 +61,6 @@ Environment:
                       `deno outdated --update --latest`. Default 24h. Mirrors
                       bump-deps.sh; dodges fast-flagged supply-chain attacks
                       (Issue #2742). Must be a non-negative integer.
-  NEAT_AI_BACKPROP_LIB_PATH
-                      libneat_ai_backpropagation (file or directory) for
-                      trainDir, which runs only on it (Issue #4241). When a
-                      sibling ../NEAT-AI-Backpropagation exists, quality.sh
-                      builds it and points here unless already set.
   DENO_JOBS
                       Parallel `deno test` workers. Default: sized so each
                       worker can keep an 8192 MB V8 heap (evolve tests sit
@@ -100,10 +95,6 @@ Native gates (fail loud, no silent WASM fallback):
   A scorer exec/parse failure throws with the scorer's stderr verbatim
   (Issue #3815); Issue #3871 deleted the WASM fallback that used to
   reconcile such a failure to green, so this is now unconditional.
-  libneat_ai_backpropagation (Deno FFI) is required for every test run
-  (Issue #4241): trainDir runs only on it, with no CLI or TypeScript
-  fallback. The gate builds the sibling crate when present and fails if
-  the library cannot be resolved or loaded.
   libneat_ai comes from neat-ai/ in this repository (Issue #4467). Every
   test run checks, builds and tests it, so cargo is required.
 
@@ -118,14 +109,6 @@ for arg in "$@"; do
     --help|-h) show_help; exit 0 ;;
     --skip-tests) SKIP_TESTS=true ;;
     --skip-wasm) SKIP_WASM=true ;;
-    --next)
-      # Issue #4241: trainDir always runs on libneat_ai_backpropagation, so
-      # every test run needs the library and there is nothing left to opt in.
-      echo "❌ --next was removed in Issue #4241." >&2
-      echo "   trainDir runs only on libneat_ai_backpropagation; every test run" >&2
-      echo "   now builds or requires it. Run ./quality.sh without --next." >&2
-      exit 1
-      ;;
     --skip-discovery)
       # Issue #4471: discovery is part of libneat_ai, which every test run
       # builds, so there is no separate library left to skip.
@@ -205,19 +188,6 @@ gpu_scorer_wanted() {
   [ "$GPU_SCORER" = true ]
 }
 
-native_train_dir_wanted() {
-  # Issue #4241: trainDir runs only on libneat_ai_backpropagation.
-  [ "$RUN_TESTS" = true ]
-}
-
-native_train_dir_lib_file_name() {
-  case "$(uname -s)" in
-    Darwin) printf '%s\n' "libneat_ai_backpropagation.dylib" ;;
-    MINGW* | MSYS* | CYGWIN* | Windows_NT) printf '%s\n' "neat_ai_backpropagation.dll" ;;
-    *) printf '%s\n' "libneat_ai_backpropagation.so" ;;
-  esac
-}
-
 rust_scorer_can_be_resolved() {
   if [ "$RUST_SCORER_BINARY_EXPLICIT" = true ]; then
     [ -x "$RUST_SCORER_BINARY_PATH" ]
@@ -238,30 +208,6 @@ rust_scorer_can_be_resolved() {
   return 1
 }
 
-native_train_dir_can_be_resolved() {
-  local lib
-  lib="$(native_train_dir_lib_file_name)"
-  if [ -n "${NEAT_AI_BACKPROP_LIB_PATH:-}" ]; then
-    if [ -f "${NEAT_AI_BACKPROP_LIB_PATH}" ] ||
-      [ -f "${NEAT_AI_BACKPROP_LIB_PATH}/${lib}" ]; then
-      return 0
-    fi
-  fi
-  if [ -f "${HOME}/.cargo/lib/${lib}" ]; then
-    return 0
-  fi
-  if [ -f "./target/release/${lib}" ]; then
-    return 0
-  fi
-  if [ -f "../NEAT-AI-Backpropagation/target/release/${lib}" ]; then
-    return 0
-  fi
-  if [ -d ../NEAT-AI-Backpropagation ]; then
-    return 0
-  fi
-  return 1
-}
-
 fail_missing_rust_scorer() {
   echo "❌ Native rust_scorer is required (quality.sh default) but was not found." >&2
   echo "   Tests will not silently fall back to the WASM scorer." >&2
@@ -270,16 +216,6 @@ fail_missing_rust_scorer() {
   echo "     - Clone NEAT-AI-scorer next to this repo, then cargo build --release -p rust_scorer" >&2
   echo "     - Put rust_scorer on PATH" >&2
   echo "     - Pass --rust-scorer-bin=/path/to/rust_scorer" >&2
-  exit 1
-}
-
-fail_missing_native_train_dir() {
-  echo "❌ Native libneat_ai_backpropagation is required (trainDir runs only on it," >&2
-  echo "   Issue #4241) but was not found or failed to load. There is no CLI/WASM fallback." >&2
-  echo "" >&2
-  echo "   Fix one of:" >&2
-  echo "     - Clone NEAT-AI-Backpropagation next to this repo, then cargo build --release -p neat_ai_backpropagation" >&2
-  echo "     - Set NEAT_AI_BACKPROP_LIB_PATH to the cdylib (or its directory)" >&2
   exit 1
 }
 
@@ -418,9 +354,6 @@ if [ "$RUN_TESTS" = true ]; then
     [ -d ../NEAT-AI-scorer ]; then
     TOTAL=$((TOTAL + 1))
   fi
-  if native_train_dir_wanted; then
-    TOTAL=$((TOTAL + 1))
-  fi
   # This repository's Rust library.
   TOTAL=$((TOTAL + 1))
   # Opt-in GPU smoke lane: one backend pre-flight plus one extra test lane.
@@ -450,13 +383,6 @@ if [ "$DRY_RUN" = true ]; then
       [ -d ../NEAT-AI-scorer ]; then
       progress "Building rust_scorer..."
     fi
-    if native_train_dir_wanted; then
-      if [ -d ../NEAT-AI-Backpropagation ]; then
-        progress "Building native neat_ai_backpropagation..."
-      else
-        progress "Verifying native libneat_ai_backpropagation..."
-      fi
-    fi
     progress "Checking the Rust library..."
     progress "Running tests (Rust scorer mode)..."
     echo "V8 heap ${TEST_HEAP_MB} MB × DENO_JOBS=${TEST_JOBS} (leak tracing: ${TRACE_LEAKS_STATE})"
@@ -477,12 +403,6 @@ if rust_scorer_wanted; then
     fail_missing_rust_scorer
   fi
 fi
-if native_train_dir_wanted; then
-  if ! native_train_dir_can_be_resolved; then
-    fail_missing_native_train_dir
-  fi
-fi
-
 dump_in_flight_tests() {
   local dir="$1"
   local status="$2"
@@ -676,30 +596,6 @@ if rust_scorer_wanted; then
 
   RUST_SCORER_BINARY_PATH="$resolved"
   echo "✅ rust_scorer ready at $resolved"
-fi
-
-if native_train_dir_wanted; then
-  if [ -d ../NEAT-AI-Backpropagation ]; then
-    progress "Building native neat_ai_backpropagation..."
-    quality_rust_target ../NEAT-AI-Backpropagation
-    (cd ../NEAT-AI-Backpropagation && cargo build --release -p neat_ai_backpropagation --target-dir "$QUALITY_RUST_TARGET")
-    export NEAT_AI_BACKPROP_LIB_PATH="${NEAT_AI_BACKPROP_LIB_PATH:-$QUALITY_RUST_TARGET/release}"
-  elif ! native_train_dir_can_be_resolved; then
-    fail_missing_native_train_dir
-  else
-    progress "Verifying native libneat_ai_backpropagation..."
-  fi
-
-  native_train_check_exit=0
-  deno run \
-    --allow-read \
-    --allow-env \
-    --allow-ffi \
-    --config ./deno.json \
-    scripts/check_native_backprop_train.ts || native_train_check_exit=$?
-  if [ "$native_train_check_exit" -ne 0 ]; then
-    fail_missing_native_train_dir
-  fi
 fi
 
 # This repository's own crate, which discovery and training run on (Issues

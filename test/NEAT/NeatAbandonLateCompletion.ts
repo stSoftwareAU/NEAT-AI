@@ -1,12 +1,13 @@
 import { assert, assertEquals } from "@std/assert";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import type { ResponseData } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Unit tests for Issue #3435 — discard late completions after abandon.
@@ -37,14 +38,7 @@ function createTestDataDir(input: number, output: number): string {
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 function fakeDiscoveryResult(uuid: string): ResponseData {
@@ -64,7 +58,7 @@ function fakeTrainingResult(uuid: string): ResponseData {
   };
 }
 
-Deno.test("recordDiscoveryComplete: records a completion for a live task", async () => {
+Deno.test("recordDiscoveryComplete: records a completion for a live task", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -89,11 +83,11 @@ Deno.test("recordDiscoveryComplete: records a completion for a live task", async
       "recording a completion releases the in-progress bookkeeping",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("recordDiscoveryComplete: discards late completion after hard-deadline abandon", async () => {
+Deno.test("recordDiscoveryComplete: discards late completion after hard-deadline abandon", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -127,11 +121,11 @@ Deno.test("recordDiscoveryComplete: discards late completion after hard-deadline
       "no result blob may re-inflate discoveryComplete after abandon",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("recordDiscoveryComplete: discards when the task is no longer tracked", async () => {
+Deno.test("recordDiscoveryComplete: discards when the task is no longer tracked", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -151,11 +145,11 @@ Deno.test("recordDiscoveryComplete: discards when the task is no longer tracked"
     assertEquals(recorded, false, "An untracked completion is discarded");
     assertEquals(neat.discoveryComplete.length, 0);
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("recordTrainingComplete: records a completion for a live task", async () => {
+Deno.test("recordTrainingComplete: records a completion for a live task", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -182,11 +176,11 @@ Deno.test("recordTrainingComplete: records a completion for a live task", async 
       "recording a completion releases the per-task deadline",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("recordTrainingComplete: discards late completion after hard-deadline abandon", async () => {
+Deno.test("recordTrainingComplete: discards late completion after hard-deadline abandon", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -219,11 +213,11 @@ Deno.test("recordTrainingComplete: discards late completion after hard-deadline 
       "no result blob may re-inflate trainingComplete after abandon",
     );
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("abandonInFlightPastHardDeadline: bumps the abandon token so prior tasks are invalidated", async () => {
+Deno.test("abandonInFlightPastHardDeadline: bumps the abandon token so prior tasks are invalidated", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -250,11 +244,11 @@ Deno.test("abandonInFlightPastHardDeadline: bumps the abandon token so prior tas
     const epochAfter = neat.abandonEpoch;
     assertEquals(neat.isRunAbandonedSince(epochAfter), false);
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });
 
-Deno.test("abandon before the cap does not invalidate scheduled tasks", async () => {
+Deno.test("abandon before the cap does not invalidate scheduled tasks", () => {
   const dataDir = createTestDataDir(2, 1);
   const workers = createTestWorkers(dataDir);
   try {
@@ -278,6 +272,6 @@ Deno.test("abandon before the cap does not invalidate scheduled tasks", async ()
     assert(recorded, "completion before the cap is still recorded");
     assertEquals(neat.trainingComplete.length, 1);
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 });

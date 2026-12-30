@@ -14,11 +14,11 @@ import {
 } from "../../src/NEAT/ProcessCompletedResults.ts";
 import type { DiscoveryReplayDirResult } from "../../src/discovery/DiscoveryReplayRunnerTypes.ts";
 import type { ResponseData } from "../../src/multithreading/workers/WorkerHandler.ts";
-import { WorkerHandler } from "../../src/multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "../../src/architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 const DISCOVERY_ID = "merged-discovery";
 const REPLAY_KEY = "merged-replay";
@@ -32,13 +32,6 @@ function createTestDataDir(): string {
     });
   }
   return makeDataDir(records, 2000);
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
 }
 
 function seed(): Creature {
@@ -74,7 +67,7 @@ function replayResult(key: string | undefined): DiscoveryReplayDirResult {
 async function withNeat(
   run: (neat: Neat, fittest: Creature) => void,
 ): Promise<void> {
-  const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
+  const workers = [new TestWorker(createTestDataDir(), "MSE")];
   try {
     const fittest = seed();
     const neat = new Neat(2, 1, {
@@ -85,7 +78,7 @@ async function withNeat(
     await neat.populatePopulation(fittest);
     run(neat, neat.population[0]);
   } finally {
-    await terminateWorkers(workers);
+    terminateWorkers(workers);
   }
 }
 

@@ -11,8 +11,8 @@
 //! [`neat_ai_call`] takes and gives JSON in UTF-8, with explicit lengths. It is
 //! laid out like NEAT-AI-Backpropagation's library, so one way of calling suits
 //! both. The creatures of a call can be on lines of their own: see `calls.rs`.
-//! When it returns anything but [`NEAT_AI_OK`], the answer is an object
-//! with a `kind` (`invalid`, `file`, `option`, `analysis` or `panic`), a
+//! When it returns anything but [`NEAT_AI_OK`], the answer is an object with a
+//! `kind` (`invalid`, `file`, `option`, `analysis`, `training` or `panic`), a
 //! `message` and, for `file`, the `path`.
 
 use std::any::Any;
@@ -159,7 +159,8 @@ fn call(request: &[u8]) -> Result<String, Error> {
     calls::answer(request)
 }
 
-fn describe(error: &Error) -> String {
+/// The JSON that says why a call failed.
+pub(crate) fn describe(error: &Error) -> String {
     match error {
         Error::Invalid(reason) => failure("invalid", reason, None),
         Error::Option { why, message } => failure("option", message, Some(("why", why.code()))),
@@ -168,10 +169,12 @@ fn describe(error: &Error) -> String {
             failure("file", &error.to_string(), Some(("path", &path)))
         }
         Error::Analysis(_) => failure("analysis", &error.to_string(), None),
+        Error::Training(_) => failure("training", &error.to_string(), None),
+        Error::Threads(_) => failure("threads", &error.to_string(), None),
     }
 }
 
-fn failure(kind: &str, message: &str, detail: Option<(&str, &str)>) -> String {
+pub(crate) fn failure(kind: &str, message: &str, detail: Option<(&str, &str)>) -> String {
     let fields = [("kind", kind), ("message", message)];
     let fields = fields
         .into_iter()

@@ -30,10 +30,10 @@ and it is in none of: …".
 The options of evolution and discovery's caches are read in NEAT-AI's own Rust
 library ([RUST_LIBRARY.md](../RUST_LIBRARY.md)). Every machine that evolves,
 trains, scores a folder or runs discovery needs it. NEAT-AI-Discovery is built
-into it, at the commit that `neat-ai/Cargo.toml` names, so discovery needs no
-other library. Training calls `libneat_ai` too (Issue #4489), as well as
-`libneat_ai_backpropagation`. The package on JSR does not carry it, so install
-it from a checkout of this repository:
+into it, and so is NEAT-AI-Backpropagation, each at the commit that
+`neat-ai/Cargo.toml` names. Discovery and training need no other library. The
+package on JSR does not carry it, so install it from a checkout of this
+repository:
 
 ```bash
 cd NEAT-AI
@@ -45,9 +45,10 @@ The library goes to `~/.cargo/lib/`, and the program `neat_ai` to
 evolution process, so keep the two from the same build. A process with
 restricted permissions needs `--allow-ffi` as well.
 
-`libneat_ai_discovery`, the separate library that earlier versions needed, is no
-longer opened, and `NEAT_AI_DISCOVERY_LIB_PATH` is no longer read. Both can be
-removed.
+The separate libraries that earlier versions needed, `libneat_ai_discovery` and
+`libneat_ai_backpropagation`, are no longer opened, and
+`NEAT_AI_DISCOVERY_LIB_PATH` and `NEAT_AI_BACKPROP_LIB_PATH` are no longer read.
+All of them can be removed.
 
 ## 🔧 A cache file cannot be used
 

@@ -21,12 +21,13 @@ import type { EvolutionWork } from "../../src/NEAT/EvolutionWork.ts";
 import { Mutator } from "../../src/NEAT/Mutator.ts";
 import type { DiscoveryReplayDirResult } from "../../src/discovery/DiscoveryReplayRunnerTypes.ts";
 import type { ResponseData } from "../../src/multithreading/workers/WorkerHandler.ts";
-import { WorkerHandler } from "../../src/multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "../../src/multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "../../src/architecture/DataSet.ts";
 import { getLogger, type Logger, setLogger } from "../../src/utils/Logger.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /** A fixed epoch-ms instant that is always in the past. */
 const PAST_HARD_DEADLINE_MS = 1_000;
@@ -54,13 +55,6 @@ function createTestDataDir(): string {
     });
   }
   return makeDataDir(records, 2000);
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
 }
 
 /** A completed discovery result; `withCreature` controls whether it improved. */
@@ -135,7 +129,7 @@ function captureLogger(captured: CapturedLine[]): Logger {
 Deno.test(
   "evolve: a discovery and a replay discarded by a hard-deadline abandon are each logged once as discarded (Issue #4115)",
   async () => {
-    const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(), "MSE")];
     const previousLogger = getLogger();
     const originalMutate = Mutator.prototype.mutateAsync;
     const captured: CapturedLine[] = [];
@@ -213,7 +207,7 @@ Deno.test(
     } finally {
       Mutator.prototype.mutateAsync = originalMutate;
       setLogger(previousLogger);
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );
@@ -221,7 +215,7 @@ Deno.test(
 Deno.test(
   "evolve: a discovery and a replay merged in a generation that commits are not logged as discarded (Issue #4115)",
   async () => {
-    const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(), "MSE")];
     const previousLogger = getLogger();
     const captured: CapturedLine[] = [];
 
@@ -257,7 +251,7 @@ Deno.test(
       );
     } finally {
       setLogger(previousLogger);
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );
@@ -265,7 +259,7 @@ Deno.test(
 Deno.test(
   "evolve: a discovery with no improved creature discarded by a hard-deadline abandon logs no discarded line (Issue #4115)",
   async () => {
-    const workers = [new WorkerHandler(createTestDataDir(), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(), "MSE")];
     const previousLogger = getLogger();
     const originalMutate = Mutator.prototype.mutateAsync;
     const captured: CapturedLine[] = [];
@@ -310,7 +304,7 @@ Deno.test(
     } finally {
       Mutator.prototype.mutateAsync = originalMutate;
       setLogger(previousLogger);
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );

@@ -353,7 +353,7 @@ to a dedicated guide, the contrast with standard NEAT is documented there.
   prevents drift between the in-tree wrappers and the pinned core. There are no
   TypeScript fallbacks for core-owned operations — failure to load the WASM
   bundle is fail-fast with an actionable error. Training runs outside the
-  bundle, in the native Rust trainer (`libneat_ai_backpropagation`).
+  bundle, in the native Rust trainer (`libneat_ai`).
   - **Prior art (🔧 engineering):** dependency pinning and cross-implementation
     conformance testing; no literature ancestor.
 

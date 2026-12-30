@@ -14,19 +14,17 @@
  * This module holds the interface pair and its per-field documentation only —
  * default values and validation live with the code that consumes them.
  *
- * ## Rust `trainDir` (`neat_ai_backpropagation`) — what is honoured
+ * ## Rust `trainDir` — what is honoured
  *
- * `trainDir` runs only on the in-process Rust trainer
- * (`libneat_ai_backpropagation` over Deno FFI; see `RustTrainDirBridge.ts` /
- * `NativeBackpropLibrary.ts`). There is no CLI or TypeScript / WASM fallback
- * (Issue #4241): a missing library throws a `RustTrainDirError`.
+ * `trainDir` runs only on the Rust trainer in `libneat_ai`, which it calls
+ * through `RustTrainDirBridge.ts` (Issues #4241, #4620).
  *
  * **Forwarded / applied by Rust**
  * - `iterations` → epochs
  * - `learningRate`, `learningRateStrategy`, `learningRateDecay`
  * - `maximumBiasAdjustmentScale`, `maximumWeightAdjustmentScale`
- * - `trainer: "ordinary"` → `variational: { mode: "ordinary" }`, requiring
- *   the variational v1 capability; omitted leaves native mode selection intact
+ * - `trainer: "ordinary"` → `variational: { mode: "ordinary" }`;
+ *   omitted leaves the choice of mode to the trainer
  * - `normaliseGradients`
  * - `trainingSampleRate` → `maxRecords` when `< 1` (seeded random sample
  *   across files; `disableRandomSamples: true` takes each file's leading
@@ -34,13 +32,13 @@
  * - `disableRandomSamples` / seed (`NEAT_AI_BACKPROP_SEED` override)
  * - `traceStore` → CreatureTrace artefacts (NEAT-AI-Backpropagation#78)
  * - `targetError` → the trainer stops after the epoch whose best error meets
- *   it, when the library advertises the `targetError` capability (Issue
- *   #4241); an older library trains every epoch and the run warns once
- * - `syntheticSynapses` — TypeScript generates synapses before the call;
- *   Rust trains the resulting topology
- * - `outputWeights` → `outputWeights` (a weighted MSE / RMSE), only to a
- *   library that advertises the `outputWeights` capability; any other library
- *   is refused with a `RustTrainDirError` (`OUTPUT_WEIGHTS`)
+ *   it (Issue #4241)
+ * - `syntheticSynapses` — Rust adds the synapses, trains them and takes out
+ *   those that stayed untrained (Issue #4502)
+ * - `plankConstant` — a synthetic synapse whose weight stayed smaller than this
+ *   is untrained, and the smaller copy is made with it. A run whose deadline has
+ *   passed by then comes back without that copy (Issues #4394, #4489)
+ * - `outputWeights` → `outputWeights` (a weighted MSE / RMSE)
  *
  * **Refused with a `RustTrainDirError` naming the reason** (Issue #4241; each
  * used to divert silently to the TypeScript / WASM loop): `dropoutRate > 0`,
@@ -52,8 +50,7 @@
  *
  * **Frozen parts** (Issue #4240): a creature with a frozen neuron or synapse
  * trains; the trainer leaves each frozen bias and weight bit-identical and
- * keeps the marks. Only a library older than NEAT-AI-Backpropagation 0.1.63,
- * which would move them, refuses it (`FROZEN`).
+ * keeps the marks.
  *
  * **Removed** (Issues #4240, #4241): the Rust trainer has no such setting, so
  * `trainDir` used to ignore each without a word. Setting one throws a
@@ -64,20 +61,12 @@
  * `l1BiasDecay`, `l2BiasDecay`, `warmRestartPeriod` and
  * `biasWeightCoordinationFactor`.
  *
- * **TypeScript-only orchestration**
- * - `plankConstant` — synthetic synapses smaller than this are pruned, and
- *   the trained creature is compacted with it, after the Rust trainer returns.
- *   A run whose deadline has passed before validation of the compacted copy
- *   starts is returned without that copy (Issues #4394, #4489)
- *
  * **Task deadline (Issue #4119)**: `trainingTimeOutMinutes` and
  * `hardDeadlineTS` feed one effective deadline, the earlier of `hardDeadlineTS`
  * and now + `trainingTimeOutMinutes` (whichever are set), computed once when
  * training is set up (on the scheduler path `hardDeadlineTS` already is that
- * deadline, Issue #4118) and floored to whole milliseconds. That deadline is
- * what is forwarded as `deadlineEpochMs`, and only when the library advertises
- * the `deadline` capability; otherwise the native trainer does not enforce it.
- * A deadline-capable library stops within an epoch when that deadline passes.
+ * deadline, Issue #4118) and floored to whole milliseconds. The trainer gets
+ * it as `deadlineEpochMs`, and stops within an epoch when it passes.
  */
 import type { BackPropagationArguments } from "@propagate/BackPropagation.ts";
 
@@ -86,10 +75,8 @@ export interface TrainArguments extends BackPropagationArguments {
   targetError: number;
 
   /**
-   * Select the ordinary native trainer explicitly, including bias updates.
-   * Unset: omit `variational` and let the library select its trainer.
-   * Requires variational capability v1 listing ordinary; otherwise trainDir
-   * refuses the request before training with reason `VARIATIONAL`.
+   * Select the ordinary trainer explicitly, including bias updates. Unset,
+   * the library chooses its trainer.
    */
   trainer?: "ordinary";
 
@@ -102,33 +89,25 @@ export interface TrainArguments extends BackPropagationArguments {
   iterations: number;
 
   /**
-   * Directory to store network trace JSON when an iteration makes the error
-   * worse (TypeScript path writes `failed/<uuid>.json`).
-   *
-   * Rust trainer: forwarded as `traceStore` (NEAT-AI-Backpropagation#78).
+   * Directory to store the network's trace JSON in when an iteration makes the
+   * error worse (NEAT-AI-Backpropagation#78).
    */
   traceStore?: string;
 
   /**
    * The percentage of observations that will be used for training. Range 0..1.
    *
-   * TypeScript path: per-file random sample via `selectFileSampleIndexes`
-   * unless `disableRandomSamples` is set.
-   * Rust path: forwarded as `maxRecords` / `--max-records` when this is
-   * `< 1`. Default is a seeded random draw across files; set
-   * `disableRandomSamples: true` for a deterministic per-file prefix
-   * (NEAT-AI-Backpropagation#77).
+   * Below 1 it is a seeded random draw across the files, or the start of each
+   * file with `disableRandomSamples: true` (NEAT-AI-Backpropagation#77).
    */
   trainingSampleRate: number;
 
   /**
    * The maximum number of minutes to train for.
    *
-   * Issue #4119: on the Rust path this is honoured through the task's one
-   * effective deadline, the earlier of {@link hardDeadlineTS} and now +
-   * `trainingTimeOutMinutes` (whichever are set), computed once when training
-   * is set up. It reaches a deadline-capable native trainer only via that
-   * deadline.
+   * Issue #4119: this is honoured through the task's one effective deadline,
+   * the earlier of {@link hardDeadlineTS} and now + `trainingTimeOutMinutes`
+   * (whichever are set), computed once when training is set up.
    */
   trainingTimeOutMinutes: number;
 
@@ -155,16 +134,11 @@ export interface TrainArguments extends BackPropagationArguments {
    * Issue #4119: the task's effective deadline (the earlier of this and
    * now + {@link trainingTimeOutMinutes}, whichever are set, computed once when
    * training is set up; on the scheduler path this already is that deadline,
-   * Issue #4118) is forwarded, floored to whole milliseconds, to
-   * `libneat_ai_backpropagation` as `deadlineEpochMs` only when the library
-   * advertises the `deadline` capability v1 (NEAT-AI-Backpropagation issue
-   * #214, crate 0.1.50 or later). A library without it runs with no deadline
-   * field, NEAT-AI logs a warning once per library, and the stuck-task
-   * watchdog is the only stop.
+   * Issue #4118) goes to the trainer, floored to whole milliseconds.
    *
    * Issue #4241: a `hardDeadlineTS` already past when `trainDir` starts goes
-   * to the trainer like any other; a deadline-capable trainer returns at once
-   * with the weights unchanged.
+   * to the trainer like any other, which returns at once with the weights
+   * unchanged.
    */
   hardDeadlineTS?: number;
 
@@ -187,8 +161,7 @@ export interface TrainArguments extends BackPropagationArguments {
    * backpropagation to discover useful connections that NEAT's
    * evolutionary process may not have found.
    *
-   * Default: false (opt-in). Generation/prune stay in TypeScript; the Rust
-   * trainer then trains the expanded topology.
+   * Default: false (opt-in).
    */
   syntheticSynapses: boolean;
 
@@ -202,10 +175,6 @@ export interface TrainArguments extends BackPropagationArguments {
    * (`src/costs/OutputWeights.ts`): a non-empty array of numbers and cost
    * MSE or RMSE. Core validates that each weight is finite and greater than
    * zero after Float32 conversion, with one weight per creature output.
-   * Sent to `libneat_ai_backpropagation` as `outputWeights` only when the
-   * library advertises the `outputWeights` capability; any other library is
-   * refused with a `RustTrainDirError` (`OUTPUT_WEIGHTS`) before training.
-   * There is no TypeScript fallback.
    *
    * During `evolveDir`, the per-generation training tasks carry the run's
    * `NeatOptions.outputWeights`.

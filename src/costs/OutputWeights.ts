@@ -16,8 +16,7 @@
  * RMSE is the root of that weighted MSE.
  *
  * **TypeScript only calls Rust.** The weighted cost is computed by
- * `rust_scorer --output-weights` for scoring and by `libneat_ai_backpropagation`
- * (`outputWeights` in the train request) for training. There is no TypeScript
+ * `rust_scorer --output-weights` for scoring and by `libneat_ai` for training. There is no TypeScript
  * or WASM implementation and no fallback: a request that cannot reach a Rust
  * engine that applies the weights fails loud rather than scoring or training
  * unweighted.

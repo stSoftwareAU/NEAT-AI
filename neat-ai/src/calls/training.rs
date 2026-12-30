@@ -1,15 +1,27 @@
 //! The `training.*` calls: their JSON, over [`crate::training`].
 
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
+use neat_ai_backpropagation::system_epoch_ms;
+use neat_core::creature_validate::ValidationFailure;
 use neat_core::{JsonObject, JsonValue};
 
 use super::{Request, no_such_call};
 use crate::Error;
+use crate::ffi::panic_message;
+use crate::random;
+use crate::training::finish::Finish;
 use crate::training::outcome::{self, BestMeasure, Finalisation, Outcome, Response, Run};
-use crate::training::refusal::{Candidacy, refusal};
+use crate::training::refusal::{self, Ask, Candidacy};
 use crate::training::request::{self, Config, Library, Plan, TrainRequest};
+use crate::training::run;
 use crate::training::settings::{self, Settings, SettingsOptions};
+use crate::training::smaller::Smaller;
 use crate::training::trace::{self, Rows, Synapse};
 use crate::training::{dataset, finalisation, library};
 
@@ -18,6 +30,21 @@ type Answer = Vec<(&'static str, JsonValue)>;
 pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
     match call {
         "training.dataset" => survey(request),
+        "training.check" => {
+            let found = refusal::check(&Ask {
+                cost: request.text("cost")?,
+                trainer: request.optional_text("trainer")?,
+                candidacy: candidacy(request)?,
+            });
+            Ok(refused(found))
+        }
+        "training.settings" => resolve_settings(request),
+        "training.run" => train(request),
+        // The TypeScript package stopped making the calls below with Issue #4502 or
+        // before. Older packages still do, and the tests below keep them working. They
+        // go with version 1 of the contract.
+        "training.start" => start(request.0.clone()),
+        "training.take" => take(request.number("run")?),
         "training.libraryRefusal" => {
             let library = request.nested("library")?;
             let cost = request.text("cost")?;
@@ -49,12 +76,7 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
                     output_weights: library.flag("outputWeights")?,
                 },
             );
-            Ok(vec![(
-                "refusal",
-                refusal.map_or(JsonValue::Null, |(reason, message)| {
-                    object(vec![("reason", text(reason)), ("message", text(&message))])
-                }),
-            )])
+            Ok(refused(refusal))
         }
         "training.grace" => {
             let tags = request.field("tags", "a list of tags", JsonValue::as_array)?;
@@ -116,14 +138,23 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
                 ("ageCompact", JsonValue::Bool(age_compact)),
             ])
         }
-        "training.refusal" => refuse(request),
+        "training.refusal" => {
+            let found = refusal::refusal(&candidacy(request)?);
+            Ok(refused(
+                found.map(|found| (found.reason(), found.message())),
+            ))
+        }
         "training.expired" => {
             let expired = settings::is_past(request.signed("now")?, request.signed("timeoutTS")?);
             Ok(vec![("expired", JsonValue::Bool(expired))])
         }
-        "training.settings" => resolve_settings(request),
         "training.request" => {
-            let built = request::build(plan(request)?);
+            let library = request.nested("library")?;
+            let library = Library {
+                deadline: library.flag("deadline")?,
+                target_error: library.flag("targetError")?,
+            };
+            let built = request::build(plan(request)?, request.text("outputDir")?, library);
             Ok(vec![("request", train_request(built))])
         }
         "training.outcome" => judge(request),
@@ -165,22 +196,151 @@ fn missing(file: Option<&Path>) -> Answer {
     }
 }
 
-fn refuse(request: &Request) -> Result<Answer, Error> {
+fn candidacy<'a>(request: &Request<'a>) -> Result<Candidacy<'a>, Error> {
     let options = request.nested("options")?;
-    let found = refusal(&Candidacy {
+    Ok(Candidacy {
         forward_only: request.optional_flag("forwardOnly")?,
         dropout_rate: options.optional_signed("dropoutRate")?,
         gradient_orthogonalisation: options.optional_text("gradientOrthogonalisation")?,
         feedback_loop: options.optional_flag("feedbackLoop")?,
         sparse_ratio: options.optional_signed("sparseRatio")?,
-    });
-    let found = found.map_or(JsonValue::Null, |found| {
+    })
+}
+
+/// The `refusal`, which is null when there is none.
+fn refused(refusal: Option<(&str, String)>) -> Answer {
+    let refusal = refusal.map_or(JsonValue::Null, |(reason, message)| {
         object(vec![
-            ("reason", text(found.reason())),
-            ("message", JsonValue::String(found.message())),
+            ("reason", text(reason)),
+            ("message", JsonValue::String(message)),
         ])
     });
-    Ok(vec![("refusal", found)])
+    vec![("refusal", refusal)]
+}
+
+/// Trains the `creature`. The answer has the best one found, unless the one given
+/// is to be kept. With `finish` the training is finished too, and the answer has
+/// the trace and the smaller copy as creatures of their own.
+fn train(request: &Request) -> Result<Answer, Error> {
+    if request.optional("finish").is_some() {
+        return train_and_finish(request);
+    }
+    // Packages from before Issue #4502 finish the training themselves.
+    let trained = run::train(
+        request.object("creature")?,
+        plan(request)?,
+        carried_error(request)?,
+        || system_epoch_ms() as f64,
+    )?;
+    let mut answer = outcome_fields(trained.outcome);
+    let found = [("trace", trained.trace), ("creature", trained.creature)];
+    answer.extend(
+        found
+            .into_iter()
+            .filter_map(|(name, found)| Some((name, found?))),
+    );
+    Ok(answer)
+}
+
+fn train_and_finish(request: &Request) -> Result<Answer, Error> {
+    let how = request.nested("finish")?;
+    let how = Finish {
+        try_connections: how.flag("syntheticSynapses")?,
+        plank_constant: how.signed("plankConstant")?,
+        feedback_loop: how.flag("feedbackLoop")?,
+    };
+    let complete = run::train_and_finish(
+        request.object("creature")?,
+        plan(request)?,
+        carried_error(request)?,
+        &how,
+        &mut random::number,
+        &|| system_epoch_ms() as f64,
+    )?;
+    let mut answer = outcome_fields(complete.outcome);
+    answer.push(("trainedAt", JsonValue::Number(complete.trained_at)));
+    let Some(finished) = complete.finished else {
+        return Ok(answer);
+    };
+    let written = |creature: Result<String, _>| {
+        let creature = creature.map_err(|cause: ValidationFailure| Error::Training(cause.message));
+        Ok::<_, Error>(("creature", JsonValue::String(creature?)))
+    };
+    answer.push(written(finished.creature.to_json())?);
+    let trace = written(finished.trace.to_trace_json())?;
+    answer.push(("trace", object(vec![trace])));
+    match finished.smaller {
+        Smaller::Made(smaller) => {
+            answer.push(("compact", object(vec![written(smaller.to_json())?])));
+        }
+        Smaller::Nothing => {}
+        Smaller::Late => answer.push(("late", JsonValue::Bool(true))),
+        Smaller::Refused(reason) => answer.push(("refused", JsonValue::String(reason))),
+    }
+    Ok(answer)
+}
+
+/// A run on a thread of its own.
+struct Training {
+    thread: JoinHandle<Result<Answer, Error>>,
+    /// When its answer was last asked for.
+    asked: Instant,
+}
+
+/// The number of the last run, and the runs not taken yet by their number.
+static RUNS: Mutex<(u64, BTreeMap<u64, Training>)> = Mutex::new((0, BTreeMap::new()));
+
+/// How long the answer of a run that is over waits for someone to ask for it. A
+/// run is asked for every 50 ms, unless the worker that started it is busy or has
+/// ended.
+const KEPT: Duration = Duration::from_secs(600);
+
+/// Starts `training.run` on a thread of its own and answers with its number.
+///
+/// The thread owns all that it reads and writes, so the worker that asked can end
+/// in the meantime. Its run then goes on to its end or its deadline, and the next
+/// start after [`KEPT`] drops its answer.
+fn start(request: JsonObject) -> Result<Answer, Error> {
+    let thread = thread::Builder::new()
+        .name("training".to_string())
+        .spawn(move || train(&Request(&request)))
+        .map_err(|error| Error::Training(format!("no thread to train on: {error}")))?;
+    let asked = Instant::now();
+    let mut runs = RUNS.lock().unwrap_or_else(PoisonError::into_inner);
+    drop_forgotten(&mut runs.1, asked);
+    runs.0 += 1;
+    let number = runs.0;
+    runs.1.insert(number, Training { thread, asked });
+    Ok(vec![("run", JsonValue::Number(number as f64))])
+}
+
+/// Drops the runs that are over and that nobody has asked for in a while.
+fn drop_forgotten(runs: &mut BTreeMap<u64, Training>, now: Instant) {
+    runs.retain(|_, run| !run.thread.is_finished() || now.duration_since(run.asked) < KEPT);
+}
+
+/// The answer of a run once it has one, and that it is `running` until then.
+fn take(number: f64) -> Result<Answer, Error> {
+    let mut runs = RUNS.lock().unwrap_or_else(PoisonError::into_inner);
+    let Entry::Occupied(mut run) = runs.1.entry(number as u64) else {
+        return Err(Error::invalid(format!("there is no training run {number}")));
+    };
+    if !run.get().thread.is_finished() {
+        run.get_mut().asked = Instant::now();
+        return Ok(vec![("running", JsonValue::Bool(true))]);
+    }
+    let run = run.remove();
+    drop(runs);
+    run.thread
+        .join()
+        .unwrap_or_else(|panic| Err(Error::Training(panic_message(panic.as_ref()).to_string())))
+}
+
+fn carried_error(request: &Request) -> Result<Option<f64>, Error> {
+    Ok(outcome::carried_error(
+        request.optional_text("errorTag")?,
+        request.optional_text("untrainedErrorTag")?,
+    ))
 }
 
 fn resolve_settings(request: &Request) -> Result<Answer, Error> {
@@ -217,7 +377,6 @@ fn resolve_settings(request: &Request) -> Result<Answer, Error> {
 fn plan<'a>(request: &Request<'a>) -> Result<Plan<'a>, Error> {
     let settings = request.nested("settings")?;
     let config = request.nested("config")?;
-    let library = request.nested("library")?;
     let output_weights = request.optional_field("outputWeights", "a list of numbers", |value| {
         value.as_array()?.iter().map(JsonValue::as_number).collect()
     })?;
@@ -239,7 +398,6 @@ fn plan<'a>(request: &Request<'a>) -> Result<Plan<'a>, Error> {
             maximum_weight_adjustment_scale: config.signed("maximumWeightAdjustmentScale")?,
         },
         training_data: request.text("trainingData")?,
-        output_dir: request.text("outputDir")?,
         trace_store: request.optional_text("traceStore")?,
         cost: request.text("cost")?,
         trainer: request.optional_text("trainer")?,
@@ -247,10 +405,6 @@ fn plan<'a>(request: &Request<'a>) -> Result<Plan<'a>, Error> {
         drawn_seed: request.signed("drawnSeed")?,
         seed_override: request.optional_signed("seedOverride")?,
         step_scale_override: request.optional_signed("stepScaleOverride")?,
-        library: Library {
-            deadline: library.flag("deadline")?,
-            target_error: library.flag("targetError")?,
-        },
     })
 }
 
@@ -323,10 +477,7 @@ fn judge(request: &Request) -> Result<Answer, Error> {
         }
     };
     let outcome = outcome::judge(&Run {
-        carried_error: outcome::carried_error(
-            request.optional_text("errorTag")?,
-            request.optional_text("untrainedErrorTag")?,
-        ),
+        carried_error: carried_error(request)?,
         now: request.signed("now")?,
         timeout_ts: request.signed("timeoutTS")?,
         response,
@@ -455,10 +606,13 @@ fn object(fields: Vec<(&str, JsonValue)>) -> JsonValue {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::path::Path;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use super::super::answer;
-    use super::{missing, object};
+    use super::{KEPT, Training, drop_forgotten, missing, object};
     use crate::js_text::compact;
 
     fn check(request: &str, expected: &str) {
@@ -557,6 +711,168 @@ mod tests {
                 &format!(r#"{{"expired":{expired}}}"#),
             );
         }
+    }
+
+    #[test]
+    fn check_names_what_the_trainer_cannot_take() {
+        const ASKED: &str = r#""call":"training.check","forwardOnly":true,"options":{}"#;
+        for (asked, refusal) in [
+            (r#""cost":"MSE""#, "null"),
+            (
+                r#""cost":"MSE","trainer":"variational""#,
+                r#"{"reason":"VARIATIONAL","message":"trainer variational is not supported; it must be ordinary"}"#,
+            ),
+        ] {
+            check(
+                &format!("{{{ASKED},{asked}}}"),
+                &format!(r#"{{"refusal":{refusal}}}"#),
+            );
+        }
+        refused(
+            &format!("{{{ASKED}}}"),
+            "the request needs text named 'cost'",
+        );
+    }
+
+    const DOUBLER: &str = r#"{"input":1,"output":1,"forwardOnly":true,"semanticVersion":"4.0.0","neurons":[{"type":"output","uuid":"output-0","squash":"IDENTITY","bias":0}],"synapses":[{"fromUUID":"input-0","toUUID":"output-0","weight":1.5}]}"#;
+
+    /// A run of `iterations` on records whose output is twice their input.
+    fn run(iterations: f64, timeout: u64) -> Result<String, crate::Error> {
+        with_run("training.run", iterations, timeout, answer)
+    }
+
+    fn with_run<T>(call: &str, iterations: f64, timeout: u64, ask: impl Fn(&str) -> T) -> T {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let records: Vec<u8> = [0.25_f32, 0.5, -0.5, -1.0, 1.0, 2.0]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect();
+        std::fs::write(folder.path().join("a.bin"), records).expect("a file");
+        let dir = folder.path().to_str().expect("UTF-8");
+        ask(&format!(
+            "{}\n{DOUBLER}",
+            format_args!(
+                r#"{{"call":"{call}","records":3,"settings":{{"iterations":{iterations},"targetError":0,"trainingSampleRate":1,"timeoutTS":{timeout}}},"config":{{"disableRandomSamples":true,"learningRate":0.1,"learningRateStrategy":"fixed","learningRateDecay":0.95,"normaliseGradients":false,"maximumBiasAdjustmentScale":1,"maximumWeightAdjustmentScale":1}},"trainingData":"{dir}","cost":"MSE","drawnSeed":1,"errorTag":"0.5"}}"#
+            )
+        ))
+    }
+
+    #[test]
+    fn run_answers_with_the_trained_creature_on_its_own_line() {
+        let answered = run(3.0, 0).expect("trained");
+        let (outcome, creature) = answered.split_once('\n').expect("two lines");
+        assert!(
+            outcome.contains(r#""timedOut":false,"finalisation":"full","bestMeasure":"full""#),
+            "{outcome}"
+        );
+        assert!(creature.contains(r#""uuid":"output-0""#), "{creature}");
+        assert!(!creature.contains(r#""weight":1.5}"#), "{creature}");
+    }
+
+    #[test]
+    fn run_leaves_the_creature_out_when_the_one_given_is_kept() {
+        let answered = run(3.0, 1).expect("stopped");
+        assert!(
+            answered.contains(r#""error":0.5,"timedOut":true,"finalisation":"input""#),
+            "{answered}"
+        );
+        assert!(!answered.contains("output-0"), "{answered}");
+    }
+
+    #[test]
+    fn a_run_that_is_to_be_finished_gives_all_three_creatures() {
+        let finish = |timeout| {
+            with_run("training.run", 3.0, timeout, |request| {
+                let how = r#","finish":{"syntheticSynapses":false,"plankConstant":1e-7,"feedbackLoop":false},"records":3"#;
+                answer(&request.replace(r#","records":3"#, how)).expect("trained")
+            })
+        };
+        let answered = finish(0);
+        let lines: Vec<_> = answered.split('\n').collect();
+        assert!(
+            lines[0].contains(r#""finalisation":"full""#),
+            "{}",
+            lines[0]
+        );
+        assert!(lines[0].contains(r#""trainedAt":"#), "{}", lines[0]);
+        assert!(lines[0].contains(r#""trace":{}"#), "{}", lines[0]);
+        assert_eq!(lines.len(), 3, "there is nothing to take out: {answered}");
+        assert!(lines[1..].iter().all(|line| line.contains("output-0")));
+
+        // A run with no time to train keeps the creature that it was given.
+        let kept = finish(1);
+        assert!(kept.contains(r#""finalisation":"input""#), "{kept}");
+        assert!(!kept.contains("output-0"), "{kept}");
+    }
+
+    /// Starts a run and waits for its answer.
+    fn start(iterations: f64) -> Result<String, crate::Error> {
+        with_run("training.start", iterations, 0, |request| {
+            let started = answer(request).expect("started");
+            let number = started.strip_prefix(r#"{"run":"#).expect("a number");
+            let take = format!(r#"{{"call":"training.take","run":{number}"#);
+            loop {
+                let answered = answer(&take);
+                if answered.as_deref() != Ok(r#"{"running":true}"#) {
+                    refused(
+                        &take,
+                        &format!("there is no training run {}", number.trim_end_matches('}')),
+                    );
+                    return answered;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        })
+    }
+
+    #[test]
+    fn a_run_on_its_own_thread_answers_the_same_and_only_once() {
+        assert_eq!(start(3.0).expect("trained"), run(3.0, 0).expect("trained"));
+        let error = start(1.5).expect_err("no such count");
+        assert_eq!(
+            error.to_string(),
+            "training needs a whole number of 0 or more as its iterations, not 1.5"
+        );
+    }
+
+    #[test]
+    fn the_answer_of_a_run_that_nobody_asks_for_is_dropped_after_a_while() {
+        let now = Instant::now();
+        let (end, ended) = std::sync::mpsc::channel::<()>();
+        let over = |asked| {
+            let thread = thread::spawn(|| Ok(Vec::new()));
+            while !thread.is_finished() {
+                thread::sleep(Duration::from_millis(1));
+            }
+            Training { thread, asked }
+        };
+        let going = Training {
+            thread: thread::spawn(move || {
+                ended.recv().ok();
+                Ok(Vec::new())
+            }),
+            asked: now,
+        };
+        let mut runs = BTreeMap::from([(1, over(now)), (2, over(now + KEPT)), (3, going)]);
+
+        drop_forgotten(&mut runs, now);
+        assert_eq!(runs.len(), 3);
+        drop_forgotten(&mut runs, now + KEPT);
+        assert_eq!(runs.keys().copied().collect::<Vec<_>>(), [2, 3]);
+
+        end.send(()).expect("the run still goes on");
+        let going = runs.remove(&3).expect("the run that goes on");
+        assert!(going.thread.join().expect("no panic").is_ok());
+    }
+
+    #[test]
+    fn run_refuses_part_of_an_iteration() {
+        let error = run(1.5, 0).expect_err("no such count");
+        assert!(matches!(error, crate::Error::Invalid(_)), "{error:?}");
+        assert_eq!(
+            error.to_string(),
+            "training needs a whole number of 0 or more as its iterations, not 1.5"
+        );
     }
 
     const PLAN: &str = r#""call":"training.request","records":10,"settings":{"iterations":2,"targetError":0.05,"trainingSampleRate":1,"timeoutTS":9000.5},"config":{"disableRandomSamples":true,"learningRate":0.1,"learningRateStrategy":"warm_restart","learningRateDecay":0.9,"normaliseGradients":false,"maximumBiasAdjustmentScale":2,"maximumWeightAdjustmentScale":3},"trainingData":"/d","outputDir":"/o","drawnSeed":5"#;

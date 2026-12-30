@@ -51,13 +51,10 @@ When `trainPerGen > 0`, `evolveDir` first refuses a cost the Rust trainer does
 not take, throwing `RustTrainDirError` (`COST`) that names the cost. The Rust
 trainer takes only `MSE`, `MAE` and `RMSE` (Issue #4309). `CROSS_ENTROPY`,
 `MAPE`, `MSLE` and `HINGE` runs must set `trainPerGen: 0`, because their default
-`trainPerGen` (below) is above 0. It then checks that
-`libneat_ai_backpropagation` loads before the first generation and throws
-`RustTrainDirError` (`LIBRARY_MISSING`) naming the paths searched if it does not
-(Issue #4262). Training also needs NEAT-AI's own `libneat_ai`, and the run stops
-at start-up when that cannot be loaded or is too old to have the training calls
-(Issue #4489). Set `trainPerGen: 0` to evolve without backprop; training then
-needs neither library.
+`trainPerGen` (below) is above 0. The trainer is in NEAT-AI's own library,
+`libneat_ai`, so no other library is needed (Issue #4620). When that library is
+too old to train, the run stops at start-up with `RustTrainDirError`
+(`LIBRARY_MISSING`). Set `trainPerGen: 0` to evolve without backprop.
 
 **How the default is chosen**
 
@@ -132,9 +129,9 @@ per-task budget is now:
 min(remainingRunMinutes, trainingTaskTimeoutMinutes)
 ```
 
-The worker-side training loop evaluates this deadline on **every sample** (not
-only behind the 60s progress-log gate), so a task that exceeds its cap is
-abandoned promptly rather than overrunning by up to a full sample batch.
+The training loop evaluates this deadline on **every sample** (not only behind
+the 60s progress-log gate), so a task that exceeds its cap is abandoned promptly
+rather than overrunning by up to a full sample batch.
 
 When this loop times out with an effective budget below 1000ms at epoch start,
 its "implausibly small budget" warning reports signed milliseconds, including
@@ -142,23 +139,21 @@ its "implausibly small budget" warning reports signed milliseconds, including
 the deadline the epoch started.
 
 A second, **Neat-level** watchdog (`Neat.abandonStuckTrainingTasks()`, swept at
-the start of each finish-up cycle) covers the case the worker-side check cannot:
-a task whose worker promise **never settles**. Each in-flight task's per-task
-deadline is tracked in `trainingDeadlines`; once a task overruns its own
-deadline plus a small grace it is abandoned **individually and promptly**,
-instead of waiting for the whole batch to be cleared at the hard deadline.
+the start of each finish-up cycle) covers the case that check cannot: a task
+whose promise **never settles**. Each in-flight task's per-task deadline is
+tracked in `trainingDeadlines`; once a task overruns its own deadline plus a
+small grace it is abandoned **individually and promptly**, instead of waiting
+for the whole batch to be cleared at the hard deadline.
 
 The per-task deadline is computed **once, when the task is scheduled**, as the
 earlier of the cap and the remaining run budget (Issue #4118). That single
-absolute deadline is handed to the worker and is the value the Neat-level
+absolute deadline is handed to the trainer and is the value the Neat-level
 watchdog records for the task. The watchdog abandons a task only after it has
 overrun that recorded deadline by its 30-second grace, so time spent waiting in
-the worker queue or setting up cannot extend the task.
+the queue or setting up cannot extend the task.
 
-When the native `trainDir` trainer runs the task, the deadline is also enforced
-inside the engine, but only if the engine advertises the deadline capability
-(NEAT-AI-Backpropagation 0.1.50 or later, Issue #4119). An older engine runs
-with no native deadline, and the watchdog above is the only stop. See
+The Rust trainer also enforces the deadline itself: it stops within an epoch
+(Issue #4119). See
 [the native trainer and the per-task deadline](../TIMEOUTS.md#-the-native-trainer-and-the-per-task-deadline-issue-4119).
 
 - Lower the cap (e.g. `2`) on tight wall-clock budgets so no single task can
@@ -174,7 +169,7 @@ flowchart LR
     R["remaining run<br/>(endTimeTS − now)"] --> M{"min(remaining, cap)"}
     C["trainingTaskTimeoutMinutes<br/>(per-task cap)"] --> M
     M --> T["per-task timeoutTS"]
-    T --> W["worker watchdog<br/>checked every sample"]
+    T --> W["trainer<br/>checked every sample"]
     W -->|"now &gt; timeoutTS"| A["abandon task promptly"]
     T --> N["Neat watchdog<br/>abandonStuckTrainingTasks()"]
     N -->|"promise never settles<br/>now &gt; deadline + grace"| A

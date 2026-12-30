@@ -10,8 +10,8 @@ import { pathFromModuleUrl } from "../../src/utils/ModuleSiblingPath.ts";
 Deno.test("pathFromModuleUrl - HTTPS (JSR) base returns null", () => {
   assertEquals(
     pathFromModuleUrl(
-      "../../../../NEAT-AI-Backpropagation/target/release/neat_ai_backpropagation",
-      "https://jsr.io/@stsoftware/neat-ai/6.6.3/src/architecture/training/RustTrainDirBridge.ts",
+      "../../../../NEAT-AI-scorer/target/release/rust_scorer",
+      "https://jsr.io/@stsoftware/neat-ai/6.6.3/src/score/RustScorerBridge.ts",
     ),
     null,
   );

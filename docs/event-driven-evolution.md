@@ -589,7 +589,7 @@ scorer keeps the old partition and behaves exactly as before.
 ```mermaid
 flowchart TD
     Q[Unique creatures this generation] --> P{Native scoring<br/>eligible?}
-    P -->|"no — custom cost,<br/>outputRanges, feedbackLoop"| W[Per-creature worker path]
+    P -->|"no — custom cost<br/>or feedbackLoop"| W[Per-creature worker path]
     P -->|yes| R{recurrent?}
     R -->|no| B[Batch rust scorer<br/>one process per generation]
     R -->|yes| C{scorer batches<br/>recurrent?}
@@ -612,8 +612,8 @@ const { scorerUtilisation } = await creature.evolveDataSet(data, opts);
 - **`creaturesBatchScored`** — creatures resolved via the native batch path. `0`
   on a batch-enabled host is a red flag: the one-pass path never ran.
 - **`creaturesPerCreatureScored`** — creatures resolved via the worker path:
-  whatever the eligibility predicate refused (a custom cost, configured
-  `outputRanges`, or `feedbackLoop` on a recurrent creature).
+  whatever the eligibility predicate refused (a custom cost, or `feedbackLoop`
+  on a recurrent creature).
 - **`generations`** is the number of generations aggregated.
 
 The per-generation split is also emitted on the verbose `[Throughput]` log line
@@ -634,7 +634,7 @@ path; Issue #3871 deleted it, and the variable is now **refused** with a
 ```mermaid
 flowchart TD
     S[Dataset scoring request] --> E{Eligible for<br/>native scoring?}
-    E -->|"no — custom cost,<br/>outputRanges, feedbackLoop"| TS[TypeScript/WASM engine<br/>serves the request]
+    E -->|"no — custom cost<br/>or feedbackLoop"| TS[TypeScript/WASM engine<br/>serves the request]
     E -->|yes| A{rust_scorer available<br/>and able to serve this cost?}
     A -->|no — graceful skip| TS
     A -->|yes| R{Did it serve the score?}

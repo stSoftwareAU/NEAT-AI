@@ -132,8 +132,8 @@ flowchart TD
 **Main thread:** WASM auto-initialises at module evaluation time. No action
 required.
 
-**NEAT-AI worker system:** The parent thread pre-loads the WASM payload and
-sends it to workers during initialisation. Workers call
+**The episode workers of `evolveRL`:** The parent thread pre-loads the WASM
+payload and sends it to workers during initialisation. Workers call
 `initWasmActivationSync()` with the received payload.
 
 **Independent Deno Workers:** If your Deno Worker imports NEAT-AI directly,
@@ -170,10 +170,10 @@ shape is a **contract** — GRQ health tooling matches on the fixed
   measured on the parent/main thread by `initWasmActivation`.
 
 On a handshake timeout the same breakdown is embedded in the thrown error
-message (after the trailing `Error:` token of the slot-retry warning, or of the
-`evolveDir` slot-retire warning). Because the worker never answered, the
-**child's** internal phases are unknowable, so the message reports only what the
-parent can see and says so explicitly rather than printing zeros:
+message (after the trailing `Error:` token of the slot-retry warning). Because
+the worker never answered, the **child's** internal phases are unknowable, so
+the message reports only what the parent can see and says so explicitly rather
+than printing zeros:
 
 ```text
 [WasmWorkerInit] Worker init: no response after 60s (worker=worker-3). \
@@ -184,19 +184,16 @@ parent can see and says so explicitly rather than printing zeros:
   heartbeat is a real signal: …
 ```
 
-The timeout still fires and carries the same diagnostics, but a failed slot no
-longer falls back to direct (main-thread) execution. Two pools start their slots
-through [`startWorkerSlots`](../../src/workers/WorkerSlots.ts):
-`scanForSquashImprovements` and `EpisodeWorkerPool`. A slot that fails its
-handshake there is terminated and retried once on a fresh worker thread, and
-dropped if the retry fails too. When no slot starts, `WorkerInitFailedError` is
-thrown. A pool that prefers direct execution — an episode pool built with
-`direct: true` — has no worker thread to retry on, so it rethrows the raw init
-error. The `evolveDir` pool (`initEvolveWorkers`) does not use
-`startWorkerSlots` and does not retry: it retires a failed slot on the first
-failure, logs the slot-retire warning, and continues with the remaining workers;
-it also throws `WorkerInitFailedError` when no slot starts. The diagnostics
-contract is defined in `src/wasm/WasmInitDiagnostics.ts`.
+The timeout still fires and carries the same diagnostics, but a failed slot does
+not fall back to direct (main-thread) execution. `EpisodeWorkerPool` starts its
+slots through [`startWorkerSlots`](../../src/workers/WorkerSlots.ts). A slot
+that fails its handshake there is terminated and retried once on a fresh worker
+thread, and dropped if the retry fails too. When no slot starts,
+`WorkerInitFailedError` is thrown. A pool that prefers direct execution (one
+built with `direct: true`) has no worker thread to retry on, so it rethrows the
+raw init error. `evolveDir` has no Deno workers, so none of this applies to it
+(Issue #4502). The diagnostics contract is defined in
+`src/wasm/WasmInitDiagnostics.ts`.
 
 #### Whose time is it? (GRQ #4238)
 

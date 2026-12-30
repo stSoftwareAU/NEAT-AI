@@ -21,9 +21,9 @@ import {
   refuseOutputWeights,
 } from "@costs/OutputWeights.ts";
 import { assertBackpropReadyForRun } from "@architecture/training/BackpropPreflight.ts";
-import type { NativeBackpropSearchOptions } from "@architecture/training/NativeBackpropLibrary.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
-import { initEvolveWorkers } from "@creature/EvolveWorkerPool.ts";
+import type { EvolutionThreads } from "@multithreading/EvolutionThreads.ts";
+import { startEvolveLanes } from "@multithreading/EvolveLanes.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { AWAIT_IN_FLIGHT_TIMEOUT_MS, Neat } from "@neat/Neat.ts";
 import {
   DEFAULT_OVERRUN_ENFORCEMENT_FACTOR,
@@ -72,8 +72,7 @@ import {
   snapshotEvolveCaller,
 } from "@creature/EvolveTeardown.ts";
 import {
-  type BoundedEvolveTeardownOptions,
-  handleUnreclaimableWorkers,
+  DEFAULT_TEARDOWN_STEP_BUDGET_MS,
   runBoundedEvolveTeardown,
 } from "@creature/BoundedEvolveTeardown.ts";
 import { finishGeneration } from "@creature/EvolveGenerationTail.ts";
@@ -149,12 +148,6 @@ export interface EvolveDirDeps {
    * Defaults to {@link DEFAULT_OVERRUN_ENFORCEMENT_FACTOR}.
    */
   overrunEnforcementFactor?: number;
-  /**
-   * Where evolveDir's start-up check looks for libneat_ai_backpropagation
-   * (Issue #4262). Production omits it and searches
-   * `NEAT_AI_BACKPROP_LIB_PATH` and the well-known locations.
-   */
-  backpropSearch?: NativeBackpropSearchOptions;
   /** Invoked with the constructed {@link Neat} instance before the evolve loop. */
   onNeatReady?: (neat: Neat) => void;
   /**
@@ -164,13 +157,6 @@ export interface EvolveDirDeps {
    * {@link DEFAULT_TEARDOWN_STEP_BUDGET_MS}.
    */
   teardownBudgetMS?: number;
-  /**
-   * Grace period, exit function and scheduler for the unreclaimable-worker exit
-   * guard (Issue #4126). Tests inject them so no real `Deno.exit()` or timer is
-   * involved; production omits it. Only read when
-   * `exitOnUnreclaimableWorkers` is true and a worker could not be stopped.
-   */
-  exitGuard?: BoundedEvolveTeardownOptions["exitGuard"];
   /**
    * Arms the off-main-thread event-loop watchdog (Issue #4067). Defaults to
    * `armEventLoopWatchdog`; in-process tests stub it so no Worker is spawned.
@@ -283,11 +269,10 @@ export async function evolveDir(
   // `finally` at the end of this function, on every exit path. `tornDown` is set
   // once the success path has released them, so the cleanup runs exactly once.
   const workers: WorkerHandler[] = [];
+  let evolutionThreads: EvolutionThreads | undefined;
   let neatForCleanup: Neat | undefined;
   let bestCreature: Creature | undefined;
   let tornDown = false;
-  let exitOnUnreclaimableWorkers = false;
-  let unreclaimableWorkersHandled = false;
   try {
     // Issue #2902: `deps?.startTimeMS` is a test-only override that anchors both
     // the soft `endTimeMS` and the absolute T+15 hard cap to an injected (past)
@@ -295,14 +280,12 @@ export async function evolveDir(
     const start = deps?.startTimeMS ?? Date.now();
     const config = createNeatConfig(options);
     assertOutputWeightsMatchOutputs(config.outputWeights, creature.output);
-    exitOnUnreclaimableWorkers = config.exitOnUnreclaimableWorkers;
     // Issues #4262, #4309: refuse to start a training run whose library cannot
-    // load or whose cost the Rust trainer does not take.
+    // train or whose cost the Rust trainer does not take.
     assertBackpropReadyForRun(
       "evolveDir",
       config.trainPerGen,
       config.costName,
-      deps?.backpropSearch,
     );
 
     // Issue #1566: Apply WASM cache caps from config before training starts.
@@ -320,35 +303,9 @@ export async function evolveDir(
       firstGeneration: firstGenerationDeadlineMS,
     } = runDeadlines(start, config.timeoutMinutes, overrunFactor);
 
-    const threads = config.threads;
-
-    // Native work must leave the main isolate when this worker is quarantined.
-    // Issue #4241: training is always native, so no slot runs direct.
-    const preferDirect = false;
-    // Issue #1567: Propagate WASM cache limits to worker threads.
-    // Issue #1620: Propagate output range constraints to worker threads.
-    const outputRanges = config.outputRanges.length > 0
-      ? config.outputRanges
-      : undefined;
-    // GRQ #5815: a slot whose init fails is retired by the pool, not re-thrown.
-    // The pool only throws (WorkerInitFailedError) when no slot initialised.
-    await initEvolveWorkers({
-      threads,
-      preferDirect,
-      readyWorkers: workers,
-      createWorker: (direct: boolean) =>
-        new WorkerHandler(
-          dataSetDir,
-          config.costName,
-          direct,
-          config.wasmCache,
-          outputRanges,
-          // Issue #3865: the per-creature worker path scores with the run's
-          // resolved config, not one re-derived from the worker's own environment.
-          config.rustScorer,
-          config.outputWeights,
-        ),
-    });
+    const lanes = startEvolveLanes(dataSetDir, config);
+    evolutionThreads = lanes.threads;
+    workers.push(...lanes.workers);
 
     // Issue #2243: Partition workers into fast (evaluation) and heavy
     // (discovery/training) pools using the configured heavyTaskWorkerCount.
@@ -599,11 +556,6 @@ export async function evolveDir(
       await runBoundedEvolveTeardown({
         label: "evolveDir",
         neat,
-        exitOnUnreclaimableWorkers: config.exitOnUnreclaimableWorkers,
-        exitGuard: deps?.exitGuard,
-        onUnreclaimableWorkersHandled: () => {
-          unreclaimableWorkersHandled = true;
-        },
         persist: async () => {
           await persistEvolveOutcome({
             source: neat,
@@ -690,16 +642,13 @@ export async function evolveDir(
       // Issue #4072: a run that failed mid-way must not leak its workers, its
       // population, its champion or the process-global caches. Each step is
       // isolated, so a cleanup error is logged and never masks the original one.
-      let unreclaimable = 0;
+      const waitMs = deps?.teardownBudgetMS ?? DEFAULT_TEARDOWN_STEP_BUDGET_MS;
+      await Promise.all(
+        workers.map((worker) => worker.awaitNativeIdle(waitMs)),
+      );
       for (let index = workers.length - 1; index >= 0; index--) {
         const worker = workers[index];
-        runFailureCleanup("evolveDir", () => {
-          try {
-            worker.terminate();
-          } finally {
-            if (worker.couldNotBeStopped()) unreclaimable++;
-          }
-        });
+        runFailureCleanup("evolveDir", () => worker.terminate());
       }
       // Issue #4099: name the tasks the failed run leaves behind, so each
       // still gets a terminal line (a terminated worker never settles them).
@@ -718,15 +667,15 @@ export async function evolveDir(
       );
       runFailureCleanup("evolveDir", () => bestCreature?.dispose());
       runFailureCleanup("evolveDir", () => releaseEvolveCaches());
-      if (!unreclaimableWorkersHandled) {
-        runFailureCleanup("evolveDir", () =>
-          handleUnreclaimableWorkers(
-            { exitOnUnreclaimableWorkers, exitGuard: deps?.exitGuard },
-            "evolveDir",
-            unreclaimable,
-          ));
-      }
     }
+    runFailureCleanup("evolveDir", () => {
+      const running = evolutionThreads?.stop() ?? 0;
+      if (running === 0) return;
+      getLogger().warn(
+        `[evolveDir] ${running} native call(s) that nobody waits for still ` +
+          `run; each ends by itself, or with this process at the latest`,
+      );
+    });
     Deno.removeSignalListener("SIGTERM", signalListener);
   }
 }
@@ -1068,8 +1017,8 @@ export async function evolveRL<S, A>(
 
     // Empty worker pool: scoring runs inline. Discovery/training scheduling
     // becomes a no-op (the schedulers warn and bail when no workers are
-    // available); breeding falls back to the main-thread path. So it needs no
-    // libneat_ai_backpropagation and runs no start-up check for it (Issue #4262).
+    // available); breeding falls back to the main-thread path. So it runs
+    // no start-up check of training (Issue #4262).
     const neat = new Neat(
       creature.input,
       creature.output,
@@ -1373,7 +1322,6 @@ export async function evolveRL<S, A>(
       await runBoundedEvolveTeardown({
         label: "evolveRL",
         neat,
-        exitOnUnreclaimableWorkers: config.exitOnUnreclaimableWorkers,
         persist: async () => {
           await persistEvolveOutcome({
             source: neat,

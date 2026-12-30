@@ -6,7 +6,7 @@ import {
   evolveRL,
 } from "../../src/creature/CreatureTraining.ts";
 import type { Neat } from "@neat/Neat.ts";
-import { WorkerHandlerBase } from "@workers/WorkerHandlerBase.ts";
+import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
@@ -189,11 +189,11 @@ interface TerminateLedger {
 }
 
 /**
- * Wrap `WorkerHandlerBase.prototype.terminate`, which `WorkerHandler` inherits,
- * so each instance that is asked to stop is recorded by identity.
+ * Wrap `WorkerHandler.prototype.terminate`, so each instance that is asked to
+ * stop is recorded by identity.
  */
 function watchTerminate(): TerminateLedger {
-  const proto = WorkerHandlerBase.prototype;
+  const proto = WorkerHandler.prototype;
   const original = proto.terminate;
   const ledger: TerminateLedger = {
     terminated: new Set<unknown>(),
@@ -203,7 +203,7 @@ function watchTerminate(): TerminateLedger {
   };
   proto.terminate = function (this: unknown) {
     ledger.terminated.add(this);
-    return original.call(this as WorkerHandlerBase<never, never>);
+    return original.call(this as WorkerHandler);
   };
   return ledger;
 }
@@ -248,11 +248,11 @@ interface FailingTerminateLedger {
 }
 
 /**
- * Make every `WorkerHandlerBase.prototype.terminate()` stop the worker and then
+ * Make every `WorkerHandler.prototype.terminate()` stop the worker and then
  * throw, so a cleanup failure can be checked against the original rejection.
  */
 function failingTerminate(): FailingTerminateLedger {
-  const proto = WorkerHandlerBase.prototype;
+  const proto = WorkerHandler.prototype;
   const original = proto.terminate;
   const ledger: FailingTerminateLedger = {
     calls: 0,
@@ -262,73 +262,9 @@ function failingTerminate(): FailingTerminateLedger {
   };
   proto.terminate = function (this: unknown) {
     ledger.calls++;
-    original.call(this as WorkerHandlerBase<never, never>);
+    original.call(this as WorkerHandler);
     throw new Error("terminate failed");
   };
-  return ledger;
-}
-
-/** The worker whose init failed, and how many `waitUntilReady()` calls ran. */
-interface InitFailureLedger {
-  waitCalls: number;
-  failedWorker: unknown;
-  restore(): void;
-}
-
-/**
- * Make the first `WorkerHandlerBase.prototype.waitUntilReady()` call reject, as
- * if that worker's init handshake failed, then delegate later calls to the real
- * method. Records the failing worker so the fallback path can be checked against
- * it (Issue #4072 mutation coverage).
- */
-function failFirstInit(): InitFailureLedger {
-  const proto = WorkerHandlerBase.prototype;
-  const original = proto.waitUntilReady;
-  const ledger: InitFailureLedger = {
-    waitCalls: 0,
-    failedWorker: undefined,
-    restore: () => {
-      proto.waitUntilReady = original;
-    },
-  };
-  proto.waitUntilReady = function (this: unknown) {
-    ledger.waitCalls++;
-    if (ledger.waitCalls === 1) {
-      ledger.failedWorker = this;
-      return Promise.reject(new Error("init failed"));
-    }
-    return original.call(this as WorkerHandlerBase<never, never>);
-  };
-  return ledger;
-}
-
-/** Real `Worker` thread constructions, counted across the wrapped global. */
-interface WorkerSpawnLedger {
-  spawns: number;
-  restore(): void;
-}
-
-/**
- * Wrap the global `Worker` constructor so every real worker thread spawned
- * while the wrap is active is counted (Issue #4072 mutation coverage). A
- * mock/direct worker never reaches `new Worker`, so the count separates a mock
- * fallback from a real one.
- */
-function watchWorkerSpawns(): WorkerSpawnLedger {
-  const OriginalWorker = globalThis.Worker;
-  const ledger: WorkerSpawnLedger = {
-    spawns: 0,
-    restore: () => {
-      globalThis.Worker = OriginalWorker;
-    },
-  };
-  class CountingWorker extends OriginalWorker {
-    constructor(specifier: string | URL, options?: WorkerOptions) {
-      ledger.spawns++;
-      super(specifier, options);
-    }
-  }
-  globalThis.Worker = CountingWorker as unknown as typeof Worker;
   return ledger;
 }
 
@@ -1067,86 +1003,6 @@ Deno.test({
     } finally {
       setMaxCachedWasmCreatureActivations(priorActivationCap);
       setWasmCompilationCacheSize(priorCompilationCap);
-      sigterm.restore();
-      setLogger(priorLogger);
-      await Deno.remove(dataSetDir, { recursive: true });
-      await Deno.remove(creatureStore, { recursive: true });
-    }
-  },
-});
-
-Deno.test({
-  name:
-    "evolveDir: a worker init failure terminates the failed worker and retires its slot (Issue #4072, #4241)",
-  sanitizeOps: false,
-  sanitizeResources: false,
-  fn: async () => {
-    await initWasmForTests();
-
-    const dataSetDir = makeDataDir(tinyDataSet(), 2000);
-    const creatureStore = await Deno.makeTempDir({ prefix: "neat-4072-init-" });
-    const creature = new Creature(2, 1, { layers: [{ count: 3 }] });
-    const failure = new Error("boom");
-    const priorLogger = getLogger();
-    const sigterm = watchSigterm();
-    const terminate = watchTerminate();
-    const init = failFirstInit();
-    const spawns = watchWorkerSpawns();
-    // Issue #4241: training is native only, so there is no direct-worker
-    // fallback; the failed slot is retired and the run goes on with the other.
-
-    try {
-      const counter = { calls: 0 };
-      const deps: EvolveDirDeps = {
-        startTimeMS: START_MS,
-        now: () => START_MS,
-        // Issue #4067: stub the event-loop watchdog so it spawns no Worker;
-        // only the worker-loop constructions are counted below.
-        armWatchdog: () => ({ disarm() {}, setGeneration() {}, setPhase() {} }),
-        onNeatReady: (neat) => rejectEvolve(neat, failure, counter),
-      };
-
-      let caught: unknown;
-      try {
-        await evolveDir(creature, dataSetDir, {
-          populationSize: 6,
-          iterations: 500,
-          timeoutMinutes: TIMEOUT_MINUTES,
-          threads: 2,
-          creatureStore,
-          logger: silentLogger,
-        }, deps);
-      } catch (error) {
-        caught = error;
-      }
-
-      assertEquals(
-        caught,
-        failure,
-        "the remaining worker must let the run reach the generation loop, whose rejection is rethrown",
-      );
-      assert(
-        init.failedWorker !== undefined,
-        "positive control: the first worker's init must have failed",
-      );
-      assert(
-        terminate.terminated.has(init.failedWorker),
-        "the failed worker must be terminated when its slot is retired",
-      );
-      assertEquals(
-        init.waitCalls,
-        2,
-        "waitUntilReady must be awaited for the failed worker and the second worker, with no fallback",
-      );
-      assertEquals(
-        spawns.spawns,
-        2,
-        "both slots spawn a real worker thread; no direct (mock) worker is built",
-      );
-    } finally {
-      spawns.restore();
-      init.restore();
-      terminate.restore();
       sigterm.restore();
       setLogger(priorLogger);
       await Deno.remove(dataSetDir, { recursive: true });

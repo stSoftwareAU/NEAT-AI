@@ -195,9 +195,9 @@ are busy on longer breeding/discovery tasks.
 - **Reserve 1–2 cores** (`cores - 2`) on shared machines or when running
   alongside other processes.
 - **More threads are not always better**: each worker consumes memory for its
-  WASM environment, creature copies, and training data. On memory-constrained
-  systems, fewer threads with adequate memory per worker outperform many
-  memory-starved threads.
+  creature copies and training data. On memory-constrained systems, fewer
+  threads with adequate memory per worker outperform many memory-starved
+  threads.
 
 ### Memory-Based Thread Capping (`workerThreadCap`)
 

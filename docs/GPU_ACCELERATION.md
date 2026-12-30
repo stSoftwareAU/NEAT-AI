@@ -236,30 +236,21 @@ host with no GPU adapter. The TypeScript squash and harmful-neuron analyses over
 recorded activations never touch the GPU, so they can still propose squash
 changes and neuron removals.
 
-Teardown applies the same refusal to every worker, whatever the variable says.
-Each `WorkerHandler` shares a two-cell `SharedArrayBuffer` latch with its worker
-thread. The bounded evolve teardown flips it for every worker before it persists
-the checkpoint, and `terminate()` flips it again. From then on the worker starts
-no GPU probe, no native analysis pass and no fresh Discovery library load. The
-worker reads the latch synchronously, so the refusal applies even while its
-event loop is busy.
+The end of a run applies the same refusal, whatever the variable says. Once the
+teardown begins, before it saves the checkpoint, each worker of the run takes no
+new discovery and asks the search that runs to stop. From then on it starts no
+GPU probe and no analysis.
 
-The latch lives in JavaScript, so it cannot reach into a native call already
-dispatched. The parent opens a **process-owned GPU lifecycle**
-(`open_gpu_process_lifecycle`) before dispatch and passes its id to the worker.
 Every GPU probe and analysis runs in a separate process of the program
-`neat_ai`, which is built and installed with the library. Direct callers use a
-short-lived process lifecycle too. The evolution process never enters the GPU
-driver. Target-failure cooldown history survives analysis passes within a
-worker's lifecycle. Direct calls use separate lifecycles and do not share
-cooldown history between calls.
+`neat_ai`, which is built and installed with the library. So the evolution
+process never enters the GPU driver. A search opens its own **GPU lifecycle**
+(`open_gpu_process_lifecycle`), and closing that ends the processes it started.
+Target-failure cooldown history survives the analysis passes of one lifecycle,
+and searches do not share it.
 
-`beginTeardown()` calls `close_gpu_lifecycle` synchronously, rejecting new
-registrations and terminating owned children before dispatching the bounded,
-non-blocking `teardown_gpu_lifecycle` drain. The checkpoint is persisted before
-waiting, and every worker shares one drain budget. A pending closure is not
-reported as a confirmed process exit. When the drain times out, the worker is
-marked unreclaimable and the native library remains mapped.
+The checkpoint is saved before anything is waited for, and all workers then
+share one budget to end their searches. A search that is still running after
+that is named in the log. It ends by itself or with the process.
 
 **One build for both.** `./scripts/runlib.sh` in this repository installs the
 library and the program together. The library has to offer
@@ -281,9 +272,9 @@ cancelled child cannot return partial candidates.
 The GPU-off refusal is checked against the real library in the ordinary test
 run. The coverage shards build `libneat_ai` from the pull request and set
 `NEAT_AI_DISCOVERY_REQUIRE_LIB=1`, so in `DiscoveryGpuOffProcess.ts`,
-`DiscoveryTeardownLatch.ts`, `DiscoveryTeardownWorkerInit.ts` and
-`DiscoveryGpuPolicy.ts` under `test/architecture/` a missing library fails the
-job. `./quality.sh` does the same.
+`DiscoveryGpuLifecycle.ts` and `DiscoveryGpuPolicy.ts` under
+`test/architecture/` a missing library fails the job. `./quality.sh` does the
+same.
 
 `NEAT_SCORER_GPU` is a separate switch. It governs the out-of-process
 `rust_scorer` and does not change `NEAT_AI_DISCOVERY_GPU`.

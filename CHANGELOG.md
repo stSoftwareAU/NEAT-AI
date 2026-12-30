@@ -77,13 +77,11 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   its weight, averaged over the outputs), for multi-output creatures such as
   GRQ's five-horizon FX models. The weighted cost is computed only in Rust:
   `rust_scorer --output-weights` scores it on the per-creature, batch and worker
-  paths, and `libneat_ai_backpropagation` trains with it (the request's
-  `outputWeights`, sent only to a library that advertises the capability), per
-  generation too. There is no TypeScript or WASM fallback: invalid weights, a
-  cost other than `MSE` / `RMSE`, `outputRanges` or a weight count that differs
-  from the creature's outputs throw a `ConfigurationError`; a scorer that cannot
-  apply the weights throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`), and
-  a trainer that cannot throws a `RustTrainDirError` (reason `OUTPUT_WEIGHTS`).
+  paths, and `libneat_ai` trains with it, per generation too. There is no
+  TypeScript or WASM fallback: invalid weights, a cost other than `MSE` /
+  `RMSE`, `outputRanges` or a weight count that differs from the creature's
+  outputs throw a `ConfigurationError`; a scorer that cannot apply the weights
+  throws a `ScorerStrictError` (reason `OUTPUT_WEIGHTS`).
 - **Issue #4241:** `trainDir` stops at `targetError` again. The TypeScript loop
   stopped once the best error met `targetError`; the Rust trainer ignored it and
   ran every epoch. `targetError` (default 0.05) now goes to the trainer when the
@@ -95,6 +93,39 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   trainer.
 
 ### Changed
+
+- **Issue #4502:** `evolveDir` runs its scoring, training, discovery and
+  breeding on threads inside `libneat_ai`, and starts no Deno worker. A thread
+  that Rust is still using can't keep the process alive, so
+  `exitOnUnreclaimableWorkers` is deprecated and does nothing. The threads read
+  no WASM (WebAssembly), so `fetchWasmForWorkers()` helps only `evolveRL()` and
+  your own workers, and `NEAT_AI_WORKER_INIT_TIMEOUT_MS` no longer matters to
+  `evolveDir`. `DISCOVERY_HEAP_SIZE_MB` still says how much memory to count for
+  each worker, but sizes no heap. The `[WasmWorkerInit]` and `[worker N]` lines
+  are gone from its log.
+
+- **Issue #4502:** Rust, in `libneat_ai`, finishes a training: it tries the
+  synthetic synapses and takes out those that stayed untrained, and makes the
+  smaller copy. The TypeScript that did is deleted. With `syntheticSynapses` on,
+  the trained creature is no longer swapped for its compacted variant when an
+  untrained synapse goes; the smaller copy comes beside it, as in any other
+  training. A smaller copy that isn't valid is refused with a warning instead of
+  being repaired.
+
+- **Issue #4620 (breaking):** training runs inside `libneat_ai`, so
+  `libneat_ai_backpropagation` can be removed from machines that only have it
+  for this package. `NEAT_AI_BACKPROP_LIB_PATH` is no longer read. The same
+  request gives the same creature, error and trace. `timedOut` and `bestMeasure`
+  are now set on every training result, and the `[training-backend]` line no
+  longer has a `capability`. A `RustTrainDirError` no longer has the reasons
+  `FROZEN` and `OUTPUT_WEIGHTS`, which only an older library gave;
+  `LIBRARY_MISSING` now means that `libneat_ai` is too old to train. A training
+  that fails throws a `DiscoveryError`, where it was a plain `Error`. A newer
+  `libneat_ai` still serves earlier packages.
+
+- **Issue #4620:** the package and `libneat_ai` use NEAT-AI-core 0.50.24. It
+  refuses a creature that has a connection leading to an input
+  ([NEAT-AI-core#1140](https://github.com/stSoftwareAU/NEAT-AI-core/issues/1140)).
 
 - **Issue #4490:** NEAT-AI-core keeps a creature's memetic record: what a child
   or a mutated creature takes up from its parent, putting a creature back to
@@ -201,19 +232,19 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   - A creature that is not valid after its change is repaired by core.
 - **BREAKING — Issue #4489:** the training orchestration around the
   NEAT-AI-Backpropagation engine moved from TypeScript to the `neat-ai` crate,
-  through `training.*` calls of `libneat_ai`. Training now needs `libneat_ai` as
-  well as `libneat_ai_backpropagation`, and `evolveDir` with `trainPerGen` above
-  0 stops at start-up when it cannot be loaded, or is too old to have those
-  calls. An infinite `iterations` is now refused with `ConfigurationError`
-  (`NOT_FINITE`). Rust checks the run's deadline before each unbounded
-  finalisation stage, the last one being validation of the compacted copy. If
-  the deadline has passed before that validation starts, no further stage starts
-  and the trained creature is returned without a compacted copy; if it passes
-  during validation, the copy is still returned. A run that returns from the
-  engine after its deadline runs no finalisation stage except dropping synthetic
-  probes. `timedOut` still means that the engine itself stopped the run. Synapse
-  tags, which the engine leaves out, now survive training. Update the library
-  together with the package: `./scripts/runlib.sh`.
+  through `training.*` calls of `libneat_ai`. Training now needs `libneat_ai`,
+  and `evolveDir` with `trainPerGen` above 0 stops at start-up when it cannot be
+  loaded, or is too old to have those calls. An infinite `iterations` is now
+  refused with `ConfigurationError` (`NOT_FINITE`). Rust checks the run's
+  deadline before each unbounded finalisation stage, the last one being
+  validation of the compacted copy. If the deadline has passed before that
+  validation starts, no further stage starts and the trained creature is
+  returned without a compacted copy; if it passes during validation, the copy is
+  still returned. A run that returns from the engine after its deadline runs no
+  finalisation stage except dropping synthetic probes. `timedOut` still means
+  that the engine itself stopped the run. Synapse tags, which the engine leaves
+  out, now survive training. Update the library together with the package:
+  `./scripts/runlib.sh`.
 
 - **BREAKING — Issue #4471:** NEAT-AI-Discovery is part of NEAT-AI's own Rust
   library, `libneat_ai`, and `libneat_ai_discovery` is no longer opened. A
@@ -832,6 +863,12 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   existing neuron's identity.
 
 ### Removed
+
+- **Issue #3863 (breaking):** the option `outputRanges` of an evolution run. Its
+  penalty had only ever been in the TypeScript scorer, which a run no longer
+  needs without it. A run that sets the option stops with a `ConfigurationError`
+  that says so. The `outputRanges` argument of `Creature.evaluateDir` and the
+  types `OutputRange` and `RequiredOutputRange` are still there.
 
 - **Issue #4500 (breaking):** `BreedExhaustionError` and
   `BreedExhaustionReason`, which only breeding threw and caught, and

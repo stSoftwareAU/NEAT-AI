@@ -154,16 +154,15 @@ export type { NeatConfig } from "@config/NeatConfig.ts";
 /**
  * Output Range Constraints
  *
- * Issue #1620: Per-output range constraints for evolution. When specified,
- * creatures that produce outputs outside these ranges receive a fitness
- * penalty proportional to the excess.
+ * Issue #1620: the ranges that `Creature.evaluateDir` takes. Outputs outside
+ * them add to the error it reports.
  *
- * @see {@link module:src/config/OutputRangeConfig}
+ * @see {@link module:src/architecture/OutputRangePenalty}
  */
 export type {
   OutputRange,
   RequiredOutputRange,
-} from "@config/OutputRangeConfig.ts";
+} from "@architecture/OutputRangePenalty.ts";
 export { calculateOutputRangePenalty } from "@architecture/OutputRangePenalty.ts";
 
 /**
@@ -369,7 +368,7 @@ export type {
 export { ScorerStrictError } from "@errors/ScorerStrictError.ts";
 export type { ScorerStrictReason } from "@errors/ScorerStrictError.ts";
 // Issue #4241: trainDir runs only on the Rust trainer; a request it cannot
-// take (or a host without libneat_ai_backpropagation) throws this.
+// take throws this.
 export { RustTrainDirError } from "@errors/RustTrainDirError.ts";
 export type { RustTrainDirErrorReason } from "@errors/RustTrainDirError.ts";
 export { WorkerInitFailedError } from "@errors/WorkerInitFailedError.ts";
@@ -681,8 +680,8 @@ export { getCacheStats } from "@cache/getCacheStats.ts";
 export {
   fetchWasmForWorkers,
   loadWasmActivationInitPayloadAsync,
-} from "@multithreading/workers/WorkerHandler.ts";
-export type { WasmActivationInitPayload } from "@workers/WasmActivationPayload.ts";
+  type WasmActivationInitPayload,
+} from "@workers/WasmActivationPayload.ts";
 export { initialiseWasmActivationFromPayload } from "@workers/WasmWorkerInit.ts";
 /**
  * The failure a worker task is settled with when its response can never

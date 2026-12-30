@@ -15,11 +15,11 @@ import { Creature } from "@creature";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
 import type { ResponseData } from "@multithreading/workers/WorkerHandler.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { TestWorker } from "../_worker.ts";
 
 function createTestDataDir(input: number, output: number, count = 20): string {
   const records: DataRecordInterface[] = [];
@@ -63,7 +63,7 @@ function makeTrainingResult(id: string): ResponseData {
 
 Deno.test("evolve: a heavy-pool burst never grows the population beyond the effective size", async () => {
   const dataDir = createTestDataDir(2, 1);
-  const workers = [new WorkerHandler(dataDir, "MSE", true)];
+  const workers = [new TestWorker(dataDir, "MSE")];
 
   try {
     const seedCreature = new Creature(2, 1, { layers: [{ count: 3 }] });
@@ -105,7 +105,6 @@ Deno.test("evolve: a heavy-pool burst never grows the population beyond the effe
       );
     }
   } finally {
-    await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
     for (const w of workers) {
       w.terminate();
     }

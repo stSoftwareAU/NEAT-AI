@@ -299,9 +299,7 @@ export type TrainingSupport = Pick<
   | "layer_bucket"
   | "neuron_depths"
   | "serial_chains"
-  | "synthetic_connections"
   | "training_config"
-  | "untrained_connections"
 >;
 let trainingSupport: TrainingSupport | null = null;
 // Issue #4338 - the frozen structure rule and refit lever (JSON request in,

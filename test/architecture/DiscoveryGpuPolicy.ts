@@ -11,7 +11,7 @@ import {
   DISCOVERY_GPU_ENV,
   discoveryGpuDisabledReason,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryGpuPolicy.ts";
-import type { EnvReader } from "@workers/WorkerHeapBudget.ts";
+import type { EnvReader } from "@utils/EnvReader.ts";
 
 /** A reader that answers only for `NEAT_AI_DISCOVERY_GPU`. */
 function envWith(value: string | undefined): EnvReader {

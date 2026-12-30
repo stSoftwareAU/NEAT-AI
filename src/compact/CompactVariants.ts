@@ -1,6 +1,4 @@
-import { trainingCompactChoice } from "@architecture/training/RustTrainingPolicy.ts";
 import type { Creature } from "@creature";
-import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 
 /**
  * The two candidates produced by compaction (Issue #3037).
@@ -19,27 +17,3 @@ export type CompactVariants = {
   safe?: Creature;
   aggressive?: Creature;
 };
-
-/**
- * Pick the best single candidate from a {@link CompactVariants} pair for the
- * call sites that consume one compacted creature.
- *
- * The `safe` variant is the guaranteed floor, so it wins ties and is the
- * fallback whenever the aggressive variant is absent. The `aggressive` variant
- * only displaces it when it is a *distinct* creature (different UUID) with a
- * strictly higher finite score. When the two are identical — the no-op
- * placeholder of #3037 — the duplicate is never scored and `safe` is returned.
- */
-export function selectCompactVariant(
-  variants: CompactVariants,
-): Creature | undefined {
-  const { safe, aggressive } = variants;
-  const choice = trainingCompactChoice({
-    safe: safe && (aggressive ? CreatureUtil.makeUUID(safe) : "present"),
-    aggressive: aggressive &&
-      (safe ? CreatureUtil.makeUUID(aggressive) : "present"),
-    safeScore: safe?.score,
-    aggressiveScore: aggressive?.score,
-  });
-  return choice === "none" ? undefined : variants[choice];
-}

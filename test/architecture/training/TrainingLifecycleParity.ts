@@ -3,12 +3,11 @@
  * against cases recorded before its TypeScript moved to Rust (Issue #4489).
  * See `test/fixtures/training/README.md`.
  *
- * Replay cases always run: the in-process double answers with the recorded
- * engine response. Live cases run the real engine in
- * `NEAT_AI_BACKPROP_DEADLINE_NEW`, and are ignored when it is unset.
+ * `neat-ai/tests/training_run.rs` holds the run inside the library to the same
+ * cases. A case recorded with a drawn seed is only there, because the seed was
+ * not recorded.
  */
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import { join } from "@std/path";
 import { Creature } from "@creature";
 import { Costs } from "@costs";
 import type { TrainOptions } from "@config/TrainOptions.ts";
@@ -20,19 +19,11 @@ import {
   type TrainingResult,
 } from "@architecture/Training.ts";
 import {
-  __installNativeBackpropLibraryForTests,
-  closeNativeBackpropLibrary,
-  nativeBackpropLibFileName,
-  type NativeBackpropSymbols,
-} from "@architecture/training/NativeBackpropLibrary.ts";
-import { closeNeatAiLibrary } from "@utils/NeatAiLibrary.ts";
-import {
   createSeededRng,
   getRandomNumberGenerator,
   setRandomNumberGenerator,
 } from "@utils/RandomNumberGenerator.ts";
 import { withRngTestLock } from "../../_rngTestLock.ts";
-import { nativeBackpropDouble } from "./_nativeBackpropDouble.ts";
 
 interface RecordedCase {
   name: string;
@@ -44,8 +35,6 @@ interface RecordedCase {
   options: TrainOptions;
   creature: CreatureExport;
   dataset: { input: number[]; output: number[] }[];
-  request: Record<string, unknown>;
-  response: Record<string, unknown>;
   journal: { epoch: number; afterMse: number; accepted: boolean }[];
   bestTrace?: CreatureExport;
   outcome: {
@@ -59,7 +48,7 @@ interface RecordedCase {
   };
 }
 
-const recorded: { capabilities: string; cases: RecordedCase[] } = JSON.parse(
+const recorded: { cases: RecordedCase[] } = JSON.parse(
   Deno.readTextFileSync("test/fixtures/training/cases.json"),
 );
 
@@ -68,42 +57,6 @@ const ERROR_TOLERANCE = 1e-6;
 /** Weights are f32 and an engine may be built for another CPU. */
 const WEIGHT_TOLERANCE = 1e-5;
 
-/** The symbols `trainDir` calls, for loading the engine under test. */
-const ENGINE_SYMBOLS: NativeBackpropSymbols = {
-  "neat_backprop_abi_version": {
-    parameters: [],
-    result: "u32",
-    nonblocking: false,
-  },
-  "neat_backprop_version": {
-    parameters: [],
-    result: "pointer",
-    nonblocking: false,
-  },
-  "neat_backprop_capabilities": {
-    parameters: [],
-    result: "pointer",
-    nonblocking: false,
-    optional: true,
-  },
-  "neat_backprop_train": {
-    parameters: ["buffer", "usize", "buffer"],
-    result: "i32",
-    nonblocking: false,
-  },
-  "neat_backprop_train_nonblocking": {
-    name: "neat_backprop_train",
-    parameters: ["pointer", "usize", "pointer"],
-    result: "i32",
-    nonblocking: true,
-  },
-  "neat_backprop_buffer_free": {
-    parameters: ["buffer"],
-    result: "void",
-    nonblocking: false,
-  },
-};
-
 function json<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
 }
@@ -111,18 +64,12 @@ function json<T>(value: T): T {
 interface Run {
   creature: Creature;
   result: TrainingResult;
-  /** The trace directory passed as `traceStore`, or `null`. */
-  traceDir: string | null;
 }
 
-/**
- * Train the recorded inputs with the recorded seed on whatever library is
- * installed. `beforeTrain` gets the trace directory, when the case has one.
- */
+/** Train the recorded inputs with the recorded seed. */
 async function train(
   sample: RecordedCase,
   entry: typeof trainDir | typeof trainDirAsync,
-  beforeTrain: (traceDir: string | null) => void,
 ): Promise<Run> {
   const creature = Creature.fromJSON(structuredClone(sample.creature));
   creature.validate();
@@ -137,7 +84,6 @@ async function train(
   const traceDir = sample.traceStore ? await Deno.makeTempDir() : null;
   const previousRng = getRandomNumberGenerator();
   try {
-    beforeTrain(traceDir);
     setRandomNumberGenerator(createSeededRng(sample.seed));
     const options: TrainOptions = {
       ...sample.options,
@@ -149,7 +95,7 @@ async function train(
       options,
       Costs.find(sample.cost),
     );
-    return { creature, result, traceDir };
+    return { creature, result };
   } finally {
     setRandomNumberGenerator(previousRng);
     await Deno.remove(dataDir, { recursive: true });
@@ -163,7 +109,11 @@ function assertBestKept(sample: RecordedCase, error: number): void {
   const last = sample.journal[sample.journal.length - 1];
   assertEquals(last.accepted, false, "the last epoch was rejected");
   assert(accepted.length < sample.journal.length);
-  assertEquals(error, Math.min(...accepted.map((e) => e.afterMse)));
+  assertAlmostEquals(
+    error,
+    Math.min(...accepted.map((e) => e.afterMse)),
+    ERROR_TOLERANCE,
+  );
   assert(last.afterMse > error, "the last epoch is worse than the best");
 }
 
@@ -208,15 +158,6 @@ function assertFrozenAndMetadata(
   assertEquals(exported.semanticVersion, "4.0.0");
 }
 
-/** A trace without what `trainDir` adds to the engine's: output ids and tags. */
-function engineView(trace: unknown) {
-  const { neurons, synapses } = json(trace) as CreatureExport;
-  return {
-    neurons: neurons.map(({ id: _id, ...neuron }) => neuron),
-    synapses: synapses.map(({ tags: _tags, ...synapse }) => synapse),
-  };
-}
-
 /** Literal checks for the behaviour a case was recorded to show. */
 type Expectation = (sample: RecordedCase, run: Run) => void;
 const EXPECTATIONS = new Map<string, Expectation>([
@@ -241,11 +182,8 @@ const EXPECTATIONS = new Map<string, Expectation>([
       ["h-free", "output-0", "out-free"],
       ["h-frozen", "output-0", "kept"],
     ]);
-    assertEquals(
-      engineView(run.result.trace),
-      engineView(sample.bestTrace),
-      "the returned trace is the engine's best trace",
-    );
+    // The returned trace is the engine's best trace.
+    assertSameNetwork(run.result.trace, sample.bestTrace);
   }],
   ["expired_deadline", (sample, { creature, result }) => {
     assertEquals(result.error, 0.4321);
@@ -257,73 +195,6 @@ const EXPECTATIONS = new Map<string, Expectation>([
     );
   }],
 ]);
-
-async function replay(
-  sample: RecordedCase,
-  entry: typeof trainDir | typeof trainDirAsync,
-): Promise<void> {
-  // The double's payload is fixed at install, after the trace file exists.
-  let received: Record<string, unknown>[] = [];
-  closeNativeBackpropLibrary();
-  try {
-    const run = await train(sample, entry, (traceDir) => {
-      const response = { ...sample.response };
-      if (traceDir !== null) {
-        const tracePath = join(traceDir, "recorded-best-trace.json");
-        Deno.writeTextFileSync(tracePath, JSON.stringify(sample.bestTrace));
-        response.bestTracePath = tracePath;
-      }
-      const double = nativeBackpropDouble({
-        capabilities: recorded.capabilities,
-        status: 0,
-        payload: JSON.stringify(response),
-      });
-      received = double.received;
-      assert(__installNativeBackpropLibraryForTests(double.handle));
-    });
-
-    assertEquals(received.length, 1, "one native train call");
-    const { trainingData, outputDir, traceStore, creatureJson, ...sent } =
-      received[0];
-    assertEquals(typeof trainingData, "string");
-    assertEquals(typeof outputDir, "string");
-    assertEquals(traceStore, run.traceDir);
-    if (sample.options.disableRandomSamples !== true) {
-      // The engine seed is a fresh random draw each run.
-      const seed = sent.seed as number;
-      assert(Number.isInteger(seed) && seed >= 0 && seed <= 0xffff_ffff);
-      delete sent.seed;
-    }
-    assertEquals(
-      { ...sent, creature: JSON.parse(creatureJson as string) },
-      sample.request,
-      "request sent to the engine",
-    );
-
-    const { result, creature } = run;
-    const expected = sample.outcome;
-    assertEquals(result.error, expected.error);
-    assertEquals(result.iteration, expected.iteration);
-    assertEquals(result.timedOut, expected.timedOut);
-    assertEquals(result.bestMeasure, expected.bestMeasure);
-    assertEquals(json(creature.exportJSON()), expected.creature);
-    assertEquals(json(result.trace), expected.trace);
-    assertEquals(json(result.compact ?? null), expected.compact);
-    EXPECTATIONS.get(sample.name)?.(sample, run);
-  } finally {
-    closeNativeBackpropLibrary();
-    closeNeatAiLibrary();
-  }
-}
-
-for (const sample of recorded.cases) {
-  Deno.test(`training_lifecycle_parity: ${sample.name}`, async () => {
-    await withRngTestLock(async () => {
-      await replay(sample, trainDir);
-      await replay(sample, trainDirAsync);
-    });
-  });
-}
 
 /** Same neurons and synapses in order, every bias and weight close. */
 function assertSameNetwork(actual: unknown, expected: unknown): void {
@@ -344,51 +215,27 @@ function assertSameNetwork(actual: unknown, expected: unknown): void {
   );
 }
 
-function engineDir(): string | undefined {
-  return Deno.env.get("NEAT_AI_BACKPROP_DEADLINE_NEW")?.trim() || undefined;
-}
-
-const liveDir = engineDir();
-
-/** Why a case cannot run live, or `undefined` when it can. */
-function liveSkipReason(sample: RecordedCase): string | undefined {
-  if (sample.options.disableRandomSamples !== true) {
-    return "SKIPPED: the engine seed is a random draw";
-  }
-  return liveDir === undefined
-    ? "REQUIRES NEAT_AI_BACKPROP_DEADLINE_NEW"
-    : undefined;
+/** What `trainDir` gave, but for the last bits and the tag of the round. */
+function assertAsRecorded(sample: RecordedCase, run: Run): void {
+  const { result, creature } = run;
+  const { outcome } = sample;
+  assertAlmostEquals(result.error, outcome.error, ERROR_TOLERANCE);
+  assertEquals(result.iteration, outcome.iteration);
+  assertEquals(result.timedOut, outcome.timedOut);
+  assertEquals(result.bestMeasure, outcome.bestMeasure);
+  assertSameNetwork(creature.exportJSON(), outcome.creature);
+  assertSameNetwork(result.trace, outcome.trace);
+  assertEquals(result.compact === undefined, outcome.compact === null);
+  if (result.compact) assertSameNetwork(result.compact, outcome.compact);
+  EXPECTATIONS.get(sample.name)?.(sample, run);
 }
 
 for (const sample of recorded.cases) {
-  const name = `training_lifecycle_parity: ${sample.name} (real engine)`;
-  const reason = liveSkipReason(sample);
-  Deno.test({
-    name: reason === undefined ? name : `[${reason}] ${name}`,
-    ignore: reason !== undefined,
-    fn: async () => {
-      await withRngTestLock(async () => {
-        closeNativeBackpropLibrary();
-        try {
-          const { result, creature } = await train(sample, trainDir, () => {
-            const engine = Deno.dlopen(
-              join(liveDir!, nativeBackpropLibFileName()),
-              ENGINE_SYMBOLS,
-            );
-            assert(__installNativeBackpropLibraryForTests(engine));
-          });
-          assertAlmostEquals(
-            result.error,
-            sample.outcome.error,
-            ERROR_TOLERANCE,
-          );
-          assertSameNetwork(creature.exportJSON(), sample.outcome.creature);
-          assertSameNetwork(result.trace, sample.outcome.trace);
-        } finally {
-          closeNativeBackpropLibrary();
-          closeNeatAiLibrary();
-        }
-      });
-    },
+  if (sample.options.disableRandomSamples !== true) continue;
+  Deno.test(`training_lifecycle_parity: ${sample.name}`, async () => {
+    await withRngTestLock(async () => {
+      assertAsRecorded(sample, await train(sample, trainDir));
+      assertAsRecorded(sample, await train(sample, trainDirAsync));
+    });
   });
 }

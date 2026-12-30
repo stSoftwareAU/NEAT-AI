@@ -98,7 +98,7 @@ pub fn resolve(
 
 /// Options that NEAT-AI once had, and why each is gone. Passing over one would
 /// leave its caller believing that it still works.
-const REMOVED: [(&str, &str); 12] = [
+const REMOVED: [(&str, &str); 13] = [
     (
         "predictiveCoding",
         "predictive coding was removed from NEAT-AI; drop the option",
@@ -140,6 +140,11 @@ const REMOVED: [(&str, &str); 12] = [
         "discoveryReplayMaxTriples",
         "replay does not try triples of changes, so this option was removed from NEAT-AI (Issue \
          #4592); drop the option",
+    ),
+    (
+        "outputRanges",
+        "the penalty for outputs out of range was removed from NEAT-AI (Issue #3863); drop the \
+         option",
     ),
     (
         "customCost",

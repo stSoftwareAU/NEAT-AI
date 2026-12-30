@@ -87,7 +87,7 @@ async function runChild(
         },
         neurons: ["output-0"],
         costName: "MSE",
-        gpuLifecycle: lib.openWorkerDiscoveryGpuLifecycle().id,
+        gpuLifecycle: lib.openDiscoveryGpuLifecycle().id,
       }))`
     : "null";
   const discoveryPassCode = runAnalysis && !boundaryOnly

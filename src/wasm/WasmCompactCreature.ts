@@ -5,16 +5,15 @@
  *
  * NEAT-AI-core's `compact_creature` runs the whole compaction pipeline — the
  * safe rules in the order of NEAT-AI's `buildSafeCompact`, the aggressive prune,
- * the post-prune cleanup, and the trace-dependent unused-neuron removal — behind
- * one entry point (core issue #779; the rule order is in core's
- * `docs/research/compaction-native-api.md`). This module is the one adapter the
- * compact, simplify, unused and variant paths route through. It sends a
- * {@link CoreCompactRequest}
- * as JSON and reads core's answer back into typed records.
+ * and the post-prune cleanup — behind one entry point (core issue #779; the rule
+ * order is in core's `docs/research/compaction-native-api.md`). This module is
+ * the one adapter the compact, simplify and variant paths route through. It sends
+ * a {@link CoreCompactRequest} as JSON and reads core's answer back into typed
+ * records. What a training leaves unused goes in Rust (Issue #4502).
  *
  * ```mermaid
  * flowchart LR
- *   C["compact / simplify /<br/>unused / variants"] --> A["coreCompactCreature<br/>(this adapter)"]
+ *   C["compact / simplify /<br/>variants"] --> A["coreCompactCreature<br/>(this adapter)"]
  *   A -->|"JSON request"| W["WASM compact_creature"]
  *   W --> R["core — passes, cleanup,<br/>canonical validation"]
  *   R -->|"JSON response"| A
@@ -22,7 +21,7 @@
  *   M --> C
  * ```
  *
- * `Creature.compact()`, `compactVariants()`, `compactUnused()` and `simplify()`
+ * `Creature.compact()`, `compactVariants()` and `simplify()`
  * dispatch here. The live bundle must supply every requested mode; there is no
  * TypeScript rewrite fallback.
  *
@@ -72,7 +71,6 @@ export type CoreCompactMode =
   | "safe"
   | "aggressive"
   | "postPrune"
-  | "traceDependent"
   | "tracedConstants"
   | "simplify"
   | "mergeDuplicates"
@@ -91,47 +89,10 @@ export interface TracedConstantFoldRecord extends TracedConstant {
   biasFoldTargets: string[];
 }
 
-/** The activation statistics core reads for one candidate. */
-export interface CoreCompactActivationTrace {
-  count: number;
-  maximumActivation: number;
-  minimumActivation: number;
-  totalActivation?: number;
-}
-
-/** One candidate neuron the trace-dependent pass may remove. */
-export interface CoreCompactCandidate {
-  /** `null` when the candidate has no recorded trace. */
-  trace: CoreCompactActivationTrace | null;
-  newbornGraceRemaining: number;
-}
-
-/**
- * A unity constant and its slot: sent in a `traceDependent` request's
- * `unitySlots`, and reported back as `unityConstant` when a removal added one.
- */
-export interface CoreCompactUnitySlot {
-  uuid: string;
-  slot: number;
-}
-
-/**
- * The block a `traceDependent` request carries. Core refuses the request as
- * malformed when it is absent in that mode, or present in any other.
- */
-export interface CoreCompactTraceDependent {
-  candidates: CoreCompactCandidate[];
-  shuffled: number[];
-  plankConstant: number;
-  unitySlots: CoreCompactUnitySlot[];
-  unityUuid: string;
-}
-
 /**
  * A `compact_creature` request, in the wire shape core parses. `weightThreshold`
- * and `frozenSynapses` belong to aggressive mode and `traceDependent` to
- * traceDependent mode; `probeSynapses` belongs to `exactZero` mode. Core
- * rejects a request that sets them elsewhere.
+ * and `frozenSynapses` belong to aggressive mode. Core rejects a request that
+ * sets them elsewhere.
  */
 export interface CoreCompactRequest {
   creature: CreatureExport;
@@ -139,23 +100,10 @@ export interface CoreCompactRequest {
   feedbackLoop?: boolean;
   weightThreshold?: number;
   frozenSynapses?: PruneSynapseKey[];
-  traceDependent?: CoreCompactTraceDependent;
   constants?: TracedConstant[];
   selectionDraw?: number;
   neuronUUID?: string;
   mcmc?: { temperature: number; draws: number[] };
-  probeSynapses?: CoreCompactProbeSynapse[];
-}
-
-/**
- * One caller-marked temporary probe edge for `exactZero` mode (core Issue
- * #967): matched by its `(from, to, type)` triple; a key without `type`
- * matches only untyped edges, and a key matching no edge is ignored.
- */
-export interface CoreCompactProbeSynapse {
-  fromUUID: string;
-  toUUID: string;
-  type?: string;
 }
 
 /** One compaction rule core applied, as core reported it. */
@@ -203,35 +151,10 @@ export interface CoreCompactSuccess {
     /** The core crate version, when core reports one. */
     crateVersion?: string;
   };
-  /** The unity constant a `traceDependent` rewrite reserved, when it did. */
-  unityConstant?: CoreCompactUnitySlot;
   records?: TracedConstantFoldRecord[];
   merged?: number;
   removed?: number;
   converted?: number;
-}
-
-/**
- * Read the unity slot core reports, refusing anything that is not one rather
- * than returning a slot with a missing uuid.
- */
-function readUnitySlot(
-  value: unknown,
-  where: string,
-  ctx: WireContext,
-): CoreCompactUnitySlot {
-  const record = asRecord(value);
-  if (!record) {
-    throw new WasmError(
-      `${ctx.exportName} sent ${where} as ${typeof value}, not a record: ` +
-        describe(ctx.answer),
-      "INVALID_REQUEST",
-    );
-  }
-  return {
-    uuid: requiredString(record, "uuid", where, ctx),
-    slot: requiredNumber(record, "slot", where, ctx),
-  };
 }
 
 /**
@@ -326,9 +249,6 @@ function readSuccess(
         ? provenance.crateVersion
         : undefined,
     },
-    unityConstant: response.unityConstant === undefined
-      ? undefined
-      : readUnitySlot(response.unityConstant, "unityConstant", ctx),
     merged: requestedMode === "mergeDuplicates"
       ? requiredNumber(response, "merged", "response", ctx)
       : undefined,
@@ -467,11 +387,6 @@ export function coreCompactVariants(
  * zero) and the Issue #894 fixed-point orphan cleanup, fabricates no edge
  * (Issue #908), and keeps the `memetic` record.
  *
- * `probes` are caller-marked temporary edges — optimiser alignment probes the
- * caller declares removable. A marked untyped edge still at zero is removed
- * even where the last-inbound guard would keep it; the aggregate and `IF`
- * role guards still apply. A probe key matching no edge is ignored.
- *
  * A refusal throws a {@link TopologyError} naming core's reason — the creature
  * is never passed on as if it had been finalised. There is no fallback.
  */
@@ -491,7 +406,6 @@ export function coreCompactVariants(
  */
 export function finaliseExactZeroExport(
   creature: CreatureExport,
-  probes: CoreCompactProbeSynapse[] = [],
   compactFn: ((request: string) => string) | null = getCompactCreatureFn(),
   loadError: Error | null = getWasmLoadError(),
 ): CreatureExport {
@@ -499,7 +413,6 @@ export function finaliseExactZeroExport(
     creature,
     mode: "exactZero",
   };
-  if (probes.length > 0) request.probeSynapses = probes;
   const result = coreCompactCreature(request, compactFn, loadError);
   if (!result.ok) {
     throw new TopologyError(
@@ -528,7 +441,6 @@ export function finaliseExactZeroExport(
  */
 export function finaliseExactZero(
   creature: Creature,
-  probes: CoreCompactProbeSynapse[] = [],
   compactFn: ((request: string) => string) | null = getCompactCreatureFn(),
   loadError: Error | null = getWasmLoadError(),
 ): void {
@@ -536,7 +448,6 @@ export function finaliseExactZero(
     creature: creature.exportJSON(),
     mode: "exactZero",
   };
-  if (probes.length > 0) request.probeSynapses = probes;
   const result = coreCompactCreature(request, compactFn, loadError);
   if (!result.ok) {
     throw new TopologyError(

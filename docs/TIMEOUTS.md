@@ -116,18 +116,16 @@ predicate, and applies the same one-generation floor to the soft guard.
   clock. A never-resolving in-flight promise can therefore never wedge the wait
   past the cap, and once the wait returns instantly the loop-top check above
   ends the run instead of spinning on it.
-- **Discovery** — the absolute `discoveryHardDeadlineTS` crosses the worker
-  boundary (Issue #2898), so the worker clamps every per-discovery
-  record/analysis deadline to the cap regardless of how long the request waited
-  in the queue. The relative phase-split allocation (record vs analysis) still
-  applies _inside_ that ceiling.
+- **Discovery** — the absolute `discoveryHardDeadlineTS` goes with the request
+  (Issue #2898), so the search clamps every per-discovery record/analysis
+  deadline to the cap regardless of how long the request waited in the queue.
+  The relative phase-split allocation (record vs analysis) still applies
+  _inside_ that ceiling.
 - **Training** — each scheduled training task carries its own absolute deadline,
   `min(now + trainingTaskTimeoutMinutes, endTimeTS, hardDeadlineTS)`, computed
-  once at scheduling (Issues #2899, #4118). The worker is handed that value and
-  does not re-anchor a fresh relative budget when it dequeues the task, so time
-  spent queueing cannot renew it. On the native `trainDir` trainer the deadline
-  is forwarded to the engine only when the engine can enforce it (Issue #4119);
-  see
+  once at scheduling (Issues #2899, #4118). The trainer is handed that value and
+  gets no fresh budget when its turn comes, so time spent queueing cannot renew
+  it. The trainer stops at it by itself (Issue #4119); see
   [the native trainer and the per-task deadline](#-the-native-trainer-and-the-per-task-deadline-issue-4119).
   Predictive coding, which the native trainer never had, was removed from
   NEAT-AI in 9.0.0, so `trainDir` no longer has a predictive-coding refusal.
@@ -149,8 +147,9 @@ summary. The cap costs you only the _unfinished_ work, never the finished work.
 
 Breeding, mutation, deduplication and fine-tune share the run's abandonment
 epoch. Main-thread breeding yields to the event loop before parent selection and
-crossover. The worker path checks admission before dispatch and discards a reply
-received after abandonment, before loading it or reading its parents.
+crossover. Breeding on the threads checks admission before it hands over a pair,
+and discards a child that comes back after abandonment, before loading it or
+reading its parents.
 
 Mutation yields inside each creature's batch, between operators and before batch
 repair and finalisation. Initial population seeding uses the same cooperative
@@ -245,7 +244,9 @@ after the list):
    the checkpoint (Issue #4239). A failing write is logged and re-thrown — never
    swallowed — but only after the workers are down, so a failed checkpoint can
    neither hide nor leave a live pool behind.
-2. **Terminate workers, on a budget.** A handler that throws, or one whose
+2. **Stop the workers, on a budget.** They take no more work before the persist
+   begins, and a search that runs is asked to stop. After the persist, work that
+   still runs gets one budget to end. A worker that throws, or whose
    `terminate()` never settles, is detached and named in the log instead of
    waited on. Before this, one unguarded `terminate()` throw skipped the drain,
    the champion restore **and** the checkpoint write.
@@ -308,13 +309,13 @@ left, and whichever runs first clears the map:
   commit guard;
 - `discardUnprocessedResults()` in the teardown's step 2b. In `evolveDir` the
   abandoned `evolve()` often never gets there: it waits at
-  `await breedingPromise` on breed requests queued on the run's own workers, and
-  the teardown terminates those workers, which drops the requests unsettled (GRQ
-  #4489). A merged task whose generation threw before committing is named here
-  too, with the reason `its generation ended before it committed`. If the
-  generation threw part-way through `processCompletedResults()`, the task can
-  still be queued in `trainingComplete` as well; it is named once, by this line,
-  and its queued entry is not named again.
+  `await breedingPromise` on breed requests of the run's own workers, and the
+  teardown gives those up without an answer (GRQ #4489). A merged task whose
+  generation threw before committing is named here too, with the reason
+  `its generation ended before it committed`. If the generation threw part-way
+  through `processCompletedResults()`, the task can still be queued in
+  `trainingComplete` as well; it is named once, by this line, and its queued
+  entry is not named again.
 
 Only the training results merged in that generation are named. The IDs are
 recorded as the results are merged, not read from creature tags, because a
@@ -367,27 +368,10 @@ silence:
 abandoned still-running — the process may stay alive until the detached work ends
 ```
 
-> [!WARNING]
-> **Returning from `evolveDir` and exiting the process are separate steps.** A
-> worker blocked in a synchronous native call can outlive `Worker.terminate()`.
-> Scheduled native training now awaits its FFI call, so its quarantine does not
-> hold the worker thread in that blocking call (Issue #4126). This does not
-> cancel in-process native computation or fix native deadline overruns. Other
-> synchronous native calls can still hold a worker thread.
->
-> A worker busy in synchronous JavaScript/WASM or native code is not reaped by
-> `Worker.terminate()`. Re-measured on 2026-11-13 with Deno 2.9.8 on Linux, a
-> main module that spawns a worker running `while (true) {}`, calls
-> `terminate()` and then falls off the end **never exits** (killed at a 20 s
-> timeout). This still applies to the synchronous calls above. A caller that
-> must guarantee its own exit should opt into `exitOnUnreclaimableWorkers` or
-> call `Deno.exit()` after `evolveDir` resolves, rather than rely on natural
-> exit.
->
-> Teardown reports unanswered tasks conservatively, even for asynchronous
-> training that can terminate. The optional `exitOnUnreclaimableWorkers` guard
-> remains available; see
-> [Process does not exit](troubleshooting/PROCESS_DOES_NOT_EXIT.md).
+A thread of the library never keeps the process alive, so a training that the
+teardown left behind does not hold up the exit (Issue #4502). An `evolveRL`
+environment that never yields can: see
+[Process does not exit](troubleshooting/PROCESS_DOES_NOT_EXIT.md).
 
 ## 🤝 Cooperative return vs. forced abandon (Issue #3166)
 
@@ -448,78 +432,57 @@ Every abandon path now settles the work as well as the bookkeeping:
 - `Neat.trainingTasks` maps each unanswered creature UUID to that
   `{ worker, taskID }` handle.
 - `abandonStuckTrainingTasks`, the finish-up "Training timeout reached" clear
-  and `abandonInFlightPastHardDeadline` all call `WorkerHandlerBase.cancelTask`,
+  and `abandonInFlightPastHardDeadline` all call `WorkerHandler.cancelTask`,
   which rejects the task promise with a
   [`WorkerTaskCancelledError`](../src/workers/WorkerTaskCancelledError.ts)
   naming the task, the worker, the elapsed time and the reason. NEAT's normal
-  training-failure path reports it per task.
+  training-failure path reports it per task. A call that no thread has begun is
+  taken out of the queue. One that runs is left to end, and nothing reads its
+  answer.
 - A worker with an unanswered training request past its deadline and grace is
-  **quarantined**: it is marked unhealthy (skipped by `WorkerPool` selection)
-  and terminated, because handing a wedged isolate the next creature just buys
-  another stuck task.
-- A worker `error` / `messageerror` event _after_ init no longer vanishes; it
-  fails that worker's in-flight tasks with the crash as the cause and
-  quarantines it.
-- When every selectable worker is busy, `WorkerPool` selection now picks the
-  worker with the least in-flight load (queue size plus `getPendingTaskCount()`,
-  ties to the first) instead of ranking an always-empty queue.
-  `scheduleTraining` and `scheduleDiscovery` therefore spread extra tasks across
-  the heavy workers rather than piling them onto the first one (Issue #4095).
+  **quarantined**: it is marked unhealthy, `WorkerPool` skips it, and it takes
+  no more work. The other workers go on with the threads that are left. A
+  training that never comes back keeps its thread, so a run starts enough
+  threads for every worker to train and score at once, and each discovery
+  besides.
+- When every selectable worker is busy, `WorkerPool` selection picks the worker
+  with the fewest tasks in flight (ties to the first). `scheduleTraining` and
+  `scheduleDiscovery` therefore spread extra tasks across the heavy workers
+  rather than piling them onto the first one (Issue #4095).
 - A labelled task (a training or discovery task, labelled with the creature uuid
   passed to `trainTracked` / `discover`) that fails because its worker was
-  quarantined now carries its **own** label in its `WorkerTaskCancelledError`
-  reason, and records its observed state: queued, running, native-returned or
-  finalised but undelivered (queued when no execution report was received). The
-  quarantine cause is retained. Other request kinds (evaluate, score, ...) are
-  unlabelled and keep the quarantine reason unchanged.
+  quarantined carries its **own** label in its `WorkerTaskCancelledError`
+  reason, and says whether it was queued or running. The quarantine cause is
+  retained. Other kinds of task (scoring, breeding) are unlabelled and keep the
+  quarantine reason unchanged.
 
-A response that arrives after its task was cancelled is logged and discarded —
-never asserted on, since an assertion inside the worker's message listener would
-escape as an uncaught error.
+An answer that arrives after its task was cancelled is dropped. It reaches no
+creature of the run.
 
 ## 🧠 The native trainer and the per-task deadline (Issue #4119)
 
-A training task that runs through the native `trainDir` trainer
-(`neat_ai_backpropagation`, from
-[NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation))
-receives the same immutable per-task deadline as one that runs on the TypeScript
-loop (see
+Every training task runs in the Rust trainer that is built into `libneat_ai`
+([NEAT-AI-Backpropagation](https://github.com/stSoftwareAU/NEAT-AI-Backpropagation),
+Issue #4620), and gets the task's immutable deadline (see
 [What each phase does at the hard cap](#-what-each-phase-does-at-the-hard-cap)).
-Whether the engine can enforce that deadline depends on its version, so NEAT-AI
-probes the engine before it sends anything.
 
-**The probe.** NEAT-AI asks the library for its capabilities through the FFI
-symbol `neat_backprop_capabilities()`. `trainDir` has no other backend since
-Issue #4241. An engine is **deadline-capable** when it advertises
-`capabilities.deadline.version` `== 1`. That is NEAT-AI-Backpropagation issue
-#214, in crate 0.1.50 or later. The native ABI version stays `1`.
-
-What happens next depends on the probe:
-
-1. **Legacy engine (no `deadline` capability, for example 0.1.49 or earlier).**
-   The task gets no `deadlineEpochMs` field, so the trainer runs to the end. A
-   run that returns after its deadline comes back without a compacted copy, and
-   skips exact-zero finalisation. NEAT-AI logs a warning, once per backend, that
-   the native deadline is **not enforced**. The stuck-task watchdog is the only
-   stop: the task's deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s). A
-   wedged native call still ends in cancellation and quarantine (see
+1. **The deadline.** It is the earlier of `endTimeTS`, `hardDeadlineTS` and
+   now + `trainingTimeOutMinutes`, whichever are set, computed once when
+   training is set up. Queueing never restarts it.
+2. **The stop.** The trainer is cooperative: it stops within an epoch, not only
+   between epochs, and returns OK with `timedOut: true` and the best creature
+   found so far. That is the weights learned from the accepted partial epochs,
+   or the input when no progress was made. A full-measure stop is scored like
+   any other trained result and is **not** guaranteed to beat the incumbent. A
+   running 32-record batch is not interrupted. A call that never comes back
+   still ends with the stuck-task watchdog, at the task's deadline plus
+   `TRAINING_TASK_WATCHDOG_GRACE_MS` (30 s): cancellation and quarantine (see
    [Abandoning a task](#-abandoning-a-task-means-cancelling-it-grq-4489)).
-2. **Deadline-capable engine.** The task's effective deadline (the earlier of
-   `endTimeTS`, `hardDeadlineTS` and now + `trainingTimeOutMinutes`, whichever
-   are set, computed once when training is set up, floored to whole
-   milliseconds) is what is forwarded. Backend selection, queueing and fallback
-   never restart it. The trainer is cooperative: it stops within an epoch, not
-   only between epochs, and returns OK with `timedOut: true` and the best
-   creature found so far. That is the weights learned from the accepted partial
-   epochs, or the input when no progress was made. A full-measure stop is scored
-   like any other trained result and is **not** guaranteed to beat the
-   incumbent. A running 32-record batch or scorer process is not interrupted.
 3. **Measures.** The trainer reports its baseline and best measure as `full`,
    `partial` or `unmeasured`. A `partial` measure is the mean over only the
    first N records, so it is **not** comparable to a full-corpus figure. The
-   `TrainingResult` returned by `trainDir` gains two optional fields, set by the
-   native path only: `timedOut` and `bestMeasure`. Its `error` depends on the
-   measure:
+   `TrainingResult` returned by `trainDir` says so in `timedOut` and
+   `bestMeasure`. Its `error` depends on the measure:
    - `full`: `error` is the trainer's best MSE.
    - `partial` or `unmeasured`: NEAT-AI does **not** invent a score. `error`
      carries forward the creature's own pre-training error (the `error` tag, or
@@ -533,83 +496,54 @@ What happens next depends on the probe:
    regression-tracker updates, and closes the gain-log event as `trained`
    without `scoreAfter` or `errorAfter`.
 
-   When the trainer stops a run at its deadline (`timedOut: true`), finalisation
-   runs none of the synchronous, uninterruptible stages (core's
-   synthetic-synapse compaction, the exact-zero pass, `compactUnused` or
-   `compactVariants`), however much time is left (Issue #4394). On creatures of
-   13,000 or more neurons a single stage has been measured at 55-110 s, longer
-   than the 30 s grace.
+   Rust finishes the trained creature (`neat-ai/src/training/finish.rs`, Issue
+   #4502), and begins no step that it can't cut short once the deadline has
+   passed (Issues #4394, #4489). On creatures of 13,000 or more neurons a single
+   step has been measured at 55-110 s, longer than the 30 s grace.
 
-   - **No completed epoch and unchanged weights:** the input creature is
-     returned as it arrived, with the carried error. It is not reloaded, pruned
-     or compacted, and its newborn-grace tags are not aged.
-   - **Otherwise:** the trained weights are returned without a compacted copy.
-     An edge the update left at exact zero stays until the main loop's mutation
-     or breeding pass finalises it. Synthetic synapses still near zero are
-     dropped directly.
-   - The `Training <ID> stopped by the native deadline (...)` info line ends
-     with `; returning the input creature` or
-     `; returning the trained weights without a compacted copy`.
+   - **Nothing learnt when the trainer stopped** (no completed epoch and
+     unchanged weights): the input creature is returned as it arrived, with the
+     carried error. Its newborn-grace tags are not aged. The
+     `Training <ID> stopped by the native deadline (...)` info line ends with
+     `; returning the input creature`.
+   - **The trainer stopped the run at its deadline**, or the deadline passed
+     before the finishing began: the trained weights are returned without a
+     compacted copy. A synapse that the training left at exact zero stays until
+     the main loop's mutation or breeding pass finalises it. Synthetic synapses
+     that stayed untrained are taken out all the same, which takes no time.
+   - **The deadline passes while the smaller copy is made:** the trained
+     creature is returned without it. Core looks at the clock between the parts
+     of a compaction, so little of it runs on.
 
-   A run that finishes in time is finalised in full while its deadline has not
-   passed. Rust checks the deadline before each unbounded stage, the last one
-   being validation of the compacted copy. If the deadline has passed before
-   that validation starts, no further stage starts and the trained creature is
-   returned without a compacted copy, even if compaction had just succeeded
-   (Issue #4489). If the deadline passes during validation, the compacted copy
-   is still returned. A stage that has already started is not interrupted, so it
-   can still overrun. A run that returns from the engine after its deadline runs
-   no finalisation stage except dropping synthetic probes, and its info line
-   says
-   `reached its deadline before finalisation; returning the trained weights without a compacted copy`.
-   In both cases `timedOut` stays false: it means that the engine itself stopped
-   the run. If a timed-out run's finalisation ends after the deadline plus
-   `TRAINING_TASK_WATCHDOG_GRACE_MS`, NEAT-AI logs a
-   `settled after the watchdog window` warning.
+   `timedOut` means that the trainer itself stopped the run, so it stays false
+   when only the finishing was out of time. An info line then says
+   `reached its deadline before finalisation` or
+   `deadline passed during finalisation`, and
+   `returning the trained weights without a compacted copy`. If a timed-out run
+   ends after the deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS`, NEAT-AI logs
+   a `settled after the watchdog window` warning.
 
    A timeout before any full epoch is therefore an explicit, supported outcome.
    So is an already-expired deadline: the trainer returns phase `start`,
    unmeasured, with the weights unchanged.
 
 4. **Expired before the request.** A request whose `hardDeadlineTS` has already
-   expired goes to the trainer like any other (Issue #4241). A deadline-capable
-   trainer returns at once as in point 3, so a routine end-of-run timeout is not
-   a worker error.
-5. **Result source.** The result is the FFI response. A deadline-capable engine
-   whose response misses the new fields, or is inconsistent (for example a
-   number for a `partial` measure), is **rejected** with an error that names the
-   field. There is no TypeScript or WASM fallback.
-6. **Preflight.** `scripts/check_native_backprop_train.ts`, run by
-   `./quality.sh` before the tests, reports the deadline capability. A malformed
-   capability payload fails it. A legacy library is a warning.
+   expired is trained like any other (Issue #4241). The trainer returns at once
+   as in point 3, so a routine end-of-run timeout is not a worker error.
 
 ```mermaid
 flowchart TD
-    S["Training task scheduled<br/>hardDeadlineTS fixed once"] --> P{"Engine advertises<br/>deadline capability v1?"}
-    P -- "no: legacy engine" --> L["No deadline field or flag, runs to the end<br/>late return: no compacted copy<br/>warn once per backend: not enforced"]
-    L --> LW["Stuck-task watchdog is the only stop<br/>(deadline + 30 s grace)"]
-    LW --> LC["Wedged call: cancelled, worker quarantined"]
-    P -- "yes" --> F["Forward effective task deadline<br/>deadlineEpochMs"]
-    F --> R{"Result"}
-    R -- "fields missing or inconsistent" --> X["Rejected, error names the field<br/>no TypeScript or WASM fallback"]
+    S["Training task scheduled<br/>hardDeadlineTS fixed once"] --> F["Trainer gets the task's deadline"]
+    F --> R{"The call"}
+    R -- "never comes back" --> LC["Stuck-task watchdog (deadline + 30 s grace):<br/>cancelled, worker quarantined"]
     R -- "OK, timedOut true or false" --> B{"bestMeasure"}
-    B -- "full" --> FE["error = trainer's best MSE"]
+    B -- "full" --> FE["error = trainer's best measure"]
     B -- "partial or unmeasured" --> T{"Finite pre-training<br/>error tag?"}
     T -- "yes" --> TE["error = pre-training tag"]
     T -- "no" --> NE["error = NaN<br/>failed, unusable training result"]
     FE --> V["Normal validation and evaluation"]
     TE --> U["Queue weights unscored for next fitness pass<br/>no fine-tuning or regression-tracker update"]
 ```
-
-The compatibility matrix below records what each engine and request combination
-does. "Deadline sent" means the `deadlineEpochMs` field is passed.
-
-| Engine                                                  | Advertises `deadline` v1 | Deadline sent             | Stop when the deadline passes     | Result read from | Outcome                                                                                                                 |
-| ------------------------------------------------------- | ------------------------ | ------------------------- | --------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Legacy, 0.1.49 or earlier                               | No                       | No                        | Stuck-task watchdog only (+ 30 s) | FFI response     | Runs to the end; if late, no compacted copy. Warns once per backend: not enforced. Wedged call: cancelled, quarantined. |
-| Deadline-capable, 0.1.50 or later                       | Yes                      | Yes, as `deadlineEpochMs` | Trainer stops within an epoch     | FFI response     | OK with `timedOut`, the best creature so far, and `bestMeasure` / `error` as in point 3.                                |
-| Deadline-capable, new fields missing or inconsistent    | Yes                      | Yes                       | Not applicable (result rejected)  | FFI response     | Rejected with an error naming the field. No fallback.                                                                   |
-| Any engine, deadline already expired before the request | As the rows above        | As the rows above         | As the rows above                 | FFI response     | Sent like any other request (Issue #4241). A deadline-capable trainer returns phase `start`, weights unchanged.         |
 
 ## 🧾 Which backend ran, and whether a deadline was sent (Issue #4146)
 
@@ -618,39 +552,28 @@ Every training task writes one `[training-backend]` line at info level,
 log:
 
 ```text
-[training-backend] task=<ID> backend=ffi deadlineSent=<yes|no> capability=<version|none>
+[training-backend] task=<ID> backend=ffi deadlineSent=<yes|no>
 ```
 
 - `task` is the task's `setup.ID`, the 8-character creature id.
-- `backend` is always `ffi`, the in-process `libneat_ai_backpropagation`.
-  `trainDir` has had no other backend since Issue #4241; older logs may show
+- `backend` is always `ffi`, the trainer in `libneat_ai`. Older logs may show
   `cli` (the retired spawned binary) or `wasm` (the retired TypeScript / WASM
-  and predictive-coding paths). A request the library cannot take is refused
+  and predictive-coding paths). A request the trainer cannot take is refused
   before this line, so it writes none.
-- `deadlineSent` is `yes` when the request carried the deadline
-  (`deadlineEpochMs`), and `no` otherwise: a legacy engine or no timeout.
-- `capability` is the `deadline` capability version the engine advertised (`1`
-  for a deadline-capable engine), or `none` when it advertised none.
-
-A training task runs in a pooled worker, whose console the parent cannot see.
-The worker therefore relays the line to the parent, and the **parent's logger**
-writes it. The once-per-backend `[NEAT-AI] trainDir using ...` lines and the
-legacy-deadline warning take the same route. A `deadlineSent=no` line means the
-engine was never sent a deadline, so only the stuck-task watchdog can stop it.
+- `deadlineSent` is `yes` when the task has a deadline, and `no` when it has no
+  timeout. Older logs also give the `capability` of the separate library that
+  trained before Issue #4620.
 
 Each task also writes two `[training-phase]` lines at info level, after the
 backend line.
 
 ```text
-[training-phase] task=<ID> phase=<native-returned|finalised> timedOut=<yes|no|unknown> msFromDeadline=<integer|none>
+[training-phase] task=<ID> phase=<native-returned|finalised> timedOut=<yes|no> msFromDeadline=<integer|none>
 ```
 
-- `native-returned` is written as soon as the native call returns, before the
-  response is parsed or packaged.
-- `timedOut` is the response's outcome. On the `native-returned` line it is
-  `unknown` when the engine did not report it (a legacy library). On the
-  `finalised` line it is always `yes` or `no`, taken from the packaged summary,
-  never `unknown`.
+- `native-returned` is written as soon as the native call returns, before its
+  result is packaged.
+- `timedOut` says whether the trainer stopped the run at its deadline.
 - `finalised` is written when packaging and any compaction finish, just before
   the result is returned.
 - `msFromDeadline` is wall-clock now minus the task deadline, in whole
@@ -659,31 +582,20 @@ backend line.
 
 A native call that throws writes no phase line: the task fails with its error.
 
-Like the backend line, these lines reach the parent's logger through the worker
-relay. Read them as follows:
+Read these lines as follows:
 
 - A `[training-backend]` line with no `native-returned` line means the native
   call had not returned, or it threw. The task's error, if any, says which.
 - A `native-returned` line with no `finalised` line means the task hung after
   the native call returned: in parsing, packaging or finalisation.
 
-The parent also receives structured execution reports keyed by worker request
-ID. If a synchronous discovery FFI call is executing when the watchdog fires,
-the cancellation names that discovery UUID and native symbol. It does not
-attribute the isolate stall to a queued training request. A training result
-observed as `finalised` inside its window is described as undelivered, rather
-than as a training deadline overrun. Discovery's `[discovery-native]` records
-carry separate call IDs, so overlapping asynchronous work does not overwrite the
-synchronous blocker. Without an execution report, the watchdog describes the
-execution state as unconfirmed. Settled requests discard late reports and
-responses.
+When the watchdog gives a training up, its reason says so if the task was still
+queued. That means no thread had begun it, and the training itself was not slow.
 
-To protect delivery, discovery's GPU probe, recording, ranking, record reads and
-Parquet merging are awaited off the isolate's event loop. New training avoids a
-worker with discovery in flight whenever another healthy worker exists,
-including across the fast and heavy pools. Training can borrow an idle fast
-worker when allowed, or wait until a worker is eligible. Deferred dispatch does
-not consume the creature's once-per-run training opportunity.
+New training avoids a worker with discovery in flight whenever another healthy
+worker exists, including across the fast and heavy pools. Training can borrow an
+idle fast worker when allowed, or wait until a worker is eligible. Deferred
+dispatch does not consume the creature's once-per-run training opportunity.
 
 ## 🔀 How the deadline propagates
 
@@ -693,7 +605,7 @@ sequenceDiagram
     participant Caller
     participant evolveDir
     participant Neat
-    participant Worker as Discovery/Training worker
+    participant Worker as Discovery/Training thread
     participant Replay as DiscoveryReplayQueue
 
     Caller->>evolveDir: evolveDir(timeoutMinutes = T)
@@ -727,7 +639,7 @@ sequenceDiagram
 
     Note over evolveDir: bounded teardown (GRQ #4472)
     evolveDir-->>evolveDir: 1. load best creature + write creatureStore
-    evolveDir->>Worker: 2. terminate() — budgeted, detach what will not stop
+    evolveDir->>Worker: 2. wait for what still runs — budgeted, then leave it
     evolveDir->>Replay: 3. waitForCompletion(hardDeadlineTS) — budgeted
     Replay-->>Replay: drop queued replay, abort in-flight at next boundary
     evolveDir->>Caller: teardown summary line, then return
@@ -736,8 +648,8 @@ sequenceDiagram
 The data flow, in one line:
 
 ```text
-evolveDir → Neat.hardDeadlineTS → scheduleDiscovery / replay queue → worker clamps
-evolveDir → Neat.hardDeadlineTS → scheduleTraining → task deadline (fixed once) → worker and watchdog
+evolveDir → Neat.hardDeadlineTS → scheduleDiscovery / replay queue → search clamps
+evolveDir → Neat.hardDeadlineTS → scheduleTraining → task deadline (fixed once) → trainer and watchdog
 ```
 
 ## 🛰️ The external watchdog is unchanged

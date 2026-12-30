@@ -15,7 +15,7 @@ Deno.test("serialiseOptionsEcho - echoes serialisable options as passed", () => 
     iterations: 50,
     targetError: 0,
     costName: "MSE",
-    outputRanges: [{ min: 0, max: 1 }],
+    speciesStagnation: { enabled: true },
   });
 
   assertEquals(echo, {
@@ -23,7 +23,7 @@ Deno.test("serialiseOptionsEcho - echoes serialisable options as passed", () => 
     iterations: 50,
     targetError: 0,
     costName: "MSE",
-    outputRanges: [{ min: 0, max: 1 }],
+    speciesStagnation: { enabled: true },
   });
 });
 

@@ -26,7 +26,6 @@ ignore:
   - "src/architecture/ErrorGuidedStructuralEvolution/DiscoverDirectory.ts"
   - "src/architecture/ErrorGuidedStructuralEvolution/RustDiscovery.ts"
   - "src/architecture/ErrorGuidedStructuralEvolution/DiscoverResult.ts"
-  - "src/multithreading/workers/deno/worker.ts"
 
 comment:
   # Show coverage diff in PR comments

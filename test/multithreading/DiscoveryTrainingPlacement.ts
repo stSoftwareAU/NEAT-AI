@@ -1,61 +1,51 @@
-import { assertEquals, assertRejects } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import { Neat } from "@neat/Neat.ts";
 import { WorkerPool } from "@multithreading/WorkerPool.ts";
-import type {
-  ResponseData,
-  WorkerHandler,
-} from "@multithreading/workers/WorkerHandler.ts";
-import { WorkerHandlerBase } from "@workers/WorkerHandlerBase.ts";
-import type {
-  BaseRequestData,
-  WorkerInterface,
-} from "@workers/WorkerInterface.ts";
-import { WorkerTaskCancelledError } from "@workers/WorkerTaskCancelledError.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 
-type Request = BaseRequestData & { train?: boolean; discover?: boolean };
+type Kind = "train" | "discover";
 
-class ControlledWorker implements WorkerInterface<Request> {
-  private listener?: EventListener;
-  readonly messages: Request[] = [];
-  addEventListener(
-    _type: string,
-    listener: EventListenerOrEventListenerObject,
-  ): void {
-    this.listener = listener as EventListener;
-  }
-  postMessage(data: Request): void {
-    this.messages.push(data);
-  }
-  respond(taskID: number): void {
-    this.listener?.(
-      new MessageEvent("message", {
-        data: { taskID, duration: 0 },
-      }),
-    );
-  }
-  terminate(): void {}
-}
-
-class Handler extends WorkerHandlerBase<Request, ResponseData> {
+/** A worker as the pool sees one, whose tasks end when a test says so. */
+class Handler {
   readonly dispatched: Creature[] = [];
-  constructor(
-    readonly controlled = new ControlledWorker(),
-    ready = Promise.resolve({ taskID: 0, duration: 0 }),
-  ) {
-    super(controlled, ready);
-  }
-  send(kind: "train" | "discover", deferred = false) {
-    const request = { taskID: this.taskID++, [kind]: true };
-    const response = deferred
-      ? this.makePromiseDeferred(request)
-      : this.makePromise(request);
-    return { taskID: request.taskID, response };
+  healthy = true;
+  /** The tasks without an answer. */
+  private readonly pending = new Map<number, Kind>();
+  /** The discoveries that still run, those that were cancelled too. */
+  private readonly searches = new Set<number>();
+  private taskID = 1;
+
+  send(kind: Kind) {
+    const taskID = this.taskID++;
+    this.pending.set(taskID, kind);
+    if (kind === "discover") this.searches.add(taskID);
+    return { taskID, response: new Promise<never>(() => {}) };
   }
   trainTracked(creature: Creature) {
     this.dispatched.push(creature);
     return this.send("train");
+  }
+  cancel(taskID: number): void {
+    this.pending.delete(taskID);
+  }
+  /** The work of a task is over. */
+  finish(taskID: number): void {
+    this.pending.delete(taskID);
+    this.searches.delete(taskID);
+  }
+  isBusy(): boolean {
+    return this.pending.size > 0;
+  }
+  getPendingTaskCount(): number {
+    return this.pending.size;
+  }
+  hasDiscoveryInFlight(): boolean {
+    return this.searches.size > 0;
+  }
+  isHealthy(): boolean {
+    return this.healthy;
   }
 }
 
@@ -63,7 +53,7 @@ function pool(handlers: Handler[]) {
   return new WorkerPool(handlers as unknown as WorkerHandler[]);
 }
 
-Deno.test("training avoids discovery before its first worker execution report", () => {
+Deno.test("training avoids discovery that has only just been given", () => {
   const discoveryWorker = new Handler();
   const trainingWorker = new Handler();
   const original = getLogger();
@@ -83,8 +73,6 @@ Deno.test("training avoids discovery before its first worker execution report", 
     assertEquals(discoveryWorker.dispatched, []);
     assertEquals(trainingWorker.dispatched, [creature]);
   } finally {
-    discoveryWorker.terminate();
-    trainingWorker.terminate();
     setLogger(original);
   }
 });
@@ -92,17 +80,12 @@ Deno.test("training avoids discovery before its first worker execution report", 
 Deno.test("training waits when every worker in a multiple-worker pool has discovery in flight", () => {
   const first = new Handler();
   const second = new Handler();
-  try {
-    first.send("discover");
-    second.send("discover");
-    assertEquals(pool([first, second]).selectWorker("train"), undefined);
-  } finally {
-    first.terminate();
-    second.terminate();
-  }
+  first.send("discover");
+  second.send("discover");
+  assertEquals(pool([first, second]).selectWorker("train"), undefined);
 });
 
-Deno.test("deferred training remains eligible after a discovery response frees a worker", async () => {
+Deno.test("deferred training remains eligible after a discovery response frees a worker", () => {
   const first = new Handler();
   const second = new Handler();
   const original = getLogger();
@@ -117,15 +100,12 @@ Deno.test("deferred training remains eligible after a discovery response frees a
     const creature = new Creature(1, 1);
     neat.scheduleTraining(creature, 5);
     assertEquals(neat.trainingInProgress.size, 0);
-    first.controlled.respond(discovery.taskID);
-    await discovery.response;
+    first.finish(discovery.taskID);
     neat.scheduleTraining(creature, 5);
     assertEquals(first.dispatched, [creature]);
     assertEquals(second.dispatched, []);
     assertEquals(neat.trainingInProgress.size, 1);
   } finally {
-    first.terminate();
-    second.terminate();
     setLogger(original);
   }
 });
@@ -133,17 +113,12 @@ Deno.test("deferred training remains eligible after a discovery response frees a
 Deno.test("a single healthy worker can still share discovery and training", () => {
   const only = new Handler();
   const quarantined = new Handler();
-  try {
-    only.send("discover");
-    quarantined.quarantine("fixture unavailable");
-    assertEquals(
-      pool([only, quarantined]).selectWorker("train"),
-      only as unknown as WorkerHandler,
-    );
-  } finally {
-    only.terminate();
-    quarantined.terminate();
-  }
+  only.send("discover");
+  quarantined.healthy = false;
+  assertEquals(
+    pool([only, quarantined]).selectWorker("train"),
+    only as unknown as WorkerHandler,
+  );
 });
 
 for (const allowPoolBorrowing of [false, true]) {
@@ -163,8 +138,6 @@ for (const allowPoolBorrowing of [false, true]) {
       assertEquals(heavy.dispatched, []);
       assertEquals(fast.dispatched, allowPoolBorrowing ? [creature] : []);
     } finally {
-      fast.terminate();
-      heavy.terminate();
       setLogger(original);
     }
   });
@@ -186,13 +159,11 @@ Deno.test("training defers beside discovery when the healthy fast alternative is
     assertEquals(heavy.dispatched, []);
     assertEquals(fast.dispatched, []);
   } finally {
-    fast.terminate();
-    heavy.terminate();
     setLogger(original);
   }
 });
 
-Deno.test("training does not borrow an idle fast worker with an unanswered cancelled discovery", async () => {
+Deno.test("training does not borrow an idle fast worker with an unanswered cancelled discovery", () => {
   const fast = new Handler();
   const heavy = new Handler();
   const original = getLogger();
@@ -203,103 +174,36 @@ Deno.test("training does not borrow an idle fast worker with an unanswered cance
       heavy,
     ] as unknown as WorkerHandler[], [fast] as unknown as WorkerHandler[]);
     const discovery = fast.send("discover");
-    fast.cancelTask(discovery.taskID, "fixture cancellation");
-    await assertRejects(() => discovery.response, WorkerTaskCancelledError);
+    fast.cancel(discovery.taskID);
     heavy.send("discover");
     const creature = new Creature(1, 1);
     neat.scheduleTraining(creature, 5);
     assertEquals(fast.dispatched, []);
     assertEquals(heavy.dispatched, []);
-    fast.controlled.respond(discovery.taskID);
+    fast.finish(discovery.taskID);
     neat.scheduleTraining(creature, 5);
     assertEquals(fast.dispatched, [creature]);
   } finally {
-    fast.terminate();
-    heavy.terminate();
     setLogger(original);
   }
 });
 
-Deno.test("a deferred discovery reserves its worker until its response arrives", async () => {
-  const ready = Promise.withResolvers<ResponseData>();
-  const discoveryWorker = new Handler(new ControlledWorker(), ready.promise);
-  const busyWorker = new Handler();
-  try {
-    const discovery = discoveryWorker.send("discover", true);
-    busyWorker.send("train");
-    busyWorker.send("train");
-    const workers = pool([discoveryWorker, busyWorker]);
-    assertEquals(
-      workers.selectWorker("train"),
-      busyWorker as unknown as WorkerHandler,
-    );
-    ready.resolve({ taskID: 0, duration: 0 });
-    await ready.promise;
-    assertEquals(discoveryWorker.controlled.messages.length, 1);
-    discoveryWorker.controlled.respond(discovery.taskID);
-    await discovery.response;
-    assertEquals(
-      workers.selectWorker("train"),
-      discoveryWorker as unknown as WorkerHandler,
-    );
-  } finally {
-    discoveryWorker.terminate();
-    busyWorker.terminate();
-  }
-});
-
-Deno.test("cancelling discovery does not make its unanswered native work safe for training", async () => {
+Deno.test("cancelling discovery does not make its unanswered native work safe for training", () => {
   const discoveryWorker = new Handler();
   const busyWorker = new Handler();
-  try {
-    const discovery = discoveryWorker.send("discover");
-    busyWorker.send("train");
-    busyWorker.send("train");
-    discoveryWorker.cancelTask(discovery.taskID, "fixture cancellation");
-    await assertRejects(() => discovery.response, WorkerTaskCancelledError);
-    const workers = pool([discoveryWorker, busyWorker]);
-    assertEquals(
-      workers.selectWorker("train"),
-      busyWorker as unknown as WorkerHandler,
-    );
-    // A late answer proves that the cancelled discovery returned.
-    discoveryWorker.controlled.respond(discovery.taskID);
-    assertEquals(
-      workers.selectWorker("train"),
-      discoveryWorker as unknown as WorkerHandler,
-    );
-  } finally {
-    discoveryWorker.terminate();
-    busyWorker.terminate();
-  }
-});
-
-Deno.test("a discovery that failed before dispatch releases its reservation", async () => {
-  const ready = Promise.withResolvers<ResponseData>();
-  const discoveryWorker = new Handler(new ControlledWorker(), ready.promise);
-  const busyWorker = new Handler();
-  try {
-    const discovery = discoveryWorker.send("discover", true);
-    busyWorker.send("train");
-    busyWorker.send("train");
-    const workers = pool([discoveryWorker, busyWorker]);
-    assertEquals(
-      workers.selectWorker("train"),
-      busyWorker as unknown as WorkerHandler,
-    );
-    ready.reject(new Error("fixture init failure"));
-    await assertRejects(
-      () => discovery.response,
-      Error,
-      "fixture init failure",
-    );
-    assertEquals(discoveryWorker.controlled.messages, []);
-    assertEquals(
-      workers.selectWorker("train"),
-      discoveryWorker as unknown as WorkerHandler,
-    );
-  } finally {
-    discoveryWorker.terminate();
-    busyWorker.terminate();
-  }
+  const discovery = discoveryWorker.send("discover");
+  busyWorker.send("train");
+  busyWorker.send("train");
+  discoveryWorker.cancel(discovery.taskID);
+  const workers = pool([discoveryWorker, busyWorker]);
+  assertEquals(
+    workers.selectWorker("train"),
+    busyWorker as unknown as WorkerHandler,
+  );
+  // Its end proves that the cancelled discovery returned.
+  discoveryWorker.finish(discovery.taskID);
+  assertEquals(
+    workers.selectWorker("train"),
+    discoveryWorker as unknown as WorkerHandler,
+  );
 });

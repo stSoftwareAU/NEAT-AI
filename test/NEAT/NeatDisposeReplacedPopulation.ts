@@ -2,11 +2,12 @@ import { assert, assertEquals } from "@std/assert";
 import { Creature } from "@creature";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /**
  * Unit tests for Issue #1568: Explicitly dispose replaced population
@@ -36,14 +37,7 @@ function createTestDataDir(
 }
 
 function createTestWorkers(dataDir: string): WorkerHandler[] {
-  return [new WorkerHandler(dataDir, "MSE", true)];
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
+  return [new TestWorker(dataDir, "MSE")];
 }
 
 /** Verify that replaced creatures are disposed and carried-forward ones are intact. */
@@ -145,7 +139,7 @@ Deno.test(
         "At least some old creatures should have been disposed",
       );
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );
@@ -182,7 +176,7 @@ Deno.test(
         );
       }
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );
@@ -228,7 +222,7 @@ Deno.test(
         }
       }
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );
@@ -263,7 +257,7 @@ Deno.test(
       await neat.evolve(result1.fittest);
       verifyDisposal(gen2Old, neat.population, 2);
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );

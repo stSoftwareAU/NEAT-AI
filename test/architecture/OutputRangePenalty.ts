@@ -5,7 +5,7 @@ import { assertAlmostEquals, assertEquals } from "@std/assert";
 import {
   calculateOutputRangePenalty,
 } from "@architecture/OutputRangePenalty.ts";
-import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
+import type { RequiredOutputRange } from "@architecture/OutputRangePenalty.ts";
 
 Deno.test("OutputRangePenalty - no penalty for in-range outputs", () => {
   const ranges: RequiredOutputRange[] = [

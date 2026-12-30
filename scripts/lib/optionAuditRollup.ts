@@ -224,9 +224,6 @@ const SLICE_C: RollupEntry[] = [
  * `predictiveCoding` when predictive coding was removed in 9.0.0.
  */
 const SLICE_D: RollupEntry[] = [
-  inUse("outputRanges", "D", {
-    interfaces: ["src/config/OutputRangeConfig.ts::OutputRange"],
-  }),
   qualifies("squashBudget", "D", 3563, {
     interfaces: ["src/config/SquashBudgetConfig.ts::SquashBudgetConfig"],
     note:
@@ -378,7 +375,7 @@ const ROLLUP_GAP_FILLS: RollupEntry[] = [
   }),
   keep("structuralNewbornGraceRounds", "roll-up", {
     note: "Added after the slices by #3970 — the newborn compaction grace " +
-      "`AddNeuron` tags and `compactUnused` honours.",
+      "`AddNeuron` tags and the finish of a training honours.",
   }),
   keep("skipConnectionRate", "roll-up", {
     note: "Added after the slices by #3973 — selection rate for the targeted " +

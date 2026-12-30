@@ -38,9 +38,9 @@
  *   (GRQ, its only consumer, scores with `costName` plus `outputWeights` in
  *   Rust), so the refusal now covers only a cost name that is not one of the
  *   built-ins.
- * - `OUTPUT_RANGES` stays until the downstream FX consumer folds the penalty
- *   into its own custom cost (decision 3, sequenced). Removing it before that
- *   silently drops the penalty for the only live consumer.
+ * - `OUTPUT_RANGES` stays only for a caller that hands ranges to `evaluateDir`
+ *   itself. The option of a run was removed once the downstream FX consumer had
+ *   moved off it (decision 3).
  * - `FEEDBACK_LOOP` stays until the native recurrent path can carry state
  *   across records.
  *
@@ -64,8 +64,9 @@ export type NativeScoringRefusal =
    */
   | "CUSTOM_COST"
   /**
-   * `outputRanges` are configured. The out-of-range penalty has no native
-   * equivalent, so delegating would silently drop it (Issue #1620).
+   * The caller of `evaluateDir` gave output ranges. The out-of-range penalty
+   * has no native equivalent, so delegating would silently drop it (Issue
+   * #1620). A run can no longer ask for them: the option was removed.
    */
   | "OUTPUT_RANGES"
   /**
@@ -85,8 +86,8 @@ export interface NativeScoringRequest {
   readonly forwardOnlyGuaranteed: boolean;
   /** The `feedbackLoop` setting the TypeScript path would apply. */
   readonly feedbackLoop: boolean;
-  /** Number of configured output-range constraints (0 when unset). */
-  readonly outputRangeCount: number;
+  /** Number of output ranges the caller of `evaluateDir` gave, if any. */
+  readonly outputRangeCount?: number;
 }
 
 /**
@@ -119,7 +120,7 @@ export function nativeDatasetScoringEligibility(
   if (!isBuiltInCostName(request.costName)) {
     return { eligible: false, refusedBecause: "CUSTOM_COST" };
   }
-  if (request.outputRangeCount > 0) {
+  if ((request.outputRangeCount ?? 0) > 0) {
     return { eligible: false, refusedBecause: "OUTPUT_RANGES" };
   }
   if (!request.forwardOnlyGuaranteed && request.feedbackLoop) {

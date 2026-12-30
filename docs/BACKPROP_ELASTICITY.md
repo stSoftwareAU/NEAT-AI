@@ -6,12 +6,12 @@
 > weights using a minimum-change heuristic weighted by
 > `activationᵢ² × safeZoneFactorᵢ`, and (c) refuses to push neurons that are
 > already saturated further into saturation. Training runs only in the native
-> Rust trainer (`libneat_ai_backpropagation`), which NEAT-AI calls through FFI.
-> The elastic distribution kernel can also be called on its own, in WebAssembly
-> (WASM). Neither has a TypeScript fallback. Acronyms used here: **FFI**
-> (Foreign Function Interface), **WASM** (WebAssembly), **ReLU** (Rectified
-> Linear Unit), **TANH** (hyperbolic tangent), **MCMC** (Markov-chain Monte
-> Carlo).
+> Rust trainer (NEAT-AI-Backpropagation, inside `libneat_ai`), which NEAT-AI
+> calls through FFI. The elastic distribution kernel can also be called on its
+> own, in WebAssembly (WASM). Neither has a TypeScript fallback. Acronyms used
+> here: **FFI** (Foreign Function Interface), **WASM** (WebAssembly), **ReLU**
+> (Rectified Linear Unit), **TANH** (hyperbolic tangent), **MCMC** (Markov-chain
+> Monte Carlo).
 
 <!-- -->
 
@@ -64,7 +64,7 @@ creature back.
 ```mermaid
 sequenceDiagram
     participant TS as TypeScript orchestrator
-    participant Rust as Rust trainer (libneat_ai_backpropagation)
+    participant Rust as Rust trainer (in libneat_ai)
     participant Core as NEAT-AI-core (native)
 
     TS->>Rust: train (creature, data directory, options) over FFI
@@ -84,8 +84,8 @@ sequenceDiagram
 
 There are two related flows:
 
-- **Training back propagation** (the Rust trainer,
-  `libneat_ai_backpropagation`): decides how to adjust weights/biases.
+- **Training back propagation** (the Rust trainer in `libneat_ai`): decides how
+  to adjust weights/biases.
 - **Recording/backprop attribution** (neat-core's `ErrorRecorder`, which the
   recording in `libneat_ai` runs over every sample): records per-neuron error
   signals for Explorer visualisation and for discovery.

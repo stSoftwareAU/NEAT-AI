@@ -27,6 +27,13 @@ impl Numbers {
         }
     }
 
+    /// What names the parts that a job adds. Its UUIDs are a row of their own, so that
+    /// a job draws the same numbers whether it needs any or not.
+    pub(crate) fn uuids(seed: Option<u32>) -> impl FnMut() -> String {
+        let mut seeded = seed.map(|seed| SeededRandom::new(seed ^ 0x9E37_79B9));
+        move || seeded.as_mut().map_or_else(uuid, SeededRandom::uuid)
+    }
+
     /// A seed for one step of the job, from 1 to the highest there is. Without a
     /// seed for the job there is none for a step.
     pub(crate) fn step_seed(&self) -> Option<u32> {

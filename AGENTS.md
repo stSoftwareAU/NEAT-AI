@@ -747,14 +747,14 @@ actionable error pointing at `./build.sh`.
   finite non-negative values above `Number.MAX_SAFE_INTEGER`; `magnitudePenalty`
   clamps in core.
 - **Backpropagation and elastic distribution**: training runs only in the Rust
-  trainer (`libneat_ai_backpropagation`, via
-  `src/architecture/training/RustTrainDirBridge.ts`), which refuses any request
-  it cannot honour with a `RustTrainDirError`. The TypeScript backprop
-  (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was removed in
-  Issue #4240. The orchestration policy around the trainer (dataset checks,
-  option refusals, settings, the deadline, the engine request and response, and
-  how a run is finalised) is in the `neat-ai` crate (`neat-ai/src/training/`,
-  Issue #4489), reached through
+  trainer, NEAT-AI-Backpropagation, which is built into `libneat_ai` (Issue
+  #4620). `src/architecture/training/RustTrainDirBridge.ts` calls it and refuses
+  any request it cannot honour with a `RustTrainDirError`. The TypeScript
+  backprop (`Creature.propagate`, `propagateUpdate`, `applyLearnings`) was
+  removed in Issue #4240. The orchestration policy around the trainer (dataset
+  checks, option refusals, settings, the deadline, the engine request and
+  response, and how a run is finalised) is in the `neat-ai` crate
+  (`neat-ai/src/training/`, Issue #4489), reached through
   `src/architecture/training/RustTrainingPolicy.ts`. It needs `libneat_ai`.
   Elastic error distribution for discovery recording happens inside core's error
   recorder, which `libneat_ai` calls

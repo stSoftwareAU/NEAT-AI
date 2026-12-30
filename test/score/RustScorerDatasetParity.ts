@@ -28,7 +28,7 @@ import {
 } from "@std/assert";
 import { BUILT_IN_COST_NAMES, type BuiltInCostName, Costs } from "@costs";
 import type { Creature } from "@creature";
-import type { RequiredOutputRange } from "@config/OutputRangeConfig.ts";
+import type { RequiredOutputRange } from "@architecture/OutputRangePenalty.ts";
 import { calculate as calculateScore } from "@architecture/Score.ts";
 import { tryBatchScoreWithRustScorer } from "../../src/score/BatchRustScorerBridge.ts";
 import { resolveRecurrentDirectorySupport } from "../../src/score/RecurrentDirectoryProbe.ts";

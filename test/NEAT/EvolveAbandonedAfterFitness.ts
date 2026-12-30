@@ -18,12 +18,13 @@ import { addTag, getTag, type TagsInterface } from "@stsoftware/tags/mod";
 import { Creature } from "@creature";
 import type { NeatOptions } from "@config/NeatOptions.ts";
 import { Neat } from "@neat/Neat.ts";
-import { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
+import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { writeCreatures } from "@creature/CheckpointWriter.ts";
 import {
   type DataRecordInterface,
   makeDataDir,
 } from "@architecture/DataSet.ts";
+import { terminateWorkers, TestWorker } from "../_worker.ts";
 
 /** A fixed epoch-ms instant that is always in the past. */
 const PAST_HARD_DEADLINE_MS = 1_000;
@@ -41,13 +42,6 @@ function createTestDataDir(input: number, output: number): string {
     });
   }
   return makeDataDir(records, 2000);
-}
-
-async function terminateWorkers(workers: WorkerHandler[]): Promise<void> {
-  await Promise.all(workers.map((w) => w.waitUntilReady().catch(() => {})));
-  for (const w of workers) {
-    w.terminate();
-  }
 }
 
 /**
@@ -85,7 +79,7 @@ Deno.test(
   "evolve: a generation abandoned during fitness leaves neat.population " +
     "in its original order (Issue #4052)",
   async () => {
-    const workers = [new WorkerHandler(createTestDataDir(2, 1), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(2, 1), "MSE")];
     try {
       const neat = await buildScoredNeat(workers);
       const before = [...neat.population];
@@ -116,7 +110,7 @@ Deno.test(
           "(only the generation the test marked complete is counted)",
       );
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );
@@ -125,7 +119,7 @@ Deno.test(
   "evolve: a generation abandoned during fitness still returns the real " +
     "champion and averages, from a sorted copy (Issue #4052)",
   async () => {
-    const workers = [new WorkerHandler(createTestDataDir(2, 1), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(2, 1), "MSE")];
     try {
       const neat = await buildScoredNeat(workers);
       const before = [...neat.population];
@@ -151,7 +145,7 @@ Deno.test(
         "the live population is still untouched",
       );
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );
@@ -160,7 +154,7 @@ Deno.test(
   "evolve: an abandoned generation keeps a previous champion that beats " +
     "the population (Issue #4052)",
   async () => {
-    const workers = [new WorkerHandler(createTestDataDir(2, 1), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(2, 1), "MSE")];
     try {
       const neat = await buildScoredNeat(workers);
       const champion = previousFittest();
@@ -175,7 +169,7 @@ Deno.test(
       assertEquals(result.fittest.score, 100);
       assertEquals(result.fittest.uuid, champion.uuid);
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
     }
   },
 );
@@ -184,7 +178,7 @@ Deno.test(
   "evolve: a checkpoint written while an abandoned generation finishes " +
     "holds every member exactly once (Issue #4052)",
   async () => {
-    const workers = [new WorkerHandler(createTestDataDir(2, 1), "MSE", true)];
+    const workers = [new TestWorker(createTestDataDir(2, 1), "MSE")];
     const outDir = await Deno.makeTempDir();
     try {
       const neat = await buildScoredNeat(workers);
@@ -220,7 +214,7 @@ Deno.test(
         "every original member must be checkpointed exactly once",
       );
     } finally {
-      await terminateWorkers(workers);
+      terminateWorkers(workers);
       await Deno.remove(outDir, { recursive: true });
     }
   },
