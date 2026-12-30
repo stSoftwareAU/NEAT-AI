@@ -12,7 +12,7 @@ import type { CandidateSynapse } from "@architecture/ErrorGuidedStructuralEvolut
 import { Creature } from "@creature";
 import { exportJSON } from "@creature/CreatureSerialization.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAi } from "@utils/NeatAiLibrary.ts";
+import { callNeatAiAbout } from "@utils/NeatAiLibrary.ts";
 import { seedForElsewhere } from "@utils/RandomNumberGenerator.ts";
 
 export type DiscoveryChangeType =
@@ -49,8 +49,6 @@ export interface DiscoveredNeuronDetails {
 }
 
 interface Answer {
-  /** The new creature's file, if there is one. */
-  creature: string | null;
   lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
 }
 
@@ -64,10 +62,10 @@ export function addDiscoveredSynapses(
   synapses: CandidateSynapse[],
   failureCacheDir?: string,
 ): Creature | undefined {
-  const { creature: file, lines } = callNeatAi<Answer>(
+  const { answer: { lines }, creatures: [file] } = callNeatAiAbout<Answer>(
     "discovery.addSynapses",
+    exportJSON(baseCreature),
     {
-      creature: exportJSON(baseCreature),
       seed: seedForElsewhere(),
       discoveryID,
       synapses,
@@ -75,8 +73,8 @@ export function addDiscoveredSynapses(
     },
   );
   for (const { level, text } of lines) getLogger()[level](text);
-  if (!file) return undefined;
-  const creature = Creature.fromJSON(JSON.parse(file));
+  if (file === undefined) return undefined;
+  const creature = Creature.fromJSON(file);
   CreatureUtil.makeUUID(creature);
   return creature;
 }

@@ -1,4 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
+import { existsSync } from "@std/fs";
 
 /**
  * Tests bump-deps.sh flag parsing and behaviour.
@@ -222,6 +223,10 @@ Deno.test({
       /smoke/i.test(result.stdout),
       `expected --dry-run output to mention smoke gate; got: ${result.stdout}`,
     );
+    const specs = result.stdout.match(/test\/\S+\.ts/g) ?? [];
+    assert(specs.length > 0, "expected the smoke specs by name");
+    const missing = specs.filter((spec) => !existsSync(spec));
+    assertEquals(missing, [], "every smoke spec is a file");
   },
 });
 

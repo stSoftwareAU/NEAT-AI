@@ -43,12 +43,3 @@ export interface QuantumStepConfig {
  * Required version of QuantumStepConfig with all fields populated.
  */
 export type RequiredQuantumStepConfig = Required<QuantumStepConfig>;
-
-/**
- * Default values for quantum step configuration.
- */
-export const DEFAULT_QUANTUM_STEP_CONFIG: RequiredQuantumStepConfig = {
-  minStep: 0.000_000_1,
-  maxStep: 0.001,
-  errorScale: 10,
-};

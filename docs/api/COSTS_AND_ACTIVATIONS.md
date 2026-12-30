@@ -123,9 +123,9 @@ The same file also compares the `score` field `rust_scorer` returns — which
 `Score.ts`'s `calculate` over the scorer's own error (Issue #3867). Given the
 same error and the same growth cost the two formulae agree **bit-for-bit**, so
 the only thing separating `record.score` from `creature.score` is the growth
-cost: `rust_scorer` hardcodes it at `DEFAULT_COST_OF_GROWTH` and offers no flag,
-while `Fitness` passes whatever the run configured. Both facts are pinned as
-assertions, so a formula move on either side fails the lane.
+cost: `rust_scorer` hardcodes it at the default `costOfGrowth` and offers no
+flag, while `Fitness` passes whatever the run configured. Both facts are pinned
+as assertions, so a formula move on either side fails the lane.
 
 ### 🦀 Training costs (`trainDir`, Issue #4241)
 

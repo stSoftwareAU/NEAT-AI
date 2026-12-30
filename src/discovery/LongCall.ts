@@ -5,9 +5,12 @@
  * @module LongCall
  */
 
-import { discoveryTeardownReason } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
+import {
+  discoveryTeardownReason,
+  enterDiscoveryNativeCall,
+} from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { getLogger } from "@utils/Logger.ts";
-import { callNeatAi, callNeatAiAsync } from "@utils/NeatAiLibrary.ts";
+import { callNeatAi } from "@utils/NeatAiLibrary.ts";
 
 /** How often to look at what a call logs, in milliseconds. */
 const LOOK_EVERY = 250;
@@ -15,6 +18,8 @@ const LOOK_EVERY = 250;
 interface Look {
   lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
   progress?: [done: number, all: number];
+  /** Whether a step that the call gave up still runs after its answer. */
+  running?: boolean;
 }
 
 /** What a call can be told while it goes on. */
@@ -29,23 +34,14 @@ export interface LongCallNews {
   onProgress?: (done: number, all: number) => void;
 }
 
-/** Makes `call`, which goes on for a while. */
+/** Makes a call that goes on for a while. `make` gives it the name `run`. */
 export async function longCall<Answer>(
-  call:
-    | "design.change"
-    | "design.combine"
-    | "design.scan"
-    | "discovery.discover"
-    | "discovery.run"
-    | "discovery.replay"
-    | "tuning.result"
-    | "tuning.tune",
-  fields: Record<string, unknown>,
+  make: (run: string) => Promise<Answer>,
   { usage, signal, stop, onProgress }: LongCallNews = {},
 ): Promise<Answer> {
   const run = crypto.randomUUID();
   const look = (end: boolean) => {
-    const { lines, progress } = callNeatAi<Look>("discovery.look", {
+    const { lines, progress, running } = callNeatAi<Look>("discovery.look", {
       run,
       usage: usage?.(),
       stop: discoveryTeardownReason() ??
@@ -54,16 +50,36 @@ export async function longCall<Answer>(
     });
     for (const { level, text } of lines) getLogger()[level](text);
     if (progress) onProgress?.(...progress);
+    return running === true;
   };
-  const lookNow = () => look(false);
+  const lookNow = () => void look(false);
   if (signal?.aborted) lookNow();
   signal?.addEventListener("abort", lookNow);
+  // The end of the worker waits for steps that the call gave up, too. When that
+  // end has begun, the call is refused.
+  const leave = enterDiscoveryNativeCall() ?? (() => {});
   const looks = setInterval(lookNow, LOOK_EVERY);
   try {
-    return await callNeatAiAsync<Answer>(call, { run, ...fields });
+    return await make(run);
   } finally {
     clearInterval(looks);
     signal?.removeEventListener("abort", lookNow);
-    look(true);
+    lookUntilOver(() => look(true), leave);
+  }
+}
+
+/** Looks after what still runs once a call has answered, and then `leave`s. */
+export function lookUntilOver(look: () => boolean, leave: () => void): void {
+  let running = false;
+  try {
+    running = look();
+  } finally {
+    if (running) {
+      Deno.unrefTimer(
+        setTimeout(() => lookUntilOver(look, leave), LOOK_EVERY),
+      );
+    } else {
+      leave();
+    }
   }
 }
