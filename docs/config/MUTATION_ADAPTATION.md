@@ -206,7 +206,7 @@ _sees_, and shrinking it would flatten the gradient the new structure needs.
 | Option                         | Type      | Default | Description                                                                                                                                                    |
 | ------------------------------ | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `structuralWeightScale`        | `number`  | `1`     | Scale passed to `Synapse.randomWeight()` for the outward synapse of `AddNeuron`, and for `AddConnection` on the main mutation path. Must be greater than zero. |
-| `structuralNewbornGraceRounds` | `integer` | `0`     | Compaction passes a newly inserted neuron is exempt from `compactUnused` removal (min: 0).                                                                     |
+| `structuralNewbornGraceRounds` | `integer` | `0`     | Trainings that a newly inserted neuron is safe from being left out of the smaller copy (min: 0).                                                               |
 
 Both defaults reproduce the historical behaviour exactly, bit-for-bit on a fixed
 seed.
@@ -214,32 +214,27 @@ seed.
 ```ts
 const config = createNeatConfig({
   // Near-identity initialisation, matching the creative-thinking path's
-  // 1 / synapseCount scale, with one compaction pass of newborn protection.
+  // 1 / synapseCount scale, with one training of newborn protection.
   structuralWeightScale: 0.0001,
   structuralNewbornGraceRounds: 1,
 });
 ```
 
-**Why the grace period is needed.** `compactUnused` ranks hidden neurons by
-`|activation range| × min(maxOutgoingWeight, 1) − plankConstant × fanIn` and
-removes the smallest. A neuron with a near-zero outward weight scores ~0, so it
-is the _first_ candidate — it would be compacted away before the gradient step
-that was meant to give it a job. `structuralNewbornGraceRounds` tags the newborn
-so compaction skips it. The budget is spent one round at a time, on every
-lineage that leaves a training round: `compactUnused` spends a round on the
-compacted copy it returns, the training teardown spends a round on the trained
-(uncompacted) creature, and — when `compactUnused` found nothing to remove and
-the teardown fell back to `compactVariants` — the teardown spends a round on
-that fallback creature too. No lineage that completes a training round can end
-up exempt from compaction for the rest of the run. A run the native trainer
+**Why the grace period is needed.** After a training, Rust makes a smaller copy
+of the creature without the hidden neuron that did least. It ranks them by
+`|activation range| × min(maxOutgoingWeight, 1) − plankConstant × fanIn`. A
+neuron with a near-zero outward weight scores ~0, so it is the _first_ candidate
+— it would go before the gradient step that was meant to give it a job.
+`structuralNewbornGraceRounds` tags the newborn so that this choice skips it.
+The trained creature, its trace and the smaller copy each spend one round of it,
+so no neuron stays exempt for the rest of the run. A run that the trainer
 stopped with no completed epoch and unchanged weights trained nothing, so it
 returns the input creature with its grace unspent (Issue #4394).
 
 > [!NOTE]
-> The grace is honoured by `compactUnused` only. When `compactUnused` finds no
-> removal candidate at all, both training paths fall back to `compactVariants`,
-> which prunes structurally rather than by activation trace and has no newborn
-> awareness.
+> The grace counts only in that choice. When no neuron did little enough to go,
+> the smaller copy comes from the exact folds of `compactVariants` instead. They
+> go by structure rather than by activation, and have no newborn awareness.
 
 ```mermaid
 flowchart LR
@@ -248,7 +243,7 @@ flowchart LR
     B --> C[Scores level with parent]
     C --> D[Selected for training]
     D --> E[Backprop learns the residual F]
-    B -.->|grace skips it| F[compactUnused]
+    B -.->|grace skips it| F[Choice of the least used neuron]
     F -.->|grace spent| G[Ordinary removal candidate]
 ```
 

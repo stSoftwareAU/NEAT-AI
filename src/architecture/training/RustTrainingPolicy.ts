@@ -95,14 +95,6 @@ export function trainingCheck(
   return refusal ?? undefined;
 }
 
-/** `training.expired`: whether a run is out of time at `now`. */
-export function trainingExpired(now: number, timeoutTS: number): boolean {
-  return callNeatAi<{ expired: boolean }>("training.expired", {
-    now,
-    timeoutTS,
-  }).expired;
-}
-
 /** The resolved settings of a run. */
 export interface TrainingSettings {
   iterations: number;
@@ -156,6 +148,11 @@ export function trainingSettings(
 export interface TrainingRunInput {
   records: number;
   settings: TrainingSettings;
+  finish: {
+    syntheticSynapses: boolean;
+    plankConstant: number;
+    feedbackLoop: boolean;
+  };
   config: Pick<
     BackPropagationArguments,
     | "disableRandomSamples"
@@ -178,7 +175,7 @@ export interface TrainingRunInput {
   untrainedErrorTag?: string;
 }
 
-/** What came of a training run, and how it is to be finalised. */
+/** What came of a training run, and how it was finished. */
 export interface TrainingOutcome {
   iteration: number;
   /** `null` when no error is known; JSON has no `NaN`. */
@@ -187,8 +184,12 @@ export interface TrainingOutcome {
   bestMeasure: NonNullable<TrainingResult["bestMeasure"]>;
   finalisation: "input" | "stopped" | "full";
   note?: string;
-  /** The best epoch's trace, when the run was given a `traceStore`. */
-  trace?: CreatureTrace;
+  /** When the trainer was done, before the finishing (epoch ms). */
+  trainedAt: number;
+  /** There was no time for a smaller copy. */
+  late?: boolean;
+  /** Why there is no smaller copy, when the creature allows none. */
+  refused?: string;
 }
 
 /** A run that is over. */
@@ -196,6 +197,10 @@ export interface TrainingRun {
   outcome: TrainingOutcome;
   /** The best creature found; with `input`, the one given is kept instead. */
   creature?: CreatureExport;
+  /** The same creature with what its best epoch saw. */
+  trace?: CreatureTrace;
+  /** A smaller copy of it, when something could go. */
+  compact?: CreatureExport;
 }
 
 /** `training.run`: trains `creature` and returns once that is done. */
@@ -241,80 +246,11 @@ function trained(
     creatures: Iterable<CreatureExport>;
   },
 ): TrainingRun {
-  const [creature] = creatures;
-  return { outcome: answer, creature };
-}
-
-/**
- * `training.alignTrace`: which rows of `trace` the creature still has, and the
- * creature row each one matches. Only the names of the rows cross the boundary.
- */
-export function trainingAlignTrace(
-  creature: CreatureExport,
-  trace: CreatureExport | CreatureTrace,
-): {
-  neurons: { row: number; creatureRow: number }[];
-  synapses: { row: number; creatureRow: number; untyped: boolean }[];
-} {
-  const rows = ({ neurons, synapses }: CreatureExport | CreatureTrace) => ({
-    neurons: neurons.map((n) => n.uuid ?? null),
-    synapses: synapses.map(({ fromUUID, toUUID, type }) => ({
-      fromUUID,
-      toUUID,
-      type,
-    })),
-  });
-  return callNeatAi("training.alignTrace", {
-    creature: rows(creature),
-    trace: rows(trace),
-  });
-}
-
-/** Stages executed by the live-creature adapter, in Rust's order. */
-export type FinalisationStage =
-  | "start"
-  | "prune"
-  | "exactZero"
-  | "compactUnused"
-  | "compactVariants"
-  | "validate";
-
-/** Rust selects the next stage, including whether there is time to start it. */
-export function trainingFinalisationStep(
-  after: FinalisationStage,
-  expired: boolean,
-  synthetic: boolean,
-  compact: boolean,
-  refused: boolean,
-  compactWasAged: boolean,
-): { next: FinalisationStage | "stopped" | "finish"; ageCompact: boolean } {
-  return callNeatAi("training.finalisationStep", {
-    after,
-    expired,
-    synthetic,
+  const [creature, trace, compact] = creatures;
+  return {
+    outcome: answer,
+    creature,
+    trace: trace as CreatureTrace | undefined,
     compact,
-    refused,
-    compactWasAged,
-  });
-}
-
-/** Core owns the tag arithmetic; the adapter applies edits to live objects. */
-export function trainingGrace(tags: (string | null)[]): {
-  remaining: number[];
-  aged: ({ action: "keep" | "remove" } | { action: "set"; value: string })[];
-} {
-  return callNeatAi("training.grace", { tags });
-}
-
-/** Select a single compacted lineage, retaining the safe floor on ties. */
-export function trainingCompactChoice(input: {
-  safe?: string;
-  aggressive?: string;
-  safeScore?: number;
-  aggressiveScore?: number;
-}): "safe" | "aggressive" | "none" {
-  return callNeatAi<{ choice: "safe" | "aggressive" | "none" }>(
-    "training.compactChoice",
-    input,
-  ).choice;
+  };
 }

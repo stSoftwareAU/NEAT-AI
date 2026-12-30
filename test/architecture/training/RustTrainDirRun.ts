@@ -18,7 +18,6 @@ import { Costs } from "@costs";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import { trainDir, trainDirAsync } from "@architecture/Training.ts";
-import { __setFinalisationNowForTests } from "@architecture/training/RustTrainDirBridge.ts";
 import {
   formatTrainDirPhaseLine,
   setTrainDirReporter,
@@ -26,12 +25,11 @@ import {
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import { DiscoveryError } from "@errors/DiscoveryError.ts";
 import { RustTrainDirError } from "@errors/RustTrainDirError.ts";
-import { TRAINING_TASK_WATCHDOG_GRACE_MS } from "@neat/PerTaskTrainingTimeout.ts";
 import { getLogger, setLogger } from "@utils/Logger.ts";
 
 /** 2100-01-01T00:00:00Z: a deadline that no run here reaches. */
 const FAR = 4_102_444_800_000;
-/** 2001-09-09T01:46:40Z: a deadline that has passed. */
+/** 2001-09-09T01:46:40Z: a deadline that passed long ago. */
 const PAST = 1_000_000_000_000;
 
 /** The ordinary trainer, since the usual one tries few weights at a time and may keep none. */
@@ -66,7 +64,7 @@ function pupil(): Creature {
 interface Told {
   result: TrainingResult;
   creature: Creature;
-  /** The `[training-…]` lines, without the task's ID. */
+  /** The `[training-…]` lines, without the task's ID and the milliseconds. */
   lines: string[];
   warnings: string[];
 }
@@ -85,26 +83,19 @@ function withData<T>(body: (dir: string) => Promise<T>): Promise<T> {
   return body(dir).finally(() => Deno.remove(dir, { recursive: true }));
 }
 
-/** Trains with `finalisedAt` as the time that finalisation reads. */
 function run(
   entry: Entry,
   options: Partial<TrainOptions> = {},
-  { creature = pupil(), cost = "MSE", finalisedAt = FAR - 5000 } = {},
+  { creature = pupil(), cost = "MSE" } = {},
 ): Promise<Told> {
-  return withData((dir) =>
-    runOn(dir, entry, options, { creature, cost, finalisedAt })
-  );
+  return withData((dir) => runOn(dir, entry, options, { creature, cost }));
 }
 
 async function runOn(
   dir: string,
   entry: Entry,
   options: Partial<TrainOptions>,
-  { creature, cost, finalisedAt }: {
-    creature: Creature;
-    cost: string;
-    finalisedAt: number;
-  },
+  { creature, cost }: { creature: Creature; cost: string },
 ): Promise<Told> {
   const lines: string[] = [];
   const warnings: string[] = [];
@@ -115,9 +106,10 @@ async function runOn(
       warn: (...args) => warnings.push(args.join(" ")),
     });
     setTrainDirReporter((level, line) =>
-      lines.push(`${level} ${line.replace(/ task=\S+/, "")}`)
+      lines.push(
+        `${level} ${line.replace(/ task=\S+/, "").replace(/\d+$/, "N")}`,
+      )
     );
-    __setFinalisationNowForTests(() => finalisedAt);
     const result = await entry(
       creature,
       dir,
@@ -126,7 +118,6 @@ async function runOn(
     );
     return { result, creature, lines, warnings };
   } finally {
-    __setFinalisationNowForTests();
     setTrainDirReporter(undefined);
     setLogger(logger);
   }
@@ -157,8 +148,8 @@ for (const entry of [trainDir, trainDirAsync]) {
     assertEquals(result.compact.neurons.some((n) => n.uuid === "idle"), false);
     assertEquals(lines, [
       "info [training-backend] backend=ffi deadlineSent=yes",
-      "info [training-phase] phase=native-returned timedOut=no msFromDeadline=-5000",
-      "info [training-phase] phase=finalised timedOut=no msFromDeadline=-5000",
+      "info [training-phase] phase=native-returned timedOut=no msFromDeadline=-N",
+      "info [training-phase] phase=finalised timedOut=no msFromDeadline=-N",
     ]);
     assertEquals(warnings, []);
   });
@@ -169,8 +160,8 @@ for (const entry of [trainDir, trainDirAsync]) {
     const before = creature.exportJSON();
     const { result, lines, warnings } = await run(
       entry,
-      { hardDeadlineTS: PAST },
-      { creature, finalisedAt: PAST + 7000 },
+      { hardDeadlineTS: Date.now() - 1000 },
+      { creature },
     );
 
     assertEquals(result.timedOut, true);
@@ -179,8 +170,8 @@ for (const entry of [trainDir, trainDirAsync]) {
     assertEquals(creature.exportJSON(), before);
     assertEquals(lines, [
       "info [training-backend] backend=ffi deadlineSent=yes",
-      "info [training-phase] phase=native-returned timedOut=yes msFromDeadline=7000",
-      "info [training-phase] phase=finalised timedOut=yes msFromDeadline=7000",
+      "info [training-phase] phase=native-returned timedOut=yes msFromDeadline=N",
+      "info [training-phase] phase=finalised timedOut=yes msFromDeadline=N",
     ]);
     assertEquals(warnings, []);
   });
@@ -219,7 +210,7 @@ Deno.test("trainDir and trainDirAsync train alike", async () => {
     Deno.env.set("NEAT_AI_BACKPROP_SEED", "7");
     try {
       for (const entry of [trainDir, trainDirAsync]) {
-        const told = { creature: pupil(), cost: "MSE", finalisedAt: FAR };
+        const told = { creature: pupil(), cost: "MSE" };
         // deno-lint-ignore no-await-in-loop
         const { result, creature } = await runOn(dir, entry, {
           trainer: undefined,
@@ -249,9 +240,7 @@ Deno.test("trainDir without a deadline reports none", async () => {
 });
 
 Deno.test("trainDir warns when finalising ends after the watchdog's window", async () => {
-  const { warnings } = await run(trainDir, { hardDeadlineTS: PAST }, {
-    finalisedAt: PAST + TRAINING_TASK_WATCHDOG_GRACE_MS + 1,
-  });
+  const { warnings } = await run(trainDir, { hardDeadlineTS: PAST });
   assertEquals(warnings.length, 1);
   assertStringIncludes(warnings[0], "settled after the watchdog window");
 });

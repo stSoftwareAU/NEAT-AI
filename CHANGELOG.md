@@ -95,6 +95,14 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Issue #4502:** Rust, in `libneat_ai`, finishes a training: it tries the
+  synthetic synapses and takes out those that stayed untrained, and makes the
+  smaller copy. The TypeScript that did is deleted. With `syntheticSynapses` on,
+  the trained creature is no longer swapped for its compacted variant when an
+  untrained synapse goes; the smaller copy comes beside it, as in any other
+  training. A smaller copy that isn't valid is refused with a warning instead of
+  being repaired.
+
 - **Issue #4620 (breaking):** training runs inside `libneat_ai`, so
   `libneat_ai_backpropagation` can be removed from machines that only have it
   for this package. `NEAT_AI_BACKPROP_LIB_PATH` is no longer read. The same

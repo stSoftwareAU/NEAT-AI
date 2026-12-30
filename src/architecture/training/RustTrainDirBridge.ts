@@ -5,9 +5,9 @@
  * library. A request it cannot honour throws a {@link RustTrainDirError} that
  * names the reason before any work starts.
  *
- * Rust runs the training and says how its result is to be finalised. What stays
- * here are the checks of removed options and output weights, and the finalising
- * itself, which works on the live creature.
+ * Rust runs the training and finishes it (Issue #4502). What stays here are the
+ * checks of removed options and output weights, the log lines, and giving the
+ * live creature what it learnt.
  *
  * Each run writes the `[training-backend]` and `[training-phase]` lines that
  * `TrainDirBackendReport.ts` describes. A pooled worker relays them to the
@@ -31,17 +31,10 @@ import {
   overdueTraining,
   TRAINING_TASK_WATCHDOG_GRACE_MS,
 } from "@neat/PerTaskTrainingTimeout.ts";
-import {
-  finaliseDeadlineStopped,
-  finaliseTraining,
-  returnInputCreature,
-} from "@architecture/training/TrainingTeardown.ts";
 import type { TrainingSetupState } from "@architecture/training/TrainingSetup.ts";
-import type { TrainingLoopResult } from "@architecture/training/TrainingLoop.ts";
 import type { TrainingResult } from "@architecture/training/TrainingTypes.ts";
 import {
   trainingCheck,
-  trainingExpired,
   type TrainingRun,
   trainingRun,
   trainingRunAsync,
@@ -97,88 +90,62 @@ export function assertRustTrainDirReady(
   assertOutputWeightsMatchOutputs(outputWeights, creature.output);
 }
 
-// Isolated clock seam for deterministic finalisation-window tests.
-let finalisationNow: () => number = Date.now;
-export function __setFinalisationNowForTests(now?: () => number): void {
-  finalisationNow = now ?? Date.now;
-}
-
 function reportPhase(
   setup: TrainingSetupState,
   phase: "native-returned" | "finalised",
+  at: number,
   timedOut: boolean,
 ): void {
   reportTrainDirPhase(setup.ID, {
     phase,
     timedOut,
-    msFromDeadline: msFromDeadline(setup.timeoutTS, finalisationNow()),
+    msFromDeadline: msFromDeadline(setup.timeoutTS, at),
   });
 }
 
-/** Gives `creature` what it learnt and finalises it as the outcome says. */
+/** Gives `creature` what it learnt, and says how the run went. */
 export function packageTrainingResult(
   creature: Creature,
   setup: TrainingSetupState,
-  { outcome, creature: best }: TrainingRun,
+  { outcome, creature: best, trace, compact }: TrainingRun,
 ): TrainingResult {
-  const { iteration, timedOut, bestMeasure, finalisation, note } = outcome;
-  reportPhase(setup, "native-returned", timedOut);
+  const { iteration, error, timedOut, bestMeasure } = outcome;
+  reportPhase(setup, "native-returned", outcome.trainedAt, timedOut);
   // Without one, the live creature already is the one to keep.
   if (best) creature.loadFrom(best, false, "training:rustTrainDir");
-  if (note !== undefined) {
-    getLogger().info(`Training ${blue(setup.ID)} ${note}`);
+
+  const task = `Training ${blue(setup.ID)}`;
+  const logger = getLogger();
+  if (outcome.note !== undefined) logger.info(`${task} ${outcome.note}`);
+  if (outcome.late && outcome.finalisation === "full") {
+    logger.info(
+      `${task} deadline passed during finalisation; returning the trained weights without a compacted copy`,
+    );
+  }
+  if (outcome.refused !== undefined) {
+    logger.warn(
+      `[training-compaction] task=${setup.ID} request refused; retaining trained result without compacted copy: ${outcome.refused}`,
+    );
   }
 
-  const bestError = outcome.error ?? Number.NaN;
-  const finalise = (): TrainingResult => {
-    if (finalisation === "input") {
-      return returnInputCreature(creature, setup.syntheticKeys, {
-        ID: setup.ID,
-        iteration,
-        error: bestError,
-      });
-    }
-    const loop: TrainingLoopResult = {
-      iteration,
-      bestError,
-      // The Rust trainer accumulates the trace; the TypeScript state stays empty.
-      bestTraceJSON: outcome.trace ?? creature.traceJSON(),
-    };
-    // Issue #4394: a run already past its deadline runs none of the unbounded
-    // synchronous finalisation stages.
-    return finalisation === "stopped"
-      ? finaliseDeadlineStopped(
-        creature,
-        loop,
-        setup.backPropConfig.plankConstant,
-        setup.syntheticKeys,
-        setup.ID,
-      )
-      : finaliseTraining(
-        creature,
-        loop,
-        setup.backPropConfig,
-        setup.feedbackLoop,
-        setup.syntheticKeys,
-        setup.ID,
-        // Issue #4489: the deadline itself, without the watchdog grace.
-        () => trainingExpired(finalisationNow(), setup.timeoutTS),
-      );
-  };
-  const finalised = finalise();
-
-  if (timedOut && overdueTraining([setup.timeoutTS], finalisationNow())[0]) {
-    getLogger().warn(
-      `Training ${
-        blue(setup.ID)
-      } native adapter finalisation settled after the watchdog window (deadline + ${
+  const now = Date.now();
+  if (timedOut && overdueTraining([setup.timeoutTS], now)[0]) {
+    logger.warn(
+      `${task} native adapter finalisation settled after the watchdog window (deadline + ${
         TRAINING_TASK_WATCHDOG_GRACE_MS / 1000
       } s); diagnostic only, the result is unchanged.`,
     );
   }
-
-  reportPhase(setup, "finalised", timedOut);
-  return { ...finalised, timedOut, bestMeasure };
+  reportPhase(setup, "finalised", now, timedOut);
+  return {
+    ID: setup.ID,
+    iteration,
+    error: error ?? Number.NaN,
+    trace: trace ?? creature.traceJSON(),
+    compact,
+    timedOut,
+    bestMeasure,
+  };
 }
 
 /** What to train and how; it also writes the backend line. */
@@ -207,6 +174,11 @@ function planTraining(
       normaliseGradients: config.normaliseGradients,
       maximumBiasAdjustmentScale: config.maximumBiasAdjustmentScale,
       maximumWeightAdjustmentScale: config.maximumWeightAdjustmentScale,
+    },
+    finish: {
+      syntheticSynapses: setup.syntheticSynapses,
+      plankConstant: config.plankConstant,
+      feedbackLoop: setup.feedbackLoop,
     },
     trainingData: resolve(Deno.cwd(), dataDir),
     traceStore: options.traceStore,

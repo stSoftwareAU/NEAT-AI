@@ -6,7 +6,6 @@ import {
   compactCreature,
   compactCreatureVariants,
 } from "@compact/CompactCreature.ts";
-import { selectCompactVariant } from "@compact/CompactVariants.ts";
 import { initWasmForTests } from "../_initWasm.ts";
 
 // Issue #3037: compaction surfaces two candidates — a `safe` variant (all exact
@@ -101,13 +100,6 @@ Deno.test(
       if (candidate) UUIDs.add(CreatureUtil.makeUUID(candidate));
     }
     assertEquals(UUIDs.size, 1, "identical variants must dedupe to one");
-
-    // selectCompactVariant keeps the safe floor and never scores the duplicate.
-    assertEquals(
-      selectCompactVariant(variants),
-      variants.safe,
-      "selection must keep the safe variant",
-    );
   },
 );
 
@@ -124,65 +116,6 @@ Deno.test(
       variants.aggressive,
       undefined,
       "no aggressive candidate when no-op",
-    );
-  },
-);
-
-Deno.test("selectCompactVariant falls back to the present variant", () => {
-  const safe = tinyCreature(0.1);
-  const aggressive = tinyCreature(0.2);
-
-  assertEquals(
-    selectCompactVariant({ safe }),
-    safe,
-    "returns safe when aggressive is absent",
-  );
-  assertEquals(
-    selectCompactVariant({ aggressive }),
-    aggressive,
-    "returns aggressive when safe is absent",
-  );
-  assertEquals(
-    selectCompactVariant({}),
-    undefined,
-    "returns undefined when empty",
-  );
-});
-
-Deno.test(
-  "selectCompactVariant keeps safe when variants are identical (distinct instances)",
-  () => {
-    // Two distinct Creature instances with identical structure share a UUID.
-    const safe = tinyCreature(0.1, 5);
-    const aggressive = tinyCreature(0.1, 999); // score ignored — identical UUID
-
-    assertEquals(
-      CreatureUtil.makeUUID(safe),
-      CreatureUtil.makeUUID(aggressive),
-      "fixture sanity: clones must share a UUID",
-    );
-    assertEquals(
-      selectCompactVariant({ safe, aggressive }),
-      safe,
-      "duplicate must never be scored — keep the safe floor",
-    );
-  },
-);
-
-Deno.test(
-  "selectCompactVariant prefers a distinct, strictly higher-scoring aggressive",
-  () => {
-    const safe = tinyCreature(0.1, 5);
-    const aggressive = tinyCreature(0.2, 6); // distinct UUID, higher score
-
-    assert(
-      CreatureUtil.makeUUID(safe) !== CreatureUtil.makeUUID(aggressive),
-      "fixture sanity: variants must differ",
-    );
-    assertEquals(
-      selectCompactVariant({ safe, aggressive }),
-      aggressive,
-      "higher-scoring distinct aggressive wins",
     );
   },
 );

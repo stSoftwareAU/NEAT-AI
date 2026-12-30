@@ -8,7 +8,6 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { stub } from "@std/testing/mock";
-import { Creature } from "@creature";
 import type { TrainOptions } from "@config/TrainOptions.ts";
 import { ConfigurationError } from "@errors/ConfigurationError.ts";
 import { dataFiles } from "@architecture/DatasetIO.ts";
@@ -16,11 +15,7 @@ import { prepareTraining } from "@architecture/training/TrainingSetup.ts";
 
 /** The settings `prepareTraining` resolves from partial options. */
 function resolved(options: Partial<TrainOptions>) {
-  return prepareTraining(
-    new Creature(2, 1),
-    options as TrainOptions,
-    "resolved",
-  );
+  return prepareTraining(options as TrainOptions, "resolved");
 }
 
 Deno.test("TrainingSetup - an infinite iterations is refused", () => {
@@ -79,13 +74,11 @@ Deno.test("TrainingSetup - dataFiles finds .bin files only", () => {
 });
 
 Deno.test("TrainingSetup - prepareTraining applies options", () => {
-  const creature = new Creature(3, 2, { layers: [{ count: 2 }] });
   let setup: ReturnType<typeof prepareTraining>;
   {
     // Fix the clock for the call only: the timeout is now + 3 minutes.
     using _now = stub(Date, "now", () => 1_000);
     setup = prepareTraining(
-      creature,
       {
         iterations: 7,
         targetError: 0.01,
@@ -103,14 +96,12 @@ Deno.test("TrainingSetup - prepareTraining applies options", () => {
   assertEquals(setup.trainingSampleRate, 0.5);
   assertEquals(setup.feedbackLoop, true);
   assertEquals(setup.timeoutTS, 181_000);
-  assertEquals(setup.syntheticKeys, undefined);
+  assertEquals(setup.syntheticSynapses, false);
 });
 
 Deno.test("TrainingSetup - prepareTraining carries hardDeadlineTS through (Issue #2899)", () => {
-  const creature = new Creature(2, 1, { layers: [{ count: 2 }] });
   const hardDeadlineTS = 1_000_000_000_000;
   const setup = prepareTraining(
-    creature,
     {
       iterations: 1,
       trainingTimeOutMinutes: 15,

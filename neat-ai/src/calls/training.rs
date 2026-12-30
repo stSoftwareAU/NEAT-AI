@@ -29,6 +29,21 @@ type Answer = Vec<(&'static str, JsonValue)>;
 pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
     match call {
         "training.dataset" => survey(request),
+        "training.check" => {
+            let found = refusal::check(&Ask {
+                cost: request.text("cost")?,
+                trainer: request.optional_text("trainer")?,
+                candidacy: candidacy(request)?,
+            });
+            Ok(refused(found))
+        }
+        "training.settings" => resolve_settings(request),
+        "training.run" => train(request),
+        "training.start" => start(request.0.clone()),
+        "training.take" => take(request.number("run")?),
+        // The TypeScript package stopped making the calls below with Issue #4502 or
+        // before. Older packages still do, and the tests below keep them working. They
+        // go with version 1 of the contract.
         "training.libraryRefusal" => {
             let library = request.nested("library")?;
             let cost = request.text("cost")?;
@@ -122,17 +137,6 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
                 ("ageCompact", JsonValue::Bool(age_compact)),
             ])
         }
-        "training.check" => {
-            let found = refusal::check(&Ask {
-                cost: request.text("cost")?,
-                trainer: request.optional_text("trainer")?,
-                candidacy: candidacy(request)?,
-            });
-            Ok(refused(found))
-        }
-        "training.run" => train(request),
-        "training.start" => start(request.0.clone()),
-        "training.take" => take(request.number("run")?),
         "training.refusal" => {
             let found = refusal::refusal(&candidacy(request)?);
             Ok(refused(
@@ -143,7 +147,6 @@ pub(super) fn answer(call: &str, request: &Request) -> Result<Answer, Error> {
             let expired = settings::is_past(request.signed("now")?, request.signed("timeoutTS")?);
             Ok(vec![("expired", JsonValue::Bool(expired))])
         }
-        "training.settings" => resolve_settings(request),
         "training.request" => {
             let library = request.nested("library")?;
             let library = Library {

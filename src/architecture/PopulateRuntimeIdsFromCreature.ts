@@ -9,9 +9,7 @@ import { CreatureExportBuilder } from "@utils/CreatureExportBuilder.ts";
  *
  * **Issue #2546 — forward-only post-condition.** This is the producer gap
  * that #2515 missed: worker training (`WorkerProcessor`), evolution
- * scheduling (`NeatScheduling`), training teardown / outcome / setup,
- * compaction (`CompactUnused`), knowledge distillation, and the worker→main
- * wire all route through this function. The public {@link exportJSON}
+ * scheduling (`NeatScheduling`), and the worker→main wire all route through this function. The public {@link exportJSON}
  * already calls {@link assertNoRecurrentSynapseOnForwardOnly}; this
  * internal export did not, and so any forward-only creature that gained a
  * recurrent synapse upstream could be persisted to disk and only surface

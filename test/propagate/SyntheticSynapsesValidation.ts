@@ -18,8 +18,6 @@ import type { DataRecordInterface } from "@architecture/DataSet.ts";
 import { makeDataDir } from "@architecture/DataSet.ts";
 import { Costs } from "@costs";
 import type { TrainOptions } from "@config/TrainOptions.ts";
-import { generateSyntheticSynapses } from "@propagate/SyntheticSynapses.ts";
-import { removeSyntheticSynapses } from "@propagate/RemoveSyntheticSynapses.ts";
 
 /**
  * Creates a creature with intentional connectivity gaps.
@@ -219,102 +217,6 @@ Deno.test(
 );
 
 Deno.test(
-  "synthetic synapse generation adds connections across all layer gaps",
-  () => {
-    const creature = makeGappyCreature();
-
-    // Before: count the synapses.
-    const beforeCount = creature.synapses.length;
-
-    // Generate synthetic synapses.
-    const synResult = generateSyntheticSynapses(creature);
-
-    // Should have added connections to fill the gaps.
-    assertGreater(
-      synResult.addedCount,
-      0,
-      "Should add synthetic synapses to fill connectivity gaps",
-    );
-    assertGreater(
-      synResult.syntheticKeys.size,
-      0,
-      "Should track synthetic synapse keys",
-    );
-
-    // Creature should now have more synapses.
-    assertGreater(
-      creature.synapses.length,
-      beforeCount,
-      `Creature should have more synapses after generation: ` +
-        `was ${beforeCount}, now ${creature.synapses.length}`,
-    );
-
-    // Creature should still validate with synthetic synapses.
-    creature.validate();
-  },
-);
-
-Deno.test(
-  "near-zero synthetic synapses are pruned but trained ones are retained",
-  () => {
-    const creature = makeGappyCreature();
-    const dataSet = makeMultiInputDataSet();
-
-    const dataSetDir = makeDataDir(dataSet, dataSet.length, {
-      input: creature.input,
-      output: creature.output,
-    });
-
-    try {
-      // Generate synthetic synapses.
-      const synResult = generateSyntheticSynapses(creature);
-      const syntheticCount = synResult.addedCount;
-
-      assert(syntheticCount > 0, "Should have added synthetic synapses");
-
-      // Clear state after structural change.
-      creature.clearState();
-
-      // Train the creature with the synthetic synapses in place.
-      const cost = Costs.find("MSE");
-      const options: TrainOptions = {
-        iterations: 5,
-        disableRandomSamples: true,
-        trainer: "ordinary",
-      };
-      creature.forwardOnly = true;
-      trainDir(creature, dataSetDir, options, cost);
-
-      // Now remove near-zero synthetic synapses.
-      const removeResult = removeSyntheticSynapses(
-        creature,
-        synResult.syntheticKeys,
-      );
-
-      // The removal count should not exceed what was added.
-      assert(
-        removeResult.removed <= syntheticCount,
-        `Removed count (${removeResult.removed}) should not exceed ` +
-          `synthetic count (${syntheticCount})`,
-      );
-
-      // At least some synapses should have been processed (either
-      // removed or retained). The total of removed + retained should
-      // account for all synthetic synapses.
-      assert(
-        removeResult.removed >= 0,
-        "Removed count should be non-negative",
-      );
-
-      // Creature should still be valid after pruning.
-      creature.validate();
-    } finally {
-      Deno.removeSync(dataSetDir, { recursive: true });
-    }
-  },
-);
-
-Deno.test(
   "comparative training on XOR: synthetic vs standard with sparse topology",
   () => {
     // Create a deliberately under-connected creature for XOR.
@@ -478,85 +380,5 @@ Deno.test(
     } finally {
       Deno.removeSync(dataSetDir, { recursive: true });
     }
-  },
-);
-
-Deno.test(
-  "connectivity pattern analysis: synthetic synapses fill layer gaps",
-  () => {
-    // Build a creature with 3 inputs, 3 hidden (layer 1), 1 output.
-    // Only a sparse subset of input->hidden connections exist.
-    const json: CreatureExport = {
-      neurons: [
-        { type: "hidden", uuid: "h0", squash: "LOGISTIC", bias: 0 },
-        { type: "hidden", uuid: "h1", squash: "LOGISTIC", bias: 0 },
-        { type: "hidden", uuid: "h2", squash: "LOGISTIC", bias: 0 },
-        { type: "output", uuid: "output-0", squash: "IDENTITY", bias: 0 },
-      ],
-      synapses: [
-        // Each input connects to exactly one hidden neuron (diagonal).
-        { fromUUID: "input-0", toUUID: "h0", weight: 0.5 },
-        { fromUUID: "input-1", toUUID: "h1", weight: 0.5 },
-        { fromUUID: "input-2", toUUID: "h2", weight: 0.5 },
-        // Each hidden connects to output.
-        { fromUUID: "h0", toUUID: "output-0", weight: 0.3 },
-        { fromUUID: "h1", toUUID: "output-0", weight: 0.3 },
-        { fromUUID: "h2", toUUID: "output-0", weight: 0.3 },
-      ],
-      input: 3,
-      output: 1,
-    };
-
-    const creature = Creature.fromJSON(json);
-    creature.validate();
-
-    // Record existing connections (from-to index pairs).
-    const existingConnections = new Set<string>();
-    for (const syn of creature.synapses) {
-      existingConnections.add(`${syn.from}-${syn.to}`);
-    }
-
-    // Generate synthetic synapses.
-    const synResult = generateSyntheticSynapses(creature);
-
-    // With 3 inputs and 3 hidden neurons, each input connects to
-    // one hidden. So there are 3*3 - 3 = 6 missing input->hidden
-    // connections that synthetic synapses should fill.
-    assertGreater(
-      synResult.addedCount,
-      0,
-      "Should fill cross-connections between inputs and hidden neurons",
-    );
-
-    // Verify the synthetic keys represent real new connections.
-    for (const key of synResult.syntheticKeys) {
-      assert(
-        !existingConnections.has(key),
-        `Synthetic key ${key} should not duplicate an existing connection`,
-      );
-    }
-
-    // Creature should validate with the additional synapses.
-    creature.validate();
-
-    // Verify we can identify which connectivity patterns were added.
-    // Count input->hidden synthetic connections (cross-connections).
-    let crossConnectionCount = 0;
-    for (const key of synResult.syntheticKeys) {
-      const [fromStr, toStr] = key.split("-");
-      const fromIdx = parseInt(fromStr);
-      const toIdx = parseInt(toStr);
-      // Input neurons have indices 0..(input-1), plus 1 for constant.
-      // Hidden neurons start after input neurons.
-      if (fromIdx <= creature.input && toIdx > creature.input) {
-        crossConnectionCount++;
-      }
-    }
-
-    assertGreater(
-      crossConnectionCount,
-      0,
-      "Should add cross-connections between input and hidden layers",
-    );
   },
 );

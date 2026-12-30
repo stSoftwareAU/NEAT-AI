@@ -35,7 +35,6 @@ import { CreatureUtil } from "@architecture/CreatureUtils.ts";
 import { Fitness } from "@architecture/Fitness.ts";
 import type { WorkerHandler } from "@multithreading/workers/WorkerHandler.ts";
 import { compactCreature } from "@compact/CompactCreature.ts";
-import { removeNeuron as removeUnusedNeuron } from "@compact/CompactUnused.ts";
 import { removeHiddenNeuron } from "@compact/OrphanedNeuronCleanup.ts";
 import { simplify } from "@optimize/Simplify.ts";
 import { repairInvalidIfNeuronsInCreature } from "@architecture/RepairInvalidIfNeurons.ts";
@@ -216,12 +215,6 @@ const structuralEntryPoints: {
     name: "removeHiddenNeuron (removes a neuron)",
     apply: (creature) => {
       removeHiddenNeuron(creature, creature.input + 1);
-    },
-  },
-  {
-    name: "CompactUnused.removeNeuron (rewrites biases, then removes)",
-    apply: (creature) => {
-      removeUnusedNeuron(creature.neurons[creature.input].id, creature, 0.5);
     },
   },
 ];

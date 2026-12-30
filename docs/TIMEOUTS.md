@@ -513,39 +513,32 @@ Issue #4620), and gets the task's immutable deadline (see
    regression-tracker updates, and closes the gain-log event as `trained`
    without `scoreAfter` or `errorAfter`.
 
-   When the trainer stops a run at its deadline (`timedOut: true`), finalisation
-   runs none of the synchronous, uninterruptible stages (core's
-   synthetic-synapse compaction, the exact-zero pass, `compactUnused` or
-   `compactVariants`), however much time is left (Issue #4394). On creatures of
-   13,000 or more neurons a single stage has been measured at 55-110 s, longer
-   than the 30 s grace.
+   Rust finishes the trained creature (`neat-ai/src/training/finish.rs`, Issue
+   #4502), and begins no step that it can't cut short once the deadline has
+   passed (Issues #4394, #4489). On creatures of 13,000 or more neurons a single
+   step has been measured at 55-110 s, longer than the 30 s grace.
 
-   - **No completed epoch and unchanged weights:** the input creature is
-     returned as it arrived, with the carried error. It is not reloaded, pruned
-     or compacted, and its newborn-grace tags are not aged.
-   - **Otherwise:** the trained weights are returned without a compacted copy.
-     An edge the update left at exact zero stays until the main loop's mutation
-     or breeding pass finalises it. Synthetic synapses still near zero are
-     dropped directly.
-   - The `Training <ID> stopped by the native deadline (...)` info line ends
-     with `; returning the input creature` or
-     `; returning the trained weights without a compacted copy`.
+   - **Nothing learnt when the trainer stopped** (no completed epoch and
+     unchanged weights): the input creature is returned as it arrived, with the
+     carried error. Its newborn-grace tags are not aged. The
+     `Training <ID> stopped by the native deadline (...)` info line ends with
+     `; returning the input creature`.
+   - **The trainer stopped the run at its deadline**, or the deadline passed
+     before the finishing began: the trained weights are returned without a
+     compacted copy. A synapse that the training left at exact zero stays until
+     the main loop's mutation or breeding pass finalises it. Synthetic synapses
+     that stayed untrained are taken out all the same, which takes no time.
+   - **The deadline passes while the smaller copy is made:** the trained
+     creature is returned without it. Core looks at the clock between the parts
+     of a compaction, so little of it runs on.
 
-   A run that finishes in time is finalised in full while its deadline has not
-   passed. Rust checks the deadline before each unbounded stage, the last one
-   being validation of the compacted copy. If the deadline has passed before
-   that validation starts, no further stage starts and the trained creature is
-   returned without a compacted copy, even if compaction had just succeeded
-   (Issue #4489). If the deadline passes during validation, the compacted copy
-   is still returned. A stage that has already started is not interrupted, so it
-   can still overrun. A run that returns from the engine after its deadline runs
-   no finalisation stage except dropping synthetic probes, and its info line
-   says
-   `reached its deadline before finalisation; returning the trained weights without a compacted copy`.
-   In both cases `timedOut` stays false: it means that the engine itself stopped
-   the run. If a timed-out run's finalisation ends after the deadline plus
-   `TRAINING_TASK_WATCHDOG_GRACE_MS`, NEAT-AI logs a
-   `settled after the watchdog window` warning.
+   `timedOut` means that the trainer itself stopped the run, so it stays false
+   when only the finishing was out of time. An info line then says
+   `reached its deadline before finalisation` or
+   `deadline passed during finalisation`, and
+   `returning the trained weights without a compacted copy`. If a timed-out run
+   ends after the deadline plus `TRAINING_TASK_WATCHDOG_GRACE_MS`, NEAT-AI logs
+   a `settled after the watchdog window` warning.
 
    A timeout before any full epoch is therefore an explicit, supported outcome.
    So is an already-expired deadline: the trainer returns phase `start`,

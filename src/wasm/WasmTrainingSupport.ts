@@ -1,7 +1,6 @@
 /**
  * The bridge to what NEAT-AI-core sets a training run up with (Issue #4488):
- * neuron depths and serial chains, synthetic connections, the settings, and the
- * gradient-depth probe.
+ * neuron depths and serial chains, the settings, and the gradient-depth probe.
  *
  * It owns the wire shape and nothing else. There is no TypeScript fallback, so a
  * missing bundle throws, and so does an answer that is not one.
@@ -88,30 +87,6 @@ export function coreLayerBucket(
   index: number,
 ): LayerBucket {
   return core("layer_bucket")(...wiring(creature), index) as LayerBucket;
-}
-
-/** The connections a creature lacks between each depth and the next. */
-export function coreSyntheticConnections(
-  creature: Creature,
-  maxPerTarget: number | undefined,
-): { connections: [from: number, to: number][]; skipped: number } {
-  const request = {
-    creature: creature.exportJSON(),
-    // Core counts 0 as no limit, and JSON has no Infinity.
-    maxPerTarget: maxPerTarget === Infinity ? 0 : maxPerTarget,
-  };
-  return answerOf(
-    "synthetic_connections",
-    core("synthetic_connections")(JSON.stringify(request)),
-  );
-}
-
-/** Which of `weights` training left within `threshold` of 0, by index. */
-export function coreUntrainedConnections(
-  weights: Float64Array,
-  threshold: number | undefined,
-): Uint32Array {
-  return core("untrained_connections")(weights, threshold);
 }
 
 /**

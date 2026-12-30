@@ -1,8 +1,8 @@
 /**
  * TrainingTypes.ts — Shared interfaces for the split training pipeline.
  *
- * Issue #2399: Extracted from Training.ts so each training phase module
- * (setup, loop, teardown) imports types from a single source.
+ * Issue #2399: Extracted from Training.ts so that its setup and its Rust bridge
+ * import types from a single source.
  */
 
 import type {
