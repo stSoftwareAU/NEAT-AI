@@ -302,6 +302,44 @@ fn all_have_the_same_chance_when_none_has_a_weight() {
     assert!(said(&focus, Level::Warn, "All have the same chance"));
 }
 
+/// The errors of the hidden neurons `1..=count`.
+fn pool(count: usize, error: impl Fn(usize) -> f64) -> Vec<(String, f64)> {
+    let neurons = 1..=count;
+    neurons
+        .map(|at| (format!("hidden-{at}"), error(at)))
+        .collect()
+}
+
+fn concentration(errors: &[(String, f64)]) -> f64 {
+    let errors: Vec<_> = errors
+        .iter()
+        .map(|(uuid, error)| (uuid.as_str(), *error))
+        .collect();
+    let focus = Ask {
+        hidden: errors.len() + 1,
+        errors: &errors,
+        cost: 0.0,
+        draws: &[0.1, 0.9],
+        ..Ask::default()
+    }
+    .focus();
+    assert_eq!(focus.method, Method::Weighted);
+    focus.concentration()
+}
+
+#[test]
+fn one_neuron_gets_few_of_the_draws_however_many_there_are() {
+    for count in [49, 1672] {
+        let share = concentration(&pool(count, |at| if at == 1 { 500.0 } else { 1.0 }));
+        assert!(share < 0.5, "{count}: {share}");
+    }
+}
+
+#[test]
+fn equal_neurons_keep_equal_parts() {
+    assert_near("a part", concentration(&pool(20, |_| 0.5)), 1.0 / 20.0);
+}
+
 #[test]
 fn the_rest_is_filled_up_when_the_draw_keeps_coming_to_the_same_neuron() {
     // Only one has a weight. After the first draw, eleven are in vain, and the
