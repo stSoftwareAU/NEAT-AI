@@ -180,7 +180,8 @@ fn failure(kind: &str, message: &str, detail: Option<(&str, &str)>) -> String {
     compact(&JsonValue::Object(JsonObject::from_pairs(fields)))
 }
 
-fn panic_message(panic: &(dyn Any + Send)) -> &str {
+/// What a panic said.
+pub(crate) fn panic_message(panic: &(dyn Any + Send)) -> &str {
     panic
         .downcast_ref::<String>()
         .map(String::as_str)

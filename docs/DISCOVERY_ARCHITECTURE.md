@@ -291,7 +291,9 @@ that is not there — and the completed analysis is still returned on the wire.
 **Bounded cleanup (Issue #4280).** A step that does not end in time is left
 behind, and may still use the directory. The search gives it up to two seconds.
 After that it answers, says so in the log, and removes the directory once the
-step ends.
+step ends. Until then `recordDirectory()` keeps looking after the step: it is
+stopped when memory gets short, and the end of a worker waits for it, as for any
+native call.
 
 Accepted consequence: that late removal can delete the
 `worker-result-checkpoint.json` written in the meantime, even though
@@ -873,8 +875,13 @@ What NEAT-AI-Discovery is given is shorter: its own deadline is that of the
 group of neurons. The search for activation functions can also stop itself at
 the end of the analysis time, and skips the neurons that it has not finished. If
 that happens on the first pass, the outcome is `analysis-timeout`, never
-`completed`. A step that was left behind is not cancelled. The
-[cleanup](#-run-directory-lifecycle) deals with it.
+`completed`. A step that was left behind is not cancelled, unless memory gets
+short. The [cleanup](#-run-directory-lifecycle) deals with it.
+
+A panic in a step is a failure of that step. Without an answer from the analysis
+of neurons, the search goes on, as it does without a GPU. When the choice of the
+neurons or the search for activation functions fails, the search fails, logs the
+error and removes its directory.
 
 #### 🪣 Diversity floor: the water-fill cap (#3074)
 

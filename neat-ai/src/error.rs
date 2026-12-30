@@ -1,7 +1,10 @@
 //! What can go wrong, in the terms a caller has to act on.
 
 use std::fmt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+
+use crate::ffi::panic_message;
 
 /// What is wrong with an option.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +77,14 @@ impl Error {
             why,
             message: message.into(),
         }
+    }
+
+    /// What `work` answers. A panic in it becomes an [`Error::Analysis`], for
+    /// work whose failure must not take down what goes on around it.
+    pub(crate) fn instead_of_panic<T>(work: impl FnOnce() -> Result<T, Self>) -> Result<T, Self> {
+        // `work` is spent, so nobody sees what a panic left half done in it.
+        catch_unwind(AssertUnwindSafe(work))
+            .unwrap_or_else(|panic| Err(Self::Analysis(panic_message(panic.as_ref()).to_string())))
     }
 
     /// An [`Error::File`] about `path`, stopped by `cause` while `doing`.

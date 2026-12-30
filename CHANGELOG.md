@@ -215,13 +215,17 @@ adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   The same answers from NEAT-AI-Discovery give the same suggestions and the same
   outcome. Update the library together with the package: `./scripts/runlib.sh`.
 
-  Six things differ:
+  Eight things differ:
 
   - The lines of the log have no colours, and come up to a quarter of a second
     late. They name a neuron by its UUID.
   - The folder is gone before the search answers. `NEAT_DISCOVERY_AWAIT_CLEANUP`
     is no longer read. A folder whose last step does not end waits for that step
     in the background, as before.
+  - The clean-up no longer logs that it was awaited, was scheduled or still
+    runs. When a step holds it up, one line says so.
+  - The GPU is looked for once for each search, not before each group of
+    neurons.
   - The analysis time is no longer rounded down to whole seconds.
   - The heap that the search goes by can be a quarter of a second old.
   - A step that was given up is not mentioned again when it fails later.

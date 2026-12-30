@@ -6,6 +6,7 @@ import { discoveryGpuRefusalReason } from "@architecture/ErrorGuidedStructuralEv
 import {
   discoveryNativeLifecycleId,
   discoveryTeardownReason,
+  enterDiscoveryNativeCall,
 } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryTeardownLatch.ts";
 import { focusNeuronUuids } from "@architecture/ErrorGuidedStructuralEvolution/DiscoveryWireIdentity.ts";
 import {
@@ -38,6 +39,8 @@ const LONGEST = 60 * MINUTE;
 
 interface Look {
   lines: { level: "debug" | "info" | "warn" | "error"; text: string }[];
+  /** Whether a step that the search gave up still runs after its answer. */
+  running?: boolean;
 }
 
 /**
@@ -73,15 +76,19 @@ export async function recordDirectory(
   cleanOrphanedDiscoveryDirs(folder);
   const run = crypto.randomUUID();
   const look = (end = false) => {
-    const { lines } = callNeatAi<Look>("discovery.look", {
+    const { lines, running } = callNeatAi<Look>("discovery.look", {
       run,
       usage: memoryUsage(),
       stop: discoveryTeardownReason(),
       end,
     });
     for (const { level, text } of lines) getLogger()[level](text);
+    return running === true;
   };
   const gpu = await openGpu();
+  // The end of the worker waits for steps that the search gave up, too. When
+  // that end has begun, the search is refused.
+  const leave = enterDiscoveryNativeCall() ?? (() => {});
   const looks = setInterval(look, LOOK_EVERY);
   try {
     const found = await callNeatAiAsync<Omit<DiscoverResult, "ID">>(
@@ -129,11 +136,27 @@ export async function recordDirectory(
   } finally {
     clearInterval(looks);
     try {
-      look(true);
+      lookUntilOver(() => look(true), leave);
     } finally {
       await gpu.close();
       // The next search looks for the library and the GPU again.
       closeRustLibrary();
+    }
+  }
+}
+
+/** Looks after what still runs once a search has answered, and then `leave`s. */
+export function lookUntilOver(look: () => boolean, leave: () => void): void {
+  let running = false;
+  try {
+    running = look();
+  } finally {
+    if (running) {
+      Deno.unrefTimer(
+        setTimeout(() => lookUntilOver(look, leave), LOOK_EVERY),
+      );
+    } else {
+      leave();
     }
   }
 }

@@ -41,8 +41,10 @@ pub(super) fn discover(request: &Request) -> Answer {
 /// Tells a search what the process holds by now, and answers with what the
 /// search logged since the last look.
 ///
-/// With a reason under `stop` the search ends early. `end` says that this is the
-/// last look. It has to come, also after a search that failed.
+/// With a reason under `stop` the search ends early. `end` says that the search
+/// has answered. It has to come, also after a search that failed. While the
+/// answer has `running`, a step that the search gave up still runs, and another
+/// look has to come after a while: that is what keeps its memory in check.
 pub(super) fn look(request: &Request) -> Answer {
     let run = request.text("run")?;
     let control = control(run);
@@ -52,10 +54,15 @@ pub(super) fn look(request: &Request) -> Answer {
     if request.optional("stop").is_some() {
         control.stop(request.text("stop")?);
     }
-    if request.flag("end") {
+    let running = control.is_still_running();
+    if request.flag("end") && !running {
         searches(|searches| searches.remove(run));
     }
-    Ok(vec![("lines", lines(control.take_log()))])
+    let mut answer = vec![("lines", lines(control.take_log()))];
+    if running {
+        answer.push(("running", JsonValue::Bool(true)));
+    }
+    Ok(answer)
 }
 
 fn usage(request: &Request) -> Result<Usage, Error> {
@@ -232,6 +239,24 @@ mod tests {
         // One by the same name does not hear of the old reason to stop.
         let ended = discover_in(&folder, "ends").map_err(|error| error.to_string());
         assert_ne!(ended, Err("the worker ends".to_string()));
+    }
+
+    #[test]
+    fn a_search_is_known_until_the_steps_that_it_gave_up_have_ended() {
+        let (end, ends) = std::sync::mpsc::channel::<()>();
+        let step = std::thread::spawn(move || ends.recv().expect("the test ends the step"));
+        control("gave up").look_after(step, Limits::default());
+        let last = || ask(look, r#"{"run": "gave up", "end": true}"#).expect("an answer");
+        let known = || searches(|searches| searches.contains_key("gave up"));
+
+        assert_eq!(last(), r#"{"lines":[],"running":true}"#);
+        assert!(known());
+
+        end.send(()).expect("the step still runs");
+        while last() != NOTHING_LOGGED {
+            std::thread::yield_now();
+        }
+        assert!(!known());
     }
 
     #[test]
